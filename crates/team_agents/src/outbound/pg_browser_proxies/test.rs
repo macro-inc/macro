@@ -1,4 +1,5 @@
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use macro_kms::KmsCiphertext;
 
 use super::*;
 
@@ -111,12 +112,12 @@ fn proxy(id: Uuid, port: u16, country: ProxyCountry) -> StoredProxy {
         host: "203.0.113.7".parse().unwrap(),
         port: std::num::NonZeroU16::new(port).unwrap(),
         country,
-        credentials: EncryptedProxyCredentials {
+        credentials: SealedDirect {
             // Many proxies of one provider share a sign-in; the ciphertexts
             // differ only by the proxy they are bound to.
-            ciphertext: vec![1, 2, 3],
-            kms_key_id: "arn:aws:kms:us-east-1:1:key/proxy".to_owned(),
-            encryption_version: 1,
+            ciphertext: KmsCiphertext::for_tests(vec![1, 2, 3]),
+            kms_key_id: KmsKeyArn::new("arn:aws:kms:us-east-1:1:key/proxy".to_owned()).unwrap(),
+            version: SchemeVersion::new(1),
         },
         expires_at: None,
     }
@@ -439,10 +440,10 @@ async fn a_new_sign_in_moves_the_generation_so_an_older_one_no_longer_matches(po
     );
     let leased = ask(&store, &agent(ANN)).await.unwrap().unwrap();
     let rotated = StoredProxy {
-        credentials: EncryptedProxyCredentials {
-            ciphertext: vec![9, 9],
-            kms_key_id: "arn:aws:kms:us-east-1:1:key/proxy".to_owned(),
-            encryption_version: 1,
+        credentials: SealedDirect {
+            ciphertext: KmsCiphertext::for_tests(vec![9, 9]),
+            kms_key_id: KmsKeyArn::new("arn:aws:kms:us-east-1:1:key/proxy".to_owned()).unwrap(),
+            version: SchemeVersion::new(1),
         },
         ..proxy(US_1, 8001, ProxyCountry::US)
     };

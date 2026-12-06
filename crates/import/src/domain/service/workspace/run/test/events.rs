@@ -48,7 +48,10 @@ fn settled_import(
     notification: &PendingNotification,
 ) -> &agent_runtime_protocol::domain::notification::ImportSettlement {
     match &notification.notification.event {
-        NotificationEvent::ReviewSettled(ReviewSettlement::Import { import }) => import,
+        NotificationEvent::ReviewSettled {
+            settlement: ReviewSettlement::Import { import },
+            ..
+        } => import,
         other => panic!("expected a settled import, got {other:?}"),
     }
 }
@@ -366,9 +369,9 @@ async fn a_plan_presented_while_planning_tells_its_session_once_it_is_ready(pool
     let produced = sessions.0.lock().unwrap();
     assert_eq!(produced.len(), 1);
     assert_eq!(produced[0].session_id, session);
-    assert_eq!(produced[0].notification.subject_id, review.to_string());
+    assert_eq!(produced[0].notification.event.review(), Some(review));
     assert!(produced[0].wake);
-    let NotificationEvent::ImportPlanned(plan) = &produced[0].notification.event else {
+    let NotificationEvent::ImportPlanned { plan, .. } = &produced[0].notification.event else {
         panic!("expected a ready plan");
     };
     assert_eq!(plan.source, ImportWorkspace::Notion);
@@ -417,7 +420,7 @@ async fn a_linear_plan_tells_its_session_it_came_from_linear(pool: PgPool) {
     let produced = sessions.0.lock().unwrap();
     assert_eq!(produced.len(), 1, "{produced:?}");
     assert_eq!(produced[0].session_id, session);
-    let NotificationEvent::ImportPlanned(plan) = &produced[0].notification.event else {
+    let NotificationEvent::ImportPlanned { plan, .. } = &produced[0].notification.event else {
         panic!("expected a ready plan");
     };
     assert_eq!(plan.source, ImportWorkspace::Linear);
@@ -577,7 +580,7 @@ async fn a_finished_write_tells_its_session_once_with_the_final_report(pool: PgP
     let produced = sessions.0.lock().unwrap();
     assert_eq!(produced.len(), 1, "{produced:?}");
     assert_eq!(produced[0].session_id, session);
-    assert_eq!(produced[0].notification.subject_id, review.to_string());
+    assert_eq!(produced[0].notification.event.review(), Some(review));
     assert!(produced[0].wake);
     let settled = settled_import(&produced[0]);
     assert_eq!(settled.source, ImportWorkspace::Notion);
@@ -751,7 +754,7 @@ async fn a_failed_write_tells_its_session_why_without_the_providers_text(pool: P
         .find(|notification| {
             matches!(
                 notification.notification.event,
-                NotificationEvent::ReviewSettled(_)
+                NotificationEvent::ReviewSettled { .. }
             )
         })
         .expect("the write settled");

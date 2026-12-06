@@ -61,6 +61,15 @@ impl Presentation {
         }
         Ok(self.pkg.read(part)?.into_owned())
     }
+
+    /// The bytes of an embedded package, such as a chart's workbook
+    /// (`ChartDataSource.workbook`).
+    pub fn embedded_bytes(&self, part: &str) -> Result<Vec<u8>> {
+        if !part.starts_with("/ppt/embeddings/") || !self.pkg.has_part(part) {
+            return Err(Error::NotFound(format!("embedded part {part}")));
+        }
+        Ok(self.pkg.read(part)?.into_owned())
+    }
 }
 
 #[cfg(test)]

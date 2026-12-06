@@ -18,6 +18,7 @@ use crate::domain::service::{CalendarService, GoogleCalendarBackfillFailureServi
 use crate::domain::team::{CalendarTeamRepository, TeamCalendarSharing};
 use crate::domain::time_zone::{TimeZoneFacts, TimeZoneSettingsChange, TimeZoneUpdate};
 use crate::outbound::pg_team::PgCalendarTeamRepository;
+use crate::test_spans::{attribute, recorded_span};
 use chrono::{Duration, SubsecRound, TimeZone};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
@@ -7429,6 +7430,81 @@ async fn echoes_landing_out_of_order_keep_the_newer_schedule(pool: PgPool) {
         timed(later_start),
         "the older echo does not roll the schedule back"
     );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_write_span_tells_an_echo_that_moved_the_event_from_one_held_back(pool: PgPool) {
+    let member = "macro|teo@example.com";
+    let link_id = insert_link(&pool, member).await;
+    let repo = PgCalendarRepository::new(pool.clone());
+    let (account_id, primary_calendar_id) = provider_ids(&repo, link_id).await;
+    let shared_calendar_id = insert_shared_calendar(&repo, account_id, "writer", &[]).await;
+    let uid = "teo-move@example.com";
+    let starts_at = (Utc::now() + Duration::hours(3)).trunc_subsecs(0);
+    repo.upsert_event_fixture(member_primary_upsert(
+        member,
+        link_id,
+        (account_id, primary_calendar_id),
+        uid,
+        starts_at,
+    ))
+    .await
+    .unwrap();
+    repo.upsert_event_fixture(shared_copy_upsert(
+        member,
+        link_id,
+        (account_id, shared_calendar_id),
+        uid,
+        starts_at,
+    ))
+    .await
+    .unwrap();
+
+    let mut primary_echo = member_primary_upsert(
+        member,
+        link_id,
+        (account_id, primary_calendar_id),
+        uid,
+        starts_at + Duration::hours(3),
+    );
+    primary_echo.event.sequence = 1;
+    primary_echo.event.updated_at = starts_at + Duration::hours(2);
+    let moved = recorded_span("upsert_event", async {
+        repo.upsert_event(CalendarEventWrite::UserMutation(primary_echo.clone()))
+            .await
+            .unwrap();
+    })
+    .await;
+    assert_eq!(attribute(&moved, "schedule"), "written");
+
+    let mut shared_echo = shared_copy_upsert(
+        member,
+        link_id,
+        (account_id, shared_calendar_id),
+        uid,
+        starts_at + Duration::hours(2),
+    );
+    shared_echo.event.sequence = 1;
+    shared_echo.event.updated_at = starts_at + Duration::hours(1);
+    let held = recorded_span("upsert_event", async {
+        repo.upsert_event(CalendarEventWrite::UserMutation(shared_echo))
+            .await
+            .unwrap();
+    })
+    .await;
+    assert_eq!(
+        attribute(&held, "schedule"),
+        "older_than_schedule",
+        "an edit answered with the provider's copy still says it left the time"
+    );
+
+    let repeated = recorded_span("upsert_event", async {
+        repo.upsert_event(CalendarEventWrite::UserMutation(primary_echo))
+            .await
+            .unwrap();
+    })
+    .await;
+    assert_eq!(attribute(&repeated, "schedule"), "unchanged_copy");
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

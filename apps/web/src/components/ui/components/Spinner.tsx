@@ -6,9 +6,13 @@ export type SpinnerSize = 'sm' | 'md' | 'lg';
 
 export type SpinnerProps = {
   size?: SpinnerSize;
+  /** Use a contrasting semantic ink track for check status instead of quiet current color. */
+  track?: 'current' | 'border';
   label?: string;
   /** Use when nearby content already describes the loading state. */
   decorative?: boolean;
+  /** Disable motion for status markers outside loading content, such as filter tabs. */
+  animated?: boolean;
   class?: string;
 };
 
@@ -41,9 +45,18 @@ export function Spinner(props: SpinnerProps) {
         stroke="currentColor"
         stroke-width="2.5"
         aria-hidden="true"
-        class="size-full motion-safe:animate-spin"
+        class={cn(
+          'size-full',
+          props.animated !== false && 'motion-safe:animate-spin'
+        )}
       >
-        <circle cx="12" cy="12" r="9" opacity="0.2" />
+        <circle
+          cx="12"
+          cy="12"
+          r="9"
+          class={props.track === 'border' ? 'stroke-ink-muted' : undefined}
+          opacity={props.track === 'border' ? undefined : '0.2'}
+        />
         <circle
           cx="12"
           cy="12"

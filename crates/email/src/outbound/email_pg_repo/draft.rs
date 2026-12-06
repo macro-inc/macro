@@ -1,8 +1,12 @@
 use super::{client_id_mapping, message, thread};
+use crate::domain::draft_reply::{
+    AHEAD_DRAFTS_PER_DAY, ClaimedWrite, DraftReplyTrigger, MacroDraftInsert, MacroDraftOrigin,
+    WRITE_CLAIM_SECONDS, WriteClaim,
+};
 use crate::domain::models::{
     EmailErr, ResolvedDraftInput, SettledDraftIds, ThreadRow, UpsertedContacts,
 };
-use chrono::Utc;
+use chrono::{TimeDelta, Utc};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -16,11 +20,56 @@ pub(super) async fn operation_facts(
     >,
     sqlx::Error,
 > {
-    use crate::domain::models::mailbox_operation::MessageOperationFacts;
-    let rows = sqlx::query!("SELECT d.message_id,d.state,d.revision,m.provider_version,d.error_code,d.checkpoint->>'stage' AS stage FROM email_mailbox_drafts d JOIN email_messages m ON m.id = d.message_id WHERE d.message_id = ANY($1)",ids).fetch_all(pool).await?;
+    use crate::domain::models::mailbox_operation::{MessageOperationFacts, SendRejection};
+    let rows = sqlx::query!(
+        r#"
+        SELECT
+            d.message_id,
+            d.state,
+            d.revision,
+            m.provider_version,
+            d.error_code,
+            d.checkpoint->>'stage' AS stage,
+            d.checkpoint->>'send_rejection_reason' AS send_rejection_reason,
+            CASE
+                WHEN d.checkpoint->'revision' = to_jsonb(d.revision)
+                THEN d.checkpoint->'send_refusal'
+            END AS send_refusal
+        FROM
+            email_mailbox_drafts d
+        JOIN
+            email_messages m ON m.id = d.message_id
+        WHERE
+            d.message_id = ANY($1)
+        "#,
+        ids,
+    )
+    .fetch_all(pool)
+    .await?;
     let mut result = rows
         .into_iter()
         .map(|row| {
+            // A newer checkpoint vocabulary must not hide the rest of an old draft.
+            let reason = row.send_rejection_reason.and_then(|value| {
+                serde_json::from_value(serde_json::Value::String(value))
+                    .inspect_err(|_| {
+                        tracing::warn!(
+                            message_id = %row.message_id,
+                            "Ignoring an unknown stored send rejection reason"
+                        );
+                    })
+                    .ok()
+            });
+            let refusal = row.send_refusal.and_then(|value| {
+                serde_json::from_value(value)
+                    .inspect_err(|_| {
+                        tracing::warn!(
+                            message_id = %row.message_id,
+                            "Ignoring an unknown stored submission refusal"
+                        );
+                    })
+                    .ok()
+            });
             Ok((
                 row.message_id,
                 MessageOperationFacts {
@@ -29,6 +78,7 @@ pub(super) async fn operation_facts(
                     revision: row.revision,
                     remote_version: row.provider_version,
                     issue: row.error_code.map(operation_enum).transpose()?,
+                    send_rejection: SendRejection::from_parts(reason, refusal),
                 },
             ))
         })
@@ -49,6 +99,7 @@ pub(super) async fn operation_facts(
                 issue: Some(operation_enum(
                     row.issue.unwrap_or_else(|| "move_pending".into()),
                 )?),
+                send_rejection: None,
             },
         );
     }
@@ -86,6 +137,266 @@ pub(crate) async fn insert_message(
     Ok(settled)
 }
 
+/// Hold the replied-to message's lock for the rest of the transaction: the
+/// lock Macro's reply writes claim a message under and save their draft under.
+async fn lock_replied_message(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    replying_to_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtextextended('email_macro_reply_draft:' || $1::uuid::text, 0))",
+        replying_to_id,
+    )
+    .execute(&mut **tx)
+    .await?;
+    Ok(())
+}
+
+/// Claim a replied-to message for one of Macro's reply writes, as
+/// `DraftReplyStore::claim_write` describes. A draft written ahead of time
+/// takes the person's cap lock first, then the message's lock: always in that
+/// order. The save takes the message's lock, then (ahead of time) its
+/// thread's, and never the person's.
+#[tracing::instrument(name = "email.draft_reply.claim", skip(pool, user_id), err)]
+pub(crate) async fn claim_macro_reply_write(
+    pool: &PgPool,
+    user_id: &str,
+    claim: WriteClaim,
+) -> Result<ClaimedWrite, sqlx::Error> {
+    let mut tx = super::begin(pool).await?;
+    if claim.trigger == DraftReplyTrigger::Ahead {
+        sqlx::query!(
+            "SELECT pg_advisory_xact_lock(hashtextextended('email_draft_reply_cap:' || $1::text, 0))",
+            user_id,
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
+    lock_replied_message(&mut tx, claim.replying_to_id).await?;
+    if let Some(draft) =
+        message::get_draft_replying_to(&mut *tx, claim.link_id, claim.replying_to_id).await?
+    {
+        return Ok(ClaimedWrite::Existing(Some(draft.db_id)));
+    }
+    // A reply of Macro's on its way out still answers the message; one that
+    // was discarded doesn't.
+    let sending = sqlx::query_scalar!(
+        r#"
+        SELECT o.draft_id
+        FROM email_draft_reply_origins o
+        JOIN email_messages m ON m.id = o.draft_id
+        WHERE o.replying_to_id = $1
+          AND (m.is_sent OR NOT (
+              COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)
+              OR EXISTS (
+                  SELECT 1 FROM email_mailbox_drafts d
+                  WHERE d.message_id = m.id AND d.delete_requested
+              )
+          ))
+        "#,
+        claim.replying_to_id,
+    )
+    .fetch_optional(&mut *tx)
+    .await?;
+    if let Some(draft_id) = sending {
+        return Ok(ClaimedWrite::Existing(Some(draft_id)));
+    }
+    let running = sqlx::query_scalar!(
+        r#"
+        SELECT EXISTS (
+            SELECT 1 FROM email_draft_reply_writes
+            WHERE replying_to_id = $1 AND finished_at IS NULL AND started_at > $2
+        ) AS "running!"
+        "#,
+        claim.replying_to_id,
+        claim.now - TimeDelta::seconds(WRITE_CLAIM_SECONDS),
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    if running {
+        return Ok(ClaimedWrite::Existing(None));
+    }
+    if claim.trigger == DraftReplyTrigger::Ahead {
+        let written = sqlx::query_scalar!(
+            r#"
+            SELECT COUNT(*) AS "count!"
+            FROM email_draft_reply_writes
+            WHERE user_id = $1 AND trigger = 'ahead' AND started_at > $2
+            "#,
+            user_id,
+            claim.now - TimeDelta::days(1),
+        )
+        .fetch_one(&mut *tx)
+        .await?;
+        if written >= i64::from(AHEAD_DRAFTS_PER_DAY) {
+            return Ok(ClaimedWrite::DailyCap);
+        }
+    }
+    // Nothing reads a write past a day.
+    sqlx::query!(
+        "DELETE FROM email_draft_reply_writes WHERE user_id = $1 AND started_at < $2",
+        user_id,
+        claim.now - TimeDelta::days(2),
+    )
+    .execute(&mut *tx)
+    .await?;
+    let write_id = Uuid::now_v7();
+    let trigger: &str = claim.trigger.into();
+    sqlx::query!(
+        r#"
+        INSERT INTO email_draft_reply_writes (id, user_id, replying_to_id, trigger, started_at)
+        VALUES ($1, $2, $3, $4, $5)
+        "#,
+        write_id,
+        user_id,
+        claim.replying_to_id,
+        trigger,
+        claim.now,
+    )
+    .execute(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(ClaimedWrite::Claimed(write_id))
+}
+
+/// End one of Macro's reply writes; the row stays for the daily cap.
+pub(crate) async fn finish_macro_reply_write(
+    pool: &PgPool,
+    write_id: Uuid,
+) -> Result<(), sqlx::Error> {
+    sqlx::query!(
+        "UPDATE email_draft_reply_writes SET finished_at = NOW() WHERE id = $1",
+        write_id,
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Insert a reply draft Macro wrote, with its origin row, unless the message
+/// already has an unsent reply draft in the inbox, or, for a draft written
+/// ahead of time, the thread has any unsent draft. Runs under the replied-to
+/// message's lock, and the draft lookups run again under it, so a person's
+/// save that committed first is kept.
+#[tracing::instrument(skip(pool, input, contacts, new_thread, origin), err)]
+pub(crate) async fn insert_macro_reply_draft(
+    pool: &PgPool,
+    input: &ResolvedDraftInput,
+    contacts: &UpsertedContacts,
+    link_id: Uuid,
+    new_thread: Option<ThreadRow>,
+    origin: &MacroDraftOrigin,
+) -> Result<MacroDraftInsert, EmailErr> {
+    let mut tx = super::begin(pool).await.map_err(anyhow::Error::from)?;
+    lock_replied_message(&mut tx, origin.replying_to_id)
+        .await
+        .map_err(anyhow::Error::from)?;
+    if let Some(existing) = message::get_draft_replying_to(&mut *tx, link_id, origin.replying_to_id)
+        .await
+        .map_err(anyhow::Error::from)?
+    {
+        return Ok(MacroDraftInsert::Existing(existing.db_id));
+    }
+    if origin.trigger == DraftReplyTrigger::Ahead {
+        // Two drafts written ahead of time for different messages of one
+        // thread check the thread one after the other: the message's lock,
+        // then the thread's, always in that order.
+        sqlx::query!(
+            r#"
+            SELECT pg_advisory_xact_lock(hashtextextended('email_macro_reply_thread:' || thread_id::text, 0))
+            FROM email_messages WHERE id = $1
+            "#,
+            origin.replying_to_id,
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(anyhow::Error::from)?;
+        let thread_has_draft = sqlx::query_scalar!(
+            r#"
+            SELECT EXISTS (
+                SELECT 1 FROM email_messages d
+                WHERE d.thread_id = (SELECT thread_id FROM email_messages WHERE id = $1)
+                  AND d.is_draft
+                  AND NOT d.is_sent
+                  AND NOT COALESCE((d.mailbox_state->>'provider_missing')::boolean, false)
+                  AND NOT EXISTS (
+                      SELECT 1 FROM email_mailbox_drafts md
+                      WHERE md.message_id = d.id AND md.delete_requested
+                  )
+            ) AS "has_draft!"
+            "#,
+            origin.replying_to_id,
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(anyhow::Error::from)?;
+        if thread_has_draft {
+            return Ok(MacroDraftInsert::ThreadHasDraft);
+        }
+    }
+    // A draft of Macro's to this message that was discarded (a provider
+    // tombstone, or a delete on its way) frees the message for this one.
+    sqlx::query!(
+        r#"
+        DELETE FROM email_draft_reply_origins o
+        USING email_messages m
+        WHERE o.replying_to_id = $1
+          AND m.id = o.draft_id
+          AND NOT m.is_sent
+          AND (
+              COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)
+              OR EXISTS (
+                  SELECT 1 FROM email_mailbox_drafts d
+                  WHERE d.message_id = m.id AND d.delete_requested
+              )
+          )
+        "#,
+        origin.replying_to_id,
+    )
+    .execute(&mut *tx)
+    .await
+    .map_err(anyhow::Error::from)?;
+
+    let Some(settled) =
+        insert_message_in_transaction(&mut tx, input, contacts, link_id, new_thread, true).await?
+    else {
+        return Ok(MacroDraftInsert::Rejected);
+    };
+    let trigger: &str = origin.trigger.into();
+    let recorded = sqlx::query_scalar!(
+        r#"
+        INSERT INTO email_draft_reply_origins
+            (draft_id, replying_to_id, link_id, user_id, trigger, model)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (replying_to_id) DO NOTHING
+        RETURNING draft_id
+        "#,
+        settled.message_db_id,
+        origin.replying_to_id,
+        link_id,
+        origin.user_id,
+        trigger,
+        origin.model,
+    )
+    .fetch_optional(&mut *tx)
+    .await
+    .map_err(anyhow::Error::from)?;
+    if recorded.is_none() {
+        // Macro already wrote a reply to this message that is no longer an
+        // unsent draft (sending it is still on its way): write no second one.
+        let earlier = sqlx::query_scalar!(
+            "SELECT draft_id FROM email_draft_reply_origins WHERE replying_to_id = $1",
+            origin.replying_to_id,
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(anyhow::Error::from)?;
+        return Ok(MacroDraftInsert::Existing(earlier));
+    }
+    tx.commit().await.map_err(anyhow::Error::from)?;
+    Ok(MacroDraftInsert::Inserted(settled))
+}
+
 pub(super) async fn insert_message_in_transaction(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     input: &ResolvedDraftInput,
@@ -96,11 +407,32 @@ pub(super) async fn insert_message_in_transaction(
 ) -> Result<Option<SettledDraftIds>, EmailErr> {
     // Match the mailbox workers' link -> message lock order, and revalidate the
     // actor at the transaction that accepts an Outlook write.
-    let mailbox = sqlx::query!(r#"
-        SELECT macro_id,
-            ($2::text = macro_id OR EXISTS (SELECT 1 FROM macro_user_links u WHERE u.link_id = email_links.id AND u.primary_macro_id = $2)) AS authorized
-        FROM email_links WHERE id = $1 AND provider = 'OUTLOOK' FOR SHARE
-    "#,link_id,input.actor_id).fetch_optional(&mut **tx).await.map_err(anyhow::Error::from)?;
+    let mailbox = sqlx::query!(
+        r#"
+        SELECT
+            macro_id,
+            ($2::text = macro_id
+                OR EXISTS (
+                    SELECT
+                        1
+                    FROM
+                        macro_user_links u
+                    WHERE
+                        u.link_id = email_links.id
+                        AND u.primary_macro_id = $2)) AS authorized
+        FROM
+            email_links
+        WHERE
+            id = $1
+            AND provider IN ('OUTLOOK', 'IMAP')
+            FOR SHARE
+        "#,
+        link_id,
+        input.actor_id,
+    )
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(anyhow::Error::from)?;
     if mailbox
         .as_ref()
         .is_some_and(|mailbox| mailbox.authorized != Some(true))
@@ -376,39 +708,161 @@ pub(super) async fn snapshot_outlook_draft(
     link_id: Uuid,
     actor: &str,
 ) -> Result<(), sqlx::Error> {
-    sqlx::query!(r#"
-        INSERT INTO email_mailbox_drafts (message_id,link_id,generation,actor_id,desired_content,base_version,provider_id)
-        SELECT m.id,m.link_id,l.sync_generation,$3,
-            jsonb_build_object('db_id',m.id,'provider_id',m.provider_id,'replying_to_id',m.replying_to_id,
-                'provider_thread_id',m.provider_thread_id,'thread_db_id',m.thread_id,'subject',COALESCE(m.subject,''),
-                'body_text',m.body_text,'body_html',m.body_html_sanitized,'body_macro',m.body_macro,'headers_json',m.headers_jsonb,
-                'actor_id',$3::text,'send_time',(SELECT send_time FROM email_scheduled_messages WHERE message_id = m.id),
-                'to',COALESCE(recipients.to_addresses,'[]'::jsonb),'cc',COALESCE(recipients.cc_addresses,'[]'::jsonb),'bcc',COALESCE(recipients.bcc_addresses,'[]'::jsonb),
-                '_attachments',jsonb_build_object(
-                    'uploads',COALESCE((SELECT jsonb_agg(to_jsonb(a) ORDER BY a.id) FROM email_attachments_drafts a WHERE a.draft_id = m.id AND NOT a.upload_pending),'[]'::jsonb),
-                    'forwarded',COALESCE((SELECT jsonb_agg(jsonb_build_object('id',a.id,'filename',a.filename,'mime_type',a.mime_type,'content_id',a.content_id,
-                        'provider_attachment_id',a.provider_attachment_id,'provider_id',source.provider_id,'link_id',source.link_id,'thread_id',source.thread_id,'grant_generation',sl.grant_generation) ORDER BY a.id)
-                        FROM email_attachments_fwd f JOIN email_attachments a ON a.id = f.attachment_id JOIN email_messages source ON source.id = a.message_id JOIN email_links sl ON sl.id = source.link_id
-                        WHERE f.message_id = m.id),'[]'::jsonb),
-                    'removals',COALESCE((SELECT jsonb_agg(CASE WHEN r.provider_id IS NOT NULL THEN jsonb_build_object('kind','provider_id','value',r.provider_id) ELSE jsonb_build_object('kind','content_id','value',r.content_id) END ORDER BY r.id)
-                        FROM email_draft_attachment_removals r WHERE r.message_id = m.id),'[]'::jsonb))),
-            COALESCE((SELECT versions[cardinality(versions)] FROM email_draft_organization_versions v
-                WHERE v.message_id=m.id AND m.provider_version=ANY(v.versions)),m.provider_version),m.provider_id
-        FROM email_messages m JOIN email_links l ON l.id = m.link_id
-        CROSS JOIN LATERAL (
-            SELECT jsonb_agg(jsonb_build_object('email',c.email_address,'name',COALESCE(r.name,c.name))) FILTER (WHERE r.recipient_type = 'TO') AS to_addresses,
-                jsonb_agg(jsonb_build_object('email',c.email_address,'name',COALESCE(r.name,c.name))) FILTER (WHERE r.recipient_type = 'CC') AS cc_addresses,
-                jsonb_agg(jsonb_build_object('email',c.email_address,'name',COALESCE(r.name,c.name))) FILTER (WHERE r.recipient_type = 'BCC') AS bcc_addresses
-            FROM email_message_recipients r JOIN email_contacts c ON c.id = r.contact_id WHERE r.message_id = m.id
-        ) recipients
-        WHERE m.id = $1 AND m.link_id = $2 AND l.provider = 'OUTLOOK'
-        ON CONFLICT (message_id) DO UPDATE SET
-            revision = email_mailbox_drafts.revision + 1,desired_content = EXCLUDED.desired_content,actor_id = EXCLUDED.actor_id,
-            checkpoint = CASE WHEN email_mailbox_drafts.state = 'synced' OR (email_mailbox_drafts.state='failed' AND email_mailbox_drafts.error_code='invalid_content') THEN NULL ELSE email_mailbox_drafts.checkpoint END,
-            error_code = CASE WHEN email_mailbox_drafts.state='failed' AND email_mailbox_drafts.error_code='invalid_content' THEN NULL ELSE email_mailbox_drafts.error_code END,
-            state = CASE WHEN email_mailbox_drafts.state IN ('synced','failed','cancelled') THEN 'pending' ELSE email_mailbox_drafts.state END,
-            available_at = now(),updated_at = now()
-    "#,message_id,link_id,actor).execute(&mut *tx).await?;
+    sqlx::query!(
+        r#"
+        INSERT INTO email_mailbox_drafts (message_id, link_id, generation, actor_id, desired_content, base_version, provider_id)
+        SELECT
+            m.id,
+            m.link_id,
+            l.sync_generation,
+            $3,
+            jsonb_build_object(
+                'db_id', m.id,
+                'provider_id', m.provider_id,
+                'replying_to_id', m.replying_to_id,
+                'provider_thread_id', m.provider_thread_id,
+                'thread_db_id', m.thread_id,
+                'subject', COALESCE(m.subject, ''),
+                'body_text', m.body_text,
+                'body_html', m.body_html_sanitized,
+                'body_macro', m.body_macro,
+                'headers_json', m.headers_jsonb,
+                'actor_id', $3::text,
+                'send_time', (
+                    SELECT
+                        send_time
+                    FROM email_scheduled_messages
+                    WHERE
+                        message_id = m.id),
+                'to', COALESCE(recipients.to_addresses, '[]'::jsonb),
+                'cc', COALESCE(recipients.cc_addresses, '[]'::jsonb),
+                'bcc', COALESCE(recipients.bcc_addresses, '[]'::jsonb),
+                '_attachments', jsonb_build_object(
+                    'uploads', COALESCE((
+                        SELECT
+                            jsonb_agg(to_jsonb (a)
+                        ORDER BY a.id)
+                        FROM email_attachments_drafts a
+                        WHERE
+                            a.draft_id = m.id
+                            AND NOT a.upload_pending), '[]'::jsonb),
+                    'forwarded', COALESCE((
+                        SELECT
+                            jsonb_agg(
+                                jsonb_build_object(
+                                    'id', a.id,
+                                    'filename', a.filename,
+                                    'mime_type', a.mime_type,
+                                    'content_id', a.content_id,
+                                    'provider_attachment_id', a.provider_attachment_id,
+                                    'provider_id', source.provider_id,
+                                    'link_id', source.link_id,
+                                    'thread_id', source.thread_id,
+                                    'grant_generation', sl.grant_generation
+                                )
+                                ORDER BY a.id
+                            )
+                        FROM email_attachments_fwd f
+                        JOIN email_attachments a ON a.id = f.attachment_id
+                        JOIN email_messages source ON source.id = a.message_id
+                        JOIN email_links sl ON sl.id = source.link_id
+                        WHERE
+                            f.message_id = m.id), '[]'::jsonb),
+                    'removals', COALESCE((
+                        SELECT
+                            jsonb_agg(
+                                CASE WHEN r.provider_id IS NOT NULL THEN
+                                    jsonb_build_object(
+                                        'kind', 'provider_id',
+                                        'value', r.provider_id
+                                    )
+                                ELSE
+                                    jsonb_build_object(
+                                        'kind', 'content_id',
+                                        'value', r.content_id
+                                    )
+                                END ORDER BY r.id
+                            )
+                        FROM email_draft_attachment_removals r
+                        WHERE
+                            r.message_id = m.id), '[]'::jsonb)
+                )
+            ),
+            COALESCE((
+                SELECT
+                    versions[cardinality(versions)]
+                FROM email_draft_organization_versions v
+                WHERE
+                    v.message_id = m.id
+                    AND m.provider_version = ANY (v.versions)), m.provider_version),
+            m.provider_id
+        FROM
+            email_messages m
+            JOIN email_links l ON l.id = m.link_id
+            CROSS JOIN LATERAL (
+                SELECT
+                    jsonb_agg(
+                        jsonb_build_object(
+                            'email', c.email_address,
+                            'name', COALESCE(r.name, c.name)
+                        )
+                        ORDER BY r.contact_id
+                    ) FILTER (WHERE r.recipient_type = 'TO') AS to_addresses,
+                    jsonb_agg(
+                        jsonb_build_object(
+                            'email', c.email_address,
+                            'name', COALESCE(r.name, c.name)
+                        )
+                        ORDER BY r.contact_id
+                    ) FILTER (WHERE r.recipient_type = 'CC') AS cc_addresses,
+                    jsonb_agg(
+                        jsonb_build_object(
+                            'email', c.email_address,
+                            'name', COALESCE(r.name, c.name)
+                        )
+                        ORDER BY r.contact_id
+                    ) FILTER (WHERE r.recipient_type = 'BCC') AS bcc_addresses
+                FROM
+                    email_message_recipients r
+                    JOIN email_contacts c ON c.id = r.contact_id
+                WHERE
+                    r.message_id = m.id) recipients
+        WHERE
+            m.id = $1
+            AND m.link_id = $2
+            AND l.provider IN ('OUTLOOK', 'IMAP')
+        ON CONFLICT (message_id)
+            DO UPDATE SET
+                revision = email_mailbox_drafts.revision + 1,
+                desired_content = EXCLUDED.desired_content,
+                actor_id = EXCLUDED.actor_id,
+                checkpoint = CASE WHEN email_mailbox_drafts.state = 'synced'
+                    OR (email_mailbox_drafts.state = 'failed'
+                        AND email_mailbox_drafts.error_code = 'invalid_content') THEN
+                    NULL
+                ELSE
+                    email_mailbox_drafts.checkpoint
+                END,
+                error_code = CASE WHEN email_mailbox_drafts.state = 'failed'
+                    AND email_mailbox_drafts.error_code = 'invalid_content' THEN
+                    NULL
+                ELSE
+                    email_mailbox_drafts.error_code
+                END,
+                state = CASE WHEN email_mailbox_drafts.state IN ('synced', 'failed', 'cancelled') THEN
+                    'pending'
+                ELSE
+                    email_mailbox_drafts.state
+                END,
+                available_at = now(),
+                updated_at = now()
+        "#,
+        message_id,
+        link_id,
+        actor,
+    )
+    .execute(&mut *tx)
+    .await?;
     sqlx::query!(
         "DELETE FROM email_draft_organization_versions WHERE message_id=$1",
         message_id

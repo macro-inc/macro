@@ -6,11 +6,17 @@
 //! access is revoked and keeps raw cursors stable when rows are filtered.
 
 use super::ports::ActivityAudienceExpander;
+use super::property_visibility::{
+    ActivityPropertyVisibility, PropertyVisibilityError, filter_property_records, property_ids,
+    property_is_visible,
+};
 use crate::domain::ports::{ActivityFeedPage, ActivityRange, ActivityReads, EntityActivityMap};
 use crate::{ActivityOverview, ActivityRecord, ActivityWindow, EntityType};
 use chrono::{DateTime, Utc};
+use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
-use std::{collections::HashSet, num::NonZeroU32};
+use model_owner::Owner;
+use std::{collections::HashSet, num::NonZeroU32, sync::Arc};
 use uuid::Uuid;
 
 #[cfg(test)]
@@ -28,6 +34,9 @@ pub enum VisibleActivityError {
     /// Current entity permissions could not be resolved.
     #[error("activity access lookup failed")]
     Access(#[source] Box<dyn std::error::Error + Send + Sync>),
+    /// The properties domain could not resolve definition access.
+    #[error(transparent)]
+    Definition(#[from] PropertyVisibilityError),
 }
 
 /// Whether a retained activity row requires a fresh entity permission check.
@@ -45,12 +54,17 @@ pub fn requires_current_visibility(kind: EntityType) -> bool {
 pub struct VisibleActivityReads<R, A> {
     reads: R,
     access: A,
+    properties: Arc<dyn ActivityPropertyVisibility>,
 }
 
 impl<R, A> VisibleActivityReads<R, A> {
     /// Compose using the owning activity reader and access service.
-    pub fn new(reads: R, access: A) -> Self {
-        Self { reads, access }
+    pub fn new(reads: R, access: A, properties: Arc<dyn ActivityPropertyVisibility>) -> Self {
+        Self {
+            reads,
+            access,
+            properties,
+        }
     }
 }
 
@@ -90,13 +104,20 @@ impl<R, A: ActivityAudienceExpander> VisibleActivityReads<R, A> {
                     .collect(),
             )
             .await?;
-        Ok(records
+        let records = records
             .into_iter()
             .filter(|record| {
                 !needs_check(record.entity_type)
                     || visible.contains(&(record.entity_type, record.entity_id.clone()))
             })
-            .collect())
+            .collect();
+        filter_property_records(
+            self.properties.as_ref(),
+            Some(&Owner::User(viewer.copied().into_owned())),
+            records,
+        )
+        .await
+        .map_err(VisibleActivityError::Definition)
     }
 }
 
@@ -209,13 +230,29 @@ impl<R: ActivityReads + Send + Sync, A: ActivityAudienceExpander> ActivityReads
 
     async fn entity_activity(
         &self,
+        viewer: &MacroUserIdStr<'_>,
         keys: &[(EntityType, String)],
         per_entity_limit: u32,
     ) -> Result<EntityActivityMap, Self::Err> {
-        // Entity edges are reached through already-authorized entity reads.
-        self.reads
-            .entity_activity(keys, per_entity_limit)
+        // Entity edges already authorize the parent, but that does not grant
+        // access to another user's private property changes on that entity.
+        let mut result = self
+            .reads
+            .entity_activity(viewer, keys, per_entity_limit)
             .await
-            .map_err(|error| VisibleActivityError::Read(Box::new(error)))
+            .map_err(|error| VisibleActivityError::Read(Box::new(error)))?;
+        let ids = property_ids(result.values().flatten());
+        let visible = if ids.is_empty() {
+            HashSet::new()
+        } else {
+            self.properties
+                .visible_properties(Some(&Owner::User(viewer.copied().into_owned())), &ids)
+                .await
+                .map_err(VisibleActivityError::Definition)?
+        };
+        for records in result.values_mut() {
+            records.retain(|record| property_is_visible(record, &visible));
+        }
+        Ok(result)
     }
 }

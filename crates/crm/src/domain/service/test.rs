@@ -1371,17 +1371,19 @@ async fn set_email_sync_requires_admin_role() {
 
 #[tokio::test]
 async fn set_company_hidden_requires_admin_role() {
-    let err = service()
-        .set_company_hidden(&company_edit_receipt_with_role(TeamRole::Member), true)
-        .await
-        .unwrap_err();
-    assert!(matches!(err, CrmError::AdminRoleRequired));
-
-    for role in [TeamRole::Admin, TeamRole::Owner] {
-        service()
-            .set_company_hidden(&company_edit_receipt_with_role(role), true)
+    for hidden in [true, false] {
+        let err = service()
+            .set_company_hidden(&company_edit_receipt_with_role(TeamRole::Member), hidden)
             .await
-            .unwrap();
+            .unwrap_err();
+        assert!(matches!(err, CrmError::AdminRoleRequired));
+
+        for role in [TeamRole::Admin, TeamRole::Owner] {
+            service()
+                .set_company_hidden(&company_edit_receipt_with_role(role), hidden)
+                .await
+                .unwrap();
+        }
     }
 }
 

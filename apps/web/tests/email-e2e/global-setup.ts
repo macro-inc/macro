@@ -3,11 +3,12 @@
 // local stack.
 
 import { spawn } from 'node:child_process';
-import { rmSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { createInterface } from 'node:readline';
 import { fileURLToPath } from 'node:url';
 import type { FullConfig } from '@playwright/test';
+import { DIST } from './harness/front';
 import {
   checkStandIns,
   LocalStack,
@@ -17,6 +18,20 @@ import { checkSignUpCounter } from './harness/sign-up-limit';
 import { currentRun, runPaths, runReports } from './ledger/paths';
 
 const REPOSITORY = fileURLToPath(new URL('../../../../', import.meta.url));
+
+function requireLocalBundle(): void {
+  const indexPath = join(DIST, 'index.html');
+  if (
+    !existsSync(indexPath) ||
+    /<link\b[^>]*rel="preconnect"[^>]*crossorigin="use-credentials"/.test(
+      readFileSync(indexPath, 'utf8')
+    )
+  ) {
+    throw new Error(
+      'Email browser tests require a local-only, same-origin bundle. Run just build-email-e2e in apps/web.'
+    );
+  }
+}
 
 /** The databases a Redis hands out to stacks, with its default of 16. */
 const REDIS_DATABASES = 15;
@@ -35,6 +50,8 @@ export default async function globalSetup(
     for (const report of runReports(currentRun()))
       rmSync(report, { force: true });
   }
+
+  requireLocalBundle();
 
   // The local stack is already running, and so is a named stack server.
   const local = localStackAddresses();
@@ -59,9 +76,10 @@ export default async function globalSetup(
     // Started stacks, one for every two workers (the server's `pool`): a
     // test takes one and the next is started while the test runs. A stack
     // starts in a fraction of the time a test takes, so half as many as
-    // the workers are enough, and each holds about 40 connections of a
-    // Postgres that CI gives 600. Each also leases one of Redis's
-    // databases, 15 by default, which the tests' own stacks come first for.
+    // the workers are enough. Each holds about 25 connections of a Postgres
+    // that CI gives 600 while it waits, about 50 once its test runs, and
+    // leases one of Redis's databases, 15 by default, which the tests' own
+    // stacks come first for.
     env: {
       EMAIL_E2E_BIN_DIR: dirname(binary),
       EMAIL_E2E_STACK_POOL: String(

@@ -4,19 +4,21 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
-
 import type { EditOpOneOfTwozerothreeOp } from './editOpOneOfTwozerothreeOp';
-import type { GuideSpec } from './guideSpec';
 
 /**
- * Replaces the deck's drawing guides (PowerPoint's View ▸ Guides): the
-dashed lines shown over every slide for lining shapes up, which
-shapes snap to while dragged. Pass the whole list (the deck outline's
-`guides`, changed); an empty list removes every guide. Guides that
-slide layouts and masters define are not affected.
+ * Starts a new section at a slide: the section takes that slide and the
+slides after it in its current section. In a deck without sections,
+the slides before it go into a "Default Section", as in PowerPoint.
+The new section's id is reported in the result.
  */
 export type EditOpOneOfTwozerothree = {
-  /** The guides, in order. */
-  guides: GuideSpec[];
+  /**
+   * Id of the section's first slide.
+   * @minimum 0
+   */
+  beforeSlide: number;
+  /** Section name. */
+  name: string;
   op: EditOpOneOfTwozerothreeOp;
 };

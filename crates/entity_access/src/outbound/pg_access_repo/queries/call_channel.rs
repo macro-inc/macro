@@ -13,6 +13,8 @@ pub struct CallChannelRow {
     pub channel_id: Option<Uuid>,
     /// The share permission ID for this call.
     pub share_permission_id: String,
+    /// Whether the call was imported rather than held in Macro.
+    pub imported: bool,
 }
 
 /// Look up a call's channel and share permission by call ID.
@@ -26,7 +28,8 @@ pub async fn get_call_channel(
     sqlx::query_as!(
         CallChannelRow,
         r#"
-        SELECT channel_id AS "channel_id?", share_permission_id AS "share_permission_id!"
+        SELECT channel_id AS "channel_id?", share_permission_id AS "share_permission_id!",
+               created_via <> 'native' AS "imported!"
         FROM call_entities
         WHERE id = $1
         "#,
@@ -57,11 +60,12 @@ pub async fn get_call_channel_by_channel_id(
     sqlx::query_as!(
         CallChannelRow,
         r#"
-        SELECT channel_id AS "channel_id?", share_permission_id AS "share_permission_id!"
+        SELECT channel_id AS "channel_id?", share_permission_id AS "share_permission_id!",
+               false AS "imported!"
         FROM calls
         WHERE channel_id = $1
         UNION ALL
-        SELECT channel_id, share_permission_id
+        SELECT channel_id, share_permission_id, false
         FROM call_records
         WHERE channel_id = $1
         ORDER BY 1

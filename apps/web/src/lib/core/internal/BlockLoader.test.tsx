@@ -139,6 +139,7 @@ it('recovers a cold file load once from its identity after missing-mirror retire
           name: 'pdf',
           description: 'PDF',
           accepted: {},
+          loading: () => null,
           component: () => null,
           load,
         }}
@@ -206,6 +207,7 @@ it('rechecks the generation when an accepted result reaches the resource publica
           name: 'md',
           description: 'Document',
           accepted: {},
+          loading: () => null,
           component: () => null,
           load,
         }}
@@ -256,6 +258,7 @@ it('does not reset the retry budget when both resource deliveries are retired', 
           name: 'md',
           description: 'Document',
           accepted: {},
+          loading: () => null,
           component: () => null,
           load,
         }}
@@ -301,6 +304,7 @@ it('cleans a stale successful load and honors a fresh denial after one recovery'
           name: 'md',
           description: 'Document',
           accepted: {},
+          loading: () => null,
           component: () => null,
           load,
         }}
@@ -337,6 +341,7 @@ it('stops after one superseded recovery and leaves the existing retry error', as
           name: 'pdf',
           description: 'PDF',
           accepted: {},
+          loading: () => null,
           component: () => null,
           load,
         }}
@@ -372,6 +377,7 @@ it('preserves an open email disclosure on initial and unchanged access confirmat
             name: 'email',
             description: 'Email',
             accepted: {},
+            loading: () => null,
             component: () => null,
             load,
           }}
@@ -426,6 +432,7 @@ it('retains access confirmed before a lightweight loader finishes', async () => 
           name: 'email',
           description: 'Email',
           accepted: {},
+          loading: () => null,
           component: () => null,
           load,
         }}
@@ -462,6 +469,7 @@ it('keeps document permissions unavailable until its pending load finishes', asy
           name: 'write',
           description: 'Document',
           accepted: {},
+          loading: () => null,
           component: () => null,
           load,
         }}
@@ -498,6 +506,7 @@ it.each(['MISSING', 'GONE', 'INVALID', 'PENDING'] as const)(
             name: 'write',
             description: 'Document',
             accepted: {},
+            loading: () => null,
             component: () => null,
             load,
           }}
@@ -543,6 +552,7 @@ it.each(['view', undefined] as const)(
             name: 'md',
             description: 'Document',
             accepted: {},
+            loading: () => null,
             component: () => null,
             load,
           }}
@@ -591,6 +601,7 @@ it('reconciles a stale permission-bearing load on a later unchanged confirmation
           name: 'md',
           description: 'Document',
           accepted: {},
+          loading: () => null,
           component: () => null,
           load,
         }}
@@ -624,6 +635,7 @@ it('drops a revoked open document, cleans its source, and loads fresh credential
         name: 'md',
         description: 'Document',
         accepted: {},
+        loading: () => null,
         component: () => null,
         load,
       }}
@@ -654,6 +666,7 @@ it('records an open of a block that tracks history', async () => {
         name: 'md',
         description: 'Document',
         accepted: {},
+        loading: () => null,
         component: () => null,
         load: async () => ok({ id: 'md' }),
       }}
@@ -676,6 +689,7 @@ it('reports an open for a block without open history that asks for it', async ()
         name: 'database',
         description: 'Database',
         accepted: {},
+        loading: () => null,
         component: () => null,
         openTrackingEnabled: false,
         openAnalyticsEnabled: true,
@@ -726,6 +740,7 @@ it('reports no open for a block without open history by default', async () => {
         name: 'calendar',
         description: 'Calendar',
         accepted: {},
+        loading: () => null,
         component: () => null,
         openTrackingEnabled: false,
         load: async () => ok({ id: 'calendar' }),
@@ -771,6 +786,7 @@ it('holds the enclosing view until both data and component code are ready', asyn
             name: 'email',
             description: 'Email',
             accepted: {},
+            loading: () => null,
             component: lazy(async () => {
               await code.promise;
               return { default: () => null };

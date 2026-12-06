@@ -9,7 +9,7 @@ use crate::domain::ports::{ApiConnection, McpConnection};
 use ai_toolset::{
     RequestContext, RequestSchema, SearchableTool, ToolCallFuture, ToolInfo, ToolSet,
 };
-use macro_user_id::user_id::MacroUserIdStr;
+use macro_user_id::user_id::{AGENT_EMAIL_DOMAIN, MacroUserIdStr};
 use mcp_toolset::RemoteMcpToolSet;
 use std::fmt;
 use std::sync::Arc;
@@ -796,10 +796,6 @@ fn retry_after(
     let at = httpdate::parse_http_date(value).ok()?;
     Some(at.duration_since(now).unwrap_or_default())
 }
-
-/// The email domain of an agent teammate's account
-/// (`team_agents::domain::models::AGENT_EMAIL_DOMAIN`).
-const AGENT_EMAIL_DOMAIN: &str = "agents.macro.invalid";
 
 /// An agent teammate's account: the only kind whose connections are all
 /// removed at once, when the teammate is removed. A person's account is never

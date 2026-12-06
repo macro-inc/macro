@@ -16,6 +16,7 @@ use crate::domain::models::{
 use crate::domain::ports::{SavedAction, ScheduledActionService};
 use crate::domain::target_validation::TargetValidationError;
 use crate::domain::templates::TemplateInputError;
+use crate::domain::usage::UsageRequestError;
 use agent_session::domain::routines::RoutineSessionError;
 use ai_billing::{AiAdmissionError, PlanTier, inbound::admission::AiAdmissionErrorBody};
 use axum::extract::{FromRef, Path, Query, State, rejection::JsonRejection};
@@ -1081,6 +1082,9 @@ impl IntoResponse for ScheduledActionApiError {
                 | ActionPolicyError::NulCharacter(_) => StatusCode::BAD_REQUEST,
             };
             return (status, policy.for_caller()).into_response();
+        }
+        if let Some(usage) = error.downcast_ref::<UsageRequestError>() {
+            return (StatusCode::BAD_REQUEST, usage.to_string()).into_response();
         }
         if let Some(draft) = error.downcast_ref::<InvalidDraft>() {
             return (StatusCode::BAD_REQUEST, draft.to_string()).into_response();

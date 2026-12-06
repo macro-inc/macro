@@ -116,7 +116,7 @@ where
         check_promotable(&self.catalog, &channel, version).await?;
         Ok(self
             .channels
-            .set_target(name, version, self.clock.now())
+            .set_target(name, channel.target.as_ref(), version, self.clock.now())
             .await?)
     }
 

@@ -85,6 +85,32 @@ impl FileTypeExt for FileType {
     }
 }
 
+/// Why a document of some file type can't be stored whole through
+/// `simple_save`, which writes the uploaded bytes as a new version.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum SimpleSaveRefusal {
+    /// Images are never re-saved in place.
+    #[error("cannot simple save image file")]
+    Image,
+    /// DOCX versions are stored as parts and PDF edits as modification data;
+    /// both go through `save_document`.
+    #[error("cannot simple save {0} file; use save_document")]
+    SavedThroughSaveDocument(FileType),
+}
+
+/// Whether a document of `file_type` may be saved through `simple_save`.
+pub fn check_simple_save(file_type: FileType) -> Result<(), SimpleSaveRefusal> {
+    if file_type.is_image() {
+        return Err(SimpleSaveRefusal::Image);
+    }
+    match file_type {
+        FileType::Docx | FileType::Pdf => {
+            Err(SimpleSaveRefusal::SavedThroughSaveDocument(file_type))
+        }
+        _ => Ok(()),
+    }
+}
+
 /// extension trait for [ContentType]
 pub trait ContentTypeExt {
     /// return true if the content type is an image

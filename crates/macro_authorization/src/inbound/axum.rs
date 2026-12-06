@@ -21,7 +21,10 @@ use ::axum::{
 };
 use bot_id::BotId;
 use harness_id::HarnessId;
-use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+use macro_user_id::{
+    cowlike::CowLike,
+    user_id::{AGENT_EMAIL_DOMAIN, MacroUserIdStr},
+};
 use model_error_response::ErrorResponse;
 use model_user::UserContext;
 use rootcause::Report;
@@ -175,10 +178,6 @@ pub const AGENT_ATTRIBUTE: &str = "macro.agent.id";
 pub const BOT_ATTRIBUTE: &str = "auth.bot_id";
 /// Span attribute holding the verified harness's id.
 pub const HARNESS_ATTRIBUTE: &str = "auth.harness_id";
-
-/// The domain of an agent teammate's synthetic address
-/// (`team_agents::domain::models::AGENT_EMAIL_DOMAIN`).
-const AGENT_EMAIL_DOMAIN: &str = "agents.macro.invalid";
 
 /// The kind of a verified credential, as [`CREDENTIAL_ATTRIBUTE`] names it.
 pub fn credential_kind(origin: &CredentialOrigin) -> &'static str {

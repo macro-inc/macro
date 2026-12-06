@@ -388,6 +388,7 @@ async fn legacy_analytics_writes_and_repricing_leave_financial_evidence_unchange
                 agent_api_key_id: None,
                 agent_session_id: None,
                 agent_user_id: None,
+                routine: None,
                 cost: Usage {
                     amount,
                     model: "test-model".into(),

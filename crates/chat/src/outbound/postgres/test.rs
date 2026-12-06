@@ -45,8 +45,8 @@ pub(super) fn test_repo(pool: Pool<Postgres>) -> TestRepo {
     )
 }
 
-/// The no-team default permission for a chat — the repo persists whatever the
-/// domain layer resolved, so tests pass it explicitly.
+/// The no-team default permission for a chat (link sharing off) — the repo
+/// persists whatever the domain layer resolved, so tests pass it explicitly.
 fn default_share_permission() -> SharePermissionV2 {
     SharePermissionV2::new_chat_share_permission(None)
 }
@@ -444,14 +444,14 @@ async fn nonexistent_message_does_not_bump_chat(pool: Pool<Postgres>) {
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "fixtures", scripts("users"))
 )]
-async fn create_chat_creates_public_view_permission(pool: Pool<Postgres>) {
+async fn create_chat_creates_permission_with_link_sharing_off(pool: Pool<Postgres>) {
     let repo = test_repo(pool.clone());
     let chat_id = create_test_chat(&repo, "Perm Chat").await;
 
     let permission = get_stored_share_permission(&pool, &chat_id).await;
     assert!(!permission.id.is_empty());
-    assert_eq!(permission.link_share.as_deref(), Some("PUBLIC"));
-    assert_eq!(permission.link_share_access_level.as_deref(), Some("view"));
+    assert_eq!(permission.link_share, None);
+    assert_eq!(permission.link_share_access_level, None);
 }
 
 #[sqlx::test(
@@ -1353,7 +1353,7 @@ async fn patch_chat_defaults_explicit_null_level_for_existing_link_share(pool: P
         &repo,
         &chat_id,
         UpdateSharePermissionRequestV2 {
-            link_share: None,
+            link_share: Some(Some(LinkShare::Public)),
             link_share_access_level: Some(Some(AccessLevel::Edit)),
             team_share_access_level: None,
             channel_share_permissions: None,
@@ -1411,8 +1411,8 @@ async fn get_permissions_reads_link_share_columns(pool: Pool<Postgres>) {
     let chat_id = create_test_chat(&repo, "Perms Chat").await;
 
     let permission = repo.get_permissions(&chat_id).await.unwrap();
-    assert_eq!(permission.link_share, Some(LinkShare::Public));
-    assert_eq!(permission.link_share_access_level, Some(AccessLevel::View));
+    assert_eq!(permission.link_share, None);
+    assert_eq!(permission.link_share_access_level, None);
 
     sqlx::query!(
         r#"

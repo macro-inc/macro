@@ -3,6 +3,8 @@
 -- The viewer is in team T and channel MEMBER, and has left channel LEFT.
 --
 -- Visible to the viewer (last activity order):
+--   I2  imported by another user, shared with team T: unlike a standalone
+--       Macro call, an import its owner shares reaches the team's lists
 --   A2  archived in OTHER, shared to team T, discussed in a channel thread
 --   L1  live in MEMBER, the viewer missed it (a guest is on it)
 --   A1  archived in MEMBER, the viewer attended (two guests joined together)
@@ -16,7 +18,6 @@
 -- Not visible:
 --   S1  archived standalone, owned by another user, granted to team T and
 --       channel MEMBER
---   I2  imported standalone, owned by another user, granted to team T
 --   X1  archived in OTHER, granted to its owner and to channel OTHER, which
 --       the viewer is not in
 --   A3  archived in LEFT, granted to that channel only

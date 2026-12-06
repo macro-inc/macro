@@ -82,8 +82,9 @@ skip them.
 Click a row or press Enter to preview it beside the list, opened at the
 notification's message, thread, or comment. Links and mentions in a row's
 text are part of the row: clicking or tapping one opens the row, never the
-link, and Tab skips them. A conversation's composer takes
-focus, and Esc returns to the row; see
+link, and Tab skips them. A click on a conversation leaves the keyboard on
+the row, so `e` marks it done; Enter gives its composer focus, and Esc
+returns to the row; see
 [composer focus and Esc](channels.md#composer-focus-and-esc). The shown row and stacked
 notification live in the URL (`sN.inbox.row`, `sN.inbox.item`), so each opened
 row is a history entry and browser or split back returns to the previous one;
@@ -125,6 +126,18 @@ that one and the arrows go on from it. A toast offers **Undo**, as does
 `⌘Z`/`Ctrl+Z`. A new notification in a done row brings it back. An empty inbox
 reads **You’re all caught up**; with nothing chosen the pane reads **No
 notification selected**.
+
+Right-click a row, a stack, an unfolded notification or a condensed row for
+Home's row choices, with the same labels, icons and shortcuts: **Mark Done**,
+**Mark Read** while the row is unread, **Open in new split** (Shift+Enter;
+left out when a split already shows the item, disabled with no room for
+another) and **Open in new tab** where the app has tabs, **Copy Link**, then
+**Mute** and **Notification settings** for the item where Home offers them.
+On an unfolded notification, Mark Done completes only that notification, as
+its own Mark done does, and Copy Link copies its own link; a row's copies its
+newest notification's. Mark Read clears the row's unread dot as opening it
+does, and on an email row also marks the mail read. Escape gives the list the
+keyboard back on that row, so `e` or the arrows go on from it.
 
 Rows carry the buttons the server lists for them under their text. An access request offers **Approve** (grants the level asked
 for) and **Deny**; a request to join an event you shared offers **Accept** and
@@ -209,7 +222,7 @@ out. A tablet keeps the desktop's sizes. Tapping a row or an unfolded notificati
 full-screen in place, at its comment or message as the desktop preview does (a
 task's Discussion sheet, a document's Discussion or anchored thread, a project's,
 company's or contact's Discussion), tapping a stack's caret unfolds it, a left swipe marks it
-done (with the same Undo), and pulling down refreshes. A done on touch (a swipe, or a
+done (with the same Undo), a long press opens the row's choices, in the action drawer on a phone, without the split and tab ones, and pulling down refreshes. A done on touch (a swipe, or a
 row button that completes the row) folds the row's height away before the row leaves,
 so the rows below slide up; with reduced motion it leaves at once. Hover controls and the preview pane are desktop-only. The
 dock keeps the bell active while the view shows.
@@ -227,6 +240,14 @@ with its caret and choose each notification: the preview moves to that message o
 comment, and stays there as new ones land. Marking one
 done leaves the others, Undo restores it in place, and a new notification in a done
 row brings it back with only what's new.
+
+Verify the row menu as one account with a stack and a single row: right-click
+each (and, unfolded, a stack's second notification) and press every choice.
+Copy Link from the second notification and paste it into the address bar: it
+opens at that notification's comment or message. With the item already open in
+another split, the menu leaves out Open in new split. Escape returns `e` to the
+row. At 390px with touch emulation, a long press opens the drawer and a tap
+still opens the row.
 
 ## Reading items
 

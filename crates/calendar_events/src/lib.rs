@@ -21,3 +21,6 @@ pub mod inbound;
     feature = "gateway-refresh"
 ))]
 pub mod outbound;
+
+#[cfg(test)]
+mod test_spans;

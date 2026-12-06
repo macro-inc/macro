@@ -10,8 +10,6 @@ alwaysApply: false
 
 # Rust security and permissions
 
-Authorization and permission checks in backend code.
-
 - **CS-36** Permission grants are stateless HTTP endpoints, not channel messages
   — in-memory channel flows don't survive reconnects.
 - **CS-37** Mint narrowly-scoped tokens instead of forwarding the user's full

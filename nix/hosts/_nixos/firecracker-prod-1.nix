@@ -1,0 +1,96 @@
+# The production Firecracker host (infra/stacks/firecracker-host, stack
+# prod). Provisioning: docs/guides/firecracker-host-provisioning.md and
+# docs/runbooks/agent-teammates-prod.md, section 1. nix/hosts.nix adds disko
+# and macro.firecrackerHost.package.
+{
+  imports = [
+    ./gcp.nix
+    ./firecracker-host.nix
+  ];
+
+  networking.hostName = "firecracker-prod-1";
+  networking.hostId = "be70f27d";
+  nixpkgs.hostPlatform = "x86_64-linux";
+  system.stateVersion = "26.05";
+
+  # GRUB on both firmware paths: a BIOS boot partition and an ESP.
+  boot.loader.grub = {
+    efiSupport = true;
+    efiInstallAsRemovable = true;
+  };
+
+  disko.devices = {
+    disk = {
+      boot = {
+        type = "disk";
+        device = "/dev/disk/by-id/google-persistent-disk-0";
+        content = {
+          type = "gpt";
+          partitions = {
+            bios = {
+              size = "1M";
+              type = "EF02";
+            };
+            ESP = {
+              size = "512M";
+              type = "EF00";
+              content = {
+                type = "filesystem";
+                format = "vfat";
+                mountpoint = "/boot";
+                mountOptions = [ "umask=0077" ];
+              };
+            };
+            root = {
+              size = "100%";
+              content = {
+                type = "filesystem";
+                format = "ext4";
+                mountpoint = "/";
+              };
+            };
+          };
+        };
+      };
+      # The stack attaches the durable disk with device name `durable`.
+      durable = {
+        type = "disk";
+        device = "/dev/disk/by-id/google-durable";
+        content = {
+          type = "gpt";
+          partitions.tank = {
+            size = "100%";
+            content = {
+              type = "zfs";
+              pool = "tank";
+            };
+          };
+        };
+      };
+    };
+    # The pool only: it mounts at /tank, and the module creates
+    # tank/firecracker under it at boot.
+    zpool.tank = {
+      type = "zpool";
+      options.ashift = "12";
+      rootFsOptions = {
+        compression = "lz4";
+        atime = "off";
+        xattr = "sa";
+      };
+    };
+  };
+
+  macro.firecrackerHost = {
+    # The stack's `internalAddress`: the agent API on the NIC (finding S-17,
+    # no tunnel until the production WireGuard gateway exists).
+    listenAddress = "10.203.0.2";
+    # The harness's egress, its VPC's NAT (shared with dev).
+    apiSources = [ "35.171.97.195" ];
+    clientCertificates = [ ./certs/control-plane-prod.crt ];
+    # ROOT_DISK_GIB in crates/hosted_runtimes/src/domain/image.rs.
+    storage.goldenRootDiskGib = 32;
+    datadog.apiKeyFile = "/var/lib/macro/datadog-api-key";
+    environment = "prod";
+  };
+}

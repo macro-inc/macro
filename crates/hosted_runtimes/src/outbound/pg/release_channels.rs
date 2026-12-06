@@ -15,6 +15,7 @@ use crate::domain::release_channel::{
 };
 use crate::domain::release_rollout::{ChannelComputer, MAX_GUEST_REFUSALS};
 use crate::domain::runtime_release::parse_version;
+use crate::domain::runtime_update::BundleIdentity;
 
 /// The unique index that allows one default channel.
 const ONE_DEFAULT_INDEX: &str = "release_channel_one_default";
@@ -129,9 +130,13 @@ impl TryFrom<ChannelRow> for ReleaseChannel {
 struct ChannelComputerRow {
     id: uuid::Uuid,
     runtime_version: Option<String>,
+    runtime_bundle: Option<String>,
+    runtime_digest: Option<String>,
     ready: bool,
     driven: bool,
     held_since: Option<DateTime<Utc>>,
+    guest_busy: bool,
+    daemon_connected: bool,
 }
 
 /// The settings as stored.
@@ -380,30 +385,36 @@ impl ReleaseChannels for PgReleaseChannels {
     async fn set_target(
         &self,
         name: &ChannelName,
+        expected: Option<&Version>,
         version: &Version,
         now: DateTime<Utc>,
     ) -> PgResult<ReleaseChannel> {
         check_release_version(version)?;
-        // A channel's major never changes, so checking it before the write
-        // cannot race; the table's check holds the same rule.
         let channel = self
             .get(name)
             .await?
             .ok_or_else(|| ReleaseChannelError::NotFound(name.clone()))?;
-        if !channel.major.includes(version) {
-            return Err(ReleaseChannelError::WrongMajor {
-                channel: channel.name,
+        // The target may be of any major: the channel's major moves with it
+        // (the table's check ties the two), and the guest updater refuses a
+        // bundle its brain can't run (exit 6).
+        let major =
+            RuntimeMajor::try_new(version.major).map_err(|_| ReleaseChannelError::WrongMajor {
+                channel: channel.name.clone(),
                 major: channel.major,
                 version: version.clone(),
-            });
-        }
+            })?;
+        let major = i16::try_from(major.get()).map_err(|_| ReleaseChannelError::WrongMajor {
+            channel: channel.name.clone(),
+            major: channel.major,
+            version: version.clone(),
+        })?;
         let row = sqlx::query_as!(
             ChannelRow,
             r#"
             UPDATE release_channel
-            SET runtime_version = $2, candidate_runtime_version = NULL,
+            SET runtime_version = $2, candidate_runtime_version = NULL, major = $5,
                 set_at = $3, updated_at = $3
-            WHERE channel = $1
+            WHERE channel = $1 AND runtime_version IS NOT DISTINCT FROM $4
             RETURNING channel, major, runtime_version, candidate_runtime_version, follow_newest,
                       batch_percents, pause_on_rollback, max_unavailable_ms, is_default,
                       paused_at, pause_reason, paused_notified_at, resumed_at, set_at, updated_at
@@ -411,11 +422,15 @@ impl ReleaseChannels for PgReleaseChannels {
             name.as_str(),
             version.to_string(),
             now,
+            expected.map(ToString::to_string),
+            major,
         )
         .fetch_optional(&self.pool)
         .await
         .map_err(storage)?
-        .ok_or_else(|| ReleaseChannelError::NotFound(name.clone()))?;
+        // The channel was there a moment ago and channels are never deleted:
+        // its target moved.
+        .ok_or_else(|| ReleaseChannelError::Changed(name.clone()))?;
         ReleaseChannel::try_from(row)
     }
 
@@ -625,7 +640,8 @@ impl ReleaseChannels for PgReleaseChannels {
             let rows = sqlx::query_as!(
                 ChannelComputerRow,
                 r#"
-                SELECT computer.id, computer.runtime_version,
+                SELECT computer.id, computer.runtime_version, computer.runtime_bundle,
+                       computer.runtime_digest,
                        (computer.state->'phase'->>'phase' = 'running'
                         AND computer.hibernated_at IS NULL) AS "ready!",
                        computer.host_id = ANY($2) AS "driven!",
@@ -638,7 +654,16 @@ impl ReleaseChannels for PgReleaseChannels {
                              AND ((held.outcome = 'needs_operator' AND held.cleared_at IS NULL)
                                   OR (held.outcome IS NULL
                                       AND held.deadline_at < now() - interval '30 minutes'))
-                       ) AS held_since
+                       ) AS held_since,
+                       EXISTS (
+                           SELECT 1 FROM hosted_runtime_guest_command command
+                           WHERE command.computer_id = computer.id
+                             AND command.outcome_at IS NULL
+                             AND command.capability IN ('runtimeInstall', 'runtimeUpdate')
+                             AND command.sent_at + command.deadline_ms * interval '1 millisecond' > now()
+                       ) AS "guest_busy!",
+                       COALESCE((computer.state->>'daemon_connected')::boolean, false)
+                           AS "daemon_connected!"
                 FROM hosted_runtime computer
                 WHERE computer.agent_user_id IS NOT NULL
                   AND (computer.runtime_channel IS NULL OR computer.runtime_channel = $1)
@@ -655,7 +680,8 @@ impl ReleaseChannels for PgReleaseChannels {
             sqlx::query_as!(
                 ChannelComputerRow,
                 r#"
-                SELECT computer.id, computer.runtime_version,
+                SELECT computer.id, computer.runtime_version, computer.runtime_bundle,
+                       computer.runtime_digest,
                        (computer.state->'phase'->>'phase' = 'running'
                         AND computer.hibernated_at IS NULL) AS "ready!",
                        computer.host_id = ANY($2) AS "driven!",
@@ -668,7 +694,16 @@ impl ReleaseChannels for PgReleaseChannels {
                              AND ((held.outcome = 'needs_operator' AND held.cleared_at IS NULL)
                                   OR (held.outcome IS NULL
                                       AND held.deadline_at < now() - interval '30 minutes'))
-                       ) AS held_since
+                       ) AS held_since,
+                       EXISTS (
+                           SELECT 1 FROM hosted_runtime_guest_command command
+                           WHERE command.computer_id = computer.id
+                             AND command.outcome_at IS NULL
+                             AND command.capability IN ('runtimeInstall', 'runtimeUpdate')
+                             AND command.sent_at + command.deadline_ms * interval '1 millisecond' > now()
+                       ) AS "guest_busy!",
+                       COALESCE((computer.state->>'daemon_connected')::boolean, false)
+                           AS "daemon_connected!"
                 FROM hosted_runtime computer
                 WHERE computer.runtime_channel = $1
                   AND computer.agent_user_id IS NOT NULL
@@ -686,10 +721,17 @@ impl ReleaseChannels for PgReleaseChannels {
             .map(|row| {
                 Ok(ChannelComputer {
                     id: ComputerId::new_from_uuid(row.id),
-                    runtime_version: stored_version(row.runtime_version)?,
+                    running: super::running_runtime(
+                        row.runtime_bundle,
+                        row.runtime_digest,
+                        row.runtime_version,
+                    )
+                    .map_err(ReleaseChannelError::Storage)?,
                     ready: row.ready,
                     driven: row.driven,
                     held_since: row.held_since,
+                    guest_busy: row.guest_busy,
+                    daemon_connected: row.daemon_connected,
                 })
             })
             .collect()
@@ -701,6 +743,7 @@ impl ReleaseChannels for PgReleaseChannels {
         name: &ChannelName,
         is_default: bool,
         version: &Version,
+        bundle: &BundleIdentity,
         resumed_at: Option<DateTime<Utc>>,
         hosts: &[HostId],
     ) -> PgResult<bool> {
@@ -726,17 +769,20 @@ impl ReleaseChannels for PgReleaseChannels {
                       AND (computer.runtime_channel IS NULL OR computer.runtime_channel = $1)
                       AND computer.state->'phase'->>'phase' = 'running'
                       AND computer.hibernated_at IS NULL AND computer.host_id = ANY($5)
-                      AND computer.runtime_version IS DISTINCT FROM $2
+                      -- One without its daemon sits the rollout out.
+                      AND (computer.state->>'daemon_connected')::boolean IS TRUE
+                      AND (computer.runtime_bundle, computer.runtime_digest)
+                          IS DISTINCT FROM ($6::text, $7::text)
                       AND NOT EXISTS (
                           -- Skipped for the release, as the rollout skips it:
                           -- its latest try was incompatible, or its last $3
-                          -- tries (deferrals aside) were refusals.
+                          -- tries (deferrals and abandons aside) were refusals.
                           SELECT 1 FROM (
                               SELECT tried.id, tried.outcome
                               FROM agent_runtime_update tried
                               WHERE tried.computer_id = computer.id AND tried.channel = $1
                                 AND tried.release_version = $2 AND tried.outcome IS NOT NULL
-                                AND tried.deferred_at IS NULL
+                                AND tried.deferred_at IS NULL AND tried.outcome <> 'abandoned'
                               ORDER BY tried.id DESC LIMIT $3
                           ) latest
                           HAVING (array_agg(latest.outcome ORDER BY latest.id DESC))[1] = 'incompatible'
@@ -754,7 +800,8 @@ impl ReleaseChannels for PgReleaseChannels {
                       AND computer.state->'phase'->>'phase' <> 'destroying'
                       AND EXISTS (SELECT 1 FROM hosted_runtime_host host WHERE host.id = computer.host_id)
                       -- A member of this rollout, as the planner counts one.
-                      AND (computer.runtime_version IS DISTINCT FROM $2
+                      AND ((computer.runtime_bundle, computer.runtime_digest)
+                               IS DISTINCT FROM ($6::text, $7::text)
                            OR EXISTS (SELECT 1 FROM agent_runtime_update attempt
                                       WHERE attempt.computer_id = computer.id
                                         AND attempt.channel = $1 AND attempt.release_version = $2))
@@ -772,6 +819,8 @@ impl ReleaseChannels for PgReleaseChannels {
                 refusals,
                 resumed_at,
                 &hosts,
+                bundle.commit,
+                bundle.digest,
             )
             .fetch_one(&mut *tx)
             .await
@@ -784,17 +833,20 @@ impl ReleaseChannels for PgReleaseChannels {
                       AND computer.agent_user_id IS NOT NULL
                       AND computer.state->'phase'->>'phase' = 'running'
                       AND computer.hibernated_at IS NULL AND computer.host_id = ANY($5)
-                      AND computer.runtime_version IS DISTINCT FROM $2
+                      -- One without its daemon sits the rollout out.
+                      AND (computer.state->>'daemon_connected')::boolean IS TRUE
+                      AND (computer.runtime_bundle, computer.runtime_digest)
+                          IS DISTINCT FROM ($6::text, $7::text)
                       AND NOT EXISTS (
                           -- Skipped for the release, as the rollout skips it:
                           -- its latest try was incompatible, or its last $3
-                          -- tries (deferrals aside) were refusals.
+                          -- tries (deferrals and abandons aside) were refusals.
                           SELECT 1 FROM (
                               SELECT tried.id, tried.outcome
                               FROM agent_runtime_update tried
                               WHERE tried.computer_id = computer.id AND tried.channel = $1
                                 AND tried.release_version = $2 AND tried.outcome IS NOT NULL
-                                AND tried.deferred_at IS NULL
+                                AND tried.deferred_at IS NULL AND tried.outcome <> 'abandoned'
                               ORDER BY tried.id DESC LIMIT $3
                           ) latest
                           HAVING (array_agg(latest.outcome ORDER BY latest.id DESC))[1] = 'incompatible'
@@ -811,7 +863,8 @@ impl ReleaseChannels for PgReleaseChannels {
                       AND computer.state->'phase'->>'phase' <> 'destroying'
                       AND EXISTS (SELECT 1 FROM hosted_runtime_host host WHERE host.id = computer.host_id)
                       -- A member of this rollout, as the planner counts one.
-                      AND (computer.runtime_version IS DISTINCT FROM $2
+                      AND ((computer.runtime_bundle, computer.runtime_digest)
+                               IS DISTINCT FROM ($6::text, $7::text)
                            OR EXISTS (SELECT 1 FROM agent_runtime_update attempt
                                       WHERE attempt.computer_id = computer.id
                                         AND attempt.channel = $1 AND attempt.release_version = $2))
@@ -829,6 +882,8 @@ impl ReleaseChannels for PgReleaseChannels {
                 refusals,
                 resumed_at,
                 &hosts,
+                bundle.commit,
+                bundle.digest,
             )
             .fetch_one(&mut *tx)
             .await

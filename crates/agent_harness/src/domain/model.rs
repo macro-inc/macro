@@ -17,6 +17,7 @@ use agent_session::domain::session::PermissionPolicy;
 #[cfg(test)]
 mod test;
 use bot_id::BotId;
+use harness_id::{HarnessSlug, HarnessSlugParseError};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use messages::domain::events::MessageEventAttachment;
@@ -207,26 +208,39 @@ impl AgentKind {
 
     /// Resolve a database-backed agent's runtime from its persisted harness.
     #[must_use]
-    pub fn from_harness(harness: &str) -> Self {
+    pub fn from_harness(harness: &HarnessSlug) -> Self {
         match harness {
-            "cursor" => Self::Cursor,
-            "codex-cloud" => Self::CodexCloud,
-            "in-memory" | "macro-inmem" => Self::InMemory,
-            // Registered macrod harnesses are the deliberate external case:
-            // the agent's `harness_id` names whose daemon serves it.
-            harness_id::MACROD_HARNESS_SLUG => Self::External,
-            _ => Self::External,
+            HarnessSlug::Cursor => Self::Cursor,
+            HarnessSlug::CodexCloud => Self::CodexCloud,
+            HarnessSlug::InMemory | HarnessSlug::MacroInMemory => Self::InMemory,
+            // The agent's `harness_id` names whose daemon serves it.
+            HarnessSlug::Macrod => Self::External,
+            HarnessSlug::SelfHosted(_) => Self::External,
         }
     }
 
     /// Resolve a persisted session's runtime without losing fixed system-bot
-    /// identities that predate per-agent harness configuration.
-    #[must_use]
-    pub fn for_session(bot: BotId, harness: &str) -> Self {
+    /// identities that predate per-agent harness configuration. A fixed bot's
+    /// slug is deployment configuration and is not read.
+    pub fn for_session(bot: BotId, harness: &str) -> Result<Self, HarnessSlugParseError> {
         match Self::of(bot) {
-            Self::External => Self::from_harness(harness),
-            fixed => fixed,
+            Self::External => Self::for_agent(bot, harness),
+            fixed => Ok(fixed),
         }
+    }
+
+    /// Resolve `bot`'s runtime from a harness slug read from its agent or
+    /// session row, logging a slug that names no runtime.
+    pub fn for_agent(bot: BotId, harness: &str) -> Result<Self, HarnessSlugParseError> {
+        HarnessSlug::parse(harness)
+            .map(|harness| Self::from_harness(&harness))
+            .inspect_err(|error| {
+                tracing::warn!(
+                    bot_id = %bot,
+                    error = %error,
+                    "agent row carries a harness slug that names no runtime"
+                );
+            })
     }
 
     /// Fixed harness slug for kinds that map one-to-one onto one.
@@ -1041,6 +1055,17 @@ pub const EGRESS_URL_VARIABLE: &str = "MACRO_EGRESS_URL";
 /// `container/ensure_ready.sh` on the same terms as [`EGRESS_URL_VARIABLE`].
 pub const SESSION_TOKEN_VARIABLE: &str = "MACRO_SESSION_TOKEN";
 
+/// The API key opencode's `anthropic` provider reads, and the only model
+/// provider `container/opencode.json` enables. It holds the session token,
+/// never a provider key: the egress's Anthropic gateway admits the session,
+/// swaps in Macro's key and bills the session's owner.
+pub const ANTHROPIC_API_KEY_VARIABLE: &str = "ANTHROPIC_API_KEY";
+
+/// Inline opencode configuration, merged over `container/opencode.json`. It
+/// points the `anthropic` provider at the egress's Anthropic gateway, so a
+/// sandbox built from an older image is pointed there too.
+pub const OPENCODE_CONFIG_VARIABLE: &str = "OPENCODE_CONFIG_CONTENT";
+
 /// The name every session's server list gives Macro's own MCP server.
 ///
 /// Purely a display name now - resolution happens by route, not by name - but
@@ -1087,17 +1112,33 @@ impl SandboxEgress {
         })
     }
 
-    /// The sandbox environment this becomes.
+    /// Where the sandbox's opencode sends Anthropic Messages calls: the
+    /// egress's Anthropic gateway, in the SDK's `/v1` base form.
+    pub fn anthropic_base_url(&self) -> String {
+        format!("{}/anthropic/v1", self.base_url.trim_end_matches('/'))
+    }
+
+    /// The sandbox environment this becomes. It carries the session token
+    /// and no provider credential: model calls go through the egress's
+    /// Anthropic gateway like every other outbound call.
     ///
-    /// Unsized on purpose: a third variable should be one more line here and
+    /// Unsized on purpose: another variable should be one more line here and
     /// nothing at any call site.
     pub fn environment(&self) -> impl IntoIterator<Item = (String, String)> {
+        let opencode = serde_json::json!({
+            "provider": {"anthropic": {"options": {"baseURL": self.anthropic_base_url()}}},
+        });
         [
             (EGRESS_URL_VARIABLE.to_owned(), self.base_url.clone()),
             (
                 SESSION_TOKEN_VARIABLE.to_owned(),
                 self.session_token.clone(),
             ),
+            (
+                ANTHROPIC_API_KEY_VARIABLE.to_owned(),
+                self.session_token.clone(),
+            ),
+            (OPENCODE_CONFIG_VARIABLE.to_owned(), opencode.to_string()),
         ]
     }
 

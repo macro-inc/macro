@@ -6,6 +6,7 @@ use activity::{
 use async_graphql::dataloader::{DataLoader, Loader};
 use chrono::{DateTime, Utc};
 use futures::StreamExt;
+use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument;
 use uuid::Uuid;
 
@@ -62,6 +63,7 @@ pub trait SoupActivityEdgeReader: Send + Sync + 'static {
     /// Load the newest activity for each requested entity.
     fn entity_activity(
         &self,
+        viewer: &MacroUserIdStr<'_>,
         keys: Vec<ActivityEdgeKey>,
     ) -> impl Future<Output = HashMap<ActivityEdgeKey, ActivityEdgeLoad>> + Send;
 }
@@ -111,6 +113,7 @@ pub struct NoOpActivityReader;
 impl SoupActivityEdgeReader for NoOpActivityReader {
     async fn entity_activity(
         &self,
+        _viewer: &MacroUserIdStr<'_>,
         keys: Vec<ActivityEdgeKey>,
     ) -> HashMap<ActivityEdgeKey, ActivityEdgeLoad> {
         keys.into_iter()
@@ -181,6 +184,7 @@ where
 {
     async fn entity_activity(
         &self,
+        viewer: &MacroUserIdStr<'_>,
         keys: Vec<ActivityEdgeKey>,
     ) -> HashMap<ActivityEdgeKey, ActivityEdgeLoad> {
         // The port takes one per-entity limit per call; group keys by their
@@ -198,7 +202,7 @@ where
                     .iter()
                     .map(|key| (key.entity.entity_type, key.entity.entity_id.to_string()))
                     .collect();
-                let result = self.reads.entity_activity(&entities, limit).await;
+                let result = self.reads.entity_activity(viewer, &entities, limit).await;
                 (limit, keys, entities, result)
             })
             .buffer_unordered(MAX_CONCURRENT_LIMIT_GROUPS)
@@ -275,14 +279,16 @@ where
 
 /// DataLoader for activity attached to Soup entities.
 pub struct EntityActivityLoader<R> {
+    /// The authenticated request principal whose definitions may be read.
+    viewer: MacroUserIdStr<'static>,
     /// The batched edge reader.
     reader: R,
 }
 
 impl<R> EntityActivityLoader<R> {
     /// Create an entity-activity DataLoader.
-    pub fn new(reader: R) -> Self {
-        Self { reader }
+    pub fn new(viewer: MacroUserIdStr<'static>, reader: R) -> Self {
+        Self { reader, viewer }
     }
 }
 
@@ -297,12 +303,18 @@ where
         &self,
         keys: &[ActivityEdgeKey],
     ) -> Result<HashMap<ActivityEdgeKey, Self::Value>, Self::Error> {
-        Ok(self.reader.entity_activity(keys.to_vec()).await)
+        Ok(self
+            .reader
+            .entity_activity(&self.viewer, keys.to_vec())
+            .await)
     }
 }
 
 /// Build an entity-activity DataLoader for one request.
-pub fn entity_activity_loader<R>(reader: R) -> DataLoader<EntityActivityLoader<R>>
+pub fn entity_activity_loader<R>(
+    viewer: MacroUserIdStr<'static>,
+    reader: R,
+) -> DataLoader<EntityActivityLoader<R>>
 where
     R: SoupActivityEdgeReader,
 {
@@ -310,7 +322,7 @@ where
     // schema-valid selection is served, with per-entity work bounded by the
     // limit argument's validation. max_batch_size only sizes each SQL round
     // trip.
-    let loader = DataLoader::new(EntityActivityLoader::new(reader), |batch| {
+    let loader = DataLoader::new(EntityActivityLoader::new(viewer, reader), |batch| {
         tokio::spawn(batch.in_current_span())
     })
     .max_batch_size(ACTIVITY_EDGE_BATCH_KEYS);

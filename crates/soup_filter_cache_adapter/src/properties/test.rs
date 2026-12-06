@@ -249,6 +249,62 @@ fn property_snapshots_and_single_property_writes_update_native_postings() {
     });
 }
 
+/// Each owner lookup walks the sort index of every profile, so a page that
+/// named its properties' owners and still looked them up cost more the more
+/// the cache held: 20 task projects with 4 properties each took 2 s to write
+/// behind 6,000 tasks in a browser, 14 s for 100 behind 25,000.
+#[test]
+fn properties_listed_by_an_unindexed_entity_are_never_looked_up() {
+    const INITIATIVES: &str = include_str!("test/initiatives.graphql");
+    pollster::block_on(async {
+        for unrelated in [1, 200] {
+            let mut engine =
+                Engine::new(cache_turso::TursoStorage::open_in_memory("unindexed-owners").unwrap());
+            let projects = (0..unrelated)
+                .map(|n| {
+                    let mut project = data()["user"]["soup"]["items"][0].clone();
+                    project["id"] = json!(id(100 + n));
+                    project["properties"] = json!([
+                        {"id": id(10_000 + n), "propertyDefinitionId": id(1), "value": {"__typename":"GraphqlSelectOptionPropertyValue", "optionIds": [id(11)]}},
+                    ]);
+                    project
+                })
+                .collect::<Vec<_>>();
+            let seed = json!({"user": {"id": VIEWER, "soup": {"items": projects}}});
+            write(&mut engine, QUERY, &Map::new(), &seed, VIEWER).await;
+            let initiatives = (0..20)
+                .map(|n| {
+                    json!({
+                        "__typename": "GraphqlSoupInitiative", "id": id(50_000 + n), "isFavorited": false, "cacheProjection": null,
+                        "properties": (0..4).map(|p| json!({
+                            "id": id(60_000 + n * 4 + p), "propertyDefinitionId": id(1 + p),
+                            "value": {"__typename":"GraphqlSelectOptionPropertyValue", "optionIds": [id(11)]},
+                        })).collect::<Vec<_>>(),
+                    })
+                })
+                .collect::<Vec<_>>();
+            let page = json!({"user": {"id": VIEWER, "soup": {"items": initiatives}}});
+            prepare::OWNER_LOOKUPS.with(|lookups| lookups.set(0));
+            write(&mut engine, INITIATIVES, &Map::new(), &page, VIEWER).await;
+            assert_eq!(
+                prepare::OWNER_LOOKUPS.with(std::cell::Cell::get),
+                0,
+                "{unrelated} unrelated projects"
+            );
+            assert!(matches(&mut engine, literal(1, 11)).await);
+            // A property written without its entity still looks its owner up
+            // in the index: one lookup.
+            let vars = json!({"input": {"entityType":"INITIATIVE", "entityId":id(50_000), "propertyDefinitionId":id(1)}}).as_object().unwrap().clone();
+            let set = json!({"setEntityProperty": {
+                "id": id(60_000), "propertyDefinitionId": id(1),
+                "value": {"__typename":"GraphqlSelectOptionPropertyValue", "optionIds": [id(12)]},
+            }});
+            write(&mut engine, SET, &vars, &set, VIEWER).await;
+            assert_eq!(prepare::OWNER_LOOKUPS.with(std::cell::Cell::get), 1);
+        }
+    });
+}
+
 #[test]
 fn missing_or_malformed_property_proof_is_unknown_not_a_negative_match() {
     pollster::block_on(async {

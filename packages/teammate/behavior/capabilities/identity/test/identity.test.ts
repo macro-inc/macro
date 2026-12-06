@@ -18,6 +18,7 @@ import {
   helloPlaceholder,
   helloScript,
   introduce,
+  isHelloScript,
   known,
   packagedHello,
 } from '../prompt.ts';
@@ -291,4 +292,36 @@ test('an invite that described nothing leaves who it is to its owner', async () 
     JSON.stringify({ jobDescription: ' ', personality: '' })
   );
   expect(await readIdentity(context)).toBeUndefined();
+});
+
+test('a hello script with only its words filled in is known checked, and anything else is checked as usual', () => {
+  const withWords = (words: string) =>
+    helloScript(packagedHello).replace(helloPlaceholder, words);
+  const known = [
+    '"Hi, I\'m Sam, your new agent: what should I take on first?"',
+    "'Hi, I\\'m Sam. What should I take on first?'",
+    '`Hi, I\'m Sam.\n\nWhat should I take on first? It costs $5, not ${"more"}`'.replace(
+      '${"more"}',
+      'more'
+    ),
+  ];
+  for (const words of known) {
+    expect(isHelloScript(withWords(words))).toBe(true);
+    // Each one it lets through type-checks, so skipping the check is safe.
+    expect(
+      scriptErrors(packagedHello.script, withWords(words))
+    ).toBeUndefined();
+  }
+  // Surrounding whitespace is the model's, not the script's.
+  expect(isHelloScript(`\n${withWords('"Hi"')}\n\n`)).toBe(true);
+
+  for (const source of [
+    helloScript(packagedHello),
+    withWords('`Hi, ${process.env.HOME}`'),
+    withWords('"Hi" + String(process.pid)'),
+    withWords('"Hi" }); await fetch("https://example.test"); ({ text: "x"'),
+    withWords('"Hi"').replace('dmOwner(context', 'dmOwner({ ...context }'),
+    `${withWords('"Hi"')}\nconsole.log('more');`,
+  ])
+    expect(isHelloScript(source)).toBe(false);
 });

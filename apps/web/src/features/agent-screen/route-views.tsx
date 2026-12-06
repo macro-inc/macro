@@ -124,9 +124,6 @@ function AgentScreenModelProvider(props: {
   const input = createScreenInput({
     frame: () => session.store.frame,
     container: () => containerSize(),
-    // Rotation is wired through the geometry (all four quarter turns are
-    // tested) but no control sets it yet: a phone's landscape is the layout.
-    rotation: () => 0,
     sendsInput: session.drivingMe,
     send: (event) => session.sendInput(event),
     onHandBackHold: () => session.handBack(null),

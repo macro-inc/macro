@@ -733,7 +733,7 @@ async fn list_recovers_stale_claim_without_repeating_external_work() {
     assert_eq!(events.len(), 1);
     assert!(matches!(
         events[0].notification.event,
-        NotificationEvent::ReviewSettled(_)
+        NotificationEvent::ReviewSettled { .. }
     ));
 }
 #[tokio::test]
@@ -1123,7 +1123,7 @@ async fn a_system_turn_cannot_approve_even_with_owner_credentials() {
     assert_eq!(events.len(), 2);
     assert!(events.iter().all(|event| event.wake));
     assert!(
-        matches!(&events[1].notification.event, NotificationEvent::ReviewSettled(ReviewSettlement::Actions(outcome)) if outcome.by == f.actions.owner.as_ref() && outcome.via == DecisionVia::Chat)
+        matches!(&events[1].notification.event, NotificationEvent::ReviewSettled { settlement: ReviewSettlement::Actions(outcome), .. } if outcome.by == f.actions.owner.as_ref() && outcome.via == DecisionVia::Chat)
     );
 }
 
@@ -1159,7 +1159,7 @@ async fn a_started_import_waits_quietly_for_its_write_to_settle() {
     assert_eq!(events.len(), 1);
     assert!(matches!(
         events[0].notification.event,
-        NotificationEvent::ReviewDecided(_)
+        NotificationEvent::ReviewDecided { .. }
     ));
     assert!(!events[0].wake);
 }
@@ -1195,7 +1195,10 @@ async fn an_import_that_could_not_start_settles_and_wakes() {
     assert!(!events[0].wake);
     assert!(matches!(
         events[1].notification.event,
-        NotificationEvent::ReviewSettled(ReviewSettlement::Actions(_))
+        NotificationEvent::ReviewSettled {
+            settlement: ReviewSettlement::Actions(_),
+            ..
+        }
     ));
     assert!(events[1].wake);
 }
@@ -1608,7 +1611,7 @@ async fn an_import_the_fence_refuses_goes_back_to_pending_with_why() {
         let events = f.store.2.lock().unwrap();
         let last = events.last().expect("a settlement");
         assert!(
-            matches!(&last.notification.event, NotificationEvent::ReviewSettled(ReviewSettlement::Actions(outcome)) if outcome.outcome == DecisionOutcome::Refused),
+            matches!(&last.notification.event, NotificationEvent::ReviewSettled { settlement: ReviewSettlement::Actions(outcome), .. } if outcome.outcome == DecisionOutcome::Refused),
             "{:?}",
             last.notification.event
         );

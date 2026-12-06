@@ -13,6 +13,7 @@ import Trash from '@icon/system/regular/trash.svg?component-solid';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import XSquare from '@phosphor/x-square.svg?component-solid';
 import { type Component, type JSX, Show } from 'solid-js';
+import { menuOffers } from '../core/menu-actions';
 import type { SpreadsheetCommand } from '../core/toolbar-types';
 
 export type CellAction =
@@ -43,6 +44,8 @@ export function SpreadsheetCellMenu(props: {
   /** Whether the menu's cell is in a table, whose options it offers. */
   inTable?: boolean;
   hasCheckboxes: () => boolean;
+  /** Actions this host doesn't support; the menu leaves them out. */
+  hiddenActions?: readonly CellAction[];
   onAction: (action: CellAction) => void;
   onRestoreFocus: () => void;
   children: (open: (x: number, y: number) => void) => JSX.Element;
@@ -55,15 +58,17 @@ export function SpreadsheetCellMenu(props: {
     icon: Component<JSX.SvgSVGAttributes<SVGSVGElement>>,
     disabled = props.readonly
   ) => (
-    <MenuItem
-      text={text}
-      icon={icon}
-      disabled={disabled}
-      closeOnSelect
-      onClick={() => {
-        pending = action;
-      }}
-    />
+    <Show when={menuOffers(action, props.hiddenActions)}>
+      <MenuItem
+        text={text}
+        icon={icon}
+        disabled={disabled}
+        closeOnSelect
+        onClick={() => {
+          pending = action;
+        }}
+      />
+    </Show>
   );
   return (
     <ContextMenu>

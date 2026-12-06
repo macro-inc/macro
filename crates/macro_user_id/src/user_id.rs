@@ -14,6 +14,10 @@ mod tests;
 
 const MACRO_PREFIX: &str = "macro";
 
+/// Domain of the placeholder address an agent teammate's account gets. Agents
+/// have no mailbox; `.invalid` never resolves, so nothing is ever delivered.
+pub const AGENT_EMAIL_DOMAIN: &str = "agents.macro.invalid";
+
 fn macro_user_id(input: &str) -> IResult<&str, MacroUserId<ArcCowStr<'_>>> {
     let (rest, ((prefix, pipe), email)) =
         tag(MACRO_PREFIX).and(char('|')).and(email).parse(input)?;

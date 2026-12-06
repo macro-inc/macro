@@ -107,6 +107,8 @@ const SERVING_MARKER: &str = "is up and running";
 /// How a stack differs from the default one.
 #[derive(Clone, Debug, Default)]
 pub struct StackOptions {
+    /// Start the real IMAP engine against the isolated Dovecot/Mailpit lab.
+    pub imap: bool,
     /// Environment variables for every service the stack starts, set after the stack's own,
     /// so they can replace them.
     pub env: Vec<(String, String)>,
@@ -182,6 +184,7 @@ pub struct Stack {
     graphql_url: Option<String>,
     graphql_socket_origin: Option<String>,
     calendar: Option<CalendarPart>,
+    imap: Option<crate::imap::ImapPart>,
     worker_env: BTreeMap<String, String>,
     api_url: String,
     internal_api_key: String,
@@ -204,7 +207,18 @@ impl Stack {
             .map_err(|report| report.attach(crate::host::resources()))
     }
 
-    async fn start_parts(options: StackOptions) -> Result<Self, Report> {
+    async fn start_parts(mut options: StackOptions) -> Result<Self, Report> {
+        // Both services run the IMAP engine in process; a scenario's own
+        // settings, later in the list, override the lab's.
+        let imap_launch = if options.imap {
+            let launch = crate::imap::ImapLaunch::prepare()?;
+            let scenario = std::mem::take(&mut options.env);
+            options.env = launch.env(None)?;
+            options.env.extend(scenario);
+            Some(launch)
+        } else {
+            None
+        };
         let servers = environment::Servers::from_env()?;
         let id = Uuid::now_v7().simple().to_string();
         let log_dir = log_dir(&id)?;
@@ -326,6 +340,7 @@ impl Stack {
             graphql_url: None,
             graphql_socket_origin: None,
             calendar: None,
+            imap: None,
             worker_env: env,
             api_url,
             internal_api_key,
@@ -335,6 +350,7 @@ impl Stack {
         };
         // The stack exists now, so a failure from here on is cleaned up by
         // its drop.
+        stack.imap = imap_launch.map(crate::imap::ImapLaunch::into_part);
         if options.search {
             stack.opensearch_url = Some(environment::opensearch_url()?);
         }
@@ -597,11 +613,17 @@ impl Stack {
         log_dir: &std::path::Path,
         recorder: &Recorder,
     ) -> Result<Booted, Report> {
-        let aws = Aws::start(&servers.sqs, recorder.clone()).await?;
+        let aws = Aws::start(
+            &servers.sqs,
+            options.imap.then_some(crate::imap::LAB_KMS_URL),
+            recorder.clone(),
+        )
+        .await?;
         let macro_services = MacroServices::start(
             &gmail.base_url(),
             &outlook.base_url(),
             &format!("{}/{}", aws.url(), environment::UPLOADS_BUCKET),
+            options.imap,
         )
         .await?;
 
@@ -633,7 +655,7 @@ impl Stack {
                 macro_services: &macro_services,
                 queues,
             });
-            if options.outlook_import_live_pass {
+            if options.outlook_import_live_pass || options.imap {
                 env.insert("POSTHOG_HOST".to_owned(), macro_services.posthog_url());
                 env.insert(
                     "POSTHOG_API_KEY".to_owned(),
@@ -1098,8 +1120,10 @@ impl Stack {
             .map(|calendar| (calendar.url.clone(), calendar.reads.url()))
     }
 
-    /// Stops `pubsub_workers`: nothing syncs, sends or retries until
-    /// [`Stack::start_workers`]. The API keeps answering.
+    /// Kills `pubsub_workers` at once, as a crash or a hard stop in a deploy
+    /// does: nothing syncs, sends or retries until [`Stack::start_workers`],
+    /// and the leases it held, the IMAP engine's included, stay until they
+    /// expire. The API keeps answering.
     pub async fn stop_workers(&mut self) {
         if let Some(mut workers) = self.workers.take() {
             workers.stop().await;
@@ -1304,6 +1328,28 @@ impl Stack {
         &self.internal_api_key
     }
 
+    /// The independently controlled real mail-server fixture for this stack.
+    pub fn imap_lab(&self) -> Result<crate::imap::ImapLab, Report> {
+        self.imap
+            .as_ref()
+            .map(|part| part.lab.clone())
+            .ok_or_else(|| report!("this scenario needs StackOptions.imap"))
+    }
+
+    /// Sends the next `pubsub_workers`' SMTP submission to `address` instead
+    /// of the lab, or back to the lab with `None`. Takes effect at
+    /// [`Stack::start_workers`].
+    pub fn route_worker_submission(&mut self, address: Option<&str>) -> Result<(), Report> {
+        if self.imap.is_none() {
+            bail!("this scenario needs StackOptions.imap");
+        }
+        self.worker_env.insert(
+            "IMAP_TEST_ENDPOINT_MAP".into(),
+            crate::imap::endpoint_map(address),
+        );
+        Ok(())
+    }
+
     /// Fails when a service is no longer running, with the end of its log.
     pub(crate) fn ensure_running(&mut self) -> Result<(), Report> {
         if let Some(redis) = &self.redis {
@@ -1396,6 +1442,7 @@ impl Stack {
         if let Some(mut workers) = self.workers.take() {
             workers.stop().await;
         }
+        self.imap = None;
         if let Some(mut calendar) = self.calendar.take() {
             calendar.service.stop().await;
             calendar.reads.stop().await;
@@ -1598,7 +1645,7 @@ fn provider_call(
 /// process exits. Another scenario's listener can take the port between its
 /// choice and the API binding it, and would answer the request, so the API
 /// must also have logged that it is serving.
-async fn wait_for_health(
+pub(crate) async fn wait_for_health(
     http: &reqwest::Client,
     api_url: &str,
     api: &mut ServiceProcess,

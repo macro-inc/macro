@@ -40,7 +40,7 @@ pub fn build_initiative_tool_context(
         ),
     ));
     let resources: Arc<dyn InitiativeResources> = Arc::new(ProjectResources::new(
-        properties,
+        properties.clone(),
         Arc::new(SystemPropertiesServiceImpl::new(
             PgSystemPropertiesRepository::new(pool.clone()),
         )),
@@ -62,6 +62,7 @@ pub fn build_initiative_tool_context(
         history: Arc::new(InitiativeHistory::new(
             activity::outbound::pg_activity_repo::PgActivityRepo::new(pool.clone()),
             access.clone(),
+            properties,
         )),
         resources,
         actor: bot_id::MACRO_AI_BOT_ID,

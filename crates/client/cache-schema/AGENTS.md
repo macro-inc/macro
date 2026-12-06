@@ -1,29 +1,11 @@
 # cache-schema
 
-## What it is
-
-Part of the client GraphQL cache: the schema metadata (`Schema`) that every
-engine reads, derived from the GraphQL SDL. `cache-core` re-exports it as
-`cache_core::meta`; use that path from engine code.
-
-## Start here
-
-- `src/lib.rs`: `Schema`, its canonical artifact and hash, merging, and the
-  cache's schema compatibility epoch.
-- `src/sdl.rs`: `Schema::from_sdl`, validation with `apollo-compiler`.
-
-## Scope
-
-- Owns: SDL parsing into lookup tables, the artifact's identity hash, the
-  compatibility epoch, the embedded `static_assets/schema.graphql`.
-- Not here: anything that reads records → `crates/client/cache-core`.
-
-## Boundaries
-
-- Depends on: `apollo-compiler`, `serde`, `serde_json`, `sha2` only.
-- Used by: `cache-core` (re-export), `cache-wasm`'s `build.rs` (encodes the
-  bundled tables and their hash at build time; the worker rebuilds the schema
-  from both with `Schema::from_build_output`).
+The client GraphQL cache's schema metadata (`Schema`), parsed from the SDL and
+read by every engine; `cache-core` re-exports it as `cache_core::meta`, the path
+engine code uses. It owns the artifact's identity hash, the compatibility epoch
+and the embedded `static_assets/schema.graphql`. `cache-wasm`'s `build.rs`
+encodes the tables and hash at build time; the worker rebuilds the schema with
+`Schema::from_build_output`.
 
 ## Checks
 

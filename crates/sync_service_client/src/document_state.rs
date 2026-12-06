@@ -13,6 +13,13 @@
 //! All three routes require `Authorization: Bearer <document permission JWT>`
 //! scoped to `id`. The internal key alone grants no access. Credentials and
 //! payloads are never logged.
+//!
+//! Readers on the server (exports, text) use the internal key instead:
+//! - `POST /document/{id}/snapshot` with `{"mode": "state"}` answers the
+//!   current state without history, uncapped by sync-service, and names its
+//!   version in `x-document-version` (absent from a sync-service that predates
+//!   `mode`, which answers the full snapshot).
+//! - `GET /document/{id}/metadata` names the current version.
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 pub use macro_sync_service_jwt::DocumentPermissionToken;
@@ -28,6 +35,11 @@ mod test;
 pub const MAX_DOCUMENT_BINARY_BYTES: usize = 4 * 1024 * 1024;
 /// Sync-service's bound on an encoded revision, in raw bytes.
 pub const MAX_DOCUMENT_REVISION_BYTES: usize = 64 * 1024;
+/// The largest current state [`SyncServiceClient::current_state`] reads.
+/// Sync-service does not bound it; Word documents keep their images inline.
+pub const MAX_CURRENT_STATE_BYTES: usize = 256 * 1024 * 1024;
+/// Names the version a state-only snapshot holds.
+const DOCUMENT_VERSION_HEADER: &str = "x-document-version";
 /// The largest response body: both bounds, base64-encoded, plus JSON framing.
 const MAX_RESPONSE_BYTES: usize =
     (MAX_DOCUMENT_BINARY_BYTES + MAX_DOCUMENT_REVISION_BYTES).div_ceil(3) * 4 + 1024;
@@ -50,6 +62,36 @@ impl std::fmt::Debug for DocumentState {
             .field("revision_len", &self.revision.len())
             .finish()
     }
+}
+
+/// A document's current state without its history, for reading it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct CurrentState {
+    /// A state-only Loro snapshot.
+    pub snapshot: Vec<u8>,
+    /// The version it holds, as `/metadata` names it, when sync-service says.
+    pub version: Option<String>,
+}
+
+/// Lengths only: document content stays out of logs.
+impl std::fmt::Debug for CurrentState {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("CurrentState")
+            .field("snapshot_len", &self.snapshot.len())
+            .field("version", &self.version)
+            .finish()
+    }
+}
+
+#[derive(Serialize)]
+struct CurrentStateRequest {
+    mode: &'static str,
+}
+
+#[derive(Deserialize)]
+struct MetadataResponse {
+    version_id: String,
 }
 
 /// The outcome of [`SyncServiceClient::update_document`].
@@ -143,22 +185,25 @@ fn rejection(status: StatusCode) -> DocumentStateError {
     }
 }
 
-/// Read a success body, refusing one past [`MAX_RESPONSE_BYTES`] before or
-/// while reading it.
-async fn bounded_body(mut response: reqwest::Response) -> Result<Vec<u8>, DocumentStateError> {
+/// Read a success body, refusing one past `bound` before or while reading it.
+async fn bounded_body(
+    mut response: reqwest::Response,
+    bound: usize,
+) -> Result<Vec<u8>, DocumentStateError> {
     if response
         .content_length()
-        .is_some_and(|length| length > MAX_RESPONSE_BYTES as u64)
+        .is_some_and(|length| length > bound as u64)
     {
         return Err(DocumentStateError::TooLarge);
     }
-    let mut body = Vec::new();
+    let expected = response.content_length().unwrap_or(0) as usize;
+    let mut body = Vec::with_capacity(expected.min(bound));
     while let Some(chunk) = response
         .chunk()
         .await
         .map_err(DocumentStateError::Transport)?
     {
-        if body.len() + chunk.len() > MAX_RESPONSE_BYTES {
+        if body.len() + chunk.len() > bound {
             return Err(DocumentStateError::TooLarge);
         }
         body.extend_from_slice(&chunk);
@@ -180,6 +225,62 @@ fn decode_bounded(
 }
 
 impl SyncServiceClient {
+    /// `document_id`'s current state without history, or `None` when it has
+    /// no collaborative room. Refuses a state past [`MAX_CURRENT_STATE_BYTES`].
+    #[tracing::instrument(err, skip(self), fields(snapshot_len, version))]
+    pub async fn current_state(
+        &self,
+        document_id: &str,
+    ) -> Result<Option<CurrentState>, DocumentStateError> {
+        let response = self
+            .client
+            .post(format!("{}/document/{document_id}/snapshot", self.url))
+            .json(&CurrentStateRequest { mode: "state" })
+            .timeout(std::time::Duration::from_secs(30))
+            .send()
+            .await
+            .map_err(DocumentStateError::Transport)?;
+        match response.status() {
+            StatusCode::OK => {}
+            StatusCode::NOT_FOUND => return Ok(None),
+            status => return Err(rejection(status)),
+        }
+        let version = response
+            .headers()
+            .get(DOCUMENT_VERSION_HEADER)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_owned);
+        let snapshot = bounded_body(response, MAX_CURRENT_STATE_BYTES).await?;
+        let span = tracing::Span::current();
+        span.record("snapshot_len", snapshot.len());
+        if let Some(version) = &version {
+            span.record("version", version.as_str());
+        }
+        Ok(Some(CurrentState { snapshot, version }))
+    }
+
+    /// `document_id`'s current version, as `/metadata` names it, or `None`
+    /// when it has no collaborative room.
+    #[tracing::instrument(err, skip(self))]
+    pub async fn version(&self, document_id: &str) -> Result<Option<String>, DocumentStateError> {
+        let response = self
+            .client
+            .get(format!("{}/document/{document_id}/metadata", self.url))
+            .timeout(std::time::Duration::from_secs(3))
+            .send()
+            .await
+            .map_err(DocumentStateError::Transport)?;
+        match response.status() {
+            StatusCode::OK => {}
+            StatusCode::NOT_FOUND => return Ok(None),
+            status => return Err(rejection(status)),
+        }
+        let body: MetadataResponse =
+            serde_json::from_slice(&bounded_body(response, MAX_RESPONSE_BYTES).await?)
+                .map_err(|_| DocumentStateError::InvalidResponse("not a metadata response"))?;
+        Ok(Some(body.version_id))
+    }
+
     /// Read `document_id`'s current Loro state with a grant scoped to it.
     /// The snapshot is usually shallow: it keeps the version and supports edits
     /// without fetching every past change in a long-lived document. It is full
@@ -204,8 +305,9 @@ impl SyncServiceClient {
         if response.status() != StatusCode::OK {
             return Err(rejection(response.status()));
         }
-        let body: StateResponse = serde_json::from_slice(&bounded_body(response).await?)
-            .map_err(|_| DocumentStateError::InvalidResponse("not a state response"))?;
+        let body: StateResponse =
+            serde_json::from_slice(&bounded_body(response, MAX_RESPONSE_BYTES).await?)
+                .map_err(|_| DocumentStateError::InvalidResponse("not a state response"))?;
         Ok(DocumentState {
             snapshot: decode_bounded(&body.snapshot, MAX_DOCUMENT_BINARY_BYTES, "snapshot")?,
             revision: decode_bounded(&body.revision, MAX_DOCUMENT_REVISION_BYTES, "revision")?,
@@ -281,8 +383,9 @@ impl SyncServiceClient {
             StatusCode::CONFLICT => return Ok(DocumentUpdate::Conflict),
             status => return Err(rejection(status)),
         }
-        let body: UpdateResponse = serde_json::from_slice(&bounded_body(response).await?)
-            .map_err(|_| DocumentStateError::InvalidResponse("not an update response"))?;
+        let body: UpdateResponse =
+            serde_json::from_slice(&bounded_body(response, MAX_RESPONSE_BYTES).await?)
+                .map_err(|_| DocumentStateError::InvalidResponse("not an update response"))?;
         Ok(DocumentUpdate::Applied {
             revision: decode_bounded(&body.revision, MAX_DOCUMENT_REVISION_BYTES, "revision")?,
         })

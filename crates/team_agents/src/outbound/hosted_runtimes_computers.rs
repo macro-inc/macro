@@ -75,6 +75,11 @@ fn released<Released>(result: Result<Released, ComputerError>) -> Result<(), Tea
         // Still converting from its reservation: removing the agent now
         // would cascade the reservation away under the purchase.
         Err(ComputerError::NotPurchased) => Err(TeamAgentError::PurchaseConfirming),
+        // A runtime update or its recovery holds it for now: not a failure.
+        // The release is a removal's first step, so a retry starts clean.
+        Err(ComputerError::Rejected(Rejected::RuntimeUpdateInProgress)) => {
+            Err(TeamAgentError::ComputerBusy)
+        }
         Err(error) => Err(TeamAgentError::internal(error)),
     }
 }

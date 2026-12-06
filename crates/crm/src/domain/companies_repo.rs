@@ -595,8 +595,9 @@ pub trait CompaniesRepository:
     /// visible regardless of how each one got hidden.
     ///
     /// Hide additionally forces `email_sync = false`, blocking ingestion and
-    /// team email access. Unhide leaves that exclusion in place until an admin
-    /// explicitly removes it with [`set_email_sync`]. Refuse hiding when that
+    /// team email access. Unhide enables sync unless a company domain or its parent
+    /// is explicitly team-blocked, and schedules consent-aware history in the
+    /// same transaction when eligibility returns. Refuse hiding when that
     /// exclusion covers a team member's primary connected mailbox domain.
     ///
     /// Both branches hold the same per-`(team, domain)` advisory locks

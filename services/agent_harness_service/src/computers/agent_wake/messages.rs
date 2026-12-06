@@ -6,8 +6,10 @@
 //! a channel it is in, for a direct message or a reply in a thread it posted
 //! in; never for its own message. Offsets are committed once a message's
 //! wakes have started; the wakes run beside the consumer, bounded and with a
-//! deadline, and are retried a few times. A lookup that keeps failing is
-//! logged and skipped.
+//! deadline, and are retried a few times. A lookup that fails is tried
+//! again, with backoff, until it succeeds or the consumer shuts down; the
+//! offset is never committed past a message whose teammates were not looked
+//! up, so a restart reads it again.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -49,7 +51,8 @@ macro_event_broker::declare_topics!(DeclaredMacroEvent: MessageMacroEvent);
 type WakeKafkaAdapter = KafkaConsumerAdapter<AgentWakeConsumerGroup, DeclaredMacroEvent>;
 type WakeConsumer = MacroEventConsumerService<DeclaredMacroEvent, WakeKafkaAdapter>;
 
-const LOOKUP_ATTEMPTS: usize = 3;
+/// The longest wait between two tries of a failed audience lookup.
+const LOOKUP_MAX_DELAY: Duration = Duration::from_secs(5);
 
 /// Which agent teammates a posted message is for.
 pub trait TeammateAudience: Send + Sync + 'static {
@@ -165,34 +168,63 @@ impl<Waker: AgentWaker> MessageWakes<Waker> {
     }
 }
 
-/// Start waking the teammates `posted` is for.
+/// How handing a message on ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum MessageWake {
+    /// The wakes of every teammate it is for started (maybe none): commit it.
+    Started,
+    /// Shutdown came while its teammates could not be looked up: leave it
+    /// uncommitted, so it is read again.
+    ShutDown,
+}
+
+/// Start waking the teammates `posted` is for. A failed lookup is tried
+/// again, with backoff, until it succeeds or `shutdown`.
 pub async fn wake_for_message<Waker: AgentWaker>(
     audience: &impl TeammateAudience,
     wakes: &MessageWakes<Waker>,
     posted: &PostedMessage,
-) {
+    shutdown: &CancellationToken,
+) -> MessageWake {
+    let span = tracing::Span::current();
     if posted.channel.is_none() && posted.mentioned.is_empty() {
-        return;
+        span.record("outcome", <&str>::from(MessageWake::Started));
+        return MessageWake::Started;
     }
-    let retries = ExponentialBackoff::from_millis(2)
+    let mut delays = ExponentialBackoff::from_millis(2)
         .factor(100)
-        .max_delay(Duration::from_secs(5))
-        .take(LOOKUP_ATTEMPTS - 1);
-    let teammates = match Retry::start(retries, || audience.teammates_to_wake(posted)).await {
-        Ok(teammates) => teammates,
-        Err(error) => {
-            tracing::error!(
-                error = ?error,
-                attempts = LOOKUP_ATTEMPTS,
-                "skipping teammate wakes for a message after lookup retries"
-            );
-            return;
+        .max_delay(LOOKUP_MAX_DELAY);
+    let mut attempts: u32 = 0;
+    let teammates = loop {
+        attempts += 1;
+        match audience.teammates_to_wake(posted).await {
+            Ok(teammates) => break teammates,
+            Err(error) => {
+                tracing::warn!(
+                    error = ?error,
+                    attempts,
+                    "looking up the teammates a message is for failed; trying again"
+                );
+                let delay = delays.next().unwrap_or(LOOKUP_MAX_DELAY);
+                tokio::select! {
+                    () = shutdown.cancelled() => {
+                        span.record("lookup_attempts", attempts);
+                        span.record("outcome", <&str>::from(MessageWake::ShutDown));
+                        return MessageWake::ShutDown;
+                    }
+                    () = tokio::time::sleep(delay) => {}
+                }
+            }
         }
     };
-    tracing::Span::current().record("teammates", teammates.len());
+    span.record("lookup_attempts", attempts);
+    span.record("teammates", teammates.len());
     for (agent, cause) in teammates {
         wakes.start(agent, cause).await;
     }
+    span.record("outcome", <&str>::from(MessageWake::Started));
+    MessageWake::Started
 }
 
 /// Consume posted messages until `shutdown`, waking the teammates they are for.
@@ -226,16 +258,24 @@ pub async fn run<Waker: AgentWaker>(
                 };
                 let kafka_message = message.inner();
                 let span = consumer_span(kafka_message, AgentWakeConsumerGroup::GROUP_NAME);
-                async {
+                let woke = async {
                     match message.decode_payload() {
                         Ok(DeclaredMacroEvent::MessageMacroEvent(event)) => {
                             tracing::Span::current()
                                 .record("macro.event.id", tracing::field::display(event.event().event_id));
                             if let MessageTopicEvent::Posted(posted) = &event.event().event {
                                 let posted = PostedMessage::from(posted);
-                                wake_for_message(&audience, &wakes, &posted)
-                                    .instrument(tracing::info_span!("computer.wake_for_message", teammates = tracing::field::Empty))
+                                let woke = wake_for_message(&audience, &wakes, &posted, &shutdown)
+                                    .instrument(tracing::info_span!(
+                                        "computer.wake_for_message",
+                                        teammates = tracing::field::Empty,
+                                        lookup_attempts = tracing::field::Empty,
+                                        outcome = tracing::field::Empty,
+                                    ))
                                     .await;
+                                if woke == MessageWake::ShutDown {
+                                    return woke;
+                                }
                             }
                         }
                         Err(error) => {
@@ -244,9 +284,13 @@ pub async fn run<Waker: AgentWaker>(
                         }
                     }
                     commit(&consumer, kafka_message);
+                    MessageWake::Started
                 }
                 .instrument(span)
                 .await;
+                if woke == MessageWake::ShutDown {
+                    return Ok(());
+                }
             }
         }
     }

@@ -100,8 +100,9 @@
   environment.etc."sysctl.d/60-gce-network-security.conf".source =
     "${pkgs.google-guest-configs}/etc/sysctl.d/60-gce-network-security.conf";
   # That file disables forwarding; guest NAT needs it, and a systemd-sysctl
-  # rerun on switch would otherwise cut guest egress.
-  boot.kernel.sysctl."net.ipv4.ip_forward" = 1;
+  # rerun on switch would otherwise cut guest egress. A default: the
+  # Firecracker host module sets it too.
+  boot.kernel.sysctl."net.ipv4.ip_forward" = lib.mkDefault 1;
   environment.etc."default/instance_configs.cfg".text = ''
     [Accounts]
     useradd_cmd = useradd -m -s /run/current-system/sw/bin/bash -p * {user}

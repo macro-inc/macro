@@ -225,7 +225,8 @@ describe('ReviewsBoard source stages', () => {
       ]);
       expect(tasks(from)).toEqual([]);
       expect(tasks(to)).toEqual([review.id]);
-      expect(mocks.success).toHaveBeenCalledOnce();
+      // The card's column shows a draft change; only a merge is confirmed.
+      expect(mocks.success).toHaveBeenCalledTimes(action === 'merge' ? 1 : 0);
     }
   );
 

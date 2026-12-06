@@ -206,11 +206,7 @@ pub(super) fn carry_caches(from: &Presentation, to: &mut Presentation) {
             to.rels.insert(name.clone(), rels.clone());
         }
     }
-    for (name, img) in &from.images {
-        if !to.images.contains_key(name) && same(name) {
-            to.images.insert(name.clone(), img.clone());
-        }
-    }
+    to.images.carry(&from.images, same);
     for (name, mf) in &from.metafiles {
         if !to.metafiles.contains_key(name) && same(name) {
             to.metafiles.insert(name.clone(), mf.clone());

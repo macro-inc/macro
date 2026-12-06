@@ -7,7 +7,10 @@
 //! someone who used Macro in the last week) with the owner's stored memory
 //! as context, asks the agent harness for the day a thread that can be in
 //! Focus is due, stores both in `email_thread_focus`, and tells the inbox's
-//! readers through the connection gateway. Every minute it looks for inboxes
+//! readers through the connection gateway. When new mail's thread needs a
+//! reply, it asks the email service to draft one ahead of time for the owner
+//! (`outbound::ahead_drafts`), which drafts only for owners who turned that
+//! on. Every minute it looks for inboxes
 //! that joined the rollout and fills them from the last window of mail; an
 //! hourly sweep catches what the event stream missed. Backfills and sweeps
 //! keep to a TypeSafe token budget and slow down when TypeSafe pushes back;
@@ -25,6 +28,7 @@ mod inbound {
 }
 mod outbound {
     pub mod active_enrollment;
+    pub mod ahead_drafts;
     pub mod cloudwatch_metrics;
     pub mod flag_enrollment;
     pub mod gateway_notifier;
@@ -46,18 +50,21 @@ use email::{domain::focus::FocusService, outbound::FocusPgRepository};
 use feature_flags::outbound::posthog_local::PostHogLocalFeatureFlags;
 use jev::{domain::JevClassifier, outbound::SystemOneJev};
 use macro_entrypoint::{MacroEntrypoint, shutdown_signal};
-use macro_service_urls::{AgentHarnessServiceUrl, ConnectionGatewayUrl, TypesafeApiUrl};
+use macro_service_urls::{
+    AgentHarnessServiceUrl, ConnectionGatewayUrl, EmailServiceUrl, TypesafeApiUrl,
+};
 use memory::outbound::pg_memory_repo::PgMemoryRepo;
 use rootcause::Report;
 use sqlx::postgres::PgPoolOptions;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 
 use crate::{
-    config::Config,
+    config::{Config, Environment},
     inbound::{backfill::run_backfills, kafka_consumer::run_focus_consumer, sweep::run_sweeps},
     metrics::{FocusMetrics, Metric, run_publisher},
     outbound::{
         active_enrollment::ActiveEnrollment,
+        ahead_drafts::{AheadDrafts, AheadRollout, DRAFT_REPLY_FLAG},
         cloudwatch_metrics::CloudWatchMetrics,
         flag_enrollment::{EMAIL_FOCUS_FLAG, FlagEnrollment},
         gateway_notifier::{CoalescingNotifier, GatewayDelivery},
@@ -200,9 +207,34 @@ async fn main() -> Result<(), Report> {
         }
     });
     let brokers = config.kafka_brokers.to_string();
+    // Drafts asked for ahead of time finish or stop with the worker.
+    let ahead_drafts = TaskTracker::new();
+    let ahead_rollout = if matches!(config.environment, Environment::Local) {
+        AheadRollout::Everyone
+    } else {
+        AheadRollout::Flagged(PostHogLocalFeatureFlags::new(
+            config.posthog_host.value().unwrap_or(DEFAULT_POSTHOG_HOST),
+            config.posthog_api_key.as_ref(),
+            config
+                .posthog_feature_flags_secure_api_key
+                .as_ref()
+                .to_owned(),
+            &[DRAFT_REPLY_FLAG],
+            FLAG_TIMEOUT,
+            config.environment,
+        )?)
+    };
+    let ahead = AheadDrafts::new(
+        EmailServiceUrl::new()?.as_ref(),
+        config.internal_api_key.as_ref(),
+        ahead_rollout,
+        ahead_drafts.clone(),
+        shutdown.clone(),
+    )?;
     let consumer = run_focus_consumer(
         &brokers,
         Arc::clone(&service),
+        ahead,
         metrics.clone(),
         shutdown.clone(),
     );
@@ -225,6 +257,8 @@ async fn main() -> Result<(), Report> {
     shutdown.cancel();
     notifications.close();
     notifications.wait().await;
+    ahead_drafts.close();
+    ahead_drafts.wait().await;
     publishing.close();
     publishing.wait().await;
     result

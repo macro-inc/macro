@@ -10,6 +10,7 @@ mod test_eager_tools;
 mod test_prompt_cache;
 mod test_streamed_tool_calls;
 mod test_telemetry;
+mod test_text_tool_calls;
 mod test_thinking;
 mod test_tool;
 mod test_tool_search;

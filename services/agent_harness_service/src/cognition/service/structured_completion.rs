@@ -86,8 +86,11 @@ impl ToolFreeCompletionService {
             .map_err(|_| ToolFreeCompletionError::Busy)?;
         let metering = MeteringContext::current();
         // The task survives HTTP/client cancellation so provider-returned usage
-        // is still recorded. Capacity remains reserved until finish or deadline.
-        tokio::spawn(
+        // is still recorded, as the request's (its routine run's too).
+        // Capacity remains reserved until finish or deadline. The completion is
+        // boxed so the attribution wrapper moves a pointer, not the whole
+        // future, on its way to the task.
+        tokio::spawn(agent_correlation::context::capture(Box::pin(
             MeteringContext::carry(metering, async move {
                 let _permit = permit;
                 tokio::time::timeout(COMPLETION_TIMEOUT, completion)
@@ -96,7 +99,7 @@ impl ToolFreeCompletionService {
                     .map_err(ToolFreeCompletionError::Failed)
             })
             .instrument(tracing::Span::current()),
-        )
+        )))
         .await
         .map_err(|_| ToolFreeCompletionError::Failed(anyhow::anyhow!("completion task stopped")))?
     }

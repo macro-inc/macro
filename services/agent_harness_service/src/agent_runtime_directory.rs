@@ -32,14 +32,16 @@ impl AgentRuntimeDirectory for PgAgentRuntimeDirectory {
             self.repo.get_agent(bot_id).await.map_err(|error| {
                 HarnessError::RuntimeDirectory(rootcause::report!(error).into())
             })?;
-        Ok(agent
-            .filter(|agent| agent.bot.has_agent)
-            .map(|agent| AgentRuntimeConfig {
-                kind: AgentKind::from_harness(&agent.harness),
-                model: agent.default_model,
-                harness: agent.harness,
-                instructions: agent.instructions,
-                mcp_servers: agent.mcp,
-            }))
+        let Some(agent) = agent.filter(|agent| agent.bot.has_agent) else {
+            return Ok(None);
+        };
+        let kind = AgentKind::for_agent(bot_id, &agent.harness)?;
+        Ok(Some(AgentRuntimeConfig {
+            kind,
+            model: agent.default_model,
+            harness: agent.harness,
+            instructions: agent.instructions,
+            mcp_servers: agent.mcp,
+        }))
     }
 }

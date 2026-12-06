@@ -1,35 +1,27 @@
 # task_templates
 
-## What it is
-
-Task-template domain policy and primary PostgreSQL persistence for personal and team task configurations.
-
-## Start here
-
-- `src/domain.rs`: validation, current-membership authorization, and use cases.
-- `src/outbound.rs`: conditional writes and primary database queries.
-- `crates/entity_templates`: shared ownership/revision policy, calendar dates, and common field configuration.
-
-## Scope
-
-- Owns: task-template CRUD, task-specific validation/error mapping, and persistence.
-- Not here: Teams membership and roles → `crates/teams`.
-
-## Boundaries
-
-- Depends on: `entity_templates` for shared policy/configuration, the 120-Unicode-character `MAX_NAME_CHARACTERS` limit, and its Teams-backed membership port.
-- Used by: document_storage_service REST handlers.
-
-## Checks
-
-- `cargo check -p task_templates` (requires migrated local MacroDB or current SQLx metadata); this crate has no retained test files.
-- After query changes: `nix develop --command just prepare_db`.
+Task-template policy and primary PostgreSQL persistence for personal and team
+task configurations, served by document_storage_service. Shared ownership,
+revision, date and field policy (and the 120-character `MAX_NAME_CHARACTERS`
+limit) come from `crates/entity_templates`.
 
 ## Gotchas
 
-- Creator attribution uses a nullable foreign key; personal ownership cascades on account deletion and team ownership survives it.
-- Read Teams facts through the membership port; the template adapter never queries Teams-owned tables.
-- Keep revision guards in storage and management policy in the domain service.
-- Keep optional task title and `shareWithTeam` defaults inside typed JSONB configuration, separate from template identity and ownership; absent values require no migration.
-- Accept a replayed creation ID only for the same creator, ownership, name, and configuration; recheck current team membership.
-- Keep fixed dates as calendar labels and relative intervals bounded; template metadata never rewrites legacy absolute defaults implicitly.
+- Read Teams facts through the membership port; the adapter never queries
+  Teams-owned tables.
+- Creator attribution is a nullable foreign key: personal ownership cascades
+  on account deletion, team ownership survives it.
+- Keep revision guards in storage and management policy in the domain.
+- Optional task title and `shareWithTeam` defaults live in typed JSONB
+  configuration, apart from identity and ownership; absent values need no
+  migration.
+- Accept a replayed creation id only for the same creator, ownership, name
+  and configuration, and recheck current team membership.
+- Fixed dates stay calendar labels and relative intervals stay bounded;
+  template metadata never rewrites legacy absolute defaults.
+
+## Checks
+
+- No retained tests: `cargo check -p task_templates` (migrated local MacroDB
+  or current SQLx metadata); after query changes,
+  `nix develop --command just prepare_db`.

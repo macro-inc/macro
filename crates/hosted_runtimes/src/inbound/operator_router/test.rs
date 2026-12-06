@@ -13,6 +13,7 @@ use tower::ServiceExt;
 use super::*;
 use crate::domain::fakes::{FakeReleaseCatalog, FakeReleaseChannels, FixedClock};
 use crate::domain::runtime_release::release_key;
+use crate::domain::runtime_update::{RuntimeUpdateAbandoned, RuntimeUpdateResult};
 
 const INTERNAL_KEY: &str = "internal-key";
 const PRESIGNED: &str = "https://fixture.s3.amazonaws.com/agent-runtime-bundles/cccccccccccccccccccccccccccccccccccccccc/runtime.tar.zst?X-Amz-Signature=secret-signature";
@@ -102,7 +103,7 @@ async fn send(router: &Router, request: Request<Body>) -> (StatusCode, serde_jso
 }
 
 fn settings(batches: &[u8], is_default: bool) -> serde_json::Value {
-    serde_json::json!({ "batches": batches, "pauseOnRollback": true, "isDefault": is_default })
+    serde_json::json!({ "batches": batches, "pauseOnRollback": true, "isDefault": is_default, "followNewest": false })
 }
 
 #[tokio::test]
@@ -290,8 +291,19 @@ impl RuntimeUpdateAdmin for Updates {
         Ok(RuntimeUpdateRequested::Recorded(Uuid::from_u128(7)))
     }
 
-    async fn outcome(&self, id: Uuid) -> Result<Option<RuntimeUpdateOutcome>, ComputerError> {
-        Ok((id == Uuid::from_u128(7)).then_some(RuntimeUpdateOutcome::Applied))
+    async fn outcome(&self, id: Uuid) -> Result<Option<RuntimeUpdateResult>, ComputerError> {
+        Ok((id == Uuid::from_u128(7)).then_some(RuntimeUpdateOutcome::Applied.into()))
+    }
+
+    async fn abandon(&self, _id: Uuid) -> Result<RuntimeUpdateAbandoned, ComputerError> {
+        Ok(RuntimeUpdateAbandoned::NotFound)
+    }
+
+    async fn clear_hold(
+        &self,
+        _id: Uuid,
+    ) -> Result<crate::domain::runtime_update::RuntimeUpdateHoldCleared, ComputerError> {
+        Ok(crate::domain::runtime_update::RuntimeUpdateHoldCleared::NotFound)
     }
 }
 
@@ -346,7 +358,10 @@ async fn a_runtime_update_is_requested_and_its_outcome_read_without_echoing_its_
         ),
     )
     .await;
-    assert_eq!(outcome, serde_json::json!({ "outcome": "applied" }));
+    assert_eq!(
+        outcome,
+        serde_json::json!({ "outcome": "applied", "refusal": null })
+    );
     let (_, pending) = send(
         &router,
         internal(
@@ -356,5 +371,8 @@ async fn a_runtime_update_is_requested_and_its_outcome_read_without_echoing_its_
         ),
     )
     .await;
-    assert_eq!(pending, serde_json::json!({ "outcome": null }));
+    assert_eq!(
+        pending,
+        serde_json::json!({ "outcome": null, "refusal": null })
+    );
 }

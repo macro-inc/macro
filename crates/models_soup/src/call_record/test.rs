@@ -30,6 +30,7 @@ fn record_with_participants(user_ids: &[&str]) -> CallRecord {
         summary: None,
         team_share_access_level: None,
         share_with_team: true,
+        imported: false,
         is_active: true,
         status: None,
         participants: user_ids

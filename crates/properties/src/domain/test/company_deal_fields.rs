@@ -39,6 +39,11 @@ fn team_stage() -> PropertyDefinition {
 
 fn repo_reading(definition: PropertyDefinition) -> MockPropertiesRepo {
     let mut repo = MockPropertiesRepo::new();
+    if matches!(definition.owner, PropertyOwner::Team { .. }) {
+        let id = definition.id;
+        repo.expect_get_editable_property_definition_ids()
+            .returning(move |_, _| Box::pin(async move { Ok(vec![id]) }));
+    }
     repo.expect_get_property_definition()
         .times(1)
         .return_once(move |_| Box::pin(async move { Ok(Some(definition)) }));
@@ -169,9 +174,18 @@ async fn option_writes_refuse_a_companys_team_stage() {
 }
 
 #[tokio::test]
-async fn removing_an_option_elsewhere_reads_no_definition() {
+async fn removing_an_option_elsewhere_still_checks_definition_access() {
     let mut repo = MockPropertiesRepo::new();
-    repo.expect_get_property_definition().times(0);
+    repo.expect_get_property_definition().returning(|id| {
+        Box::pin(async move {
+            Ok(Some(property_definition_for_event(
+                id,
+                "Personal field",
+                DataType::String,
+                false,
+            )))
+        })
+    });
     repo.expect_remove_entity_property_option()
         .times(1)
         .returning(|_, _, _, _| Box::pin(async { Ok(None) }));
@@ -325,6 +339,11 @@ async fn a_companys_properties_leave_out_its_deal_fields() {
     let mut stored: Vec<EntityPropertyInfo> = deal_definitions().iter().map(info).collect();
     stored.push(info(&region()));
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_editable_property_definition_ids()
+        .returning(|ids, _| {
+            let ids = ids.to_vec();
+            Box::pin(async move { Ok(ids) })
+        });
     repo.expect_get_entity_properties()
         .times(1)
         .return_once(move |_, _, _| Box::pin(async move { Ok(stored) }));
@@ -395,6 +414,11 @@ async fn definition_listings_leave_out_the_deal_fields() {
 async fn a_teams_own_deal_stage_of_another_type_stays_readable() {
     let stored = vec![info(&team_text_deal_stage())];
     let mut repo = MockPropertiesRepo::new();
+    repo.expect_get_editable_property_definition_ids()
+        .returning(|ids, _| {
+            let ids = ids.to_vec();
+            Box::pin(async move { Ok(ids) })
+        });
     repo.expect_get_entity_properties()
         .times(1)
         .return_once(move |_, _, _| Box::pin(async move { Ok(stored) }));

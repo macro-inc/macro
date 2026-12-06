@@ -38,8 +38,8 @@ export type ActiveGraphqlSoupQuery = {
   cacheMaintained?: () => boolean;
   /** Whether the list shows the row with this `soupItemKey` key. */
   holds?: (key: string) => boolean;
-  /** The record a Mail list renders for the row with this key; other lists
-   * have none. */
+  /** The record a Mail list renders from the cache for the row with this
+   * key; other lists, and a list showing any server-backed row, have none. */
   shownRecord?: (key: string) => SoupLiveRecord | undefined;
   /** The identity this list takes inserted rows under, while it takes them. */
   insertTarget?: () => string | undefined;
@@ -302,7 +302,8 @@ export async function refreshActiveGraphqlSoupFirstPages(
   return { read: read + failed, failed };
 }
 
-/** The record a mounted, enabled Mail list renders for the row with `key`. */
+/** The record a mounted, enabled Mail list renders from the cache for the
+ * row with `key`. */
 export function shownGraphqlSoupRecord(
   key: string
 ): SoupLiveRecord | undefined {

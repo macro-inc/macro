@@ -84,10 +84,10 @@ where
                 let settlement = settlement(source, &report, root_folder, run, None)?;
                 produce(ProduceNotification {
                     session_id: review.session_id,
-                    subject_id: review.review_id.to_string(),
-                    event: NotificationEvent::ReviewSettled(ReviewSettlement::Import {
-                        import: settlement,
-                    }),
+                    event: NotificationEvent::ReviewSettled {
+                        review: review.review_id,
+                        settlement: ReviewSettlement::Import { import: settlement },
+                    },
                     dedupe_key: None,
                     wake: true,
                 })
@@ -116,10 +116,10 @@ where
                 let settlement = settlement(source, &report, root_folder, run, error_kind)?;
                 produce(ProduceNotification {
                     session_id: review.session_id,
-                    subject_id: review.review_id.to_string(),
-                    event: NotificationEvent::ReviewSettled(ReviewSettlement::Import {
-                        import: settlement,
-                    }),
+                    event: NotificationEvent::ReviewSettled {
+                        review: review.review_id,
+                        settlement: ReviewSettlement::Import { import: settlement },
+                    },
                     dedupe_key: None,
                     wake: true,
                 })
@@ -159,8 +159,10 @@ where
                     }
                     produce(ProduceNotification {
                         session_id: review.session_id,
-                        subject_id: review.review_id.to_string(),
-                        event: NotificationEvent::ImportPlanned(plan(source, &report)?),
+                        event: NotificationEvent::ImportPlanned {
+                            review: review.review_id,
+                            plan: plan(source, &report)?,
+                        },
                         dedupe_key: None,
                         wake: true,
                     })

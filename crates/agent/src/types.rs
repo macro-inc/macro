@@ -103,6 +103,21 @@ pub enum AssistantMessagePart {
     },
 }
 
+/// The name a turn declares an MCP tool under, `mcp__<service>__<name>`,
+/// from an [`AssistantMessagePart::McpToolCall`]'s parts. Its `service` and
+/// `name` are the segments routing split the declared name into, so joining
+/// them gives that name back.
+///
+/// A replayed call must carry the declared name. Under its bare `name` the
+/// history calls a tool the request does not declare, and Gemini, reading
+/// that history unsigned, then calls undeclared names too: the API returns
+/// such a call as reply text (`call:default_api:ExecuteCode{...}`) or as a
+/// call to a tool that does not exist.
+#[must_use]
+pub fn mcp_tool_name(service: &str, name: &str) -> String {
+    format!("mcp__{service}__{name}")
+}
+
 impl fmt::Display for AssistantMessagePart {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

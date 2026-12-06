@@ -74,10 +74,10 @@ impl PgCallRepo {
             .num_milliseconds()
             .max(0);
         let recording_ready = call.recording_key.is_some();
-        let share_with_team = crate::domain::models::permitted_team_memory_intent(
-            call.channel_id,
-            call.share_with_team,
-        );
+        // A live Macro call enters team memory at archive only when it has a
+        // channel: standalone invitations and their records keep team sharing
+        // off. (Imports never pass through here; their owner shares them.)
+        let share_with_team = call.channel_id.is_some() && call.share_with_team;
 
         // A record with this id means the session is a resumed meeting's
         // later session: merge it into that record instead of inserting one.

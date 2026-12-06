@@ -299,12 +299,16 @@ impl WorkLogEvent {
 
     /// Its `detail`, as stored.
     pub fn detail(&self) -> Result<serde_json::Value, serde_json::Error> {
-        Ok(match serde_json::to_value(self)? {
-            serde_json::Value::Object(mut fields) => {
-                fields.remove("detail").unwrap_or(serde_json::Value::Null)
-            }
-            other => other,
-        })
+        match self {
+            Self::Note(facts) => serde_json::to_value(facts),
+            Self::TakeOver(driver) => serde_json::to_value(driver),
+            Self::HandBack(hand_back) => serde_json::to_value(hand_back),
+            Self::Captcha(captcha) => serde_json::to_value(captcha),
+            Self::SignIn(signed_in) => serde_json::to_value(signed_in),
+            Self::SelfChange(change) => serde_json::to_value(change),
+            Self::RevertRequested(request) => serde_json::to_value(request),
+            Self::Tests(tests) => serde_json::to_value(tests),
+        }
     }
 }
 

@@ -174,22 +174,24 @@ fn harness_with_outbox(outbox: Arc<Outbox>) -> (TestBench, TurnSignals) {
         Some(outbox),
     )
 }
-async fn event(outbox: &Outbox, session: AgentSessionId, subject: &str, wake: bool) {
+async fn event(outbox: &Outbox, session: AgentSessionId, review: Uuid, wake: bool) {
     outbox
         .enqueue(
             PendingNotification::new(ProduceNotification {
                 session_id: session,
-                subject_id: subject.into(),
-                // An `import.planned`: it acts for nobody unless `subject`
-                // is a review a turn acting for the owner presented (see
+                // An `import.planned`: it acts for nobody unless `review`
+                // is one a turn acting for the owner presented (see
                 // `presented_review`).
-                event: NotificationEvent::ImportPlanned(ImportPlan {
-                    source: Default::default(),
-                    copy: 1,
-                    task_lists: 0,
-                    skipped: 0,
-                    by_hand: 0,
-                }),
+                event: NotificationEvent::ImportPlanned {
+                    review,
+                    plan: ImportPlan {
+                        source: Default::default(),
+                        copy: 1,
+                        task_lists: 0,
+                        skipped: 0,
+                        by_hand: 0,
+                    },
+                },
                 dedupe_key: None,
                 wake,
             })
@@ -210,12 +212,12 @@ async fn discovery_moves_past_a_full_page_of_unreachable_sessions() {
         event(
             &outbox,
             AgentSessionId::new_from_uuid(Uuid::from_u128(value)),
-            "waiting",
+            Uuid::now_v7(),
             true,
         )
         .await;
     }
-    event(&outbox, id, "reachable", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     service.recover_notifications().await.unwrap();
     assert_eq!(prompts(&container.agent()).len(), 1);
     assert_eq!(outbox.pending.lock().unwrap().len(), 101);
@@ -225,7 +227,7 @@ async fn discovery_moves_past_a_full_page_of_unreachable_sessions() {
     assert_eq!(outbox.pending.lock().unwrap().len(), 100);
     container.agent().completes_prompt().await;
     turns.settled(id).await;
-    event(&outbox, id, "after wrap", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     service.recover_notifications().await.unwrap();
     assert_eq!(prompts(&container.agent()).len(), 2);
     service.recover_notifications().await.unwrap();
@@ -248,8 +250,8 @@ async fn events_behind_busy_turn_coalesce_with_system_authority_and_no_user_mess
     };
     let (opened, container) = tokio::join!(open, drive);
     opened.unwrap();
-    event(&outbox, id, "one", true).await;
-    event(&outbox, id, "two", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     service.recover_notifications().await.unwrap();
     assert_eq!(
         prompts(&container.agent()).len(),
@@ -295,7 +297,7 @@ async fn quiet_event_waits_for_user_prompt_and_keeps_the_user_as_prompter() {
     let id = AgentSessionId::new();
     let container = live_session(&service, &containers, id).await;
     turns.settled(id).await;
-    event(&outbox, id, "quiet", false).await;
+    event(&outbox, id, Uuid::now_v7(), false).await;
     service.recover_notifications().await.unwrap();
     assert_eq!(prompts(&container.agent()).len(), 1);
     let command = forward_message("continue my request");
@@ -328,7 +330,7 @@ async fn failed_acknowledgment_retries_without_starting_another_turn() {
     let id = AgentSessionId::new();
     let container = live_session(&service, &containers, id).await;
     turns.settled(id).await;
-    event(&outbox, id, "one", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     service.recover_notifications().await.unwrap();
     container.agent().wait_for_requests(4).await;
     outbox.fail_ack.store(true, Ordering::SeqCst);
@@ -356,7 +358,7 @@ async fn recovery_waits_for_running_delivery_without_reprompting() {
     let id = AgentSessionId::new();
     let container = live_session(&service, &containers, id).await;
     turns.settled(id).await;
-    event(&outbox, id, "one", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     service.recover_notifications().await.unwrap();
     container.agent().wait_for_requests(4).await;
     service.inner.notification_batches.remove(&id);
@@ -395,7 +397,7 @@ async fn recovered_system_identity_overrides_a_legacy_wire_owner() {
         .await
         .unwrap();
     container.agent().wait_for_requests(4).await;
-    event(&outbox, id, "legacy review", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     let batch = outbox.claim(id, false).await.unwrap().unwrap();
     outbox.bind_action(batch.lease_id, action).await.unwrap();
     // PostgreSQL's legacy claim already conditionally demoted this action.
@@ -427,7 +429,7 @@ async fn quiet_batch_recovery_keeps_its_real_prompt_identity() {
         let id = AgentSessionId::new();
         let container = live_session(&service, &containers, id).await;
         turns.settled(id).await;
-        event(&outbox, id, "quiet", false).await;
+        event(&outbox, id, Uuid::now_v7(), false).await;
         let command = forward_message("owner request");
         let original_id = command.id;
         let original_actor = command.actor.clone();
@@ -480,7 +482,7 @@ async fn silent_delivery_acknowledges_without_assistant_message_or_settled_notif
     let id = AgentSessionId::new();
     let container = live_session(&service, &containers, id).await;
     turns.settled(id).await;
-    event(&outbox, id, "one", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     service.recover_notifications().await.unwrap();
     container.agent().wait_for_requests(4).await;
     let message_count = FoldedMessageService::new(repo.clone())
@@ -522,7 +524,7 @@ async fn background_recovery_reconciles_a_quiet_user_turn_before_new_waking_even
     let id = AgentSessionId::new();
     let container = live_session(&service, &containers, id).await;
     turns.settled(id).await;
-    event(&outbox, id, "quiet", false).await;
+    event(&outbox, id, Uuid::now_v7(), false).await;
     let command = forward_message("owner request");
     let original = command.id;
     service
@@ -533,7 +535,7 @@ async fn background_recovery_reconciles_a_quiet_user_turn_before_new_waking_even
     service.inner.notification_batches.remove(&id);
     service.inner.busy.clear(id);
     outbox.expired.store(true, Ordering::SeqCst);
-    event(&outbox, id, "new wake", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     service.recover_notifications().await.unwrap();
     assert_eq!(prompts(&container.agent()).len(), 2);
     assert_eq!(
@@ -558,7 +560,7 @@ async fn an_unaccepted_quiet_attempt_defers_without_waking_until_a_real_prompt()
     let id = AgentSessionId::new();
     let container = live_session(&service, &containers, id).await;
     turns.settled(id).await;
-    event(&outbox, id, "quiet", false).await;
+    event(&outbox, id, Uuid::now_v7(), false).await;
     let original = outbox.claim(id, true).await.unwrap().unwrap();
     outbox.expired.store(true, Ordering::SeqCst);
     service.recover_notifications().await.unwrap();
@@ -593,7 +595,7 @@ async fn active_leases_reconcile_lost_completion_callbacks_and_late_noop_stays_s
     let id = AgentSessionId::new();
     let container = live_session(&service, &containers, id).await;
     turns.settled(id).await;
-    event(&outbox, id, "one", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     service.recover_notifications().await.unwrap();
     container.agent().wait_for_requests(4).await;
     let action = service
@@ -643,7 +645,7 @@ async fn recovering_a_real_prompt_completion_resolves_its_reply_and_deduplicates
     let id = AgentSessionId::new();
     let container = live_session(&service, &containers, id).await;
     turns.settled(id).await;
-    event(&outbox, id, "quiet", false).await;
+    event(&outbox, id, Uuid::now_v7(), false).await;
     service
         .execute(
             id,
@@ -698,7 +700,7 @@ async fn recovering_an_interrupted_real_prompt_cleans_up_its_pending_reply() {
     let id = AgentSessionId::new();
     let container = live_session(&service, &containers, id).await;
     turns.settled(id).await;
-    event(&outbox, id, "quiet", false).await;
+    event(&outbox, id, Uuid::now_v7(), false).await;
     service
         .execute(
             id,
@@ -736,8 +738,8 @@ async fn a_blocked_worker_does_not_block_discovery_or_renewal_or_queue_duplicate
     complete_handshake(&container).await;
     opened.await.unwrap();
     turns.settled(id).await;
-    event(&outbox, blocked, "blocked", true).await;
-    event(&outbox, id, "available", true).await;
+    event(&outbox, blocked, Uuid::now_v7(), true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     service.recover_notifications().await.unwrap();
     assert_eq!(prompts(&container.agent()).len(), 2);
     let pending = service.inner.notification_drains.lock().await[&blocked].clone();
@@ -765,34 +767,36 @@ async fn a_settled_import_wakes_an_idle_session_with_its_final_report() {
         .enqueue(
             PendingNotification::new(ProduceNotification {
                 session_id: id,
-                subject_id: review.to_string(),
-                event: NotificationEvent::ReviewSettled(ReviewSettlement::Import {
-                    import: ImportSettlement {
-                        warnings: Vec::new(),
-                        source: ImportWorkspace::Notion,
-                        outcome: ImportOutcome::Completed,
-                        error: None,
-                        error_kind: None,
-                        imported: 3,
-                        planned: 3,
-                        documents: 3,
-                        databases: 0,
-                        database_rows: 0,
-                        partial_database_rows: 0,
-                        task_lists: 0,
-                        task_rows: 0,
-                        skipped: 1,
-                        not_written: 0,
-                        shared_with_team: 0,
-                        already_in_macro: 0,
-                        waiting_on_teammates: 0,
-                        root_folder_id: None,
-                        failures: Vec::new(),
-                        failure_count: None,
-                        details_truncated: false,
-                        hand_items: Vec::new(),
+                event: NotificationEvent::ReviewSettled {
+                    review,
+                    settlement: ReviewSettlement::Import {
+                        import: ImportSettlement {
+                            warnings: Vec::new(),
+                            source: ImportWorkspace::Notion,
+                            outcome: ImportOutcome::Completed,
+                            error: None,
+                            error_kind: None,
+                            imported: 3,
+                            planned: 3,
+                            documents: 3,
+                            databases: 0,
+                            database_rows: 0,
+                            partial_database_rows: 0,
+                            task_lists: 0,
+                            task_rows: 0,
+                            skipped: 1,
+                            not_written: 0,
+                            shared_with_team: 0,
+                            already_in_macro: 0,
+                            waiting_on_teammates: 0,
+                            root_folder_id: None,
+                            failures: Vec::new(),
+                            failure_count: None,
+                            details_truncated: false,
+                            hand_items: Vec::new(),
+                        },
                     },
-                }),
+                },
                 dedupe_key: None,
                 wake: true,
             })
@@ -901,8 +905,8 @@ async fn app_connected(outbox: &Outbox, session: AgentSessionId) {
         .enqueue(
             PendingNotification::new(ProduceNotification {
                 session_id: session,
-                subject_id: "confluence".into(),
                 event: NotificationEvent::AppConnected {
+                    app_slug: "confluence".into(),
                     app: "Confluence".into(),
                 },
                 dedupe_key: None,
@@ -1042,7 +1046,7 @@ async fn an_app_connected_batched_with_another_event_acts_for_nobody() {
     let container = owner_session_answered(&service, &containers, id, ASKS_FOR_CONFLUENCE).await;
     turns.settled(id).await;
     app_connected(&outbox, id).await;
-    event(&outbox, id, "import", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     let prompter = woken_prompter(&service, &repo, &container, id, 4).await;
     assert_eq!(
         prompter.kind,
@@ -1178,7 +1182,7 @@ async fn an_app_connected_from_a_card_before_a_system_turn_acts_for_nobody() {
     let id = AgentSessionId::new();
     let container = owner_session_answered(&service, &containers, id, ASKS_FOR_CONFLUENCE).await;
     turns.settled(id).await;
-    event(&outbox, id, "import", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     let woken = woken_prompter(&service, &repo, &container, id, 4).await;
     assert_eq!(
         woken.kind,
@@ -1245,14 +1249,19 @@ async fn review_decided(
         items: Vec::new(),
     };
     for event in [
-        NotificationEvent::ReviewDecided(outcome.clone()),
-        NotificationEvent::ReviewSettled(ReviewSettlement::Actions(outcome)),
+        NotificationEvent::ReviewDecided {
+            review,
+            outcome: outcome.clone(),
+        },
+        NotificationEvent::ReviewSettled {
+            review,
+            settlement: ReviewSettlement::Actions(outcome),
+        },
     ] {
         outbox
             .enqueue(
                 PendingNotification::new(ProduceNotification {
                     session_id: session,
-                    subject_id: review.to_string(),
                     event,
                     dedupe_key: None,
                     wake: true,
@@ -1378,7 +1387,7 @@ async fn an_import_planned_for_the_owner_acts_for_the_owner() {
     let container = owner_session_answered(&service, &containers, id, "Planning it now.").await;
     turns.settled(id).await;
     let review = presented_review(&outbox, &repo, id).await;
-    event(&outbox, id, &review.to_string(), true).await;
+    event(&outbox, id, review, true).await;
     acts_for_the_owner(&woken_prompter(&service, &repo, &container, id, 4).await);
 }
 
@@ -1435,7 +1444,7 @@ async fn an_owners_review_batched_with_another_event_acts_for_nobody() {
     turns.settled(id).await;
     let review = presented_review(&outbox, &repo, id).await;
     review_decided(&outbox, id, review, &sender()).await;
-    event(&outbox, id, "import", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     let woken = woken_and_answered(&service, &repo, &container, &mut turns, id, 4, "Sent.").await;
     acts_for_nobody(&woken);
     app_connected(&outbox, id).await;
@@ -1503,7 +1512,7 @@ async fn an_app_connected_right_after_another_system_turn_acts_for_nobody() {
     let id = AgentSessionId::new();
     let container = owner_session_answered(&service, &containers, id, ASKS_FOR_CONFLUENCE).await;
     turns.settled(id).await;
-    event(&outbox, id, "import", true).await;
+    event(&outbox, id, Uuid::now_v7(), true).await;
     woken_and_answered(&service, &repo, &container, &mut turns, id, 4, "Planned.").await;
     app_connected(&outbox, id).await;
     acts_for_nobody(&woken_prompter(&service, &repo, &container, id, 5).await);

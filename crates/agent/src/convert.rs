@@ -9,6 +9,10 @@ use rig_core::message::{
     UserContent,
 };
 
+/// What a replayed result says in place of the images it showed only once.
+const TRANSIENT_IMAGES_NOT_KEPT: &str =
+    "The images this result showed are not kept in the conversation; render again to look at them.";
+
 /// Conversion of an attachment value into RIG user-content blocks.
 ///
 /// Implemented for the attachment tree types so a user message's resolved
@@ -155,21 +159,21 @@ fn convert_assistant(msg: &ChatMessage, limit: Option<&ToolResultLimit>) -> Vec<
                     assistant_parts.push(AssistantContent::text(text));
                 }
             }
-            AssistantMessagePart::ToolCall { name, json, id }
-            | AssistantMessagePart::McpToolCall { name, json, id, .. } => {
+            AssistantMessagePart::ToolCall { name, json, id } => {
                 saw_tool_call = true;
-                // Anthropic requires tool_use.input to be an object; older persisted
-                // messages may carry a non-object value from before this was enforced
-                // at the source (see hook.rs on_tool_call), so coerce here too.
-                let input = if json.is_object() {
-                    json.clone()
-                } else {
-                    serde_json::json!({})
-                };
-                assistant_parts.push(AssistantContent::ToolCall(
-                    ToolCall::new(replay_item_id(id), ToolFunction::new(name.clone(), input))
-                        .with_call_id(replay_call_id(id)),
-                ));
+                assistant_parts.push(replayed_call(name.clone(), json, id));
+            }
+            AssistantMessagePart::McpToolCall {
+                name,
+                service,
+                json,
+                id,
+                ..
+            } => {
+                saw_tool_call = true;
+                // Under the name the turn declares, never the bare tool name.
+                let name = crate::types::mcp_tool_name(service, name);
+                assistant_parts.push(replayed_call(name, json, id));
             }
             AssistantMessagePart::ToolCallResponseJson { id, json, .. } => {
                 let content = if json.get("modelMedia").is_some() {
@@ -182,7 +186,12 @@ fn convert_assistant(msg: &ChatMessage, limit: Option<&ToolResultLimit>) -> Vec<
                         })
                 } else {
                     let text = serde_json::to_string(json).unwrap_or_default();
-                    OneOrMany::one(ToolResultContent::text(model_view(limit, id, text)))
+                    let mut content =
+                        OneOrMany::one(ToolResultContent::text(model_view(limit, id, text)));
+                    if ai_toolset::transient_media::showed_transient_images(json) {
+                        content.push(ToolResultContent::text(TRANSIENT_IMAGES_NOT_KEPT));
+                    }
+                    content
                 };
                 tool_results.push(UserContent::tool_result_with_call_id(
                     replay_item_id(id),
@@ -209,6 +218,22 @@ fn convert_assistant(msg: &ChatMessage, limit: Option<&ToolResultLimit>) -> Vec<
 
     flush(&mut out, &mut assistant_parts, &mut tool_results);
     out
+}
+
+/// A persisted tool call as the provider reads it again.
+fn replayed_call(name: String, json: &serde_json::Value, id: &str) -> AssistantContent {
+    // Anthropic requires tool_use.input to be an object; older persisted
+    // messages may carry a non-object value from before this was enforced
+    // at the source (see hook.rs on_tool_call), so coerce here too.
+    let input = if json.is_object() {
+        json.clone()
+    } else {
+        serde_json::json!({})
+    };
+    AssistantContent::ToolCall(
+        ToolCall::new(replay_item_id(id), ToolFunction::new(name, input))
+            .with_call_id(replay_call_id(id)),
+    )
 }
 
 /// What the model reads of a replayed tool result: `text` itself, unless

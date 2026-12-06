@@ -138,19 +138,30 @@ fn a_notice_is_read_from_either_documented_shape_and_only_for_received_mail() {
         "message": {"message_id": "../inboxes/other"},
     });
 
+    let no_mailbox = serde_json::json!({
+        "event": "message.received",
+        "message": {"message_id": "msg-4"},
+    });
+    let no_message = serde_json::json!({
+        "event": "message.received",
+        "inbox_id": "inbox-ada",
+    });
+
     assert_eq!(
         notice(&with_message),
-        Some(MailNotice {
+        Ok(Some(MailNotice {
             mailbox: ProviderMailboxId("inbox-ada".to_owned()),
             message: ProviderMessageId("msg-1".to_owned()),
-        })
+        }))
     );
     assert_eq!(
-        notice(&with_data).map(|notice| notice.message),
-        Some(ProviderMessageId("msg-2".to_owned()))
+        notice(&with_data).map(|notice| notice.map(|notice| notice.message)),
+        Ok(Some(ProviderMessageId("msg-2".to_owned())))
     );
-    assert_eq!(notice(&sent), None);
-    assert_eq!(notice(&path_like), None);
+    assert_eq!(notice(&sent), Ok(None));
+    assert_eq!(notice(&path_like), Err(MalformedNotice::InvalidMessage));
+    assert_eq!(notice(&no_mailbox), Err(MalformedNotice::MissingMailbox));
+    assert_eq!(notice(&no_message), Err(MalformedNotice::MissingMessage));
 }
 
 /// Records each notice it is handed and answers with `answer`.
@@ -236,6 +247,42 @@ fn delivery(signature: &str) -> Request<Body> {
         .header("content-type", "application/json")
         .body(Body::from(BODY))
         .unwrap()
+}
+
+fn signed_delivery(body: &'static str) -> Request<Body> {
+    let timestamp = Utc::now().timestamp().to_string();
+    let signature = sign(SECRET, &timestamp, body);
+    Request::post("/")
+        .header(TIMESTAMP_HEADER, timestamp)
+        .header(SIGNATURE_HEADER, signature)
+        .header("content-type", "application/json")
+        .body(Body::from(body))
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_signed_received_mail_delivery_naming_no_message_is_refused_and_counted() {
+    let arrivals = Arc::new(Recording::answering(Arrival::Recorded(Disposition::Wake)));
+    let (provider, exporter) = recording_meter();
+    let router: Router = webhook_router(WebhookState::with_meter(
+        arrivals.clone(),
+        WebhookSecret::new(SECRET.to_owned()),
+        &provider.meter("test"),
+    ));
+
+    let response = router
+        .oneshot(signed_delivery(
+            r#"{"id":"evt_5","event":"message.received","inbox_id":"inbox-ada","message":{}}"#,
+        ))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert!(arrivals.notices.lock().unwrap().is_empty());
+    assert_eq!(
+        delivery_counts(&provider, &exporter),
+        vec![("malformed".to_owned(), 1)]
+    );
 }
 
 #[tokio::test]

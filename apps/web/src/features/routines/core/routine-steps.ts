@@ -5,7 +5,11 @@ import type {
 import { match } from 'ts-pattern';
 import { z } from 'zod';
 import { type Knob, knobFromWire, knobSchema, knobToWire } from './knobs';
-import { type RoutineTarget, routineTargetSchema } from './routine-target';
+import {
+  draftTargetSchema,
+  type RoutineTarget,
+  routineTargetSchema,
+} from './routine-target';
 import type { RoutineTriggerDraft } from './routine-triggers';
 
 /** TypeScript against Macro's SDK, written by the AI that built the routine. */
@@ -72,7 +76,7 @@ export const stepDraftSchema = z.discriminatedUnion('kind', [
   z.object({
     id: z.string(),
     kind: z.literal('agent'),
-    target: routineTargetSchema,
+    target: draftTargetSchema,
     instructions: z.string(),
   }),
 ]) satisfies z.ZodType<StepDraft>;

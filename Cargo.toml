@@ -5,12 +5,17 @@ resolver = "2"
 exclude = ["vendor", "crates/password_import/fuzz"]
 
 members = [
+  "crates/metering_core",
   "crates/pg_conflict_retry",
+  "crates/egress_guard",
+  "crates/imap_engine",
   "crates/passwords",
   "crates/password_events",
   "crates/password_realtime",
   "crates/agent_mail_events",
   "crates/agent_mail_realtime",
+  "crates/agent_approval_events",
+  "crates/agent_approvals",
   "crates/password_import",
   "crates/password_import_wasm",
   "crates/stripe_inbox",
@@ -21,7 +26,10 @@ members = [
   "crates/agent_credentials",
   "crates/agent_git",
   "crates/team_agents",
+  "crates/teammates_control",
+  "crates/teammate_guest_protocol",
   "crates/agent_wake",
+  "crates/teammate_events",
   "crates/teammate_billing",
   "crates/teammate_work_log",
   "crates/agent_mailbox",
@@ -90,7 +98,10 @@ members = [
   "crates/dictation",
   "crates/email_api_client",
   "crates/email_e2e",
+  "crates/email_reply_writer",
   "crates/connectors_e2e",
+  "crates/event_access",
+  "crates/event_stream",
   "crates/entity_mutation",
   "crates/entity_templates",
   "crates/entity_registry/entity_registry",
@@ -106,6 +117,7 @@ members = [
   "crates/gmail_emulator",
   "crates/google_token",
   "crates/graphql_activity",
+  "crates/graphql_ai_usage",
   "crates/graphql_calendar",
   "crates/graphql_contacts",
   "crates/graphql_channel",
@@ -163,6 +175,7 @@ members = [
   "crates/macro_config",
   "crates/macro_event_broker",
   "crates/macro_event_topics",
+  "crates/macro_kms",
   "crates/macro_queues",
   "crates/macro_sync_service_jwt",
   "crates/maybe_send",
@@ -183,6 +196,7 @@ members = [
   "crates/ai_engine",
   "crates/docx_engine",
   "crates/fig_engine",
+  "crates/font_db",
   "crates/pptx_engine",
   "crates/psd_engine",
   "crates/predicate_index",
@@ -279,6 +293,12 @@ members = [
 ]
 
 [workspace.dependencies]
+imap-proto = "0.17.0"
+hickory-resolver = "0.26.3"
+quick-xml = "0.41"
+egress_guard = { path = "crates/egress_guard" }
+async-imap = { version = "0.12.0", default-features = false, features = ["runtime-tokio"] }
+imap_engine = { path = "crates/imap_engine" }
 computer_id = { path = "crates/computer_id" }
 harnessd_protocol = { path = "crates/harnessd_protocol" }
 pairing_id = { path = "crates/pairing_id" }
@@ -348,6 +368,7 @@ cbc = { version = "0.1.2", features = ["std"] }
 cfb = "0.7.3"
 constant_time_eq = "0.3.1"
 console_error_panic_hook = "0.1.7"
+crc32fast = "1.5"
 crossterm = "0.28"
 cookie = "0.18.1"
 cron = "0.16.0"
@@ -421,7 +442,7 @@ livekit-api = { version = "0.4.16", default-features = false, features = [
   "webhooks",
 ] }
 mail-builder = "0.4.3"
-mailparse = "0.16.1"
+mailparse = "0.18.0"
 livekit-protocol = "0.7.2"
 log = "0.4.26"
 logos = "0.16"
@@ -490,6 +511,8 @@ reqwest = { version = "0.13", default-features = false, features = [
 ] }
 rmcp = "3.9.0"
 skrifa = { version = "0.48", default-features = false, features = ["std"] }
+harfrust = { version = "0.14", default-features = false, features = ["std"] }
+unicode-script = "0.5.8"
 sse-stream = "0.2"
 rrule = "0.14.0"
 rsa = "0.9.10"
@@ -581,6 +604,7 @@ utoipa = { version = "5.4.0", features = [
 # absolute build-directory path they would read it from at runtime, which made
 # the crate and every service above it differ per checkout.
 utoipa-swagger-ui = { version = "9", features = ["axum", "vendored", "debug-embed"] }
+unicode-normalization = "0.1"
 uuid = { version = "1.15.1", features = ["fast-rng", "serde", "v4", "v5", "v7"] }
 # The terminal emulator harnessd reads `claude setup-token` screens through.
 # 0.15: 0.16 needs a unicode-width that ratatui 0.29 pins below.
@@ -618,7 +642,6 @@ html5ever = "0.26"
 serde_urlencoded = "0.7.1"
 strum_macros = "0.27.1"
 unicode-segmentation = "1.9.0"
-unicode-normalization = "0.1.25"
 url = "2.5.0"
 zip = { version = "9.0.5", default-features = false, features = [
   "aes-crypto",

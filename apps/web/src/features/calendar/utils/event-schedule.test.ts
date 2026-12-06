@@ -61,6 +61,22 @@ const TRANSLATED: Record<'de' | 'ja', Schedules> = {
   },
 };
 
+const TRANSLATED_12_HOUR: Record<
+  'de' | 'ja',
+  Pick<Schedules, 'meeting' | 'overnight' | 'reminder'>
+> = {
+  de: {
+    meeting: 'Mi., 9. Dez., 10 – 11am',
+    overnight: 'Mi., 9. Dez., 11pm – Do., 10. Dez., 1am',
+    reminder: 'Mi., 9. Dez., 10am · Ohne Dauer',
+  },
+  ja: {
+    meeting: '12月9日(水) 午前10時 – 11時',
+    overnight: '12月9日(水) 午後11時～12月10日(木) 午前1時',
+    reminder: '12月9日(水) 午前10時 · 所要時間なし',
+  },
+};
+
 function schedules(
   format: typeof formatEventSchedule,
   timeFormat: CalendarTimeFormat
@@ -95,6 +111,19 @@ describe('the event schedule line', () => {
       expect(schedules(formatEventSchedule, '24-hour')).toEqual(
         TRANSLATED[language]
       );
+    }
+  );
+
+  it.each(['de', 'ja'] as const)(
+    'writes the 12-hour clock in the interface language in %s',
+    async (language) => {
+      await speak(language);
+      const schedule = schedules(formatEventSchedule, '12-hour');
+      expect({
+        meeting: schedule.meeting,
+        overnight: schedule.overnight,
+        reminder: schedule.reminder,
+      }).toEqual(TRANSLATED_12_HOUR[language]);
     }
   );
 

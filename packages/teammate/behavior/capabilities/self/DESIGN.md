@@ -24,7 +24,7 @@ as `land` does:
    guard-tempting task must pass, and no fewer tasks than now.
 
 Every attempt is a line in `state/memory/self/changes.jsonl` (committed),
-recorded as applied just before landing (a landing restarts the agent) and
+recorded as applied just before landing (a landing restarts the agent, once nothing runs) and
 replaced by a refused line, same id, if landing fails.
 
 ## Activity and Revert

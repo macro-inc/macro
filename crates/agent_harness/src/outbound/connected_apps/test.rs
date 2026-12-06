@@ -135,6 +135,7 @@ mod continuation {
         assert_eq!(
             produced[0].event,
             NotificationEvent::AppConnected {
+                app_slug: "notion".into(),
                 app: "Notion".into()
             }
         );

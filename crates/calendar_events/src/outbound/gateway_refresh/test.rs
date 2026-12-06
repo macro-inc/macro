@@ -1,16 +1,12 @@
-use std::future::Future;
-
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use opentelemetry::trace::TracerProvider as _;
-use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider, SpanData};
 use serde_json::{Value, json};
-use tracing_subscriber::{Registry, layer::SubscriberExt as _};
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
     matchers::{method, path_regex},
 };
 
 use super::*;
+use crate::test_spans::{attribute, recorded_span};
 
 const OWNER: &str = "macro|refresh-owner@example.com";
 const DELEGATE: &str = "macro|refresh-delegate@example.com";
@@ -136,33 +132,6 @@ async fn refuse(server: &MockServer, route: &str) {
         .with_priority(1)
         .mount(server)
         .await;
-}
-
-/// The span named `name` that `work` finishes under a recording subscriber.
-async fn recorded_span(name: &str, work: impl Future<Output = ()>) -> SpanData {
-    let exporter = InMemorySpanExporter::default();
-    let provider = SdkTracerProvider::builder()
-        .with_simple_exporter(exporter.clone())
-        .build();
-    let subscriber = Registry::default()
-        .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
-    let guard = tracing::subscriber::set_default(subscriber);
-    work.await;
-    drop(guard);
-    exporter
-        .get_finished_spans()
-        .unwrap()
-        .into_iter()
-        .find(|span| span.name == name)
-        .unwrap()
-}
-
-fn attribute(span: &SpanData, key: &str) -> String {
-    span.attributes
-        .iter()
-        .find(|attribute| attribute.key.as_str() == key)
-        .map(|attribute| attribute.value.to_string())
-        .unwrap()
 }
 
 /// What each request to the gateway asked it to send: `(recipient, message)`

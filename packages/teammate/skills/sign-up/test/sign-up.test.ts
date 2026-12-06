@@ -5,7 +5,7 @@ import {
   type Recorded,
   replay,
 } from '../../../behavior/capabilities/skills/replay.ts';
-import { signUp } from '../skill.ts';
+import { facts, signUp } from '../skill.ts';
 
 const skills: readonly Listed[] = [{ source: 'macro', skill: signUp }];
 const site = 'https://www.example.com/';
@@ -47,6 +47,10 @@ const steps: readonly Recorded[] = [
     call: 'vault.newLogin',
     login: { name: 'www.example.com', url: site, username: address },
     result: item,
+  },
+  {
+    call: 'mailbox.expect',
+    expected: { fromDomain: 'example.com', until: '2026-12-01T12:30:00.000Z' },
   },
   { call: 'open', url: site, result: page(site, '- link "Sign up" [ref=e1]') },
   {
@@ -95,7 +99,7 @@ const steps: readonly Recorded[] = [
   },
 ];
 
-test('makes the login first, pastes its password twice, and confirms the email by its link', async () => {
+test("makes the login first, expects the site's mail before sending the form, pastes its password twice, and confirms the email by its link", async () => {
   const replayed = await replay(skills, {
     skill: 'sign-up',
     input: { site },
@@ -120,7 +124,7 @@ const verified = {
 
 test('takes the emailed code when the page asks for one, and asks the owner when none comes', async () => {
   const toCode: readonly Recorded[] = [
-    ...steps.slice(0, 7),
+    ...steps.slice(0, 8),
     {
       call: 'subgoal',
       request: goOn,
@@ -180,7 +184,7 @@ test('opens no link to another site, and checks the account as it is (the fast l
     input: { site },
     at,
     steps: [
-      ...steps.slice(0, 8),
+      ...steps.slice(0, 9),
       {
         call: 'mailbox.link',
         query: { from: 'example', since: at },
@@ -199,7 +203,7 @@ test("is blocked when the fast loop's code never came", async () => {
     input: { site },
     at,
     steps: [
-      ...steps.slice(0, 7),
+      ...steps.slice(0, 8),
       {
         call: 'subgoal',
         request: goOn,
@@ -216,4 +220,11 @@ test("is blocked when the fast loop's code never came", async () => {
     kind: 'blocked',
     reason: 'no_code: no code in 2 minutes',
   });
+});
+
+test('profile facts go into the form goal by the names the form uses', () => {
+  expect(facts(undefined)).toBe('');
+  expect(facts({ 'First name': 'Sable', Birthday: '1994-05-17' })).toBe(
+    ', and, where the form asks, First name: Sable; Birthday: 1994-05-17'
+  );
 });

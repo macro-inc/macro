@@ -373,8 +373,8 @@ pub enum NewShape {
         /// Process), `chevron1` (Basic Chevron Process), `cycle2` (Basic
         /// Cycle), `radial1` (Basic Radial: the first item is the center,
         /// level-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`
-        /// (Organization Chart), `venn1` (Basic Venn), or `pyramid1` (Basic
-        /// Pyramid).
+        /// (Organization Chart), `hierarchy4` (Table Hierarchy), `venn1`
+        /// (Basic Venn), or `pyramid1` (Basic Pyramid).
         layout: String,
         /// The text as an outline (one item per node); omit for the
         /// layout's sample nodes showing the "[Text]" prompt.
@@ -392,15 +392,147 @@ pub enum NewShape {
 }
 
 /// One series of chart data.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChartSeriesData {
     /// Series name (legend text).
     pub name: String,
-    /// One value per category (`null` for a blank).
+    /// One value per category (`null` for a blank); a scatter or bubble
+    /// series' y values.
     pub values: Vec<Option<f64>>,
+    /// A scatter or bubble series' x values, one per value (kept when
+    /// omitted; a new series shares or copies the previous one's).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<Vec<Option<f64>>>,
+    /// A bubble series' sizes, one per value (kept when omitted; 1 for a
+    /// new series).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sizes: Option<Vec<Option<f64>>>,
+    /// For a new series of a combination chart: the index of the plot it
+    /// joins (the outline's `plots`; the last series' plot when omitted).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plot: Option<u32>,
+}
+
+/// What a cell of a chart's workbook holds after a
+/// [`EditOp::SetChartCells`](super::EditOp::SetChartCells).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum ChartCellValue {
+    /// Nothing (the cell keeps its style).
+    Empty,
+    /// A number.
+    Number {
+        /// The value.
+        value: f64,
+    },
+    /// Text.
+    Text {
+        /// The text.
+        text: String,
+    },
+    /// A formula, with the result the editor calculated for it (the engine
+    /// doesn't evaluate formulas).
+    Formula {
+        /// The formula without its leading `=` (`SUM(B2:B3)`).
+        formula: String,
+        /// Its calculated result.
+        result: ChartCellResult,
+    },
+}
+
+/// A formula's calculated result in a [`ChartCellValue::Formula`].
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(
+    tag = "type",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum ChartCellResult {
+    /// No result.
+    Empty,
+    /// A number.
+    Number {
+        /// The value.
+        value: f64,
+    },
+    /// Text.
+    Text {
+        /// The text.
+        text: String,
+    },
+    /// `TRUE` or `FALSE`.
+    Bool {
+        /// The value.
+        value: bool,
+    },
+    /// An error such as `#DIV/0!`.
+    Error {
+        /// The error as Excel writes it.
+        code: String,
+    },
+}
+
+/// One cell a [`EditOp::SetChartCells`](super::EditOp::SetChartCells) writes.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChartCellEdit {
+    /// The cell on the chart's data sheet (`B2`).
+    pub cell: String,
+    /// What it holds.
+    pub value: ChartCellValue,
+}
+
+/// Where a chart's data lives on its data sheet, as cell ranges without the
+/// sheet (`B1:L1`).
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChartDataRanges {
+    /// The category labels: one row or column (absent when the chart has none).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub categories: Option<String>,
+    /// The series in plot order.
+    pub series: Vec<ChartSeriesRange>,
+}
+
+/// Where one series' name and values live.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChartSeriesRange {
+    /// The name's cell (absent for a name the chart holds itself).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// The values (y values of a scatter or bubble series): one row or
+    /// column, as long as the categories.
+    pub values: String,
+    /// A scatter or bubble series' x values, as long as its values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub x: Option<String>,
+    /// A bubble series' sizes, as long as its values.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sizes: Option<String>,
+    /// The chart's series this range is for (0-based, in plot order), so a
+    /// series keeps its plot and formatting when an earlier one is removed.
+    /// Once any range names one, ranges without it are new series and series
+    /// no range names are removed; with none, series match by position.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub series: Option<u32>,
 }
 
 /// A series color for [`EditOp::FormatChart`](super::EditOp::FormatChart).

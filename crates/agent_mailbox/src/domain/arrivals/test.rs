@@ -4,8 +4,10 @@ use std::sync::Mutex;
 use chrono::DateTime;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
+use uuid::Uuid;
 
 use super::*;
+use crate::domain::expectations::{ExpectedDomain, MailExpectation};
 use crate::domain::models::{
     AgentMailbox, CreateMailbox, MessageList, MessagePage, OutgoingMessage, ProviderMailboxId,
     ProviderMessageId, ProvisionedMailbox, ReplyMessage, SentMessage,
@@ -90,9 +92,12 @@ impl MailProvider for FakeProvider {
 }
 
 /// The outbox in memory: recorded mail by (mailbox, message), and which
-/// were relayed or deferred.
+/// were published or deferred. Recording mail the agent hears of stands for
+/// its teammate event (and the wake it asks for), written with it.
 #[derive(Default)]
 struct FakeOutbox {
+    /// Every expectation held, open or closed: the domain decides which.
+    expectations: Mutex<Vec<MailExpectation>>,
     recorded: Mutex<Vec<ReceivedMail>>,
     relayed: Mutex<Vec<String>>,
     deferred: Mutex<Vec<String>>,
@@ -116,6 +121,13 @@ impl ArrivalOutbox for FakeOutbox {
         }))
     }
 
+    async fn open_expectations(
+        &self,
+        _: &MacroUserIdStr<'_>,
+    ) -> Result<Vec<MailExpectation>, Self::Err> {
+        Ok(self.expectations.lock().unwrap().clone())
+    }
+
     async fn record_received(
         &self,
         mail: &ReceivedMail,
@@ -132,35 +144,36 @@ impl ArrivalOutbox for FakeOutbox {
         Ok(true)
     }
 
-    async fn claim_due(&self, _: u16, _: Duration) -> Result<Vec<ReceivedMail>, Self::Err> {
+    async fn claim_due(&self, _: u16, _: Duration) -> Result<Vec<UnpublishedMail>, Self::Err> {
         let relayed = self.relayed.lock().unwrap().clone();
         Ok(self
             .recorded
             .lock()
             .unwrap()
             .iter()
-            .filter(|mail| mail.disposition != Disposition::Automated)
-            .filter(|mail| !relayed.contains(&mail.message.0))
-            .cloned()
+            .enumerate()
+            .filter(|(_, mail)| mail.disposition.tells_agent())
+            .filter(|(_, mail)| !relayed.contains(&mail.message.0))
+            .map(|(index, mail)| UnpublishedMail {
+                mail: mail.clone(),
+                event_id: Uuid::from_u128(index as u128 + 1),
+            })
             .collect())
     }
 
-    async fn mark_published(&self, mail: &ReceivedMail) -> Result<(), Self::Err> {
-        for recorded in self.recorded.lock().unwrap().iter_mut() {
-            if recorded.message == mail.message {
-                recorded.published = true;
-            }
-        }
+    async fn mark_published(&self, unpublished: &UnpublishedMail) -> Result<(), Self::Err> {
+        self.relayed
+            .lock()
+            .unwrap()
+            .push(unpublished.mail.message.0.clone());
         Ok(())
     }
 
-    async fn mark_relayed(&self, mail: &ReceivedMail) -> Result<(), Self::Err> {
-        self.relayed.lock().unwrap().push(mail.message.0.clone());
-        Ok(())
-    }
-
-    async fn defer(&self, mail: &ReceivedMail) -> Result<(), Self::Err> {
-        self.deferred.lock().unwrap().push(mail.message.0.clone());
+    async fn defer(&self, unpublished: &UnpublishedMail) -> Result<(), Self::Err> {
+        self.deferred
+            .lock()
+            .unwrap()
+            .push(unpublished.mail.message.0.clone());
         Ok(())
     }
 }
@@ -169,14 +182,13 @@ impl ArrivalOutbox for FakeOutbox {
 #[error("down")]
 struct Down;
 
-/// Published events and wakes, in order; either can be made to fail. Change
-/// hints are kept apart.
+/// Published Kafka events, in order; publishing can be made to fail.
+/// Change hints are kept apart.
 #[derive(Default)]
 struct Calls {
     log: Mutex<Vec<String>>,
     changes: Mutex<Vec<String>>,
     fail_publish: Mutex<bool>,
-    fail_wake: Mutex<bool>,
 }
 
 struct FakeEvents(std::sync::Arc<Calls>);
@@ -184,29 +196,14 @@ struct FakeEvents(std::sync::Arc<Calls>);
 impl MailEvents for FakeEvents {
     type Err = Down;
 
-    async fn received(&self, mail: &ReceivedMail) -> Result<(), Self::Err> {
+    async fn received(&self, unpublished: &UnpublishedMail) -> Result<(), Self::Err> {
         if *self.0.fail_publish.lock().unwrap() {
             return Err(Down);
         }
-        self.0
-            .log
-            .lock()
-            .unwrap()
-            .push(format!("event {} {}", mail.agent, mail.message.0));
-        Ok(())
-    }
-}
-
-struct FakeWakes(std::sync::Arc<Calls>);
-
-impl AgentWakes for FakeWakes {
-    type Err = Down;
-
-    async fn wake(&self, agent: &MacroUserIdStr<'_>) -> Result<(), Self::Err> {
-        if *self.0.fail_wake.lock().unwrap() {
-            return Err(Down);
-        }
-        self.0.log.lock().unwrap().push(format!("wake {agent}"));
+        self.0.log.lock().unwrap().push(format!(
+            "event {} {}",
+            unpublished.mail.agent, unpublished.mail.message.0
+        ));
         Ok(())
     }
 }
@@ -225,7 +222,7 @@ impl MailChanges for FakeChanges {
     }
 }
 
-type Arrivals = MailArrivals<FakeOutbox, FakeProvider, FakeEvents, FakeWakes, FakeChanges>;
+type Arrivals = MailArrivals<FakeOutbox, FakeProvider, FakeEvents, FakeChanges>;
 
 fn arrivals() -> (Arrivals, std::sync::Arc<Calls>) {
     let calls = std::sync::Arc::new(Calls::default());
@@ -234,7 +231,6 @@ fn arrivals() -> (Arrivals, std::sync::Arc<Calls>) {
             FakeOutbox::default(),
             FakeProvider::default(),
             FakeEvents(calls.clone()),
-            FakeWakes(calls.clone()),
             FakeChanges(calls.clone()),
         ),
         calls,
@@ -256,6 +252,7 @@ fn inbound(id: &str, from: &str) -> MailMessage {
         created_at: Some("2026-12-01T10:00:00Z".parse().unwrap()),
         injection_risk: InjectionRisk::None,
         headers: BTreeMap::new(),
+        attachment_count: 0,
     }
 }
 
@@ -276,7 +273,7 @@ fn hold(arrivals: &Arrivals, message: MailMessage) {
 }
 
 #[tokio::test]
-async fn mail_from_a_person_is_recorded_once_then_published_and_woken() {
+async fn mail_from_a_person_is_recorded_once_then_published() {
     let (arrivals, calls) = arrivals();
     hold(&arrivals, inbound("msg-1", "person@example.com"));
 
@@ -290,7 +287,7 @@ async fn mail_from_a_person_is_recorded_once_then_published_and_woken() {
     assert_eq!((relayed, relayed_again), (1, 0));
     assert_eq!(
         *calls.log.lock().unwrap(),
-        vec![format!("event {ADA} msg-1"), format!("wake {ADA}")]
+        vec![format!("event {ADA} msg-1")]
     );
     assert_eq!(
         *calls.changes.lock().unwrap(),
@@ -305,7 +302,7 @@ async fn mail_from_a_person_is_recorded_once_then_published_and_woken() {
 }
 
 #[tokio::test]
-async fn automated_mail_is_recorded_without_a_wake_and_high_risk_mail_reaches_the_agent_to_tell_its_owner()
+async fn automated_mail_is_recorded_without_telling_the_agent_and_high_risk_mail_reaches_it_to_tell_its_owner()
  {
     let (arrivals, calls) = arrivals();
     let mut auto_reply = inbound("auto", "person@example.com");
@@ -350,12 +347,7 @@ async fn automated_mail_is_recorded_without_a_wake_and_high_risk_mail_reaches_th
     );
     assert_eq!(
         *calls.log.lock().unwrap(),
-        vec![
-            format!("event {ADA} risky"),
-            format!("wake {ADA}"),
-            format!("event {ADA} human"),
-            format!("wake {ADA}"),
-        ],
+        vec![format!("event {ADA} risky"), format!("event {ADA} human")],
         "automated mail never reaches the agent; high-risk mail does, for its owner"
     );
     assert_eq!(
@@ -436,7 +428,7 @@ async fn a_provider_that_cannot_be_read_records_nothing_so_the_delivery_comes_ag
 }
 
 #[tokio::test]
-async fn a_failed_publish_or_wake_is_deferred_and_a_retry_publishes_once() {
+async fn a_failed_publish_is_deferred_and_a_retry_publishes_once() {
     let (arrivals, calls) = arrivals();
     hold(&arrivals, inbound("msg-1", "person@example.com"));
     arrivals.mail_arrived(notice("msg-1"), None).await.unwrap();
@@ -444,19 +436,113 @@ async fn a_failed_publish_or_wake_is_deferred_and_a_retry_publishes_once() {
     *calls.fail_publish.lock().unwrap() = true;
     let publish_failed = arrivals.relay().await.unwrap();
     *calls.fail_publish.lock().unwrap() = false;
-    *calls.fail_wake.lock().unwrap() = true;
-    let wake_failed = arrivals.relay().await.unwrap();
-    *calls.fail_wake.lock().unwrap() = false;
     let relayed = arrivals.relay().await.unwrap();
+    let relayed_again = arrivals.relay().await.unwrap();
 
-    assert_eq!((publish_failed, wake_failed, relayed), (0, 0, 1));
-    assert_eq!(
-        *arrivals.outbox.deferred.lock().unwrap(),
-        vec!["msg-1", "msg-1"]
-    );
+    assert_eq!((publish_failed, relayed, relayed_again), (0, 1, 0));
+    assert_eq!(*arrivals.outbox.deferred.lock().unwrap(), vec!["msg-1"]);
     assert_eq!(
         *calls.log.lock().unwrap(),
-        vec![format!("event {ADA} msg-1"), format!("wake {ADA}")],
-        "a failed wake retries only the wake"
+        vec![format!("event {ADA} msg-1")]
     );
+}
+
+/// A site's verification mail as it arrives: from a no-reply sender on a
+/// subdomain, with only an HTML part.
+fn verification_mail(id: &str) -> MailMessage {
+    let mut mail = inbound(id, "noreply@tm.example.com");
+    mail.subject = "Your temporary verification code is 482913".to_owned();
+    mail.text_body = Some(String::new());
+    mail.html_body = Some(include_str!("verification.html").to_owned());
+    mail
+}
+
+fn expect(arrivals: &Arrivals, domain: &str, until: DateTime<Utc>) {
+    arrivals
+        .outbox
+        .expectations
+        .lock()
+        .unwrap()
+        .push(MailExpectation {
+            from_domain: ExpectedDomain::parse(domain).unwrap(),
+            until,
+        });
+}
+
+#[tokio::test]
+async fn expected_verification_mail_from_a_no_reply_sender_wakes_the_agent_once() {
+    let (arrivals, calls) = arrivals();
+    expect(&arrivals, "example.com", Utc::now() + Duration::minutes(30));
+    hold(&arrivals, verification_mail("code"));
+    hold(&arrivals, inbound("person", "person@example.com"));
+
+    let first = arrivals.mail_arrived(notice("code"), None).await.unwrap();
+    let again = arrivals.mail_arrived(notice("code"), None).await.unwrap();
+    let person = arrivals.mail_arrived(notice("person"), None).await.unwrap();
+    arrivals.relay().await.unwrap();
+    arrivals.relay().await.unwrap();
+
+    assert_eq!(first, Arrival::Recorded(Disposition::Wake));
+    assert_eq!(again, Arrival::Duplicate);
+    assert_eq!(person, Arrival::Recorded(Disposition::Wake));
+    assert_eq!(
+        *calls.log.lock().unwrap(),
+        vec![format!("event {ADA} code"), format!("event {ADA} person")],
+        "published once each"
+    );
+    assert_eq!(
+        arrivals
+            .outbox
+            .recorded
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|mail| mail
+                .expected_from_domain
+                .as_ref()
+                .map(ExpectedDomain::as_str))
+            .collect::<Vec<_>>(),
+        vec![Some("example.com"), None],
+        "only mail the expectation let through names it; a person's wakes anyway"
+    );
+}
+
+#[tokio::test]
+async fn verification_mail_nobody_expects_now_stays_automated() {
+    let (unexpected, unexpected_calls) = arrivals();
+    hold(&unexpected, verification_mail("code"));
+    expect(
+        &unexpected,
+        "other.example.org",
+        Utc::now() + Duration::minutes(30),
+    );
+    let (expired, expired_calls) = arrivals();
+    hold(&expired, verification_mail("code"));
+    expect(&expired, "example.com", Utc::now() - Duration::minutes(1));
+
+    let unexpected_arrival = unexpected.mail_arrived(notice("code"), None).await.unwrap();
+    let expired_arrival = expired.mail_arrived(notice("code"), None).await.unwrap();
+    unexpected.relay().await.unwrap();
+    expired.relay().await.unwrap();
+
+    assert_eq!(
+        unexpected_arrival,
+        Arrival::Recorded(Disposition::Automated)
+    );
+    assert_eq!(expired_arrival, Arrival::Recorded(Disposition::Automated));
+    assert!(unexpected_calls.log.lock().unwrap().is_empty());
+    assert!(expired_calls.log.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn expected_mail_rated_high_risk_stays_high_risk() {
+    let (arrivals, _) = arrivals();
+    expect(&arrivals, "example.com", Utc::now() + Duration::minutes(30));
+    let mut risky = verification_mail("risky");
+    risky.injection_risk = InjectionRisk::High;
+    hold(&arrivals, risky);
+
+    let arrival = arrivals.mail_arrived(notice("risky"), None).await.unwrap();
+
+    assert_eq!(arrival, Arrival::Recorded(Disposition::HighRisk));
 }

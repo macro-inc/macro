@@ -22,18 +22,26 @@ import type {
   CalendarMutationApiError,
   CancelBackfillParams,
   CompleteDraftAttachmentParams,
+  ContentTooLargeResponse,
   CopyCalendarEventRequest,
   CreateDraftRequest,
   CreateDraftResponse,
   CreateLabelRequest,
   CreateLabelResponse,
+  CreateMailSnapshotRequest,
   DeleteDraftParams,
   DeleteEmailFilterParams,
   DeleteScheduledDraftParams,
+  Discovery,
+  DraftReplyErrorBody,
+  DraftReplyOrigins,
+  DraftReplyResponse,
+  DraftReplySettings,
   EmailFilterDeletePushStatus,
   EmlFile,
   EmptyResponse,
   ErrorResponse,
+  ExpectMailRequest,
   ForwardCalendarEventError,
   ForwardCalendarEventRequest,
   ForwardCalendarEventResponse,
@@ -47,6 +55,12 @@ import type {
   GetThreadMessagesHandlerParams,
   GetThreadParams,
   GetThreadResponse,
+  ImapConnectionErrorResponse,
+  ImapConnectRequest,
+  ImapConnectResponse,
+  ImapDiscoverRequest,
+  ImapMailboxSettings,
+  ImapSuggestion,
   InitConflictResponse,
   InitErrorCodeResponse,
   InitResponse,
@@ -61,7 +75,10 @@ import type {
   ListLinksResponse,
   MailboxOperation,
   MailboxSettingsOperation,
+  MailExpectation,
   MailMessage,
+  MailSnapshot,
+  MailSnapshotCreated,
   MessageList,
   MessageOperationResponse,
   ParsedMessage,
@@ -84,6 +101,7 @@ import type {
   TransferRecoveryResponse,
   UnblockSenderRequest,
   UnresolvedSignatureImagesError,
+  UpdateImapMailboxSettings,
   UpdateLabelBatchRequest,
   UpdateLabelBatchResponse,
   UpdateThreadLabelRequest,
@@ -290,6 +308,169 @@ export const getAgentMailboxSendCaps = async (
     status: res.status,
     headers: res.headers,
   } as getAgentMailboxSendCapsResponse;
+};
+
+/**
+ * @summary Expect mail from a domain until a time (at most an hour from now; later
+is cut to that): meanwhile automated mail from it or a subdomain (a
+sign-up's verification code from a no-reply sender) wakes the caller,
+which it otherwise never does. High-risk mail stays screened. Safe to
+repeat; registering the domain again never shortens the wait.
+ */
+export type expectAgentMailboxMailResponse200 = {
+  data: MailExpectation;
+  status: 200;
+};
+
+export type expectAgentMailboxMailResponse400 = {
+  data: AgentMailboxErrorBody;
+  status: 400;
+};
+
+export type expectAgentMailboxMailResponse403 = {
+  data: AgentMailboxErrorBody;
+  status: 403;
+};
+
+export type expectAgentMailboxMailResponse429 = {
+  data: AgentMailboxErrorBody;
+  status: 429;
+};
+
+export type expectAgentMailboxMailResponse503 = {
+  data: AgentMailboxErrorBody;
+  status: 503;
+};
+
+export type expectAgentMailboxMailResponseSuccess =
+  expectAgentMailboxMailResponse200 & {
+    headers: Headers;
+  };
+export type expectAgentMailboxMailResponseError = (
+  | expectAgentMailboxMailResponse400
+  | expectAgentMailboxMailResponse403
+  | expectAgentMailboxMailResponse429
+  | expectAgentMailboxMailResponse503
+) & {
+  headers: Headers;
+};
+
+export type expectAgentMailboxMailResponse =
+  | expectAgentMailboxMailResponseSuccess
+  | expectAgentMailboxMailResponseError;
+
+export const getExpectAgentMailboxMailUrl = () => {
+  return `/email/agent-mailbox/expectations`;
+};
+
+export const expectAgentMailboxMail = async (
+  expectMailRequest: ExpectMailRequest,
+  options?: RequestInit
+): Promise<expectAgentMailboxMailResponse> => {
+  const res = await fetch(getExpectAgentMailboxMailUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(expectMailRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: expectAgentMailboxMailResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as expectAgentMailboxMailResponse;
+};
+
+/**
+ * @summary Snapshot a message in the caller's own mailbox for a card in a channel
+the caller is in. The server reads the message and fills the snapshot;
+the same message and channel answer the snapshot taken before (`200`).
+ */
+export type createAgentMailSnapshotResponse200 = {
+  data: MailSnapshotCreated;
+  status: 200;
+};
+
+export type createAgentMailSnapshotResponse201 = {
+  data: MailSnapshotCreated;
+  status: 201;
+};
+
+export type createAgentMailSnapshotResponse400 = {
+  data: AgentMailboxErrorBody;
+  status: 400;
+};
+
+export type createAgentMailSnapshotResponse403 = {
+  data: AgentMailboxErrorBody;
+  status: 403;
+};
+
+export type createAgentMailSnapshotResponse404 = {
+  data: AgentMailboxErrorBody;
+  status: 404;
+};
+
+export type createAgentMailSnapshotResponse502 = {
+  data: AgentMailboxErrorBody;
+  status: 502;
+};
+
+export type createAgentMailSnapshotResponse503 = {
+  data: AgentMailboxErrorBody;
+  status: 503;
+};
+
+export type createAgentMailSnapshotResponseSuccess = (
+  | createAgentMailSnapshotResponse200
+  | createAgentMailSnapshotResponse201
+) & {
+  headers: Headers;
+};
+export type createAgentMailSnapshotResponseError = (
+  | createAgentMailSnapshotResponse400
+  | createAgentMailSnapshotResponse403
+  | createAgentMailSnapshotResponse404
+  | createAgentMailSnapshotResponse502
+  | createAgentMailSnapshotResponse503
+) & {
+  headers: Headers;
+};
+
+export type createAgentMailSnapshotResponse =
+  | createAgentMailSnapshotResponseSuccess
+  | createAgentMailSnapshotResponseError;
+
+export const getCreateAgentMailSnapshotUrl = () => {
+  return `/email/agent-mailbox/me/snapshots`;
+};
+
+export const createAgentMailSnapshot = async (
+  createMailSnapshotRequest: CreateMailSnapshotRequest,
+  options?: RequestInit
+): Promise<createAgentMailSnapshotResponse> => {
+  const res = await fetch(getCreateAgentMailSnapshotUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(createMailSnapshotRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: createAgentMailSnapshotResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as createAgentMailSnapshotResponse;
 };
 
 /**
@@ -700,6 +881,59 @@ export const cancelAgentMailboxQueuedSend = async (
 };
 
 /**
+ * @summary One snapshot of an agent's mail, for a participant of the channel it was
+posted to; `404` for anyone else. Its fields are mail from outside Macro:
+untrusted, and never more of the body than the excerpt.
+ */
+export type getAgentMailSnapshotResponse200 = {
+  data: MailSnapshot;
+  status: 200;
+};
+
+export type getAgentMailSnapshotResponse404 = {
+  data: AgentMailboxErrorBody;
+  status: 404;
+};
+
+export type getAgentMailSnapshotResponseSuccess =
+  getAgentMailSnapshotResponse200 & {
+    headers: Headers;
+  };
+export type getAgentMailSnapshotResponseError =
+  getAgentMailSnapshotResponse404 & {
+    headers: Headers;
+  };
+
+export type getAgentMailSnapshotResponse =
+  | getAgentMailSnapshotResponseSuccess
+  | getAgentMailSnapshotResponseError;
+
+export const getGetAgentMailSnapshotUrl = (snapshotId: string) => {
+  return `/email/agent-mailbox/snapshots/${snapshotId}`;
+};
+
+export const getAgentMailSnapshot = async (
+  snapshotId: string,
+  options?: RequestInit
+): Promise<getAgentMailSnapshotResponse> => {
+  const res = await fetch(getGetAgentMailSnapshotUrl(snapshotId), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getAgentMailSnapshotResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getAgentMailSnapshotResponse;
+};
+
+/**
  * @summary Get an attachment by ID.
  */
 export type getAttachmentResponse200 = {
@@ -732,6 +966,11 @@ export type getAttachmentResponse409 = {
   status: 409;
 };
 
+export type getAttachmentResponse413 = {
+  data: ContentTooLargeResponse;
+  status: 413;
+};
+
 export type getAttachmentResponse429 = {
   data: ErrorResponse;
   status: 429;
@@ -751,6 +990,7 @@ export type getAttachmentResponseError = (
   | getAttachmentResponse403
   | getAttachmentResponse404
   | getAttachmentResponse409
+  | getAttachmentResponse413
   | getAttachmentResponse429
   | getAttachmentResponse500
 ) & {
@@ -1445,6 +1685,109 @@ export const unblockSender = async (
     status: res.status,
     headers: res.headers,
   } as unblockSenderResponse;
+};
+
+/**
+ * @summary The caller's Draft reply settings.
+ */
+export type getDraftReplySettingsResponse200 = {
+  data: DraftReplySettings;
+  status: 200;
+};
+
+export type getDraftReplySettingsResponse403 = {
+  data: DraftReplyErrorBody;
+  status: 403;
+};
+
+export type getDraftReplySettingsResponseSuccess =
+  getDraftReplySettingsResponse200 & {
+    headers: Headers;
+  };
+export type getDraftReplySettingsResponseError =
+  getDraftReplySettingsResponse403 & {
+    headers: Headers;
+  };
+
+export type getDraftReplySettingsResponse =
+  | getDraftReplySettingsResponseSuccess
+  | getDraftReplySettingsResponseError;
+
+export const getGetDraftReplySettingsUrl = () => {
+  return `/email/draft-reply/settings`;
+};
+
+export const getDraftReplySettings = async (
+  options?: RequestInit
+): Promise<getDraftReplySettingsResponse> => {
+  const res = await fetch(getGetDraftReplySettingsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getDraftReplySettingsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getDraftReplySettingsResponse;
+};
+
+/**
+ * @summary Replace the caller's Draft reply settings.
+ */
+export type putDraftReplySettingsResponse200 = {
+  data: DraftReplySettings;
+  status: 200;
+};
+
+export type putDraftReplySettingsResponse403 = {
+  data: DraftReplyErrorBody;
+  status: 403;
+};
+
+export type putDraftReplySettingsResponseSuccess =
+  putDraftReplySettingsResponse200 & {
+    headers: Headers;
+  };
+export type putDraftReplySettingsResponseError =
+  putDraftReplySettingsResponse403 & {
+    headers: Headers;
+  };
+
+export type putDraftReplySettingsResponse =
+  | putDraftReplySettingsResponseSuccess
+  | putDraftReplySettingsResponseError;
+
+export const getPutDraftReplySettingsUrl = () => {
+  return `/email/draft-reply/settings`;
+};
+
+export const putDraftReplySettings = async (
+  draftReplySettings: DraftReplySettings,
+  options?: RequestInit
+): Promise<putDraftReplySettingsResponse> => {
+  const res = await fetch(getPutDraftReplySettingsUrl(), {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(draftReplySettings),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: putDraftReplySettingsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as putDraftReplySettingsResponse;
 };
 
 export type recoverDraftTransferResponse200 = {
@@ -3162,6 +3505,237 @@ export const healthCheckLinks = async (
   } as healthCheckLinksResponse;
 };
 
+export type imapConnectResponse200 = {
+  data: ImapConnectResponse;
+  status: 200;
+};
+
+export type imapConnectResponse400 = {
+  data: ImapConnectionErrorResponse;
+  status: 400;
+};
+
+export type imapConnectResponse402 = {
+  data: ImapConnectionErrorResponse;
+  status: 402;
+};
+
+export type imapConnectResponse403 = {
+  data: ImapConnectionErrorResponse;
+  status: 403;
+};
+
+export type imapConnectResponse404 = {
+  data: ImapConnectionErrorResponse;
+  status: 404;
+};
+
+export type imapConnectResponse409 = {
+  data: ImapConnectionErrorResponse;
+  status: 409;
+};
+
+export type imapConnectResponse422 = {
+  data: ImapConnectionErrorResponse;
+  status: 422;
+};
+
+export type imapConnectResponse429 = {
+  data: ImapConnectionErrorResponse;
+  status: 429;
+};
+
+export type imapConnectResponse502 = {
+  data: ImapConnectionErrorResponse;
+  status: 502;
+};
+
+export type imapConnectResponse503 = {
+  data: ImapConnectionErrorResponse;
+  status: 503;
+};
+
+export type imapConnectResponse504 = {
+  data: ImapConnectionErrorResponse;
+  status: 504;
+};
+
+export type imapConnectResponseSuccess = imapConnectResponse200 & {
+  headers: Headers;
+};
+export type imapConnectResponseError = (
+  | imapConnectResponse400
+  | imapConnectResponse402
+  | imapConnectResponse403
+  | imapConnectResponse404
+  | imapConnectResponse409
+  | imapConnectResponse422
+  | imapConnectResponse429
+  | imapConnectResponse502
+  | imapConnectResponse503
+  | imapConnectResponse504
+) & {
+  headers: Headers;
+};
+
+export type imapConnectResponse =
+  | imapConnectResponseSuccess
+  | imapConnectResponseError;
+
+export const getImapConnectUrl = () => {
+  return `/email/links/imap`;
+};
+
+export const imapConnect = async (
+  imapConnectRequest: ImapConnectRequest,
+  options?: RequestInit
+): Promise<imapConnectResponse> => {
+  const res = await fetch(getImapConnectUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(imapConnectRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: imapConnectResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as imapConnectResponse;
+};
+
+export type imapDiscoverResponse200 = {
+  data: Discovery;
+  status: 200;
+};
+
+export type imapDiscoverResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type imapDiscoverResponse403 = {
+  data: ImapConnectionErrorResponse;
+  status: 403;
+};
+
+export type imapDiscoverResponse429 = {
+  data: ImapConnectionErrorResponse;
+  status: 429;
+};
+
+export type imapDiscoverResponse502 = {
+  data: ImapConnectionErrorResponse;
+  status: 502;
+};
+
+export type imapDiscoverResponse503 = {
+  data: ImapConnectionErrorResponse;
+  status: 503;
+};
+
+export type imapDiscoverResponse504 = {
+  data: ImapConnectionErrorResponse;
+  status: 504;
+};
+
+export type imapDiscoverResponseSuccess = imapDiscoverResponse200 & {
+  headers: Headers;
+};
+export type imapDiscoverResponseError = (
+  | imapDiscoverResponse401
+  | imapDiscoverResponse403
+  | imapDiscoverResponse429
+  | imapDiscoverResponse502
+  | imapDiscoverResponse503
+  | imapDiscoverResponse504
+) & {
+  headers: Headers;
+};
+
+export type imapDiscoverResponse =
+  | imapDiscoverResponseSuccess
+  | imapDiscoverResponseError;
+
+export const getImapDiscoverUrl = () => {
+  return `/email/links/imap/discover`;
+};
+
+export const imapDiscover = async (
+  imapDiscoverRequest: ImapDiscoverRequest,
+  options?: RequestInit
+): Promise<imapDiscoverResponse> => {
+  const res = await fetch(getImapDiscoverUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(imapDiscoverRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: imapDiscoverResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as imapDiscoverResponse;
+};
+
+export type imapSuggestionResponse200 = {
+  data: ImapSuggestion;
+  status: 200;
+};
+
+export type imapSuggestionResponse401 = {
+  data: ErrorResponse;
+  status: 401;
+};
+
+export type imapSuggestionResponse503 = {
+  data: ImapConnectionErrorResponse;
+  status: 503;
+};
+
+export type imapSuggestionResponseSuccess = imapSuggestionResponse200 & {
+  headers: Headers;
+};
+export type imapSuggestionResponseError = (
+  | imapSuggestionResponse401
+  | imapSuggestionResponse503
+) & {
+  headers: Headers;
+};
+
+export type imapSuggestionResponse =
+  | imapSuggestionResponseSuccess
+  | imapSuggestionResponseError;
+
+export const getImapSuggestionUrl = () => {
+  return `/email/links/suggestion`;
+};
+
+export const imapSuggestion = async (
+  options?: RequestInit
+): Promise<imapSuggestionResponse> => {
+  const res = await fetch(getImapSuggestionUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: imapSuggestionResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as imapSuggestionResponse;
+};
+
 /**
  * For an inbox the caller owns this enqueues a full cascade teardown
 (`LinkManagerMessage::DeleteLink`). For an inbox reached via delegation it
@@ -3307,6 +3881,118 @@ export const disableLinkCalendar = async (
     status: res.status,
     headers: res.headers,
   } as disableLinkCalendarResponse;
+};
+
+export type getImapMailboxSettingsResponse200 = {
+  data: ImapMailboxSettings;
+  status: 200;
+};
+
+export type getImapMailboxSettingsResponse404 = {
+  data: ImapConnectionErrorResponse;
+  status: 404;
+};
+
+export type getImapMailboxSettingsResponseSuccess =
+  getImapMailboxSettingsResponse200 & {
+    headers: Headers;
+  };
+export type getImapMailboxSettingsResponseError =
+  getImapMailboxSettingsResponse404 & {
+    headers: Headers;
+  };
+
+export type getImapMailboxSettingsResponse =
+  | getImapMailboxSettingsResponseSuccess
+  | getImapMailboxSettingsResponseError;
+
+export const getGetImapMailboxSettingsUrl = (linkId: string) => {
+  return `/email/links/${linkId}/imap/settings`;
+};
+
+export const getImapMailboxSettings = async (
+  linkId: string,
+  options?: RequestInit
+): Promise<getImapMailboxSettingsResponse> => {
+  const res = await fetch(getGetImapMailboxSettingsUrl(linkId), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getImapMailboxSettingsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getImapMailboxSettingsResponse;
+};
+
+export type updateImapMailboxSettingsResponse200 = {
+  data: ImapMailboxSettings;
+  status: 200;
+};
+
+export type updateImapMailboxSettingsResponse400 = {
+  data: ImapConnectionErrorResponse;
+  status: 400;
+};
+
+export type updateImapMailboxSettingsResponse404 = {
+  data: ImapConnectionErrorResponse;
+  status: 404;
+};
+
+export type updateImapMailboxSettingsResponse409 = {
+  data: ImapConnectionErrorResponse;
+  status: 409;
+};
+
+export type updateImapMailboxSettingsResponseSuccess =
+  updateImapMailboxSettingsResponse200 & {
+    headers: Headers;
+  };
+export type updateImapMailboxSettingsResponseError = (
+  | updateImapMailboxSettingsResponse400
+  | updateImapMailboxSettingsResponse404
+  | updateImapMailboxSettingsResponse409
+) & {
+  headers: Headers;
+};
+
+export type updateImapMailboxSettingsResponse =
+  | updateImapMailboxSettingsResponseSuccess
+  | updateImapMailboxSettingsResponseError;
+
+export const getUpdateImapMailboxSettingsUrl = (linkId: string) => {
+  return `/email/links/${linkId}/imap/settings`;
+};
+
+export const updateImapMailboxSettings = async (
+  linkId: string,
+  updateImapMailboxSettings: UpdateImapMailboxSettings,
+  options?: RequestInit
+): Promise<updateImapMailboxSettingsResponse> => {
+  const res = await fetch(getUpdateImapMailboxSettingsUrl(linkId), {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateImapMailboxSettings),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: updateImapMailboxSettingsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as updateImapMailboxSettingsResponse;
 };
 
 /**
@@ -3680,6 +4366,11 @@ export type getMessageEmlResponse409 = {
   status: 409;
 };
 
+export type getMessageEmlResponse413 = {
+  data: ContentTooLargeResponse;
+  status: 413;
+};
+
 export type getMessageEmlResponse429 = {
   data: ErrorResponse;
   status: 429;
@@ -3698,6 +4389,7 @@ export type getMessageEmlResponseError = (
   | getMessageEmlResponse403
   | getMessageEmlResponse404
   | getMessageEmlResponse409
+  | getMessageEmlResponse413
   | getMessageEmlResponse429
   | getMessageEmlResponse503
 ) & {
@@ -4598,6 +5290,134 @@ export const getThreadCalendarInvitations = async (
     status: res.status,
     headers: res.headers,
   } as getThreadCalendarInvitationsResponse;
+};
+
+/**
+ * @summary Write a reply draft to the latest message of one of the caller's own
+threads, on the model their setting names, unless that message already has
+a reply draft.
+ */
+export type draftReplyResponse200 = {
+  data: DraftReplyResponse;
+  status: 200;
+};
+
+export type draftReplyResponse402 = {
+  data: DraftReplyErrorBody;
+  status: 402;
+};
+
+export type draftReplyResponse403 = {
+  data: DraftReplyErrorBody;
+  status: 403;
+};
+
+export type draftReplyResponse404 = {
+  data: DraftReplyErrorBody;
+  status: 404;
+};
+
+export type draftReplyResponse422 = {
+  data: DraftReplyErrorBody;
+  status: 422;
+};
+
+export type draftReplyResponse503 = {
+  data: DraftReplyErrorBody;
+  status: 503;
+};
+
+export type draftReplyResponse504 = {
+  data: DraftReplyErrorBody;
+  status: 504;
+};
+
+export type draftReplyResponseSuccess = draftReplyResponse200 & {
+  headers: Headers;
+};
+export type draftReplyResponseError = (
+  | draftReplyResponse402
+  | draftReplyResponse403
+  | draftReplyResponse404
+  | draftReplyResponse422
+  | draftReplyResponse503
+  | draftReplyResponse504
+) & {
+  headers: Headers;
+};
+
+export type draftReplyResponse =
+  | draftReplyResponseSuccess
+  | draftReplyResponseError;
+
+export const getDraftReplyUrl = (threadId: string) => {
+  return `/email/threads/${threadId}/draft-reply`;
+};
+
+export const draftReply = async (
+  threadId: string,
+  options?: RequestInit
+): Promise<draftReplyResponse> => {
+  const res = await fetch(getDraftReplyUrl(threadId), {
+    ...options,
+    method: 'POST',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: draftReplyResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as draftReplyResponse;
+};
+
+/**
+ * @summary The reply drafts Macro wrote in one of the caller's threads.
+ */
+export type draftReplyOriginsResponse200 = {
+  data: DraftReplyOrigins;
+  status: 200;
+};
+
+export type draftReplyOriginsResponse403 = {
+  data: DraftReplyErrorBody;
+  status: 403;
+};
+
+export type draftReplyOriginsResponseSuccess = draftReplyOriginsResponse200 & {
+  headers: Headers;
+};
+export type draftReplyOriginsResponseError = draftReplyOriginsResponse403 & {
+  headers: Headers;
+};
+
+export type draftReplyOriginsResponse =
+  | draftReplyOriginsResponseSuccess
+  | draftReplyOriginsResponseError;
+
+export const getDraftReplyOriginsUrl = (threadId: string) => {
+  return `/email/threads/${threadId}/draft-reply/origins`;
+};
+
+export const draftReplyOrigins = async (
+  threadId: string,
+  options?: RequestInit
+): Promise<draftReplyOriginsResponse> => {
+  const res = await fetch(getDraftReplyOriginsUrl(threadId), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: draftReplyOriginsResponse['data'] = body ? JSON.parse(body) : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as draftReplyOriginsResponse;
 };
 
 /**

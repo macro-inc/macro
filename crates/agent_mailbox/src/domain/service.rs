@@ -10,16 +10,18 @@
 //! provider only under its own mailbox's path, and the service checks the
 //! mailbox the provider reports for every message it returns.
 
+mod expectations;
 mod provisioning;
 mod queued;
 #[cfg(test)]
-mod test;
+pub(crate) mod test;
 
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument;
 use uuid::Uuid;
 
+use crate::domain::expectations::MailExpectation;
 use crate::domain::models::{
     AgentMailbox, AgentMailboxError, CreateMailbox, IndexCursor, IndexPage, IndexedMessage,
     InjectionRisk, LocalPart, MailMessage, MailboxSetup, MailboxWalk, MessageDirection,
@@ -692,12 +694,7 @@ where
             .await
             .map_err(internal)?
             .ok_or(AgentMailboxError::NotFound)?;
-        // A blank body is fetched again: one stored before HTML-only mail got
-        // its HTML's text was stored empty.
-        let fetch = found
-            .text_body
-            .as_deref()
-            .is_none_or(|text| text.trim().is_empty());
+        let fetch = found.text_body.is_none();
         tracing::Span::current().record("agent_mailbox.body_fetched", fetch);
         if !fetch {
             return Ok(found);
@@ -885,6 +882,24 @@ where
             .map_err(internal)?;
         tracing::Span::current().record("agent_mailbox.arrival_count", arrivals.len());
         Ok(WakeArrivals { arrivals })
+    }
+
+    /// Every provider mailbox this environment records, with its agent.
+    pub async fn recorded_mailboxes(
+        &self,
+    ) -> Result<Vec<(ProviderMailboxId, MacroUserIdStr<'static>)>, AgentMailboxError> {
+        self.repository.recorded_mailboxes().await.map_err(internal)
+    }
+
+    /// Whether `agent` is a seated agent teammate, whose mailbox the
+    /// reconciler would make again after a release.
+    pub async fn seated(&self, agent: &MacroUserIdStr<'_>) -> Result<bool, AgentMailboxError> {
+        Ok(self
+            .directory
+            .agent_name(agent)
+            .await
+            .map_err(internal)?
+            .is_some())
     }
 
     /// Delete the agent's mailbox and its mail. Safe to repeat; an agent
@@ -1077,6 +1092,13 @@ pub trait AgentMailboxUseCases: Send + Sync + 'static {
         agent: &MacroUserIdStr<'_>,
         queued: &ProviderMessageId,
     ) -> impl Future<Output = Result<(), AgentMailboxError>> + Send;
+    /// See [`AgentMailboxService::expect`].
+    fn expect(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        from_domain: &str,
+        until: DateTime<Utc>,
+    ) -> impl Future<Output = Result<MailExpectation, AgentMailboxError>> + Send;
     /// See [`AgentMailboxService::send_caps`].
     fn send_caps(
         &self,
@@ -1197,6 +1219,15 @@ where
         queued: &ProviderMessageId,
     ) -> impl Future<Output = Result<(), AgentMailboxError>> + Send {
         AgentMailboxService::cancel_queued(self, agent, queued)
+    }
+
+    fn expect(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        from_domain: &str,
+        until: DateTime<Utc>,
+    ) -> impl Future<Output = Result<MailExpectation, AgentMailboxError>> + Send {
+        AgentMailboxService::expect(self, agent, from_domain, until)
     }
 
     fn send_caps(

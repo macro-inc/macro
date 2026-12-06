@@ -42,7 +42,7 @@ export type OnboardingRecord = {
   suggestedTeamDomain: string | undefined;
 };
 
-export type InboxProvider = 'google' | 'microsoft';
+export type InboxProvider = 'google' | 'microsoft' | 'imap';
 
 export type EmailAccountsSource = {
   accounts: Accessor<Loadable<readonly EmailAccount[]>>;
@@ -128,6 +128,8 @@ export type OnboardingContext = {
    * user may connect an Outlook inbox. False until both are known.
    */
   createOutlookAvailability(): Accessor<boolean>;
+  /** Verified sign-in address offered for IMAP enrollment. */
+  createImapSuggestion(): Accessor<string | undefined>;
   createToolCatalog(): ToolCatalogSource;
   /**
    * Independent provider states. `poll` re-checks while connections change.
@@ -195,6 +197,8 @@ export type OnboardingContext = {
    * `skipped` records that the user left without going through the steps.
    */
   completeOnboarding(options: { skipped: boolean }): Promise<CompletionResult>;
+  /** Where the app opens, for leaving without a deep link: the sidebar's top item. */
+  defaultPage(): string;
   /** Routine suggestions are on: the flow ends with the routines step. */
   routineSuggestionsEnabled: Accessor<boolean>;
   /**

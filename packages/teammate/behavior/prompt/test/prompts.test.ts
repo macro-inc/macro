@@ -1,5 +1,7 @@
+import 'temporal-polyfill/global';
 import { expect, test } from 'bun:test';
 import { aboutSection } from '../../capabilities/about/prompt.ts';
+import { dangers } from '../../capabilities/browser/danger.ts';
 import { textInstructions } from '../../capabilities/browser/fast/text.ts';
 import { weighPrompt } from '../../capabilities/calls/asks.ts';
 import {
@@ -50,7 +52,9 @@ import {
 import { diagnosisRequest } from '../../capabilities/telemetry/diagnosis.ts';
 import { ourMessage } from '../../capabilities/telemetry/failures.ts';
 import { settingsSection } from '../../context/settings.ts';
+import owner from '../charter/owner.md' with { type: 'text' };
 import { charter } from '../charter.ts';
+import { currentTime } from '../current-time.ts';
 import { fill } from '../fill.ts';
 
 // Every prompt the agent and its side models are given, whole, for fixed
@@ -110,6 +114,17 @@ test('identity sections', () => {
   expect(introduce(false, packagedHello)).toMatchSnapshot('introduce');
   expect(introduce(true, packagedHello)).toMatchSnapshot(
     'introduce, described'
+  );
+});
+
+test('current time', () => {
+  const now = Temporal.Instant.from('2026-12-03T17:04:00Z');
+  expect(currentTime(now, undefined, true)).toMatchSnapshot('zone not known');
+  expect(currentTime(now, 'America/New_York', true)).toMatchSnapshot(
+    'zone known'
+  );
+  expect(currentTime(now, undefined, false)).toMatchSnapshot(
+    'zone not known, side run'
   );
 });
 
@@ -311,6 +326,13 @@ test('mail arrived', () => {
   expect(
     arrivedWake({ messageId: 'mail-1', injectionRisk: 'medium' })
   ).toMatchSnapshot('mail arrived, wake');
+  expect(
+    arrivedWake({
+      messageId: 'mail-2',
+      injectionRisk: 'low',
+      expected: { fromDomain: 'vendor.example' },
+    })
+  ).toMatchSnapshot('mail arrived, expected by a sign-up');
 });
 
 test('people card', () => {
@@ -499,6 +521,13 @@ test('charter', () => {
         '## Standing instructions\n\n- 2026-11-30: write {{this}} as is.\n',
     })
   ).toContain('{{this}}');
+});
+
+test("the owner's approvals are one list, one bullet per typed danger", () => {
+  const named = [...owner.matchAll(/\(`([a-z_]+)`\)[;.]\n/g)].map(
+    ([, danger]) => danger
+  );
+  expect(named).toEqual([...dangers]);
 });
 
 test('the charter is the base, then the principles, then the standing instructions', () => {

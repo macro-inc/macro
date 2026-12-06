@@ -7,17 +7,19 @@ use chrono::{DateTime, Utc};
 use connection::domain::models::{ConnectionError, InvalidationEvent};
 use connection::domain::ports::ConnectionService;
 use entity_access::domain::models::{
-    EditAccessLevel, EntityAccessReceipt, EntityType, ViewAccessLevel,
+    EditAccessLevel, EntityAccessReceipt, EntityType, OwnerAccessLevel, ViewAccessLevel,
 };
 use entity_access::domain::ports::NoOpEntityAccessService;
 use entity_mutation::{DeleteEntityPermanently, UpdateEntitySharePolicy};
 use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
-use models_permissions::share_permission::UpdateSharePermissionRequestV2;
 use models_permissions::share_permission::access_level::AccessLevel;
 use models_permissions::share_permission::team_share::{
     TeamShareFacts, TeamShareGrant, TeamShareLevel,
+};
+use models_permissions::share_permission::{
+    LinkShare, SharePermissionV2, UpdateSharePermissionRequestV2,
 };
 use notification::domain::models::apple::VoipPushPayload;
 use notification::domain::service::NotificationIngress;
@@ -1925,6 +1927,7 @@ fn call_record_for_mutation() -> CallRecord {
         guests: Vec::new(),
         transcript: Vec::new(),
         source: None,
+        imported: false,
     }
 }
 
@@ -2785,6 +2788,39 @@ async fn standalone_call_team_memory_can_be_explicitly_cleared_live_and_archived
     }
 }
 
+/// An imported call (Granola and others) has no channel either, but it is its
+/// importer's to share: the team-memory refusal is for standalone Macro calls.
+fn imported_record() -> CallRecord {
+    let mut record = standalone_record(false);
+    record.imported = true;
+    record
+}
+
+#[tokio::test]
+async fn creator_shares_an_imported_call_with_the_team() {
+    for request in [
+        team_edit(Some(team_share_request(Some(AccessLevel::View))), None),
+        team_edit(None, Some(true)),
+    ] {
+        let repo = mock_team_share_repo(
+            team_share_facts(),
+            imported_record(),
+            Some(TeamShareLevel::View),
+        );
+        let events = RecordingEventBroker::default();
+        let service = build_mutation_service(repo, events.clone());
+
+        service
+            .edit_call_record(creator_mutation_receipt(), request)
+            .await
+            .expect("the importer may share an imported call with the team");
+        let published = events.events();
+        assert_eq!(published.len(), 1);
+        assert_eq!(published[0].envelope["metadata"]["share_with_team"], true);
+        assert!(published[0].envelope["metadata"]["channel_id"].is_null());
+    }
+}
+
 #[tokio::test]
 async fn standalone_team_memory_toggle_cannot_enable_but_can_clear_old_intent() {
     for old_intent in [true, false] {
@@ -3084,6 +3120,7 @@ fn summarized_call_record(custom_name: Option<&str>) -> CallRecord {
             sequence_num: 1,
         }],
         source: None,
+        imported: false,
     }
 }
 
@@ -4812,4 +4849,68 @@ fn native_call_fallback_persists_only_users_with_unhandled_platforms() {
 pub(super) fn allow_no_recording_part(repo: &mut MockCallRepository) {
     repo.expect_set_recording_part_key()
         .returning(|_, _| Box::pin(async { Ok(None) }));
+}
+
+#[tokio::test]
+async fn owner_reads_saved_policy_without_loading_call_contents() {
+    let policy = SharePermissionV2 {
+        id: "policy-1".into(),
+        owner: "macro|owner@example.com".into(),
+        link_share: Some(LinkShare::Team),
+        link_share_access_level: Some(AccessLevel::View),
+        team_share_access_level: None,
+        channel_share_permissions: Some(vec![]),
+    };
+    let expected = policy.clone();
+    let mut repo = MockCallRepository::new();
+    repo.expect_get_call_share_permissions()
+        .with(mockall::predicate::eq(MUTATED_EVENT_CALL_ID))
+        .once()
+        .returning(move |_| {
+            let policy = policy.clone();
+            Box::pin(async move { Ok(Some(policy)) })
+        });
+    let service = build_mutation_service(repo, RecordingEventBroker::default());
+    let receipt = EntityAccessReceipt::<OwnerAccessLevel>::dangerously_assert_authenticated_user(
+        user("owner@example.com"),
+        &MUTATED_EVENT_CALL_ID.to_string(),
+        EntityType::Call,
+    );
+    assert_eq!(
+        service.get_call_share_permissions(receipt).await.unwrap(),
+        expected
+    );
+}
+
+#[tokio::test]
+async fn share_permissions_refuse_a_receipt_for_another_entity_type() {
+    let service =
+        build_mutation_service(MockCallRepository::new(), RecordingEventBroker::default());
+    let receipt = EntityAccessReceipt::<OwnerAccessLevel>::dangerously_assert_authenticated_user(
+        user("owner@example.com"),
+        &MUTATED_EVENT_CALL_ID.to_string(),
+        EntityType::Document,
+    );
+    assert!(matches!(
+        service.get_call_share_permissions(receipt).await,
+        Err(CallError::Internal(_))
+    ));
+}
+
+#[tokio::test]
+async fn missing_call_policy_is_not_an_empty_private_policy() {
+    let mut repo = MockCallRepository::new();
+    repo.expect_get_call_share_permissions()
+        .once()
+        .returning(|_| Box::pin(async { Ok(None) }));
+    let service = build_mutation_service(repo, RecordingEventBroker::default());
+    let receipt = EntityAccessReceipt::<OwnerAccessLevel>::dangerously_assert_authenticated_user(
+        user("owner@example.com"),
+        &MUTATED_EVENT_CALL_ID.to_string(),
+        EntityType::Call,
+    );
+    assert!(matches!(
+        service.get_call_share_permissions(receipt).await,
+        Err(CallError::NotFound(_))
+    ));
 }

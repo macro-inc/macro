@@ -670,6 +670,7 @@ impl RoutineCode for Code {
         _: &routine_program::CodeStep,
         _: &str,
         _: &[String],
+        _: Option<ai_usage::RoutineUsage>,
     ) -> std::result::Result<String, String> {
         Err("no rewrites in these tests".into())
     }

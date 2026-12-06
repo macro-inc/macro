@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 
 /// Immutable resources sold with a computer. One unit is 8 GiB or 4 vCPUs,
 /// whichever requires more units, rounding each resource up.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct ComputerResources {
     /// Virtual CPU count.
     pub vcpus: Vcpus,
@@ -95,7 +95,7 @@ impl ComputerSpec {
 mod test;
 
 /// A recorded resource quantity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(transparent)]
 pub struct Vcpus(u32);
@@ -111,7 +111,7 @@ impl Vcpus {
 }
 
 /// A recorded resource quantity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(transparent)]
 pub struct MemoryGib(u32);
@@ -127,7 +127,7 @@ impl MemoryGib {
 }
 
 /// A recorded resource quantity.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 #[serde(transparent)]
 pub struct DiskGib(u32);

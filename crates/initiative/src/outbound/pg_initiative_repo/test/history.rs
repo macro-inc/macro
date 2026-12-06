@@ -70,7 +70,11 @@ async fn project_history_filters_task_events_until_task_access_is_granted(
             EntityType::Initiative,
         )
         .await?;
-    let history = InitiativeHistory::new(activity_repo, access);
+    let history = InitiativeHistory::new(
+        activity_repo,
+        access,
+        Arc::new(activity::domain::property_visibility::NoActivityPropertyVisibility),
+    );
     let hidden = history.read(receipt.clone(), None, 50).await?;
     assert!(hidden.records.is_empty());
 
@@ -90,4 +94,107 @@ async fn project_history_filters_task_events_until_task_access_is_granted(
         task_id
     );
     Ok(())
+}
+
+mod property_history {
+    use crate::domain::history::{InitiativeActivityCursor, InitiativeHistory};
+    use activity::domain::ports::ActivityFeedPage;
+    use activity::domain::ports::EntityActivityReads;
+    use activity::domain::property_visibility::{
+        ActivityPropertyVisibility, PropertyVisibilityFuture,
+    };
+    use activity::{Action, ActivityRecord, EntityType, RecordedAction};
+    use activity::{Actor, PropertyChange};
+    use chrono::{DateTime, Utc};
+    use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
+    use macro_user_id::user_id::MacroUserIdStr;
+    use model_owner::Owner;
+    use std::{num::NonZeroU32, sync::Arc};
+    use uuid::Uuid;
+
+    const OWNER: &str = "macro|owner@example.com";
+
+    struct History;
+    impl EntityActivityReads for History {
+        type Err = std::io::Error;
+        async fn entity_feed(
+            &self,
+            entity_type: EntityType,
+            entity_id: &str,
+            cursor: Option<(DateTime<Utc>, Uuid)>,
+            _: NonZeroU32,
+        ) -> Result<ActivityFeedPage, Self::Err> {
+            Ok(ActivityFeedPage {
+                records: [101, 102]
+                    .map(|property| ActivityRecord {
+                        id: Uuid::from_u128(property),
+                        actor: Actor::new_from_user(MacroUserIdStr::parse_from_str(OWNER).unwrap()),
+                        subject_id: OWNER.into(),
+                        entity_type,
+                        entity_id: entity_id.into(),
+                        action: RecordedAction::Known(Action::PropertyChanged(PropertyChange {
+                            property: Uuid::from_u128(property).to_string(),
+                            from: Some(serde_json::json!("old text")),
+                            to: Some(serde_json::json!("new text")),
+                        })),
+                        occurred_at: Utc::now(),
+                        agent_correlation_id: None,
+                        agent_verb: None,
+                    })
+                    .into(),
+                next: cursor,
+            })
+        }
+    }
+
+    struct Definitions;
+    impl ActivityPropertyVisibility for Definitions {
+        fn visible_properties<'a>(
+            &'a self,
+            viewer: Option<&'a Owner>,
+            ids: &'a [Uuid],
+        ) -> PropertyVisibilityFuture<'a> {
+            Box::pin(async move {
+                let owner = matches!(viewer, Some(Owner::User(user)) if user.as_ref() == OWNER);
+                Ok(ids
+                    .iter()
+                    .copied()
+                    .filter(|id| owner || *id == Uuid::from_u128(102))
+                    .collect())
+            })
+        }
+    }
+
+    #[tokio::test]
+    async fn project_history_keeps_only_readable_property_values() {
+        let history = InitiativeHistory::new(
+            History,
+            Arc::new(entity_access::domain::ports::NoOpEntityAccessService),
+            Arc::new(Definitions),
+        );
+        for (viewer, expected) in [(OWNER, 2), ("macro|teammate@example.com", 1)] {
+            let receipt =
+                EntityAccessReceipt::<ViewAccessLevel>::dangerously_assert_authenticated_user(
+                    MacroUserIdStr::parse_from_str(viewer).unwrap(),
+                    "project",
+                    EntityType::Initiative,
+                );
+            let cursor = InitiativeActivityCursor {
+                occurred_at: Utc::now(),
+                id: Uuid::from_u128(9),
+            };
+            let page = history
+                .read(receipt, Some(cursor.clone()), 100)
+                .await
+                .unwrap();
+            assert_eq!(page.records.len(), expected);
+            assert_eq!(page.next_cursor.unwrap(), cursor);
+            for row in &page.records {
+                assert_eq!(row.action_payload.as_ref().unwrap()["to"], "new text");
+            }
+            if expected == 1 {
+                assert_eq!(page.records[0].id, Uuid::from_u128(102));
+            }
+        }
+    }
 }

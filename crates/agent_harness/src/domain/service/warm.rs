@@ -125,7 +125,7 @@ where
         let model = requested_model.clone().unwrap_or(model);
         let instructions = request.instructions.or(persona_instructions);
         tracing::Span::current().record("agent.session.model", &model);
-        let kind = AgentKind::for_session(bot_id, &harness);
+        let kind = AgentKind::for_session(bot_id, &harness).map_err(anyhow::Error::from)?;
         let harness = kind.harness_slug().map_or(harness, str::to_owned);
         tracing::Span::current().record("agent.harness", &harness);
         if kind == AgentKind::CodexCloud {
@@ -340,7 +340,8 @@ where
             .containers
             .spawn(SpawnContainer {
                 session_id: session.id,
-                kind: AgentKind::for_session(session.bot_id, &session.harness),
+                kind: AgentKind::for_session(session.bot_id, &session.harness)
+                    .map_err(anyhow::Error::from)?,
                 size: sandbox_size,
                 egress: egress.sandbox,
             })

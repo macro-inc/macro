@@ -22,7 +22,10 @@ vi.mock('@app/lib/analytics/posthog', () => ({
   useFeatureFlag: () => () => ({ enabled: false }),
 }));
 vi.mock('@core/auth', () => ({ useHasPaidAccess: () => () => false }));
-vi.mock('@core/constant/featureFlags', () => ({ LOCAL_ONLY: false }));
+vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@core/constant/featureFlags')>()),
+  LOCAL_ONLY: false,
+}));
 vi.mock('@queries/computers/computers', () => ({
   useMacroComputersRollout: () => () => ({ enabled: false, loading: false }),
 }));

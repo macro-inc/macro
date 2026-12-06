@@ -82,6 +82,25 @@ fn an_unexpected_response_keeps_no_body() {
     assert!(text.contains("400"), "{text}");
 }
 
+/// A failed render names the class of error the service failed with, so the
+/// caller's span says why without the body.
+#[test]
+fn an_unexpected_response_names_the_error_kind() {
+    let failed = UnexpectedResponse::new(
+        reqwest::StatusCode::INTERNAL_SERVER_ERROR,
+        r#"{"error":true,"message":"Internal server error","kind":"ReferenceError"}"#,
+    );
+    assert_eq!(
+        failed.to_string(),
+        "the lexical service answered 500 Internal Server Error (ReferenceError)"
+    );
+    let unnamed = UnexpectedResponse::new(reqwest::StatusCode::BAD_GATEWAY, "upstream down");
+    assert_eq!(
+        unnamed.to_string(),
+        "the lexical service answered 502 Bad Gateway"
+    );
+}
+
 /// Every trace line written while a test runs.
 #[derive(Clone, Default)]
 struct Captured(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);

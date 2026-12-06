@@ -4,6 +4,7 @@ import { calendarMentionTimeLabel } from '@app/features/calendar-view/mention-ti
 import { openCalendarEventSplit } from '@app/features/calendar-view/open-calendar-event';
 import { externalChatApi } from '@app/features/external-chat/queries/production-api';
 import { externalChatContent } from '@app/features/external-view/hosted-content';
+import { t } from '@app/lib/i18n';
 import { URL_PARAMS as CHANNEL_PARAMS } from '@block-channel/constants';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import {
@@ -43,6 +44,7 @@ import { useNativeSplitNavigationHandler } from '@core/util/useSplitNavigationHa
 import ArrowsOut from '@icon/system/regular/arrows-out-simple.svg';
 import EyeSlashDuo from '@icon/system/regular/eye-slash.svg';
 import TrashSimple from '@icon/system/regular/trash-simple.svg';
+import WarningIcon from '@icon/system/regular/warning.svg';
 import {
   $convertMentionToCard,
   $isDocumentMentionNode,
@@ -64,7 +66,7 @@ import { useFormDetailQuery } from '@queries/storage/forms';
 import { useSystemSkillsQuery } from '@queries/storage/system-skills';
 import { blockNameToItemType } from '@service-storage/client';
 import { createCallback } from '@solid-primitives/rootless';
-import { Button, cn, Tooltip } from '@ui';
+import { Button, cn, Skeleton, Tooltip } from '@ui';
 import {
   $createTextNode,
   $getNodeByKey,
@@ -84,6 +86,7 @@ import {
   Switch,
   useContext,
 } from 'solid-js';
+import { match } from 'ts-pattern';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
 import { useMarkdownHost } from '../../context/MarkdownHostContext';
 import { autoRegister, UPDATE_DOCUMENT_NAME_COMMAND } from '../../plugins';
@@ -272,7 +275,6 @@ function InlinePreview(props: {
                     <EntityIcon
                       targetType={props.blockName as any}
                       size="fill"
-                      class="animate-pulse"
                     />
                   }
                 >
@@ -287,7 +289,10 @@ function InlinePreview(props: {
                   data-document-name={props.documentName}
                   class="opacity-50"
                 >
-                  <Show when={props.documentName} fallback="Loading...">
+                  <Show
+                    when={props.documentName}
+                    fallback={<MentionNameSkeleton />}
+                  >
                     {(name) => name().replaceAll('\n', ' ').trim()}
                   </Show>
                   <MentionAccessories
@@ -406,7 +411,7 @@ function InlinePreview(props: {
                       blockParams={props.blockParams}
                     />
                     <Show when={props.blockName === 'task'}>
-                      <Suspense>
+                      <Suspense fallback={null}>
                         <InlineTaskProperties
                           taskId={accessibleItem().id}
                           previewProperties={documentProperties()}
@@ -439,7 +444,63 @@ function InlinePreview(props: {
   );
 }
 
+/** A placeholder's text, by the kind of item to pick ("Missing document"). */
+export function missingItemText(kind: string): string {
+  return match(kind)
+    .with(
+      'document',
+      'md',
+      'pdf',
+      'canvas',
+      'code',
+      'image',
+      'write',
+      'spreadsheet',
+      'video',
+      () => t('markdownEditor.missingDocument')
+    )
+    .with('channel', () => t('markdownEditor.missingChannel'))
+    .with('project', () => t('markdownEditor.missingFolder'))
+    .with('initiative', () => t('markdownEditor.missingProject'))
+    .with('task', () => t('markdownEditor.missingTask'))
+    .with('email', 'email_thread', () => t('markdownEditor.missingEmail'))
+    .with('chat', () => t('markdownEditor.missingChat'))
+    .with('agent', () => t('markdownEditor.missingConversation'))
+    .with('company', 'crm_company', () => t('markdownEditor.missingCompany'))
+    .with('contact', 'crm_contact', () => t('markdownEditor.missingContact'))
+    .with('database', () => t('markdownEditor.missingDatabase'))
+    .with('call', () => t('markdownEditor.missingCall'))
+    .otherwise(() => t('markdownEditor.missingItem'));
+}
+
+/**
+ * A placeholder where an item has to be picked (`blockName: "missing"`,
+ * its name the item's kind): a routine made from someone's template keeps one
+ * for each of their items the viewer can't open. It reads "Missing document"
+ * in red, never the author's item, and opens nothing.
+ */
+function MissingMention(props: { id: string; kind: string }) {
+  return (
+    <span
+      class="pointer-events-auto rounded-sm text-failure"
+      data-missing-field={props.id}
+      data-document-id={props.id}
+    >
+      <span class="relative top-[0.125em] mx-[0.25em] inline-flex size-[1em]">
+        <WarningIcon />
+      </span>
+      <span class="underline decoration-dashed decoration-[max(1px,0.1em)] underline-offset-[0.125em]">
+        {missingItemText(props.kind)}
+      </span>
+    </span>
+  );
+}
+
 export function DocumentMention(props: DocumentMentionProps) {
+  if (props.blockName === 'missing')
+    return (
+      <MissingMention id={props.documentId} kind={props.documentName ?? ''} />
+    );
   if (props.blockName === 'routine' || props.blockName === 'automation') {
     return <RoutineMention {...props} />;
   }
@@ -961,6 +1022,18 @@ function SystemSkillMention(props: DocumentMentionProps & { name: string }) {
   );
 }
 
+/** A mention's name before its preview loads, inline in the text. */
+function MentionNameSkeleton() {
+  return (
+    <Skeleton.Root
+      label={t('documentLoading.preview')}
+      class="inline-flex align-middle"
+    >
+      <Skeleton.Line size="sm" class="w-[8ch]" />
+    </Skeleton.Root>
+  );
+}
+
 /** Lightweight mention display that skips all backend fetches. Uses only the stored name. */
 export function DocumentMentionStatic(props: DocumentMentionProps) {
   if (props.blockName === 'skill') {
@@ -994,7 +1067,9 @@ export function DocumentMentionStatic(props: DocumentMentionProps) {
           data-block-name={props.blockName}
           data-document-name={props.documentName}
         >
-          {(props.documentName || 'Loading...').replaceAll('\n', ' ').trim()}
+          <Show when={props.documentName} fallback={<MentionNameSkeleton />}>
+            {(name) => name().replaceAll('\n', ' ').trim()}
+          </Show>
           <MentionAccessories
             blockName={verifyBlockName(props.blockName)}
             blockParams={props.blockParams}

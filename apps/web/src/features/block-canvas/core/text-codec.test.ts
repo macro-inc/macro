@@ -2,9 +2,12 @@ import type { SerializedEditorState } from 'lexical';
 import { expect, it } from 'vitest';
 import {
   plainRichText,
+  richTextAlign,
   richTextPlainText,
   serializeCanvasTextState,
+  styledRichText,
   validCanvasText,
+  withRichTextAlign,
 } from './text-codec';
 
 it('preserves unfinished mention searches as text without persisting picker state', () => {
@@ -83,4 +86,92 @@ it('validates the editor envelope and bounds tree depth, node count and text siz
       })
     )
   ).toBe(false);
+});
+
+it('aligns every block of the text, list items included, and reads it back', () => {
+  const state = JSON.parse(plainRichText('Title\nBody'));
+  const item = (text: string) => ({
+    type: 'listitem',
+    version: 1,
+    format: '',
+    indent: 0,
+    direction: null,
+    value: 1,
+    children: [{ type: 'text', version: 1, text, format: 1 }],
+  });
+  state.root.children.push({
+    type: 'list',
+    version: 1,
+    format: '',
+    indent: 0,
+    direction: null,
+    listType: 'bullet',
+    start: 1,
+    tag: 'ul',
+    children: [item('One'), item('Two')],
+  });
+  const content = JSON.stringify(state);
+  expect(richTextAlign(content)).toBe('left');
+
+  const centered = withRichTextAlign(content, 'center');
+  expect(richTextAlign(centered)).toBe('center');
+  expect(richTextPlainText(centered)).toBe(richTextPlainText(content));
+  // Text keeps its own format, which is its marks (bold here), not alignment.
+  const list = JSON.parse(centered).root.children[2];
+  expect(list.children[1].format).toBe('center');
+  expect(list.children[1].children[0].format).toBe(1);
+
+  const mixed = JSON.parse(centered);
+  mixed.root.children[0].format = 'right';
+  expect(richTextAlign(JSON.stringify(mixed))).toBeUndefined();
+});
+
+it('reads a list Lexical made from aligned lines as aligned like them', () => {
+  const state = JSON.parse(plainRichText('Title'));
+  state.root.children[0].format = 'center';
+  const item = (children: unknown[]) => ({
+    type: 'listitem',
+    version: 1,
+    format: 'center',
+    indent: 0,
+    direction: null,
+    value: 1,
+    children,
+  });
+  const list = (children: unknown[]) => ({
+    type: 'list',
+    version: 1,
+    format: '',
+    indent: 0,
+    direction: null,
+    listType: 'bullet',
+    start: 1,
+    tag: 'ul',
+    children,
+  });
+  // Lexical aligns the items it makes, and leaves the lists unaligned; an
+  // item that only wraps a nested list holds no line of its own.
+  state.root.children.push(
+    list([
+      item([{ type: 'text', version: 1, text: 'One', format: 0 }]),
+      { ...item([list([item([{ type: 'text', text: 'Two' }])])]), format: '' },
+    ])
+  );
+
+  expect(richTextAlign(JSON.stringify(state))).toBe('center');
+});
+
+it('sets every line of styled text in bold and italic, keeping its words', () => {
+  const content = styledRichText('One\nTwo', { bold: true, italic: true });
+  expect(validCanvasText(content)).toBe(true);
+  expect(richTextPlainText(content)).toBe('One\nTwo');
+  const formats = (
+    JSON.parse(content) as SerializedEditorState
+  ).root.children.flatMap((paragraph) =>
+    'children' in paragraph
+      ? (paragraph.children as { format: number }[]).map((leaf) => leaf.format)
+      : []
+  );
+  // Lexical's bits: bold 1, italic 2.
+  expect(formats).toEqual([3, 3]);
 });

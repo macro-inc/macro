@@ -80,6 +80,7 @@ fn credential(scope: Option<&str>) -> String {
         agent_correlation_id: Some(uuid::Uuid::from_u128(1)),
         agent_session_id: None,
         routine_id: None,
+        routine_run: None,
         agent_scope: scope.map(str::to_owned),
     })
     .unwrap()
@@ -230,4 +231,27 @@ async fn a_user_api_key_gets_a_presigned_upload_and_an_unknown_one_is_refused(po
 
     let (status, _) = presign(service_with(aws, keys()), "mak_nobody").await;
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+/// Every request runs inside the shared request-id and tracing layer, which
+/// adopts a caller's `traceparent`: an upload joins the caller's trace.
+#[tokio::test]
+async fn a_request_runs_in_the_request_id_and_tracing_layer() {
+    let response = service()
+        .oneshot(
+            Request::builder()
+                .uri("/api/health")
+                .header(
+                    "traceparent",
+                    "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01",
+                )
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert!(
+        response.headers().contains_key("x-request-id"),
+        "no x-request-id: the tracing layer is not on the router"
+    );
 }

@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { ItemPreview } from '@core/component/ItemPreview';
 import Copy from '@icon/system/regular/copy.svg';
 import PencilSimple from '@icon/system/regular/pencil-simple.svg';
@@ -11,6 +12,7 @@ import type {
   TrashableEntityType,
 } from '@service-cognition/generated/tools/types';
 import type { ItemType } from '@service-storage/client';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, For, Show, Suspense } from 'solid-js';
 import { BaseTool } from './BaseTool';
 import { Tool } from './Tool';
@@ -31,7 +33,7 @@ const ITEM_TYPES: Record<LifecycleEntityType, ItemType> = {
 
 function EntityPreview(props: { id: string; type: LifecycleEntityType }) {
   return (
-    <Suspense>
+    <Suspense fallback={<Skeleton.Chip label={t('documentLoading.preview')} />}>
       <ItemPreview
         class="inline-flex align-middle ring-0"
         id={props.id}
@@ -166,7 +168,11 @@ export const updateSharingHandler = createToolRenderer({
                 {(channel) => (
                   <div class="grid grid-cols-[7rem_minmax(0,1fr)] gap-2">
                     <dt class="min-w-0 text-ink-extra-muted">
-                      <Suspense>
+                      <Suspense
+                        fallback={
+                          <Skeleton.Chip label={t('documentLoading.preview')} />
+                        }
+                      >
                         <ItemPreview
                           class="inline-flex align-middle ring-0"
                           id={channel.channelId}

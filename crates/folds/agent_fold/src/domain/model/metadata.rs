@@ -172,7 +172,7 @@ pub struct SessionNotification {
     pub created_at: String,
     /// Kind-specific facts, kept out of message search and export.
     #[serde(flatten)]
-    pub event: agent_runtime_protocol::domain::notification::NotificationEvent,
+    pub event: agent_runtime_protocol::domain::notification::NotificationPayload,
     /// Turn that received it.
     pub turn: u32,
     /// Stable delivery action identity.

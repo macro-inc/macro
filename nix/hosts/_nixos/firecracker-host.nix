@@ -263,7 +263,8 @@ in
       description = ''
         WireGuard tunnel the control plane reaches the API through (as in
         incus-host.nix): the gateway initiates, the host only answers. Null
-        serves the API on the NIC to `apiSources` (dev only, S-17).
+        serves the API on the NIC to `apiSources` (S-17: dev, and production
+        until its gateway exists).
       '';
       type = lib.types.nullOr (
         lib.types.submodule {

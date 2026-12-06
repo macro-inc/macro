@@ -19,7 +19,8 @@ the filter uses the legacy compact option rows and searchable Assignee, Created 
 Project, and Tags submenus. They use the [shared multiselect dropdown pattern](ui-conventions.md#multiselect-dropdowns):
 clicking a row or its checkbox toggles and stays open, Enter adds and closes, and
 Shift/Only selects just one option and stays open. Escape dismisses the menu.
-Assignee uses the team/agent roster and retains selected outsiders. Created by
+Assignee uses the team/agent roster, then the outsiders you assigned on this
+device, and retains selected outsiders. Created by
 loads bounded personal windows only while its submenu or mobile accordion is
 open; search starts a new list and scrolling loads further pages, without losing selections. Me
 is a semantic viewer choice, distinct from the named fixed self option.
@@ -478,8 +479,8 @@ this date the next full hour on its day; a due date on the day of a start with a
 time gets the hour after the start, as an event's end does. The other date keeps
 its own time, or stays a whole day. A date with a time opens to its clock times
 instead (**Set start time…** / **Set due time…**; typed times such as `3p`
-work); due times on a timed start's day show the length each gives (`1h`,
-`1h 30min`). A new start time moves a timed due date with it, keeping the
+work); due times on a timed start's day show the length each gives in the
+interface language (`1h`, `1h 30min` in English). A new start time moves a timed due date with it, keeping the
 length. Below the times, **Change day** (with the day it changes, `Thu, Nov 26`)
 moves the date to another day at the same time, **Remove time** makes it a whole
 day again, and **Clear date** clears it. A due date without a time on a timed
@@ -645,6 +646,18 @@ planned-session read leaves the pill and panel as they are without plans; a
 refused plan toasts. Writes trace as `time.session.plan` / `.remove` / `.log`
 with `time.surface` (`calendar.keyboard` for B, `calendar.popover`, `task.time`).
 With the flag off nothing about plans shows and no planned-session query runs.
+
+On desktop, dragging a task from the calendar's Tasks section onto a time opens
+the slot popover with **Plan time** selected each time. Enter plans an hour;
+left/right arrows choose **Due date** instead, which saves that date and time
+and previews its flag in the all-day row. Any old due date is struck through.
+An already planned task gets another session. A passed span opens on Due date
+with Plan time disabled. Escape, Cancel, Close or a press outside before saving
+changes nothing. Dropping on the all-day row or a day in Month immediately sets
+a whole-day due date. These drops share `useCalendarSessionsFlag`; the existing
+task date picker owns date adjustments and property saves, and `usePlanSpan`
+owns planning refusals and writes. See the calendar walkthrough for the paths
+and browser coverage.
 
 ### Time on a project
 
@@ -1638,12 +1651,13 @@ then lists the project (see the CRM guide). Everyone else sees neither row,
 set or not, as on a task. Editors can rename the project; its owner can delete it.
 Deleting a project leaves its tasks in the workspace. Deleted from its own
 title menu, the page keeps showing the project, with the dialog's Delete
-pending, until the server answers; then it toasts `Deleted` at once and its
-pane goes back to what was open before the project (the Projects list when
-nothing was, which no longer lists it), and the app's Back and Forward no
-longer reach it in any split;
-the browser's own Back can still reach a section visited before the delete,
-which shows `Project unavailable`.
+pending, until the server answers; then, with no toast, its pane goes back
+at once to what was open before the project (the Projects list when
+nothing was, which no longer lists it), and neither the app's Back and Forward
+nor, on the web, the browser's reach it again in any split, after a reload
+too, except a browser entry the pane's own Back had already left behind, which
+a reload lets through. In the desktop and mobile apps a webview's own Back
+(such as a mouse back button it handles) can still reach it.
 Opening a project without access shows `You don't have access to this project`
 with the same Request access row and access level as documents. The owner
 reviews it under Share's `Permission requests`, and once granted the open
@@ -1902,8 +1916,8 @@ Assignees lists and searches you, current team members and available agents,
 keeping each surface's existing search placeholder, styling, and selected-first
 ordering when opening the picker. You are listed once, also without a team, so
 an account with no team can assign itself (and see the item under **My tasks**
-or **My projects**). Unsearched, it lists you, then team members, then agents
-with Macro first; the Tasks filter keeps the saved-view **Me** above you, and the
+or **My projects**). Unsearched, it lists you, then team members, then people
+outside the team, then agents with Macro first; the Tasks filter keeps the saved-view **Me** above you, and the
 other Assignee filters put **Unassigned** right after you. A search ranks names
 as the @ menu does, lists an agent only when its name or handle holds the typed
 words (not just their letters scattered), and never above a person whose name
@@ -1914,8 +1928,40 @@ absent from contacts. They stay searchable for re-adding while the record stays
 mounted, even after the picker closes. Unrelated non-team contacts stay excluded
 from names and partial addresses.
 
+Besides the selections kept listed above, the list suggests outside people
+from two places, and nowhere else (not everyone you share a channel with or
+have emailed; a whole address, below, finds anyone with an account): up to 50
+who can already open the task or project you are editing, through a grant
+naming them or a channel it is shared into that you are a member of
+(`GET /entity/{type}/{id}/outside_team_people`, Edit access required; it reads
+only the 200 newest grants naming someone, the 20 channels shared most
+recently and 1,000 members of each, before leaving out teammates, so an item
+shared very widely can miss someone), and the outsiders you assigned before,
+newest first, up to
+8, kept per user on this device (`macro:assignees:recent-outside:v1`, recorded
+on pick, never for teammates, agents or yourself, and not while the team roster
+is loading). The composer and bulk Set assignee have no single item, so they
+offer only the recent ones. When you have a team and the list is not being
+searched, the first of them gets an **Outside your team** heading (below the
+selections pinned at the top) and a line separates them from the agents that
+follow; a search ranks everyone as before, without the heading. Without a team
+there is no heading. The people offered do not change while the picker is
+open: who can open the item is held from the first current answer (an older
+cached one shows until its refetch lands), so a later refetch waits for the
+next opening, and a pick shows up as a recent one in other pickers the next time
+they open. An outsider assigned while it is open, also by typing their whole
+address, joins the section checked, under the name the picker showed, and can
+be unticked there; people assigned before it opened stay pinned at the top. Team-member
+limits on the list never hide them. Check that someone the task is shared with
+by name (on a task shared with a few people) appears under the
+heading on its row, detail and touch sheet, that assigning
+them gives them the task, that someone assigned by address shows checked under
+the heading once the search clears, and that they are offered on a different
+task afterwards.
+
 The same roster scope applies to task/project creation and editing, bulk Set assignee,
-and desktop/mobile Assignee filters. In every Assignees picker (not the filters)
+and desktop/mobile Assignee filters (the filters list recent outsiders after
+the team, without a heading). In every Assignees picker (not the filters)
 a whole address is an identity: it lists that exact person alone, a teammate or,
 once `/user/get_names` finds their Macro account, anyone else, who is then
 assigned like a teammate. An address with no account is never assigned: on an

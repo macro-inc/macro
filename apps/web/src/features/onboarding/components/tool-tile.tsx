@@ -1,7 +1,8 @@
 import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
 import CheckIcon from '@icon/system/regular/check.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import SpinnerIcon from '@icon/system/regular/spinner-gap.svg';
+import { Skeleton } from '@ui/components/Skeleton';
+import { Spinner } from '@ui/components/Spinner';
 import { Show } from 'solid-js';
 import type { Tool, ToolConnectionState } from '../context/onboarding-context';
 
@@ -18,11 +19,9 @@ export function ToolTile(props: {
       ? 'Connected'
       : props.state === 'disabled'
         ? 'Enable'
-        : props.state === 'loading'
-          ? 'Checking connection…'
-          : props.state === 'error'
-            ? 'Status unavailable'
-            : 'Integration';
+        : props.state === 'error'
+          ? 'Status unavailable'
+          : 'Integration';
   return (
     <button
       type="button"
@@ -54,7 +53,7 @@ export function ToolTile(props: {
         >
           <Show
             when={!props.busy}
-            fallback={<SpinnerIcon class="size-3.5 animate-spin" />}
+            fallback={<Spinner size="sm" decorative class="size-3.5" />}
           >
             <Show when={connected()} fallback={<PlusIcon class="size-3.5" />}>
               <CheckIcon class="size-3.5" />
@@ -66,9 +65,18 @@ export function ToolTile(props: {
         <span class="w-full break-words text-xs font-medium">
           {props.tool.name}
         </span>
-        <span class="text-[11px] font-normal text-ink-extra-muted">
-          {label()}
-        </span>
+        <Show
+          when={props.state !== 'loading'}
+          fallback={
+            <Skeleton.Root label="Checking connection" class="self-center">
+              <Skeleton.Line size="xs" width={56} class="text-[11px]" />
+            </Skeleton.Root>
+          }
+        >
+          <span class="text-[11px] font-normal text-ink-extra-muted">
+            {label()}
+          </span>
+        </Show>
       </span>
     </button>
   );

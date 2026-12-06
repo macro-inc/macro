@@ -99,7 +99,7 @@ where
             .with_owner_coding_preferences(
                 &owner_user,
                 request.bot_id,
-                AgentKind::for_session(request.bot_id, &harness),
+                AgentKind::for_session(request.bot_id, &harness).map_err(anyhow::Error::from)?,
                 request.instructions.or(profile_instructions),
             )
             .await?;
