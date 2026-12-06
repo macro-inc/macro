@@ -15,6 +15,7 @@ import type {
   DeckOutline,
   EditResult,
   EntryChange,
+  FontResolution,
   LinkRegion,
   PresetPath,
   ShapeGeometryInfo,
@@ -59,6 +60,15 @@ interface OpenDocument {
 
 const documents = new Map<string, OpenDocument>();
 
+/**
+ * Font files registered for every document, by key (URL), with the faces
+ * each added: registered again after a trap, never twice.
+ */
+const registeredFonts = new Map<string, { bytes: Uint8Array; faces: number }>();
+/** Bytes of downloaded font files the worker keeps; unpacked in wasm they take about three times as much. */
+let registeredBytes = 0;
+const MAX_REGISTERED_BYTES = 24 * 1024 * 1024;
+
 let queue: Promise<void> = Promise.resolve();
 
 function entryFor(docKey: string): OpenDocument {
@@ -91,6 +101,15 @@ function record(
 async function recover() {
   discardPptxEngineWasm();
   const wasm = await loadPptxEngineWasm();
+  // Fonts first, so text the replay re-fits is measured with every font
+  // registered (which can differ from fonts that arrived mid-history).
+  for (const font of registeredFonts.values()) {
+    try {
+      wasm.registerFont(font.bytes);
+    } catch {
+      // A font that traps is left out; the documents still recover.
+    }
+  }
   for (const [key, open] of [...documents]) {
     try {
       const doc =
@@ -439,6 +458,48 @@ async function serve(
     .with({ kind: 'copySlides' }, ({ docKey, slides }) => {
       const payload = documentFor(docKey).copySlides(JSON.stringify(slides));
       return [{ id, ok: true, kind: 'clipboard', payload }, []] as [
+        PptxResponse,
+        Transferable[],
+      ];
+    })
+    .with({ kind: 'registerFont' }, ({ bytes, key }) => {
+      const known = registeredFonts.get(key);
+      const over = registeredBytes + bytes.byteLength > MAX_REGISTERED_BYTES;
+      let faces = known?.faces ?? 0;
+      if (!known && !over) {
+        const font = new Uint8Array(bytes);
+        faces = wasm.registerFont(font);
+        if (faces > 0) {
+          registeredFonts.set(key, { bytes: font, faces });
+          registeredBytes += font.byteLength;
+        }
+      }
+      return [{ id, ok: true, kind: 'fontRegistered', faces }, []] as [
+        PptxResponse,
+        Transferable[],
+      ];
+    })
+    .with({ kind: 'fontFamilies' }, ({ docKey }) => {
+      const families = JSON.parse(
+        documentFor(docKey).fontFamilies()
+      ) as string[];
+      return [{ id, ok: true, kind: 'families', families }, []] as [
+        PptxResponse,
+        Transferable[],
+      ];
+    })
+    .with({ kind: 'fontResolution' }, ({ docKey, families }) => {
+      const fonts = JSON.parse(
+        documentFor(docKey).fontResolution(JSON.stringify(families))
+      ) as FontResolution[];
+      return [{ id, ok: true, kind: 'fontResolution', fonts }, []] as [
+        PptxResponse,
+        Transferable[],
+      ];
+    })
+    .with({ kind: 'fontSubstitutes' }, ({ family }) => {
+      const families = JSON.parse(wasm.fontSubstitutes(family)) as string[];
+      return [{ id, ok: true, kind: 'families', families }, []] as [
         PptxResponse,
         Transferable[],
       ];

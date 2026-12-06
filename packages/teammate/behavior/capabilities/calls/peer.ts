@@ -161,6 +161,18 @@ export const onText = (
 };
 
 /**
+ * Once the agent's reply has played, what it answers next: a text that came
+ * while it played (`after`), or, if the reply was cut off, the text a
+ * collision set aside for it (`kept`), so the other's line is never left
+ * unanswered by both.
+ */
+export const answerNext = <Line>(
+  after: Line | undefined,
+  kept: Line | undefined,
+  interrupted: boolean
+): Line | undefined => after ?? (interrupted ? kept : undefined);
+
+/**
  * An answer's audio, held until `open`: its frames are read from the start,
  * so speech is synthesized while it waits, and none is let out before the
  * other agent's reply has played. LiveKit's own pause can't hold it: a reply
