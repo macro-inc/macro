@@ -37,6 +37,14 @@ EXCLUDED = {
         "commit (`nix develop` copies the tree), not an unchanged one; measured again in a later session"
     ),
     **{
+        ("20261206T123443Z-b338a1", s, "bazel"): (
+            "measured before assemble_local_stack.sh stopped re-linking every binary (a new hard link changes "
+            "ctime, so each build re-hashed the whole stack, ~6 s) and stopped cquery from switching to the test "
+            "profile; measured again in a later session"
+        )
+        for s in ("run_local.fresh_instance", "run_local.restart", "run_local.rebuild.leaf")
+    },
+    **{
         ("20261206T132040Z-6b7d2f", s, "bazel"): (
             "`//...` failed in under a second: a local stack had left a root-owned Caddy data directory under "
             "infra/local/generated, which Bazel could not list; REPO.bazel now ignores that directory"

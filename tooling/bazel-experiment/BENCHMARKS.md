@@ -208,9 +208,121 @@ comparisons between differently named scenarios.
 - **Feature profiles share one output tree.** `bazel test` builds first-party
   crates with the `test` profile's features and `bazel build` with the
   `local` profile's, so switching between them drops the analysis cache and
-  redoes the crates whose features differ (`build.stack.after_test`,
-  `test.rust.crates.after_build`).
+  redoes the crates whose features differ. `build.stack.after_test` and
+  `test.rust.crates.after_build` measure it; they are defined but have not
+  run yet.
+- **`//...` walks untracked directories.** A local stack leaves a root-owned
+  Caddy data directory under `infra/local/generated/<instance>/`, and every
+  `//...` pattern failed in under a second listing it until `REPO.bazel`
+  ignored that directory. The runs it broke are left out of the summary.
 - **Vitest failures are results.** The shards record failing tests as a
   cached result and the `_test` targets report them, so both sides exit
   non-zero on the same 9 pre-existing failing files; the head-to-head marks
   those rows failed rather than dropping them.
+
+## Results
+
+The head-to-head from `summarize.py` (all tables, warm-up runs and the disk
+footprint are in [`results/SUMMARY.md`](results/SUMMARY.md)): median wall time
+of the successful runs, with each side's run count, commit and median
+1-minute load average (the host has 96 threads and is shared).
+
+| scenario | current | current, input fixed | bazel | bazel / current | bazel / fixed |
+|---|---|---|---|---|---|
+| build.stack.cold.nocache | 11.3 min <sub>n=1 ecbbe189ed3 load 157</sub> | – | 8.8 min <sub>n=1 3dcce4adafe load 27</sub> | 0.78× | – |
+| build.stack.cold.cached | 5.4 min <sub>n=3 ecbbe189ed3 load 103</sub> | – | 36.1 s <sub>n=1 3dcce4adafe load 24</sub> | 0.11× | – |
+| build.stack.noop | 99.7 s <sub>n=3 ecbbe189ed3 load 127</sub> | 2.8 s <sub>n=3 b64e564971c load 26</sub> | 0.8 s <sub>n=3 0988b3c0d57 load 22</sub> | 0.01× | 0.28× |
+| build.stack.incr.leaf | 64.9 s <sub>n=3 ecbbe189ed3 load 83</sub> | 35.7 s <sub>n=3 b64e564971c load 39</sub> | 3.2 min <sub>n=1 72116b65e51 load 18</sub> | 2.92× | 5.31× |
+| build.stack.incr.core | 4.9 min <sub>n=3 ecbbe189ed3 load 66</sub> | 2.3 min <sub>n=3 b64e564971c load 61</sub> | 7.4 min <sub>n=1 72116b65e51 load 17</sub> | 1.51× | 3.21× |
+| run_local.fresh_instance | 2.3 min <sub>n=3 ecbbe189ed3 load 58</sub> | 33.3 s <sub>n=3 b64e564971c load 29</sub> | 24.1 s <sub>n=3 b160192f764 load 23</sub> | 0.17× | 0.72× |
+| run_local.restart | 4.2 min <sub>n=3 ecbbe189ed3 load 111</sub> | – | 23.3 s <sub>n=3 b160192f764 load 20</sub> | 0.09× | – |
+| run_local.rebuild.leaf | 2.4 min <sub>n=3 ecbbe189ed3 load 52</sub> | – | 3.0 min <sub>n=3 b160192f764 load 18</sub> | 1.28× | – |
+| test.rust.crates | 4.1 s <sub>n=3 ecbbe189ed3 load 50</sub> | – | 0.8 s <sub>n=3 0988b3c0d57 load 22</sub> | 0.20× | – |
+| test.rust.incr.core | 3.6 s <sub>n=3 ecbbe189ed3 load 55</sub> | – | 5.5 s <sub>n=1 72116b65e51 load 16</sub> | 1.53× | – |
+| check.web.tsc | 20.8 s <sub>n=3 ecbbe189ed3 load 84</sub> | – | 20.0 s <sub>n=1 8bf9f035882 load 16</sub> | 0.96× | – |
+| check.clippy | 44.9 s <sub>n=3 ecbbe189ed3 load 34</sub> | 36.0 s <sub>n=3 b64e564971c load 24</sub> | 1.2 s <sub>n=1 8cdbd82a819 load 17</sub> | 0.03× | 0.03× |
+| fresh.stack_build | 6.8 min <sub>n=2 ecbbe189ed3 load 104</sub> | – | 35.9 s <sub>n=1 0fd37dd2616 load 20</sub> | 0.09× | – |
+| fresh.run_local | 7.1 min <sub>n=1 ecbbe189ed3 load 48</sub> | – | 3.0 min <sub>n=1 0fd37dd2616 load 18</sub> | 0.41× | – |
+| build.workspace.noop | 74.8 s <sub>n=3 ecbbe189ed3 load 68</sub> | – | 1.9 s <sub>n=1 8cdbd82a819 load 23</sub> | 0.03× | – |
+| test.web.vitest.shards | 6.3 min **failed** <sub>n=3 b64e564971c load 24</sub> | – | 0.9 s **failed** <sub>n=1 8bf9f035882 load 17</sub> | 0.00× | – |
+| check.web.lint | 20.3 s <sub>n=1 8bf9f035882 load 30</sub> | – | 13.9 s <sub>n=1 8bf9f035882 load 21</sub> | 0.69× | – |
+| check.clippy.incr.core | 2.5 min <sub>n=1 08411e203ee load 10</sub> | – | 8.3 min <sub>n=1 8cdbd82a819 load 19</sub> | 3.28× | – |
+| test.rust.crates.rerun (bazel) vs test.rust.crates (current)¹ | 4.1 s <sub>n=3 ecbbe189ed3 load 50</sub> | – | 1.2 s <sub>n=3 0988b3c0d57 load 16</sub> | 0.28× | – |
+| test.web.vitest.shards.incr (bazel) vs test.web.vitest.shards (current)¹ | 6.3 min **failed** <sub>n=3 b64e564971c load 24</sub> | – | 4.6 min **failed** <sub>n=1 8bf9f035882 load 17</sub> | 0.73× | – |
+
+¹ test.rust.crates.rerun (bazel) vs test.rust.crates (current): both run every test: nextest has no result cache, so its warm run is a rerun
+¹ test.web.vitest.shards.incr (bazel) vs test.web.vitest.shards (current): both run all three shards: Vitest has no result cache, and Bazel's edit invalidates every shard
+
+How to read it:
+
+- **"current, input fixed"** is the current tooling with the stale
+  `code_mode_assets` build-script input patched for the run (the
+  `*.fixedinput` scenarios, see above): what Cargo costs once that one-line
+  fix lands. Where the column has a number, compare Bazel with it; the
+  `current` column also pays the Bun/TypeDoc generator and 8 crate rebuilds
+  on every build. `run_local.restart` and `run_local.rebuild.leaf` have no
+  fixed-input variant, so their `current` numbers include that cost.
+- **Load differs between sides.** Most `current` rows come from the first
+  session, at a load of 50–160; the Bazel rows ran at 16–30 and the
+  fixed-input rows at 24–61. High load slows the current side, so ratios
+  against the `current` column flatter Bazel; `build.stack.cold.nocache`
+  (load 157 against 27) is not a fair comparison.
+- **n=1 rows are single runs**, taken for breadth: every cold and
+  fresh-worktree row, the Bazel edits (`build.stack.incr.*`,
+  `test.rust.incr.core`, `check.clippy.incr.core`), Bazel's clippy, tsc,
+  workspace build and tests, and both sides' lint. Treat them as indicative.
+- **Failed rows are real failures at this commit.** Both Vitest sides fail on
+  the same 9 files. Bazel's `test.rust.workspace` fails on those shards and on
+  `crates/pptx_engine`'s
+  `edit::clipboard::test::slides_paste_across_decks_with_notes_and_layouts`,
+  which `cargo test -p pptx_engine --lib` fails the same way: a failing test,
+  not a Bazel difference. Bazel's 0.9 s `test.web.vitest.shards` is a cached
+  result; the `.incr` pair row is the comparison that runs the tests.
+
+What the numbers say:
+
+- **Bazel is far faster when little or nothing changed**, because it keeps
+  every output and action result and checks them in about a second: stack
+  no-op 0.8 s (Cargo 2.8 s fixed), workspace no-op 1.9 s, clippy no-op 1.2 s
+  (36 s), unchanged tests 0.8 s from cached results (nextest reruns them,
+  4.1 s), a fresh `run_local` instance 24 s (33 s fixed) and a restart 23 s.
+- **A shared cache makes new worktrees and output bases cheap.** A fresh
+  worktree builds the stack in 36 s from the shared disk cache (Cargo with
+  kache, 6.8 min) and boots `run_local` in 3.0 min (7.1 min), including
+  `bun install`, Bazel's server start and cargo building `xtask_local`. An
+  empty output base with the disk cache: 36 s (kache into an empty `target/`,
+  5.4 min). With no cache at all: 8.8 min.
+- **Bazel is slower on edits.** rules_rust compiles each crate in one rustc
+  call without incremental compilation, so a one-line edit to
+  `document_storage_service` (28k lines) recompiles its library and binary
+  from scratch: 3.2 min against Cargo's 36 s (5.3×). An edit to
+  `macro_user_id`, a core crate, reruns 235 actions:
+  7.4 min against 2.3 min (3.2×). Clippy after that edit takes 8.3 min
+  against 2.5 min (3.3×): the clippy profile compiles its dependencies in full
+  (pipelining is off, see `RUST.md`), where `cargo clippy` only checks them.
+  The tests of the edited crate take 5.5 s against 3.6 s.
+- **`run_local` rebuild after a leaf edit** takes 3.0 min against 2.4 min: the
+  Bazel compile above plus `just stack update` recreating every service.
+- **Web checks are at parity or better:** tsc 20.0 s against 20.8 s;
+  whole-tree Biome and oxlint 13.9 s against 20.3 s; the three Vitest shards
+  after a TypeScript edit 4.6 min against 6.3 min (Bazel runs two 16-worker
+  shards at once; the current side runs them one after another).
+- **Disk.** The current side keeps 62 GiB in this worktree's `target/` plus a
+  94 GiB shared kache store. Bazel keeps 34 GiB of output bases across all
+  worktrees, a 40 GiB shared disk cache and a 4 GiB repository cache; this
+  worktree's output base is 5 GiB. The assembled binary directories are hard
+  links into the output base.
+
+Not measured:
+
+- The feature-profile switches (`build.stack.after_test`,
+  `test.rust.crates.after_build`): defined, not run.
+- Repetitions of the n=1 rows, and the current side's cold builds at the
+  Bazel rows' load.
+- A Bazel cold workspace build (`build.workspace.cold.*`), and Bazel
+  counterparts of `check.fast`, `check.rust` and `check.full` (`just check`
+  has no single Bazel equivalent; `//...` builds and `--config=clippy` cover
+  its Rust parts).
+- Service-backed tests (`postgres`, `redis`, `checkout` tags) on either side.
+- `fresh.worktree_add`, `fresh.devshell`, `fresh.bun_install` and the `env.*`
+  scenarios: the same commands on both sides.
