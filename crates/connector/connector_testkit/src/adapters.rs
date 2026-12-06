@@ -17,5 +17,5 @@ pub use lock::MemRefreshLock;
 pub use recorders::{RecordingAudit, RecordingEvents};
 pub use secrets::MemSecrets;
 pub use sessions::MemSessionRepo;
-pub use tokens::TestUserTokens;
+pub use tokens::TestMacroTokens;
 pub use vault::FakeVault;

@@ -1,29 +1,29 @@
-//! The `UserTokens` contract.
+//! The `MacroTokens` contract.
 
 use connector_core::model::{Error, MacroUserId};
-use connector_core::ports::outbound::UserTokens;
+use connector_core::ports::outbound::MacroTokens;
 
 /// `valid` names `user`; empty, garbage and altered tokens are refused.
 ///
-/// Case by case (each panics as `user_tokens/<case>`):
+/// Case by case (each panics as `macro_tokens/<case>`):
 ///
 /// - `valid`: `valid` names `user`, every time (a token isn't single use).
 /// - `refused`: the empty string, garbage, and `valid` with a character
 ///   changed at its start or middle, cut short, doubled, with a character
 ///   inserted, or in other case, are each `Error::Invalid`.
-pub fn user_tokens<U: UserTokens + ?Sized>(tokens: &U, valid: &str, user: &MacroUserId) {
+pub fn macro_tokens<U: MacroTokens + ?Sized>(tokens: &U, valid: &str, user: &MacroUserId) {
     accepted(tokens, valid, user);
     refused(tokens, valid);
 }
 
-fn accepted<U: UserTokens + ?Sized>(tokens: &U, valid: &str, user: &MacroUserId) {
+fn accepted<U: MacroTokens + ?Sized>(tokens: &U, valid: &str, user: &MacroUserId) {
     const CASE: &str = "valid";
     for attempt in 1..=2 {
         let got = tokens.verify(valid);
         assert_eq!(
             got.as_ref(),
             Ok(user),
-            "user_tokens/{CASE}: the valid token must name {user} (attempt {attempt})"
+            "macro_tokens/{CASE}: the valid token must name {user} (attempt {attempt})"
         );
     }
 }
@@ -40,7 +40,7 @@ fn changed_at(s: &str, at: usize) -> String {
         .collect()
 }
 
-fn refused<U: UserTokens + ?Sized>(tokens: &U, valid: &str) {
+fn refused<U: MacroTokens + ?Sized>(tokens: &U, valid: &str) {
     const CASE: &str = "refused";
     let len = valid.chars().count();
     let middle = len / 2;
@@ -87,8 +87,10 @@ fn refused<U: UserTokens + ?Sized>(tokens: &U, valid: &str) {
     for (what, token) in bad {
         match tokens.verify(&token) {
             Err(Error::Invalid(_)) => {}
-            Err(other) => panic!("user_tokens/{CASE}: {what} must be Invalid, got {other:?}"),
-            Ok(named) => panic!("user_tokens/{CASE}: {what} must be refused, but it named {named}"),
+            Err(other) => panic!("macro_tokens/{CASE}: {what} must be Invalid, got {other:?}"),
+            Ok(named) => {
+                panic!("macro_tokens/{CASE}: {what} must be refused, but it named {named}")
+            }
         }
     }
 }

@@ -11,8 +11,8 @@ use connector_core::model::{
     SessionId, SessionOutcome, Status, StoredConnection, StoredSession,
 };
 use connector_core::ports::outbound::{
-    Audit, ClientRegistry, Clock, ConnectionRepo, Events, Ids, RefreshLock, Secrets, SessionRepo,
-    UserTokens, Vault,
+    Audit, ClientRegistry, Clock, ConnectionRepo, Events, Ids, MacroTokens, RefreshLock, Secrets,
+    SessionRepo, Vault,
 };
 use url::Url;
 
@@ -570,7 +570,7 @@ async fn secrets_catches_an_unknown_provider_answered() {
     contracts::secrets(&secrets, &acme, &ProviderId("nobody".into())).await;
 }
 
-// ---------- UserTokens ----------
+// ---------- MacroTokens ----------
 
 /// Accepts anything containing the valid token.
 struct Lenient {
@@ -579,7 +579,7 @@ struct Lenient {
     refusal: Error,
 }
 
-impl UserTokens for Lenient {
+impl MacroTokens for Lenient {
     fn verify(&self, bearer: &str) -> Result<MacroUserId> {
         if !bearer.is_empty() && bearer.contains(&self.valid) {
             Ok(self.user.clone())
@@ -590,30 +590,30 @@ impl UserTokens for Lenient {
 }
 
 #[test]
-#[should_panic(expected = "user_tokens/refused")]
-fn user_tokens_catches_a_doubled_token_accepted() {
+#[should_panic(expected = "macro_tokens/refused")]
+fn macro_tokens_catches_a_doubled_token_accepted() {
     let alice = user("tokens-alice@example.com");
     let tokens = Lenient {
         valid: "tut_valid-token".into(),
         user: alice.clone(),
         refusal: Error::Invalid("no".into()),
     };
-    contracts::user_tokens(&tokens, "tut_valid-token", &alice);
+    contracts::macro_tokens(&tokens, "tut_valid-token", &alice);
 }
 
 #[test]
-#[should_panic(expected = "user_tokens/refused")]
-fn user_tokens_catches_the_wrong_refusal() {
-    struct NotFoundTokens(TestUserTokens);
-    impl UserTokens for NotFoundTokens {
+#[should_panic(expected = "macro_tokens/refused")]
+fn macro_tokens_catches_the_wrong_refusal() {
+    struct NotFoundTokens(TestMacroTokens);
+    impl MacroTokens for NotFoundTokens {
         fn verify(&self, bearer: &str) -> Result<MacroUserId> {
             self.0.verify(bearer).map_err(|_| Error::NotFound)
         }
     }
-    let inner = TestUserTokens::new();
+    let inner = TestMacroTokens::new();
     let alice = user("tokens-alice@example.com");
     let valid = inner.issue(&alice);
-    contracts::user_tokens(&NotFoundTokens(inner), &valid, &alice);
+    contracts::macro_tokens(&NotFoundTokens(inner), &valid, &alice);
 }
 
 // ---------- Events and Audit ----------

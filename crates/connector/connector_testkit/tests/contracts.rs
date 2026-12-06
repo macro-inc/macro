@@ -9,7 +9,7 @@ use connector_core::model::{
 };
 use connector_testkit::adapters::{
     FakeVault, MemClientRegistry, MemConnectionRepo, MemRefreshLock, MemSecrets, MemSessionRepo,
-    RecordingAudit, RecordingEvents, TestUserTokens,
+    RecordingAudit, RecordingEvents, TestMacroTokens,
 };
 use connector_testkit::{Canaries, ManualClock, SeededIds, contracts};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -92,12 +92,12 @@ async fn refresh_lock_in_parallel() {
 }
 
 #[test]
-fn user_tokens() {
-    let tokens = TestUserTokens::new();
+fn macro_tokens() {
+    let tokens = TestMacroTokens::new();
     let alice = user("tokens-alice@example.com");
     let _other = tokens.issue(&user("tokens-bob@example.com"));
     let valid = tokens.issue(&alice);
-    contracts::user_tokens(&tokens, &valid, &alice);
+    contracts::macro_tokens(&tokens, &valid, &alice);
 }
 
 #[tokio::test]

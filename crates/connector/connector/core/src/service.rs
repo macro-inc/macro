@@ -21,7 +21,7 @@ use crate::ports::outbound::{
 };
 use crate::provider::Catalog;
 
-/// Every outbound port the service drives. `UserTokens` is the edge's, not the core's.
+/// Every outbound port the service drives. `MacroTokens` is the edge's, not the core's.
 #[derive(Clone)]
 pub struct Ports {
     pub http: Arc<dyn Transport>,

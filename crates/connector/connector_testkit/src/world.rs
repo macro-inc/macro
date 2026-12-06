@@ -19,7 +19,7 @@ use url::Url;
 
 use crate::adapters::{
     FakeVault, MemClientRegistry, MemConnectionRepo, MemRefreshLock, MemSecrets, MemSessionRepo,
-    RecordingAudit, RecordingEvents, TestUserTokens,
+    RecordingAudit, RecordingEvents, TestMacroTokens,
 };
 use crate::browser::Browser;
 use crate::canary::Canaries;
@@ -86,8 +86,8 @@ pub struct World {
     pub events: Arc<RecordingEvents>,
     /// Audit entries.
     pub audit: Arc<RecordingAudit>,
-    /// Macro user tokens (for edge-shaped tests).
-    pub tokens: Arc<TestUserTokens>,
+    /// Macro login tokens (for edge-shaped tests).
+    pub tokens: Arc<TestMacroTokens>,
     /// The service under test.
     pub service: Arc<ConnectorService>,
     /// The catalog the service runs on, for `DefinitionCatalog::check`.
@@ -126,7 +126,7 @@ impl World {
         let refresh_lock = Arc::new(MemRefreshLock::new());
         let events = Arc::new(RecordingEvents::new());
         let audit = Arc::new(RecordingAudit::new());
-        let tokens = Arc::new(TestUserTokens::seeded(seed));
+        let tokens = Arc::new(TestMacroTokens::seeded(seed));
         let config = ServiceConfig::new(public_origin.clone(), vec![parse(WEB_ORIGIN)]);
 
         let mut installed = BTreeMap::new();
