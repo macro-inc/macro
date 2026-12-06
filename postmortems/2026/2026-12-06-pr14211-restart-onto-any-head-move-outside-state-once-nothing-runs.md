@@ -1,5 +1,5 @@
 ---
-pr: 00000
+pr: 14211
 title: "fix(teammate): restart onto any HEAD move outside state once nothing runs"
 date: 2026-12-06
 area: "teammate"
@@ -11,14 +11,14 @@ paths:
   - "packages/teammate/behavior/capabilities/heartbeat/context.ts"
   - "packages/teammate/behavior/capabilities/heartbeat/live.ts"
   - "packages/teammate/behavior/index.ts"
-  - "postmortems/2026/2026-12-06-pr00000-restart-onto-any-head-move-outside-state-once-nothing-runs.md"
+  - "postmortems/2026/2026-12-06-pr14211-restart-onto-any-head-move-outside-state-once-nothing-runs.md"
 severity: internal
 source: written
 ---
 
 # fix(teammate): restart onto any HEAD move outside state once nothing runs
 
-[#00000](https://github.com/macro-inc/macro/pull/00000).
+[#14211](https://github.com/macro-inc/macro/pull/14211).
 
 ## Symptom
 
