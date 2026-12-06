@@ -19,8 +19,8 @@ module; features compose non-trivially (`ai_tools` pulls in `outbound`).
   and commit only at that revision (409 otherwise).
 - Edit routes answer 502 when a worker edit may have partly applied; never
   spawn the AI-edit worker call, so a client disconnect drops it.
-- `src/domain/word_document/seed.rs` mirrors `writeCollabState` in
-  `apps/web/src/features/block-write/core/docx-loro.ts`; change both together.
+- Word rooms are written (`word_document/seed.rs`) and read through
+  `docx_engine::collab::loro`, which mirrors the web's `docx-loro.ts`.
 - `pg_released_attachments.rs` and `import_copies::trash_copy` mirror
   `soft_delete_document`; keep all three in step. New file-version writers take
   `save_document`'s row lock. Link attachments only via

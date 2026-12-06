@@ -21,7 +21,7 @@ pub(crate) mod dlabel;
 mod legend;
 mod look;
 pub(crate) mod model;
-mod numfmt;
+pub(crate) mod numfmt;
 pub(crate) mod parse;
 mod pie;
 mod plot;

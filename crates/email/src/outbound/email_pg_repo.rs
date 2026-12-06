@@ -26,7 +26,7 @@ mod client_id_mapping;
 mod connection;
 mod contact;
 mod db_types;
-mod draft;
+pub(crate) mod draft;
 mod draft_attachments;
 mod draft_resolution;
 #[cfg(feature = "mailbox")]
@@ -36,7 +36,7 @@ mod email_filter;
 mod followup;
 mod label;
 mod link;
-mod mailbox_action;
+pub(super) mod mailbox_action;
 mod message;
 #[cfg(feature = "mailbox")]
 mod message_source;
@@ -128,6 +128,7 @@ impl From<PreviewReadError> for EmailErr {
 pub struct EmailPgRepo {
     pool: PgPool,
     rule_discovery: Option<Arc<RuleDiscoveryPort>>,
+    action_chunking: crate::domain::models::mailbox_action::MailboxActionChunking,
 }
 
 impl EmailPgRepo {
@@ -135,7 +136,17 @@ impl EmailPgRepo {
         EmailPgRepo {
             pool,
             rule_discovery: None,
+            action_chunking: Default::default(),
         }
+    }
+
+    /// Inject the default-off organization chunking switch from composition.
+    pub fn with_action_chunking(
+        mut self,
+        switch: crate::domain::models::mailbox_action::MailboxActionChunking,
+    ) -> Self {
+        self.action_chunking = switch;
+        self
     }
 
     /// Configure the owning CRM domain's discovery in composition. Selected
@@ -188,7 +199,7 @@ impl EmailUserRepo for EmailPgRepo {
     ) -> Result<Vec<EmailInboxDetails>, EmailErr> {
         link::inbox_details_for_macro_id(&self.pool, &macro_id)
             .await
-            .map_err(|error| EmailErr::RepoErr(error.into()))
+            .map_err(EmailErr::RepoErr)
     }
 }
 
@@ -253,9 +264,16 @@ impl EmailRepo for EmailPgRepo {
         action: &crate::domain::models::mailbox_action::MailboxAction,
         targets: &[crate::domain::models::mailbox_action::MailboxActionTarget],
     ) -> Result<Uuid, EmailErr> {
-        mailbox_action::enqueue(&self.pool, link_id, actor, action, targets)
-            .await
-            .map_err(repo_error)
+        mailbox_action::enqueue(
+            &self.pool,
+            link_id,
+            actor,
+            action,
+            targets,
+            self.action_chunking.enabled(),
+        )
+        .await
+        .map_err(repo_error)
     }
     type Err = sqlx::Error;
 
@@ -543,6 +561,19 @@ impl EmailRepo for EmailPgRepo {
         is_draft: bool,
     ) -> Result<Option<SettledDraftIds>, EmailErr> {
         draft::insert_message(&self.pool, input, contacts, link_id, new_thread, is_draft)
+            .await
+            .map_err(contended)
+    }
+
+    async fn insert_macro_reply_draft(
+        &self,
+        input: &ResolvedDraftInput,
+        contacts: &UpsertedContacts,
+        link_id: Uuid,
+        new_thread: Option<ThreadRow>,
+        origin: &crate::domain::draft_reply::MacroDraftOrigin,
+    ) -> Result<crate::domain::draft_reply::MacroDraftInsert, EmailErr> {
+        draft::insert_macro_reply_draft(&self.pool, input, contacts, link_id, new_thread, origin)
             .await
             .map_err(contended)
     }

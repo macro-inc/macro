@@ -75,21 +75,18 @@ in
         (l.prodAlert a.sqs-work-queue-age { w = 6; })
         {
           title = "Link maintenance queue falling behind";
-          description = "Age of the oldest message in email-service-link-maintenance-queue-prod: critical above 6 hours, warning above 3.";
+          description = "Age of the oldest message in email-service-link-maintenance-queue-prod: critical above 6 hours.";
           unit = "s";
           targets = [
             (sqs "email-service-link-maintenance-queue-prod" "ApproximateAgeOfOldestMessage" "Maximum")
           ];
-          thresholds = {
-            critical = 21600;
-            warning = 10800;
-          };
+          thresholds.critical = 21600;
           w = 6;
           status = cloudwatchProd "";
         }
         {
-          title = "Email backfill backlog growing abnormally";
-          description = "Visible messages in email-service-backfill-queue-prod over the last week, to see an unusual climb against the usual daily shape. Datadog draws an anomaly band here; Grafana has none for CloudWatch.";
+          title = "Email backfill visible messages";
+          description = "Visible messages in email-service-backfill-queue-prod over the last week, to see an unusual climb against the usual daily shape. No monitor: busy consumers drain a deep backlog in seconds, so the age panel beside it is the alert.";
           timeFrom = "now-7d";
           targets = [
             (
@@ -101,11 +98,7 @@ in
             )
           ];
           w = 6;
-          status = {
-            data = "prod";
-            fidelity = "approx";
-            note = "No anomaly band: CloudWatch's ANOMALY_DETECTION_BAND needs another query's id, which Grafana can't send (each query goes alone). The Datadog monitor stays until a shadow rule covers it.";
-          };
+          status = cloudwatchProd "";
         }
       ];
     }
