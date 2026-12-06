@@ -2,6 +2,7 @@
 
 pub mod build;
 pub mod chart;
+mod chart_user_shapes;
 pub mod image;
 pub mod label;
 pub mod metafile;
@@ -36,6 +37,13 @@ pub struct RenderLoader<'a> {
 impl ImageSource for RenderLoader<'_> {
     fn pixels_per_point(&self) -> Option<f32> {
         self.pixels_per_point
+    }
+
+    fn size(&mut self, part: &str) -> Option<(u32, u32)> {
+        if let Some(size) = self.pres.images.size(part) {
+            return Some(size);
+        }
+        self.raster(part).map(|r| (r.width, r.height))
     }
 
     fn raster(&mut self, part: &str) -> Option<Arc<Raster>> {
@@ -124,6 +132,23 @@ impl PartLoader for RenderLoader<'_> {
         self.pres.metafiles.insert(part.to_owned(), parsed.clone());
         parsed
     }
+
+    fn laid_out_diagram(
+        &mut self,
+        ctx: &crate::model::presentation::SlideContext,
+        shape: u32,
+        data_part: &str,
+    ) -> Option<PartRef> {
+        let doc =
+            crate::edit::smartart::drawing_for_render(self.pres, ctx, shape, data_part, self.fonts)
+                .ok()??;
+        let name = format!("{}#laid-out-diagram-{shape}", ctx.slide.name);
+        Some(PartRef {
+            rels: Arc::new(crate::opc::Relationships::empty(&name)),
+            name,
+            doc: Arc::new(doc),
+        })
+    }
 }
 
 /// Rasterizes a metafile at about 150 DPI (capped at 2048 pixels per side).
@@ -165,6 +190,8 @@ impl Presentation {
         fonts: &FontDb,
         pixels_per_point: Option<f32>,
     ) -> Result<Vec<Node>> {
+        let document_fonts = self.document_font_db(fonts);
+        let fonts = document_fonts.as_deref().unwrap_or(fonts);
         let ctx = self.page_context(index)?;
         let mut loader = RenderLoader {
             pres: self,
