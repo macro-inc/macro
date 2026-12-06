@@ -1534,6 +1534,12 @@ export default {
     guestsCan: 'Os convidados podem',
     addReminder: 'Adicionar lembrete',
     reminder: 'Lembrete',
+    reminderCount: {
+      one: '{{count}} lembrete',
+      many: '{{count}} de lembretes',
+      other: '{{count}} lembretes',
+    },
+    noReminders: 'Sem lembretes',
     inviteGuest: 'Convidar {{email}}',
     modifyEvent: 'Modificar o evento',
     inviteOthers: 'Convidar outras pessoas',

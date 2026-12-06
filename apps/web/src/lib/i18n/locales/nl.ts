@@ -1480,6 +1480,11 @@ export default {
     guestsCan: 'Gasten kunnen',
     addReminder: 'Herinnering toevoegen',
     reminder: 'Herinnering',
+    reminderCount: {
+      one: '{{count}} herinnering',
+      other: '{{count}} herinneringen',
+    },
+    noReminders: 'Geen herinneringen',
     inviteGuest: '{{email}} uitnodigen',
     modifyEvent: 'Afspraak wijzigen',
     inviteOthers: 'Anderen uitnodigen',

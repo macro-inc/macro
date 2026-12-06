@@ -1446,6 +1446,8 @@ export default {
     guestsCan: 'मेहमान ये कर सकते हैं',
     addReminder: 'रिमाइंडर जोड़ें',
     reminder: 'रिमाइंडर',
+    reminderCount: { one: '{{count}} रिमाइंडर', other: '{{count}} रिमाइंडर' },
+    noReminders: 'कोई रिमाइंडर नहीं',
     inviteGuest: '{{email}} को न्योता दें',
     modifyEvent: 'इवेंट में बदलाव करना',
     inviteOthers: 'दूसरों को न्योता देना',

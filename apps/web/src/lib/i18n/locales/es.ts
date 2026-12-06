@@ -1530,6 +1530,12 @@ export default {
     guestsCan: 'Los invitados pueden',
     addReminder: 'Añadir recordatorio',
     reminder: 'Recordatorio',
+    reminderCount: {
+      one: '{{count}} recordatorio',
+      many: '{{count}} de recordatorios',
+      other: '{{count}} recordatorios',
+    },
+    noReminders: 'Sin recordatorios',
     inviteGuest: 'Invitar a {{email}}',
     modifyEvent: 'Modificar el evento',
     inviteOthers: 'Invitar a otros',

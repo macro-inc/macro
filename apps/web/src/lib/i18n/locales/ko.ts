@@ -1426,6 +1426,8 @@ export default {
     guestsCan: '게스트가 할 수 있는 작업',
     addReminder: '알림 추가',
     reminder: '알림',
+    reminderCount: { other: '알림 {{count}}개' },
+    noReminders: '알림 없음',
     inviteGuest: '{{email}} 초대',
     modifyEvent: '일정 수정',
     inviteOthers: '다른 사람 초대',

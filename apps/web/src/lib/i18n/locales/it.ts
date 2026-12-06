@@ -1530,6 +1530,12 @@ export default {
     guestsCan: 'Gli invitati possono',
     addReminder: 'Aggiungi promemoria',
     reminder: 'Promemoria',
+    reminderCount: {
+      one: '{{count}} promemoria',
+      many: '{{count}} di promemoria',
+      other: '{{count}} promemoria',
+    },
+    noReminders: 'Nessun promemoria',
     inviteGuest: 'Invita {{email}}',
     modifyEvent: 'Modificare l’evento',
     inviteOthers: 'Invitare altre persone',

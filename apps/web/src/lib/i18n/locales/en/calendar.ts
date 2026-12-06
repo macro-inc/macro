@@ -481,6 +481,8 @@ export default {
   guestsCan: 'Guests can',
   addReminder: 'Add reminder',
   reminder: 'Reminder',
+  reminderCount: { one: '{{count}} reminder', other: '{{count}} reminders' },
+  noReminders: 'No reminders',
   inviteGuest: 'Invite {{email}}',
   modifyEvent: 'Modify event',
   inviteOthers: 'Invite others',

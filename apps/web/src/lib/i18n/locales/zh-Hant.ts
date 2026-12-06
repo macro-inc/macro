@@ -1389,6 +1389,8 @@ export default {
     guestsCan: '參與者可以',
     addReminder: '新增提醒',
     reminder: '提醒',
+    reminderCount: { other: '{{count}} 個提醒' },
+    noReminders: '無提醒',
     inviteGuest: '邀請 {{email}}',
     modifyEvent: '修改活動',
     inviteOthers: '邀請其他人',

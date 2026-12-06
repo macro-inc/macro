@@ -1485,6 +1485,11 @@ export default {
     guestsCan: 'Vieraat voivat',
     addReminder: 'Lisää muistutus',
     reminder: 'Muistutus',
+    reminderCount: {
+      one: '{{count}} muistutus',
+      other: '{{count}} muistutusta',
+    },
+    noReminders: 'Ei muistutuksia',
     inviteGuest: 'Kutsu {{email}}',
     modifyEvent: 'Muokata tapahtumaa',
     inviteOthers: 'Kutsua muita',

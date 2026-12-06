@@ -1481,6 +1481,11 @@ export default {
     guestsCan: 'Gäster kan',
     addReminder: 'Lägg till påminnelse',
     reminder: 'Påminnelse',
+    reminderCount: {
+      one: '{{count}} påminnelse',
+      other: '{{count}} påminnelser',
+    },
+    noReminders: 'Inga påminnelser',
     inviteGuest: 'Bjud in {{email}}',
     modifyEvent: 'Ändra händelsen',
     inviteOthers: 'Bjuda in andra',

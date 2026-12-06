@@ -1480,6 +1480,11 @@ export default {
     guestsCan: 'Gæster kan',
     addReminder: 'Tilføj påmindelse',
     reminder: 'Påmindelse',
+    reminderCount: {
+      one: '{{count}} påmindelse',
+      other: '{{count}} påmindelser',
+    },
+    noReminders: 'Ingen påmindelser',
     inviteGuest: 'Inviter {{email}}',
     modifyEvent: 'Ændre begivenheden',
     inviteOthers: 'Invitere andre',

@@ -48,8 +48,8 @@ export function ComposerReminderSelect() {
           field
         >
           {minutes().length
-            ? minutes().map(formatReminderOffset).join(', ')
-            : t('calendar.addReminder')}
+            ? t('calendar.reminderCount', { count: minutes().length })
+            : t('calendar.noReminders')}
         </ComposerMenuTrigger>
         <ComposerMenuContent>
           <For each={reminders.offsets()}>

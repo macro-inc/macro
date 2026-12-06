@@ -1428,6 +1428,8 @@ export default {
     guestsCan: 'Khách có thể',
     addReminder: 'Thêm lời nhắc',
     reminder: 'Lời nhắc',
+    reminderCount: { other: '{{count}} lời nhắc' },
+    noReminders: 'Không có lời nhắc',
     inviteGuest: 'Mời {{email}}',
     modifyEvent: 'Sửa đổi sự kiện',
     inviteOthers: 'Mời người khác',

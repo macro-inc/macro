@@ -1560,6 +1560,13 @@ export default {
     guestsCan: 'Гости могут',
     addReminder: 'Добавить напоминание',
     reminder: 'Напоминание',
+    reminderCount: {
+      one: '{{count}} напоминание',
+      few: '{{count}} напоминания',
+      many: '{{count}} напоминаний',
+      other: '{{count}} напоминания',
+    },
+    noReminders: 'Нет напоминаний',
     inviteGuest: 'Пригласить {{email}}',
     modifyEvent: 'Изменять событие',
     inviteOthers: 'Приглашать других',

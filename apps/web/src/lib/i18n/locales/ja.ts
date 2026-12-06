@@ -1440,6 +1440,8 @@ export default {
     guestsCan: 'ゲストに許可する操作',
     addReminder: '通知を追加',
     reminder: '通知',
+    reminderCount: { other: '通知{{count}}件' },
+    noReminders: '通知なし',
     inviteGuest: '{{email}}を招待',
     modifyEvent: '予定を変更',
     inviteOthers: '他のユーザーを招待',

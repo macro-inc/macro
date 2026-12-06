@@ -1536,6 +1536,12 @@ export default {
     guestsCan: 'Les invités peuvent',
     addReminder: 'Ajouter un rappel',
     reminder: 'Rappel',
+    reminderCount: {
+      one: '{{count}} rappel',
+      many: '{{count}} de rappels',
+      other: '{{count}} rappels',
+    },
+    noReminders: 'Aucun rappel',
     inviteGuest: 'Inviter {{email}}',
     modifyEvent: 'Modifier l’événement',
     inviteOthers: 'Inviter d’autres personnes',

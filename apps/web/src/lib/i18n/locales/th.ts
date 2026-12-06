@@ -1392,6 +1392,8 @@ export default {
     guestsCan: 'ผู้เข้าร่วมสามารถ',
     addReminder: 'เพิ่มการแจ้งเตือน',
     reminder: 'การแจ้งเตือน',
+    reminderCount: { other: 'การแจ้งเตือน {{count}} รายการ' },
+    noReminders: 'ไม่มีการแจ้งเตือน',
     inviteGuest: 'เชิญ {{email}}',
     modifyEvent: 'แก้ไขกิจกรรม',
     inviteOthers: 'เชิญผู้อื่น',

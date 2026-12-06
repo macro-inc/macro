@@ -1495,6 +1495,11 @@ export default {
     guestsCan: 'Gäste dürfen',
     addReminder: 'Erinnerung hinzufügen',
     reminder: 'Erinnerung',
+    reminderCount: {
+      one: '{{count}} Erinnerung',
+      other: '{{count}} Erinnerungen',
+    },
+    noReminders: 'Keine Erinnerungen',
     inviteGuest: '{{email}} einladen',
     modifyEvent: 'Termin ändern',
     inviteOthers: 'Andere einladen',

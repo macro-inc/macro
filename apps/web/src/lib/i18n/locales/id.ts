@@ -1442,6 +1442,8 @@ export default {
     guestsCan: 'Tamu dapat',
     addReminder: 'Tambahkan pengingat',
     reminder: 'Pengingat',
+    reminderCount: { other: '{{count}} pengingat' },
+    noReminders: 'Tidak ada pengingat',
     inviteGuest: 'Undang {{email}}',
     modifyEvent: 'Mengubah acara',
     inviteOthers: 'Mengundang orang lain',
