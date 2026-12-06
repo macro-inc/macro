@@ -1093,6 +1093,13 @@ rendered, and edited by the Rust `pptx_engine` compiled to WebAssembly in a
 lazily created module worker, so the first open of a session pays a
 one-time ~6 MB module download.
 
+**PowerPoint** in the create menu (key **W**, Shift+W in a new split; also
+in project create menus and the mobile create sheet) makes a blank 16:9
+deck through `POST /documents/create_presentation` and opens it. It is
+behind the `enable-pptx-create` PostHog flag, off by default everywhere
+(`VITE_ENABLE_PPTX_CREATE=true` overrides it locally), and also needs
+`enable-pptx-editor`.
+
 Layout and test hooks:
 
 - **Ribbon** (`pptx-toolbar`): tabs `pptx-tab-<id>` for Home, Insert,
