@@ -18265,7 +18265,6 @@ dependencies = [
  "messages_core",
  "mimalloc",
  "nom 8.0.0",
- "openssl-sys",
  "opentelemetry",
  "opentelemetry-otlp",
  "opentelemetry_sdk",
