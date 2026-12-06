@@ -3,7 +3,7 @@ import type { ActivityRow } from '@service-agent-fold/generated/types';
 /**
  * The labels the session fold gives a code-mode program that ended without
  * naming a step. A copy of `FAILED` and `INTERRUPTED` in
- * `crates/folds/agent_fold/src/domain/model/segment/code_execution.rs`
+ * `crates/ai/folds/agent_fold/core/src/model/segment/code_execution.rs`
  * (`UNNAMED_STEP_LABELS`): the fold exports neither them nor a structural
  * flag, and a posted reply's snapshot rows carry only the label.
  */

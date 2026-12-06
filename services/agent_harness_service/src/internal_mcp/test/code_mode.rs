@@ -1,38 +1,36 @@
 use super::*;
-use agent_code_mode::{
-    domain::{ExecutionId, ExecutionStore},
-    outbound::postgres::PgExecutionStore,
-};
 use async_trait::async_trait;
-use code_execution::{
-    domain::{ExecutionService, Limits},
-    outbound::deno::DenoRunner,
-};
+use code_execution_core::{ExecutionService, Limits};
+use code_execution_outbound::deno::DenoRunner;
 use serde_json::json;
+use {
+    agent_code_mode_core::ExecutionId, agent_code_mode_core::ExecutionStore,
+    agent_code_mode_outbound::postgres::PgExecutionStore,
+};
 
 /// Programs here return no images.
 struct NoImages;
 
 #[async_trait]
-impl agent_code_mode::domain::ModelImages for NoImages {
+impl agent_code_mode_core::ModelImages for NoImages {
     async fn load_png(
         &self,
-        _: &agent_code_mode::domain::StaticFileId,
+        _: &agent_code_mode_core::StaticFileId,
         _: &macro_user_id::user_id::MacroUserIdStr<'_>,
-    ) -> anyhow::Result<agent_code_mode::domain::ModelImage> {
+    ) -> anyhow::Result<agent_code_mode_core::ModelImage> {
         anyhow::bail!("no images in this test")
     }
 }
 
 struct NoAppEgress;
 
-impl agent_egress::domain::service::EgressService for NoAppEgress {
+impl agent_egress_core::service::EgressService for NoAppEgress {
     async fn proxy(
         &self,
         _: &SessionToken,
-        _: agent_egress::domain::model::EgressTarget,
-        _: agent_egress::domain::model::ProxyRequest,
-    ) -> Result<agent_egress::domain::model::ProxyResponse, agent_egress::domain::error::EgressError>
+        _: agent_egress_core::model::EgressTarget,
+        _: agent_egress_core::model::ProxyRequest,
+    ) -> Result<agent_egress_core::model::ProxyResponse, agent_egress_core::error::EgressError>
     {
         panic!("internal tools must not be routed to a third-party app");
     }
@@ -40,15 +38,15 @@ impl agent_egress::domain::service::EgressService for NoAppEgress {
 
 struct Credentials;
 #[async_trait]
-impl agent_code_mode::domain::ExecutionCredentials for Credentials {
+impl agent_code_mode_core::ExecutionCredentials for Credentials {
     async fn issue(
         &self,
-        identity: &agent_code_mode::domain::ExecutionIdentity,
+        identity: &agent_code_mode_core::ExecutionIdentity,
         _: &str,
         _: tokio_util::sync::CancellationToken,
-    ) -> Result<agent_code_mode::domain::IssuedRun, agent_code_mode::domain::CodeModeError> {
-        Ok(agent_code_mode::domain::IssuedRun {
-            environment: code_execution::domain::RunEnvironment::default(),
+    ) -> Result<agent_code_mode_core::IssuedRun, agent_code_mode_core::CodeModeError> {
+        Ok(agent_code_mode_core::IssuedRun {
+            environment: code_execution_core::RunEnvironment::default(),
             acting_user: identity.owner.clone(),
         })
     }
@@ -58,7 +56,7 @@ impl agent_code_mode::domain::ExecutionCredentials for Credentials {
 #[ignore = "requires pinned Deno runtime"]
 async fn authenticated_mcp_runs_javascript_and_persists_source_and_result(pool: sqlx::PgPool) {
     sqlx::raw_sql(include_str!(
-        "../../../../../crates/agent_code_mode/src/outbound/postgres/test/sessions.sql"
+        "../../../../../crates/ai/code_mode/agent_code_mode/outbound/src/postgres/test/sessions.sql"
     ))
     .execute(&pool)
     .await
@@ -75,7 +73,7 @@ async fn authenticated_mcp_runs_javascript_and_persists_source_and_result(pool: 
     let deno = DenoRunner::new(binary.clone(), scratch.path().join("runs"), 128)
         .await
         .unwrap();
-    let checker = code_execution::outbound::deno::check::DenoChecker::new(
+    let checker = code_execution_outbound::deno::check::DenoChecker::new(
         binary,
         scratch.path().join("checks"),
         1,
@@ -87,16 +85,16 @@ async fn authenticated_mcp_runs_javascript_and_persists_source_and_result(pool: 
     let runner =
         ExecutionService::new(Arc::new(deno), Arc::new(checker), Limits::default()).unwrap();
     let store = Arc::new(PgExecutionStore::new(pool.clone()));
-    let code_mode = Arc::new(agent_code_mode::domain::CodeModeService::new(
+    let code_mode = Arc::new(agent_code_mode_core::CodeModeService::new(
         Some(Arc::new(runner.clone())),
         Arc::new(Credentials),
         store.clone(),
-        Arc::new(agent_code_mode::outbound::turns::SessionTurns(
-            agent_session::outbound::postgres::PgAgentSessionRepo::new(
+        Arc::new(agent_code_mode_outbound::turns::SessionTurns(
+            agent_session_outbound::postgres::PgAgentSessionRepo::new(
                 pool.clone(),
                 entity_registry_db_utils::OwnedEntityRegistrar::new(
-                    entity_registry::OwnerGrantPolicy::new(
-                        bots::outbound::pg_bots_repo::PgBotsRepo::new(pool.clone()),
+                    entity_registry_core::OwnerGrantPolicy::new(
+                        bots_outbound::pg_bots_repo::PgBotsRepo::new(pool.clone()),
                     ),
                 ),
             ),
@@ -124,7 +122,7 @@ async fn authenticated_mcp_runs_javascript_and_persists_source_and_result(pool: 
             code_mode: Some(code_mode.clone()),
             cognition: None,
             reviews: Arc::new(std::sync::OnceLock::new()),
-            gate: Arc::new(agent_inmem::domain::tool_gate::UngatedNativeTools),
+            gate: Arc::new(agent_inmem_core::tool_gate::UngatedNativeTools),
             app_url: "https://macro.com".into(),
         },
     );
@@ -192,7 +190,7 @@ async fn authenticated_mcp_runs_javascript_and_persists_source_and_result(pool: 
     assert_eq!(guides["guides"][0]["topic"], "examples");
     assert_eq!(
         guides["guides"][0]["markdown"],
-        include_str!("../../../../../crates/agent_code_mode/SKILL.md")
+        include_str!("../../../../../crates/ai/code_mode/agent_code_mode/SKILL.md")
     );
     assert!(
         guides["guides"][1]["markdown"]
@@ -225,9 +223,9 @@ async fn authenticated_mcp_runs_javascript_and_persists_source_and_result(pool: 
     );
     // The default agent uses an in-process MCP client, not the HTTP listener.
     // Exercise its real connector and authenticated router as well as the wire.
-    use agent_inmem::domain::mcp::McpToolConnector as _;
-    let connector = agent_inmem::outbound::acp_mcp::AcpMcpConnector::new(
-        agent_inmem::outbound::egress_mcp::EgressMcpClient::new(
+    use agent_inmem_core::mcp::McpToolConnector as _;
+    let connector = agent_inmem_outbound::acp_mcp::AcpMcpConnector::new(
+        agent_inmem_outbound::egress_mcp::EgressMcpClient::new(
             Arc::new(NoAppEgress),
             "http://localhost/agent-harness-egress",
         )
@@ -253,7 +251,7 @@ async fn authenticated_mcp_runs_javascript_and_persists_source_and_result(pool: 
         .connect(vec![entry("session-secret")])
         .await
         .expect("the default agent must discover internal code tools");
-    let remote = ai_tools::DeferredToolSet::new(
+    let remote = agent_tools::DeferredToolSet::new(
         Arc::new(
             mcp_toolset::CombinedToolSet::new(Arc::new(AsyncToolCollection::<()>::new()), remote)
                 .with_eager_mcp_tools(&[
@@ -325,7 +323,7 @@ async fn authenticated_mcp_runs_javascript_and_persists_source_and_result(pool: 
     tokio::time::timeout(std::time::Duration::from_secs(5), async {
         loop {
             if let Ok(record) = store.get(session.id, cancelled_id).await
-                && record.status == agent_code_mode::domain::ExecutionStatus::Running
+                && record.status == agent_code_mode_core::ExecutionStatus::Running
             {
                 break;
             }
@@ -350,7 +348,7 @@ async fn authenticated_mcp_runs_javascript_and_persists_source_and_result(pool: 
     assert!(recovered.calls.is_empty());
     assert_eq!(
         recovered.status,
-        agent_code_mode::domain::ExecutionStatus::Cancelled
+        agent_code_mode_core::ExecutionStatus::Cancelled
     );
     runner.shutdown().await;
     assert_eq!(

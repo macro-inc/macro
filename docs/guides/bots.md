@@ -122,5 +122,5 @@ lost response after commit) can still create a duplicate, as before.
   (posts through the channel webhook without acting as anyone) and
   [`goalert-bot`](../../services/bots_service/goalert-bot/README.md) (threads, edits,
   acting as a user).
-- Server code: [`crates/bots`](../../crates/bots/AGENTS.md). Who a bot may act
-  as is decided in `crates/macro_authorization/src/domain/bot_authorizer.rs`.
+- Server code: [`crates/ai/cloud_agents/bots`](../../crates/ai/cloud_agents/bots/AGENTS.md). Who a bot may act
+  as is decided in `crates/platform/auth/macro_authorization/core/src/bot_authorizer.rs`.

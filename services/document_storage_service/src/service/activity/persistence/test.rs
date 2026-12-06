@@ -1,5 +1,5 @@
 use super::*;
-use activity::{Action, Actor, CommonAction, DomainActivity, EntityType};
+use activity_core::{Action, Actor, CommonAction, DomainActivity, EntityType};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 struct TimelineFact {

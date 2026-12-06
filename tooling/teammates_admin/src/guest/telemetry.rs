@@ -1,5 +1,5 @@
 //! The daemon's spans, to the deployment's telemetry intake over OTLP/HTTP,
-//! as macrod sends its own (`crates/coding_agent_worker/src/telemetry.rs`).
+//! as macrod sends its own (`crates/ai/teammates/macrod/src/telemetry.rs`).
 //! Only `teammates.guest.*` spans leave the computer; logs go to stderr.
 
 use opentelemetry::trace::TracerProvider as _;

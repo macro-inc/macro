@@ -43,7 +43,7 @@ use crate::solver_runs::{
     self, BudgetLimit, Observed, RecognitionLedger, RunLimits, RunStart, SolveLedger, SolverRunId,
     SolverRuns, UnknownKind,
 };
-use brain_gateway::domain::rejection::RefusalCode;
+use brain_gateway_core::rejection::RefusalCode;
 use recognitions::{Recognition, RecognitionTask, Recognitions, RecognizeRefused};
 use solves::{CaptchaSolver, CaptchaTask, Challenge, KeyBlock, SolveRefused, Solves};
 
@@ -94,7 +94,7 @@ impl<Solver: CaptchaSolver> CaptchaGateway<Solver> {
         access: BrainAccess,
         solver: Solver,
         exits: Arc<dyn solves::AgentExits>,
-        recorder: Arc<dyn ai_usage::UsageRecorder>,
+        recorder: Arc<dyn ai_usage_core::UsageRecorder>,
         ledgers: Ledgers,
     ) -> Self {
         let solver = Arc::new(solver);

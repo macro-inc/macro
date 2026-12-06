@@ -146,7 +146,7 @@ export const PLAN_USAGE_LABELS: Record<PlanTier, string> = {
   max: '10× usage',
 };
 
-/** Routines each plan keeps active at once; mirrors `RoutineLimit::for_plan` in `crates/scheduled_action`. */
+/** Routines each plan keeps active at once; mirrors `RoutineLimit::for_plan` in `crates/ai/routines/scheduled_action`. */
 export const PLAN_ACTIVE_ROUTINES: Record<PlanTier, string> = {
   free: '10',
   premium: '1,000',

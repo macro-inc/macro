@@ -9,21 +9,36 @@
 
 use std::sync::Arc;
 
-use agent_egress::domain::model::SessionToken;
-use agent_harness::domain::error::{HarnessError, Result};
-use agent_harness::domain::model::{AgentKind, SpawnContainer};
-use agent_harness::domain::ports::ContainerManager;
-use agent_harness::domain::sandbox::SandboxResizeEffect;
-use agent_harness::outbound::containers::{HarnessContainer, HarnessContainers};
-use agent_harness::outbound::sidecar::SidecarSender;
-use agent_inmem::domain::engine::{AgentIdentity, ReplyDelivery};
-use agent_inmem::outbound::manager::{InMemAgentManager, SessionFacts};
-use agent_runtime_protocol::domain::connection::ServerChannel;
-use agent_runtime_protocol::domain::ports::{Transport, TransportError, TransportSender};
-use agent_runtime_protocol::domain::schema::v0::{ToRuntimeMessage, ToServerMessage};
-use agent_session::domain::error::AgentSessionError;
-use agent_session::domain::model::{AgentSession, AgentSessionId, SandboxSize, SessionManagement};
-use agent_session::domain::service::AgentSessionService;
+use agent_egress_core::model::SessionToken;
+use agent_harness_core::ports::ContainerManager;
+use agent_harness_core::sandbox::SandboxResizeEffect;
+use agent_harness_outbound::sidecar::SidecarSender;
+use agent_runtime_protocol_core::connection::ServerChannel;
+use agent_session_core::error::AgentSessionError;
+use agent_session_core::service::AgentSessionService;
+use {agent_harness_core::error::HarnessError, agent_harness_core::error::Result};
+use {agent_harness_core::model::AgentKind, agent_harness_core::model::SpawnContainer};
+use {
+    agent_harness_outbound::containers::HarnessContainer,
+    agent_harness_outbound::containers::HarnessContainers,
+};
+use {agent_inmem_core::engine::AgentIdentity, agent_inmem_core::engine::ReplyDelivery};
+use {
+    agent_inmem_outbound::manager::InMemAgentManager, agent_inmem_outbound::manager::SessionFacts,
+};
+use {
+    agent_runtime_protocol_core::ports::Transport,
+    agent_runtime_protocol_core::ports::TransportError,
+    agent_runtime_protocol_core::ports::TransportSender,
+};
+use {
+    agent_runtime_protocol_core::schema::v0::ToRuntimeMessage,
+    agent_runtime_protocol_core::schema::v0::ToServerMessage,
+};
+use {
+    agent_session_core::model::AgentSession, agent_session_core::model::AgentSessionId,
+    agent_session_core::model::SandboxSize, agent_session_core::model::SessionManagement,
+};
 
 #[cfg(test)]
 mod test;
@@ -192,9 +207,9 @@ where
     async fn spawn(
         &self,
         command: SpawnContainer,
-    ) -> Result<agent_session::domain::connection::RuntimeAttachment<Self::Transport>> {
+    ) -> Result<agent_session_core::connection::RuntimeAttachment<Self::Transport>> {
         match self.route(command.session_id).await? {
-            Route::InMem(facts) => Ok(agent_session::domain::connection::RuntimeAttachment::solo(
+            Route::InMem(facts) => Ok(agent_session_core::connection::RuntimeAttachment::solo(
                 RoutedTransport::InMem(
                     self.inmem()
                         .manager
@@ -237,7 +252,7 @@ where
     async fn resume(
         &self,
         session: AgentSessionId,
-    ) -> Result<agent_session::domain::connection::RuntimeAttachment<Self::Transport>> {
+    ) -> Result<agent_session_core::connection::RuntimeAttachment<Self::Transport>> {
         match self.route(session).await? {
             Route::InMem(facts) => {
                 let management = self
@@ -260,7 +275,7 @@ where
                     .set_egress_token_hash(session, &token.hash())
                     .await
                     .map_err(HarnessError::Session)?;
-                Ok(agent_session::domain::connection::RuntimeAttachment::solo(
+                Ok(agent_session_core::connection::RuntimeAttachment::solo(
                     RoutedTransport::InMem(
                         self.inmem()
                             .manager

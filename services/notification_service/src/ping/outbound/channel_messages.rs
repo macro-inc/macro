@@ -3,15 +3,15 @@
 #[cfg(test)]
 mod test;
 
-use entity_access::domain::models::AccessError;
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::models::AccessError;
+use entity_access_core::ports::EntityAccessService;
+use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
-use messages::domain::api::MessageReader;
-use messages::domain::models::{Message, MessageParent};
-use messages::domain::ports::MessageError;
-use messages::domain::service::MessageView;
-use model_entity::EntityType;
+use messages_core::api::MessageReader;
+use messages_core::ports::MessageError;
+use messages_core::service::MessageView;
 use uuid::Uuid;
+use {messages_core::models::Message, messages_core::models::MessageParent};
 
 use crate::ping::{ChannelMessages, LocatedMessage};
 

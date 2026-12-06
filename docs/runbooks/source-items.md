@@ -3,7 +3,7 @@
 `source_items` is the listing projection soup can read flat pages from: one row
 per (source, document/chat/project), kept current by triggers on
 `entity_access`, `"Document"`, `"Chat"`, `"Project"` and `document_sub_type`.
-`crates/soup/SOURCE_ITEMS_ROLLOUT.md` describes how it works; this runbook is
+`crates/search/soup/soup/SOURCE_ITEMS_ROLLOUT.md` describes how it works; this runbook is
 the order of operations. Each step is separately reversible, and nothing reads
 the table until step 5. One deploy of this PR runs steps 1 and 2 back to back
 (the migrations run in order); to space them out, deploy the index migrations
