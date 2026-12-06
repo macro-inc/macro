@@ -207,7 +207,7 @@ fn patches_from_initiative_event(event: &InitiativeTopicEvent) -> Vec<SoupRealti
         InitiativeTopicEvent::AppearanceChanged { change, .. } => {
             vec![update(EntityType::Initiative, change.initiative_id)]
         }
-        InitiativeTopicEvent::Purged { initiative_id } => {
+        InitiativeTopicEvent::Purged { initiative_id, .. } => {
             vec![delete(EntityType::Initiative, initiative_id)]
         }
     }
@@ -568,8 +568,11 @@ fn patches_from_message_event(event: &MessageTopicEvent) -> Vec<SoupRealtimePatc
             .map(|channel_id| vec![update(EntityType::Channel, channel_id)])
             .unwrap_or_default(),
         // Mentions carry no entity change beyond the posted fact emitted
-        // alongside them.
-        MessageTopicEvent::Mentioned(_) => Vec::new(),
+        // alongside them. Reactions reach open clients through live message
+        // delivery and change no Soup item.
+        MessageTopicEvent::Mentioned(_)
+        | MessageTopicEvent::ReactionAdded(_)
+        | MessageTopicEvent::ReactionRemoved(_) => Vec::new(),
     }
 }
 

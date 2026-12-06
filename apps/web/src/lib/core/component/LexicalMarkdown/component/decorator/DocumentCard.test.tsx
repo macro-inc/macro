@@ -247,7 +247,9 @@ it('reserves a poll’s height across suspended metadata loading', async () => {
   // The suspended card shows the question, so it wraps as the loaded header
   // does, above a body of the reserved height.
   const placeholder = await screen.findByRole('status');
-  expect(placeholder.style.minHeight).toBe('16.375rem');
+  expect(placeholder.closest<HTMLElement>('.rounded-lg')?.style.minHeight).toBe(
+    '16.375rem'
+  );
   expect(
     placeholder.closest('[data-slot="card"].rounded-xl')?.textContent
   ).toContain('Lunch?');

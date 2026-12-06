@@ -256,7 +256,7 @@ finishes. Previews become selectable image nodes after upload and remote loading
 succeed; a failed upload removes its preview and reports the failure. Verify with
 a slow upload, then undo/redo the inserted batch and reopen the canvas. Blob URLs
 must never enter the saved scene. When opening a canvas, image nodes show a
-`skeleton-shimmer bg-skeleton` placeholder at their saved size until the image
+skeleton placeholder at their saved size until the image
 loads; this also applies to read-only embeds. Failed image requests display
 “Media unavailable” instead of an indefinite skeleton.
 
@@ -1245,9 +1245,16 @@ Layout and test hooks:
   chart, or the empty slide). The stage covers exactly the slide, so slide
   point `(x, y)` is at `stage.left + x × stage.width / slideWidth`.
 - **Text**: double-click (or Enter/F2 on a selected text shape, or just start
-  typing) starts editing; keystrokes go to a hidden textarea
+  typing) starts editing; a double-click starts it with the word under the
+  pointer selected. Keystrokes go to a hidden textarea
   (`pptx-text-input`, "Slide text"). The caret is `pptx-caret`, an SVG line of
-  zero width, so assert it with `toBeAttached()`, not `toBeVisible()`. Escape
+  zero width, so assert it with `toBeAttached()`, not `toBeVisible()`; selected
+  text is drawn as `pptx-text-selection` polygons, one per line. While
+  editing, a click places the caret, a double-click selects a word, a
+  triple-click the paragraph, and a drag from any of them grows by characters,
+  words or paragraphs; Shift+click and Shift+arrows extend the selection, and
+  Ctrl/Cmd+A selects all of the box's text. The stage counts clicks itself
+  (`core/click-count.ts`): pointer events carry no click count. Escape
   stops editing. Vertical text (Text Direction) is edited in place too: the
   caret lies across the rotated line, and arrow keys follow the screen (in
   text rotated 90°, Down is the next character and Left the next line).
@@ -1569,7 +1576,10 @@ Layout and test hooks:
   paste shapes (and slides from the rail; also across decks), Cmd/Ctrl+D
   duplicates, Cmd/Ctrl+G and Shift+Cmd/Ctrl+G group and ungroup, Cmd/Ctrl+] and
   [ (with Shift: to front/back) reorder, Cmd/Ctrl+M adds a slide, arrows nudge
-  (Shift for 10 pt), Delete removes, Tab walks through shapes, PageUp/PageDown
+  (Shift for 10 pt), Delete removes, Tab walks through shapes (past the last
+  one, or before the first with Shift+Tab, it leaves the stage), F6 and
+  Shift+F6 move between the ribbon, slide rail, stage, notes and status bar
+  (`data-pptx-region`), PageUp/PageDown
   change slides, F7 checks spelling, Ctrl+Alt+M adds a comment,
   Cmd/Ctrl+±/0 and Cmd/Ctrl+wheel zoom. The status bar shows the
   slide number and a zoom slider (`pptx-zoom` fits the slide).

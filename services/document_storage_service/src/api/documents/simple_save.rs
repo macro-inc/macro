@@ -16,7 +16,7 @@ use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
 use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
 use model::document::response::DocumentResponseMetadata;
 use model::{
-    document::{DocumentBasic, FileType, FileTypeExt},
+    document::{DocumentBasic, FileType, check_simple_save},
     response::{GenericErrorResponse, GenericResponse},
 };
 use models_permissions::share_permission::access_level::EditAccessLevel;
@@ -75,19 +75,12 @@ pub async fn handler(
         }
     };
 
-    if file_type.is_image() {
-        tracing::error!(file_type=?file_type, "cannot simple save image file");
+    if let Err(refusal) = check_simple_save(file_type) {
+        tracing::warn!(file_type=?file_type, error=%refusal, "refused simple save");
         return GenericResponse::builder()
-            .message("cannot simple save image file")
+            .message(&refusal.to_string())
             .is_error(true)
             .send(StatusCode::BAD_REQUEST);
-    }
-
-    match file_type {
-        FileType::Docx | FileType::Pdf => {
-            tracing::error!(file_type=?file_type, "cannot simple save file of this type");
-        }
-        _ => {}
     }
 
     let file_content = match get_file_content(&mut multipart).await {

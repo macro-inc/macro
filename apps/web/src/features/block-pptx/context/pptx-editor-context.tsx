@@ -5,6 +5,7 @@
  * its own.
  */
 
+import type { RenderTrace } from '@core/pptx-engine/telemetry';
 import type {
   CellRef,
   ClipboardPayload,
@@ -40,14 +41,22 @@ export interface EditOutcome {
 export interface PresentationEngine {
   outline: () => Promise<DeckOutline>;
   slideOutline: (index: number) => Promise<SlideOutline>;
-  /** Renders slide `index` `width` pixels wide. */
-  render: (index: number, width: number) => Promise<ImageBitmap>;
+  /**
+   * Renders slide `index` `width` pixels wide. `trace` says who asked, for
+   * the render's span.
+   */
+  render: (
+    index: number,
+    width: number,
+    trace?: RenderTrace
+  ) => Promise<ImageBitmap>;
   /** Everything except `shape` (`without`), or the shape alone (`only`). */
   renderLayer: (
     index: number,
     width: number,
     mode: 'without' | 'only',
-    shape: number
+    shape: number,
+    trace?: RenderTrace
   ) => Promise<ImageBitmap>;
   /**
    * The top-level shapes at z-order positions `start..end`, over the
@@ -58,7 +67,8 @@ export interface PresentationEngine {
     width: number,
     start: number,
     end: number,
-    backdrop: boolean
+    backdrop: boolean,
+    trace?: RenderTrace
   ) => Promise<ImageBitmap>;
   /** The bytes of a video or audio clip (`MediaOutline.part`). */
   mediaBytes?: (part: string) => Promise<Uint8Array>;

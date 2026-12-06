@@ -71,7 +71,7 @@ export function BuiltInEquations(props: {
 }) {
   return (
     <div
-      class="flex max-h-[60vh] w-80 flex-col gap-0.5 overflow-y-auto"
+      class="flex max-h-[60vh] min-w-80 flex-col gap-0.5 overflow-y-auto"
       data-testid="pptx-equation-builtins"
     >
       <div class="px-1 pt-1 pb-1 font-medium text-ink-muted text-xs">
@@ -173,7 +173,7 @@ export function EquationTab(props: {
           disabled={props.readonly}
           onClick={() => eq.reveal(true)}
         >
-          <TextAa />
+          <TextAa class="size-4" />
           Linear
         </RibbonTextButton>
         <RibbonTextButton

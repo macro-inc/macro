@@ -16,7 +16,6 @@ the conventions below are what schema review must check. Walkthrough:
 ## Gotchas
 
 - Keep `addIds`/`removeIds` alongside legacy `value`; compose non-recursive `GraphqlTaskDependencyState` with canonical task IDs through the properties helper.
-
 - Clients key records by `__typename:id`, so `id: ID!` is global identity: two
   responses with the same pair merge. Name references to other things' ids
   descriptively (`propertyDefinitionId`).
@@ -40,7 +39,8 @@ the conventions below are what schema review must check. Walkthrough:
   `CACHE_SCHEMA_COMPATIBILITY_EPOCH`; additive changes keep persisted caches.
 - Mail capsules: absent or unknown capabilities get v2; only explicit
   `soup-mail-v5` gets current ones. Never infer support from a version.
-- Agent-session activity subscriptions recheck entity access before emitting.
+- Agent-session activity subscriptions recheck entity and property-definition
+  access before emitting, using the request's `ActivityPropertyVisibility` port.
 - `GraphqlContact.id` is the viewer/person pair; an empty contacts page with a
   continuation is not exhausted (only null is).
 - `directMessageChannelId` never creates a DM.

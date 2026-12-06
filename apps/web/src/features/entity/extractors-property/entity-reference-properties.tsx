@@ -2,6 +2,7 @@ import { globalSplitManager } from '@app/signal/splitLayout';
 import { openDocument } from '@core/component/LexicalMarkdown/component/core/BlockLink';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
+import { EntityDisplayName } from '@property/component/EntityDisplayName';
 import type { TaskDependencyLoad } from '@property/context/task-dependency-load';
 import { propertyPillClasses } from '@property/extractors/property-pill-classes';
 import { usePropertyEntityDisplay } from '@property/hooks/usePropertyEntityDisplay';
@@ -176,7 +177,11 @@ function ReferencePill(props: {
         {display.icon()}
       </span>
       <Show when={!props.compact}>
-        <span class="min-w-0 truncate">{display.name()}</span>
+        <EntityDisplayName
+          name={display.name()}
+          loading={display.isLoading()}
+          class="min-w-0"
+        />
       </Show>
     </>
   );

@@ -4,9 +4,9 @@ import type { UrqlMutationExecutor } from '@app/lib/urql-solid/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { soupPropertyToProperty } from '@entity/extractors-property/property-helpers';
 import {
-  executeOptimisticMutation,
+  optimisticMutationContext,
   optimisticMutationDispositionOf,
-} from '@graphql-cache/index';
+} from '@graphql-cache/exchange/optimistic';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { propertyValueToApi } from '@property/api/converters';
 import type {
@@ -516,20 +516,22 @@ async function sendEntityPropertyMutation(
   };
 
   const sendLegacy = () =>
-    args.optimisticProperty
-      ? executeOptimisticMutation(
-          client,
-          mutation,
-          variables,
-          { setEntityProperty: args.optimisticProperty },
-          {
-            ...args.optimisticCache,
-            authorizationEpoch,
-            uuid: mutationUuid,
-            onEnqueued,
-          }
-        ).toPromise()
-      : client.mutation(mutation, variables, context).toPromise();
+    client
+      .mutation(mutation, variables, {
+        ...context,
+        ...(args.optimisticProperty
+          ? optimisticMutationContext(
+              { setEntityProperty: args.optimisticProperty },
+              {
+                ...args.optimisticCache,
+                authorizationEpoch,
+                uuid: mutationUuid,
+                onEnqueued,
+              }
+            )
+          : {}),
+      })
+      .toPromise();
   const taskProperty =
     (input.entityType === 'TASK' || input.entityType === 'DOCUMENT') &&
     isTaskDependencyProperty(args.propertyDefinitionId);
@@ -538,23 +540,25 @@ async function sendEntityPropertyMutation(
     SetEntityPropertyMutationVariables
   >;
   if (taskProperty && args.optimisticProperty) {
-    const result = await executeOptimisticMutation(
-      client,
-      SetTaskPropertyDocument,
-      variables,
-      { setTaskProperty: { property: args.optimisticProperty } },
-      {
-        ...args.optimisticCache,
-        taskDependencyRecipe: taskDependencyRecipe(
-          input.entityId,
-          args.optimisticProperty,
-          args.dependencyDelta
+    const result = await client
+      .mutation(SetTaskPropertyDocument, variables, {
+        ...context,
+        ...optimisticMutationContext(
+          { setTaskProperty: { property: args.optimisticProperty } },
+          {
+            ...args.optimisticCache,
+            taskDependencyRecipe: taskDependencyRecipe(
+              input.entityId,
+              args.optimisticProperty,
+              args.dependencyDelta
+            ),
+            authorizationEpoch,
+            uuid: mutationUuid,
+            onEnqueued,
+          }
         ),
-        authorizationEpoch,
-        uuid: mutationUuid,
-        onEnqueued,
-      }
-    ).toPromise();
+      })
+      .toPromise();
     if (
       result.data?.setTaskProperty.effectsComplete === false &&
       cacheSessionGeneration.isCurrent(authorizationEpoch)

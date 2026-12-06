@@ -7,7 +7,6 @@ import {
   useHoldParentHoverCardOpen,
 } from '@core/component/HoverCard';
 import { useUserId } from '@core/context/user';
-import { peopleBeforeAgents } from '@core/user/people-before-agents';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazyNamed } from '@core/util/lazyNamed';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
@@ -36,14 +35,23 @@ import { useProperty } from '../../core/context';
 import { useAgentAssignees } from '../../queries/agent-assignees';
 import type { EntityProperty, PropertyApiValues } from '../../types';
 import { isEntityProperty } from '../../utils';
+import { PickerRowsSkeleton } from '../picker-skeleton';
+import {
+  assigneeOptions,
+  pickedOutsiders,
+  sameOptions,
+} from '../selectors/assignee-options';
 import {
   type CombinedEntity,
   getEntityType,
   useQuickAccessEntities,
 } from '../selectors/entityUtils';
+import {
+  outsideTeamEntity,
+  useOutsideAssignees,
+} from '../selectors/outside-assignees';
 import { getEntityName } from '../selectors/PropertyEntityRow';
 import { PropertyEntitySelector } from '../selectors/PropertyEntitySelector';
-import { scopedUserOptions } from '../selectors/scoped-user-options';
 import type { CreatedEntity, EntityPickerOptions } from '../selectors/types';
 import { EditorPopover } from './EditorPopover';
 
@@ -97,7 +105,7 @@ function createTaskInvite(selfFilter: () => EntityEditorProps['selfFilter']) {
       {(id) => (
         <Show when={openInvitee()} keyed>
           {(email) => (
-            <Suspense>
+            <Suspense fallback={null}>
               <TaskShareInvite
                 taskId={id()}
                 email={email}
@@ -158,7 +166,9 @@ function createEntityEditorDraft() {
   const [selectedRefs, setSelectedRefs] =
     createSignal<EntityReference[]>(initialRefs);
   const [dirty, setDirty] = createSignal(false);
-  const pickedNames = new Map<string, string>();
+  const [picked, setPicked] = createSignal<
+    readonly { id: string; name: string }[]
+  >([]);
 
   const refsEqual = (a: EntityReference[], b: EntityReference[]) => {
     if (a.length !== b.length) return false;
@@ -175,6 +185,7 @@ function createEntityEditorDraft() {
     // Snapshot before dismissal unmounts the draft. Never let a settled save close a newer picker.
     const changed = dirty() && !refsEqual(selectedRefs(), initialRefs);
     const refs = copyEntityReferences(selectedRefs());
+    const pickedNames = new Map(picked().map(({ id, name }) => [id, name]));
     setDirty(false);
     ctx.closeEditor();
     if (!changed) return;
@@ -192,11 +203,18 @@ function createEntityEditorDraft() {
   return {
     property,
     selectedRefs,
+    /** The names the picker showed for the people and items picked. */
+    picked,
     select: (
       refs: EntityReference[],
-      picked: readonly { id: string; name: string }[] = []
+      named: readonly { id: string; name: string }[] = []
     ) => {
-      for (const { id, name } of picked) pickedNames.set(id, name);
+      if (named.length > 0) {
+        setPicked((previous) => [
+          ...previous.filter(({ id }) => !named.some((n) => n.id === id)),
+          ...named,
+        ]);
+      }
       setSelectedRefs(refs);
       setDirty(true);
     },
@@ -230,20 +248,37 @@ function EntityEditorSelector(
   });
   const agents = useAgentAssignees(() => isAssignees);
   const team = useTeamMembers(() => isAssignees);
+  const outside = useOutsideAssignees({
+    enabled: () => isAssignees,
+    entity: () => outsideTeamEntity(props.selfFilter),
+    team,
+  });
   const viewerId = useUserId();
   const { items: people } = useQuickAccessEntities(() => 'USER');
-  const users = createMemo(() => {
-    if (!isAssignees) return team.users();
-    return peopleBeforeAgents(
-      scopedUserOptions(
-        [...team.users(), ...agents()],
-        people().map((item) => item.data),
-        propertiesContext?.retainedAssigneeIds() ?? [],
-        viewerId()
-      ),
-      (user) => user.id
-    );
-  });
+  const named = () => [
+    ...people().map((item) => item.data),
+    ...outside.named(),
+  ];
+  const users = createMemo(
+    () => {
+      if (!isAssignees) return team.users();
+      const picked = pickedOutsiders(props.draft.picked(), {
+        team: team.users(),
+        viewerId: viewerId(),
+      });
+      return assigneeOptions({
+        team: team.users(),
+        agents: agents(),
+        outsideIds: [...outside.ids(), ...picked.map((user) => user.id)],
+        named: [...named(), ...picked],
+        retainedIds: propertiesContext?.retainedAssigneeIds() ?? [],
+        viewerId: viewerId(),
+      });
+    },
+    undefined,
+    // A pick that lists nobody new keeps the rows in place.
+    { equals: sameOptions }
+  );
   const showRosterStatus = () => {
     if (!isAssignees) return false;
 
@@ -280,9 +315,7 @@ function EntityEditorSelector(
   return (
     <>
       <Suspense
-        fallback={
-          <div class="px-3 py-4 text-sm text-ink-muted">Loading...</div>
-        }
+        fallback={<PickerRowsSkeleton label="Loading options" search />}
       >
         <PropertyEntitySelector
           config={{
@@ -304,6 +337,7 @@ function EntityEditorSelector(
               property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.BLOCKING,
             users: isAssignees ? users : undefined,
             addressLookup: isAssignees ? { invite: props.invite } : undefined,
+            outsideTeam: isAssignees ? outside.isOutside : undefined,
             fillHeight: props.fillHeight,
             creation,
           }}
@@ -312,6 +346,12 @@ function EntityEditorSelector(
             entityReferencesToIdSet(props.draft.selectedRefs())
           }
           setSelectedOptions={(newOptions, entityInfo) => {
+            if (isAssignees) {
+              const before = entityReferencesToIdSet(
+                props.draft.selectedRefs()
+              );
+              outside.remember([...newOptions].filter((id) => !before.has(id)));
+            }
             props.draft.select(
               updateEntityReferences(
                 props.draft.selectedRefs(),
@@ -326,11 +366,16 @@ function EntityEditorSelector(
           onHighlightedEntity={props.onHighlightedEntity}
         />
       </Suspense>
-      <Show when={showRosterStatus()}>
+      <Show when={isAssignees && team.isLoading()}>
+        <PickerRowsSkeleton
+          label={t('viewMenus.loadingTeamMembers')}
+          leading="avatar"
+          count={3}
+        />
+      </Show>
+      <Show when={isAssignees && team.isError()}>
         <div role="status" class="shrink-0 px-3 py-2 text-sm text-ink-muted">
-          {team.isLoading()
-            ? t('viewMenus.loadingTeamMembers')
-            : t('viewMenus.teamMembersUnavailable')}
+          {t('viewMenus.teamMembersUnavailable')}
         </div>
       </Show>
       <Show

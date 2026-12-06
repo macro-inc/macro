@@ -607,7 +607,11 @@ generation.
 
 A host whose transport failed ends with `CacheHostFailedError` (or the
 typed error it failed with) and leaves its scope and database as they are: no
-handoff, drain, timeout or transport failure quarantines a scope. Pages retry it,
+handoff, drain, timeout or transport failure quarantines a scope. The network
+fallback retains the known authority for the same signed-in account, so a lost
+transport does not retire user info or remount authenticated views. It verifies
+access again against that policy; actual team changes and denials still retire
+content, and a replacement host supplies its own fresh authority. Pages retry it,
 and coordinator-restart and unanswered-startup failures, on reconnect,
 foregrounding, or explicit draft Retry, with jittered exponential backoff capped
 at thirty seconds. Draft writes stay blocked until the replacement opens and

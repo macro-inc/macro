@@ -5,6 +5,7 @@ import solid from 'vite-plugin-solid';
 import solidSvg from 'vite-plugin-solid-svg';
 import wasm from 'vite-plugin-wasm';
 import tsconfigPaths from 'vite-tsconfig-paths';
+import { sandboxedFrameBundle } from '../../../../scripts/sandboxed-frame-bundle.ts';
 import { shellStubs } from './stub-plugin';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
@@ -94,6 +95,7 @@ export default defineConfig({
     }),
     tailwindcss(),
     wasm(),
+    sandboxedFrameBundle({ root: webDirectory, minify: false }),
     solid(),
     solidSvg({ defaultAsComponent: true }),
     tsconfigPaths({ projects: [`${webDirectory}tsconfig.json`] }),

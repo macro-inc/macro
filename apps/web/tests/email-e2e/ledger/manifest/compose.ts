@@ -1130,7 +1130,7 @@ export const compose = {
       surface: 'SC-04',
       fn: ['F-113'],
       action:
-        'close the touch reply: with content the Draft options sheet opens; an empty reply is discarded',
+        'close the touch reply: with content it is saved as a draft and closes, with no question; an empty reply is discarded',
       trigger: 'Go Back button, Escape, system Back',
       source: [
         'src/features/email-compose/components/mobile-reply-toolbar.tsx',

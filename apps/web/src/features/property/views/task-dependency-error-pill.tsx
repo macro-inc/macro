@@ -1,9 +1,8 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import RetryIcon from '@icon/system/regular/arrow-clockwise.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import WarningIcon from '@icon/system/regular/warning-circle.svg';
-import { badgeTriggerClasses, Tooltip } from '@ui';
+import { badgeTriggerClasses, Spinner, Tooltip } from '@ui';
 import { createSignal, Show } from 'solid-js';
 
 /** A retry control for the dependency query, never for its host's property list. */
@@ -53,7 +52,9 @@ export function TaskDependencyErrorPill(props: {
           when={retrying()}
           fallback={<RetryIcon class="size-3 shrink-0 touch:size-4" />}
         >
-          <SpinnerIcon class="size-3 shrink-0 animate-spin touch:size-4" />
+          <span class="inline-flex size-3 shrink-0 touch:size-4">
+            <Spinner size="sm" decorative class="size-full" />
+          </span>
         </Show>
       </button>
     </Tooltip>

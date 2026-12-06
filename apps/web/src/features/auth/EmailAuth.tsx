@@ -1,5 +1,4 @@
-import { DEFAULT_ROUTE } from '@app/constants/defaultRoute';
-import { openAddInboxDialog } from '@app/features/inbox/AddInboxDialog';
+import { openAddInboxFlow } from '@app/features/inbox/AddInboxFlow';
 import { AdminConsentRequiredDialog } from '@app/features/inbox/AdminConsentRequiredDialog';
 import { ShareInboxConflictDialog } from '@app/features/inbox/ShareInboxConflictDialog';
 import { onboardingPathWithStep } from '@app/features/onboarding/core/next-target';
@@ -7,10 +6,10 @@ import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import type { AppEvents } from '@app/lib/analytics/app-events';
 import { t } from '@app/lib/i18n';
 import { useFlow, usePending } from '@app/observability/flow';
+import { defaultPage } from '@components/app/sidebar-next/default-page';
 import { updateUserAuth } from '@core/auth';
 import { redirectToEmailAuth } from '@core/auth/email';
 import { publishLoginSuccess } from '@core/auth/login-events';
-import { LoadingBlock } from '@core/component/LoadingBlock';
 import { toast } from '@core/component/Toast/Toast';
 import { settingsTabToSlug } from '@core/constant/settingsTabsConfig';
 import { useEmailLinks } from '@core/email-link';
@@ -32,9 +31,8 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { whenSettled } from '@core/util/whenSettled';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg?component-solid';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
-import SpinnerIcon from '@icon/system/regular/spinner-gap.svg';
 import { Telemetry } from '@macro-inc/observability';
-import { fetchEmailConnectionProviders } from '@queries/auth/outlook-link';
+import { useEmailConnectionProviders } from '@queries/auth/outlook-link';
 import {
   invalidateAllAfterLogin,
   useUserInfoQuery,
@@ -47,6 +45,7 @@ import {
   useSearchParams,
 } from '@solidjs/router';
 import { Button } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import {
   createMemo,
   createSignal,
@@ -67,12 +66,12 @@ type EmailAuthParams = {
 export function makeEmailAuthComponents(params: EmailAuthParams) {
   return {
     EmailCallback: () => (
-      <Suspense>
+      <Suspense fallback={<AuthRedirecting />}>
         <EmailSignupCallback successPath={params.successPath} />
       </Suspense>
     ),
     EmailSignUp: () => (
-      <Suspense>
+      <Suspense fallback={<AuthRedirecting />}>
         <EmailSignUp
           callbackPath={params.callbackPath}
           successPath={params.successPath}
@@ -80,7 +79,7 @@ export function makeEmailAuthComponents(params: EmailAuthParams) {
       </Suspense>
     ),
     EmailLinkCallback: () => (
-      <Suspense>
+      <Suspense fallback={<AuthRedirecting />}>
         <EmailLinkCallback
           successPath={params.successPath}
           linkCallbackPath={params.linkCallbackPath}
@@ -139,16 +138,17 @@ function EmailSignupCallback(props: Pick<EmailAuthParams, 'successPath'>) {
     }
   );
 
-  return <LoadingBlock />;
+  return <AuthRedirecting />;
 }
 
 /**
- * Where the callback lands when there is no layout to restore: the app's home
- * view with the Connections settings page docked beside it, so a user who just
+ * Where the callback lands when there is no layout to restore: the default
+ * page with the Connections settings page docked beside it, so a user who just
  * granted access still sees the result. Only reachable when the stash is
  * missing — storage blocked, or a callback URL opened outside its own flow.
  */
-const POST_LINK_FALLBACK_ROUTE = `${DEFAULT_ROUTE}/~/settings/${settingsTabToSlug('Connected')}`;
+const postLinkFallbackRoute = () =>
+  `${defaultPage().href}/~/settings/${settingsTabToSlug('Connected')}`;
 
 /**
  * The `email_link_notice` the auth service sends an administrator back with
@@ -202,7 +202,7 @@ function FinishingConnection(props: { onBack: () => void }) {
         role="status"
         class="flex max-w-sm flex-col items-center gap-3 text-center"
       >
-        <SpinnerIcon class="size-6 animate-spin motion-reduce:animate-none text-accent" />
+        <Spinner decorative class="size-6 text-accent" />
         <h1 class="text-sm font-semibold text-ink">
           Finishing account connection…
         </h1>
@@ -240,7 +240,7 @@ function promptForEmailAccess(scopes: ConsentScopes | undefined) {
           icon: ArrowCounterClockwise,
           onClick: () => {
             toast.dismiss(toastId);
-            openAddInboxDialog({ scopes });
+            openAddInboxFlow({ scopes });
           },
         },
       ],
@@ -272,7 +272,7 @@ function announceLinkExpired(scopes: ConsentScopes | undefined) {
           icon: ArrowCounterClockwise,
           onClick: () => {
             toast.dismiss(toastId);
-            openAddInboxDialog({ scopes });
+            openAddInboxFlow({ scopes });
           },
         },
       ],
@@ -364,9 +364,9 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
     emailAddress: string;
     ownerEmail: string;
   } | null>(null);
-  const [adminConsent, setAdminConsent] = createSignal<{
-    url: string | undefined;
-  } | null>(null);
+  const [adminConsent, setAdminConsent] = createSignal(false);
+  // On returning from Microsoft, the signed-in identity may still be loading.
+  const providers = useEmailConnectionProviders(adminConsent);
 
   const navigateToSuccess = () => {
     navigate(props.successPath, { replace: true });
@@ -411,7 +411,7 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
       navigateToSuccess();
       return;
     }
-    navigate(POST_LINK_FALLBACK_ROUTE, { replace: true });
+    navigate(postLinkFallbackRoute(), { replace: true });
   };
 
   // A task of the view flow, so the flow stays open until the outcome is on it.
@@ -536,20 +536,7 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
       navigateAfterLink();
       return;
     }
-    setAdminConsent({ url: undefined });
-    fireAndForget(loadAdminConsentUrl(), 'email-auth');
-  };
-
-  // The approval link is built server-side so the client never carries the
-  // Microsoft client id. The dialog stays open while it loads; a failure
-  // leaves the copy action disabled with an explanation.
-  const loadAdminConsentUrl = async () => {
-    const providers = await fetchEmailConnectionProviders();
-    setAdminConsent((current) =>
-      current
-        ? { ...current, url: providers.outlook_admin_consent_url ?? undefined }
-        : current
-    );
+    setAdminConsent(true);
   };
 
   // Completing consent does not depend on the old inbox list loading first.
@@ -578,7 +565,7 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
 
     if (notice === ADMIN_CONSENT_GRANTED_NOTICE) {
       toast.success('Approved. Try connecting again.');
-      openAddInboxDialog();
+      openAddInboxFlow();
       navigateAfterLink();
       return;
     }
@@ -599,21 +586,19 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
   return (
     <Switch fallback={<FinishingConnection onBack={navigateAfterLink} />}>
       <Match when={adminConsent()}>
-        {(consent) => (
-          <AdminConsentRequiredDialog
-            open
-            adminConsentUrl={consent().url}
-            onClose={() => {
-              setAdminConsent(null);
-              navigateAfterLink();
-            }}
-            onConnectDifferentAccount={() => {
-              setAdminConsent(null);
-              openAddInboxDialog();
-              navigateAfterLink();
-            }}
-          />
-        )}
+        <AdminConsentRequiredDialog
+          open
+          adminConsentUrl={providers()?.outlook_admin_consent_url ?? undefined}
+          onClose={() => {
+            setAdminConsent(false);
+            navigateAfterLink();
+          }}
+          onConnectDifferentAccount={() => {
+            setAdminConsent(false);
+            openAddInboxFlow();
+            navigateAfterLink();
+          }}
+        />
       </Match>
       <Match when={conflict()}>
         {(c) => (
@@ -659,5 +644,14 @@ function EmailSignUp(
       returnPath: withAppPrefix(props.callbackPath),
     });
   });
-  return <LoadingBlock />;
+  return <AuthRedirecting />;
+}
+
+/** A redirect in progress: the page is about to leave, so a spinner, not a skeleton. */
+function AuthRedirecting() {
+  return (
+    <div class="flex size-full items-center justify-center">
+      <Spinner size="lg" class="text-ink-muted" />
+    </div>
+  );
 }

@@ -2,7 +2,6 @@ import { t } from '@app/lib/i18n';
 import { useFlow } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
 import RetryIcon from '@icon/system/regular/arrow-clockwise.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import WarningIcon from '@icon/system/regular/warning-circle.svg';
 import RemoveIcon from '@icon/system/regular/x.svg';
 import { useEntityProperties } from '@property/hooks';
@@ -11,7 +10,7 @@ import {
   createTaskDependencyStatesSource,
 } from '@property/queries/task-dependencies';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
-import { Button, RowActionFade } from '@ui';
+import { Button, RowActionFade, Spinner } from '@ui';
 import { createEffect, createSignal, For, onCleanup, Show } from 'solid-js';
 import { TaskReference } from '../component/TaskReference';
 import { statusOf } from '../core/task-dependencies';
@@ -120,7 +119,7 @@ export function TaskStatusBlockers(props: {
             rightContent={
               <span class="flex items-center gap-1">
                 <Show when={retrying()} fallback={<RetryIcon class="size-4" />}>
-                  <SpinnerIcon class="size-4 animate-spin" />
+                  <Spinner size="sm" decorative />
                 </Show>
                 {t('entityActions.taskDependencyRetry')}
               </span>

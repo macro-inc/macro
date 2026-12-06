@@ -1,5 +1,6 @@
 import { analytics } from '@app/lib/analytics';
 import { t } from '@app/lib/i18n';
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import { useFlow } from '@app/observability/flow';
 import { contentReference } from '@components/app/split-layout/content-reference';
 import { useSplitLayout } from '@components/app/split-layout/layout';
@@ -9,7 +10,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { optimisticMutationDispositionOf } from '@graphql-cache/exchange/optimistic';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
-import { Telemetry } from '@macro-inc/observability';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { entityPropertyFromApi } from '@property/api/converters';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type {
@@ -702,11 +703,19 @@ async function reportBulkPropertySaveFailure(
 }
 
 /** Transport-neutral mutation interface exposed to property consumers. */
+type PropertySaveOptions = { trace?: TraceContext };
+
 export type BulkSaveEntityPropertiesMutation = {
   readonly isPending: boolean;
   readonly error: Error | null;
-  mutate(variables: BulkSaveEntityPropertiesParams): void;
-  mutateAsync(variables: BulkSaveEntityPropertiesParams): Promise<void>;
+  mutate(
+    variables: BulkSaveEntityPropertiesParams,
+    options?: PropertySaveOptions
+  ): void;
+  mutateAsync(
+    variables: BulkSaveEntityPropertiesParams,
+    options?: PropertySaveOptions
+  ): Promise<void>;
 };
 
 /** Saves entity properties through GraphQL. */
@@ -782,11 +791,19 @@ export function useBulkSaveEntityPropertiesMutation(
     get error() {
       return graphqlMutation.error ?? null;
     },
-    mutate(variables) {
-      graphqlMutation.mutate(variables);
+    mutate(variables, options) {
+      graphqlMutation.mutate(variables, {
+        context: options?.trace
+          ? { [TRACE_PARENT_CONTEXT_KEY]: options.trace }
+          : undefined,
+      });
     },
-    async mutateAsync(variables) {
-      const result = await graphqlMutation.mutateAsync(variables);
+    async mutateAsync(variables, options) {
+      const result = await graphqlMutation.mutateAsync(variables, {
+        context: options?.trace
+          ? { [TRACE_PARENT_CONTEXT_KEY]: options.trace }
+          : undefined,
+      });
       if (result.error) throw result.error;
     },
   };

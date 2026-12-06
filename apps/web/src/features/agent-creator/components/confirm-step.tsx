@@ -1,7 +1,7 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
 import type { ComputerOffer } from '@service-auth/computers';
 import { Button, Card } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { type JSX, Match, Show, Switch } from 'solid-js';
 import type { AgentFace } from '../core/character';
 import { AgentFaceAvatar } from './agent-face-avatar';
@@ -57,7 +57,9 @@ export function ConfirmStep(props: {
         </h3>
         <Switch>
           <Match when={props.computer.kind === 'loading'}>
-            <ListSkeleton.Bar class="h-4 w-48" />
+            <Skeleton.Root label={t('common.loading')}>
+              <Skeleton.Box radius="full" class="h-4 w-48" />
+            </Skeleton.Root>
           </Match>
           <Match
             when={props.computer.kind === 'failed' ? props.computer : undefined}

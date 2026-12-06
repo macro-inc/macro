@@ -19,6 +19,11 @@ and sorting.
 - Cleanup locks task/document roots and discovered neighbors even when subtype metadata is missing; validate discovery and publish surviving endpoint receipts only after commit.
 - Await link transactions through COMMIT; rely on database statement and lock timeouts rather than an outer Tokio deadline that loses committed reciprocal receipts.
 - Keep malformed pre-write neighbor values as absent metadata during cleanup; decode canonical post-write values strictly.
+- Enforce definition access in `service_impl/visibility.rs` for value reads
+  and writes: personal fields follow their owner, team fields require membership,
+  and database columns inherit row access. Clear-all is internal cleanup only.
+  Duplicate bulk targets intersect every supplied viewer's definition scope.
+  `activity_visibility.rs` applies that same policy to retained activity values.
 
 - `get_property_values` reads explicit definition ids on one authorized
   entity; empty ids return nothing, never the whole catalog.

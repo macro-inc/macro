@@ -19,7 +19,10 @@ import { PROPERTY_OPTION_IDS } from '../../identifiers';
 import type { PropertyApiValues, SelectProperty } from '../../types';
 import { formatOptionValue, isSelectProperty } from '../../utils';
 import { TaskStatusBlockers } from '../../views/task-status-blockers';
-import { PropertyOptionSelector } from '../selectors/PropertyOptionSelector';
+import {
+  PropertyOptionRowsSkeleton,
+  PropertyOptionSelector,
+} from '../selectors/PropertyOptionSelector';
 import { EditorPopover } from './EditorPopover';
 
 /**
@@ -110,7 +113,7 @@ function SelectEditorBody(props: { taskId?: string; ownerId?: string }) {
 
   return (
     <EditorPopover onClose={closeAndSave}>
-      <Show when={!isLoading()}>
+      <Show when={!isLoading()} fallback={<PropertyOptionRowsSkeleton />}>
         <PropertyOptionSelector
           config={{
             isMultiSelect: property.isMultiSelect,

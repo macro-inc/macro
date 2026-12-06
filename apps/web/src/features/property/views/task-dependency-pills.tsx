@@ -172,7 +172,7 @@ export function TaskDependencyPills(props: {
   const property = (id: string) =>
     props.properties().find((item) => item.propertyDefinitionId === id);
   return (
-    <Suspense>
+    <Suspense fallback={null}>
       <Show
         when={
           props.direction !== 'dependents' &&

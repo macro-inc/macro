@@ -32,6 +32,7 @@ import {
   Switch,
 } from 'solid-js';
 import type { DependencyMember } from '../../core/task-dependencies';
+import { EntityDisplayName } from '../EntityDisplayName';
 import { TaskReference } from '../TaskReference';
 import { PropertyValueIcon } from './PropertyValueIcon';
 
@@ -308,7 +309,7 @@ const EntityTooltipContent = (props: {
 };
 
 const EntityValuePill = (props: { entity: EntityReference }) => {
-  const { name, icon } = usePropertyEntityDisplay(
+  const { name, icon, isLoading } = usePropertyEntityDisplay(
     () => props.entity.entity_id,
     () => props.entity.entity_type,
     { fallbackIcon: null }
@@ -317,7 +318,11 @@ const EntityValuePill = (props: { entity: EntityReference }) => {
   return (
     <ValueContainer>
       <Show when={icon()}>{icon()}</Show>
-      <span class="min-w-0 truncate max-w-37.5">{name()}</span>
+      <EntityDisplayName
+        name={name()}
+        loading={isLoading()}
+        class="min-w-0 max-w-37.5"
+      />
     </ValueContainer>
   );
 };
