@@ -5,6 +5,8 @@
 #![recursion_limit = "256"]
 
 mod config;
+#[cfg(test)]
+mod test;
 
 use agent_session::domain::assignment_sessions::AssignmentSessionRepo;
 use agent_session::domain::lineage::SessionLineageRepo;
@@ -15,7 +17,7 @@ use agent_trigger::domain::fanout::{FanoutGuard, MAX_FANOUT_DEPTH};
 use agent_trigger::domain::processing::process_message_event;
 use agent_trigger::domain::project_assignment::ProjectAssignmentService;
 use agent_trigger::domain::service::AgentTriggerService;
-use agent_trigger::domain::sources::{MessageTriggerEvents, TriggerEvents};
+use agent_trigger::domain::sources::{DecodedTrigger, MessageTriggerEvents, TriggerEvents};
 use agent_trigger::domain::task_agent::ReplacedAgentStopper;
 use agent_trigger::domain::task_assignment::{
     ProjectTaskAssignmentContext, TaskAssignmentContext, process_task_assignment,
@@ -41,8 +43,8 @@ use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer, consumer_span, re
 use lexical_client::LexicalClient;
 use macro_entrypoint::{MacroEntrypoint, shutdown_signal};
 use macro_event_broker::{
-    KafkaConsumerAdapter, KafkaEventPublisher, MacroEventBrokerService, MacroEventCollection,
-    MacroEventConsumerService,
+    KafkaConsumerAdapter, KafkaEventPublisher, MacroEventBroker, MacroEventBrokerService,
+    MacroEventCollection, MacroEventConsumerService,
 };
 use macro_service_urls::{
     AgentHarnessServiceUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl, LexicalServiceUrl,
@@ -403,18 +405,7 @@ async fn consume<Events: TriggerEvents>(
                     tracing::Span::current().record("macro.event.id", tracing::field::display(decoded.event_id));
                     tracing::Span::current().record("macro.event.type", decoded.event_type);
 
-                    if let Some(posted) = &decoded.posted {
-                        process_message_event(trigger, publisher, &readers.channel_types, &readers.discussions, posted).await?;
-                    }
-                    if let Some(change) = &decoded.agent_change {
-                        readers.stops.stop(change).await?;
-                    }
-                    if let Some(assignment) = &decoded.assignment {
-                        process_task_assignment(trigger, publisher, messages, task_context, &readers.people, &readers.fanout, assignment).await?;
-                    }
-                    if let Some(added) = &decoded.project_task {
-                        project_assignments.process(added, &readers.fanout).await?;
-                    }
+                    process_trigger(&decoded, trigger, publisher, readers, messages, task_context, project_assignments).await?;
                     commit_message(&consumer, kafka_message)?;
                     Ok(())
                 }
@@ -435,4 +426,57 @@ async fn consume<Events: TriggerEvents>(
         Some(error) => Err(error),
         None => Ok(()),
     }
+}
+
+/// Act on one decoded trigger record: evaluate a committed post, stop the
+/// agent a task no longer has, start a newly set task agent, and give a task
+/// joining a project the project's agent. A record carrying none of these
+/// does nothing.
+async fn process_trigger(
+    decoded: &DecodedTrigger,
+    trigger: &Trigger,
+    publisher: &impl MacroEventBroker,
+    readers: &ContextReaders<
+        impl DiscussionReader,
+        impl PeopleDirectory,
+        impl SessionLineageRepo,
+        impl AssignmentSessionRepo,
+    >,
+    messages: &dyn MessageCommands,
+    task_context: &impl TaskAssignmentContext,
+    project_assignments: &ProjectAssignmentService<
+        impl PropertiesService,
+        impl SystemPropertiesService,
+        impl EntityAccessService,
+    >,
+) -> anyhow::Result<()> {
+    if let Some(posted) = &decoded.posted {
+        process_message_event(
+            trigger,
+            publisher,
+            &readers.channel_types,
+            &readers.discussions,
+            posted,
+        )
+        .await?;
+    }
+    if let Some(change) = &decoded.agent_change {
+        readers.stops.stop(change).await?;
+    }
+    if let Some(assignment) = &decoded.assignment {
+        process_task_assignment(
+            trigger,
+            publisher,
+            messages,
+            task_context,
+            &readers.people,
+            &readers.fanout,
+            assignment,
+        )
+        .await?;
+    }
+    if let Some(added) = &decoded.project_task {
+        project_assignments.process(added, &readers.fanout).await?;
+    }
+    Ok(())
 }
