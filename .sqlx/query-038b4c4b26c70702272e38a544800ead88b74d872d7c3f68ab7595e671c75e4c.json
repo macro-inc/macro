@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE teammate_event_head SET next_seq = next_seq + 1 WHERE agent_user_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "038b4c4b26c70702272e38a544800ead88b74d872d7c3f68ab7595e671c75e4c"
+}

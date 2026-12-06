@@ -4,11 +4,11 @@
 #[cfg(test)]
 mod test;
 
-use entity_access::domain::models::AccessError;
-use entity_access::domain::ports::EntityAccessService;
+use entity_access_core::models::AccessError;
+use entity_access_core::ports::EntityAccessService;
+use entity_kind::{Entity, EntityType};
 use macro_user_id::user_id::MacroUserIdStr;
-use model_entity::{Entity, EntityType};
-use notification::domain::agent_session_settings::AgentSessionVisibility;
+use notification_core::agent_session_settings::AgentSessionVisibility;
 use uuid::Uuid;
 
 use crate::ping::LinkAccess;

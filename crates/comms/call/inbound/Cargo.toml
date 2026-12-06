@@ -1,0 +1,46 @@
+[package]
+edition = "2024"
+name = "call_inbound"
+publish = false
+version = "0.1.0"
+
+[features]
+ai_tools = ["dep:ai_toolset", "dep:schemars"]
+default = ["ai_tools"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+ai_toolset = { workspace = true, optional = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+axum = {workspace = true}
+call_core = { workspace = true, default-features = false  }
+chrono = { workspace = true }
+entity_mutation_core = { workspace = true }
+ip_extractor = {workspace = true}
+model_error_response = {workspace = true}
+permissions_types = { workspace = true }
+schemars = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros"] }
+tracing = { workspace = true }
+utoipa = {workspace = true}
+uuid = { workspace = true }
+agent_attribution = {workspace = true}
+entity_access_core = {workspace = true,  default-features = false}
+entity_access_inbound = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+rate_limit_core = {workspace = true, default-features = false}
+rate_limit_inbound = {workspace = true, default-features = false}
+
+[dev-dependencies]
+rate_limit_core = { workspace = true, features = ["testing"] }
+call_core = { workspace = true, default-features = false, features = ["test-utils"] }
+bot_id = { workspace = true }
+macro_user_id = { workspace = true }
+model_user = { workspace = true }
+rootcause = { workspace = true }
+tokio = { workspace = true }
+tower = { workspace = true, features = ["util"] }

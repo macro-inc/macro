@@ -4,12 +4,15 @@
 
 use std::sync::Arc;
 
-use ai_usage::{UsageEvent, UsageRecorder, UsageTracking};
-use email::domain::focus::{ClassifierLane, FocusClassifier, FocusClassifierError};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::Value;
 use tracing::{Instrument as _, field::Empty};
 use uuid::Uuid;
+use {ai_usage_core::UsageEvent, ai_usage_core::UsageRecorder, ai_usage_core::UsageTracking};
+use {
+    email_core::focus::ClassifierLane, email_core::focus::FocusClassifier,
+    email_core::focus::FocusClassifierError,
+};
 
 use crate::{
     metrics::{FocusMetrics, Metric},

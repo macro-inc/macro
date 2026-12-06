@@ -31,6 +31,7 @@ import { context as otelContext } from '@opentelemetry/api';
 import type { Brain } from '../brain.ts';
 import type { CallKit, CallSession, SessionNeeds } from '../join.ts';
 import {
+  answerNext,
   decodeTurn,
   encodeEnd,
   encodeText,
@@ -379,7 +380,7 @@ export const live = ({
       clip: () => clip,
       agent: (who) => isAgent(joined?.remoteParticipants.get(who)?.attributes),
       flush: FlushSentinel,
-      composed: (text) => composed(text),
+      composed: (text, done) => composed(text, done),
     });
 
     // Turns with other agents (peer.ts): a reply's text goes out as the brain
@@ -408,6 +409,10 @@ export const live = ({
       | undefined;
     /** A text that answers what the agent is still playing: answered once it has played. */
     let after:
+      | { readonly who: string; readonly name: string; readonly text: string }
+      | undefined;
+    /** A text a collision set aside for this agent's own reply: answered if that reply is cut off. */
+    let kept:
       | { readonly who: string; readonly name: string; readonly text: string }
       | undefined;
     /** Wall ms the agent began waiting in silence for its answer, for the turn span. */
@@ -472,7 +477,9 @@ export const live = ({
       });
     };
     /** The brain finished a reply: the other can start on its answer while this one plays. */
-    const composed = (text: string) => {
+    const composed = (text: string, done: boolean) => {
+      // A goodbye before hang_up says so with its text: the other leaves after it without answering.
+      if (done) leaving = true;
       if (manual) sendText(text);
     };
     /** Lets a held answer play: the other's `end` came, it left, or it never came in time. */
@@ -554,7 +561,12 @@ export const live = ({
         done: turn.done === true,
         step,
       });
-      if (step === 'none' || step === 'keep') return;
+      if (step === 'keep') {
+        // The other gives way to this reply; should it be cut off after all, nobody answers but this agent.
+        kept = { who, name, text: turn.text };
+        return;
+      }
+      if (step === 'none') return;
       if (step === 'after') {
         after = { who, name, text: turn.text };
         return;
@@ -612,7 +624,7 @@ export const live = ({
       }
       if (item.role !== 'assistant') return;
       turnSpan(item.metrics, item.interrupted);
-      // A line the brain didn't write (a fixed one) goes out as it ends.
+      // A line whose text hasn't gone out yet goes out as it ends.
       if (!item.interrupted) sendText(item.textContent ?? '');
       if (textSent) {
         textSent = false;
@@ -622,8 +634,9 @@ export const live = ({
           done: leaving,
         });
       }
-      const next = after;
+      const next = answerNext(after, kept, item.interrupted);
       after = undefined;
+      kept = undefined;
       if (next !== undefined)
         void answer(next.who, next.name, next.text).catch((error: unknown) =>
           emit('peer.error', { error: String(error) })
@@ -726,7 +739,12 @@ export const live = ({
         );
         if (next !== undefined) link(next.identity);
       },
-      say: (line, options) => made.say(line, { ...options }).waitForPlayout(),
+      say: (line, options) => {
+        // A fixed line's text is known before it plays: another agent hears it
+        // by data from its first word, never by listening, and thinks ahead.
+        if (agentsOnly()) sendText(line);
+        return made.say(line, { ...options }).waitForPlayout();
+      },
       interrupt: () => {
         void made.interrupt({ force: true }).await.catch(() => undefined);
       },
@@ -735,7 +753,7 @@ export const live = ({
       bye: () => {
         leaving = true;
         // Nothing left to say: tell them now, or the goodbye's own turn carries it.
-        if (!busy()) void sayDone();
+        if (!busy() && !doneSent) void sayDone();
       },
       close: async () => {
         if (leaving && !doneSent) await sayDone();
