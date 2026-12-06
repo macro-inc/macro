@@ -43,7 +43,7 @@ export function RecurrenceEnds() {
         }
         variant="value"
         size="field"
-        class="w-44 rounded-lg text-sm keyboard:focus-visible:ring-0 not-touch:enabled:hover:overlay-button-tertiary-hover"
+        class="w-44 rounded-lg text-sm keyboard:focus-visible:ring-0 keyboard:focus-visible:overlay-button-tertiary-hover not-touch:enabled:hover:overlay-button-tertiary-hover"
       />
       <RadioGroup.Item value="after" class="gap-2">
         <RadioGroup.ItemControl />

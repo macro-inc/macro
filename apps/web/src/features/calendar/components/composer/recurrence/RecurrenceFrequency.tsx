@@ -29,7 +29,7 @@ export function RecurrenceFrequency() {
     !Number.isInteger(model.input.value.interval) ||
     model.input.value.interval < 1;
   return (
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2">
       <span class="text-sm text-ink-muted">{t('calendar.repeatEvery')}</span>
       <RecurrenceNumber
         value={model.input.value.interval}
