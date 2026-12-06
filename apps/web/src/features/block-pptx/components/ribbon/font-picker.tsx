@@ -19,6 +19,7 @@ import {
   createSignal,
   type JSX,
   on,
+  onCleanup,
   Show,
 } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -214,7 +215,7 @@ export function FontPicker(props: {
                     </div>
                   }
                 >
-                  <FontListbox />
+                  <FontListbox preview={props.source.preview} />
                 </Show>
               </Dropdown.GroupFrame>
             </Combobox.Content>
@@ -229,7 +230,10 @@ function isSection(raw: FontOption | SectionData): raw is SectionData {
   return 'options' in raw;
 }
 
-function FontListbox() {
+/** Draws a row's name in its font (see `PptxFontSource.preview`). */
+type Preview = (family: string) => Promise<string | undefined>;
+
+function FontListbox(props: { preview?: Preview }) {
   let handle: VirtualizerHandle | undefined;
   // Kobalte's collection, after its (pass-through) filter: section headers
   // followed by their rows, flat.
@@ -263,7 +267,7 @@ function FontListbox() {
                   {SECTION_LABELS[raw.id]}
                 </Combobox.Section>
               ) : (
-                <FontRow node={node} option={raw} />
+                <FontRow node={node} option={raw} preview={props.preview} />
               );
             }}
           </Virtualizer>
@@ -273,11 +277,44 @@ function FontListbox() {
   );
 }
 
+/** How long a row stays on screen before its preview font is fetched. */
+const PREVIEW_DELAY_MS = 120;
+
 function FontRow(props: {
   node: CollectionNode<FontOption | SectionData>;
   option: FontOption;
+  preview?: Preview;
 }) {
   const option = () => props.option;
+  // Fetched only for rows that stay in view (the list is virtualized), so
+  // scrolling past a thousand families downloads none of them. The row's
+  // height is fixed, so the face arriving never moves anything.
+  const [previewFamily, setPreviewFamily] = createSignal<string>();
+  createEffect(
+    on(
+      () => option().family,
+      (family) => {
+        setPreviewFamily(undefined);
+        const preview = props.preview;
+        if (!preview) return;
+        let live = true;
+        const timer = setTimeout(() => {
+          fireAndForget(
+            (async () => {
+              const css = await preview(family);
+              if (live && css) setPreviewFamily(css);
+            })(),
+            'pptx-font-preview'
+          );
+        }, PREVIEW_DELAY_MS);
+        onCleanup(() => {
+          live = false;
+          clearTimeout(timer);
+        });
+      }
+    )
+  );
+  const face = () => previewFamily() ?? option().substitute ?? option().family;
   return (
     <Combobox.Item
       item={props.node}
@@ -289,9 +326,7 @@ function FontRow(props: {
     >
       <Combobox.ItemLabel
         class="min-w-0 flex-1 truncate text-ink"
-        style={{
-          'font-family': `"${option().substitute ?? option().family}", sans-serif`,
-        }}
+        style={{ 'font-family': `"${face()}", sans-serif` }}
       >
         {option().family}
       </Combobox.ItemLabel>
