@@ -7,7 +7,7 @@ use super::super::super::{
 };
 use super::super::{CandidateArm, DocumentCandidates};
 use super::{address, documents, domain, id, task};
-use crate::domain::models::{DynamicSort, SoupSortDirection};
+use soup_core::models::{DynamicSort, SoupSortDirection};
 use filter_ast::Expr;
 use item_filters::{
     NotificationState,
@@ -18,10 +18,10 @@ use item_filters::{
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
-use models_pagination::{
+use pagination_types::{
     CursorVal, CursorWithValAndFilter, Identify, Query, SimpleSortMethod, SortOn,
 };
-use models_soup::item::SoupItem;
+use soup_types::item::SoupItem;
 use sqlx::PgPool;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -446,7 +446,7 @@ fn files_tab() -> Expr<DocumentLiteral> {
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("entity_filter_tests")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
@@ -478,6 +478,7 @@ async fn every_arm_pages_the_listing_access_pages(db: PgPool) -> anyhow::Result<
         DynamicSort::Property {
             property_definition_id: property,
             direction: SoupSortDirection::Asc,
+            whole_days_in: None,
         },
     ];
     for (filter, expected) in filters {
@@ -521,6 +522,7 @@ async fn every_arm_pages_the_listing_access_pages(db: PgPool) -> anyhow::Result<
             DynamicSort::Property {
                 property_definition_id: property,
                 direction: SoupSortDirection::Asc,
+                whole_days_in: None,
             },
             [F9, F2, F4, F1, F5],
         ),

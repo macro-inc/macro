@@ -4,7 +4,7 @@ use super::super::{
     fetch_user_source_ids, first_document_id_slot, push_not_inward,
 };
 use super::{CandidateArm, DocumentCandidates};
-use crate::domain::models::DynamicSort;
+use soup_core::models::DynamicSort;
 use crate::pg_soup_repo::expanded::tests as seeded;
 use chrono::{DateTime, Utc};
 use document_sub_type::DocumentSubType;
@@ -14,10 +14,10 @@ use item_filters::ast::{
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, email::EmailStr};
-use models_pagination::SimpleSortMethod;
+use pagination_types::SimpleSortMethod;
 use sqlx::{PgPool, Row};
 use std::sync::Arc;
-use system_properties::{StatusOption, SystemPropertyKey};
+use system_properties_core::model::{StatusOption, SystemPropertyKey};
 use uuid::{Uuid, uuid};
 
 mod pages;
@@ -147,6 +147,9 @@ fn candidates_start_the_document_arm_on_the_source_items_path() {
             None,
             false,
             viewer,
+            first - 1,
+            None,
+            None,
             &mut DocumentIdArrays::starting_at(first)
         )
         .is_some(),
@@ -319,7 +322,7 @@ fn documents(filter: Expr<DocumentLiteral>) -> EntityFilterAst {
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("entity_filter_tests")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
@@ -400,7 +403,7 @@ fn ids_or(ids: usize, participants: Expr<DocumentLiteral>) -> Expr<DocumentLiter
 
 #[sqlx::test(
     fixtures(
-        path = "../../../../../../../macro_db_client/fixtures",
+        path = "../../../../../../../../../macro_db/macro_db_client/fixtures",
         scripts("entity_filter_tests")
     ),
     migrator = "MACRO_DB_MIGRATIONS"
