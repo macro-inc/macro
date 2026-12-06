@@ -4,6 +4,7 @@ import { createBrowserHistory } from '../history/browser';
 import { createMemoryHistory } from '../history/memory';
 import {
   createForgottenEntries,
+  createShownLocations,
   readSlice,
   STATE_KEY,
   STEP_TIMEOUT_MS,
@@ -89,6 +90,49 @@ describe('forgotten entries', () => {
     const reloaded = createForgottenEntries(window.sessionStorage);
     expect(reloaded.shows(at('/a', 'e2'))).toBe(false);
     expect(reloaded.shows(at('/a', 'e3'))).toBe(true);
+  });
+});
+
+describe('shown locations', () => {
+  it('keeps what each pane entry last showed through a reload, without pane state', () => {
+    const before = createShownLocations(window.sessionStorage);
+    before.add({
+      ...parseLocation('/mail'),
+      state: {
+        panes: [{ pane: 'p1' as PaneId, entry: 'e1', state: { scroll: 40 } }],
+      },
+    });
+    before.add(at('/drive', 'e2'));
+    before.add(at('/mail/t1', 'e1'));
+    before.add(parseLocation('/outside'));
+
+    const reloaded = createShownLocations(window.sessionStorage);
+    expect(reloaded.list()).toEqual([at('/drive', 'e2'), at('/mail/t1', 'e1')]);
+  });
+
+  it('keeps only the newest locations', () => {
+    const shown = createShownLocations(window.sessionStorage);
+    for (let entry = 0; entry <= 100; entry += 1) {
+      shown.add(at(`/md/${entry}`, `e${entry}`));
+    }
+
+    const kept = createShownLocations(window.sessionStorage).list();
+    expect(kept).toHaveLength(100);
+    expect(kept[0]).toEqual(at('/md/1', 'e1'));
+    expect(kept.at(-1)).toEqual(at('/md/100', 'e100'));
+  });
+
+  it('starts over from a record it cannot read', () => {
+    window.sessionStorage.setItem(`${STATE_KEY}:shown`, '{');
+    expect(createShownLocations(window.sessionStorage).list()).toEqual([]);
+
+    window.sessionStorage.setItem(
+      `${STATE_KEY}:shown`,
+      JSON.stringify([{ path: '/mail' }, at('/drive', 'e2'), null])
+    );
+    expect(createShownLocations(window.sessionStorage).list()).toEqual([
+      at('/drive', 'e2'),
+    ]);
   });
 });
 
@@ -461,6 +505,29 @@ describe('Solid Router history', () => {
     dispose();
   });
 
+  it('remembers the entries Back and Forward land on, for after a reload', () => {
+    vi.useFakeTimers();
+    const router = createFakeSolidRouter('/app/home');
+    const writer = adapterFor(router);
+    writer.write(at('/home', 'e1'), { mode: 'replace' });
+    vi.runAllTimers();
+    writer.write(at('/project', 'e2'), { mode: 'push' });
+    vi.runAllTimers();
+    // As if the tab had shown them before it kept a record.
+    window.sessionStorage.clear();
+
+    const dispose = createRoot((dispose) => {
+      adapterFor(router).subscribe(() => {});
+      return dispose;
+    });
+    router.pop(-1);
+    router.pop(1);
+    dispose();
+
+    const reloaded = adapterFor(router).shown?.() ?? [];
+    expect(reloaded.map(({ path }) => path)).toEqual(['/home', '/project']);
+  });
+
   it('shows where Back started in a forgotten first entry nothing comes before', async () => {
     vi.useFakeTimers();
     const router = createFakeSolidRouter('/app/project');
@@ -547,6 +614,7 @@ describe('Solid Router history', () => {
       });
       expect(history.forget).toBeUndefined();
       expect(history.skip).toBeUndefined();
+      expect(history.shown).toBeUndefined();
 
       const back = router.pop(-1);
       expect(back.preventDefault).not.toHaveBeenCalled();

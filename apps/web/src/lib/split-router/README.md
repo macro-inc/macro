@@ -64,19 +64,23 @@ Back does. Every removal, also one that finds nothing in a pane, gives the
 adapter a rule for the rest of the session (`skip`): pass over entries that
 show what it matched under an id no pane holds, such as ones the router's own
 Back rewrote away from, ones from before a reload, or ones of a closed pane.
+The adapters also record the browser locations the tab has shown (`shown`, the
+newest 100), and a removal forgets the ids among them that show what it
+matched, so those stay passed over after the next reload too.
 Back always takes another step, so it can leave the app; when the browser
 doesn't move (nothing comes before a tab's first entry), that entry shows where
 Back started from instead. Forward returns where it started when no entry is
-known beyond. The adapters keep the ids in the tab's `sessionStorage`, so a
-reload still passes over them; the rules last until a reload.
+known beyond. The adapters keep the ids and the shown locations in the tab's
+`sessionStorage`, so a reload still passes over them; the rules last until a
+reload.
 
 What a removal hid can come back, such as a trashed email thread on Undo or
 when the Trash fails. Then the removal is released (`releaseRemoval` with its
 predicate; the split layout's `globalRemoveFromSplitHistory` returns the call):
-its rule ends and its ids are no longer forgotten, so Back and Forward reach
-those entries again, while the panes' histories stay without them. A released
-predicate stays released, also for a removal that runs or commits after the
-release.
+its rule ends and its ids, also the ones it forgot from the shown locations,
+are no longer forgotten, so Back and Forward reach those entries again, while
+the panes' histories stay without them. A released predicate stays released,
+also for a removal that runs or commits after the release.
 
 The Solid Router adapter passes over only in path mode: under `HashRouter`
 (the desktop and mobile apps) it keeps Back and Forward as they were, since

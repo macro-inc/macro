@@ -3,6 +3,7 @@ import {
   createForgottenEntries,
   createList,
   createPassOver,
+  createShownLocations,
   type HistorySlice,
   hostPath,
   normalizeBase,
@@ -30,7 +31,9 @@ export function createBrowserHistory(
   const win = options.window ?? window;
   const base = normalizeBase(options.base);
   const listeners = createList<(change: ExternalChange) => void>();
-  const forgotten = createForgottenEntries(sessionStorageOf(win));
+  const storage = sessionStorageOf(win);
+  const forgotten = createForgottenEntries(storage);
+  const shown = createShownLocations(storage);
   const passing = createPassOver();
 
   const hasListeners = () => listeners.items().length > 0;
@@ -55,6 +58,7 @@ export function createBrowserHistory(
   });
 
   let last = position(readSlice(win.history.state)?.index ?? 0);
+  shown.add(last.location);
   /** The highest index known to hold an entry; a push drops those after it. */
   let furthest = last.index;
 
@@ -103,6 +107,7 @@ export function createBrowserHistory(
     }
 
     last = position(landed?.index ?? previous.index + 1);
+    shown.add(last.location);
 
     const change: ExternalChange = {
       location: last.location,
@@ -135,10 +140,12 @@ export function createBrowserHistory(
 
       last = position(index);
       furthest = replace ? Math.max(furthest, index) : index;
+      shown.add(location);
     },
 
     forget: forgotten.add,
     skip: forgotten.skip,
+    shown: shown.list,
 
     subscribe(listener) {
       if (!hasListeners()) win.addEventListener('popstate', onPopState);

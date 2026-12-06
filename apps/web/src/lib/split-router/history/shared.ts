@@ -164,6 +164,103 @@ export function createForgottenEntries(storage?: Storage): ForgottenEntries {
   };
 }
 
+const SHOWN_KEY = `${STATE_KEY}:shown`;
+/**
+ * The most host locations kept, twice the 50 entries Chrome and Firefox keep
+ * of a tab's session history; the oldest are dropped first.
+ */
+const SHOWN_LIMIT = 100;
+
+export type ShownLocations = {
+  /** Records a location the host shows, in place of what the same pane entries showed before. */
+  add(location: ExternalLocation): void;
+  /** Oldest first. */
+  list(): readonly ExternalLocation[];
+};
+
+/** Pane state can be large and needn't survive JSON; a removal reads only entry ids and paths. */
+function withoutPaneState(
+  location: ExternalLocation
+): ExternalLocation | undefined {
+  const panes = location.state?.panes;
+  if (!panes?.length) return;
+
+  const { path, search, hash } = location;
+
+  return {
+    path,
+    search,
+    hash,
+    state: { panes: panes.map(({ pane, entry }) => ({ pane, entry })) },
+  };
+}
+
+const shownKey = (location: ExternalLocation) =>
+  location.state?.panes.map((pane) => pane.entry).join(' ') ?? '';
+
+function readShownLocation(value: unknown): ExternalLocation | undefined {
+  if (!isRecord(value)) return;
+
+  const { path, search, hash } = value;
+  if (typeof path !== 'string') return;
+  if (typeof search !== 'string' || typeof hash !== 'string') return;
+
+  const state = readHistoryState(value.state);
+  if (!state) return;
+
+  return { path, search, hash, state };
+}
+
+function readShown(storage: Storage | undefined): ExternalLocation[] {
+  try {
+    const saved: unknown = JSON.parse(storage?.getItem(SHOWN_KEY) ?? '[]');
+    if (!Array.isArray(saved)) return [];
+
+    return saved.flatMap((value) => readShownLocation(value) ?? []);
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Host locations the tab has shown, kept in its `storage` so a reload still
+ * knows them: the only record of entries from before a reload, which no pane
+ * holds, so a removal can forget the ones that show what it removed.
+ */
+export function createShownLocations(storage?: Storage): ShownLocations {
+  const shown = new Map(
+    readShown(storage).map((location) => [shownKey(location), location])
+  );
+
+  const save = () => {
+    try {
+      storage?.setItem(SHOWN_KEY, JSON.stringify([...shown.values()]));
+    } catch {
+      // Without storage a reload starts the record over.
+    }
+  };
+
+  return {
+    add(location) {
+      const kept = withoutPaneState(location);
+      if (!kept) return;
+
+      const key = shownKey(kept);
+      shown.delete(key);
+      shown.set(key, kept);
+
+      for (const oldest of shown.keys()) {
+        if (shown.size <= SHOWN_LIMIT) break;
+        shown.delete(oldest);
+      }
+
+      save();
+    },
+
+    list: () => [...shown.values()],
+  };
+}
+
 /** The window's session storage, or undefined where the browser refuses it. */
 export function sessionStorageOf(win: Window): Storage | undefined {
   try {
