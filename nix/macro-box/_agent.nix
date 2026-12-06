@@ -773,10 +773,12 @@ in
         # enrollment restart names macrod's units, and a person's computer
         # has these units too.
         ExecCondition = config.macro.box.roleIs.agent;
-        # Before it serves, an interrupted runtime transaction is reconciled
-        # (the agent restarted on the previous runtime), and at boot the
-        # selection a changed image retired is reset. A failure never
-        # keeps the daemon down: the next transaction reconciles first.
+        # At boot, before the agent's first start, the selection a changed
+        # image retired is reset and an interrupted runtime transaction's is
+        # restored. A daemon restart leaves the transaction to `serve`, which
+        # restarts the agent once this unit has started (the agent's unit is
+        # ordered after it). A failure never keeps the daemon down: the next
+        # transaction reconciles first.
         ExecStartPre = "-${
           lib.escapeShellArgs [
             (lib.getExe cfg.guest.package)
@@ -788,9 +790,9 @@ in
             runtimeTransaction
           ]
         }";
-        # A recovery restarts the agent (100 s) and waits for it to be ready
-        # (195 s), each look at a receipt a transient unit.
-        TimeoutStartSec = 400;
+        # The boot recovery restarts nothing, but writes the schedule replay
+        # and prunes bundles.
+        TimeoutStartSec = 120;
         ExecStart = lib.escapeShellArgs [
           (lib.getExe cfg.guest.package)
           "guest"

@@ -1,7 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
-import { Button } from '@ui';
+import { Button, Skeleton } from '@ui';
 import { type Accessor, Show, Suspense } from 'solid-js';
 import { EventReplacementDialog } from '../components/EventReplacementDialog';
 import type { EventReplacementController } from '../context/event-replacement-source';
@@ -72,9 +72,9 @@ export function OutlookRsvpAction(props: { target: EventReplacementTarget }) {
   return (
     <Suspense
       fallback={
-        <p class="px-4 text-xs text-ink-muted">
-          {t('calendar.loadingOutlookLink')}
-        </p>
+        <Skeleton.Root label={t('calendar.loadingOutlookLink')} class="px-4">
+          <Skeleton.Line size="xs" width={160} />
+        </Skeleton.Root>
       }
     >
       <OutlookResponseLink target={props.target} />

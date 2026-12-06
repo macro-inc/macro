@@ -1,4 +1,6 @@
 import { ViewShell } from '@app/components/view-shell';
+import { getPreferredCalendarPeriodView } from '@app/features/calendar/calendar-preferences';
+import { CalendarGridSkeleton } from '@app/features/calendar/components/CalendarGridSkeleton';
 import {
   type CalendarPageId,
   CalendarPagerContextProvider,
@@ -10,6 +12,7 @@ import { useCalendarNavigation } from '@app/features/calendar/context/calendar-n
 import { createComposerPreviewNavigation } from '@app/features/calendar/core/composer-preview';
 import type { ComposerRecovery } from '@app/features/calendar/core/composer-session';
 import { CALENDAR_GRID_FULL_HEADER_WIDTH } from '@app/features/calendar/primitives/create-calendar-composer-pinning';
+import type { CalendarPeriodView } from '@app/features/calendar/types';
 import { ViewTour } from '@app/features/tours/ViewTour';
 import { t } from '@app/lib/i18n';
 import { createSizeBreakpoints } from '@app/util/create-size-breakpoints';
@@ -59,6 +62,12 @@ import { Header } from './Header';
 import { Page } from './Page';
 import { SetupStatus } from './SetupStatus';
 
+function periodDayCount(period: CalendarPeriodView) {
+  if (period === 'timeGridDay') return 1;
+  if (period === 'timeGridThreeDay') return 3;
+  return 7;
+}
+
 /** One period's grid, starting beside what the active page shows by then. */
 function CalendarPeriodPage(props: {
   id: CalendarPageId;
@@ -69,7 +78,13 @@ function CalendarPeriodPage(props: {
   const initialDate = calendarPager.initialDateFor(props.id);
 
   return (
-    <Suspense>
+    <Suspense
+      fallback={
+        <CalendarGridSkeleton
+          dayCount={periodDayCount(getPreferredCalendarPeriodView())}
+        />
+      }
+    >
       <Page
         id={props.id}
         initialDate={initialDate}

@@ -4,9 +4,8 @@ import {
 } from '@app/components/date-time-range/date-time-range-fields';
 import { MarkdownTextarea } from '@core/component/LexicalMarkdown/component/core/MarkdownTextarea';
 import InfoIcon from '@icon/system/regular/info.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import type { CalendarUpdateScope } from '@service-email/client';
-import { Button, cn, Input, Layer, RadioGroup, Tooltip } from '@ui';
+import { Button, cn, Input, Layer, RadioGroup, Spinner, Tooltip } from '@ui';
 import {
   createContext,
   For,
@@ -677,7 +676,7 @@ function Submit() {
         aria-label={label()}
       >
         <Show when={form.props.pending} fallback={label()}>
-          <SpinnerIcon class="size-4 animate-spin" />
+          <Spinner size="sm" decorative />
         </Show>
       </Button>
     </Show>

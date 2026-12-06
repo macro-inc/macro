@@ -331,6 +331,278 @@ export const claimAccountManagerTokenResponse = zod
   .describe('The credential, returned only by the claim that issued it.');
 
 /**
+ * @summary Ask the people in a channel the agent is in to approve one dangerous action.
+ */
+export const agentApprovalsAgentRequestBodyScreenshotHeightMin = 0;
+
+export const agentApprovalsAgentRequestBodyScreenshotWidthMin = 0;
+
+export const agentApprovalsAgentRequestBody = zod
+  .object({
+    addressedTo: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "People to ask, each in the channel; empty asks the agent's responsible\nhuman."
+      ),
+    channelId: zod
+      .uuid()
+      .describe('Channel or DM to ask in; the agent must be in it.'),
+    danger: zod
+      .enum([
+        'payment',
+        'send_money',
+        'delete_data',
+        'irreversible_submit',
+        'share_secret',
+        'post_publicly',
+        'accept_terms',
+        'contact_outsider',
+      ])
+      .describe('What makes the action an agent asks to take dangerous.'),
+    purpose: zod
+      .string()
+      .describe('The question, shown quoted to people; 1 to 500 characters.'),
+    screenshot: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            fileId: zod.string().describe('The stored image file.'),
+            height: zod
+              .number()
+              .min(agentApprovalsAgentRequestBodyScreenshotHeightMin)
+              .describe('Height in pixels.'),
+            width: zod
+              .number()
+              .min(agentApprovalsAgentRequestBodyScreenshotWidthMin)
+              .describe('Width in pixels.'),
+          })
+          .describe(
+            'A screenshot of what the agent is about to do, stored as a file.'
+          ),
+      ])
+      .optional(),
+  })
+  .describe('Agent request body.');
+
+export const agentApprovalsAgentRequestResponse = zod
+  .object({
+    answeredAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When a person answered.'),
+    danger: zod
+      .enum([
+        'payment',
+        'send_money',
+        'delete_data',
+        'irreversible_submit',
+        'share_secret',
+        'post_publicly',
+        'accept_terms',
+        'contact_outsider',
+      ])
+      .describe('What makes the action an agent asks to take dangerous.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe(
+        'When an unanswered request lapses and an unused approval stops\nauthorizing.'
+      ),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+    usedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the agent spent the approval.'),
+  })
+  .describe("An approval request's state, as its agent sees it.");
+
+/**
+ * @summary This agent's own approval request.
+ */
+export const agentApprovalsAgentGetParams = zod.object({
+  request: zod.uuid(),
+});
+
+export const agentApprovalsAgentGetResponse = zod
+  .object({
+    answeredAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When a person answered.'),
+    danger: zod
+      .enum([
+        'payment',
+        'send_money',
+        'delete_data',
+        'irreversible_submit',
+        'share_secret',
+        'post_publicly',
+        'accept_terms',
+        'contact_outsider',
+      ])
+      .describe('What makes the action an agent asks to take dangerous.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe(
+        'When an unanswered request lapses and an unused approval stops\nauthorizing.'
+      ),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+    usedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the agent spent the approval.'),
+  })
+  .describe("An approval request's state, as its agent sees it.");
+
+/**
+ * @summary Spend this agent's approval right before taking the approved action.
+ */
+export const agentApprovalsAgentUseParams = zod.object({
+  request: zod.uuid(),
+});
+
+export const agentApprovalsAgentUseBody = zod
+  .object({
+    danger: zod
+      .enum([
+        'payment',
+        'send_money',
+        'delete_data',
+        'irreversible_submit',
+        'share_secret',
+        'post_publicly',
+        'accept_terms',
+        'contact_outsider',
+      ])
+      .describe('What makes the action an agent asks to take dangerous.'),
+  })
+  .describe(
+    'The agent spending an approval names the action it is about to take.'
+  );
+
+export const agentApprovalsAgentUseResponse = zod
+  .object({
+    answeredAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When a person answered.'),
+    danger: zod
+      .enum([
+        'payment',
+        'send_money',
+        'delete_data',
+        'irreversible_submit',
+        'share_secret',
+        'post_publicly',
+        'accept_terms',
+        'contact_outsider',
+      ])
+      .describe('What makes the action an agent asks to take dangerous.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe(
+        'When an unanswered request lapses and an unused approval stops\nauthorizing.'
+      ),
+    requestId: zod.uuid().describe('Request id.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+    usedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the agent spent the approval.'),
+  })
+  .describe("An approval request's state, as its agent sees it.");
+
+/**
+ * @summary An agent's approval request, as a person in its channel sees it on its card.
+ */
+export const agentApprovalsStateParams = zod.object({
+  request: zod.uuid(),
+});
+
+export const agentApprovalsStateResponse = zod
+  .object({
+    answeredAt: zod.iso.datetime({}).nullish().describe('When.'),
+    answeredBy: zod.string().nullish().describe('Who approved or declined.'),
+    canAnswer: zod
+      .boolean()
+      .describe(
+        'Whether the viewer may approve or decline now: an addressed person,\nwhile the request is open.'
+      ),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+  })
+  .describe(
+    "An approval request's state, as a person in its channel sees it on its card."
+  );
+
+/**
+ * @summary Approve an agent's request: it may take the action once, within the hour.
+ */
+export const agentApprovalsApproveParams = zod.object({
+  request: zod.uuid(),
+});
+
+export const agentApprovalsApproveResponse = zod
+  .object({
+    answeredAt: zod.iso.datetime({}).nullish().describe('When.'),
+    answeredBy: zod.string().nullish().describe('Who approved or declined.'),
+    canAnswer: zod
+      .boolean()
+      .describe(
+        'Whether the viewer may approve or decline now: an addressed person,\nwhile the request is open.'
+      ),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+  })
+  .describe(
+    "An approval request's state, as a person in its channel sees it on its card."
+  );
+
+/**
+ * @summary Decline an agent's request.
+ */
+export const agentApprovalsDeclineParams = zod.object({
+  request: zod.uuid(),
+});
+
+export const agentApprovalsDeclineResponse = zod
+  .object({
+    answeredAt: zod.iso.datetime({}).nullish().describe('When.'),
+    answeredBy: zod.string().nullish().describe('Who approved or declined.'),
+    canAnswer: zod
+      .boolean()
+      .describe(
+        'Whether the viewer may approve or decline now: an addressed person,\nwhile the request is open.'
+      ),
+    expiresAt: zod.iso
+      .datetime({})
+      .describe('When an unanswered request lapses.'),
+    status: zod
+      .enum(['open', 'approved', 'declined', 'expired'])
+      .describe('Lifecycle of an approval request.'),
+  })
+  .describe(
+    "An approval request's state, as a person in its channel sees it on its card."
+  );
+
+/**
  * @summary Handler for `GET /agents`.
  */
 export const listAgentsResponseItem = zod
@@ -33175,7 +33447,7 @@ export const copyPresentationBody = zod
                         layout: zod
                           .string()
                           .describe(
-                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial: the first item is the center,\nlevel-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`\n(Organization Chart), `venn1` (Basic Venn), or `pyramid1` (Basic\nPyramid).'
+                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial: the first item is the center,\nlevel-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`\n(Organization Chart), `hierarchy4` (Table Hierarchy), `venn1`\n(Basic Venn), or `pyramid1` (Basic Pyramid).'
                           ),
                         style: zod
                           .string()
@@ -35590,7 +35862,7 @@ export const copyPresentationBody = zod
                         layout: zod
                           .string()
                           .describe(
-                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),\n`orgChart1` (Organization Chart), `venn1` (Basic Venn), or\n`pyramid1` (Basic Pyramid); a full id\n(`urn:microsoft.com\/office\/officeart\/2005\/8\/layout\/process1`) or\nthe display name also works.'
+                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),\n`orgChart1` (Organization Chart), `hierarchy4` (Table Hierarchy),\n`venn1` (Basic Venn), or `pyramid1` (Basic Pyramid); a full id\n(`urn:microsoft.com\/office\/officeart\/2005\/8\/layout\/process1`) or\nthe display name also works.'
                           ),
                       })
                       .describe(
@@ -37075,7 +37347,7 @@ export const editPresentationBody = zod
                         layout: zod
                           .string()
                           .describe(
-                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial: the first item is the center,\nlevel-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`\n(Organization Chart), `venn1` (Basic Venn), or `pyramid1` (Basic\nPyramid).'
+                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial: the first item is the center,\nlevel-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`\n(Organization Chart), `hierarchy4` (Table Hierarchy), `venn1`\n(Basic Venn), or `pyramid1` (Basic Pyramid).'
                           ),
                         style: zod
                           .string()
@@ -39490,7 +39762,7 @@ export const editPresentationBody = zod
                         layout: zod
                           .string()
                           .describe(
-                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),\n`orgChart1` (Organization Chart), `venn1` (Basic Venn), or\n`pyramid1` (Basic Pyramid); a full id\n(`urn:microsoft.com\/office\/officeart\/2005\/8\/layout\/process1`) or\nthe display name also works.'
+                            'Layout: `default` (Basic Block List), `vList2` (Vertical Bullet\nList), `hList1` (Horizontal Bullet List), `process1` (Basic\nProcess), `chevron1` (Basic Chevron Process), `cycle2` (Basic\nCycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),\n`orgChart1` (Organization Chart), `hierarchy4` (Table Hierarchy),\n`venn1` (Basic Venn), or `pyramid1` (Basic Pyramid); a full id\n(`urn:microsoft.com\/office\/officeart\/2005\/8\/layout\/process1`) or\nthe display name also works.'
                           ),
                       })
                       .describe(
@@ -39613,6 +39885,31 @@ export const editPresentationResponse = zod
       ),
   })
   .describe('What an edit did.');
+
+/**
+ * @summary Store a whole `.pptx` (the request body) as the deck's newest version, as
+the browser editor saves it, if `expectedVersion` is still the latest
+version. Otherwise nothing is stored and `409` names the latest version:
+the caller brings in the changes made since and saves again, so an AI
+edit or another editor's save is never overwritten.
+ */
+export const savePresentationFileParams = zod.object({
+  document_id: zod.string().describe('Document identity'),
+});
+
+export const savePresentationFileQueryParams = zod.object({
+  expectedVersion: zod
+    .number()
+    .describe(
+      'The document version the saved deck was based on: the one the editor\nopened, or its last save.'
+    ),
+});
+
+export const savePresentationFileResponse = zod
+  .object({
+    version: zod.number().describe("The new version's id."),
+  })
+  .describe('The version a save was stored as.');
 
 /**
  * @summary Fetches the document pdf processing result for a given document id

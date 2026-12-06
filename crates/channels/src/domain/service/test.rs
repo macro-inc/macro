@@ -436,6 +436,10 @@ impl ChannelRepo for FakeMutationRepo {
         Ok(())
     }
 
+    async fn is_agent_account(&self, _: MacroUserIdStr<'static>) -> Result<bool, Self::Err> {
+        unimplemented!("message delivery asks this, not the channel service")
+    }
+
     async fn touch_channel_updated_at(&self, channel_id: Uuid) -> Result<(), Self::Err> {
         let mut state = self.state.lock().unwrap();
         state.touched_channel_ids.push(channel_id);

@@ -10,6 +10,7 @@ self-hosted-runner:
     - namespace-profile-linux-mid;overrides.cache-tag=desktop-windows-frontend
     - namespace-profile-linux-mid;overrides.cache-tag=desktop-windows-frontend;job.priority=10
     - namespace-profile-linux-mid;overrides.cache-tag=firecracker-image
+    - namespace-profile-linux-mid;overrides.cache-tag=nix-checks
     - namespace-profile-linux-mid;overrides.cache-tag=observability-image
     - namespace-profile-linux-mid;overrides.cache-tag=observability-image;job.priority=10
     - namespace-profile-linux-mid;overrides.cache-tag=web-ci

@@ -14,8 +14,9 @@ use uuid::Uuid;
 /// Enrollment, credentials and per-account settings.
 #[async_trait::async_trait]
 pub trait ImapAccounts: Send + Sync {
-    /// Password-free server settings for an address.
-    async fn discover(&self, email: &Email<ArcCowStr<'_>>) -> Result<Discovery, Error>;
+    /// Password-free server settings for an address, admitted per owner.
+    async fn discover(&self, owner: &str, email: &Email<ArcCowStr<'_>>)
+    -> Result<Discovery, Error>;
     /// Probe and encrypt credentials, bound to their owner and a short expiry.
     async fn verify(&self, input: VerifyRequest) -> Result<Verification, Error>;
     /// Promote the owner's verification into this link's credentials.
