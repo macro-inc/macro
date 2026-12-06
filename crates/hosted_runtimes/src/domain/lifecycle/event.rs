@@ -11,17 +11,18 @@ pub enum Event {
     InstanceStarted,
     /// The fleet finished stopping the instance (or created it stopped).
     InstanceStopped,
-    /// The guest connected to the harness service.
+    /// A person's computer: macrod connected to the harness service.
     MacrodConnected,
-    /// The guest connected with a macrod that can't take an agent teammate
-    /// (it declared no apply-agent capability): an agent computer gives up
-    /// at once rather than at [`AGENT_START_DEADLINE`]; any other computer
-    /// treats it as [`Self::MacrodConnected`].
-    MacrodConnectedWithoutAgentHandOff,
-    /// The guest disconnected from the harness service.
+    /// A person's computer: macrod disconnected.
     MacrodDisconnected,
-    /// Timer: macrod has been gone for [`MACROD_GRACE`], with a fresh fleet observation.
-    MacrodMissing {
+    /// An agent teammate's computer: the teammate guest daemon's socket
+    /// (`/computers/guest/ws`) was admitted on its hello.
+    GuestConnected,
+    /// An agent teammate's computer: the guest daemon's socket closed.
+    GuestDisconnected,
+    /// Timer: the computer's daemon (macrod, or the guest daemon) has been
+    /// gone for [`DAEMON_GRACE`], with a fresh fleet observation.
+    DaemonMissing {
         /// Guest status; None means the fleet confirmed the instance is absent.
         instance_status: Option<InstanceStatus>,
     },
@@ -64,10 +65,9 @@ pub enum Event {
     /// The agent teammate the computer was bought for reported itself
     /// online.
     AgentOnline,
-    /// macrod took the agent teammate handed to it: the
-    /// [`Effect::DeliverAgent`] hand-off finished.
+    /// The agent teammate's hand-off ([`Effect::DeliverAgent`]) was sent.
     AgentDelivered,
-    /// Timer: [`AGENT_START_DEADLINE`] after macrod connected; an agent that
+    /// Timer: [`AGENT_START_DEADLINE`] after the guest daemon connected; an agent that
     /// still hasn't reported online failed its start.
     AgentStartDue,
     /// Timer: hand the agent over again, every [`AGENT_REDELIVERY`] until it
@@ -115,8 +115,9 @@ pub enum Rejected {
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
 pub enum TimerKind {
-    /// Check whether macrod exceeded its connection grace period.
-    MacrodMissing,
+    /// Check whether the computer's daemon exceeded its connection grace
+    /// period.
+    DaemonMissing,
     /// Retry after the crash backoff.
     RestartDue,
     /// Retry a start blocked by host capacity.
@@ -133,7 +134,7 @@ impl TimerKind {
     /// The event a timer delivers when it fires.
     pub fn event(self, instance_status: Option<InstanceStatus>) -> Event {
         match self {
-            Self::MacrodMissing => Event::MacrodMissing { instance_status },
+            Self::DaemonMissing => Event::DaemonMissing { instance_status },
             Self::RestartDue => Event::RestartDue,
             Self::PowerOnRetry => Event::PowerOnRetry,
             Self::CapacityChanged => Event::CapacityChanged,
@@ -171,8 +172,10 @@ pub enum Effect {
         /// Host holding the computer.
         host: HostId,
     },
-    /// Restart only the guest connection daemon, preserving the guest and its sessions.
-    RestartMacrod {
+    /// Restart only the computer's daemon (macrod on a person's computer,
+    /// the guest daemon on an agent's), preserving the guest and its
+    /// sessions.
+    RestartDaemon {
         /// Host holding the computer.
         host: HostId,
     },
@@ -203,8 +206,8 @@ pub enum Effect {
         outcome: SetupOutcome,
     },
     /// Hand the agent teammate the computer was bought for to its connected
-    /// macrod, which starts it. Sent on each connection while the agent
-    /// hasn't reported online.
+    /// guest daemon (`agent.deliver`), which starts it. Sent on each
+    /// connection while the agent hasn't reported online.
     DeliverAgent,
     /// Take back the agent teammate a released computer was bought for, if
     /// it was bought for one: its seat, membership, keys and repository.
@@ -215,9 +218,9 @@ pub enum Effect {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "outcome", rename_all = "snake_case")]
 pub enum SetupOutcome {
-    /// macrod connected for the first time. Happens once per computer.
+    /// The computer's daemon connected for the first time. Happens once per computer.
     Ready,
-    /// Setup gave up before macrod ever connected. A team retry that gives
+    /// Setup gave up before the computer's daemon ever connected. A team retry that gives
     /// up again is a new outcome with a later `failed_at`.
     Failed {
         /// Why, as the team sees it.
@@ -254,7 +257,7 @@ impl Effect {
             | Self::Start { .. }
             | Self::Stop { .. }
             | Self::Restart { .. }
-            | Self::RestartMacrod { .. }
+            | Self::RestartDaemon { .. }
             | Self::Destroy { .. }
             | Self::RevokeHarness
             | Self::PageOperator { .. }

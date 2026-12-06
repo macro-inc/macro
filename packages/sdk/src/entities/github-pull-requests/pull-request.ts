@@ -2,7 +2,8 @@ import type {
   ChangesetDto,
   StoredGithubPullRequest,
 } from '../../../generated/storage/types.gen';
-import { unwrap } from '../../utils';
+import { documentCard, type MentionPart, wrapXml } from '../../mentions';
+import { MacroError, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { MacroEntity } from '../entity';
 
@@ -105,6 +106,35 @@ export class GithubPullRequest extends MacroEntity<StoredGithubPullRequest> {
       error: result.error ?? undefined,
     };
   }
+
+  /**
+   * An inline chip for this pull request, showing its number, title and live
+   * status. It carries no mention: a pull request is not a Macro item a
+   * message shares.
+   *
+   * @readonly
+   */
+  toMention(): MentionPart {
+    return {
+      tag: wrapXml('m-pr-mention', { id: this.id, label: '' }),
+    };
+  }
+
+  /**
+   * A card for this pull request: its title, status, checks and reviews.
+   * Read one of its fields first (for example `await pr.url()`), so the card
+   * knows its URL.
+   *
+   * @readonly
+   */
+  toCard(): MentionPart {
+    const url = this.detail.peek()?.url;
+    if (url === undefined)
+      throw new MacroError(
+        `pull request ${this.id} isn't loaded: read one of its fields (await pr.url()) before making its card`,
+      );
+    return pullRequestCard(url).toCard();
+  }
 }
 
 /**
@@ -144,4 +174,30 @@ export class PullRequestChangeset {
   toJSON() {
     return { pullRequestId: this.pullRequest.id, ...this.record };
   }
+}
+
+/**
+ * A pull request by its github.com URL, as a card: in a msg template
+ * `${pullRequestCard(url)}` and `${card(pullRequestCard(url))}` both make
+ * the card. For an inline chip, use the pull request's own `toMention()`.
+ */
+export function pullRequestCard(url: string): {
+  toMention(): MentionPart;
+  toCard(): MentionPart;
+} {
+  const asCard = (): MentionPart =>
+    documentCard({
+      documentId: url,
+      documentName: '',
+      blockName: 'pr',
+      blockParams: { url },
+    });
+  return {
+    // A card is a block of its own, as card() writes it.
+    toMention: () => {
+      const part = asCard();
+      return { ...part, tag: `\n\n${part.tag}\n\n` };
+    },
+    toCard: asCard,
+  };
 }

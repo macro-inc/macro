@@ -1,6 +1,7 @@
 import { BookingPicker } from '@app/features/scheduling/components/booking-picker';
 import Check from '@icon/system/regular/check-circle.svg';
 import Eye from '@icon/system/regular/eye.svg';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Match, Show, Switch } from 'solid-js';
 import { SectionHeading } from '../components/respond/respond-screens';
 import { useFormContext } from '../context/form-context';
@@ -46,11 +47,9 @@ export function BookingStepView(props: {
       />
       <Switch
         fallback={
-          <div
-            class="skeleton-shimmer h-80 rounded-2xl bg-skeleton"
-            aria-busy="true"
-            aria-label="Loading the calendar"
-          />
+          <Skeleton.Root label="Loading the calendar">
+            <Skeleton.Box radius="xl" class="h-80 w-full rounded-2xl" />
+          </Skeleton.Root>
         }
       >
         <Match when={event.failure()}>

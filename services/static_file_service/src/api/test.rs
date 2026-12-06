@@ -80,6 +80,7 @@ fn credential(scope: Option<&str>) -> String {
         agent_correlation_id: Some(uuid::Uuid::from_u128(1)),
         agent_session_id: None,
         routine_id: None,
+        routine_run: None,
         agent_scope: scope.map(str::to_owned),
     })
     .unwrap()

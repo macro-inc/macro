@@ -21,8 +21,9 @@ inbound = [
   "dep:macro_authorization",
   "dep:model-error-response",
   "dep:serde_with",
-  "dep:utoipa",
+  "schema",
 ]
+schema = ["dep:utoipa", "macro_user_id/schema"]
 outbound = [
   "dep:connection_gateway_client",
   "dep:feature_flags",
