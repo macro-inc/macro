@@ -249,7 +249,7 @@ for (const provider of PROVIDERS) {
       );
       await retry.click();
       did('AL-059');
-      await expect.poll(retryRequest.held).toBeGreaterThan(0);
+      await retryRequest.captured;
       failing = false;
       await retryRequest.release();
       await expect.poll(() => rowIds(page)).toEqual([alpha.id]);
