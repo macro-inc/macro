@@ -1,5 +1,7 @@
 //! Picture decoding (PNG, JPEG, GIF, BMP/DIB) and picture effects.
 
+pub(crate) mod cache;
+
 use super::scene::Raster;
 use crate::error::{Error, Result};
 use crate::model::color::{Rgba, hsl_to_rgb, rgb_to_hsl};
@@ -484,6 +486,17 @@ pub fn with_border(r: &Raster) -> Raster {
         height: h,
         pixels: out,
     }
+}
+
+/// A picture ready to draw: `effects` applied and, when `bordered`, a
+/// transparent pixel around it (see [`with_border`]).
+pub fn prepare(r: &Raster, effects: &[BlipEffect], bordered: bool) -> Raster {
+    if effects.is_empty() {
+        return if bordered { with_border(r) } else { r.clone() };
+    }
+    let mut out = r.clone();
+    apply_effects(&mut out, effects);
+    if bordered { with_border(&out) } else { out }
 }
 
 /// Applies picture effects in order (on premultiplied pixels).

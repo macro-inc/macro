@@ -24,6 +24,7 @@ import {
 } from '../context/pptx-editor-context';
 import { openWorkerPresentation } from '../queries/presentation-engine';
 import { PptxEditor } from '../views/pptx-editor';
+import { type BenchOptions, type BenchTiming, benchDeck } from './bench';
 import { CollabFixture } from './collab-fixture';
 
 declare const __PPTX_CORPUS_URL__: string;
@@ -43,6 +44,8 @@ const DECKS: Record<string, string> = {
 
 declare global {
   interface Window {
+    /** Engine timings through the worker (`pptx-perf.browser.bench.ts`). */
+    pptxBench: (path: string, options: BenchOptions) => Promise<BenchTiming>;
     pptxFixture: {
       /** Bytes of the last save, or null. */
       saved: () => Uint8Array | null;
@@ -118,6 +121,8 @@ function Fixture() {
     }
   }
 
+  window.pptxBench = (path, options) => benchDeck(CORPUS + path, options);
+
   window.pptxFixture = {
     saved,
     saves,
@@ -152,8 +157,9 @@ function Fixture() {
     );
   }
 
+  // `?bench` opens nothing: an editor's renders would share the bench's worker.
   const initial = params.get('deck') ?? DECKS['Kitchen sink (financial)'];
-  openCorpus(initial).catch(showError);
+  if (!params.has('bench')) openCorpus(initial).catch(showError);
 
   const context = (e: PresentationEngine): PptxEditorContext => ({
     engine: e,
