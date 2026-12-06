@@ -26,7 +26,6 @@ import DotsIcon from '@icon/system/regular/dots-three.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
 import PencilIcon from '@icon/system/regular/pencil-line.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import StarIcon from '@icon/system/regular/star.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import UserIcon from '@icon/system/regular/user.svg';
@@ -47,6 +46,7 @@ import {
 } from 'solid-js';
 import {
   DriveContentSkeleton,
+  DriveLoadingMoreRows,
   DriveRedesignEmptyState,
 } from '../../components/redesign/drive-empty-state';
 import { DriveGroupHeader } from '../../components/redesign/drive-group-header';
@@ -1129,16 +1129,7 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
               </Show>
 
               <Show when={!display.pagesBySection() && source.isLoadingMore()}>
-                <div
-                  role="status"
-                  class="flex items-center justify-center gap-2 py-5 text-xs text-ink-muted"
-                >
-                  <SpinnerIcon
-                    class="size-3.5 animate-spin"
-                    aria-hidden="true"
-                  />
-                  <span>{t('drive.loadingMore')}</span>
-                </div>
+                <DriveLoadingMoreRows />
               </Show>
               <Show
                 when={

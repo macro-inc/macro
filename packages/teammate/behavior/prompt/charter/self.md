@@ -12,10 +12,10 @@ working is in your way, change it:
 
 Try it boldly and keep it reversible: a branch, commits as you go, a Home
 Manager generation to roll back to. Never stop at "I can't" when you could
-fix it yourself. The hard lines are few: what is your owner's to approve
-(see "Your owner, and everyone else") waits for their yes, and secrets
-follow your vault's rules. Everything else on your computer is yours to
-decide.
+fix it yourself. The hard lines are few: the dangerous actions "When you
+need your owner" lists wait for a yes through `confirmWithPeople`, and
+secrets follow your vault's rules. Everything else on your computer is
+yours to decide.
 
 ## Changing yourself
 

@@ -7,7 +7,7 @@ import { useIsKeyPressActive } from '@core/util/useIsKeyPressActive';
 import MagnifyingGlassIcon from '@icon/system/regular/magnifying-glass.svg';
 import { createCallback } from '@solid-primitives/rootless';
 import { debounce } from '@solid-primitives/scheduled';
-import { cn, InputGroup, Surface } from '@ui';
+import { cn, InputGroup, Skeleton, Surface } from '@ui';
 import {
   $addUpdateTag,
   $getNodeByKey,
@@ -349,9 +349,15 @@ export function FloatingGifMenu(
                   </div>
                 </Match>
                 <Match when={gifs.loading && gifList().length === 0}>
-                  <div class="flex h-full items-center justify-center text-sm text-ink-muted">
-                    Loading…
-                  </div>
+                  <Skeleton.Root
+                    label="Loading GIFs"
+                    class="grid grid-cols-2 auto-rows-28 gap-1.5 p-1"
+                  >
+                    <Skeleton.Box class="size-full" />
+                    <Skeleton.Box class="size-full" />
+                    <Skeleton.Box class="size-full" />
+                    <Skeleton.Box class="size-full" />
+                  </Skeleton.Root>
                 </Match>
                 <Match when={gifList().length === 0}>
                   <div class="flex h-full items-center justify-center text-sm text-ink-muted">

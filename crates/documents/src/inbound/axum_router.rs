@@ -10,7 +10,8 @@
 //!   read, calculate and edit a native spreadsheet, by operations or instructions
 //! - `POST /create_spreadsheet` — create a native spreadsheet
 //! - `GET /{document_id}/presentation`, `POST .../presentation/edits`,
-//!   `POST .../presentation/copy` — read, edit, or copy a PowerPoint deck
+//!   `POST .../presentation/copy`, `PUT .../presentation/file` — read, edit,
+//!   copy, or save (on top of an expected version) a PowerPoint deck
 //! - `GET /{document_id}/word`, `POST .../word/edits` — read or edit an uploaded
 //!   Word document's live copy
 //! - `GET /{document_id}/design`, `/photoshop`, `/illustrator` — read a design
@@ -498,6 +499,12 @@ where
         .route(
             "/{document_id}/presentation/copy",
             axum::routing::post(presentation::copy_presentation_handler::<T, Svc, Auth>),
+        )
+        .route(
+            "/{document_id}/presentation/file",
+            axum::routing::put(presentation::save_presentation_file_handler::<T, Svc, Auth>).layer(
+                axum::extract::DefaultBodyLimit::max(presentation::MAX_SAVE_BYTES),
+            ),
         )
         .route(
             "/{document_id}/word",

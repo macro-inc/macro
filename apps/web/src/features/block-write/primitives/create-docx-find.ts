@@ -171,6 +171,17 @@ export function createDocxFind(deps: DocxFindDeps) {
       });
     },
     setReplacing,
+    /** Opens the bar searching for `next`, on the match at the selection or
+     * the first one after it. */
+    seek(next: string) {
+      batch(() => {
+        setOpen(true);
+        setReplaced(undefined);
+        setQuerySignal(next);
+      });
+      followSelection = true;
+      search(0, true);
+    },
     setQuery(next: string) {
       setReplaced(undefined);
       setQuerySignal(next);

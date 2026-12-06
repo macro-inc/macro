@@ -21,6 +21,7 @@ use serde::Serialize;
 
 mod bullet;
 mod math;
+mod shaping;
 
 pub use math::{EquationBox, TextPath};
 
@@ -84,6 +85,7 @@ pub struct CaretStop {
 
 /// One laid-out line.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct LineBox {
     /// Paragraph index.
     pub paragraph: usize,
@@ -93,6 +95,12 @@ pub struct LineBox {
     pub baseline: f32,
     /// Bottom of the line.
     pub bottom: f32,
+    /// Top of the text itself: the highest ascent of the line's fonts above
+    /// its baseline. Selections and the caret span the text, as in
+    /// PowerPoint, not the line box (whose spacing sits above the text).
+    pub text_top: f32,
+    /// Bottom of the text itself: the deepest descent below the baseline.
+    pub text_bottom: f32,
     /// Caret stops from the first character to just after the last.
     pub stops: Vec<CaretStop>,
 }
@@ -163,6 +171,10 @@ struct Item {
     glyph_w: f32,
     /// The typeset equation an equation item draws.
     math: Option<std::sync::Arc<crate::math::MathBox>>,
+    /// Shaped glyphs this item draws instead of `glyph`: (glyph, x from the
+    /// item's pen, y up from the baseline), in points. The first character of
+    /// a cluster holds the cluster's glyphs; its other characters hold none.
+    parts: Option<Box<[(u16, f32, f32)]>>,
 }
 
 /// Which glyphs of vertical text stand upright.
@@ -416,8 +428,9 @@ pub fn layout(body: &TextBody, w: f32, h: f32, fonts: &FontDb, params: LayoutPar
             Spacing::Points(p) => p,
             Spacing::Percent(f) => f * first_size,
         };
-        // Space before is not applied to the first paragraph of a body.
-        if pi > 0 {
+        // The body's first space before and last space after apply only
+        // with `spcFirstLastPara` (ECMA-376 Part 1, 21.1.2.1.1).
+        if pi > 0 || bp.spc_first_last {
             y += spacing(pp.space_before);
         }
 
@@ -449,7 +462,9 @@ pub fn layout(body: &TextBody, w: f32, h: f32, fonts: &FontDb, params: LayoutPar
             });
             y += height;
         }
-        y += spacing(pp.space_after);
+        if pi + 1 < body.paragraphs.len() || bp.spc_first_last {
+            y += spacing(pp.space_after);
+        }
         if let (Some(b), Some(first)) = (bullet, placed.first_mut()) {
             first.line.bullet = Some(b);
         }
@@ -508,12 +523,22 @@ pub fn layout(body: &TextBody, w: f32, h: f32, fonts: &FontDb, params: LayoutPar
             } else {
                 y0 + top
             };
+            let baseline = line_top + l.ascent;
+            let (text_top, text_bottom) = text_extent(
+                fonts,
+                para,
+                &items[l.line.start..l.line.end],
+                baseline,
+                params,
+            );
             let geo = LineGeometry {
                 x_base: li + col_off + block_off,
                 avail,
-                baseline: line_top + l.ascent,
+                baseline,
                 top: line_top,
                 bottom: line_top + l.height,
+                text_top,
+                text_bottom,
                 align: math::display_align(para).unwrap_or(para.props.align),
             };
             emit_line(&mut out, fonts, para, *pi, items, &l.line, &geo);
@@ -560,6 +585,7 @@ fn shape_paragraph(
                 upright: false,
                 glyph_w: 0.0,
                 math: None,
+                parts: None,
             });
             src += 1;
             continue;
@@ -655,10 +681,12 @@ fn shape_paragraph(
                 upright: up,
                 glyph_w,
                 math: None,
+                parts: None,
             });
             src += 1;
         }
     }
+    shaping::shape_items(fonts, para, &mut items);
     // Closing punctuation may not start a line; Latin text may break before CJK.
     for i in 1..items.len() {
         if is_cjk_closing(items[i].ch) {
@@ -864,6 +892,50 @@ fn line_extent(
     (asc, desc)
 }
 
+/// The top and bottom of a line's text: its fonts' own ascent and descent
+/// around the baseline (raised or lowered for superscripts and subscripts),
+/// and its equations' boxes. An empty line takes them from the paragraph's
+/// end formatting.
+fn text_extent(
+    fonts: &FontDb,
+    para: &Paragraph,
+    items: &[Item],
+    baseline: f32,
+    params: LayoutParams,
+) -> (f32, f32) {
+    let mut top = f32::INFINITY;
+    let mut bottom = f32::NEG_INFINITY;
+    for it in items {
+        let base = baseline - it.shift;
+        // An equation spans its own typeset box.
+        let (ascent, descent) = match (&it.math, it.choice) {
+            (Some(bx), _) => (bx.ascent, bx.descent),
+            (None, Some(choice)) => {
+                let m = fonts.metrics(choice.face);
+                (m.ascent * it.size, m.descent * it.size)
+            }
+            (None, None) => continue,
+        };
+        top = top.min(base - ascent);
+        bottom = bottom.max(base + descent);
+    }
+    if top.is_finite() && bottom.is_finite() {
+        return (top, bottom);
+    }
+    let p = &para.end_props;
+    let size = p.size * params.font_scale;
+    fonts.select(&p.latin, p.bold, p.italic).map_or(
+        (
+            baseline - size,
+            baseline + size * (LINE_HEIGHT_FACTOR - 1.0),
+        ),
+        |c| {
+            let m = fonts.metrics(c.face);
+            (baseline - m.ascent * size, baseline + m.descent * size)
+        },
+    )
+}
+
 /// Where a line lands in the text rectangle.
 struct LineGeometry {
     x_base: f32,
@@ -871,6 +943,8 @@ struct LineGeometry {
     baseline: f32,
     top: f32,
     bottom: f32,
+    text_top: f32,
+    text_bottom: f32,
     /// Horizontal alignment (the paragraph's, or its display equation's).
     align: Align,
 }
@@ -995,12 +1069,26 @@ fn emit_line(
             math::emit_math(out, it, bx, para, pi, xs[k - line.start], g.baseline);
             continue;
         }
-        let (Some(ch), Some(gl)) = (it.choice, it.glyph) else {
-            continue;
-        };
         let props = &para.runs[it.run].props;
         let x = xs[k - line.start];
         let baseline = g.baseline - it.shift;
+        if let (Some(ch), Some(parts)) = (it.choice, &it.parts) {
+            for &(gl, dx, dy) in parts.iter() {
+                push_glyph(
+                    out,
+                    ch,
+                    it.size,
+                    (gl, x + dx, baseline - dy, false),
+                    &props.fill,
+                    &props.outline,
+                    &props.effects,
+                );
+            }
+            continue;
+        }
+        let (Some(ch), Some(gl)) = (it.choice, it.glyph) else {
+            continue;
+        };
         let placed = if it.upright {
             // The glyph's middle goes to the middle of its cell on the line;
             // turned back a quarter turn about its pen origin, that origin
@@ -1093,6 +1181,8 @@ fn emit_line(
         top: g.top,
         baseline: g.baseline,
         bottom: g.bottom,
+        text_top: g.text_top,
+        text_bottom: g.text_bottom,
         stops,
     });
 }

@@ -5,6 +5,7 @@ import {
 } from '@queries/calendar/occurrences';
 import type { CalendarOccurrenceItem } from '@service-storage/generated/schemas/calendarOccurrenceItem';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { For, Show } from 'solid-js';
 import {
   type CalendarInvitation,
@@ -93,7 +94,7 @@ export function CalendarInvitationDay(props: {
         }
       >
         <Show when={query.isPending}>
-          <p role="status">Loading calendar…</p>
+          <AgendaSkeleton label="Loading calendar" />
         </Show>
       </Show>
       <Show when={query.isError}>
@@ -140,5 +141,21 @@ export function CalendarInvitationDay(props: {
         </p>
       </Show>
     </section>
+  );
+}
+
+/** Agenda rows, time then title, while the day's events load. */
+export function AgendaSkeleton(props: { label: string }) {
+  return (
+    <Skeleton.Root label={props.label} class="mt-3 flex flex-col gap-2">
+      <For each={['1/2', '2/3', '2/5'] as const}>
+        {(width) => (
+          <span class="flex gap-3 p-2">
+            <Skeleton.Line width={64} />
+            <Skeleton.Line width={width} />
+          </span>
+        )}
+      </For>
+    </Skeleton.Root>
   );
 }

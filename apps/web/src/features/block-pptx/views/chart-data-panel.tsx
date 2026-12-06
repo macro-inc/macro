@@ -5,6 +5,7 @@
  * the spreadsheet grid and its calculation engine) when the panel opens.
  */
 
+import type { ChartDataRanges } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import X from '@icon/system/regular/x.svg';
 import { literalNumber } from '@macro-inc/spreadsheet/number-display';
@@ -18,6 +19,7 @@ import {
   onCleanup,
   onMount,
   Show,
+  untrack,
 } from 'solid-js';
 import { match } from 'ts-pattern';
 import type { CellAction } from '../../block-spreadsheet/components/SpreadsheetCellMenu';
@@ -240,6 +242,15 @@ function ChartSheetGrid(props: {
   if (dataSheet) store.setActiveSheet(dataSheet.id);
   const [structureBusy, setStructureBusy] = createSignal(false);
   const editable = () => store.canEdit() && !structureBusy();
+  // The chart's ranges by the data sheet's cells, around each row or column
+  // change: undoing or redoing one brings its cells back, and these ranges
+  // with them.
+  const rangesByCells = new Map<string, ChartDataRanges>();
+  const cellsKey = () => JSON.stringify(store.cells());
+  const afterHistory = () => {
+    const restored = rangesByCells.get(cellsKey());
+    if (restored) sync.restore(restored);
+  };
   const calculation = createCalculation(store.cells, store.rowCount, {
     workbook: store.workbook,
     activeSheetId: store.activeSheetId,
@@ -247,6 +258,14 @@ function ChartSheetGrid(props: {
   });
   const grid = createGridController({
     ...store,
+    undo: () => {
+      store.undo();
+      afterHistory();
+    },
+    redo: () => {
+      store.redo();
+      afterHistory();
+    },
     canEdit: editable,
     sheetId: store.activeSheetId,
     copyCells: calculation.copy,
@@ -292,6 +311,8 @@ function ChartSheetGrid(props: {
   });
   const sync = createChartSheetSync({
     cells: sheetCells,
+    // Before any calculation: the workbook as the chart's data was read.
+    opened: untrack(sheetCells),
     settled: () =>
       !calculation.busy() &&
       store.activeSheetId() in calculation.workbookValues(),
@@ -341,10 +362,14 @@ function ChartSheetGrid(props: {
             sheetId: store.activeSheetId(),
             ...change,
           });
+          const ranges = sync.ranges();
+          const key = cellsKey();
           batch(() => {
             store.applyStructure(before, after, beforeRevision);
-            sync.moveTo(next);
+            sync.moveTo(next, change);
           });
+          rangesByCells.set(key, ranges);
+          rangesByCells.set(cellsKey(), next);
         } finally {
           setStructureBusy(false);
         }
@@ -470,13 +495,25 @@ function ChartSheetGrid(props: {
       </div>
       <Show when={sync.error() || actions.notice()}>
         {(message) => (
-          <p
-            class="shrink-0 border-edge-muted border-t px-3 py-1 text-failure text-xs"
-            role="alert"
-            data-testid="pptx-chart-data-error"
-          >
-            {message()}
-          </p>
+          <div class="flex shrink-0 items-center gap-2 border-edge-muted border-t px-3 py-1">
+            <p
+              class="text-failure text-xs"
+              role="alert"
+              data-testid="pptx-chart-data-error"
+            >
+              {message()}
+            </p>
+            <Show when={sync.error() && !sync.saving()}>
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => sync.retry()}
+                data-testid="pptx-chart-data-retry"
+              >
+                Try again
+              </Button>
+            </Show>
+          </div>
         )}
       </Show>
     </div>

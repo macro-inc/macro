@@ -23,6 +23,24 @@ export interface ParagraphOutline {
   level: number;
   /** The paragraph's equations, in order (absent when none). */
   equations?: EquationOutline[];
+  /** Its effective alignment, indents and spacing, inherited or not. */
+  format?: ParagraphFormatOutline;
+}
+
+/** A paragraph's effective format (`inspect::ParagraphFormatOutline`). */
+export interface ParagraphFormatOutline {
+  align: 'left' | 'center' | 'right' | 'justify' | 'distributed';
+  /** Indent before text, in points. */
+  marginLeft: number;
+  /** First-line indent relative to `marginLeft`, in points (negative hangs). */
+  indent: number;
+  /** Points; absent when given as a percent of the text. */
+  spaceBefore?: number;
+  spaceAfter?: number;
+  /** A multiple of single spacing; absent when exact. */
+  lineSpacing?: number;
+  /** Exact line spacing in points; absent when a multiple. */
+  lineSpacingPoints?: number;
 }
 
 /** An equation in a paragraph; it counts as one character of its text. */
@@ -236,6 +254,9 @@ export interface ChartSeriesRange {
   x?: string;
   /** A bubble series' sizes. */
   sizes?: string;
+  /** The chart's series this range is for (0-based, plot order), so it keeps
+   * its plot when an earlier series is removed; absent for a new series. */
+  series?: number;
 }
 
 /** A formula's calculated result. */
@@ -301,6 +322,16 @@ export interface ShapeOutline {
   geometry?: string;
   /** Solid fill as `#RRGGBB`. */
   fill?: string;
+  /** The kind of the effective fill, inherited or not (shapes, text, pictures). */
+  fillKind?: FillKind;
+  /** Opacity of a translucent solid fill (`setFill`'s `alpha`). */
+  fillAlpha?: number;
+  /** Stops and direction of a gradient fill. */
+  fillGradient?: GradientOutline;
+  /** The effective outline, inherited or not (shapes, text, pictures, connectors). */
+  line?: LineOutline;
+  /** The effective text box settings, for shapes with text. */
+  body?: BodyOutline;
   /** Whether text operations apply to this shape. */
   textEditable: boolean;
   /** Text direction, when the text is not horizontal. */
@@ -481,6 +512,64 @@ export interface SlideOutline {
   layoutGuides?: GuideOutline[];
   /** Comment threads (Review ▸ Comments), in the order they were added. */
   comments?: CommentOutline[];
+  /** The background the slide shows, its own or its layout's and master's. */
+  background?: BackgroundOutline;
+}
+
+/** What kind of paint a fill is (`group`: the enclosing group's fill). */
+export type FillKind =
+  | 'none'
+  | 'solid'
+  | 'gradient'
+  | 'pattern'
+  | 'picture'
+  | 'group';
+
+/** A shape's effective outline (`inspect::LineOutline`), as `setLine` takes it. */
+export interface LineOutline {
+  /** The outline paints nothing. */
+  none: boolean;
+  kind: FillKind;
+  /** `#RRGGBB` of a solid outline (or a gradient's first stop). */
+  color?: string;
+  /** Points. */
+  width: number;
+  /** Dash preset (`solid`, `sysDot`, `dash`…), or `custom`. */
+  dash: string;
+  /** `none`, `triangle`, `stealth`, `diamond`, `oval`, or `arrow`. */
+  head: string;
+  tail: string;
+}
+
+/** A shape's effective text box settings (`inspect::BodyOutline`). */
+export interface BodyOutline {
+  anchor: 'top' | 'middle' | 'bottom';
+  /** Margins `[left, top, right, bottom]` in points. */
+  insets: [number, number, number, number];
+  wrap: boolean;
+  columns: number;
+  autofit: 'none' | 'shrink' | 'resize';
+}
+
+/** A gradient fill's stops and direction (`inspect::GradientOutline`). */
+export interface GradientOutline {
+  /** `#RRGGBB` of each stop, in order. */
+  colors: string[];
+  /** Degrees of a linear gradient; absent for a path (radial) gradient. */
+  angle?: number;
+}
+
+/** A slide's effective background (`inspect::BackgroundOutline`). */
+export interface BackgroundOutline {
+  kind: FillKind;
+  /** `#RRGGBB` of a solid background (or a gradient's first stop). */
+  color?: string;
+  /** Opacity of a translucent solid background. */
+  alpha?: number;
+  /** Stops and direction of a gradient background. */
+  gradient?: GradientOutline;
+  /** The slide sets its own background (else it follows its layout). */
+  own: boolean;
 }
 
 /** A comment thread on a slide (`inspect::CommentOutline`). */
@@ -623,9 +712,13 @@ export interface CaretStop {
 
 export interface LineBox {
   paragraph: number;
+  /** The line box, line spacing included. */
   top: number;
   baseline: number;
   bottom: number;
+  /** The text itself: its fonts' ascent and descent around the baseline. */
+  textTop: number;
+  textBottom: number;
   stops: CaretStop[];
 }
 
@@ -1777,3 +1870,13 @@ export interface SmartArtPreviewPath {
   stroke?: string;
   strokeWidth: number;
 }
+
+/** How a requested font family is drawn (`PptxDocument.fontResolution`). */
+export type FontResolution = { family: string } & (
+  | { kind: 'exact' }
+  | { kind: 'embedded' }
+  /** A metric-compatible (or closest) replacement. */
+  | { kind: 'substitute'; drawnWith: string }
+  /** The generic replacement for its kind (sans, serif, monospace). */
+  | { kind: 'fallback'; drawnWith: string }
+);

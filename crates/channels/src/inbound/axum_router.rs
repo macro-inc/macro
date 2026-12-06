@@ -249,6 +249,7 @@ where
         (status = 400, body = ErrorResponse),
         (status = 401, body = ErrorResponse),
         (status = 404, body = ErrorResponse),
+        (status = 422, description = "The body is invalid, including a `channel_type` that can't be created such as `public`."),
         (status = 500, body = ErrorResponse),
     )
 )]
