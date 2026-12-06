@@ -1,0 +1,47 @@
+crates/connect_api_connectors/src/lib.rs
+  s_a5bb497530fc09::t_fa6670bc32e33e 5-6
+crates/connect_api_connectors/src/outbound/google_drive.rs
+  s_a5bb497530fc09::t_316d0b23dbd620 28,37
+crates/connect_api_connectors/src/domain/models.rs
+  s_a5bb497530fc09::t_316d0b23dbd620 16,18,20,27,29,31,33,42,44,46
+  s_a5bb497530fc09::t_3a7efba0088ae2 162
+crates/connect_api_connectors/src/domain.rs
+  s_a5bb497530fc09::t_3a7efba0088ae2 4-10,14,16,18-19
+crates/connect_api_connectors/src/outbound/google_rest.rs
+  s_a5bb497530fc09::t_316d0b23dbd620 168,226,228,230,232,234,236
+crates/connect_api_connectors/src/outbound/slack.rs
+  s_a5bb497530fc09::t_316d0b23dbd620 55,63
+crates/connect_api_connectors/AGENTS.md
+  s_a5bb497530fc09::t_9b35d0c812dfa2 11-13,17,19-20,24-25,27-30
+crates/connect_api_connectors/src/outbound/highlevel.rs
+  s_a5bb497530fc09::t_316d0b23dbd620 44,55,101,128,164,173
+  s_a5bb497530fc09::t_008bb1363f9373 113-118
+crates/connect_api_connectors/src/domain/slack_home.rs
+  s_a5bb497530fc09::t_316d0b23dbd620 45
+crates/connect_gateway/AGENTS.md
+  s_a5bb497530fc09::t_9b35d0c812dfa2 11-15,17,19-20,24-26,28-35
+crates/connect_api_connectors/src/outbound/autodesk.rs
+  s_a5bb497530fc09::t_316d0b23dbd620 36,44
+crates/connect_gateway/src/inbound/proxy.rs
+  s_a5bb497530fc09::t_fd7ea25b86b410 39,51-52
+crates/connect_gateway/src/inbound/axum_router.rs
+  s_a5bb497530fc09::t_fd7ea25b86b410 16,30,32,34,36
+crates/connect_gateway/src/lib.rs
+  s_a5bb497530fc09::t_fa6670bc32e33e 5-6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4a1f2e94e530cd7baff5cf42716b086327db3082",
+  "prompts": {},
+  "sessions": {
+    "s_a5bb497530fc09": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d395e038-8a25-446c-a820-2b23f0cc416d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
