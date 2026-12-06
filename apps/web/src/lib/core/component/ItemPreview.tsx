@@ -1,4 +1,5 @@
 import { supportsEntityAppearance } from '@app/features/entity-appearance/core/appearance';
+import { t } from '@app/lib/i18n';
 import { openReferencedChannelMessage } from '@block-channel/utils/link';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { BlockAlias, BlockName } from '@core/block';
@@ -10,7 +11,6 @@ import { truncateString } from '@core/util/string';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import type { NamedSubType } from '@entity';
 import EyeSlash from '@icon/system/regular/eye-slash.svg';
-import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import TrashSimple from '@icon/system/regular/trash-simple.svg';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import {
@@ -23,6 +23,7 @@ import {
 import type { ItemType } from '@service-storage/client';
 import type { FileType } from '@service-storage/generated/schemas/fileType';
 import { cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
   type ComponentProps,
@@ -234,32 +235,14 @@ function InlineDeleted() {
 
 function ButtonLoading(props: StatusDisplayProps) {
   return (
-    <div
-      class={cn(
-        DEFAULT_BUTTON_CLASS,
-        'opacity-50 cursor-not-allowed',
-        props.class
-      )}
-    >
-      <div class={cn(DEFAULT_ICON_CLASS, props.iconClass)}>
-        <div class="size-3.5 animate-spin">
-          <LoadingSpinner />
-        </div>
-      </div>
-      <div class={cn(DEFAULT_TEXT_CLASS, props.textClass)}>Loading...</div>
+    <div class={cn(DEFAULT_BUTTON_CLASS, props.class)}>
+      <Skeleton.Chip label={t('common.loading')} />
     </div>
   );
 }
 
 function InlineLoading() {
-  return (
-    <span class="inline-flex items-baseline gap-1 align-baseline">
-      <span class="relative top-[0.125em] inline-flex size-[1em] shrink-0 animate-spin">
-        <LoadingSpinner />
-      </span>
-      <span class="text-ink-muted">Loading...</span>
-    </span>
-  );
+  return <Skeleton.Chip label={t('common.loading')} />;
 }
 
 type ItemPreviewProps = ItemEntity & {
@@ -275,13 +258,23 @@ type ItemPreviewProps = ItemEntity & {
   maxLength?: number;
   /** Icon size (defaults to 'fill') */
   iconSize?: EntityIconProps['size'];
-  /** Shown instead of "Loading..." by a host that already knows the item. */
+  /** Shown instead of the chip skeleton by a host that already knows the item. */
   fallback?: JSX.Element;
 };
 
 export function ItemPreview(props: ItemPreviewProps) {
   return (
-    <Suspense fallback={props.fallback}>
+    <Suspense
+      fallback={
+        props.fallback ?? (
+          <ButtonLoading
+            class={props.class}
+            iconClass={props.iconClass}
+            textClass={props.textClass}
+          />
+        )
+      }
+    >
       <ItemPreviewInner {...props} />
     </Suspense>
   );

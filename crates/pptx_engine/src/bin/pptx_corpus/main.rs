@@ -2,6 +2,7 @@
 //! LibreOffice reference renders, keep the fidelity baseline, and check that
 //! edits round-trip losslessly.
 
+mod bench;
 mod corpus;
 mod fontconfig;
 mod report;
@@ -40,6 +41,8 @@ enum Command {
     Score(score::Args),
     /// Check lossless saving, edits, undo, and package integrity on every corpus deck.
     Roundtrip(roundtrip::Args),
+    /// Time open, outline, first render, thumbnails, a text edit, and save per deck.
+    Bench(bench::Args),
     /// Write a fontconfig file that gives LibreOffice the engine's fonts and substitutions.
     Fontconfig(fontconfig::Args),
 }
@@ -71,6 +74,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Command::Score(args) => score::run(&args)?,
         Command::Roundtrip(args) => roundtrip::run(&args)?,
         Command::Fontconfig(args) => fontconfig::run(&args)?,
+        Command::Bench(args) => bench::run(&args)?,
     };
     if !ok {
         std::process::exit(1);

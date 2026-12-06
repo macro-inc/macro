@@ -21,7 +21,7 @@ export function useAllProperties(
     enabled
   );
 
-  return createMemo<PropertyDefinitionDomain[]>(() => {
+  const properties = createMemo<PropertyDefinitionDomain[]>(() => {
     if (!query.isSuccess) {
       return [];
     }
@@ -38,5 +38,9 @@ export function useAllProperties(
       }
       return toPropertyDefinitionDomain(item);
     });
+  });
+  // Empty until the read lands; `isPending` tells a list to draw rows instead.
+  return Object.assign(properties, {
+    isPending: () => enabled() && query.isPending,
   });
 }

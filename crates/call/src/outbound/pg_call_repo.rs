@@ -8,6 +8,7 @@ mod meetings;
 mod preparations;
 mod property_clauses;
 mod recording;
+mod share_permissions;
 mod team_share;
 
 #[cfg(test)]
@@ -1563,6 +1564,14 @@ impl CallRepository for PgCallRepo {
         .bind(diarized_speaker_id)
         .fetch_optional(&self.pool)
         .await
+    }
+
+    #[tracing::instrument(err, skip(self))]
+    async fn get_call_share_permissions(
+        &self,
+        call_id: &Uuid,
+    ) -> Result<Option<models_permissions::share_permission::SharePermissionV2>, Self::Err> {
+        share_permissions::get(&self.pool, call_id).await
     }
 
     #[tracing::instrument(err, skip(self))]

@@ -27,6 +27,9 @@ use crate::tui::config_form::{ConfigForm, Setting};
 #[cfg(test)]
 mod test;
 
+/// Why serving stopped when an event could not reach the embedder.
+const STDOUT_LOST: &str = "could not write a service event to stdout";
+
 /// How often the serving core's liveness is re-checked once running.
 const DAEMON_WATCH: Duration = Duration::from_secs(5);
 
@@ -84,31 +87,23 @@ enum Event {
     Fatal { message: String },
 }
 
-fn emit(event: &Event) {
+/// Write one event line. stdout is the embedder's only view of this
+/// process, so a failed write is the end of serving, not something to skip.
+fn emit(event: &Event) -> std::io::Result<()> {
     use std::io::Write as _;
 
-    let line = serde_json::to_string(event).expect("service events are plain data");
     let mut stdout = std::io::stdout().lock();
-    let _ = writeln!(stdout, "{line}");
-    let _ = stdout.flush();
+    serde_json::to_writer(&mut stdout, event)?;
+    writeln!(stdout)?;
+    stdout.flush()
 }
 
-/// Report a fatal error as the last event before a non-zero exit.
-pub fn emit_fatal(message: &str) {
+/// Report a fatal error as the last event before a non-zero exit: its
+/// outermost context alone, one plain sentence an embedder can show.
+pub fn emit_fatal(error: &rootcause::Report) -> std::io::Result<()> {
     emit(&Event::Fatal {
-        message: fatal_root_message(message),
-    });
-}
-
-/// Reports render as decorated multi-line trees; an embedder shows one plain
-/// sentence, so keep the root message alone.
-fn fatal_root_message(message: &str) -> String {
-    message
-        .lines()
-        .map(|line| line.trim().trim_start_matches('●').trim())
-        .find(|line| !line.is_empty() && !line.starts_with('╰'))
-        .unwrap_or(message)
-        .to_owned()
+        message: error.format_current_context().to_string(),
+    })
 }
 
 /// Run headless until signaled or the monitored stdin closes.
@@ -172,19 +167,22 @@ async fn start(selection: &ConfigSelection, options: &ServiceOptions) -> rootcau
             .as_ref()
             .is_some_and(HarnessCredentials::is_valid),
         web_url: config.macro_api.web_url.clone(),
-    });
+    })
+    .context(STDOUT_LOST)?;
 
     if let Some(install) = agent.as_ref().and_then(DetectedAgent::pending_install) {
         emit(&Event::InstallingAdapter {
             package: install.package,
-        });
+        })
+        .context(STDOUT_LOST)?;
         install
             .run()
             .await
             .map_err(|message| rootcause::report!("{message}"))?;
         emit(&Event::AdapterInstalled {
             package: install.package,
-        });
+        })
+        .context(STDOUT_LOST)?;
     }
 
     let credentials = match config
@@ -206,7 +204,12 @@ async fn start(selection: &ConfigSelection, options: &ServiceOptions) -> rootcau
         false,
         None,
     );
-    emit(&Event::Running { harness_id });
+    if let Err(error) = emit(&Event::Running { harness_id }) {
+        daemon.stop().await;
+        return Err(rootcause::Report::new(error)
+            .context(STDOUT_LOST)
+            .into_dynamic());
+    }
     Ok(daemon)
 }
 
@@ -226,7 +229,8 @@ async fn pair(
         code: created.code.clone(),
         url: config.macro_api.pairing_approval_url(&created.code),
         expires_at: created.expires_at,
-    });
+    })
+    .context(STDOUT_LOST)?;
     let interval = Duration::from_secs(created.poll_interval_seconds.max(1));
     loop {
         tokio::time::sleep(interval).await;
@@ -242,7 +246,8 @@ async fn pair(
                 ConfigForm::load(&selection.path)?.persist_credentials(&credentials)?;
                 emit(&Event::Paired {
                     harness_id: credentials.harness_id.to_string(),
-                });
+                })
+                .context(STDOUT_LOST)?;
                 return Ok(credentials);
             }
             ClaimStatus::Gone(reason) => rootcause::bail!("{reason}"),

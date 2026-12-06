@@ -41,6 +41,7 @@ async fn completed_with_recheck_due(db: &PgPool) -> (PgMailboxSync, MailboxKey) 
         .claim_stream(macro_uuid::generate_uuid_v7(), StreamClaim::LongestDue)
         .await
         .unwrap()
+        .into_lease()
         .unwrap();
     repo.commit_page(
         &stream,
@@ -58,6 +59,7 @@ async fn completed_with_recheck_due(db: &PgPool) -> (PgMailboxSync, MailboxKey) 
         .claim_message(macro_uuid::generate_uuid_v7())
         .await
         .unwrap()
+        .into_lease()
         .unwrap();
     let mut message =
         super::super::test::snapshot(link, "with-attachment", MailboxState::default(), "v1");

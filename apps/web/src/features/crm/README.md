@@ -173,7 +173,9 @@ The chip owns hover/focus/tap explanation; Restore does not trigger that explana
 `RecordVisibilityAction` handles confirmation, pending, cancellation and retry.
 Only admins/owners can change visibility. Company archive cascades to all people
 and disables email syncing; company restore explicitly confirms restoring every
-person, including individually archived people, while email syncing stays off.
+person, including individually archived people. Restore resumes email sync unless
+a company domain or its parent is explicitly team-blocked, and queues earlier
+mail using existing personal consent. Company and person email lists refresh in place.
 A person under an archived company routes to that company before restoration.
 Both information panels take their order from `RECORD_PANEL_ORDER`
 (`core/record.ts`): Record details, Properties, the company-only Lists and Email

@@ -3,14 +3,12 @@
  *
  * Artifact markdown (cloud-agent screenshots and recordings) arrives without
  * width/height, so the media node itself has no box. Without this placeholder
- * the loading spinner sits in a zero-height overlay and a run of files
- * collapses to a stack of dots.
+ * a run of files would collapse to nothing.
  */
 
 import VideoIcon from '@icon/system/regular/file-video.svg';
 import ImageIcon from '@icon/system/regular/image.svg';
-import LoadingSpinner from '@icon/system/regular/spinner.svg';
-import { cn } from '@ui';
+import { Skeleton } from '@ui';
 import { Show } from 'solid-js';
 
 export function MediaLoadingPlaceholder(props: {
@@ -26,18 +24,12 @@ export function MediaLoadingPlaceholder(props: {
 
   return (
     <div
-      role="status"
-      aria-busy="true"
-      aria-label={`Loading ${caption()}`}
       data-media-loading={props.kind}
-      class={cn(
-        'relative w-full max-w-[640px] aspect-video overflow-hidden',
-        'rounded-xl border border-edge bg-skeleton skeleton-shimmer'
-      )}
+      class="relative aspect-video w-full max-w-[640px] overflow-hidden rounded-xl border border-edge"
     >
-      <div class="absolute inset-0 flex items-center justify-center text-ink-extra-muted">
-        <LoadingSpinner class="size-5 animate-spin" />
-      </div>
+      <Skeleton.Root label={`Loading ${caption()}`} class="size-full">
+        <Skeleton.Box radius="sm" class="size-full rounded-none" />
+      </Skeleton.Root>
       <div class="absolute inset-x-0 bottom-0 flex items-center gap-1.5 bg-surface/80 px-3 py-2 text-xs text-ink-muted">
         <Show
           when={props.kind === 'video'}
