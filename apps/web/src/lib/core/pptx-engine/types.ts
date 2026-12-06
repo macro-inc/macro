@@ -280,7 +280,7 @@ export interface ChartCellEdit {
   value: ChartCellValue;
 }
 
-/** A chart type new charts and setChartType accept. */
+/** A chart type new charts accept. */
 export type EditableChartKind =
   | 'bar'
   | 'column'
@@ -289,9 +289,42 @@ export type EditableChartKind =
   | 'doughnut'
   | 'area';
 
+/** A chart type setChartType accepts. */
+export type ChartTypeKind =
+  | EditableChartKind
+  | 'scatter'
+  | 'bubble'
+  | 'radar'
+  | 'stock'
+  | 'surface';
+
+/** A chart type a series of a combination chart can take. */
+export type CombinedChartKind = 'bar' | 'column' | 'line' | 'area';
+
+/** A scatter, radar, or surface chart's variant. */
+export type ChartStyle =
+  | 'marker'
+  | 'lineMarker'
+  | 'line'
+  | 'smoothMarker'
+  | 'smooth'
+  | 'standard'
+  | 'filled'
+  | '3d'
+  | 'wireframe3d'
+  | 'contour'
+  | 'wireframeContour';
+
 export interface ChartSeriesData {
   name: string;
+  /** One value per category; a scatter or bubble series' y values. */
   values: (number | null)[];
+  /** A scatter or bubble series' x values (kept when omitted). */
+  x?: (number | null)[];
+  /** A bubble series' sizes (kept when omitted). */
+  sizes?: (number | null)[];
+  /** For a new series of a combination: the index of its plot. */
+  plot?: number;
 }
 
 export interface ShapeOutline {
@@ -1092,8 +1125,19 @@ export type EditOp =
     } & ShapeTarget)
   | ({
       op: 'setChartType';
-      kind: EditableChartKind;
+      kind: ChartTypeKind;
       grouping?: ChartGrouping;
+      style?: ChartStyle;
+    } & ShapeTarget)
+  /** Moves one series into a bar, column, line, or area plot (Combo). */
+  | ({
+      op: 'setSeriesChartType';
+      /** Index in the outline's `series`. */
+      series: number;
+      kind: CombinedChartKind;
+      grouping?: ChartGrouping;
+      /** On the secondary axis (kept when omitted). */
+      secondaryAxis?: boolean;
     } & ShapeTarget)
   | ({
       op: 'formatChart';

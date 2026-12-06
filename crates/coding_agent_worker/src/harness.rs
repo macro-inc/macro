@@ -288,7 +288,7 @@ async fn relay(
                         // Read by the guest's agent units; outside a Macro
                         // computer nothing installs it, so it does nothing.
                         let span = tracing::info_span!("macrod.agent.apply", otel.status_code = tracing::field::Empty);
-                        hosted_runtimes::domain::telemetry::attach(&span, traceparent.as_deref());
+                        genai_telemetry::propagation::attach(&span, traceparent.as_deref());
                         let _entered = span.enter();
                         match apply_agent(&environment.0, traceparent.as_deref()) {
                             Ok(staged) => tracing::info!(?staged, "handled the agent teammate's environment"),

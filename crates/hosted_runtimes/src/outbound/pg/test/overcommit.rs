@@ -1,6 +1,7 @@
 use super::*;
+use crate::domain::overcommit::telemetry::WakeReason;
 use crate::domain::overcommit::{MemoryReport, Refusal, WakeAdmission};
-use crate::domain::ports::OvercommitRepo;
+use crate::domain::ports::{OvercommitRepo, RequestedWake, WakeRequest};
 
 /// 32 GiB host, memory admitted 1:1 with no reserve (four standard 8 GiB
 /// computers), live limits at 70 / 80 / 90 %, a start adds 1 GiB, reports
@@ -106,15 +107,45 @@ async fn hibernated_computers_free_their_allocation_until_they_wake(pool: PgPool
     let fifth = bought(&repo, 6).await;
     assert!(starts(&fifth));
 
-    // The first may not wake while the host is full; its wake stays asked for.
-    assert!(repo.request_wake(awake[0].id, now()).await.unwrap());
+    // The first may not wake while the host is full; its wake stays asked
+    // for, with its first asker's cause and trace context.
+    assert!(
+        repo.request_wake(
+            awake[0].id,
+            &WakeRequest {
+                cause: WakeReason::Event,
+                traceparent: Some(
+                    "00-11111111111111111111111111111111-2222222222222222-01".to_owned()
+                ),
+            },
+            now(),
+        )
+        .await
+        .unwrap()
+    );
+    assert!(
+        repo.request_wake(
+            awake[0].id,
+            &WakeRequest {
+                cause: WakeReason::Dispatch,
+                traceparent: None,
+            },
+            now() + Duration::seconds(1),
+        )
+        .await
+        .unwrap()
+    );
     assert_eq!(
         repo.admit_wake(awake[0].id, now()).await.unwrap(),
         WakeAdmission::Refused(Refusal::MemoryAllocation)
     );
     assert_eq!(
         repo.wakes_requested(host.id).await.unwrap(),
-        vec![awake[0].id]
+        vec![RequestedWake {
+            computer_id: awake[0].id,
+            cause: Some(WakeReason::Event),
+            traceparent: Some("00-11111111111111111111111111111111-2222222222222222-01".to_owned()),
+        }]
     );
 
     // Once the fifth is hibernated too, the first wakes and counts again.
@@ -148,12 +179,35 @@ async fn the_fleet_observation_is_the_truth_about_hibernation(pool: PgPool) {
     repo.sync_hibernated(host.id, &[first, second], now())
         .await
         .unwrap();
-    assert!(repo.request_wake(first, now()).await.unwrap());
+    assert!(
+        repo.request_wake(
+            first,
+            &WakeRequest {
+                cause: WakeReason::Event,
+                traceparent: None,
+            },
+            now(),
+        )
+        .await
+        .unwrap()
+    );
     // Observed later: the first runs again (its team restarted it), the second sleeps.
     repo.sync_hibernated(host.id, &[second], now() + Duration::minutes(1))
         .await
         .unwrap();
-    assert!(!repo.request_wake(first, now()).await.unwrap());
+    assert!(
+        !repo
+            .request_wake(
+                first,
+                &WakeRequest {
+                    cause: WakeReason::Event,
+                    traceparent: None,
+                },
+                now(),
+            )
+            .await
+            .unwrap()
+    );
     assert_eq!(repo.wakes_requested(host.id).await.unwrap(), vec![]);
     let marked = sqlx::query_scalar!(
         "SELECT hibernated_at FROM hosted_runtime WHERE id = $1",
@@ -185,7 +239,14 @@ async fn powering_on_a_hibernated_computer_asks_for_its_wake(pool: PgPool) {
     repo.apply(computer, Event::PowerOn, now() + Duration::seconds(1))
         .await
         .unwrap();
-    assert_eq!(repo.wakes_requested(host.id).await.unwrap(), vec![computer]);
+    assert_eq!(
+        repo.wakes_requested(host.id).await.unwrap(),
+        vec![RequestedWake {
+            computer_id: computer,
+            cause: Some(WakeReason::Power),
+            traceparent: None,
+        }]
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -312,7 +373,14 @@ async fn a_computer_due_soon_is_kept_awake_and_woken_if_hibernated(pool: PgPool)
             .unwrap(),
         [at_nine].into_iter().collect()
     );
-    assert_eq!(repo.wakes_requested(host.id).await.unwrap(), vec![at_nine]);
+    assert_eq!(
+        repo.wakes_requested(host.id).await.unwrap(),
+        vec![RequestedWake {
+            computer_id: at_nine,
+            cause: Some(WakeReason::Schedule),
+            traceparent: None,
+        }]
+    );
 
     // Nothing scheduled any more: nothing due.
     repo.set_next_wake(at_nine, None).await.unwrap();
