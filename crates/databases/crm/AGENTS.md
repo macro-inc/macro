@@ -6,8 +6,8 @@ and their HTTP, AI-tool and GraphQL surfaces. Features `lookup`, `search` and
 
 ## Checks
 
-- `cargo test -p crm_core -p crm_inbound -p crm_outbound`; member-access changes also
-  `cargo test -p crm_core -p crm_inbound -p crm_outbound --all-features member_access`.
+- `cargo test -p 'crm_*'`; member-access changes also
+  `cargo test -p 'crm_*' --all-features member_access`.
 - After query changes: `just prepare_db` from `crates/databases/crm` inside Nix.
 
 ## Gotchas

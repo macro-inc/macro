@@ -37,4 +37,4 @@ dates still ahead and hands each, as it arrives, to the `FiringHandler` its host
 - Don't hold row locks on due rows: `next_wake` still returns their wake, so every instance
   re-sweeps until the lock goes. Bulk writes skip unchanged rows before `ON CONFLICT`, which
   locks every row it meets (see
-  `crates/comms/messages/migrations/20261201132354_backfill_task_date_firings_again.sql`).
+  `crates/macro_db/macro_db_client/migrations/20261201132354_backfill_task_date_firings_again.sql`).

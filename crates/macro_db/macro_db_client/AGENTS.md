@@ -13,7 +13,7 @@ guide](../../../docs/development/database.md), `migration-review` and
 
 - `cargo test -p macro_db_client` (`SQLX_OFFLINE` unset; local MacroDB from
   `just setup_macrodb`).
-- `sqlx migrate add --source crates/comms/messages/migrations <name>`; after
+- `sqlx migrate add --source crates/macro_db/macro_db_client/migrations <name>`; after
   schema or query changes, `nix develop --command just prepare_db` and commit
   the root `.sqlx/`.
 
@@ -37,10 +37,10 @@ guide](../../../docs/development/database.md), `migration-review` and
   the id tiebreak in the partial indexes. Queries using a partial index repeat
   its predicate literally (Spam/Trash, `idx_ep_crm_record_references_gin`).
 - Password credentials and TOTP seeds live in OpenBao, never in `password_*`.
-- `crm_company_deal_copies` (`crates/databases/crm/SALES_BACKFILL.md`) must not gain
-  foreign keys or `ON DELETE` actions to pipelines or rows. Its copy-pipeline
-  pointer has the same restriction. The retry procedure commits bounded batches;
-  call it only outside a transaction, and preserve uncopied archived values.
+- `crm_company_deal_copies` and its copy-pipeline pointer
+  (`crates/databases/crm/SALES_BACKFILL.md`) must not gain foreign keys or
+  `ON DELETE` actions to pipelines or rows. The retry procedure commits bounded batches:
+  call it outside a transaction; preserve uncopied archived values.
 - `agent_runtime_update` rows settled before migration `20261203194405` have an
   outcome but a NULL `finished_at`. `release_channel` rows are environment data
   written by operator routes (`teammates_admin channels`); no migration seeds

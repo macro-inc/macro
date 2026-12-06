@@ -9,9 +9,9 @@ and sorting. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [
 
 ## Checks
 
-- `cargo test -p properties_core -p properties_inbound -p properties_outbound` (local MacroDB).
-- `cargo test -p properties_core -p properties_inbound -p properties_outbound --no-default-features --features outbound`: the
-  outbound-only build other services depend on.
+- `cargo test -p 'properties_*'` (local MacroDB).
+- `cargo test -p properties_outbound --no-default-features`: the outbound-only
+  build other services depend on.
 
 ## Gotchas
 
