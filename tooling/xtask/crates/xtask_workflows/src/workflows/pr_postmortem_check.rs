@@ -5,7 +5,9 @@
 //! It runs on `edited` too, so retitling a PR re-runs the check, which the
 //! label-requested `PR CI` would not. The title reaches the script through an
 //! env var, never interpolated into shell code; the changed files come from the
-//! PR API as one JSON string per line, and the checkout holds only `checks/`. Dependabot PRs are skipped.
+//! PR API as one JSON string per line, written to a file the script reads
+//! through `PR_FILES_PATH` (a large PR's list exceeds what an environment
+//! variable can hold), and the checkout holds only `checks/`. Dependabot PRs are skipped.
 
 use gh_workflow::expr::typed::{Str, github};
 use gh_workflow::{Event, Job, Level, Permissions, PullRequest, PullRequestType, Step, Workflow};
@@ -52,9 +54,10 @@ fn check_job() -> Job {
         .add_step(
             Step::new("Check for the postmortem")
                 .run(concat!(
-                    "PR_FILES=$(gh api \"repos/$GH_REPO/pulls/$PR_NUMBER/files\" --paginate \\\n",
-                    "  --jq '.[] | select(.status != \"removed\") | .filename | @json')\n",
-                    "export PR_FILES\n",
+                    "gh api \"repos/$GH_REPO/pulls/$PR_NUMBER/files\" --paginate \\\n",
+                    "  --jq '.[] | select(.status != \"removed\") | .filename | @json' \\\n",
+                    "  > \"$RUNNER_TEMP/pr-files.txt\"\n",
+                    "export PR_FILES_PATH=\"$RUNNER_TEMP/pr-files.txt\"\n",
                     "python3 checks/checks/python/postmortem_for_fix.py\n",
                 ))
                 .shell("bash"),

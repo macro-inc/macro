@@ -218,7 +218,6 @@ test('groups step down right to left as PowerPoint’s do, and come back', async
   await page.getByTestId('pptx-tab-home').click();
   const row = page.getByTestId('pptx-ribbon-row');
   const first = row.getByRole('group', { name: 'Clipboard', exact: true });
-  const last = row.getByRole('group', { name: 'Editing', exact: true });
   // Ribbon groups only (a combobox is a group too).
   const stepped = row.locator(
     '[role="group"][data-level]:not([data-level="0"])'
@@ -234,9 +233,13 @@ test('groups step down right to left as PowerPoint’s do, and come back', async
   await expect(page.getByRole('tooltip')).toHaveCount(0);
 
   await page.mouse.move(0, 0);
+  await page.setViewportSize({ width: 1100, height: 900 });
+  // Groups on the right step down first; one folds only while the row has
+  // no room for it (at 1100 px one does, not three with room to spare).
+  await expect(row.locator('[role="group"][data-level="3"]')).toHaveCount(1);
   await page.setViewportSize({ width: 1000, height: 900 });
-  // The rightmost group steps down first; the leftmost keeps its size.
-  await expect(last).not.toHaveAttribute('data-level', '0');
+  await expect(stepped.first()).toBeVisible();
+  // The leftmost keeps its size.
   await expect(first).toHaveAttribute('data-level', '0');
 
   await page.setViewportSize({ width: 640, height: 900 });

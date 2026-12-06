@@ -321,6 +321,10 @@ export function PhoneEditorLayout(props: EditorLayoutProps) {
             size="icon-lg"
             variant="ghost"
             data-testid="pptx-phone-format"
+            // The editor's Escape guard reads these: an Escape before focus
+            // reaches the sheet closes it instead of deselecting.
+            aria-haspopup="dialog"
+            aria-expanded={env.formatPaneOpen()}
             disabled={env.selection().length === 0}
             onClick={() => env.openFormatPane()}
           >

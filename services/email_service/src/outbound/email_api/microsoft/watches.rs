@@ -1,6 +1,6 @@
 use super::*;
 use chrono::{DateTime, Utc};
-use email::domain::mailbox::watches::MailboxWatchGateway;
+use email_core::mailbox::watches::MailboxWatchGateway;
 
 impl<R: MailboxWatchClient + ScopedMailboxRepository, T: MailboxTokenSource, L: ProviderRateLimiter>
     MailboxWatchGateway for ProviderMailboxGateway<R, T, L>

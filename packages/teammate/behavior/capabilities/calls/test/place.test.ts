@@ -11,9 +11,9 @@ import { after, placedCallId, placedLedgerId } from '../config.ts';
 import { idList, ledger } from '../ledger.ts';
 import {
   askedByMessage,
-  namesSomeoneElse,
   askerLine,
   macroPlaceFacts,
+  namesSomeoneElse,
   noAnswerLine,
   type Order,
   openingLine,
