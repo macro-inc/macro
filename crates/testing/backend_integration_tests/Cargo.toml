@@ -22,6 +22,9 @@ access_requests_core = { workspace = true }
 access_requests_outbound = { workspace = true }
 agent_attribution = { workspace = true }
 agent_code_mode_core = { workspace = true }
+calendar_events_inbound = { workspace = true, features = ["ai_tools"] }
+email_inbound = { workspace = true, features = ["ai_tools"] }
+schemars = { workspace = true }
 agent_fold_core = { workspace = true, features = ["test-utils"] }
 agent_harness_core = { workspace = true, features = ["test-utils"] }
 agent_harness_outbound = { workspace = true, features = ["test-utils"] }
@@ -99,6 +102,10 @@ whatsapp_linked_outbound = { workspace = true }
 [[test]]
 name = "documented_examples"
 path = "tests/agent_code_mode/documented_examples.rs"
+
+[[test]]
+name = "review_draft_schemas"
+path = "tests/agent_code_mode/review_draft_schemas.rs"
 
 [[test]]
 name = "entity_route_evaluation"
