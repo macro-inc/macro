@@ -4,7 +4,7 @@
     "files": 57,
     "generated": 39,
     "wild": 18,
-    "bytes": 15740217
+    "bytes": 15741823
   },
   "files": [
     {
@@ -1049,12 +1049,12 @@
     {
       "path": "generated/text-unicode.pptx",
       "kind": "generated",
-      "sha256": "92e099bddded58cca698f26ec7b21ead88266ad21d95cdc0da536b895a5f65f3",
-      "bytes": 33074,
-      "slides": 4,
+      "sha256": "2072fc0d36d75cbcdfe91c9f292cb34a60a33467c7f29f0751ad719ae94c0a0e",
+      "bytes": 34680,
+      "slides": 5,
       "generator": "pptx_engine corpus generator (python-pptx 1.0.2)",
       "provenance": "Synthetic deck written by scripts/generate_corpus.py from code-generated content (no third-party material); same license as this repository.",
-      "description": "Accented Latin, Greek, Cyrillic, CJK (Chinese, Japanese, Korean) with ea fonts, Arabic and Hebrew right-to-left paragraphs with cs fonts, Thai, emoji, combining marks, currency and math symbols.",
+      "description": "Accented Latin, Greek, Cyrillic, CJK (Chinese, Japanese, Korean) with ea fonts, Arabic and Hebrew right-to-left paragraphs with cs fonts, Thai, nine Indic scripts, emoji, combining marks, currency and math symbols.",
       "features": [
         "4:3",
         "autofit",

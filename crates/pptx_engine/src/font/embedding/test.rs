@@ -1,6 +1,10 @@
 use super::*;
 
 const CALADEA: &[u8] = include_bytes!("../../../fonts/Caladea-Regular.ttf");
+const HEBREW: &[u8] = include_bytes!("../../../fonts/NotoSansHebrew-Regular.ttf");
+/// `HEBREW` compressed by sfntly's MicroType Express encoder.
+const HEBREW_MTX: &[u8] =
+    include_bytes!("../../../../font_db/src/mtx/testdata/NotoSansHebrew-Regular.mtx");
 const GUID: &str = "{0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0}";
 
 /// `sfnt` with its OS/2 `fsType` set to `fs_type`.
@@ -49,10 +53,32 @@ fn decrypts_xor_encrypted_eot() {
     assert_eq!(unwrap(&file, None).unwrap(), CALADEA);
 }
 
+/// The glyph `c` maps to, and the glyph count.
+fn glyph_of(sfnt: &[u8], c: char) -> (u32, u16) {
+    use skrifa::MetadataProvider;
+    let font = FontRef::new(sfnt).unwrap();
+    (
+        font.charmap().map(c).unwrap().to_u32(),
+        font.maxp().unwrap().num_glyphs(),
+    )
+}
+
 #[test]
-fn reports_compressed_eot() {
+fn decompresses_mtx_compressed_eot() {
+    let plain = unwrap(&eot(HEBREW_MTX, 0x4, 0), None).unwrap();
+    assert_eq!(glyph_of(&plain, '\u{05D0}'), glyph_of(HEBREW, '\u{05D0}'));
+    // Encrypted after compression.
+    let encrypted: Vec<u8> = HEBREW_MTX.iter().map(|b| b ^ 0x50).collect();
+    let both = unwrap(&eot(&encrypted, 0x4 | 0x1000_0000, 0), None).unwrap();
+    assert_eq!(both, plain);
+}
+
+#[test]
+fn rejects_damaged_compressed_eot() {
     let file = eot(b"MTX-compressed font data", 0x4, 0);
-    assert_eq!(unwrap(&file, None), Err(UnwrapError::Compressed));
+    assert_eq!(unwrap(&file, None), Err(UnwrapError::Unrecognized));
+    let truncated = eot(&HEBREW_MTX[..HEBREW_MTX.len() / 2], 0x4, 0);
+    assert_eq!(unwrap(&truncated, None), Err(UnwrapError::Unrecognized));
 }
 
 #[test]

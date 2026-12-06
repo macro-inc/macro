@@ -10,7 +10,7 @@ use std::time::Duration;
 use email_e2e::{
     DEFAULT_TIMEOUT, Inbox, Mail, Provider, ProviderMessage, Report, Stack, eventually,
 };
-use outlook_emulator::MessageChange;
+use outlook_emulator::{Fault, MessageChange, Route};
 use serde_json::json;
 
 /// How long Outlook takes to settle a message it no longer finds: three
@@ -181,6 +181,106 @@ async fn gmail_flag_both_ways() -> Result<(), Report> {
 #[tokio::test(flavor = "multi_thread")]
 async fn outlook_flag_both_ways() -> Result<(), Report> {
     flag_both_ways(Provider::Outlook).await
+}
+
+/// Ada takes a flag off in Outlook while Outlook is still answering the
+/// write that set it from Macro. Hers is the newer change: Macro shows the
+/// thread unflagged and leaves the message unflagged in Outlook.
+///
+/// When it fails, Macro reads the message back only on the write's next
+/// attempt, takes her change for a write that never landed and flags the
+/// message again over it, so the flag she took off comes back on both
+/// sides (`outlook_flag_both_ways` hits this when Ada is quick).
+#[tokio::test(flavor = "multi_thread")]
+async fn outlook_a_flag_taken_off_while_macro_sets_it_stays_off() -> Result<(), Report> {
+    /// How long Outlook holds its answer to Macro's flag write: long
+    /// enough for Ada's change to land in the middle of it.
+    const SLOW_WRITE_MS: u64 = 5_000;
+
+    let stack = Stack::start().await?;
+    let ada = stack.user("ada").await?;
+    let inbox = ada.link_outlook().await?;
+    let (contract, contract_message) = receive(&inbox, "Contract draft").await?;
+    let writes = || {
+        stack
+            .outlook()
+            .requests()
+            .iter()
+            .filter(|request| request.route == Some(Route::MessagesUpdate))
+            .count()
+    };
+
+    stack.outlook().inject_fault(Fault {
+        mailbox: Some(inbox.email().to_owned()),
+        route: Some(Route::MessagesUpdate),
+        delay_ms: Some(SLOW_WRITE_MS),
+        times: Some(1),
+        ..Fault::default()
+    });
+    inbox
+        .patch(
+            &format!("/email/threads/{contract}/state"),
+            Some(&json!({ "field": "starred", "value": true })),
+        )
+        .await?
+        .ok()?;
+    wait_listed(&inbox, "starred", &contract, true).await?;
+    // Outlook has flagged the message and is holding its answer.
+    inbox
+        .wait_for_provider_message("the contract flagged", |message| {
+            message.id == contract_message.id && message.starred
+        })
+        .await?;
+    change_at_provider(&stack, &inbox, &contract_message.id, Change::Flag(false))?;
+    // The emulator logs a request when it answers it.
+    assert_eq!(
+        writes(),
+        0,
+        "Outlook had already answered Macro's write, so the scenario proved nothing"
+    );
+
+    inbox
+        .wait_for_thread(&contract, "the flag off in Macro", |thread| {
+            thread["messages"].as_array().is_some_and(|messages| {
+                !messages.is_empty()
+                    && messages
+                        .iter()
+                        .all(|message| message["is_starred"] == false)
+            })
+        })
+        .await?;
+    wait_listed(&inbox, "starred", &contract, false).await?;
+    // Macro's star went through: a command that failed and dropped it
+    // would show the same unflagged thread.
+    let operations = email_e2e::eventually(
+        "the star to be reported as applied",
+        email_e2e::DEFAULT_TIMEOUT,
+        async || {
+            let operations = inbox
+                .get(&format!("/email/threads/{contract}/operations"))
+                .await?
+                .ok()?;
+            Ok(operations
+                .to_string()
+                .contains("\"applied\"")
+                .then_some(operations))
+        },
+    )
+    .await?;
+    assert!(
+        !operations.to_string().contains("\"failed\""),
+        "{operations}"
+    );
+    assert_eq!(writes(), 1, "Macro wrote the flag to Outlook again");
+    assert!(
+        inbox
+            .provider_messages()?
+            .iter()
+            .any(|message| message.id == contract_message.id && !message.starred),
+        "Macro flagged the message in Outlook again"
+    );
+
+    stack.finish().await
 }
 
 /// Filing in the provider's own client: Ada archives a thread there and

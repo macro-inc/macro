@@ -7,10 +7,6 @@ const COMPUTER_ID: ComputerId =
 fn config() -> DockerFleetConfig {
     DockerFleetConfig {
         control_plane_id: ControlPlaneId::try_new("test-a").unwrap(),
-        images: GuestImages {
-            regular: GuestImage::try_new("macro-box:latest").unwrap(),
-            agent: GuestImage::try_new("macro-box-agent:latest").unwrap(),
-        },
         network: "macro_services".to_owned(),
         enrollment_dir: PathBuf::from("/var/lib/macro/enrollments"),
         host_name: crate::domain::models::HostName::try_new("docker-local").unwrap(),
