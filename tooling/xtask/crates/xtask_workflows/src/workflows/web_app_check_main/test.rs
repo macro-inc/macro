@@ -207,6 +207,7 @@ fn generated_code_checks_every_rust_generated_artifact_in_one_job() {
         "just gen-database-sql-types",
         "just gen-dynamic-ui-types",
         "just gen-agent-review-types",
+        "just gen-pptx-engine-types",
     ];
     let positions: Vec<usize> = order
         .iter()
