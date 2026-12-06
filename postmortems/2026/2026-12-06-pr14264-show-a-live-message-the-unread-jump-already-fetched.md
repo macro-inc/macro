@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14264
 title: "fix(messages): show a live message the unread jump already fetched"
 date: 2026-12-06
 area: "messages"
@@ -14,7 +14,7 @@ source: written
 
 # fix(messages): show a live message the unread jump already fetched
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14264](https://github.com/macro-inc/macro/pull/14264).
 
 ## Symptom
 
