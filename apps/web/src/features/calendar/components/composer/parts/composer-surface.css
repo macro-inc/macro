@@ -16,7 +16,18 @@
 }
 
 
-/* Text entry keeps a neutral keyboard focus edge; no accent ring. */
+/* A focused field shows focus by its fill and an open menu by the menu, so
+   the base controls' accent rings and focus edges stay out of the composer
+   (edge-muted is darker than the surface in dark themes and drew black).
+   Invalid fields keep their failure ring; keyboard focus on pills keeps a
+   neutral ring. */
 :is(.calendar-composer, .calendar-composer-inputs, [data-calendar-composer-surface], [data-calendar-tool-composer]) {
-  --color-input-focus: var(--color-edge-muted);
+  --color-input-focus: transparent;
+  & [data-slot='input']:not([aria-invalid='true']),
+  & [data-slot='input-group'][data-variant='value']:not(:has([aria-invalid='true'])) {
+    --tw-ring-color: transparent;
+  }
+  & [data-slot='button'][data-variant='value'] {
+    --tw-ring-color: var(--color-edge-focus);
+  }
 }
