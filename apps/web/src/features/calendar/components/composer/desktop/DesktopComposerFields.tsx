@@ -125,6 +125,7 @@ export function DesktopComposerFields(props: {
     ) : (
       <ComposerSummary
         name="date"
+        disabled={model.formIsDisabled()}
         title={dateTitle()}
         detail={dateDetail()}
         onOpen={() => openGroup('date')}
@@ -175,6 +176,7 @@ export function DesktopComposerFields(props: {
                 fallback={
                   <ComposerSummary
                     name="guests"
+                    disabled={model.formIsDisabled()}
                     title={
                       model.guests.selected.length
                         ? t('calendar.guestCount', {
@@ -227,6 +229,7 @@ export function DesktopComposerFields(props: {
             <ComposerRow icon={<CalendarIcon class="size-4.5" />}>
               <ComposerSummary
                 name="calendar"
+                disabled={model.formIsDisabled()}
                 title={
                   <Show
                     when={model.showsCalendarChoice()}

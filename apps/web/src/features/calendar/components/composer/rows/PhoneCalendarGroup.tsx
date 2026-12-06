@@ -74,6 +74,7 @@ export function PhoneCalendarGroup() {
             <SheetRow icon={<CalendarIcon class="size-4" />}>
               <ComposerSummary
                 name="calendar"
+                disabled={model.formIsDisabled()}
                 title={
                   <span class="flex items-center gap-2">
                     <CalendarSwatch

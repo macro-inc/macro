@@ -50,6 +50,7 @@ export function PhoneGuestsGroup() {
           <SheetRow icon={<UsersIcon class="size-4" />}>
             <ComposerSummary
               name="guests"
+              disabled={model.formIsDisabled()}
               title={
                 model.guests.selected.length
                   ? t('calendar.guestCount', {

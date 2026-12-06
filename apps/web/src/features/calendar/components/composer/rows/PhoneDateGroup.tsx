@@ -99,6 +99,7 @@ export function PhoneDateGroup(props: {
             <SheetRow icon={<ClockIcon class="size-[18px]" />}>
               <ComposerSummary
                 name="date"
+                disabled={model.formIsDisabled()}
                 title={whenSummary(
                   model.state().start,
                   model.state().end,

@@ -157,6 +157,9 @@ export function ComposerTextRow(props: TextRowProps) {
                 }}
               />
               <div
+                classList={{
+                  'opacity-45': model.fieldIsDisabled('description'),
+                }}
                 class="pointer-events-none relative border border-transparent px-3 py-1 text-sm break-words [&_a]:pointer-events-auto [&_a]:text-link [&_a]:underline [&_ol]:list-decimal [&_ol]:pl-4 [&_ul]:list-disc [&_ul]:pl-4 [&_p+p]:mt-1"
                 innerHTML={value()}
                 onClick={openLink}
