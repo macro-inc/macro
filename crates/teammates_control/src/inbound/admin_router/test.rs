@@ -237,6 +237,10 @@ fn runtime_example(kind: RuntimeCommandKind) -> RuntimeCommand {
             reason: AbandonReason::Recreate,
             confirm: Uuid::from_u128(7),
         },
+        RuntimeCommandKind::ClearHold => RuntimeCommand::ClearHold {
+            id: Uuid::from_u128(7),
+            confirm: Uuid::from_u128(7),
+        },
     }
 }
 
