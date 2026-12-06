@@ -7,6 +7,8 @@
 // firecracker_host.operation.failures: counter, operation + error_code enums.
 // firecracker_host.golden.builds: counter, outcome=published|failed|secret_refused.
 // firecracker_host.reconcile.drift: unresolved objects/errors in the latest pass.
+// firecracker_host.storage.{used,available}: gauges, bytes, untagged; `zfs list
+// -o used,avail` of the computers' dataset (statvfs off ZFS), each upkeep pass.
 // computer.host.memory.{used_ratio,high_watermark_ratio}: gauges, ratios 0..1,
 // tagged host_id + host by the control plane, refreshed each reconcile.
 //
@@ -64,6 +66,8 @@ const memory = `max:computer.host.memory.used_ratio{${memoryTags}} by {host} / m
 const hibernateFailures = operationFailures('hibernate');
 const wakeFailures = operationFailures('wake');
 const drift = `max:firecracker_host.reconcile.drift{${HOST}} by {host}`;
+const storageUsed = `max:firecracker_host.storage.used{${HOST}} by {host}`;
+const storage = `100 * ${storageUsed} / (${storageUsed} + max:firecracker_host.storage.available{${HOST}} by {host})`;
 
 const dashboard = new datadog.Dashboard('firecracker-computers', {
   title: 'Firecracker computer alerts',
@@ -112,6 +116,17 @@ const dashboard = new datadog.Dashboard('firecracker-computers', {
         title: 'Firecracker reconcile drift persists',
         query: drift,
         critical: '0',
+      }),
+      thresholdGraph({
+        title: 'Firecracker host storage pool filling',
+        query: storage,
+        critical: '85',
+        warning: '70',
+      }),
+      thresholdGraph({
+        title: 'Firecracker host storage pool nearly full',
+        query: storage,
+        critical: '95',
       }),
     ]),
     graphGroup('Golden publication', [
@@ -236,4 +251,28 @@ prodMonitor('firecracker-reconcile-drift', {
     'Host {{host.name}} has unresolved objects or errors across reconciliation passes. Repaired drift alone does not alert. Compare durable records, jailed processes and disks before any cleanup.',
   dashboard: dashboard.url,
   runbook: `${RUNBOOK}#reconcile-drift`,
+});
+
+prodMonitor('firecracker-storage-pool', {
+  title: 'Firecracker host storage pool filling',
+  service: SERVICE,
+  query: `avg(last_15m):${storage} > 85`,
+  monitorThresholds: { critical: '85', warning: '70' },
+  pages: false,
+  description:
+    "The ZFS pool holding computer disks, goldens and hibernation files on {{host.name}} is past the threshold (percent used). Writes fail and computers stop when it fills. A host that stops reporting is the readiness monitor's job, not this one.",
+  dashboard: dashboard.url,
+  runbook: `${RUNBOOK}#storage-pool-filling`,
+});
+
+prodMonitor('firecracker-storage-pool-full', {
+  title: 'Firecracker host storage pool nearly full',
+  service: SERVICE,
+  query: `avg(last_15m):${storage} > 95`,
+  monitorThresholds: { critical: '95' },
+  pages: true,
+  description:
+    'The ZFS pool on {{host.name}} is nearly full (percent used). Once it fills, every computer on the host fails its writes. Grow the disk or free goldens now.',
+  dashboard: dashboard.url,
+  runbook: `${RUNBOOK}#storage-pool-filling`,
 });

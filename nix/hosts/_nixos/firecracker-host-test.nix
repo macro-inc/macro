@@ -172,7 +172,7 @@ pkgs.testers.runNixOSTest {
           serviceConfig.Type = "oneshot";
           script = ''
             zpool import -N tank 2> /dev/null && exit 0
-            zpool create -o ashift=12 -O compression=lz4 -O atime=off -O xattr=sa tank /dev/disk/by-id/virtio-durable
+            zpool create -o ashift=12 -o autoexpand=on -O compression=lz4 -O atime=off -O xattr=sa tank /dev/disk/by-id/virtio-durable
           '';
         };
         systemd.tmpfiles.rules = [ "L+ /var/lib/firecracker-host-images/test - - - - ${guestImage}" ];
