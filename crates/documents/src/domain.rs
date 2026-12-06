@@ -15,6 +15,13 @@ pub mod canvas;
 pub mod comments;
 pub mod content;
 pub mod docx_export;
+
+/// A Word document's live paragraphs, as served to search.
+pub mod word_blocks;
+
+/// The live document a Word document's room holds, read on the server.
+#[cfg(feature = "docx_live")]
+pub mod docx_live;
 /// Unified entity-mutation capability impls.
 #[cfg(feature = "service")]
 pub mod entity_mutation;

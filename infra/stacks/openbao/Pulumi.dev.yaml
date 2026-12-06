@@ -9,3 +9,9 @@ config:
   openbao:instanceType: t3.small
   openbao:nodeCount: 3
   openbao:vpcCidr: 10.89.0.0/16
+  # The seal and snapshot keys' replicas, and the snapshot copy.
+  openbao:replicaRegion: us-west-2
+  # Dev data is disposable: a week of snapshots.
+  openbao:snapshotRetentionDays: 7
+  # The main-account vault still serves `hostname` (legacy-vault.ts).
+  openbao:legacyVault: true

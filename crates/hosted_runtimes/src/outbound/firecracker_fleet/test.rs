@@ -19,10 +19,6 @@ const COMPUTER_PATH: &str = "/v1/computers/01900000-0000-7000-8000-000000000001"
 fn config() -> FirecrackerFleetConfig {
     FirecrackerFleetConfig {
         control_plane_id: ControlPlaneId::try_new("test-a").unwrap(),
-        images: GuestImages {
-            regular: GuestImage::try_new("macro-box/2026-11-17").unwrap(),
-            agent: GuestImage::try_new("macro-box-agent/2026-11-17").unwrap(),
-        },
         host_name: crate::domain::models::HostName::try_new("microvm-1").unwrap(),
     }
 }
@@ -144,6 +140,7 @@ async fn a_new_computer_is_restored_with_its_shape_and_enrollment() {
             &provisioning(),
             EnrollmentGeneration::new(1),
             &enrollment,
+            &GuestImage::try_new("macro-box/2026-11-17").unwrap(),
             true,
         )
         .await
@@ -182,6 +179,7 @@ async fn an_agent_teammates_computer_is_restored_as_an_agent_from_the_agent_imag
                 agent: true,
                 ..Default::default()
             },
+            &GuestImage::try_new("macro-box-agent/2026-11-17").unwrap(),
             true,
         )
         .await
@@ -218,6 +216,7 @@ async fn a_claimed_guest_completes_creation_without_a_new_enrollment() {
             &provisioning(),
             EnrollmentGeneration::new(1),
             &enrollment,
+            &GuestImage::try_new("macro-box/2026-11-17").unwrap(),
             true,
         )
         .await
@@ -275,6 +274,7 @@ async fn an_unclaimed_guest_gets_a_fresh_enrollment_and_is_started() {
             &provisioning(),
             EnrollmentGeneration::new(1),
             &FixtureEnrollment::default(),
+            &GuestImage::try_new("macro-box/2026-11-17").unwrap(),
             true,
         )
         .await
@@ -300,6 +300,7 @@ async fn a_guest_of_another_generation_or_control_plane_is_never_reused() {
                 &provisioning(),
                 EnrollmentGeneration::new(1),
                 &FixtureEnrollment::default(),
+                &GuestImage::try_new("macro-box/2026-11-17").unwrap(),
                 true,
             )
             .await
@@ -322,6 +323,7 @@ async fn a_missing_guest_of_a_running_computer_is_lost_not_recreated() {
             &computer(crate::domain::lifecycle::Phase::Running),
             EnrollmentGeneration::new(1),
             &FixtureEnrollment::default(),
+            &GuestImage::try_new("macro-box/2026-11-17").unwrap(),
             true,
         )
         .await
@@ -353,14 +355,15 @@ async fn stopping_destroying_and_clearing_a_missing_guest_succeed() {
 }
 
 #[tokio::test]
-async fn error_codes_decide_lost_permanent_and_retried() {
-    for (status, code, missing, permanent) in [
-        (404, "notFound", true, false),
-        (409, "generationMismatch", false, true),
-        (422, "imageMissing", false, true),
-        (503, "goldenNotReady", false, false),
-        (503, "noNetworkSlot", false, false),
-        (504, "guestUnreachable", false, false),
+async fn error_codes_decide_lost_permanent_not_running_and_retried() {
+    for (status, code, missing, permanent, not_running) in [
+        (404, "notFound", true, false, false),
+        (409, "generationMismatch", false, true, false),
+        (409, "invalidState", false, false, true),
+        (422, "imageMissing", false, true, false),
+        (503, "goldenNotReady", false, false, false),
+        (503, "noNetworkSlot", false, false, false),
+        (504, "guestUnreachable", false, false, false),
     ] {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
@@ -372,8 +375,12 @@ async fn error_codes_decide_lost_permanent_and_retried() {
         let error = fleet(&server).start(COMPUTER_ID).await.unwrap_err();
 
         assert_eq!(
-            (error.is_missing(), error.is_permanent()),
-            (missing, permanent),
+            (
+                error.is_missing(),
+                error.is_permanent(),
+                error.is_not_running()
+            ),
+            (missing, permanent, not_running),
             "{code}"
         );
     }
@@ -596,11 +603,14 @@ async fn exec_output_reaches_a_caller_that_reads_it_before_waiting_for_the_exit(
 }
 
 #[tokio::test]
-async fn restarting_macrod_runs_systemctl_as_root_and_fails_on_a_nonzero_exit() {
+async fn restarting_an_agents_daemon_runs_systemctl_as_root_and_fails_on_a_nonzero_exit() {
     let (url, served) = exec_server(ROOT).await;
     let fleet = FirecrackerFleet::over_plain_http(&url, config()).unwrap();
 
-    let error = fleet.restart_macrod(COMPUTER_ID).await.unwrap_err();
+    let error = fleet
+        .restart_daemon(COMPUTER_ID, crate::domain::enrollment::ComputerRole::Agent)
+        .await
+        .unwrap_err();
 
     assert!(
         matches!(
@@ -611,6 +621,6 @@ async fn restarting_macrod_runs_systemctl_as_root_and_fails_on_a_nonzero_exit() 
     );
     assert_eq!(
         served.await.unwrap().argv,
-        vec!["systemctl", "restart", "macrod"]
+        vec!["systemctl", "restart", "teammate-guest.service"]
     );
 }

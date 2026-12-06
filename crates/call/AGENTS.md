@@ -33,6 +33,7 @@ never in HTTP handlers.
   (`docs/design/call-chat-in-channel.md`).
 - Decline stops ringing on every device through shared call state. Bot
   identities are `bot|<uuid>`; webhooks never write bot attendance.
+- The owner reads the complete saved sharing policy at `GET /call/record/{call_id}/permissions`, keyed by `call_entities`; `CallRecord` alone does not contain channel or link grants.
 - Sharing edits from a scoped agent session are refused (`refuse_sharing`);
   new sharing fields join it.
 - A channel-less call is standalone (never team-shared) unless imported

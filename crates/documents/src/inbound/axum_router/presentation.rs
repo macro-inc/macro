@@ -1,17 +1,22 @@
 //! PowerPoint routes: read a deck as text, apply an atomic batch of edit
 //! operations, or save an edited copy, through the same presentation service
-//! and access checks as the ReadPresentation and EditPresentation tools.
+//! and access checks as the ReadPresentation and EditPresentation tools; and
+//! store the whole deck as the browser editor saves it, on top of the version
+//! it was based on.
 
 use super::DocumentRouterState;
 use crate::domain::{
     create::{NewDocumentMetadata, NonMarkdownFileType},
     models::DocumentError,
     ports::{DocumentService, create::DocumentCreationService},
-    presentation::{PresentationEditOutcome, PresentationError, blank_deck},
+    presentation::{PresentationEditOutcome, PresentationError, PresentationWrite, blank_deck},
 };
 use axum::{
     Extension, Json,
+    body::Bytes,
     extract::{Path, State, rejection::JsonRejection},
+    http::StatusCode,
+    response::{IntoResponse, Response},
 };
 use axum_extra::extract::Query;
 use entity_access::{
@@ -70,13 +75,97 @@ pub struct PresentationCopyRequest {
     pub operations: Vec<EditOp>,
 }
 
+/// Largest deck the editor may save: 100 MiB, as the storage service's
+/// `simple_save` accepts.
+pub const MAX_SAVE_BYTES: usize = 100 * 1024 * 1024;
+
+/// The version a save is based on.
+#[derive(Debug, serde::Deserialize, utoipa::IntoParams)]
+#[into_params(parameter_in = Query)]
+#[serde(rename_all = "camelCase")]
+pub struct PresentationSaveQuery {
+    /// The document version the saved deck was based on: the one the editor
+    /// opened, or its last save.
+    pub expected_version: i64,
+}
+
+/// The version a save was stored as.
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PresentationSaved {
+    /// The new version's id.
+    pub version: i64,
+}
+
+/// A save refused because the deck was saved by someone else after the
+/// expected version; bring their changes in and save again.
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct PresentationSaveConflict {
+    /// The latest version's id.
+    pub latest_version: i64,
+}
+
+/// What became of a save: `200` or `409`, each with its body.
+pub enum PresentationSaveResponse {
+    /// Stored.
+    Saved(PresentationSaved),
+    /// Refused; nothing was stored.
+    Conflict(PresentationSaveConflict),
+}
+
+impl IntoResponse for PresentationSaveResponse {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Saved(saved) => (StatusCode::OK, Json(saved)).into_response(),
+            Self::Conflict(conflict) => (StatusCode::CONFLICT, Json(conflict)).into_response(),
+        }
+    }
+}
+
 /// Which slides to render.
 #[derive(Debug, Default, serde::Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct PresentationRenderRequest {
     /// 1-based slide numbers to render, at most 8 shown; omit for the first 8.
     #[serde(default)]
-    pub slides: Option<Vec<u32>>,
+    pub slides: Option<Vec<SlideNumber>>,
+}
+
+/// A 1-based slide number.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(try_from = "u32")]
+pub struct SlideNumber(u32);
+
+impl utoipa::PartialSchema for SlideNumber {
+    fn schema() -> utoipa::openapi::RefOr<utoipa::openapi::schema::Schema> {
+        utoipa::openapi::schema::ObjectBuilder::new()
+            .schema_type(utoipa::openapi::schema::Type::Integer)
+            .format(Some(utoipa::openapi::schema::SchemaFormat::KnownFormat(
+                utoipa::openapi::schema::KnownFormat::Int32,
+            )))
+            .minimum(Some(1))
+            .description(Some("A 1-based slide number."))
+            .into()
+    }
+}
+
+impl utoipa::ToSchema for SlideNumber {
+    fn name() -> std::borrow::Cow<'static, str> {
+        std::borrow::Cow::Borrowed("SlideNumber")
+    }
+}
+
+impl TryFrom<u32> for SlideNumber {
+    type Error = &'static str;
+
+    fn try_from(slide: u32) -> Result<Self, Self::Error> {
+        if slide == 0 {
+            Err("slide numbers start at 1")
+        } else {
+            Ok(Self(slide))
+        }
+    }
 }
 
 /// A stored PNG of one or more slides.
@@ -137,9 +226,11 @@ fn ensure_presentation(document: &DocumentBasic) -> Result<(), DocumentError> {
     Ok(())
 }
 
-/// Operations the engine rejects are the caller's to fix; the rest are ours.
+/// Operations the engine rejects are the caller's to fix, a deck that kept
+/// changing is a conflict to retry, and the rest are ours.
 fn presentation_error(error: anyhow::Error) -> DocumentError {
     match error.downcast_ref::<PresentationError>() {
+        Some(busy @ PresentationError::Busy) => DocumentError::Conflict(busy.to_string()),
         Some(rejected) => DocumentError::BadRequest(rejected.to_string()),
         None => DocumentError::Internal(error),
     }
@@ -206,6 +297,7 @@ pub async fn read_presentation_handler<
         (status = 401, description = "Authentication required"),
         (status = 403, description = "Document edit access denied"),
         (status = 404, description = "Document not found"),
+        (status = 409, description = "Others kept saving the deck while the edit was being saved; nothing was saved, retry", body = model_error_response::ErrorResponse),
         (status = 500, body = model_error_response::ErrorResponse)
     )
 )]
@@ -342,6 +434,77 @@ async fn original_project<T, Svc: EntityAccessService, Auth>(
     project_id.parse().ok()
 }
 
+/// Store a whole `.pptx` (the request body) as the deck's newest version, as
+/// the browser editor saves it, if `expectedVersion` is still the latest
+/// version. Otherwise nothing is stored and `409` names the latest version:
+/// the caller brings in the changes made since and saves again, so an AI
+/// edit or another editor's save is never overwritten.
+#[utoipa::path(
+    put,
+    tag = "document",
+    path = "/documents/{document_id}/presentation/file",
+    operation_id = "save_presentation_file",
+    params(
+        ("document_id" = String, Path, description = "Document identity"),
+        PresentationSaveQuery
+    ),
+    request_body(content = inline(super::upload_file::FileBytes), content_type = "application/vnd.openxmlformats-officedocument.presentationml.presentation", description = "The whole .pptx, at most 100 MiB."),
+    responses(
+        (status = 200, body = PresentationSaved),
+        (status = 400, description = "Not a PowerPoint presentation, or an empty body", body = model_error_response::ErrorResponse),
+        (status = 401, description = "Authentication required"),
+        (status = 403, description = "Document edit access denied"),
+        (status = 404, description = "Document not found"),
+        (status = 409, description = "Saved by someone else after the expected version; nothing was stored", body = PresentationSaveConflict),
+        (status = 413, description = "Larger than 100 MiB"),
+        (status = 500, body = model_error_response::ErrorResponse)
+    )
+)]
+#[tracing::instrument(
+    skip_all,
+    fields(document_id = %document.document_id, expected_version = query.expected_version),
+    err
+)]
+pub async fn save_presentation_file_handler<
+    T: DocumentService,
+    Svc: EntityAccessService,
+    Auth: MacroAuthorizationService,
+>(
+    access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
+    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    // Request-local metadata from validate_document_exists_middleware, not a shared service.
+    // ast-grep-ignore: rust-no-axum-extension-param
+    Extension(document): Extension<DocumentBasic>,
+    Query(query): Query<PresentationSaveQuery>,
+    body: Bytes,
+) -> Result<PresentationSaveResponse, DocumentError> {
+    ensure_presentation(&document)?;
+    if body.is_empty() {
+        return Err(DocumentError::BadRequest(
+            "send the presentation file as the request body".to_string(),
+        ));
+    }
+    let written = state
+        .presentations
+        .save(
+            access.entity_access_receipt,
+            body.to_vec(),
+            query.expected_version,
+        )
+        .await
+        .map_err(presentation_error)?;
+    Ok(match written {
+        PresentationWrite::Saved { version } => {
+            PresentationSaveResponse::Saved(PresentationSaved { version })
+        }
+        PresentationWrite::Conflict { latest } => {
+            PresentationSaveResponse::Conflict(PresentationSaveConflict {
+                latest_version: latest,
+            })
+        }
+    })
+}
+
 /// Render slides of a PowerPoint deck as PNGs with the caller's view access,
 /// with the same engine as the editor, and keep them as the caller's files.
 /// One or two slides get an image each; three to eight share sheets of up to
@@ -383,9 +546,12 @@ pub async fn render_presentation_handler<
         .acting_user_id()
         .cloned()
         .ok_or(DocumentError::Unauthorized)?;
-    let slides: Option<Vec<usize>> = request
-        .slides
-        .map(|slides| slides.into_iter().map(|slide| slide as usize).collect());
+    let slides: Option<Vec<usize>> = request.slides.map(|slides| {
+        slides
+            .into_iter()
+            .map(|SlideNumber(slide)| slide as usize)
+            .collect()
+    });
     let rendered = state
         .presentations
         .render(receipt, &owner, slides.as_deref())
@@ -407,8 +573,16 @@ pub async fn render_presentation_handler<
     }))
 }
 
-/// A stored render never changes, so a viewer may keep it.
-const RENDER_CACHE_CONTROL: &str = "private, max-age=31536000, immutable";
+/// Every read of a render passes the view check: never served from a cache.
+const RENDER_CACHE_CONTROL: &str = "private, no-store";
+
+/// The bytes of a stored PNG render.
+#[derive(utoipa::ToSchema)]
+#[schema(value_type = String, format = Binary)]
+pub struct PresentationRenderPng(
+    /// PNG bytes.
+    pub Vec<u8>,
+);
 
 /// Read a PNG rendered from this deck (by RenderPresentation, EditPresentation
 /// or the render route) with the caller's view access to the deck.
@@ -422,7 +596,7 @@ const RENDER_CACHE_CONTROL: &str = "private, max-age=31536000, immutable";
         ("file_id" = String, Path, description = "Static file id of the render")
     ),
     responses(
-        (status = 200, description = "The PNG", content_type = "image/png", body = Vec<u8>),
+        (status = 200, description = "The PNG", content_type = "image/png", body = PresentationRenderPng),
         (status = 401, description = "Authentication required"),
         (status = 403, description = "Document access denied"),
         (status = 404, description = "No such document, or no render of it with this id"),
@@ -442,7 +616,6 @@ pub async fn get_presentation_render_handler<
     Extension(document): Extension<DocumentBasic>,
     Path(path): Path<(String, String)>,
 ) -> Result<axum::response::Response, DocumentError> {
-    use axum::response::IntoResponse as _;
     let (_, file_id) = path;
     ensure_presentation(&document)?;
     let png = state

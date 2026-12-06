@@ -3,6 +3,7 @@
 
 use super::host_scope::{MICROVM, TwoHosts, two_host_operator};
 use super::*;
+use crate::domain::image::GuestImages;
 use crate::domain::image_upgrade::{
     ComputerUpgradeState, GoldenState, HostImageError, HostImages, ImageFile, ImageFileName,
     ImageSource, ImageVersion, NewImageUpgrade, Sha256, SourceUrl, StagedImage, StartUpgradeError,
@@ -257,7 +258,7 @@ async fn running(operator: &Operator, n: u128) -> ComputerId {
     let mut computers = operator.repo.computers.lock().unwrap();
     let computer = computers.get_mut(&id).unwrap();
     computer.state.phase = Phase::Running;
-    computer.state.macrod_connected = true;
+    computer.state.daemon_connected = true;
     computer.image = Some(GuestImage::try_new(BASE_IMAGE).unwrap());
     id
 }
@@ -417,7 +418,7 @@ async fn no_macrod_after_the_boot_rolls_that_computer_back_and_pauses_the_upgrad
             .error
             .as_deref()
             .unwrap()
-            .contains("macrod did not connect")
+            .contains("daemon did not connect")
     );
 }
 
@@ -470,6 +471,48 @@ async fn a_computer_in_use_waits_and_is_skipped_at_the_deadline_never_forced() {
     assert_eq!(state_of(&operator, id), ComputerUpgradeState::Skipped);
     assert_eq!(operator.fleet.home.logged("replace"), 0);
     assert_eq!(upgrade_state(&operator), (UpgradeState::Done, true));
+}
+
+#[tokio::test]
+async fn a_computer_whose_daemon_is_gone_is_upgraded_but_one_in_use_still_waits() {
+    let busy_id = ComputerId::new_from_uuid(Uuid::from_u128(2));
+    let operator = upgrade_operator(vec![busy_id]).await;
+    let idle = running(&operator, 1).await;
+    let busy = running(&operator, 2).await;
+    for id in [idle, busy] {
+        operator
+            .repo
+            .computers
+            .lock()
+            .unwrap()
+            .get_mut(&id)
+            .unwrap()
+            .state
+            .daemon_connected = false;
+    }
+    operator
+        .start_image_upgrade(&request(vec![idle, busy], 2))
+        .await
+        .unwrap()
+        .unwrap();
+    stage_and_roll(&operator).await;
+
+    assert_eq!(
+        operator
+            .fleet
+            .home
+            .logged(&format!("replace {idle} {NEW_IMAGE}")),
+        1
+    );
+    assert_eq!(state_of(&operator, idle), ComputerUpgradeState::Verifying);
+    assert_eq!(state_of(&operator, busy), ComputerUpgradeState::Waiting);
+    assert_eq!(
+        operator
+            .fleet
+            .home
+            .logged(&format!("replace {busy} {NEW_IMAGE}")),
+        0
+    );
 }
 
 #[tokio::test]
@@ -1042,12 +1085,41 @@ async fn an_upgrade_whose_computers_are_gone_still_prepares_every_admitting_host
 }
 
 #[tokio::test]
+async fn an_upgrade_of_no_computers_stages_every_admitting_host_and_finishes() {
+    let operator = upgrade_operator(vec![]).await;
+    operator.repo.other_admitting.lock().unwrap().push(MICROVM);
+    operator
+        .start_image_upgrade(&request(vec![], 1))
+        .await
+        .unwrap()
+        .unwrap();
+    *operator.fleet.microvm.staged.lock().unwrap() = vec![StagedImage::Ready(Some(files()))];
+
+    operator.advance_image_upgrade().await.unwrap();
+    operator.advance_image_upgrade().await.unwrap();
+
+    assert_eq!(
+        operator.fleet.microvm.logged(&format!("stage {NEW_IMAGE}")),
+        1
+    );
+    assert_eq!(
+        operator
+            .fleet
+            .microvm
+            .logged(&format!("build golden {NEW_IMAGE}")),
+        1
+    );
+    assert_eq!(upgrade_state(&operator), (UpgradeState::Done, true));
+}
+
+#[tokio::test]
 async fn the_goldens_pass_builds_what_an_admitting_host_lacks_and_leaves_ready_ones_alone() {
-    let operator = upgrade_operator(vec![]).await.with_golden_images(vec![
-        GuestImage::try_new("macro-box/2026-12-01a").unwrap(),
-        GuestImage::try_new("macro-box-agent/2026-12-01a").unwrap(),
-        GuestImage::try_new("macro-box/2026-12-01a").unwrap(),
-    ]);
+    let operator = upgrade_operator(vec![])
+        .await
+        .with_new_computer_images(std::sync::Arc::new(GuestImages {
+            regular: GuestImage::try_new("macro-box/2026-12-01a").unwrap(),
+            agent: GuestImage::try_new("macro-box-agent/2026-12-01a").unwrap(),
+        }));
     operator.repo.other_admitting.lock().unwrap().push(MICROVM);
     // The agent image's golden is ready; the other is absent, then building
     // once asked.
@@ -1082,10 +1154,12 @@ async fn the_goldens_pass_builds_what_an_admitting_host_lacks_and_leaves_ready_o
 
 #[tokio::test]
 async fn the_goldens_pass_leaves_a_failed_build_and_counts_an_image_the_host_lacks() {
-    let operator = upgrade_operator(vec![]).await.with_golden_images(vec![
-        GuestImage::try_new("macro-box/2026-12-01a").unwrap(),
-        GuestImage::try_new("macro-box-agent/2026-12-01a").unwrap(),
-    ]);
+    let operator = upgrade_operator(vec![])
+        .await
+        .with_new_computer_images(std::sync::Arc::new(GuestImages {
+            regular: GuestImage::try_new("macro-box/2026-12-01a").unwrap(),
+            agent: GuestImage::try_new("macro-box-agent/2026-12-01a").unwrap(),
+        }));
     operator.repo.other_admitting.lock().unwrap().push(MICROVM);
     operator
         .fleet
@@ -1124,7 +1198,10 @@ async fn the_goldens_pass_remembers_a_failed_golden_until_it_is_no_longer_failed
     let image = GuestImage::try_new("macro-box/2026-12-01a").unwrap();
     let operator = upgrade_operator(vec![])
         .await
-        .with_golden_images(vec![image.clone()]);
+        .with_new_computer_images(std::sync::Arc::new(GuestImages {
+            regular: image.clone(),
+            agent: image.clone(),
+        }));
     operator.repo.other_admitting.lock().unwrap().push(MICROVM);
     *operator.fleet.microvm.goldens.lock().unwrap() = vec![
         GoldenState::Failed("the guest never settled".to_owned()),

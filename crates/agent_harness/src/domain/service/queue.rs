@@ -294,7 +294,7 @@ where
                 let (bot_id, kind) = match self.sessions.get_session(session_id).await {
                     Ok(session) => (
                         session.bot_id,
-                        AgentKind::for_session(session.bot_id, &session.harness),
+                        AgentKind::for_session(session.bot_id, &session.harness)?,
                     ),
                     Err(AgentSessionError::NotFound(_)) => match &command {
                         HarnessCommand::ConversationMessage(open) => {
@@ -1087,7 +1087,7 @@ where
         // A persisted prompt proves delivery even if this replica has not yet
         // recovered its completion callback. Never execute its effects again.
         if self.external_replies.is_some()
-            && AgentKind::for_session(session.bot_id, &session.harness) == AgentKind::External
+            && AgentKind::for_session(session.bot_id, &session.harness)? == AgentKind::External
             && self
                 .sessions
                 .recorded_action(session_id, action_id)

@@ -298,6 +298,43 @@ describe('thread state with an injected source', () => {
       }
     }));
 
+  it('shows a draft Draft reply wrote after a discard, but never the discarded one', () =>
+    createRoot((dispose) => {
+      try {
+        const discarded = message('discarded', {
+          is_draft: true,
+          replying_to_id: 'parent',
+          updated_at: '2026-09-01T10:00:00Z',
+        });
+        const written = message('written', {
+          is_draft: true,
+          replying_to_id: 'parent',
+          updated_at: '2026-09-01T11:00:00Z',
+        });
+        const [snapshot, setSnapshot] = createSignal<EmailThread | undefined>(
+          thread([message('parent'), discarded])
+        );
+        const [kept, setKept] = createSignal<readonly string[]>(['discarded']);
+        const state = createEmailThreadState(
+          createThreadContext({ thread: snapshot }),
+          {},
+          kept
+        );
+        state.drafts.deleteDraftForMessage('parent');
+
+        setSnapshot(thread([message('parent'), written]));
+        expect(state.drafts.getDraftForMessage('parent')).toBeUndefined();
+        setKept(['discarded', 'written']);
+        expect(state.drafts.getDraftForMessage('parent')).toEqual(written);
+        setSnapshot(thread([message('parent'), discarded]));
+        expect(state.drafts.getDraftForMessage('parent')).toBeUndefined();
+        setSnapshot(thread([message('parent'), written]));
+        expect(state.drafts.getDraftForMessage('parent')).toEqual(written);
+      } finally {
+        dispose();
+      }
+    }));
+
   it('stops offering a reply draft once a snapshot shows it was sent', () =>
     createRoot((dispose) => {
       try {

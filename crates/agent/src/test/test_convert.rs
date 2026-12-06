@@ -339,7 +339,7 @@ fn tool_call_with_non_object_json_coerces_to_empty_object() {
 }
 
 #[test]
-fn mcp_tool_call_converts_like_regular_tool_call() {
+fn mcp_tool_call_replays_under_its_declared_name() {
     let msg = assistant_parts(vec![AssistantMessagePart::McpToolCall {
         name: "slack_search".to_owned(),
         service: "slack".to_owned(),
@@ -356,7 +356,10 @@ fn mcp_tool_call_converts_like_regular_tool_call() {
     let AssistantContent::ToolCall(tc) = content.first() else {
         panic!("expected tool call");
     };
-    assert_eq!(tc.function.name, "slack_search");
+    // The name the turn declares the tool under. A bare `slack_search`
+    // calls a tool the request does not declare, and Gemini, reading such a
+    // history unsigned, writes its own calls as reply text.
+    assert_eq!(tc.function.name, "mcp__slack__slack_search");
 }
 
 #[test]

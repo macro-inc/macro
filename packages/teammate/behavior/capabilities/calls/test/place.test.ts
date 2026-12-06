@@ -7,10 +7,11 @@ import {
   placedTtlMs,
   sweepPlaced,
 } from '../arbiter.ts';
-import { after } from '../config.ts';
+import { after, placedCallId, placedLedgerId } from '../config.ts';
 import { idList, ledger } from '../ledger.ts';
 import {
   askedByMessage,
+  namesSomeoneElse,
   askerLine,
   macroPlaceFacts,
   noAnswerLine,
@@ -303,6 +304,12 @@ const then = (event: PlaceRow['event'], callId?: string): PlaceRow => ({
   callId,
 });
 
+test('a placed call seats under its ledger id, and a live call id is not one', () => {
+  expect<string>(placedCallId('p')).toBe('place-p');
+  expect(placedLedgerId(placedCallId('p'))).toBe('p');
+  expect(placedLedgerId('room-1')).toBeNull();
+});
+
 test('pendingPlaced: until a final row; it knows joined and answered, and the room its dial landed in', () => {
   expect(pendingPlaced([queued()])).toMatchObject([
     { id: 'p', joined: false, answered: false },
@@ -313,6 +320,7 @@ test('pendingPlaced: until a final row; it knows joined and answered, and the ro
   ]);
   expect(placedFor(rows, 'place-p')?.id).toBe('p');
   expect(placedFor(rows, 'place-q')).toBeNull();
+  expect(placedFor(rows, 'p')).toBeNull();
   for (const event of ['no_answer', 'ended', 'expired'] as const)
     expect(pendingPlaced([queued(), then(event)])).toEqual([]);
   // A queued row that couldn't be joined isn't a request.
@@ -694,4 +702,37 @@ test("placeCall: a who that's neither a person nor a channel id is refused befor
   expect(outcome).toMatchObject({ ok: false, rule: 'who' });
   expect(looked).toBe(0);
   expect((await rows.read()).at(-1)).toMatchObject({ rule: 'who' });
+});
+
+test('a request to call someone else names them; "call me" and "a call" name nobody', () => {
+  expect(namesSomeoneElse('Please call QA Teammate 2 and plan Thursday.')).toBe(
+    true
+  );
+  expect(namesSomeoneElse('can you ring Bo about the launch?')).toBe(true);
+  expect(namesSomeoneElse('phone them when you can')).toBe(true);
+  expect(namesSomeoneElse('call me when it is done')).toBe(false);
+  expect(namesSomeoneElse('Call me back please')).toBe(false);
+  expect(namesSomeoneElse("let's do a call")).toBe(false);
+  expect(namesSomeoneElse('call now?')).toBe(false);
+});
+
+test("placeCall never rings the one who asked to call someone else: the conversation it was asked in isn't who to call", async () => {
+  const { rows, ports, opened } = rig({
+    author: owner,
+    text: 'Please call QA Teammate 2 and plan a pretend meeting for Thursday.',
+  });
+  expect(
+    await placeCall({ target: owner, reason: 'x', message: asking }, ports)
+  ).toMatchObject({ ok: false, rule: 'someone-else' });
+  expect(opened).toEqual([]);
+  expect((await rows.read())[0]).toMatchObject({
+    event: 'refused',
+    asker: owner,
+    target: owner,
+    rule: 'someone-else',
+  });
+  // The person they named is the call, on the owner's order.
+  expect(
+    await placeCall({ target: dee, reason: 'x', message: asking }, ports)
+  ).toMatchObject({ ok: true, rule: 'owner-order' });
 });

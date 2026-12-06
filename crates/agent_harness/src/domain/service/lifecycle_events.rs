@@ -87,7 +87,7 @@ where
             name: bot.name,
             is_coding: is_coding_agent(
                 choice,
-                AgentKind::for_session(session.bot_id, &session.harness),
+                AgentKind::for_session(session.bot_id, &session.harness)?,
             ),
         })
     }

@@ -155,6 +155,58 @@ fn every_action_maps_to_stable_columns() {
                 "addressed_to": ["macro|sarah@example.com"],
             })),
         ),
+        (
+            Action::AgentRequested(AgentRequest {
+                request_id: Uuid::from_u128(2),
+                agent_user_id: user("macro|agent@example.com"),
+                kind: AgentRequestKind::Approval {
+                    danger: AgentApprovalDanger::SendMoney,
+                    screenshot: Some(AgentRequestScreenshot {
+                        file_id: "file-1".into(),
+                        width: 1280,
+                        height: 800,
+                    }),
+                },
+                purpose: "Pay this month's invoice?".into(),
+                expires_at: "2026-12-04T12:00:00Z".parse().expect("valid time"),
+                addressed_to: vec![user("macro|sarah@example.com")],
+            }),
+            "agent_requested",
+            Some(json!({
+                "request_id": "00000000-0000-0000-0000-000000000002",
+                "agent_user_id": "macro|agent@example.com",
+                "kind": "approval",
+                "danger": "send_money",
+                "screenshot": {"file_id": "file-1", "width": 1280, "height": 800},
+                "purpose": "Pay this month's invoice?",
+                "expires_at": "2026-12-04T12:00:00Z",
+                "addressed_to": ["macro|sarah@example.com"],
+            })),
+        ),
+        (
+            Action::AgentRequested(AgentRequest {
+                request_id: Uuid::from_u128(3),
+                agent_user_id: user("macro|agent@example.com"),
+                kind: AgentRequestKind::Approval {
+                    danger: AgentApprovalDanger::AcceptTerms,
+                    screenshot: None,
+                },
+                purpose: "Accept the renewal terms?".into(),
+                expires_at: "2026-12-04T12:00:00Z".parse().expect("valid time"),
+                addressed_to: vec![user("macro|sarah@example.com")],
+            }),
+            "agent_requested",
+            Some(json!({
+                "request_id": "00000000-0000-0000-0000-000000000003",
+                "agent_user_id": "macro|agent@example.com",
+                "kind": "approval",
+                "danger": "accept_terms",
+                "screenshot": null,
+                "purpose": "Accept the renewal terms?",
+                "expires_at": "2026-12-04T12:00:00Z",
+                "addressed_to": ["macro|sarah@example.com"],
+            })),
+        ),
     ];
 
     for (action, expected_tag, expected_payload) in cases {

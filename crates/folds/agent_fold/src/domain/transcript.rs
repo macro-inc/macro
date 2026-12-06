@@ -1,5 +1,6 @@
 //! Pure native-transcript normalization. File framing and session ownership
 //! belong to the caller; each fold consumes complete JSON records in order.
+pub use agent_client_protocol::schema::v1::StopReason;
 use serde_json::Value;
 
 /// Normalize one native transcript record into ACP updates and turn facts.
@@ -20,7 +21,7 @@ pub enum LogEvent {
     /// A `session/update` payload to send.
     Update(Value),
     /// The turn is over, with this ACP stop reason.
-    TurnEnded(&'static str),
+    TurnEnded(StopReason),
     /// A `session/update` for an item that finished after its turn ended.
     /// It is a finished turn of its own, unless a prompt is already waiting
     /// for the agent's next turn.

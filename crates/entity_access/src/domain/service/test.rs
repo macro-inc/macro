@@ -6,6 +6,7 @@ use super::*;
 mod call_session;
 mod entity_audiences;
 mod one_query;
+mod outside_team_people;
 mod telemetry;
 use crate::domain::models::{
     AdminParticipantRole, AdminTeamRole, AnyEntityPermission, BotAccessScope, BotId,
@@ -13,7 +14,7 @@ use crate::domain::models::{
     EmailThreadsAccess, EntityAccessAuth, MemberParticipantRole, MemberTeamRole,
     OwnerParticipantRole, ParticipantRole, UserTeamInfo, ViewAccessLevel, ViewOnly,
 };
-use crate::domain::ports::{AccessibleForms, ScheduledActionGrants};
+use crate::domain::ports::{AccessibleForms, EntityTeamAccess, ScheduledActionGrants};
 use macro_user_id::user_id::MacroUserIdStr;
 use models_permissions::share_permission::access_level::OwnerAccessLevel;
 use std::sync::{
@@ -90,6 +91,11 @@ struct MockRepo {
     call_users: Arc<Mutex<Vec<MacroUserIdStr<'static>>>>,
     user_team: Arc<Mutex<Option<UserTeamInfo>>>,
     grant_audience_lookups: Arc<AtomicUsize>,
+    granted_teams: Arc<Mutex<Vec<Uuid>>>,
+    channel_team: Arc<Mutex<Option<Uuid>>>,
+    outside_team_people: Arc<Mutex<Vec<MacroUserIdStr<'static>>>>,
+    /// Each outside-team lookup's entity id, type and limit.
+    outside_team_people_calls: Arc<Mutex<Vec<(Uuid, EntityType, u8)>>>,
 }
 
 impl MockRepo {
@@ -159,6 +165,10 @@ impl MockRepo {
             call_users: Arc::default(),
             user_team: Arc::new(Mutex::new(None)),
             grant_audience_lookups: Arc::new(AtomicUsize::new(0)),
+            granted_teams: Arc::default(),
+            channel_team: Arc::default(),
+            outside_team_people: Arc::default(),
+            outside_team_people_calls: Arc::default(),
         }
     }
 
@@ -405,6 +415,20 @@ impl AccessRepository for MockRepo {
         _entities: &[(Uuid, EntityType)],
     ) -> Result<Vec<crate::domain::models::EntityShareProvenance>, AccessError> {
         Ok(Vec::new())
+    }
+
+    async fn get_outside_team_people(
+        &self,
+        _viewer: &MacroUserId<Lowercase<'_>>,
+        entity_id: Uuid,
+        entity_type: EntityType,
+        limit: u8,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
+        self.outside_team_people_calls
+            .lock()
+            .await
+            .push((entity_id, entity_type, limit));
+        Ok(self.outside_team_people.lock().await.clone())
     }
 
     async fn get_chat_access(
@@ -869,6 +893,92 @@ impl AccessRepository for MockRepo {
         _channel_id: &Uuid,
     ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
         Ok(self.channel_users.lock().await.clone())
+    }
+
+    async fn get_entity_users_at_least(
+        &self,
+        entity_id: &Uuid,
+        entity_type: EntityType,
+        _min_level: AccessLevel,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
+        self.get_entity_users(entity_id, entity_type).await
+    }
+
+    async fn get_entity_granted_teams(
+        &self,
+        _entity_id: &Uuid,
+        _entity_type: EntityType,
+        _min_level: Option<AccessLevel>,
+    ) -> Result<Vec<Uuid>, AccessError> {
+        Ok(self.granted_teams.lock().await.clone())
+    }
+
+    async fn get_channel_team(&self, _channel_id: &Uuid) -> Result<Option<Uuid>, AccessError> {
+        Ok(*self.channel_team.lock().await)
+    }
+
+    async fn get_crm_entity_team(
+        &self,
+        _entity_id: &Uuid,
+        _entity_type: EntityType,
+    ) -> Result<Option<Uuid>, AccessError> {
+        Ok(None)
+    }
+
+    async fn get_crm_team_viewers(
+        &self,
+        _entity_id: &Uuid,
+        _entity_type: EntityType,
+        _team_id: &Uuid,
+        users: &[MacroUserIdStr<'static>],
+    ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
+        Ok(users.to_vec())
+    }
+
+    async fn is_entity_user(
+        &self,
+        entity_id: &Uuid,
+        entity_type: EntityType,
+        principal_id: &str,
+    ) -> Result<bool, AccessError> {
+        Ok(self
+            .get_entity_users(entity_id, entity_type)
+            .await?
+            .iter()
+            .any(|user| user.as_ref() == principal_id))
+    }
+
+    async fn is_direct_entity_user(
+        &self,
+        entity_id: &Uuid,
+        entity_type: EntityType,
+        principal_id: &str,
+    ) -> Result<bool, AccessError> {
+        Ok(self
+            .get_direct_entity_users(entity_id, entity_type)
+            .await?
+            .iter()
+            .any(|user| user.as_ref() == principal_id))
+    }
+
+    async fn is_channel_user(
+        &self,
+        channel_id: &Uuid,
+        principal_id: &str,
+    ) -> Result<bool, AccessError> {
+        Ok(self
+            .get_channel_users(channel_id)
+            .await?
+            .iter()
+            .any(|user| user.as_ref() == principal_id))
+    }
+
+    async fn get_entity_users_uncached(
+        &self,
+        entity_id: &Uuid,
+        entity_type: EntityType,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
+        self.get_entity_users(entity_id, entity_type).await
     }
 
     async fn get_current_channel_users(
@@ -3566,4 +3676,45 @@ async fn a_external_chat_permission_is_the_repository_group_access() {
         *callers.lock().await,
         vec![Some(user_id.as_ref().to_string())]
     );
+}
+
+/// A team holds a channel through owning it, but channels carry no team-level
+/// grant, so an access floor reaches no team; grant-based kinds pass the floor
+/// to the grants.
+#[tokio::test]
+async fn teams_by_entity_follow_each_kinds_access() {
+    let team = Uuid::now_v7();
+    let repo = MockRepo::new();
+    *repo.granted_teams.lock().await = vec![team, team];
+    *repo.channel_team.lock().await = Some(team);
+    let service = EntityAccessServiceImpl::new(repo);
+    let id = Uuid::now_v7().to_string();
+
+    assert_eq!(
+        service
+            .get_teams_by_entity(&id, EntityType::Document, Some(AccessLevel::Edit))
+            .await
+            .unwrap(),
+        vec![team]
+    );
+    assert_eq!(
+        service
+            .get_teams_by_entity(&id, EntityType::Channel, None)
+            .await
+            .unwrap(),
+        vec![team]
+    );
+    assert!(
+        service
+            .get_teams_by_entity(&id, EntityType::Channel, Some(AccessLevel::Comment))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(matches!(
+        service
+            .get_teams_by_entity("not-a-uuid", EntityType::Document, None)
+            .await,
+        Err(AccessError::BadRequest(_))
+    ));
 }

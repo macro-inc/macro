@@ -8,7 +8,7 @@ import { loadAppSteadily } from './harness/drafts';
 import { expect, type Mailbox, test } from './harness/fixtures';
 import { focusRow, rowIds } from './harness/list';
 import { anInbox, PROVIDERS } from './harness/providers';
-import { notice } from './harness/send';
+import { copiedAnnouncement, notice } from './harness/send';
 import { deliverThread, messageCard, threadMessages } from './harness/thread';
 import { did, saw } from './ledger/record';
 
@@ -23,12 +23,6 @@ function row(page: Page, threadId: string) {
 function clipboard(page: Page): Promise<string> {
   return page.evaluate(() => navigator.clipboard.readText());
 }
-
-/**
- * The check a copy item of a menu shows in place of its icon while what it
- * copied is on the clipboard (`CopyFeedback`), for a moment after the copy.
- */
-const COPIED = '[data-copy-feedback]';
 
 /** Delivers two threads, "Agenda" and "Minutes", and answers both. */
 async function twoThreads(mailbox: Mailbox) {
@@ -178,8 +172,8 @@ for (const provider of PROVIDERS) {
     });
 
     // When this fails, Copy Link in a row's menu copies nothing or another
-    // address than the thread's, or says nothing about it: the menu stays
-    // open and the item's icon turns to a check.
+    // address than the thread's, or says nothing about it: the menu closes
+    // and a screen reader hears "Copied".
     test("Copy Link in the row menu puts the thread's link on the clipboard", async ({
       page,
       mailbox,
@@ -197,8 +191,8 @@ for (const provider of PROVIDERS) {
       await row(page, agenda.id).click({ button: 'right' });
       await copyLink.click();
       did('AL-084');
-      // The check shows for about a second and a half.
-      await expect(copyLink.locator(COPIED)).toBeAttached();
+      await expect(page.getByRole('menu')).toBeHidden();
+      await expect(copiedAnnouncement(page)).toHaveText('Copied');
       saw('STL-604');
       await expect
         .poll(() => clipboard(page))
@@ -231,8 +225,8 @@ for (const provider of PROVIDERS) {
     });
 
     // When this fails, Copy ID in a row's menu copies nothing or something
-    // other than the thread's ID, or says nothing about it: the menu stays
-    // open and the item's icon turns to a check.
+    // other than the thread's ID, or says nothing about it: the menu closes
+    // and a screen reader hears "Copied".
     test("Copy ID in the row menu puts the thread's ID on the clipboard", async ({
       page,
       mailbox,
@@ -250,7 +244,8 @@ for (const provider of PROVIDERS) {
       await row(page, minutes.id).click({ button: 'right' });
       await copyId.click();
       did('AL-603');
-      await expect(copyId.locator(COPIED)).toBeAttached();
+      await expect(page.getByRole('menu')).toBeHidden();
+      await expect(copiedAnnouncement(page)).toHaveText('Copied');
       await expect.poll(() => clipboard(page)).toBe(minutes.id);
       saw('STL-948');
     });

@@ -35,6 +35,7 @@ mod harness;
 mod herdr;
 mod log_file;
 mod outbound;
+mod private_file;
 mod profiles;
 mod repository;
 mod retry_delay;
@@ -330,7 +331,8 @@ async fn main() -> ExitCode {
             {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
-                    service::emit_fatal(&format!("{error}"));
+                    // stderr below still has it when stdout is gone too.
+                    let _ = service::emit_fatal(&error);
                     eprintln!("macrod service: {error:?}");
                     ExitCode::FAILURE
                 }

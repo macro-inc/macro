@@ -8,6 +8,7 @@ import {
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import { Button, Dialog, Panel } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createSignal,
   createUniqueId,
@@ -256,19 +257,17 @@ function ThreadExclusions(props: {
       <Show
         when={!query.isPending && query.data}
         fallback={
-          <p class="text-sm text-ink-muted" role="status">
-            {query.isError
-              ? t('crm.privacyLoadFailed')
-              : t('crm.privacyLoading')}
-            <Show when={query.isError}>
+          <Show when={query.isError} fallback={<PrivacySettingsSkeleton />}>
+            <p class="text-sm text-ink-muted" role="status">
+              {t('crm.privacyLoadFailed')}
               <Button
                 variant="ghost"
                 onClick={() => fireAndForget(query.refetch(), 'crm')}
               >
                 {t('crm.privacyRetry')}
               </Button>
-            </Show>
-          </p>
+            </p>
+          </Show>
         }
       >
         <Show when={query.isError}>
@@ -391,19 +390,20 @@ function LegacyEmailPrivacySettings(props: {
     <Show
       when={settings()}
       fallback={
-        <p class="text-sm text-ink-muted" role="status">
-          {source.query.isError
-            ? t('crm.privacyLoadFailed')
-            : t('crm.privacyLoading')}
-          <Show when={source.query.isError}>
+        <Show
+          when={source.query.isError}
+          fallback={<PrivacySettingsSkeleton />}
+        >
+          <p class="text-sm text-ink-muted" role="status">
+            {t('crm.privacyLoadFailed')}
             <Button
               variant="ghost"
               onClick={() => fireAndForget(source.query.refetch(), 'crm')}
             >
               {t('crm.privacyRetry')}
             </Button>
-          </Show>
-        </p>
+          </p>
+        </Show>
       }
     >
       <SettingsSection
@@ -699,19 +699,20 @@ function SelectiveEmailPrivacy(
         </div>
       </SettingsSection>
       <Show when={props.source.query.isPending || props.source.query.isError}>
-        <p class="text-sm text-ink-muted" role="status">
-          {props.source.query.isError
-            ? t('crm.privacyLoadFailed')
-            : t('crm.privacyLoading')}
-          <Show when={props.source.query.isError}>
+        <Show
+          when={props.source.query.isError}
+          fallback={<PrivacySettingsSkeleton />}
+        >
+          <p class="text-sm text-ink-muted" role="status">
+            {t('crm.privacyLoadFailed')}
             <Button
               variant="ghost"
               onClick={() => fireAndForget(props.source.query.refetch(), 'crm')}
             >
               {t('crm.privacyRetry')}
             </Button>
-          </Show>
-        </p>
+          </p>
+        </Show>
       </Show>
       <Show when={!props.source.query.isPending && props.source.query.data}>
         <DomainBlocklist
@@ -808,11 +809,7 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
             (policySource.query.isPending && !policySource.query.isError)
           }
         >
-          {renderOverview(
-            <p role="status" class="text-sm text-ink-muted">
-              {t('crm.privacyLoading')}
-            </p>
-          )}
+          {renderOverview(<PrivacySettingsSkeleton />)}
         </Match>
         <Match when={policySource.query.isError && !policy()}>
           {renderOverview(
@@ -920,5 +917,15 @@ export function CrmEmailPrivacyDialog(props: {
         </Panel.Body>
       </Panel>
     </Dialog>
+  );
+}
+
+/** An email-sharing settings card while its settings load. */
+function PrivacySettingsSkeleton() {
+  return (
+    <Skeleton.Root label={t('crm.privacyLoading')} class="flex flex-col gap-2">
+      <Skeleton.Line size="sm" width={160} />
+      <Skeleton.Box radius="xl" class="h-16 w-full" />
+    </Skeleton.Root>
   );
 }

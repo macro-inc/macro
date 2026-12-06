@@ -376,6 +376,11 @@ async fn main() -> anyhow::Result<()> {
             config.lexical_service_url.clone(),
         ));
 
+        let live_word = Arc::new(outbound::live_word::LiveWordReader::new(
+            macro_service_urls::DocumentStorageServiceUrl::new()?.to_string(),
+            config.internal_api_key.to_string(),
+        )?);
+
         let worker = sqs_worker::SQSWorker::new(
             aws_sdk_sqs::Client::new(&aws_config),
             search_event_queue.to_string(),
@@ -392,6 +397,7 @@ async fn main() -> anyhow::Result<()> {
             s3_client: s3_client.clone(),
             document_storage_bucket: config.document_storage_bucket.to_string(),
             lexical_client: lexical_client.clone(),
+            live_word: live_word.clone(),
             calendar_search_enabled: config.calendar_search_enabled,
             mailbox_deletes: process::email::mailbox_delete::MailboxDeletes::new(
                 opensearch_client.clone(),
@@ -409,6 +415,7 @@ async fn main() -> anyhow::Result<()> {
             s3_client: s3_client.clone(),
             opensearch_client: opensearch_client.clone(),
             lexical_client,
+            live_word,
             calendar_search_enabled: config.calendar_search_enabled,
             broker_events: kafka_processing_context.clone(),
             backfill_gate: backfill_gate.clone(),

@@ -50,7 +50,7 @@ fn a_command_turn_streams_messages_commands_and_its_end() {
         log.entry(&event(
             json!({"type": "task_complete", "last_agent_message": "done"})
         )),
-        [LogEvent::TurnEnded("end_turn")]
+        [LogEvent::TurnEnded(StopReason::EndTurn)]
     );
 }
 
@@ -103,7 +103,7 @@ fn reasoning_file_changes_and_aborts_are_translated() {
         log.entry(&event(
             json!({"type": "turn_aborted", "reason": "interrupted"})
         )),
-        [LogEvent::TurnEnded("cancelled")]
+        [LogEvent::TurnEnded(StopReason::Cancelled)]
     );
 }
 
@@ -170,7 +170,7 @@ fn macrod_wire(rollout: &str) -> Vec<String> {
                 }
                 LogEvent::TurnEnded(stop) => (
                     "_session/turn_complete",
-                    json!({"sessionId":"s", "outcome":{"kind":if stop == "cancelled" {"cancelled"} else {"finished"}}}),
+                    json!({"sessionId":"s", "outcome":{"kind":if stop == StopReason::Cancelled {"cancelled"} else {"finished"}}}),
                 ),
             };
             Some(vec![json!({"direction":"to_server", "content":{"type":"acp", "jsonrpc":"2.0", "method":method, "params":params}}).to_string()])

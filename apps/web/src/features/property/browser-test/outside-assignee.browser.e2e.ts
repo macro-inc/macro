@@ -190,3 +190,65 @@ test('the bulk editor says the typed address has no account above Clear all, whi
   await search.press('Enter');
   await expect(saved).toHaveText('');
 });
+
+test('an outside suggestion stays selected and returns from device recents after reload', async ({
+  page,
+}) => {
+  const viewer = 'macro|ada@example.com';
+  const teammate = 'macro|teammate@example.com';
+  const teamId = '0198a1b2-c3d4-7e5f-8061-728394a5b6c8';
+  await page.route('**/auth/team', (route) =>
+    route.fulfill({
+      json: {
+        team: {
+          id: teamId,
+          name: 'Fixture team',
+          slug: 'fixture-team',
+          owner_id: viewer,
+          allow_non_admin_invites: true,
+          crm_enabled: true,
+          enterprise: false,
+        },
+        members: [viewer, teammate].map((user_id) => ({
+          user_id,
+          team_id: teamId,
+          role: 'owner',
+          plan: 'premium',
+        })),
+        crm_member_access: {},
+      },
+    })
+  );
+  let suggested = true;
+  await page.route('**/outside_team_people', (route) =>
+    route.fulfill({ json: { user_ids: suggested ? [OUTSIDER] : [] } })
+  );
+  await page.reload();
+
+  const pill = page.getByRole('button', { name: 'Assignees', exact: true });
+  await pill.click();
+  const menu = page.getByRole('menu');
+  const heading = menu.getByText('Outside your team', { exact: true });
+  const outsider = menu.locator('[data-entity-index]').filter({
+    has: page.getByText('freelancer@example.com', { exact: true }),
+  });
+  await expect(heading).toBeVisible();
+  await expect(outsider).toBeVisible();
+  await expect(menu.locator('[data-entity-index]')).toContainText([
+    'teammate@example.com',
+    'freelancer@example.com',
+    'Macro',
+  ]);
+  await outsider.click();
+  await expect(outsider.getByRole('checkbox')).toBeChecked();
+  await page.keyboard.press('Escape');
+
+  // With no server suggestion and no saved property update, only this
+  // viewer's persisted recent pick can offer the outsider on the next load.
+  suggested = false;
+  await page.reload();
+  await pill.click();
+  await expect(heading).toBeVisible();
+  await expect(outsider).toBeVisible();
+  await expect(outsider.getByRole('checkbox')).not.toBeChecked();
+});

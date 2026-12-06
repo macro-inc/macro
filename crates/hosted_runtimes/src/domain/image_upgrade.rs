@@ -124,6 +124,14 @@ impl ImageVersion {
     }
 }
 
+impl std::str::FromStr for ImageVersion {
+    type Err = InvalidImageVersion;
+
+    fn from_str(version: &str) -> Result<Self, Self::Err> {
+        Self::try_new(version)
+    }
+}
+
 impl TryFrom<String> for ImageVersion {
     type Error = InvalidImageVersion;
 
@@ -181,6 +189,7 @@ fn image_version(input: &str) -> nom::IResult<&str, ()> {
     strum::Display,
     strum::EnumIter,
 )]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub enum ImageFileName {
     /// The kernel.
     #[serde(rename = "vmlinux")]
@@ -242,10 +251,12 @@ impl From<Sha256> for String {
 
 /// What one file of the image holds.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub struct ImageFile {
     /// Which file.
     pub name: ImageFileName,
     /// SHA-256 of its contents.
+    #[cfg_attr(feature = "schema", schema(value_type = String))]
     pub sha256: Sha256,
     /// Its size.
     pub bytes: u64,
@@ -411,7 +422,7 @@ pub enum ComputerUpgradeState {
     Skipped,
     /// Back on its previous image with macrod connected; finished.
     RolledBack,
-    /// The rollback did not bring macrod back; finished, needs an operator.
+    /// The rollback did not bring the computer's daemon back; finished, needs an operator.
     RollbackFailed,
     /// The host refused, or failed before the computer left its own disk:
     /// it runs its old image; finished.
@@ -534,7 +545,8 @@ pub struct NewImageUpgrade {
     pub image: ImageVersion,
     /// Its files and where to fetch them.
     pub sources: Vec<ImageSource>,
-    /// The computers, in the order they move.
+    /// The computers, in the order they move; none only stages the image
+    /// and its goldens on every admitting host.
     pub computers: Vec<ComputerId>,
     /// Computers under way at once, 1..=[`MAX_BATCH_SIZE`].
     pub batch_size: u8,
@@ -552,8 +564,8 @@ pub enum StartUpgradeError {
     /// The files are not the three, once each.
     #[error(transparent)]
     Files(#[from] InvalidImageFiles),
-    /// No computers, too many, or one named twice.
-    #[error("an upgrade names 1 to {MAX_COMPUTERS} distinct computers")]
+    /// Too many computers, or one named twice.
+    #[error("an upgrade names at most {MAX_COMPUTERS} distinct computers")]
     Computers,
     /// Batch size outside 1..=[`MAX_BATCH_SIZE`].
     #[error("the batch size is 1 to {MAX_BATCH_SIZE}")]
@@ -584,10 +596,7 @@ impl NewImageUpgrade {
         let mut computers = self.computers.clone();
         computers.sort_unstable_by_key(|id| id.as_uuid());
         computers.dedup();
-        if computers.is_empty()
-            || computers.len() > MAX_COMPUTERS
-            || computers.len() != self.computers.len()
-        {
+        if computers.len() > MAX_COMPUTERS || computers.len() != self.computers.len() {
             return Err(StartUpgradeError::Computers);
         }
         if !(1..=MAX_BATCH_SIZE).contains(&self.batch_size) {
@@ -679,6 +688,10 @@ pub trait ImageUpgrades: Send + Sync + 'static {
         files: &ImageFiles,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<Result<ImageUpgrade, StartUpgradeError>, Self::Err>> + Send;
+
+    /// Every agent teammate's computer that is not being destroyed, oldest
+    /// first: what an operator's rollout to every agent computer names.
+    fn agent_computers(&self) -> impl Future<Output = Result<Vec<ComputerId>, Self::Err>> + Send;
 
     /// Lease the unfinished upgrade for `holder` until `until`, unless
     /// another replica holds it; with its computers.

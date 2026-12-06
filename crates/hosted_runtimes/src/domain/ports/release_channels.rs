@@ -11,6 +11,7 @@ use crate::domain::release_channel::{
     ReleaseChannelError,
 };
 use crate::domain::release_rollout::ChannelComputer;
+use crate::domain::runtime_update::BundleIdentity;
 
 /// The result of a [`ReleaseChannels`] call.
 pub type ChannelResult<T, Err> = Result<T, ReleaseChannelError<Err>>;
@@ -75,11 +76,16 @@ pub trait ReleaseChannels: Send + Sync {
 
     /// An operator's direct target: make `version` `name`'s target at once
     /// and drop its candidate (a channel's first target, or a rollback that
-    /// should not wait for a candidate's batches). The same refusals as
-    /// [`Self::set_candidate`], and callers check the catalog the same way.
+    /// should not wait for a candidate's batches), only while its target is
+    /// still `expected` (what the caller read):
+    /// [`ReleaseChannelError::Changed`] when another write set it since.
+    /// `version` may be of any major: the channel's major moves with it.
+    /// [`ReleaseChannelError::BuildMetadata`] as for [`Self::set_candidate`],
+    /// and callers check the catalog the same way.
     fn set_target(
         &self,
         name: &ChannelName,
+        expected: Option<&Version>,
         version: &Version,
         now: DateTime<Utc>,
     ) -> impl Future<Output = ChannelResult<ReleaseChannel, Self::Err>> + Send;
@@ -155,8 +161,9 @@ pub trait ReleaseChannels: Send + Sync {
         hosts: &[HostId],
     ) -> impl Future<Output = ChannelResult<Vec<ChannelComputer>, Self::Err>> + Send;
 
-    /// Whether rolling `version` out on channel `name` could have anything
-    /// to do: a running computer of the channel not on it and not skipped
+    /// Whether rolling `version` (bundle `bundle`) out on channel `name`
+    /// could have anything to do: a running computer of the channel not
+    /// running `bundle` and not skipped
     /// for it (see [`crate::domain::release_rollout::exclusion`]), or an
     /// unsettled update of the rollout, or a computer of the channel held
     /// for operator recovery since `resumed_at`. A running computer counts
@@ -167,6 +174,7 @@ pub trait ReleaseChannels: Send + Sync {
         name: &ChannelName,
         is_default: bool,
         version: &Version,
+        bundle: &BundleIdentity,
         resumed_at: Option<DateTime<Utc>>,
         hosts: &[HostId],
     ) -> impl Future<Output = ChannelResult<bool, Self::Err>> + Send;

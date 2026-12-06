@@ -135,6 +135,8 @@ impl Presentation {
     /// overlap, the earlier one wins, as text links win over their shape's
     /// own link in PowerPoint.
     pub fn link_regions(&mut self, index: usize, fonts: &FontDb) -> Result<Vec<LinkRegion>> {
+        let document_fonts = self.document_font_db(fonts);
+        let fonts = document_fonts.as_deref().unwrap_or(fonts);
         let ctx = self.slide_context(index)?;
         let walk_ctx = WalkCtx {
             ctx: &ctx,

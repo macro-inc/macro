@@ -233,11 +233,6 @@ enum NetworkMode {
     Direct,
 }
 
-/// Another change to a proxy kept winning over the import's.
-#[derive(Debug, thiserror::Error)]
-#[error("a proxy kept changing during its import; import the list again")]
-struct ImportContended;
-
 /// The agent and team a browser network key was issued for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ComputerCaller {
@@ -566,7 +561,7 @@ where
             }
             // Only a proxy found is unchanged, revived or replaced.
             (ImportAction::Unchanged | ImportAction::Revive | ImportAction::Replace, None) => {
-                return Err(TeamAgentError::internal(ImportContended));
+                return Err(TeamAgentError::ImportContended);
             }
         })
     }
@@ -1049,7 +1044,7 @@ where
                     break report;
                 }
                 None if attempt < IMPORT_ATTEMPTS => continue,
-                None => return Err(TeamAgentError::internal(ImportContended)),
+                None => return Err(TeamAgentError::ImportContended),
             }
         };
         tracing::info!(

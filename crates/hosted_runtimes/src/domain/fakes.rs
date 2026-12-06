@@ -27,6 +27,8 @@ use crate::domain::ports::{
 use crate::domain::service::Clock;
 use crate::domain::spec::ComputerResources;
 
+mod image_catalog;
+pub use image_catalog::{FakeImageCatalog, FakeImageFileUrls};
 mod image_upgrades;
 pub use image_upgrades::StoredUpgrade;
 mod moves;
@@ -49,6 +51,18 @@ pub fn now() -> DateTime<Utc> {
 }
 
 pub struct FixedClock;
+
+/// The image every new computer boots in operator tests.
+pub const NEW_IMAGE: &str = "macro-box/2026-11-01";
+
+/// New computers of both roles boot [`NEW_IMAGE`].
+pub fn fixed_images() -> Arc<dyn crate::domain::image::NewComputerImages> {
+    let image = crate::domain::image::GuestImage::try_new(NEW_IMAGE).unwrap();
+    Arc::new(crate::domain::image::GuestImages {
+        regular: image.clone(),
+        agent: image,
+    })
+}
 
 /// A clock tests move forward, shared with the service under test.
 pub struct MovingClock(Mutex<DateTime<Utc>>);
@@ -115,6 +129,10 @@ pub struct FakeRepo {
     /// The 1-based `get` calls that fail as if no connection could be had.
     pub unavailable_gets: Mutex<Vec<usize>>,
     pub enrollment_locks: Mutex<HashMap<ComputerId, Arc<tokio::sync::Mutex<()>>>>,
+    /// Guest claim secret hashes recorded, by computer and generation.
+    pub guest_secrets: Mutex<HashMap<(ComputerId, u32), [u8; 32]>>,
+    /// Computers whose guest credentials were revoked.
+    pub guest_revocations: Mutex<Vec<ComputerId>>,
     pub effect_run_after: Mutex<HashMap<i64, DateTime<Utc>>>,
     pub computers: Mutex<HashMap<ComputerId, Computer>>,
     pub corrupt_ids: Mutex<Vec<ComputerId>>,
@@ -148,6 +166,8 @@ pub struct FakeRepo {
     /// Computers whose runtime release was forgotten, in order: what an
     /// earlier lease of an update left them running is unknown.
     pub runtime_versions_forgotten: Mutex<Vec<ComputerId>>,
+    /// What each computer's guest installed before its agent first started.
+    pub first_runtimes: Mutex<HashMap<ComputerId, crate::domain::runtime_update::RunningRuntime>>,
 }
 
 impl crate::domain::agent::ComputerAgents for FakeRepo {
@@ -274,6 +294,24 @@ impl ComputerRepo for FakeRepo {
             .or_default()
             .clone();
         Ok(lock.lock_owned().await)
+    }
+
+    async fn record_guest_secret(
+        &self,
+        computer_id: ComputerId,
+        generation: crate::domain::enrollment::EnrollmentGeneration,
+        secret_hash: [u8; 32],
+    ) -> Result<(), FakeError> {
+        self.guest_secrets
+            .lock()
+            .unwrap()
+            .insert((computer_id, generation.get()), secret_hash);
+        Ok(())
+    }
+
+    async fn revoke_guest_credentials(&self, computer_id: ComputerId) -> Result<(), FakeError> {
+        self.guest_revocations.lock().unwrap().push(computer_id);
+        Ok(())
     }
 
     async fn reserve(
@@ -449,10 +487,7 @@ impl ComputerRepo for FakeRepo {
             .lock()
             .unwrap()
             .push((computer_id, event.clone()));
-        if matches!(
-            event,
-            Event::MacrodConnected | Event::MacrodConnectedWithoutAgentHandOff
-        ) {
+        if matches!(event, Event::MacrodConnected | Event::GuestConnected) {
             self.note_upgrade_reconnect(computer_id, now);
         }
         let mut computers = self.computers.lock().unwrap();
@@ -476,7 +511,7 @@ impl ComputerRepo for FakeRepo {
         // Latch setup milestones like the Postgres applier.
         let (phase, connected, waiting) = (
             state.phase.clone(),
-            state.macrod_connected,
+            state.daemon_connected,
             state.waiting_for_capacity(),
         );
         let agent = crate::domain::setup::AgentProgress {
@@ -550,6 +585,18 @@ impl ComputerRepo for FakeRepo {
             .collect())
     }
 
+    async fn awake_person_computers(&self) -> Result<Vec<(HarnessId, ComputerId)>, FakeError> {
+        let agents = self.agents.lock().unwrap();
+        Ok(self
+            .computers
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|computer| computer.state.is_awake() && !agents.contains_key(&computer.id))
+            .filter_map(|computer| Some((computer.harness_id?, computer.id)))
+            .collect())
+    }
+
     async fn set_harness(
         &self,
         computer_id: ComputerId,
@@ -593,9 +640,31 @@ impl ComputerRepo for FakeRepo {
     ) -> Result<(), FakeError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         if let Some(computer) = self.computers.lock().unwrap().get_mut(&computer_id) {
+            if computer.image.as_ref() != Some(image) {
+                // What finished before the new image no longer speaks for it.
+                for update in self.runtime_updates.lock().unwrap().iter_mut() {
+                    if update.computer == computer_id && update.outcome.is_some() {
+                        update.before_image = true;
+                    }
+                }
+            }
             computer.image = Some(image.clone());
         }
         Ok(())
+    }
+
+    async fn record_first_runtime(
+        &self,
+        computer_id: ComputerId,
+        installed: &crate::domain::runtime_update::RunningRuntime,
+    ) -> Result<bool, FakeError> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let mut first = self.first_runtimes.lock().unwrap();
+        if first.contains_key(&computer_id) {
+            return Ok(false);
+        }
+        first.insert(computer_id, installed.clone());
+        Ok(true)
     }
 
     async fn set_default_agent(
@@ -794,7 +863,7 @@ impl ComputerRepo for FakeRepo {
         )
     }
 
-    async fn postpone_macrod_timers(
+    async fn postpone_daemon_timers(
         &self,
         _host: HostId,
         _deadline: DateTime<Utc>,
@@ -900,8 +969,8 @@ pub fn state(phase: crate::domain::lifecycle::Phase) -> crate::domain::lifecycle
         setup: None,
         phase,
         power: crate::domain::lifecycle::Power::On,
-        macrod_connected: false,
-        macrod_misses: 0,
+        daemon_connected: false,
+        daemon_misses: 0,
         recent_crashes: vec![],
         power_on_requested: false,
         capacity_wait: None,
@@ -916,6 +985,7 @@ pub fn state(phase: crate::domain::lifecycle::Phase) -> crate::domain::lifecycle
 /// The deployment fixtures enroll into.
 pub fn deployment() -> crate::domain::enrollment::Deployment {
     crate::domain::enrollment::Deployment {
+        environment: crate::domain::enrollment::DeploymentEnvironment::Local,
         agent_harness_url: "http://10.210.0.1:8080".parse().unwrap(),
         document_storage_url: "http://10.210.0.1:8081".parse().unwrap(),
         app_url: "http://10.210.0.1:3000".parse().unwrap(),
@@ -999,5 +1069,6 @@ pub fn enrollment(computer_id: ComputerId, agent: bool) -> crate::domain::enroll
         } else {
             crate::domain::enrollment::ComputerRole::Person
         },
+        guest_secret: None,
     }
 }

@@ -279,6 +279,10 @@ vi.mock('@service-cognition/client', () => ({
   },
 }));
 vi.mock('@queries/call/call', () => ({
+  isCallTeamShareable: (record: {
+    channelId?: string | null;
+    source?: unknown;
+  }) => record.channelId != null || record.source != null,
   fetchCallSharePermission: (...args: unknown[]) =>
     mocks.fetchCallSharePermission(...args),
   updateCallTeamShare: (...args: unknown[]) =>
@@ -451,6 +455,16 @@ beforeEach(() => {
   mocks.touch = false;
   mocks.hasTeam = false;
   mocks.graphqlShare.mockResolvedValue(ok(undefined));
+  mocks.fetchCallSharePermission.mockResolvedValue(
+    ok({
+      id: 'perm-call',
+      owner: ME,
+      linkShare: null,
+      linkShareAccessLevel: null,
+      teamShareAccessLevel: null,
+      channelSharePermissions: [],
+    })
+  );
   mocks.callRecordShared = true;
   mocks.callRecordChannelId = 'channel-1';
   mocks.callRecordQuerySuccess = true;
@@ -1132,7 +1146,7 @@ describe('call team sharing', () => {
     mocks.hasTeam = true;
     mountCallShare();
 
-    expect(screen.getByText('Team access')).toBeTruthy();
+    expect(await screen.findByText('Team access')).toBeTruthy();
     expect(
       screen.getByText("Share this call directly with the owner's team.")
     ).toBeTruthy();
@@ -1162,7 +1176,7 @@ describe('call team sharing', () => {
     mountCallShare();
 
     fireEvent.click(
-      screen.getByRole('button', { name: 'Set Team access level NONE' })
+      await screen.findByRole('button', { name: 'Set Team access level NONE' })
     );
 
     await vi.waitFor(() =>
@@ -1174,15 +1188,15 @@ describe('call team sharing', () => {
     );
   });
 
-  it('shows team access from the call record cache after the checkbox writes it', () => {
+  it('shows team access from the call record cache after the checkbox writes it', async () => {
     mocks.hasTeam = true;
     mocks.callRecordShared = false;
     mountCallShare();
 
     expect(
-      screen
-        .getByRole('group', { name: 'Team access level' })
-        .getAttribute('data-value')
+      (
+        await screen.findByRole('group', { name: 'Team access level' })
+      ).getAttribute('data-value')
     ).toBe('NONE');
   });
 
@@ -1207,7 +1221,7 @@ describe('call team sharing', () => {
         await screen.findByRole('group', { name: 'Team access level' })
       ).getAttribute('data-value')
     ).toBe('view');
-    expect(mocks.fetchCallSharePermission).not.toHaveBeenCalled();
+    expect(mocks.fetchCallSharePermission).toHaveBeenCalledWith('call-1');
   });
 });
 

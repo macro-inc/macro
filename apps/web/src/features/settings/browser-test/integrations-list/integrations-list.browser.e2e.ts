@@ -108,3 +108,27 @@ test('names stay readable on a phone', async ({ page, isMobile }) => {
     page.getByRole('row', { name: /Gmail/ }).getByLabel('3 accounts')
   ).toBeVisible();
 });
+
+// The outage notice wraps inside the page at every width, phone included.
+for (const width of [374, 700, 1200])
+  test(`the outage notice wraps inside a ${width}px pane`, async ({ page }) => {
+    await page.goto(`/?outage&width=${width}`);
+    const notice = page.getByRole('status');
+    await expect(notice).toHaveText(
+      'We are currently experiencing an upstream issue with third party AI connections (MCPs). Learn more'
+    );
+    await expect(
+      notice.getByRole('link', { name: 'Learn more' })
+    ).toHaveAttribute('href', 'https://status.pipedream.com');
+    const fits = await notice.evaluate((element) => {
+      const box = element.getBoundingClientRect();
+      const page = element.closest('[data-pane]')?.getBoundingClientRect();
+      return (
+        page !== undefined &&
+        box.left >= page.left &&
+        box.right <= page.right &&
+        element.scrollWidth <= element.clientWidth
+      );
+    });
+    expect(fits).toBe(true);
+  });

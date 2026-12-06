@@ -31,6 +31,7 @@ import { type Accessor, createMemo } from 'solid-js';
 import type { CompanyImporter } from '../context/crm-sources';
 import type { CompanyDomainChange } from '../core/company';
 import { contactCompanySummary } from '../core/contact';
+import { isCompanyContactsQuery } from './company-contacts';
 import {
   invalidateCrmCreateQueries,
   refreshCrmCompanyEditLists,
@@ -462,7 +463,7 @@ function contactOfCompany(data: unknown, companyId: string): boolean {
 /**
  * Toggles `crm_companies.hidden` via `PUT /crm/companies/{id}/hidden`. Hiding
  * also disables `email_sync` and soft-hides the company's contacts; un-hide
- * restores contact visibility (contact rows and sources survive the cycle).
+ * restores contacts and sync unless a company domain is team-blocked.
  * Invalidates soup (the company drops out of / returns to the listings) and the
  * company detail query so an open panel reflects the new hidden/email-sync state.
  */
@@ -538,14 +539,17 @@ export function useSetCompanyHiddenMutation(deps: CrmRecordDependencies) {
                     }),
                     deps.client.invalidateQueries({
                       predicate: visibilityDetailsFilter(change),
-                      // Confirmed flags are already patched; refresh on the next visit.
+                      // Confirmed visibility is already patched.
                       refetchType: 'none',
                     }),
                     deps.client.refetchQueries({
                       type: 'active',
                       predicate: (query) =>
-                        query.state.data === undefined &&
-                        visibilityDetailsFilter(change)(query),
+                        visibilityDetailsFilter(change)(query) &&
+                        (query.state.data === undefined ||
+                          // Restore also changes sync eligibility. Re-read open
+                          // record details, but not every loaded contact page.
+                          (!hidden && !isCompanyContactsQuery(query.queryKey))),
                     }),
                   ]);
                 } catch (error) {

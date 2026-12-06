@@ -98,6 +98,7 @@ vi.mock('../MentionsMenu/hooks/useEntityMention', () => ({
       ].filter((item) =>
         item.searchText.includes(options.searchTerm().toLowerCase())
       ),
+    isLoading: () => false,
   }),
 }));
 vi.mock('@core/component/ScopedPortal', () => ({

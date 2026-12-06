@@ -375,7 +375,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
           </Entity.Layout>
         </Match>
       </Switch>
-      <Suspense>
+      <Suspense fallback={null}>
         <Modals />
       </Suspense>
     </PropertiesProvider>

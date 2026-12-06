@@ -176,7 +176,9 @@ fn first_party_cloud_kinds_own_a_fixed_harness_slug() {
     // corrected from the bot, not from the wrong slug it was handed.
     for (bot, slug) in [(CURSOR_BOT_ID, "cursor"), (CODEX_BOT_ID, "codex-cloud")] {
         assert_eq!(
-            AgentKind::for_session(bot, "opencode").harness_slug(),
+            AgentKind::for_session(bot, "opencode")
+                .unwrap()
+                .harness_slug(),
             Some(slug),
             "{bot:?}"
         );
@@ -359,4 +361,34 @@ fn an_edit_without_a_prompter_reads_as_a_persons() {
         "actor": "macro|owner@example.com",
     }});
     assert_eq!(decoded_prompter(command), PrompterKind::User);
+}
+
+#[test]
+fn a_session_slug_resolves_its_runtime_and_a_blank_one_is_an_error() {
+    let persona = BotId::new_from_uuid(Uuid::from_u128(0xa6e17));
+    assert_eq!(
+        AgentKind::for_session(persona, "cursor"),
+        Ok(AgentKind::Cursor)
+    );
+    assert_eq!(
+        AgentKind::for_session(persona, "macro-inmem"),
+        Ok(AgentKind::InMemory)
+    );
+    assert_eq!(
+        AgentKind::for_session(persona, "macrod"),
+        Ok(AgentKind::External)
+    );
+    assert_eq!(
+        AgentKind::for_session(persona, "opencode"),
+        Ok(AgentKind::External)
+    );
+    assert_eq!(
+        AgentKind::for_session(persona, "").unwrap_err().to_string(),
+        "blank harness slug \"\""
+    );
+    // A fixed bot's slug is deployment configuration and is not read.
+    assert_eq!(
+        AgentKind::for_session(CODEX_BOT_ID, ""),
+        Ok(AgentKind::CodexCloud)
+    );
 }

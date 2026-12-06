@@ -7,8 +7,8 @@ shows them in a terminal panel. See `docs/architecture/macro-computers.md`.
 
 ## Checks
 
-- `timeout 30m cargo nextest run -p coding_agent_worker`; plain `cargo test`
-  can hang for hours.
+- `cargo nextest run -p coding_agent_worker` (~20 s; nextest kills a test
+  stuck past two minutes). Plain `cargo test` has no such limit.
 - `just run` here serves `<repo root>/macrod.toml`, not `~/.macrod/macrod.toml`.
 - Release: `OPENSSL_NO_VENDOR=0 just build-static` (Nix devshell); after panel,
   relay or allocator changes run `e2e/memory_soak.py --binary` on it.

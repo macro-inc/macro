@@ -300,10 +300,11 @@ export class DocumentNamespace {
   }
 
   /**
-   * Create a new, empty PowerPoint (.pptx) presentation: 16:9, the Office
-   * theme, the standard layouts (Title Slide, Title and Content, Section
-   * Header, Two Content, Comparison, Title Only, Blank and more) and one
-   * empty Title Slide. It is saved before this returns: keep it even when
+   * Create an empty PowerPoint deck.
+   *
+   * It is 16:9, with the Office theme, the standard layouts (Title Slide,
+   * Title and Content, Section Header, Two Content, Comparison, Title Only,
+   * Blank and more) and one empty Title Slide. It is saved before this returns: keep it even when
    * filling it fails. Fill it with `editPresentation` (read its ids with
    * `readPresentation` first) and check it with `renderPresentation`.
    *
@@ -317,7 +318,8 @@ export class DocumentNamespace {
    *   { op: 'setText', slide: 256, shape: 3, text: 'Results and plans' },
    *   { op: 'addSlide', layout: 'Title and Content', title: 'Highlights' },
    * ]);
-   * return { data: { deck, outline }, images: (await deck.renderPresentation()).images };
+   * const { images } = await deck.renderPresentation();
+   * return { data: { deck, outline }, images: images.map(({ image }) => image) };
    * ```
    *
    * @write

@@ -1,10 +1,15 @@
-//! W3C trace context carried in ACP's extensible `_meta` object.
+//! W3C trace context across hops: carried in ACP's extensible `_meta` object,
+//! in an MCP request's `_meta`, and stored as a `traceparent` string beside
+//! durable work (a queued effect, a logged event) for whoever picks it up.
 //!
 //! Only context is transported: content capture and GenAI span ownership stay
-//! with the session actor. Runtimes that do not understand this key ignore it.
+//! with the session actor. Runtimes that do not understand these keys ignore
+//! them.
 
 #[cfg(test)]
 mod test;
+
+use std::collections::HashMap;
 
 use opentelemetry::propagation::{Extractor, Injector};
 use opentelemetry::trace::TraceContextExt as _;
@@ -128,5 +133,35 @@ pub fn link(span: &tracing::Span, meta: Option<&Map<String, Value>>) {
     let producer = context.span().span_context().clone();
     if producer.is_valid() {
         span.add_link(producer);
+    }
+}
+
+/// The current span's W3C `traceparent`, to store beside durable work;
+/// absent when no tracing provider is enabled.
+pub fn traceparent() -> Option<String> {
+    let mut carrier = HashMap::new();
+    opentelemetry::global::get_text_map_propagator(|propagator| {
+        propagator.inject_context(&tracing::Span::current().context(), &mut carrier)
+    });
+    carrier.remove("traceparent")
+}
+
+/// Parent `span` on a stored `traceparent` ([`traceparent`]). Call it before
+/// the span is entered; a span already running links to it instead. Missing
+/// or malformed context is ignored.
+pub fn attach(span: &tracing::Span, traceparent: Option<&str>) {
+    let Some(traceparent) = traceparent else {
+        return;
+    };
+    let carrier = HashMap::from([("traceparent".to_owned(), traceparent.to_owned())]);
+    let parent = opentelemetry::global::get_text_map_propagator(|propagator| {
+        propagator.extract_with_context(&opentelemetry::Context::new(), &carrier)
+    });
+    let origin = parent.span().span_context().clone();
+    if !origin.is_valid() {
+        return;
+    }
+    if span.set_parent(parent).is_err() {
+        span.add_link(origin);
     }
 }

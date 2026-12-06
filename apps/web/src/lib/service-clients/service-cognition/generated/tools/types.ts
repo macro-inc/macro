@@ -1967,14 +1967,70 @@ export type EditOp =
        */
       shape: number;
       /**
-       * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`.
+       * Cells to write on the chart's data sheet.
+       */
+      cells: ChartCellEdit[];
+      /**
+       * Where the chart's data lives after the edit (kept when omitted).
+       */
+      ranges?: ChartDataRanges | null;
+      op: 'setChartCells';
+    }
+  | {
+      /**
+       * Slide id.
+       */
+      slide: number;
+      /**
+       * Graphic frame id.
+       */
+      shape: number;
+      /**
+       * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,
+       * `scatter`, `bubble`, `radar`, `stock`, or `surface`.
        */
       kind: string;
       /**
-       * `clustered`, `stacked`, `percentStacked`, or `standard` (kept or the type's default when omitted).
+       * `clustered`, `stacked`, `percentStacked`, or `standard` for bar,
+       * column, line, and area charts (kept or the type's default when omitted).
        */
       grouping?: string | null;
+      /**
+       * Scatter: `marker` (default), `lineMarker`, `line`, `smoothMarker`,
+       * or `smooth`. Radar: `standard` (default), `marker`, or `filled`.
+       * Surface: `3d` (default), `wireframe3d`, `contour`, or
+       * `wireframeContour`.
+       */
+      style?: string | null;
       op: 'setChartType';
+    }
+  | {
+      /**
+       * Slide id.
+       */
+      slide: number;
+      /**
+       * Graphic frame id.
+       */
+      shape: number;
+      /**
+       * The series' index in the outline's `series`.
+       */
+      series: number;
+      /**
+       * `bar`, `column`, `line`, or `area`.
+       */
+      kind: string;
+      /**
+       * `clustered`, `stacked`, `percentStacked`, or `standard` (joins a
+       * plot of that kind whatever its grouping when omitted).
+       */
+      grouping?: string | null;
+      /**
+       * On the secondary axis (kept when omitted).
+       */
+      secondaryAxis?: boolean | null;
+      op: 'setSeriesChartType';
     }
   | {
       /**
@@ -3037,8 +3093,8 @@ export type NewShape =
        * Process), `chevron1` (Basic Chevron Process), `cycle2` (Basic
        * Cycle), `radial1` (Basic Radial: the first item is the center,
        * level-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`
-       * (Organization Chart), `venn1` (Basic Venn), or `pyramid1` (Basic
-       * Pyramid).
+       * (Organization Chart), `hierarchy4` (Table Hierarchy), `venn1`
+       * (Basic Venn), or `pyramid1` (Basic Pyramid).
        */
       layout: string;
       /**
@@ -3076,6 +3132,71 @@ export type BorderEdges =
   | 'right'
   | 'insideHorizontal'
   | 'insideVertical';
+/**
+ * What a cell of a chart's workbook holds after a
+ * [`EditOp::SetChartCells`](super::EditOp::SetChartCells).
+ */
+export type ChartCellValue =
+  | {
+      type: 'empty';
+    }
+  | {
+      /**
+       * The value.
+       */
+      value: number;
+      type: 'number';
+    }
+  | {
+      /**
+       * The text.
+       */
+      text: string;
+      type: 'text';
+    }
+  | {
+      /**
+       * The formula without its leading `=` (`SUM(B2:B3)`).
+       */
+      formula: string;
+      result: ChartCellResult;
+      type: 'formula';
+    };
+/**
+ * A formula's calculated result in a [`ChartCellValue::Formula`].
+ */
+export type ChartCellResult =
+  | {
+      type: 'empty';
+    }
+  | {
+      /**
+       * The value.
+       */
+      value: number;
+      type: 'number';
+    }
+  | {
+      /**
+       * The text.
+       */
+      text: string;
+      type: 'text';
+    }
+  | {
+      /**
+       * The value.
+       */
+      value: boolean;
+      type: 'bool';
+    }
+  | {
+      /**
+       * The error as Excel writes it.
+       */
+      code: string;
+      type: 'error';
+    };
 /**
  * An animation's effect group (PowerPoint's Entrance, Emphasis, Exit, and
  * Motion Paths galleries).
@@ -3324,8 +3445,8 @@ export type SmartArtEdit =
        * List), `hList1` (Horizontal Bullet List), `process1` (Basic
        * Process), `chevron1` (Basic Chevron Process), `cycle2` (Basic
        * Cycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),
-       * `orgChart1` (Organization Chart), `venn1` (Basic Venn), or
-       * `pyramid1` (Basic Pyramid); a full id
+       * `orgChart1` (Organization Chart), `hierarchy4` (Table Hierarchy),
+       * `venn1` (Basic Venn), or `pyramid1` (Basic Pyramid); a full id
        * (`urn:microsoft.com/office/officeart/2005/8/layout/process1`) or
        * the display name also works.
        */
@@ -9614,7 +9735,7 @@ export interface EditPipelineResponse {
   summary: string;
 }
 /**
- * Edit a PowerPoint (.pptx) presentation: an ordered batch of operations applied atomically and saved as a new version, so if any operation fails nothing is saved. To make a new deck from an existing one instead (a translation, a variant, a copy to rework), pass saveAs (when translating, cover every text shape, table cell, chart title and speaker note): the edited deck is created as a new presentation, whose documentId is returned for further batches, and the original is left unchanged; operations may then be empty for a plain copy. ReadPresentation first; address slides and shapes by the ids it reports (slide ids are not slide numbers). Positions and sizes are in points from the slide's top-left corner. Text offsets count characters within a paragraph; \n separates paragraphs. Colors are RRGGBB hex or theme names (accent1-accent6, tx1, tx2, bg1, bg2). Use setText to rewrite a shape's text (it keeps each paragraph's formatting), formatText/formatParagraphs for styling (the whole shape when no range is given), formatBody for a text box's margins, autofit, columns, and Text Direction (vertical or stacked text, in table cells too), addSlide with a layout name for new slides (title and body fill its placeholders), addShape for text boxes, preset shapes, lines, tables, charts, or images, setChartData/setChartType/formatChart for charts the read marks editable, mergeCells/formatCells/setTableStyle/setTableGrid for tables (cell text through the text ops with cell), cropPicture/formatPicture for pictures (crop, fill or fit the frame, brightness, contrast, recolor, transparency), groupShapes/ungroupShape, setSlideLayout, setTransition, setAnimations/addAnimation/removeAnimations for a slide's click-through animations (entrance, emphasis, exit, and motion path effects by name, in playback order; setAnimations replaces the whole list and keeps listed existing ones), setShapeEffects for shadows, glows, soft edges, and reflections (by gallery preset name or options; formatText takes text shadow and glow too), setCustomGeometry to redraw a shape's outline as paths in shape-local points (moveTo/lineTo/cubicBezTo/quadBezTo/arcTo/close; the box follows the paths, keeping its formatting and text), mergeShapes to union/combine/fragment/intersect/subtract overlapping shapes (in selection order; the first shape's formatting and id win), SmartArt through addShape {kind: smartArt, layout, items: [{text, level}], colors, style}, editSmartArt (setText, addNode, deleteNode, promote, demote, moveUp, moveDown, setNodes, setLayout, setColors, setStyle, reset, by the node ids the read lists) and convertSmartArt (to shapes or text), equations with insertEquation (LaTeX-style linear text such as \frac{a}{b}, x^2, \sqrt{x}, \sum_{i=1}^{n}; without shape it makes a new centered text box) and setEquation (an equation stands in its paragraph as one U+FFFC character at the index the read lists; delete it with deleteText over that character), review comments with addComment/replyComment/editComment/resolveComment/deleteComment/deleteAllComments (thread ids from the read; legacy threads can only be edited or deleted; sign them with the user's name), slide masters and layouts by passing a master or layout id (the read lists them, at least 2147483648) as slide to shape, text, table, picture, or background ops so the change reaches every slide using it, plus addLayout/renameLayout/deleteLayout/insertPlaceholder/setLayoutOptions and setBackgroundStyle (1-12), setThemeColors/setThemeFonts to restyle the whole deck through its theme (prefer them over recoloring shapes one by one), setHeaderFooter for slide numbers, dates, and footers (omit slides to apply to all), setSlideSize to change the slide size (scale fit shrinks content to the new size), addSection/renameSection/removeSection/moveSection to organize slides into sections (by the section ids the read reports), setGuides to replace the deck's drawing guides, and replaceText for find-and-replace across the deck. Ids of created slides and shapes are returned with the changed slides as they now read; check them. The result also shows the changed slides as images (up to 8, in at most two images; with saveAs, RenderPresentation the copy instead); look at them for overflowing or overlapping text, alignment and contrast, and fix what is wrong with another batch. Use RenderPresentation to look at other slides. The images are shown once and are not kept in the conversation. At most 100 operations.
+ * Edit a PowerPoint (.pptx) presentation: an ordered batch of operations applied atomically and saved as a new version, so if any operation fails nothing is saved. To make a new deck from an existing one instead (a translation, a variant, a copy to rework), pass saveAs (when translating, cover every text shape, table cell, chart title and speaker note): the edited deck is created as a new presentation, whose documentId is returned for further batches, and the original is left unchanged; operations may then be empty for a plain copy. ReadPresentation first; address slides and shapes by the ids it reports (slide ids are not slide numbers). Positions and sizes are in points from the slide's top-left corner. Text offsets count characters within a paragraph; \n separates paragraphs. Colors are RRGGBB hex or theme names (accent1-accent6, tx1, tx2, bg1, bg2). Use setText to rewrite a shape's text (it keeps each paragraph's formatting), formatText/formatParagraphs for styling (the whole shape when no range is given), formatBody for a text box's margins, autofit, columns, and Text Direction (vertical or stacked text, in table cells too), addSlide with a layout name for new slides (title and body fill its placeholders), addShape for text boxes, preset shapes, lines, tables, charts, or images, setChartData/setChartType/setSeriesChartType/formatChart for charts the read marks editable (setSeriesChartType makes a combination chart, a series on a secondary axis), mergeCells/formatCells/setTableStyle/setTableGrid for tables (cell text through the text ops with cell), cropPicture/formatPicture for pictures (crop, fill or fit the frame, brightness, contrast, recolor, transparency), groupShapes/ungroupShape, setSlideLayout, setTransition, setAnimations/addAnimation/removeAnimations for a slide's click-through animations (entrance, emphasis, exit, and motion path effects by name, in playback order; setAnimations replaces the whole list and keeps listed existing ones), setShapeEffects for shadows, glows, soft edges, and reflections (by gallery preset name or options; formatText takes text shadow and glow too), setCustomGeometry to redraw a shape's outline as paths in shape-local points (moveTo/lineTo/cubicBezTo/quadBezTo/arcTo/close; the box follows the paths, keeping its formatting and text), mergeShapes to union/combine/fragment/intersect/subtract overlapping shapes (in selection order; the first shape's formatting and id win), SmartArt through addShape {kind: smartArt, layout, items: [{text, level}], colors, style}, editSmartArt (setText, addNode, deleteNode, promote, demote, moveUp, moveDown, setNodes, setLayout, setColors, setStyle, reset, by the node ids the read lists) and convertSmartArt (to shapes or text), equations with insertEquation (LaTeX-style linear text such as \frac{a}{b}, x^2, \sqrt{x}, \sum_{i=1}^{n}; without shape it makes a new centered text box) and setEquation (an equation stands in its paragraph as one U+FFFC character at the index the read lists; delete it with deleteText over that character), review comments with addComment/replyComment/editComment/resolveComment/deleteComment/deleteAllComments (thread ids from the read; legacy threads can only be edited or deleted; sign them with the user's name), slide masters and layouts by passing a master or layout id (the read lists them, at least 2147483648) as slide to shape, text, table, picture, or background ops so the change reaches every slide using it, plus addLayout/renameLayout/deleteLayout/insertPlaceholder/setLayoutOptions and setBackgroundStyle (1-12), setThemeColors/setThemeFonts to restyle the whole deck through its theme (prefer them over recoloring shapes one by one), setHeaderFooter for slide numbers, dates, and footers (omit slides to apply to all), setSlideSize to change the slide size (scale fit shrinks content to the new size), addSection/renameSection/removeSection/moveSection to organize slides into sections (by the section ids the read reports), setGuides to replace the deck's drawing guides, and replaceText for find-and-replace across the deck. Ids of created slides and shapes are returned with the changed slides as they now read; check them. The result also shows the changed slides as images (up to 8, in at most two images; with saveAs, RenderPresentation the copy instead); look at them for overflowing or overlapping text, alignment and contrast, and fix what is wrong with another batch. Use RenderPresentation to look at other slides. The images are shown once and are not kept in the conversation. At most 100 operations.
  */
 export interface EditPresentation {
   /**
@@ -9893,9 +10014,25 @@ export interface ChartSeriesData {
    */
   name: string;
   /**
-   * One value per category (`null` for a blank).
+   * One value per category (`null` for a blank); a scatter or bubble
+   * series' y values.
    */
   values: (number | null)[];
+  /**
+   * A scatter or bubble series' x values, one per value (kept when
+   * omitted; a new series shares or copies the previous one's).
+   */
+  x?: (number | null)[] | null;
+  /**
+   * A bubble series' sizes, one per value (kept when omitted; 1 for a
+   * new series).
+   */
+  sizes?: (number | null)[] | null;
+  /**
+   * For a new series of a combination chart: the index of the plot it
+   * joins (the outline's `plots`; the last series' plot when omitted).
+   */
+  plot?: number | null;
 }
 /**
  * One bullet of a SmartArt graphic's text: a node and its outline level.
@@ -9941,6 +10078,59 @@ export interface BorderLine {
    * Preset dash (`solid`, `dash`, `dot`, `dashDot`, `lgDash`, `sysDash`, `sysDot`).
    */
   dash?: string | null;
+}
+/**
+ * One cell a [`EditOp::SetChartCells`](super::EditOp::SetChartCells) writes.
+ */
+export interface ChartCellEdit {
+  /**
+   * The cell on the chart's data sheet (`B2`).
+   */
+  cell: string;
+  value: ChartCellValue;
+}
+/**
+ * Where a chart's data lives on its data sheet, as cell ranges without the
+ * sheet (`B1:L1`).
+ */
+export interface ChartDataRanges {
+  /**
+   * The category labels: one row or column (absent when the chart has none).
+   */
+  categories?: string | null;
+  /**
+   * The series in plot order.
+   */
+  series: ChartSeriesRange[];
+}
+/**
+ * Where one series' name and values live.
+ */
+export interface ChartSeriesRange {
+  /**
+   * The name's cell (absent for a name the chart holds itself).
+   */
+  name?: string | null;
+  /**
+   * The values (y values of a scatter or bubble series): one row or
+   * column, as long as the categories.
+   */
+  values: string;
+  /**
+   * A scatter or bubble series' x values, as long as its values.
+   */
+  x?: string | null;
+  /**
+   * A bubble series' sizes, as long as its values.
+   */
+  sizes?: string | null;
+  /**
+   * The chart's series this range is for (0-based, in plot order), so a
+   * series keeps its plot and formatting when an earlier one is removed.
+   * Once any range names one, ranges without it are new series and series
+   * no range names are removed; with none, series match by position.
+   */
+  series?: number | null;
 }
 /**
  * A series color for [`EditOp::FormatChart`](super::EditOp::FormatChart).
@@ -10912,7 +11102,7 @@ export interface CompanyPropertyOption {
   displayValue: string;
 }
 /**
- * Get all properties attached to an entity (document, project, CRM company, etc.). Tasks are targeted as entity_type=document. Returns property definitions with their current values and available options for select-type properties. Select and tag values also come back resolved as human-readable labels in currentValueLabels. Tags are properties with dataType "tag"; only tags visible to the user (their own and their team's) are returned. Use ListTags to see every tag available to the user, and SetEntityProperty with the tag definition id and add_option_ids/remove_option_ids to apply or remove tags. For task documents, system properties (Assignees, Status, Priority, Due Date, etc.) are always present — you can update them directly with SetEntityProperty using well-known IDs without calling this first. Start Date and Project appear only once set. For CRM companies (entity_type=company, entity_id=the company UUID) and contacts (entity_type=contact), this returns the record's custom properties; a company's deals (stage, owner, revenue) live on its pipeline entries (FindPipelineEntries).
+ * Get all properties attached to an entity (document, project, CRM company, etc.). Tasks are targeted as entity_type=document. Returns property definitions with their current values and available options for select-type properties. Select and tag values also come back resolved as human-readable labels in currentValueLabels. Tags are properties with dataType "tag"; only properties whose definitions the user can read (their own, their team's, and system fields) are returned. Use ListTags to see every tag available to the user, and SetEntityProperty with the tag definition id and add_option_ids/remove_option_ids to apply or remove tags. For task documents, system properties (Assignees, Status, Priority, Due Date, etc.) are always present — you can update them directly with SetEntityProperty using well-known IDs without calling this first. Start Date and Project appear only once set. For CRM companies (entity_type=company, entity_id=the company UUID) and contacts (entity_type=contact), this returns the record's custom properties; a company's deals (stage, owner, revenue) live on its pipeline entries (FindPipelineEntries).
  */
 export interface GetEntityProperties {
   /**

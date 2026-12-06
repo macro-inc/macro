@@ -170,13 +170,6 @@ pub enum ConnectionRecorded {
 pub struct RuntimeAccepts {
     /// `ToRuntimeMessage::AgentsChanged`.
     pub agents_changed: bool,
-    /// `ToRuntimeMessage::ApplyAgent`: without it the runtime can't run an
-    /// agent teammate.
-    pub apply_agent: bool,
-    /// Its image keeps the browser network's key from the agent: without
-    /// it, `ApplyAgent` goes without the key, and the computer's browser
-    /// browses directly.
-    pub browser_network_key: bool,
 }
 
 /// A harness and one of its runtime connections.

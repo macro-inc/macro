@@ -3,8 +3,7 @@ import type {
   EditOp,
   WordDocumentOperation,
 } from '../../../generated/storage/types.gen';
-import type { MacroClient } from '../../utils/client';
-import { StaticImage } from '../images/image';
+import type { StaticImage } from '../images/image';
 import type { Document } from './document';
 
 /**
@@ -44,30 +43,12 @@ export interface PresentationCopy extends PresentationEditResult {
   document: Document;
 }
 
-/**
- * A PNG of one or more slides from `Document.renderPresentation`, kept as the
- * caller's static file. Several slides share one image as a two-column grid,
- * left to right, then top to bottom.
- */
-export class PresentationRenderImage extends StaticImage {
-  /** @internal Built from the render response. */
-  constructor(
-    client: MacroClient,
-    id: string,
-    /** Image width in pixels. */
-    override readonly width: number,
-    /** Image height in pixels. */
-    override readonly height: number,
-    /** 1-based slide numbers the image shows, in grid order. */
-    readonly slides: number[],
-  ) {
-    super(id, `${client.hosts['static-files']}/file/${id}`, width, height);
-  }
-
-  /** Serialize the render without its client. */
-  override toJSON() {
-    return { ...super.toJSON(), slides: this.slides };
-  }
+/** A PNG of slides from `Document.renderPresentation`, a static file. */
+export interface PresentationRenderImage {
+  /** The PNG; pass it in a code-mode result's `images` to look at it. */
+  image: StaticImage;
+  /** 1-based slides it shows, in two columns when there are several. */
+  slides: number[];
 }
 
 /** Slides rendered by `Document.renderPresentation`. */

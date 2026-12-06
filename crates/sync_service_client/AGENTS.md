@@ -10,3 +10,5 @@ module per endpoint. A new endpoint needs its matching handler in
 - `document_state::update_import_links` is the internal compare-and-swap for
   the active Notion import: it takes a signed owner token and the inspected
   revision. Ordinary callers use `update_document`.
+- `document_state::current_state` (state-only `/snapshot`, 256 MiB cap) and
+  `version` serve server readers and answer `None` without a room.

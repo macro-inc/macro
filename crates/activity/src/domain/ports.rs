@@ -288,6 +288,7 @@ pub trait ActivityReads {
     /// in one round trip. Entities with no activity are absent from the map.
     fn entity_activity(
         &self,
+        viewer: &MacroUserIdStr<'_>,
         keys: &[(EntityType, String)],
         per_entity_limit: u32,
     ) -> impl Future<Output = Result<EntityActivityMap, Self::Err>> + Send;

@@ -577,14 +577,39 @@ pub enum GetOrCreateAction {
     Create,
 }
 
+/// Type of channel to create: private, direct message or team. Public
+/// channels can't be created.
+// Existing public channels still read as `ChannelType::Public`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum CreateChannelType {
+    /// Private group channel.
+    Private,
+    /// One-to-one direct message channel.
+    DirectMessage,
+    /// Team channel.
+    Team,
+}
+
+impl From<CreateChannelType> for ChannelType {
+    fn from(value: CreateChannelType) -> Self {
+        match value {
+            CreateChannelType::Private => Self::Private,
+            CreateChannelType::DirectMessage => Self::DirectMessage,
+            CreateChannelType::Team => Self::Team,
+        }
+    }
+}
+
 /// Request to create a channel.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
 pub struct CreateChannelRequest {
     /// Optional channel name.
     pub name: Option<String>,
-    /// Channel type.
-    pub channel_type: ChannelType,
+    /// Channel type. Public channels can't be created.
+    pub channel_type: CreateChannelType,
     /// Team id for team channels.
     pub team_id: Option<Uuid>,
     /// Whether team members automatically join this channel. Defaults to false.

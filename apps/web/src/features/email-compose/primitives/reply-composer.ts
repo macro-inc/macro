@@ -2009,6 +2009,7 @@ export function createReplyComposer(
     operationSource,
     retryDraft,
     flushLocal: autosave.flushLocal,
+    flushPending: autosave.flushPending,
     localSaveState: autosave.localSaveState,
     onContentChange: handleChange,
     handleUserMention,

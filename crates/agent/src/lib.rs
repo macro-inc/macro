@@ -14,6 +14,7 @@ mod stream;
 pub mod structured_output;
 mod system_prompt;
 mod telemetry;
+mod text_tool_call;
 mod tool_adapter;
 mod tool_media;
 mod tool_result_limit;

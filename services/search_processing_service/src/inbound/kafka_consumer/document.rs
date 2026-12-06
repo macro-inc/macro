@@ -162,6 +162,7 @@ async fn process_document_index_action(
                 &context.db,
                 context.s3_client.as_ref(),
                 &context.document_storage_bucket,
+                context.live_word.as_ref(),
                 &message,
             )
             .await
@@ -177,6 +178,7 @@ async fn process_document_index_action(
                 context.s3_client.as_ref(),
                 &context.document_storage_bucket,
                 context.lexical_client.as_ref(),
+                context.live_word.as_ref(),
                 &message,
             )
             .await

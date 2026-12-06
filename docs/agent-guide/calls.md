@@ -1132,6 +1132,15 @@ share the setup ID and that media failures remain visible when join succeeds.
 
 ### Sharing a call
 
+The owner's saved-call **Share** menu lists channel grants and the saved link
+scope on desktop and phones. Remove a channel in **People** to revoke that
+channel's access; other channel grants and link access still apply. Deleting a
+message that shared the call does not revoke its channel grant. A failed policy
+read shows **Retry**, never an empty roster or **Just me** as a privacy claim.
+If a background refresh fails after a successful read, the last loaded settings
+stay visible with a warning and **Retry**.
+
+
 With quick calls enabled, channel calls use the same **Copy Meeting Url** button
 as instant and scheduled calls. Clicking it creates the share link and copies it;
 opening the call tab alone does not create a link. If loading fails, click again

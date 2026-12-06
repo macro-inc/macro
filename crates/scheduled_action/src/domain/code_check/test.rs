@@ -103,6 +103,7 @@ impl RoutineCode for Checker {
         _: &routine_program::CodeStep,
         _: &str,
         _: &[String],
+        _: Option<ai_usage::RoutineUsage>,
     ) -> Result<String, String> {
         unreachable!("saving never rewrites code")
     }

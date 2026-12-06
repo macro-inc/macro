@@ -60,16 +60,20 @@ fi
 echo "::add-mask::$database_url"
 printf '%s' "$database_url" >"$secrets/database.url"
 
+# No computers named: every agent computer, which image-upgrade reads.
+computers=(--every-agent-computer)
+[ -z "$COMPUTERS" ] || computers=(--computers "$COMPUTERS")
 upgrade_id=$(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY \
   "$bin" start --environment dev --database-url-file "$secrets/database.url" \
-  --manifest "$secrets/manifest.json" --computers "$COMPUTERS" --batch-size "$BATCH_SIZE" \
+  --manifest "$secrets/manifest.json" "${computers[@]}" --batch-size "$BATCH_SIZE" \
   --idle-wait-minutes "$IDLE_WAIT_MINUTES" --reconnect-timeout-minutes "$RECONNECT_TIMEOUT_MINUTES" \
   --created-by "$RUN_URL")
 echo "upgrade $upgrade_id recorded"
 
 # Idle wait, plus per computer a replacement and a reconnect window, plus
 # staging; the control plane carries on if this job stops waiting.
-count=$(tr ',' '\n' <<<"$COMPUTERS" | wc -l)
+# Every agent computer counts as the most an upgrade moves.
+if [ -n "$COMPUTERS" ]; then count=$(tr ',' '\n' <<<"$COMPUTERS" | wc -l); else count=50; fi
 timeout=$((IDLE_WAIT_MINUTES + 60 + count * (RECONNECT_TIMEOUT_MINUTES + 5)))
 # Under the job's 360 minutes, so the cleanup above runs.
 if [ "$timeout" -gt 300 ]; then timeout=300; fi

@@ -13,6 +13,7 @@ import { type Accessor, batch, createSignal } from 'solid-js';
 import type { CommentAuthor } from '../context/pptx-editor-context';
 import type { Point } from '../core/geometry';
 import type { PresentationSession } from './create-presentation-session';
+import type { PaneSlotState } from './create-right-pane';
 import type { SlideEditor } from './create-slide-editor';
 
 /** A comment being written, before it is posted. */
@@ -27,8 +28,8 @@ export interface CommentsOptions {
   editor: SlideEditor;
   canEdit: Accessor<boolean>;
   author: Accessor<CommentAuthor>;
-  /** Called when the Comments pane opens (other panes make way). */
-  onShowPane?: () => void;
+  /** Whether the Comments pane shows: its place in the editor's right-side slot. */
+  pane: PaneSlotState;
 }
 
 /** Where a thread's marker sits (slide points), PowerPoint-style. */
@@ -53,11 +54,8 @@ function allThreads(session: PresentationSession) {
 
 export function createComments(options: CommentsOptions) {
   const { session, editor } = options;
-  const [paneOpen, setPaneOpenRaw] = createSignal(false);
-  const setPaneOpen = (open: boolean) => {
-    if (open && !paneOpen()) options.onShowPane?.();
-    setPaneOpenRaw(open);
-  };
+  const paneOpen = options.pane.open;
+  const setPaneOpen = options.pane.setOpen;
   /** Show Markup: comment markers on the slide. */
   const [markup, setMarkup] = createSignal(true);
   const [selected, setSelected] = createSignal<string | null>(null);

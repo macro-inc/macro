@@ -256,7 +256,7 @@ finishes. Previews become selectable image nodes after upload and remote loading
 succeed; a failed upload removes its preview and reports the failure. Verify with
 a slow upload, then undo/redo the inserted batch and reopen the canvas. Blob URLs
 must never enter the saved scene. When opening a canvas, image nodes show a
-`skeleton-shimmer bg-skeleton` placeholder at their saved size until the image
+skeleton placeholder at their saved size until the image
 loads; this also applies to read-only embeds. Failed image requests display
 “Media unavailable” instead of an indefinite skeleton.
 
@@ -1110,7 +1110,16 @@ Layout and test hooks:
   `pptx-tab-table-layout`, `pptx-tab-chart-design`,
   `pptx-tab-smartart-design`). Undo/Redo sit left of the
   tabs; the save state (`pptx-save-state`), Download, and **Present**
-  (`pptx-present`) sit right. Home: clipboard and **Format Painter**
+  (`pptx-present`) sit right, then **Show tabs only**
+  (`pptx-ribbon-tabs-only`, Ctrl+F1; the body then opens over the slide
+  when a tab is clicked and closes after a command). The body
+  (`pptx-ribbon-row`) is PowerPoint's classic ribbon: named groups
+  (`role="group"`, their name underneath, a corner launcher opening the
+  format pane where PowerPoint has one) of large, small, stacked and split
+  buttons. A tab too wide for the window steps groups down from the right
+  (`data-level` 1 small buttons, 2 icons only, 3 folded into one button that
+  opens the group), so a control may sit inside its folded group's menu at
+  narrow widths. Home: clipboard and **Format Painter**
   (`pptx-format-painter`: click, then click a shape or select text to paint
   the selection's look and text formatting; double-click keeps it armed until
   Escape; the stage carries `data-format-painter` while armed), **New slide**
@@ -1134,7 +1143,9 @@ Layout and test hooks:
   clips up to 50 MB, or 2 MB in a shared presentation because the sync
   service keeps presentations under 4 MB, are embedded with a poster frame
   or speaker icon), Comment (`pptx-insert-comment`), Text
-  box (`pptx-insert-textbox`), and Link (`pptx-insert-link`). A selected
+  box (`pptx-insert-textbox`, pressed while armed: a click on the slide places
+  a 300 pt box there, a drag sets its width, the box opens for editing, and
+  Escape or the button again disarms it), and Link (`pptx-insert-link`). A selected
   video or audio shape shows Play (`pptx-media-play`), which plays it over
   the shape (`pptx-media-player`, with `pptx-media-video` or
   `pptx-media-audio`) until the slide is clicked; in a slide show a click on
@@ -1174,7 +1185,8 @@ Layout and test hooks:
   `pptx-thumbnail` button per slide, labelled `Slide N: <title>`, with
   `aria-current="true"` on the current one. Hovering a thumbnail shows
   **Duplicate slide**, **Hide slide**/**Show slide**, and **Delete slide**;
-  thumbnails reorder by dragging; right-click opens cut/copy/paste, new,
+  thumbnails reorder by dragging (on touch, by holding a thumbnail still
+  until it lifts, then dragging; `pptx-phone.browser.e2e.ts`); right-click opens cut/copy/paste, new,
   duplicate, delete, layout, background, and hide. **New slide** is at the
   bottom. Shift-click selects a range and Cmd/Ctrl-click adds or removes a
   slide (`aria-selected`; the status bar shows `pptx-status-selected`);
@@ -1242,23 +1254,54 @@ Layout and test hooks:
   operation on shapes, text, tables, pictures, and backgrounds with a
   master's or layout's id, and `addLayout`, `renameLayout`, `deleteLayout`,
   `insertPlaceholder`, `setLayoutOptions`, and `setBackgroundStyle`.
-- **Stage** (`pptx-stage`, focusable): click selects a shape
+- **Stage** (`pptx-stage`, focusable; `role="application"` named for the
+  slide, and `pptx-announcer` speaks the selection): click selects a shape
   (`pptx-selection`, handles `pptx-handle-<nw|n|ne|e|se|s|sw|w>` and
   `pptx-rotate-handle`); Shift/Cmd/Ctrl-click adds to the selection, dragging
   on empty slide draws a marquee (`pptx-marquee`), and several selected shapes
   show `pptx-selection-outline` boxes inside one handle box; drag moves,
-  handles resize (several shapes scale together) and rotate. Right-click opens
+  handles resize (several shapes scale together) and rotate. The rotation
+  handle shows a curved-arrow rotate cursor and each resize handle the
+  two-headed arrow along its on-screen direction (turned with the shape); the
+  stage keeps that cursor while the handle is dragged. A middle-button drag,
+  or a left drag while Space is held with the stage focused, pans the zoomed
+  stage (`pptx-stage-host`, grab cursor) without changing the selection. On
+  touch a finger on a shape selects and moves it, handles grow
+  (`pptx-handle-target-<handle>`, up to 44px), two fingers pinch to zoom and
+  pan, one finger dragged outside the shapes pans a zoomed slide or swipes to
+  the next or previous slide, a double tap outside the shapes fits the slide,
+  and a held finger there opens the slide's menu. Right-click opens
   a menu for what is under the pointer (shapes, text being edited, a table, a
   chart, or the empty slide). The stage covers exactly the slide, so slide
   point `(x, y)` is at `stage.left + x × stage.width / slideWidth`.
 - **Text**: double-click (or Enter/F2 on a selected text shape, or just start
-  typing) starts editing; keystrokes go to a hidden textarea
+  typing) starts editing; a double-click starts it with the word under the
+  pointer selected, on its second press, so a drag from there selects by
+  words. Presses made while the text's first layout loads (a Shift-click, a
+  third press, a drag) apply once it lands. Keystrokes go to a hidden textarea
   (`pptx-text-input`, "Slide text"). The caret is `pptx-caret`, an SVG line of
-  zero width, so assert it with `toBeAttached()`, not `toBeVisible()`. Escape
-  stops editing. Vertical text (Text Direction) is edited in place too: the
+  zero width, so assert it with `toBeAttached()`, not `toBeVisible()`; selected
+  text is drawn as `pptx-text-selection` polygons, one per line. While
+  editing, a click places the caret, a double-click selects a word, a
+  triple-click the paragraph, and a drag from any of them grows by characters,
+  words or paragraphs; Shift+click and Shift+arrows extend the selection, and
+  Ctrl/Cmd+A selects all of the box's text. The stage counts clicks itself
+  (`core/click-count.ts`): pointer events carry no click count. Escape
+  stops editing. Ctrl/Cmd+Z and Ctrl+Shift+Z/Ctrl+Y while editing undo and
+  redo that text's own steps in place, keeping the caret in the text; a step
+  that changed anything else ends editing first. Keys typed while editing is
+  still starting (right after a double-click, Insert ▸ Text box, or a click
+  into a table cell) land in that text in order, so tests need not wait for
+  the caret before typing. Vertical text (Text Direction) is edited in place too: the
   caret lies across the rotated line, and arrow keys follow the screen (in
   text rotated 90°, Down is the next character and Left the next line).
   Turning a text box that resizes to fit its text swaps its width and height.
+  On touch, a tap on the selected text shape edits it with the caret at the
+  tap (a first tap only selects), a double tap edits with the word selected, a finger held on the
+  text being edited selects the word there, a selection shows knobs at its
+  ends (`pptx-selection-end-<start|end>`) that a finger drags, and a bar over
+  it (`pptx-text-touch-bar`) has Cut, Copy, Paste and Select all; a text box
+  opened by touch while small on screen is zoomed in on.
 - **Tables**: press a table that isn't selected and drag to move it, or
   release without dragging to type in the clicked cell in place (same
   caret); Tab and
@@ -1271,9 +1314,19 @@ Layout and test hooks:
   vertical cell's row grows to its text). Drag a column or row border of a
   selected table to resize it. To move a table that is already selected,
   drag near the frame's edge, or click outside it first.
-- **Charts**: double-click a chart, or **Edit data** (`pptx-chart-edit-data`)
-  on Chart Design, opens the data grid (`pptx-chart-data`, cells
-  `pptx-chart-cell-<row>-<col>`, **Apply** `pptx-chart-apply`); Chart Design
+- **Charts**: double-click a chart, **Edit data** (`pptx-chart-edit-data`)
+  on Chart Design, or **Edit data…** in its context menu opens its data. A
+  chart whose data lives in its embedded workbook (every inserted chart, and
+  most PowerPoint ones; the outline's `chart.data`) opens that workbook in a
+  spreadsheet grid docked under the slide (`pptx-chart-data`, the grid is
+  `role="grid"`, cells `[data-address="B2"]`, close `pptx-chart-data-close`,
+  errors `pptx-chart-data-error`): cells show their Excel formats, formulas
+  recalculate, the cells the chart reads are outlined (names red, categories
+  purple, values blue), and the chart redraws as each cell is committed, all
+  one undo step per opening. Typing just past the data adds a category or a
+  series; inserting or deleting rows and columns from the headers moves the
+  chart's ranges. Other charts open a simple dialog (cells
+  `pptx-chart-cell-<row>-<col>`, **Apply** `pptx-chart-apply`). Chart Design
   also changes the type (`pptx-chart-type`), title, legend, data labels, and
   colors.
 - **Equations** (Office Math, typeset by the engine): Insert ▸ **Equation**
@@ -1401,17 +1454,47 @@ Layout and test hooks:
   stays a picture with its image in place), replaces the shapes, and is
   selected (Fragment selects every piece); curves stay curves. Engine and
   AI spelling: `mergeShapes` with `shapes` in selection order.
-- **Format pane** (`pptx-format-pane`): Format shape… in menus opens fill and
-  line, size and position (with alt text `pptx-alt-text`), and text box and
-  paragraph settings (Text box's Text direction select is
-  `pptx-pane-text-direction`); Format background… opens the slide background. Its
-  tabs (`pptx-pane-tab-<shape|effects|size|picture|text>`) include
-  **Effects** (shadow, reflection, glow, and soft edge presets and values,
-  such as `pptx-pane-shadow-blur` and `pptx-pane-glow-size`) and, for
-  pictures, **Picture** (`pptx-pane-brightness`, `pptx-pane-contrast`,
+- **Format pane** (`pptx-format-pane`): Format shape… in menus opens it.
+  Icon tabs (a radio group
+  named Format: Fill & line, Effects, Size & position, Picture for pictures,
+  Text box) switch sections. Every control shows the effective value,
+  inherited from the layout, master or theme or not. **Fill & line**: fill
+  and line as segmented choices, then color (`pptx-pane-fill-color`,
+  `pptx-pane-line-color`), `pptx-pane-fill-transparency`, a gradient's
+  start and end colors and `pptx-pane-fill-angle`, `pptx-pane-line-width`, and pickers drawing the dash or arrowhead
+  (`pptx-pane-line-<dash|head|tail>`). **Effects**: shadow, reflection,
+  glow, and soft edges, each switched on from its header and folded while
+  off, with presets and values such as `pptx-pane-shadow-blur` and
+  `pptx-pane-glow-size`. **Size & position** (alt text `pptx-alt-text`).
+  **Picture** (`pptx-pane-brightness`, `pptx-pane-contrast`,
   `pptx-pane-recolor`, `pptx-pane-transparency`, crop edges in percent
   `pptx-pane-crop-<left|top|right|bottom>`, and `pptx-pane-picture-reset`).
-  Sliders apply while dragged, one undo step per drag.
+  **Text box** (`pptx-pane-anchor`, `pptx-pane-text-direction`,
+  `pptx-pane-autofit`, margins, columns, wrap) and paragraph settings.
+  Sliders apply while dragged, one undo step per drag. A fill edit changes
+  only its own setting on each selected shape (a new color keeps the
+  transparency; transparency keeps each shape's color), and a margin edit
+  keeps each shape's other margins. The Animation, Selection,
+  Comments and Spelling panes share the same 320px shell and one slot:
+  opening one replaces whichever is open, and closing it leaves the slot
+  empty (`pptx-panes.browser.e2e.ts`); on phones every
+  pane opens as a bottom sheet (the fixture's `?phone`).
+- **Phones** (the fixture's `?phone`): a deck opens to view, with Edit (`pptx-phone-edit`) to turn editing on and Done (`pptx-phone-done`) to turn it off; a top bar (`pptx-phone-top-bar`:
+  Undo, Redo, the slide's place `pptx-status-slide`, `pptx-present`), the
+  slide at full width, the filmstrip (`pptx-slide-rail` as one row), and a
+  bottom toolbar (`pptx-phone-toolbar`: `pptx-phone-format`,
+  `pptx-phone-insert`, `pptx-phone-new-slide`, `pptx-phone-comments`,
+  `pptx-phone-more`). Insert and More open the ribbon's tab contents in a
+  sheet (`pptx-phone-ribbon`; pick a tab by its radio,
+  `getByRole('radio', { name: 'Home' })`). A chart's Edit Data opens its
+  grid under the slide. More ▸ View ▸ Slide Sorter shows the sorter in place
+  of the slide. No notes or status bar.
+- **Format background** (right-click the slide or a thumbnail, or Design ▸
+  Format Background): a dialog (`pptx-background-dialog`) with the slide's
+  fill, `pptx-background-reset` to follow the layout's background,
+  `pptx-background-apply-all` and `pptx-background-done`. While nothing is
+  selected, the Format pane shows the same fields inline under "Format
+  background" (`pptx-pane-background`), as PowerPoint's does.
 - **Find and replace** (`pptx-find`, Cmd/Ctrl+F and Cmd/Ctrl+H): find input
   `pptx-find-input`, `pptx-replace-input`, count `pptx-find-count`, and
   `pptx-replace-all`; Enter steps through matches, selecting each in its shape
@@ -1553,6 +1636,10 @@ Layout and test hooks:
   to where the same word sits on the next slide (`data-units` = words
   matched; sprites carry `data-shape`, `data-unit`, and `data-morph` =
   `from`/`to`). A click finishes it.
+  On touch, a swipe turns the slide, and a tap shows or hides the controls
+  (`pptx-slideshow-controls`, `data-shown` while up). The controls hide by
+  themselves after 2.5 s, and their buttons turn the slide
+  (`pptx-present-touch.browser.e2e.ts`).
 - **Presenter View** (Slide Show ▸ Presenter view `pptx-present-presenter`,
   Alt+F5): opens the audience show in a pop-up window (`pptx-audience-canvas`;
   double-click it for full screen) and turns the tab into the speaker
@@ -1570,16 +1657,9 @@ Layout and test hooks:
   `pptx-presenter-media-toggle`, `pptx-presenter-media-stop`, seek
   `pptx-presenter-media-seek`, time `pptx-presenter-media-time`). With the
   audience window closed, the console's copy plays the sound.
-- **Keyboard** on the stage: Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z (or Ctrl+Y),
-  Cmd/Ctrl+S saves now, Cmd/Ctrl+A selects all, Shift+Cmd/Ctrl+C and V copy
-  and paste formatting, Cmd/Ctrl+C/X/V copy, cut, and
-  paste shapes (and slides from the rail; also across decks), Cmd/Ctrl+D
-  duplicates, Cmd/Ctrl+G and Shift+Cmd/Ctrl+G group and ungroup, Cmd/Ctrl+] and
-  [ (with Shift: to front/back) reorder, Cmd/Ctrl+M adds a slide, arrows nudge
-  (Shift for 10 pt), Delete removes, Tab walks through shapes, PageUp/PageDown
-  change slides, F7 checks spelling, Ctrl+Alt+M adds a comment,
-  Cmd/Ctrl+±/0 and Cmd/Ctrl+wheel zoom. The status bar shows the
-  slide number and a zoom slider (`pptx-zoom` fits the slide).
+- **Keyboard**: PowerPoint's shortcuts, with Cmd for Ctrl on a Mac; see
+  [the table](#presentation-keyboard-shortcuts) below. The status bar shows
+  the slide number and a zoom slider (`pptx-zoom` fits the slide).
 - **Print** (`pptx-print-open` beside Download, or Cmd/Ctrl+P) opens
   `pptx-print`: layout (`pptx-print-layout-slides|notes|handouts3|handouts6`),
   all/current/range slides (`pptx-print-range`, e.g. `1-3, 5`), hidden slides,
@@ -1587,6 +1667,129 @@ Layout and test hooks:
   dialog; **Save as PDF** (`pptx-print-pdf`) downloads a PDF directly.
   `pptx-print-summary` shows the page count or progress.
 - **Speaker notes** (`pptx-notes`) sit below the slide.
+
+<a id="presentation-keyboard-shortcuts"></a>
+**Keyboard shortcuts.** Microsoft's "Keyboard shortcuts in PowerPoint", in
+one table (`block-pptx/core/shortcuts.ts`). The app's hotkey system runs it
+(the shortcut sheet lists it); on a touch device, where that system is off,
+the editor runs the same table itself, so an iPad's hardware keyboard keeps
+every shortcut. Where two rows share keys, what is selected decides: with
+nothing selected, Cmd/Ctrl+arrows move slides and Cmd/Ctrl+= zooms; with
+shapes or text, they nudge and set subscript. On a Mac, Cmd+] and [ promote
+and demote a paragraph while typing (Option+Shift+arrows extend the
+selection by a word there) and step the font a point otherwise. Shift+F3
+replaces only the letters that change, so formatting, links and equations
+stay.
+
+| Action | Windows, Linux | macOS |
+| --- | --- | --- |
+| **Slides and files** | | |
+| New slide | Ctrl+M | Cmd+M |
+| Duplicate slide | Ctrl+Shift+D | Cmd+Shift+D |
+| Next slide | Page Down | Page Down |
+| Previous slide | Page Up | Page Up |
+| Move slide up (nothing selected) | Ctrl+Up | Cmd+Up |
+| Move slide down (nothing selected) | Ctrl+Down | Cmd+Down |
+| Move slide to the beginning (nothing selected) | Ctrl+Shift+Up | Cmd+Shift+Up |
+| Move slide to the end (nothing selected) | Ctrl+Shift+Down | Cmd+Shift+Down |
+| Save | Ctrl+S | Cmd+S |
+| Save a copy (download) | Ctrl+Shift+S | Cmd+Shift+S |
+| Print | Ctrl+P | Cmd+P |
+| Undo | Ctrl+Z | Cmd+Z |
+| Redo | Ctrl+Y, Ctrl+Shift+Z | Cmd+Y, Cmd+Shift+Z |
+| Find | Ctrl+F | Cmd+F |
+| Replace | Ctrl+H, Ctrl+Shift+H | Cmd+H, Cmd+Shift+H |
+| **View and review** | | |
+| Slide show from the beginning | F5 | F5 |
+| Slide show from the current slide | Shift+F5 | Shift+F5 |
+| Presenter View | Alt+F5 | Option+F5 |
+| Presenter View from the current slide | Alt+Shift+F5 | Option+Shift+F5 |
+| Zoom in (nothing selected) | Ctrl+=, Ctrl+Shift+=, Ctrl+keypad + | Cmd+=, Cmd+Shift+=, Cmd+keypad + |
+| Zoom out | Ctrl+- | Cmd+- |
+| Fit slide to window | Ctrl+Alt+O, Ctrl+0 | Cmd+Option+O, Cmd+0 |
+| Show guides | Alt+F9 | Option+F9 |
+| Show gridlines | Shift+F9 | Shift+F9 |
+| Selection Pane | Alt+F10 | Option+F10 |
+| Spelling | F7 | F7 |
+| New comment | Ctrl+Alt+M | Cmd+Option+M |
+| **Objects** | | |
+| Insert link | Ctrl+K | Cmd+K |
+| Insert equation | Alt+= | Option+= |
+| Format the selected object | Ctrl+Shift+1 | Cmd+Shift+1 |
+| Format the slide background | Ctrl+Shift+2 | Cmd+Shift+2 |
+| Select all objects, or all text while typing | Ctrl+A | Cmd+A |
+| Duplicate | Ctrl+D | Cmd+D |
+| Group | Ctrl+G | Cmd+G |
+| Ungroup | Ctrl+Shift+G | Cmd+Shift+G |
+| Bring forward | Ctrl+Shift+] | Cmd+Shift+] |
+| Send backward | Ctrl+Shift+[ | Cmd+Shift+[ |
+| Rotate 15° clockwise | Alt+Right | Option+Right |
+| Rotate 15° counterclockwise | Alt+Left | Option+Left |
+| Nudge left half a point | Ctrl+Left | Cmd+Left |
+| Nudge right half a point | Ctrl+Right | Cmd+Right |
+| Nudge up half a point | Ctrl+Up | Cmd+Up |
+| Nudge down half a point | Ctrl+Down | Cmd+Down |
+| Nudge left 10 points | Ctrl+Shift+Left | Cmd+Shift+Left |
+| Nudge right 10 points | Ctrl+Shift+Right | Cmd+Shift+Right |
+| Nudge up 10 points | Ctrl+Shift+Up | Cmd+Shift+Up |
+| Nudge down 10 points | Ctrl+Shift+Down | Cmd+Shift+Down |
+| Make 1 point wider | Shift+Right | Shift+Right |
+| Make 1 point narrower | Shift+Left | Shift+Left |
+| Make 1 point taller | Shift+Up | Shift+Up |
+| Make 1 point shorter | Shift+Down | Shift+Down |
+| Next title or body placeholder | Ctrl+Enter | Cmd+Enter |
+| Copy formatting | Ctrl+Shift+C | Cmd+Shift+C |
+| Paste formatting | Ctrl+Shift+V | Cmd+Shift+V |
+| **Text** | | |
+| Bold | Ctrl+B | Cmd+B |
+| Italic | Ctrl+I | Cmd+I |
+| Underline | Ctrl+U | Cmd+U |
+| Subscript | Ctrl+= | Cmd+= |
+| Superscript | Ctrl+Shift+= | Cmd+Shift+= |
+| Clear character formatting | Ctrl+Space | Control+Space |
+| Change case | Shift+F3 | Shift+F3 |
+| Choose a font | Ctrl+Shift+F | Cmd+Shift+F |
+| Increase font size | Ctrl+Shift+> | Cmd+Shift+> |
+| Decrease font size | Ctrl+Shift+< | Cmd+Shift+< |
+| Increase font size by 1 point | Ctrl+] | Cmd+] |
+| Decrease font size by 1 point | Ctrl+[ | Cmd+[ |
+| Align left | Ctrl+L | Cmd+L |
+| Center | Ctrl+E | Cmd+E |
+| Align right | Ctrl+R | Cmd+R |
+| Justify | Ctrl+J | Cmd+J |
+| Promote paragraph (while typing) | Alt+Shift+Left | Cmd+[ |
+| Demote paragraph (while typing) | Alt+Shift+Right | Cmd+] |
+| **Without modifiers** | | |
+| Nudge 1 point | Arrow keys | Arrow keys |
+| Select the next or previous object (past the last or first, leave the stage) | Tab, Shift+Tab | Tab, Shift+Tab |
+| Move between the ribbon, slide rail, stage, notes and status bar (`data-pptx-region`; the rail's tab stop is the current slide's thumbnail, which the arrows move) | F6, Shift+F6 | F6, Shift+F6 |
+| Edit the selected object's text | Enter, F2 | Return, F2 |
+| Back to the object, then clear the selection | Esc | Esc |
+| Delete the selected objects | Delete, Backspace | Delete |
+| Copy, cut, paste objects or text | Ctrl+C, Ctrl+X, Ctrl+V | Cmd+C, Cmd+X, Cmd+V |
+| Up or down a paragraph (while typing) | Ctrl+Up, Ctrl+Down | Option+Up, Option+Down |
+| Start or end of the text (while typing) | Ctrl+Home, Ctrl+End | Cmd+Up, Cmd+Down |
+| Show tabs only | Ctrl+F1 | Ctrl+F1 |
+
+**KeyTips** (Windows and Linux; PowerPoint for Mac has none, and Option is a
+typing key there). Tap Alt or press F10, and each ribbon tab
+shows its letter (`pptx-keytips`, badges `[data-keytip]`): H Home, N Insert,
+G Design, K Transitions, A Animations, S Slide Show, R Review, W View, M Slide
+Master, and J plus a letter for the contextual tabs (JD Shape Format, JP
+Picture Format, JT and JL for tables, JC Chart Design, JS SmartArt Design, JE
+Equation). Typing one opens the tab and shows its commands' letters; a
+command that opens a menu shows the menu's, and a field (font, size) takes
+the keyboard. Common commands keep PowerPoint's letters (Alt, H, 1 is Bold;
+Alt, H, F, S the font size); the rest are given letters from their names,
+never one that starts another (`core/keytips.ts`). Escape clears a partly
+typed letter, then goes up a level; another Alt tap, a click, or any other
+key puts them away. Keys typed while they show never reach the slide.
+
+Not bound, because the browser keeps them: new presentation (Ctrl+N, and
+the Mac's Cmd+Shift+N for a new slide), the font dialog's Ctrl+T, close and
+quit (Ctrl+W, Ctrl+Q), the Mac's view keys (Cmd+1–4), and Ctrl+Tab in a
+table cell. Not bound yet: Regroup, Paste Special, the animation painter,
+moving paragraphs up and down, and Shift+F4 (press Enter in the Find box).
 
 Changes save automatically 1.5 s after the last edit, when the tab is hidden,
 and when the editor closes; `pptx-save-state` reads **Saved**, **Unsaved
@@ -3347,8 +3550,12 @@ updates live and shows each collaborator's caret with their name
   including headers, footers and tracked changes. Macro comment threads are
   not written into the file; Word comments (including the agent's
   `addComment` ones) are.
-- The stored upload is not rewritten yet. Search, the PDF export and AI
-  `ReadContent` still see the original file.
+- The stored upload is never rewritten. With the document owner's
+  `docx-live-export` flag on, the server reads the live copy instead:
+  `/export` downloads, copies, text (`ReadContent`, `/text-content`, chat
+  attachments), email attachments (as a PDF) and search, whose hits open
+  here at their paragraph. With the flag off they see the original file, and
+  the converted PDF view always does.
 - **Ask Macro**, in the header beside **Share**, opens the agent composer in
   a split with the document mentioned (nothing sends automatically).
 - AI `ReadWordDocument` and `EditWordDocument` read and edit the live copy, so

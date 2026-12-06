@@ -27,7 +27,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 use crate::domain::enrollment::{EnrollmentGeneration, EnrollmentIssueError};
 use crate::domain::ids::ComputerId;
-use crate::domain::image::{GuestImage, GuestImages, ROOT_DISK_GIB, data_disk_gib};
+use crate::domain::image::{GuestImage, ROOT_DISK_GIB, data_disk_gib};
 use crate::domain::models::{Computer, ControlPlaneId, HostRegistration};
 use crate::domain::overcommit::{HostAgentLimits, MemoryReport};
 use crate::domain::ports::{
@@ -52,17 +52,14 @@ const BYTES_PER_MIB: u64 = 1024 * 1024;
 const MIB_PER_GIB: u32 = 1024;
 /// How much each exec pipe buffers before its writer waits.
 const PIPE_BYTES: usize = 64 * 1024;
-/// The guest's root account, which restarts macrod.
+/// The guest's root account, which restarts the computer's daemon.
 const ROOT: u32 = 0;
-const MACROD_RESTART: [&str; 3] = ["systemctl", "restart", "macrod"];
 
 /// One Firecracker host and what computers are created from.
 #[derive(Debug, Clone)]
 pub struct FirecrackerFleetConfig {
     /// Owner identity shared by control-plane replicas.
     pub control_plane_id: ControlPlaneId,
-    /// Image names the host has goldens for, such as `macro-box/2026-11-17`.
-    pub images: GuestImages<GuestImage>,
     /// The host row's name, which registration keeps.
     pub host_name: crate::domain::models::HostName,
 }
@@ -151,6 +148,10 @@ impl FleetError for FirecrackerFleetError {
             | Self::Exec(_)
             | Self::Image(_) => false,
         }
+    }
+
+    fn is_not_running(&self) -> bool {
+        matches!(self, Self::Client(error) if error.code() == Some(ErrorCode::InvalidState))
     }
 }
 
@@ -453,6 +454,7 @@ impl Fleet for FirecrackerFleet {
         computer: &Computer,
         generation: EnrollmentGeneration,
         enrollment: &impl FleetEnrollment,
+        image: &GuestImage,
         start: bool,
     ) -> Result<GuestImage, FirecrackerFleetError> {
         let existing = self.find(computer.id).await?;
@@ -498,7 +500,6 @@ impl Fleet for FirecrackerFleet {
         }
         let resources = host_resources(computer.resources)?;
         let enrollment = enrollment.issue().await?;
-        let image = self.config.images.for_enrollment(&enrollment).clone();
         let created = self
             .client
             .create(
@@ -538,9 +539,15 @@ impl Fleet for FirecrackerFleet {
         self.act(computer_id, Action::Restart).await
     }
 
-    #[tracing::instrument(name = "firecracker_fleet.restart_macrod", skip_all, fields(%computer_id, host = %self.config.host_name), err)]
-    async fn restart_macrod(&self, computer_id: ComputerId) -> Result<(), FirecrackerFleetError> {
-        let process = self.exec_as_root(computer_id, &MACROD_RESTART).await?;
+    #[tracing::instrument(name = "firecracker_fleet.restart_daemon", skip_all, fields(%computer_id, host = %self.config.host_name), err)]
+    async fn restart_daemon(
+        &self,
+        computer_id: ComputerId,
+        role: crate::domain::enrollment::ComputerRole,
+    ) -> Result<(), FirecrackerFleetError> {
+        let process = self
+            .exec_as_root(computer_id, &super::daemon_restart(role))
+            .await?;
         drop(process.stdin);
         match process.exit.await? {
             0 => Ok(()),

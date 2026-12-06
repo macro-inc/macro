@@ -222,14 +222,16 @@ fn recorded_turns_reads_the_events_a_system_turn_carried() {
     let action = AgentActionId::mint();
     let decided = Notification {
         id: macro_uuid::generate_uuid_v7(),
-        subject_id: "review".into(),
         created_at: "2026-12-03T00:00:00Z".into(),
-        event: NotificationEvent::ReviewDecided(ReviewOutcome {
-            outcome: DecisionOutcome::Approved,
-            by: "macro|owner@example.com".into(),
-            via: DecisionVia::Card,
-            items: Vec::new(),
-        }),
+        event: NotificationEvent::ReviewDecided {
+            review: macro_uuid::Uuid::from_u128(0x019a0000_0000_7000_8000_000000000001),
+            outcome: ReviewOutcome {
+                outcome: DecisionOutcome::Approved,
+                by: "macro|owner@example.com".into(),
+                via: DecisionVia::Card,
+                items: Vec::new(),
+            },
+        },
     };
     let input = NotificationInput {
         notifications: vec![decided.clone()],

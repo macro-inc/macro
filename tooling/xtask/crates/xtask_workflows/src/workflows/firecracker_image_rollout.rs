@@ -17,12 +17,15 @@
 //!    Reuse the manifest for an already published version from that commit.
 //! 4. `roll out`: on the in-VPC migrator runner, with the environment's
 //!    database URL, verify the binary, presign the files, record the upgrade
-//!    through `hosted_runtimes`' `image-upgrade`, then wait for it. The control
-//!    plane's upgrade pass stages the image on the hosts, moves idle computers
-//!    `batch_size` at a time, and rolls a computer back (pausing the upgrade)
-//!    when macrod does not come back.
+//!    through `hosted_runtimes`' `image-upgrade` (on the named computers,
+//!    or with none named every agent computer in the environment), then wait
+//!    for it. The control plane's upgrade pass stages the image on the hosts,
+//!    moves idle computers `batch_size` at a time, and rolls a computer back
+//!    (pausing the upgrade) when macrod does not come back.
 
-use gh_workflow::expr::typed::{JobHandle, JobOutput, StepHandle, StepOutput, Str, github, input};
+use gh_workflow::expr::typed::{
+    JobHandle, JobOutput, StepHandle, StepOutput, Str, always, github, input,
+};
 use gh_workflow::{
     Concurrency, Env, Event, Job, Level, Permissions, Run, Step, Workflow, WorkflowDispatch,
     WorkflowInput,
@@ -95,8 +98,12 @@ pub fn firecracker_image_rollout() -> Workflow {
                 .add_input(
                     "computers",
                     WorkflowInput::string()
-                        .description("Computer ids, comma-separated, in the order they move")
-                        .required(true),
+                        .description(
+                            "Computer ids, comma-separated, in the order they move; \
+                             empty: every agent computer in the environment",
+                        )
+                        .required(false)
+                        .default(""),
                 )
                 .add_input(
                     "batch_size",
@@ -224,7 +231,9 @@ fn build() -> Job {
         .name("Build and publish the image")
         .needs(vec![VALIDATE.to_string(), CHECK_TEAMMATE.to_string()])
         .runs_on(runners::Runner::Mid.with_cache_tag("firecracker-image"))
-        .timeout_minutes(120u32)
+        // A cold /nix volume builds the guest's closure from source (herdr and
+        // its Zig dependencies among it): over two hours.
+        .timeout_minutes(300u32)
         .add_output(
             BUILD.outputs.cli_sha256.name(),
             BUILD_CLI.outputs.sha256.read(),
@@ -258,12 +267,35 @@ fn build() -> Job {
                 .clean(false)
                 .step(),
         )
+        .add_step(
+            Step::new("Record the store before the build")
+                .run(include_str!("scripts/firecracker_image_store_snapshot.sh"))
+                .shell("bash"),
+        )
         .add_step(with_bucket(with_inputs(
             Step::new("Build, hash and publish the image")
                 .run(include_str!("scripts/firecracker_image_rollout_build.sh"))
                 .shell("bash"),
         )))
         .add_step(steps::upload_artifact(FILES_ARTIFACT, FILES_PATH))
+        // After a failed or cancelled build too: the next one starts from
+        // what this one finished.
+        .add_step(
+            Step::new("Push what the build built to the nix cache")
+                .run(include_str!("scripts/firecracker_image_cache_push.sh"))
+                .shell("bash")
+                .if_condition(always())
+                .add_env(Env::new("NIX_CACHE_URL", vars::NIX_CACHE_URL))
+                .add_env(Env::new(
+                    "NIX_CACHE_SIGNING_KEY",
+                    vars::NIX_CACHE_SIGNING_KEY,
+                ))
+                .add_env(Env::new("AWS_ACCESS_KEY_ID", vars::AWS_ACCESS_KEY))
+                .add_env(Env::new(
+                    "AWS_SECRET_ACCESS_KEY",
+                    vars::AWS_SECRET_ACCESS_KEY,
+                )),
+        )
         .add_step(steps::teardown_nix())
 }
 

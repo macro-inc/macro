@@ -1,4 +1,6 @@
 #[cfg(feature = "outbound")]
+pub mod draft_reply_pg;
+#[cfg(feature = "outbound")]
 mod email_pg_repo;
 #[cfg(feature = "http_client")]
 mod email_service_http;
@@ -21,6 +23,8 @@ mod sqs_enqueuer;
 
 #[cfg(feature = "outbound")]
 pub use email_pg_repo::EmailPgRepo;
+#[cfg(all(feature = "outbound", feature = "mailbox"))]
+pub mod imap_catchup_pg;
 #[cfg(all(feature = "outbound", feature = "mailbox"))]
 pub mod mailbox_pg;
 #[cfg(feature = "http_client")]

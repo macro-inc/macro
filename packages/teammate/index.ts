@@ -38,6 +38,7 @@ import {
 } from './behavior/agent/budget.ts';
 import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
+import { mailEvent } from './behavior/agent/guards/mail-wake.ts';
 import { agentPi, type SessionKind } from './behavior/agent/pi/index.ts';
 import { profile } from './behavior/agent/profile.ts';
 import { readRestored } from './behavior/agent/restored.ts';
@@ -62,6 +63,7 @@ import {
   scriptFailure,
   scriptSpan,
 } from './behavior/capabilities/telemetry/failures.ts';
+import { homeSwitches } from './behavior/agent/home-switches.ts';
 import { childEnvironment } from './behavior/context/children.ts';
 import { failure, harnessTimeoutMs } from './behavior/context/harness.ts';
 import { base as makeBase } from './behavior/context/index.ts';
@@ -138,6 +140,10 @@ const built = await orExit(makeBase(started));
 
 export const base = built.base;
 export const wiring = built.wiring;
+
+// The owner's day (`config.timeZone`) is Macro's answer as the agent starts;
+// scripts read the one the agent's process last learned.
+if (runsTheAgent) await wiring.ownerTimeZone.learn();
 
 // A key a newer template added, or a typo: ignored, and said once per start.
 if (runsTheAgent && base.config.unknownSettings.length > 0)
@@ -555,11 +561,17 @@ const side = sideCalls({
 
 /** Pi's own directory, kept empty: wakes, calls and side runs open their sessions there. */
 const piDirectory = base.join(base.state.run(piOwner), piAgentDirectory);
+// Every session's `<current_time>`: the owner's zone as Macro answers it.
+const time = {
+  now: () => base.clock.now(),
+  ownerZone: wiring.ownerTimeZone.current,
+};
 // Wakes and calls get the packaged skills; side runs only their area's own tools.
 const openSession = piSessions({
   runtime: models,
   agentDirectory: piDirectory,
   skills: [packagedSkills],
+  time: { ...time, askOwner: true },
 });
 
 const toolHost = (environment: Readonly<Record<string, string>>) =>
@@ -572,6 +584,7 @@ const sideRun = sideRuns({
     runtime: models,
     agentDirectory: piDirectory,
     skills: [],
+    time: { ...time, askOwner: false },
   }),
   spend,
   room: dailyRoom({
@@ -600,12 +613,32 @@ const harness = {
 /** Notes for running wakes, and which wakes are running: the steer area's, on the same disk. */
 export const steer = steerPorts(base);
 
+/** The teammate's Home Manager switches since the last wake, as spans (`behavior/agent/home-switches.ts`). */
+const reportHomeSwitches = homeSwitches({
+  disk: base.disk,
+  trace,
+  log: base.join(
+    base.config.home,
+    '.local',
+    'state',
+    'macro-home',
+    'activations.jsonl'
+  ),
+});
+
 const piAgent = agentPi({
   roles: base.config.roles,
   openSession,
   sessions: sessionStore,
   effects: wiring.effects,
   ended: async (run) => {
+    // Inside the wake's span: a switch it ran is its child. Never fails the wake.
+    await reportHomeSwitches().catch((error: unknown) =>
+      base.log.event('home', {
+        reported: 'failed',
+        error: error instanceof Error ? error.name : 'unknown',
+      })
+    );
     const { kind, id } = run.session;
     await copyTranscript(kind, id);
     const committed = sessionCopies.committed(kind, id);
@@ -660,7 +693,8 @@ const piAgent = agentPi({
   },
   // A reply's request lists its conversation's messages already, and a
   // diagnosis's request names its failure's fields.
-  shownInRequest: [conversationsSource, diagnosisEvent],
+  // A mail wake's request shows its id and risk; its link keys are for the guard alone.
+  shownInRequest: [conversationsSource, diagnosisEvent, mailEvent],
   processStopped: stops.stopped,
   notes: async (wakeId) => (await steer.deliver(wakeId, 'hook'))?.text,
   // A job's wake can be called off (`cancelJob`): it registers its stop, then

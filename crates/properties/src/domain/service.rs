@@ -45,8 +45,7 @@ pub fn team_id_from_receipt(team: Option<&TeamReceipt>) -> Option<Uuid> {
 /// Service trait for property operations.
 pub trait PropertiesService: Send + Sync + 'static {
     /// Get all properties attached to an entity, with definitions, values, and
-    /// options. Tag properties are restricted to the viewer's own and their
-    /// teams' definitions (the viewer being the receipt's authenticated user).
+    /// options. Only definitions visible to the receipt's principal are returned.
     fn get_entity_properties(
         &self,
         access: &ViewReceipt,
@@ -363,8 +362,8 @@ pub trait PropertiesService: Send + Sync + 'static {
     ) -> impl Future<Output = Result<PropertyOption, PropertiesErr>> + Send;
 
     /// Get an entity's stored properties with definitions, values, and options,
-    /// sorted by display name. Personal tag properties of other users are
-    /// filtered out. Does not include computed metadata properties
+    /// sorted by display name. Definitions the caller cannot read and their
+    /// values are omitted. Does not include computed metadata properties
     /// (see [`Self::get_entity_metadata_properties`]).
     fn get_entity_properties_with_definitions(
         &self,
@@ -382,8 +381,9 @@ pub trait PropertiesService: Send + Sync + 'static {
 
     /// Get properties for multiple entities, keyed by entity id and type.
     /// An empty `property_ids` fetches all properties for the given entities;
-    /// otherwise only the requested definitions are returned. Personal tag
-    /// properties of other users are filtered out per receipt.
+    /// otherwise only the requested definitions are returned. Definition
+    /// visibility is checked separately for each receipt's principal; duplicate
+    /// canonical targets return the intersection of their readable definitions.
     fn get_bulk_entity_properties(
         &self,
         access: &[ViewReceipt],
@@ -395,7 +395,8 @@ pub trait PropertiesService: Send + Sync + 'static {
         >,
     > + Send;
 
-    /// Delete all properties attached to an entity.
+    /// Delete all properties attached to an entity during internal cleanup.
+    /// Viewer edits must remove individual definitions they can access.
     fn delete_entity_properties(
         &self,
         access: &EditReceipt,

@@ -109,6 +109,14 @@ pub async fn handler(
             // Programs are refused above, so these claims are empty here; they
             // are still copied so a relaxed refusal could never shed them.
             routine_id: agent_correlation::context::current_routine(),
+            routine_run: agent_correlation::context::current_routine_run().map(|run| {
+                macro_auth::macro_api_token::RoutineRun {
+                    routine_id: run.routine_id,
+                    run_id: run.run_id,
+                    root_id: run.root_id,
+                    step: run.step,
+                }
+            }),
             // No scope to keep: `AccountHolderOrInternal` refuses this route
             // to every credential that signs one (`ScopedMacroApiJwt`).
             agent_scope: None,

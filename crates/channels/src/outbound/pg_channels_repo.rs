@@ -2826,9 +2826,28 @@ impl ChannelRepo for PgChannelsRepo {
         viewer_user_id: &str,
         _org_id: Option<i64>,
     ) -> Result<Vec<ChannelPreviewRow>, Self::Err> {
-        let rows = sqlx::query_as!(
-            ChannelPreviewQueryRow,
-            r#"
+        // Preserve text-lookup semantics: malformed and noncanonical IDs are absent.
+        let mut channel_ids: Vec<Uuid> = channel_ids
+            .iter()
+            .filter_map(|id| {
+                Uuid::parse_str(id)
+                    .ok()
+                    .filter(|parsed| parsed.to_string() == *id)
+            })
+            .collect();
+        channel_ids.sort_unstable();
+        channel_ids.dedup();
+        let mut rows = Vec::new();
+        // Bound each lookup while retaining complete results for larger callers.
+        // The EXISTS fence keeps generic plans from hashing all viewer memberships.
+        for ids in channel_ids.chunks(500) {
+            let mut tx = self.pool.begin().await?;
+            sqlx::query!("SET LOCAL statement_timeout = '15s'")
+                .execute(&mut *tx)
+                .await?;
+            let batch = sqlx::query_as!(
+                ChannelPreviewQueryRow,
+                r#"
             SELECT
                 c.id,
                 c.name,
@@ -2844,17 +2863,21 @@ impl ChannelRepo for PgChannelsRepo {
                         WHERE cp.channel_id = c.id
                         AND cp.user_id = $2
                         AND cp.left_at IS NULL
+                        OFFSET 0
                     ))
                 ) THEN true ELSE false END AS "has_access!: bool"
             FROM comms_channels c
-            WHERE c.id::text = ANY($1)
+            WHERE c.id = ANY($1)
             "#,
-            channel_ids,
-            viewer_user_id,
-        )
-        .fetch_all(&self.pool)
-        .await
-        .context("unable to batch get channel previews")?;
+                ids,
+                viewer_user_id,
+            )
+            .fetch_all(&mut *tx)
+            .await
+            .context("unable to batch get channel previews")?;
+            tx.commit().await?;
+            rows.extend(batch);
+        }
 
         Ok(rows
             .into_iter()
@@ -2934,6 +2957,7 @@ impl ChannelRepo for PgChannelsRepo {
             auto_join_team,
             participants,
         } = req;
+        let channel_type = ChannelType::from(channel_type);
         let channel_id = macro_uuid::generate_uuid_v7();
         let mut transaction = self.pool.begin().await?;
         sqlx::query!(
@@ -3360,6 +3384,17 @@ impl ChannelRepo for PgChannelsRepo {
 
     async fn touch_channel_updated_at(&self, channel_id: Uuid) -> Result<(), Self::Err> {
         touch_channel_updated_at(&self.pool, channel_id).await
+    }
+
+    async fn is_agent_account(&self, user: MacroUserIdStr<'static>) -> Result<bool, Self::Err> {
+        let is_agent = sqlx::query_scalar!(
+            r#"SELECT "isAgent" FROM "User" WHERE id = $1"#,
+            user.as_ref(),
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .context("failed to read whether a user is an agent account")?;
+        Ok(is_agent.unwrap_or(false))
     }
 
     async fn create_entity_mention(

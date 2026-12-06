@@ -1,5 +1,5 @@
 use super::*;
-use crate::domain::lifecycle::MACROD_GRACE;
+use crate::domain::lifecycle::DAEMON_GRACE;
 use crate::domain::ports::HostScope;
 use crate::domain::ports::InstanceStatus;
 
@@ -15,13 +15,13 @@ async fn boot_timeout_uses_durable_timer_and_refreshes_grace_after_downtime(pool
         .await
         .unwrap();
     assert_eq!(overdue.len(), 1);
-    assert_eq!(overdue[0].fire_at, now() + MACROD_GRACE);
+    assert_eq!(overdue[0].fire_at, now() + DAEMON_GRACE);
     drop(repo);
 
     let restarted = PgComputerRepo::new(pool);
     let startup = now() + Duration::hours(1);
     restarted
-        .postpone_macrod_timers(host.id, startup + MACROD_GRACE)
+        .postpone_daemon_timers(host.id, startup + DAEMON_GRACE)
         .await
         .unwrap();
     assert!(
@@ -40,7 +40,7 @@ async fn boot_timeout_uses_durable_timer_and_refreshes_grace_after_downtime(pool
             .is_none()
     );
     let due = restarted
-        .due_timers(HostScope::Every, startup + MACROD_GRACE, 10)
+        .due_timers(HostScope::Every, startup + DAEMON_GRACE, 10)
         .await
         .unwrap();
     assert_eq!(due.len(), 1);
@@ -48,7 +48,7 @@ async fn boot_timeout_uses_durable_timer_and_refreshes_grace_after_downtime(pool
         .fire_timer(
             due[0].clone(),
             Some(InstanceStatus::Running),
-            startup + MACROD_GRACE,
+            startup + DAEMON_GRACE,
         )
         .await
         .unwrap()
@@ -56,12 +56,12 @@ async fn boot_timeout_uses_durable_timer_and_refreshes_grace_after_downtime(pool
     assert_eq!(computer.state.phase, Phase::Booting);
     assert!(computer.state.recent_crashes.is_empty());
     let next = restarted
-        .due_timers(HostScope::Every, startup + MACROD_GRACE * 2, 10)
+        .due_timers(HostScope::Every, startup + DAEMON_GRACE * 2, 10)
         .await
         .unwrap();
-    assert_eq!(next[0].fire_at, startup + MACROD_GRACE * 2);
+    assert_eq!(next[0].fire_at, startup + DAEMON_GRACE * 2);
     restarted
-        .apply(id, Event::MacrodConnected, startup + MACROD_GRACE)
+        .apply(id, Event::MacrodConnected, startup + DAEMON_GRACE)
         .await
         .unwrap();
     assert_eq!(

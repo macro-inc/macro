@@ -256,7 +256,8 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
     /// contact (`hidden = TRUE`), un-hide soft-restores them (`hidden =
     /// FALSE`). Contact rows and `crm_contact_sources` are preserved
     /// across the cycle. Hide additionally forces `email_sync = false`;
-    /// un-hide leaves `email_sync` as-is. Requires an admin/owner role on
+    /// un-hide enables it unless a company domain is team-blocked and queues
+    /// consent-aware history. Requires an admin/owner role on
     /// the receipt; returns [`CrmError::AdminRoleRequired`] otherwise. See
     /// [`crate::domain::companies_repo::CompaniesRepository::set_company_hidden`].
     fn set_company_hidden(

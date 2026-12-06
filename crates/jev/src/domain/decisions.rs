@@ -100,8 +100,9 @@ impl<C: YesNoClassifier> DecisionService for DecisionServiceImpl<C> {
         .map_err(|_| DecisionError::Timeout)??;
 
         // Dropping the caller's future detaches this bounded task. Keep both
-        // its permit and metering alive until the admitted provider finishes.
-        tokio::spawn(
+        // its permit and metering alive until the admitted provider finishes,
+        // its usage recorded as the request's (its routine run's too).
+        tokio::spawn(agent_correlation::context::capture(
             async move {
                 let _permit = permit;
                 let probabilities = tokio::time::timeout_at(
@@ -129,7 +130,7 @@ impl<C: YesNoClassifier> DecisionService for DecisionServiceImpl<C> {
                 })
             }
             .instrument(tracing::Span::current()),
-        )
+        ))
         .await
         .map_err(|_| DecisionError::Failed)?
     }

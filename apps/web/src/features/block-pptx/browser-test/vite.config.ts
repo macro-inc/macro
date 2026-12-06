@@ -36,7 +36,7 @@ export default defineConfig({
   },
   server: {
     host: '127.0.0.1',
-    port: 3018,
+    port: Number(process.env.PPTX_BROWSER_PORT ?? 3018),
     strictPort: true,
     // The corpus decks and the wasm package live outside this directory.
     fs: { allow: [workspaceDirectory] },

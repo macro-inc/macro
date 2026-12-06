@@ -613,7 +613,7 @@ async fn native_spreadsheet_creation_uses_shared_service_without_upload_or_markd
 }
 
 #[test]
-fn link_share_defaults_to_the_entity_default_unless_set_exactly() {
+fn link_share_defaults_to_the_team_default_unless_set_exactly() {
     use models_permissions::share_permission::access_level::AccessLevel;
     use models_permissions::share_permission::{LinkShare, LinkShareState};
 

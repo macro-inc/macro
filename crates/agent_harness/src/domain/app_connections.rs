@@ -183,8 +183,10 @@ where
             .produce(ProduceNotification {
                 session_id,
                 dedupe_key: Some(format!("app.connected:{app_slug}:{report_id}")),
-                subject_id: app_slug.to_owned(),
-                event: NotificationEvent::AppConnected { app: app_name },
+                event: NotificationEvent::AppConnected {
+                    app_slug: app_slug.to_owned(),
+                    app: app_name,
+                },
                 wake: true,
             })
             .await?;

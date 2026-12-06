@@ -1,5 +1,7 @@
 use super::*;
-use crate::domain::presentation::{PresentationFiles, PresentationService};
+use crate::domain::presentation::{
+    PresentationFiles, PresentationService, PresentationWrite, StoredPresentation,
+};
 use pptx_engine::{Presentation, inspect::ShapeKindName};
 
 const DECK_ID: &str = "019fd3b9-3c6c-7c05-89c2-a27f01218140";
@@ -8,22 +10,38 @@ const DECK: &[u8] = include_bytes!(
     "../../../../../pptx_engine/tests/corpus/generated/tables-financial-statement.pptx"
 );
 
-/// Versions of one deck, newest last.
+/// Versions of one deck, newest last; version ids count from 1.
 struct MemoryDeck {
     versions: Mutex<Vec<Vec<u8>>>,
 }
 
 #[async_trait]
 impl PresentationFiles for MemoryDeck {
-    async fn read(&self, document_id: &str) -> anyhow::Result<Vec<u8>> {
+    async fn read(&self, document_id: &str) -> anyhow::Result<StoredPresentation> {
         assert_eq!(document_id, DECK_ID);
-        Ok(self.versions.lock().unwrap().last().unwrap().clone())
+        let versions = self.versions.lock().unwrap();
+        Ok(StoredPresentation {
+            bytes: versions.last().unwrap().clone(),
+            version: versions.len() as i64,
+        })
     }
 
-    async fn write(&self, document_id: &str, bytes: Vec<u8>) -> anyhow::Result<()> {
+    async fn write(
+        &self,
+        document_id: &str,
+        bytes: Vec<u8>,
+        expected: i64,
+    ) -> anyhow::Result<PresentationWrite> {
         assert_eq!(document_id, DECK_ID);
-        self.versions.lock().unwrap().push(bytes);
-        Ok(())
+        let mut versions = self.versions.lock().unwrap();
+        let latest = versions.len() as i64;
+        if latest != expected {
+            return Ok(PresentationWrite::Conflict { latest });
+        }
+        versions.push(bytes);
+        Ok(PresentationWrite::Saved {
+            version: latest + 1,
+        })
     }
 }
 
@@ -326,6 +344,70 @@ fn edit_operations_name_the_same_fields_in_both_schemas() {
     assert_openapi_matches_json_schema::<crate::domain::word_document::WordDocumentOperation>();
 }
 
+fn put_deck(path: &str, bytes: &[u8]) -> Request<Body> {
+    with_jwt(Request::put(path).header(
+        "content-type",
+        "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+    ))
+    .body(Body::from(bytes.to_vec()))
+    .unwrap()
+}
+
+#[tokio::test]
+async fn save_stores_a_deck_based_on_the_latest_version() {
+    let (router, deck, _, _) = deck_router(FileType::Pptx);
+
+    let (status, body) = send(
+        &router,
+        put_deck(
+            &format!("/{DECK_ID}/presentation/file?expectedVersion=1"),
+            DECK,
+        ),
+    )
+    .await;
+
+    assert_eq!((status, body), (StatusCode::OK, json!({ "version": 2 })));
+    assert_eq!(deck.versions.lock().unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn save_refuses_a_deck_based_on_an_older_version() {
+    let (router, deck, _, _) = deck_router(FileType::Pptx);
+    deck.versions.lock().unwrap().push(DECK.to_vec());
+
+    let (status, body) = send(
+        &router,
+        put_deck(
+            &format!("/{DECK_ID}/presentation/file?expectedVersion=1"),
+            DECK,
+        ),
+    )
+    .await;
+
+    assert_eq!(
+        (status, body),
+        (StatusCode::CONFLICT, json!({ "latestVersion": 2 }))
+    );
+    assert_eq!(deck.versions.lock().unwrap().len(), 2, "nothing was stored");
+}
+
+#[tokio::test]
+async fn save_refuses_documents_that_are_not_decks() {
+    let (router, deck, _, _) = deck_router(FileType::Pdf);
+
+    let (status, _) = send(
+        &router,
+        put_deck(
+            &format!("/{DECK_ID}/presentation/file?expectedVersion=1"),
+            DECK,
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(deck.versions.lock().unwrap().len(), 1);
+}
+
 /// A deck router whose renders are kept in memory.
 fn render_router() -> (
     Router,
@@ -397,6 +479,17 @@ async fn render_refuses_a_slide_outside_the_deck() {
     .await;
 
     assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
+
+    let (status, body) = send(
+        &router,
+        post_json(
+            &format!("/{DECK_ID}/presentation/render"),
+            json!({ "slides": [0] }),
+        ),
+    )
+    .await;
+
+    assert_eq!(status, StatusCode::BAD_REQUEST, "{body}");
 }
 
 #[tokio::test]
@@ -426,6 +519,7 @@ async fn a_stored_render_is_served_with_view_access() {
     assert_eq!(response.status(), StatusCode::OK);
     assert_eq!(response.headers()["content-type"], "image/png");
     assert_eq!(response.headers()["x-content-type-options"], "nosniff");
+    assert_eq!(response.headers()["cache-control"], "private, no-store");
     let bytes = response.into_body().collect().await.unwrap().to_bytes();
     assert_eq!(bytes.as_ref(), images.saved()[0].png.as_slice());
 }

@@ -164,6 +164,8 @@ export class Company extends PropertiedEntity<CompanyDetail> {
 
   /**
    * Un-hide the company, restoring it and its contacts to CRM listings.
+   * Email sync resumes unless a company domain is blocked for the team;
+   * earlier mail is gathered using existing personal email-sharing consent.
    *
    * @write
    * @idempotent

@@ -24,6 +24,7 @@ export function ChannelAttachmentMediaSection(props: { channelId: string }) {
   return (
     <MediaGallery
       items={items()}
+      loading={attachmentsQuery.isPending}
       hasNextPage={!!attachmentsQuery.hasNextPage}
       isFetchingNextPage={attachmentsQuery.isFetchingNextPage}
       onLoadMore={() => attachmentsQuery.fetchNextPage()}

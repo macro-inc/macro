@@ -7,6 +7,8 @@ use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
+use crate::domain::expectations::ExpectedDomain;
+
 /// The provider's id for a mailbox.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct ProviderMailboxId(pub String);
@@ -222,6 +224,10 @@ pub struct MailMessage {
     /// shown to the agent.
     #[cfg_attr(feature = "wire", serde(skip))]
     pub headers: BTreeMap<String, String>,
+    /// How many files it offers as downloads, inline images left out; 0
+    /// where the provider lists messages without their files.
+    #[cfg_attr(feature = "wire", serde(skip))]
+    pub attachment_count: u16,
 }
 
 /// One message as the agent's team admins read it: the message with its
@@ -556,12 +562,18 @@ pub enum AgentMailboxError {
     /// Mailboxes are only for agent accounts.
     #[error("only an agent teammate has a mailbox")]
     NotAnAgent,
+    /// The agent is not a participant of the channel it named.
+    #[error("the agent is not a participant of that channel")]
+    NotInChannel,
     /// The queued send is being sent now and can no longer be cancelled.
     #[error("the queued send is being sent now and can no longer be cancelled")]
     SendInProgress,
     /// The mailbox's queue of sends past the caps is full.
     #[error("the send queue is full; cancel a queued send or wait for the queue to drain")]
     QueueFull,
+    /// The agent holds as many open mail expectations as it may.
+    #[error("too many open mail expectations; wait for one to close")]
+    TooManyExpectations,
     /// The request is malformed.
     #[error("{0}")]
     Invalid(String),
@@ -625,6 +637,9 @@ pub struct ReceivedMail {
     pub injection_risk: InjectionRisk,
     /// What the screen decided.
     pub disposition: Disposition,
+    /// The domain of the expectation that let it wake the agent, when only
+    /// that did: the screen alone held it back as automated.
+    pub expected_from_domain: Option<ExpectedDomain>,
     /// The W3C `traceparent` of the delivery that noticed it.
     pub traceparent: Option<String>,
     /// Whether `mail.received` went out; a retry then only wakes.
@@ -778,6 +793,14 @@ pub struct WakeArrival {
     pub event_id: Uuid,
     /// The message.
     pub message_id: ProviderMessageId,
+    /// The domain the agent said it expects mail from, when only that let
+    /// this automated mail wake it; absent otherwise.
+    #[cfg_attr(
+        feature = "wire",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    pub expected_from_domain: Option<ExpectedDomain>,
     /// When the mailbox received it.
     pub received_at: DateTime<Utc>,
     /// The provider's verdict.

@@ -39,6 +39,10 @@ FusionAuth `user.create` webhook, not the precheck routes. Docs:
   confirm FusionAuth sessions ended.
 - `/oauth/redirect` `invalid_origin`: the page is missing from
   `infra/stacks/fusionauth-instance/origins.ts`.
+- Microsoft sign-in requires a verified ID-token email matching UserInfo when
+  supplied. Organizational accounts need positive `xms_edov`; only the exact
+  signed consumer tenant and issuer may omit it. Explicit negative or malformed
+  claims still fail. Keep the provider's issuer discovery and verification setting.
 - Some older `"User"` ids keep capitals; only the profile delete matches them
   case-insensitively.
 - Deploy server endpoints before the web clients that need them.

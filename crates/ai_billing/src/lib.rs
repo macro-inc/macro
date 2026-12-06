@@ -61,7 +61,7 @@ pub use domain::{
     AiUsageBilling, AllowanceDecision, AutoReloadSnapshot, AutoReloadThresholds,
     BillingAdmissionService, BillingError, BillingPeriod, BillingService, BillingSettings,
     CREDIT_PACKS_CENTS, CreditPurchaseSnapshot, CreditPurchaseStatus, DenyReason,
-    DisabledAiAdmissionService, Entitlement, IncludedAllowanceCents, MeteredStanding,
-    OverageMarkupPercent, PayerScope, PlanAllowances, PlanTier, PricingError, StandingFuture,
-    UsageSnapshot, UserPlan, cost_cents,
+    DisabledAiAdmissionService, Entitlement, FALLBACK_TOKEN_PRICES, IncludedAllowanceCents,
+    MeteredStanding, OverageMarkupPercent, PayerScope, PlanAllowances, PlanTier, PricingError,
+    StandingFuture, TokenPrices, UsageSnapshot, UserPlan, cost_cents,
 };

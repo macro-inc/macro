@@ -34,6 +34,7 @@ flowchart LR
 | Release callers | `services/authentication_service` (`outbound/agent_mailboxes.rs`): `team_agents` removal and account deletion |
 | Read-only callers | `team_agents::outbound::email_service_mail`, for the admins of the agent's team: authentication_service's `/team_agents/{agent}/mailbox` routes, and DSS's GraphQL `GraphqlUser.teamAgentMailbox` / `teamAgentMailMessage`, which list the index (`/index`) and read a message's HTML from the provider only when asked; never makes a mailbox |
 | Fake provider | `crates/agent_mailbox_fake_vendor`, run by `xtask_local` on keyless stacks |
+| Channel card snapshots | `crates/agent_mailbox/src/domain/snapshots.rs`, table `agent_mail_snapshots`: the agent's `POST /email/agent-mailbox/me/snapshots` stores a capped snapshot (subject, from, to, date, a 280-character excerpt, attachment count) read from its own mailbox; channel participants read it at `GET /email/agent-mailbox/snapshots/{snapshotId}` |
 
 ## Decisions
 
@@ -176,12 +177,37 @@ provider webhook (message.received, signed)
 - **Screened in code, before any model.** Automated mail (`Auto-Submitted`
   other than `no`, `Precedence: bulk|list|junk`, `List-Id`, `List-Unsubscribe`,
   no-reply senders) is recorded and never published or woken; it is listed in
-  the Mail pane. Received mail the provider rates a high injection risk (or sends
+  the Mail pane. The one exception is mail the agent said it expects: before
+  it waits for a site's mail (a sign-up's or sign-in's code, often from a
+  no-reply sender on a subdomain), its code calls
+  `POST /email/agent-mailbox/expectations` (`{ fromDomain, until }`, at most
+  an hour, at most 10 open; `agent_mailbox_expectations`), and while that is
+  open, automated mail from the domain or a subdomain wakes it like any
+  other (`expectation_matched` on `agent_mailbox.mail_arrived`). Received mail the provider rates a high injection risk (or sends
   without a verdict, or with one the adapter does not know) is never silent:
   it is published and wakes the computer like any other, and the teammate's
   code (no model turn) DMs the owner that it was screened out and why, by
   message id only. Medium risk wakes the agent, whose guidance is to tell its
   owner rather than act on it.
+- **A run woken by mail is held in code** (`agent/guards/mail-wake.ts`, a
+  seatbelt rather than a sandbox: it reads tool calls for known shapes). It
+  may tell the owner and reply in the waking mail's thread; it may not change
+  the charter, identity, code or config, touch secrets or vault credentials,
+  land or push, change schedules, post anywhere else, start calls, new email
+  or other runs, sign up, click to pay or delete, work the desktop, or open
+  the mail's own links (their host and path, hashed, ride on the wake's
+  event). Macro's SDK stays open for reading; its writes (a send, a create,
+  a share, a delete) are refused. A script can still write files, spawn a
+  process or fetch on its own, and a site's front page opens even when the
+  mail named it; the guard stops the plain ways and mistakes. One exception:
+  mail Macro let through for an open expectation of the agent's own (its
+  sign-up or sign-in skill registered `{ fromDomain, until }`; the arrival
+  carries `expected`) may be finished with: the run may open that mail's
+  links on the expected domain (or a subdomain) in its browser, enter its
+  code and press the sign-up or confirm button. Paying, deleting, another
+  domain's link, a raw request, a skill rerun and secrets stay refused.
+  A new teammate capability that writes, posts, contacts someone or spends
+  goes in the guard's `deniedFunctions` too.
 - **No mail ends in silence.** Any other mail wakes the agent, whose guidance
   is to answer mail written to it. Its email sends and replies file receipts
   under the wake, like its chat posts; a turn that sent no email and posted
@@ -243,8 +269,8 @@ agent_mailbox service (email_service), after an index write commits
   open. The subscription reads each id through the same admin-checked
   oversight read as `teamAgentMailMessage`; nothing in the hint is shown.
 - **For the web app only.** `mail.changed` reaches no agent webhook or SSE
-  stream, and the published webhook schema (`AgentMailWebhookEvent`) leaves
-  it out.
+  stream (its declared access is internal), and the published webhook schema
+  (`AgentMailPublicEvent`) leaves it out.
 - **No replay.** A client subscribes first, then reads the mailbox, and reads
   it again after every resubscribe. A subscriber who falls behind, or whose
   read fails, gets a retryable `UNAVAILABLE` and the stream ends; one who can

@@ -42,6 +42,10 @@ macro_env_var::env_vars!(
     pub struct LivekitApiKey;
     /// LiveKit project secret; never leaves the speech gateway.
     pub struct LivekitApiSecret;
+    /// The teammates control plane's operator key: the only credential
+    /// `POST /internal/admin` accepts. Held by this service, the deploy
+    /// workflows and operators; no other service has it.
+    pub struct TeammatesOperatorKey;
     /// CapSolver account key `/brain/captcha` solves with; never leaves the
     /// gateway. Required and non-blank: agent teammates can always solve.
     pub struct CapsolverApiKey;
@@ -220,6 +224,8 @@ pub struct Config {
     pub google_generative_ai_api_key: GoogleGenerativeAiApiKey,
     /// CapSolver key for agent teammates' CAPTCHA solves.
     pub capsolver_api_key: CapsolverApiKey,
+    /// The teammates control plane's operator key.
+    pub teammates_operator_key: TeammatesOperatorKey,
     /// Opt-in for the Gemini 4 catalog, pending replay and billing readiness.
     #[macro_config_default(false)]
     pub enable_gemini_4_models: bool,
@@ -474,8 +480,6 @@ pub enum ComputerFleetConfig {
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub struct FirecrackerFleetSettings {
     pub computers_control_plane_id: String,
-    pub computers_image: String,
-    pub computers_agent_image: String,
     pub computers_firecracker_client_cert: String,
     pub computers_firecracker_client_key: String,
 }
@@ -487,8 +491,6 @@ impl FirecrackerFleetSettings {
                 "COMPUTERS_CONTROL_PLANE_ID",
                 self.computers_control_plane_id.as_str(),
             ),
-            ("COMPUTERS_IMAGE", self.computers_image.as_str()),
-            ("COMPUTERS_AGENT_IMAGE", self.computers_agent_image.as_str()),
             (
                 "COMPUTERS_FIRECRACKER_CLIENT_CERT",
                 self.computers_firecracker_client_cert.as_str(),
