@@ -273,9 +273,13 @@ async fn contact_properties_follow_crm_record_access(pool: PgPool) -> anyhow::Re
 /// A shared entity grants no access to another user's property definition or values.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn personal_property_values_require_definition_access(pool: PgPool) -> anyhow::Result<()> {
-    use crate::PropertiesService;
-    use crate::domain::model::{EditReceipt, EntityPropertyOptionUpdate, ViewReceipt};
+    use activity_core::property_visibility::ActivityPropertyVisibility;
+    use entity_access_core::models::EntityType;
     use macro_user_id::cowlike::CowLike;
+    use macro_user_id::user_id::MacroUserIdStr;
+    use properties_core::model::{EditReceipt, EntityPropertyOptionUpdate, ViewReceipt};
+    use properties_core::ports::{MockNotificationService, MockPermissionService};
+    use properties_core::{PropertiesErr, PropertiesService};
     use properties_types::api::SetPropertyValue;
     use properties_types::service::property_value::PropertyValue;
 
@@ -352,7 +356,6 @@ async fn personal_property_values_require_definition_access(pool: PgPool) -> any
     let teammate = MacroUserIdStr::parse_from_str(EDITOR)?.into_owned();
     // Historical values use the same current definition policy, independently
     // of access to the record that holds the event.
-    use activity_core::property_visibility::ActivityPropertyVisibility;
     for (viewer, expected) in [
         (&owner, vec![text, select, shared]),
         (&teammate, vec![shared]),
@@ -535,7 +538,7 @@ async fn personal_property_values_require_definition_access(pool: PgPool) -> any
             .await?;
         assert!(matches!(
             cross_entity[0],
-            crate::domain::model::EntityOptionUpdateOutcome::Failed { .. }
+            properties_core::model::EntityOptionUpdateOutcome::Failed { .. }
         ));
         let invalid_private_delta = service
             .bulk_update_entities_property_options(
@@ -546,7 +549,7 @@ async fn personal_property_values_require_definition_access(pool: PgPool) -> any
             )
             .await?;
         assert!(
-            matches!(&invalid_private_delta[0], crate::domain::model::EntityOptionUpdateOutcome::Failed { message } if message == &PropertiesErr::NotFound.to_string())
+            matches!(&invalid_private_delta[0], properties_core::model::EntityOptionUpdateOutcome::Failed { message } if message == &PropertiesErr::NotFound.to_string())
         );
 
         assert_eq!(

@@ -29,7 +29,11 @@ properties_core = {workspace = true, features = ["ai_tools"], default-features =
 properties_outbound = {workspace = true, default-features = true}
 
 [dev-dependencies]
+activity_core = { workspace = true, default-features = false }
 anyhow = { workspace = true }
+macro_user_id = { workspace = true }
+model_owner = { workspace = true }
+properties_core = { workspace = true, features = ["ai_tools", "mock"] }
 macro_authorization_inbound = { workspace = true, default-features = false }
 macro_db_migrator = { workspace = true }
 rootcause = { workspace = true }
