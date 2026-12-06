@@ -1,9 +1,13 @@
+import { HEADER_FIXTURE } from '../fixture-state';
+
 export * from '../../../../../lib/queries/soup/search';
 
-/** A search that has found nothing: the header's cases check Search's field, not its rows. */
+/** A search whose rows the test sets (`setSearchResults`): none unless it does. */
 export function useSearchSoupQuery() {
   return {
-    data: [],
+    get data() {
+      return HEADER_FIXTURE.searchResults();
+    },
     isPending: false,
     isFetching: false,
     isFetchingNextPage: false,

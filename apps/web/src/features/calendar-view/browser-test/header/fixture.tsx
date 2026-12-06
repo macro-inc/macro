@@ -5,6 +5,7 @@ import {
   CalendarNavigationProvider,
 } from '@app/features/calendar/context/calendar-navigation-context';
 import type { CalendarPeriodView } from '@app/features/calendar/types';
+import type { CalendarEventEntity, WithSearch } from '@entity';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { addDays, addMonths, addWeeks } from 'date-fns';
 import { createSignal } from 'solid-js';
@@ -64,15 +65,44 @@ declare global {
       setView: (view: CalendarPeriodView) => void;
       setSidebarClosed: (closed: boolean) => void;
       setSearchEnabled: (enabled: boolean) => void;
+      setSearchResults: (results: FixtureSearchResult[]) => void;
     };
   }
 }
+
+/** A calendar search row: its title, and the people a word found it by. */
+type FixtureSearchResult = { name: string; people?: string[] };
+
+const searchResult = (
+  result: FixtureSearchResult,
+  index: number
+): WithSearch<CalendarEventEntity> => ({
+  type: 'calendar_event',
+  id: `00000000-0000-4000-8000-${String(index + 1).padStart(12, '0')}`,
+  name: result.name,
+  ownerId: 'macro|viewer@example.com',
+  status: 'confirmed',
+  time: {
+    kind: 'timed',
+    startsAt: '2026-09-15T14:00:00Z',
+    endsAt: '2026-09-15T15:00:00Z',
+  },
+  isReadOnly: false,
+  search: {
+    nameHighlight: null,
+    senderHighlightTerms: null,
+    contentHitData: result.people?.map((content) => ({ content })) ?? null,
+    source: 'service',
+  },
+});
 window.calendarHeader = {
   setWidth,
   setMonth: (month) => setDate(monthDate(month)),
   setView,
   setSidebarClosed: HEADER_FIXTURE.setSidebarClosed,
   setSearchEnabled: HEADER_FIXTURE.setSearchEnabled,
+  setSearchResults: (results) =>
+    HEADER_FIXTURE.setSearchResults(results.map(searchResult)),
 };
 
 const root = document.getElementById('root');

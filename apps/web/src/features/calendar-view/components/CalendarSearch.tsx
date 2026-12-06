@@ -23,6 +23,10 @@ import { registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
 import { debouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
+import {
+  HighlightRender,
+  parseSearchHighlightSegments,
+} from '@core/util/searchHighlight';
 import { openExternalUrl } from '@core/util/url';
 import EmptyStateCalendarSearchGraphic from '@design/empty-state-calendar-search.svg';
 import type { EntityData, WithSearch } from '@entity';
@@ -36,7 +40,7 @@ import {
   useSearchSoupQuery,
   validateSearchServiceText,
 } from '@queries/soup/search';
-import { Button, cn, EmptyStatePanel, MenuLayer } from '@ui';
+import { Button, cn, EmptyStatePanel, MenuLayer, Tooltip } from '@ui';
 import {
   createEffect,
   createMemo,
@@ -378,6 +382,14 @@ function CalendarSearchControl(props: {
     ]
       .filter(Boolean)
       .join(' · ');
+  // The guests or organizer a typed word found the event by, marked where it
+  // matched; a title match carries none.
+  const matchedPeopleForEvent = (event: CalendarSearchResult) =>
+    (event.search.contentHitData ?? []).map((hit) => hit.content).join(', ');
+  const unmarked = (text: string) =>
+    parseSearchHighlightSegments(text)
+      .map((segment) => segment.text)
+      .join('');
 
   // Keyboard-highlighted result, clamped so it stays valid as results change.
   const activeIndex = () => {
@@ -650,85 +662,114 @@ function CalendarSearchControl(props: {
                       }
                     >
                       <For each={results()}>
-                        {(event, index) => (
-                          <div
-                            data-result-index={index()}
-                            class={cn(
-                              'flex w-full items-center gap-1.5 rounded-lg',
-                              props.page
-                                ? 'min-h-16 border-b border-edge-muted py-2'
-                                : 'p-1.5 px-2',
-                              !props.page &&
-                                index() === activeIndex() &&
-                                'bg-active'
-                            )}
-                            onMouseMove={() => setActiveRow(index())}
-                          >
-                            <button
-                              type="button"
-                              class="min-w-0 flex-1 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-edge-focus"
-                              classList={{ 'min-h-11': props.page }}
-                              onClick={() => openResult(event)}
+                        {(event, index) => {
+                          let peopleElement: HTMLSpanElement | undefined;
+                          return (
+                            <div
+                              data-result-index={index()}
+                              class={cn(
+                                'flex w-full items-center gap-1.5 rounded-lg',
+                                props.page
+                                  ? 'min-h-16 border-b border-edge-muted py-2'
+                                  : 'p-1.5 px-2',
+                                !props.page &&
+                                  index() === activeIndex() &&
+                                  'bg-active'
+                              )}
+                              onMouseMove={() => setActiveRow(index())}
                             >
-                              <span class="flex min-w-0 items-center gap-1.5">
-                                <span
-                                  aria-hidden="true"
-                                  class="size-2.5 shrink-0 rounded-sm"
-                                  style={{
-                                    'background-color': colorForEvent(event.id),
-                                  }}
-                                />
-                                <span class="min-w-0 truncate text-sm text-ink">
-                                  {event.name || t('calendar.searchUntitled')}
-                                </span>
-                              </span>
-                              <Show when={subtitleForEvent(event)}>
-                                {(label) => (
-                                  <span class="block truncate pl-4 text-xs text-ink-muted">
-                                    {label()}
+                              <Tooltip.Root measureTarget={() => peopleElement}>
+                                <Tooltip.Trigger
+                                  as="button"
+                                  type="button"
+                                  class="min-w-0 flex-1 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-edge-focus"
+                                  classList={{ 'min-h-11': props.page }}
+                                  onClick={() => openResult(event)}
+                                >
+                                  <span class="flex min-w-0 items-center gap-1.5">
+                                    <span
+                                      aria-hidden="true"
+                                      class="size-2.5 shrink-0 rounded-sm"
+                                      style={{
+                                        'background-color': colorForEvent(
+                                          event.id
+                                        ),
+                                      }}
+                                    />
+                                    <span class="min-w-0 truncate text-sm text-ink">
+                                      {event.name ||
+                                        t('calendar.searchUntitled')}
+                                    </span>
                                   </span>
+                                  <Show when={subtitleForEvent(event)}>
+                                    {(label) => (
+                                      <span class="block truncate pl-4 text-xs text-ink-muted">
+                                        {label()}
+                                      </span>
+                                    )}
+                                  </Show>
+                                  <Show when={matchedPeopleForEvent(event)}>
+                                    {(people) => (
+                                      <span
+                                        ref={peopleElement}
+                                        data-calendar-search-people=""
+                                        class="block truncate pl-4 text-xs text-ink-muted"
+                                      >
+                                        <HighlightRender text={people()} />
+                                      </span>
+                                    )}
+                                  </Show>
+                                </Tooltip.Trigger>
+                                <Show when={matchedPeopleForEvent(event)}>
+                                  {(people) => (
+                                    <Tooltip.Portal>
+                                      <Tooltip.Content>
+                                        {unmarked(people())}
+                                      </Tooltip.Content>
+                                    </Tooltip.Portal>
+                                  )}
+                                </Show>
+                              </Tooltip.Root>
+                              <Show
+                                when={meetingLinkForEvent(
+                                  event,
+                                  detailsForEvent(event)
+                                )}
+                              >
+                                {(link) => (
+                                  <Button
+                                    aria-label={joinLabel(link())}
+                                    tooltip={joinLabel(link())}
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    class={cn(
+                                      'px-2',
+                                      link().kind === 'google'
+                                        ? 'bg-blue text-button-primary-ink light-mode:not-touch:not-disabled:hover:text-button-primary-ink dark-mode:bg-blue-bg dark-mode:text-blue-ink dark-mode:not-touch:not-disabled:hover:bg-blue-hover dark-mode:not-touch:not-disabled:hover:text-blue-ink'
+                                        : 'bg-hover text-ink not-touch:not-disabled:hover:bg-active not-touch:not-disabled:hover:text-ink'
+                                    )}
+                                    onClick={() =>
+                                      openExternalUrl(
+                                        conferenceJoinUrl(
+                                          link().url,
+                                          detailsForEvent(event)?.accountEmail
+                                        )
+                                      )
+                                    }
+                                  >
+                                    <VideoCameraIcon class="size-3.5" />
+                                    {link().kind === 'macro'
+                                      ? 'Macro'
+                                      : link().kind === 'google'
+                                        ? 'Meet'
+                                        : t('calendar.searchJoinAction')}
+                                  </Button>
                                 )}
                               </Show>
-                            </button>
-                            <Show
-                              when={meetingLinkForEvent(
-                                event,
-                                detailsForEvent(event)
-                              )}
-                            >
-                              {(link) => (
-                                <Button
-                                  aria-label={joinLabel(link())}
-                                  tooltip={joinLabel(link())}
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  class={cn(
-                                    'px-2',
-                                    link().kind === 'google'
-                                      ? 'bg-blue text-button-primary-ink light-mode:not-touch:not-disabled:hover:text-button-primary-ink dark-mode:bg-blue-bg dark-mode:text-blue-ink dark-mode:not-touch:not-disabled:hover:bg-blue-hover dark-mode:not-touch:not-disabled:hover:text-blue-ink'
-                                      : 'bg-hover text-ink not-touch:not-disabled:hover:bg-active not-touch:not-disabled:hover:text-ink'
-                                  )}
-                                  onClick={() =>
-                                    openExternalUrl(
-                                      conferenceJoinUrl(
-                                        link().url,
-                                        detailsForEvent(event)?.accountEmail
-                                      )
-                                    )
-                                  }
-                                >
-                                  <VideoCameraIcon class="size-3.5" />
-                                  {link().kind === 'macro'
-                                    ? 'Macro'
-                                    : link().kind === 'google'
-                                      ? 'Meet'
-                                      : t('calendar.searchJoinAction')}
-                                </Button>
-                              )}
-                            </Show>
-                          </div>
-                        )}
+                            </div>
+                          );
+                        }}
                       </For>
                     </Show>
                   </Show>

@@ -471,3 +471,64 @@ test('keeps every letter typed into an open Search in a narrow pane', async () =
     await page.keyboard.press('Escape');
   }
 });
+
+// A row found through a guest or its organizer names them under its time,
+// marking the typed word; a row found by its title names nobody.
+test('names the person a result was found by', async () => {
+  const pane = page.locator('[data-fixture-pane="header"]');
+  const field = pane.getByRole('searchbox', { name: 'Search events' });
+  await measure([
+    {
+      width: 1400,
+      view: 'timeGridWeek',
+      sidebar: 'closed',
+      search: true,
+      month: '2026-09',
+    },
+  ]);
+  await page.evaluate(() =>
+    window.calendarHeader.setSearchResults([
+      {
+        name: 'Design review',
+        people: ['<macro_em>Wren</macro_em> Halloway'],
+      },
+      { name: 'Wren onboarding' },
+    ])
+  );
+  await field.click();
+  await field.fill('wren');
+
+  const found = page.locator('[data-result-index="0"]');
+  const people = found.locator('[data-calendar-search-people]');
+  await expect(people).toHaveText('Wren Halloway');
+  await expect(people.locator('.search-match')).toHaveText('Wren');
+  const titleOnly = page.locator('[data-result-index="1"]');
+  await expect(titleOnly).toContainText('Wren onboarding');
+  await expect(titleOnly.locator('[data-calendar-search-people]')).toHaveCount(
+    0
+  );
+
+  const everyone = Array.from(
+    { length: 12 },
+    (_, index) => `Wren Halloway ${index + 1}`
+  );
+  await page.evaluate(
+    (names) =>
+      window.calendarHeader.setSearchResults([
+        {
+          name: 'Design review',
+          people: names.map((name) =>
+            name.replace('Wren', '<macro_em>Wren</macro_em>')
+          ),
+        },
+      ]),
+    everyone
+  );
+  await found.hover();
+  await expect(page.getByRole('tooltip')).toHaveText(everyone.join(', '));
+
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => window.calendarHeader.setSearchResults([]));
+  await field.fill('');
+  await page.keyboard.press('Escape');
+});

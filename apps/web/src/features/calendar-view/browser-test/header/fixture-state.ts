@@ -1,5 +1,6 @@
 import { CALENDAR_PERIODS } from '@app/features/calendar/core/periods';
 import type { CalendarPeriodView } from '@app/features/calendar/types';
+import type { EntityData } from '@entity';
 import { createSignal } from 'solid-js';
 
 const params = new URLSearchParams(location.search);
@@ -14,6 +15,8 @@ const [view, setView] = createSignal<CalendarPeriodView>(
     'dayGridMonth'
 );
 
+const [searchResults, setSearchResults] = createSignal<EntityData[]>([]);
+
 /** The page's setup: read from its URL, then changed by the test in place. */
 export const HEADER_FIXTURE = {
   sidebarClosed,
@@ -22,4 +25,6 @@ export const HEADER_FIXTURE = {
   setSearchEnabled,
   view,
   setView,
+  searchResults,
+  setSearchResults,
 };
