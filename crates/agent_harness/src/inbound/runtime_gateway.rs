@@ -28,8 +28,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use agent_runtime_protocol::domain::schema::v0::{
-    ACCEPTS_AGENTS_CHANGED, ACCEPTS_APPLY_AGENT, ACCEPTS_BROWSER_NETWORK_KEY,
-    RUNTIME_ACCEPTS_HEADER, ToRuntimeMessage, ToServerMessage,
+    ACCEPTS_AGENTS_CHANGED, RUNTIME_ACCEPTS_HEADER, ToRuntimeMessage, ToServerMessage,
 };
 use agent_runtime_protocol::outbound::websocket::connect_socket;
 use axum::Router;
@@ -174,22 +173,13 @@ where
 /// The optional messages the dialing runtime listed in
 /// [`RUNTIME_ACCEPTS_HEADER`]. Runtimes that predate the header list none.
 fn runtime_accepts(headers: &HeaderMap) -> RuntimeAccepts {
-    let listed = headers
+    let agents_changed = headers
         .get_all(RUNTIME_ACCEPTS_HEADER)
         .iter()
         .filter_map(|value| value.to_str().ok())
         .flat_map(|value| value.split(','))
-        .map(str::trim);
-    let mut accepts = RuntimeAccepts::default();
-    for message in listed {
-        match message {
-            ACCEPTS_AGENTS_CHANGED => accepts.agents_changed = true,
-            ACCEPTS_APPLY_AGENT => accepts.apply_agent = true,
-            ACCEPTS_BROWSER_NETWORK_KEY => accepts.browser_network_key = true,
-            _ => {}
-        }
-    }
-    accepts
+        .any(|message| message.trim() == ACCEPTS_AGENTS_CHANGED);
+    RuntimeAccepts { agents_changed }
 }
 
 /// What the gateway did with a dial, as recorded on its span.
@@ -210,7 +200,7 @@ impl DialOutcome {
 
 /// `Retry-After` is whole seconds; round up so a runtime that honors it is
 /// admitted, and never answer 0.
-fn whole_seconds_after(wait: Duration) -> u64 {
+pub fn whole_seconds_after(wait: Duration) -> u64 {
     let seconds = wait.as_secs() + u64::from(wait.subsec_nanos() > 0);
     seconds.max(1)
 }
@@ -234,14 +224,15 @@ pub enum DialAdmission {
     },
 }
 
-/// A per-replica, in-memory dial budget per harness: `dials` per `window`,
-/// spent as a burst or spread out, refilling one dial every `window / dials`.
+/// A per-replica, in-memory dial budget per harness (or per other dialer
+/// `Key`, such as a computer's guest daemon): `dials` per `window`, spent as
+/// a burst or spread out, refilling one dial every `window / dials`.
 ///
 /// A generic cell rate algorithm: each harness keeps one instant, the time
 /// at which its budget would be full again, so memory is one entry per
 /// harness that dialed within the last window.
 #[derive(Debug)]
-pub struct DialBudget {
+pub struct DialBudget<Key = HarnessId> {
     /// Time one dial takes to refill.
     interval: Duration,
     /// How far ahead of now a harness's full-again time may run and still be
@@ -249,16 +240,16 @@ pub struct DialBudget {
     tolerance: Duration,
     /// Harnesses tracked at once; see [`MAX_TRACKED_HARNESSES`].
     max_tracked: usize,
-    full_again: Mutex<HashMap<HarnessId, Instant>>,
+    full_again: Mutex<HashMap<Key, Instant>>,
 }
 
-impl Default for DialBudget {
+impl<Key: Eq + std::hash::Hash + Copy + std::fmt::Display> Default for DialBudget<Key> {
     fn default() -> Self {
         Self::new(DEFAULT_DIALS_PER_WINDOW, DEFAULT_DIAL_WINDOW)
     }
 }
 
-impl DialBudget {
+impl<Key: Eq + std::hash::Hash + Copy + std::fmt::Display> DialBudget<Key> {
     /// Admit `dials` per `window` per harness.
     pub fn new(dials: NonZeroU32, window: Duration) -> Self {
         let interval = window / dials.get();
@@ -271,7 +262,7 @@ impl DialBudget {
     }
 
     /// Spend one of `harness`'s dials at `now`, or say when the next is due.
-    pub fn admit(&self, harness: HarnessId, now: Instant) -> DialAdmission {
+    pub fn admit(&self, harness: Key, now: Instant) -> DialAdmission {
         let mut full_again = self
             .full_again
             .lock()

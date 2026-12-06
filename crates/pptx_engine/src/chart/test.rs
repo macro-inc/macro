@@ -57,6 +57,32 @@ fn number_formats() {
 }
 
 #[test]
+fn linked_axis_formats_keep_the_cached_code() {
+    let fmt = |code: &str, linked| super::model::NumFmt {
+        code: code.into(),
+        linked,
+    };
+    // PowerPoint writes the linked cells' format into a linked axis's
+    // formatCode: `$#,##0` shows as $15,000,000, not the series' General.
+    let currency = fmt(r##""$"#,##0_);[Red]\("$"#,##0\)"##, true);
+    assert_eq!(currency.axis_code(), Some(currency.code.as_str()));
+    // `_)` pads the width of a parenthesis.
+    assert_eq!(
+        format(
+            15_000_000.0,
+            currency.axis_code().unwrap_or_default(),
+            false
+        ),
+        "$15,000,000 "
+    );
+    assert_eq!(fmt("0.0", true).axis_code(), Some("0.0"));
+    // A linked General defers to the data's own format.
+    assert_eq!(fmt("General", true).axis_code(), None);
+    assert_eq!(fmt("General", false).axis_code(), Some("General"));
+    assert_eq!(fmt("0%", false).axis_code(), Some("0%"));
+}
+
+#[test]
 fn general_format() {
     assert_eq!(general(0.1 + 0.2), "0.3");
     assert_eq!(general(1.0 / 3.0), "0.333333333");
@@ -486,7 +512,7 @@ fn series_and_point_caps() {
     let bytes = deck_with_media(&[""], &[]);
     let mut p = Presentation::open(bytes).unwrap();
     let ctx = p.slide_context(0).unwrap();
-    let m = super::parse::parse(&part_in(&doc, &rels, &ctx)).unwrap();
+    let m = super::parse::parse(&part_in(&doc, &rels, &ctx.theme, &ctx.color_map)).unwrap();
     assert_eq!(m.groups[0].series.len(), super::model::MAX_SERIES);
 }
 
@@ -582,20 +608,21 @@ fn model(chart_xml: &str) -> super::model::ChartModel {
     let rels = crate::opc::Relationships::empty("/ppt/charts/chart1.xml");
     let mut p = Presentation::open(deck_with_media(&[""], &[])).unwrap();
     let ctx = p.slide_context(0).unwrap();
-    super::parse::parse(&part_in(&doc, &rels, &ctx)).unwrap()
+    super::parse::parse(&part_in(&doc, &rels, &ctx.theme, &ctx.color_map)).unwrap()
 }
 
 /// A chart part drawn in a slide's theme, without a theme override.
 fn part_in<'a>(
     doc: &'a crate::xml::XmlDoc,
     rels: &'a crate::opc::Relationships,
-    ctx: &'a crate::model::presentation::SlideContext,
+    theme: &'a crate::model::theme::Theme,
+    color_map: &'a ColorMap,
 ) -> super::ChartPart<'a> {
     super::ChartPart {
         doc,
         rels,
-        theme: &ctx.theme,
-        color_map: &ctx.color_map,
+        theme,
+        color_map,
         theme_override: None,
     }
 }

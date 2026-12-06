@@ -23,6 +23,7 @@ pub struct AgentActivityState<R, Access, Auth> {
     repository: Arc<R>,
     access: Arc<Access>,
     authorization: MacroAuthorizationState<Auth>,
+    properties: Arc<dyn activity::domain::property_visibility::ActivityPropertyVisibility>,
 }
 
 impl<R, Access, Auth> AgentActivityState<R, Access, Auth> {
@@ -31,11 +32,13 @@ impl<R, Access, Auth> AgentActivityState<R, Access, Auth> {
         repository: R,
         access: Arc<Access>,
         authorization: MacroAuthorizationState<Auth>,
+        properties: Arc<dyn activity::domain::property_visibility::ActivityPropertyVisibility>,
     ) -> Self {
         Self {
             repository: Arc::new(repository),
             access,
             authorization,
+            properties,
         }
     }
 }
@@ -46,6 +49,7 @@ impl<R, Access, Auth> Clone for AgentActivityState<R, Access, Auth> {
             repository: self.repository.clone(),
             access: self.access.clone(),
             authorization: self.authorization.clone(),
+            properties: self.properties.clone(),
         }
     }
 }
@@ -136,6 +140,7 @@ pub async fn get_agent_session_activity<
     crate::domain::activity::read(
         state.repository.as_ref(),
         state.access.as_ref(),
+        state.properties.as_ref(),
         &access.entity_access_receipt,
         query.agent_correlation_id,
         cursor,

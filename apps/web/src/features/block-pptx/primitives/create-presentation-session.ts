@@ -75,6 +75,12 @@ export interface PresentationSession {
   apply: (ops: EditOp[], group?: string) => Promise<EditResult | null>;
   undo: () => Promise<EditResult | null>;
   redo: () => Promise<EditResult | null>;
+  /**
+   * Registers edits still on their way to the engine (typing sent as it
+   * happens): undo and redo wait for `flush` first, so they never land ahead
+   * of a change made before them. Returns the unregister.
+   */
+  registerPending: (flush: () => Promise<unknown>) => () => void;
   breakGroup: () => void;
   /** Saves now (waits for a save already running). */
   save: () => Promise<void>;
@@ -185,6 +191,9 @@ export function createPresentationSession(
     const changedPages = result.changedLayouts ?? [];
     if (result.changedSlides.length === 0 && changedPages.length === 0) return;
     if (inMaster && result.changedSlides.length > 0) slidesStale = true;
+    // Pixels first: the engine already holds the change, so renders can go
+    // out now, ahead of the outline reads below, instead of after them.
+    bump([...result.changedSlides, ...changedPages]);
     const shownPages = pages();
     const [updates, pageUpdates] = await Promise.all([
       inMaster
@@ -221,7 +230,6 @@ export function createPresentationSession(
           });
           return { ...d, slides };
         });
-      bump([...result.changedSlides, ...changedPages]);
     });
   }
 
@@ -259,6 +267,11 @@ export function createPresentationSession(
     timer = setTimeout(() => {
       save().catch(() => {});
     }, delay);
+  }
+
+  const pendingFlushes = new Set<() => Promise<unknown>>();
+  async function flushPending() {
+    await Promise.allSettled([...pendingFlushes].map((flush) => flush()));
   }
 
   async function settle(outcome: EditOutcome): Promise<EditResult | null> {
@@ -411,8 +424,18 @@ export function createPresentationSession(
     slideVersion: (id) => versions().get(id) ?? 0,
     saveState,
     apply: (ops, group) => run(() => engine.apply(ops, group)),
-    undo: () => run(() => engine.undo()),
-    redo: () => run(() => engine.redo()),
+    undo: async () => {
+      await flushPending();
+      return run(() => engine.undo());
+    },
+    redo: async () => {
+      await flushPending();
+      return run(() => engine.redo());
+    },
+    registerPending: (flush) => {
+      pendingFlushes.add(flush);
+      return () => pendingFlushes.delete(flush);
+    },
     breakGroup: () => {
       void engine
         .breakGroup()

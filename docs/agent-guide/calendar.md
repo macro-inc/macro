@@ -715,10 +715,34 @@ tracking's shared windows (`createPlannedSessionsInRange`) and draws them as tim
 blocks (`calendar/core/calendar-session.ts`, ids `task-session:<id>` and
 `task-logged:<id>`): planned outlined, logged tinted, and a planned block that
 ended unlogged dashed (missed). Dragging a desktop Tasks row (a FullCalendar
-`Draggable` over `data-calendar-task`) onto a timed slot plans an hour there,
-snapped to 30 minutes, with no dialog; all-day and Month drops are refused
-(`selectAllow`, since a `create: false` drag never reaches `eventAllow`), and a
-page that can't plan refuses the row (`dropAccept`). A planned or missed block of
+`Draggable` over `data-calendar-task`) onto a timed slot opens the slot popover
+beside it (`CalendarTaskDrops` / `TaskDropQuestion`). **Plan time** is selected
+on every drop: Enter or **Plan** adds an hour there, snapped to 30 minutes,
+including another session on an already planned task. Left/right arrows switch
+between **Plan time** and **Due date** and keep focus on the choices. Due date
+previews a faded flag in that day's all-day row and strikes through any previous
+due date in the popover; Enter or **Set due date** saves the dropped date and time.
+Escape, Cancel, Close or a press outside before saving discards the preview and
+changes nothing; an outside press on the grid does not also create an event.
+A span the planning flow refuses (including one that has ended) opens on Due
+date, with Plan time disabled and the refusal shown. A failed plan stays open
+with its reason. Dropping on the all-day row or a day in Month sets a whole-day
+due date immediately, without asking. Due-date writes reuse the task date
+picker's start/due adjustment and property mutation, including optimistic updates,
+rollback and failure toast; neither that picker nor this drop adds an Undo toast.
+The handler reads the dropped task by id, so rows loaded beyond the sidebar's
+first page work too; Escape or another drop cancels a pending read. Task reads
+and date saves share a per-viewer/task queue across calendar mounts, and each
+due confirmation rereads the settled task before calculating its changes. When
+both dates move, each save waits for the preceding one and a failure or account
+change stops the rest.
+Planning keeps `time.session.plan` with `time.surface=calendar.drag`; due-date
+drops trace as `calendar.task.drop_due` with the task id and day/time target.
+All of this is desktop-only and under `useCalendarSessionsFlag`; due-date drops
+remain available when the page's planned-session reads fail. The calendar browser suite's
+`sessions.browser.e2e.ts` exercises both choices, keyboard focus, dismissals,
+past time, replaced due dates, repeated planning, all-day and Month drops.
+A planned or missed block of
 an open task moves by drag (long press on touch), resizes by its edges, and
 Option-drag plans a copy; logged blocks and a closed task's blocks don't move. A
 block's circle completes its task, and a closed task's sessions that have not

@@ -6,6 +6,7 @@
  */
 
 import type { LineBox, TextLayoutInfo, TextPos } from '@core/pptx-engine/types';
+import { match } from 'ts-pattern';
 import { applyAffine, invertAffine, type Point } from './geometry';
 
 export function comparePos(a: TextPos, b: TextPos): number {
@@ -285,6 +286,60 @@ export function wordAt(
     { paragraph: pos.paragraph, offset: a },
     { paragraph: pos.paragraph, offset: b },
   ];
+}
+
+/** The paragraph around a position (triple-click selection). */
+export function paragraphAt(
+  layout: TextLayoutInfo,
+  pos: TextPos
+): [TextPos, TextPos] {
+  return [
+    { paragraph: pos.paragraph, offset: 0 },
+    {
+      paragraph: pos.paragraph,
+      offset: paragraphLength(layout, pos.paragraph),
+    },
+  ];
+}
+
+/** What a press selects: a caret, the word, or the paragraph under it. */
+export type SelectUnit = 'char' | 'word' | 'paragraph';
+
+/** What a single, double or triple click selects. */
+export function unitForClicks(clicks: number): SelectUnit {
+  if (clicks >= 3) return 'paragraph';
+  if (clicks === 2) return 'word';
+  return 'char';
+}
+
+/** The range of `unit` around a position. */
+export function unitAt(
+  layout: TextLayoutInfo,
+  pos: TextPos,
+  unit: SelectUnit
+): [TextPos, TextPos] {
+  return match(unit)
+    .with('word', () => wordAt(layout, pos))
+    .with('paragraph', () => paragraphAt(layout, pos))
+    .with('char', (): [TextPos, TextPos] => [pos, pos])
+    .exhaustive();
+}
+
+/**
+ * The selection a drag makes from the range its press selected: it grows by
+ * whole words after a double-click and whole paragraphs after a triple-click,
+ * keeping that first range selected whichever way the pointer goes.
+ */
+export function extendSelection(
+  layout: TextLayoutInfo,
+  start: [TextPos, TextPos],
+  pos: TextPos,
+  unit: SelectUnit
+): { anchor: TextPos; focus: TextPos } {
+  const [from, to] = unitAt(layout, pos, unit);
+  if (comparePos(from, start[0]) < 0) return { anchor: start[1], focus: from };
+  if (comparePos(to, start[1]) > 0) return { anchor: start[0], focus: to };
+  return { anchor: start[0], focus: start[1] };
 }
 
 /** The end of the text. */
