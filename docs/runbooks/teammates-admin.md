@@ -121,6 +121,13 @@ its computer). `channels` manages release channels:
 `pause`, `resume` and `pin`. Both are covered in the
 [rollout runbook](firecracker-computers-rollout.md).
 
+- A command that changes what computers run asks for the channel name,
+  computer id, update id or target version typed again.
+- `set-desired` sends the desired version it read (or `--expected`) and is
+  refused if it changed since; a channel `edit` made from stale settings is
+  refused the same way.
+- `update` reads its `{version, digest, url}` request file and never prints it.
+
 ```console
 $ teammates_admin --env dev runtime desired
 desired runtime 4.0.31, following the newest 4.x (since 2026-12-05 13:19:11.858553 UTC)
@@ -193,8 +200,10 @@ is dropped as `unknown_mailbox`.
 
 - The agent's user id contains an email, so don't paste the listing where
   emails don't belong.
-- `release` deletes a removed agent's mailbox.
-- `delete-orphan` deletes only a mailbox that `list` marks `orphan`.
+- `release` deletes a removed agent's mailbox, and refuses one an agent still
+  holds.
+- `delete-orphan` deletes only a mailbox that `list` marks `orphan`;
+  email_service checks the id you typed.
 
 ## Remove or recreate a teammate on someone's behalf
 
