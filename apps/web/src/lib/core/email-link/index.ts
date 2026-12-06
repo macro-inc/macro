@@ -452,7 +452,9 @@ export function useAddInboxFlow() {
     }
     if (linkId) reconnectingImap.add(linkId);
     try {
-      const { openImapConnection } = await import('./ImapConnectDialog');
+      const [{ openImapConnection }, { profileSenderName }] = await Promise.all(
+        [import('./ImapConnectDialog'), import('./sender-name')]
+      );
       if (!isCurrentQueryAccount(viewer) || (chooser && !chooser.isOpen()))
         return;
       // Keep the chooser's scrim until the lazy form is ready, then change both
@@ -461,7 +463,8 @@ export function useAddInboxFlow() {
         const pending = openImapConnection(
           owner,
           options?.emailAddress,
-          linkId
+          linkId,
+          viewer ? profileSenderName(viewer.userId) : undefined
         );
         chooser?.close();
         return pending;

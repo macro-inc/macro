@@ -81,6 +81,7 @@ vi.mock('./share-conflict', () => ({ requestShareInboxConfirmation: vi.fn() }));
 
 vi.mock('./ProviderDialog', () => ({ selectEmailProvider: mocks.choose }));
 vi.mock('./ImapConnectDialog', () => ({ openImapConnection: mocks.openImap }));
+vi.mock('./sender-name', () => ({ profileSenderName: () => 'Test Person' }));
 
 import { useAddInboxFlow } from './index';
 import { consumeInboxLinkReturn } from './return-layout';

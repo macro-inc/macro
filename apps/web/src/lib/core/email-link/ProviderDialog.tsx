@@ -3,6 +3,7 @@ import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import GmailIcon from '@icon/gmail-color.svg';
 import OutlookIcon from '@icon/outlook-color.svg';
+import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg?component-solid';
 import { Telemetry } from '@macro-inc/observability';
 import { fetchEmailConnectionProviders } from '@queries/auth/outlook-link';
@@ -51,10 +52,10 @@ export function EmailProviderDialog(
       open={props.open}
       onOpenChange={props.onOpenChange}
       position="center"
-      class={isMobile() ? undefined : 'w-128 max-w-[calc(100vw-2rem)]'}
+      class={isMobile() ? undefined : 'w-110 max-w-[calc(100vw-2rem)]'}
     >
       <Panel depth={2} class={isMobile() ? undefined : 'rounded-xl'}>
-        <Panel.Header class="px-6">
+        <Panel.Header class="px-5">
           <Dialog.Title class="text-ink text-sm font-semibold">
             <Show
               when={props.purpose === 'calendar'}
@@ -64,8 +65,8 @@ export function EmailProviderDialog(
             </Show>
           </Dialog.Title>
         </Panel.Header>
-        <Panel.Body scroll={!isMobile()} class="p-6 font-sans">
-          <div class="flex flex-col gap-5">
+        <Panel.Body scroll={!isMobile()} class="p-5 font-sans">
+          <div class="flex flex-col gap-4">
             <Dialog.Description class="text-ink-muted text-sm/5">
               <Show
                 when={props.imapAvailable || props.loading || props.failed}
@@ -88,11 +89,11 @@ export function EmailProviderDialog(
               </div>
             </Show>
             <Show when={props.failed}>
-              <div class="flex flex-col items-start gap-3">
-                <div role="alert" class="text-sm/5 text-ink">
+              <div class="flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-failure/8 px-3 py-2 text-sm/5 text-failure">
+                <span role="alert" class="min-w-0 flex-1 basis-40">
                   {t('emailConnect.loadProvidersFailed')}
-                </div>
-                <Button variant="secondary" onClick={props.onRetry}>
+                </span>
+                <Button variant="secondary" size="sm" onClick={props.onRetry}>
                   {t('emailConnect.retry')}
                 </Button>
               </div>
@@ -115,6 +116,10 @@ export function EmailProviderDialog(
                       <GmailIcon class="size-5" />
                     </span>
                     {t('emailConnect.gmail')}
+                    <CaretRightIcon
+                      class="ml-auto size-4 shrink-0 text-ink-extra-muted"
+                      aria-hidden="true"
+                    />
                   </Button>
                 </Show>
                 <Show when={props.outlookAvailable}>
@@ -134,6 +139,10 @@ export function EmailProviderDialog(
                     </span>
                     {t('emailConnect.outlook')}
                     <BetaBadge />
+                    <CaretRightIcon
+                      class="ml-auto size-4 shrink-0 text-ink-extra-muted"
+                      aria-hidden="true"
+                    />
                   </Button>
                 </Show>
                 <Show when={props.imapAvailable}>
@@ -153,6 +162,10 @@ export function EmailProviderDialog(
                     </span>
                     {t('emailConnect.otherProvider')}
                     <BetaBadge />
+                    <CaretRightIcon
+                      class="ml-auto size-4 shrink-0 text-ink-extra-muted"
+                      aria-hidden="true"
+                    />
                   </Button>
                 </Show>
               </div>
@@ -164,7 +177,7 @@ export function EmailProviderDialog(
             </Show>
           </div>
         </Panel.Body>
-        <Dialog.Footer class="justify-end px-6 py-3">
+        <Dialog.Footer class="justify-end px-5 py-3">
           <Button
             variant="ghost"
             disabled={props.disabled}
