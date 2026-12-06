@@ -43,9 +43,7 @@ async function fillLabCredentials(
   }
   // Connecting with the servers named confirms them.
   await expect(
-    dialog.getByText('Macro will sign in to maillab.example.net', {
-      exact: false,
-    })
+    dialog.getByText('maillab.example.net', { exact: true })
   ).toBeVisible();
   await dialog.getByLabel('Password or app password').fill('pass');
 }
