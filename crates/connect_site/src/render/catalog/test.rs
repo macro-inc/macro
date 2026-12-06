@@ -131,3 +131,26 @@ fn an_api_that_takes_the_users_key_is_labelled_mcp_and_api_key() {
     let html = render(&[key], false);
     assert!(html.contains("MCP + API key"), "{html}");
 }
+
+#[test]
+fn catalog_page_is_pinned() {
+    let mut live = entry(
+        "alpha",
+        "Alpha & Co",
+        "Reads <records>",
+        CatalogStatus::Live,
+    );
+    live.icon_url = Some("/v1/catalog/alpha/icon.svg?v=123&x=\"y\"".to_owned());
+    live.access.push("api".to_owned());
+    let pending = entry("beta", "beta", "Not yet", CatalogStatus::Pending);
+    let mut org = entry("gamma", "Gamma", "Needs an admin", CatalogStatus::Live);
+    org.client_registration = ClientRegistration::OwnApp;
+    org.org_setup = Some(OrgSetup {
+        summary: "An admin allows Macro Connect once & then it works.".to_owned(),
+        steps: vec!["Open <Setup>.".to_owned(), "Allow all users.".to_owned()],
+        settings_url: "https://vendor.example/settings?a=1&b=\"2\"".to_owned(),
+        required: true,
+        allowlist_url: Some("https://connect.example/v1/oauth/callback".to_owned()),
+    });
+    crate::render::test::assert_page("catalog", &render(&[live, pending, org], true));
+}

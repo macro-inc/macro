@@ -9,6 +9,7 @@ publish = false
 test-support = []
 
 [dependencies]
+askama = { workspace = true }
 axum = { workspace = true }
 connect_client = { path = "../connect_client" }
 html-escape = { workspace = true }
@@ -19,3 +20,4 @@ workspace-hack = { version = "0.1", path = "../workspace-hack" }
 [dev-dependencies]
 chrono = { workspace = true }
 connect_registry = { path = "../connect_registry" }
+insta = { workspace = true }

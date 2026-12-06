@@ -788,15 +788,14 @@ async fn a_session_for_another_macro_address_is_refused() {
     .execute(harness.pool())
     .await
     .unwrap();
-    let path = "/admin";
-    let (status, _, body) = harness.get(path, Some(token)).await;
-    assert_eq!(status, StatusCode::UNAUTHORIZED, "{path}");
-    assert!(!body.contains(SEEDED_CUSTOMER), "{path}");
-    assert!(!body.contains("Signed in"), "{path}");
+    let (status, _, body) = harness.get("/admin", Some(token)).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert!(!body.contains(SEEDED_CUSTOMER));
+    assert!(!body.contains("Signed in"));
 
     let token = harness.sign_in("connect@macro.com").await;
-    let (status, _, _) = harness.get(path, Some(&token)).await;
-    assert_eq!(status, StatusCode::OK, "{path}");
+    let (status, _, _) = harness.get("/admin", Some(&token)).await;
+    assert_eq!(status, StatusCode::OK);
 }
 
 #[tokio::test]
@@ -1246,4 +1245,65 @@ async fn dashboard_counts_each_customer_for_the_month_without_reading_keys() {
     assert!(!body.contains("PREFIX-MARKER"));
     assert!(!body.contains(&STANDARD.encode([0x4b_u8; 32])));
     assert!(!body.contains(&"4b".repeat(32)));
+}
+
+/// Writes the `/admin` pages and stylesheet to `target/site/admin-*` under the
+/// repository, to compare a change to them by eye or by `diff`: `cargo test -p
+/// connect_server dump_admin_pages -- --ignored`. Rows carry fixed times, so
+/// two runs in one month write the same bytes.
+#[tokio::test]
+#[ignore = "writes files; run by hand"]
+async fn dump_admin_pages() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/site");
+    std::fs::create_dir_all(&dir).unwrap();
+    let harness = Harness::new().await;
+    let acme = harness.seed_customer("Acme <b> & Co").await;
+    let quiet = harness.seed_customer("Quiet").await;
+    harness
+        .seed_connection(acme, "user-a&b", "notion", "active")
+        .await;
+    harness
+        .seed_connection(acme, "user-two", "notion:api", "needs_reauth")
+        .await;
+    harness
+        .seed_connection(quiet, "user-three", "<i>gone</i>", "active")
+        .await;
+    sqlx::query(
+        "UPDATE connections SET created_at = '2026-11-01T00:00:00Z', \
+         reauth_reason = CASE WHEN status = 'needs_reauth' THEN 'invalid_grant' END",
+    )
+    .execute(harness.pool())
+    .await
+    .unwrap();
+    sqlx::query("UPDATE grants SET access_token_expires_at = '2026-12-01T00:00:00Z'")
+        .execute(harness.pool())
+        .await
+        .unwrap();
+
+    let (_, _, login) = harness.get("/admin", None).await;
+    let (_, _, code) = harness
+        .post("/admin/login", &[("email", "\"><b>x</b>@a.example")])
+        .await;
+    let (_, _, failed) = harness
+        .post(
+            "/admin/verify",
+            &[("email", "connect@macro.com"), ("code", "WRONG")],
+        )
+        .await;
+    let token = harness.sign_in("connect@macro.com").await;
+    let (_, _, dashboard) = harness.get("/admin", Some(&token)).await;
+    let (_, _, filtered) = harness
+        .get("/admin?app=notion&status=active&user=a%26b", Some(&token))
+        .await;
+    let (_, _, style) = harness.get("/admin/style.css", None).await;
+    for (name, body) in [
+        ("admin-login.html", login),
+        ("admin-code.html", code),
+        ("admin-failed.html", failed),
+        ("admin-dashboard.html", dashboard),
+        ("admin-filtered.html", filtered),
+        ("admin-style.css", style),
+    ] {
+        std::fs::write(dir.join(name), body).unwrap();
+    }
 }
