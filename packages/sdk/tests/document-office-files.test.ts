@@ -12,12 +12,12 @@ const macro = () =>
     hosts: { storage: 'https://storage.example.test' },
   });
 
-/** Record each request and answer it with `body`. */
-function respondWith(body: unknown): Request[] {
+/** Record each request and answer it with `body` and `status`. */
+function respondWith(body: unknown, status = 200): Request[] {
   const requests: Request[] = [];
   globalThis.fetch = (async (input, init) => {
     requests.push(input instanceof Request ? input : new Request(input, init));
-    return Response.json(body);
+    return Response.json(body, { status });
   }) as typeof fetch;
   return requests;
 }
@@ -103,11 +103,10 @@ test('applyEdits sends the operations and expected version, and returns the new 
 });
 
 test('applyEdits on a deck that changed since the expected version throws PresentationChangedError', async () => {
-  globalThis.fetch = (async () =>
-    Response.json(
-      { message: 'the presentation changed since version 4 (now 5)' },
-      { status: 409 },
-    )) as unknown as typeof fetch;
+  respondWith(
+    { message: 'the presentation changed since version 4 (now 5)' },
+    409,
+  );
   const client = macro();
 
   const edit = client.documents
