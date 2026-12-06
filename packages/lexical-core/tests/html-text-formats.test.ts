@@ -1,5 +1,5 @@
 import { createHeadlessEditor } from '@lexical/headless';
-import { $isLinkNode } from '@lexical/link';
+import { $createLinkNode, $isLinkNode } from '@lexical/link';
 import { $isMarkNode } from '@lexical/mark';
 import {
   $convertFromMarkdownString,
@@ -8,6 +8,7 @@ import {
   type Transformer,
 } from '@lexical/markdown';
 import {
+  $createLineBreakNode,
   $createParagraphNode,
   $createTextNode,
   $getRoot,
@@ -379,7 +380,7 @@ describe('text color and highlight Markdown', () => {
     for (const [transformers, markdown] of [
       [
         INTERNAL_TRANSFORMERS,
-        '<code data-md-code="true">a&#40;</code>==<span data-color="red"><code data-md-code="true"> b&#96; &#60;&#47;span&#62; &#61;&#61; </code></span>==<code data-md-code="true">&#41;</code>',
+        '<code data-md-code="true">a&#40;</code><span data-color="red" data-highlight="yellow"><code data-md-code="true"> b&#96; &#60;&#47;span&#62; &#61;&#61; </code></span><code data-md-code="true">&#41;</code>',
       ],
       [
         EXTERNAL_TRANSFORMERS,
@@ -461,7 +462,7 @@ describe('text color and highlight Markdown', () => {
     [['bold', 'italic'], ['bold', 'italic'], true],
     [['italic'], ['italic', 'strikethrough'], true],
   ] satisfies [TextFormatType[], TextFormatType[], boolean][])(
-    'preserves %j on marked code before a separate backtick span',
+    'preserves %j on separate code segments in one text run',
     (emphasis, tailFormats, shared) => {
       const leading: TextSpec[] = shared
         ? [{ formats: emphasis, text: 'prefix ' }]
@@ -482,7 +483,8 @@ describe('text color and highlight Markdown', () => {
         EXTERNAL_TRANSFORMERS,
       ]) {
         const markdown = exportMarkdown(editor, transformers);
-        expect(markdown).toContain('`d`');
+        expect(markdown).toContain('<span data-md-text="true">');
+        expect(markdown).not.toContain('`');
         for (const importer of [ALL_TRANSFORMERS, transformers]) {
           expect(
             readTextSpecs(importMarkdown(markdown, importer)),
@@ -623,6 +625,153 @@ describe('text color and highlight Markdown', () => {
     ]);
   });
 
+  it.each([
+    'background-color: var(--md-highlight-blue);',
+    'color: var(--md-text-red);',
+  ])('preserves a recolored space inside highlighted code (%s)', (style) => {
+    expect.hasAssertions();
+    expectStyledRoundTrip([
+      { formats: ['code', 'highlight'], text: 'a' },
+      { formats: ['code', 'highlight'], style, text: ' ' },
+      { formats: ['code', 'highlight'], text: 'bc' },
+      { formats: ['highlight'], text: 'd' },
+    ]);
+  });
+
+  it('preserves backslash pairs in the unhighlighted bold neighbor', () => {
+    expect.hasAssertions();
+    expectStyledRoundTrip([
+      { formats: ['highlight'], text: 'x' },
+      { formats: ['code', 'bold', 'highlight'], text: 'b' },
+      { formats: ['bold'], text: 'a\\\\' },
+    ]);
+  });
+
+  it.each(['\u2028', '\u2029'])(
+    'preserves Unicode separators inside plain and code wrappers (%s)',
+    (separator) => {
+      expect.hasAssertions();
+      const oldMarkdown =
+        `<span data-highlight="yellow" data-md-text="true">x${separator}y</span>` +
+        `<span data-highlight="yellow"><code data-md-code="true">a${separator}b</code></span>`;
+      expect(
+        readTextSpecs(importMarkdown(oldMarkdown, ALL_TRANSFORMERS))
+      ).toEqual([
+        { formats: ['highlight'], text: `x${separator}y` },
+        { formats: ['code', 'highlight'], text: `a${separator}b` },
+      ]);
+      expectStyledRoundTrip([
+        { formats: ['bold'], text: `x${separator}y` },
+        { formats: ['code', 'highlight'], text: `a${separator}b` },
+        { formats: ['highlight'], text: `c${separator}d` },
+      ]);
+    }
+  );
+
+  it('preserves a whitespace-only paragraph with highlighted code', () => {
+    expect.hasAssertions();
+    expectStyledRoundTrip([{ formats: ['code', 'highlight'], text: '  ' }]);
+  });
+
+  it('ends the literal run at a link and preserves styled link labels', () => {
+    const url = 'https://example.com';
+    const style = 'background-color: var(--md-highlight-blue);';
+    const editor = createHeadlessEditor({ nodes: [...SupportedNodeTypes] });
+    editor.update(
+      () => {
+        const code = $createTextNode('code')
+          .toggleFormat('code')
+          .toggleFormat('bold');
+        const link = $createLinkNode(url).append(
+          $createTextNode('a*').toggleFormat('italic'),
+          $createTextNode('b')
+            .toggleFormat('code')
+            .toggleFormat('highlight')
+            .setStyle(style)
+        );
+        $getRoot().append(
+          $createParagraphNode().append(
+            code,
+            link,
+            $createTextNode('after').toggleFormat('italic')
+          )
+        );
+      },
+      { discrete: true }
+    );
+
+    for (const transformers of [INTERNAL_TRANSFORMERS, EXTERNAL_TRANSFORMERS]) {
+      const markdown = exportMarkdown(editor, transformers);
+      expect(markdown).toMatch(/\*after\*$/);
+      for (const importer of [transformers, ALL_TRANSFORMERS]) {
+        const restored = importMarkdown(markdown, importer);
+        expect(readTextSpecs(restored), markdown).toEqual(
+          readTextSpecs(editor)
+        );
+        const expectedStyle =
+          transformers === INTERNAL_TRANSFORMERS ? style : '';
+        expect(
+          restored.read(() =>
+            $getRoot()
+              .getAllTextNodes()
+              .map((node) => {
+                const parent = node.getParent();
+                return [
+                  $isLinkNode(parent) ? parent.getURL() : null,
+                  node.getStyle(),
+                ];
+              })
+          )
+        ).toEqual([
+          [null, ''],
+          [url, ''],
+          [url, expectedStyle],
+          [null, ''],
+        ]);
+      }
+    }
+  });
+
+  it.each(['x\\\\', 'x  '])(
+    'keeps literal trailing characters before a line break (%j)',
+    (text) => {
+      const editor = createHeadlessEditor({ nodes: [...SupportedNodeTypes] });
+      editor.update(
+        () => {
+          $getRoot().append(
+            $createParagraphNode().append(
+              $createTextNode('code')
+                .toggleFormat('code')
+                .toggleFormat('highlight'),
+              $createTextNode(text).toggleFormat('bold'),
+              $createLineBreakNode(),
+              $createTextNode('after').toggleFormat('italic')
+            )
+          );
+        },
+        { discrete: true }
+      );
+
+      for (const transformers of [
+        INTERNAL_TRANSFORMERS,
+        EXTERNAL_TRANSFORMERS,
+      ]) {
+        const markdown = exportMarkdown(editor, transformers);
+        expect(markdown).toMatch(/\*after\*$/);
+        for (const importer of [transformers, ALL_TRANSFORMERS]) {
+          const restored = importMarkdown(markdown, importer);
+          expect(
+            restored.read(() => $getRoot().getTextContent()),
+            markdown
+          ).toBe(`code${text}\nafter`);
+          expect(readTextSpecs(restored), markdown).toEqual(
+            readTextSpecs(editor)
+          );
+        }
+      }
+    }
+  );
+
   it('round-trips a partial selection across a highlighted code boundary', () => {
     const style =
       'color: var(--md-text-red);background-color: var(--md-highlight-blue);';
@@ -657,24 +806,32 @@ describe('text color and highlight Markdown', () => {
     }
   });
 
-  it('exports long runs of highlighted text in linear time', () => {
-    const small = createEditorFromText(highlightedTextSpecs(1000));
-    const large = createEditorFromText(highlightedTextSpecs(4000));
-    exportMarkdown(small, INTERNAL_TRANSFORMERS);
-    expect(
-      exportMarkdown(large, INTERNAL_TRANSFORMERS).match(/x/g)
-    ).toHaveLength(4000);
-    const measure = (editor: ReturnType<typeof createHeadlessEditor>) => {
-      return Math.min(
-        ...Array.from({ length: 3 }, () => {
-          const start = performance.now();
-          exportMarkdown(editor, INTERNAL_TRANSFORMERS);
-          return performance.now() - start;
-        })
-      );
-    };
-    expect(measure(large)).toBeLessThan(measure(small) * 8 + 40);
-  });
+  it.each([false, true])(
+    'exports long runs of highlighted text in linear time (marked code: %s)',
+    (code) => {
+      const withLastNode = (count: number) => {
+        const specs = highlightedTextSpecs(count);
+        if (code) specs.push({ formats: ['code', 'bold'], text: 'end' });
+        return specs;
+      };
+      const small = createEditorFromText(withLastNode(1000));
+      const large = createEditorFromText(withLastNode(4000));
+      exportMarkdown(small, INTERNAL_TRANSFORMERS);
+      const exported = exportMarkdown(large, INTERNAL_TRANSFORMERS);
+      expect(exported.includes('data-md-text')).toBe(code);
+      expect(exported.replace(/<[^>]*>/g, '').match(/x/g)).toHaveLength(4000);
+      const measure = (editor: ReturnType<typeof createHeadlessEditor>) => {
+        return Math.min(
+          ...Array.from({ length: 3 }, () => {
+            const start = performance.now();
+            exportMarkdown(editor, INTERNAL_TRANSFORMERS);
+            return performance.now() - start;
+          })
+        );
+      };
+      expect(measure(large)).toBeLessThan(measure(small) * 8 + 40);
+    }
+  );
 
   it.each(['', 'background-color: var(--md-highlight-blue);'])(
     'preserves a plain backslash directly before highlighted code (%s)',
@@ -715,12 +872,14 @@ describe('text color and highlight Markdown', () => {
         { formats: ['code', 'highlight'], text },
       ]);
       const internal = exportMarkdown(editor, INTERNAL_TRANSFORMERS);
-      expect(internal).toBe(`==\`${text}\`==`);
+      const code = `<code data-md-code="true">${text.replaceAll('=', '&#61;')}</code>`;
+      expect(internal).toBe(`<span data-highlight="yellow">${code}</span>`);
       const external = exportMarkdown(editor, EXTERNAL_TRANSFORMERS);
-      expect(external).toBe(`<mark data-highlight="true">\`${text}\`</mark>`);
+      expect(external).toBe(`<mark data-highlight="true">${code}</mark>`);
 
       for (const [markdown, transformers] of [
         [internal, INTERNAL_TRANSFORMERS],
+        [`==\`${text}\`==`, INTERNAL_TRANSFORMERS],
         [external, EXTERNAL_TRANSFORMERS],
         [external, ALL_TRANSFORMERS],
       ] as const) {

@@ -56,26 +56,27 @@ Internal Markdown stores text color as `<span data-color="red">text</span>`.
 Highlights use `==text==` for yellow and add `data-highlight` to a span for
 other colors, as in
 `==<span data-color="red" data-highlight="blue">text</span>==`.
-At a highlight boundary between inline code and ordinary text, each adjacent
-segment has its own `data-highlight` wrapper. This includes
-`data-highlight="yellow"` for the default color. The ordinary text wrapper
-adds `data-md-text="true"` and carries punctuation as character references
-and emphasis as HTML tags. The importer restores the text in one pass.
 Unrecognized color tokens are discarded while the span's text is retained.
 External Markdown writes highlights as `<mark data-highlight="true">text</mark>`
-and drops colors. It uses the same `data-md-text` attribute for ordinary text
-at code boundaries. Every importer reads the attributed tag as a highlight.
+and drops colors. Every importer reads the attributed tag as a highlight.
 External import also recognizes bare `<mark>` as a highlight. Internal and
 combined import reserve the bare tag for comment marks.
 
-Code runs split by color or highlight use a separate
-`<code data-md-code="true">…</code>` for each segment. An isolated styled span
-also uses this form if its text would interfere with backticks or escapes.
-Import decodes each marked span once and restores the literal code. Bare
-`<code>` tags remain document text in all importers. Color and highlight
-wrappers surround the generated code span. The generated span carries its
-own emphasis in `<strong>`, `<em>`, and `<del>` tags so it can be imported
-independently of other inline code on the same line.
+A run of adjacent text nodes uses literal wrappers if any inline code in
+the run has a color, highlight, or emphasis. Each code node uses
+`<code data-md-code="true">…</code>`, with an outer color or highlight wrapper
+when needed. Each ordinary text node uses a span with
+`data-md-text="true"`, or a marked highlight tag with that attribute in
+external Markdown. Internal wrappers record yellow explicitly as
+`data-highlight="yellow"`. All wrappers carry their own emphasis as HTML
+tags and punctuation and line separators as character references. Import
+decodes each body once. Bare `<code>` tags remain document text in all
+importers.
+
+Links, tabs, and line breaks end a run. A line break after a literal run
+uses `<br data-md-break="true">` to preserve any trailing backslash or spaces
+in the decoded text. Runs without styled code use ordinary Markdown
+formatting.
 
 Center and right alignment are stored on the first line of a paragraph or
 heading, as in `## Title <!-- md-align: right -->`. Alignment is read from the

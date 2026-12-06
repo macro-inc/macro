@@ -50,6 +50,7 @@ import { isAllowedLinkUrl } from '../utils/link-url';
 import {
   HTML_TEXT_FORMAT_TRANSFORMERS,
   hasStoredTextColors,
+  needsLiteralCode,
   wrapTextWithHtmlFormats,
 } from './htmlTextFormats';
 import {
@@ -159,7 +160,16 @@ export const PRESERVE_LINES: ConversionOnlyTransformer<ElementTransformer> = {
       const content = node.getTextContent();
       // A decorator with no text content - an await spinner, say - is still
       // a child worth exporting, not a blank line.
-      if (!content.trim() && !node.getChildren().some($isDecoratorNode)) {
+      if (
+        !content.trim() &&
+        !node
+          .getChildren()
+          .some(
+            (child) =>
+              $isDecoratorNode(child) ||
+              ($isTextNode(child) && needsLiteralCode(child))
+          )
+      ) {
         return `\n${EMPTY_PARAGRAPH_LINE}\n`;
       }
     }
@@ -297,7 +307,9 @@ export const LINK_XML: TextMatchTransformer = {
     if (!$isLinkNode(node)) return null;
     const text = node.getTextContent();
     // Keep the plain label for readers that only know the original link payload.
-    const styledText = node.getAllTextNodes().some(hasStoredTextColors)
+    const styledText = node
+      .getAllTextNodes()
+      .some((text) => hasStoredTextColors(text) || needsLiteralCode(text))
       ? exportChildren(node)
       : undefined;
     return wrapXml('m-link', {
@@ -364,8 +376,13 @@ export const UNLINKED_TEXT: TextMatchTransformer = {
       : node.getChildren().filter($isTextNode);
     return texts
       .map((text) =>
-        wrapTextWithHtmlFormats(text, true, (node, content) =>
-          exportFormat(node, content).replace(/[:.@/]/g, '\\$&')
+        wrapTextWithHtmlFormats(
+          text,
+          true,
+          needsLiteralCode(text)
+            ? exportFormat
+            : (node, content) =>
+                exportFormat(node, content).replace(/[:.@/]/g, '\\$&')
         )
       )
       .join('');

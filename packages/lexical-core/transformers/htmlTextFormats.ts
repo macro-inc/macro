@@ -3,12 +3,16 @@ import {
   type TextMatchTransformer,
 } from '@lexical/markdown';
 import {
+  $createLineBreakNode,
   $createTextNode,
+  $isLineBreakNode,
+  $isTabNode,
   $isTextNode,
   type LexicalNode,
   type TextFormatType,
   type TextNode,
 } from 'lexical';
+import { $isUnlinkedTextNode } from '../nodes/UnlinkedTextNode';
 import {
   DEFAULT_HIGHLIGHT_COLOR,
   HIGHLIGHT_COLOR_PROPERTY,
@@ -91,17 +95,16 @@ function wrapsColor(formats: readonly HtmlTagPair[]): boolean {
 
 function wrapWithHtmlTags(
   inner: string,
-  formats: readonly HtmlTagPair[],
-  inlineCode = false
+  formats: readonly HtmlTagPair[]
 ): string {
   // A literal closing tag in the text must not end its own wrapper.
   if (wrapsColor(formats)) {
-    if (!inlineCode) inner = inner.replace(ENTITY_AMPERSAND, '&#38;');
+    inner = inner.replace(ENTITY_AMPERSAND, '&#38;');
     inner = inner.replace(
       /<\/?(?:span|mark)\b/gi,
       (tag) => `&#60;${tag.slice(1)}`
     );
-    if (!inlineCode) inner = inner.replaceAll('==', '&#61;&#61;');
+    inner = inner.replaceAll('==', '&#61;&#61;');
   }
 
   const openingTags = formats.map(({ openTag }) => openTag).join('');
@@ -115,7 +118,7 @@ function wrapWithHtmlTags(
 
 function createHtmlTextFormatImporter(
   { format, openTag, closeTag }: HtmlTextFormat,
-  regExp = new RegExp(`${openTag}(.*?)${closeTag}`, 'i')
+  regExp = new RegExp(`${openTag}([^\\r\\n]*?)${closeTag}`, 'i')
 ): TextMatchTransformer {
   return {
     dependencies: [],
@@ -139,7 +142,10 @@ export const HTML_TEXT_FORMAT_IMPORTERS = HTML_TEXT_FORMATS.map((format) =>
 
 const COLOR_ATTRIBUTES = /((?:[ \t]+data-(?:color|highlight)="[^"\n]*")+)/;
 const COLOR_SPAN_OPEN = new RegExp(`<span${COLOR_ATTRIBUTES.source}>`);
-const COLOR_SPAN = new RegExp(`${COLOR_SPAN_OPEN.source}(.*?)</span>`, 'i');
+const COLOR_SPAN = new RegExp(
+  `${COLOR_SPAN_OPEN.source}([^\\r\\n]*?)</span>`,
+  'i'
+);
 
 function applyStoredColors(node: TextNode, attributes: string) {
   const color = attributes.match(/\sdata-color="([^"]*)"/i)?.[1];
@@ -178,15 +184,15 @@ const HIGHLIGHT_MARK_IMPORTER = createHtmlTextFormatImporter(MARK_FORMAT);
 
 const HTML_CODE_ATTRIBUTES = 'data-md-code="true"';
 const HTML_CODE = new RegExp(
-  `<code ${HTML_CODE_ATTRIBUTES}(?: data-md-format="([a-z ]+)")?>(.*?)</code>`,
+  `<code ${HTML_CODE_ATTRIBUTES}(?: data-md-format="([a-z ]+)")?>([^\\r\\n]*?)</code>`,
   'i'
 );
-const CODE_EMPHASIS: HtmlTextFormat[] = [
+const LITERAL_TEXT_FORMATS: HtmlTextFormat[] = [
   { format: 'bold', openTag: '<strong>', closeTag: '</strong>' },
   { format: 'italic', openTag: '<em>', closeTag: '</em>' },
   { format: 'strikethrough', openTag: '<del>', closeTag: '</del>' },
+  ...HTML_TEXT_FORMATS,
 ];
-const LITERAL_TEXT_FORMATS = [...CODE_EMPHASIS, ...HTML_TEXT_FORMATS];
 
 function $createLiteralText(
   node: TextNode,
@@ -226,7 +232,7 @@ const HTML_CODE_IMPORTER: TextMatchTransformer = {
     const codeNode = $createLiteralText(
       node,
       content,
-      CODE_EMPHASIS,
+      LITERAL_TEXT_FORMATS,
       new Set<string>(formats?.split(' '))
     ).toggleFormat('code');
     node.replace(codeNode);
@@ -235,16 +241,16 @@ const HTML_CODE_IMPORTER: TextMatchTransformer = {
 };
 
 const LITERAL_TEXT_ATTRIBUTE = 'data-md-text="true"';
-const LITERAL_COLOR_SPAN = new RegExp(
-  `<span${COLOR_ATTRIBUTES.source} ${LITERAL_TEXT_ATTRIBUTE}>(.*?)</span>`,
+const LITERAL_TEXT_SPAN = new RegExp(
+  `<span${COLOR_ATTRIBUTES.source}? ${LITERAL_TEXT_ATTRIBUTE}>([^\\r\\n]*?)</span>`,
   'i'
 );
 const LITERAL_HIGHLIGHT_MARK = new RegExp(
-  `<mark (data-highlight="true") ${LITERAL_TEXT_ATTRIBUTE}>(.*?)</mark>`,
+  `<mark (data-highlight="true") ${LITERAL_TEXT_ATTRIBUTE}>([^\\r\\n]*?)</mark>`,
   'i'
 );
 const LITERAL_TEXT_IMPORTERS: TextMatchTransformer[] = [
-  LITERAL_COLOR_SPAN,
+  LITERAL_TEXT_SPAN,
   LITERAL_HIGHLIGHT_MARK,
 ].map((regExp) => ({
   dependencies: [],
@@ -255,12 +261,24 @@ const LITERAL_TEXT_IMPORTERS: TextMatchTransformer[] = [
     if (regExp === LITERAL_HIGHLIGHT_MARK) {
       if (!literal.hasFormat('highlight')) literal.toggleFormat('highlight');
     } else {
-      applyStoredColors(literal, attributes);
+      applyStoredColors(literal, attributes ?? '');
     }
     node.replace(literal);
   },
   type: 'text-match',
 }));
+
+const LITERAL_LINE_BREAK = '<br data-md-break="true">';
+const literalLineBreakRegExp = new RegExp(LITERAL_LINE_BREAK, 'i');
+const LITERAL_LINE_BREAK_IMPORTER: TextMatchTransformer = {
+  dependencies: [],
+  importRegExp: literalLineBreakRegExp,
+  regExp: literalLineBreakRegExp,
+  replace: (node) => {
+    node.replace($createLineBreakNode());
+  },
+  type: 'text-match',
+};
 
 const ENTITY_SUFFIX = String.raw`#(?:\d+|x[\da-f]+);|[a-z][a-z\d]*;`;
 const ENTITY_AMPERSAND = new RegExp(`&(?=${ENTITY_SUFFIX})`, 'gi');
@@ -331,347 +349,190 @@ export function hasStoredTextColors(node: TextNode): boolean {
   return color !== null || highlight !== null;
 }
 
+function storedColorAttributes({
+  color,
+  highlight,
+}: ReturnType<typeof readTextStyleColors>): string {
+  return (
+    (color ? ` data-color="${color}"` : '') +
+    (highlight ? ` data-highlight="${highlight}"` : '')
+  );
+}
+
+function getHtmlTags(node: TextNode, external: boolean) {
+  const tags: HtmlTagPair[] = HTML_TEXT_FORMATS.filter(({ format }) =>
+    node.hasFormat(format)
+  );
+  const { color, highlight } = readTextStyleColors(node);
+  if (external) {
+    if (highlight) tags.push(MARK_FORMAT);
+  } else {
+    const attributes = storedColorAttributes({
+      color,
+      highlight: highlight === DEFAULT_HIGHLIGHT_COLOR ? null : highlight,
+    });
+    if (attributes) {
+      tags.push({ openTag: `<span${attributes}>`, closeTag: '</span>' });
+    }
+  }
+  return tags;
+}
+
+export function needsLiteralCode(node: TextNode): boolean {
+  return (
+    node.hasFormat('code') &&
+    (hasStoredTextColors(node) ||
+      LITERAL_TEXT_FORMATS.some(({ format }) => node.hasFormat(format)))
+  );
+}
+
+function isTextRunMember(node: LexicalNode | null): node is TextNode {
+  // Tabs and explicitly unlinked URLs have their own Markdown behavior.
+  return $isTextNode(node) && !$isTabNode(node) && !$isUnlinkedTextNode(node);
+}
+
+function needsLiteralRun(first: TextNode): boolean {
+  let node: LexicalNode | null = first;
+  while (isTextRunMember(node)) {
+    if (needsLiteralCode(node)) return true;
+    node = node.getNextSibling();
+  }
+  return false;
+}
+
+function encodeLiteralText(content: string): string {
+  // Character references protect punctuation and line separators from the
+  // Markdown parser. Encode ampersands too so decoding once preserves a
+  // typed entity spelling.
+  return content.replace(
+    /[!-\/:-@[-`{-~\r\n\u2028\u2029]/g,
+    (character) => `&#${character.charCodeAt(0)};`
+  );
+}
+
+function getLiteralText(
+  node: TextNode,
+  exportFormat: ExportTextFormat
+): string {
+  const content = node.getTextContent();
+  const sentinel = '\uFDD0';
+  const placeholder = content.includes(sentinel)
+    ? sentinel.repeat(content.length + 1)
+    : sentinel;
+
+  // Selection export substitutes its slice for the supplied text. Use an
+  // isolated code view to read that slice without escaping or sharing tags.
+  const literalView = new Proxy(node, {
+    get(target, key, receiver) {
+      if (key === 'hasFormat') {
+        return (format: TextFormatType) => format === 'code';
+      }
+      if (key === 'getPreviousSibling' || key === 'getNextSibling') {
+        return () => null;
+      }
+      return Reflect.get(target, key, receiver);
+    },
+  });
+  const rendered = exportFormat(literalView, placeholder);
+  if (rendered === placeholder || rendered === `\`${placeholder}\``) {
+    return content;
+  }
+  const firstTick = rendered.indexOf('`');
+  const lastTick = rendered.lastIndexOf('`');
+  if (firstTick === lastTick) return rendered;
+  return (
+    rendered.slice(0, firstTick) +
+    rendered.slice(firstTick + 1, lastTick) +
+    rendered.slice(lastTick + 1)
+  );
+}
+
+function exportLiteralText(
+  node: TextNode,
+  external: boolean,
+  exportFormat: ExportTextFormat
+): string {
+  const text = getLiteralText(node, exportFormat);
+  if (!text) return '';
+
+  const formats = LITERAL_TEXT_FORMATS.filter(({ format }) =>
+    node.hasFormat(format)
+  );
+  const content = wrapWithHtmlTags(encodeLiteralText(text), formats);
+  const { color, highlight } = readTextStyleColors(node);
+  const attributes = external
+    ? ''
+    : storedColorAttributes({ color, highlight });
+  if (node.hasFormat('code')) {
+    const code = `<code ${HTML_CODE_ATTRIBUTES}>${content}</code>`;
+    if (external && highlight) {
+      return `${MARK_FORMAT.openTag}${code}${MARK_FORMAT.closeTag}`;
+    }
+    return attributes ? `<span${attributes}>${code}</span>` : code;
+  }
+
+  if (external && highlight) {
+    return `<mark data-highlight="true" ${LITERAL_TEXT_ATTRIBUTE}>${content}</mark>`;
+  }
+  return `<span${attributes} ${LITERAL_TEXT_ATTRIBUTE}>${content}</span>`;
+}
+
+function exportNativeText(
+  node: TextNode,
+  external: boolean,
+  exportFormat: ExportTextFormat
+): string | null {
+  const tags = getHtmlTags(node, external);
+  if (tags.length === 0 && !node.hasFormat('highlight')) return null;
+
+  const markdown = exportFormat(node, node.getTextContent());
+  return tags.length === 0
+    ? markdown.replace(ENTITY_AMPERSAND, '&#38;')
+    : wrapInsideMarkdownTags(markdown, tags);
+}
+
 export function wrapTextWithHtmlFormats(
   node: TextNode,
   external: boolean,
   exportFormat: ExportTextFormat
 ): string {
+  if (needsLiteralCode(node)) {
+    return exportLiteralText(node, external, exportFormat);
+  }
   return (
-    exportWithHtmlTags(node, external, exportFormat) ??
+    exportNativeText(node, external, exportFormat) ??
     exportFormat(node, node.getTextContent())
   );
 }
 
-function getHtmlTags(
-  node: TextNode,
-  external: boolean,
-  codeBoundary?: 'code' | 'text'
-) {
-  const { color, highlight } = readTextStyleColors(node);
-  const tags: HtmlTagPair[] =
-    codeBoundary === 'text'
-      ? []
-      : HTML_TEXT_FORMATS.filter(({ format }) => node.hasFormat(format));
-  const literalText =
-    codeBoundary === 'text' ? ` ${LITERAL_TEXT_ATTRIBUTE}` : '';
-
-  if (external) {
-    if (highlight) {
-      tags.push({
-        openTag: `<mark data-highlight="true"${literalText}>`,
-        closeTag: MARK_FORMAT.closeTag,
-      });
-    }
-  } else {
-    const colorAttribute = color ? ` data-color="${color}"` : '';
-    const highlightAttribute =
-      highlight && (codeBoundary || highlight !== DEFAULT_HIGHLIGHT_COLOR)
-        ? ` data-highlight="${highlight}"`
-        : '';
-    if (colorAttribute || highlightAttribute) {
-      tags.push({
-        openTag: `<span${colorAttribute}${highlightAttribute}${literalText}>`,
-        closeTag: '</span>',
-      });
-    }
-  }
-
-  return tags;
-}
-
-function isStyledCodeRun(node: TextNode): boolean {
-  if (node.hasFormat('highlight') || hasStoredTextColors(node)) return true;
-  for (const direction of ['getPreviousSibling', 'getNextSibling'] as const) {
-    let sibling = node[direction]();
-    while ($isTextNode(sibling) && sibling.hasFormat('code')) {
-      if (sibling.hasFormat('highlight') || hasStoredTextColors(sibling)) {
-        return true;
-      }
-      sibling = sibling[direction]();
-    }
-  }
-  return false;
-}
-
-function hasHighlightAcrossCodeBoundary(node: TextNode): boolean {
-  if (!node.hasFormat('highlight')) return false;
-  const code = node.hasFormat('code');
-  // Only the two segments at the transition need explicit wrappers. The
-  // rest of a contiguous highlight can use native Markdown independently.
-  return [node.getPreviousSibling(), node.getNextSibling()].some(
-    (sibling) =>
-      $isTextNode(sibling) &&
-      sibling.hasFormat('highlight') &&
-      sibling.hasFormat('code') !== code
-  );
-}
-
-function needsMarkedCode(node: TextNode): boolean {
-  const previous = node.getPreviousSibling();
-  const next = node.getNextSibling();
-  return (
-    ($isTextNode(previous) && previous.hasFormat('code')) ||
-    ($isTextNode(next) && next.hasFormat('code')) ||
-    /[\\`&<>|\r\n]|^\s|\s$/.test(node.getTextContent())
-  );
-}
-
-function hideMarkdownFormats(
-  node: TextNode,
-  hide: (format: TextFormatType) => boolean
-): TextNode {
-  return new Proxy(node, {
-    get(target, key, receiver) {
-      if (key === 'hasFormat') {
-        return (format: TextFormatType) =>
-          !hide(format) && target.hasFormat(format);
-      }
-      return Reflect.get(target, key, receiver);
-    },
-  });
-}
-
-function hideCodeEmphasis(node: TextNode): TextNode {
-  return hideMarkdownFormats(node, (format) =>
-    CODE_EMPHASIS.some((entry) => entry.format === format)
-  );
-}
-
-function markdownFormatNode(node: TextNode, markedCode: boolean): TextNode {
-  const source = markedCode ? hideCodeEmphasis(node) : node;
-  const sharesEmphasis =
-    !markedCode && CODE_EMPHASIS.some(({ format }) => node.hasFormat(format));
-  // The native formatter shares emphasis with adjacent text nodes. Give it
-  // a read-only view of each boundary so it closes emphasis before marked
-  // code and resumes it afterwards. The marked span owns its own emphasis.
-  function formatSibling(sibling: LexicalNode | null) {
-    if (!$isTextNode(sibling)) return sibling;
-    if (hasHighlightAcrossCodeBoundary(sibling)) {
-      return hideMarkdownFormats(sibling, () => true);
-    }
-    return sharesEmphasis &&
-      sibling.hasFormat('code') &&
-      CODE_EMPHASIS.some(
-        ({ format }) => node.hasFormat(format) && sibling.hasFormat(format)
-      ) &&
-      needsMarkedCode(sibling) &&
-      isStyledCodeRun(sibling)
-      ? hideCodeEmphasis(sibling)
-      : sibling;
-  }
-
-  const previous = node.getPreviousSibling();
-  const next = node.getNextSibling();
-  const formatPrevious = formatSibling(previous);
-  const formatNext = formatSibling(next);
-  if (formatPrevious === previous && formatNext === next) return source;
-  return new Proxy(source, {
-    get(target, key, receiver) {
-      if (key === 'getPreviousSibling') return () => formatPrevious;
-      if (key === 'getNextSibling') return () => formatNext;
-      return Reflect.get(target, key, receiver);
-    },
-  });
-}
-
-function exportWithBoundaryWhitespace(
-  node: TextNode,
-  formatNode: TextNode,
-  serialize: (text: string) => string
-): string {
-  const text = node.getTextContent();
-  if (node === formatNode) return serialize(text);
-
-  // Keep whitespace inside emphasis when it closes at marked inline code.
-  const leading = node.getPreviousSibling() !== formatNode.getPreviousSibling();
-  const trailing = node.getNextSibling() !== formatNode.getNextSibling();
-  const spaces = new Map<string, string>();
-  const markedText = text.replace(
-    new RegExp(
-      `${LEADING_WHITESPACE.source}|${TRAILING_WHITESPACE.source}`,
-      'g'
-    ),
-    (space, index: number) => {
-      if (
-        !(index === 0 && leading) &&
-        !(index + space.length === text.length && trailing)
-      ) {
-        return space;
-      }
-      // Keep generated entities out of the literal-entity escape pass.
-      let marker = `\uFDD1${index}\uFDD2`;
-      while (text.includes(marker)) marker += '\uFDD2';
-      spaces.set(
-        marker,
-        space.replace(/./g, (character) => `&#${character.charCodeAt(0)};`)
-      );
-      return marker;
-    }
-  );
-  let markdown = serialize(markedText);
-  for (const [marker, entity] of spaces) {
-    markdown = markdown.replace(marker, entity);
-  }
-  return markdown;
-}
-
-function encodeLiteralText(content: string): string {
-  // Character references keep the parser from reading literal punctuation
-  // as Markdown or HTML. An ampersand in the source is encoded like any
-  // other character, so a typed entity spelling survives a single decode.
-  return content.replace(
-    /[!-\/:-@[-`{-~\r\n]/g,
-    (character) => `&#${character.charCodeAt(0)};`
-  );
-}
-
-function wrapInlineCode(
-  node: TextNode,
-  content: string,
-  tags: readonly HtmlTagPair[],
-  htmlCode: boolean
-) {
-  if (!htmlCode) return wrapWithHtmlTags(`\`${content}\``, tags, true);
-
-  const formats = CODE_EMPHASIS.filter(({ format }) => node.hasFormat(format));
-  const formattedCode = wrapWithHtmlTags(
-    encodeLiteralText(content),
-    formats,
-    true
-  );
-  return wrapWithHtmlTags(
-    `<code ${HTML_CODE_ATTRIBUTES}>${formattedCode}</code>`,
-    tags,
-    true
-  );
-}
-
-function exportHighlightAtCodeBoundary(
-  node: TextNode,
-  external: boolean,
-  exportFormat: ExportTextFormat
-): string {
-  const content = node.getTextContent();
-  let placeholder = '\uFDD0';
-  while (content.includes(placeholder)) placeholder += '\uFDD0';
-
-  // Selection export substitutes its slice for the supplied text. Ask for
-  // an isolated code span to get that slice without Markdown escaping.
-  const literalView = new Proxy(node, {
-    get(target, key, receiver) {
-      if (key === 'hasFormat')
-        return (format: TextFormatType) => format === 'code';
-      if (key === 'getPreviousSibling' || key === 'getNextSibling')
-        return () => null;
-      return Reflect.get(target, key, receiver);
-    },
-  });
-  const rendered = exportFormat(literalView, placeholder);
-  const firstTick = rendered.indexOf('`');
-  const lastTick = rendered.lastIndexOf('`');
-  const text =
-    rendered === `\`${placeholder}\``
-      ? content
-      : rendered.slice(0, firstTick) +
-        rendered.slice(firstTick + 1, lastTick) +
-        rendered.slice(lastTick + 1);
-
-  if (node.hasFormat('code')) {
-    return wrapInlineCode(
-      node,
-      text,
-      getHtmlTags(node, external, 'code'),
-      true
-    );
-  }
-
-  const formats = LITERAL_TEXT_FORMATS.filter(({ format }) =>
-    node.hasFormat(format)
-  );
-  return wrapWithHtmlTags(
-    wrapWithHtmlTags(encodeLiteralText(text), formats, true),
-    getHtmlTags(node, external, 'text'),
-    true
-  );
-}
-
-function exportStyledInlineCode(
-  node: TextNode,
-  tags: readonly HtmlTagPair[],
-  external: boolean,
-  exportFormat: ExportTextFormat
-): string {
-  const content = node.getTextContent();
-  const htmlCode = needsMarkedCode(node);
-
-  // Preserve the formatter's other delimiters while replacing its shared
-  // backticks with a complete code span for each segment of this run.
-  const placeholder = '\uFDD0';
-  const markdown = exportFormat(
-    markdownFormatNode(node, htmlCode),
-    placeholder
-  );
-  // Selection export substitutes the selected text for the placeholder. Use
-  // the contents of its code span so text outside the selection is never copied.
-  if (!markdown.includes(placeholder)) {
-    const slice = /^([^`]*)`(.*)`([^`]*)$/.exec(markdown);
-    if (!slice) return markdown;
-    return `${slice[1]}${wrapInlineCode(node, slice[2], tags, htmlCode)}${slice[3]}`;
-  }
-  const [before, after] = markdown.split(placeholder);
-  const prefix = before.replaceAll('`', '');
-  const suffix = after.replaceAll('`', '');
-  const wrappedCode = wrapInlineCode(node, content, tags, htmlCode);
-  // The formatter omits highlight delimiters for whitespace-only nodes.
-  const highlight =
-    !external && node.hasFormat('highlight') && /^\s+$/.test(content);
-  return highlight
-    ? `${prefix}==${wrappedCode}==${suffix}`
-    : `${prefix}${wrappedCode}${suffix}`;
-}
-
-function exportWithHtmlTags(
-  node: TextNode,
-  external: boolean,
-  exportFormat: ExportTextFormat
-) {
-  if (hasHighlightAcrossCodeBoundary(node)) {
-    return exportHighlightAtCodeBoundary(node, external, exportFormat);
-  }
-
-  const tags = getHtmlTags(node, external);
-  if (node.hasFormat('code') && isStyledCodeRun(node)) {
-    return exportStyledInlineCode(node, tags, external, exportFormat);
-  }
-  const formatNode = markdownFormatNode(node, false);
-  if (
-    formatNode === node &&
-    tags.length === 0 &&
-    !node.hasFormat('highlight')
-  ) {
-    return null;
-  }
-
-  return exportWithBoundaryWhitespace(node, formatNode, (text) => {
-    const markdown = exportFormat(formatNode, text);
-    if (tags.length === 0 && node.hasFormat('highlight')) {
-      return markdown.replace(ENTITY_AMPERSAND, '&#38;');
-    }
-    return wrapInsideMarkdownTags(markdown, tags);
-  });
-}
-
-/**
- * Serializes Lexical formats whose Markdown representation uses paired HTML
- * tags. Lexical's text-format transformers only support symmetric delimiters,
- * so these formats must be handled as a text-match export instead.
- */
+/** Serializes each sibling text run in one representation. */
 function createHtmlTextFormatExporter(external: boolean): TextMatchTransformer {
+  let nextSibling: LexicalNode | null = null;
+  let literalRun = false;
   return {
     dependencies: [],
-    export: (node: LexicalNode, _exportChildren, exportFormat) => {
-      if (!$isTextNode(node)) return null;
-      return exportWithHtmlTags(node, external, exportFormat);
+    export: (node, _exportChildren, exportFormat) => {
+      if (!isTextRunMember(node)) {
+        const followsLiteralRun = node === nextSibling && literalRun;
+        nextSibling = null;
+        // An explicit break keeps Lexical from treating the decoded backslash
+        // or spaces at the end of the run as a hard-break marker.
+        if (followsLiteralRun && $isLineBreakNode(node)) {
+          return LITERAL_LINE_BREAK;
+        }
+        return $isTextNode(node)
+          ? exportNativeText(node, external, exportFormat)
+          : null;
+      }
+
+      // Lexical visits each parent's children in order, including on selection
+      // export. Reuse the decision only for the immediate successor. The first
+      // node of a run is always scanned again in a new traversal.
+      if (node !== nextSibling) literalRun = needsLiteralRun(node);
+      nextSibling = node.getNextSibling();
+      return literalRun
+        ? exportLiteralText(node, external, exportFormat)
+        : exportNativeText(node, external, exportFormat);
     },
     regExp: /$a/,
     type: 'text-match',
@@ -682,6 +543,7 @@ export const HTML_TEXT_FORMAT_TRANSFORMERS = [
   createHtmlTextFormatExporter(false),
   ...HTML_TEXT_FORMAT_IMPORTERS,
   ...LITERAL_TEXT_IMPORTERS,
+  LITERAL_LINE_BREAK_IMPORTER,
   HIGHLIGHT_RUN_IMPORTER,
   COLOR_SPAN_IMPORTER,
   HIGHLIGHT_MARK_IMPORTER,
@@ -693,11 +555,12 @@ export const EXTERNAL_HTML_TEXT_FORMAT_TRANSFORMERS = [
   createHtmlTextFormatExporter(true),
   ...HTML_TEXT_FORMAT_IMPORTERS,
   ...LITERAL_TEXT_IMPORTERS,
+  LITERAL_LINE_BREAK_IMPORTER,
   HIGHLIGHT_RUN_IMPORTER,
   COLOR_SPAN_IMPORTER,
   createHtmlTextFormatImporter(
     MARK_FORMAT,
-    /<mark(?: data-highlight="true")?>(.*?)<\/mark>/i
+    /<mark(?: data-highlight="true")?>([^\r\n]*?)<\/mark>/i
   ),
   HTML_CODE_IMPORTER,
   LITERAL_ENTITY_IMPORTER,
