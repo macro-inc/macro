@@ -30,7 +30,7 @@ use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
 
 use super::HerdrSession;
-use super::cli::{AgentLaunch, HerdrCli, HerdrError};
+use super::cli::{AgentLaunch, AgentStatus, HerdrCli, HerdrError};
 use super::hub::title_from;
 use super::store::{Record, Store};
 use super::tail::Cursor;
@@ -458,8 +458,8 @@ fn finished_as(stop: StopReason) -> TurnOutcome {
 /// the transcript has not recorded the turn's end. `working` after the end
 /// only means background commands are still running, and the agent takes
 /// a prompt then. A dialog (`blocked`) is not a running turn here.
-fn turn_running(status: &str, live: &Live) -> bool {
-    status == "working" && live.turn == TranscriptTurn::Open
+fn turn_running(status: AgentStatus, live: &Live) -> bool {
+    status == AgentStatus::Working && live.turn == TranscriptTurn::Open
 }
 
 /// How pressing Esc to stop a native turn went.
@@ -559,7 +559,7 @@ impl Adapter {
             }
             // Esc at an idle prompt opens Claude Code's rewind menu, so a
             // turn the transcript already ended gets no press.
-            if info.status != "blocked" && !turn_running(&info.status, live) {
+            if info.status != AgentStatus::Blocked && !turn_running(info.status, live) {
                 return;
             }
             match adapter.interrupt(&herdr, &session, live, &mut None).await {
@@ -900,7 +900,7 @@ impl Adapter {
         herdr
             .agent_info(&live.name)
             .await
-            .is_ok_and(|info| matches!(info.status.as_str(), "idle" | "done"))
+            .is_ok_and(|info| info.status.is_idle())
     }
 
     fn turn_complete(&self, session: &str, outcome: TurnOutcome) {
@@ -950,14 +950,16 @@ impl Adapter {
                     // status already shows has its prompt recorded by now.
                     self.catch_up(session, live)?;
                     if !info.as_ref().is_ok_and(|info| {
-                        info.status == "blocked" || turn_running(&info.status, live)
+                        info.status == AgentStatus::Blocked || turn_running(info.status, live)
                     }) {
                         if let Ok(info) = &info {
-                            wait.record("native_status", info.status.as_str());
+                            wait.record("native_status", <&str>::from(info.status));
                         }
                         return Ok(Some(info));
                     }
-                    if info.as_ref().is_ok_and(|info| info.status == "blocked")
+                    if info
+                        .as_ref()
+                        .is_ok_and(|info| info.status == AgentStatus::Blocked)
                         && self.stay(herdr, &live.name).await?
                     {
                         exit_dismissed = true;
@@ -1085,7 +1087,7 @@ impl Adapter {
             &current,
             before.state_change_seq,
             after.state_change_seq,
-            &after.status,
+            after.status,
         ) {
             return Ok(false);
         }
@@ -1294,11 +1296,11 @@ impl Adapter {
                 asking = false;
                 generation.fetch_add(1, Ordering::SeqCst);
             }
-            if status != "blocked" && std::mem::take(&mut asking) {
+            if status != AgentStatus::Blocked && std::mem::take(&mut asking) {
                 generation.fetch_add(1, Ordering::SeqCst);
             }
-            match status.as_str() {
-                "blocked" => {
+            match status {
+                AgentStatus::Blocked => {
                     settled = 0;
                     if !std::mem::replace(&mut asking, true) {
                         asked_seq = Some(info.state_change_seq);
@@ -1309,11 +1311,11 @@ impl Adapter {
                 // Even after the transcript's turn end: a slash command such
                 // as `/compact` works without writing a transcript turn, and
                 // only its status shows it took the prompt.
-                "working" => {
+                AgentStatus::Working => {
                     active = true;
                     settled = 0;
                 }
-                "idle" | "done" => {
+                AgentStatus::Idle | AgentStatus::Done => {
                     settled += 1;
                     if active && settled >= SETTLED_CHECKS && last_output.elapsed() >= SETTLED_QUIET
                     {
@@ -1327,7 +1329,7 @@ impl Adapter {
                         ));
                     }
                 }
-                _ => {}
+                AgentStatus::Unknown => {}
             }
         }
     }
@@ -1431,7 +1433,7 @@ impl Adapter {
                 if let Some(stop) = self.forward(session, live, open_tool)?.1 {
                     break 'pressing Interrupted::Ended(stop);
                 }
-                if matches!(status.as_str(), "idle" | "done") {
+                if status.is_idle() {
                     break 'pressing Interrupted::Stopped;
                 }
             }

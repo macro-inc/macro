@@ -149,7 +149,7 @@ impl Adapter {
             .as_ref()
             .ok_or_else(|| internal_error("Herdr is unavailable"))?;
         let info = herdr.agent_info(&live.name).await?;
-        if !same_session(session, &info) || !matches!(info.status.as_str(), "idle" | "done") {
+        if !same_session(session, &info) || !info.status.is_idle() {
             return Err(invalid_params(
                 "finish the current native turn or dialog before changing model",
             ));
@@ -183,7 +183,7 @@ impl Adapter {
             .as_ref()
             .ok_or_else(|| internal_error("Herdr is unavailable"))?;
         let info = herdr.agent_info(&live.name).await?;
-        if !same_session(session, &info) || !matches!(info.status.as_str(), "idle" | "done") {
+        if !same_session(session, &info) || !info.status.is_idle() {
             return Err(invalid_params(
                 "finish the current native turn or dialog before changing settings",
             ));
@@ -192,7 +192,7 @@ impl Adapter {
         let check = herdr.agent_info(&live.name).await?;
         if !same_session(session, &check)
             || info.state_change_seq != check.state_change_seq
-            || !matches!(check.status.as_str(), "idle" | "done")
+            || !check.status.is_idle()
         {
             return Err(invalid_params(
                 "native session changed; retry the selection",
@@ -213,7 +213,7 @@ impl Adapter {
                 tokio::time::sleep(POLL).await;
                 let info = herdr.agent_info(&live.name).await?;
                 if !same_session(session, &info)
-                    || !matches!(info.status.as_str(), "idle" | "done" | "blocked")
+                    || !(info.status.is_idle() || info.status == AgentStatus::Blocked)
                 {
                     return Err(invalid_params(
                         "native session changed while selecting a model",
