@@ -33,6 +33,7 @@ import {
   withSearchOperatorQuery,
 } from './search-operator-filters';
 import {
+  namesSearchOperatorAgent,
   readSearchOperators,
   SEARCH_OPERATOR_TYPES,
   type SearchOperatorBinding,
@@ -860,5 +861,65 @@ describe('searchOperatorTagFilterTrees', () => {
         )
       )
     ).toMatchSnapshot();
+  });
+});
+
+describe('agent:', () => {
+  const TRIAGE = 'bot|01928f3e-6a2b-7c3d-8e4f-00000000a001';
+  const REVIEW = 'bot|01928f3e-6a2b-7c3d-8e4f-00000000a002';
+  const lookup: SearchOperatorLookup = {
+    ...LOOKUP,
+    people: (name) => ({ pine: ['macro|pine@example.com'] })[name] ?? [],
+    agents: (name) =>
+      name === 'slow'
+        ? undefined
+        : (({ triage: [TRIAGE], '@reviewer': [REVIEW] }) as Record<
+            string,
+            string[]
+          >)[name] ?? [],
+  };
+  const compileWith = (query: string) =>
+    searchOperatorFilters(
+      readSearchOperators(splitSearchTerms(query), true),
+      lookup
+    );
+  const agentFilters = (agents: string[]) =>
+    agents.map((value) => ({
+      propertyId: SYSTEM_PROPERTY_IDS.AGENT,
+      type: 'entity',
+      value,
+    }));
+
+  it("lists the tasks whose Agent field holds any agent it names", () => {
+    const filters = compileWith('agent:Triage OR agent:@reviewer');
+    expect(filters.indexes).toEqual(['task']);
+    expect(filters.matchesNothing).toBe(false);
+    expect(searchOperatorQuery(filters).include?.properties).toEqual(
+      agentFilters([TRIAGE, REVIEW])
+    );
+  });
+
+  it('matches nothing for a name naming no agent, and waits while agents load', () => {
+    expect(compileWith('agent:nobody').matchesNothing).toBe(true);
+    expect(compileWith('agent:slow').namesPending).toBe(true);
+  });
+
+  it('reads an assignee naming an agent and no person as that agent', () => {
+    expect(
+      searchOperatorQuery(compileWith('assignee:triage')).include?.properties
+    ).toEqual(agentFilters([TRIAGE]));
+    const person = compileWith('assignee:pine');
+    expect(person.agents).toEqual([]);
+    expect(person.state.task.assignees).toEqual(['macro|pine@example.com']);
+  });
+});
+
+describe('namesSearchOperatorAgent', () => {
+  const agent = { name: 'Bug Triage', handle: 'triage-bot' };
+  it('names an agent by its handle, its name or the starts of its words', () => {
+    for (const typed of ['triage-bot', '@triage-bot', 'bug triage', 'bu tr'])
+      expect(namesSearchOperatorAgent(typed, agent)).toBe(true);
+    for (const typed of ['riage', 'bug review', '@triage', ''])
+      expect(namesSearchOperatorAgent(typed, agent)).toBe(false);
   });
 });

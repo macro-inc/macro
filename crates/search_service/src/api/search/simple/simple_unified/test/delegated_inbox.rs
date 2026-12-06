@@ -166,6 +166,7 @@ fn state(
             rate_limit::TokenBucketResult::Taken { remaining: 200 },
         ))),
         people_names: std::sync::Arc::new(NoPeople),
+        agent_names: std::sync::Arc::new(NoPeople),
     }
 }
 

@@ -19680,6 +19680,7 @@ dependencies = [
  "async-trait",
  "axum",
  "bot_id",
+ "bots",
  "calendar_events",
  "channels",
  "chrono",

@@ -1070,6 +1070,9 @@ pub(crate) struct ApiContext {
     /// The people a name typed after a search operator names, by the same
     /// per-viewer directory reads as `contactsNamedBy`.
     pub search_people_names: Arc<dyn search_service::SearchPeopleNames>,
+    /// The agents a name typed after `agent:` (or `assignee:`) can name: the
+    /// viewer's own, team and channel agents.
+    pub search_agent_names: Arc<dyn search_service::SearchAgentNames>,
     pub passwords_state: passwords::inbound::router::PasswordRouterState<AuthorizationService>,
     pub passwords_agent_state:
         passwords::inbound::agent_router::AgentRouterState<AuthorizationService>,
@@ -1281,6 +1284,7 @@ impl From<&ApiContext> for SearchHandlerState {
             search_lanes: ctx.search_lanes.clone(),
             api_key_search_buckets: ctx.api_key_search_buckets.clone(),
             people_names: ctx.search_people_names.clone(),
+            agent_names: ctx.search_agent_names.clone(),
         }
     }
 }

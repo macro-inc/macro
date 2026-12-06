@@ -17,6 +17,7 @@ struct FakeNames {
     own_organizers: OwnOrganizers,
     channels: Vec<(String, Uuid)>,
     people: Vec<(String, String)>,
+    agents: Vec<super::NamedAgent>,
     reads: Mutex<Vec<String>>,
 }
 
@@ -82,6 +83,14 @@ impl OperatorNameSource for FakeNames {
             .map(|(_, id)| id.clone())
             .take(limit)
             .collect())
+    }
+
+    async fn agents(
+        &self,
+        _: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<Vec<super::NamedAgent>, Report> {
+        self.read("agents".to_string());
+        Ok(self.agents.clone())
     }
 }
 
@@ -286,4 +295,52 @@ async fn own_organizers_are_read_only_when_the_search_asks_for_them() {
     assert_eq!(named.own_organizers(), &OwnOrganizers::default());
     assert_eq!(named.inbox("viewer@example.com"), [Uuid::from_u128(1)]);
     assert_eq!(service.0.reads(), ["inboxes"]);
+}
+
+fn agent(id: &str, name: &str, handle: &str) -> super::NamedAgent {
+    super::NamedAgent {
+        id: id.into(),
+        name: name.into(),
+        handle: handle.into(),
+    }
+}
+
+#[test]
+fn an_agent_is_named_by_its_handle_its_name_or_the_starts_of_its_words() {
+    let triage = agent("bot|a", "Bug Triage", "triage-bot");
+    for typed in [
+        "triage-bot",
+        "@triage-bot",
+        "bug triage",
+        "bug",
+        "tri",
+        "bu tr",
+    ] {
+        assert!(super::names_agent(typed, &triage), "{typed}");
+    }
+    for typed in ["riage", "bug review", "@triage", ""] {
+        assert!(!super::names_agent(typed, &triage), "{typed}");
+    }
+}
+
+#[tokio::test]
+async fn agent_names_reach_the_agents_they_name_from_one_read() {
+    let service = OperatorNamesService(FakeNames {
+        agents: vec![
+            agent("bot|a", "Bug Triage", "triage-bot"),
+            agent("bot|b", "Code Review", "reviewer"),
+        ],
+        ..FakeNames::default()
+    });
+    let names = TypedNames {
+        agents: vec!["Triage".into(), "@reviewer".into(), "nobody".into()],
+        ..TypedNames::default()
+    };
+
+    let named = service.resolve(&viewer(), &names).await.unwrap();
+
+    assert_eq!(named.agents("triage"), ["bot|a"]);
+    assert_eq!(named.agents("@REVIEWER"), ["bot|b"]);
+    assert!(named.agents("nobody").is_empty());
+    assert_eq!(service.0.reads(), ["agents"]);
 }

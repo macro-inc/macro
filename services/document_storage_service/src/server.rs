@@ -3149,6 +3149,9 @@ async fn run_server() -> anyhow::Result<()> {
         )),
         api_key_search_buckets,
         search_people_names,
+        search_agent_names: Arc::new(search_service::BotAgentNames(Arc::new(
+            bots_service.clone(),
+        ))),
         saved_views,
         sync_sessions,
         dictation_state,

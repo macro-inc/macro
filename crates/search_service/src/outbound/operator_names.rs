@@ -19,7 +19,8 @@ use uuid::Uuid;
 
 use crate::domain::email_search::TagOption;
 use crate::domain::operator_names::{
-    InboxAddress, OperatorNameSource, OwnOrganizers, SearchPeopleNames, as_typed,
+    InboxAddress, NamedAgent, OperatorNameSource, OwnOrganizers, SearchAgentNames,
+    SearchPeopleNames, as_typed,
 };
 use crate::outbound::email_search::caller_tag_options;
 
@@ -62,6 +63,7 @@ const MAX_CANDIDATE_PAGES: usize = 5;
 pub(crate) struct OperatorNamesPgSource {
     pub db: ReadOnlyPool,
     pub people: Arc<dyn SearchPeopleNames>,
+    pub agents: Arc<dyn SearchAgentNames>,
     pub calendar: Arc<dyn CalendarEventLabelReader>,
 }
 
@@ -164,5 +166,9 @@ impl OperatorNameSource for OperatorNamesPgSource {
         self.people
             .people_named(MacroUserIdStr(user.clone()), name, limit)
             .await
+    }
+
+    async fn agents(&self, user: &MacroUserId<Lowercase<'_>>) -> Result<Vec<NamedAgent>, Report> {
+        self.agents.agents(MacroUserIdStr(user.clone())).await
     }
 }

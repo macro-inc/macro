@@ -29,6 +29,11 @@
 //! of the caller's own inboxes, as Mail's `from:me` reads it, and by each
 //! Google group calendar those inboxes can write for the events the caller
 //! created there, since Google names the calendar as their organizer.
+//! `agent:` takes an agent's name or `@handle` and finds the tasks whose
+//! Agent field holds an agent of the caller's it names; an `assignee:` name
+//! that names no person but names an agent finds that agent's tasks the same
+//! way, since agents are never assignees. Repeated, `agent:` values are
+//! alternatives, as a task has one agent.
 //! A minus before `from:`, `author:` or `assignee:` (`-from:me`) leaves out
 //! what the operator names, on the kinds it applies to, which it narrows the
 //! search to as the operator without the minus does. A minus before any
@@ -219,6 +224,7 @@ enum Name {
     Status,
     Priority,
     Assignee,
+    Agent,
     Author,
     Tag,
     Inbox,
@@ -275,7 +281,7 @@ impl Group {
                 (_, Value::FileKind(_)) => Kinds::DOCUMENTS,
                 (_, Value::CallStatus(_)) => Kinds::CALLS,
                 (Name::Author, _) => Kinds::DOCUMENTS.or(Kinds::TASKS).or(Kinds::CALENDAR),
-                (Name::Status | Name::Priority | Name::Assignee, _) => Kinds::TASKS,
+                (Name::Status | Name::Priority | Name::Assignee | Name::Agent, _) => Kinds::TASKS,
                 (Name::Tag, _) => Kinds::TAGGED,
                 (Name::Inbox, _) => Kinds::EMAIL,
                 (Name::Channel, _) => Kinds::IN_CHANNELS,
@@ -549,6 +555,7 @@ fn included_operator(term: &str) -> Option<(Name, Vec<Value>)> {
         "status" => Name::Status,
         "priority" => Name::Priority,
         "assignee" => Name::Assignee,
+        "agent" => Name::Agent,
         "author" => Name::Author,
         "tag" => Name::Tag,
         "inbox" => Name::Inbox,
@@ -567,7 +574,7 @@ fn included_operator(term: &str) -> Option<(Name, Vec<Value>)> {
         Name::Status => return None,
         Name::Priority => Value::Priority(priority(&lowered)?),
         Name::Assignee | Name::Author | Name::From => Value::Person(person(&lowered)?),
-        Name::Tag => Value::Name(value.to_string()),
+        Name::Tag | Name::Agent => Value::Name(value.to_string()),
         Name::Inbox => Value::Name(address(&lowered)?.to_string()),
         // `in:` without a `#` names a Mail view, or a channel or label.
         Name::Channel => match value.strip_prefix('#') {
@@ -583,7 +590,10 @@ fn included_operator(term: &str) -> Option<(Name, Vec<Value>)> {
 /// Whether an item has one value of the operator `name`, so its values
 /// repeated are alternatives: `type:task type:doc` is tasks or docs.
 fn takes_one_value(name: Name) -> bool {
-    matches!(name, Name::Type | Name::Status | Name::Priority)
+    matches!(
+        name,
+        Name::Type | Name::Status | Name::Priority | Name::Agent
+    )
 }
 
 pub(in crate::api::search) fn is_or(term: &str) -> bool {
@@ -983,6 +993,10 @@ impl SearchOperators {
                 .groups
                 .iter()
                 .any(|group| group.names_organizer() && group.names_me());
+        // Agents work on tasks only.
+        if !filters.should_include_documents {
+            names.agents.clear();
+        }
         names
     }
 
@@ -1000,11 +1014,22 @@ impl SearchOperators {
             .flat_map(Group::person_names)
             .map(str::to_string)
             .collect();
+        // An `assignee:` name naming no person may name an agent.
+        let agents = collect(Name::Agent)
+            .into_iter()
+            .chain(
+                self.groups_named(Name::Assignee)
+                    .filter(|group| !group.exclude)
+                    .flat_map(Group::person_names)
+                    .map(str::to_string),
+            )
+            .collect();
         TypedNames {
             tags: collect(Name::Tag),
             inboxes: collect(Name::Inbox),
             channels: collect(Name::Channel),
             people,
+            agents,
             own_organizers: false,
         }
     }
@@ -1074,6 +1099,17 @@ fn narrow_kinds(filters: &mut SearchEntityFilters, kinds: Kinds, conditions: &mu
     filters.should_include_chats &= kinds.has(Kinds::AGENTS);
     filters.should_include_agent_sessions &= kinds.has(Kinds::AGENTS);
     filters.should_include_calendar_events &= kinds.has(Kinds::CALENDAR);
+}
+
+/// The `bot|<uuid>` ids of the agents `names` name, each once.
+fn named_agents<'a>(names: impl Iterator<Item = &'a str>, named: &NamedIds) -> Vec<String> {
+    let mut agents: Vec<String> = Vec::new();
+    for id in names.flat_map(|name| named.agents(name)) {
+        if !agents.contains(id) {
+            agents.push(id.clone());
+        }
+    }
+    agents
 }
 
 fn property_filter(definition: Uuid, values: Vec<String>) -> PropertyFilterArg {
@@ -1192,7 +1228,8 @@ pub(in crate::api::search) fn apply_search_operators(
                 }
             }
             Name::Type => apply_file_kinds(group, filters, &mut conditions)?,
-            Name::Tag | Name::Inbox => {}
+            // Agents named by name narrow once the names resolve.
+            Name::Tag | Name::Inbox | Name::Agent => {}
         }
     }
     // `me` and names narrow organizers once they resolve, in `apply_names`.
@@ -1476,7 +1513,17 @@ pub(in crate::api::search) fn apply_names(
                 people.push(id.clone());
             }
         }
+        // Agents are never assignees: names naming no person but an agent
+        // find that agent's tasks through their Agent field.
+        let agents = if people.is_empty() {
+            named_agents(group.person_names(), named)
+        } else {
+            Vec::new()
+        };
         match group.name {
+            Name::Assignee if !agents.is_empty() => {
+                property_filters.push(property_filter(SystemPropertyKey::AGENT_UUID, agents))
+            }
             Name::Assignee if people.is_empty() => filters.should_include_documents = false,
             Name::Assignee => {
                 property_filters.push(property_filter(SystemPropertyKey::ASSIGNEES_UUID, people))
@@ -1512,6 +1559,15 @@ pub(in crate::api::search) fn apply_names(
             }
         }
         narrow_organizers(filters, &organizers);
+    }
+
+    for group in read.groups_named(Name::Agent) {
+        let agents = named_agents(group.names(), named);
+        if agents.is_empty() {
+            filters.should_include_documents = false;
+        } else {
+            property_filters.push(property_filter(SystemPropertyKey::AGENT_UUID, agents));
+        }
     }
 
     for group in read.groups_named(Name::Tag) {

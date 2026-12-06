@@ -10,6 +10,7 @@ import { useQuickAccess } from '@core/context/quickAccess';
 import { useUserId } from '@core/context/user';
 import { otherMemberAddresses } from '@core/util/member-address-match';
 import type { ChannelEntity } from '@entity';
+import { useAgentsQuery } from '@queries/agents/agents';
 import { useContactRecipientSource } from '@queries/contacts/recipient-source';
 import { useMailAccountsQuery } from '@queries/email/mail-accounts';
 import { queryReadyGate } from '@queries/gate';
@@ -32,6 +33,7 @@ export function createSearchOperatorValues(
   const people = createSearchPeople(person);
   const tags = createTagOptions().options;
   const linksQuery = useMailAccountsQuery();
+  const agentsQuery = useAgentsQuery();
   const channels = useQuickAccess().useList('channel', 'dm').items;
   const viewer = useUserId();
   const team = useCurrentTeamQuery();
@@ -55,6 +57,11 @@ export function createSearchOperatorValues(
       inboxes: links.map((link) => link.email_address),
       ownInboxes: ownInboxAddresses(links, viewer()),
       channels: channelValues(),
+      agents: queryReadyGate(agentsQuery)
+        ? agentsQuery.data
+            .filter(({ bot }) => bot.has_agent && !bot.deleted_at)
+            .map(({ bot }) => ({ name: bot.name, handle: bot.handle }))
+        : [],
     };
   });
 }

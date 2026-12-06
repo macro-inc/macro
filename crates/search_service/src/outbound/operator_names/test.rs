@@ -30,6 +30,16 @@ impl crate::SearchPeopleNames for NoPeople {
     }
 }
 
+#[async_trait::async_trait]
+impl crate::SearchAgentNames for NoPeople {
+    async fn agents(
+        &self,
+        _: macro_user_id::user_id::MacroUserIdStr<'_>,
+    ) -> Result<Vec<crate::NamedAgent>, rootcause::Report> {
+        Ok(Vec::new())
+    }
+}
+
 /// The calendar's answer for whose events the viewer made: their inbox and a
 /// group calendar it writes, as `calendar_events` reads them.
 struct ViewerOrganizes;
@@ -73,6 +83,7 @@ fn source(pool: PgPool) -> OperatorNamesPgSource {
     OperatorNamesPgSource {
         db: ReadOnlyPool(pool),
         people: std::sync::Arc::new(NoPeople),
+        agents: std::sync::Arc::new(NoPeople),
         calendar: std::sync::Arc::new(ViewerOrganizes),
     }
 }
@@ -183,6 +194,7 @@ async fn names_resolve_to_the_viewers_own_tags_and_inboxes(pool: PgPool) {
         ],
         channels: Vec::new(),
         people: Vec::new(),
+        agents: Vec::new(),
         own_organizers: true,
     };
 

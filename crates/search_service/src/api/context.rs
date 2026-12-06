@@ -53,6 +53,8 @@ pub struct SearchHandlerState {
     /// The people a name after `from:`, `assignee:` or `author:` names in the
     /// caller's directory.
     pub people_names: Arc<dyn crate::SearchPeopleNames>,
+    /// The agents a name after `agent:` (or `assignee:`) can name.
+    pub agent_names: Arc<dyn crate::SearchAgentNames>,
 }
 
 impl SearchHandlerState {
@@ -82,6 +84,7 @@ impl SearchHandlerState {
             crate::outbound::operator_names::OperatorNamesPgSource {
                 db: self.db.clone(),
                 people: self.people_names.clone(),
+                agents: self.agent_names.clone(),
                 calendar: self.calendar_event_labels.clone(),
             },
         )

@@ -1,12 +1,14 @@
 import { nameAsTyped } from '@app/components/view-shell/search-terms';
 import type { SearchOperatorLookup } from '@app/features/next-soup/core/search-operator-filters';
 import {
+  namesSearchOperatorAgent,
   type SearchOperatorKnownNames,
   searchOperatorPersonNames,
 } from '@app/features/next-soup/core/search-operators';
 import { useChannelDirectory } from '@core/context/channels';
 import { useQuickAccess } from '@core/context/quickAccess';
 import { useUserId } from '@core/context/user';
+import { useAgentsQuery } from '@queries/agents/agents';
 import { useQueryAccount } from '@queries/auth/use-query-account';
 import {
   joinedChannelNamesQueryOptions,
@@ -91,6 +93,8 @@ export function createSearchOperatorLookup(
     }
   );
   const people = useNamedPeople(userId, personNames);
+  // The agents `agent:` (or an `assignee:` naming no person) can name.
+  const agentsQuery = useAgentsQuery();
   const linksQuery = useMailAccountsQuery();
   // Every channel the list can name is in once the directory has loaded.
   const directory = useChannelDirectory();
@@ -145,6 +149,9 @@ export function createSearchOperatorLookup(
     const tagSets = tagFilter.defByOption();
     const links = queryReadyGate(linksQuery) ? linksQuery.data.links : [];
     const named = channels();
+    const agents = queryReadyGate(agentsQuery)
+      ? agentsQuery.data.filter(({ bot }) => bot.has_agent && !bot.deleted_at)
+      : undefined;
     // Only until the directory has loaded: then the list holds every channel.
     const fromServer = directory.complete() ? undefined : joinedByName();
     const pending = {
@@ -161,6 +168,13 @@ export function createSearchOperatorLookup(
         return ids === undefined && !online() ? [] : ids;
       },
       tags: (name) => tagsNamed(tags, tagSets, name),
+      // Offline, agents not yet loaded name none rather than waiting.
+      agents: (name) => {
+        if (agents === undefined) return online() ? undefined : [];
+        return agents
+          .filter(({ bot }) => namesSearchOperatorAgent(name, bot))
+          .map(({ bot }) => `bot|${bot.id}`);
+      },
       inboxes: (address) =>
         links
           .filter((link) => link.email_address.toLowerCase() === address)

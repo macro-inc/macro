@@ -19,6 +19,7 @@ vi.mock('@queries/contacts/recipient-source', () => ({
 vi.mock('@queries/email/mail-accounts', () => ({
   useMailAccountsQuery: () => ({}),
 }));
+vi.mock('@queries/agents/agents', () => ({ useAgentsQuery: () => ({}) }));
 vi.mock('@queries/gate', () => ({ queryReadyGate: () => false }));
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'macro|viewer@example.com',

@@ -15,13 +15,38 @@ import type { SearchIndexId } from './search-filters';
 /**
  * The operators the search service reads out of any search's query
  * (`type:task`, `status:in_progress`, `tag:finance`, `assignee:me`,
- * `in:#launch`, and beside channels `from:me` and `in:launch`), by the
+ * `agent:triage`, `in:#launch`, and beside channels `from:me` and
+ * `in:launch`), by the
  * service's own rules
  * (`crates/search_service/src/api/search/search_operators.rs`; both test
  * suites read `typed_operators.json` beside it). The email operators
  * (`subject:`, `is:unread`) are Mail's (`email-search-operators.ts`) and read
  * the terms these leave.
  */
+
+/**
+ * Whether the lowercased `typed` names an agent, as the search service reads
+ * `agent:`: its handle, with or without the `@`, its whole name, or each
+ * typed word starts a word of its name.
+ */
+export function namesSearchOperatorAgent(
+  typed: string,
+  agent: { name: string; handle: string }
+): boolean {
+  const trimmed = typed.trim();
+  const handle = trimmed.startsWith('@') ? trimmed.slice(1) : trimmed;
+  if (handle.toLowerCase() === agent.handle.toLowerCase()) return true;
+  const name = agent.name.toLowerCase();
+  if (name === trimmed) return true;
+  const words = name.split(/\s+/).filter(Boolean);
+  const typedWords = trimmed.split(/\s+/).filter(Boolean);
+  return (
+    typedWords.length > 0 &&
+    typedWords.every((word) =>
+      words.some((candidate) => candidate.startsWith(word))
+    )
+  );
+}
 
 /** The kinds `type:` names, in the order the field suggests them. */
 export const SEARCH_OPERATOR_TYPES = [
@@ -158,6 +183,7 @@ export const SEARCH_OPERATOR_NAMES = [
   'type',
   'from',
   'assignee',
+  'agent',
   'author',
   'status',
   'priority',
@@ -314,7 +340,12 @@ const isOr = (term: string) => term.toUpperCase() === OR;
  * The operators an item has one value of, so their values repeated are
  * alternatives: `type:task type:doc` is tasks or docs.
  */
-const ONE_VALUE: readonly SearchOperatorName[] = ['type', 'status', 'priority'];
+const ONE_VALUE: readonly SearchOperatorName[] = [
+  'type',
+  'status',
+  'priority',
+  'agent',
+];
 
 const KINDS = {
   doc: 1,
@@ -637,7 +668,11 @@ function includedOperator(term: string): ReadOperator | undefined {
       const named = person(lowered);
       return named && { kind: 'person', person: named };
     })
-    .with('tag', (): SearchOperatorValue => ({ kind: 'name', name: value }))
+    // An agent by its name or `@handle`, as a tag by its name.
+    .with('tag', 'agent', (): SearchOperatorValue => ({
+      kind: 'name',
+      name: value,
+    }))
     .with('inbox', (): SearchOperatorValue | undefined =>
       INBOX_ADDRESS.test(lowered) ? { kind: 'name', name: lowered } : undefined
     )
@@ -760,6 +795,7 @@ const NAME_KINDS: Record<SearchOperatorName, number> = {
   status: KINDS.task,
   priority: KINDS.task,
   assignee: KINDS.task,
+  agent: KINDS.task,
   tag: TAGGED_KINDS,
   inbox: KINDS.email,
   in: CHANNEL_OR_CALL,

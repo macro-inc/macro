@@ -1348,6 +1348,7 @@ fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState {
             rate_limit::TokenBucketResult::Taken { remaining: 200 },
         ))),
         people_names: std::sync::Arc::new(NoPeople),
+        agent_names: std::sync::Arc::new(NoPeople),
     }
 }
 
@@ -1362,6 +1363,16 @@ impl crate::SearchPeopleNames for NoPeople {
         _: &str,
         _: usize,
     ) -> Result<Vec<String>, rootcause::Report> {
+        Ok(Vec::new())
+    }
+}
+
+#[async_trait::async_trait]
+impl crate::SearchAgentNames for NoPeople {
+    async fn agents(
+        &self,
+        _: macro_user_id::user_id::MacroUserIdStr<'_>,
+    ) -> Result<Vec<crate::NamedAgent>, rootcause::Report> {
         Ok(Vec::new())
     }
 }
