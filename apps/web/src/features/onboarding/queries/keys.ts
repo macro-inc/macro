@@ -23,3 +23,12 @@ export const onboardingContactKeys = createQueryKeys('onboarding-contacts', {
     ownEmail ?? '',
   ],
 });
+
+/** One onboarding entry's team list, for one account and sign-in. */
+export const onboardingTeamKeys = createQueryKeys('onboarding-teams', {
+  list: (owner: string, account: QueryAccount | undefined) => [
+    owner,
+    account?.userId ?? '',
+    account?.session ?? -1,
+  ],
+});

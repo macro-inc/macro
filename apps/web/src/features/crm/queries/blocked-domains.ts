@@ -17,7 +17,7 @@ import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import type { BlockedDomainsSource } from '../context/crm-sources';
 import type { CrmQueryDependencies } from './dependencies';
 import { crmKeys } from './keys';
-import { listCanIncludeCrm } from './list-refresh';
+import { inputCanIncludeCrm } from './list-refresh';
 
 async function refreshBlockedDomainRecords(): Promise<void> {
   await Promise.all([
@@ -26,7 +26,7 @@ async function refreshBlockedDomainRecords(): Promise<void> {
   ]);
   // REST returns no changed rows. Hidden records are absent from the search
   // index, so mounted lists must fetch their new visibility after unblocking.
-  await refreshActiveGraphqlSoupQueries({ where: listCanIncludeCrm });
+  await refreshActiveGraphqlSoupQueries({ where: inputCanIncludeCrm });
 }
 
 function blockedDomainsQueryOptions(deps: CrmQueryDependencies) {

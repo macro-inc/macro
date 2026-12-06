@@ -3,6 +3,7 @@ import Banner from '@app/features/auth/banner/Banner';
 import { CalendarPermissionPrompt } from '@app/features/auth/CalendarPermissionPrompt';
 import { GithubReauthenticationPrompt } from '@app/features/auth/GithubReauthenticationPrompt';
 import { GmailReauthenticationPrompt } from '@app/features/auth/GmailReauthenticationPrompt';
+import { CalendarTimeZonePrompt } from '@app/features/calendar-time-zone/views/time-zone-prompt';
 import { CommandMenu } from '@app/features/command';
 import { FavoritesCommands } from '@app/features/command/FavoritesCommands';
 import {
@@ -19,9 +20,9 @@ import { recordMerge } from '@app/features/crm/crm-merge';
 import { DevStatusBar } from '@app/features/devtools/DevStatusBar';
 import { GlobalBulkEditEntityModal } from '@app/features/entity/bulk-edit/BulkEditEntityModal';
 import {
-  AddInboxDialog,
-  isAddInboxDialogOpen,
-} from '@app/features/inbox/AddInboxDialog';
+  AddInboxFlow,
+  isAddInboxFlowRunning,
+} from '@app/features/inbox/AddInboxFlow';
 import { MacroMcpSetupModal } from '@app/features/integrations/mcp-setup/MacroMcpSetupModal';
 import { AiUsageLimitDialog } from '@app/features/paywall/AiUsageLimitDialog';
 import { observeAiUsageLimitMutations } from '@app/features/paywall/ai-usage-limit-handling';
@@ -46,6 +47,7 @@ import { useIsAuthenticated } from '@core/auth';
 import { UserCardDrawer } from '@core/component/UserCardDrawer';
 import { useAiUsageLimitState } from '@core/constant/AiUsageLimitState';
 import {
+  enableCalendarTimeZoneSetting,
   enableTimeTracking,
   enableWhatsappLinked,
 } from '@core/constant/featureFlags';
@@ -58,11 +60,14 @@ import { virtualKeyboardVisible } from '@core/mobile/virtualKeyboard';
 import { hasLoginCookie, updateCookie } from '@core/util/cookies';
 import { lazy } from '@core/util/lazy';
 import { lazyNamed } from '@core/util/lazyNamed';
-import { isDesktopPlatform, isPlatform } from '@core/util/platform';
+import {
+  hasOverlayTitleBar as detectOverlayTitleBar,
+  isDesktopPlatform,
+} from '@core/util/platform';
 import { useDesktopZoom } from '@macro/tauri/zoom';
+import { BrowserNotificationModal } from '@notifications';
 import { queryClient } from '@queries/client';
 import { useLocation } from '@solidjs/router';
-import { type as osType } from '@tauri-apps/plugin-os';
 import { cn } from '@ui';
 import {
   createEffect,
@@ -105,9 +110,9 @@ const WhatsAppHistoryImportPrompt = lazyNamed(
     import('@app/features/whatsapp-linked/components/history-import-prompt'),
   'WhatsAppHistoryImportPrompt'
 );
-const LocalRuntimeHost = lazyNamed(
-  () => import('@app/features/local-runtime/local-runtime-host'),
-  'LocalRuntimeHost'
+const MacrodPairingApprover = lazyNamed(
+  () => import('@macro/tauri/MacrodPairingApprover'),
+  'MacrodPairingApprover'
 );
 const PropertyEditorModal = lazyNamed(
   () => import('@app/features/property/editor/PropertyEditorModal'),
@@ -142,7 +147,7 @@ function hasOpened(opened: () => boolean) {
  * routes that show it.
  */
 export function RootFrame(props: ParentProps) {
-  const hasOverlayTitleBar = isPlatform('desktop') && osType() === 'macos';
+  const hasOverlayTitleBar = detectOverlayTitleBar();
   const { paywallOpen, showPaywall } = usePaywallState();
   const { usageLimitOpen } = useAiUsageLimitState();
   const location = useLocation();
@@ -197,7 +202,7 @@ export function RootFrame(props: ParentProps) {
         </Show>
         <BundleUpdateProgressBar />
         <Show when={paywallOpen()}>
-          <Suspense>
+          <Suspense fallback={null}>
             <Paywall />
           </Suspense>
         </Show>
@@ -207,7 +212,7 @@ export function RootFrame(props: ParentProps) {
         <div class="min-h-0 flex-1 flex flex-col">
           {/* Route loading must not detach the frame. Routes draw their own
                 loading state, so the frame adds none. */}
-          <Suspense>{props.children}</Suspense>
+          <Suspense fallback={null}>{props.children}</Suspense>
         </div>
         <SwipeDownDismissKeyboard />
         <DevStatusBar />
@@ -270,55 +275,59 @@ export function AppChrome(props: ParentProps) {
   return (
     <SidebarVisibilityContext.Provider value={sidebarVisible}>
       <Show when={isAuthenticated() === true}>
-        <Suspense>
+        <Suspense fallback={null}>
           <StarterDatabase />
         </Suspense>
       </Show>
-      <Suspense>
+      <Suspense fallback={null}>
         <Show when={isAuthenticated()}>
+          <BrowserNotificationModal />
           <GithubReauthenticationPrompt />
           <GmailReauthenticationPrompt />
           <CalendarPermissionPrompt />
+          <ShowFeatureFlag flag={enableCalendarTimeZoneSetting}>
+            <CalendarTimeZonePrompt />
+          </ShowFeatureFlag>
           <ShowFeatureFlag flag={enableWhatsappLinked}>
-            <Suspense>
+            <Suspense fallback={null}>
               <WhatsAppHistoryImportPrompt />
             </Suspense>
           </ShowFeatureFlag>
           <GlobalShortcuts />
           <Show when={!isTouchDevice()}>
             <GoToHotkeys />
-            <Suspense>
+            <Suspense fallback={null}>
               <FavoritesCommands />
               <CommandMenu />
             </Suspense>
           </Show>
-          <Suspense>
+          <Suspense fallback={null}>
             <PropertyEditorModal />
           </Suspense>
           <GlobalBulkEditEntityModal />
           <Show when={isDesktopPlatform()}>
-            <LocalRuntimeHost />
+            <MacrodPairingApprover />
           </Show>
           <NativeShareSheet />
           <MacroMcpSetupModal />
           <CreateChannelModal />
           <Show when={companyDialogUsed()}>
-            <Suspense>
+            <Suspense fallback={null}>
               <CreateCompanyModal />
             </Suspense>
           </Show>
           <Show when={contactDialogUsed()}>
-            <Suspense>
+            <Suspense fallback={null}>
               <CreateContactModal />
             </Suspense>
           </Show>
           <Show when={mergeDialogUsed()}>
-            <Suspense>
+            <Suspense fallback={null}>
               <CrmMergeModal />
             </Suspense>
           </Show>
-          <Show when={isAddInboxDialogOpen()}>
-            <AddInboxDialog />
+          <Show when={isAddInboxFlowRunning()}>
+            <AddInboxFlow />
           </Show>
         </Show>
         <Show when={isAuthenticated() === false}>
@@ -351,7 +360,7 @@ export function AppChrome(props: ParentProps) {
               <PageContent>
                 {/* Route loading must not detach the chrome or mobile
                     navigation; the route draws its own loading state. */}
-                <Suspense>{props.children}</Suspense>
+                <Suspense fallback={null}>{props.children}</Suspense>
               </PageContent>
             </ViewSwitcherContext.Provider>
           </SidebarPrefsProvider>
@@ -359,19 +368,19 @@ export function AppChrome(props: ParentProps) {
       </div>
       <Show when={isTouchDevice() && isAuthenticated()}>
         <FloatRegionHost navigationEdge={dockEdge()} />
-        <Suspense>
+        <Suspense fallback={null}>
           <MobileCallIsland />
         </Suspense>
         <ShowFeatureFlag flag={enableTimeTracking}>
-          <Suspense>
+          <Suspense fallback={null}>
             <RunningTimerBanner />
           </Suspense>
         </ShowFeatureFlag>
-        <Suspense>
+        <Suspense fallback={null}>
           <UserCardDrawer />
         </Suspense>
         <Show when={isMobile()}>
-          <Suspense>
+          <Suspense fallback={null}>
             <MobileSettings />
           </Suspense>
         </Show>
@@ -388,7 +397,7 @@ export function AppChrome(props: ParentProps) {
           <MobileDockRow vertical={dockEdge() !== 'bottom'} />
         </FloatRegion>
       </Show>
-      <Suspense>
+      <Suspense fallback={null}>
         <Show when={isAuthenticated()}>
           <Launcher open={createMenuOpen()} onOpenChange={setCreateMenuOpen} />
         </Show>

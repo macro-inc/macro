@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT created_at FROM in_progress_user_link\n            WHERE macro_user_id = $1 AND created_at > $2 AND refused_at IS NULL\n            ORDER BY created_at DESC\n            OFFSET $3 LIMIT 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "created_at",
+        "type_info": "Timestamp"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamp",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "e7c25d876aa2a87f49d6d15408fdd1fd3cbcfd87ffb135bc4991f647d1a6a4fd"
+}

@@ -3,15 +3,16 @@ use crate::cognition::api::context::test::{
     ADMISSION_TEST_USER, TestAdmission, admission_errors, authorized_request, test_api_context,
 };
 use axum::Router;
-use jev::domain::{
-    Probability, YesNoClassifier, YesNoQuestion,
-    decisions::{DecisionService, DecisionServiceImpl},
-};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
+use {
+    jev_classifier_core::Probability, jev_classifier_core::YesNoClassifier,
+    jev_classifier_core::YesNoQuestion, jev_classifier_core::decisions::DecisionService,
+    jev_classifier_core::decisions::DecisionServiceImpl,
+};
 
 fn request_body() -> Value {
     json!({"input": {"subject": "Invoice"}, "questions": {"billing": "Is this about billing?"}})
@@ -42,7 +43,7 @@ struct NoProvider;
 impl YesNoClassifier for NoProvider {
     async fn classify(
         &self,
-        _: ai_usage::UsageContext,
+        _: ai_usage_core::UsageContext,
         _: &Value,
         _: &[YesNoQuestion],
     ) -> Result<Vec<Probability>, JevError> {
@@ -154,7 +155,7 @@ async fn admission_errors_use_the_shared_status_and_machine_code(pool: sqlx::PgP
             *admission.calls.lock().unwrap(),
             [(
                 ADMISSION_TEST_USER.into(),
-                ai_usage::AiFeature::DynamicCompletionsApi
+                ai_usage_core::AiFeature::DynamicCompletionsApi
             )]
         );
     }
@@ -179,4 +180,68 @@ fn openapi_includes_the_shared_request_response_and_failure_contract() {
             "#/components/schemas/DecisionErrorBody"
         );
     }
+}
+
+/// Answers every question it is asked with 0.5, and records who asked how many.
+#[derive(Default)]
+struct Halves(Mutex<Vec<(String, usize)>>);
+
+#[async_trait::async_trait]
+impl DecisionService for Halves {
+    async fn decide(
+        &self,
+        owner: MacroUserIdStr<'static>,
+        request: DecisionRequest,
+    ) -> Result<DecisionResponse, DecisionError> {
+        self.0
+            .lock()
+            .unwrap()
+            .push((owner.to_string(), request.questions.len()));
+        Ok(DecisionResponse {
+            probabilities: request
+                .questions
+                .into_keys()
+                .map(|key| (key, 0.5))
+                .collect(),
+        })
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_batch_route_asks_per_thirty_two_for_the_exact_owner_and_keeps_keys(
+    pool: sqlx::PgPool,
+) {
+    let mut state = (*test_api_context(pool).await).clone();
+    let decisions = Arc::new(Halves::default());
+    state.decisions = decisions.clone();
+    let router = Router::new()
+        .route("/decisions/batch", batch_route())
+        .with_state(state);
+    let questions: serde_json::Map<String, Value> = (0..40)
+        .map(|index| (format!("CLICK:e{index}"), json!("Is it this one?")))
+        .collect();
+    let response = router
+        .oneshot(authorized_request(
+            "/decisions/batch",
+            json!({"input": {"page": "x"}, "questions": questions}),
+        ))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let body = serde_json::from_slice::<Value>(&bytes).unwrap();
+    assert_eq!(body["probabilities"].as_object().unwrap().len(), 40);
+    assert_eq!(body["probabilities"]["CLICK:e39"], json!(0.5));
+    assert_eq!(body["unanswered"], json!([]));
+    let mut asked = decisions.0.lock().unwrap().clone();
+    asked.sort();
+    assert_eq!(
+        asked,
+        [
+            (ADMISSION_TEST_USER.to_owned(), 8),
+            (ADMISSION_TEST_USER.to_owned(), 32)
+        ]
+    );
 }

@@ -4,6 +4,7 @@ import type {
   Target as WireTarget,
 } from '@service-scheduled-action/generated/schemas';
 import { match, P } from 'ts-pattern';
+import { readEntityAppearance } from '../../entity-appearance/core/appearance';
 import type {
   Suggestion,
   SuggestionCategory,
@@ -55,7 +56,9 @@ function toKind(suggestion: WireSuggestion): SuggestionKind | undefined {
         (entity) => ({
           kind: 'entity',
           action: entity.action,
-          ...(entity.draft
+          // A draft the person deleted or sent stays linked, so no session
+          // writes another; its card offers none.
+          ...(entity.draft && entity.draft.unsent !== false
             ? {
                 draft: {
                   ...toTarget(entity.draft),
@@ -131,7 +134,18 @@ export function toSuggestion(
       ? { topic: { key: suggestion.topic.key, name: suggestion.topic.name } }
       : {}),
     ...(suggestion.result ? { result: toTarget(suggestion.result) } : {}),
+    ...appearanceOf(suggestion),
   };
+}
+
+/** The icon and colour a generation picked, when it picked an icon or a colour. */
+function appearanceOf(
+  suggestion: WireSuggestion
+): Pick<Suggestion, 'appearance'> {
+  const appearance = readEntityAppearance(suggestion.appearance);
+  if (!appearance?.icon && !appearance?.color) return {};
+
+  return { appearance };
 }
 
 /** The feed in the server's order: what waits or runs, then what is done. */
@@ -142,10 +156,7 @@ export function toFeed(feed: WireFeed): SuggestionFeed {
       return suggestion ? [suggestion] : [];
     }),
     counts: feed.counts,
-    topics: (feed.topics ?? []).map(({ key, name, reason }) => ({
-      key,
-      name,
-      ...(reason ? { reason: reason.text } : {}),
-    })),
+    // A topic's reason, which earlier generations wrote, isn't shown.
+    topics: (feed.topics ?? []).map(({ key, name }) => ({ key, name })),
   };
 }

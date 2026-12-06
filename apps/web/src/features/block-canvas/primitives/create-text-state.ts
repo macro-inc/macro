@@ -11,6 +11,7 @@ import {
   type Point,
   type RichText,
   type ShapeItem,
+  type ShapeLabel,
   setShapeLabelCommand,
   setTextCommand,
   shapeLabelText,
@@ -26,10 +27,13 @@ import {
   worldMatrix,
 } from '@macro-inc/graphics';
 import { createSignal, onCleanup } from 'solid-js';
+import { initialAppearance } from '../core/defaults';
 import {
   plainRichText,
   richTextPlainText,
+  type TextAlign,
   validCanvasText,
+  withRichTextAlign,
 } from '../core/text-codec';
 import type { CanvasInspectorPreview } from './create-inspector-preview';
 export function createTextState(
@@ -182,6 +186,48 @@ export function createTextState(
       }),
     };
   }
+  /**
+   * A measured heading that is not in the document yet, for batch inserts:
+   * in the canvas's own ink and sans type, not the style chosen last.
+   */
+  function heading(content: RichText, fontSize: number) {
+    const { id, type, geometry } = createItem(
+      { x: 0, y: 0 },
+      undefined,
+      content
+    );
+    return {
+      id,
+      type,
+      appearance: { ...initialAppearance, fill: 'transparent' },
+      geometry: resize({
+        ...geometry,
+        fontSize,
+        fontFamily: 'sans',
+        autoWidth: true,
+      }),
+    };
+  }
+  /** Text measured as the label of a box `width` wide, which it wraps in. */
+  function boxLabel(
+    width: number,
+    content: RichText,
+    fontSize: number
+  ): ShapeLabel {
+    const box: ShapeItem<'rectangle'> = {
+      id: '',
+      type: 'rectangle',
+      placement: { parentId: editor.document.rootId, sortKey: '' },
+      transform: translation(0, 0),
+      appearance: appearance(),
+      geometry: { width, height: 1 },
+    };
+    return measureShapeLabel(
+      box,
+      { content, fontSize, fontFamily: 'sans', height: fontSize * 1.35 },
+      measure
+    );
+  }
   function begin(point: Point, width?: number) {
     finish();
     editor.select();
@@ -236,16 +282,25 @@ export function createTextState(
   }
   type TypographyPatch = Partial<
     Pick<TextGeometry, 'fontSize' | 'fontFamily' | 'autoWidth'>
-  >;
+  > & {
+    /** Aligns every block of the text, which keeps alignment per block. */
+    align?: TextAlign;
+  };
   const typographyCommand: GraphicsCommand<TypographyPatch> = {
     id: 'canvas.typography',
-    apply(context, patch) {
+    apply(context, { align, ...patch }) {
       if (context.selection.length !== 1) return { document: context.document };
       const item = context.document.items[context.selection[0]!];
+      const aligned = (content: RichText) =>
+        align ? withRichTextAlign(content, align) : content;
       if (item?.type === 'text')
         return setTextCommand.apply(context, {
           ...item,
-          geometry: resize({ ...item.geometry, ...patch }),
+          geometry: resize({
+            ...item.geometry,
+            ...patch,
+            content: aligned(item.geometry.content),
+          }),
         });
       if (canLabel(item) && item.geometry.label)
         return setShapeLabelCommand.apply(context, {
@@ -254,6 +309,7 @@ export function createTextState(
             item,
             {
               ...item.geometry.label,
+              content: aligned(item.geometry.label.content),
               fontSize: patch.fontSize ?? item.geometry.label.fontSize,
               fontFamily: patch.fontFamily ?? item.geometry.label.fontFamily,
             },
@@ -263,13 +319,18 @@ export function createTextState(
       return { document: context.document };
     },
   };
-  function typography(patch: TypographyPatch) {
+  /**
+   * Change the type of the text being written, else of the selected text.
+   * Alignment applies to text that is not open in its editor, whose own
+   * state would write over it.
+   */
+  function typography({ align, ...patch }: TypographyPatch) {
     setDefaults((value) => ({ ...value, ...patch }));
     if (draft()) {
       update(patch);
       return;
     }
-    editor.execute(typographyCommand, patch);
+    editor.execute(typographyCommand, { ...patch, align });
   }
   return {
     draft,
@@ -277,6 +338,8 @@ export function createTextState(
     defaults,
     begin,
     insert,
+    heading,
+    boxLabel,
     edit,
     update,
     finish,

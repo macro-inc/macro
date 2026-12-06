@@ -3,6 +3,7 @@ import { getErrorMessage } from '@app/features/routines/core/routine-draft';
 import { describeTriggers } from '@app/features/routines/core/routine-triggers';
 import { draftFromSchedule } from '@app/features/routines/queries/routine-draft';
 import { useRoutineQuery } from '@app/features/routines/queries/routines';
+import { runRefusalMessage } from '@app/features/routines/queries/run-refusal';
 import {
   useRunScheduleNowMutation,
   useSetScheduleEnabledMutation,
@@ -26,7 +27,7 @@ import {
 } from '@ui';
 import { Match, Show, Switch } from 'solid-js';
 import { dayAndTime } from '../core/event-time';
-import { Card, CardBody, CardFooter } from './kit/card';
+import { Card, CardBody, CardFooter, type CardPlacement } from './kit/card';
 import { SkeletonSingle } from './kit/parts';
 import { ReferenceCard } from './reference-card';
 
@@ -58,10 +59,11 @@ export function RoutineCardView(props: {
   onRunNow?: () => void;
   /** A change the card asked for is on its way. */
   busy?: boolean;
+  placement?: CardPlacement;
 }) {
   const state = () => STATES[props.state];
   return (
-    <Card width="compact" data-agent-card="routine">
+    <Card width="compact" placement={props.placement} data-agent-card="routine">
       <UiCard.Header>
         <Item class="gap-3 border-0 p-0">
           <Item.Media class="self-center">
@@ -179,7 +181,7 @@ export function routineState(schedule: ScheduledAction): RoutineState {
  * pause it, run it now or open it. A viewer who cannot read the routine sees
  * a plain card for it instead.
  */
-export function RoutineCard(props: { id: string }) {
+export function RoutineCard(props: { id: string; placement?: CardPlacement }) {
   const query = useRoutineQuery(() => props.id);
   const preview = useItemPreviewData(() => ({
     id: props.id,
@@ -196,7 +198,7 @@ export function RoutineCard(props: { id: string }) {
     onSuccess: () => toast.success('Routine started'),
     onError: (error) =>
       toast.alert('Could not run routine', {
-        subtext: getErrorMessage(error),
+        subtext: runRefusalMessage(error) ?? getErrorMessage(error),
       }),
   });
 
@@ -230,6 +232,7 @@ export function RoutineCard(props: { id: string }) {
             }
             onRunNow={() => run.mutate({ scheduleId: props.id })}
             busy={toggle.isPending || run.isPending}
+            placement={props.placement}
           />
         )}
       </Match>
@@ -237,7 +240,7 @@ export function RoutineCard(props: { id: string }) {
         <ReferenceCard type="routine" id={props.id} />
       </Match>
       <Match when={true}>
-        <Card width="compact" height={72}>
+        <Card width="compact" height={72} placement={props.placement}>
           <SkeletonSingle />
         </Card>
       </Match>

@@ -1,10 +1,15 @@
+import {
+  isPhraseQuote,
+  nameAsTyped,
+  namesSomething,
+} from '@app/components/view-shell/search-terms';
 import * as EmailValidator from 'email-validator';
 import { match } from 'ts-pattern';
 
 /**
  * The operators the search service reads out of an email search
  * (`subject:lunch`, `from:ana`, `is:unread`, `after:2026/06/01`), by the
- * service's own rules (`crates/search_service/src/api/search/email_operators.rs`;
+ * service's own rules (`crates/search/search_service/inbound/src/api/search/email_operators.rs`;
  * both test suites read `typed_operators.json` beside it).
  */
 
@@ -70,6 +75,28 @@ const isLeftOutView = (
 /** The views `-in:` can leave out. */
 export const EMAIL_SEARCH_VIEWS_LEFT_OUT = SERVICE_VIEWS.filter(isLeftOutView);
 
+/**
+ * The folders the service's `in:` names that the search index never holds:
+ * a search in one finds nothing, and leaving one out changes nothing.
+ */
+export const EMAIL_UNSEARCHED_FOLDERS = ['trash', 'spam'] as const;
+
+export type EmailUnsearchedFolder = (typeof EMAIL_UNSEARCHED_FOLDERS)[number];
+
+export const isEmailUnsearchedFolder = (
+  value: string
+): value is EmailUnsearchedFolder =>
+  (EMAIL_UNSEARCHED_FOLDERS as readonly string[]).includes(value);
+
+/**
+ * Whether `in:` names one of Mail's views, or `focus`, the ranked list only
+ * the web app reads, by this lowercased value: anything else is a name.
+ */
+export const namesMailView = (value: string) =>
+  (SERVICE_VIEWS as readonly string[]).includes(value) ||
+  isEmailUnsearchedFolder(value) ||
+  value === 'focus';
+
 type OperatorToken = {
   exclude: boolean;
   /** The operator's name as typed, lowercased. */
@@ -86,13 +113,14 @@ const isValueKey = (key: string): key is EmailSearchValueKey =>
   Object.hasOwn(EMAIL_SEARCH_OPERATOR_VALUES, key);
 
 /**
- * A minus, then `name:value`, read as the service reads a term: quotes are
- * dropped and the spaces around what is left trimmed first, and a minus
- * counts only before something with a letter or digit that does not start
- * with another minus.
+ * A minus, then `name:value`, read as the service reads a term: one typed in
+ * quotes from its start is text to find, other quotes are dropped and the
+ * spaces around what is left trimmed first, and a minus counts only before
+ * something with a letter or digit that does not start with another minus.
  */
 function readToken(token: string): OperatorToken | undefined {
-  const term = token.replaceAll('"', '').trim();
+  if (isPhraseQuote(token.trimStart().charAt(0))) return undefined;
+  const term = nameAsTyped(token).trim();
   const body = term.slice(1);
   const exclude =
     term.startsWith('-') && !body.startsWith('-') && hasWord(body);
@@ -149,14 +177,17 @@ function isDateStart(value: string) {
 /** Whether the service reads `token` as an operator, not a search word. */
 export function readsAsEmailSearchOperator(token: string): boolean {
   const read = readToken(token);
-  if (!read || !hasWord(read.value)) return false;
+  if (!read || !namesSomething(read.value)) return false;
 
   const value = read.value.toLowerCase();
   if (!isKey(read.key)) return false;
 
+  // Text is matched by its words, so an emoji alone stays a word there.
   return match(read.key)
-    .with('subject', 'from', 'to', 'cc', 'bcc', 'label', () => true)
+    .with('subject', 'from', 'to', 'cc', 'bcc', () => hasWord(read.value))
+    .with('label', () => true)
     .with('in', () => {
+      if (isEmailUnsearchedFolder(value)) return true;
       if ((SERVICE_VIEWS as readonly string[]).includes(value)) {
         return !(
           read.exclude &&
@@ -166,8 +197,15 @@ export function readsAsEmailSearchOperator(token: string): boolean {
       // Focus is a ranked list only the web app reads.
       return value !== 'focus';
     })
-    .with('is', 'has', (key) =>
-      (EMAIL_SEARCH_OPERATOR_VALUES[key] as readonly string[]).includes(value)
+    .with(
+      'is',
+      'has',
+      (key) =>
+        (EMAIL_SEARCH_OPERATOR_VALUES[key] as readonly string[]).includes(
+          value
+        ) ||
+        // The plural reads as Gmail's singular.
+        (key === 'has' && value === 'attachments')
     )
     .with('after', 'before', () => isDate(read.value))
     .with('newer_than', 'older_than', () => isSpan(value))
@@ -271,7 +309,7 @@ export function typedEmailSearchValue(
   if (!parts) return undefined;
 
   const key = (parts[1] ?? '').toLowerCase();
-  const value = (parts[2] ?? '').replaceAll('"', '');
+  const value = nameAsTyped(parts[2] ?? '');
   if (isPersonKey(key)) return { kind: 'person', key, exclude, value };
   if (isLabelKey(key)) return { kind: 'label', key, exclude, value };
   return undefined;
@@ -293,6 +331,8 @@ export type EmailSearchOperatorCompletion =
       person: EmailSearchPerson;
       /** Offered for a plain word that names them, not after an operator. */
       byName?: boolean;
+      /** The name it writes over, as typed, when offered by name. */
+      replaces?: string;
     }
   | {
       kind: 'label';
@@ -354,7 +394,8 @@ export function emailSearchCompletionText(
     )
     .with(
       { kind: 'label' },
-      ({ key, label }) => `${minus}${key}:${searchValue(label.name)} `
+      ({ key, label }) =>
+        `${minus}${key}:${searchValue(nameAsTyped(label.name))} `
     )
     .with({ kind: 'word' }, ({ filter }) => `${filter} `)
     .exhaustive();
@@ -411,8 +452,9 @@ const MIN_INNER_MATCH = 2;
 
 /**
  * The labels and tags whose names hold what is typed, one row per name,
- * those that start with it first. A name with a quote mark is left out: the
- * search reads quotes as a phrase's ends, so it can't be named exactly.
+ * those that start with it first. Names match with their quote marks left
+ * out, as the search reads them, since a typed term drops its quotes; a name
+ * nothing typed can reach (ASCII punctuation alone) is left out.
  */
 export function matchEmailSearchLabels(
   labels: readonly EmailSearchLabel[],
@@ -423,8 +465,8 @@ export function matchEmailSearchLabels(
   const starts: EmailSearchLabel[] = [];
   const contains: EmailSearchLabel[] = [];
   for (const label of labels) {
-    const name = label.name.toLowerCase();
-    if (seen.has(name) || name.includes('"')) continue;
+    const name = nameAsTyped(label.name).toLowerCase();
+    if (seen.has(name) || !namesSomething(name)) continue;
     seen.add(name);
     if (name.startsWith(wanted)) starts.push(label);
     else if (wanted.length >= MIN_INNER_MATCH && name.includes(wanted))

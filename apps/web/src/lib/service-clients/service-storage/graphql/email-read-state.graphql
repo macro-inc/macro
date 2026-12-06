@@ -15,3 +15,18 @@ mutation MarkEmailThreadUnread($input: MarkEmailThreadUnreadInput!) {
 		...EmailReadStateFields
 	}
 }
+
+# Marking an unread thread read changes its messages too. The cache keeps
+# their read flags from the thread's earlier reads, so the reply brings them
+# back, read after the write. Its own arguments leave the thread view's pages
+# alone; a Gmail thread holds at most 100 messages.
+mutation MarkEmailThreadSeenWithMessages($input: MarkEmailThreadSeenInput!) {
+	markEmailThreadSeen(input: $input) {
+		...EmailReadStateFields
+		messages(offset: 0, limit: 100) {
+			__typename
+			id
+			isRead
+		}
+	}
+}

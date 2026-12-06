@@ -67,10 +67,16 @@ export function selectEmlMessage(thread: EmailThread) {
   return newest;
 }
 
-/** When a message happened, falling back to when Macro first saw it. */
-function messageTime(message: EmailMessage) {
+/**
+ * When a message happened, falling back to when Macro first saw it. A send
+ * still in its undo window counts from when it goes out, about the time its
+ * delivery will date it, so it doesn't move past mail that arrives meanwhile
+ * or past the next reply sent before it goes out.
+ */
+export function messageTime(message: EmailMessage) {
+  const goesOut = message.is_draft ? null : message.scheduled_send_time;
   return Date.parse(
-    message.internal_date_ts ?? message.sent_at ?? message.created_at
+    goesOut ?? message.internal_date_ts ?? message.sent_at ?? message.created_at
   );
 }
 
@@ -80,19 +86,13 @@ export function selectThreadMessages(thread: EmailThread) {
     (message) => message.operation?.state !== 'DELETED'
   );
   // Sort all messages by recency
-  messages.sort((a, b) => {
-    if (a.internal_date_ts && b.internal_date_ts) {
-      return (
-        new Date(a.internal_date_ts).getTime() -
-        new Date(b.internal_date_ts).getTime()
-      );
-    }
-    // Below is fallback for when internal_date_ts is not set
-    else if (a.sent_at && b.sent_at) {
-      return new Date(a.sent_at).getTime() - new Date(b.sent_at).getTime();
-    }
-    return 0;
-  });
+  // Provider times can be whole seconds. Ties go to the id (UUIDv7, so storage
+  // order), the reverse of the server's (time, id) descending page order.
+  messages.sort(
+    (a, b) =>
+      messageTime(a) - messageTime(b) ||
+      (a.db_id < b.db_id ? -1 : a.db_id > b.db_id ? 1 : 0)
+  );
 
   const filtered = [];
   const messageDraftMap: Record<string, EmailMessage> = {};

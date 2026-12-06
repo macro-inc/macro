@@ -1,9 +1,32 @@
-import { makePersisted } from '@solid-primitives/storage';
+import {
+  makePersisted,
+  type PersistenceSyncAPI,
+} from '@solid-primitives/storage';
 import { type Accessor, createSignal, type Setter } from 'solid-js';
+
+/**
+ * Follows localStorage writes from other tabs. The library's `storageSync`
+ * passes on the browser's event, whose `url` is the writing tab's page, and
+ * `makePersisted` ignores an event from any other page: every other tab.
+ */
+const OTHER_TABS_SYNC: PersistenceSyncAPI = [
+  (subscriber) =>
+    window.addEventListener('storage', (event) => {
+      if (event.storageArea !== localStorage || event.key === null) return;
+      subscriber({
+        key: event.key,
+        newValue: event.newValue,
+        timeStamp: event.timeStamp,
+      });
+    }),
+  () => {},
+];
 
 export type UsePreferenceOptions<T> = {
   /** Value used when no saved preference exists yet. */
   default: T;
+  /** Follow changes made in other tabs and windows of this browser. */
+  syncTabs?: boolean;
 };
 
 /**
@@ -20,6 +43,7 @@ export function usePreference<T>(
 ): [Accessor<T>, Setter<T>] {
   const [signal, setSignal] = makePersisted(createSignal<T>(options.default), {
     name: key,
+    sync: options.syncTabs ? OTHER_TABS_SYNC : undefined,
   });
   return [signal, setSignal];
 }

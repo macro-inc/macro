@@ -125,6 +125,16 @@ export function buildEntityData(
           projectId: args.projectId,
         })
       )
+      // A deck is stored as a canvas.
+      .with(
+        'slides',
+        (): DocumentEntity => ({
+          ...base,
+          type: 'document',
+          fileType: args.fileType ?? 'canvas',
+          projectId: args.projectId,
+        })
+      )
       .with(
         'chat',
         (): ChatEntity => ({

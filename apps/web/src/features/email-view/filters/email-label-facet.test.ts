@@ -1,4 +1,7 @@
-import { compileFacets } from '@app/features/soup/filters/facets/compile';
+import {
+  compileGraphqlFacets,
+  graphqlFiltersFromFacetTrees,
+} from '@app/features/soup/filters/facets/compile-graphql';
 import { EMPTY_TAG_FACET_CONTEXT } from '@app/features/soup/filters/facets/tag-facet';
 import type { EmailEntity } from '@entity';
 import { describe, expect, it } from 'vitest';
@@ -11,13 +14,20 @@ const ACME = '0199a1b2-0000-7000-8000-0000000000c2';
 describe('the Labels facet', () => {
   it('asks the server for threads carrying any of the ticked labels', () => {
     expect(
-      compileFacets(
-        { labels: [LARKSPUR, ACME] },
-        EMAIL_FACETS,
-        EMPTY_TAG_FACET_CONTEXT
-      ).ef
+      graphqlFiltersFromFacetTrees(
+        compileGraphqlFacets(
+          { labels: [LARKSPUR, ACME] },
+          EMAIL_FACETS,
+          EMPTY_TAG_FACET_CONTEXT
+        )
+      ).emailFilter
     ).toEqual({
-      '|': [{ l: { Label: LARKSPUR } }, { l: { Label: ACME } }],
+      tree: {
+        or: {
+          left: { literal: { label: LARKSPUR } },
+          right: { literal: { label: ACME } },
+        },
+      },
     });
   });
 

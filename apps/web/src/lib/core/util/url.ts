@@ -38,6 +38,15 @@ const OPENABLE_PROTOCOLS: ReadonlySet<string> = new Set([
   'x-apple.systempreferences:',
 ]);
 
+const HTTP_PROTOCOLS: ReadonlySet<string> = new Set(['http:', 'https:']);
+
+/** Validate saved external destinations without accepting relative or local URLs. */
+export function getAllowedHttpUrl(url?: string | null): string | undefined {
+  if (!url || !isAllowedLinkUrl(url, HTTP_PROTOCOLS) || !isAbsoluteUrl(url))
+    return;
+  return url;
+}
+
 /**
  * Registers a handler consulted by {@link openExternalUrl} before its default handling.
  * Interceptors are tried in registration order and the first to return true takes ownership of the URL.
@@ -102,8 +111,8 @@ function isAbsoluteUrl(url: string): boolean {
 /**
  * Desktop hands the URL to the native navigation policy, which opens the system
  * browser or routes an app link in-app. Never navigate the app's own page: that
- * runs its beforeunload handlers (ending a call, or raising a leave-page prompt
- * that blocks the window) before the native side cancels the navigation. A
+ * runs its beforeunload handlers (which can raise a leave-page prompt that
+ * blocks the window) before the native side cancels the navigation. A
  * popup request is no substitute: WebKitGTK drops one once the click's user
  * gesture has expired, as it has after an awaited OAuth start.
  */

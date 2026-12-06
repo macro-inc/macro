@@ -1,5 +1,6 @@
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import UploadSimple from '@icon/system/regular/upload-simple.svg';
+import { Skeleton } from '@ui';
 import { createSignal, ErrorBoundary, Show, Suspense } from 'solid-js';
 import type { CanvasAsset } from '../../core/assets';
 import type { CanvasInsertMode } from '../../core/insert';
@@ -54,9 +55,11 @@ function AssetPickerSheet(props: {
                 >
                   <Suspense
                     fallback={
-                      <p role="status" class="p-3 text-ink-muted">
-                        Loading files…
-                      </p>
+                      <Skeleton.List
+                        label="Loading files"
+                        count={6}
+                        class="p-1"
+                      />
                     }
                   >
                     <CanvasAssetPicker

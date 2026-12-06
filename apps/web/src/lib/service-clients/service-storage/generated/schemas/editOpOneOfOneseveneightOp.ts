@@ -10,5 +10,5 @@ export type EditOpOneOfOneseveneightOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfOneseveneightOp = {
-  setThemeFonts: 'setThemeFonts',
+  setCustomGeometry: 'setCustomGeometry',
 } as const;

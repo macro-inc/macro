@@ -9,6 +9,7 @@ import {
   DEFAULT_ASIDE_LAYOUT,
   WIDE_TOUCH_ASIDE_SCALE,
 } from '@app/components/view-shell/view-shell-layout';
+import { SoupListSkeleton } from '@app/features/next-soup/soup-view/soup-list-skeleton';
 import {
   useSavedView,
   useSavedViews,
@@ -19,8 +20,8 @@ import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { SplitRouter } from '@app/lib/split-router';
 import { TraceFlow } from '@app/observability/flow';
-import { PillButton } from '@components/app/mobile/PillTabs';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
+import { useListReturn } from '@components/app/split-layout/list-return';
 import { SplitPanel } from '@components/app/split-panel';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { enableEmailWideSearch } from '@core/constant/featureFlags';
@@ -30,7 +31,7 @@ import { useAndroidBackNavigation } from '@core/mobile/androidBack';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { ListEntityMetadataQueryProvider } from '@entity';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
+import { Button } from '@ui';
 import {
   createEffect,
   createSignal,
@@ -105,12 +106,8 @@ function EmailViewBreadcrumbs(props: ParentProps) {
 
 function EmailListFallback() {
   return (
-    <div class="grid size-full min-h-0 min-w-0 place-items-center text-ink-muted touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)">
-      <SpinnerIcon
-        aria-hidden={false}
-        aria-label="Loading email"
-        class="size-5 animate-spin"
-      />
+    <div class="size-full min-h-0 min-w-0 overflow-hidden touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)">
+      <SoupListSkeleton label="Loading email" />
     </div>
   );
 }
@@ -140,7 +137,22 @@ function DesktopEmailPanes(props: {
 }) {
   const panel = useSplitPanelOrThrow();
   const shell = useViewShell();
-  const { state, setState, list, source, openedFromList } = useEmailView();
+  const {
+    state,
+    setState,
+    list,
+    source,
+    openedFromList,
+    selectedThread,
+    composing,
+    closeThread,
+  } = useEmailView();
+  // Without the reading pane beside it, an open thread replaces the list.
+  useListReturn(() =>
+    shell.detail.placement() !== 'inline' && (selectedThread() || composing())
+      ? closeThread
+      : undefined
+  );
   const userId = useUserId();
   const wideSearchFlag = useFeatureFlag(enableEmailWideSearch);
   const recentSearches = createEmailSearchSuggestions({
@@ -377,7 +389,7 @@ export function EmailMobileLayout(props: ParentProps) {
   useAndroidBackNavigation(() => {
     if (!searching()) return false;
 
-    closeSearch();
+    mobileSearch.leave();
     return true;
   });
 
@@ -396,14 +408,20 @@ export function EmailMobileLayout(props: ParentProps) {
               <Show
                 when={wideSearchFlag().enabled && canSearchEmailTab(state.tab)}
               >
-                <PillButton
-                  active={false}
-                  iconOnly
+                <Button
                   aria-label={t('emailViews.searchEmail')}
+                  variant="ghost"
+                  size="icon-md"
+                  finish="island"
+                  class="shrink-0"
+                  // Keep focus where it is until the search field takes it;
+                  // iOS still fires mousedown after a cancelled pointerdown.
+                  onPointerDown={(event) => event.preventDefault()}
+                  onMouseDown={(event) => event.preventDefault()}
                   onClick={openSearch}
                 >
-                  <SearchIcon class="size-5" />
-                </PillButton>
+                  <SearchIcon class="size-6 shrink-0" />
+                </Button>
               </Show>
               <EmailFilterDrawer />
             </div>
@@ -417,6 +435,8 @@ export function EmailMobileLayout(props: ParentProps) {
             setSearch={(search) => setState('search', search)}
             suggestions={suggestions}
             onCancel={closeSearch}
+            onLeave={mobileSearch.leave}
+            restored={mobileSearch.restored()}
           />
         </Show>
       }
@@ -446,6 +466,8 @@ function EmailViewRoot() {
     state,
     setTab,
     searchOpen,
+    searchHasText,
+    closeSearchField,
     selectedThread,
     composing,
     list: listController,
@@ -490,6 +512,8 @@ function EmailViewRoot() {
     },
     hasSelection: () => listController.selection.count() > 0,
     hasSearch: searchOpen,
+    searchFieldEmpty: () => searchOpen() && !searchHasText(),
+    closeSearchField,
   });
 
   const savedViewKind = () => savedViews?.view().kind;

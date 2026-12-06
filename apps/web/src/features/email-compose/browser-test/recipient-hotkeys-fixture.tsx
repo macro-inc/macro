@@ -35,6 +35,8 @@ import { ReplyInputView } from '../views/reply-input';
 const freePlan = new URLSearchParams(location.search).has('free');
 const directoryEnabled = new URLSearchParams(location.search).has('directory');
 const mobile = new URLSearchParams(location.search).has('mobile');
+// The phone's full-screen reply, as the thread view hosts it.
+const fullScreenReply = new URLSearchParams(location.search).has('fullscreen');
 const [directoryReads, setDirectoryReads] = createSignal(0);
 const [directoryRows, setDirectoryRows] = createSignal(0);
 const scopedRecipients = () =>
@@ -191,6 +193,7 @@ const context: EmailComposeContext = {
       success: () => undefined,
       failure: () => undefined,
       alert: () => undefined,
+      loading: () => undefined,
       dismiss: () => {},
     },
     blockingNotice: async () => {},
@@ -312,6 +315,14 @@ function Reply(props: { replyType: ReplyType }) {
         context={context}
         sourceEntityId="thread"
         replyingTo={() => parent}
+        mobileCompose={
+          fullScreenReply
+            ? {
+                onClose: () => {},
+                registerClose: () => {},
+              }
+            : undefined
+        }
         session={{
           thread: () => ({
             db_id: 'thread',

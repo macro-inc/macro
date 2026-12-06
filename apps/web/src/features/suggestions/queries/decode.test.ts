@@ -101,6 +101,32 @@ it('keeps a reply suggestion’s draft with its preview, who wrote and since whe
   });
 });
 
+it('shows a reply whose draft was deleted or sent as one without a draft', () => {
+  const reply = (unsent?: boolean) =>
+    toSuggestion({
+      ...WIRE,
+      state: 'proposed',
+      status: 'open',
+      run: null,
+      kind: 'entity',
+      action: 'reply',
+      from: 'Priya Shah',
+      draft: {
+        entityType: 'email_thread',
+        entityId: 'thread-1',
+        partId: 'draft-1',
+        preview: 'Approved, thanks.',
+        ...(unsent === undefined ? {} : { unsent }),
+      },
+    });
+
+  expect(reply(false)).not.toHaveProperty('draft');
+  expect(reply(false)).toMatchObject({ kind: 'entity', from: 'Priya Shah' });
+  expect(reply(true)).toHaveProperty('draft.partId', 'draft-1');
+  // A server that doesn't say yet.
+  expect(reply()).toHaveProperty('draft.partId', 'draft-1');
+});
+
 it('leaves out a suggestion whose status the feed never shows', () => {
   expect(toSuggestion({ ...WIRE, status: 'closed' })).toBeUndefined();
 });
@@ -119,7 +145,7 @@ it('keeps the server’s two lists in order, open then done, with its counts', (
   expect(feed.counts).toEqual(counts);
 });
 
-it('reads the topics, and each suggestion’s own', () => {
+it('reads the sections, without the reasons earlier generations wrote, and each suggestion’s own', () => {
   const topic = { key: 'customer:acme', name: 'Acme renewal' };
   const feed = toFeed({
     suggestions: [{ ...WIRE, topic }],
@@ -139,11 +165,35 @@ it('reads the topics, and each suggestion’s own', () => {
 
   expect(feed.suggestions[0].topic).toEqual(topic);
   expect(feed.topics).toEqual([
-    { ...topic, reason: 'Renews December 1' },
+    topic,
     { key: 'event:offsite', name: 'Offsite' },
   ]);
   // A server that has no topics yet.
   expect(toFeed({ suggestions: [], counts: COUNTS }).topics).toEqual([]);
+});
+
+it('reads the icon and colour a generation picked, and none when it picked neither', () => {
+  const picked = toFeed({
+    suggestions: [
+      {
+        ...WIRE,
+        appearance: { icon: { kind: 'macro', name: 'shield' }, color: 'red' },
+      },
+      { ...WIRE, id: 'colour', appearance: { color: 'teal' } },
+      { ...WIRE, id: 'none', appearance: {} },
+      { ...WIRE, id: 'unset' },
+    ],
+    counts: COUNTS,
+  });
+
+  expect(picked.suggestions.map((suggestion) => suggestion.appearance)).toEqual(
+    [
+      { icon: { kind: 'macro', name: 'shield' }, color: 'red' },
+      { icon: null, color: 'teal' },
+      undefined,
+      undefined,
+    ]
+  );
 });
 
 it('reads a feed asked for with a limit, which has no done list', () => {

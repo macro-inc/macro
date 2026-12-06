@@ -6,6 +6,7 @@ import {
 } from '../app/mobile/wheel-picker/WheelPicker';
 import type { ClockFormat } from './clock-format';
 import { mobileClockValue } from './mobile-clock-value';
+import { parseTimeValue, timeValue } from './time-options';
 import {
   timeFromWheelParts,
   timeWheelHours,
@@ -13,15 +14,19 @@ import {
   timeWheelParts,
 } from './time-wheel';
 
-/** Locale-aware clock columns; the caller owns dates, range policy and validation. */
-export function TimeWheel(props: {
+export interface TimeWheelProps {
   value: string;
   onChange: (time: string) => void;
   format?: ClockFormat;
   disabled?: boolean;
   duration?: string;
   label: string;
-}) {
+  minMinutes?: number;
+  maxMinutes?: number;
+}
+
+/** Locale-aware clock columns; the caller owns dates and the supported clock range. */
+export function TimeWheel(props: TimeWheelProps) {
   const twelveHour = createMemo(() =>
     props.format
       ? props.format === '12-hour'
@@ -29,32 +34,65 @@ export function TimeWheel(props: {
           hour: 'numeric',
         }).resolvedOptions().hour12 === true
   );
-  const hours = createMemo(() => timeWheelHours(twelveHour()));
-  const minute = () => Number(props.value.slice(3, 5));
-  const minutes = createMemo(() => timeWheelMinutes(minute()));
+  const minimum = () => props.minMinutes ?? 0;
+  const maximum = () => props.maxMinutes ?? 24 * 60 - 1;
+  const hour = createMemo(() => Number(props.value.slice(0, 2)));
+  const minute = createMemo(() => Number(props.value.slice(3, 5)));
+  const period = createMemo(() => (hour() < 12 ? 'am' : 'pm'));
+  const hours = createMemo(() => {
+    const current = hour();
+    return timeWheelHours(twelveHour()).filter(({ value }) => {
+      const start = Number(value) * 60;
+      return (
+        (start <= maximum() && start + 59 >= minimum()) ||
+        Number(value) === current
+      );
+    });
+  });
+  const minutes = createMemo(() =>
+    timeWheelMinutes(minute()).filter(({ value }) => {
+      const selected = hour() * 60 + Number(value);
+      return (
+        (selected >= minimum() && selected <= maximum()) ||
+        Number(value) === minute()
+      );
+    })
+  );
   const parts = () => timeWheelParts(props.value);
   const periods = createMemo(() =>
-    ['am', 'pm'].map((value) => ({
-      value,
-      label: mobileClockValue(
-        value === 'am' ? '01:00' : '13:00',
-        '12-hour',
-        formatLocale()
-      ).meridiem,
-    }))
+    ['am', 'pm']
+      .filter((value) => {
+        const start = value === 'am' ? 0 : 12 * 60;
+        return (
+          (start <= maximum() && start + 12 * 60 - 1 >= minimum()) ||
+          value === period()
+        );
+      })
+      .map((value) => ({
+        value,
+        label: mobileClockValue(
+          value === 'am' ? '01:00' : '13:00',
+          '12-hour',
+          formatLocale()
+        ).meridiem,
+      }))
   );
   const change = (field: 'hour' | 'minute' | 'period', value: string) => {
     if (props.disabled) return;
     const next = { ...parts(), [field]: value };
     if (field === 'hour') next.period = Number(value) < 12 ? 'am' : 'pm';
-    props.onChange(timeFromWheelParts(next, twelveHour()));
+    const minutes = parseTimeValue(timeFromWheelParts(next, twelveHour()));
+    if (minutes === undefined) return;
+    props.onChange(
+      timeValue(Math.min(maximum(), Math.max(minimum(), minutes)))
+    );
   };
   return (
     <WheelPicker label={props.label} trailingLabel={props.duration}>
       <WheelColumn
         label={t('calendar.wheelHour')}
         width={64}
-        loop
+        loop={hours().length > 1}
         options={hours()}
         value={parts().hour}
         disabled={props.disabled}
@@ -63,7 +101,7 @@ export function TimeWheel(props: {
       <WheelColumn
         label={t('calendar.wheelMinute')}
         width={64}
-        loop
+        loop={minutes().length > 1}
         options={minutes()}
         value={parts().minute}
         disabled={props.disabled}

@@ -35,9 +35,11 @@ it('waits for the task field catalog before invoking extraction', async () => {
     'Fix clicks\npriority urgent',
     'task',
     7,
-    catalog,
-    undefined,
-    expect.objectContaining({ end: expect.any(Function) })
+    expect.objectContaining({
+      properties: catalog,
+      searchType: undefined,
+      parentSpan: expect.objectContaining({ end: expect.any(Function) }),
+    })
   );
 });
 
@@ -51,9 +53,40 @@ it('extracts email immediately without waiting for unrelated task metadata', asy
     'Email Julia',
     'email',
     2,
-    [],
+    expect.objectContaining({
+      properties: [],
+      parentSpan: expect.objectContaining({ end: expect.any(Function) }),
+    })
+  );
+});
+
+it('reads an event’s times in the zone it is given, not the device’s', async () => {
+  await createInferenceSource(
+    async () => [],
+    'command-menu',
     undefined,
-    expect.objectContaining({ end: expect.any(Function) })
+    () => 'America/New_York'
+  ).extract('Call John tomorrow at 3pm', 'calendar', 3);
+  expect(extract).toHaveBeenCalledWith(
+    'Call John tomorrow at 3pm',
+    'calendar',
+    3,
+    expect.objectContaining({ timeZone: 'America/New_York' })
+  );
+});
+
+it('reads a task’s due date on the device’s clock, where the draft reads it', async () => {
+  await createInferenceSource(
+    async () => [],
+    'command-menu',
+    undefined,
+    () => 'America/New_York'
+  ).extract('Follow up with John in two hours', 'task', 3);
+  expect(extract).toHaveBeenCalledWith(
+    'Follow up with John in two hours',
+    'task',
+    3,
+    expect.objectContaining({ timeZone: undefined })
   );
 });
 
@@ -146,18 +179,20 @@ it('supplies the shared search option catalog and a manually selected type', asy
     'search high priority tasks about android',
     'search',
     9,
-    [
-      {
-        name: 'Status',
-        options: TASK_STATUS_OPTIONS.map((option) => option.label),
-      },
-      {
-        name: 'Priority',
-        options: TASK_PRIORITY_OPTIONS.map((option) => option.label),
-      },
-    ],
-    'task',
-    expect.objectContaining({ end: expect.any(Function) })
+    expect.objectContaining({
+      properties: [
+        {
+          name: 'Status',
+          options: TASK_STATUS_OPTIONS.map((option) => option.label),
+        },
+        {
+          name: 'Priority',
+          options: TASK_PRIORITY_OPTIONS.map((option) => option.label),
+        },
+      ],
+      searchType: 'task',
+      parentSpan: expect.objectContaining({ end: expect.any(Function) }),
+    })
   );
 });
 

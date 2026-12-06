@@ -14,6 +14,11 @@ sheet. The web bundle probes availability and keeps Web Share on older binaries,
 so it does not raise the native floor. The picker itself still needs an App Store
 release; see [file exports](../tauri/file_export_plugin/AGENTS.md).
 
+The optional `app_review_plugin` asks StoreKit for the App Store rating
+prompt. Older binaries reject its command and the web bundle stops asking, so
+it does not raise the native floor; see
+[the rating prompt](../tauri/app_review_plugin/AGENTS.md).
+
 (The Android counterpart — `android-update`, `Android Native Check`, Google
 Play as the source of truth — is described in `docs/development/android.md`.)
 
@@ -216,11 +221,11 @@ Two things:
   `desktop-release.json`, `.helix/`, and Markdown docs. Desktop, macOS,
   Linux, and Windows-only paths are excluded too.
 - **A bump of the client cache wasm package version** in
-  `crates/client/cache-wasm/Cargo.toml`. The app compiles the cache crates
-  (`crates/client/cache-core`, `cache-turso` and what they pull in)
+  `crates/local_cache/cache_wasm/Cargo.toml`. The app compiles the cache crates
+  (`crates/local_cache/cache_core`, `cache-turso` and what they pull in)
   natively through the GraphQL cache plugin, so a cache change ships to
   iOS only through the App Store. Rather than treating every edit under
-  `crates/client` as native, the gate uses the version the team already
+  the cache crates as native, the gate uses the version the team already
   bumps when a cache change must ship: a PR that moves it (compared with
   the base branch on the merge ref) is a native PR, and the version is part
   of the provenance hash, so a build only satisfies the gate for the

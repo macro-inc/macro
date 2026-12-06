@@ -1,0 +1,30 @@
+{
+  "read-code": {
+    "version": 1,
+    "hash": "81cec9991f5f495d95d5a5bc40edafbc676e7bb53051d4109729205c6da7aee5"
+  },
+  "sign-up": {
+    "version": 5,
+    "hash": "72c8a7b22f0bd91b1c9f97c4c9280da6c257dafe87f8192f7e97e8afa1bd0be9"
+  },
+  "log-in": {
+    "version": 3,
+    "hash": "6cbc0e0cfc9512b1035eb4792aeb52af55d4b9505c38d3e41613229a7f49a629"
+  },
+  "tune-schedules": {
+    "version": 1,
+    "hash": "712da3d3bdec8032309d06c3d09f0d355ff7e3371d59bba116a09313315018b6"
+  },
+  "reflect-week": {
+    "version": 1,
+    "hash": "91d191a073e2063128d56388aaf024eb2a3627611d37b770e83368f2cc8b21a5"
+  },
+  "tidy-memory": {
+    "version": 1,
+    "hash": "1a3829ae77d70e4414eedcb6989163a57f3e892944e19d2ad7ebb704a87565a5"
+  },
+  "develop-character": {
+    "version": 1,
+    "hash": "3c2dcbf4a3a20800ddaa24b93cb7ff001b1a52e9421a31cc59618450e643ffbc"
+  }
+}

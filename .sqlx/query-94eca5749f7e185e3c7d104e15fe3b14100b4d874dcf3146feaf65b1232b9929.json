@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE import_run\n            SET plan_warnings = $3\n            WHERE user_id = $1 AND source = $2 AND status = 'running'\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "94eca5749f7e185e3c7d104e15fe3b14100b4d874dcf3146feaf65b1232b9929"
+}

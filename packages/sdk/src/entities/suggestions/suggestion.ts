@@ -1,6 +1,7 @@
 import type {
   Category,
   EntityAction,
+  EntityAppearance,
   RunMode,
   RunStateName,
   Suggestion as SuggestionRecord,
@@ -43,6 +44,8 @@ export interface SuggestionChanges {
   categories?: Category[];
   /** The key of the topic it now belongs to, named with `macro.suggestions.nameTopic` first; `null` for none. */
   topic?: string | null;
+  /** A new icon and colour: a Macro icon, `{ kind: 'macro', name }`, and a palette colour. */
+  appearance?: EntityAppearance;
   about?: SuggestionItem[];
   /** Only on prompt suggestions. */
   prompt?: string;
@@ -141,6 +144,11 @@ export class Suggestion {
   /** The topic it belongs to, as `{ key, name }`; undefined without one. */
   get topic(): TopicName | undefined {
     return this.record.topic ?? undefined;
+  }
+
+  /** Its icon and colour, as its generation session picked them (a routine suggestion's are its routine's); undefined without one. */
+  get appearance(): EntityAppearance | undefined {
+    return this.record.appearance ?? undefined;
   }
 
   /** Where it is for the user: `dismissed` ones were turned down by the user, `retired` ones by a session. */
@@ -257,18 +265,28 @@ export class Suggestion {
       : undefined;
   }
 
-  /** A reply suggestion's draft, once a session attached one; it no longer loads once the user deleted it. */
+  /**
+   * A reply suggestion's draft, once a session attached one. From `list()`,
+   * none once the user deleted or sent it; from `review()` it stays, and no
+   * longer loads once the user deleted it.
+   */
   get draft(): EmailDraft | undefined {
-    if (this.record.kind !== 'entity') return undefined;
-    const partId = this.record.draft?.partId;
-    return partId ? EmailDraft.byId(this.client, partId) : undefined;
+    const draft = this.shownDraft;
+    return draft?.partId
+      ? EmailDraft.byId(this.client, draft.partId)
+      : undefined;
   }
 
   /** The start of a reply suggestion's draft as plain text, as it was when attached, without loading the draft. */
   get draftPreview(): string | undefined {
-    return this.record.kind === 'entity'
-      ? (this.record.draft?.preview ?? undefined)
-      : undefined;
+    return this.shownDraft?.preview ?? undefined;
+  }
+
+  /** The draft, unless the feed says the user deleted or sent it. */
+  private get shownDraft() {
+    if (this.record.kind !== 'entity') return undefined;
+    const draft = this.record.draft;
+    return draft && draft.unsent !== false ? draft : undefined;
   }
 
   /**

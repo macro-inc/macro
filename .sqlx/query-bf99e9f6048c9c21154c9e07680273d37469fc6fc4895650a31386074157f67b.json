@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE \"Document\" AS document SET \"deletedAt\" = NOW()\n        WHERE document.id = $1 AND document.owner = $2 AND document.\"deletedAt\" IS NULL\n          AND document.name = $3 AND document.\"projectId\" IS NOT DISTINCT FROM $4\n          AND document.\"fileType\" IS DISTINCT FROM 'md'\n          AND NOT EXISTS (SELECT 1 FROM \"DocumentBom\" WHERE \"documentId\" = $1)\n          AND (SELECT array_agg(instance.sha) FROM \"DocumentInstance\" AS instance\n               WHERE instance.\"documentId\" = $1) = ARRAY[$5::text]\n        RETURNING NOW() AS \"trashed_at!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "trashed_at!",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "bf99e9f6048c9c21154c9e07680273d37469fc6fc4895650a31386074157f67b"
+}

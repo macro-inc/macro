@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"running!\" FROM agent_captcha_recognitions\n               WHERE user_id = $1 AND finished_at IS NULL\n                 AND created_at >= now() - make_interval(secs => $2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "running!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ffa2d3e0713d8c7daf1cfa8bbb1d328754d03b291d45be55420639886201ac77"
+}

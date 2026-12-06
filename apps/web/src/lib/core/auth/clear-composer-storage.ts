@@ -10,8 +10,10 @@ export function clearComposerStorage(): void {
       key?.startsWith('input-value-') ||
       key?.startsWith('task-composer-submission:') ||
       key?.startsWith('task-composer-draft') ||
-      key === 'routine-composer-draft' ||
-      key?.startsWith('attachment-tracker-')
+      // A new routine's draft, and each shared template's under its id.
+      key?.startsWith('routine-composer-draft') ||
+      key?.startsWith('attachment-tracker-') ||
+      key?.startsWith('channel-reply-target:')
     ) {
       localStorage.removeItem(key);
     }

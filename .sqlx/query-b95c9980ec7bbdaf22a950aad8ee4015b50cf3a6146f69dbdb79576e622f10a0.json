@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE team_agents SET browser_network_asked_at = clock_timestamp() WHERE user_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b95c9980ec7bbdaf22a950aad8ee4015b50cf3a6146f69dbdb79576e622f10a0"
+}

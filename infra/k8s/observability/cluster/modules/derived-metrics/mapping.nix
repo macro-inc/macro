@@ -87,6 +87,10 @@ in
   - For `ml_obs.span.llm.total.cost` (in nanodollars, estimated from spans) there is
     `macro.ai.usage.cost_usd`: in dollars, of the usage the services price and log.
   - `macro.genai.chat.time_to_first_chunk_ms` isn't in Datadog.
+  - `macro.error_tracking.events` (here and from logs) isn't a Datadog metric: it
+    is Error Tracking's issues, one sample per error span or error log record
+    (`errors.nix`). Read it through the `macro:error_tracking_events:*` recorded
+    series.
 
   ${table spans.metrics}
   ## From logs

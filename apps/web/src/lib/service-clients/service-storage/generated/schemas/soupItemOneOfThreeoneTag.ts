@@ -10,5 +10,5 @@ export type SoupItemOneOfThreeoneTag =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const SoupItemOneOfThreeoneTag = {
-  team: 'team',
+  form: 'form',
 } as const;

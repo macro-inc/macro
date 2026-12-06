@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CACHE_READ_DEADLINE_MS } from '../../../cache-read';
 import { calendarKeys } from '../../keys';
 import {
   invalidateCalendarOccurrences,
   syncCalendarOccurrences,
 } from '../../occurrences';
-import { CALENDAR_CACHE_READ_DEADLINE_MS } from '../readiness';
 import {
   type CalendarSyncController,
   setActiveCalendarSyncController,
@@ -77,7 +77,7 @@ describe('invalidateCalendarOccurrences', () => {
 
     const invalidated = invalidateCalendarOccurrences();
     expect(noticeChange).toHaveBeenCalledOnce();
-    await vi.advanceTimersByTimeAsync(CALENDAR_CACHE_READ_DEADLINE_MS - 1);
+    await vi.advanceTimersByTimeAsync(CACHE_READ_DEADLINE_MS - 1);
     expect(invalidateQueriesMock).not.toHaveBeenCalled();
 
     await vi.advanceTimersByTimeAsync(1);

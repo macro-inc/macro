@@ -1,13 +1,16 @@
 import { ViewShell, ViewSidebar } from '@app/components/view-shell';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { formatLocale, t } from '@app/lib/i18n';
+import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { toast } from '@core/component/Toast/Toast';
+import { splitContainerSelector } from '@core/dom-selectors';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { onElementConnect } from '@core/util/onElementConnect';
 import UndoIcon from '@icon/system/regular/arrow-counter-clockwise.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { Key } from '@solid-primitives/keyed';
 import { Button, cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
   createEffect,
@@ -52,19 +55,19 @@ export function ForYouRefresh(props: { refresh: Refresh }) {
 
 function FeedSkeleton() {
   return (
-    <ListSkeleton.Root label={t('suggestions.loading')} class="flex flex-col">
+    <Skeleton.Root label={t('suggestions.loading')} class="flex flex-col">
       <For each={[0, 1, 2, 3, 4]}>
         {() => (
           <div class="flex h-14 items-center gap-3 px-4">
-            <ListSkeleton.Bar class="size-8 rounded-lg" />
+            <Skeleton.Box radius="full" class="size-8 rounded-lg" />
             <div class="flex flex-1 flex-col gap-2">
-              <ListSkeleton.Bar class="h-3 w-2/5" />
-              <ListSkeleton.Bar class="h-2.5 w-3/5" />
+              <Skeleton.Box radius="full" class="h-3 w-2/5" />
+              <Skeleton.Box radius="full" class="h-2.5 w-3/5" />
             </div>
           </div>
         )}
       </For>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 
@@ -152,13 +155,6 @@ export function ForYouView(props: {
       ? ''
       : listName(props.list);
   };
-  const hueOf = (entry: FeedEntry) => {
-    const topics = props.feed.topics();
-    if (topics.length === 0) return undefined;
-
-    const key = entry.suggestion.topic?.key;
-    return topics.find((other) => other.key === key)?.hue ?? 'none';
-  };
   // Nothing in Today waits or runs; what settled here may still be held.
   const caughtUp = () =>
     props.list === 'today' &&
@@ -186,14 +182,10 @@ export function ForYouView(props: {
     }).format(new Date());
 
   /** The line under the page's name. */
-  const underName = () => {
-    const shown = topic();
-    if (shown) return shown.reason;
-
-    return caughtUp()
+  const underName = () =>
+    caughtUp()
       ? t('suggestions.dateNothingNeeded', { date: today() })
       : today();
-  };
 
   const openRoutines = () => props.routines.openRoutines();
 
@@ -215,8 +207,7 @@ export function ForYouView(props: {
     });
   };
 
-  const accept = async (entry: FeedEntry) => {
-    const suggestion = entry.suggestion;
+  const accept = async (suggestion: Suggestion) => {
     const taken = await props.feed.accept(suggestion);
     if (!taken || suggestion.kind !== 'routine') return;
 
@@ -257,6 +248,46 @@ export function ForYouView(props: {
   createEffect(() => {
     if (props.focusedId !== scrolledTo) scrolledTo = undefined;
   });
+
+  // A link to a suggestion gives its row the keyboard, as a list opened on an
+  // item focuses that item, so the arrow keys go on from there. It does once
+  // For you's split is active and the row is shown, unless the person put
+  // focus inside the split meanwhile; the split itself holding it doesn't
+  // count. Focus outside every split (a palette, a menu) waits.
+  const panel = useSplitPanel();
+  let keyboardAskedFor: string | undefined;
+  const giveRowTheKeyboard = () => {
+    const id = keyboardAskedFor;
+    if (!id || isTouchDevice() || panel?.isPanelActive() === false) return;
+
+    const split = panel?.panelRef();
+    const active = document.activeElement;
+    const held = active && active !== document.body && active !== split;
+    if (held && split?.contains(active)) {
+      keyboardAskedFor = undefined;
+      return;
+    }
+    if (held && !active.closest(splitContainerSelector)) return;
+    const press = scroller?.querySelector<HTMLElement>(
+      `[data-suggestion="${CSS.escape(id)}"] [data-suggestion-press]`
+    );
+    if (!press?.isConnected) return;
+
+    press.focus({ preventScroll: true });
+    if (document.activeElement === press) keyboardAskedFor = undefined;
+  };
+  createEffect(
+    on(
+      () => props.focusedId,
+      (id) => {
+        keyboardAskedFor = id;
+        giveRowTheKeyboard();
+      }
+    )
+  );
+  createEffect(
+    on(() => panel?.isPanelActive(), giveRowTheKeyboard, { defer: true })
+  );
   const row = (entry: Accessor<FeedEntry>) => (
     <li
       class="scroll-mt-4"
@@ -269,26 +300,28 @@ export function ForYouView(props: {
 
           scrolledTo = id;
           element.scrollIntoView({ block: 'start' });
+          giveRowTheKeyboard();
         });
       }}
     >
       <SuggestionRow
         entry={entry()}
         parts={props.parts}
-        hue={hueOf(entry())}
         routineEnabled={(() => {
           const routineId = savedRoutineId(entry().suggestion);
           return routineId ? props.routines.enabled(routineId) : undefined;
         })()}
-        onAccept={() => fireAndForget(accept(entry()), 'suggestions.accept')}
+        onAccept={(suggestion) =>
+          fireAndForget(accept(suggestion), 'suggestions.accept')
+        }
         onLook={() =>
           fireAndForget(props.feed.look(entry().suggestion), 'suggestions')
         }
         onOpen={() =>
           fireAndForget(props.feed.open(entry().suggestion), 'suggestions')
         }
-        onMarkDone={() =>
-          fireAndForget(markDone(entry().suggestion), 'suggestions.done')
+        onMarkDone={(suggestion) =>
+          fireAndForget(markDone(suggestion), 'suggestions.done')
         }
         onUndoDone={() =>
           fireAndForget(props.feed.undoDone(entry().suggestion), 'suggestions')
@@ -306,18 +339,15 @@ export function ForYouView(props: {
           )
         }
         onRoutineEnabled={(enabled) => setRoutineEnabled(entry(), enabled)}
+        onOpenAbout={props.feed.openAbout}
       />
     </li>
   );
 
-  // Rows with no topic have a heading only where others have one. A topic
-  // shown alone is named by the page.
-  const heading = (group: TopicGroup) => {
-    if (topic()) return undefined;
-    if (group.topic) return group.topic.name;
-
-    return groups().length > 1 ? t('suggestions.everythingElse') : undefined;
-  };
+  // A section has its name over its rows, and the rows in none, which come
+  // first, have no heading. A section shown alone is named by the page.
+  const heading = (group: TopicGroup) =>
+    topic() ? undefined : group.topic?.name;
   const rowsOf = (group: Accessor<TopicGroup>) => {
     const headingId = createUniqueId();
     return (
@@ -328,13 +358,7 @@ export function ForYouView(props: {
         data-suggestion-group={group().topic?.key ?? ''}
       >
         <Show when={heading(group())}>
-          {(name) => (
-            <TopicHeading
-              id={headingId}
-              name={name()}
-              reason={group().topic?.reason}
-            />
-          )}
+          {(name) => <TopicHeading id={headingId} name={name()} />}
         </Show>
         <ul class="m-0 flex list-none flex-col p-0">
           <Key each={group().entries} by={(entry) => entry.suggestion.id}>
@@ -355,6 +379,26 @@ export function ForYouView(props: {
       [() => props.list, shownTopicKey],
       () => {
         if (!props.focusedId) scroller?.scrollTo({ top: 0 });
+      },
+      { defer: true }
+    )
+  );
+  // A link to a suggestion whose row is already on screen (For you open in
+  // another split) makes no new row to scroll itself there, so scroll here.
+  createEffect(
+    on(
+      () => props.focusedId,
+      (id) => {
+        if (!id || id === scrolledTo) return;
+
+        const shown = scroller
+          ?.querySelector(`[data-suggestion="${CSS.escape(id)}"]`)
+          ?.closest('li');
+        if (!shown) return;
+
+        scrolledTo = id;
+        shown.scrollIntoView({ block: 'start' });
+        giveRowTheKeyboard();
       },
       { defer: true }
     )

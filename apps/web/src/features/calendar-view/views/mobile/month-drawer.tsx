@@ -1,3 +1,8 @@
+import {
+  type CalendarPageOptions,
+  calendarMonthTarget,
+} from '@app/features/calendar/core/page-range';
+import { calendarMonthLabel } from '@app/features/calendar/utils/calendar-label';
 import { formatLocale, t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
@@ -7,7 +12,6 @@ import {
 } from '@components/app/mobile/wheel-picker/WheelPicker';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import { Button } from '@ui';
-import { addDays, isWeekend } from 'date-fns';
 import { createMemo, createSignal, Show } from 'solid-js';
 import { useCalendarNavigation } from '../../../calendar/context/calendar-navigation-context';
 import {
@@ -24,8 +28,12 @@ const YEAR_OPTIONS = Array.from(
   }
 );
 
-/** A fresh wheel session starts at the first visible day each time the sheet opens. */
-function MonthWheels(props: { month: Date; weekStart?: Date }) {
+/** A fresh wheel session starts at the titled month each time the sheet opens. */
+function MonthWheels(props: {
+  month: Date;
+  keepWeek: boolean;
+  pageOptions: CalendarPageOptions;
+}) {
   const navigation = useCalendarNavigation();
   const months = createMemo(() => {
     const formatter = new Intl.DateTimeFormat(formatLocale(), {
@@ -41,12 +49,14 @@ function MonthWheels(props: { month: Date; weekStart?: Date }) {
     (date) => {
       const interaction = beginInteraction('calendar.date.jump');
       try {
-        navigation.navigateToDate(date);
+        navigation.navigateToDate(
+          calendarMonthTarget(date, navigation.periodView(), props.pageOptions)
+        );
       } finally {
         interaction.end();
       }
     },
-    props.weekStart
+    props.keepWeek
   );
   return (
     <div class="flex flex-col gap-3 px-5 pb-[max(26px,var(--mobile-sheet-safe-padding))]">
@@ -73,6 +83,8 @@ function MonthWheels(props: { month: Date; weekStart?: Date }) {
       <div class="pt-1">
         <MobileDrawer.Close
           as={Button}
+          // Let Today name itself instead of Close's default label.
+          aria-label=""
           variant="secondary"
           size="sheet"
           fullWidth
@@ -89,23 +101,12 @@ function MonthWheels(props: { month: Date; weekStart?: Date }) {
 }
 
 /** Phone month island and sheet; desktop keeps its separate month popover. */
-export function MonthDrawer(props: { month: Date; showWeekends?: boolean }) {
+export function MonthDrawer(props: {
+  month: Date;
+  pageOptions: CalendarPageOptions;
+}) {
   const navigation = useCalendarNavigation();
   const [open, setOpen] = createSignal(false);
-  const firstVisibleDay = () => {
-    const period = navigation.periodView();
-    let day = props.month;
-    if (period === 'timeGridWeek') day = navigation.weekRange()?.start ?? day;
-    if (period === 'timeGridThreeDay')
-      day = navigation.displayRange()?.start ?? day;
-    if (
-      props.showWeekends === false &&
-      (period === 'timeGridWeek' || period === 'timeGridThreeDay')
-    ) {
-      while (isWeekend(day)) day = addDays(day, 1);
-    }
-    return day;
-  };
   return (
     <MobileDrawer
       side="bottom"
@@ -121,12 +122,7 @@ export function MonthDrawer(props: { month: Date; showWeekends?: boolean }) {
         aria-label={t('calendar.chooseMonth')}
         class="max-w-full min-w-0 shrink justify-start gap-1 rounded-full border-none bg-transparent px-1 text-base font-semibold text-ink"
       >
-        <span class="min-w-0 truncate">
-          {new Intl.DateTimeFormat(formatLocale(), {
-            month: 'long',
-            year: 'numeric',
-          }).format(firstVisibleDay())}
-        </span>
+        <span class="min-w-0 truncate">{calendarMonthLabel(props.month)}</span>
         <CaretDownIcon class="size-3 shrink-0 text-ink-muted" />
       </MobileDrawer.Trigger>
       <MobileDrawer.Portal>
@@ -139,12 +135,9 @@ export function MonthDrawer(props: { month: Date; showWeekends?: boolean }) {
           <MobileDrawer.ScrollBody class="pb-0!">
             <Show when={open()}>
               <MonthWheels
-                month={firstVisibleDay()}
-                weekStart={
-                  navigation.periodView() === 'timeGridWeek'
-                    ? firstVisibleDay()
-                    : undefined
-                }
+                month={props.month}
+                keepWeek={navigation.periodView() === 'timeGridWeek'}
+                pageOptions={props.pageOptions}
               />
             </Show>
           </MobileDrawer.ScrollBody>

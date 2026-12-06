@@ -11,10 +11,17 @@ import { openFixture } from './serve-from-node';
 async function openPreview(
   page: Page,
   timeFormat: '12-hour' | '24-hour',
-  options: { events?: WireItem[]; created?: string } = {}
+  options: {
+    events?: WireItem[];
+    created?: string;
+    end?: string;
+    now?: string;
+  } = {}
 ) {
   // The calendar only reads ranges near today.
-  await page.clock.setFixedTime(new Date('2030-01-02T15:00:00Z'));
+  await page.clock.setFixedTime(
+    new Date(options.now ?? '2030-01-02T15:00:00Z')
+  );
   await page.addInitScript(
     (format) =>
       localStorage.setItem(
@@ -28,11 +35,13 @@ async function openPreview(
     // The draft's calendar, in the color the fixture's form gives it.
     calendars: [{ ...outlookCalendar(), color: '#609fe2' }],
   });
+  const search = new URLSearchParams();
+  if (options.created) search.set('created', options.created);
+  if (options.end) search.set('end', options.end);
+  const query = search.toString();
   await openFixture(
     page,
-    options.created
-      ? `/tool-preview.html?created=${options.created}`
-      : '/tool-preview.html'
+    query ? `/tool-preview.html?${query}` : '/tool-preview.html'
   );
   await expect(page.getByText('Drafted review').first()).toBeVisible();
 }
@@ -74,7 +83,9 @@ test.describe("the agent card's preview of a drafted event", () => {
     await expect(
       page.getByText('14:00', { exact: true }).first()
     ).toBeVisible();
-    await expect(page.getByText('14:00–15:00', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('14:00 – 15:00', { exact: true })
+    ).toBeVisible();
     await expect(page.getByText(/^\d{1,2}(:\d{2})?\s?(am|pm)$/i)).toHaveCount(
       0
     );
@@ -115,5 +126,38 @@ test.describe("the agent card's preview of a drafted event", () => {
     expect(draft.fill).not.toBe(other.fill);
     expect(draft.opacity).toBe('1');
     await capture(page, 'tool-preview-draft');
+  });
+
+  // Class web-cal-grid-rendering: when this fails, pointing at the current
+  // time on a card whose first day is today shows the time cut off at the
+  // card's left edge.
+  test('shows the whole current time when today is the first day', async ({
+    page,
+  }) => {
+    await openPreview(page, '12-hour', {
+      end: '2030-01-03T15:00',
+      now: '2030-01-02T18:30:00Z',
+    });
+    await expect(page.locator('.fc-timeGridWeek-view')).toBeVisible();
+    await expect(
+      page.locator('.fc-timegrid-axis + .fc-timegrid-col.fc-day-today')
+    ).toHaveAttribute('data-date', '2030-01-02');
+    await page.locator('.fc-timegrid-now-indicator-line').hover();
+    const pill = page.locator('.calendar-now-axis-indicator');
+    const time = page.locator('.calendar-now-time');
+    await expect(time).toHaveText('1:30pm');
+    await expect(time).toBeVisible();
+    await pill.evaluate((element) =>
+      Promise.all(
+        element.getAnimations().map((animation) => animation.finished)
+      )
+    );
+    await capture(page, 'tool-preview-now-first-day');
+    const card = (await page.locator('.calendar-embed').boundingBox())!;
+    const shown = (await pill.boundingBox())!;
+    expect(shown.width).toBeGreaterThanOrEqual(
+      (await time.boundingBox())!.width
+    );
+    expect(shown.x).toBeGreaterThanOrEqual(card.x);
   });
 });

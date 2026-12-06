@@ -4,6 +4,7 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { RunningTimerPlannedSessionId } from './runningTimerPlannedSessionId';
 
 /**
  * A person's running timer.
@@ -11,6 +12,9 @@
 export interface RunningTimer {
   /** The timer's id, kept by the entry it becomes. */
   id: string;
+  /** The caller's planned session it was started from, while that session
+exists; stopping the timer replaces the session with the entry. */
+  plannedSessionId?: RunningTimerPlannedSessionId;
   /** When it started, by the server's clock. */
   startedAt: string;
   /** The task being timed. */

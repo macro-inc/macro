@@ -5,7 +5,9 @@ mod authority;
 mod background_writes;
 mod bench;
 mod calendar;
+mod channels;
 mod contention;
+mod fuzz_views;
 mod people;
 mod soup;
 mod watch;
@@ -41,6 +43,20 @@ fn soup_data(has_next_page: bool) -> serde_json::Value {
             }
         }
     })
+}
+
+impl EngineHandle {
+    /// Holds the engine as a long command does: `held` fires once it has
+    /// it, and it gives it back when `release` fires.
+    pub(crate) async fn hold(
+        &self,
+        held: tokio::sync::oneshot::Sender<()>,
+        release: tokio::sync::oneshot::Receiver<()>,
+    ) {
+        let _state = self.inner.lock().await;
+        let _ = held.send(());
+        let _ = release.await;
+    }
 }
 
 fn spawn_handle() -> EngineHandle {

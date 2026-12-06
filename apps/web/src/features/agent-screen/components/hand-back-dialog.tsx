@@ -1,23 +1,17 @@
 import { t } from '@app/lib/i18n';
 import { Button } from '@ui/components/Button';
 import { Dialog } from '@ui/components/Dialog';
-import { TextField } from '@ui/components/TextField';
-import { createSignal } from 'solid-js';
 
-/** Hand back with an optional note for the agent. A drawer on phones. */
+/** Confirm returning control of the computer to its agent. A drawer on phones. */
 export function HandBackDialog(props: {
   open: boolean;
   agentName: string;
-  onHandBack: (note: string | null) => void;
+  onHandBack: () => void;
   onClose: () => void;
 }) {
-  const [note, setNote] = createSignal('');
-
   const submit = (event: SubmitEvent) => {
     event.preventDefault();
-    const text = note().trim();
-    props.onHandBack(text ? text : null);
-    setNote('');
+    props.onHandBack();
   };
 
   return (
@@ -33,16 +27,6 @@ export function HandBackDialog(props: {
         <p class="text-sm text-ink-muted">
           {t('agentScreen.handBackDescription', { name: props.agentName })}
         </p>
-        <TextField value={note()} onChange={setNote}>
-          <TextField.Label class="sr-only">
-            {t('agentScreen.handBackNotePlaceholder')}
-          </TextField.Label>
-          <TextField.TextArea
-            autoResize
-            rows={2}
-            placeholder={t('agentScreen.handBackNotePlaceholder')}
-          />
-        </TextField>
         <div class="flex justify-end gap-2">
           <Button
             size="sm"

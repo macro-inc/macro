@@ -14,7 +14,11 @@ import {
   type RowState,
   settledState,
 } from '../core/lists';
-import { doneWhenTakenUp, type Suggestion } from '../core/suggestion';
+import {
+  doneWhenTakenUp,
+  type Suggestion,
+  type SuggestionTarget,
+} from '../core/suggestion';
 import {
   groupByTopic,
   inTopic,
@@ -380,6 +384,8 @@ export function createSuggestionsFeed(
         const [about] = suggestion.about;
         if (about) actions.openItem(about);
       }),
+    /** Open one of the items a suggestion is about, without taking it up. */
+    openAbout: (target: SuggestionTarget) => actions.openItem(target),
     /**
      * Sent at once, and the row shows dismissed from the press: the feed
      * drops the suggestion as soon as the server has it, before the call

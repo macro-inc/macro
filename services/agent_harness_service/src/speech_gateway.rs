@@ -13,8 +13,6 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use ai_billing::AiAdmissionService;
-use ai_usage::{AiFeature, UsageAmount, UsageContext, UsageRecorder};
 use axum::{
     Router,
     extract::{
@@ -28,8 +26,8 @@ use axum::{
 use futures::{SinkExt, StreamExt};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use serde::Serialize;
-use team_agents::domain::models::VoiceModel;
-use team_agents::domain::voice::Voice;
+use team_agents_core::models::VoiceModel;
+use team_agents_core::voice::Voice;
 use tokio_tungstenite::{
     MaybeTlsStream, WebSocketStream, connect_async_with_config,
     tungstenite::{
@@ -37,10 +35,14 @@ use tokio_tungstenite::{
     },
 };
 use tracing::{Instrument, Span, field::Empty};
-
-use crate::anthropic_gateway::brain::{
-    BrainAccess, BrainAuthenticator, BrainCaller, BrainRefusal, BrainRollout,
+use {
+    ai_usage_core::AiFeature, ai_usage_core::UsageAmount, ai_usage_core::UsageContext,
+    ai_usage_core::UsageRecorder,
 };
+
+use brain_gateway_core::rejection::RefusalCode;
+
+use crate::anthropic_gateway::brain::{BrainAccess, BrainCaller, BrainRefusal};
 use protocol::{ClientEvent, MAX_MESSAGE_BYTES, Operation, STT_BYTES_PER_SECOND, Session};
 
 mod protocol;
@@ -100,9 +102,7 @@ pub(crate) struct LiveKitKeys<'a> {
 impl SpeechGateway {
     /// Both credentials are required: a gateway without them fails at boot.
     pub(crate) fn new(
-        brains: Arc<dyn BrainAuthenticator>,
-        rollout: BrainRollout,
-        admission: Arc<dyn AiAdmissionService>,
+        access: BrainAccess,
         recorder: Arc<dyn UsageRecorder>,
         keys: LiveKitKeys<'_>,
         upstream_url: &str,
@@ -117,11 +117,7 @@ impl SpeechGateway {
             secret: EncodingKey::from_secret(secret.as_bytes()),
         };
         Ok(Self {
-            access: BrainAccess {
-                brains,
-                rollout,
-                admission,
-            },
+            access,
             recorder,
             client: reqwest::Client::builder()
                 .connect_timeout(CONNECT_TIMEOUT)
@@ -234,6 +230,36 @@ async fn tts(
     open(gateway, upgrade, request, Operation::Tts).await
 }
 
+/// The brain check's refusal, recorded on `span`: a bare status, except out
+/// of credits, said in a body like every brain route's, the code first.
+fn brain_refused(span: &Span, refusal: BrainRefusal) -> Response {
+    let status = refusal.status();
+    span.record("http.response.status_code", i64::from(status.as_u16()));
+    if status.is_server_error() {
+        span.record("otel.status_code", "ERROR");
+    }
+    let response = match refusal {
+        BrainRefusal::OutOfAiCredits(reason) => {
+            let code = RefusalCode::OutOfAiCredits.as_str();
+            span.record("speech.outcome", code);
+            let body = serde_json::json!({
+                "error": BrainRefusal::out_of_credits_message(reason),
+                "code": code,
+            });
+            (status, axum::Json(body)).into_response()
+        }
+        BrainRefusal::Held { .. } => {
+            span.record("speech.outcome", "agent_held");
+            status.into_response()
+        }
+        BrainRefusal::Unauthenticated | BrainRefusal::Forbidden | BrainRefusal::Unavailable => {
+            span.record("speech.outcome", "unauthorized");
+            status.into_response()
+        }
+    };
+    refusal.with_headers(response)
+}
+
 async fn open(
     gateway: Arc<SpeechGateway>,
     upgrade: WebSocketUpgrade,
@@ -267,13 +293,7 @@ async fn open(
         .await
     {
         Ok(brain) => brain,
-        Err(refusal) => {
-            let outcome = match refusal {
-                BrainRefusal::Held { .. } => "agent_held",
-                _ => "unauthorized",
-            };
-            return refusal.with_retry_after(refused(refusal.status(), outcome));
-        }
+        Err(refusal) => return brain_refused(&span, refusal),
     };
     span.record(
         "agent.user.id",
@@ -291,7 +311,8 @@ async fn open(
 
     let meter = Meter {
         recorder: gateway.recorder.clone(),
-        context: UsageContext::new(AiFeature::AgentSession, brain.user_id),
+        context: UsageContext::new(AiFeature::AgentSession, brain.payer)
+            .with_agent_user(brain.user_id),
         operation,
         audio_bytes: 0,
         characters: 0,

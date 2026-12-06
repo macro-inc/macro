@@ -1,37 +1,44 @@
 #![recursion_limit = "256"]
 use crate::api::context::{ApiContext, AuthorizationService};
 use crate::api::user_notification::BLOCKABLE_NOTIFICATIONS;
-use ::notification::domain::models::email_notification_digest::ports::DigestBatch;
-use ::notification::domain::service::NotificationEgressService;
-use ::notification::inbound::notification_events_listener::NotificationEventsListener;
-use ::notification::inbound::worker::NotificationWorker;
-use ::notification::outbound::email::{EmailAdapter, SignedUnsubscribeLinks};
-use ::notification::outbound::fanout_notification_realtime::FanoutNotificationRealtimePublisher;
-use ::notification::outbound::fanout_realtime::FanoutRealtimeSender;
-use ::notification::outbound::kafka_notification_realtime::KafkaNotificationRealtimePublisher;
-use ::notification::outbound::kafka_realtime::KafkaRealtimeSender;
-use ::notification::outbound::mobile::MobilePushAdapter;
-use ::notification::outbound::notification_events::PgNotificationEventsReceiver;
-use ::notification::outbound::rate_limit::RedisRateLimitAdapter;
-use ::notification::outbound::websocket::{ConnectionGatewayClient, WebSocketGatewayAdapter};
-use ::rate_limit::RateLimitServiceImpl;
+use ::notification_core::models::email_notification_digest::ports::DigestBatch;
+use ::notification_core::service::NotificationEgressService;
+use ::notification_inbound::notification_events_listener::NotificationEventsListener;
+use ::notification_inbound::worker::NotificationWorker;
+use ::notification_outbound::email::{EmailAdapter, SignedUnsubscribeLinks};
+use ::notification_outbound::fanout_notification_realtime::FanoutNotificationRealtimePublisher;
+use ::notification_outbound::fanout_realtime::FanoutRealtimeSender;
+use ::notification_outbound::kafka_notification_realtime::KafkaNotificationRealtimePublisher;
+use ::notification_outbound::kafka_realtime::KafkaRealtimeSender;
+use ::notification_outbound::mobile::MobilePushAdapter;
+use ::notification_outbound::notification_events::PgNotificationEventsReceiver;
+use ::notification_outbound::rate_limit::RedisRateLimitAdapter;
+use ::notification_outbound::websocket::{ConnectionGatewayClient, WebSocketGatewayAdapter};
+use ::rate_limit_core::RateLimitServiceImpl;
 use anyhow::Context;
 use config::Config;
 use email_formatting::EmailDigestNotification;
 use hmac::{Hmac, Mac};
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthJwtValidator, MacroAuthorizationState,
-    PgUserApiKeyAuthorizationRepo, PgUserApiKeyAuthorizer,
-};
 use macro_entrypoint::MacroEntrypoint;
 use macro_env::Environment;
-use macro_event_broker::{GlobalSpawner, KafkaEventPublisher, MacroEventBrokerService};
-use macro_service_urls::ConnectionGatewayUrl;
 use secretsmanager_client::SecretManager;
+use service_urls::ConnectionGatewayUrl;
 use sha2::Sha256;
 use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
+};
+use {
+    macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+    macro_event_broker_outbound::spawner::GlobalSpawner,
+};
 
 mod api;
 mod config;
@@ -90,9 +97,9 @@ pub async fn main() -> anyhow::Result<()> {
     #[cfg(feature = "push_notification_event_handler")]
     {
         let event_notif_repo =
-            ::notification::outbound::repository::DbNotificationRepository::new(db.clone());
+            ::notification_outbound::repository::DbNotificationRepository::new(db.clone());
         let event_sns_manager =
-            ::notification::outbound::sns_endpoint::SnsEndpointManagerAdapter::new(
+            ::notification_outbound::sns_endpoint::SnsEndpointManagerAdapter::new(
                 aws_sdk_sns::Client::new(&aws_config),
             );
 
@@ -102,33 +109,33 @@ pub async fn main() -> anyhow::Result<()> {
             .context("failed to get redis connection for push event digest state machine")?;
 
         let digest_failure_sm =
-            ::notification::domain::models::email_notification_digest::StateMachineDriverC {
+            ::notification_core::models::email_notification_digest::StateMachineDriverC {
                 message_receipt_repo:
-                    ::notification::outbound::message_receipt_repository::DbMessageReceiptRepository::new(
+                    ::notification_outbound::message_receipt_repository::DbMessageReceiptRepository::new(
                         db.clone(),
                     ),
-                digest_batcher: ::notification::outbound::digest_batcher::RedisDigestBatcher::new(
+                digest_batcher: ::notification_outbound::digest_batcher::RedisDigestBatcher::new(
                     push_event_redis_conn,
                 ),
                 notif_repo:
-                    ::notification::outbound::repository::DbNotificationRepository::new(db.clone()),
+                    ::notification_outbound::repository::DbNotificationRepository::new(db.clone()),
                 digest_window: std::time::Duration::from_secs(30 * 60),
             };
 
-        let event_service = ::notification::domain::service::PushNotificationEventService::new(
+        let event_service = ::notification_core::service::PushNotificationEventService::new(
             event_notif_repo,
             event_sns_manager,
             digest_failure_sm,
         );
         let event_queue =
-            ::notification::outbound::push_notification_event_queue::SqsPushNotificationEventQueue::new(
+            ::notification_outbound::push_notification_event_queue::SqsPushNotificationEventQueue::new(
                 aws_sdk_sqs::Client::new(&aws_config),
                 macro_queues::PushNotificationEventHandlerQueue::new().to_string(),
                 config.notification_queue_max_messages,
                 config.notification_queue_wait_time_seconds,
             );
         let event_worker =
-            ::notification::inbound::push_notification_event_worker::PushNotificationEventWorker::new(
+            ::notification_inbound::push_notification_event_worker::PushNotificationEventWorker::new(
                 event_service,
                 event_queue,
             );
@@ -146,22 +153,22 @@ pub async fn main() -> anyhow::Result<()> {
             api_key: config.internal_api_key.as_ref().to_string(),
             default_user_id: None,
         },
-        macro_authorization::NoBotAuthorizer,
+        macro_authorization_core::ports::NoBotAuthorizer,
         PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(db.clone())),
     )));
 
     let notification_repository =
-        ::notification::outbound::repository::DbNotificationRepository::new(db.clone());
+        ::notification_outbound::repository::DbNotificationRepository::new(db.clone());
 
-    let notification_queue = ::notification::outbound::queue::SqsQueue::new(
+    let notification_queue = ::notification_outbound::queue::SqsQueue::new(
         aws_sdk_sqs::Client::new(&aws_config),
         macro_queues::NotificationQueue::new().to_string(),
     );
     let sns_endpoint_manager =
-        ::notification::outbound::sns_endpoint::SnsEndpointManagerAdapter::new(
+        ::notification_outbound::sns_endpoint::SnsEndpointManagerAdapter::new(
             aws_sdk_sns::Client::new(&aws_config),
         );
-    let platform_config = ::notification::domain::service::PlatformArnConfig {
+    let platform_config = ::notification_core::service::PlatformArnConfig {
         apns_platform_arn: config.sns_apns_platform_arn.as_ref().to_string(),
         fcm_platform_arn: config.sns_fcm_platform_arn.as_ref().to_string(),
         apns_voip_platform_arn: config.sns_apns_voip_platform_arn().to_string(),
@@ -199,14 +206,14 @@ pub async fn main() -> anyhow::Result<()> {
         notification_events_listener.run().await
     });
 
-    let reader_service = ::notification::domain::service::NotificationReaderService {
+    let reader_service = ::notification_core::service::NotificationReaderService {
         repository: notification_repository,
         queue: notification_queue.clone(),
         sns_endpoint: sns_endpoint_manager,
         platform_config,
         realtime: reader_realtime_adapter,
     };
-    let ingress_state = ::notification::inbound::http::NotificationRouterState::new(
+    let ingress_state = ::notification_inbound::http::NotificationRouterState::new(
         reader_service,
         &BLOCKABLE_NOTIFICATIONS,
         hmac_key.clone(),
@@ -215,7 +222,7 @@ pub async fn main() -> anyhow::Result<()> {
 
     // Set up egress worker for delivering notifications from the queue
     let egress_repository =
-        ::notification::outbound::repository::DbNotificationRepository::new(db.clone());
+        ::notification_outbound::repository::DbNotificationRepository::new(db.clone());
 
     let realtime_adapter = FanoutRealtimeSender::new(
         WebSocketGatewayAdapter {
@@ -240,7 +247,7 @@ pub async fn main() -> anyhow::Result<()> {
             crate::env::SENDER_ADDRESS.clone(),
             config.ses_configuration_set.value().map(str::to_owned),
         ),
-        macro_service_urls::NotificationServiceUrl::new_for_environment(config.environment)?
+        service_urls::NotificationServiceUrl::new_for_environment(config.environment)?
             .parse_url()?,
         hmac_key.clone(),
     );
@@ -254,9 +261,12 @@ pub async fn main() -> anyhow::Result<()> {
             redis: redis_client,
         },
     };
-    let ping_entity_access = entity_access::domain::service::EntityAccessServiceImpl::new(
-        entity_access::outbound::PgAccessRepository::new(db.clone()),
+    let ping_entity_access = entity_access_core::service::EntityAccessServiceImpl::new(
+        entity_access_outbound::PgAccessRepository::new(db.clone()),
     );
+    // Settings for an agent session are only for sessions the user can see.
+    let agent_session_access =
+        ping::outbound::entity_access::EntityAccessLinks(ping_entity_access.clone());
     // Pings are flag-gated per sender.
     let ping_flags = ping::outbound::flags::NotificationFlags::new(
         config.environment,
@@ -270,23 +280,23 @@ pub async fn main() -> anyhow::Result<()> {
             access: ping::outbound::entity_access::EntityAccessLinks(ping_entity_access.clone()),
             feeds: ping::outbound::feed_visibility::FeedCandidateVisibility {
                 source: wiring::soup_candidates(db.clone()),
-                viewers: attention_feed::inbound::viewers::EntityAccessFeedViewers(Arc::new(
+                viewers: attention_feed_inbound::viewers::EntityAccessFeedViewers(Arc::new(
                     ping_entity_access.clone(),
                 )),
             },
             messages: ping::outbound::channel_messages::ChannelMessageLinks {
                 access: ping_entity_access,
-                messages: messages::domain::service::MessageService::new(
-                    messages::outbound::pg_message_repo::PgMessageRepository::new(db.clone()),
-                    messages::domain::ports::NoMessageEventPublisher,
+                messages: messages_core::service::MessageService::new(
+                    messages_outbound::pg_message_repo::PgMessageRepository::new(db.clone()),
+                    messages_core::ports::NoMessageEventPublisher,
                 ),
             },
             agents: ping::outbound::bots::BotAgentProfiles(
-                bots::outbound::pg_bots_repo::PgBotsRepo::new(db.clone()),
+                bots_outbound::pg_bots_repo::PgBotsRepo::new(db.clone()),
             ),
             allowance: ping::outbound::allowance::HourlyAllowance(rate_limit_adapter.repo.clone()),
-            ingress: ::notification::domain::service::SqsNotificationIngress {
-                queue: ::notification::outbound::queue::SqsQueue::new(
+            ingress: ::notification_core::service::SqsNotificationIngress {
+                queue: ::notification_outbound::queue::SqsQueue::new(
                     aws_sdk_sqs::Client::new(&aws_config),
                     macro_queues::NotificationIngressQueue::new().to_string(),
                 ),
@@ -296,19 +306,19 @@ pub async fn main() -> anyhow::Result<()> {
     };
 
     let egress_state_machine =
-        ::notification::domain::models::email_notification_digest::StateMachineDriverB {
+        ::notification_core::models::email_notification_digest::StateMachineDriverB {
             message_receipt_repo:
-                ::notification::outbound::message_receipt_repository::DbMessageReceiptRepository::new(
+                ::notification_outbound::message_receipt_repository::DbMessageReceiptRepository::new(
                     db.clone(),
                 ),
-            digest_batcher: ::notification::outbound::digest_batcher::RedisDigestBatcher::new(
+            digest_batcher: ::notification_outbound::digest_batcher::RedisDigestBatcher::new(
                 redis_multiplexed_conn.clone(),
             ),
             digest_window: std::time::Duration::from_secs(30 * 60),
         };
 
     let egress_digest_batcher =
-        ::notification::outbound::digest_batcher::RedisDigestBatcher::new(redis_multiplexed_conn);
+        ::notification_outbound::digest_batcher::RedisDigestBatcher::new(redis_multiplexed_conn);
 
     let egress_service = NotificationEgressService {
         queue: notification_queue,
@@ -355,46 +365,46 @@ pub async fn main() -> anyhow::Result<()> {
         .context("failed to get redis connection for last online checker")?;
 
     let ingress_state_machine =
-        ::notification::domain::models::email_notification_digest::StateMachineDriverA::new_with_defaults(
-            ::notification::outbound::user_existence_checker::DbUserExistenceChecker::new(
+        ::notification_core::models::email_notification_digest::StateMachineDriverA::new_with_defaults(
+            ::notification_outbound::user_existence_checker::DbUserExistenceChecker::new(
                 db.clone(),
             ),
-            ::notification::outbound::push_notification_checker::PushNotificationCheckerImpl::new(
-                ::notification::outbound::repository::DbNotificationRepository::new(db.clone()),
+            ::notification_outbound::push_notification_checker::PushNotificationCheckerImpl::new(
+                ::notification_outbound::repository::DbNotificationRepository::new(db.clone()),
             ),
-            ::notification::outbound::last_online_checker::LastOnlineCheckerImpl::new(
-                last_online_tracker::domain::services::LastOnlineService::new(
-                    last_online_tracker::outbound::time::DefaultTime,
-                    last_online_tracker::outbound::redis::RedisLastOnlineRepo::new(
+            ::notification_outbound::last_online_checker::LastOnlineCheckerImpl::new(
+                last_online_tracker_core::services::LastOnlineService::new(
+                    last_online_tracker_outbound::time::DefaultTime,
+                    last_online_tracker_outbound::redis::RedisLastOnlineRepo::new(
                         last_online_redis_conn,
                     ),
                 ),
             ),
-            ::notification::outbound::digest_batcher::RedisDigestBatcher::new(ingress_redis_conn),
+            ::notification_outbound::digest_batcher::RedisDigestBatcher::new(ingress_redis_conn),
             model_notifications::digest_state::digest_email_block_list(),
         );
 
     let ingress_repository =
-        ::notification::outbound::repository::DbNotificationRepository::new(db.clone());
-    let ingress_delivery_queue = ::notification::outbound::queue::SqsQueue::new(
+        ::notification_outbound::repository::DbNotificationRepository::new(db.clone());
+    let ingress_delivery_queue = ::notification_outbound::queue::SqsQueue::new(
         aws_sdk_sqs::Client::new(&aws_config),
         macro_queues::NotificationQueue::new().to_string(),
     );
-    let ingress_service = ::notification::domain::service::NotificationIngressService::new(
+    let ingress_service = ::notification_core::service::NotificationIngressService::new(
         ingress_repository,
         ingress_delivery_queue,
         ingress_state_machine,
     )
     .with_channel_sections(
-        channel_labels::outbound::section_membership::PgChannelSectionMembership(db.clone()),
+        channel_labels_outbound::section_membership::PgChannelSectionMembership(db.clone()),
     );
 
-    let ingress_queue = ::notification::outbound::queue::SqsQueue::new(
+    let ingress_queue = ::notification_outbound::queue::SqsQueue::new(
         aws_sdk_sqs::Client::new(&aws_config),
         macro_queues::NotificationIngressQueue::new().to_string(),
     );
     let ingress_worker =
-        ::notification::inbound::ingress_worker::IngressWorker::new(ingress_service, ingress_queue);
+        ::notification_inbound::ingress_worker::IngressWorker::new(ingress_service, ingress_queue);
 
     tokio::spawn(async move {
         tracing::info!("starting notification ingress worker");
@@ -403,15 +413,20 @@ pub async fn main() -> anyhow::Result<()> {
 
     api::setup_and_serve(
         ApiContext {
-            correlation: agent_correlation::inbound::CorrelationState::new(db.clone(), jwt_args),
-            item_preferences: ::notification::domain::item_preferences::ItemNotificationPreferenceService::new(
-                ::notification::outbound::item_preferences::PgItemNotificationPreferenceRepository(db.clone()),
+            correlation: agent_correlation_inbound::CorrelationState::new(
+        agent_correlation_outbound::PgCorrelationRepository(db.clone()), jwt_args),
+            item_preferences: ::notification_core::item_preferences::ItemNotificationPreferenceService::new(
+                ::notification_outbound::item_preferences::PgItemNotificationPreferenceRepository(db.clone()),
             ),
-            channel_settings: ::notification::domain::channel_settings::ChannelNotificationSettingsService::new(
-                ::notification::outbound::channel_settings::PgChannelNotificationSettingsRepository(db.clone()),
+            channel_settings: ::notification_core::channel_settings::ChannelNotificationSettingsService::new(
+                ::notification_outbound::channel_settings::PgChannelNotificationSettingsRepository(db.clone()),
             ),
-            section_settings: ::notification::domain::section_settings::SectionNotificationSettingsService::new(
-                ::notification::outbound::section_settings::PgSectionNotificationSettingsRepository(db.clone()),
+            section_settings: ::notification_core::section_settings::SectionNotificationSettingsService::new(
+                ::notification_outbound::section_settings::PgSectionNotificationSettingsRepository(db.clone()),
+            ),
+            agent_session_settings: ::notification_core::agent_session_settings::AgentSessionNotificationSettingsService::new(
+                ::notification_outbound::agent_session_settings::PgAgentSessionNotificationSettingsRepository(db.clone()),
+                agent_session_access,
             ),
             internal_api_key: config.internal_api_key.clone(),
             db,

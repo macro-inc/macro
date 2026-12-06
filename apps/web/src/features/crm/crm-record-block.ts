@@ -1,8 +1,9 @@
 import { createSearchParams } from '@app/lib/split-router';
 import { useEntryState } from '@components/app/split-layout/entry-state';
 import type { SplitContent } from '@components/app/split-layout/layoutManager';
+import type { ParamsState } from '@core/component/ParamsProvider';
 import { COMMENT_LINK_PARAM } from '@core/messages/comment-link';
-import { untrack } from 'solid-js';
+import { createEffect, on, untrack } from 'solid-js';
 import { z } from 'zod';
 import {
   COMPANY_SECTIONS,
@@ -12,6 +13,7 @@ import {
   type CrmMergeSurvivor,
   type CrmRecordSection,
 } from './core/record';
+import { crmRecordSearch } from './crm-route';
 
 /** What a record block is sent when it opens: the Discussion message to show. */
 export type CrmRecordBlockProps = { [COMMENT_LINK_PARAM]?: string };
@@ -77,4 +79,55 @@ export function createRecordSection<
     setLink({ section: '' }, { history: 'replace' });
   }
   return [section, setSection] as const;
+}
+
+/**
+ * Shows a record page's Discussion at the message it was opened on: the one
+ * an in-place open handed it (`sent`), and each one a link names. A phone
+ * opens a Customers record link on the record's page with the link's search,
+ * where, as in Customers, every new `seek` scrolls to the message again.
+ * A message asked for once the page is open brings it back to Overview, the
+ * section that holds the Discussion; the returned `show` is how other
+ * requests ask. The page opens on the section it was given or left on.
+ */
+export function followRecordCommentLink(
+  params: ParamsState,
+  sent: string | undefined,
+  showDiscussion: () => void
+) {
+  const [link] = createSearchParams(crmRecordSearch);
+  if (sent && untrack(() => link.commentId) !== sent)
+    params.navigate({ [COMMENT_LINK_PARAM]: sent });
+  const show = (commentId: string) => {
+    showDiscussion();
+    params.navigate({ [COMMENT_LINK_PARAM]: commentId });
+  };
+  createEffect(
+    on(
+      () => link.commentId && `${link.commentId}:${link.seek}`,
+      (request, previous) => {
+        if (!request) return;
+        const commentId = untrack(() => link.commentId);
+        if (previous === undefined)
+          params.navigate({ [COMMENT_LINK_PARAM]: commentId });
+        else show(commentId);
+      }
+    )
+  );
+  return show;
+}
+
+/**
+ * A record page's `goToLocationFromParams`: a Discussion message opens through
+ * `show`, so the page comes back to Overview; anything else sets its params.
+ */
+export function recordLocationOpener(
+  params: ParamsState,
+  show: (commentId: string) => void
+) {
+  return (next: Record<string, string>) => {
+    const commentId = next[COMMENT_LINK_PARAM];
+    if (commentId) show(commentId);
+    else params.navigate(next);
+  };
 }

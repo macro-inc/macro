@@ -46,7 +46,8 @@ import {
   projectScopeForTab,
   projectTabForScope,
 } from './core/task-navigation';
-import { TasksContent, TasksLoading } from './tasks-content';
+import { TasksContent } from './tasks-content';
+import { TaskRowsSkeleton, TasksSkeleton } from './tasks-skeleton';
 import { TasksViewProvider, useTasksView } from './tasks-view-context';
 import { openTaskFromTime, returnToTime, useTasksTimeView } from './time-view';
 import { tasksTour } from './tour';
@@ -61,14 +62,26 @@ export type TasksViewProps = {
   initialState?: TasksViewStateOptions;
 };
 
+/** Back to the list the open task or project came from: the week or the tab. */
+function useReturnToTaskList() {
+  const { closeTask } = useTasksView();
+  const navigate = useNavigate();
+  const timeView = useTasksTimeView();
+  return () => {
+    const view = timeView();
+    if (view) returnToTime(navigate, view);
+    else closeTask();
+  };
+}
+
 function TasksViewBreadcrumbs(props: ParentProps) {
-  const { closeTask, selectedTask } = useTasksView();
+  const { selectedTask } = useTasksView();
   const params = useParams<{
     projectId?: string;
     section?: ProjectSection;
   }>();
   const navigate = useNavigate();
-  const timeView = useTasksTimeView();
+  const returnToList = useReturnToTaskList();
   const value = () => {
     const task = selectedTask();
     return task
@@ -83,9 +96,7 @@ function TasksViewBreadcrumbs(props: ParentProps) {
       value={value()}
       onChange={(next) => {
         if (next === 'tasks-view') {
-          const view = timeView();
-          if (view) returnToTime(navigate, view);
-          else closeTask();
+          returnToList();
         } else if (
           params.projectId &&
           next === `initiative:${params.projectId}`
@@ -173,6 +184,7 @@ function TasksViewRoot() {
   const navigate = useNavigate();
   const layout = useSplitLayout();
   const [listElement, setListElement] = createSignal<HTMLDivElement>();
+  const returnToList = useReturnToTaskList();
   const savedViewReady = () => {
     const kind = savedViews?.view().kind;
     return kind !== 'loading' && kind !== 'unavailable';
@@ -198,7 +210,10 @@ function TasksViewRoot() {
         <Show
           when={savedViewReady()}
           fallback={
-            <Show when={unavailable()} fallback={<TasksLoading />}>
+            <Show
+              when={unavailable()}
+              fallback={<TasksSkeleton layout={state.layout} />}
+            >
               <TaskSavedViewFailure />
             </Show>
           }
@@ -248,6 +263,7 @@ function TasksViewRoot() {
           </ViewShell.Aside>
           <CollectionPanes
             hasDetail={!!selectedTask() || !!params.projectId}
+            returnToList={returnToList}
             list={
               <Show
                 when={timeView()}
@@ -315,7 +331,7 @@ function TasksViewRoot() {
               </Show>
             }
           >
-            <Suspense fallback={<TasksLoading />}>
+            <Suspense fallback={<TaskRowsSkeleton />}>
               <SplitRouter.Outlet />
             </Suspense>
           </CollectionPanes>

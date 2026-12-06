@@ -18,7 +18,7 @@ spec:
   template:
     metadata:
       annotations:
-        checksum/config: a7da3d6aa83f12c138340e244a62ed42f46e0c0d6089581ec6baa6ef230c068a
+        checksum/config: a9eaae69fc22b90f8ee41907953730390321b3c85336848c440e51a83b6517d1
         observability.macro.com/alb-readiness-gate: "true"
       labels:
         app.kubernetes.io/name: edge

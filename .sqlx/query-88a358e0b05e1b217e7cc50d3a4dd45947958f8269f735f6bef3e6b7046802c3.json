@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE team_agents\n            SET browser_network_asked_at = $2\n            WHERE user_id = $1\n            RETURNING browser_proxy_country\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "browser_proxy_country",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "88a358e0b05e1b217e7cc50d3a4dd45947958f8269f735f6bef3e6b7046802c3"
+}

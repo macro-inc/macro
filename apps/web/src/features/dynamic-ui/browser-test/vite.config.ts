@@ -15,7 +15,10 @@ export default defineConfig({
     solidSvg({ defaultAsComponent: true }),
     tsconfigPaths({ projects: [`${webDirectory}/tsconfig.json`] }),
   ],
+  // The charts and messages pages import app modules lazily; scan them up front so their
+  // dependencies never re-optimize (and reload the page) mid-test.
   optimizeDeps: {
+    entries: ['index.html', 'charts.tsx', 'messages.tsx'],
     rolldownOptions: { transform: { target: 'esnext' } },
     exclude: ['loro-crdt'],
   },

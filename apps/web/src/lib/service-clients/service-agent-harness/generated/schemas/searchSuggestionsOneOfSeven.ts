@@ -4,11 +4,11 @@
  * agent_harness_service
  * OpenAPI spec version: 0.1.0
  */
-import type { QuerySearchSuggestions } from './querySearchSuggestions';
+import type { DocumentSearchSuggestions } from './documentSearchSuggestions';
 import type { SearchSuggestionsOneOfSevenAllOf } from './searchSuggestionsOneOfSevenAllOf';
 
 /**
- * Document or file topic.
+ * Document or file topic and authors.
  */
-export type SearchSuggestionsOneOfSeven = QuerySearchSuggestions &
+export type SearchSuggestionsOneOfSeven = DocumentSearchSuggestions &
   SearchSuggestionsOneOfSevenAllOf;

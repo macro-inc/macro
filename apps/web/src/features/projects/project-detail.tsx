@@ -4,21 +4,32 @@ import { useBlockEntityCommands } from '@app/features/next-soup/actions';
 import type { ComposeTaskProps } from '@app/features/task-composer/core/types';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
-import { useNavigate } from '@app/lib/split-router';
+import { useNavigate, useSplitRouter } from '@app/lib/split-router';
 import { usePending } from '@app/observability/flow';
-import { projectDetailRoute, tasksSplitRoute } from '@app/routes/routes';
+import { projectDetailRoute, tasksProjectsRoute } from '@app/routes/routes';
 import { useSplitHeaderScope } from '@components/app/SplitHeaderScope';
 import { useSplitLayout } from '@components/app/split-layout/layout';
+import { paneOf } from '@components/app/split-layout/layoutManager';
 import {
   useSplitDisplayName,
   useSplitPanelOrThrow,
 } from '@components/app/split-layout/layoutUtils';
+import { leaveDeletedProject } from '@components/app/split-layout/project-back-navigation';
 import { enableTimeTracking } from '@core/constant/featureFlags';
 import { createOpenTracker } from '@core/internal/open-tracker';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { type Accessor, Match, Show, Suspense, Switch } from 'solid-js';
+import {
+  type Accessor,
+  createSignal,
+  Match,
+  onCleanup,
+  Show,
+  Suspense,
+  Switch,
+  untrack,
+} from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { TaskCreateOptions } from '../tasks-view/types';
 import { ProjectContentSkeleton } from './components/project-skeletons';
@@ -38,6 +49,7 @@ import {
 import type { ProjectRoute } from './core/route';
 import { NewProjectTaskPill } from './new-project-task';
 import { useOpenProjectTask } from './open-project-task';
+import { createShownProjectDeleteHold } from './primitives/delete-shown-project';
 import {
   ProjectBreadcrumbItem,
   type ProjectBreadcrumbProps,
@@ -59,7 +71,7 @@ export type ProjectDetailHeaderProps = {
   section: ProjectSection;
   onSectionChange(section: ProjectSection): void;
   onShare(): void;
-  onDelete(): void;
+  onDelete(projectId: string): void;
   hotkeyScope: string;
 };
 
@@ -96,20 +108,35 @@ function ProjectEntityCommands(props: {
 
 function ProjectDetailHost(props: ProjectDetailProps) {
   const context = useProjectsContext();
-  const source = context.createProjectSource(() => props.route.id);
+  const loaded = context.createProjectSource(() => props.route.id);
+  const projectCommands = context.createCommands();
+  const deletion = createShownProjectDeleteHold({
+    id: () => props.route.id,
+    source: loaded,
+    remove: projectCommands.delete,
+  });
+  const source = deletion.source;
+  const commands = { ...projectCommands, delete: deletion.remove };
   usePending('project.detail', source.loading);
   createOpenTracker('initiative', () => source.project()?.id);
   useSplitDisplayName(
     () => source.project()?.name ?? t('tabs.projectFallbackName')
   );
-  const commands = context.createCommands();
   const openShare = useProjectShareModal(source.project, commands);
   const barFloats = useTouchTopBarsFloat();
   const hostedHeader = useSplitHeaderScope();
   const panel = useSplitPanelOrThrow();
   const layout = useSplitLayout();
   const navigate = useNavigate();
+  const router = useSplitRouter();
+  let mounted = true;
+  onCleanup(() => {
+    mounted = false;
+  });
   const timeFlag = useFeatureFlag(enableTimeTracking);
+  // The project whose mounted description has laid out, so its discussion
+  // scrolls to a linked message only once the text above it stops moving.
+  const [descriptionSettled, setDescriptionSettled] = createSignal<string>();
   const sections = () => projectSections(timeFlag().enabled);
   const shownSection = () =>
     shownProjectSection(props.route.section, timeFlag());
@@ -146,6 +173,21 @@ function ProjectDetailHost(props: ProjectDetailProps) {
       },
     });
   };
+  const openProjects = () =>
+    navigate(
+      { route: tasksProjectsRoute, params: { projectsTab: 'projects' } },
+      { replace: true }
+    );
+  const leaveDeleted = async (
+    projectId: string,
+    page: Parameters<typeof leaveDeletedProject>[2]
+  ) => {
+    try {
+      await leaveDeletedProject(router, projectId, page);
+    } finally {
+      deletion.release(projectId);
+    }
+  };
   const canCreateTask = () => {
     const project = source.project();
     return project !== undefined && canEditProject(project);
@@ -161,9 +203,16 @@ function ProjectDetailHost(props: ProjectDetailProps) {
     },
     onSectionChange: section,
     onShare: openShare,
-    onDelete:
-      props.onDelete ??
-      (() => navigate({ route: tasksSplitRoute, params: {} })),
+    onDelete: (projectId) => {
+      const shown = mounted && props.route.id === projectId;
+      const closePreview = shown ? props.onDelete : undefined;
+      closePreview?.();
+      const page =
+        shown && !closePreview
+          ? { pane: paneOf(panel.handle.id), openProjects }
+          : undefined;
+      fireAndForget(leaveDeleted(projectId, page), 'projects');
+    },
     hotkeyScope: panel.splitHotkeyScope,
   };
   return (
@@ -235,6 +284,11 @@ function ProjectDetailHost(props: ProjectDetailProps) {
                     <ProjectDescription
                       projectId={project().id}
                       canEdit={canEditProject(project())}
+                      onSettledChange={(settled) =>
+                        setDescriptionSettled(
+                          settled ? untrack(() => project().id) : undefined
+                        )
+                      }
                     />
                   }
                   discussion={
@@ -243,6 +297,7 @@ function ProjectDetailHost(props: ProjectDetailProps) {
                       canWrite={canDiscussProject(project())}
                       targetId={props.route.discussionId}
                       targetRequestKey={props.navigationRequest}
+                      scrollReady={descriptionSettled() === project().id}
                       children={
                         isMobile()
                           ? (conversation) => (

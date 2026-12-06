@@ -1,7 +1,9 @@
+import { t } from '@app/lib/i18n';
 import { SidePanel } from '@components/app/side-panel';
 import { HeaderIsland } from '@components/app/split-layout/components/HeaderIsland';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
   children,
@@ -12,7 +14,6 @@ import {
   Show,
 } from 'solid-js';
 import { ViewBreadcrumbs, ViewShell } from '../view-shell';
-import { EntityDetailBreadcrumbSkeleton } from './EntityDetailBreadcrumbSkeleton';
 
 /** Header actions drop their labels first, at `@max-[600px]/split-header`. */
 const COMPACT_NAVIGATION_WIDTH = 600;
@@ -55,7 +56,7 @@ export function EntityDetailTopBar(
             props.compact &&
               '[&>:has([data-compact-back])~svg:first-of-type]:hidden'
           )}
-          fallback={<EntityDetailBreadcrumbSkeleton />}
+          fallback={<Skeleton.Breadcrumb label={t('common.loading')} />}
         />
       </ViewShell.TopBarTitle>
       <Show when={props.navigation}>

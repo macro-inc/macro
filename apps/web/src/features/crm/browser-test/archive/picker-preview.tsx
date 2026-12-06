@@ -9,6 +9,23 @@ export const useIsAuthenticated = () => () => true;
 export const useAugmentUserWithDmActivity = () => (user: unknown) => user;
 export const emailToId = (email: string) => email;
 export const UserIcon = () => null;
+export const useUserInfo = () => () => ({
+  id: 'viewer',
+  email: 'viewer@example.com',
+  authenticated: true,
+  permissions: [],
+});
+export const tryMacroId = () => undefined;
+export const isAgentAccount = () => false;
+export const getShownEmailFor = (
+  _id: string | undefined | null,
+  email?: string | null
+) => email ?? undefined;
+export const getDisplayNameParts = (id: string | undefined | null) => ({
+  firstName: '',
+  lastName: '',
+  fullName: id ?? '',
+});
 export const validateSearchServiceText = (text: string) =>
   text.replaceAll('"', '').trim().length > 0;
 

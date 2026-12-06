@@ -1,6 +1,8 @@
 import { afterEach, expect, test } from 'bun:test';
 import { type DocumentNode, type ExecutionResult, print, visit } from 'graphql';
 import {
+  CalendarChangesDocument,
+  type CalendarChangesQuery,
   ChannelDirectoryPageDocument,
   ChannelUnreadPresenceDocument,
   type ChannelUnreadPresenceQuery,
@@ -160,6 +162,28 @@ test('real generated backfill document validates, pages each signal class, and i
   }
   expect(server.metadataPagesServed).toBe(4);
   expect(server.expectedMetadataPages).toBe(4);
+});
+
+test('a refetched metadata page counts as one page served', async () => {
+  server = startFixtureServer();
+  const first = await requestMetadata({
+    initial: {
+      limit: 100,
+      emailView: 'ALL',
+      filters: { emailFilter: { tree: recencyTree(true) } },
+    },
+  });
+  const cursor = first.data!.user.soup.nextCursor!;
+  // The app refetches a page whose cache hydration a foreground write
+  // superseded; the fixture serves the same page again.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const page = await requestMetadata({
+      continuation: { cursor, emailView: 'ALL' },
+    });
+    expect(page.errors).toBeUndefined();
+  }
+  expect(server.metadataPagesServed).toBe(2);
+  expect(server.metadataPageRequests).toBe(3);
 });
 
 test('metadata backfill without a recency-bounded signal class fails', async () => {
@@ -563,7 +587,11 @@ test('one-shot preview lists read no items and never serve Mail views', async ()
   ] satisfies SoupInput[]) {
     const result = await request(input);
     expect(result.errors).toBeUndefined();
-    expect(result.data?.user.soup).toEqual({ items: [], nextCursor: null });
+    expect(result.data?.user.soup).toEqual({
+      items: [],
+      nextCursor: null,
+      stamps: [],
+    });
   }
   expect(server.requests.filter((request) => request.error)).toEqual([]);
   const mail = await request({ initial: { emailView: 'INBOX' } });
@@ -590,6 +618,30 @@ test('the startup running-timer read finds no timer', async () => {
   expect(server.requests.filter((request) => request.error)).toEqual([]);
 });
 
+test('the calendar delta read reports no changes and no linked calendar', async () => {
+  server = startFixtureServer();
+  const response = await fetch(`${server.origin}/dss/items/soup/graphql`, {
+    method: 'POST',
+    body: JSON.stringify({
+      query: transportQuery(CalendarChangesDocument),
+      operationName: 'CalendarChanges',
+      variables: { input: { since: [] } },
+    }),
+  });
+  const result: ExecutionResult<CalendarChangesQuery> = await response.json();
+  expect(result.errors).toBeUndefined();
+  expect(result.data?.user.calendarChanges).toEqual({
+    events: [],
+    deletedEventIds: [],
+    calendars: [],
+    deletedCalendarIds: [],
+    newWatermark: [],
+    hasMore: false,
+    resetRequired: false,
+  });
+  expect(server.requests.filter((request) => request.error)).toEqual([]);
+});
+
 test('startup notification settings have no overrides', async () => {
   server = startFixtureServer();
   const channels = await fetch(
@@ -610,6 +662,45 @@ test('the Mail label read finds no labels', async () => {
   const response = await fetch(`${server.origin}/email/email/labels`);
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ labels: [] });
+  expect(server.requests.filter((request) => request.error)).toEqual([]);
+});
+
+test('the calendar occurrence REST read finds no events', async () => {
+  server = startFixtureServer();
+  const response = await fetch(
+    `${server.origin}/dss/calendar-events?start=2025-01-01T00:00:00Z&end=2025-01-02T00:00:00Z&limit=1`
+  );
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({
+    hasMore: false,
+    items: [],
+    syncStatus: 'ready',
+  });
+  expect(server.requests.filter((request) => request.error)).toEqual([]);
+});
+
+test('the time zone read finds none saved and keeps the quiet prefill', async () => {
+  server = startFixtureServer();
+  const url = `${server.origin}/calendar/time-zone`;
+  const initial = await fetch(url);
+  expect(initial.status).toBe(200);
+  expect(await initial.json()).toEqual({ timeZone: null, askToUpdate: true });
+
+  const preflight = await fetch(url, { method: 'OPTIONS' });
+  expect(preflight.headers.get('Access-Control-Allow-Methods')).toContain(
+    'PUT'
+  );
+  const saved = await fetch(url, {
+    method: 'PUT',
+    body: JSON.stringify({ timeZone: 'Europe/Paris' }),
+  });
+  const expected = {
+    timeZone: { timeZone: 'Europe/Paris', source: 'setting' },
+    askToUpdate: true,
+  };
+  expect(saved.status).toBe(200);
+  expect(await saved.json()).toEqual(expected);
+  expect(await (await fetch(url)).json()).toEqual(expected);
   expect(server.requests.filter((request) => request.error)).toEqual([]);
 });
 

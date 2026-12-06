@@ -1,24 +1,31 @@
+import type { EntityData } from '@entity';
 import { type Accessor, createMemo } from 'solid-js';
 import { arrayEquals } from '../../../core/util/compareUtils';
-import { readRowSnapshot } from '../../../graphql-cache/exchange/live-query';
 import type { GroupSoupQuery } from '../../../service-clients/service-storage/graphql/generated/graphql';
-import {
-  type GraphqlSoupItem,
-  mapGraphqlSoupItem,
-} from '../../../service-clients/service-storage/graphql-soup';
+import type { GraphqlSoupItem } from '../../../service-clients/service-storage/graphql-soup';
 import { createKeyedProjection } from '../create-keyed-projection';
 import { makeGroupComparator, resolveGroupMetaForKey } from '../grouped/api';
 import type { GroupByField, GroupMeta } from '../grouped/types';
-import type { SoupAstItemsData } from '../items';
-import { mapSoupPageToEntityList } from '../transform-utils';
+import type { SoupItemsData } from '../items';
+import { plainSoupRecord } from './plain-record';
 import { soupItemKey } from './reconciliation';
+import {
+  graphqlSoupEntity,
+  graphqlSoupRecordHasRow,
+  graphqlSoupRecordListed,
+  graphqlSoupRecordProperties,
+} from './soup-entity';
+
+// Only a property group reads these, and only for the first row of a bin.
+const plainSoupProperties = (record: GraphqlSoupItem) =>
+  graphqlSoupRecordProperties(plainSoupRecord(record));
 
 /** Project each loaded row once; nested edits retain the other rows and bins. */
 export function createGraphqlGroupedSoupProjection(
   source: Accessor<GroupSoupQuery | undefined>,
   groupBy: Accessor<GroupByField | undefined>,
-  options: Accessor<Parameters<typeof mapSoupPageToEntityList>[1]>
-): Accessor<SoupAstItemsData | undefined> {
+  options: Accessor<{ showSupportedForeignEntities?: boolean }>
+): Accessor<SoupItemsData | undefined> {
   const bins = createMemo(() => source()?.user.groupSoup.bins ?? []);
   const records = createMemo(
     () => {
@@ -30,24 +37,28 @@ export function createGraphqlGroupedSoupProjection(
     undefined,
     { equals: arrayEquals }
   );
+  // Each record is mapped to its entity once, here; group readers and the
+  // list both read that entity. `listed` is whether this view shows the row.
   const rows = createKeyedProjection(records, soupItemKey, (record) => {
-    const rawRecord = readRowSnapshot(record);
-    const item = mapGraphqlSoupItem(rawRecord);
+    const rawRecord = plainSoupRecord(record);
+    const entity = graphqlSoupEntity(rawRecord);
     return {
       id: rawRecord.id,
-      item,
-      entity: item
-        ? mapSoupPageToEntityList(
-            { items: [item], next_cursor: undefined },
-            options()
-          )[0]
-        : undefined,
+      hasRow: graphqlSoupRecordHasRow(rawRecord),
+      entity,
+      listed:
+        entity !== undefined && graphqlSoupRecordListed(rawRecord, options()),
     };
   });
   const byId = createMemo(() => new Map(rows().map((row) => [row.id, row])));
-  const itemsById = createMemo(() =>
+  const recordsById = createMemo(
+    () => new Map(records().map((record) => [record.id, record]))
+  );
+  const entitiesById = createMemo(() =>
     Object.fromEntries(
-      rows().flatMap(({ id, item }) => (item ? [[id, item]] : []))
+      rows().flatMap(({ id, entity }): [string, EntityData][] =>
+        entity ? [[id, entity]] : []
+      )
     )
   );
   const projectedGroups = createKeyedProjection(
@@ -55,10 +66,18 @@ export function createGraphqlGroupedSoupProjection(
     (bin) => bin.key,
     (bin): GroupMeta => {
       const itemIds = bin.items.flatMap((record) =>
-        byId().get(record.id)?.item ? [record.id] : []
+        byId().get(record.id)?.hasRow ? [record.id] : []
       );
-      const first = itemsById()[itemIds[0] ?? ''];
-      const resolved = resolveGroupMetaForKey(groupBy(), bin.key, first);
+      const field = groupBy();
+      const first =
+        field?.type === 'property'
+          ? recordsById().get(itemIds[0] ?? '')
+          : undefined;
+      const resolved = resolveGroupMetaForKey(
+        field,
+        bin.key,
+        first && plainSoupProperties(first)
+      );
       return {
         key: bin.key,
         label: resolved?.label ?? bin.label ?? bin.key,
@@ -83,16 +102,22 @@ export function createGraphqlGroupedSoupProjection(
     () =>
       groups().flatMap((group) =>
         group.itemIds.flatMap((id) => {
-          const entity = byId().get(id)?.entity;
-          return entity ? [entity] : [];
+          const row = byId().get(id);
+          return row?.listed && row.entity ? [row.entity] : [];
         })
       ),
     undefined,
     { equals: arrayEquals }
   );
+  // Each result is a new snapshot: depend on whether there is one, not on it.
+  const hasSource = createMemo(() => source() !== undefined);
   return createMemo(() =>
-    source()
-      ? { entities: entities(), groups: groups(), itemsById: itemsById() }
+    hasSource()
+      ? {
+          entities: entities(),
+          groups: groups(),
+          entitiesById: entitiesById(),
+        }
       : undefined
   );
 }

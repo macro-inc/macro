@@ -32,6 +32,7 @@ const iconFor = (type: RowType) =>
     .with('access_requested', () => LockKeyIcon)
     .with('access_granted', () => LockKeyOpenIcon)
     .with('access_removed', () => LockKeyIcon)
+    .with('email_sharing_changed', () => EnvelopeIcon)
     .with('other', () => BellIcon)
     .exhaustive();
 

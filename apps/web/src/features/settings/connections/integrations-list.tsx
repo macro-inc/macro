@@ -97,8 +97,8 @@ export function CategoryTags(props: { categories: string[] }) {
 }
 
 /**
- * The list's columns. Category and status drop out on narrow containers, where
- * the status dot moves beside the name.
+ * The list's columns. As the list narrows, category drops out first, so the
+ * name keeps room in a split; then status, whose dot moves beside the name.
  */
 function Columns(props: {
   class?: string;
@@ -113,7 +113,8 @@ function Columns(props: {
       data-settings-target={settingsTarget(props.target)}
       class={cn(
         'grid items-center gap-3 grid-cols-[minmax(0,1fr)_auto]',
-        '@[640px]/integrations:grid-cols-[minmax(0,1fr)_15rem_7rem_12.5rem]',
+        '@[640px]/integrations:grid-cols-[minmax(0,1fr)_7rem_12.5rem]',
+        '@[860px]/integrations:grid-cols-[minmax(0,1fr)_15rem_7rem_12.5rem]',
         props.class
       )}
     >
@@ -122,14 +123,37 @@ function Columns(props: {
   );
 }
 
-export function IntegrationsListHeader() {
+/** The list: its header, then the rows; `after` follows them (the empty state). */
+export function IntegrationsTable(props: {
+  children: JSX.Element;
+  after?: JSX.Element;
+}) {
+  return (
+    <div
+      role="table"
+      aria-label="Integrations"
+      class="@container/integrations -mx-3 flex min-w-0 flex-col"
+    >
+      <IntegrationsListHeader />
+      <div
+        role="rowgroup"
+        class="flex flex-col [&>[role=row]:not(:first-child)]:border-t [&>[role=row]:not(:first-child)]:border-ink/5"
+      >
+        {props.children}
+      </div>
+      {props.after}
+    </div>
+  );
+}
+
+function IntegrationsListHeader() {
   return (
     <Columns
       role="row"
       class="h-8 border-b border-ink/5 px-3 text-xs font-medium text-ink-extra-muted"
     >
       <span role="columnheader">Name</span>
-      <span role="columnheader" class="hidden @[640px]/integrations:block">
+      <span role="columnheader" class="hidden @[860px]/integrations:block">
         Category
       </span>
       <span role="columnheader" class="hidden @[640px]/integrations:block">
@@ -176,16 +200,13 @@ export function IntegrationListRow(props: {
           {props.icon}
         </span>
         <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-          {/* With a badge, narrow rows wrap instead of truncating the name away. */}
-          <div
-            class={cn(
-              'flex min-w-0 items-center gap-2',
-              props.badge && 'flex-wrap gap-y-1'
-            )}
-          >
+          {/* The name lines up as 6rem at most (its own width if shorter), so
+              the badges wrap under it once it would show less than that, and
+              it then grows to its full width or the room left. */}
+          <div class="flex min-w-0 flex-wrap items-center gap-2 gap-y-1">
             <span
               class={cn(
-                'min-w-0 truncate font-medium',
+                'min-w-0 max-w-max grow basis-24 truncate font-medium',
                 props.muted ? 'text-ink-muted' : 'text-ink'
               )}
             >
@@ -220,7 +241,7 @@ export function IntegrationListRow(props: {
           </span>
         </div>
       </div>
-      <div role="cell" class="hidden min-w-0 @[640px]/integrations:block">
+      <div role="cell" class="hidden min-w-0 @[860px]/integrations:block">
         <CategoryTags categories={props.categories} />
       </div>
       <div

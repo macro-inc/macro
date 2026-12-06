@@ -1,3 +1,4 @@
+import { useDefaultTimeZone } from '@app/features/calendar-time-zone/calendar-time-zone';
 import { isModality } from '@core/mobile/inputModality';
 import { isMobile } from '@core/mobile/isMobile';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
@@ -36,7 +37,8 @@ type TriggerChoice = {
   event?: RoutineEventName;
   label: string;
   description: string;
-  make: () => RoutineTriggerDraft;
+  /** Build the trigger; a schedule starts in `timeZone`. */
+  make: (timeZone: string) => RoutineTriggerDraft;
 };
 
 type TriggerType = {
@@ -74,13 +76,13 @@ const TRIGGER_TYPES: TriggerType[] = [
         key: 'schedule',
         label: 'On a schedule',
         description: 'Hourly, daily, weekly, monthly or on a cron.',
-        make: () => newScheduleTrigger('day'),
+        make: (timeZone) => newScheduleTrigger('day', timeZone),
       },
       {
         key: 'once',
         label: 'Once',
         description: 'One time, at a date and time.',
-        make: () => newScheduleTrigger('once'),
+        make: (timeZone) => newScheduleTrigger('once', timeZone),
       },
     ],
   },
@@ -131,6 +133,8 @@ function keepTapInMenu(event: TouchEvent) {
 function ChoiceItem(props: {
   choice: TriggerChoice;
   current?: string;
+  /** The zone a new schedule starts in. */
+  timeZone: string;
   onSelect: (trigger: RoutineTriggerDraft) => void;
 }) {
   const current = () => props.choice.label === props.current;
@@ -138,7 +142,7 @@ function ChoiceItem(props: {
     <Dropdown.Item
       class="items-start touch:min-h-11"
       onTouchEnd={keepTapInMenu}
-      onSelect={() => props.onSelect(props.choice.make())}
+      onSelect={() => props.onSelect(props.choice.make(props.timeZone))}
     >
       <span class="flex min-w-0 flex-1 flex-col">
         <Dropdown.ItemLabel class="truncate">
@@ -188,6 +192,7 @@ export function TriggerMenu(props: {
   let trigger: HTMLButtonElement | undefined;
   let input: HTMLInputElement | undefined;
   let content: HTMLElement | undefined;
+  const defaultTimeZone = useDefaultTimeZone();
   const [search, setSearch] = createSignal('');
   const [drilledLabel, setDrilled] = createSignal<string>();
   // One list per change of the props, so its rows keep their identity.
@@ -237,7 +242,7 @@ export function TriggerMenu(props: {
   const recurring = createMemo(() => {
     const parts = parseRecurringSchedule(search());
     return parts
-      ? { ...newScheduleTrigger(parts.frequency), ...parts }
+      ? { ...newScheduleTrigger(parts.frequency, defaultTimeZone()), ...parts }
       : undefined;
   });
   const results = () =>
@@ -253,7 +258,8 @@ export function TriggerMenu(props: {
   const firstItem = () =>
     content?.querySelector<HTMLElement>('[role^="menuitem"]') ?? undefined;
   /** What Enter in the search picks: a typed schedule, else the first match. */
-  const topResult = () => recurring() ?? results()[0]?.choice.make();
+  const topResult = () =>
+    recurring() ?? results()[0]?.choice.make(defaultTimeZone());
   return (
     // Not modal: the settings panel opens as the menu closes, and a modal
     // menu would keep it hidden from assistive tech until its exit finishes.
@@ -357,6 +363,7 @@ export function TriggerMenu(props: {
                                   <ChoiceItem
                                     choice={choice}
                                     current={props.current}
+                                    timeZone={defaultTimeZone()}
                                     onSelect={choose}
                                   />
                                 )}
@@ -409,6 +416,7 @@ export function TriggerMenu(props: {
                               <ChoiceItem
                                 choice={choice}
                                 current={props.current}
+                                timeZone={defaultTimeZone()}
                                 onSelect={choose}
                               />
                             )}
@@ -457,7 +465,9 @@ export function TriggerMenu(props: {
                       <Dropdown.Item
                         class="touch:min-h-11"
                         onTouchEnd={keepTapInMenu}
-                        onSelect={() => choose(result.choice.make())}
+                        onSelect={() =>
+                          choose(result.choice.make(defaultTimeZone()))
+                        }
                       >
                         <Show
                           when={result.choice.key === 'once'}

@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   submit: vi.fn(),
   grants: vi.fn(),
   refresh: vi.fn(),
+  refreshGranted: vi.fn(),
   invalidate: vi.fn(),
 }));
 let snapshot: {
@@ -29,7 +30,8 @@ let snapshot: {
 let offset: Accessor<number>;
 vi.mock('@queries/access-requests/requests', () => ({
   accessRequestsClient: { submit: mocks.submit, grants: mocks.grants },
-  refreshSharedAccess: mocks.refresh,
+  refreshAccessRequests: mocks.refresh,
+  refreshGrantedAccess: mocks.refreshGranted,
   invalidateAccessRequests: mocks.invalidate,
   useAccessRequestState: (
     _entity: unknown,
@@ -123,7 +125,9 @@ it.each(['success', 'failure'] as const)(
     await settled;
     expect(offset()).toBe(50);
     if (outcome === 'success') {
+      // A request changes only the request state, never the viewer's access.
       expect(mocks.refresh).toHaveBeenCalledExactlyOnceWith(first);
+      expect(mocks.refreshGranted).not.toHaveBeenCalled();
       expect(mocks.invalidate).not.toHaveBeenCalled();
     } else {
       expect(mocks.invalidate).toHaveBeenCalledExactlyOnceWith(first);

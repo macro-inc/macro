@@ -44,12 +44,12 @@ it.each([
     .filter((file) => file.type === 'asset')
     .map((file) => file.fileName);
   const videos = assets.filter((name) => name.endsWith('.mp4'));
-  expect(videos).toHaveLength(17);
+  expect(videos).toHaveLength(16);
   for (const video of videos) {
     expect(video).toMatch(/^web-hosted\/[\w-]+-[\w-]{8}\.mp4$/);
   }
   const posters = assets.filter((name) => name.endsWith('.jpg'));
-  expect(posters).toHaveLength(17);
+  expect(posters).toHaveLength(16);
   for (const poster of posters) expect(poster).toMatch(/^assets\//);
 
   const code = result.output

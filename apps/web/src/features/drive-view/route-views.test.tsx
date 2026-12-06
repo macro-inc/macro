@@ -30,9 +30,6 @@ vi.mock('./views/DriveCallDetail', () => ({ DriveCallDetail: () => null }));
 vi.mock('./drive-view-skeleton', () => ({
   DriveViewSkeleton: () => <div>Confirming session</div>,
 }));
-vi.mock('@core/component/LoadingBlock', () => ({
-  LoadingBlock: () => <div>Loading</div>,
-}));
 vi.mock('@app/lib/split-router', () => ({
   useSplitRouter: () => ({}),
   useRouteParams: () => ({}),

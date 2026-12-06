@@ -1,0 +1,47 @@
+[package]
+name = "imap_engine_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+async-imap = { workspace = true }
+async-trait = { workspace = true }
+aws-sdk-kms = { workspace = true }
+base64 = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+egress_guard = { workspace = true }
+futures = { workspace = true }
+hickory-resolver = { workspace = true }
+imap-proto = { workspace = true }
+imap_engine_core = { workspace = true }
+lazy-regex = { workspace = true }
+macro_user_id = { workspace = true }
+mailparse = { workspace = true }
+nom = { workspace = true }
+quick-xml = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+service_urls = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "net", "sync", "time"] }
+tokio-rustls = { workspace = true }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+unicode-normalization = { workspace = true }
+uuid = { workspace = true }
+webpki-roots = { workspace = true }
+zeroize = { workspace = true, features = ["derive"] }
+
+[dev-dependencies]
+email_api_client_core = { workspace = true }
+email_types = { workspace = true }
+imap_engine_core = { workspace = true, features = ["test-utils"] }
+macro_env_var = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+tracing-subscriber = { workspace = true, features = ["registry"] }

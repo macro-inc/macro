@@ -2,7 +2,7 @@ import { t } from '@app/lib/i18n';
 import { useSettingsState } from '@core/constant/SettingsState';
 import CheckIcon from '@icon/system/regular/check.svg';
 import HardDrivesIcon from '@icon/system/regular/hard-drives.svg';
-import { useComputerOffersQuery } from '@queries/computers/computers';
+import { useComputerOfferQuery } from '@queries/computers/computers';
 import { useIsTeamAdmin } from '@queries/team/teams';
 import { Button } from '@ui';
 import { For, Show } from 'solid-js';
@@ -10,7 +10,7 @@ import { MachineRow } from '../../components/connected-runtimes-section';
 import { HarnessIcon } from '../../integration-ui';
 import { SettingsCard, SettingsSurface } from '../../primitives';
 import { useTeamComputers } from '../primitives/team-computers';
-import { fromPriceText, offersBlockedByPlan } from './MacroComputers';
+import { offerBlockedByPlan } from './MacroComputers';
 
 /**
  * The top of Settings → Machines for a team admin who can buy a computer: a
@@ -25,18 +25,15 @@ export function GetComputerEntry(props: {
   const isAdmin = useIsTeamAdmin();
   const { canPurchase } = useTeamComputers();
   const shown = () => canPurchase() && isAdmin();
-  // Runs as soon as the entry shows, so the dialog opens with the sizes.
-  const offers = useComputerOffersQuery(shown);
+  // Runs as soon as the entry shows, so the dialog opens with the offer.
+  const offer = useComputerOfferQuery(shown);
   const settings = useSettingsState();
-  const planBlock = () => offersBlockedByPlan(offers);
-  const price = (placement: 'leading' | 'inline') =>
-    fromPriceText(offers.isSuccess ? offers.data : undefined, placement);
-  const facts = () =>
-    [
-      t('computers.factAlwaysOn'),
-      t('computers.factClaudePlans'),
-      price('leading'),
-    ].filter((fact): fact is string => Boolean(fact));
+  const planBlock = () => offerBlockedByPlan(offer);
+  const facts = () => [
+    t('computers.factAlwaysOn'),
+    t('computers.factClaudePlans'),
+    t('computers.factIncluded'),
+  ];
 
   const action = (size: 'sm' | 'lg') => (
     <Show
@@ -110,10 +107,7 @@ export function GetComputerEntry(props: {
             <MachineRow
               name={t('computers.getComputer')}
               meta={
-                planBlock()?.message ??
-                [t('computers.getComputerValueShort'), price('inline')]
-                  .filter(Boolean)
-                  .join(' · ')
+                planBlock()?.message ?? t('computers.getComputerValueShort')
               }
               actions={action('sm')}
             />

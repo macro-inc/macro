@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { buildStartDateDefaultProperty } from '@entity/extractors-property';
@@ -6,7 +7,7 @@ import { startDueEditorFor } from '@property/editors/popover/start-due-editor-fo
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import { isDateProperty } from '@property/utils';
-import { formatStartDue, startDueOf } from '@property/utils/start-due';
+import { type DateField, dateFieldOf } from '@property/utils/start-due';
 import { Key } from '@solid-primitives/keyed';
 import { createSignal, type ParentProps, Show } from 'solid-js';
 import type { ProjectWorkspaceProps } from '../../context/project-workspace';
@@ -15,17 +16,26 @@ import { canEditProject } from '../../core/project';
 
 export function ProjectSummary(props: ParentProps<ProjectWorkspaceProps>) {
   const [error, setError] = createSignal<string>();
-  // The due date pill reads as the range and sets the start too; the start
-  // has no pill of its own.
+  // With start dates, a Start Date pill sits right before the Due Date pill,
+  // and each opens its own date's picker.
   const projects = useProjectsContext();
   const startDateEnabled = () => projects.startDatesEnabled?.() ?? false;
-  const pills = () =>
-    props.source
+  const pills = () => {
+    const shown = props.source
       .properties()
       .filter(
         (property) =>
           property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.START_DATE
       );
+    const start = startDate();
+    if (!startDateEnabled() || !start) return shown;
+    const due = shown.findIndex(
+      (property) =>
+        property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.DUE_DATE
+    );
+    const at = due < 0 ? shown.length : due;
+    return [...shown.slice(0, at), start, ...shown.slice(at)];
+  };
   const startDate = () => {
     const property =
       props.source
@@ -36,22 +46,34 @@ export function ProjectSummary(props: ParentProps<ProjectWorkspaceProps>) {
         ) ?? buildStartDateDefaultProperty();
     return isDateProperty(property) ? property : undefined;
   };
-  const dueDatesText = (property: Property) => {
-    if (
-      !startDateEnabled() ||
-      property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.DUE_DATE
-    ) {
-      return undefined;
-    }
-    return formatStartDue(startDueOf(startDate(), property));
+  const dueDate = () => {
+    const property = props.source
+      .properties()
+      .find(
+        (candidate) =>
+          candidate.propertyDefinitionId === SYSTEM_PROPERTY_IDS.DUE_DATE
+      );
+    return property && isDateProperty(property) ? property : undefined;
   };
-  const dueDatesEditor = startDueEditorFor({
-    field: 'due',
-    enabled: startDateEnabled,
-    other: startDate,
-    saveOther: (property, value) =>
-      props.commands.saveProperty(props.project.id, property, value),
-  });
+  const datesEditor = (field: DateField) =>
+    startDueEditorFor({
+      field,
+      enabled: startDateEnabled,
+      other: field === 'start' ? dueDate : startDate,
+      saveOther: (property, value) =>
+        props.commands.saveProperty(props.project.id, property, value),
+    });
+  const editors = { start: datesEditor('start'), due: datesEditor('due') };
+  const editorFor = (property: Property) => {
+    const field = dateFieldOf(property.propertyDefinitionId);
+    return field ? editors[field] : undefined;
+  };
+  const datePrefix = (property: Property) => {
+    if (!startDateEnabled()) return undefined;
+    const field = dateFieldOf(property.propertyDefinitionId);
+    if (!field) return undefined;
+    return field === 'start' ? t('taskDates.start') : t('taskDates.due');
+  };
   const rename = async (name: string) => {
     setError(undefined);
     try {
@@ -93,12 +115,8 @@ export function ProjectSummary(props: ParentProps<ProjectWorkspaceProps>) {
               variant="secondary"
               size="xs"
               property={property()}
-              valueText={dueDatesText(property())}
-              editor={
-                property().propertyDefinitionId === SYSTEM_PROPERTY_IDS.DUE_DATE
-                  ? dueDatesEditor
-                  : undefined
-              }
+              prefix={datePrefix(property())}
+              editor={editorFor(property())}
               canEdit={canEditProject(props.project)}
               onSave={(property, value) =>
                 props.commands.saveProperty(props.project.id, property, value)

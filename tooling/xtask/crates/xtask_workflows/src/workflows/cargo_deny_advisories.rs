@@ -25,7 +25,7 @@ pub fn cargo_deny_advisories() -> Workflow {
 }
 
 fn advisories_job() -> Job {
-    Job::default()
+    let job = Job::default()
         .name("cargo deny check advisories")
         .timeout_minutes(15u32)
         .runs_on(runners::Runner::Small.to_string())
@@ -34,8 +34,8 @@ fn advisories_job() -> Job {
             ZizmorRule::Artipacked,
             "cargo deny fetches git dependencies",
         ))
-        .add_step(steps::setup_rust_light())
-        .add_step(cargo_deny::install_cargo_deny())
+        .add_step(steps::setup_rust_light());
+    cargo_deny::add_install_cargo_deny(job)
         .add_step(cargo_deny::deny("advisories"))
         .add_step(alert())
 }

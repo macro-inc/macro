@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO teammate_credit_pause (id, agent_user_id, denial, paused_at)\n            VALUES ($1, $2, $3, $4)\n            ON CONFLICT (agent_user_id) WHERE restored_at IS NULL DO NOTHING\n            RETURNING id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        {
+          "Custom": {
+            "name": "teammate_credit_denial",
+            "kind": {
+              "Enum": [
+                "allowance_exhausted",
+                "free_allowance_exhausted",
+                "overage_limit_reached",
+                "overage_payment_failed"
+              ]
+            }
+          }
+        },
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3531dabe12d71dfee6c064580fd7e0bb041e28f8e12f7ab04da4f6129e1d4cc8"
+}

@@ -211,6 +211,7 @@ export function AgentsSidebar(props: AgentsSidebarProps) {
   const actionList = toEntityActionListState({
     controller: list,
     getEntity: (row) => row.conversation,
+    restoreFocus: () => listRoot?.focus({ preventScroll: true }),
   });
   const listId = createUniqueId();
   const rowDomId = (key: string) => `${listId}-${key}`;

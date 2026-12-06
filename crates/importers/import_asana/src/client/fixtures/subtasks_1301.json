@@ -1,0 +1,23 @@
+{
+  "_reference": "https://developers.asana.com/reference/getsubtasksfortask with the importer's opt_fields; a subtask has no project membership of its own",
+  "data": [
+    {
+      "gid": "1305",
+      "resource_type": "task",
+      "resource_subtype": "default_task",
+      "name": "Get legal sign-off",
+      "notes": "",
+      "completed": false,
+      "due_on": null, "due_at": null,
+      "assignee": {"gid": "1002", "resource_type": "user"},
+      "parent": {"gid": "1301", "resource_type": "task"},
+      "memberships": [],
+      "tags": [],
+      "custom_fields": [],
+      "dependencies": [],
+      "num_subtasks": 0,
+      "permalink_url": "https://app.asana.com/0/0/1305"
+    }
+  ],
+  "next_page": null
+}

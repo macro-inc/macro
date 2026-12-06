@@ -1,0 +1,33 @@
+diff --git a/tsutils.js b/tsutils.js
+index 61fe003..f8aaf5f 100644
+--- a/tsutils.js
++++ b/tsutils.js
+@@ -47,12 +47,12 @@ exports.loadTypeScriptCompilerOptions = loadTypeScriptCompilerOptions;
+  * @internal
+  */
+ function typeScriptRequireStrings() {
+-    let typescriptRequire = "typescript";
++    let typescriptRequire = "typescript6";
+     let tsnodeRequire = "ts-node";
+     try {
+         // Try loading typescript from node_modules
+-        const ts = require("typescript");
+-        const tsPath = require.resolve("typescript");
++        const ts = require("typescript6");
++        const tsPath = require.resolve("typescript6");
+         log.debug(`Found typescript version ${ts.version} at ${tsPath}`);
+     }
+     catch (error) {
+diff --git a/typescript-shim.js b/typescript-shim.js
+index 99f0a1d..e8b8275 100644
+--- a/typescript-shim.js
++++ b/typescript-shim.js
+@@ -17,7 +17,7 @@
+ // loading the TypeScript module from the vendor directory.
+ const path = require("path");
+ try {
+-    module.exports = require("typescript");
++    module.exports = require("typescript6");
+ }
+ catch (error) {
+     const typescriptRequire = path.join(__dirname, "vendor", "typescript@3.8.3", "typescript.js");

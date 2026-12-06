@@ -17,6 +17,9 @@ pub const DESKTOP_TAG_PATTERN: &str = "v[0-9]*";
 /// The AppImage build job, here and in the desktop release orchestrator.
 pub(crate) const BUILD_APPIMAGE: JobHandle<()> = JobHandle::new("build-appimage", ());
 
+/// The AppImage build's workflow artifact, before `-<safe tag>`.
+pub(crate) const APPIMAGE_ARTIFACT: &str = "macro-appimage";
+
 /// Secrets a caller must forward to the reusable desktop build workflows. A
 /// called workflow cannot read repository secrets on its own, and the desktop
 /// bundle is built with PostHog's key inlined, so the key has to arrive here.
@@ -51,7 +54,11 @@ pub fn build_appimage() -> Workflow {
 pub fn build_appimage_job(ref_expr: Expr<Str>) -> Job {
     Job::default()
         .name("Build AppImage")
-        .runs_on(runners::Runner::Mid.with_cache_tag("desktop-linux"))
+        .runs_on(
+            runners::Runner::Mid
+                .with_cache_tag("desktop-linux")
+                .with_priority(runners::JobPriority::Production),
+        )
         .add_step(steps::checkout_ref(ref_expr.clone()))
         .add_step(steps::mount_nix_cache_volume())
         .add_step(steps::setup_nix())
@@ -61,7 +68,7 @@ pub fn build_appimage_job(ref_expr: Expr<Str>) -> Job {
         .add_step(collect_appimage())
         .add_step(steps::upload_artifact(
             &format!(
-                "macro-appimage-{}",
+                "{APPIMAGE_ARTIFACT}-{}",
                 steps::ARTIFACT_METADATA.outputs.safe_tag.read()
             ),
             xtask_paths::runtime_path!("artifacts/*"),

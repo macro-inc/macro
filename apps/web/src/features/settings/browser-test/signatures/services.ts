@@ -27,6 +27,7 @@ export const link: Link = {
   calendar_disabled: false,
   has_calendar_data: false,
   is_primary: true,
+  is_own: true,
   is_sync_active: false,
   needs_calendar_permission: false,
   needs_reauth: false,

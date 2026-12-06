@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                EXISTS (\n                    SELECT\n                        1\n                    FROM\n                        email_labels l\n                        JOIN email_links k ON k.id = l.link_id\n                    WHERE\n                        l.link_id = $1\n                        AND k.provider = 'IMAP'\n                        AND left(l.provider_label_id, 1) = '$') AS \"present!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "present!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "025fe11b2f52418e9da43c81fc3c4e41b08767735ab234819f0709e2018a20f2"
+}
