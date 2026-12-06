@@ -1,14 +1,13 @@
 # github_pull_requests
 
-The pull request model behind agent session changesets and PR review, stored as
-`foreign_entity` records: merge rules for refreshed GitHub data, listing, and the
-changeset/diff path (`changes`). GitHub App auth, webhooks and account linking →
-`crates/integrations/github`, which depends on this crate. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
+PR models, refresh merge rules, listing and changeset/diff over `foreign_entity`
+records. `crates/integrations/github` owns App auth, webhooks and linking.
+Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Recipes
 
 - Typed PR column: `core/src/models.rs` → `outbound/src/pg_github_pull_request_repo.rs`
-  → the merge rule in `models.rs` that decides how a refresh treats it.
+  → the refresh merge rule in `models.rs`.
 - Changeset/diff capability: `changes` in `core/src/service.rs` →
   `outbound/src/s3_patch_store.rs` → `git_patch` if the diff shape changes.
 
@@ -22,7 +21,7 @@ changeset/diff path (`changes`). GitHub App auth, webhooks and account linking �
   an empty reviewer list clears requests. Only confirmed open status clears
   foreign-entity merge/close attribution. Merge settings, auto-merge, and the
   queue are live GitHub reads, never stored.
-- Preserve omitted checks only for matching or unknown incoming heads; a known new head clears omitted checks even when the stored head is absent. Supplied checks replace old runs, and comments merge independently.
+- Preserve omitted checks only for matching or unknown incoming heads; known new heads clear omitted checks. Supplied checks replace old runs; comments merge independently.
 - Code-review stacks are snapshots in `github_pull_request.code_review_stack`. Provider
   reads hold repository-scoped advisory transaction locks on a separate five-connection
   pool with bounded acquisition and lock waits.
@@ -43,6 +42,6 @@ changeset/diff path (`changes`). GitHub App auth, webhooks and account linking �
   source (`linked_macro_users.sql`, fenced against stale statistics). Outsiders get no
   team identities, personal records only their owner; the viewer wins a shared GitHub
   account, else the lowest Macro id. Spans record counts, never Macro ids.
-- `claim_review_thread_fetch` reserves five seconds; `store_review_threads` fences older snapshots and skips no-op writes. Materialize PR source records before checking installation membership. Keep full discussion on source-authorized detail, never Soup listings.
+- `claim_review_thread_fetch` reserves five seconds; `store_review_threads` fences older snapshots and skips no-ops. Materialize PR source records before checking installation membership. Full discussion is source-authorized detail only, never Soup.
 
 Rules: `.agents/rules/rust/db.md`.

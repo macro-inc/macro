@@ -1,13 +1,9 @@
 # macro_db_client
 
-The MacroDB (Postgres) client: every MacroDB migration, and the compile-time
-checked queries for the tables in `src/lib.rs`. Many tables migrate here but are
-queried only by their owner (`agent_*` → `crates/ai/sessions/agent_harness`, `password_*` →
-`crates/passwords`, `mcp_oauth_*` → `services/mcp_auth_proxy_service`, `import_*`
-→ `crates/importers/import`, `release_channel` → `crates/ai/teammates/hosted_runtimes`); check before
-adding a query here. Migration and query rules: [database
-guide](../../../docs/development/database.md), `migration-review` and
-`query-writing` skills, [MacroDB runbook](../../../docs/runbooks/macrodb.md).
+MacroDB migrations and compile-time checked queries for tables in `src/lib.rs`.
+Check ownership before adding queries: many tables migrate here but their
+queries belong to feature crates. See the [database guide](../../../docs/development/database.md),
+`migration-review` and `query-writing` skills, and [MacroDB runbook](../../../docs/runbooks/macrodb.md).
 
 ## Checks
 
@@ -48,4 +44,4 @@ guide](../../../docs/development/database.md), `migration-review` and
 - GitHub stack refresh finds every source copy across repository casing through
   the partial `idx_foreign_entity_github_lower_key`;
   `github_pull_request.code_review_stack` is nullable for older rows and writers.
-- Review-thread snapshots use one nullable-column migration; `review_threads_fetched_at` reserves the inline fetch cooldown and fences snapshot writes. There is no thread job queue or backfill.
+- Nullable review-thread snapshots use `review_threads_fetched_at` for inline cooldown and write fencing; no thread queue or backfill.
