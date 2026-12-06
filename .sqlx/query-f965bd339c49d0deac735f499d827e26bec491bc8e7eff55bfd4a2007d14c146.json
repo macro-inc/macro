@@ -1,0 +1,160 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT host.id, host.name, host.endpoint, host.admitting, host.max_concurrent_starts,\n                   host.cpu_allocation_percent, host.ram_allocation_percent, host.reserved_vcpus,\n                   host.reserved_memory_gib, host.oversell_factor,\n                   host.memory_low_watermark_percent, host.memory_high_watermark_percent,\n                   host.memory_hard_ceiling_percent, host.start_resident_memory_mib,\n                   host.minimum_idle_seconds, host.memory_report_freshness_seconds,\n                   host.awake_capacity_units, host.sold_capacity_units, host.total_vcpus,\n                   host.total_memory_mib, host.resident_memory_mib, host.memory_reported_at,\n                   host.registered_at,\n                   (SELECT COUNT(*) FROM hosted_runtime computer\n                    WHERE computer.host_id = host.id\n                      AND (computer.state->'phase'->>'phase') <> 'destroying') AS \"computers!\"\n            FROM hosted_runtime_host host\n            WHERE $1::TEXT IS NULL OR host.name = $1\n            ORDER BY host.registered_at, host.id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "endpoint",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "admitting",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 4,
+        "name": "max_concurrent_starts",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 5,
+        "name": "cpu_allocation_percent",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 6,
+        "name": "ram_allocation_percent",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 7,
+        "name": "reserved_vcpus",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 8,
+        "name": "reserved_memory_gib",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 9,
+        "name": "oversell_factor",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 10,
+        "name": "memory_low_watermark_percent",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 11,
+        "name": "memory_high_watermark_percent",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 12,
+        "name": "memory_hard_ceiling_percent",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 13,
+        "name": "start_resident_memory_mib",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 14,
+        "name": "minimum_idle_seconds",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 15,
+        "name": "memory_report_freshness_seconds",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 16,
+        "name": "awake_capacity_units",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 17,
+        "name": "sold_capacity_units",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 18,
+        "name": "total_vcpus",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 19,
+        "name": "total_memory_mib",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 20,
+        "name": "resident_memory_mib",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 21,
+        "name": "memory_reported_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 22,
+        "name": "registered_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 23,
+        "name": "computers!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      null
+    ]
+  },
+  "hash": "f965bd339c49d0deac735f499d827e26bec491bc8e7eff55bfd4a2007d14c146"
+}

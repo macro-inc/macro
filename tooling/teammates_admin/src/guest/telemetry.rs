@@ -15,6 +15,7 @@ const SERVICE_NAME: &str = "teammate-guest";
 const COMPUTER_HEADER: &str = "x-macro-computer-id";
 const SPAN_PREFIX: &str = "teammates.guest.";
 const TRACEPARENT: &str = "traceparent";
+const DEPLOYMENT_ENVIRONMENT: &str = "deployment.environment";
 
 /// The current span's W3C context on an outbound request, as
 /// `macro_tower_layers::inject_trace_headers` does; not that crate itself,
@@ -60,6 +61,22 @@ impl Drop for Telemetry {
     }
 }
 
+/// What the daemon's spans say about where they come from: its computer, and
+/// its deployment as `deployment.environment`, which Datadog reads as `env`
+/// (`macro_entrypoint` tags the services' spans the same way).
+pub(crate) fn resource(deployment: &StoredDeployment) -> opentelemetry_sdk::Resource {
+    opentelemetry_sdk::Resource::builder()
+        .with_service_name(SERVICE_NAME)
+        .with_attributes([
+            opentelemetry::KeyValue::new("computer_id", deployment.computer_id.to_string()),
+            opentelemetry::KeyValue::new(
+                DEPLOYMENT_ENVIRONMENT,
+                deployment.environment.to_string(),
+            ),
+        ])
+        .build()
+}
+
 /// Install the process's tracing: stderr, and the intake when there is a
 /// deployment and it has one.
 pub(crate) fn install(deployment: Option<&StoredDeployment>) -> Telemetry {
@@ -69,21 +86,13 @@ pub(crate) fn install(deployment: Option<&StoredDeployment>) -> Telemetry {
         let exporter = opentelemetry_otlp::SpanExporter::builder()
             .with_http()
             .with_endpoint(format!("{}/v1/traces", url.as_str().trim_end_matches('/')))
-            .with_headers([(COMPUTER_HEADER.to_owned(), computer.clone())].into())
+            .with_headers([(COMPUTER_HEADER.to_owned(), computer)].into())
             .build()
             .inspect_err(|error| eprintln!("teammate guest telemetry is off: {error}"))
             .ok()?;
         Some(
             SdkTracerProvider::builder()
-                .with_resource(
-                    opentelemetry_sdk::Resource::builder()
-                        .with_service_name(SERVICE_NAME)
-                        .with_attribute(opentelemetry::KeyValue::new(
-                            "computer_id",
-                            computer.clone(),
-                        ))
-                        .build(),
-                )
+                .with_resource(resource(deployment))
                 .with_batch_exporter(exporter)
                 .build(),
         )

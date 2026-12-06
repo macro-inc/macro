@@ -7,8 +7,10 @@
 //! (`c:strCache`, `c:numCache`) and keeps the same data in an embedded
 //! workbook for "Edit Data", so data edits rewrite both.
 
+use super::chart_cells;
 use super::chart_data;
 use super::chart_format::{self, ChartFormat};
+use super::chart_sheet::Sheet;
 use super::chart_type::{self, Target};
 use super::chart_workbook::{self, SheetData};
 use super::ops::ChartSeriesData;
@@ -440,13 +442,36 @@ pub(crate) fn set_data(
 ) -> Result<()> {
     chart_data::validate(categories, series)?;
     let part = chart_part(pres, slide_part, shape)?;
-    editable_plot(pres.xml(&part)?.as_ref())?;
+    let sheet_name = {
+        let doc = pres.xml(&part)?;
+        let plot = editable_plot(doc.as_ref())?;
+        chart_cells::data_sheet(doc.as_ref(), plot)
+    };
+    // A chart whose formulas name its workbook's cells edits those cells in
+    // place, and its caches follow them.
+    if let (Some(book), Some(name)) = (workbook_part(pres, &part)?, sheet_name.as_deref()) {
+        let bytes = pres.pkg.read(&book)?.into_owned();
+        // A workbook whose named sheet can't be read is refused: rewriting
+        // only the chart would point it at cells nobody updated.
+        let mut sheet = Sheet::open(&bytes, name).map_err(|e| {
+            Error::InvalidEdit(format!(
+                "the chart's workbook sheet `{name}` can't be read ({e}), so its data can't be edited"
+            ))
+        })?;
+        let doc = pres.xml_mut(&part)?;
+        let plot = editable_plot(doc)?;
+        chart_cells::rewrite(doc, plot, &mut sheet, name, categories, series)?;
+        pres.pkg.write(&book, sheet.save()?, None);
+        return Ok(());
+    }
     let layout = {
         let doc = pres.xml_mut(&part)?;
         let plot = editable_plot(doc)?;
         chart_data::rewrite(doc, plot, categories, series)?
     };
-    let Some(book) = workbook_part(pres, &part)? else {
+    // Formulas naming a sheet of a workbook the deck doesn't hold (a linked
+    // file): the caches change, no workbook to update.
+    let Some(book) = workbook_part(pres, &part)?.filter(|_| sheet_name.is_none()) else {
         return Ok(());
     };
     let bytes = pres.pkg.read(&book)?.into_owned();

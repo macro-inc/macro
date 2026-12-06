@@ -4,11 +4,13 @@ import PencilSimple from '@icon/system/regular/pencil-simple.svg';
 import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, Show, Suspense } from 'solid-js';
 import { BaseTool } from './BaseTool';
+import { canvasEditSummary } from './document-tool-summaries';
 import { Tool } from './Tool';
 import { createToolRenderer, type RenderContext } from './ToolRenderer';
 
 function CanvasToolRow(props: {
-  verb: string;
+  /** What the agent did, translated ("Read canvas"). */
+  action: string;
   documentId: string;
   summary?: string;
   details?: string;
@@ -27,7 +29,7 @@ function CanvasToolRow(props: {
             {(src) => (
               <img
                 src={src()}
-                alt="Canvas snapshot"
+                alt={t('aiToolRows.canvasSnapshot')}
                 class="max-h-96 max-w-full object-contain"
               />
             )}
@@ -44,7 +46,7 @@ function CanvasToolRow(props: {
     >
       <div class="flex items-center gap-2">
         <div class="min-w-0 flex-1">
-          {props.verb} canvas{' '}
+          {props.action}{' '}
           <Suspense
             fallback={<Skeleton.Chip label={t('documentLoading.preview')} />}
           >
@@ -72,7 +74,7 @@ export const readCanvasHandler = createToolRenderer({
   name: 'ReadCanvas',
   render: (ctx) => (
     <CanvasToolRow
-      verb="Read"
+      action={t('aiToolRows.readCanvas')}
       documentId={ctx.tool.data.document_id}
       summary={ctx.response?.data.summary}
       details={ctx.response?.data.canvas ?? undefined}
@@ -85,11 +87,19 @@ export const renderCanvasHandler = createToolRenderer({
   name: 'RenderCanvas',
   render: (ctx) => (
     <CanvasToolRow
-      verb={ctx.response ? 'Rendered' : 'Render'}
+      action={
+        ctx.response
+          ? t('aiToolRows.renderedCanvas')
+          : t('aiToolRows.renderCanvas')
+      }
       documentId={ctx.tool.data.document_id}
       summary={
         ctx.response
-          ? `${ctx.response.data.width} × ${ctx.response.data.height}`
+          ? t('aiToolRows.canvasSize', {
+              // Pixel sizes read as written (1920, not 1,920).
+              width: String(ctx.response.data.width),
+              height: String(ctx.response.data.height),
+            })
           : undefined
       }
       image={
@@ -121,11 +131,11 @@ export const editCanvasHandler = createToolRenderer({
   name: 'EditCanvas',
   render: (ctx) => (
     <CanvasToolRow
-      verb="Edit"
+      action={t('aiToolRows.editCanvas')}
       documentId={ctx.tool.data.document_id}
       summary={
         ctx.response
-          ? `${ctx.response.data.operationsApplied} operation${ctx.response.data.operationsApplied === 1 ? '' : 's'}`
+          ? canvasEditSummary(ctx.response.data.operationsApplied)
           : undefined
       }
       details={
@@ -144,11 +154,11 @@ export const applyCanvasEditsHandler = createToolRenderer({
   name: 'ApplyCanvasEdits',
   render: (ctx) => (
     <CanvasToolRow
-      verb="Edit"
+      action={t('aiToolRows.editCanvas')}
       documentId={ctx.tool.data.document_id}
       summary={
         ctx.response
-          ? `${ctx.response.data.operationsApplied} operation${ctx.response.data.operationsApplied === 1 ? '' : 's'}`
+          ? canvasEditSummary(ctx.response.data.operationsApplied)
           : undefined
       }
       details={

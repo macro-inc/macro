@@ -1,8 +1,10 @@
-use teammate_guest_protocol::command::Capability;
+use teammate_guest_protocol::command::{Capabilities, Capability, GuestOutcome, RuntimeOutcome};
 use teammate_guest_protocol::frame::{Build, Hello, HomeStatus, PROTOCOL_VERSION};
+use teammate_guest_protocol::runtime::GuestRuntimeOutcome;
 
 use super::*;
 use crate::domain::enrollment::{EnrollmentGeneration, GuestSecret};
+use crate::domain::guest::command::{GuestCommandStore, GuestPresence, Sent, SentCommand};
 use crate::domain::guest::{
     ClaimVerdict, GuestClaim, GuestConnection, GuestConnectionId, GuestCredential,
     GuestCredentialId, GuestStore, HarnessReplica, StoredCredential,
@@ -129,6 +131,85 @@ async fn a_claim_is_granted_once_and_a_newer_generation_revokes_the_older(pool: 
     );
 }
 
+/// An agent computer runs no macrod, whose connect recorded a person's
+/// computer's harness: its guest's claim records the live harness its
+/// enrollment paired, and a refused claim records nothing.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_granted_claim_records_the_computers_live_harness(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgComputerRepo::new(pool.clone());
+    host(&repo, "fixture-host", 31, 7, 3).await;
+    let computer = bought(&repo, 1).await;
+    let guests = PgGuests::new(pool.clone());
+    let secret = GuestSecret::generate();
+    repo.record_guest_secret(computer.id, EnrollmentGeneration::new(1), secret.hash())
+        .await
+        .unwrap();
+    // The enrollment's pairing: a released harness of the computer, and its
+    // live one.
+    sqlx::query!(
+        r#"
+        INSERT INTO harnesses (id, name, owner_user_id, created_by, computer_id, deleted_at)
+        VALUES
+            ('00000000-0000-7000-8000-0000000000a0', 'Released', 'macro|owner@example.com',
+                'macro|owner@example.com', $1, now()),
+            ('00000000-0000-7000-8000-0000000000a1', 'Live', 'macro|owner@example.com',
+                'macro|owner@example.com', $1, NULL)
+        "#,
+        computer.id.as_uuid(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let recorded = || {
+        sqlx::query_scalar!(
+            "SELECT harness_id FROM hosted_runtime WHERE id = $1",
+            computer.id.as_uuid()
+        )
+        .fetch_one(&pool)
+    };
+
+    assert_eq!(
+        guests
+            .claim(claim_of(
+                &computer,
+                1,
+                &GuestSecret::generate(),
+                &GuestCredential::generate()
+            ))
+            .await
+            .unwrap(),
+        ClaimVerdict::WrongSecret
+    );
+    assert_eq!(recorded().await.unwrap(), None);
+
+    assert_eq!(
+        guests
+            .claim(claim_of(
+                &computer,
+                1,
+                &secret,
+                &GuestCredential::generate()
+            ))
+            .await
+            .unwrap(),
+        ClaimVerdict::Granted
+    );
+    assert_eq!(
+        recorded().await.unwrap(),
+        Some(Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_00a1))
+    );
+    assert_eq!(
+        repo.find_by_harness(HarnessId::new_from_uuid(Uuid::from_u128(
+            0x0000_0000_0000_7000_8000_0000_0000_00a1
+        )))
+        .await
+        .unwrap()
+        .map(|found| found.id),
+        Some(computer.id)
+    );
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_claim_during_an_enrollment_is_busy_and_changes_nothing(pool: PgPool) {
     insert_team(&pool).await;
@@ -189,7 +270,11 @@ async fn the_newest_socket_is_the_computers_and_revocation_ends_everything(pool:
             version: "0.1.0".to_owned(),
             commit: "abc123".to_owned(),
         },
-        capabilities: vec![Capability::AgentDeliver, Capability::RuntimeStatus],
+        // A capability this build doesn't know is not stored.
+        capabilities: Capabilities {
+            known: vec![Capability::AgentDeliver, Capability::RuntimeStatus],
+            unknown: vec!["browserLease".to_owned()],
+        },
         image: Some("macro-box:1".to_owned()),
         generation: 1,
         runtime: None,
@@ -269,4 +354,174 @@ async fn the_newest_socket_is_the_computers_and_revocation_ends_everything(pool:
             .unwrap()
             .is_empty()
     );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_command_is_recorded_by_id_and_keeps_its_first_outcome(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgComputerRepo::new(pool.clone());
+    host(&repo, "fixture-host", 31, 7, 3).await;
+    let computer = bought(&repo, 1).await;
+    let guests = PgGuests::new(pool.clone());
+    assert_eq!(guests.presence(computer.id).await.unwrap(), None);
+
+    let secret = GuestSecret::generate();
+    repo.record_guest_secret(computer.id, EnrollmentGeneration::new(1), secret.hash())
+        .await
+        .unwrap();
+    let credential = GuestCredential::generate();
+    guests
+        .claim(claim_of(&computer, 1, &secret, &credential))
+        .await
+        .unwrap();
+    let identity = guests
+        .authenticate(credential.hash())
+        .await
+        .unwrap()
+        .unwrap();
+    let replica = HarnessReplica::from_uuid(Uuid::from_u128(0xa));
+    let connection = GuestConnectionId::generate();
+    guests
+        .connected(GuestConnection {
+            id: connection,
+            identity,
+            replica,
+            hello: Hello {
+                protocol: PROTOCOL_VERSION,
+                build: Build {
+                    version: "0.1.0".to_owned(),
+                    commit: "abc123".to_owned(),
+                },
+                capabilities: vec![Capability::RuntimeUpdate, Capability::RuntimeStatus].into(),
+                image: None,
+                generation: 1,
+                runtime: None,
+                home: HomeStatus::Active,
+            },
+        })
+        .await
+        .unwrap();
+    assert_eq!(
+        guests.presence(computer.id).await.unwrap(),
+        Some(GuestPresence {
+            replica,
+            connection,
+            capabilities: vec![Capability::RuntimeUpdate, Capability::RuntimeStatus],
+        })
+    );
+
+    let traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01";
+    let command = SentCommand {
+        id: Uuid::now_v7(),
+        computer_id: computer.id,
+        capability: Capability::RuntimeUpdate,
+        deadline: std::time::Duration::from_secs(60),
+        traceparent: Some(traceparent.to_owned()),
+    };
+    assert_eq!(guests.record_sent(&command).await.unwrap(), Sent::Pending);
+    // A retry renews it.
+    assert_eq!(guests.record_sent(&command).await.unwrap(), Sent::Pending);
+    assert_eq!(
+        guests
+            .record_sent(&SentCommand {
+                capability: Capability::RuntimeStatus,
+                ..command.clone()
+            })
+            .await
+            .unwrap(),
+        Sent::Mismatch
+    );
+    assert!(
+        guests
+            .unsettled(
+                computer.id,
+                &[Capability::RuntimeUpdate, Capability::RuntimeInstall]
+            )
+            .await
+            .unwrap()
+    );
+    assert!(
+        !guests
+            .unsettled(computer.id, &[Capability::HomeRebuild])
+            .await
+            .unwrap()
+    );
+
+    let progressed = guests
+        .record_progress(computer.id, command.id)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(progressed.traceparent.as_deref(), Some(traceparent));
+    assert_eq!(
+        guests
+            .record_progress(computer.id, Uuid::now_v7())
+            .await
+            .unwrap(),
+        None
+    );
+
+    let applied = GuestOutcome::Runtime(RuntimeOutcome::Finished {
+        result: GuestRuntimeOutcome::Applied {},
+        from: Some("c".repeat(40)),
+    });
+    let rolled_back = GuestOutcome::Runtime(RuntimeOutcome::Finished {
+        result: GuestRuntimeOutcome::RolledBack {},
+        from: None,
+    });
+    let first = guests
+        .record_outcome(computer.id, command.id, &applied)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(first.first);
+    assert_eq!(first.traceparent.as_deref(), Some(traceparent));
+    let replayed = guests
+        .record_outcome(computer.id, command.id, &rolled_back)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!replayed.first);
+    assert_eq!(
+        guests.outcome(command.id).await.unwrap(),
+        Some(applied.clone())
+    );
+    assert_eq!(
+        guests.record_sent(&command).await.unwrap(),
+        Sent::Finished(applied)
+    );
+    assert!(
+        !guests
+            .unsettled(computer.id, &[Capability::RuntimeUpdate])
+            .await
+            .unwrap()
+    );
+    // Another computer's frame for the id finds no command.
+    let unknown = ComputerId::new_from_uuid(Uuid::from_u128(0xdead));
+    assert_eq!(
+        guests
+            .record_outcome(unknown, command.id, &rolled_back)
+            .await
+            .unwrap(),
+        None
+    );
+
+    guests.record_ack(computer.id, command.id).await.unwrap();
+    let first_ack = sqlx::query_scalar!(
+        "SELECT acked_at FROM hosted_runtime_guest_command WHERE id = $1",
+        command.id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(first_ack.is_some());
+    guests.record_ack(computer.id, command.id).await.unwrap();
+    let second_ack = sqlx::query_scalar!(
+        "SELECT acked_at FROM hosted_runtime_guest_command WHERE id = $1",
+        command.id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(first_ack, second_ack);
 }

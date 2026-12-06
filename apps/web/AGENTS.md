@@ -63,10 +63,12 @@ Run from `apps/web` unless noted (`bun` is the package manager and runner):
   `macroIdToEmail`/`idToEmail` (agent teammates use `.invalid`). Open external
   links only via `openExternalUrl`/`isAllowedLinkUrl`. Task projects are
   `initiative`/`INITIATIVE`; `project`/`PROJECT` is legacy Drive folders.
-- **Loading:** content shows `Skeleton` from `@ui` (FE-68); spinners are for actions.
 - **Imperative dialogs & verification:** Wrap imperative dialogs in their own
   `<Suspense>`. Exercise UI changes in a real browser — typecheck, Biome, and
   Vitest miss interaction bugs ([`docs/playwright-debugging.md`](docs/playwright-debugging.md)).
+- **IMAP connect:** keep credentials in the capture-excluded form and clear them
+  after each attempt; use the server's effective folder roles in settings
+  ([web enrollment](../../docs/architecture/imap-engine.md#web-enrollment)).
 
 ## Related
 
