@@ -62,7 +62,7 @@ function $createDetails(
 
   // GitHub labels a section without a summary "Details".
   $convertFromMarkdownString(
-    summaryMarkdown || 'Details',
+    summaryMatch ? summaryMarkdown : 'Details',
     transformers,
     summary
   );
@@ -82,8 +82,7 @@ function $createDetails(
  * nested to any depth, as a {@link DetailsNode}. The summary and body are
  * Markdown, imported with the same transformers as the surrounding text.
  *
- * Its dependencies are the details nodes, so editors that don't register them
- * (every editor but the read-only renderer) filter it out.
+ * Editors without the details nodes leave these sections as Markdown text.
  */
 export function createDetailsTransformer(
   transformers: () => Transformer[]
@@ -101,7 +100,8 @@ export function createDetailsTransformer(
     }) => {
       // Callers that don't filter transformers by node (services, SDK
       // helpers) leave `<details>` as text, as before.
-      if (!$getEditor().hasNode(DetailsNode)) return null;
+      if (!$getEditor().hasNodes([DetailsNode, DetailsSummaryNode]))
+        return null;
       let depth = 1;
       let fence: string | null = null;
       const content: string[] = [];
@@ -146,10 +146,7 @@ export function createDetailsTransformer(
         : '';
       // The body export starts with the summary, a block without its own
       // transformer that exports as its text.
-      let body = $convertToMarkdownString(
-        $editorTransformers(transformers()),
-        node
-      );
+      let body = $convertToMarkdownString(transformers(), node);
       if (summary && body.startsWith(summary)) {
         body = body.slice(summary.length);
       }

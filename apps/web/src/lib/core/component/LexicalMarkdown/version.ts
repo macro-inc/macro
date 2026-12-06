@@ -41,5 +41,6 @@
  * Version 10.0 - Nov 2026. Added AccountManagerRequestNode: a DM card for one account manager request, holding only its grant id.
  * Version 11.0 - Nov 2026. Added DetailsNode and DetailsSummaryNode: GitHub `<details>` sections, registered only by the read-only renderer.
  * Version 12.0 - Dec 2026. Added CalloutNode: a tinted block (info, warning or success tone) of paragraphs and lists, stored in Markdown as a GitHub alert.
+ * Version 13.0 - Dec 2026. Registered DetailsNode and DetailsSummaryNode in Markdown editors for editable toggle blocks.
  */
-export const MARKDOWN_VERSION_COUNTER = 12.0;
+export const MARKDOWN_VERSION_COUNTER = 13.0;
