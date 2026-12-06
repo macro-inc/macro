@@ -229,7 +229,7 @@ property with that name already exists" or "Duplicate values not allowed".
 ## Assignee selection
 
 The system Assignees property uses the existing selected-first ordering at opening
-with the viewer, current team roster, outside people and available agents. The
+with the viewer, current team roster and outside people; agents never go there. The
 viewer is listed once, also without a team, whose roster is empty. The Outside
 your team section offers people who can open the edited task or project, followed
 by up to eight recently selected outsiders stored per user on this device.
@@ -240,6 +240,14 @@ preserve the existing Add/Change property and command-menu search placeholders.
 Initially selected outsiders remain visible and removable, including references
 absent from contacts. They stay searchable for re-adding while the record remains
 mounted, even after the picker closes. Unrelated non-team contacts stay excluded.
+
+On a task or project (inside its `PropertiesProvider` or an explicit
+`AgentFieldProvider`), the Assignees and Agent editors are one People-and-Agents
+menu (`agent-field/`): people save to Assignees, the one agent to the single
+Agent property (`AgentSlot` in `PropertyEntitySelector`), and giving a project
+with tasks an agent asks first (`confirmProjectAgent`). Without that context,
+Assignees lists only people and Agent only agents. The Agent pill
+(`agent-field/AgentPill.tsx`) renders inside `PropertyValuePill`.
 
 This applies to task/project composers, property pills, side panels, bulk
 editors, and touch picker sheets. References remain `USER` values. Custom
