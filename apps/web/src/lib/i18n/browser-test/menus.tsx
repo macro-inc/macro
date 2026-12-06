@@ -109,12 +109,13 @@ const LABEL_NAMESPACES = [
 ] as const satisfies (keyof typeof en)[];
 const NOT_A_LABEL =
   /toast|description|tagline|placeholder|example|hint|tooltip|aria|error|failed/i;
-// These legacy keys lack a description/error suffix, but render as wrapping
-// paragraphs in project summaries, status banners, and empty states.
+// These keys lack a description/error suffix, but render as wrapping
+// paragraphs in project summaries, status banners, empty states, and toasts.
 const PARAGRAPH_MESSAGES = new Set([
   'unsupportedCopy',
   'unsupportedProjectView',
   'emptyProjectTasks',
+  'downloadStillProcessing',
 ]);
 const LABEL_MENUS: (typeof MENUS)[number][] = LABEL_NAMESPACES.map(
   (namespace) => ({
