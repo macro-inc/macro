@@ -7,7 +7,7 @@ import { createMemo, createSignal, onCleanup, Show } from 'solid-js';
 import { CHANNEL_SECTION_ROW_HEIGHT } from '../../../constants';
 import { ChannelOption } from '../ChannelOption';
 import { useChannelsRail } from '../ChannelsRailContext';
-import { RailListError, RailListLoading } from '../ChannelsRailSection';
+import { RailListError, RailListSkeleton } from '../ChannelsRailSection';
 import {
   ChannelRailVirtualizer,
   type ChannelRailVirtualizerHandle,
@@ -90,7 +90,11 @@ export function ExpandedSearchResults(props: { search: ChannelRailSearch }) {
       <Show
         when={props.search.isLoading() && props.search.results().length === 0}
       >
-        <RailListLoading />
+        <RailListSkeleton
+          variant="channel"
+          label="Loading conversations"
+          count={6}
+        />
       </Show>
       <Show when={props.search.error()}>
         <RailListError retry={props.search.retry} />

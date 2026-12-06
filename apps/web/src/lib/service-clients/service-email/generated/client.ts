@@ -5,7 +5,6 @@
  * OpenAPI spec version: 0.1.0
  */
 import type {
-  AccountMailSettings,
   AddDraftAttachmentParams,
   AddDraftAttachmentRequest,
   AddDraftAttachmentResponse,
@@ -42,6 +41,7 @@ import type {
   EmlFile,
   EmptyResponse,
   ErrorResponse,
+  ExpectMailRequest,
   ForwardCalendarEventError,
   ForwardCalendarEventRequest,
   ForwardCalendarEventResponse,
@@ -58,6 +58,8 @@ import type {
   ImapConnectionErrorResponse,
   ImapConnectRequest,
   ImapConnectResponse,
+  ImapDiscoverRequest,
+  ImapMailboxSettings,
   ImapSuggestion,
   InitConflictResponse,
   InitErrorCodeResponse,
@@ -73,6 +75,7 @@ import type {
   ListLinksResponse,
   MailboxOperation,
   MailboxSettingsOperation,
+  MailExpectation,
   MailMessage,
   MailSnapshot,
   MailSnapshotCreated,
@@ -98,7 +101,7 @@ import type {
   TransferRecoveryResponse,
   UnblockSenderRequest,
   UnresolvedSignatureImagesError,
-  UpdateFolderSettings,
+  UpdateImapMailboxSettings,
   UpdateLabelBatchRequest,
   UpdateLabelBatchResponse,
   UpdateThreadLabelRequest,
@@ -305,6 +308,82 @@ export const getAgentMailboxSendCaps = async (
     status: res.status,
     headers: res.headers,
   } as getAgentMailboxSendCapsResponse;
+};
+
+/**
+ * @summary Expect mail from a domain until a time (at most an hour from now; later
+is cut to that): meanwhile automated mail from it or a subdomain (a
+sign-up's verification code from a no-reply sender) wakes the caller,
+which it otherwise never does. High-risk mail stays screened. Safe to
+repeat; registering the domain again never shortens the wait.
+ */
+export type expectAgentMailboxMailResponse200 = {
+  data: MailExpectation;
+  status: 200;
+};
+
+export type expectAgentMailboxMailResponse400 = {
+  data: AgentMailboxErrorBody;
+  status: 400;
+};
+
+export type expectAgentMailboxMailResponse403 = {
+  data: AgentMailboxErrorBody;
+  status: 403;
+};
+
+export type expectAgentMailboxMailResponse429 = {
+  data: AgentMailboxErrorBody;
+  status: 429;
+};
+
+export type expectAgentMailboxMailResponse503 = {
+  data: AgentMailboxErrorBody;
+  status: 503;
+};
+
+export type expectAgentMailboxMailResponseSuccess =
+  expectAgentMailboxMailResponse200 & {
+    headers: Headers;
+  };
+export type expectAgentMailboxMailResponseError = (
+  | expectAgentMailboxMailResponse400
+  | expectAgentMailboxMailResponse403
+  | expectAgentMailboxMailResponse429
+  | expectAgentMailboxMailResponse503
+) & {
+  headers: Headers;
+};
+
+export type expectAgentMailboxMailResponse =
+  | expectAgentMailboxMailResponseSuccess
+  | expectAgentMailboxMailResponseError;
+
+export const getExpectAgentMailboxMailUrl = () => {
+  return `/email/agent-mailbox/expectations`;
+};
+
+export const expectAgentMailboxMail = async (
+  expectMailRequest: ExpectMailRequest,
+  options?: RequestInit
+): Promise<expectAgentMailboxMailResponse> => {
+  const res = await fetch(getExpectAgentMailboxMailUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(expectMailRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: expectAgentMailboxMailResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as expectAgentMailboxMailResponse;
 };
 
 /**
@@ -3580,11 +3659,14 @@ export const getImapDiscoverUrl = () => {
 };
 
 export const imapDiscover = async (
+  imapDiscoverRequest: ImapDiscoverRequest,
   options?: RequestInit
 ): Promise<imapDiscoverResponse> => {
   const res = await fetch(getImapDiscoverUrl(), {
     ...options,
     method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(imapDiscoverRequest),
   });
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
@@ -3796,7 +3878,7 @@ export const disableLinkCalendar = async (
 };
 
 export type getImapMailboxSettingsResponse200 = {
-  data: AccountMailSettings;
+  data: ImapMailboxSettings;
   status: 200;
 };
 
@@ -3844,7 +3926,7 @@ export const getImapMailboxSettings = async (
 };
 
 export type updateImapMailboxSettingsResponse200 = {
-  data: AccountMailSettings;
+  data: ImapMailboxSettings;
   status: 200;
 };
 
@@ -3885,14 +3967,14 @@ export const getUpdateImapMailboxSettingsUrl = (linkId: string) => {
 
 export const updateImapMailboxSettings = async (
   linkId: string,
-  updateFolderSettings: UpdateFolderSettings,
+  updateImapMailboxSettings: UpdateImapMailboxSettings,
   options?: RequestInit
 ): Promise<updateImapMailboxSettingsResponse> => {
   const res = await fetch(getUpdateImapMailboxSettingsUrl(linkId), {
     ...options,
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(updateFolderSettings),
+    body: JSON.stringify(updateImapMailboxSettings),
   });
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();

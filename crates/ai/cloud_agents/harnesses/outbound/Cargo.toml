@@ -1,0 +1,37 @@
+[package]
+edition = "2024"
+name = "harnesses_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+default = ["schema", "harnesses_core/default"]
+schema = ["macro_user_id/schema", "harnesses_core/schema"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+anyhow = { workspace = true }
+bearer_token = { workspace = true }
+bot_id = { workspace = true, features = ["schema"] }
+chrono = { workspace = true }
+computer_id = { workspace = true, features = ["schema", "sqlx"] }
+entity_access_db_utils = { workspace = true }
+harness_id = { workspace = true, features = ["schema", "sqlx"] }
+harnessd_protocol = { workspace = true, features = ["sqlx"] }
+harnesses_core = {workspace = true, default-features = false, features = ["schema"]}
+macro_user_id = { workspace = true }
+pairing_id = { workspace = true, features = ["schema", "sqlx"] }
+permissions_types = { workspace = true }
+rootcause = { workspace = true }
+sqlx = { workspace = true, features = ["json"] }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+harness_id = { workspace = true, features = ["test-utils"] }
+macro_db_migrator = { workspace = true }
+
+# Turns on sqlx::Type for AgentProvider, which the queries bind; no path names the crate.
+[package.metadata.cargo-shear]
+ignored = ["harnessd_protocol"]

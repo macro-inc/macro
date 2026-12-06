@@ -3,7 +3,6 @@ import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { buildSimpleEntityUrl } from '@core/util/url';
-import SpinnerIcon from '@icon/system/regular/spinner-gap.svg';
 import {
   type ImportState,
   useDiscoverMutation,
@@ -11,6 +10,7 @@ import {
   useRunImportMutation,
 } from '@queries/import';
 import { Button, Input } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import {
   createEffect,
   createMemo,
@@ -76,7 +76,7 @@ function ChannelRow(props: ChannelRowProps): JSX.Element {
             class="mt-1 inline-flex items-center gap-1 text-ink-muted"
             role="status"
           >
-            <SpinnerIcon class="size-3 animate-spin" aria-hidden="true" />
+            <Spinner size="sm" decorative class="size-3" />
             Importing…
           </span>
         </Show>
@@ -205,7 +205,7 @@ export function SlackChannelImportCard(
               onClick={findChannels}
             >
               <Show when={discovering()}>
-                <SpinnerIcon class="size-4 animate-spin" aria-hidden="true" />
+                <Spinner size="sm" decorative />
               </Show>
               {run() || rows().length > 0 ? 'Refresh' : 'Find channels'}
             </Button>
@@ -305,7 +305,7 @@ export function SlackChannelImportCard(
               onClick={startImport}
             >
               <Show when={importChannels.isPending}>
-                <SpinnerIcon class="size-4 animate-spin" aria-hidden="true" />
+                <Spinner size="sm" decorative />
               </Show>
               Import {importIds().length}{' '}
               {importIds().length === 1 ? 'channel' : 'channels'}

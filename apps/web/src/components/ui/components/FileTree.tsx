@@ -8,7 +8,10 @@
  *
  * Rows are ordinary buttons, reached with Tab like the sidebar trees. The
  * arrow keys also move between rows, and Left/Right close and open a
- * directory.
+ * directory. Supply `closedPaths` and `onClosedPathsChange` when the host
+ * keeps folder state across dock and popover mounts or collapses all folders.
+ * Set `showDirectoryDisclosure={false}` for one row toggle with a passive state caret.
+ * That caret reserves its space and appears on row hover, keyboard focus, or touch.
  */
 
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
@@ -20,6 +23,7 @@ import {
   createSignal,
   For,
   type JSX,
+  Show,
   splitProps,
   useContext,
 } from 'solid-js';
@@ -85,26 +89,33 @@ type FileTreeRootProps<T> = {
   /** The selected file, by path. */
   selected?: string;
   onSelect?: (item: T) => void;
+  /** Controlled closed folders, shared across dock and popover mounts when supplied. */
+  closedPaths?: readonly string[];
+  onClosedPathsChange?: (paths: string[]) => void;
   /** What a file's row shows; lead with `FileTree.Icon`, then `FileTree.Name`. */
   children: (file: FileTreeFile<T>) => JSX.Element;
   /** What a directory's row shows; defaults to a folder and its name. */
   directory?: (directory: FileTreeDirectory<T>) => JSX.Element;
+  /** Replace the secondary disclosure button with a passive whole-row state caret. */
+  showDirectoryDisclosure?: boolean;
   'aria-label': string;
   class?: string;
 };
 
 function Root<T>(props: FileTreeRootProps<T>) {
   const nodes = createMemo(() => buildFileTree(props.items, props.path));
-  const [closed, setClosed] = createSignal<ReadonlySet<string>>(new Set());
+  const [ownClosed, setOwnClosed] = createSignal<string[]>([]);
+  const closed = createMemo(() => new Set(props.closedPaths ?? ownClosed()));
   const isOpen = (path: string) => !closed().has(path);
-  const setOpen = (path: string, open: boolean) =>
-    setClosed((previous) => {
-      if (previous.has(path) !== open) return previous;
-      const next = new Set(previous);
-      if (open) next.delete(path);
-      else next.add(path);
-      return next;
-    });
+  const setOpen = (path: string, open: boolean) => {
+    const previous = closed();
+    if (previous.has(path) !== open) return;
+    const next = new Set(previous);
+    if (open) next.delete(path);
+    else next.add(path);
+    if (props.closedPaths === undefined) setOwnClosed([...next]);
+    else props.onClosedPathsChange?.([...next]);
+  };
   const toggle = (path: string) => setOpen(path, !isOpen(path));
   const rows = createMemo(() => visibleNodes(nodes(), isOpen));
 
@@ -164,7 +175,16 @@ function Root<T>(props: FileTreeRootProps<T>) {
       <li class="min-w-0" data-file-tree-path={path()}>
         <NodeContext.Provider value={row.directory}>
           <div class="relative min-w-0">
-            <Row class="pr-9" title={path()} onClick={() => toggle(path())}>
+            <Row
+              class={
+                props.showDirectoryDisclosure !== false
+                  ? 'pr-9'
+                  : 'group/directory-row'
+              }
+              title={path()}
+              aria-expanded={open()}
+              onClick={() => toggle(path())}
+            >
               {props.directory ? (
                 props.directory(row.directory)
               ) : (
@@ -173,25 +193,40 @@ function Root<T>(props: FileTreeRootProps<T>) {
                   <Name />
                 </>
               )}
+              <Show when={props.showDirectoryDisclosure === false}>
+                <span
+                  aria-hidden="true"
+                  class="flex size-6 shrink-0 items-center justify-center opacity-0 not-touch:group-hover/directory-row:opacity-100 group-focus-visible/directory-row:opacity-100 touch:opacity-100"
+                >
+                  <CaretDownIcon
+                    class={cn(
+                      'size-3 -rotate-90 transition-transform motion-reduce:transition-none',
+                      open() && 'rotate-0'
+                    )}
+                  />
+                </span>
+              </Show>
             </Row>
-            <span class="absolute top-1/2 right-1.5 flex -translate-y-1/2">
-              <Button
-                aria-label={`${open() ? 'Collapse' : 'Expand'} ${row.directory.name}`}
-                tooltip={`${open() ? 'Collapse' : 'Expand'} ${row.directory.name}`}
-                variant="ghost"
-                size="icon-sm"
-                class="size-6 shrink-0 rounded-lg touch:size-9"
-                aria-expanded={open()}
-                onClick={() => toggle(path())}
-              >
-                <CaretDownIcon
-                  class={cn(
-                    'size-3 -rotate-90 transition-transform',
-                    open() && 'rotate-0'
-                  )}
-                />
-              </Button>
-            </span>
+            <Show when={props.showDirectoryDisclosure !== false}>
+              <span class="absolute top-1/2 right-1.5 flex -translate-y-1/2">
+                <Button
+                  aria-label={`${open() ? 'Collapse' : 'Expand'} ${row.directory.name}`}
+                  tooltip={`${open() ? 'Collapse' : 'Expand'} ${row.directory.name}`}
+                  variant="ghost"
+                  size="icon-sm"
+                  class="size-6 shrink-0 rounded-lg touch:size-9"
+                  aria-expanded={open()}
+                  onClick={() => toggle(path())}
+                >
+                  <CaretDownIcon
+                    class={cn(
+                      'size-3 -rotate-90 transition-transform',
+                      open() && 'rotate-0'
+                    )}
+                  />
+                </Button>
+              </span>
+            </Show>
           </div>
         </NodeContext.Provider>
         <CollapseTransition open={open()}>

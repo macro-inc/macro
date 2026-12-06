@@ -1,10 +1,10 @@
 //! PostgreSQL reservations and in-process engine calls for verified-address linking.
 
-use email::domain::inbox_entitlement::InboxConnectionFacts;
-use email::domain::mailbox::imap_connection::*;
-use email::domain::models::UserProvider;
-use imap_engine::domain::{
-    inbound::ImapAccounts,
+use email_core::inbox_entitlement::InboxConnectionFacts;
+use email_core::mailbox::imap_connection::*;
+use email_core::models::{SenderDisplayName, UserProvider};
+use imap_engine_core::{
+    inbound_ports::ImapAccounts,
     models::{Binding, ConnectRequest, Discovery, Verification, VerifyRequest},
 };
 use macro_user_id::user_id::MacroUserIdStr;
@@ -19,13 +19,14 @@ use uuid::Uuid;
 pub struct PgImapConnections(pub PgPool);
 
 pub(super) fn failure(error: sqlx::Error) -> ImapConnectionError {
-    tracing::error!(error=?email::domain::mailbox::DatabaseFailure::from(&error),"IMAP connection persistence failed");
+    tracing::error!(error=?email_outbound::mailbox_pg::database_failure(&error),"IMAP connection persistence failed");
     ImapConnectionError::Unavailable
 }
 
 struct ExistingConnection<P = UserProvider> {
     id: Uuid,
     macro_id: String,
+    email_address: String,
     provider: Option<P>,
     sync_generation: i64,
     grant_generation: i64,
@@ -40,6 +41,7 @@ impl ExistingConnectionRow {
         ExistingConnection {
             id: self.id,
             macro_id: self.macro_id,
+            email_address: self.email_address,
             provider: self.provider.and_then(|provider| provider.parse().ok()),
             sync_generation: self.sync_generation,
             grant_generation: self.grant_generation,
@@ -49,15 +51,18 @@ impl ExistingConnectionRow {
     }
 }
 
+/// Only links the actor owns or can access count: another user's link at the
+/// same address is invisible, so a typed address can neither squat nor probe.
+/// Returns the address to bind: a reconnect's stored address, else the input.
 fn validate_existing_connection(
     existing: Option<&ExistingConnection>,
     actor: &MacroUserIdStr<'_>,
-    expected_link: Option<Uuid>,
-) -> Result<(), ImapConnectionError> {
+    input: &ImapConnectRequest,
+) -> Result<EmailStr<'static>, ImapConnectionError> {
     let Some(existing) = existing else {
-        return match expected_link {
+        return match input.link_id {
             Some(_) => Err(ImapConnectionError::Changed),
-            None => Ok(()),
+            None => Ok(input.email_address.clone()),
         };
     };
     if existing.provider != Some(UserProvider::Imap) || existing.macro_id != actor.as_ref() {
@@ -65,11 +70,97 @@ fn validate_existing_connection(
     }
     if existing.disconnect_requested_at.is_some()
         || existing.deleting_at.is_some()
-        || expected_link.is_some_and(|id| id != existing.id)
+        || input.link_id.is_some_and(|id| id != existing.id)
+        || !existing
+            .email_address
+            .eq_ignore_ascii_case(input.email_address.0.as_ref())
     {
         return Err(ImapConnectionError::Changed);
     }
-    Ok(())
+    EmailStr::try_from(existing.email_address.clone()).map_err(|_| ImapConnectionError::Unavailable)
+}
+
+/// A reconnect reads its link by id; a new connection reads the actor's own
+/// or delegated links at the address, a conflicting provider first.
+async fn existing_connection(
+    connection: &mut sqlx::PgConnection,
+    actor: &MacroUserIdStr<'_>,
+    input: &ImapConnectRequest,
+) -> Result<Option<ExistingConnection>, ImapConnectionError> {
+    let row = match input.link_id {
+        Some(link_id) => sqlx::query_as!(
+            ExistingConnectionRow,
+            r#"
+            SELECT
+                l.id,
+                l.macro_id,
+                l.email_address,
+                l.provider::text AS provider,
+                l.sync_generation,
+                l.grant_generation,
+                l.disconnect_requested_at,
+                l.deleting_at
+            FROM
+                email_links l
+            WHERE
+                l.id = $1
+                AND (l.macro_id = $2
+                    OR EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            macro_user_links u
+                        WHERE
+                            u.link_id = l.id
+                            AND u.primary_macro_id = $2))
+            FOR UPDATE OF l
+            "#,
+            link_id,
+            actor.as_ref(),
+        )
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(failure)?,
+        None => sqlx::query_as!(
+            ExistingConnectionRow,
+            r#"
+            SELECT
+                l.id,
+                l.macro_id,
+                l.email_address,
+                l.provider::text AS provider,
+                l.sync_generation,
+                l.grant_generation,
+                l.disconnect_requested_at,
+                l.deleting_at
+            FROM
+                email_links l
+            WHERE
+                lower(l.email_address) = lower($1)
+                AND (l.macro_id = $2
+                    OR EXISTS (
+                        SELECT
+                            1
+                        FROM
+                            macro_user_links u
+                        WHERE
+                            u.link_id = l.id
+                            AND u.primary_macro_id = $2))
+            ORDER BY
+                (l.provider = 'IMAP' AND l.macro_id = $2),
+                l.created_at,
+                l.id
+            LIMIT 1
+            FOR UPDATE OF l
+            "#,
+            input.email_address.0.as_ref(),
+            actor.as_ref(),
+        )
+        .fetch_optional(&mut *connection)
+        .await
+        .map_err(failure)?,
+    };
+    Ok(row.map(ExistingConnectionRow::decode))
 }
 
 async fn check_new_connection_entitlement(
@@ -183,10 +274,10 @@ impl ImapConnectionRepository for PgImapConnections {
                 verification_id: row.verification_id,
                 binding: Binding {
                     link_id: row.link_id,
-                    sync_generation: imap_engine::domain::models::SyncGeneration::new(
+                    sync_generation: imap_engine_core::models::SyncGeneration::new(
                         row.sync_generation,
                     ),
-                    grant_generation: imap_engine::domain::models::GrantGeneration::new(
+                    grant_generation: imap_engine_core::models::GrantGeneration::new(
                         row.grant_generation,
                     ),
                 },
@@ -200,8 +291,8 @@ impl ImapConnectionRepository for PgImapConnections {
     async fn preflight(
         &self,
         actor: &MacroUserIdStr<'_>,
-        link_id: Option<Uuid>,
-    ) -> Result<(), ImapConnectionError> {
+        input: &ImapConnectRequest,
+    ) -> Result<EmailStr<'static>, ImapConnectionError> {
         let mut tx = self.0.begin().await.map_err(failure)?;
         sqlx::query!(
             r#"
@@ -211,38 +302,13 @@ impl ImapConnectionRepository for PgImapConnections {
         .execute(&mut *tx)
         .await
         .map_err(failure)?;
-        let existing = sqlx::query_as!(
-            ExistingConnectionRow,
-            r#"
-            SELECT
-                id,
-                macro_id,
-                provider::text AS provider,
-                sync_generation,
-                grant_generation,
-                disconnect_requested_at,
-                deleting_at
-            FROM
-                email_links
-            WHERE
-                lower(email_address) = lower($1)
-            ORDER BY
-                created_at,
-                id
-            LIMIT 1
-            "#,
-            actor.email_str(),
-        )
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(failure)?
-        .map(ExistingConnectionRow::decode);
-
-        validate_existing_connection(existing.as_ref(), actor, link_id)?;
+        let existing = existing_connection(&mut tx, actor, input).await?;
+        let email = validate_existing_connection(existing.as_ref(), actor, input)?;
         if existing.is_none() {
             check_new_connection_entitlement(&mut tx, actor).await?;
         }
-        tx.commit().await.map_err(failure)
+        tx.commit().await.map_err(failure)?;
+        Ok(email)
     }
 
     async fn reserve(
@@ -250,6 +316,7 @@ impl ImapConnectionRepository for PgImapConnections {
         actor: &MacroUserIdStr<'_>,
         credential_owner: &str,
         input: &ImapConnectRequest,
+        email: &EmailStr<'static>,
         verification: &Verification,
     ) -> Result<ImapConnectionAttempt, ImapConnectionError> {
         let mut tx = self.0.begin().await.map_err(failure)?;
@@ -281,40 +348,21 @@ impl ImapConnectionRepository for PgImapConnections {
             FROM
                 pg_advisory_xact_lock(hashtextextended($1, 0))
             "#,
-            actor.email_str().to_ascii_lowercase(),
+            email.0.as_ref().to_ascii_lowercase(),
         )
         .fetch_one(&mut *tx)
         .await
         .map_err(failure)?;
-        let existing = sqlx::query_as!(
-            ExistingConnectionRow,
-            r#"
-            SELECT
-                id,
-                macro_id,
-                provider::text AS provider,
-                sync_generation,
-                grant_generation,
-                disconnect_requested_at,
-                deleting_at
-            FROM
-                email_links
-            WHERE
-                lower(email_address) = lower($1)
-            ORDER BY
-                created_at,
-                id
-            LIMIT 1
-            FOR UPDATE
-            "#,
-            actor.email_str(),
-        )
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(failure)?
-        .map(ExistingConnectionRow::decode);
-
-        validate_existing_connection(existing.as_ref(), actor, input.link_id)?;
+        let existing = existing_connection(&mut tx, actor, input).await?;
+        // The verification was made for the preflight's address; a link
+        // re-addressed since then cannot take it.
+        if validate_existing_connection(existing.as_ref(), actor, input)?
+            .0
+            .as_ref()
+            != email.0.as_ref()
+        {
+            return Err(ImapConnectionError::Changed);
+        }
         if existing.is_none() {
             check_new_connection_entitlement(&mut tx, actor).await?;
         }
@@ -338,7 +386,7 @@ impl ImapConnectionRepository for PgImapConnections {
                 link,
                 actor.as_ref(),
                 credential_owner,
-                actor.email_str(),
+                email.0.as_ref(),
                 sync,
                 grant,
             ).execute(&mut *tx).await.map_err(failure)?;
@@ -375,20 +423,21 @@ impl ImapConnectionRepository for PgImapConnections {
         }
         let inserted = sqlx::query!(
             r#"
-            INSERT INTO email_imap_connection_attempts (id, user_id, credential_owner, email, link_id, verification_id, expected_generation, sync_generation, grant_generation)
-                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            INSERT INTO email_imap_connection_attempts (id, user_id, credential_owner, email, link_id, verification_id, expected_generation, sync_generation, grant_generation, sender_name)
+                VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
             ON CONFLICT (id)
                 DO NOTHING
             "#,
             input.request_id,
             actor.as_ref(),
             credential_owner,
-            actor.email_str(),
+            email.0.as_ref(),
             link,
             verification.id,
             expected,
             sync,
             grant,
+            input.display_name.as_ref().map(SenderDisplayName::as_str),
         ).execute(&mut *tx).await.map_err(failure)?;
         if inserted.rows_affected() == 0 {
             // The global request ID can belong to an unrelated reservation.
@@ -482,17 +531,16 @@ impl ImapConnectionRepository for PgImapConnections {
             SELECT
                 id,
                 macro_id,
+                email_address,
                 provider::text AS provider,
                 sync_generation
             FROM
                 email_links
             WHERE
-                lower(email_address) = lower($1)
-            ORDER BY created_at, id
-            LIMIT 1
+                id = $1
             FOR UPDATE
             "#,
-            attempt.email.0.as_ref(),
+            attempt.binding.link_id,
         )
         .fetch_optional(&mut *tx)
         .await
@@ -506,6 +554,9 @@ impl ImapConnectionRepository for PgImapConnections {
         let provider = current.provider.and_then(|provider| provider.parse().ok());
         if current.id != attempt.binding.link_id
             || current.macro_id != attempt.owner.as_ref()
+            || !current
+                .email_address
+                .eq_ignore_ascii_case(attempt.email.0.as_ref())
             || provider != Some(UserProvider::Imap)
             || current.sync_generation != expected
         {
@@ -554,6 +605,29 @@ impl ImapConnectionRepository for PgImapConnections {
         .execute(&mut *tx)
         .await
         .map_err(failure)?;
+        // A name given while connecting replaces the saved one; none keeps it.
+        sqlx::query!(
+            r#"
+            INSERT INTO email_imap_link_state (link_id, sender_name)
+            SELECT
+                link_id,
+                sender_name
+            FROM
+                email_imap_connection_attempts
+            WHERE
+                id = $2
+                AND link_id = $1
+                AND sender_name IS NOT NULL
+            ON CONFLICT (link_id)
+                DO UPDATE SET
+                    sender_name = EXCLUDED.sender_name
+            "#,
+            attempt.binding.link_id,
+            attempt.id,
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(failure)?;
         // A reconnect starts with no reported mailbox issue or unreadable messages.
         sqlx::query!(
             r#"
@@ -570,7 +644,7 @@ impl ImapConnectionRepository for PgImapConnections {
         .execute(&mut *tx)
         .await
         .map_err(failure)?;
-        email::outbound::mailbox_pg::parked_work_recovery::unpark_link_page(
+        email_outbound::mailbox_pg::parked_work_recovery::unpark_link_page(
             &mut tx,
             attempt.binding.link_id,
             64,
@@ -655,7 +729,7 @@ impl ImapConnectionRepository for PgImapConnections {
         .await
         .map_err(failure)?;
         tx.commit().await.map_err(failure)?;
-        email::outbound::mailbox_pg::parked_work_recovery::resume_link(
+        email_outbound::mailbox_pg::parked_work_recovery::resume_link(
             &self.0,
             attempt.binding.link_id,
         )
@@ -758,12 +832,12 @@ impl ImapConnectionRepository for PgImapConnections {
 #[derive(Clone)]
 pub struct ImapConnectionClient {
     pub(super) accounts: std::sync::Arc<dyn ImapAccounts>,
-    hints: std::sync::Arc<dyn imap_engine::domain::inbound::ImapProviderHints>,
+    hints: std::sync::Arc<dyn imap_engine_core::inbound_ports::ImapProviderHints>,
 }
 impl ImapConnectionClient {
     pub fn new(
         accounts: std::sync::Arc<dyn ImapAccounts>,
-        hints: std::sync::Arc<dyn imap_engine::domain::inbound::ImapProviderHints>,
+        hints: std::sync::Arc<dyn imap_engine_core::inbound_ports::ImapProviderHints>,
     ) -> Self {
         Self { accounts, hints }
     }
@@ -777,9 +851,10 @@ impl ImapConnectionGateway for ImapConnectionClient {
     }
     async fn discover(
         &self,
+        actor: &MacroUserIdStr<'_>,
         email: &Email<ArcCowStr<'_>>,
     ) -> Result<Discovery, ImapConnectionError> {
-        Ok(self.accounts.discover(email).await?)
+        Ok(self.accounts.discover(actor.as_ref(), email).await?)
     }
     async fn verify(&self, input: &VerifyRequest) -> Result<Verification, ImapConnectionError> {
         Ok(self.accounts.verify(input.clone()).await?)
@@ -794,21 +869,21 @@ impl ImapConnectionGateway for ImapConnectionClient {
 }
 
 #[derive(Clone)]
-pub struct ImapEnrollment(pub Option<feature_flags::outbound::posthog::PostHogFeatureFlags>);
+pub struct ImapEnrollment(pub Option<feature_flags_outbound::posthog::PostHogFeatureFlags>);
 impl ImapConnectionEnrollment for ImapEnrollment {
     async fn enabled(&self, actor: &MacroUserIdStr<'_>) -> bool {
-        use feature_flags::FeatureFlags;
+        use feature_flags_core::FeatureFlags;
         let Some(flags) = &self.0 else { return false };
         flags
             .load(actor)
             .await
             .inspect_err(|_| {
                 tracing::warn!(
-                    feature_flag = models_email::service::link::IMAP_CONNECTIONS_FLAG,
+                    feature_flag = email_types::service::link::IMAP_CONNECTIONS_FLAG,
                     "IMAP enrollment flag unavailable; new connections remain disabled"
                 );
             })
-            .map(|snapshot| snapshot.is_enabled(models_email::service::link::IMAP_CONNECTIONS_FLAG))
+            .map(|snapshot| snapshot.is_enabled(email_types::service::link::IMAP_CONNECTIONS_FLAG))
             .unwrap_or(false)
     }
 }

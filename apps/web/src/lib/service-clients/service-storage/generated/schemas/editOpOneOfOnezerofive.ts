@@ -4,23 +4,25 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
-import type { EditOpOneOfOnezerofiveDataLabels } from './editOpOneOfOnezerofiveDataLabels';
-import type { EditOpOneOfOnezerofiveLegend } from './editOpOneOfOnezerofiveLegend';
+import type { EditOpOneOfOnezerofiveGrouping } from './editOpOneOfOnezerofiveGrouping';
 import type { EditOpOneOfOnezerofiveOp } from './editOpOneOfOnezerofiveOp';
-import type { EditOpOneOfOnezerofiveSeriesColors } from './editOpOneOfOnezerofiveSeriesColors';
-import type { EditOpOneOfOnezerofiveTitle } from './editOpOneOfOnezerofiveTitle';
+import type { EditOpOneOfOnezerofiveStyle } from './editOpOneOfOnezerofiveStyle';
 
 /**
- * Changes a chart's title, legend, data labels, or series colors (omitted fields stay).
+ * Changes a chart's type: every series of a combination chart joins
+the one new plot. Scatter and bubble series take the categories as
+their x values (and give them back); a bubble chart gives series
+without sizes a size of 1; a stock chart needs 3 series (high, low,
+close) or 4 (open, high, low, close).
  */
 export type EditOpOneOfOnezerofive = {
-  /** Show or hide value data labels on every series. */
-  dataLabels?: EditOpOneOfOnezerofiveDataLabels;
-  /** Legend position: `right`, `left`, `top`, `bottom`, `topRight`, or `none`. */
-  legend?: EditOpOneOfOnezerofiveLegend;
+  /** `clustered`, `stacked`, `percentStacked`, or `standard` for bar,
+column, line, and area charts (kept or the type's default when omitted). */
+  grouping?: EditOpOneOfOnezerofiveGrouping;
+  /** `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,
+`scatter`, `bubble`, `radar`, `stock`, or `surface`. */
+  kind: string;
   op: EditOpOneOfOnezerofiveOp;
-  /** Series colors. */
-  seriesColors?: EditOpOneOfOnezerofiveSeriesColors;
   /**
    * Graphic frame id.
    * @minimum 0
@@ -31,6 +33,9 @@ export type EditOpOneOfOnezerofive = {
    * @minimum 0
    */
   slide: number;
-  /** Title text (`""` removes the title). */
-  title?: EditOpOneOfOnezerofiveTitle;
+  /** Scatter: `marker` (default), `lineMarker`, `line`, `smoothMarker`,
+or `smooth`. Radar: `standard` (default), `marker`, or `filled`.
+Surface: `3d` (default), `wireframe3d`, `contour`, or
+`wireframeContour`. */
+  style?: EditOpOneOfOnezerofiveStyle;
 };

@@ -248,9 +248,11 @@ async fn gmail_reservation_counts_outlook_and_allows_only_verified_reconnect(db:
     ] {
         sqlx::query!("INSERT INTO email_links(id,macro_id,fusionauth_user_id,email_address,provider) VALUES($1,$2,$3,$4,$5::text::email_user_provider_enum)",Uuid::now_v7(),owner.1.as_ref(),owner.0.to_string(),address,provider).execute(&db).await.unwrap();
     }
-    let admission = email::domain::inbox_entitlement::InboxConnectionService(
-        email::outbound::EmailPgRepo::new(db.clone()),
-    );
+    let admission =
+        email_core::inbox_entitlement::InboxConnectionService(email_outbound::EmailPgRepo::new(
+            db.clone(),
+            std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
+        ));
     let gmail =
         sqlx::query_scalar!("SELECT id FROM email_links WHERE email_address='gmail@example.com'")
             .fetch_one(&db)
@@ -261,7 +263,7 @@ async fn gmail_reservation_counts_outlook_and_allows_only_verified_reconnect(db:
             .permits_connection(
                 owner.1.clone(),
                 false,
-                email::domain::models::UserProvider::Gmail,
+                email_core::models::UserProvider::Gmail,
                 Some(gmail)
             )
             .await
@@ -272,7 +274,7 @@ async fn gmail_reservation_counts_outlook_and_allows_only_verified_reconnect(db:
             .permits_connection(
                 owner.1.clone(),
                 false,
-                email::domain::models::UserProvider::Outlook,
+                email_core::models::UserProvider::Outlook,
                 Some(gmail)
             )
             .await
@@ -283,7 +285,7 @@ async fn gmail_reservation_counts_outlook_and_allows_only_verified_reconnect(db:
             .permits_connection(
                 owner.1.clone(),
                 false,
-                email::domain::models::UserProvider::Gmail,
+                email_core::models::UserProvider::Gmail,
                 Some(Uuid::now_v7())
             )
             .await
@@ -332,7 +334,7 @@ async fn admission_pause_rejects_new_mailbox_but_preserves_reconnect(db: PgPool)
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn reconnect_resumes_organization_commands_under_the_new_grant(db: PgPool) {
-    use email::domain::{
+    use email_core::{
         mailbox::{SyncClaim, commands::MailboxCommandRepository},
         models::mailbox_action::{MailboxAction, MailboxActionTarget, PendingMailboxState},
         ports::EmailRepo,
@@ -375,7 +377,10 @@ async fn reconnect_resumes_organization_commands_under_the_new_grant(db: PgPool)
         },
     };
     let target = |is_read| target_for(message, "outlook-message", is_read);
-    let repo = email::outbound::EmailPgRepo::new(db.clone());
+    let repo = email_outbound::EmailPgRepo::new(
+        db.clone(),
+        std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
+    );
     let retrying = repo
         .enqueue_mailbox_action(
             link,
@@ -394,9 +399,9 @@ async fn reconnect_resumes_organization_commands_under_the_new_grant(db: PgPool)
         )
         .await
         .unwrap();
-    let sync = email::outbound::mailbox_pg::PgMailboxSync::new(
+    let sync = email_outbound::mailbox_pg::PgMailboxSync::new(
         db.clone(),
-        email::domain::models::UserProvider::Outlook,
+        email_core::models::UserProvider::Outlook,
     );
     let SyncClaim::Acquired(lease) = sync.claim_command(Uuid::now_v7()).await.unwrap() else {
         panic!("expected the queued command to be claimed");
@@ -858,4 +863,124 @@ async fn a_reconnect_behind_a_population_is_busy_and_keeps_its_attempt(db: PgPoo
     population.rollback().await.unwrap();
 
     assert_eq!(service.initialize(again).await.unwrap(), link);
+}
+
+async fn imap_link(db: &PgPool, owner: &MacroUserIdStr<'_>, email: &str) -> Uuid {
+    let id = macro_uuid::generate_uuid_v7();
+    sqlx::query!(
+        "INSERT INTO email_links (id,macro_id,fusionauth_user_id,email_address,provider) VALUES ($1,$2,'fusion',$3,'IMAP')",
+        id,
+        owner.as_ref(),
+        email
+    )
+    .execute(db)
+    .await
+    .unwrap();
+    id
+}
+
+async fn gmail_admission(
+    db: &PgPool,
+    actor: &MacroUserIdStr<'_>,
+    email: &str,
+) -> Result<(), InitializationError> {
+    let mut tx = db.begin().await.unwrap();
+    lock_gmail_connection(&mut tx, actor.as_ref(), email).await
+}
+
+async fn outlook_admission(
+    db: &PgPool,
+    request: &InitializeMailbox,
+    email: &str,
+) -> Result<(), InitializationError> {
+    let mut tx = db.begin().await.unwrap();
+    let grant = VerifiedMailboxGrant {
+        email: email.into(),
+        ..grant(request.actor_fusion_id)
+    };
+    snapshot(&mut tx, request, &grant).await.map(|_| ())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn another_users_imap_link_neither_blocks_nor_reveals_gmail_or_outlook(db: PgPool) {
+    let connecting = actor(&db, "actor@example.com").await;
+    let squatter = actor(&db, "squatter@example.com").await;
+    let request = attempt(&db, connecting.clone()).await;
+    imap_link(&db, &squatter.1, "Claimed@Example.com").await;
+
+    gmail_admission(&db, &connecting.1, "claimed@example.com")
+        .await
+        .unwrap();
+    outlook_admission(&db, &request, "claimed@example.com")
+        .await
+        .unwrap();
+    // The claim stays its owner's: it still blocks the squatter's own connect.
+    assert!(matches!(
+        gmail_admission(&db, &squatter.1, "claimed@example.com").await,
+        Err(InitializationError::IdentityConflict)
+    ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn gmail_and_outlook_still_refuse_every_other_cross_provider_address(db: PgPool) {
+    let connecting = actor(&db, "actor@example.com").await;
+    let delegator = actor(&db, "delegator@example.com").await;
+    let own = actor(&db, "own@example.com").await;
+    let request = attempt(&db, connecting.clone()).await;
+
+    // The actor's own IMAP link.
+    imap_link(&db, &connecting.1, "mine@example.com").await;
+    // Another user's IMAP link the actor can read through an edge.
+    let shared = imap_link(&db, &delegator.1, "shared@example.com").await;
+    sqlx::query!(
+        "INSERT INTO macro_user_links (primary_macro_id, child_macro_id, link_id) VALUES ($1,$2,$3)",
+        connecting.1.as_ref(),
+        delegator.1.as_ref(),
+        shared
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    // The address's own account holds an IMAP link at it, where Gmail and
+    // Outlook would put the new link.
+    imap_link(&db, &own.1, "own@example.com").await;
+    // Another user's Outlook and Gmail links.
+    sqlx::query!(
+        "INSERT INTO email_links (id,macro_id,fusionauth_user_id,email_address,provider) VALUES ($1,$2,'fusion','outlook@example.com','OUTLOOK'), ($3,$2,'fusion','gmail@example.com','GMAIL')",
+        macro_uuid::generate_uuid_v7(),
+        delegator.1.as_ref(),
+        macro_uuid::generate_uuid_v7(),
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    for email in [
+        "MINE@example.com",
+        "shared@example.com",
+        "own@example.com",
+        "outlook@example.com",
+    ] {
+        assert!(
+            matches!(
+                gmail_admission(&db, &connecting.1, email).await,
+                Err(InitializationError::IdentityConflict)
+            ),
+            "gmail {email}"
+        );
+    }
+    for email in [
+        "MINE@example.com",
+        "shared@example.com",
+        "own@example.com",
+        "gmail@example.com",
+    ] {
+        assert!(
+            matches!(
+                outlook_admission(&db, &request, email).await,
+                Err(InitializationError::IdentityConflict)
+            ),
+            "outlook {email}"
+        );
+    }
 }

@@ -18,6 +18,7 @@ export const AgentMailboxErrorCode = {
   not_in_channel: 'not_in_channel',
   send_queue_full: 'send_queue_full',
   send_in_progress: 'send_in_progress',
+  too_many_expectations: 'too_many_expectations',
   invalid: 'invalid',
   provider_rejected: 'provider_rejected',
   provider_unavailable: 'provider_unavailable',

@@ -23,6 +23,7 @@ export function hydrateAgentMailEvent(
       message: AgentMailMessage.byId(client, metadata.messageId),
       receivedAt: new Date(metadata.receivedAt),
       injectionRisk: metadata.injectionRisk,
+      expectedFromDomain: metadata.expectedFromDomain ?? undefined,
       traceparent: metadata.traceparent ?? undefined,
     }))
     .exhaustive((unknown) => {

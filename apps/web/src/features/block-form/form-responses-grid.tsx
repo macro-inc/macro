@@ -8,6 +8,7 @@ import { DatabaseGrid } from '@block-database/component/DatabaseGrid';
 import { useDatabaseDetailQuery } from '@queries/storage/databases';
 import { useDatabaseTableChangedSync } from '@queries/storage/databases-sync';
 import type { DatabaseView } from '@service-storage/generated/schemas/databaseView';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, Show } from 'solid-js';
 import type { DatabaseRelatedDestination } from '../database/core/database-relations';
 import { allRecordsView } from '../database/core/views';
@@ -41,11 +42,7 @@ export function FormResponsesGrid(props: {
   return (
     <Show
       when={!detail.isPending}
-      fallback={
-        <div class="p-6 text-xs text-ink-muted" aria-busy="true">
-          Loading responses…
-        </div>
-      }
+      fallback={<Skeleton.Table label="Loading responses" class="flex-1" />}
     >
       <Show
         when={table()}

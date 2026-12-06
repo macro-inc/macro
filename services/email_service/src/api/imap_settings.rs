@@ -7,8 +7,9 @@ use axum::{
     Json,
     extract::{Path, State},
 };
-use email::domain::mailbox::imap_settings::{AccountMailSettings, UpdateFolderSettings};
-use macro_authorization::{AccountHolderOrInternal, MacroAuthorizationExtractor};
+use email_core::mailbox::imap_settings::{ImapMailboxSettings, UpdateImapMailboxSettings};
+use macro_authorization_inbound::AccountHolderOrInternal;
+use macro_authorization_inbound::MacroAuthorizationExtractor;
 use uuid::Uuid;
 
 #[utoipa::path(
@@ -19,7 +20,7 @@ use uuid::Uuid;
     ),
     operation_id = "get_imap_mailbox_settings",
     responses(
-        (status = 200, body = AccountMailSettings),
+        (status = 200, body = ImapMailboxSettings),
         (status = 404, body = ImapConnectionErrorResponse)
     )
 )]
@@ -28,7 +29,7 @@ pub(crate) async fn get_settings(
     State(ctx): State<ApiContext>,
     Path(link): Path<Uuid>,
     authorization: MacroAuthorizationExtractor<AuthorizationService, AccountHolderOrInternal>,
-) -> Result<Json<AccountMailSettings>, ConnectionError> {
+) -> Result<Json<ImapMailboxSettings>, ConnectionError> {
     Ok(Json(
         ctx.imap_connections
             .mail_settings(&authorization.authorization.user.macro_user_id, link)
@@ -43,9 +44,9 @@ pub(crate) async fn get_settings(
         ("link_id" = Uuid, Path)
     ),
     operation_id = "update_imap_mailbox_settings",
-    request_body = UpdateFolderSettings,
+    request_body = UpdateImapMailboxSettings,
     responses(
-        (status = 200, body = AccountMailSettings),
+        (status = 200, body = ImapMailboxSettings),
         (status = 400, body = ImapConnectionErrorResponse),
         (status = 404, body = ImapConnectionErrorResponse),
         (status = 409, body = ImapConnectionErrorResponse)
@@ -56,8 +57,8 @@ pub(crate) async fn update_settings(
     State(ctx): State<ApiContext>,
     Path(link): Path<Uuid>,
     authorization: MacroAuthorizationExtractor<AuthorizationService, AccountHolderOrInternal>,
-    Json(change): Json<UpdateFolderSettings>,
-) -> Result<Json<AccountMailSettings>, ConnectionError> {
+    Json(change): Json<UpdateImapMailboxSettings>,
+) -> Result<Json<ImapMailboxSettings>, ConnectionError> {
     Ok(Json(
         ctx.imap_connections
             .edit_mail_settings(

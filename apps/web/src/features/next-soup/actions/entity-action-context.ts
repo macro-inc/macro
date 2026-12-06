@@ -66,6 +66,8 @@ export type EntityActionListState = {
    * a Soup view in the active split, so every other list passes its own.
    */
   restoreFocus?: (entityId?: string) => MaybePromise<void>;
+  /** The visible list's identity, or undefined when it can no longer take focus. */
+  focusScope?: () => string | undefined;
 };
 
 export type EntityActionListFocusTarget = {
@@ -89,6 +91,7 @@ export type ToEntityActionListStateOptions<TItem, TMetadata> = {
   positions?: EntityActionListState['positions'];
   openEntity?: EntityActionListState['openEntity'];
   restoreFocus?: EntityActionListState['restoreFocus'];
+  focusScope?: EntityActionListState['focusScope'];
 };
 
 type AdaptedRow = {
@@ -300,6 +303,7 @@ export function toEntityActionListState<TItem, TMetadata>(
     positions: options.positions,
     openEntity: options.openEntity,
     restoreFocus: options.restoreFocus,
+    focusScope: options.focusScope,
   };
 }
 

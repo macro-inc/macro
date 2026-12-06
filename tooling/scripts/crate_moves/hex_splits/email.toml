@@ -1,0 +1,9 @@
+# Recorded test fixtures stay at the family root, shared by core and outbound tests.
+[place]
+fixtures = "facade"
+# Soup wire conversions implement foreign From impls for core models.
+soup = "core"
+
+# Preserve the original facade activation while core uses the core crates.
+[deps]
+facade = ["activity", "crm", "entity_access", "entity_access_management", "macro_event_broker"]

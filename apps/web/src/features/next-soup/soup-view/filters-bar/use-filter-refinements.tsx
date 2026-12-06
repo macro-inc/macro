@@ -635,6 +635,7 @@ export function useFilterRefinements() {
             },
             values: getValues,
             searchableOptions: tagFilter.options,
+            searchableOptionsLoading: tagFilter.loading,
             activeSearchableIds: tagFilter.activeIds,
             onSearchableChange: tagFilter.onChange,
             get searchPlaceholder() {

@@ -15,6 +15,7 @@ import { Button } from '@ui';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { AgentIcon } from '../components/AgentGlyph';
 import { AgentPickerIdentity } from '../components/AgentPickerIdentity';
+import { MenuRowsSkeleton } from '../components/menu-rows-skeleton';
 import { agentPickerGroups } from '../core/agent-picker-groups';
 import { MACRO_PERSONA_ID, type RosterAgent } from '../core/roster';
 import { createComposerModels } from '../queries/composer-models';
@@ -312,9 +313,11 @@ export function MobileAgentPicker(props: AgentPickerProps) {
                 </p>
               </Show>
               <Show when={props.loading}>
-                <p role="status" class="px-4 py-3 text-sm text-ink-muted">
-                  Loading agents…
-                </p>
+                <MenuRowsSkeleton
+                  label="Loading agents"
+                  leading="avatar"
+                  class="px-2"
+                />
               </Show>
             </Show>
             <div class="flex justify-end px-4 pt-1">

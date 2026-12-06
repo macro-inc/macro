@@ -6,6 +6,7 @@ import { openExternalUrl } from '@core/util/url';
 import BuildingsIcon from '@icon/system/regular/buildings.svg';
 import HashIcon from '@icon/system/regular/hash.svg';
 import { Button, cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { type Component, For, type JSX, Match, Show, Switch } from 'solid-js';
 import {
   PR_PRIORITY_LABELS,
@@ -152,9 +153,7 @@ export function PrLinkedWorkSection(props: {
     <SidePanel.Section id="pr-linked-work" title="Linked work" order={25}>
       <Switch>
         <Match when={!props.pullRequest}>
-          <div class="text-ink-placeholder" role="status">
-            Loading pull request details…
-          </div>
+          <Skeleton.List label="Loading linked work" count={2} />
         </Match>
         <Match when={query.isError()}>
           <div class="text-ink-placeholder">Linked work couldn’t be loaded</div>
@@ -245,9 +244,7 @@ export function PrLinkedWorkSection(props: {
           )}
         </Match>
         <Match when={true}>
-          <div class="text-ink-placeholder" role="status">
-            Loading linked work…
-          </div>
+          <Skeleton.List label="Loading linked work" count={2} />
         </Match>
       </Switch>
     </SidePanel.Section>

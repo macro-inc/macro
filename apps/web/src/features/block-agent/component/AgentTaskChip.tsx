@@ -12,6 +12,7 @@ import { openInNewSplitForMention } from '@core/util/openInNewSplit';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import { isAccessiblePreviewItem, useItemPreview } from '@queries/preview';
 import { Layer } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { type JSX, Suspense } from 'solid-js';
 import { ChipShell } from './AgentSessionChipShell';
 
@@ -78,7 +79,7 @@ function PreviewedTaskChip(props: { taskId: string }): JSX.Element {
 export function AgentTaskChip(props: { taskId: string }): JSX.Element {
   return (
     <Layer depth={2}>
-      <Suspense fallback={<TaskChipButton taskId={props.taskId} />}>
+      <Suspense fallback={<Skeleton.Chip label="Loading task" />}>
         <PreviewedTaskChip taskId={props.taskId} />
       </Suspense>
     </Layer>
