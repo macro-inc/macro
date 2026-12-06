@@ -103,15 +103,11 @@ export function PropertyEntityRow(props: {
             <Show
               when={props.inSheet}
               fallback={
-                // A box on every row is the app's menu checkbox.
-                <Show
-                  when={props.visibleCheckboxes}
-                  fallback={
-                    <OptionCheckBox checked={props.selected} multiselect />
-                  }
-                >
-                  <InlineCheckbox checked={props.selected} />
-                </Show>
+                <OptionCheckBox
+                  checked={props.selected}
+                  multiselect
+                  visible={props.visibleCheckboxes}
+                />
               }
             >
               <InlineCheckbox checked={props.selected} size="md" />
@@ -194,6 +190,7 @@ export type AddressRow = {
 export function PropertyAddressRow(props: {
   row: AddressRow;
   multiselect: boolean;
+  visibleCheckboxes?: boolean;
   highlighted: boolean;
   onMouseEnter: () => void;
 }) {
@@ -208,7 +205,11 @@ export function PropertyAddressRow(props: {
     >
       <Show when={props.multiselect && props.row.checkbox}>
         <div class="shrink-0">
-          <OptionCheckBox checked={false} multiselect />
+          <OptionCheckBox
+            checked={false}
+            multiselect
+            visible={props.visibleCheckboxes}
+          />
         </div>
       </Show>
       <div class="flex items-center gap-2 flex-1 min-w-0">

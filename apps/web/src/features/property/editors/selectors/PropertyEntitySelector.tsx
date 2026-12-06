@@ -936,6 +936,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
               <PropertyAddressRow
                 row={row()}
                 multiselect={props.config.isMultiSelect}
+                visibleCheckboxes={props.config.visibleCheckboxes}
                 highlighted={sortedEntities().length === selectedIndex()}
                 onMouseEnter={() => {
                   if (!keyboardMode())
