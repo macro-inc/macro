@@ -1,0 +1,24 @@
+docs/agent-guide/tasks.md
+  s_4ab79a8a8ed333::t_a7ef98de15474a 259,1705-1721,1929-1930,1989-2009,2020-2023
+  s_4ab79a8a8ed333::t_4ab844b257dbbe 1957
+apps/docs/product/projects.mdx
+  s_4ab79a8a8ed333::t_8162ed9de58eaa 46
+apps/docs/product/tasks.mdx
+  s_4ab79a8a8ed333::t_f88158502d4fcc 49,51,125
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "233311866e3c6e5290908489ede76f6119c8c30c",
+  "prompts": {},
+  "sessions": {
+    "s_4ab79a8a8ed333": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f09acfa5-22ad-47ba-8d41-65ee253feed2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
