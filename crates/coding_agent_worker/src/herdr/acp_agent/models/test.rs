@@ -324,7 +324,7 @@ async fn native_identity_changes_are_rejected_and_metadata_is_not_a_turn() {
     let mut info = super::super::super::cli::AgentInfo {
         cwd: Some(root.path().to_owned()),
         session_id: Some(id),
-        status: "idle".to_owned(),
+        status: AgentStatus::Idle,
         state_change_seq: 1,
     };
     assert!(same_session(&session, &info));
