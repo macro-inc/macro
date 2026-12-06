@@ -976,15 +976,14 @@ struct Instance {
     italic: bool,
 }
 
-/// The weights a variable font is entered at, when its `wght` axis reaches them.
+/// The weights a variable font's regular and bold are entered at, clamped
+/// into its `wght` axis's range.
 const INSTANCE_WEIGHTS: [f32; 2] = [400.0, 700.0];
-/// Weight class from which a face counts as bold (as `is_bold` reads it).
-const BOLD_WEIGHT: f32 = 600.0;
 
 /// The styles a face is entered as: itself for a static font; for a variable
-/// font, regular and bold clamped into its `wght` axis's range (one face
-/// when both clamp to the same weight), each upright and italic where an
-/// `ital` axis offers both.
+/// font, its regular and its bold (weights clamped into its `wght` axis's
+/// range; one face when both clamp to the same weight), each upright and
+/// italic where an `ital` axis offers both.
 fn instances(face: &FontRef<'_>) -> Vec<Instance> {
     let axes = face.axes();
     let wght = axes.iter().find(|a| a.tag() == Tag::new(b"wght"));
@@ -996,20 +995,22 @@ fn instances(face: &FontRef<'_>) -> Vec<Instance> {
             italic: is_italic(face),
         }];
     }
-    let weights: Vec<Option<f32>> = match &wght {
+    // (weight, bold role): regular and bold, each clamped into the `wght`
+    // axis's range. The role, not the clamped weight, says which request a
+    // face answers (a 600-900 font's regular is 600, its bold 700); targets
+    // that clamp to one weight become one face with the regular role.
+    let weights: Vec<(Option<f32>, bool)> = match &wght {
         Some(axis) => {
-            // Each wanted weight clamped into the axis's range: a 500-900
-            // font draws regular text at 500, not with its bold.
-            let mut clamped: Vec<Option<f32>> = Vec::new();
-            for w in INSTANCE_WEIGHTS {
+            let mut targets: Vec<(Option<f32>, bool)> = Vec::new();
+            for (w, bold) in INSTANCE_WEIGHTS.iter().zip([false, true]) {
                 let w = w.max(axis.min_value()).min(axis.max_value());
-                if !clamped.contains(&Some(w)) {
-                    clamped.push(Some(w));
+                if !targets.iter().any(|(t, _)| *t == Some(w)) {
+                    targets.push((Some(w), bold));
                 }
             }
-            clamped
+            targets
         }
-        None => vec![None],
+        None => vec![(None, is_bold(face))],
     };
     let slants: Vec<Option<f32>> = match &ital {
         Some(axis) if axis.min_value() <= 0.0 && axis.max_value() >= 1.0 => {
@@ -1019,7 +1020,7 @@ fn instances(face: &FontRef<'_>) -> Vec<Instance> {
     };
     let file_italic = is_italic(face);
     let mut out = Vec::new();
-    for weight in &weights {
+    for (weight, bold) in &weights {
         for slant in &slants {
             let mut settings: Vec<(&str, f32)> = Vec::new();
             if let Some(w) = weight {
@@ -1030,7 +1031,7 @@ fn instances(face: &FontRef<'_>) -> Vec<Instance> {
             }
             out.push(Instance {
                 location: axes.location(settings),
-                bold: weight.map_or_else(|| is_bold(face), |w| w >= BOLD_WEIGHT),
+                bold: *bold,
                 italic: slant.map_or(file_italic, |i| i >= 0.5),
             });
         }

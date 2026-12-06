@@ -209,8 +209,9 @@ impl Presentation {
     /// theme's fonts.
     pub fn font_families(&mut self) -> Vec<String> {
         // The slides of the slide list with their layouts and masters, each
-        // with the theme its master uses, then the notes pages with the
-        // presentation's theme.
+        // with the theme its master uses, then the presentation part (its
+        // default text styles) and the notes pages with the presentation's
+        // theme.
         let mut parts: Vec<(PartRef, Arc<Theme>)> = Vec::new();
         let mut seen: BTreeSet<String> = BTreeSet::new();
         for entry in self.slides.clone() {
@@ -226,6 +227,12 @@ impl Presentation {
             }
         }
         let deck_theme = self.theme_for(None);
+        // The presentation's default text styles, which runs can inherit.
+        if let Ok(main) = self.part(&self.main_part.clone())
+            && seen.insert(main.name.clone())
+        {
+            parts.push((main, Arc::clone(&deck_theme)));
+        }
         let notes: Vec<String> = self
             .pkg
             .part_names()
@@ -269,11 +276,8 @@ impl Presentation {
                 if !doc.is(node, Ns::A, "latin") {
                     continue;
                 }
-                match doc.attr(node, "typeface") {
-                    Some(t) if t.starts_with("+mj") => count(&theme.major.latin),
-                    Some(t) if t.starts_with("+mn") => count(&theme.minor.latin),
-                    Some(t) => count(t),
-                    None => {}
+                if let Some(t) = doc.attr(node, "typeface") {
+                    count(theme.resolve_typeface(t));
                 }
             }
         }
