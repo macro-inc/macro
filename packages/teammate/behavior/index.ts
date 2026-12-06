@@ -23,6 +23,11 @@ import {
   type AboutNeeds,
   aboutCapabilities,
 } from './capabilities/about/index.ts';
+import { approvalsContext } from './capabilities/approvals/context.ts';
+import {
+  type Needs as ApprovalsNeeds,
+  approvalsCapabilities,
+} from './capabilities/approvals/index.ts';
 import { browserContext } from './capabilities/browser/context.ts';
 import { browserCapabilities } from './capabilities/browser/index.ts';
 import type { CallSessions } from './capabilities/calls/brain.ts';
@@ -38,9 +43,8 @@ import { chatCapabilities } from './capabilities/chat/index.ts';
 import { credentialsContext } from './capabilities/credentials/context.ts';
 import { credentialsCapabilities } from './capabilities/credentials/index.ts';
 import { gitCapabilities } from './capabilities/git/index.ts';
-import { commit } from './capabilities/heartbeat/commit.ts';
 import { committer } from './capabilities/heartbeat/committer.ts';
-import { limits, logs } from './capabilities/heartbeat/config.ts';
+import { logs } from './capabilities/heartbeat/config.ts';
 import { heartbeatContext } from './capabilities/heartbeat/context.ts';
 import {
   counted,
@@ -48,7 +52,11 @@ import {
   wakesBusy,
 } from './capabilities/heartbeat/idle-restart.ts';
 import { heartbeatCapabilities } from './capabilities/heartbeat/index.ts';
-import { repositoryOf, restartPortsOf } from './capabilities/heartbeat/live.ts';
+import {
+  commitOf,
+  repositoryOf,
+  restartPortsOf,
+} from './capabilities/heartbeat/live.ts';
 import {
   nextWakeReporter,
   type ReportNextWake,
@@ -137,6 +145,10 @@ import { unclaimed } from './context/own.ts';
 import { settingsSection } from './context/settings.ts';
 import type { Side, SideRun } from './context/side.ts';
 import { showAbout } from './events/handlers/about.ts';
+import {
+  approvalsHandlers,
+  noteApprovals,
+} from './events/handlers/approvals.ts';
 import { callsHandlers } from './events/handlers/calls.ts';
 import { chatHandlers } from './events/handlers/chat.ts';
 import { credentialsHandlers } from './events/handlers/credentials.ts';
@@ -260,15 +272,16 @@ export const assistant = (
   // commits with git's commit): batched and paced, under the same git lock
   // as every commit.
   // Only the agent's own process asks it: a script's process ends too soon.
-  const repository = () =>
-    repositoryOf({
-      ...base,
-      ...heartbeat.decorations,
-      schedules: scheduled.decorations.schedules,
-      chat: chat.decorations.chat,
-    });
+  const repositoryNeeds = () => ({
+    ...base,
+    ...heartbeat.decorations,
+    schedules: scheduled.decorations.schedules,
+    chat: chat.decorations.chat,
+  });
+  const repository = () => repositoryOf(repositoryNeeds());
   const commits = committer({
-    commit: (message) => commit(repository(), message, limits.commitLockWait),
+    // After each, HEAD is checked against the boot (`commitOf`).
+    commit: (message) => commitOf(repositoryNeeds())(message),
     clock: base.clock,
     // The log is where the committer reports; a line that can't be written
     // has nowhere else to go, and must not reject unobserved.
@@ -335,6 +348,7 @@ export const assistant = (
     clock: base.clock,
   });
   const secrets = secretsContext(base, scheduled.decorations.schedules);
+  const approvals = approvalsContext(base, scheduled.decorations.schedules);
   const secretsEvents = secretsSources(secrets.decorations);
   // A value the browser reads in this process (saveToVault) is stored here.
   const browser = browserContext(base, side, (input) =>
@@ -496,6 +510,8 @@ export const assistant = (
     .use(status)
     .use(statusHandlers(booted))
     .use(settings)
+    // Before chat and the mailbox: their sends check contact_outsider through it.
+    .use(approvals)
     .use(chat)
     .use(chatEvents)
     .use(chatCapabilities)
@@ -539,6 +555,8 @@ export const assistant = (
     .use(secretsCapabilities)
     .use(secretsEvents)
     .use(secretsHandlers(scheduled, secretsEvents))
+    .use(approvalsCapabilities)
+    .use(approvalsHandlers(scheduled))
     .use(credentials)
     .use(credentialsEvents)
     .use(credentialsCapabilities)
@@ -581,6 +599,7 @@ export const assistant = (
           PeopleContext &
           ChatContext &
           SecretsNeeds &
+          ApprovalsNeeds &
           SkillsContext &
           SteerNeeds &
           AboutNeeds &
@@ -592,6 +611,7 @@ export const assistant = (
         showJobs,
         showPeople,
         noteAccess,
+        noteApprovals,
         showSkills,
       ])
     );

@@ -172,8 +172,16 @@ pub struct VerifiedAccount {
 /// Persistence mechanics, independent from the use-case policy.
 #[async_trait::async_trait]
 pub trait Repository: FolderIndex {
-    /// Atomically admit verification before attempting any upstream login.
-    async fn admit_verification(&self, scopes: &[(String, i32)]) -> Result<(), Error>;
+    /// Atomically admit verification before attempting any upstream login:
+    /// count each `attempts` scope, and refuse while a `failures` scope is at
+    /// its cap without counting it.
+    async fn admit_verification(
+        &self,
+        attempts: &[(String, i32)],
+        failures: &[(String, i32)],
+    ) -> Result<(), Error>;
+    /// Count a login the server rejected against its failure scopes.
+    async fn record_verification_failure(&self, failures: &[(String, i32)]) -> Result<(), Error>;
     /// Restore bounded per-host timing evidence, without retaining the hostname.
     async fn idle_state(
         &self,

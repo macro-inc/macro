@@ -512,6 +512,12 @@ pkgs.testers.runNixOSTest {
           assert where() == ["X=100", "Y=100"], where()
           # It still sees its screen.
           agent.succeed(f"{on_desktop} sh -c '${pkgs.ffmpeg-full}/bin/ffmpeg -loglevel error -f x11grab -video_size 1920x1080 -i :1 -frames:v 1 -y /tmp/frame-driven.png && test -s /tmp/frame-driven.png'")
+          # A copy still reaches the person driving: the clipboard's owner, behind
+          # the gate, answers a reader on Xvnc itself (as Xvnc's own request for
+          # the person) with a sent SelectionNotify, which the gate lets through.
+          xclip = "${pkgs.lib.getExe pkgs.xclip}"
+          agent.succeed(f"{on_desktop} sh -c 'printf copied-while-driven | {xclip} -selection clipboard -loops 1' >/dev/null 2>&1 &")
+          agent.wait_until_succeeds(f"[ \"$(timeout 5 {xclip} -display 127.0.0.1:11 -selection clipboard -o)\" = copied-while-driven ]", timeout=30)
           agent.succeed("rm /run/macro-agent-screen/driver")
           agent.succeed("sleep 0.5")
           agent.succeed(f"{on_desktop} {xdotool} mousemove 300 300")

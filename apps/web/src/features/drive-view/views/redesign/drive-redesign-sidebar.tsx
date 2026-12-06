@@ -31,6 +31,7 @@ import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { Key } from '@solid-primitives/keyed';
 import { createDroppable, useDragDropContext } from '@thisbeyond/solid-dnd';
 import { Button, cn, EmptyStatePanel, Tooltip } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createMemo,
   createSignal,
@@ -198,9 +199,11 @@ function FoldersLoadGate(props: ParentProps) {
     <Show
       when={!sidebar.foldersLoading()}
       fallback={
-        <p role="status" class="px-3 py-2 text-xs text-ink-muted">
-          {t('drive.loadingMore')}
-        </p>
+        <Skeleton.List
+          label={t('drive.loadingFolders')}
+          variant="nav"
+          count={4}
+        />
       }
     >
       <Show

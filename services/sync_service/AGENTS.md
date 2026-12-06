@@ -26,6 +26,8 @@ legacy feature selection.
   checkouts grow with history, and a backlog past 4.5 s fails connects (1006).
 - Export snapshots via `DocumentState::export_compact_snapshot` or
   `document::shallow_snapshot`, never `ExportMode::ShallowSnapshot` directly.
+  `/snapshot` with `mode: state` exports the current state only and names it
+  in `x-document-version`; `mode` stays optional for older callers.
 - Every path that writes operations maps its peers in D1 `peer_user_map`
   (history and blame depend on it; `tests/peer_authors.test.ts`). Never reuse
   an AI peer id (`src/ai_peer.rs`).

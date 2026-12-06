@@ -1,9 +1,8 @@
 # agent_mailbox
 
-Each agent teammate's own email inbox, made when the agent is created and
-hosted by a provider (DeadSimple) behind the `MailProvider` port. email_service
-hosts it; authentication_service provisions and releases it. Design:
-[agent mailboxes](../../docs/design/agent-mailboxes.md).
+Each agent teammate's own inbox at a provider (DeadSimple, `MailProvider`
+port), hosted by email_service and provisioned and released by
+authentication_service. Design: [agent mailboxes](../../docs/design/agent-mailboxes.md).
 
 ## Checks
 
@@ -18,6 +17,8 @@ hosts it; authentication_service provisions and releases it. Design:
 - Mail is untrusted: read only ids from the webhook body and read the message
   back; nothing from mail enters `mail.received` or a wake text, and
   `arrivals::screen` runs before any model. Mail never authorizes anything.
+- Automated mail wakes the agent only from a domain it expects
+  (`src/domain/expectations.rs`); high-risk mail never does.
 - The raw HTML body is `serde(skip)` and never reaches the agent; only the
   admins' one-message read carries it, sanitized.
 - HTML-only mail (most sign-up and verification mail) has no text part: every
@@ -45,6 +46,5 @@ hosts it; authentication_service provisions and releases it. Design:
 - Card snapshots (`domain/snapshots.rs`) fill capped fields from the agent's own
   read (only `messageId`/`channelId` come in, the body cut to the excerpt); a
   reader outside the channel gets `404`.
-- The account-wide webhook is registered by
-  `tooling/scripts/register-deadsimple-webhook.sh`; email_service re-enables it
-  at every startup.
+- `tooling/scripts/register-deadsimple-webhook.sh` registers the account-wide
+  webhook; email_service re-enables it at startup.
