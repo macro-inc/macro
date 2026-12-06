@@ -171,9 +171,11 @@ macro-box-agent/2026-12-06c  f159a90dcef1cbd7222d700cb379a63e46c0f004  yes     <
   `s3://macro-nix-cache/firecracker-images/<version>/files.json`. `--by` takes
   your name or the workflow run's URL.
 - `wait-staged <version>` waits until a published image is staged on every
-  admitting host (its files downloaded and goldens built), so it may be set
-  desired, then prints its release. It only reads; it fails if the image isn't
-  published or the wait runs out (`--timeout-minutes`, 180 by default).
+  admitting host (an image upgrade has staged its files and goldens), so it
+  may be set desired, then prints its release. It only reads, polling
+  `releases`, so it fails as unpublished for an image older than that list's
+  newest few. It also fails when the wait runs out (`--timeout-minutes`, 180 by
+  default).
 - `set-desired <regular|agent> <version> --by <you>` makes a published image
   the family's desired one; the harness's convergence pass then upgrades its
   computers (`status` counts them as drifted until it does). It asks for the
