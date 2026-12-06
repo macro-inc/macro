@@ -9581,14 +9581,50 @@ export type EditOp = {
     slide: number;
 } | {
     /**
-     * `clustered`, `stacked`, `percentStacked`, or `standard` (kept or the type's default when omitted).
+     * `clustered`, `stacked`, `percentStacked`, or `standard` for bar,
+     * column, line, and area charts (kept or the type's default when omitted).
      */
     grouping?: string | null;
     /**
-     * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`.
+     * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,
+     * `scatter`, `bubble`, `radar`, `stock`, or `surface`.
      */
     kind: string;
     op: 'setChartType';
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * Scatter: `marker` (default), `lineMarker`, `line`, `smoothMarker`,
+     * or `smooth`. Radar: `standard` (default), `marker`, or `filled`.
+     * Surface: `3d` (default), `wireframe3d`, `contour`, or
+     * `wireframeContour`.
+     */
+    style?: string | null;
+} | {
+    /**
+     * `clustered`, `stacked`, `percentStacked`, or `standard` (joins a
+     * plot of that kind whatever its grouping when omitted).
+     */
+    grouping?: string | null;
+    /**
+     * `bar`, `column`, `line`, or `area`.
+     */
+    kind: string;
+    op: 'setSeriesChartType';
+    /**
+     * On the secondary axis (kept when omitted).
+     */
+    secondaryAxis?: boolean | null;
+    /**
+     * The series' index in the outline's `series`.
+     */
+    series: number;
     /**
      * Graphic frame id.
      */

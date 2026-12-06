@@ -1,7 +1,7 @@
 {
   "name": "@macro-inc/muppet",
   "version": "0.0.0",
-  "apiLevel": 11,
+  "apiLevel": 12,
   "private": true,
   "type": "module",
   "exports": {

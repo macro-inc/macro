@@ -149,6 +149,24 @@ On dev every teammate span is kept by a retention filter
 older than Datadog's 15-minute live window is there only if sampling kept
 its trace.
 
+## Server events
+
+Macro keeps one ordered, durable log per agent of the server events that wake
+it (`crates/teammate_events`): a message, mail, a person taking or handing back
+control of its computer, credits back, and `events.overflowed` when it fell
+too far behind. `events/sources/teammate-events.ts` reads it with muppet's
+`serverEvents`, long-polling `macro.me.teammateEvents` (`teammateEvents`):
+in log order, at least once, so a handler dedupes by the event's `id`. Once
+every handler has finished an event, its receipt goes to
+`state/run/server-events/cursor.json` and the log is acked
+(`macro.me.ackTeammateEvents`); after a crash, an update or a hibernation the
+next read starts from the receipt. `events/handlers/teammate-events.ts` only
+logs each kind (`state/log/teammate-events.jsonl`) for now: each area still
+hears of its events its own way (`handledBy`) until it moves onto the log,
+and then fills its kind's handler there. Spans: `teammate.event.deliver`
+(kind, seq, id; a child of the producer's trace) and `teammate.event.ack`
+(seq, `lag_ms` since the event happened), never a payload.
+
 ## An area
 
 An area is four things, each a muppet behavior fragment, wired together once

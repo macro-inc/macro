@@ -220,13 +220,23 @@ pub fn run(args: &Args) -> Result<bool, Box<dyn std::error::Error>> {
     } else {
         scored.iter().sum::<f32>() / scored.len() as f32
     };
+    let delta_e: Vec<f32> = rows
+        .iter()
+        .filter_map(|r| r.score.map(|s| s.delta_e))
+        .collect();
+    let mean_delta_e = if delta_e.is_empty() {
+        0.0
+    } else {
+        delta_e.iter().sum::<f32>() / delta_e.len() as f32
+    };
     println!(
-        "{} decks, {} slides in {:.1}s; {} scored (mean SSIM {:.4}); {regressions} regressed, {improvements} improved, {changed} changed, {failures} errors",
+        "{} decks, {} slides in {:.1}s; {} scored (mean SSIM {:.4}, mean ΔE {:.2}); {regressions} regressed, {improvements} improved, {changed} changed, {failures} errors",
         results.len(),
         rows.len(),
         started.elapsed().as_secs_f32(),
         scored.len(),
-        mean
+        mean,
+        mean_delta_e
     );
     let nothing_scored = args.refs.is_some() && scored.is_empty();
     if nothing_scored {

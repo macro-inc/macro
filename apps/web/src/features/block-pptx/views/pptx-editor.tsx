@@ -66,6 +66,7 @@ import {
 } from '../components/animation-pane';
 import { BackgroundDialog } from '../components/background-dialog';
 import {
+  CHART_CHOICES,
   ChartDataEditor,
   ChartDesignTab,
   ChartGallery,
@@ -215,7 +216,10 @@ import {
 import { createPresentationSession } from '../primitives/create-presentation-session';
 import { createRenderQueue } from '../primitives/create-render-queue';
 import { createRightPane } from '../primitives/create-right-pane';
-import { createSlideEditor } from '../primitives/create-slide-editor';
+import {
+  createSlideEditor,
+  type DragState,
+} from '../primitives/create-slide-editor';
 import { createSmartArt } from '../primitives/create-smart-art';
 import {
   createSpellCheck,
@@ -295,13 +299,19 @@ export function PptxEditor() {
   // The arrangement of the regions: desktop, or the phone's (chosen by the block's entry).
   const layout = useContext(EditorLayoutContext);
   const { engine } = context;
-  const readonly = () => !context.canEdit();
+  /**
+   * Viewing on a phone (its layout opens decks to view, with an Edit
+   * button): nothing on the slide can be changed until Edit.
+   */
+  const [viewing, setViewing] = createSignal(!!layout.opensToView);
+  const canEdit = () => context.canEdit() && !viewing();
+  const readonly = () => !canEdit();
 
   const session = createPresentationSession({
     engine,
     persist: context.persist,
     storedVersion: context.storedVersion,
-    canEdit: context.canEdit,
+    canEdit,
     notifyError: context.notifyError,
     notifyInfo: context.notifyInfo,
     notifyWarning: context.notifyWarning,
@@ -376,7 +386,7 @@ export function PptxEditor() {
     slide: () => ({ w: slideW(), h: slideH() }),
     visible: () => view.options().drawingGuides,
     setVisible: (on) => view.set({ drawingGuides: on }),
-    canEdit: context.canEdit,
+    canEdit,
     apply: (list) => session.apply([{ op: 'setGuides', guides: list }]),
   });
   /** Whether Slide Master view is open (masters and layouts on the stage). */
@@ -392,7 +402,7 @@ export function PptxEditor() {
     engine: viewEngine,
     session,
     queue,
-    canEdit: context.canEdit,
+    canEdit,
     renderWidth,
     pointsPerPixel: unit,
     snap: () => ({
@@ -759,7 +769,7 @@ export function PptxEditor() {
   const deckSetup = createDeckSetup({
     session,
     commands,
-    canEdit: context.canEdit,
+    canEdit,
     // Header & Footer applies to the slides, whatever view is open.
     selectedSlideIds: () =>
       session.view() === 'master'
@@ -801,7 +811,7 @@ export function PptxEditor() {
     session,
     editor,
     queue,
-    canEdit: context.canEdit,
+    canEdit,
     renderWidth,
     onExit: () => queueMicrotask(focusStage),
   });
@@ -810,7 +820,7 @@ export function PptxEditor() {
     engine,
     session,
     editor,
-    canEdit: context.canEdit,
+    canEdit,
     onExit: () => queueMicrotask(focusStage),
   });
 
@@ -2400,7 +2410,7 @@ export function PptxEditor() {
   const comments = createComments({
     session,
     editor,
-    canEdit: context.canEdit,
+    canEdit,
     author: () => context.currentUser?.() ?? { name: 'Author' },
     pane: rightPane.slot('comments'),
   });
@@ -2408,9 +2418,9 @@ export function PptxEditor() {
     engine,
     session,
     editor,
-    canEdit: context.canEdit,
+    canEdit,
     visible: () =>
-      context.canEdit() && !sorter() && presenting() === null && !previewing(),
+      canEdit() && !sorter() && presenting() === null && !previewing(),
   });
   const spellingPane = createSpellingPane({
     pane: rightPane.slot('spelling'),
@@ -2434,10 +2444,11 @@ export function PptxEditor() {
     return d && d.slide === session.currentSlide()?.id ? d : undefined;
   };
   const startSpelling = async () => {
-    // A pane opened while the dictionary loads keeps the slot.
+    // A pane opened while the dictionary loads keeps the slot, and Done
+    // (back to viewing) meanwhile cancels it.
     const before = rightPane.pane();
     try {
-      await spellingPane.start(() => rightPane.pane() === before);
+      await spellingPane.start(() => canEdit() && rightPane.pane() === before);
     } catch (error) {
       Telemetry.error(error, { surface: 'pptx-spelling' });
       // The pane opens once the dictionary has loaded.
@@ -2603,12 +2614,33 @@ export function PptxEditor() {
 
   // ---- overlay geometry --------------------------------------------------
 
+  /** A single shape moving with its rendered layer: it is drawn where it goes. */
+  const liveMove = (d: DragState | null): d is DragState =>
+    !!d?.active &&
+    d.kind === 'move' &&
+    d.shape !== undefined &&
+    !!editor.images().layer;
+
+  /** The selection's box: it follows a shape that moves with the pointer. */
+  const selectionBox = (): Box | undefined => {
+    const edit = editor.editing();
+    if (edit?.bounds) return edit.bounds;
+    const d = editor.drag();
+    const list = editor.selection();
+    if (list.length > 1) {
+      // The group's box turns with the pointer while it is dragged.
+      if (d?.active && d.kind === 'rotate') return editor.dragPreview(d);
+      return { ...unionBounds(list.map(boxOf)), rotation: 0 } as Box;
+    }
+    if (liveMove(d)) return editor.dragPreview(d);
+    return list[0] ? boxOf(list[0]) : undefined;
+  };
+
   const overlay = () => {
     const edit = editor.editing();
     const d = editor.drag();
     const list = editor.selection();
     const multiple = list.length > 1;
-    const bounds = multiple ? unionBounds(list.map(boxOf)) : undefined;
     const range = tableRange();
     const rangeShape = range && editor.findShape(range.shape);
     const g = rangeShape && tableGeometry(rangeShape);
@@ -2616,21 +2648,12 @@ export function PptxEditor() {
     const guideShape = guide && editor.findShape(guide.shape);
     const guideGeometry = guideShape && tableGeometry(guideShape);
     return {
-      selection: edit?.bounds
-        ? edit.bounds
-        : multiple && d?.active && d.kind === 'rotate'
-          ? // The group's box turns with the pointer while it is dragged.
-            editor.dragPreview(d)
-          : multiple && bounds
-            ? ({ ...bounds, rotation: 0 } as Box)
-            : list[0]
-              ? boxOf(list[0])
-              : undefined,
+      selection: selectionBox(),
       outlines: multiple ? list.map(boxOf) : undefined,
       rotatable: list.length > 0,
       previews:
         d?.active && d.kind !== 'marquee'
-          ? d.kind === 'move' && d.shape !== undefined && editor.images().layer
+          ? liveMove(d)
             ? []
             : editor.dragBoxes(d).map((b) => b.box)
           : [],
@@ -2901,6 +2924,7 @@ export function PptxEditor() {
 
   const chartInsertMenu = (close: () => void) => (
     <ChartGallery
+      groups={CHART_CHOICES}
       onPick={(choice) => {
         close();
         fireAndForget(
@@ -3368,6 +3392,21 @@ export function PptxEditor() {
         canUndo={session.history().canUndo}
         canRedo={session.history().canRedo}
         onUndo={() => fireAndForget(undo(), 'pptx-editor')}
+        canEdit={context.canEdit()}
+        viewing={viewing()}
+        onViewing={(on) => {
+          if (on) {
+            // Done leaves no mode running: what was being edited stays.
+            painter.cancel();
+            if (crop.active()) fireAndForget(crop.commit(), 'pptx-editor');
+            if (editPoints.active()) editPoints.exit();
+            setCellEdit(null);
+            setTableRange(null);
+            if (editor.editing()) editor.stopEditing();
+            editor.select(null);
+          }
+          setViewing(on);
+        }}
         activeTab={ribbonTab()}
         onTabChange={setRibbonTab}
         masterActive={!!masterActive()}

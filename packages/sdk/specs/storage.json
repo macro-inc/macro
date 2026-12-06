@@ -50762,20 +50762,65 @@
           },
           {
             "type": "object",
-            "description": "Changes a chart's type (the chart must be `editable` in the outline).",
+            "description": "Changes a chart's type: every series of a combination chart joins\nthe one new plot. Scatter and bubble series take the categories as\ntheir x values (and give them back); a bubble chart gives series\nwithout sizes a size of 1; a stock chart needs 3 series (high, low,\nclose) or 4 (open, high, low, close).",
             "required": ["slide", "shape", "kind", "op"],
             "properties": {
               "grouping": {
                 "type": ["string", "null"],
-                "description": "`clustered`, `stacked`, `percentStacked`, or `standard` (kept or the type's default when omitted)."
+                "description": "`clustered`, `stacked`, `percentStacked`, or `standard` for bar,\ncolumn, line, and area charts (kept or the type's default when omitted)."
               },
               "kind": {
                 "type": "string",
-                "description": "`bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`."
+                "description": "`bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,\n`scatter`, `bubble`, `radar`, `stock`, or `surface`."
               },
               "op": {
                 "type": "string",
                 "enum": ["setChartType"]
+              },
+              "shape": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Graphic frame id.",
+                "minimum": 0
+              },
+              "slide": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Slide id.",
+                "minimum": 0
+              },
+              "style": {
+                "type": ["string", "null"],
+                "description": "Scatter: `marker` (default), `lineMarker`, `line`, `smoothMarker`,\nor `smooth`. Radar: `standard` (default), `marker`, or `filled`.\nSurface: `3d` (default), `wireframe3d`, `contour`, or\n`wireframeContour`."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Changes one series' chart type, as PowerPoint's Combo chart does: the\nseries moves into a bar, column, line, or area plot on the primary or\nsecondary axis (created when the chart has none, removed when left\nempty). Only bar, column, line, and area charts combine.",
+            "required": ["slide", "shape", "series", "kind", "op"],
+            "properties": {
+              "grouping": {
+                "type": ["string", "null"],
+                "description": "`clustered`, `stacked`, `percentStacked`, or `standard` (joins a\nplot of that kind whatever its grouping when omitted)."
+              },
+              "kind": {
+                "type": "string",
+                "description": "`bar`, `column`, `line`, or `area`."
+              },
+              "op": {
+                "type": "string",
+                "enum": ["setSeriesChartType"]
+              },
+              "secondaryAxis": {
+                "type": ["boolean", "null"],
+                "description": "On the secondary axis (kept when omitted)."
+              },
+              "series": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The series' index in the outline's `series`.",
+                "minimum": 0
               },
               "shape": {
                 "type": "integer",

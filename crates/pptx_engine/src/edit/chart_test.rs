@@ -213,11 +213,11 @@ fn corpus_chart_outlines_match_the_caches() {
 }
 
 #[test]
-fn combo_and_specialized_charts_are_not_editable() {
+fn combo_and_specialized_charts_read_their_plots() {
     let mut pres = corpus("kitchen-sink-financial.pptx");
     let combo = &charts(&mut pres, 3)[0].1;
     assert_eq!(combo.kind, "column");
-    assert!(!combo.editable);
+    assert!(combo.editable, "its data is in workbook cells");
     assert_eq!(names(combo), ["Revenue ($M)", "Operating margin"]);
     assert_eq!(combo.series[1].color.as_deref(), Some("#ED7D31"));
     assert_eq!(combo.title, None, "two series have no automatic title");
@@ -238,29 +238,12 @@ fn combo_and_specialized_charts_are_not_editable() {
     assert_eq!(bridge.series[1].color.as_deref(), Some("#70AD47"));
     assert_eq!(bridge.series[3].values[6], Some(33.4));
 
-    // Type edits refuse the combination chart; its data is edited through
-    // its cells (`set_chart_data_adds_a_series_to_a_combinations_line`).
-    let slide = slide_id(&pres, 3);
-    let shape = charts(&mut pres, 3)[0].0;
-    let err = pres
-        .apply(
-            &[EditOp::SetChartType {
-                slide,
-                shape,
-                kind: "line".into(),
-                grouping: None,
-            }],
-            fonts(),
-        )
-        .unwrap_err();
-    assert!(matches!(err, Error::InvalidEdit(_)), "{err}");
-
     let mut advanced = corpus("charts-advanced.pptx");
     let mut kinds = Vec::new();
     for i in 0..advanced.slides().len() {
         for (_, c) in charts(&mut advanced, i) {
             if matches!(c.kind.as_str(), "scatter" | "bubble" | "radar") {
-                assert!(!c.editable, "{c:?}");
+                assert!(c.editable, "{c:?}");
             }
             kinds.push(c.kind);
         }
@@ -1725,6 +1708,346 @@ fn set_chart_data_adds_a_series_to_a_combinations_line() {
 
 // ---- setChartType ------------------------------------------------------------
 
+/// Changes a chart's type.
+fn set_type(pres: &mut Presentation, slide: u32, shape: u32, kind: &str, style: Option<&str>) {
+    apply(
+        pres,
+        vec![EditOp::SetChartType {
+            slide,
+            shape,
+            kind: kind.into(),
+            grouping: None,
+            style: style.map(str::to_owned),
+        }],
+    );
+}
+
+/// A new column chart (North/South/East, series 2024 and 2025) and its part.
+fn column_chart() -> (Presentation, u32, String) {
+    let mut pres = Presentation::open(deck(&[""])).unwrap();
+    let r = apply(&mut pres, vec![new_chart("column", None)]);
+    let shape = r.created[0].shape.unwrap();
+    let part = chart_part_of(&mut pres, 0, shape);
+    (pres, shape, part)
+}
+
+#[test]
+fn set_chart_type_turns_columns_into_scatter_points_and_back() {
+    let (mut pres, shape, part) = column_chart();
+    let before = chart(&mut pres, 0, shape);
+    set_type(&mut pres, 256, shape, "scatter", Some("smoothMarker"));
+    let c = chart(&mut pres, 0, shape);
+    assert_eq!(c.kind, "scatter");
+    assert!(c.editable);
+    assert_eq!(c.series[0].values, before.series[0].values);
+    let ser = child_names(
+        &mut pres,
+        &part,
+        &["chart", "plotArea", "scatterChart", "ser"],
+    );
+    assert_eq!(
+        ser,
+        ["idx", "order", "tx", "spPr", "xVal", "yVal", "smooth"]
+    );
+    let area = child_names(&mut pres, &part, &["chart", "plotArea"]);
+    assert_eq!(area, ["layout", "scatterChart", "valAx", "valAx"]);
+    let xml = text_of(&pres, &part);
+    assert!(
+        xml.contains("<c:scatterStyle val=\"smoothMarker\"/>"),
+        "{xml}"
+    );
+    assert!(xml.contains("<c:smooth val=\"1\"/>"), "{xml}");
+    assert!(xml.contains("<c:crossBetween val=\"midCat\"/>"), "{xml}");
+    assert_integrity(&mut pres);
+
+    // Markers only hide the line; the data still edits through its cells.
+    set_type(&mut pres, 256, shape, "scatter", None);
+    assert!(text_of(&pres, &part).contains("<a:noFill/></a:ln>"));
+    let c = chart(&mut pres, 0, shape);
+    assert!(c.data.is_some(), "the cells stay bound");
+
+    let line = {
+        set_type(&mut pres, 256, shape, "line", None);
+        chart(&mut pres, 0, shape)
+    };
+    assert_eq!(line.categories, before.categories);
+    assert_eq!(line.series[1].values, before.series[1].values);
+    let area = child_names(&mut pres, &part, &["chart", "plotArea"]);
+    assert_eq!(area, ["layout", "lineChart", "catAx", "valAx"]);
+    assert_integrity(&mut pres);
+}
+
+#[test]
+fn set_chart_type_gives_new_bubbles_a_size_of_one_in_the_workbook() {
+    let (mut pres, shape, part) = column_chart();
+    let book = workbook_of(&mut pres, &part);
+    set_type(&mut pres, 256, shape, "bubble", None);
+    let c = chart(&mut pres, 0, shape);
+    assert_eq!(c.kind, "bubble");
+    for s in &c.series {
+        assert_eq!(s.sizes.as_deref(), Some(&[Some(1.0); 3][..]), "{s:?}");
+    }
+    let ranges = c.data.unwrap().ranges;
+    let sizes: Vec<&str> = ranges
+        .series
+        .iter()
+        .filter_map(|s| s.sizes.as_deref())
+        .collect();
+    assert_eq!(sizes.len(), 2, "{ranges:?}");
+    assert_ne!(sizes[0], sizes[1], "each series its own cells");
+    let sheet = workbook_text(&pres, &book, "/xl/worksheets/sheet1.xml");
+    assert!(sheet.contains("<v>1</v>"), "{sheet}");
+    assert_integrity(&mut pres);
+
+    // Back to columns, the sizes go.
+    set_type(&mut pres, 256, shape, "column", None);
+    assert!(!text_of(&pres, &part).contains("bubbleSize"));
+    assert_integrity(&mut pres);
+}
+
+#[test]
+fn set_chart_type_makes_stock_radar_and_surface_charts() {
+    // Four series: open, high, low, close.
+    let mut pres = Presentation::open(deck(&[""])).unwrap();
+    let mut chart_op = new_chart("line", None);
+    if let EditOp::AddShape {
+        shape: NewShape::Chart { series, .. },
+        ..
+    } = &mut chart_op
+    {
+        *series = vec![
+            data("Open", &[Some(10.0), Some(12.0), Some(11.0)]),
+            data("High", &[Some(14.0), Some(15.0), Some(13.0)]),
+            data("Low", &[Some(9.0), Some(11.0), Some(10.0)]),
+            data("Close", &[Some(12.0), Some(11.0), Some(12.5)]),
+        ];
+    }
+    let r = apply(&mut pres, vec![chart_op]);
+    let shape = r.created[0].shape.unwrap();
+    let part = chart_part_of(&mut pres, 0, shape);
+    set_type(&mut pres, 256, shape, "stock", None);
+    let plot = child_names(&mut pres, &part, &["chart", "plotArea", "stockChart"]);
+    assert_eq!(
+        plot,
+        [
+            "ser",
+            "ser",
+            "ser",
+            "ser",
+            "hiLowLines",
+            "upDownBars",
+            "axId",
+            "axId"
+        ]
+    );
+    assert_eq!(chart(&mut pres, 0, shape).kind, "stock");
+    assert_integrity(&mut pres);
+
+    set_type(&mut pres, 256, shape, "radar", Some("filled"));
+    let xml = text_of(&pres, &part);
+    assert!(xml.contains("<c:radarStyle val=\"filled\"/>"), "{xml}");
+    assert_eq!(chart(&mut pres, 0, shape).kind, "radar");
+    assert_integrity(&mut pres);
+
+    set_type(&mut pres, 256, shape, "surface", None);
+    let area = child_names(&mut pres, &part, &["chart", "plotArea"]);
+    assert_eq!(
+        area,
+        ["layout", "surface3DChart", "catAx", "valAx", "serAx"]
+    );
+    assert!(text_of(&pres, &part).contains("<c:view3D>"));
+    assert_integrity(&mut pres);
+    set_type(&mut pres, 256, shape, "surface", Some("contour"));
+    let xml = text_of(&pres, &part);
+    assert!(
+        xml.contains("<c:surfaceChart>") && xml.contains("<c:rotX val=\"90\"/>"),
+        "{xml}"
+    );
+
+    set_type(&mut pres, 256, shape, "column", None);
+    let xml = text_of(&pres, &part);
+    assert!(!xml.contains("view3D") && !xml.contains("serAx"), "{xml}");
+    assert_integrity(&mut pres);
+
+    // Two series can't be a stock chart; an unknown style is refused.
+    let (mut pres, shape, part) = column_chart();
+    let before = text_of(&pres, &part);
+    for (kind, style, error) in [
+        ("stock", None, "needs 3 series"),
+        ("scatter", Some("dots"), "unknown chart style"),
+        ("column", Some("smooth"), "no styles"),
+    ] {
+        let err = pres
+            .apply(
+                &[EditOp::SetChartType {
+                    slide: 256,
+                    shape,
+                    kind: kind.into(),
+                    grouping: None,
+                    style: style.map(str::to_owned),
+                }],
+                fonts(),
+            )
+            .unwrap_err();
+        assert!(err.to_string().contains(error), "{err}");
+    }
+    assert_eq!(text_of(&pres, &part), before);
+}
+
+#[test]
+fn set_chart_type_merges_a_combination_into_one_plot() {
+    let mut pres = corpus("kitchen-sink-financial.pptx");
+    let slide = slide_id(&pres, 3);
+    let shape = charts(&mut pres, 3)[0].0;
+    let part = chart_part_of(&mut pres, 3, shape);
+    let before = charts(&mut pres, 3)[0].1.clone();
+    assert_eq!(before.plots.len(), 2);
+    set_type(&mut pres, slide, shape, "line", None);
+    let c = chart(&mut pres, 3, shape);
+    assert_eq!(c.plots.len(), 1);
+    assert_eq!(names(&c), names(&before));
+    assert_eq!(c.series[1].values, before.series[1].values);
+    let area = child_names(&mut pres, &part, &["chart", "plotArea"]);
+    let axes: Vec<&String> = area.iter().filter(|n| n.ends_with("Ax")).collect();
+    assert_eq!(axes, ["catAx", "valAx"], "the secondary axes go");
+    assert_integrity(&mut pres);
+}
+
+#[test]
+fn set_series_chart_type_builds_and_undoes_a_combination() {
+    let (mut pres, shape, part) = column_chart();
+    let set = |pres: &mut Presentation, kind: &str, secondary: Option<bool>| {
+        apply(
+            pres,
+            vec![EditOp::SetSeriesChartType {
+                slide: 256,
+                shape,
+                series: 1,
+                kind: kind.into(),
+                grouping: None,
+                secondary_axis: secondary,
+            }],
+        );
+        chart(pres, 0, shape)
+    };
+    let before = chart(&mut pres, 0, shape);
+    let combo = set(&mut pres, "line", Some(true));
+    let kinds: Vec<(&str, bool)> = combo
+        .plots
+        .iter()
+        .map(|p| (p.kind.as_str(), p.secondary_axis))
+        .collect();
+    assert_eq!(kinds, [("column", false), ("line", true)]);
+    assert_eq!(combo.series[1].plot, 1);
+    assert_eq!(combo.series[1].values, before.series[1].values);
+    let area = child_names(&mut pres, &part, &["chart", "plotArea"]);
+    assert_eq!(
+        area,
+        [
+            "layout",
+            "barChart",
+            "lineChart",
+            "catAx",
+            "valAx",
+            "catAx",
+            "valAx"
+        ]
+    );
+    let xml = text_of(&pres, &part);
+    assert!(xml.contains("<c:crosses val=\"max\"/>"), "{xml}");
+    assert!(combo.editable, "a combination with cells edits");
+    assert_integrity(&mut pres);
+
+    // On the primary axis as a line, then back to a column: one plain chart.
+    let primary = set(&mut pres, "line", Some(false));
+    assert_eq!(primary.plots.len(), 2);
+    let area = child_names(&mut pres, &part, &["chart", "plotArea"]);
+    assert_eq!(area, ["layout", "barChart", "lineChart", "catAx", "valAx"]);
+    let plain = set(&mut pres, "column", None);
+    assert_eq!(plain.plots.len(), 1);
+    assert_eq!(plain.series, before.series);
+    assert_integrity(&mut pres);
+
+    // Only bar, column, line, and area series combine.
+    let err = pres
+        .apply(
+            &[EditOp::SetSeriesChartType {
+                slide: 256,
+                shape,
+                series: 0,
+                kind: "pie".into(),
+                grouping: None,
+                secondary_axis: None,
+            }],
+            fonts(),
+        )
+        .unwrap_err();
+    assert!(
+        err.to_string().contains("bar, column, line, or area"),
+        "{err}"
+    );
+}
+
+#[test]
+fn set_chart_type_turns_pie_percentages_into_values() {
+    let mut pres = Presentation::open(deck(&[""])).unwrap();
+    let r = apply(&mut pres, vec![new_chart("pie", None)]);
+    let shape = r.created[0].shape.unwrap();
+    let part = chart_part_of(&mut pres, 0, shape);
+    // Pie labels as PowerPoint writes them: percentages at the best fit,
+    // with leader lines, one point labelled with its category too.
+    let labels = "<c:dLbls><c:dLbl><c:idx val=\"1\"/><c:dLblPos val=\"bestFit\"/><c:showLegendKey val=\"0\"/><c:showVal val=\"0\"/><c:showCatName val=\"1\"/><c:showSerName val=\"0\"/><c:showPercent val=\"1\"/><c:showBubbleSize val=\"0\"/></c:dLbl><c:numFmt formatCode=\"0.0%\" sourceLinked=\"0\"/><c:dLblPos val=\"bestFit\"/><c:showLegendKey val=\"0\"/><c:showVal val=\"0\"/><c:showCatName val=\"0\"/><c:showSerName val=\"0\"/><c:showPercent val=\"1\"/><c:showBubbleSize val=\"0\"/><c:showLeaderLines val=\"1\"/></c:dLbls>";
+    edit_chart_xml(&mut pres, &part, |x| {
+        let at = x.find("<c:cat>").unwrap();
+        format!("{}{labels}{}", &x[..at], &x[at..])
+    });
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartType {
+            slide: 256,
+            shape,
+            kind: "bar".into(),
+            grouping: None,
+            style: None,
+        }],
+    );
+    let xml = text_of(&pres, &part);
+    let series_labels = &xml[xml.find("<c:dLbls>").unwrap()..xml.find("</c:dLbls>").unwrap()];
+    assert!(
+        !series_labels.contains("<c:showPercent val=\"1\"/>"),
+        "{series_labels}"
+    );
+    assert!(!series_labels.contains("0.0%"), "{series_labels}");
+    assert!(!series_labels.contains("dLblPos"), "{series_labels}");
+    assert!(!series_labels.contains("LeaderLines"), "{series_labels}");
+    // The series' labels show the value; the point keeps its category alone.
+    assert!(
+        series_labels.ends_with("<c:showVal val=\"1\"/><c:showCatName val=\"0\"/><c:showSerName val=\"0\"/><c:showPercent val=\"0\"/><c:showBubbleSize val=\"0\"/>"),
+        "{series_labels}"
+    );
+    assert!(
+        series_labels.contains("<c:showVal val=\"0\"/><c:showCatName val=\"1\"/>"),
+        "{series_labels}"
+    );
+    assert!(chart(&mut pres, 0, shape).data_labels);
+    assert_integrity(&mut pres);
+
+    // Back to a pie, the value labels stay values.
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartType {
+            slide: 256,
+            shape,
+            kind: "pie".into(),
+            grouping: None,
+            style: None,
+        }],
+    );
+    let xml = text_of(&pres, &part);
+    assert!(xml.contains("<c:showVal val=\"1\"/>"), "{xml}");
+    assert_integrity(&mut pres);
+}
+
 #[test]
 fn set_chart_type_round_trips_column_line_pie_bar() {
     let mut pres = corpus("charts-basic.pptx");
@@ -1741,6 +2064,7 @@ fn set_chart_type_round_trips_column_line_pie_bar() {
                 shape,
                 kind: kind.into(),
                 grouping: grouping.map(str::to_owned),
+                style: None,
             }],
         );
         assert_eq!(r.changed_slides, [slide]);
@@ -1860,6 +2184,7 @@ fn set_chart_type_round_trips_column_line_pie_bar() {
                 shape,
                 kind: "funnel".into(),
                 grouping: None,
+                style: None,
             }],
             fonts(),
         )
@@ -1879,6 +2204,7 @@ fn line_series_take_their_fill_color_to_the_line_and_back() {
             shape,
             kind: "line".into(),
             grouping: None,
+            style: None,
         }],
     );
     let c = chart(&mut pres, 6, shape);
@@ -1895,6 +2221,7 @@ fn line_series_take_their_fill_color_to_the_line_and_back() {
             shape,
             kind: "column".into(),
             grouping: Some("clustered".into()),
+            style: None,
         }],
     );
     let c = chart(&mut pres, 6, shape);
@@ -2279,6 +2606,7 @@ fn duplicated_charts_get_their_own_parts() {
             shape: copy,
             kind: "line".into(),
             grouping: None,
+            style: None,
         }],
     );
     assert_eq!(chart(&mut pres, COLUMN_SLIDE, shape).kind, "column");
@@ -2322,6 +2650,7 @@ fn malformed_charts_fail_without_panicking() {
                 shape,
                 kind: "pie".into(),
                 grouping: None,
+                style: None,
             },
             EditOp::FormatChart {
                 slide: 256,
@@ -2362,6 +2691,7 @@ fn chart_edits_undo_and_redo() {
                 shape,
                 kind: "pie".into(),
                 grouping: None,
+                style: None,
             }],
             None,
             fonts(),

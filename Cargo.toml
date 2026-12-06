@@ -28,6 +28,7 @@ members = [
   "crates/teammates_control",
   "crates/teammate_guest_protocol",
   "crates/agent_wake",
+  "crates/teammate_events",
   "crates/teammate_billing",
   "crates/teammate_work_log",
   "crates/agent_mailbox",

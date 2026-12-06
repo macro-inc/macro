@@ -14,7 +14,7 @@ fn face(family: &str) -> FaceId {
 fn latin_text_maps_one_glyph_per_letter_with_advances() {
     let db = fonts();
     let carlito = face("Carlito");
-    let shaped = db.shape(carlito, "Ab", ALL).unwrap();
+    let shaped = db.shape(carlito, "Ab", RunDirection::Guess, ALL).unwrap();
     assert!(!shaped.rtl);
     let glyphs: Vec<u16> = shaped.glyphs.iter().map(|g| g.glyph).collect();
     assert_eq!(
@@ -38,6 +38,7 @@ fn kerning_follows_the_feature_switch() {
         db.shape(
             carlito,
             "AV",
+            RunDirection::Guess,
             ShapeFeatures {
                 kern,
                 ligatures: true,
@@ -57,12 +58,16 @@ fn arabic_shapes_right_to_left_and_joins() {
     let db = fonts();
     let naskh = face("Noto Naskh Arabic");
     // beh seen meem.
-    let word = db.shape(naskh, "\u{0628}\u{0633}\u{0645}", ALL).unwrap();
+    let word = db
+        .shape(naskh, "\u{0628}\u{0633}\u{0645}", RunDirection::Guess, ALL)
+        .unwrap();
     assert!(word.rtl);
     // Visual order: the last letter (meem, byte 4) comes first.
     assert_eq!(word.glyphs.first().unwrap().cluster, 4);
     assert_eq!(word.glyphs.last().unwrap().cluster, 0);
-    let alone = db.shape(naskh, "\u{0628}", ALL).unwrap();
+    let alone = db
+        .shape(naskh, "\u{0628}", RunDirection::Guess, ALL)
+        .unwrap();
     let beh_alone: Vec<u16> = alone.glyphs.iter().map(|g| g.glyph).collect();
     let beh_joined: Vec<u16> = word
         .glyphs
@@ -72,8 +77,12 @@ fn arabic_shapes_right_to_left_and_joins() {
         .collect();
     assert_ne!(beh_joined, beh_alone, "initial beh differs from isolated");
     // Lam before alef takes its lam-alef form.
-    let lam_alef = db.shape(naskh, "\u{0644}\u{0627}", ALL).unwrap();
-    let lam_alone = db.shape(naskh, "\u{0644}", ALL).unwrap();
+    let lam_alef = db
+        .shape(naskh, "\u{0644}\u{0627}", RunDirection::Guess, ALL)
+        .unwrap();
+    let lam_alone = db
+        .shape(naskh, "\u{0644}", RunDirection::Guess, ALL)
+        .unwrap();
     let lam: Vec<u16> = lam_alef
         .glyphs
         .iter()
@@ -119,6 +128,19 @@ fn without_table(data: &[u8], tag: &[u8; 4]) -> Vec<u8> {
 }
 
 #[test]
+fn hebrew_runs_right_to_left_in_visual_order() {
+    let db = fonts();
+    let hebrew = face("Noto Sans Hebrew");
+    // shin, lamed: two bytes each.
+    let shaped = db
+        .shape(hebrew, "\u{05E9}\u{05DC}", RunDirection::Guess, ALL)
+        .unwrap();
+    assert!(shaped.rtl);
+    let clusters: Vec<u32> = shaped.glyphs.iter().map(|g| g.cluster).collect();
+    assert_eq!(clusters, vec![2, 0]);
+}
+
+#[test]
 fn a_face_without_joining_lookups_joins_through_its_presentation_forms() {
     let naskh = std::fs::read(
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("fonts/NotoNaskhArabic-Regular.ttf"),
@@ -127,7 +149,7 @@ fn a_face_without_joining_lookups_joins_through_its_presentation_forms() {
     let mut db = FontDb::new();
     let face = db.register(without_table(&naskh, b"GSUB"))[0];
     let glyphs = |text: &str| -> Vec<(u32, u16)> {
-        db.shape(face, text, ALL)
+        db.shape(face, text, RunDirection::Guess, ALL)
             .unwrap()
             .glyphs
             .iter()
@@ -165,4 +187,64 @@ fn a_segment_ends_where_one_script_meets_another() {
     );
     // A combining mark stays with its letter.
     assert_eq!(admitted("e\u{0301}\u{05E9}"), "e\u{0301}");
+}
+
+#[test]
+fn devanagari_reorders_and_joins_into_one_cluster_per_syllable() {
+    let db = fonts();
+    let face = face("Noto Sans Devanagari");
+    let clusters = |text: &str| -> Vec<u32> {
+        db.shape(face, text, RunDirection::LeftToRight, ALL)
+            .unwrap()
+            .glyphs
+            .iter()
+            .map(|g| g.cluster)
+            .collect()
+    };
+    let glyphs = |text: &str| -> Vec<u16> {
+        db.shape(face, text, RunDirection::LeftToRight, ALL)
+            .unwrap()
+            .glyphs
+            .iter()
+            .map(|g| g.glyph)
+            .collect()
+    };
+    let ka = db.glyph(face, 'क').unwrap();
+    // Ka + vowel sign i: the matra is drawn before the consonant, in the
+    // consonant's cluster.
+    let ki = glyphs("कि");
+    assert_eq!(ki.len(), 2);
+    assert_eq!(ki[1], ka);
+    assert_ne!(ki[0], db.glyph(face, '\u{093F}').unwrap());
+    assert_eq!(clusters("कि"), vec![0, 0]);
+    // Ka + virama + ssa: one conjunct glyph.
+    assert_eq!(glyphs("क्ष").len(), 1);
+    // Ra + virama + ka: the ra becomes a reph above, after the ka.
+    let rka = glyphs("र्क");
+    assert_eq!(rka.len(), 2);
+    assert_eq!(rka[0], ka);
+}
+
+#[test]
+fn every_indic_script_has_a_bundled_face() {
+    let db = fonts();
+    for text in ["हि", "বা", "ਪੰ", "ગુ", "ଓ", "த", "తె", "ಕ", "മ"] {
+        let c = text.chars().next().unwrap();
+        let carlito = face("Carlito");
+        let fallback = db.fallback_for(c, carlito, false, false).expect(text);
+        assert!(
+            db.family(fallback.face).starts_with("Noto Sans "),
+            "{text}: {}",
+            db.family(fallback.face)
+        );
+        assert!(
+            db.shape(fallback.face, text, RunDirection::LeftToRight, ALL)
+                .is_some()
+        );
+    }
+    // Windows' Indic fonts are drawn with them.
+    assert_eq!(
+        db.family(db.select("Mangal", false, false).unwrap().face),
+        "Noto Sans Devanagari"
+    );
 }

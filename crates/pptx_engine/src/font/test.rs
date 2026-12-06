@@ -4,8 +4,8 @@ use crate::test_support::fonts;
 #[test]
 fn registers_bundled_families() {
     let db = fonts();
-    // 35 font files plus 4 synthetic Liberation Sans Narrow faces.
-    assert_eq!(db.len(), 39);
+    // 53 font files plus 4 synthetic Liberation Sans Narrow faces.
+    assert_eq!(db.len(), 57);
     for fam in [
         "Gelasio",
         "Liberation Sans Narrow",
@@ -20,6 +20,8 @@ fn registers_bundled_families() {
         "Noto Sans Arabic",
         "Noto Serif Hebrew",
         "Noto Sans Hebrew",
+        "Noto Sans Devanagari",
+        "Noto Sans Malayalam",
     ] {
         assert!(db.has_family(fam), "{fam}");
     }
