@@ -13,8 +13,10 @@ import CaretRight from '@icon/system/regular/caret-right.svg';
 import CaretUp from '@icon/system/regular/caret-up.svg';
 import MagnifyingGlass from '@icon/system/regular/magnifying-glass.svg';
 import X from '@icon/system/regular/x.svg';
+import { $revealInDetails } from '@macro-inc/lexical-core';
 import { createCallback } from '@solid-primitives/rootless';
 import { Button, cn, Input, Panel, Tooltip } from '@ui';
+import { $addUpdateTag, $getNodeByKey, SKIP_DOM_SELECTION_TAG } from 'lexical';
 import type { Component, JSX } from 'solid-js';
 import { createEffect, createSignal, on, onCleanup, Show } from 'solid-js';
 import { useMarkdownDocument } from '../context/markdown-document-context';
@@ -85,7 +87,10 @@ export function FindAndReplace(props: { hotkeyScope?: string } = {}) {
     });
   };
 
-  const getMatchDocumentElement = (matchIndex: number) => {
+  const getMatchDocumentElement = (
+    matchIndex: number,
+    revealToggle = false
+  ) => {
     const editorInstance = editor();
     if (!editorInstance) return;
 
@@ -96,12 +101,23 @@ export function FindAndReplace(props: { hotkeyScope?: string } = {}) {
 
     // A match inside a folded section unfolds it before we scroll to it.
     editorInstance.dispatchCommand(REVEAL_NODE_COMMAND, offset.key);
+    if (revealToggle && canEdit() && editorInstance.isEditable()) {
+      editorInstance.update(
+        () => {
+          const node = $getNodeByKey(offset.key);
+          if (node && $revealInDetails(node)) {
+            $addUpdateTag(SKIP_DOM_SELECTION_TAG);
+          }
+        },
+        { discrete: true }
+      );
+    }
     const element = editorInstance.getElementByKey(offset.key);
     return element?.parentElement ?? element ?? undefined;
   };
 
   const scrollToCurrentHighlight = (matchIndex: number) => {
-    const matchElement = getMatchDocumentElement(matchIndex);
+    const matchElement = getMatchDocumentElement(matchIndex, true);
     if (!matchElement) return;
 
     matchElement.scrollIntoView({
