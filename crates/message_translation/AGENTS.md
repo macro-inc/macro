@@ -6,8 +6,8 @@ Display-only, message-scoped translation hosted by the cognition API.
 
 - `domain/service.rs` owns source authorization, validation, cache identity, deduplication, batching, retries, admission and ordered results.
 - `TranslationSource` resolves the real parent and current access through owning message/email services before returning stored text. Repeat on cache hits so deleted or inaccessible messages cannot reuse entries.
-- `domain/source_text.rs` projects stored Markdown/HTML to plain text; mentions and code may stay because request placeholders split the text into runs.
-- `domain/validation.rs`: each request block's text runs between placeholders occur in order in one stored source, so the endpoint is not a free translator; model output must keep every key exactly once with the same tag, link ancestor and non-empty link contents. The client normalizes markup itself.
+- `domain/source_text.rs` projects stored Markdown (the extensions the app renders; no smart punctuation) and HTML to plain text; composer links become their label, other mentions are omitted, and code may stay because request placeholders split the text into runs.
+- `domain/validation.rs`: each request block is strictly the wire format (no comments or other attributes can carry text) and its text runs between placeholders occur in order in one stored source, so the endpoint is not a free translator; model output must keep every key exactly once with the same tag, link ancestor and non-empty link contents. The client normalizes markup itself.
 - `inbound/axum_router.rs` authenticates and applies the Redis-backed per-user hourly limit; it never decides entity access.
 - `outbound/redis_cache.rs` expires blocks after 24 hours; keys include message kind/id, target language, block, prompt version and model.
 - `outbound/gemini.rs` makes content-free, metered Gemini 4 Hydrogen completions with provider-default thinking.

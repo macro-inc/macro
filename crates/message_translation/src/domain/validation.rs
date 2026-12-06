@@ -3,7 +3,7 @@ use std::collections::HashMap;
 
 use scraper::{ElementRef, Html, Node};
 
-/// Each keyed element: its tag, nearest keyed link ancestor and whether it has children.
+/// Each keyed element: its tag, nearest keyed link ancestor and whether it has content.
 type KeyTree = HashMap<String, (String, Option<String>, bool)>;
 
 fn parse(html: &str) -> Option<Html> {
@@ -21,6 +21,33 @@ pub fn normalized_text(text: &str) -> String {
         .filter(|value| !value.is_empty())
         .collect::<Vec<_>>()
         .join(" ")
+}
+
+/// Text, b/i/s/u, empty `span k` and `a k` only, so no comment or attribute
+/// carries text past the stored-source check.
+fn is_wire_format(html: &Html) -> bool {
+    html.root_element()
+        .descendants()
+        .skip(1)
+        .all(|node| match node.value() {
+            Node::Text(_) => true,
+            Node::Element(element) => {
+                let attributes = element.attrs().map(|(name, _)| name).collect::<Vec<_>>();
+                match element.name() {
+                    "b" | "i" | "s" | "u" => attributes.is_empty(),
+                    "span" => attributes == ["k"] && !node.has_children(),
+                    "a" => attributes == ["k"],
+                    _ => false,
+                }
+            }
+            _ => false,
+        })
+}
+
+/// A link label with visible text or a placeholder.
+fn has_content(element: ElementRef<'_>) -> bool {
+    element.text().any(|text| !text.trim().is_empty())
+        || element.children().any(|child| child.value().is_element())
 }
 
 /// `None` when a key repeats.
@@ -43,7 +70,7 @@ fn key_tree(html: &Html) -> Option<KeyTree> {
         let shape = (
             element.value().name().to_owned(),
             link,
-            element.has_children(),
+            has_content(element),
         );
         if keys.insert(key.to_owned(), shape).is_some() {
             return None;
@@ -72,14 +99,15 @@ fn text_runs(html: &Html) -> Vec<String> {
         .collect()
 }
 
-/// A request block is valid when its keys are unique and its text runs occur, in
-/// order, in one stored source, so the endpoint never translates arbitrary text.
+/// A request block is valid when it is in the wire format, its keys are unique and
+/// its text runs occur, in order, in one stored source, so the endpoint never
+/// translates arbitrary text.
 pub fn source_contains(block: &str, sources: &[String]) -> bool {
     let Some(html) = parse(block) else {
         return false;
     };
     let runs = text_runs(&html);
-    if runs.is_empty() || key_tree(&html).is_none() {
+    if runs.is_empty() || !is_wire_format(&html) || key_tree(&html).is_none() {
         return false;
     }
     sources.iter().any(|source| {

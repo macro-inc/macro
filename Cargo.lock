@@ -15332,6 +15332,7 @@ dependencies = [
  "email_utils",
  "macro_authorization",
  "macro_user_id",
+ "mention_utils",
  "model_user",
  "pulldown-cmark",
  "rate_limit",
