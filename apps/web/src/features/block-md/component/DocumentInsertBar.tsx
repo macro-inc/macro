@@ -35,6 +35,20 @@ import { $selectDocumentInsertTarget } from './document-insert-selection';
 import { FloatingToolbarSurface } from './FloatingToolbar';
 import { useMarkdownName } from './MarkdownNameProvider';
 
+const ACTION_LABELS = {
+  paragraph: 'markdownEditor.normalText',
+  heading1: 'markdownEditor.headingOne',
+  heading2: 'markdownEditor.headingTwo',
+  heading3: 'markdownEditor.headingThree',
+  'list-bullet': 'markdownEditor.bulletList',
+  'list-number': 'markdownEditor.numberedList',
+  'list-check': 'entityIcons.icon_check-square',
+  code: 'entityIcons.icon_code',
+  quote: 'entityIcons.icon_quotes',
+  table: 'entityIcons.icon_table',
+  image: 'entityIcons.icon_image',
+} as const;
+
 const TEXT_STYLE_IDS = [
   'paragraph',
   'heading1',
@@ -45,9 +59,9 @@ const TEXT_STYLE_IDS = [
   'list-check',
   'code',
   'quote',
-];
+] as const;
 
-const INSERT_ACTION_IDS = ['table', 'image', 'list-check'];
+const INSERT_ACTION_IDS = ['table', 'image', 'list-check'] as const;
 
 type InsertBarProps = {
   editor: LexicalEditor;
@@ -147,7 +161,7 @@ function DesktopInsertBar(props: InsertBarProps & { mount: HTMLElement }) {
     if (!visible()) setTextStyleOpen(false);
   });
 
-  const lookupActions = (ids: string[]) =>
+  const lookupActions = (ids: readonly (keyof typeof ACTION_LABELS)[]) =>
     ids.flatMap((id) => {
       const action = ACTIONS.find((action) => action.id === id);
       if (
@@ -155,7 +169,7 @@ function DesktopInsertBar(props: InsertBarProps & { mount: HTMLElement }) {
         (action.dependencies && !props.editor.hasNodes(action.dependencies))
       )
         return [];
-      return [action];
+      return [{ action, label: ACTION_LABELS[id] }];
     });
   const styles = lookupActions(TEXT_STYLE_IDS);
   const insertActions = lookupActions(INSERT_ACTION_IDS);
@@ -261,7 +275,7 @@ function DesktopInsertBar(props: InsertBarProps & { mount: HTMLElement }) {
             onOpenChange={setTextStyleOpen}
           >
             <FloatingToolbarSurface
-              aria-label="Insert into document"
+              aria-label={t('markdownEditor.insertIntoDocument')}
               class={textStyleOpen() ? 'invisible' : undefined}
               onPointerDown={(event) => {
                 if (event.button === 0) event.preventDefault();
@@ -270,33 +284,36 @@ function DesktopInsertBar(props: InsertBarProps & { mount: HTMLElement }) {
                 if (event.button === 0) event.preventDefault();
               }}
             >
-              <Dropdown.Trigger variant="ghost" aria-label="Text style">
+              <Dropdown.Trigger
+                variant="ghost"
+                aria-label={t('markdownEditor.textStyle')}
+              >
                 <TextStyle class="size-4" />
                 <CaretDown class="size-3" />
               </Dropdown.Trigger>
               <For each={insertActions}>
-                {(action) => (
+                {({ action, label }) => (
                   <Toolbar.Button
                     onClick={() =>
                       runAction(action, action.id === 'list-check')
                     }
                   >
-                    {action.name}
+                    {t(label)}
                   </Toolbar.Button>
                 )}
               </For>
               <Toolbar.Button
                 size="icon-sm"
-                aria-label="Mention"
-                tooltip="Mention"
+                aria-label={t('channelComposer.mention')}
+                tooltip={t('markdownEditor.searchMentions')}
                 onClick={() => openInlineMenu('@')}
               >
                 <AtIcon class="size-4" />
               </Toolbar.Button>
               <Toolbar.Button
                 size="icon-sm"
-                aria-label="More"
-                tooltip="More"
+                aria-label={t('nav.more')}
+                tooltip={t('markdownEditor.browseInsertCommands')}
                 onClick={() => openInlineMenu('/')}
               >
                 <Dots class="size-4" />
@@ -315,7 +332,7 @@ function DesktopInsertBar(props: InsertBarProps & { mount: HTMLElement }) {
             >
               <Dropdown.Group>
                 <For each={styles}>
-                  {(action) => (
+                  {({ action, label }) => (
                     <Dropdown.Item
                       onSelect={() => {
                         appliedTextStyle = true;
@@ -323,7 +340,7 @@ function DesktopInsertBar(props: InsertBarProps & { mount: HTMLElement }) {
                       }}
                     >
                       <Dynamic component={action.icon} class="size-4" />
-                      {action.name}
+                      {t(label)}
                     </Dropdown.Item>
                   )}
                 </For>

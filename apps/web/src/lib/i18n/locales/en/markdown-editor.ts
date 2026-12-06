@@ -2,6 +2,17 @@ export default {
   // Fold control beside a document heading.
   collapseSection: 'Collapse section',
   expandSection: 'Expand section',
+  // Insert toolbar and text styles.
+  insertIntoDocument: 'Insert into document',
+  textStyle: 'Text style',
+  searchMentions: 'Search for people or items to mention',
+  browseInsertCommands: 'Browse all insert commands',
+  normalText: 'Normal Text',
+  headingOne: 'Heading 1',
+  headingTwo: 'Heading 2',
+  headingThree: 'Heading 3',
+  bulletList: 'Bullet List',
+  numberedList: 'Numbered List',
   // A placeholder for an item someone has to pick, by the item's kind.
   missingItem: 'Missing item',
   missingDocument: 'Missing document',
