@@ -31,6 +31,7 @@ paths:
   - "apps/web/src/features/notifications/tests/notification-platform.test.ts"
   - "apps/web/src/lib/queries/channel/unread-cache.test.ts"
   - "apps/web/src/lib/queries/notification/graphql/map-notification.ts"
+  - "apps/web/src/lib/queries/soup/graphql/soup-entity.goldens.json"
   - "apps/web/src/lib/service-clients/service-notification/generated/schemas/channelMentionMetadataAllOf.ts"
   - "apps/web/src/lib/service-clients/service-notification/generated/schemas/channelMentionMetadataAllOfAttachmentKinds.ts"
   - "apps/web/src/lib/service-clients/service-notification/generated/schemas/channelMessageSendMetadataAllOf.ts"
