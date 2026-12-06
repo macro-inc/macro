@@ -20,6 +20,11 @@ export default {
   },
   confirmAdd: 'Add agent',
   thisProject: 'this project',
+  templateSkippedAgents: {
+    one: 'The project was created without one of the template’s agents: you can’t use it.',
+    other:
+      'The project was created without {{count}} of the template’s agents: you can’t use them.',
+  },
   projectNote:
     'A project’s agent works on every task created in or moved into the project, using your AI allowance. Tasks already in it aren’t assigned.',
 };

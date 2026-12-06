@@ -7,6 +7,7 @@ import {
 } from '@app/features/next-soup/actions';
 import { TasksCreateAction } from '@app/features/tasks-view/tasks-create-action';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { t } from '@app/lib/i18n';
 import { createSearchParams } from '@app/lib/split-router';
 import { usePending } from '@app/observability/flow';
 import { globalSplitManager } from '@app/signal/splitLayout';
@@ -15,6 +16,7 @@ import {
   useSplitPanelOrThrow,
   withSplitPanelOwner,
 } from '@components/app/split-layout/layoutUtils';
+import { toast } from '@core/component/Toast/Toast';
 import {
   enableEntityAppearance,
   enableGantt,
@@ -103,6 +105,12 @@ export function createProjectsContext(): ProjectsContext {
         if (result.state !== 'complete')
           throw new Error(
             `Created ${result.completedTasks} of ${result.totalTasks} starter tasks. Retry to finish this project; clear the draft to start a different project.`
+          );
+        // Agents the applier may not use were left off; say so once created.
+        const skipped = result.skippedAgents?.length ?? 0;
+        if (skipped > 0)
+          toast.alert(
+            t('agentField.templateSkippedAgents', { count: skipped })
           );
         return throwOnErr(() => initiativeClient.get(result.projectId));
       }
