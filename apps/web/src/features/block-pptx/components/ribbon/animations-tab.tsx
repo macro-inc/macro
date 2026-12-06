@@ -84,7 +84,7 @@ function Gallery(props: {
   const groups = ['entrance', 'emphasis', 'exit', 'path'] as const;
   return (
     <div
-      class="flex max-h-[70vh] w-[34rem] flex-col gap-2 overflow-y-auto"
+      class="flex max-h-[70vh] w-[34rem] max-w-[calc(100vw-2rem)] flex-col gap-2 overflow-auto"
       data-testid={props.testId}
     >
       <Show when={props.showNone}>
@@ -189,6 +189,8 @@ export function AnimationsTab() {
           icon={<AnimationIcon class={current()?.class ?? 'entrance'} />}
           disabled={ro() || !hasTarget()}
           testId="pptx-animation-gallery"
+          // The gallery keeps its columns; the row menus' width cap is not for it.
+          class="max-w-[calc(100vw-1rem)]"
         >
           {(close) => (
             <Gallery
@@ -282,6 +284,8 @@ export function AnimationsTab() {
           icon={<Plus class="size-4" />}
           disabled={ro() || !hasTarget()}
           testId="pptx-animation-add"
+          // The gallery keeps its columns; the row menus' width cap is not for it.
+          class="max-w-[calc(100vw-1rem)]"
         >
           {(close) => (
             <Gallery
