@@ -142,6 +142,8 @@ jobs:
               - 'apps/web/src/lib/core/pptx-engine/**'
               - 'apps/web/src/lib/service-clients/service-sync/**'
               - 'crates/engines/pptx_engine/**'
+              - 'crates/engines/pptx_engine_wasm/**'
+              - 'crates/engines/font_db/**'
               - 'services/sync_service/**'
               - 'crates/types/models/macro_sync_service_jwt/**'
               - 'crates/platform/telemetry/worker_rs_otel/**'
