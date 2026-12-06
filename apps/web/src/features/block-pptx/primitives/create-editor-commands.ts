@@ -8,6 +8,7 @@
 import type {
   AnimationClass,
   AnimationSpec,
+  BackgroundOutline,
   BorderEdges,
   BulletSpec,
   CellRef,
@@ -32,6 +33,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import type { PptxEditorContext } from '../context/pptx-editor-context';
 import { effectInfo, specOf } from '../core/animation-catalog';
 import { orderRange, textInRange } from '../core/caret';
+import { backgroundFill } from '../core/fill';
 import { formatState, stepFontSize } from '../core/formatting';
 import { linkSpan } from '../core/links';
 import { mediaBox, mediaType } from '../core/media';
@@ -806,19 +808,47 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     );
     if (current !== undefined) goToSlideId(current);
   };
-  let lastBackground: FillSpec | null = null;
+  /**
+   * The current slide's background as every slide can take it: `null` to
+   * follow the layout, `undefined` for a picture or pattern, which
+   * `setBackground` cannot express.
+   */
+  const currentBackground = () => {
+    const bg = slide()?.background;
+    return bg ? backgroundFill(bg) : undefined;
+  };
+  /** Gives every slide the background the current slide shows. */
   const applyBackgroundToAll = () => {
     const deck = session.outline();
-    if (!deck) return;
+    const fill = currentBackground();
+    if (!deck || fill === undefined) return;
     fireAndForget(
       apply(
         deck.slides.map((x) => ({
           op: 'setBackground' as const,
           slide: x.id,
-          fill: lastBackground ?? undefined,
+          fill: fill ?? undefined,
         }))
       ),
       'pptx-editor'
+    );
+  };
+  /**
+   * Sets each selected slide's background to its own `build(background)`,
+   * as one edit (one undo step with others sharing `group`).
+   */
+  const setBackgroundEach = (
+    build: (background: BackgroundOutline | undefined) => FillSpec | null,
+    group?: string
+  ) => {
+    if (!session.outline() || !slide()) return Promise.resolve(null);
+    return apply(
+      selectedSlides().map((x) => ({
+        op: 'setBackground' as const,
+        slide: x.id,
+        fill: build(x.background) ?? undefined,
+      })),
+      group
     );
   };
   const setBackground = (
@@ -828,7 +858,6 @@ export function createEditorCommands(options: EditorCommandsOptions) {
   ) => {
     const deck = session.outline();
     const s = slide();
-    lastBackground = fill;
     if (!deck || !s) return Promise.resolve(null);
     const ids = all
       ? deck.slides.map((x) => x.id)
@@ -1628,6 +1657,8 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     moveSlide,
     moveSlides,
     setBackground,
+    setBackgroundEach,
+    canApplyBackgroundToAll: () => currentBackground() !== undefined,
     applyBackgroundToAll,
     paragraphs,
     apply,
