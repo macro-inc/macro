@@ -26,11 +26,11 @@ fn reads_runs_breaks_fields_and_paragraph_ends() {
     )));
     assert_eq!(text(&b), "Hi\u{b}7\n\n");
     assert_eq!(b.chars[0].attrs.get("ra:b").map(String::as_str), Some("1"));
-    assert!(b.chars[0].attrs["r:solidFill"].contains("FF0000"));
+    assert!(b.chars[0].attrs["r:fill"].contains("FF0000"));
     assert!(!b.chars[2].attrs.contains_key("ra:b"));
     assert!(b.chars[3].attrs["fld"].contains("slidenum"));
     // Marks don't repeat the namespaces the body declares.
-    assert!(!b.chars[0].attrs["r:solidFill"].contains("xmlns"));
+    assert!(!b.chars[0].attrs["r:fill"].contains("xmlns"));
     assert!(!b.chars[3].attrs["fld"].contains("<a:t>"));
     assert!(b.chars[4].attrs["p"].contains("ctr"));
     assert!(b.chars[5].attrs["e"].contains("dirty"));
@@ -213,6 +213,65 @@ fn deltas_convert_to_and_from_utf16_counts() {
                 attributes: BTreeMap::new()
             }]
         ),
+        None
+    );
+}
+
+#[test]
+fn bodies_the_writer_cannot_reproduce_stay_in_the_shape() {
+    // A body named with a prefix the writer doesn't declare.
+    let aliased = format!(
+        r#"<pp:txBody xmlns:a="{A}" xmlns:pp="{P}"><a:bodyPr/><a:p><a:r><a:t>Hi</a:t></a:r></a:p></pp:txBody>"#
+    );
+    assert_eq!(TextBody::from_fragment(&aliased), None);
+    // A line feed inside run text would read back as a paragraph end.
+    assert_eq!(
+        TextBody::from_fragment(&body("<a:p><a:r><a:t>A&#10;B</a:t></a:r></a:p>")),
+        None
+    );
+    // A field under another prefix: its text goes back into an `a:fld`.
+    let field = format!(
+        r#"<a:p><dml:fld xmlns:dml="{A}" id="{{1}}" type="slidenum"><dml:t>7</dml:t></dml:fld></a:p>"#
+    );
+    assert_eq!(TextBody::from_fragment(&body(&field)), None);
+    // Strict OOXML namespaces.
+    let strict = r#"<p:txBody xmlns:a="http://purl.oclc.org/ooxml/drawingml/main" xmlns:p="http://purl.oclc.org/ooxml/presentationml/main"><a:bodyPr/><a:p/></p:txBody>"#;
+    assert_eq!(TextBody::from_fragment(strict), None);
+}
+
+#[test]
+fn carriage_returns_survive_being_written_again() {
+    let b = read(&body(
+        r#"<a:p><a:r><a:rPr lang="en-US" altLang="a&#13;b"/><a:t>A&#13;B</a:t></a:r></a:p>"#,
+    ));
+    assert_eq!(text(&b), "A\rB\n");
+    assert_eq!(read(&b.to_xml()), b);
+}
+
+#[test]
+fn competing_fills_are_one_mark() {
+    let b = read(&body(
+        r#"<a:p><a:r><a:rPr><a:solidFill><a:srgbClr val="FF0000"/></a:solidFill></a:rPr><a:t>x</a:t></a:r></a:p>"#,
+    ));
+    let mut gradient = b.clone();
+    gradient.chars[0].attrs.insert(
+        "r:fill".into(),
+        "<a:gradFill><a:gsLst/></a:gradFill>".into(),
+    );
+    // Setting a gradient replaces the solid fill: one fill is written.
+    let d = b.diff(&gradient);
+    let mut merged = b.clone();
+    merged.apply(&d);
+    let xml = merged.to_xml();
+    assert!(
+        xml.contains("gradFill") && !xml.contains("solidFill"),
+        "{xml}"
+    );
+    // A run holding two fills is not one the codec carries.
+    assert_eq!(
+        TextBody::from_fragment(&body(
+            "<a:p><a:r><a:rPr><a:noFill/><a:solidFill/></a:rPr><a:t>x</a:t></a:r></a:p>"
+        )),
         None
     );
 }

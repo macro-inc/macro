@@ -6,14 +6,20 @@
 //!
 //! - run text is its characters; every `a:rPr` attribute is its own
 //!   attribute (`ra:b`), and every `a:rPr` child element is one too, holding
-//!   its XML (`r:solidFill`), so two people formatting the same text in
-//!   different ways both keep their change;
+//!   its XML (`r:latin`), so two people formatting the same text in
+//!   different ways both keep their change. Children the schema lets a run
+//!   have only one of share an attribute (`r:fill` holds `a:solidFill` or
+//!   `a:gradFill`...), so the last change wins;
 //! - a field's text keeps its characters, each with `fld` = the field
 //!   element without its text, so offsets match the engine's;
 //! - `a:br` is `\u{b}` (as the engine indexes it), with its run properties;
 //! - an equation or any other paragraph child is U+FFFC with `obj` = its XML;
 //! - every paragraph, the last too, ends in `\n` with `p` = its `a:pPr` and
 //!   `e` = its `a:endParaRPr`.
+//!
+//! Bodies this can't carry exactly stay in their shape's XML: text holding
+//! the characters above, an element named in another namespace or prefix
+//! than the writer uses, or Strict OOXML namespaces.
 //!
 //! Offsets count Unicode scalar values, like the engine's text positions;
 //! [`to_utf16`] and [`from_utf16`] convert deltas to and from the UTF-16
@@ -25,7 +31,7 @@
 
 use crate::math::OBJECT_CHAR;
 use crate::math::omml::is_equation_item;
-use crate::xml::{NodeId, Prefix, XmlDoc};
+use crate::xml::{NodeId, Ns, Prefix, XmlDoc};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
@@ -78,6 +84,55 @@ const RUN_PROP_ORDER: &[&str] = &[
     "rtl",
     "extLst",
 ];
+
+/// `a:rPr` children the schema allows only one of at a time (an
+/// `xsd:choice`), with the attribute they share; it sorts where the
+/// group's first member does.
+const RUN_PROP_CHOICES: &[(&str, &[&str])] = &[
+    (
+        "fill",
+        &[
+            "noFill",
+            "solidFill",
+            "gradFill",
+            "blipFill",
+            "pattFill",
+            "grpFill",
+        ],
+    ),
+    ("effect", &["effectLst", "effectDag"]),
+    ("uLn", &["uLnTx", "uLn"]),
+    ("uFill", &["uFillTx", "uFill"]),
+];
+
+/// The attribute name (after [`key::RUN_PROP`]) of an `a:rPr` child.
+fn run_prop_name(local: &str) -> &str {
+    RUN_PROP_CHOICES
+        .iter()
+        .find(|(_, members)| members.contains(&local))
+        .map_or(local, |(name, _)| name)
+}
+
+/// Where a run property attribute's element goes among `a:rPr`'s children.
+fn run_prop_rank(name: &str) -> usize {
+    let local = RUN_PROP_CHOICES
+        .iter()
+        .find(|(group, _)| *group == name)
+        .and_then(|(_, members)| members.first().copied())
+        .unwrap_or(name);
+    RUN_PROP_ORDER
+        .iter()
+        .position(|n| *n == local)
+        .unwrap_or(RUN_PROP_ORDER.len())
+}
+
+/// Characters the codec gives a meaning of its own, so they can't be text.
+fn is_marker(c: char) -> bool {
+    matches!(c, PARAGRAPH_END | LINE_BREAK | OBJECT_CHAR)
+}
+
+/// Strict OOXML namespaces, which the writer would replace.
+const STRICT_NAMESPACES: &str = "http://purl.oclc.org/ooxml/";
 
 /// One character and its attributes.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -185,10 +240,11 @@ fn run_attrs(doc: &XmlDoc, r_pr: Option<NodeId>) -> Option<Attrs> {
         );
     }
     for child in doc.children(r_pr) {
-        attrs.insert(
-            format!("{}{}", key::RUN_PROP, doc.local(child)),
-            xml_of(doc, child),
-        );
+        let name = format!("{}{}", key::RUN_PROP, run_prop_name(doc.local(child)));
+        // Two of one choice: not a valid run to carry.
+        if attrs.insert(name, xml_of(doc, child)).is_some() {
+            return None;
+        }
     }
     Some(attrs)
 }
@@ -198,10 +254,21 @@ impl TextBody {
     /// carry (such a body stays shared whole, with its shape).
     pub fn from_xml(doc: &XmlDoc, body: NodeId) -> Option<Self> {
         let tag = qname(doc, body)?;
+        // The writer declares `p` and `a` (transitional) on the body it
+        // writes, so it can only write a body named with one of them.
+        let named = (tag == "p:txBody" && doc.is(body, Ns::P, "txBody"))
+            || (tag == "a:txBody" && doc.is(body, Ns::A, "txBody"));
+        let bytes = doc.fragment(body).to_bytes();
+        if !named || String::from_utf8_lossy(&bytes).contains(STRICT_NAMESPACES) {
+            return None;
+        }
         let mut head = String::new();
         let mut chars = Vec::new();
         let mut in_paragraphs = false;
         for child in doc.children(body) {
+            if doc.ns(child) != Ns::A {
+                return None;
+            }
             match doc.local(child) {
                 "bodyPr" | "lstStyle" if !in_paragraphs => head.push_str(&xml_of(doc, child)),
                 "p" => {
@@ -306,7 +373,13 @@ impl TextBody {
 fn read_paragraph(doc: &XmlDoc, p: NodeId, chars: &mut Vec<Char>) -> Option<()> {
     let mut end = Attrs::new();
     for child in doc.children(p) {
-        match doc.local(child) {
+        // Elements of other namespaces are kept whole, in place.
+        let local = if doc.ns(child) == Ns::A {
+            doc.local(child)
+        } else {
+            ""
+        };
+        match local {
             "pPr" => {
                 end.insert(key::PARA_PROPS.to_owned(), xml_of(doc, child));
             }
@@ -320,6 +393,9 @@ fn read_paragraph(doc: &XmlDoc, p: NodeId, chars: &mut Vec<Char>) -> Option<()> 
                     .find(|&c| doc.local(c) == "t")
                     .map(|t| doc.text(t))
                     .unwrap_or_default();
+                if text.chars().any(is_marker) {
+                    return None;
+                }
                 for ch in text.chars() {
                     chars.push(Char {
                         ch,
@@ -335,6 +411,10 @@ fn read_paragraph(doc: &XmlDoc, p: NodeId, chars: &mut Vec<Char>) -> Option<()> 
                 });
             }
             "fld" if !is_equation_item(doc, child) => {
+                // The writer puts the text back into an `a:fld` shell.
+                if qname(doc, child).as_deref() != Some("a:fld") {
+                    return None;
+                }
                 let text = doc
                     .children(child)
                     .find(|&c| doc.local(c) == "t")
@@ -350,7 +430,7 @@ fn read_paragraph(doc: &XmlDoc, p: NodeId, chars: &mut Vec<Char>) -> Option<()> 
                 let field = xml_of(&shell, root);
                 let mut attrs = Attrs::new();
                 attrs.insert(key::FIELD.to_owned(), field);
-                if text.is_empty() {
+                if text.is_empty() || text.chars().any(is_marker) {
                     return None;
                 }
                 for ch in text.chars() {
@@ -383,6 +463,8 @@ fn escape_text(out: &mut String, s: &str) {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),
             '>' => out.push_str("&gt;"),
+            // A parser would read a literal one back as a line feed.
+            '\r' => out.push_str("&#13;"),
             _ => out.push(c),
         }
     }
@@ -394,6 +476,10 @@ fn escape_attr(out: &mut String, s: &str) {
             '&' => out.push_str("&amp;"),
             '<' => out.push_str("&lt;"),
             '"' => out.push_str("&quot;"),
+            // A parser would read literal ones back as spaces.
+            '\t' => out.push_str("&#9;"),
+            '\n' => out.push_str("&#10;"),
+            '\r' => out.push_str("&#13;"),
             _ => out.push(c),
         }
     }
@@ -412,13 +498,11 @@ fn write_run_props(out: &mut String, attrs: &Attrs) {
     if props.is_empty() && plain.is_empty() {
         return;
     }
-    let rank = |name: &str| {
-        RUN_PROP_ORDER
-            .iter()
-            .position(|n| *n == name)
-            .unwrap_or(RUN_PROP_ORDER.len())
-    };
-    props.sort_by(|a, b| rank(a.0).cmp(&rank(b.0)).then(a.0.cmp(b.0)));
+    props.sort_by(|a, b| {
+        run_prop_rank(a.0)
+            .cmp(&run_prop_rank(b.0))
+            .then(a.0.cmp(b.0))
+    });
     out.push_str("<a:rPr");
     for (name, value) in plain {
         out.push(' ');
