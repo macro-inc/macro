@@ -5,6 +5,7 @@ use std::sync::Mutex;
 
 use chrono::TimeZone;
 use hosted_runtimes::domain::agent_redelivery::{AgentRedeliveries, AgentRedelivery};
+use hosted_runtimes::domain::computer_admin::ComputerQuery;
 use hosted_runtimes::domain::enrollment::EnrollmentGeneration;
 use hosted_runtimes::domain::ids::HostId;
 use hosted_runtimes::domain::models::ComputerStatusKind;
@@ -382,6 +383,9 @@ impl AgentRedeliveries for Operator {
 }
 
 impl ComputerOperations for Operator {
+    async fn list(&self, _: &ComputerQuery) -> Result<Vec<ComputerFacts>, ComputerError> {
+        unreachable!("agents never list computers")
+    }
     async fn show(&self, computer_id: ComputerId) -> Result<Option<ComputerFacts>, ComputerError> {
         Ok(Some(ComputerFacts {
             id: computer_id,
@@ -394,6 +398,8 @@ impl ComputerOperations for Operator {
             enrollment_generation: Some(EnrollmentGeneration::new(2)),
             hibernated: false,
             enrolled_at: None,
+            created_at: None,
+            setup: None,
         }))
     }
     async fn start_move(

@@ -13,6 +13,7 @@ import type {
   EditResult,
   EntryChange,
   FindOptions,
+  FontResolution,
   LinkRegion,
   PresetPath,
   ShapeGeometryInfo,
@@ -93,6 +94,18 @@ export type PptxRequest =
   | (Base & { kind: 'copySlides'; slides: number[] })
   /** Finds text on every slide; answers `matches`. */
   | (Base & { kind: 'findText'; query: string; options?: FindOptions })
+  /**
+   * Registers a font file for every presentation (no document needed);
+   * answers `fontRegistered` with the faces it added. `key` names the file
+   * (its URL): a file already registered under it is not added again.
+   */
+  | (Base & { kind: 'registerFont'; bytes: ArrayBuffer; key: string })
+  /** The Latin font families the text names; answers `families`. */
+  | (Base & { kind: 'fontFamilies' })
+  /** How each family is drawn; answers `fontResolution`. */
+  | (Base & { kind: 'fontResolution'; families: string[] })
+  /** The families the engine substitutes for one (no document needed). */
+  | (Base & { kind: 'fontSubstitutes'; family: string })
   /** Renders linear text as a PNG (no document needed); answers `png`. */
   | (Base & {
       kind: 'renderEquation';
@@ -184,4 +197,7 @@ type PptxAnswer =
   | { id: number; ok: true; kind: 'clipboard'; payload: ClipboardPayload }
   | { id: number; ok: true; kind: 'matches'; matches: TextMatch[] }
   | { id: number; ok: true; kind: 'png'; bytes: Uint8Array }
+  | { id: number; ok: true; kind: 'fontRegistered'; faces: number }
+  | { id: number; ok: true; kind: 'families'; families: string[] }
+  | { id: number; ok: true; kind: 'fontResolution'; fonts: FontResolution[] }
   | { id: number; ok: false; error: string };
