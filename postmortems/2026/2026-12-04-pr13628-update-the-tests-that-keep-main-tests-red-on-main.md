@@ -22,6 +22,7 @@ paths:
   - "apps/web/src/features/property/editors/selectors/StartDueSelector.test.tsx"
   - "apps/web/src/features/email-view/components/EmailEmptyState.connect.test.tsx"
   - "crates/soup_filter_cache_adapter/fixtures/web-viewer-inboxes.json"
+  - "crates/soup_filter_cache_adapter/src/mail/test/viewer_inboxes.rs"
   - "crates/soup_sync_stream/src/catalog/test/client_queries.json"
   - "crates/agent_code_mode/src/domain/documentation/test.rs"
   - "services/agent_harness_service/src/code_mode/test.rs"
@@ -32,7 +33,7 @@ source: written
 
 # fix(ci): update the tests that keep Main Tests red on main
 
-[#13628](https://github.com/macro-inc/macro/pull/13628), merged 2026-12-04.
+[#13628](https://github.com/macro-inc/macro/pull/13628).
 
 ## Symptom
 
