@@ -17,7 +17,7 @@ const FOOTER: &str = "Press enter to confirm or esc to go back";
 pub(super) const CONFIG_ID: &str = "reasoning_effort";
 
 /// Never reinterpret multiline prompts or longer prose as a setting change.
-pub(super) fn command(text: &str) -> Option<Result<Option<&str>, RpcError>> {
+pub(super) fn command(text: &str) -> Option<Result<Option<&str>, Error>> {
     let text = text.trim();
     if text.contains(['\n', '\r']) {
         return None;
@@ -34,7 +34,7 @@ pub(super) fn command(text: &str) -> Option<Result<Option<&str>, RpcError>> {
         None | Some("status") => Ok(None),
         Some("default" | "auto") => Ok(Some("default")),
         Some(value) if LEVELS.iter().any(|(id, _)| *id == value) => Ok(Some(value)),
-        _ => Err(RpcError::invalid(
+        _ => Err(invalid_params(
             "unknown effort; use /effort to see the session's choices",
         )),
     })
@@ -85,30 +85,26 @@ impl Adapter {
             .cloned()
     }
 
-    pub(super) async fn set_effort(
-        &self,
-        session: &Session,
-        value: &str,
-    ) -> Result<Value, RpcError> {
+    pub(super) async fn set_effort(&self, session: &Session, value: &str) -> Result<Value, Error> {
         tokio::time::timeout(Duration::from_secs(20), async {
             if session.prompt_pending.load(Ordering::SeqCst) {
-                return Err(RpcError::invalid("cannot change effort during a turn"));
+                return Err(invalid_params("cannot change effort during a turn"));
             }
             let guard = tokio::time::timeout(Duration::from_secs(3), session.live.lock())
                 .await
-                .map_err(|_| RpcError::invalid("native session is busy; retry the selection"))?;
+                .map_err(|_| invalid_params("native session is busy; retry the selection"))?;
             if session.prompt_pending.load(Ordering::SeqCst) {
-                return Err(RpcError::invalid("cannot change effort during a turn"));
+                return Err(invalid_params("cannot change effort during a turn"));
             }
             let live = guard.as_ref().ok_or_else(|| {
-                RpcError::invalid("start the native session before selecting effort")
+                invalid_params("start the native session before selecting effort")
             })?;
             self.codex_effort(session, live, Some(value)).await?;
             Ok(json!({"configOptions":self.session_options(session)}))
         })
         .await
         .map_err(|_| {
-            RpcError::internal("effort change was not confirmed; check the native session in Herdr")
+            internal_error("effort change was not confirmed; check the native session in Herdr")
         })?
     }
 
@@ -117,20 +113,20 @@ impl Adapter {
         session: &Session,
         live: &Live,
         requested: Option<&str>,
-    ) -> Result<String, RpcError> {
+    ) -> Result<String, Error> {
         let herdr = self
             .herdr
             .as_ref()
-            .ok_or_else(|| RpcError::internal("Herdr is unavailable"))?;
+            .ok_or_else(|| internal_error("Herdr is unavailable"))?;
         let info = herdr.agent_info(&live.name).await?;
         if !same_session(session, &info) || !matches!(info.status.as_str(), "idle" | "done") {
-            return Err(RpcError::invalid(
+            return Err(invalid_params(
                 "finish the current native turn or dialog before changing effort",
             ));
         }
         let screen = herdr.read_agent(&live.name).await?;
         let (model, current) = codex_footer(&screen).ok_or_else(|| {
-            RpcError::invalid(
+            invalid_params(
                 "cannot read Codex's active model and effort; return to its composer in Herdr",
             )
         })?;
@@ -161,7 +157,7 @@ impl Adapter {
             preset
                 .and_then(|preset| preset["default_reasoning_level"].as_str())
                 .ok_or_else(|| {
-                    RpcError::invalid(
+                    invalid_params(
                         "Codex's default effort is unavailable; choose an explicit level",
                     )
                 })?
@@ -171,7 +167,7 @@ impl Adapter {
         if !LEVELS.iter().any(|(id, _)| *id == wanted)
             || (!choices.is_empty() && !choices.contains(&wanted) && current != wanted)
         {
-            return Err(RpcError::invalid(format!(
+            return Err(invalid_params(format!(
                 "{model} supports: {}",
                 choices.join(", ")
             )));
