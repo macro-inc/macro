@@ -67,7 +67,7 @@ a complete one without a tunnel; with one, it looks like this:
     datadog.apiKeyFile = "/var/lib/macro/datadog-api-key";
     # Host and per-computer metrics for the Grafana fleet dashboard.
     alloy = { enable = true; passwordFile = "/var/lib/macro/metrics-remote-write-password"; };
-    # ROOT_DISK_GIB in crates/hosted_runtimes/src/domain/image.rs.
+    # ROOT_DISK_GIB in crates/ai/teammates/hosted_runtimes/core/src/image.rs.
     storage.goldenRootDiskGib = 32;
     environment = "prod";
   };

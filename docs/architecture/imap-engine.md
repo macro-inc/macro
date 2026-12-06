@@ -9,11 +9,11 @@ commands. See [email backend](email-backend.md) for the shared mailbox workers.
 
 ## Boundaries and credentials
 
-`imap_engine::domain` owns the closed operations, identity and journal rules,
+`imap_engine_core` owns the closed operations, identity and journal rules,
 credential binding, draft versions and submission admission. Its ports describe
 persistence, credential encryption, provider transport, discovery, settings,
 host notifications and configuration changes. Its inbound ports are typed
-traits in `domain/inbound.rs`: `ImapAccounts`, `ImapMailbox`, `ImapCommands`,
+traits in `core/src/inbound_ports.rs`: `ImapAccounts`, `ImapMailbox`, `ImapCommands`,
 `ImapDrafts` and `ImapRuntime`. Every account call takes the exact binding (link
 and both generations) and its admission class; errors are the engine's closed
 `Error`, passed to the email gateway as is. PostgreSQL, KMS, DNS and mail
@@ -22,7 +22,7 @@ engine per process; `pubsub_workers` runs its scheduler, account actors and
 IDLE on the workers' task tracker and shutdown token, and the API builds the
 engine without running it.
 
-Identifiers and counters are distinct types in `domain/ids.rs`, from the ports
+Identifiers and counters are distinct types in `core/src/ids.rs`, from the ports
 through `sync_core` to the adapters. `Uid`, `UidValidity` and `UidNext` are
 nonzero (RFC 3501), `ModSeq` is nonzero and fits PostgreSQL's `bigint`
 (RFC 7162), and `PartPath` is a one-based MIME section path of bounded depth.
@@ -522,7 +522,7 @@ Lifetime accounting is not a daily transfer budget or recent-first backfill.
 ### Incremental folder synchronization
 
 Synchronization is a port of EmailEngine 2.89.0's per-folder state machine
-([provenance](../../crates/imap_engine/PROVENANCE.md)). `domain/sync_core` is pure:
+([provenance](../../crates/email/imap_engine/PROVENANCE.md)). `core/src/sync_core` is pure:
 `precheck` (syncOnce) decides from STATUS whether to SELECT, `plan` (onOpen) picks
 Skip, NewOnly, ChangedSince, FullScan, Resume or Rebuild from SELECT's counters,
 `get_fetch_range` sizes UID windows, and `reconcile_page` (syncFetchedChunk,
@@ -530,9 +530,9 @@ gapDeletions, expungeTrailing) compares one page with the same UID range of the
 index. `service/folder_sync.rs` is the driver, split by responsibility under
 `service/folder_sync/` (catalog, maintenance, folder, scan, headers, arrivals,
 departures, changes, gmail_feeds, page_write), over two ports: `FolderReader`
-(STATUS, SELECT, UID FETCH, implemented by `outbound/protocol/folder_reader.rs`)
+(STATUS, SELECT, UID FETCH, implemented by `outbound/src/protocol/folder_reader.rs`)
 and `FolderIndex` (range reads and fenced page writes, implemented by
-`outbound/postgres/folder_index.rs`).
+`outbound/src/postgres/folder_index.rs`).
 
 | Case | IMAP commands |
 | --- | --- |
@@ -917,7 +917,7 @@ persist in task-owned volumes; rerunning setup preserves them.
 
 ## End-to-end tests
 
-Real IMAP scenarios in `crates/email_e2e` set `StackOptions { imap: true, .. }`.
+Real IMAP scenarios in `crates/testing/email_e2e` set `StackOptions { imap: true, .. }`.
 Prepare and start `docker/imap-lab` first; `email_service` and `pubsub_workers`
 run the engine in process with the lab's endpoints, trust root and KMS.
 `Stack::stop_workers` kills the engine with the workers, and
@@ -933,22 +933,22 @@ oracle. Each unique user has a separate real mailbox, and the existing
 
 ## Engine invariants
 
-The rules below were the engine's agent guide; `crates/imap_engine/AGENTS.md`
+The rules below were the engine's agent guide; `crates/email/imap_engine/AGENTS.md`
 keeps only the gotchas most likely to be broken. Read this section before
 changing sync claims, budgets, IDLE, moves, submission or Sent-copy handling.
-[Upstream provenance](../../crates/imap_engine/PROVENANCE.md) records the port
+[Upstream provenance](../../crates/email/imap_engine/PROVENANCE.md) records the port
 source.
 
 ### Checks and test fixtures
 - SMTP reconnect tests generate ephemeral TLS identities with OpenSSL from the dev shell/CI.
-- `cargo test -p imap_engine` with SQLX_OFFLINE unset and a migrated local database.
-- `cargo check -p imap_engine`.
-- Run `cargo test -p imap_engine real_tls_incremental_sync -- --ignored --nocapture`
+- `cargo test -p 'imap_engine_*'` with SQLX_OFFLINE unset and a migrated local database.
+- `cargo check -p 'imap_engine_*'`.
+- Run `cargo test -p imap_engine_outbound real_tls_incremental_sync -- --ignored --nocapture`
   for scale evidence against the docker/imap-lab Dovecot server. Each test seeds a new
   unique 1,000/100,000/300,000-message mailbox with MULTIAPPEND, preserves it, and
   reports per-pass time, IMAP round trips and peak RSS for the initial, unchanged,
   one-flag and one-expunge passes through the real driver and PostgreSQL index.
-- `crates/imap_engine/src/domain/bounce/corpus.rs` exercises synthetic DSN, complaint and automated-reply MIME
+- `crates/email/imap_engine/core/src/bounce/corpus.rs` exercises synthetic DSN, complaint and automated-reply MIME
   shapes offline. The per-host IDLE and folder-health tests run in the same crate.
 - Read the [port coverage ledger](../design/imap-smtp-port-ledger.md) when
   comparing an upstream behavior or changing a recorded compatibility assumption.
@@ -1014,7 +1014,7 @@ source.
   published path other than the indexed one while rows exist is a rebuild with a
   new projection generation, and monitoring changes alone never retire rows.
   Commit a reset with the progress it owes. The address-space property test in
-  `crates/imap_engine/src/domain/service/test/folder_sync/address_space.rs` covers catalog
+  `crates/email/imap_engine/core/src/service/test/folder_sync/address_space.rs` covers catalog
   transitions; extend it when adding one. Readers treat only a folder's current, unqueued
   incarnation as membership. Decide identity and membership from exact-key reads; capped sets
   (`locations_of`, `candidates`) are heuristics only. Engine tests shrink budgets with

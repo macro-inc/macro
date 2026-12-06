@@ -1,0 +1,240 @@
+diff --git a/crates/databases/saved_views/Cargo.toml b/crates/databases/saved_views/Cargo.toml
+index 4fb0f50af55..f16b8579b9e 100644
+--- a/crates/databases/saved_views/Cargo.toml
++++ b/crates/databases/saved_views/Cargo.toml
+@@ -6,12 +6,5 @@ version = "0.1.0"
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+-chrono = { workspace = true }
+-entity_kind = { workspace = true }
+-macro_uuid = { workspace = true }
+ saved_views_core = { workspace = true, default-features = false }
+ saved_views_outbound = { workspace = true, default-features = false }
+-serde = { workspace = true, features = ["derive"] }
+-serde_json = { workspace = true }
+-utoipa = { workspace = true, features = ["uuid"] }
+-uuid = { workspace = true }
+diff --git a/crates/databases/saved_views/core/Cargo.toml b/crates/databases/saved_views/core/Cargo.toml
+index 232e8b96c9c..c7fb52d4ab7 100644
+--- a/crates/databases/saved_views/core/Cargo.toml
++++ b/crates/databases/saved_views/core/Cargo.toml
+@@ -9,6 +9,7 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ async-trait = { workspace = true }
+ chrono = { workspace = true }
+ entity_kind = { workspace = true }
++macro_uuid = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true, features = ["derive"] }
+ serde_json = { workspace = true }
+diff --git a/crates/databases/saved_views/core/src/lib.rs b/crates/databases/saved_views/core/src/lib.rs
+index 98438ebf378..943f3484d3e 100644
+--- a/crates/databases/saved_views/core/src/lib.rs
++++ b/crates/databases/saved_views/core/src/lib.rs
+@@ -1,6 +1,5 @@
+ //! Saved-view policy and persistence ports. Configurations belong to their consumers.
+ 
+-use crate::View;
+ use entity_kind::EntityAppearance;
+ use serde_json::Value;
+ use std::{
+@@ -849,3 +848,7 @@ impl<R: ViewRepository, M: MembershipPort, N: ChangeNotifier> SavedViewApi
+ }
+ 
+ mod storage;
++mod view;
++
++pub use storage::{ExcludedDefaultViewStorage, ViewPatch};
++pub use view::{ExcludedDefaultView, View};
+diff --git a/crates/databases/saved_views/core/src/view.rs b/crates/databases/saved_views/core/src/view.rs
+new file mode 100644
+index 00000000000..d5978f8d507
+--- /dev/null
++++ b/crates/databases/saved_views/core/src/view.rs
+@@ -0,0 +1,70 @@
++use chrono::{DateTime, Utc};
++use macro_uuid::generate_uuid_v7;
++use serde::{Deserialize, Serialize};
++use utoipa::ToSchema;
++use uuid::Uuid;
++
++#[derive(Clone, Serialize, Deserialize, Debug, ToSchema)]
++#[serde(rename_all = "camelCase")]
++pub struct View {
++    pub id: Uuid,
++    pub user_id: String,
++    pub name: String,
++    /// It is an explicit choice that the structure of the view configuration
++    /// is up to the frontend. The structure and composition of view configuration
++    /// is still very much in flux.
++    pub config: serde_json::Value,
++    /// Validated icon and color metadata, independent of configuration revisions.
++    #[serde(default)]
++    pub appearance: Option<entity_kind::EntityAppearance>,
++    pub created_at: DateTime<Utc>,
++    pub updated_at: DateTime<Utc>,
++    /// Optimistic-write revision, omitted from legacy REST responses.
++    #[serde(skip)]
++    #[schema(ignore)]
++    pub revision: i64,
++    /// Requested share; effective visibility is determined by the service.
++    #[serde(skip)]
++    #[schema(ignore)]
++    pub shared_team_id: Option<Uuid>,
++}
++
++impl View {
++    pub fn new(user_id: String, name: String, config: serde_json::Value) -> Self {
++        let now = Utc::now();
++        Self {
++            id: generate_uuid_v7(),
++            user_id,
++            name,
++            config,
++            appearance: None,
++            created_at: now,
++            updated_at: now,
++            revision: 1,
++            shared_team_id: None,
++        }
++    }
++}
++
++/// Frontend can define any set of its own default views for the user.
++/// This is a list of views that are excluded from the default views list on the frontend.
++///
++/// It is important that the frontend can quickly iterate on default views, for that reason
++/// we don't keep track of default views in the database, only those that are explicitly excluded.
++#[derive(Clone, Serialize, Deserialize, Debug, ToSchema)]
++#[serde(rename_all = "camelCase")]
++pub struct ExcludedDefaultView {
++    pub id: Uuid,
++    pub user_id: String,
++    pub default_view_id: String,
++}
++
++impl ExcludedDefaultView {
++    pub fn new(user_id: String, default_view_id: String) -> Self {
++        Self {
++            id: generate_uuid_v7(),
++            user_id,
++            default_view_id,
++        }
++    }
++}
+diff --git a/crates/databases/saved_views/outbound/src/lib.rs b/crates/databases/saved_views/outbound/src/lib.rs
+index 09936d6fe77..06e366f38b6 100644
+--- a/crates/databases/saved_views/outbound/src/lib.rs
++++ b/crates/databases/saved_views/outbound/src/lib.rs
+@@ -3,3 +3,5 @@
+ pub mod merge;
+ 
+ mod pgsql;
++
++pub use pgsql::PgViewStorage;
+diff --git a/crates/databases/saved_views/outbound/src/pgsql.rs b/crates/databases/saved_views/outbound/src/pgsql.rs
+index 20ec90636af..72e90fd8efd 100644
+--- a/crates/databases/saved_views/outbound/src/pgsql.rs
++++ b/crates/databases/saved_views/outbound/src/pgsql.rs
+@@ -1,6 +1,4 @@
+-use crate::{ExcludedDefaultView, View};
+-use saved_views_core::PositionedView;
+-use saved_views_core::storage::ExcludedDefaultViewStorage;
++use saved_views_core::{ExcludedDefaultView, ExcludedDefaultViewStorage, PositionedView, View};
+ use sqlx::PgPool;
+ use uuid::Uuid;
+ 
+diff --git a/crates/databases/saved_views/src/lib.rs b/crates/databases/saved_views/src/lib.rs
+index d868e7440e8..b8a60eec477 100644
+--- a/crates/databases/saved_views/src/lib.rs
++++ b/crates/databases/saved_views/src/lib.rs
+@@ -7,87 +7,5 @@
+ /// The domain: models, ports and services. No I/O (`saved_views_core`).
+ pub use saved_views_core as domain;
+ 
+-pub use saved_views_outbound::merge;
+-
+-use saved_views_outbound::pgsql;
+-
+-use saved_views_core::storage;
+-
+-use chrono::{DateTime, Utc};
+-
+-use macro_uuid::generate_uuid_v7;
+-
+-use serde::{Deserialize, Serialize};
+-
+-use utoipa::ToSchema;
+-
+-use uuid::Uuid;
+-
+-pub use pgsql::PgViewStorage;
+-
+-pub use storage::{ExcludedDefaultViewStorage, ViewPatch};
+-
+-#[derive(Clone, Serialize, Deserialize, Debug, ToSchema)]
+-#[serde(rename_all = "camelCase")]
+-pub struct View {
+-    pub id: Uuid,
+-    pub user_id: String,
+-    pub name: String,
+-    /// It is an explicit choice that the structure of the view configuration
+-    /// is up to the frontend. The structure and composition of view configuration
+-    /// is still very much in flux.
+-    pub config: serde_json::Value,
+-    /// Validated icon and color metadata, independent of configuration revisions.
+-    #[serde(default)]
+-    pub appearance: Option<entity_kind::EntityAppearance>,
+-    pub created_at: DateTime<Utc>,
+-    pub updated_at: DateTime<Utc>,
+-    /// Optimistic-write revision, omitted from legacy REST responses.
+-    #[serde(skip)]
+-    #[schema(ignore)]
+-    pub revision: i64,
+-    /// Requested share; effective visibility is determined by the service.
+-    #[serde(skip)]
+-    #[schema(ignore)]
+-    pub shared_team_id: Option<Uuid>,
+-}
+-
+-impl View {
+-    pub fn new(user_id: String, name: String, config: serde_json::Value) -> Self {
+-        let now = Utc::now();
+-        Self {
+-            id: generate_uuid_v7(),
+-            user_id,
+-            name,
+-            config,
+-            appearance: None,
+-            created_at: now,
+-            updated_at: now,
+-            revision: 1,
+-            shared_team_id: None,
+-        }
+-    }
+-}
+-
+-/// Frontend can define any set of its own default views for the user.
+-/// This is a list of views that are excluded from the default views list on the frontend.
+-///
+-/// It is important that the frontend can quickly iterate on default views, for that reason
+-/// we don't keep track of default views in the database, only those that are explicitly excluded.
+-#[derive(Clone, Serialize, Deserialize, Debug, ToSchema)]
+-#[serde(rename_all = "camelCase")]
+-pub struct ExcludedDefaultView {
+-    id: Uuid,
+-    pub user_id: String,
+-    pub default_view_id: String,
+-}
+-
+-impl ExcludedDefaultView {
+-    pub fn new(user_id: String, default_view_id: String) -> Self {
+-        Self {
+-            id: generate_uuid_v7(),
+-            user_id,
+-            default_view_id,
+-        }
+-    }
+-}
++pub use saved_views_core::{ExcludedDefaultView, ExcludedDefaultViewStorage, View, ViewPatch};
++pub use saved_views_outbound::{PgViewStorage, merge};
