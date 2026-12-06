@@ -1,4 +1,5 @@
 import { $isListNode } from '@lexical/list';
+import { $isHeadingNode, $isQuoteNode } from '@lexical/rich-text';
 import {
   $applyNodeReplacement,
   $createParagraphNode,
@@ -177,10 +178,37 @@ export function $isCalloutChild(node: LexicalNode): boolean {
 }
 
 /**
+ * Moves the children `isOutside` picks out of the callout, in place: the
+ * callout splits around them into callouts of the same tone, so every block
+ * keeps its order. A callout left empty is removed.
+ */
+function $splitCallout(
+  callout: CalloutNode,
+  isOutside: (child: LexicalNode) => boolean
+): void {
+  let current: CalloutNode | null = callout;
+  let last: LexicalNode = callout;
+  for (const child of callout.getChildren()) {
+    if (isOutside(child)) {
+      last.insertAfter(child);
+      last = child;
+      current = null;
+      continue;
+    }
+    if (!current) {
+      current = $createCalloutNode(callout.getTone());
+      last.insertAfter(current);
+      last = current;
+    }
+    if (current !== callout) current.append(child);
+  }
+  if (callout.isEmpty()) callout.remove();
+}
+
+/**
  * Keeps a callout to paragraphs and lists. Inline runs are wrapped in a
  * paragraph; any other block (a callout, table, database, heading…) moves out
- * in place, splitting the callout so the blocks keep their order. An empty
- * callout gets an empty paragraph.
+ * in place. An empty callout gets an empty paragraph.
  */
 export function $normalizeCalloutChildren(callout: CalloutNode): void {
   const children = callout.getChildren();
@@ -189,36 +217,61 @@ export function $normalizeCalloutChildren(callout: CalloutNode): void {
     return;
   }
   if (children.every($isCalloutChild)) return;
-
-  let current: CalloutNode | null = callout;
-  let last: LexicalNode = callout;
   let inlineRun: ParagraphNode | null = null;
   for (const child of children) {
-    const allowed = $isCalloutChild(child);
-    if (!allowed && !child.isInline()) {
-      last.insertAfter(child);
-      last = child;
-      current = null;
+    if (!child.isInline()) {
       inlineRun = null;
-      continue;
-    }
-    if (!current) {
-      current = $createCalloutNode(callout.getTone());
-      last.insertAfter(current);
-      last = current;
-    }
-    if (allowed) {
-      inlineRun = null;
-      current.append(child);
       continue;
     }
     if (!inlineRun) {
       inlineRun = $createParagraphNode();
-      current.append(inlineRun);
+      child.insertBefore(inlineRun);
     }
     inlineRun.append(child);
   }
-  if (callout.isEmpty()) callout.remove();
+  $splitCallout(callout, (child) => !$isCalloutChild(child));
+}
+
+/**
+ * Wraps blocks in one callout placed where the first was. Headings and quotes
+ * become paragraphs; blocks a callout can't hold stay outside it, in order.
+ * Returns the callout holding the first wrapped block, if any.
+ */
+export function $wrapInCallout(
+  blocks: LexicalNode[],
+  tone: CalloutTone = DEFAULT_CALLOUT_TONE
+): CalloutNode | null {
+  const targets = blocks.filter(
+    (block) => block.isAttached() && !$isCalloutNode(block)
+  );
+  if (targets.length === 0) return null;
+  const callout = $createCalloutNode(tone);
+  targets[0].insertBefore(callout);
+  for (const block of targets) {
+    if ($isHeadingNode(block) || $isQuoteNode(block)) {
+      const paragraph = block.replace($createParagraphNode(), true);
+      callout.append(paragraph);
+      continue;
+    }
+    callout.append(block);
+  }
+  const first = callout.getFirstChild();
+  $normalizeCalloutChildren(callout);
+  const holder = first?.getParent();
+  return $isCalloutNode(holder) ? holder : null;
+}
+
+/** Moves blocks out of the callouts that hold them, splitting each in place. */
+export function $liftOutOfCallouts(blocks: LexicalNode[]): void {
+  const keys = new Set(blocks.map((block) => block.getKey()));
+  const callouts = new Map<NodeKey, CalloutNode>();
+  for (const block of blocks) {
+    const parent = block.getParent();
+    if ($isCalloutNode(parent)) callouts.set(parent.getKey(), parent);
+  }
+  for (const callout of callouts.values()) {
+    $splitCallout(callout, (child) => keys.has(child.getKey()));
+  }
 }
 
 /**

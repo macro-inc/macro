@@ -4,7 +4,7 @@ import {
   $convertToMarkdownString,
   type Transformer,
 } from '@lexical/markdown';
-import { $isQuoteNode } from '@lexical/rich-text';
+import { $createHeadingNode, $isQuoteNode } from '@lexical/rich-text';
 import { $createTableNodeWithDimensions } from '@lexical/table';
 import {
   $createParagraphNode,
@@ -21,7 +21,9 @@ import {
   $createCalloutNode,
   $exitCalloutOnEnter,
   $isCalloutNode,
+  $liftOutOfCallouts,
   $normalizeCalloutChildren,
+  $wrapInCallout,
   type CalloutNode,
 } from '../nodes/CalloutNode';
 import {
@@ -299,6 +301,48 @@ describe('callout node', () => {
         selection.anchor.set(empty.getKey(), 0, 'element');
         selection.focus.set(empty.getKey(), 0, 'element');
         expect($exitCalloutOnEnter(selection)).toBe(false);
+      },
+      { discrete: true }
+    );
+  });
+
+  it('wraps blocks into one callout, turning headings into paragraphs', () => {
+    const editor = createTestEditor();
+    editor.update(
+      () => {
+        const heading = $createHeadingNode('h2').append($createTextNode('a'));
+        const paragraph = $createParagraphNode().append($createTextNode('b'));
+        $getRoot().append(heading, paragraph);
+        const callout = $wrapInCallout([heading, paragraph], 'warning');
+        expect(callout?.getTone()).toBe('warning');
+        expect($getRoot().getChildren()).toHaveLength(1);
+        expect(callout?.getChildren().every($isParagraphNode)).toBe(true);
+        expect(callout?.getTextContent()).toBe('a\n\nb');
+      },
+      { discrete: true }
+    );
+  });
+
+  it('lifts selected blocks out, keeping the rest in callouts', () => {
+    const editor = createTestEditor();
+    editor.update(
+      () => {
+        const [a, b, c] = ['a', 'b', 'c'].map((text) =>
+          $createParagraphNode().append($createTextNode(text))
+        );
+        $getRoot().append($createCalloutNode('success').append(a, b, c));
+        $liftOutOfCallouts([b]);
+        const children = $getRoot().getChildren();
+        expect(children.map((child) => child.getType())).toEqual([
+          'callout',
+          'paragraph',
+          'callout',
+        ]);
+        expect(children.map((child) => child.getTextContent())).toEqual([
+          'a',
+          'b',
+          'c',
+        ]);
       },
       { discrete: true }
     );
