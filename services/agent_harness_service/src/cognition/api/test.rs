@@ -76,3 +76,25 @@ async fn prefixed_openapi_declares_the_cognition_server() {
         Some(GATEWAY_PATH_PREFIX)
     );
 }
+
+/// The raw OpenAI proxy is gone: a signed-in caller's body never reaches a
+/// provider on Macro's key without admission and a usage record.
+#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
+async fn no_raw_chat_completions_proxy(pool: sqlx::PgPool) {
+    let state = (*context::test::test_api_context(pool).await).clone();
+    let app = mount_router(api_router(state));
+    for path in [
+        "/cognition/chat/completions",
+        "/cognition/v1/chat/completions",
+    ] {
+        let response = app
+            .clone()
+            .oneshot(context::test::authorized_request(
+                path,
+                serde_json::json!({"model": "gpt-4o-mini", "messages": []}),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
+    }
+}
