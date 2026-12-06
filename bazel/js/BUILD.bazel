@@ -1,0 +1,10 @@
+# Scripts the JS rules run (defs.bzl, wasm.bzl) and the repository rules read.
+exports_files(
+    [
+        "npm_finalize.mjs",
+        "runner.mjs",
+        "wasm_keys.ts",
+        "wasm_pack.mjs",
+    ],
+    visibility = ["//visibility:public"],
+)
