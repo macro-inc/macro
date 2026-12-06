@@ -423,7 +423,12 @@ async fn push(
                 span.record("proxy_id", tracing::field::display(setting.proxy_id));
                 span.record("generation", setting.generation);
                 span.record("valid_for_ms", setting.valid_for_ms);
-                (BrowserCommand::Lease { setting }, LEASE_DEADLINE)
+                (
+                    BrowserCommand::Lease {
+                        setting: Box::new(setting),
+                    },
+                    LEASE_DEADLINE,
+                )
             }
             None => {
                 span.record("network", "direct");

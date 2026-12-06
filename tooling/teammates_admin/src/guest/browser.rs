@@ -361,7 +361,7 @@ impl Network {
                 request = requests.recv() => match request {
                     Some(Request::Command(command, answer)) => {
                         let outcome = match command {
-                            BrowserCommand::Lease { setting } => self.lease(setting).await,
+                            BrowserCommand::Lease { setting } => self.lease(*setting).await,
                             BrowserCommand::None {} => self.none().await,
                         };
                         let _ = answer.send(outcome);

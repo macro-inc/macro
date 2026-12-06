@@ -477,7 +477,7 @@ async fn a_browser_lease_answers_a_kind_and_its_fallback_is_an_event() {
     computer.commands.receive(envelope(
         FIRST_ID,
         GuestCommand::Browser(BrowserCommand::Lease {
-            setting: setting(3),
+            setting: Box::new(setting(3)),
         }),
     ));
     assert_eq!(
@@ -495,7 +495,7 @@ async fn a_browser_lease_answers_a_kind_and_its_fallback_is_an_event() {
     computer.commands.receive(envelope(
         SECOND_ID,
         GuestCommand::Browser(BrowserCommand::Lease {
-            setting: setting(4),
+            setting: Box::new(setting(4)),
         }),
     ));
     let GuestFrame::Event {

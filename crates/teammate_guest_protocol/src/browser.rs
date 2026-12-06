@@ -30,7 +30,7 @@ pub enum BrowserCommand {
     /// browser falls back to direct.
     Lease {
         /// The lease.
-        setting: BrowserSetting,
+        setting: Box<BrowserSetting>,
     },
     /// No residential IP: the browser runs directly from the computer.
     None {},

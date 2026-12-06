@@ -206,7 +206,11 @@ fn browser_with(config: BrowserConfig) -> Browser {
 
 impl Browser {
     async fn lease(&self, setting: BrowserSetting) -> BrowserOutcome {
-        self.network.run(BrowserCommand::Lease { setting }).await
+        self.network
+            .run(BrowserCommand::Lease {
+                setting: Box::new(setting),
+            })
+            .await
     }
 
     fn published(&self) -> serde_json::Value {

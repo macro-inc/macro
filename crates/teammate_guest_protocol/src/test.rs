@@ -95,9 +95,9 @@ fn command(capability: Capability) -> GuestCommand {
             harness_id: Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_0a01),
         }),
         Capability::ClipboardCheck => GuestCommand::Clipboard(ClipboardCommand::Check {}),
-        Capability::BrowserLease => {
-            GuestCommand::Browser(BrowserCommand::Lease { setting: setting() })
-        }
+        Capability::BrowserLease => GuestCommand::Browser(BrowserCommand::Lease {
+            setting: Box::new(setting()),
+        }),
         Capability::BrowserNone => GuestCommand::Browser(BrowserCommand::None {}),
     }
 }
