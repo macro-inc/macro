@@ -1390,7 +1390,7 @@ fn outlines_bind_every_chart_type_with_workbook_cells() {
         combo
             .plots
             .iter()
-            .map(|p| p.kind.as_str())
+            .map(|p| p.kind.name())
             .collect::<Vec<_>>(),
         ["column", "line"]
     );
@@ -1941,7 +1941,7 @@ fn set_series_chart_type_builds_and_undoes_a_combination() {
     let kinds: Vec<(&str, bool)> = combo
         .plots
         .iter()
-        .map(|p| (p.kind.as_str(), p.secondary_axis))
+        .map(|p| (p.kind.name(), p.secondary_axis))
         .collect();
     assert_eq!(kinds, [("column", false), ("line", true)]);
     assert_eq!(combo.series[1].plot, 1);

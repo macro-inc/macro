@@ -502,9 +502,9 @@ export type ChartPlotOutline = {
    *  `bar`, `column`, `line`, `pie`, `doughnut`, `area`, `scatter`,
    *  `radar`, `bubble`, or `stock`.
    */
-  kind: string;
+  kind: ChartKind;
   /**  `clustered`, `stacked`, `percentStacked`, or `standard` (bars, lines, areas). */
-  grouping?: string;
+  grouping?: ChartGrouping;
   /**  Whether the plot is drawn against a second pair of axes. */
   secondaryAxis: boolean;
 };

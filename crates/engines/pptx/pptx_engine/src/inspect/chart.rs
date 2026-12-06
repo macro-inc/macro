@@ -161,9 +161,9 @@ pub(crate) fn chart_outline(
         .iter()
         .enumerate()
         .map(|(i, g)| ChartPlotOutline {
-            kind: plot_kind(g).to_owned(),
+            kind: ChartKind::from_name(plot_kind(g)),
             grouping: matches!(g.kind, Kind::Bar | Kind::Line | Kind::Area)
-                .then(|| grouping_name(g.grouping).to_owned()),
+                .then(|| ChartGrouping::from_name(grouping_name(g.grouping))),
             secondary_axis: i > 0
                 && !g.ax_ids.is_empty()
                 && m.groups.first().is_some_and(|f| f.ax_ids != g.ax_ids),

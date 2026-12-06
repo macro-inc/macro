@@ -290,10 +290,10 @@ pub struct ChartSeriesOutline {
 pub struct ChartPlotOutline {
     /// `bar`, `column`, `line`, `pie`, `doughnut`, `area`, `scatter`,
     /// `radar`, `bubble`, or `stock`.
-    pub kind: String,
+    pub kind: ChartKind,
     /// `clustered`, `stacked`, `percentStacked`, or `standard` (bars, lines, areas).
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub grouping: Option<String>,
+    pub grouping: Option<ChartGrouping>,
     /// Whether the plot is drawn against a second pair of axes.
     pub secondary_axis: bool,
 }
