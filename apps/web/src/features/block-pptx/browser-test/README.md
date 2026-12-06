@@ -84,6 +84,10 @@ open as an invalid zip archive. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
 when the bundled browser is not installed. Failure traces and screenshots stay
 in the ignored `test-results/` folder.
 
+`/ai-tool-rows.html` mounts the chat rows of `RenderPresentation` and
+`EditPresentation` results; its test answers the deck render route with
+generated PNGs and checks the rows load slide images only from that route.
+
 ## Collaboration
 
 `collaboration.browser.e2e.ts` opens several people (each on its own

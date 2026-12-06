@@ -689,6 +689,10 @@ export {
   type SetContentOptions,
 } from './entities/documents/markdown';
 export type { FileContent } from './entities/documents/namespace';
+export type {
+  PresentationRender,
+  PresentationRenderImage,
+} from './entities/documents/office-files';
 export {
   CommentQuoteNotPlacedError,
   type TextComment,

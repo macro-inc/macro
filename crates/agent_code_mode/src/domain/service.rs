@@ -442,9 +442,11 @@ pub fn covered_by_code_sdk(name: &str, user_tool: bool) -> bool {
                 // User.activity(), macro.activity.mine() and Initiative.activity().
                 | "GetUserActivity"
                 | "ReadInitiativeActivity"
-                // Document.readPresentation, editPresentation and copyPresentation.
+                // Document.readPresentation, editPresentation, copyPresentation
+                // and renderPresentation, returned in a result's images.
                 | "ReadPresentation"
                 | "EditPresentation"
+                | "RenderPresentation"
                 // Document.readWord and editWord.
                 | "ReadWordDocument"
                 | "EditWordDocument"
