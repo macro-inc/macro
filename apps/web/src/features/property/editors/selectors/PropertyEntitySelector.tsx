@@ -104,8 +104,15 @@ type EntityInputProps = {
 const MAX_LIST_HEIGHT = 192;
 /** The people list's height when an Agents section follows it. */
 const MAX_PEOPLE_HEIGHT = 144;
-const SECTION_HEADING_CLASS =
-  'shrink-0 px-2 pt-2 pb-1 text-xs font-medium text-ink-muted';
+
+/** A section's heading in an Assignees list: People or Agents. */
+function SectionHeading(props: { children: JSX.Element }) {
+  return (
+    <div class="shrink-0 px-2 pt-2 pb-1 text-xs font-medium text-ink-muted">
+      {props.children}
+    </div>
+  );
+}
 const ROW_HEIGHT = 36;
 const TOUCH_ROW_HEIGHT = 48;
 
@@ -921,7 +928,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
           onMouseDown={keepSearchFocus}
         >
           <Show when={agentSection() && listRows().length > 0}>
-            <div class={SECTION_HEADING_CLASS}>{t('agentAssignee.people')}</div>
+            <SectionHeading>{t('agentAssignee.people')}</SectionHeading>
           </Show>
           <Show when={listRows().length > 0}>
             <div
@@ -986,9 +993,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
                 listRows().length > 0 && 'mt-1 border-t border-edge-muted'
               )}
             >
-              <div class={SECTION_HEADING_CLASS}>
-                {t('agentAssignee.agents')}
-              </div>
+              <SectionHeading>{t('agentAssignee.agents')}</SectionHeading>
               <p class="shrink-0 px-2 pb-1.5 text-xs text-ink-muted">
                 {t('agentAssignee.agentsNote')}
               </p>
