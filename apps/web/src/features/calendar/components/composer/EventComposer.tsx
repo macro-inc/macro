@@ -116,14 +116,17 @@ function When(props: PartProps & { pinned?: boolean }) {
 /**
  * Opened by a press, the guest picker opens with the group; started open,
  * the group waits for a press on its search field. Closing the picker with
- * no one invited returns to "Add guests".
+ * no one invited returns to "Add guests", and the next press opens it again.
  */
 function Guests(props: PartProps) {
   const model = useCalendarComposer();
-  const [open, setOpen] = createSignal(props.defaultOpen ?? false);
+  // How the group last opened: started open, or by a press on the summary.
+  const [open, setOpen] = createSignal<'started' | 'pressed' | undefined>(
+    props.defaultOpen ? 'started' : undefined
+  );
   let summary: HTMLButtonElement | undefined;
   const rest = (restoreFocus: boolean) => {
-    setOpen(false);
+    setOpen(undefined);
     if (restoreFocus)
       queueMicrotask(() => summary?.focus({ preventScroll: true }));
   };
@@ -145,12 +148,12 @@ function Guests(props: PartProps) {
             }
             detail={count() ? guestDetail() : undefined}
             empty={count() === 0}
-            onOpen={() => setOpen(true)}
+            onOpen={() => setOpen('pressed')}
           />
         }
       >
         <ComposerGuestsGroup
-          pickerOpen={!props.defaultOpen}
+          pickerOpen={open() === 'pressed'}
           onEmptyClose={rest}
         />
       </Show>
