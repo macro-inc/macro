@@ -202,6 +202,8 @@ pub struct ChartOutline {
     pub categories: Vec<String>,
     /// Series in plot order.
     pub series: Vec<ChartSeriesOutline>,
+    /// The chart's plots, in document order (one, except for combinations).
+    pub plots: Vec<ChartPlotOutline>,
     /// Whether setChartData/setChartType can rewrite this chart (single plot
     /// of bar/column/line/pie/doughnut/area with cached or literal data).
     /// Combo charts, scatter/bubble/stock/surface/radar, and charts without
@@ -245,6 +247,29 @@ pub struct ChartSeriesOutline {
     /// Series fill/line color as `#RRGGBB` when explicit.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// Index of the series' plot in [`ChartOutline::plots`].
+    pub plot: usize,
+    /// Scatter and bubble x values (`null` for blanks).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x: Option<Vec<Option<f64>>>,
+    /// Bubble sizes (`null` for blanks).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sizes: Option<Vec<Option<f64>>>,
+}
+
+/// One plot of a chart: a combination chart has several (columns with a
+/// line, often on a secondary axis).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChartPlotOutline {
+    /// `bar`, `column`, `line`, `pie`, `doughnut`, `area`, `scatter`,
+    /// `radar`, `bubble`, or `stock`.
+    pub kind: String,
+    /// `clustered`, `stacked`, `percentStacked`, or `standard` (bars, lines, areas).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grouping: Option<String>,
+    /// Whether the plot is drawn against a second pair of axes.
+    pub secondary_axis: bool,
 }
 
 /// A shape on a slide.

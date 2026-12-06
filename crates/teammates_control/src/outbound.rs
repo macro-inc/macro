@@ -3,6 +3,7 @@
 mod agents;
 mod computers;
 mod hosts;
+mod images;
 pub mod mail;
 mod pg_audit;
 mod proxies;
