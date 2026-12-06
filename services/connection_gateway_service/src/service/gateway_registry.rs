@@ -35,7 +35,7 @@ use std::{
     ops::ControlFlow,
     sync::{
         Arc, Mutex, PoisonError,
-        atomic::{AtomicU64, Ordering},
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
     time::Duration,
 };
@@ -257,8 +257,8 @@ enum Held {
     Readable,
     /// An entry whose heartbeat could not be read: never judged dead.
     Unreadable,
-    /// No entry, since the read that ended then. A live instance writes it
-    /// back with its next heartbeat.
+    /// No entry, since the read that ended then. A serving instance never
+    /// writes a deleted entry back: it exits ([Recorded::EntryDeleted]).
     Missing(Instant),
 }
 
@@ -470,7 +470,10 @@ pub struct Lease {
     /// racing the check, cannot make it hold again: whatever check saw it
     /// first, the instance exits.
     expired_ms: AtomicU64,
-    /// Cancelled once the lease has lapsed, for the instance to exit.
+    /// Whether a heartbeat finding the entry deleted expired it, rather
+    /// than a check finding the heartbeat unrecorded.
+    entry_deleted: AtomicBool,
+    /// Cancelled once the lease has expired, for the instance to exit.
     lapsed: CancellationToken,
 }
 
@@ -498,7 +501,7 @@ impl Lease {
         Some(first)
     }
 
-    /// Resolves once the lease has lapsed and this instance has let its
+    /// Resolves once the lease has expired and this instance has let its
     /// sockets go: the instance must exit then, so peers can delete its rows
     /// and a new instance with a new id replaces it.
     pub fn lapsed(&self) -> WaitForCancellationFutureOwned {
@@ -517,13 +520,38 @@ impl Lease {
         *self.renewed.lock().unwrap_or_else(PoisonError::into_inner) = Some(renewal);
     }
 
-    /// Expires the lease for good, however recent its latest heartbeat.
-    fn expire(&self) {
+    /// Expires the lease for good, however recent its latest heartbeat,
+    /// because its registry entry was deleted.
+    fn expire_for_deleted_entry(&self) {
         let lapse = self.lapse().unwrap_or_default();
-        self.expired_ms
+        if self
+            .expired_ms
             .compare_exchange(0, millis(lapse).max(1), Ordering::SeqCst, Ordering::SeqCst)
-            .ok();
+            .is_ok()
+        {
+            self.entry_deleted.store(true, Ordering::SeqCst);
+        }
     }
+
+    /// Why the lease expired, once it has.
+    fn expiry(&self) -> Expiry {
+        if self.entry_deleted.load(Ordering::SeqCst) {
+            Expiry::EntryDeleted
+        } else {
+            Expiry::HeartbeatLapsed
+        }
+    }
+}
+
+/// Why this instance's lease expired.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+enum Expiry {
+    /// A check found its latest recorded heartbeat started
+    /// [GATEWAY_EVICT_SELF_AFTER] ago.
+    HeartbeatLapsed,
+    /// A heartbeat found its registry entry deleted.
+    EntryDeleted,
 }
 
 /// This instance's place in the registry and what it has seen there, held
@@ -630,11 +658,11 @@ pub(crate) async fn heartbeat_round(
     if let Some(lapse) = connections.lease().expired() {
         // Paused, or a round that overran: no heartbeat landed in time,
         // and one recorded now would not undo what peers may have judged.
-        exit_lapsed(connections, lapse).await;
+        exit_expired(connections, lapse).await;
         return ControlFlow::Break(());
     }
     if let Err(lapse) = renew(registry, registration, connections.lease()).await {
-        exit_lapsed(connections, lapse).await;
+        exit_expired(connections, lapse).await;
         return ControlFlow::Break(());
     }
     let Some(snapshot) = read_registry(registry, &mut registration.observer, connections)
@@ -690,7 +718,7 @@ async fn renew(
             parent: &span,
             "this gateway's registry entry was deleted, so peers may take it for dead; exiting"
         );
-        lease.expire();
+        lease.expire_for_deleted_entry();
     }
     if let Some(lapse) = lease.expired() {
         return Err(lapse);
@@ -707,9 +735,11 @@ async fn renew(
 /// their clients reconnect to an instance peers can reach, and deletes their
 /// rows as far as one [BACKGROUND_CALL_TIMEOUT] allows. Rows it leaves name
 /// this instance, which never heartbeats again, and peers delete them.
-async fn exit_lapsed(connections: &ConnectionManager, lapse: Duration) {
+async fn exit_expired(connections: &ConnectionManager, lapse: Duration) {
+    let expiry: &'static str = connections.lease().expiry().into();
     let span = tracing::info_span!(
-        "connection_gateway.gateway_heartbeat.exit_lapsed",
+        "connection_gateway.gateway_heartbeat.exit_expired",
+        expiry,
         lapse_ms = millis(lapse),
         dropped_connection_count = tracing::field::Empty,
         undeleted_connection_count = tracing::field::Empty,
@@ -722,11 +752,12 @@ async fn exit_lapsed(connections: &ConnectionManager, lapse: Duration) {
     span.record("undeleted_connection_count", dropped.undeleted);
     tracing::error!(
         parent: &span,
+        expiry,
         lapse_ms = millis(lapse),
         dropped = dropped.dropped,
         undeleted = dropped.undeleted,
         error = ?dropped.error,
-        "gateway heartbeat lapsed long enough to be taken for dead; exiting"
+        "gateway lease expired, so peers may take this gateway for dead; exiting"
     );
     connections.lease().lapsed.cancel();
 }

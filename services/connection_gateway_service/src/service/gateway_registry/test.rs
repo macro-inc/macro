@@ -1150,6 +1150,7 @@ async fn a_gateway_whose_heartbeat_lapses_drops_its_sockets_and_signals_its_exit
     );
     assert!(held.await.unwrap_err().is_cancelled());
     lapsed.await;
+    assert_eq!(manager.lease().expiry(), Expiry::HeartbeatLapsed);
 
     registry.fail_heartbeats(Fault::None);
     assert!(
@@ -1185,6 +1186,7 @@ async fn a_gateway_whose_entry_is_deleted_exits_at_its_next_heartbeat_without_wr
     assert!(!manager.is_accepting());
     assert!(!registry.holds("self"), "the entry is not written back");
     assert_eq!(registry.heartbeats.lock().unwrap().len(), written);
+    assert_eq!(manager.lease().expiry(), Expiry::EntryDeleted);
 }
 
 #[tokio::test(start_paused = true)]

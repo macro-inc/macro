@@ -203,15 +203,16 @@ async fn main() -> Result<()> {
         .await
         .context("failed to bind to port")?;
 
-    // An instance whose heartbeat lapsed may already be taken for dead, its
-    // rows deleted: it has dropped its sockets, and exits so that a new
-    // instance, under a new id, replaces it.
+    // An instance whose lease expired (its heartbeat lapsed, or its registry
+    // entry was deleted) may be taken for dead, its rows deleted: it has
+    // dropped its sockets, and exits so that a new instance, under a new id,
+    // replaces it.
     let served = tokio::select! {
         served = axum::serve(listener, app.into_make_service()).into_future() => {
             served.context("failed to serve")
         }
         () = lapsed => Err(anyhow::anyhow!(
-            "gateway heartbeat lapsed; exiting so a new instance replaces this one"
+            "gateway lease expired; exiting so a new instance replaces this one"
         )),
     };
 
