@@ -276,7 +276,7 @@ function connectionRefusal(code?: ImapConnectionErrorCode) {
     .exhaustive();
 }
 
-// The connect request rejects a longer name.
+// The connect request's limit for a sender name.
 const SENDER_NAME_LIMIT = 100;
 const DISCOVERY_BUDGET_MS = 20_000;
 // The internal client caps verification at 90 seconds.
@@ -533,8 +533,11 @@ function ConnectForm(props: ImapConnectProps) {
     steer() !== 'none' &&
     (!oauthProvider() || passwordSelected());
   const hosts = () => [...new Set([imap().host, smtp().host])];
+  // Shown on the password field, so only while that field is.
   const passwordRejected = () =>
-    !!machine.matches('editing') && error() === 'imap.credentialsRejected';
+    !!machine.matches('editing') &&
+    canUsePassword() &&
+    error() === 'imap.credentialsRejected';
   // A new connection keeps its primary button through the lookup.
   const continuing = () =>
     !!machine.matches('addressing') ||
@@ -693,7 +696,7 @@ function ConnectForm(props: ImapConnectProps) {
                 <Show when={oauthProvider()}>
                   {(provider) => (
                     <div class="flex flex-col gap-2">
-                      <Show when={steer() === 'gmail' && !passwordSelected()}>
+                      <Show when={steer() === 'gmail'}>
                         <p class="pb-1 text-sm/5 text-ink-muted">
                           {t('imap.googlePermissions')}
                         </p>
@@ -797,7 +800,10 @@ function ConnectForm(props: ImapConnectProps) {
                               aria-label={t('imap.serverSettings')}
                               tooltip={t('imap.serverSettings')}
                             >
-                              <CaretUpIcon class="size-3.5 transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none" />
+                              <CaretUpIcon
+                                class="size-3.5 transition-transform group-aria-expanded:rotate-180 motion-reduce:transition-none"
+                                aria-hidden="true"
+                              />
                             </Collapsible.Trigger>
                           </Item.Actions>
                         </Item>
