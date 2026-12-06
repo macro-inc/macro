@@ -75,7 +75,7 @@ function toOperation(
   };
 }
 
-function refused(errors: readonly ResultError[]) {
+export function refused(errors: readonly ResultError[]) {
   return errors.some(
     ({ code }) => code === 'UNAUTHORIZED' || code === 'FORBIDDEN'
   );

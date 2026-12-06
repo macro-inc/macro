@@ -2451,6 +2451,46 @@ drawer has no Cancel or Close: dismissing it cancels, or finishes after a
 partial share. Its title-row button reads Retry while something can be retried
 and Done once nothing can.
 
+Below the share form, a `Current access` card (a section further down the
+drawer on phones) shows who already has the selected items you own and takes
+access away from all of them at once. `People with access` lists every channel,
+group, or person granted access directly, most widely shared first, each with
+`All N items` or `X of N items`, its level (`Mixed access` when it differs),
+and Remove, which removes that recipient from every selected item that has it.
+`General access` shows link sharing (`Off on all 3 items`, `Anyone with the
+link · 2 of 3 items`) and team access, each with a Turn off button while any
+item has it on. A folder's link shows only while it is on, since its own
+Share dialog doesn't offer one; an email thread's link isn't read. Turning off
+a document's link also removes everyone added to it directly when the change
+runs, as the document's own Share dialog does, so on a document Turn off link
+sharing asks first (`Keep link sharing` or `Turn off link sharing`), names how
+many people on how many items it removes now, and says anyone added before it
+runs goes too. Just before turning a document's link off, the card reads its
+people again; if that read finds anyone added since the card read them, it
+leaves that document as is and says so. Someone added after that read is still
+removed, as the confirmation says. `Restrict access` asks to confirm (`Keep access`
+or `Restrict N items`), then removes everyone and turns off link and team
+sharing; access through a folder that isn't selected stays. It waits while
+channel names load, and its confirmation counts conversations whose names
+couldn't be loaded. Taking access away from a folder also takes away the
+access it gave to everything in the folder, and a note says so when a
+selected folder is shared with anyone or the team. Items you don't own, and items whose access could not be read (or
+read again), are named in a note and left out of every change, Try again
+included. The card reads the items' access again when it opens, and its
+actions wait while access is being read. A channel whose name couldn't be read
+has no Remove; Restrict removes it. A change ends in one line such as `Removed
+general from 2 items.`, or names the items it couldn't finish changing with
+`Try again`, which retries only what those items still have of the first
+change. Turning off a document's link still removes everyone added to it
+directly, so when people were added since, Try again asks first. Try again
+also reads again the items it couldn't, so the next one can include them. The writes
+are the ones an item's own Share dialog makes, so that dialog shows the change
+at once.
+Once anything has changed, even in part, Cancel reads Close; Share, Close and
+Escape wait while a change is being sent.
+On short windows the card scrolls inside itself. Removing access is real; use
+items you created for the check.
+
 Email snoozing uses a command menu with quick or typed times, **If no reply** /
 **Regardless**, and **Remove reminder**. Saving waits for confirmation and shows
 retry errors inline. See [Email reminders](reminders.md).

@@ -179,6 +179,16 @@ With bearer-token auth, each request waits for a token first and lands in a
 separate trace. Match those by `channel.id` in `/messages/channel/<channel.id>`,
 the item id in the grant path, and time.
 
+The `Current access` card's Remove, Turn off, `Restrict N items`, and
+`Try again` each make one `share.bulk_access` trace, found by
+`{ name="share.bulk_access" && span.entity.ids = "<item id>" }`:
+
+| Span | What it measures |
+| --- | --- |
+| `share.bulk_access` | One change across the selected items, as a `beginInteraction` root. Records `share.action` (`remove`, `link-off`, `team-off`, `restrict`), `entity.ids`, `share.items`, `share.retry`, `share.changed`, and `share.failed`. |
+| `share.bulk_access.item` | One item's writes: one policy request for its channels, link, and team access, with further requests for every 100 channels past the first 100 (an `entity.update_share_policy` span for documents, folders, chats, email threads, and calls) and one grant request per person, except on a document whose link turns off, where the policy request removes them. Before that policy request it reads the document's direct grants again and records `share.people_added`; anyone added since the card read them leaves the item unchanged, failed as `changed`. Records `entity.id`, `entity.type`, `share.channels`, `share.people` (how many people the plan removes from direct access), `share.link_off`, and `share.team_off`; marked failed with the error kind, and `share.partly` when some of its writes went through first. |
+| `share.bulk_access.refresh` | Cancelling reads that started before the writes, reading the items' access again, then refreshing open Share buttons, so the card and each item's Share dialog show the result. |
+
 ## Email From switch
 
 The composer's From switch moves a saved draft to an inbox on another account.

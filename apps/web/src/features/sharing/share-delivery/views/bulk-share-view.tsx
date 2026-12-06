@@ -15,7 +15,7 @@ import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import PaperPlaneTilt from '@icon/system/regular/paper-plane-tilt.svg';
 import { Button, Dialog, Hotkey } from '@ui';
-import { type JSX, onMount, Show } from 'solid-js';
+import { children, type JSX, onMount, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { ShareNotices, ShareReport } from '../components/share-status';
 import type { PickedRecipient, ShareTarget } from '../core/delivery-plan';
@@ -38,8 +38,15 @@ export function BulkShareView<Recipient extends PickedRecipient>(props: {
   onFinish: () => void;
   onCancel: () => void;
   ref?: (handle: BulkShareHandle) => void;
+  /** Who has the items now, with controls that take access away. */
+  access?: JSX.Element;
+  /** Whether access changed, so closing finishes the bulk edit. */
+  accessChanged?: () => boolean;
+  /** An access change is being sent; sharing and closing wait for it. */
+  accessApplying?: () => boolean;
 }) {
   const [attachHotkeys, scopeId] = useHotkeyDOMScope('bulk-share', true);
+  const access = children(() => props.access);
   const report = () =>
     match(props.form.status())
       .with({ t: 'editing' }, () => undefined)
@@ -47,11 +54,19 @@ export function BulkShareView<Recipient extends PickedRecipient>(props: {
       .with({ t: 'incomplete' }, { t: 'complete' }, ({ outcome }) => outcome)
       .exhaustive();
   const sending = () => props.form.status().t === 'sending';
+  const applying = () => props.accessApplying?.() ?? false;
   const settled = () => report()?.retryable === false;
   const canShare = () =>
-    props.form.recipients().length > 0 && props.form.sendable() && !sending();
-  const dismiss = () =>
-    report()?.anyDelivered ? props.onFinish() : props.onCancel();
+    props.form.recipients().length > 0 &&
+    props.form.sendable() &&
+    !sending() &&
+    !applying();
+  const dismiss = () => {
+    // Closing now would hide how the change went; it takes a moment.
+    if (applying()) return;
+    if (report()?.anyDelivered || props.accessChanged?.()) props.onFinish();
+    else props.onCancel();
+  };
   const title = () => `Share ${props.count} items`;
 
   const targetName = (target: ShareTarget) => {
@@ -85,7 +100,7 @@ export function BulkShareView<Recipient extends PickedRecipient>(props: {
 
   const send = () => {
     if (settled()) props.onFinish();
-    else fireAndForget(share(), 'bulk-share');
+    else if (!applying()) fireAndForget(share(), 'bulk-share');
   };
 
   const setLevel = (accessLevel: string | null) => {
@@ -172,6 +187,9 @@ export function BulkShareView<Recipient extends PickedRecipient>(props: {
               focusMessage={props.focusMessage}
             />
           </div>
+          <Show when={access()}>
+            <div class="mt-2 border-t border-edge-muted">{access()}</div>
+          </Show>
         </>
       }
     >
@@ -223,9 +241,10 @@ export function BulkShareView<Recipient extends PickedRecipient>(props: {
                   variant="ghost"
                   size="sm"
                   class="text-ink-extra-muted"
+                  disabled={applying()}
                   onClick={dismiss}
                 >
-                  {report() ? 'Close' : 'Cancel'}
+                  {report() || props.accessChanged?.() ? 'Close' : 'Cancel'}
                 </Button>
                 <Button
                   variant="primary"
@@ -241,6 +260,7 @@ export function BulkShareView<Recipient extends PickedRecipient>(props: {
           />
         </div>
       </ShareCard>
+      {access()}
     </Show>
   );
 }

@@ -481,6 +481,10 @@ so grep for the sibling kind.
   `GlobalShareModal.tsx`; `features/sharing/share-delivery/core/share-item.ts`
   (`ShareKind`, `KIND_POLICY`) and `share-delivery/queries/channel-access.ts`
   (`CHANNEL_GRANT_CLIENTS`) for the send policy and channel grant request;
+  `share-delivery/core/bulk-access.ts` (`ACCESS_CONTROLS`) and
+  `share-delivery/queries/item-access.ts` (`SHARE_ITEM_TYPES` and
+  `DIRECT_ACCESS_ENTITIES` to read access, `POLICY_CLIENTS` to remove it) for
+  bulk share;
   `lib/core/component/TopBar/ShareButton.tsx` for per-kind copy; and
   `linkShare.ts` if team-shareable.
 - **Optional by capability:** properties (`features/property/utils/entityConversion.ts`,
