@@ -80,7 +80,7 @@ export function DesktopCallEditor(props: CallEditorProps & { wide?: boolean }) {
               variant="row"
               size="summary"
               fullWidth
-              aria-label={label}
+              aria-label={label()}
               disabled={props.disabled}
             >
               {content}

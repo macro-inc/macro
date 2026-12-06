@@ -90,7 +90,7 @@ export function CalendarCallSummary(props: {
   triggerRef?: (button: HTMLButtonElement) => void;
   onOpen?: () => void;
   /** Renders the row as another control's trigger, such as a menu's. */
-  trigger?: (content: JSX.Element, label: string) => JSX.Element;
+  trigger?: (content: JSX.Element, label: () => string) => JSX.Element;
 }) {
   const [now, setNow] = createSignal(Date.now());
   createEffect(() => {
@@ -176,7 +176,7 @@ export function CalendarCallSummary(props: {
             </Button>
           }
         >
-          {(trigger) => trigger()(content(), label())}
+          {(trigger) => trigger()(content(), label)}
         </Show>
         <Show when={actualCall()}>
           {(call) => (
