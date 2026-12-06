@@ -5,13 +5,7 @@ use std::future::Future;
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
-use email::domain::mailbox::{MailboxError, MailboxKey};
-use email::domain::recent_inbox::{
-    RecentInboxMailbox, RecentInboxMailboxes, RecentInboxReadError, RecentInboxReader,
-    RecentMailFolder, RecentRead,
-};
-use email_api_client::GmailApiClientRepository;
-use email_api_client::domain::{
+use email_api_client_core::{
     models::{EmailApiError, MailboxAccess, RateLimitOrigin},
     ports::{
         MailboxContentReader, MailboxTokenSource, ProviderRateLimiter, ProviderRequestGate,
@@ -19,11 +13,17 @@ use email_api_client::domain::{
     },
     service::{EmailApiClientServiceImpl, mailbox::MailboxApiService},
 };
+use email_api_client_outbound::GmailApiClientRepository;
+use email_core::mailbox::{MailboxError, MailboxKey};
+use email_core::recent_inbox::{
+    RecentInboxMailbox, RecentInboxMailboxes, RecentInboxReadError, RecentInboxReader,
+    RecentMailFolder, RecentRead,
+};
+use email_types::email::service::label::system_labels;
+use email_types::email::service::message::{Message, RecentInboxMessage};
+use email_types::service::link::UserProvider;
 use futures::StreamExt;
 use macro_user_id::user_id::MacroUserIdStr;
-use models_email::email::service::label::system_labels;
-use models_email::email::service::message::{Message, RecentInboxMessage};
-use models_email::service::link::UserProvider;
 use tokio::time::Instant;
 use uuid::Uuid;
 

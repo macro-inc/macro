@@ -1,6 +1,6 @@
 use super::*;
 use macro_user_id::user_id::MacroUserIdStr;
-use rate_limit::RateLimitExceeded;
+use rate_limit_core::RateLimitExceeded;
 use rootcause::Report;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};

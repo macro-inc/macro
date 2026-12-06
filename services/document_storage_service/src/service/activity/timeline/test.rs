@@ -1,8 +1,8 @@
 use super::*;
-use activity::domain::ports::ActivityRealtimePublisher;
-use activity::{Activity, Actor};
-use channels::domain::activity::{ChannelAction, ChannelActivity};
+use activity_core::ports::ActivityRealtimePublisher;
 use uuid::Uuid;
+use {activity_core::Activity, activity_core::Actor};
+use {channels_core::activity::ChannelAction, channels_core::activity::ChannelActivity};
 
 const CHANNEL: Uuid = Uuid::from_u128(10);
 
@@ -29,9 +29,9 @@ async fn queue_groups_one_channels_facts_and_ignores_non_timeline_activity() {
         0,
         Actor::new_from_user("macro|test@example.com".to_owned().try_into().unwrap()),
         None,
-        activity::EntityType::Channel,
+        activity_core::EntityType::Channel,
         CHANNEL.to_string(),
-        activity::CommonAction::Edited,
+        activity_core::CommonAction::Edited,
         chrono::Utc::now(),
     );
     let (first, second) = (picture(CHANNEL, 0), picture(CHANNEL, 1));
@@ -59,11 +59,11 @@ async fn timeline_push_carries_each_activitys_committed_sequence() {
         .publish_recorded_with_receipts(
             &[first.clone(), second.clone()],
             &[
-                activity::domain::ports::ActivityReceipt {
+                activity_core::ports::ActivityReceipt {
                     activity_id: first.id,
                     seq: Some(18),
                 },
-                activity::domain::ports::ActivityReceipt {
+                activity_core::ports::ActivityReceipt {
                     activity_id: second.id,
                     seq: Some(19),
                 },
@@ -105,7 +105,7 @@ impl MessageRealtime for Watching {
     }
     async fn send(
         &self,
-        _: &messages::domain::ports::MessageEvent,
+        _: &messages_core::ports::MessageEvent,
         _: HashSet<String>,
     ) -> Result<(), rootcause::Report> {
         unreachable!("timeline activity has its own payload")

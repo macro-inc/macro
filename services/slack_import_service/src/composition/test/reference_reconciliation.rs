@@ -1,8 +1,9 @@
 use super::*;
 use crate::composition::reference_reconciliation::WorkerReferenceReconciler;
-use slack_integration::domain::{
-    ports::ReferenceReconciler,
-    slack::{mrkdwn::MrkdwnConverter, users::UserDirectory},
+use {
+    slack_integration_core::ports::ReferenceReconciler,
+    slack_integration_core::slack::mrkdwn::MrkdwnConverter,
+    slack_integration_core::slack::users::UserDirectory,
 };
 
 pub(super) fn linked(message: &mut HistoricalMessage, source: &str) {
@@ -42,7 +43,7 @@ async fn pending_job(pool: &PgPool, team: TeamId, seconds: u32, eligible: bool) 
     context.lease.event.job_id
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn discovery_cursor_survives_a_full_pass_of_ineligible_jobs(pool: PgPool) {
     let team = team(&pool).await;
     for seconds in 2..53 {
@@ -62,13 +63,13 @@ async fn discovery_cursor_survives_a_full_pass_of_ineligible_jobs(pool: PgPool) 
     ).fetch_one(&pool).await.unwrap());
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn a_locked_first_job_does_not_starve_a_later_job(pool: PgPool) {
     let team = team(&pool).await;
     let first = pending_job(&pool, team, 2, true).await;
     let second = pending_job(&pool, team, 3, true).await;
     let mut holder = pool.begin().await.unwrap();
-    let fenced = slack_integration::outbound::pg_slack_import_repo::references::next_for_job_in(
+    let fenced = slack_integration_outbound::pg_slack_import_repo::references::next_for_job_in(
         &mut holder,
         first,
     )
@@ -90,7 +91,7 @@ async fn a_locked_first_job_does_not_starve_a_later_job(pool: PgPool) {
     ).fetch_one(&pool).await.unwrap());
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn patches_intents_and_search_rollback_at_every_boundary(pool: PgPool) {
     let team = team(&pool).await;
     let context = claim(&pool, team, ConversationKind::PublicChannel, 1).await;
@@ -190,7 +191,7 @@ async fn patches_intents_and_search_rollback_at_every_boundary(pool: PgPool) {
     assert_eq!(counts(&pool).await.2, 1);
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn cancelled_partial_import_rechecks_access_and_never_reopens_fallbacks(pool: PgPool) {
     let team = team(&pool).await;
     let context = claim(&pool, team, ConversationKind::PrivateChannel, 2).await;
@@ -259,12 +260,12 @@ async fn cancelled_partial_import_rechecks_access_and_never_reopens_fallbacks(po
     );
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn forward_conversation_order_and_split_parts(pool: PgPool) {
     linked_conversations(pool, ["C1", "C2"]).await;
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn reverse_conversation_order_and_split_parts(pool: PgPool) {
     linked_conversations(pool, ["C2", "C1"]).await;
 }
@@ -419,7 +420,7 @@ async fn linked_conversations(pool: PgPool, order: [&str; 2]) {
     );
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn later_duplicate_job_cannot_patch_first_committed_body(pool: PgPool) {
     let team = team(&pool).await;
     let first = claim(&pool, team, ConversationKind::PublicChannel, 1).await;

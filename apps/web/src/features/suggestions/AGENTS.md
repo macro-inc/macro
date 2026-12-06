@@ -1,7 +1,7 @@
 # suggestions
 
 The desktop-only For you page (`/app/for-you`) over the suggestion feed
-(`crates/suggestions`). Gate every entry point with `useSuggestionsFlag`
+(`crates/ai/suggestions/suggestions`). Gate every entry point with `useSuggestionsFlag`
 (always false on touch). Not here: routine suggestion wording and saving
 (`features/routine-suggestions`), onboarding generation (`features/onboarding`).
 
