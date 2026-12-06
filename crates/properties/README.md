@@ -186,6 +186,13 @@ invariant shared by GraphQL, REST, tools, and legacy direct Status writers.
 Dependency reads expose the resolved policy to status controls. Unavailable
 blocker details require their own access receipt and remain hidden.
 
+`PgTaskSettingsRepository::update_in_transaction` persists personal or team policy
+inside a caller-owned transaction for atomic catalog saves. Callers supply
+SERIALIZABLE isolation, statement and lock timeouts, and domain/program
+authorization before writing; they commit or roll back the transaction. The SQL
+still checks the selected team membership and owner/admin role at write time.
+The existing settings patch retains its own isolation, timeouts, and commit.
+
 There is no `property.updated` event because no endpoint currently edits a
 property definition. A future definition-edit operation can add that event as a
 forward-compatible enum variant. TAG definition creation uses

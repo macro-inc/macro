@@ -509,3 +509,108 @@ async fn task_settings_guard_member_writes_and_scope_changes(pool: PgPool) -> an
     assert!(service.read(member, false).await?.personal.can_edit);
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn task_settings_borrowed_transaction_rolls_back_and_commits(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crate::domain::task_settings::TaskSettingsScope;
+    use crate::outbound::task_settings::PgTaskSettingsRepository;
+
+    let (team, _, _) = seed(&pool).await?;
+    let owner = "macro|owner@example.com";
+    let mut transaction = pool.begin().await?;
+    sqlx::query!("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+        .execute(&mut *transaction)
+        .await?;
+    sqlx::query!("SET LOCAL statement_timeout = '5s'")
+        .execute(&mut *transaction)
+        .await?;
+    sqlx::query!("SET LOCAL lock_timeout = '2s'")
+        .execute(&mut *transaction)
+        .await?;
+    assert!(
+        PgTaskSettingsRepository::update_in_transaction(
+            &mut transaction,
+            owner,
+            TaskSettingsScope::Personal,
+            None,
+            true,
+        )
+        .await?
+    );
+    assert!(
+        PgTaskSettingsRepository::update_in_transaction(
+            &mut transaction,
+            owner,
+            TaskSettingsScope::Team,
+            Some(team),
+            true,
+        )
+        .await?
+    );
+    transaction.rollback().await?;
+
+    let personal = sqlx::query_scalar!(
+        "SELECT prevent_completing_blocked_tasks FROM \"User\" WHERE id = $1",
+        owner
+    )
+    .fetch_one(&pool)
+    .await?;
+    let team_enabled = sqlx::query_scalar!(
+        "SELECT prevent_completing_blocked_tasks FROM team WHERE id = $1",
+        team
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert!(!personal);
+    assert!(!team_enabled);
+
+    let mut transaction = pool.begin().await?;
+    sqlx::query!("SET TRANSACTION ISOLATION LEVEL SERIALIZABLE")
+        .execute(&mut *transaction)
+        .await?;
+    sqlx::query!("SET LOCAL statement_timeout = '5s'")
+        .execute(&mut *transaction)
+        .await?;
+    sqlx::query!("SET LOCAL lock_timeout = '2s'")
+        .execute(&mut *transaction)
+        .await?;
+    assert!(
+        PgTaskSettingsRepository::update_in_transaction(
+            &mut transaction,
+            owner,
+            TaskSettingsScope::Personal,
+            None,
+            true,
+        )
+        .await?
+    );
+    assert!(
+        PgTaskSettingsRepository::update_in_transaction(
+            &mut transaction,
+            owner,
+            TaskSettingsScope::Team,
+            Some(team),
+            true,
+        )
+        .await?
+    );
+    transaction.commit().await?;
+
+    let personal = sqlx::query_scalar!(
+        "SELECT prevent_completing_blocked_tasks FROM \"User\" WHERE id = $1",
+        owner
+    )
+    .fetch_one(&pool)
+    .await?;
+    let team_enabled = sqlx::query_scalar!(
+        "SELECT prevent_completing_blocked_tasks FROM team WHERE id = $1",
+        team
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert!(personal);
+    assert!(team_enabled);
+    Ok(())
+}

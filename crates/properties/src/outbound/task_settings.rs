@@ -4,7 +4,7 @@ use crate::domain::task_settings::{
     TaskSettingsError, TaskSettingsFacts, TaskSettingsRepository, TaskSettingsScope,
 };
 use entity_access::domain::models::TeamRole;
-use sqlx::PgPool;
+use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
 
 /// Stores completion settings on the existing user and team records.
@@ -17,6 +17,60 @@ impl PgTaskSettingsRepository {
     /// Use the application's primary database pool.
     pub fn new(pool: PgPool) -> Self {
         Self { pool }
+    }
+
+    /// Persist a setting in the caller's transaction without committing it.
+    /// The caller supplies SERIALIZABLE isolation, statement and lock timeouts, and
+    /// domain and program authorization. SQL rechecks membership and role.
+    pub fn update_in_transaction<'a>(
+        tx: &'a mut PgConnection,
+        user: &'a str,
+        scope: TaskSettingsScope,
+        team_id: Option<Uuid>,
+        enabled: bool,
+    ) -> impl Future<Output = Result<bool, sqlx::Error>> + Send + 'a {
+        Self::update_in_transaction_inner(tx, user, scope, team_id, enabled)
+    }
+
+    async fn update_in_transaction_inner(
+        tx: &mut PgConnection,
+        user: &str,
+        scope: TaskSettingsScope,
+        team_id: Option<Uuid>,
+        enabled: bool,
+    ) -> Result<bool, sqlx::Error> {
+        let changed = match (scope, team_id) {
+            (TaskSettingsScope::Team, Some(team_id)) => sqlx::query!(
+                r#"
+                        UPDATE team t SET prevent_completing_blocked_tasks = $3
+                        WHERE t.id = $2
+                          AND t.id = (SELECT tu.team_id FROM team_user tu
+                                      WHERE tu.user_id = $1)
+                          AND (t.owner_id = $1 OR EXISTS (
+                              SELECT 1 FROM team_user tu WHERE tu.user_id = $1 AND tu.team_id = t.id
+                              AND tu.team_role IN ('owner', 'admin')))
+                    "#,
+                user,
+                team_id,
+                enabled
+            )
+            .execute(&mut *tx)
+            .await?
+            .rows_affected(),
+            (TaskSettingsScope::Personal, None) => sqlx::query!(
+                r#"
+                        UPDATE "User" u SET prevent_completing_blocked_tasks = $2
+                        WHERE u.id = $1
+                    "#,
+                user,
+                enabled
+            )
+            .execute(&mut *tx)
+            .await?
+            .rows_affected(),
+            _ => 0,
+        };
+        Ok(changed == 1)
     }
 }
 
@@ -78,39 +132,11 @@ impl TaskSettingsRepository for PgTaskSettingsRepository {
             sqlx::query!("SET LOCAL lock_timeout = '2s'")
                 .execute(&mut *transaction)
                 .await?;
-            let changed = match (scope, team_id) {
-                (TaskSettingsScope::Team, Some(team_id)) => sqlx::query!(
-                    r#"
-                        UPDATE team t SET prevent_completing_blocked_tasks = $3
-                        WHERE t.id = $2
-                          AND t.id = (SELECT tu.team_id FROM team_user tu
-                                      WHERE tu.user_id = $1)
-                          AND (t.owner_id = $1 OR EXISTS (
-                              SELECT 1 FROM team_user tu WHERE tu.user_id = $1 AND tu.team_id = t.id
-                              AND tu.team_role IN ('owner', 'admin')))
-                    "#,
-                    user,
-                    team_id,
-                    enabled
-                )
-                .execute(&mut *transaction)
-                .await?
-                .rows_affected(),
-                (TaskSettingsScope::Personal, None) => sqlx::query!(
-                    r#"
-                        UPDATE "User" u SET prevent_completing_blocked_tasks = $2
-                        WHERE u.id = $1
-                    "#,
-                    user,
-                    enabled
-                )
-                .execute(&mut *transaction)
-                .await?
-                .rows_affected(),
-                _ => 0,
-            };
+            let changed =
+                Self::update_in_transaction(&mut transaction, user, scope, team_id, enabled)
+                    .await?;
             transaction.commit().await?;
-            Ok(changed == 1)
+            Ok(changed)
         }
         .await;
         result.map_err(|error| {
