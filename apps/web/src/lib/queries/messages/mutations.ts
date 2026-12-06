@@ -446,7 +446,8 @@ function releaseReloadHoldAfter<TContext>(
 ): MutationCallbacks<EntityMessage, Error, SendMessageParams, TContext> {
   return {
     ...callbacks,
-    // A failure callback that throws skips `onSettled`, so it releases then.
+    // In query-core 5.90 a failure callback that throws skips `onSettled`,
+    // so it releases then.
     onError: async (error, vars, context, run) => {
       try {
         await callbacks.onError?.(error, vars, context, run);
@@ -458,9 +459,13 @@ function releaseReloadHoldAfter<TContext>(
     onSettled: async (data, error, vars, context, run) => {
       try {
         await callbacks.onSettled?.(data, error, vars, context, run);
-      } finally {
-        releaseSendReloadHold(run);
+      } catch (thrown) {
+        // After a success (data is set), TanStack runs onError and then
+        // onSettled again with the error, and that call releases.
+        if (data === undefined) releaseSendReloadHold(run);
+        throw thrown;
       }
+      releaseSendReloadHold(run);
     },
   };
 }

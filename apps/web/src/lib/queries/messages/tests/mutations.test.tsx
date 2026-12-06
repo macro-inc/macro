@@ -1072,4 +1072,38 @@ describe('sending', () => {
       await waitFor(() => expect(hasAutomaticReloadHolds()).toBe(false));
     }
   );
+
+  // TanStack runs the failure callbacks after a settle callback throws.
+  it('holds automatic reloads through the failure callbacks that follow a stored send whose settle callback throws', async () => {
+    resetReloadForNewerBuildForTests();
+    onTestFinished(resetReloadForNewerBuildForTests);
+    const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
+    onTestFinished(() => logError.mockRestore());
+    const parent: MessageParent = { type: 'document', id: 'doc' };
+    mocks.post.mockResolvedValue(message(parent, 'stored'));
+    let failureHandled = false;
+    let finish = () => {};
+    const send = mountSend({
+      onSettled: (_data, error) => {
+        if (error === null) throw new Error('settle callback');
+      },
+      onError: async () => {
+        failureHandled = true;
+        await new Promise<void>((resolve) => {
+          finish = resolve;
+        });
+      },
+    });
+    send.mutate({
+      parent,
+      message: { content: 'Hello' },
+      senderId: 'macro|a@example.com',
+      optimisticId: newMessageId(),
+    });
+
+    await waitFor(() => expect(failureHandled).toBe(true));
+    expect(hasAutomaticReloadHolds()).toBe(true);
+    finish();
+    await waitFor(() => expect(hasAutomaticReloadHolds()).toBe(false));
+  });
 });
