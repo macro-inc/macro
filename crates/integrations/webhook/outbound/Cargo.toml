@@ -1,0 +1,42 @@
+[package]
+edition = "2024"
+name = "webhook_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+flags = ["dep:feature_flags_core"]
+kms = ["dep:macro_kms"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true }
+chrono = { workspace = true }
+feature_flags_core = { workspace = true, default-features = false, optional = true }
+genai_telemetry = { workspace = true }
+macro_kms = { workspace = true, optional = true }
+macro_user_id = { workspace = true }
+macro_uuid = {workspace = true}
+rate_limit_core = { workspace = true, default-features = false }
+reqwest = {workspace = true}
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = {workspace = true}
+sqs_client = {workspace = true}
+subtle = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "sync", "time"] }
+tracing = { workspace = true }
+url = { workspace = true }
+uuid = { workspace = true }
+webhook_core = { workspace = true, default-features = false  }
+webhook_signature = {workspace = true}
+
+[dev-dependencies]
+feature_flags_core = { workspace = true, default-features = false }
+futures = { workspace = true }
+macro_kms = { workspace = true, features = ["fake"] }
+wiremock = { workspace = true }
+macro_db_migrator = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }

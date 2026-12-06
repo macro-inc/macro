@@ -1,16 +1,17 @@
 //! Macro Internal MCP: session tools served by the harness, separate from workspace MCP.
 
 use crate::mcp_response_errors::{McpMethod, log_error_response};
-use agent_code_mode::{domain::SessionCodeMode, inbound::toolset::CodeModeToolContext};
-use agent_code_mode::{domain::reviews::ReviewService, inbound::reviews::ReviewToolContext};
 use std::sync::{Arc, OnceLock};
 use tracing::Instrument as _;
-
-use agent_session::domain::ports::AgentSessionRepo;
-use agent_session::{
-    domain::{pull_request::SessionPullRequests, session_task::SessionTasks},
-    inbound::toolset::{LinkTask, SessionToolContext, SetPullRequest, TaskPullRequestsTool},
+use {
+    agent_code_mode_core::SessionCodeMode, agent_code_mode_inbound::toolset::CodeModeToolContext,
 };
+use {
+    agent_code_mode_core::reviews::ReviewService,
+    agent_code_mode_inbound::reviews::ReviewToolContext,
+};
+
+use agent_session_core::ports::AgentSessionRepo;
 use ai_toolset::{AsyncToolCollection, RequestContext, ToolSet};
 use axum::{
     Router,
@@ -18,7 +19,7 @@ use axum::{
     middleware::{self, Next},
     response::Response,
 };
-use cognition::domain::Cognition;
+use cognition_core::Cognition;
 use rmcp::{
     ServerHandler,
     model::{
@@ -28,6 +29,13 @@ use rmcp::{
     transport::streamable_http_server::{
         StreamableHttpServerConfig, StreamableHttpService, session::local::LocalSessionManager,
     },
+};
+use {
+    agent_session_core::pull_request::SessionPullRequests,
+    agent_session_core::session_task::SessionTasks, agent_session_inbound::toolset::LinkTask,
+    agent_session_inbound::toolset::SessionToolContext,
+    agent_session_inbound::toolset::SetPullRequest,
+    agent_session_inbound::toolset::TaskPullRequestsTool,
 };
 
 mod authenticated_session;
@@ -95,7 +103,7 @@ pub(super) struct InternalTools {
     pub(super) code_mode: Option<Arc<dyn SessionCodeMode>>,
     pub(super) cognition: Option<Arc<dyn Cognition>>,
     pub(super) reviews: Arc<OnceLock<ReviewService>>,
-    pub(super) gate: Arc<dyn agent_inmem::domain::tool_gate::NativeToolGate>,
+    pub(super) gate: Arc<dyn agent_inmem_core::tool_gate::NativeToolGate>,
     /// Macro app origin, for links back to the calling session.
     pub(super) app_url: Arc<str>,
 }
@@ -104,11 +112,11 @@ impl ServerHandler for InternalTools {
     fn get_info(&self) -> ServerConfig {
         let mut info = ServerConfig::new(ServerCapabilities::builder().enable_tools().build());
         info.server_info = rmcp::model::Implementation::new(
-            agent_harness::domain::model::INTERNAL_MCP_NAME,
+            agent_harness_core::model::INTERNAL_MCP_NAME,
             env!("CARGO_PKG_VERSION"),
         )
         .with_title("Macro Internal MCP");
-        info.instructions = Some(prompt::pull_requests::internal_mcp_instructions());
+        info.instructions = Some(agent_prompts::pull_requests::internal_mcp_instructions());
         info.instructions.as_mut().expect("instructions are set").push_str(
             " macro_internal.PresentReview presents editable email/calendar draft stacks or questions through the shared session stream. It completes immediately as Presented to the user and never waits for approval. Later account-holder decisions deliver typed review.decided and review.settled system events. GetReview reads saved drafts and outcomes by reviewId. DecideReview uses the same claim/execute path and requires a real request from the review’s account holder in the current turn; system notifications never authorize decisions. After presenting an import plan that is ready, ask \"Should I kick it off?\"; when the review’s account holder says yes, submit it with macro_internal.DecideReview. While it is still being made, do not ask: say they approve it on the card once it is ready.",
         );
@@ -146,7 +154,7 @@ impl ServerHandler for InternalTools {
             .collect();
         if self.code_mode.is_some() {
             definitions.extend(
-                agent_code_mode::inbound::toolset::toolset()
+                agent_code_mode_inbound::toolset::toolset()
                     .tools
                     .iter()
                     .map(|(name, tool)| {
@@ -167,7 +175,7 @@ impl ServerHandler for InternalTools {
             );
         }
         definitions.extend(
-            agent_code_mode::inbound::reviews::toolset()
+            agent_code_mode_inbound::reviews::toolset()
                 .tools
                 .iter()
                 .map(|(name, tool)| {
@@ -257,7 +265,7 @@ impl InternalTools {
                     );
                 }
             };
-            use agent_inmem::domain::tool_gate::NativeToolVerdict;
+            use agent_inmem_core::tool_gate::NativeToolVerdict;
             match self
                 .gate
                 .check(grant.id, request.name.as_ref(), &arguments)
@@ -271,7 +279,7 @@ impl InternalTools {
             }
             request.arguments = cleaned.as_object().cloned();
         }
-        let review_tools = agent_code_mode::inbound::reviews::toolset();
+        let review_tools = agent_code_mode_inbound::reviews::toolset();
         if review_tools.tools.contains_key(request.name.as_ref()) {
             let service = self.reviews.get().ok_or_else(|| {
                 rmcp::ErrorData::internal_error("Review service is unavailable", None)
@@ -295,7 +303,7 @@ impl InternalTools {
             return Ok(result.into());
         }
         if let Some(code_mode) = &self.code_mode {
-            let tools = agent_code_mode::inbound::toolset::toolset();
+            let tools = agent_code_mode_inbound::toolset::toolset();
             if tools.tools.contains_key(request.name.as_ref()) {
                 // The session actor meters the outer MCP call. Only SDK calls
                 // bypass ACP and retain the toolset's own telemetry.

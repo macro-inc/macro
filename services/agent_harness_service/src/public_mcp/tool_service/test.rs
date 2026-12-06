@@ -118,7 +118,7 @@ async fn empty_toolset_lists_no_tools() {
 /// newly added tool can't quietly regress the submission.
 #[test]
 fn tools_hidden_from_chatgpt_still_exist() {
-    let tools = ai_tools::tools_for(ai_tools::AiHost::Mcp);
+    let tools = agent_tools::tools_for(agent_tools::AiHost::Mcp);
     for name in HIDDEN_FROM_CHATGPT {
         assert!(tools.toolset.tools.contains_key(name), "{name} was renamed");
     }
@@ -126,7 +126,7 @@ fn tools_hidden_from_chatgpt_still_exist() {
 
 #[test]
 fn every_exposed_tool_meets_directory_requirements() {
-    let tools = ai_tools::tools_for(ai_tools::AiHost::Mcp);
+    let tools = agent_tools::tools_for(agent_tools::AiHost::Mcp);
     assert!(
         !tools.toolset.tools.is_empty(),
         "the MCP toolset should not be empty"
@@ -276,10 +276,9 @@ fn a_call_without_a_caller_is_refused() {
 
 mod code_mode {
     use super::*;
-    use agent_code_mode::domain::{
-        CodeModeError, ExecutionId, ExecutionStatus, Program, ProgramRequest, UserCodeMode,
-        UserExecutionReceipt,
-    };
+    use agent_code_mode_core::ExecutionId;
+    use agent_code_mode_core::Program;
+    use agent_code_mode_core::ProgramRequest;
     use ai_toolset::{ToolAnnotated, ToolAnnotations};
     use axum::{
         body::{Body, to_bytes},
@@ -294,6 +293,10 @@ mod code_mode {
     use std::sync::Mutex;
     use tokio_util::sync::CancellationToken;
     use tower::ServiceExt;
+    use {
+        agent_code_mode_core::CodeModeError, agent_code_mode_core::ExecutionStatus,
+        agent_code_mode_core::UserCodeMode, agent_code_mode_core::UserExecutionReceipt,
+    };
 
     const USER: &str = "user@example.com";
 
@@ -462,7 +465,7 @@ mod code_mode {
 
     fn app(runs: Arc<dyn UserCodeMode>) -> axum::Router {
         let surface = Arc::new(CodeModeSurface {
-            tools: Arc::new(agent_code_mode::inbound::toolset::user_toolset()),
+            tools: Arc::new(agent_code_mode_inbound::toolset::user_toolset()),
             service: runs,
             cognition: None,
         });
@@ -725,12 +728,12 @@ mod code_mode {
         let words: BTreeSet<&str> = instructions
             .split(|c: char| !c.is_ascii_alphanumeric())
             .collect();
-        ai_tools::tools_for(ai_tools::AiHost::Mcp)
+        agent_tools::tools_for(agent_tools::AiHost::Mcp)
             .toolset
             .tools
             .keys()
             .chain(
-                agent_code_mode::inbound::toolset::user_toolset()
+                agent_code_mode_inbound::toolset::user_toolset()
                     .tools
                     .keys(),
             )
@@ -760,7 +763,7 @@ mod code_mode {
         // What production lists in standard mode (`list_tools`' ChatGPT
         // filter): the HTTP test catalog only stands in for it, so a new
         // filter there must be mirrored here.
-        let direct_tools: BTreeSet<String> = ai_tools::tools_for(ai_tools::AiHost::Mcp)
+        let direct_tools: BTreeSet<String> = agent_tools::tools_for(agent_tools::AiHost::Mcp)
             .toolset
             .tools
             .keys()
@@ -1101,7 +1104,7 @@ mod code_mode {
 
     #[test]
     fn code_mode_tools_meet_directory_requirements() {
-        for (name, tool) in agent_code_mode::inbound::toolset::user_toolset()
+        for (name, tool) in agent_code_mode_inbound::toolset::user_toolset()
             .tools
             .iter()
         {
@@ -1114,14 +1117,14 @@ mod code_mode {
 
     struct NoCredentials;
     #[async_trait::async_trait]
-    impl agent_code_mode::domain::UserExecutionCredentials for NoCredentials {
+    impl agent_code_mode_core::UserExecutionCredentials for NoCredentials {
         async fn issue(
             &self,
             _: &MacroUserIdStr<'static>,
             _: &ToolCaller,
             _: Option<uuid::Uuid>,
-        ) -> Result<code_execution::domain::RunEnvironment, CodeModeError> {
-            Ok(code_execution::domain::RunEnvironment::default())
+        ) -> Result<code_execution_core::RunEnvironment, CodeModeError> {
+            Ok(code_execution_core::RunEnvironment::default())
         }
     }
 
@@ -1129,7 +1132,7 @@ mod code_mode {
     #[derive(Default)]
     struct Programs(Mutex<Vec<(String, ExecutionId, String)>>);
     #[async_trait::async_trait]
-    impl agent_code_mode::domain::UserPrograms for Programs {
+    impl agent_code_mode_core::UserPrograms for Programs {
         async fn save(
             &self,
             user: &MacroUserIdStr<'static>,
@@ -1168,14 +1171,14 @@ mod code_mode {
             .unwrap();
         assert!(path.status.success(), "Deno 2.9.6 must be on PATH");
         let binary: std::path::PathBuf = String::from_utf8(path.stdout).unwrap().trim().into();
-        let deno = code_execution::outbound::deno::DenoRunner::new(
+        let deno = code_execution_outbound::deno::DenoRunner::new(
             binary.clone(),
             scratch.path().join("runs"),
             128,
         )
         .await
         .unwrap();
-        let checker = code_execution::outbound::deno::check::DenoChecker::new(
+        let checker = code_execution_outbound::deno::check::DenoChecker::new(
             binary,
             scratch.path().join("checks"),
             1,
@@ -1184,13 +1187,13 @@ mod code_mode {
         )
         .await
         .unwrap();
-        let runner = code_execution::domain::ExecutionService::new(
+        let runner = code_execution_core::ExecutionService::new(
             Arc::new(deno),
             Arc::new(checker),
-            code_execution::domain::Limits::default(),
+            code_execution_core::Limits::default(),
         )
         .unwrap();
-        let app = app(Arc::new(agent_code_mode::domain::UserCodeModeService::new(
+        let app = app(Arc::new(agent_code_mode_core::UserCodeModeService::new(
             Arc::new(runner),
             Arc::new(NoCredentials),
             Arc::new(Programs::default()),
@@ -1392,7 +1395,7 @@ mod code_mode {
 
     #[tokio::test]
     async fn events_follow_the_users_enable_mcp_events_flag_and_fail_closed() {
-        use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
+        use feature_flags_core::{FlagSnapshot, FlagValue, fake::FakeFeatureFlags};
         let flag = |on| {
             Ok(FlagSnapshot::new([(
                 "enable-mcp-events".to_owned(),
@@ -1412,7 +1415,7 @@ mod code_mode {
             let mut flags = FakeFeatureFlags::default();
             flags.set(MacroUserIdStr::try_from_email(USER).unwrap(), result);
             let rollout = crate::public_mcp::events::Rollout(
-                webhook::outbound::FlaggedMcpEvents::new(flags).with_on_without_flag(local),
+                webhook_outbound::FlaggedMcpEvents::new(flags).with_on_without_flag(local),
             );
             let app = events_app_with(crate::public_mcp::events::test::fake_events_with(Arc::new(
                 rollout,
@@ -1428,9 +1431,7 @@ mod code_mode {
     #[tokio::test]
     async fn every_events_method_is_refused_while_mcp_events_is_off() {
         let app = events_app_with(crate::public_mcp::events::test::fake_events_with(Arc::new(
-            crate::public_mcp::events::FixedRollout(
-                webhook::domain::mcp::ports::McpEventsAccess::OFF,
-            ),
+            crate::public_mcp::events::FixedRollout(webhook_core::mcp::ports::McpEventsAccess::OFF),
         )));
         for method in [
             "events/list",

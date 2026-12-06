@@ -1,22 +1,22 @@
 //! The document storage service's side of MCP Events: its internal
-//! subscription routes (`webhook::inbound::mcp_router`) and its live event
+//! subscription routes (`webhook_inbound::mcp_router`) and its live event
 //! stream (`POST /events/stream`), called as the subscriber with the
 //! internal key.
 
 use futures::StreamExt as _;
 use futures::stream::BoxStream;
-use macro_authorization::inbound::axum::{INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER};
+use macro_authorization_inbound::{INTERNAL_API_KEY_HEADER, INTERNAL_MACRO_USER_ID_HEADER};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::json;
 use sse_core::{SseDecoder, SseEvent, SseStream};
 use std::num::NonZeroUsize;
 use std::time::Duration;
-use webhook::domain::mcp::models::{
+use webhook_core::mcp::models::{
     McpSubscribeRequest, McpSubscribeResult, McpSubscriptionErrorBody, McpUnsubscribeRequest,
 };
-use webhook::domain::models::WebhookFilter;
+use webhook_core::models::WebhookFilter;
 
-/// `webhook::inbound::mcp_router::MCP_EVENT_SUBSCRIPTIONS_PATH` under the
+/// `webhook_inbound::mcp_router::MCP_EVENT_SUBSCRIPTIONS_PATH` under the
 /// service's `/internal` nest; the router is behind the webhook crate's
 /// `inbound` feature, which this service does not build.
 pub(super) const SUBSCRIBE_PATH: &str = "internal/mcp/event_subscriptions";
@@ -24,7 +24,7 @@ pub(super) const SUBSCRIBE_PATH: &str = "internal/mcp/event_subscriptions";
 const UNSUBSCRIBE_PATH: &str = "internal/mcp/event_subscriptions/unsubscribe";
 /// The live event stream webhooks' SSE clients read.
 pub(super) const STREAM_PATH: &str = "events/stream";
-/// The stream's heartbeat event, `event_stream::domain::models::STREAM_HEARTBEAT_EVENT`.
+/// The stream's heartbeat event, `event_stream_core::models::STREAM_HEARTBEAT_EVENT`.
 const HEARTBEAT_EVENT: &str = "heartbeat";
 /// Connecting to the service.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);

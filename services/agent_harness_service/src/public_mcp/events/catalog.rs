@@ -5,9 +5,9 @@ use super::EventsError;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::sync::LazyLock;
-use webhook::domain::mcp::catalog::event_description;
-use webhook::domain::mcp::filter::{MAX_VALUE_LEN, MAX_VALUES, McpEventFilter};
-use webhook::domain::mcp::models::MCP_EVENT_NAMES;
+use webhook_core::mcp::catalog::event_description;
+use webhook_core::mcp::filter::{MAX_VALUE_LEN, MAX_VALUES, McpEventFilter};
+use webhook_core::mcp::models::MCP_EVENT_NAMES;
 
 /// The type that takes a request in words.
 pub(crate) const QUERY_EVENT: &str = "macro.events";

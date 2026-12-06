@@ -110,6 +110,8 @@ function chipText(state: DmAgentState): string {
 export function useTeamAgentDm(channelId: () => string) {
   const agentUserId = useDmAgentAccount(channelId);
   return {
+    /** The DM's agent teammate account, undefined in any other channel. */
+    agentUserId,
     /**
      * The middle of an empty DM while its agent teammate is being added: its
      * setup steps until it says hello, or a failed setup, with Retry and

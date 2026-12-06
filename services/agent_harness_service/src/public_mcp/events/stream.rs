@@ -17,7 +17,7 @@ use std::collections::{HashSet, VecDeque};
 use std::sync::Arc;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
-use webhook::domain::mcp::filter::{McpEventFilter, McpStreamGroup};
+use webhook_core::mcp::filter::{McpEventFilter, McpStreamGroup};
 
 /// The `_meta` key the extension correlates a stream's notifications by.
 pub(crate) const SUBSCRIPTION_ID_META: &str = "io.modelcontextprotocol/subscriptionId";
@@ -33,8 +33,7 @@ pub(crate) const MAX_HEARTBEAT: Duration = Duration::from_secs(45);
 const RECENT_EVENT_IDS: usize = 4096;
 /// A source that sends neither an event nor a heartbeat for this long has
 /// stalled, even while its keep-alive comments hold the connection open.
-const SOURCE_SILENCE: Duration =
-    webhook::domain::models::STREAM_HEARTBEAT_INTERVAL.saturating_mul(3);
+const SOURCE_SILENCE: Duration = webhook_core::models::STREAM_HEARTBEAT_INTERVAL.saturating_mul(3);
 /// First wait before reconnecting a source.
 const FIRST_RETRY: Duration = Duration::from_millis(500);
 /// Longest wait between reconnects.

@@ -1,4 +1,5 @@
-//! `teammates_admin computers`: one computer's moves, moving it to another
+//! `teammates_admin computers`: the computers that match a search, one
+//! computer's moves, moving it to another
 //! host, an operator's retry, an agent teammate's environment handed over
 //! again, and a wake, as the control plane's `computers` commands
 //! (`POST /internal/admin`, with the operator key); the harness holds the
@@ -9,13 +10,14 @@
 use std::str::FromStr;
 use std::time::Duration;
 
-use hosted_runtimes::domain::agent_redelivery::Revocation;
-use hosted_runtimes::domain::computer_admin::{
-    ComputerCommand, ComputerOutcome, MoveState, Teammate as TeammateRef,
+use hosted_runtimes_core::agent_redelivery::Revocation;
+use hosted_runtimes_core::computer_admin::{
+    ComputerCommand, ComputerFacts, ComputerOutcome, ComputerSearch, MAX_LISTED_COMPUTERS,
+    MoveState, Teammate as TeammateRef,
 };
-use hosted_runtimes::domain::ids::{ComputerId, HostId};
+use hosted_runtimes_core::ids::{ComputerId, HostId};
 use macro_user_id::user_id::MacroUserIdStr;
-use teammates_control::domain::{AdminCommand, AdminOutcome};
+use teammates_control_core::{AdminCommand, AdminOutcome};
 
 use crate::cli::{Context, Exit, Failure, Outcome};
 use crate::confirm;
@@ -30,7 +32,25 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(120);
 
 #[derive(Debug, clap::Subcommand)]
 pub enum ComputerCommandLine {
-    /// One computer: its host, image, runtime and status.
+    /// The computers that match every filter given, newest first.
+    List {
+        /// On this host (`hosts list`).
+        #[arg(long)]
+        host: Option<HostId>,
+        /// Owned by this team.
+        #[arg(long)]
+        team: Option<uuid::Uuid>,
+        /// Running this agent teammate (`macro|<agent email>`).
+        #[arg(long)]
+        agent: Option<String>,
+        /// Only hibernated (`true`) or only awake (`false`) computers.
+        #[arg(long)]
+        hibernated: Option<bool>,
+        /// At most this many.
+        #[arg(long, default_value_t = MAX_LISTED_COMPUTERS, value_parser = clap::value_parser!(u8).range(1..=i64::from(MAX_LISTED_COMPUTERS)))]
+        limit: u8,
+    },
+    /// One computer: its host, image, runtime, status and setup.
     Show {
         /// The computer.
         computer: ComputerId,
@@ -128,6 +148,21 @@ fn redeliver(agent: Teammate, confirm: String) -> ComputerCommand {
 pub async fn run(command: ComputerCommandLine, context: Context) -> Outcome {
     let control_plane = ControlPlane::new(REQUEST_TIMEOUT, context.env)?;
     let command = match command {
+        ComputerCommandLine::List {
+            host,
+            team,
+            agent,
+            hibernated,
+            limit,
+        } => ComputerCommand::List {
+            search: ComputerSearch {
+                host,
+                team,
+                agent,
+                hibernated,
+                limit: Some(limit),
+            },
+        },
         ComputerCommandLine::Show { computer } => ComputerCommand::Show { computer },
         ComputerCommandLine::Moves { computer } => ComputerCommand::Moves { computer },
         ComputerCommandLine::Move {
@@ -192,28 +227,35 @@ pub async fn run(command: ComputerCommandLine, context: Context) -> Outcome {
 /// What an outcome prints, one line each.
 fn lines(outcome: &ComputerOutcome) -> Vec<String> {
     match outcome {
-        ComputerOutcome::Computer { computer } => vec![format!(
-            "computer {} of team {}: {:?} on host {}, image {}, runtime {}, generation {}{}",
-            computer.id,
-            computer.team_id,
-            computer.status,
-            computer
-                .host
-                .map_or_else(|| "unknown".to_owned(), |host| host.to_string()),
-            computer.image.as_deref().unwrap_or("none"),
-            runtime_label(
-                computer.runtime_version.as_deref(),
-                computer.runtime_bundle.as_deref()
-            ),
-            computer
-                .enrollment_generation
-                .map_or_else(|| "none".to_owned(), |generation| generation.to_string()),
-            if computer.hibernated {
-                ", hibernated"
-            } else {
-                ""
-            }
+        ComputerOutcome::Computers { computers } => vec![table::render(
+            &[
+                "COMPUTER",
+                "TEAM",
+                "HOST",
+                "STATUS",
+                "RUNTIME",
+                "HIBERNATED",
+                "CREATED",
+            ],
+            &computers
+                .iter()
+                .map(|computer| {
+                    vec![
+                        computer.id.to_string(),
+                        computer.team_id.to_string(),
+                        table::or_dash(computer.host),
+                        format!("{:?}", computer.status),
+                        runtime_label(
+                            computer.runtime_version.as_deref(),
+                            computer.runtime_bundle.as_deref(),
+                        ),
+                        if computer.hibernated { "yes" } else { "no" }.to_owned(),
+                        table::or_dash(computer.created_at),
+                    ]
+                })
+                .collect::<Vec<_>>(),
         )],
+        ComputerOutcome::Computer { computer } => computer_lines(computer),
         ComputerOutcome::Moves { moves } => vec![table::render(
             &["MOVE", "FROM", "TO", "STAGE", "ROUNDS", "STARTED", "ERROR"],
             &moves
@@ -256,6 +298,52 @@ fn lines(outcome: &ComputerOutcome) -> Vec<String> {
         }
         ComputerOutcome::Wake { found } => vec![format!("wake: {found:?}")],
     }
+}
+
+/// One computer, and its first setup's milestones when they were recorded.
+fn computer_lines(computer: &ComputerFacts) -> Vec<String> {
+    let mut lines = vec![format!(
+        "computer {} of team {}: {:?} on host {}, image {}, runtime {}, generation {}{}",
+        computer.id,
+        computer.team_id,
+        computer.status,
+        computer
+            .host
+            .map_or_else(|| "unknown".to_owned(), |host| host.to_string()),
+        computer.image.as_deref().unwrap_or("none"),
+        runtime_label(
+            computer.runtime_version.as_deref(),
+            computer.runtime_bundle.as_deref()
+        ),
+        computer
+            .enrollment_generation
+            .map_or_else(|| "none".to_owned(), |generation| generation.to_string()),
+        if computer.hibernated {
+            ", hibernated"
+        } else {
+            ""
+        }
+    )];
+    if let Some(setup) = &computer.setup {
+        let milestones = [
+            ("provisioned", setup.provisioned_at),
+            ("booting", setup.booting_at),
+            ("connected", setup.connected_at),
+            ("agent delivered", setup.agent_delivered_at),
+            ("agent online", setup.agent_online_at),
+        ];
+        lines.push(format!("  setup: reserved {}", setup.reserved_at));
+        lines.extend(milestones.iter().map(|(milestone, at)| {
+            format!(
+                "  {milestone}: {}",
+                at.map_or_else(|| "not yet".to_owned(), |at| at.to_string())
+            )
+        }));
+        if setup.waited_for_capacity {
+            lines.push("  waited for host capacity".to_owned());
+        }
+    }
+    lines
 }
 
 /// What a computer runs, for a person: the release and its bundle's short

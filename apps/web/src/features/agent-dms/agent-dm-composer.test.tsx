@@ -79,7 +79,9 @@ describe('agent DM composer availability', () => {
         </AgentDmComposer>
       </>
     ));
-    expect(view.getByText('Loading conversation…')).toBeTruthy();
+    expect(
+      view.getByRole('status', { name: 'Loading conversation' })
+    ).toBeTruthy();
     expect(view.queryByRole('textbox')).toBeNull();
     setState('status', 'success');
     expect(view.getByRole('textbox')).toBeTruthy();
@@ -175,7 +177,9 @@ describe('agent DM composer availability', () => {
 
     // The channel's metadata names its agent after the input rendered.
     setBotId('persona');
-    expect(view.queryByText('Loading conversation…')).toBeNull();
+    expect(
+      view.queryByRole('status', { name: 'Loading conversation' })
+    ).toBeNull();
     setState('status', 'success');
     expect(view.getByRole('textbox')).toBe(input);
     expect(document.activeElement).toBe(input);

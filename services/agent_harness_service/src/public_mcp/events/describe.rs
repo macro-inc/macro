@@ -1,7 +1,7 @@
 //! A compiled filter read back in words. Derived from the filter alone, never
 //! from the model, so it says exactly what delivery will evaluate.
 
-use webhook::domain::mcp::filter::{
+use webhook_core::mcp::filter::{
     McpEventFilter, McpFieldCondition, McpFilterClause, McpFilterField, McpFilterValue,
 };
 

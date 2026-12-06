@@ -4,7 +4,7 @@
  * email_service
  * OpenAPI spec version: 0.1.0
  */
-
+import type { ImapConnectRequestDisplayName } from './imapConnectRequestDisplayName';
 import type { ImapConnectRequestLinkId } from './imapConnectRequestLinkId';
 import type { Login } from './login';
 
@@ -14,6 +14,11 @@ import type { Login } from './login';
 export interface ImapConnectRequest {
   /** Endpoints the user explicitly approved before credentials leave Macro. */
   confirmedHosts: string[];
+  /** Name for the From header of outgoing mail. Absent or blank leaves a
+reconnected link's saved name as it is. */
+  displayName?: ImapConnectRequestDisplayName;
+  /** Mailbox address; a reconnect must repeat its link's address. */
+  emailAddress: string;
   /** IMAP login. */
   imap: Login;
   /** Required by a reconnect surface to reject stale settings dialogs. */

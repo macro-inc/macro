@@ -35,7 +35,6 @@ import {
   readAiUsageLimitError,
 } from '../ai-usage-limit';
 import type {
-  AccountMailSettings,
   AddDraftAttachmentRequest,
   AddDraftAttachmentResponse,
   ApiMessageOperation,
@@ -53,6 +52,8 @@ import type {
   GetThreadResponse,
   ImapConnectRequest,
   ImapConnectResponse,
+  ImapDiscoverRequest,
+  ImapMailboxSettings,
   ImapSuggestion,
   InitConflictResponse,
   InitResponse,
@@ -73,7 +74,7 @@ import type {
   TransferDraftRequest,
   TransferDraftResponse,
   TransferRecoveryResponse,
-  UpdateFolderSettings,
+  UpdateImapMailboxSettings,
   UpdateLabelBatchRequest,
   UpdateLabelBatchResponse,
   UpdateThreadLabelRequest,
@@ -633,12 +634,17 @@ export const emailClient = {
     return emailFetch<ImapSuggestion>('/email/links/suggestion', { signal });
   },
 
-  imapDiscover(signal: AbortSignal, parentSpan?: Span) {
+  imapDiscover(
+    request: ImapDiscoverRequest,
+    signal: AbortSignal,
+    parentSpan?: Span
+  ) {
     return fetchWithToken<Discovery, ImapConnectionErrorCode>(
       `${emailHost}/email/links/imap/discover`,
       {
         errorResponseHandler: imapConnectionError,
         method: 'POST',
+        body: JSON.stringify(request),
         signal,
         trace: { parentSpan },
       }
@@ -650,7 +656,7 @@ export const emailClient = {
     signal: AbortSignal,
     parentSpan?: Span
   ) {
-    return fetchWithToken<AccountMailSettings, ImapConnectionErrorCode>(
+    return fetchWithToken<ImapMailboxSettings, ImapConnectionErrorCode>(
       `${emailHost}/email/links/${encodeURIComponent(linkId)}/imap/settings`,
       {
         signal,
@@ -662,11 +668,11 @@ export const emailClient = {
 
   updateImapMailboxSettings(
     linkId: string,
-    change: UpdateFolderSettings,
+    change: UpdateImapMailboxSettings,
     signal: AbortSignal,
     parentSpan?: Span
   ) {
-    return fetchWithToken<AccountMailSettings, ImapConnectionErrorCode>(
+    return fetchWithToken<ImapMailboxSettings, ImapConnectionErrorCode>(
       `${emailHost}/email/links/${encodeURIComponent(linkId)}/imap/settings`,
       {
         method: 'PATCH',

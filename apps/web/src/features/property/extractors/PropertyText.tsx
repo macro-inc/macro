@@ -2,6 +2,7 @@ import { isBotPrincipalId } from '@core/constant/macroAgent';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
 import { cn } from '@ui';
 import { type JSX, Show, useContext } from 'solid-js';
+import { EntityDisplayName } from '../component/EntityDisplayName';
 import { PropertyRootContext } from '../core/context';
 import { usePropertyEntityDisplay } from '../hooks/usePropertyEntityDisplay';
 import { usePropertyUserDisplay } from '../hooks/usePropertyUserDisplay';
@@ -102,7 +103,7 @@ function EntityPropertyText(props: {
   hideIcon?: boolean;
 }) {
   const root = useContext(PropertyRootContext);
-  const { name, icon } = usePropertyEntityDisplay(
+  const { name, icon, isLoading } = usePropertyEntityDisplay(
     () => props.entityId,
     () => props.entityType,
     { loadingName: () => root?.pickedEntityName(props.entityId) }
@@ -117,7 +118,7 @@ function EntityPropertyText(props: {
           {icon()}
         </span>
       </Show>
-      <span class="truncate">{name()}</span>
+      <EntityDisplayName name={name()} loading={isLoading()} />
     </span>
   );
 }

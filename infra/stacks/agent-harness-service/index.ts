@@ -223,6 +223,7 @@ const service = new AgentHarnessService(
       'cloudStorageServiceRoleArn'
     ),
     teammateRuntimeBucket: TEAMMATE_RUNTIME_BUCKET,
+    operatorExec: config.getBoolean('operator_exec') ?? false,
     containerEnvVars: [
       { name: 'DENO_BINARY', value: '/usr/local/bin/deno' },
       {

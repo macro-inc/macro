@@ -148,6 +148,7 @@ export function ImportReview(props: {
         nodes={review.nodes()}
         isCopyOverride={review.isCopyOverride}
         hasPlan={review.hasPlan() || state.isPlaceholderData}
+        planLoading={state.isPending}
         isCollapsed={review.isCollapsed}
         isShowingRows={review.isShowingRows}
         isExcluded={review.isExcluded}

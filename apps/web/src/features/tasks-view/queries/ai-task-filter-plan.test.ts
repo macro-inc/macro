@@ -12,7 +12,7 @@ const mocks = vi.hoisted(() => ({
   session: 0,
 }));
 vi.mock('@service-cognition/client', () => ({
-  dcsCompletion: mocks.completion,
+  cognitionApiServiceClient: { structuredCompletion: mocks.completion },
 }));
 vi.mock('@queries/auth/use-query-account', () => ({
   useQueryAccount: () => () => ({
@@ -67,7 +67,10 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.session = 0;
   mocks.completion.mockResolvedValue(
-    ok({ choices: [{ message: { content: JSON.stringify(reply) } }] })
+    ok({
+      outcome: { status: 'completed', result: reply },
+      toolActivity: [],
+    })
   );
   mocks.read.mockResolvedValue(evidence);
 });
@@ -164,7 +167,10 @@ it('only allows the latest overlapping extraction to read people and return a pl
     const current = await root.request('new', catalog, () => true);
     expect(current.isOk()).toBe(true);
     first.resolve(
-      ok({ choices: [{ message: { content: JSON.stringify(reply) } }] })
+      ok({
+        outcome: { status: 'completed', result: reply },
+        toolActivity: [],
+      })
     );
     const discarded = await old;
     expect(discarded.isErr() && discarded.error.code).toBe('STALE');

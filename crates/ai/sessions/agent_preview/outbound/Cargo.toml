@@ -1,0 +1,35 @@
+[package]
+name = "agent_preview_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_preview_core = { workspace = true, default-features = false }
+agent_session_id = { workspace = true }
+async-trait = { workspace = true }
+chrono = { workspace = true }
+macro_user_id = { workspace = true }
+rootcause = { workspace = true }
+russh = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true, features = ["net", "io-util", "sync", "time", "process"] }
+tracing = { workspace = true }
+url = { workspace = true }
+uuid = { workspace = true, features = ["v7", "serde"] }
+
+[dev-dependencies]
+agent_preview_core = { workspace = true, features = ["test-utils"] }
+agent_preview_inbound = { workspace = true, default-features = false }
+axum = { workspace = true, features = ["ws", "form"] }
+futures-util = "0.3"
+http-body-util = { workspace = true }
+hyper = { workspace = true, features = ["client", "http1"] }
+hyper-util = { workspace = true }
+macro_db_migrator = { workspace = true }
+tempfile = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+tokio-tungstenite = { workspace = true }
+tokio-util = { workspace = true, features = ["rt"] }
+entity_access_core = {workspace = true,  default-features = false}

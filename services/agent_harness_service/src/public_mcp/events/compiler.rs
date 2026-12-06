@@ -2,18 +2,18 @@
 //! the model router, admitted and metered as the subscriber's automation
 //! usage.
 
-use agent::structured_output::{DynamicSchema, dynamic_structured_completion};
-use agent::{Message, PredefinedModel};
-use ai_billing::{AiAdmissionError, AiAdmissionService};
-use ai_usage::{AiFeature, UsageContext, UsageRecorder};
+use agent_loop::structured_output::{DynamicSchema, dynamic_structured_completion};
+use agent_loop::{Message, PredefinedModel};
+use ai_billing_core::{AiAdmissionError, AiAdmissionService};
+use ai_usage_core::{AiFeature, UsageContext, UsageRecorder};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::compat::IntoRootcause as _;
 use serde::Deserialize;
 use std::fmt::Write as _;
 use std::sync::{Arc, LazyLock};
-use webhook::domain::mcp::catalog::event_description;
-use webhook::domain::mcp::filter::McpEventFilter;
-use webhook::domain::mcp::models::MCP_EVENT_NAMES;
+use webhook_core::mcp::catalog::event_description;
+use webhook_core::mcp::filter::McpEventFilter;
+use webhook_core::mcp::models::MCP_EVENT_NAMES;
 
 /// Why a request was not compiled.
 #[derive(Debug, thiserror::Error)]

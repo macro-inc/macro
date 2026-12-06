@@ -21,10 +21,6 @@ vi.mock('@core/auth', () => ({
   useIsAuthenticated: () => () => mocks.authenticated,
 }));
 
-vi.mock('@core/component/LoadingBlock', () => ({
-  LoadingBlock: () => <div>Loading task…</div>,
-}));
-
 vi.mock('@service-storage/client', () => ({
   storageServiceClient: {
     getDocumentByTeamSlug: mocks.getDocumentByTeamSlug,
@@ -183,7 +179,7 @@ describe('TaskRoute', () => {
     // While the refetch is in flight the error state yields to the loading
     // state instead of leaving the retry click without feedback.
     await vi.waitFor(() => {
-      expect(container.textContent).toContain('Loading task…');
+      expect(container.querySelector('[role="status"]')).not.toBeNull();
     });
 
     releaseRefetch();

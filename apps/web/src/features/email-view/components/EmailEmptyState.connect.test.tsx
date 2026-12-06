@@ -98,6 +98,10 @@ vi.mock('@app/features/home/home-view-context', () => ({
   }),
 }));
 
+// The IMAP form loads lazily the first time it opens; loading it cold takes
+// longer than findBy*'s one second, so load it once during collection.
+await import('@core/email-link/ImapConnectDialog');
+
 beforeEach(() => {
   vi.stubGlobal('CSS', { escape: (value: string) => value });
   mail.discover.mockResolvedValue(
@@ -332,7 +336,18 @@ describe.each([
         name: /^Other email \(IMAP \/ SMTP\)/,
       })
     );
+    // With no inbox connected yet, the address starts at the sign-in address.
+    expect(await screen.findByLabelText('Email address')).toHaveProperty(
+      'value',
+      'sender@example.com'
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }));
     const password = await screen.findByLabelText('Password or app password');
+    expect(mail.discover).toHaveBeenCalledExactlyOnceWith(
+      { emailAddress: 'sender@example.com' },
+      expect.any(AbortSignal),
+      expect.anything()
+    );
     // Changing a server setting clears typed passwords, so type it last.
     fireEvent.input(screen.getAllByLabelText('Username')[0], {
       target: { value: 'typed-user' },

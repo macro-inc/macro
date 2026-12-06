@@ -4,7 +4,7 @@ import ImageIcon from '@icon/system/regular/image.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import UploadIcon from '@icon/system/regular/upload-simple.svg';
 import { Popover } from '@kobalte/core/popover';
-import { Dropdown } from '@ui';
+import { Dropdown, Skeleton } from '@ui';
 import { Button } from '@ui/components/Button';
 import { createSignal, ErrorBoundary, Show, Suspense } from 'solid-js';
 import { CanvasInsertRadialMenu } from '../components/insert-radial-menu';
@@ -180,9 +180,11 @@ export function CanvasInsertMenu(props: {
               >
                 <Suspense
                   fallback={
-                    <p role="status" class="p-3 text-ink-muted">
-                      Loading files…
-                    </p>
+                    <Skeleton.List
+                      label="Loading files"
+                      count={6}
+                      class="p-1"
+                    />
                   }
                 >
                   <CanvasAssetPicker
