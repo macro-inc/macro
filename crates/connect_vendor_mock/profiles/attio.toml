@@ -1,0 +1,62 @@
+# Attio: MCP at mcp.attio.com, OAuth at app.attio.com.
+app = "attio"
+sources = [
+  "crates/connect_vendor_mock/observations/attio/metadata.json",
+  "crates/connect_vendor_mock/observations/attio/token_error.json",
+  "crates/connect_vendor_mock/observations/attio/docs.json",
+  "https://docs.attio.com/mcp/overview",
+  "https://docs.attio.com/rest-api/guides/rate-limiting.md",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/attio/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "dcr"
+token_endpoint_auth_methods = ["none", "client_secret_post"]
+# dcr_required_fields, dcr_clients_expire: undocumented.
+
+[token]
+response_format = "json"
+# access_token_lifetime_seconds: undocumented.
+# The metadata advertises the refresh_token grant and offline_access; whether
+# the token rotates is undocumented, so no rotation is claimed.
+refresh = "static"
+# refresh_token_lifetime_seconds: undocumented.
+# scope: undocumented.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+# Recorded: a refresh from an unknown client with an unknown token was
+# answered about the token, not the client (token_error.json).
+unknown_client_refresh = "invalid_grant"
+
+# Recorded: Attio's answer to a refresh token it does not know is
+# invalid_request, not invalid_grant. Only an unknown token was recorded; the
+# docs do not say what an expired or revoked one gets.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_request", error_description = "Invalid value provided for: refresh_token" }
+
+[scopes]
+# No scopes to choose from: "You have the same permissions as your Attio user
+# account".
+granted = "as_requested"
+
+# The MCP server limits tool calls per workspace: reads 100 a second, writes
+# 25, merges 5, search 300 a minute, and semantic search, reporting and SQL 2
+# a second each, which is the tier here. The status and body are from the REST
+# API's rate-limiting guide.
+[api.rate_limit]
+requests = 2
+window_seconds = 1
+status = 429
+# Retry-After is documented, as an HTTP date; a header value here cannot
+# express it.
+headers = {}
+body = { status_code = 429, type = "rate_limit_error", code = "rate_limit_exceeded", message = "Rate limit exceeded, please try again later" }
+
+# The docs are silent. 401 is what the metadata observation records for a
+# request without a valid token; the response to an expired one is not recorded.
+[api.expired_token]
+status = 401

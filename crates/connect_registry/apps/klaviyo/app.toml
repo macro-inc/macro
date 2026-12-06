@@ -1,0 +1,16 @@
+id = "klaviyo"
+name = "Klaviyo"
+description = "Read profiles, lists, campaigns, and performance."
+access = ["mcp"]
+mcp_url = "https://mcp.klaviyo.com/mcp"
+client_registration = "cimd"
+scopes = []
+revocation_url = "https://mcp.klaviyo.com/token"
+revocation = "rfc7009"
+# workers-oauth-provider (the revocation URL is its token URL): revoking kills that consent's chain only
+revokes = "token"
+# workers-oauth-provider fingerprint (token URL = revocation URL, "Client not found", 2026-11-18); closed source, so whether a new consent revokes the same user's older grants to the same client (the library default) is unknown; Notion has the same fingerprint and doesn't
+consent_revokes = "unverified_client_grants"
+pipedream_app_slugs = ["klaviyo"]
+status = "live"
+probed = 2026-11-11

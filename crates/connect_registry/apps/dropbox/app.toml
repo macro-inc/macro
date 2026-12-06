@@ -1,0 +1,15 @@
+id = "dropbox"
+name = "Dropbox"
+description = "Search, read, and organize files and folders."
+access = ["mcp"]
+mcp_url = "https://mcp.dropbox.com/mcp"
+client_registration = "own_app"
+scopes = []
+authorize_params = { token_access_type = "offline" }
+revocation_url = "https://api.dropboxapi.com/2/auth/token/revoke"
+revocation = "bearer"
+# Dropbox: disables the refresh token "and any other access tokens for that refresh token", no other (dropbox-api-spec auth.stone)
+revokes = "token"
+pipedream_app_slugs = ["dropbox"]
+status = "live"
+probed = 2026-11-04

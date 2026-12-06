@@ -1,0 +1,35 @@
+id = "slack"
+name = "Slack"
+description = "Search messages, read channels and threads, look up people, and post, react, and DM as the user."
+connector = "api"
+access = ["mcp", "api"]
+client_registration = "own_app"
+scopes = ["channels:history", "channels:read", "chat:write", "groups:history", "groups:read", "im:history", "im:read", "im:write", "mpim:history", "mpim:read", "mpim:write", "reactions:write", "search:read.im", "search:read.mpim", "search:read.private", "search:read.public", "users:read", "users:read.email"]
+revocation_url = "https://slack.com/api/auth.revoke"
+revocation = "slack"
+# Slack hands one user token per Slack user, app and workspace to every install, so auth.revoke kills every connection of that Slack user (2026-11-18, dev and prod)
+revokes = "grant"
+pipedream_app_slugs = ["slack", "slack_v2"]
+status = "live"
+probed = 2026-11-11
+
+# Slack's combined install on Connect's own app A0CE0UU5P8F: the user's scopes
+# go as user_scope and come back as the user's token under authed_user, which
+# is the connection's grant. `scope` asks for the bot, whose token (team:read)
+# publishes the user's App Home in Slack; Connect stores it beside the grant.
+# Token rotation is off on the app, so tokens last until revoked and there is
+# no refresh token.
+[api]
+authorization_url = "https://slack.com/oauth/v2/authorize"
+token_url = "https://slack.com/api/oauth.v2.access"
+scopes = ["channels:history", "channels:read", "chat:write", "groups:history", "groups:read", "im:history", "im:read", "im:write", "mpim:history", "mpim:read", "mpim:write", "reactions:write", "search:read.im", "search:read.mpim", "search:read.private", "search:read.public", "users:read", "users:read.email"]
+scope_separator = ","
+scope_param = "user_scope"
+authorize_params = { scope = "team:read" }
+token_request = "form_post"
+token_response = "slack_v2"
+serves_mcp = true
+# Grants from before Real-time Search hold search:read, which search_messages
+# still serves through search.messages: they stay current, and only new
+# consents ask for the granular scopes (search:read is off the app).
+legacy_scopes = { "search:read" = ["search:read.im", "search:read.mpim", "search:read.private", "search:read.public"] }

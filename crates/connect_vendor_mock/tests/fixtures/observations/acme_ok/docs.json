@@ -1,0 +1,10 @@
+{
+  "note": "Synthetic observation for connect_vendor_mock's own tests. No vendor answered this.",
+  "facts": {
+    "vendor": "Acme (ok)",
+    "refresh_token": "rotating",
+    "scope_quirks": [
+      "errors invalid_code, bad_client_secret, invalid_refresh_token"
+    ]
+  }
+}

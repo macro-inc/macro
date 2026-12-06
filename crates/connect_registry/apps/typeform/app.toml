@@ -1,0 +1,10 @@
+id = "typeform"
+name = "Typeform"
+description = "Create forms and read responses."
+access = ["mcp"]
+mcp_url = "https://api.typeform.com/mcp"
+client_registration = "cimd"
+scopes = ["accounts:read", "forms:read", "forms:write", "responses:read", "workspaces:read", "offline_access"]
+pipedream_app_slugs = ["typeform"]
+status = "live"
+probed = 2026-11-10

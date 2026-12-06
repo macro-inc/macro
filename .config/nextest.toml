@@ -22,6 +22,22 @@ test-group = "opensearch-content-search"
 filter = "package(coding_agent_worker)"
 slow-timeout = { period = "60s", terminate-after = 2 }
 
+# Connect's tests each create their own database on one server (pools of
+# three); sixteen at a time stays under a default Postgres's 100 connections.
+# Every Connect package is `connect_*` (connect_service and its crates).
+[test-groups.connect-db]
+max-threads = 16
+
+[[profile.default.overrides]]
+filter = "package(/^connect_/)"
+test-group = "connect-db"
+
+# Slack Home's debounce test measures wall-clock windows (30 ms sleeps), which
+# a loaded machine can stretch; a failure is retried before it counts.
+[[profile.default.overrides]]
+filter = "package(/^connect_/) & test(/a_burst_of_calls_publishes_at_most_twice_and_ends_on_the_latest/)"
+retries = 2
+
 # The workspace suite in CI (`main_tests`): the default profile, plus the
 # JUnit report (target/nextest/ci/junit.xml) its alert names failed tests from.
 [profile.ci.junit]

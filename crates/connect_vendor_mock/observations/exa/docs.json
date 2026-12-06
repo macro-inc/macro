@@ -1,0 +1,51 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-11 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Exa",
+    "access_token_lifetime_seconds": null,
+    "refresh_token": "unknown",
+    "refresh_token_lifetime": "unknown",
+    "rotation_reuse_grace": "unknown",
+    "token_response_quirks": [
+      "authorization server auth.exa.ai (token https://auth.exa.ai/api/oauth/token); no public docs describe its tokens",
+      "AS metadata: grant_types authorization_code, refresh_token, urn:ietf:params:oauth:grant-type:jwt-bearer; token_endpoint_auth_methods_supported none only; jwks_uri published",
+      "MCP docs: OAuth via https://mcp.exa.ai/mcp?login; 'Usage belongs to your Exa team'"
+    ],
+    "token_error_shape": {
+      "http_status": null,
+      "body_example": null
+    },
+    "scope_quirks": [
+      "scopes_supported: mcp:tools only"
+    ],
+    "dcr_quirks": [
+      "AS metadata: registration_endpoint https://auth.exa.ai/api/oauth/register, client_id_metadata_document_supported true, PKCE S256",
+      "MCP also accepts keyless access (search and fetch at free rate limits, IPv4 direct only, else 403) and an x-api-key header"
+    ],
+    "rate_limits": {
+      "status": 429,
+      "headers": [
+        "Retry-After"
+      ],
+      "body_example": {
+        "requestId": "...",
+        "error": "...",
+        "tag": "..."
+      },
+      "notes": "Exa REST API, per team across keys: /search, /answer, /chat/completions 10 QPS; deep search 5 QPS; /contents 100 QPS; /agent/runs, /responses 5 QPS and 50 active runs; /websets 20 QPS. Retry-After 'when present'. Body is the REST ErrorResponse schema (fields only, no example values). MCP docs: 429 means the connection is on keyless free limits; OAuth uses the team's plan limits. No MCP-specific numbers"
+    },
+    "expired_token_response": {
+      "http_status": null,
+      "www_authenticate": "unknown",
+      "body_example": null,
+      "notes": "undocumented for MCP OAuth tokens. REST API 401 'The API key is missing or invalid.' with ErrorResponse {requestId, error, tag}"
+    },
+    "revocation": "AS metadata advertises revocation_endpoint https://auth.exa.ai/api/oauth/revoke; behaviour undocumented",
+    "sources": [
+      "https://exa.ai/docs/reference/exa-mcp",
+      "https://exa.ai/docs/reference/rate-limits",
+      "https://exa.ai/docs/exa-spec.yaml",
+      "https://auth.exa.ai/.well-known/oauth-authorization-server"
+    ]
+  }
+}

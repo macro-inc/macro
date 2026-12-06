@@ -1,0 +1,12 @@
+{
+  "request": "refresh_token grant, unknown client and token",
+  "status": 400,
+  "content_type": "application/json;charset=utf-8",
+  "body": {
+    "status": "BAD_REFRESH_TOKEN",
+    "message": "missing or invalid refresh token",
+    "correlationId": "01a1d8ee-024c-71b6-9241-bd90ff99ebed",
+    "error": "invalid_request",
+    "error_description": "missing or invalid refresh token"
+  }
+}

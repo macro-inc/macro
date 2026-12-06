@@ -1,0 +1,15 @@
+id = "sentry"
+name = "Sentry"
+description = "Investigate issues, errors, and releases."
+access = ["mcp"]
+mcp_url = "https://mcp.sentry.dev/mcp"
+client_registration = "cimd"
+scopes = []
+revocation_url = "https://mcp.sentry.dev/oauth/token"
+revocation = "rfc7009"
+# Sentry MCP runs on workers-oauth-provider (the revocation URL is its token URL): revoking kills that consent's chain only; a new consent leaves older grants
+revokes = "token"
+# No consent_revokes: Sentry passes revokeExistingGrants: false (getsentry/sentry-mcp packages/mcp-cloudflare/src/server/oauth/routes/callback.ts, issue 924)
+pipedream_app_slugs = ["sentry"]
+status = "live"
+probed = 2026-11-10

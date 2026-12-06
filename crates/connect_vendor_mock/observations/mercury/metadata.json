@@ -1,0 +1,59 @@
+{
+  "mcp_url": "https://mcp.mercury.com/mcp",
+  "initialize_status": 401,
+  "www_authenticate": "Bearer error=\"invalid_token\", error_description=\"Missing Authorization header\"",
+  "protected_resource": {
+    "resource": "https://mcp.mercury.com/mcp",
+    "authorization_servers": [
+      "https://mcp.mercury.com/"
+    ],
+    "scopes_supported": [
+      "read",
+      "offline_access",
+      "transactions:request",
+      "transfers:request",
+      "categories:create",
+      "categories:edit",
+      "transactions:update",
+      "budgets:manage",
+      "receipts:manage"
+    ],
+    "resource_name": "Mercury MCP Server"
+  },
+  "authorization_server": {
+    "issuer": "https://mcp.mercury.com/",
+    "authorization_endpoint": "https://mcp.mercury.com/authorize",
+    "response_types_supported": [
+      "code"
+    ],
+    "code_challenge_methods_supported": [
+      "S256"
+    ],
+    "token_endpoint": "https://mcp.mercury.com/token",
+    "token_endpoint_auth_methods_supported": [
+      "client_secret_basic",
+      "none"
+    ],
+    "grant_types_supported": [
+      "authorization_code",
+      "refresh_token"
+    ],
+    "scopes_supported": [
+      "read",
+      "offline_access",
+      "transactions:request",
+      "transfers:request",
+      "categories:create",
+      "categories:edit",
+      "transactions:update",
+      "budgets:manage",
+      "receipts:manage"
+    ],
+    "revocation_endpoint": "https://mcp.mercury.com/revoke",
+    "revocation_endpoint_auth_methods_supported": [
+      "client_secret_basic",
+      "none"
+    ],
+    "registration_endpoint": "https://mcp.mercury.com/register"
+  }
+}

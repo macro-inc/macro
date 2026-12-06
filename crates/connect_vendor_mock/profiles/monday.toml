@@ -1,0 +1,56 @@
+# monday.com: MCP at mcp.monday.com, OAuth at auth.monday.com.
+app = "monday"
+sources = [
+  "crates/connect_vendor_mock/observations/monday/metadata.json",
+  "crates/connect_vendor_mock/observations/monday/token_error.json",
+  "crates/connect_vendor_mock/observations/monday/docs.json",
+  "https://developer.monday.com/apps/docs/migrating-to-the-new-oauth-flow",
+  "https://developer.monday.com/apps/docs/oauth",
+  "https://developer.monday.com/api-reference/docs/connect-to-the-platform-agent-over-a2a",
+  "https://developer.monday.com/api-reference/docs/rate-limits",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/monday/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "cimd"
+token_endpoint_auth_methods = ["client_secret_post", "client_secret_basic", "none"]
+
+[token]
+response_format = "json"
+# access_token_lifetime_seconds: a token response has no expires_in. The
+# token is a JWT whose exp claim says when it dies; the A2A guide says 24
+# hours.
+refresh = "rotating"
+# rotation_grace_seconds: no stated length. The same token refreshed
+# concurrently "within a short window" gets the same pair; a later reuse is
+# invalid_grant and may revoke the token family.
+# refresh_token_lifetime_seconds: undocumented; a JWT with an exp claim.
+# Space-separated; the legacy flow's was comma-separated.
+scope_in_response = "space_separated"
+error_style = "rfc6749"
+
+# Recorded. The recorded body also has a request_id, new on every response.
+[token.errors.invalid_client]
+status = 401
+body = { error = "invalid_client", error_description = "Missing client_id or client_secret" }
+
+# The docs name the code and give no body or status: the RFC 6749 shape, not
+# recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[scopes]
+# The scopes of the OAuth app cap what an MCP connection gets.
+granted = "as_requested"
+
+# api.rate_limit: 429 with Retry-After, RateLimit-Policy and RateLimit, and a
+# GraphQL error code such as COMPLEXITY_BUDGET_EXHAUSTED; the docs facts give
+# no number of requests.
+
+[api.expired_token]
+status = 401
+# www_authenticate, body: undocumented.

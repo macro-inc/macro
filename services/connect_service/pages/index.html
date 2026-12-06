@@ -1,0 +1,65 @@
+<div class="hero"><div class="wrap">
+<span class="label">First-party MCP and OAuth</span>
+<h1>Your users' tools.<br><em>The vendor's own MCP.</em></h1>
+<p class="lede">One API between your product and the tools your users already work in. They sign in on the vendor's own consent screen; your agent talks to the vendor's own MCP server. {{LIVE}} tools are live.</p>
+<div class="row"><!--open--><a class="btn" href="/signup">Get a key</a><!--/open--><a class="btn ghost" href="/catalog">Browse the catalog</a></div>
+<!--open--><div class="term"><header><span class="label dim">No browser needed</span><button class="ghost small" type="button" data-copy="hero-call">Copy</button></header>
+<pre><span class="p">$ </span><span id="hero-call">curl -d email=you@example.com {{BASE}}/v1/signup</span>
+<span class="o">{"secret":"ck_...","account":{"id":"...","self_serve":true},"key":{...}}</span></pre></div><!--/open-->
+<!--closed--><div class="term"><header><span class="label dim">The catalog, as JSON</span><button class="ghost small" type="button" data-copy="hero-call">Copy</button></header>
+<pre><span class="p">$ </span><span id="hero-call">curl {{BASE}}/v1/catalog</span></pre></div><!--/closed-->
+</div></div>
+
+<section><div class="wrap">
+<span class="label">Quickstart</span>
+<h2>Three calls to a user's tools</h2>
+<ol class="steps">
+<!--open--><li><div><h3>Get a key</h3><p>An email address is all it takes. The key comes back in the response, once.</p></div>
+<pre><span class="p">$ </span>curl -d email=you@example.com {{BASE}}/v1/signup</pre></li><!--/open-->
+<!--closed--><li><div><h3>Get a key</h3><p>Accounts on this deployment are made by hand. Write to support@macro.com and say what you're building.</p></div>
+<pre><span class="c"># the key goes on every call</span>
+Authorization: Bearer $KEY</pre></li><!--/closed-->
+<li><div><h3>Connect a user</h3><p>Ask for a connect link and send your user to it. They approve on the vendor's own screen.</p></div>
+<pre><span class="p">$ </span>curl {{BASE}}/v1/connect-sessions \
+    -H "Authorization: Bearer $KEY" \
+    --json '{"external_user_id":"u1","app_id":"todoist"}'</pre></li>
+<li><div><h3>Call their tools</h3><p>Point any MCP client at the user's endpoint for that app. Connect keeps the grant fresh.</p></div>
+<pre><span class="c"># MCP over streamable HTTP, with Authorization: Bearer $KEY</span>
+{{BASE}}/v1/users/u1/mcp/todoist</pre></li>
+</ol>
+</div></section>
+
+<section><div class="wrap">
+<span class="label">Why first-party</span>
+<h2>Nothing in the middle pretending to be the vendor</h2>
+<div class="grid">
+<div><h3>The vendor's own server</h3><p>Connect reaches the MCP server the vendor runs. Where it runs its own over the vendor's API instead, the catalog says so on the entry.</p></div>
+<div><h3>The vendor's own OAuth</h3><p>Your users sign in where they always do and see exactly what they grant. Tokens are stored encrypted, refreshed for you, and deleted on disconnect.</p></div>
+<div><h3>Grants you keep</h3><p>Bring your own OAuth client and the grants are made through it. Read a user's access token from the API when you want the vendor's API directly.</p></div>
+</div>
+</div></section>
+
+<section id="agents"><div class="wrap two">
+<div>
+<span class="label">For agents</span>
+<h2>Made to be read by a machine</h2>
+<p class="lede gap-l">Every step is one HTTP call with a JSON answer. <!--open-->An agent can go from this page to a working key without a person or a browser. <!--/open-->The instructions are at <a href="/llms.txt">/llms.txt</a> and the whole API is at <a href="/openapi.json">/openapi.json</a>.</p>
+</div>
+<div class="term"><header><span class="label dim">Start here</span><button class="ghost small" type="button" data-copy="agent-call">Copy</button></header>
+<pre><span class="p">$ </span><span id="agent-call">curl {{BASE}}/llms.txt</span>
+<span class="o"># Macro Connect
+# Get a key, connect a user, call their tools.
+# ...</span></pre></div>
+</div></section>
+
+<section><div class="wrap"><div class="prose">
+<span class="label dim">The details</span>
+<h2>What Macro Connect is</h2>
+<p>Macro Connect connects AI products to their users' tools through each vendor's own OAuth and its remote MCP server, or its regular API where Macro Connect runs the MCP server itself (Google Drive, for example), using OAuth clients Macro Connect owns and operates. Macro's AI workspace (<a href="https://macro.com">macro.com</a>) is its first customer.</p>
+<h2>How it works</h2>
+<p>A user of a product built on Macro Connect chooses a tool to connect, such as a calendar or a project tracker, and signs in to that tool's own consent screen. Macro Connect stores the resulting OAuth tokens encrypted and uses them only to call that tool's MCP server or API when the user asks the product to act on their behalf. The user can disconnect at any time, which deletes the stored tokens.</p>
+<h2>Google user data</h2>
+<p>Macro Connect can connect Google products such as Calendar, Gmail, and Drive. It asks Google only for the access each product's tools need, and uses it only when you ask the connected product to act for you. The <a href="/privacy">privacy policy</a> lists what each one reads and why. Macro Connect's use and transfer to any other app of information received from Google APIs will adhere to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements.</p>
+<h2>Policies</h2>
+<p>Read the <a href="/privacy">privacy policy</a> and the <a href="/terms">terms of service</a>.</p>
+</div></div></section>

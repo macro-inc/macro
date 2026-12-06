@@ -1,0 +1,75 @@
+{
+  "mcp_url": "https://mcp.pipedrive.ai/mcp",
+  "initialize_status": 401,
+  "www_authenticate": "Bearer error=\"invalid_request\", error_description=\"Unauthorized: No API token or authorization header provided.\", resource_metadata=\"https://mcp.pipedrive.ai/mcp/.well-known/oauth-protected-resource\", scope=\"activities:full admin base contact-fields:full contacts:full deal-fields:full deals:full leads:full mail-sending:full mail:full product-fields:full products:full project-fields:full projects:full search:read users:read\"",
+  "protected_resource": {
+    "authorization_servers": [
+      "https://oauth.pipedrive.com"
+    ],
+    "resource": "https://mcp.pipedrive.ai/mcp",
+    "scopes_supported": [
+      "activities:full",
+      "admin",
+      "base",
+      "contact-fields:full",
+      "contacts:full",
+      "deal-fields:full",
+      "deals:full",
+      "leads:full",
+      "mail-sending:full",
+      "mail:full",
+      "product-fields:full",
+      "products:full",
+      "project-fields:full",
+      "projects:full",
+      "search:read",
+      "users:read"
+    ]
+  },
+  "authorization_server": {
+    "issuer": "https://oauth.pipedrive.com",
+    "authorization_endpoint": "https://oauth.pipedrive.com/oauth/authorize",
+    "token_endpoint": "https://oauth.pipedrive.com/oauth/token",
+    "revocation_endpoint": "https://oauth.pipedrive.com/oauth/revoke",
+    "registration_endpoint": "https://oauth.pipedrive.com/oauth/register",
+    "response_types_supported": [
+      "code"
+    ],
+    "grant_types_supported": [
+      "authorization_code",
+      "refresh_token"
+    ],
+    "token_endpoint_auth_methods_supported": [
+      "client_secret_basic",
+      "client_secret_post",
+      "none"
+    ],
+    "code_challenge_methods_supported": [
+      "S256",
+      "plain"
+    ],
+    "scopes_supported": [
+      "activities:full",
+      "admin",
+      "base",
+      "contact-fields:full",
+      "contacts:full",
+      "deal-fields:full",
+      "deals:full",
+      "leads:full",
+      "mail-sending:full",
+      "mail:full",
+      "product-fields:full",
+      "products:full",
+      "project-fields:full",
+      "projects:full",
+      "search:read",
+      "users:read"
+    ],
+    "resource_indicators_supported": false,
+    "require_request_uri_registration": false,
+    "require_pushed_authorization_requests": false,
+    "authorization_response_iss_parameter_supported": true,
+    "client_id_metadata_document_supported": true
+  }
+}

@@ -1,0 +1,14 @@
+id = "google_slides"
+name = "Google Slides"
+description = "Read presentations, slides, and thumbnails, and edit presentations."
+access = ["mcp"]
+mcp_url = "https://slidesmcp.googleapis.com/mcp/v1"
+client_registration = "own_app"
+scopes = ["openid", "https://www.googleapis.com/auth/presentations"]
+revocation_url = "https://oauth2.googleapis.com/revoke"
+# Google: "Revocation removes all OAuth 2.0 scopes previously granted to a project ... for all clients registered under that project" (developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke)
+revokes = "grant"
+authorize_params = { access_type = "offline", prompt = "consent" }
+pipedream_app_slugs = ["google_slides"]
+status = "live"
+probed = 2026-11-11

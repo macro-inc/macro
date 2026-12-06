@@ -1,0 +1,27 @@
+{
+  "note": "Granola's REST API takes only keys a user creates (grn_...) and refuses Granola's own OAuth tokens. refused is what the API answered on 2026-11-22 to a bearer that is not a working key; accepted is the documented shape of a page of notes (notes, hasMore, cursor), with one synthetic note: no real key or account was used.",
+  "check_url": "https://public-api.granola.ai/v1/notes?page_size=1",
+  "refused": {
+    "request": "GET check_url with a bearer that is not a working Granola API key (an OAuth access token, or a made-up value)",
+    "status": 401,
+    "content_type": "application/json",
+    "body": {
+      "code": "INVALID_API_KEY",
+      "message": "Invalid API key format"
+    }
+  },
+  "accepted": {
+    "request": "GET check_url with a working key",
+    "status": 200,
+    "body": {
+      "notes": [
+        {
+          "id": "mock-note-1",
+          "title": "Mock meeting"
+        }
+      ],
+      "hasMore": false,
+      "cursor": null
+    }
+  }
+}

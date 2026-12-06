@@ -1,0 +1,14 @@
+id = "mercury"
+name = "Mercury"
+description = "Read bank accounts, balances, and transactions."
+access = ["mcp"]
+mcp_url = "https://mcp.mercury.com/mcp"
+client_registration = "dcr"
+scopes = ["read", "offline_access"]
+revocation_url = "https://mcp.mercury.com/revoke"
+revocation = "rfc7009"
+# Mercury: undocumented; RFC 7009 per-token assumed
+revokes = "token"
+pipedream_app_slugs = []
+status = "live"
+probed = 2026-11-03

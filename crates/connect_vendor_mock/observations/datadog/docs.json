@@ -1,0 +1,53 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-10 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Datadog",
+    "access_token_lifetime_seconds": 3600,
+    "refresh_token": "unknown",
+    "refresh_token_lifetime": "Marketplace OAuth clients: no expiration (TTL infinity) until user revokes; MCP-specific unknown",
+    "rotation_reuse_grace": "unknown",
+    "token_response_quirks": [
+      "docs name only access_token and refresh_token; no expires_in documented"
+    ],
+    "token_error_shape": {
+      "http_status": 400,
+      "body_example": {
+        "error": "invalid_grant"
+      }
+    },
+    "scope_quirks": [
+      "users need mcp_read/mcp_write role permission; org must enable MCP Access (and MCP Write Access)",
+      "OAuth scopes for MCP not documented"
+    ],
+    "dcr_quirks": [
+      "redirect URLs must be allowlisted by the org under MCP OAuth Redirect URLs in Organization Settings",
+      "custom-subdomain orgs add ?subdomain=<SUBDOMAIN> to endpoint",
+      "US5 endpoint https://mcp.us5.datadoghq.com/v1/mcp",
+      "DCR/CIMD not documented"
+    ],
+    "rate_limits": {
+      "status": 429,
+      "headers": [
+        "X-RateLimit-Limit",
+        "X-RateLimit-Period",
+        "X-RateLimit-Remaining",
+        "X-RateLimit-Reset",
+        "X-RateLimit-Name"
+      ],
+      "body_example": null,
+      "notes": "Datadog API limits; Reset = seconds until reset; Period calendar-aligned. MCP-specific limits undocumented."
+    },
+    "expired_token_response": {
+      "http_status": null,
+      "www_authenticate": "unknown",
+      "body_example": null
+    },
+    "revocation": "Personal Settings > Authorized Apps revokes consent grant; already-issued access token works until expiry. Revoke endpoint POST /oauth2/v1/revoke returns 200 even for invalid token",
+    "sources": [
+      "https://docs.datadoghq.com/mcp_server/setup/",
+      "https://docs.datadoghq.com/developers/authorization/oauth2_endpoints/",
+      "https://docs.datadoghq.com/developers/authorization/oauth2_in_datadog/",
+      "https://docs.datadoghq.com/api/latest/rate-limits/"
+    ]
+  }
+}

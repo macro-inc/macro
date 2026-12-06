@@ -1,0 +1,52 @@
+# Grafana Cloud: MCP and OAuth at mcp.grafana.com/mcp.
+app = "grafana"
+sources = [
+  "crates/connect_vendor_mock/observations/grafana/metadata.json",
+  "crates/connect_vendor_mock/observations/grafana/token_error.json",
+  "crates/connect_vendor_mock/observations/grafana/docs.json",
+  "https://grafana.com/docs/grafana-cloud/ai-tools/mcp-servers/cloud-mcp/",
+  "https://grafana.com/docs/grafana-cloud/ai-tools/mcp-servers/register-oauth-client/",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/grafana/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "cimd"
+token_endpoint_auth_methods = ["none", "client_secret_basic", "client_secret_post"]
+
+[token]
+response_format = "json"
+# An hour.
+access_token_lifetime_seconds = 3600
+# Whether the refresh token rotates is undocumented, so no rotation is
+# claimed.
+refresh = "static"
+# 30 days, then the user logs in and authorizes again.
+refresh_token_lifetime_seconds = 2592000
+# scope: undocumented.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+# Recorded: a refresh from an unknown client with an unknown token was
+# answered about the token, not the client (token_error.json).
+unknown_client_refresh = "invalid_grant"
+
+# Recorded, for a token the server could not place. The docs name
+# invalid_client for a revoked client and give no body.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant", error_description = "could not determine backend for token" }
+
+[scopes]
+# The consent screen has Read, Query and Write checkboxes (Write includes the
+# other two), capped by the client's allowed access and by what the user can
+# already do.
+granted = "user_may_narrow"
+
+# api.rate_limit: undocumented.
+
+# The docs are silent. 401 is what the metadata observation records for a
+# request without a valid token; the response to an expired one is not recorded.
+[api.expired_token]
+status = 401

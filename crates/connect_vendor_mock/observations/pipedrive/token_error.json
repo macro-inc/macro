@@ -1,0 +1,10 @@
+{
+  "request": "refresh_token grant, unknown client and token",
+  "status": 400,
+  "content_type": "application/json; charset=utf-8",
+  "body": {
+    "success": false,
+    "message": "Invalid client: cannot retrieve client credentials",
+    "error": "invalid_client"
+  }
+}

@@ -1,0 +1,10 @@
+id = "hubspot"
+name = "HubSpot"
+description = "Search and read CRM contacts, companies, deals, and tickets, and their associations."
+access = ["mcp"]
+mcp_url = "https://mcp.hubspot.com"
+client_registration = "own_app"
+scopes = []
+pipedream_app_slugs = ["hubspot"]
+status = "live"
+probed = 2026-11-14

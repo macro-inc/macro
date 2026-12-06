@@ -1,0 +1,64 @@
+# Autodesk: an API connector (no MCP server) over Autodesk Platform Services'
+# Data Management and OSS APIs, on Connect's own APS app, OAuth at APS's v2
+# authentication service.
+app = "autodesk"
+sources = [
+  "crates/connect_vendor_mock/observations/autodesk/metadata.json",
+  "crates/connect_vendor_mock/observations/autodesk/token_error.json",
+  "crates/connect_vendor_mock/observations/autodesk/docs.json",
+  "https://aps.autodesk.com/en/docs/oauth/v2/reference/http/gettoken-POST/",
+  "https://aps.autodesk.com/en/docs/oauth/v2/reference/http/authorize-GET/",
+  "https://aps.autodesk.com/en/docs/oauth/v2/reference/http/revoke-POST/",
+  "https://aps.autodesk.com/blog/about-refresh-token",
+  "https://aps.autodesk.com/blog/more-about-refresh-token",
+  "https://aps.autodesk.com/en/docs/data/v2/developers_guide/error_handling/",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/autodesk/metadata.json"
+# No MCP server, so nothing is challenged: Connect is given APS's endpoints in
+# the registry. challenge_on is required and unused here.
+challenge_on = "initialize"
+api_only = true
+
+[registration]
+kind = "own_app"
+token_endpoint_auth_methods = ["client_secret_basic", "client_secret_post"]
+
+[token]
+response_format = "json"
+# expires_in is 3599 or 3600 in the reference's examples; tokens last an hour.
+access_token_lifetime_seconds = 3600
+# Each refresh returns a new refresh token and invalidates the one used.
+refresh = "rotating"
+# rotation_grace_seconds: undocumented.
+# 15 days.
+refresh_token_lifetime_seconds = 1296000
+# The token response's documented fields are access_token, token_type,
+# expires_in and refresh_token: scope is undocumented.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+
+# Recorded: Autodesk's answer to a refresh from an unknown client, its own
+# shape and not RFC 6749's.
+[token.errors.invalid_client]
+status = 403
+body = { developerMessage = "The client_id specified does not have access to the api product", moreInfo = "https://aps.autodesk.com/en/docs/oauth/v2/developers_guide/error_handling/", errorCode = "AUTH-001" }
+
+# The docs give the RFC 6749 shape for an invalid grant: not recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[scopes]
+# A per-scope choice at consent is undocumented. A refresh may ask only for
+# the same scopes or fewer.
+granted = "as_requested"
+
+# Per-user rate limits for the Data Management endpoints the connector calls
+# are undocumented: no rate_limit.
+
+# Data Management's documented error for a missing, invalid or expired token.
+# www_authenticate and body: undocumented.
+[api.expired_token]
+status = 401

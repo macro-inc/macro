@@ -1,0 +1,22 @@
+id = "github"
+name = "GitHub"
+description = "Read and manage repositories, pull requests, issues, and code."
+access = ["mcp"]
+mcp_url = "https://api.githubcopilot.com/mcp"
+client_registration = "own_app"
+scopes = ["repo", "read:org", "read:user", "user:email", "gist", "notifications", "project"]
+revocation_url = "https://api.github.com/applications/{client_id}/token"
+revocation = "github"
+# GitHub: DELETE /applications/{client_id}/token revokes one token; each consent has its own (docs.github.com/en/rest/apps/oauth-applications)
+revokes = "token"
+pipedream_app_slugs = ["github"]
+status = "live"
+probed = 2026-11-03
+
+[org_setup]
+summary = "An owner of your GitHub organization has to approve Macro Connect, or that organization's repositories stay hidden. Personal repositories work without it."
+steps = [
+  "While connecting, select Request next to the organization on GitHub's page.",
+  "An organization owner opens the organization's Settings, Third-party Access, OAuth app policy, and grants Macro Connect access.",
+]
+settings_url = "https://docs.github.com/en/organizations/managing-oauth-access-to-your-organizations-data/approving-oauth-apps-for-your-organization"

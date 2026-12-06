@@ -1,0 +1,33 @@
+id = "zendesk"
+name = "Zendesk"
+description = "Find and update tickets, users, and help center content."
+access = ["mcp"]
+mcp_url = "https://{tenant}.zendesk.com/mcp"
+client_registration = "cimd"
+scopes = ["read", "write"]
+pipedream_app_slugs = ["zendesk"]
+status = "live"
+probed = 2026-11-12
+
+# Zendesk answers "No such client" to Connect's CIMD client: it allowlists
+# CIMD clients and hasn't listed ours (asked 2026-11-11). Until it does, each
+# account brings its own: an External AI connection ("Bring your own
+# provider") on an OAuth client its admin makes. Drop `byo` to "optional" when
+# the allowlist lands; the CIMD path is what runs without a stored client.
+[tenant]
+label = "Zendesk subdomain"
+help = "The first part of your Zendesk address: for yourcompany.zendesk.com, enter yourcompany."
+byo = "required"
+
+[org_setup]
+summary = "A Zendesk admin has to set up Macro Connect once for your account: an OAuth client and an External AI connection. Zendesk hasn't approved Macro Connect's own client yet, so until this is done nobody on the account can connect."
+steps = [
+  "In Admin Center, open Apps and integrations, then APIs, then OAuth clients. Add a client: any name, a unique identifier such as macro_connect, client kind Confidential, and the redirect URL below. Save, and copy the identifier and the secret (Zendesk shows the secret once).",
+  "In Admin Center, open AI, then External AI. Accept the early access terms if Zendesk asks.",
+  "Select Add connection, then Bring your own provider. Name it Macro Connect, choose the OAuth client you just made, and pick the tools and the people who may use it.",
+  "Copy the connection's URL. It looks like https://yourcompany.zendesk.com/mcp/ followed by a long id.",
+  "Click Connect for Zendesk again in the app you came from, and paste the connection URL, the client identifier, and the secret when asked. Everyone else on the account then connects with just the subdomain.",
+]
+settings_url = "https://support.zendesk.com/hc/en-us/articles/4408845965210"
+required = true
+allowlist = "callback"

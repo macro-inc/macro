@@ -1,0 +1,14 @@
+id = "meta_ads"
+name = "Meta Ads"
+description = "Read ad performance and manage Facebook and Instagram campaigns, audiences, and catalogs."
+access = ["mcp"]
+mcp_url = "https://mcp.facebook.com/ads"
+client_registration = "own_app"
+scopes = ["ads_mcp_management", "ads_read", "ads_management", "catalog_management", "business_management", "pages_show_list", "pages_read_engagement", "instagram_basic"]
+revocation_url = "https://graph.facebook.com/me/permissions"
+revocation = "meta"
+# Meta: DELETE /me/permissions "completely de-authorize[s] an app" for the person, every token (developers.facebook.com/docs/facebook-login/guides/permissions/request-revoke)
+revokes = "grant"
+pipedream_app_slugs = []
+status = "live"
+probed = 2026-11-14

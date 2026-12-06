@@ -1,0 +1,72 @@
+# Trello: Atlassian's MCP at mcp.trello.com, OAuth at auth.atlassian.com.
+app = "trello"
+sources = [
+  "crates/connect_vendor_mock/observations/trello/metadata.json",
+  "crates/connect_vendor_mock/observations/trello/token_error.json",
+  "crates/connect_vendor_mock/observations/trello/docs.json",
+  "https://developer.atlassian.com/cloud/trello/guides/rest-api/authorization/",
+  "https://developer.atlassian.com/cloud/trello/guides/rest-api/rate-limits/",
+  "https://developer.atlassian.com/cloud/trello/guides/rest-api/oauth-2-for-existing-apps/",
+  "https://developer.atlassian.com/cloud/trello/guides/rest-api/oauth-2-confidential-client-usage/",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/trello/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "cimd"
+token_endpoint_auth_methods = ["none", "client_secret_post", "client_secret_basic", "private_key_jwt"]
+
+[token]
+response_format = "json"
+access_token_lifetime_seconds = 3600
+# A refresh token may be used once.
+refresh = "rotating"
+# rotation_grace_seconds: undocumented; the docs give no reuse interval.
+# 90 days by default.
+refresh_token_lifetime_seconds = 7776000
+# A token response carries scope; its separator is undocumented, so RFC
+# 6749's space.
+scope_in_response = "space_separated"
+error_style = "rfc6749"
+
+# Both share Atlassian's token endpoint (auth.atlassian.com). Recorded: a
+# refresh from an unknown client with an unknown token is 403
+# unauthorized_client; that answer is about the client, not the grant.
+unknown_client_refresh = "unauthorized_client"
+
+[token.errors.unauthorized_client]
+status = 403
+body = { error = "unauthorized_client", error_description = "refresh_token is invalid" }
+
+# Atlassian's docs, for a dead refresh token of a known client.
+[token.errors.invalid_grant]
+status = 403
+body = { error = "invalid_grant", error_description = "Unknown or invalid refresh token." }
+
+[scopes]
+granted = "as_requested"
+
+# Trello's API limit: 100 requests per 10 seconds per token (300 per API key);
+# limits specific to the MCP server are undocumented. No Retry-After.
+[api.rate_limit]
+requests = 100
+window_seconds = 10
+status = 429
+body = { error = "API_TOKEN_LIMIT_EXCEEDED", message = "Rate limit exceeded" }
+
+# x-rate-limit-api-key-remaining is documented too; its value at that moment
+# is not recorded.
+[api.rate_limit.headers]
+x-rate-limit-api-token-interval-ms = "10000"
+x-rate-limit-api-token-max = "100"
+x-rate-limit-api-token-remaining = "0"
+x-rate-limit-api-key-interval-ms = "10000"
+x-rate-limit-api-key-max = "300"
+
+# 401 with the text "invalid token", as the docs give it.
+[api.expired_token]
+status = 401
+# www_authenticate: undocumented.
+body = "invalid token"

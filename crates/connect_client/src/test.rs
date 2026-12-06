@@ -16,15 +16,69 @@ async fn calls_every_customer_route_with_the_shared_wire_contract() {
             ResponseTemplate::new(200).set_body_json(serde_json::json!([{
                 "id": "notion", "name": "Notion", "description": "Notes", "access": ["mcp"],
                 "mcp_url": "https://mcp.notion.com/mcp", "icon_url": null,
-                "oauth_client": "dcr", "pipedream_app_slugs": ["notion"]
+                "status": "live", "client_registration": "cimd", "customer_app": false,
+                "oauth_client": "dcr", "scopes": ["read"], "api_scopes": [],
+                "probed": "2026-11-03", "pipedream_app_slugs": ["notion"]
             }])),
         )
         .mount(&server)
         .await;
     let catalog = client.catalog().await.unwrap();
     assert_eq!(catalog[0].id, "notion");
+    assert_eq!(catalog[0].status, wire::CatalogStatus::Live);
+    assert_eq!(
+        catalog[0].client_registration,
+        wire::ClientRegistration::Cimd
+    );
     assert_eq!(catalog[0].oauth_client, Some(wire::OAuthClient::Dcr));
+    assert_eq!(catalog[0].scopes, ["read"]);
+    assert_eq!(catalog[0].probed.to_string(), "2026-11-03");
     assert_eq!(catalog[0].pipedream_app_slugs, ["notion"]);
+
+    Mock::given(method("GET"))
+        .and(path("/connect/v1/catalog"))
+        .and(query_param("status", "all"))
+        .and(query_param("access", "api"))
+        .and(query_param("client_registration", "own_app"))
+        .respond_with(
+            ResponseTemplate::new(200).set_body_json(serde_json::json!([{
+                "id": "figma", "name": "Figma", "description": "Design", "access": ["mcp"],
+                "mcp_url": "https://mcp.figma.com/mcp", "icon_url": null,
+                "status": "pending", "client_registration": "own_app", "customer_app": false,
+                "oauth_client": "managed_oauth_app", "scopes": [], "api_scopes": [],
+                "probed": "2026-11-03", "pipedream_app_slugs": []
+            }])),
+        )
+        .with_priority(1)
+        .mount(&server)
+        .await;
+    let found = client
+        .search_catalog(&CatalogQuery {
+            status: wire::CatalogStatusFilter::All,
+            access: Some("api".to_owned()),
+            client_registration: Some(wire::ClientRegistration::OwnApp),
+        })
+        .await
+        .unwrap();
+    assert_eq!(found[0].status, wire::CatalogStatus::Pending);
+
+    Mock::given(method("GET"))
+        .and(path("/connect/v1/catalog/figma"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&found[0]))
+        .mount(&server)
+        .await;
+    assert_eq!(
+        client.catalog_entry("figma").await.unwrap().unwrap().id,
+        "figma"
+    );
+    Mock::given(method("GET"))
+        .and(path("/connect/v1/catalog/nope"))
+        .respond_with(ResponseTemplate::new(404).set_body_json(serde_json::json!({
+            "error": "not_found"
+        })))
+        .mount(&server)
+        .await;
+    assert!(client.catalog_entry("nope").await.unwrap().is_none());
 
     Mock::given(method("GET"))
         .and(path("/connect/v1/catalog/notion/icon.svg"))
@@ -102,7 +156,7 @@ async fn calls_every_customer_route_with_the_shared_wire_contract() {
     );
     assert_eq!(upstream.bearer_token, "ck_test_secret");
     assert!(!format!("{client:?} {upstream:?}").contains("ck_test_secret"));
-    assert_eq!(server.received_requests().await.unwrap().len(), 6);
+    assert_eq!(server.received_requests().await.unwrap().len(), 9);
 }
 
 #[tokio::test]
@@ -234,4 +288,156 @@ async fn mcp_gateway_path_escapes_customer_identifiers() {
         "https://connect.test/connect/v1/users/user%2Fone/mcp/notion"
     );
     assert!(!format!("{client:?} {upstream:?}").contains("private-key"));
+}
+
+#[tokio::test]
+async fn calls_the_account_routes_with_the_shared_wire_contract() {
+    let server = MockServer::start().await;
+    let client = ConnectClient::new(&server.uri(), "ck_test_secret").unwrap();
+    let account = serde_json::json!({
+        "id": "0192f0c0-0000-7000-8000-000000000001", "name": "Acme", "status": "active",
+        "redirect_origins": ["https://acme.example"], "billing_email": null,
+        "created_at": "2026-11-01T00:00:00Z"
+    });
+    let key = serde_json::json!({
+        "id": "0192f0c0-0000-7000-8000-000000000002", "name": "agents", "prefix": "ck_0192f",
+        "created_at": "2026-11-01T00:00:00Z", "last_used_at": null, "revoked_at": null,
+        "current": true
+    });
+    Mock::given(method("GET"))
+        .and(path("/v1/account"))
+        .and(header("authorization", "Bearer ck_test_secret"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&account))
+        .mount(&server)
+        .await;
+    let read = client.account().await.unwrap();
+    assert_eq!(read.status, wire::CustomerStatus::Active);
+    assert_eq!(read.billing_email, None);
+
+    // Null clears the address; a field left `None` is not sent at all.
+    Mock::given(method("PATCH"))
+        .and(path("/v1/account"))
+        .and(body_json(
+            serde_json::json!({"name": "Acme Two", "billing_email": null}),
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&account))
+        .expect(1)
+        .mount(&server)
+        .await;
+    client
+        .update_account(&wire::UpdateAccountRequest {
+            name: Some("Acme Two".to_owned()),
+            redirect_origins: None,
+            billing_email: Some(None),
+        })
+        .await
+        .unwrap();
+    let sent: wire::UpdateAccountRequest =
+        serde_json::from_value(serde_json::json!({"billing_email": null})).unwrap();
+    assert_eq!(sent.billing_email, Some(None));
+    let sent: wire::UpdateAccountRequest = serde_json::from_value(serde_json::json!({})).unwrap();
+    assert_eq!(sent.billing_email, None);
+
+    Mock::given(method("GET"))
+        .and(path("/v1/account/keys"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!([key])))
+        .mount(&server)
+        .await;
+    let keys = client.list_keys().await.unwrap();
+    assert_eq!(keys[0].name.as_deref(), Some("agents"));
+    assert!(keys[0].current);
+
+    Mock::given(method("POST"))
+        .and(path("/v1/account/keys"))
+        .and(body_json(serde_json::json!({"name": "agents"})))
+        .respond_with(
+            ResponseTemplate::new(201)
+                .set_body_json(serde_json::json!({"key": key, "secret": "ck_new_secret"})),
+        )
+        .mount(&server)
+        .await;
+    let created = client.create_key(Some("agents")).await.unwrap();
+    assert_eq!(created.secret, "ck_new_secret");
+    assert!(!format!("{created:?}").contains("ck_new_secret"));
+
+    Mock::given(method("DELETE"))
+        .and(path(
+            "/v1/account/keys/0192f0c0-0000-7000-8000-000000000002",
+        ))
+        .respond_with(ResponseTemplate::new(200).set_body_json(&key))
+        .mount(&server)
+        .await;
+    Mock::given(method("DELETE"))
+        .and(path("/v1/account/keys/last"))
+        .respond_with(
+            ResponseTemplate::new(409).set_body_json(serde_json::json!({"error": "last_key"})),
+        )
+        .mount(&server)
+        .await;
+    client
+        .revoke_key("0192f0c0-0000-7000-8000-000000000002")
+        .await
+        .unwrap();
+    assert!(matches!(
+        client.revoke_key("last").await,
+        Err(Error::Api { status: StatusCode::CONFLICT, message }) if message == "last_key"
+    ));
+
+    Mock::given(method("GET"))
+        .and(path("/v1/account/usage"))
+        .and(query_param("period", "2026-11"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "period": "2026-11", "period_start": "2026-11-01T00:00:00Z",
+            "period_end": "2026-12-01T00:00:00Z", "active_users": 2,
+            "totals": {"mcp_request": 5, "token_export": 1},
+            "keys": [{
+                "key_id": "0192f0c0-0000-7000-8000-000000000002", "prefix": "ck_0192f",
+                "name": null, "totals": {"mcp_request": 5, "token_export": 1}
+            }],
+            "days": [{"day": "2026-11-11", "totals": {"mcp_request": 5, "token_export": 1}}]
+        })))
+        .mount(&server)
+        .await;
+    let usage = client.usage(Some("2026-11")).await.unwrap();
+    assert_eq!(usage.active_users, 2);
+    assert_eq!(usage.totals["mcp_request"], 5);
+    assert_eq!(usage.keys[0].totals["token_export"], 1);
+    assert_eq!(usage.days[0].day.to_string(), "2026-11-11");
+
+    // The operator's views flatten the account into one object.
+    let customer: wire::OperatorCustomerDetail = serde_json::from_value(serde_json::json!({
+        "id": "0192f0c0-0000-7000-8000-000000000001", "name": "Acme", "status": "suspended",
+        "redirect_origins": [], "billing_email": "ap@acme.example",
+        "created_at": "2026-11-01T00:00:00Z", "active_keys": 1,
+        "current_period": {"period": "2026-11", "active_users": 2, "requests": 9},
+        "keys": [key]
+    }))
+    .unwrap();
+    assert_eq!(
+        customer.customer.account.status,
+        wire::CustomerStatus::Suspended
+    );
+    assert_eq!(customer.customer.current_period.requests, 9);
+    assert_eq!(serde_json::to_value(&customer).unwrap()["name"], "Acme");
+}
+
+#[test]
+fn a_connection_serves_the_api_only_when_active_with_api_access() {
+    let connection = |status: &str, access: Option<&[&str]>| {
+        let mut body = serde_json::json!({
+            "appId": "granola", "status": status, "scopes": [],
+            "createdAt": "2026-11-22T00:00:00Z"
+        });
+        if let Some(access) = access {
+            body["access"] = serde_json::json!(access);
+        }
+        serde_json::from_value::<wire::Connection>(body).unwrap()
+    };
+    assert!(connection("active", Some(&["mcp", "api"])).serves_api());
+    // Granola connected without its key: MCP only.
+    assert!(!connection("active", Some(&["mcp"])).serves_api());
+    assert!(!connection("needs_reauth", Some(&["mcp", "api"])).serves_api());
+    // A server from before `access` never claims the API.
+    let old = connection("active", None);
+    assert!(old.access.is_empty() && !old.serves_api());
 }

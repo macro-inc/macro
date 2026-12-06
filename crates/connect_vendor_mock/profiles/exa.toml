@@ -1,0 +1,49 @@
+# Exa: MCP at mcp.exa.ai, OAuth at auth.exa.ai.
+app = "exa"
+sources = [
+  "crates/connect_vendor_mock/observations/exa/metadata.json",
+  "crates/connect_vendor_mock/observations/exa/token_error.json",
+  "crates/connect_vendor_mock/observations/exa/docs.json",
+  "https://exa.ai/docs/reference/exa-mcp",
+  "https://exa.ai/docs/reference/rate-limits",
+  "https://auth.exa.ai/.well-known/oauth-authorization-server",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/exa/metadata.json"
+# Recorded: an unauthenticated initialize is answered 200 (Exa serves keyless
+# search at free limits).
+challenge_on = "tools_call"
+
+[registration]
+kind = "cimd"
+token_endpoint_auth_methods = ["none"]
+
+[token]
+response_format = "json"
+# access_token_lifetime_seconds: undocumented.
+# The AS metadata lists the refresh_token grant; rotation is undocumented.
+refresh = "static"
+# refresh_token_lifetime_seconds: undocumented.
+# The response's scope is undocumented.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+# Recorded: a refresh from an unknown client with an unknown token was
+# answered about the token, not the client (token_error.json).
+unknown_client_refresh = "invalid_grant"
+
+# Recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant", error_description = "Invalid refresh token" }
+
+[scopes]
+granted = "as_requested"
+
+# api.rate_limit: the REST API's limits are per endpoint and per team; the MCP
+# docs give no numbers for OAuth connections, which use the team's plan.
+
+# The expired-token response is undocumented for MCP OAuth tokens. 401 is the
+# status for a request without a valid token.
+[api.expired_token]
+status = 401

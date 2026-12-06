@@ -1,0 +1,39 @@
+id = "datadog"
+name = "Datadog"
+description = "Query metrics, logs, traces, monitors, and incidents."
+access = ["mcp"]
+mcp_url = "https://mcp.{tenant}/v1/mcp"
+client_registration = "dcr"
+scopes = []
+pipedream_app_slugs = ["datadog"]
+status = "live"
+probed = 2026-12-04
+
+# Each Datadog site runs its own MCP server and authorization server, and an
+# org lives on exactly one, so the connect page asks which. Probed 2026-12-04:
+# every site below answers its protected resource metadata with issuer equal to
+# resource and a DCR endpoint on its own app host; the gov sites run none.
+[tenant]
+label = "Datadog site"
+help = "The site your Datadog organization is on, from the address you sign in at: app.datadoghq.com is US1, us5.datadoghq.com is US5, app.datadoghq.eu is EU1."
+# Connections made before the site was asked for were all US1.
+legacy = "datadoghq.com"
+choices = [
+  { value = "datadoghq.com", label = "US1 (app.datadoghq.com)", settings_url = "https://app.datadoghq.com/organization-settings/mcp#mcp-oauth-redirect-urls" },
+  { value = "us3.datadoghq.com", label = "US3 (us3.datadoghq.com)", settings_url = "https://us3.datadoghq.com/organization-settings/mcp#mcp-oauth-redirect-urls" },
+  { value = "us5.datadoghq.com", label = "US5 (us5.datadoghq.com)", settings_url = "https://us5.datadoghq.com/organization-settings/mcp#mcp-oauth-redirect-urls" },
+  { value = "datadoghq.eu", label = "EU1 (app.datadoghq.eu)", settings_url = "https://app.datadoghq.eu/organization-settings/mcp#mcp-oauth-redirect-urls" },
+  { value = "uk1.datadoghq.com", label = "UK1 (uk1.datadoghq.com)", settings_url = "https://uk1.datadoghq.com/organization-settings/mcp#mcp-oauth-redirect-urls" },
+  { value = "ap1.datadoghq.com", label = "AP1 (ap1.datadoghq.com)", settings_url = "https://ap1.datadoghq.com/organization-settings/mcp#mcp-oauth-redirect-urls" },
+  { value = "ap2.datadoghq.com", label = "AP2 (ap2.datadoghq.com)", settings_url = "https://ap2.datadoghq.com/organization-settings/mcp#mcp-oauth-redirect-urls" },
+]
+
+[org_setup]
+summary = "A Datadog admin has to allow Macro Connect once for your organization. Until then Datadog refuses sign-in with \"Mismatching redirect URI\"."
+steps = [
+  "Sign in to Datadog as an organization admin and open Organization Settings, then MCP Server.",
+  "Under MCP OAuth Redirect URLs, enter the URL below and select Add URL.",
+]
+settings_url = "https://docs.datadoghq.com/bits_ai/mcp_server/setup/"
+required = true
+allowlist = "callback"

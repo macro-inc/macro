@@ -1,0 +1,47 @@
+{
+  "mcp_url": "https://mcp.hubspot.com",
+  "initialize_status": 401,
+  "www_authenticate": "Bearer resource_metadata=\"https://mcp.hubspot.com/.well-known/oauth-protected-resource\"",
+  "protected_resource": {
+    "resource": "https://mcp.hubspot.com",
+    "authorization_servers": [
+      "https://mcp.hubspot.com"
+    ],
+    "scopes_supported": [],
+    "resource_documentation": "https://developers.hubspot.com/mcp"
+  },
+  "authorization_server": {
+    "issuer": "https://mcp.hubspot.com",
+    "authorization_endpoint": "https://mcp.hubspot.com/oauth/authorize/user",
+    "token_endpoint": "https://mcp.hubspot.com/oauth/v3/token",
+    "scopes_supported": [],
+    "response_types_supported": [
+      "code"
+    ],
+    "response_modes_supported": [
+      "query"
+    ],
+    "grant_types_supported": [
+      "authorization_code",
+      "refresh_token",
+      "client_credentials",
+      "urn:ietf:params:oauth:grant-type:jwt-bearer"
+    ],
+    "token_endpoint_auth_methods_supported": [
+      "client_secret_post"
+    ],
+    "service_documentation": "https://developers.hubspot.com/docs/guides/apps/authentication/oauth-quickstart-guide",
+    "introspection_endpoint": "https://mcp.hubspot.com/oauth/v3/token/introspect",
+    "introspection_endpoint_auth_methods_supported": [
+      "client_secret_post"
+    ],
+    "introspection_endpoint_token_types_supported": [
+      "access_token",
+      "refresh_token",
+      "client_credentials"
+    ],
+    "code_challenge_methods_supported": [
+      "S256"
+    ]
+  }
+}

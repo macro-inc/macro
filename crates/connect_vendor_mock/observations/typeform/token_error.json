@@ -1,0 +1,10 @@
+{
+  "request": "refresh_token grant, unknown client and token",
+  "status": 400,
+  "content_type": "application/json",
+  "body": {
+    "code": "bad_request",
+    "description": "Bad Request: bad request when calling authapi to get a refresh token: {\"code\":\"INVALID_AUTHORIZATION\",\"description\":\"Invalid authorization\"}\n",
+    "help": "https://developers.typeform.com/get-started/authentication/"
+  }
+}

@@ -1,0 +1,54 @@
+# Sentry: MCP and OAuth at mcp.sentry.dev.
+app = "sentry"
+sources = [
+  "crates/connect_vendor_mock/observations/sentry/metadata.json",
+  "crates/connect_vendor_mock/observations/sentry/token_error.json",
+  "crates/connect_vendor_mock/observations/sentry/docs.json",
+  "https://github.com/getsentry/sentry-mcp/blob/main/docs/cloudflare/oauth-architecture.md",
+  "https://docs.sentry.io/api/auth/",
+  "https://docs.sentry.io/api/ratelimits/",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/sentry/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "cimd"
+token_endpoint_auth_methods = ["client_secret_basic", "client_secret_post", "none"]
+
+[token]
+response_format = "json"
+# access_token_lifetime_seconds: no one value. An MCP token lasts as long as
+# the upstream Sentry token it wraps has left (less a 2 minute margin), or
+# 3600 seconds after the server has probed upstream.
+# The metadata advertises the refresh_token grant; whether the token rotates
+# is undocumented, so no rotation is claimed.
+refresh = "static"
+# refresh_token_lifetime_seconds: undocumented as a number. A refresh works
+# only while the cached upstream Sentry token (30 days) is valid; after that
+# the user authorizes again.
+# scope: undocumented.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+
+# Recorded.
+[token.errors.invalid_client]
+status = 401
+body = { error = "invalid_client", error_description = "Client not found" }
+
+# The docs are silent: the RFC 6749 shape, not recorded.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[scopes]
+granted = "as_requested"
+
+# api.rate_limit: undocumented. Sentry's API sends X-Sentry-Rate-Limit-*
+# headers; the MCP server retries, and then the tool returns a "Rate Limited"
+# message with the time to retry at. No number or status is given.
+
+[api.expired_token]
+status = 401
+# www_authenticate, body: undocumented.

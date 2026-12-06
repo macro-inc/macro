@@ -76,6 +76,10 @@ members = [
   "crates/codex_cloud_agents",
   "crates/codex_connection",
   "crates/connect_client",
+  "crates/connect_integration",
+  "crates/connect_platform",
+  "crates/connect_registry",
+  "crates/connect_vendor_mock",
   "crates/collab_surface",
   "crates/complete_graph",
   "crates/cowlike",
@@ -241,6 +245,7 @@ members = [
   "services/authentication_service",
   "services/calendar_service",
   "services/call_recording_preview_service",
+  "services/connect_service",
   "services/connection_gateway_service",
   "services/contacts_service",
   "services/convert_service",
@@ -380,6 +385,7 @@ determinator = "0.12.0"
 dotenvy = "0.15.7"
 ego-tree = "0.6.2"
 either = "1"
+email_address = { version = "0.2.9", default-features = false }
 emojis = "0.9.1"
 eventsource-stream = "0.2.3"
 flate2 = "1"
@@ -508,7 +514,7 @@ reqwest = { version = "0.13", default-features = false, features = [
   "json",
   "rustls",
 ] }
-rmcp = "3.9.0"
+rmcp = "3.10.0"
 skrifa = { version = "0.48", default-features = false, features = ["std"] }
 harfrust = { version = "0.14", default-features = false, features = ["std"] }
 unicode-script = "0.5.8"

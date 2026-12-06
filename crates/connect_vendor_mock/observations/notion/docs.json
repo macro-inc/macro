@@ -1,0 +1,57 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-10 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Notion",
+    "access_token_lifetime_seconds": null,
+    "refresh_token": "rotating",
+    "refresh_token_lifetime": "unknown",
+    "rotation_reuse_grace": "unknown",
+    "token_response_quirks": [
+      "POST https://api.notion.com/v1/oauth/token with HTTP Basic client_id:client_secret and JSON body",
+      "response: access_token, refresh_token, bot_id, workspace_id, workspace_name, workspace_icon, owner, duplicated_template_id; no expires_in documented",
+      "refresh returns new access token and new refresh token"
+    ],
+    "token_error_shape": {
+      "http_status": null,
+      "body_example": {
+        "error": "<OAuth 2.0 error code>"
+      }
+    },
+    "scope_quirks": [
+      "no OAuth scopes; user picks pages/workspace at consent",
+      "MCP: https://mcp.notion.com/mcp (OAuth), Business/Enterprise MCP bearer tokens"
+    ],
+    "rate_limits": {
+      "status": 429,
+      "headers": [
+        "Retry-After"
+      ],
+      "body_example": {
+        "object": "error",
+        "status": 429,
+        "code": "rate_limited",
+        "message": "You have been rate limited. Please try again later.",
+        "additional_data": {
+          "rate_limit_reason": "public_api_request_rate_limit",
+          "retry_after": "<seconds>"
+        }
+      },
+      "notes": "180 req/min per connection (avg 3 rps), 600/min Business/Enterprise; plus per-workspace limit. Retry-After integer seconds, <=60 for per-connection. Body shape partly inferred by docs summary."
+    },
+    "expired_token_response": {
+      "http_status": 401,
+      "www_authenticate": "unknown",
+      "body_example": {
+        "code": "unauthorized",
+        "message": "API token is invalid."
+      }
+    },
+    "revocation": "unknown (not on authorization page)",
+    "sources": [
+      "https://developers.notion.com/docs/authorization",
+      "https://developers.notion.com/reference/request-limits",
+      "https://developers.notion.com/reference/status-codes",
+      "https://developers.notion.com/docs/get-started-with-mcp"
+    ]
+  }
+}

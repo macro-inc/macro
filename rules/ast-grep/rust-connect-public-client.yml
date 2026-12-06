@@ -1,0 +1,21 @@
+id: rust-connect-public-client
+language: rust
+severity: error
+message: Macro reaches Macro Connect only through `connect_client`, as any customer would.
+note: |-
+  Connect's crates (`crates/connect_*`, `services/connect_service`) are a
+  separate product. Call its public client crate `connect_client`; if it lacks
+  what you need, add it there. `cargo x deps` checks the same boundary in
+  Cargo manifests. See connect/AGENTS.md.
+files:
+  - crates/**
+  - services/**
+  - tooling/**
+ignores:
+  - crates/connect_*/**
+  - services/connect_service/**
+rule:
+  kind: use_declaration
+  regex: ^(pub(\([^)]*\))? )?use (::)?connect_
+  not:
+    regex: ^(pub(\([^)]*\))? )?use (::)?connect_client\b

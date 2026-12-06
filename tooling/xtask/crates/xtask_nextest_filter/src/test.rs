@@ -50,6 +50,48 @@ fn crate_change_maps_to_rdeps_of_that_crate() {
     );
 }
 
+/// A registry app definition is a file of `connect_registry`, so it selects
+/// that crate and Connect's service, which embeds the registry.
+#[test]
+fn connect_registry_app_selects_registry_and_service() {
+    let graph = build_graph(false).expect("cargo metadata");
+    let selection = select_in_repo(&graph, &["crates/connect_registry/apps/airtable/app.toml"]);
+    let packages = selected_packages(&selection);
+    for package in ["connect_registry", "connect_service"] {
+        assert!(
+            packages.contains(package),
+            "{package} not selected: {selection:?}"
+        );
+    }
+}
+
+/// A recorded vendor observation belongs to `connect_vendor_mock`, and
+/// `connect_registry`'s tests embed one by path without depending on it: the
+/// path rule adds the registry and keeps the owner and its reverse deps.
+#[test]
+fn connect_vendor_observation_selects_registry_and_mock() {
+    let graph = build_graph(false).expect("cargo metadata");
+    let selection = select_in_repo(
+        &graph,
+        &["crates/connect_vendor_mock/observations/highlevel/mcp_metadata.json"],
+    );
+    let packages = selected_packages(&selection);
+    for package in ["connect_registry", "connect_vendor_mock", "connect_service"] {
+        assert!(
+            packages.contains(package),
+            "{package} not selected: {selection:?}"
+        );
+    }
+}
+
+/// Connect's tooling and documents are no package's: they select nothing.
+#[test]
+fn connect_tooling_and_docs_select_nothing() {
+    let graph = build_graph(false).expect("cargo metadata");
+    let selection = select_in_repo(&graph, &["connect/tooling/local.sh", "connect/docs/x.md"]);
+    assert_eq!(selection, PackageSelection::None);
+}
+
 /// Top-level files that belong to no package — a JSON at the repo root, a
 /// README, a deleted misc file — must not select the full suite.
 #[test]

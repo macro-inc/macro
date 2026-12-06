@@ -1,0 +1,1 @@
+document.addEventListener("click",function(e){var b=e.target.closest("[data-copy]");if(!b||!navigator.clipboard)return;var s=document.getElementById(b.dataset.copy);if(!s)return;navigator.clipboard.writeText(s.textContent).then(function(){var t=b.textContent;b.textContent="Copied";setTimeout(function(){b.textContent=t},1500)})})

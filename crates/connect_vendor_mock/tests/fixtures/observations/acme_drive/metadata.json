@@ -1,0 +1,24 @@
+{
+  "note": "Synthetic observation for connect_vendor_mock's own tests. No vendor answered this.",
+  "mcp_url": null,
+  "authorization_server": {
+    "issuer": "https://accounts.acme-drive.example",
+    "authorization_endpoint": "https://accounts.acme-drive.example/o/oauth2/v2/auth",
+    "token_endpoint": "https://oauth2.acme-drive.example/token",
+    "revocation_endpoint": "https://oauth2.acme-drive.example/revoke",
+    "response_types_supported": [
+      "code"
+    ],
+    "subject_types_supported": [
+      "public"
+    ],
+    "token_endpoint_auth_methods_supported": [
+      "client_secret_post",
+      "client_secret_basic"
+    ],
+    "code_challenge_methods_supported": [
+      "plain",
+      "S256"
+    ]
+  }
+}

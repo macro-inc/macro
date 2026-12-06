@@ -1,0 +1,68 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-11 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Vercel",
+    "access_token_lifetime_seconds": 3600,
+    "refresh_token": "rotating",
+    "refresh_token_lifetime": "30 days",
+    "rotation_reuse_grace": "none documented: 'Each Refresh Token is single use and automatically rotated on exchange, invalidating the previous token'",
+    "token_response_quirks": [
+      "authorization server is vercel.com (Sign in with Vercel); token endpoint https://api.vercel.com/login/oauth/token",
+      "fields access_token (vca_ prefix), token_type Bearer, id_token (RS256 JWT), expires_in 3600, scope, refresh_token (vcr_ prefix)",
+      "refresh_token only 'Present if offline_access scope is requested'",
+      "access and refresh tokens are opaque",
+      "token endpoint also supports client_secret_jwt, private_key_jwt and a Vercel OIDC-bearer client assertion"
+    ],
+    "token_error_shape": {
+      "http_status": null,
+      "body_example": null,
+      "notes": "Sign in with Vercel docs give no token-endpoint error bodies; troubleshooting page names invalid_client for bad client assertions. REST API 'OAuth2 errors' section shows {error:{code:'not_found',message:'OAuth client not found: CLIENT_ID'}} for an unknown client (legacy integrations OAuth)"
+    },
+    "scope_quirks": [
+      "scope is space-separated: openid, email, profile, offline_access (metadata also lists ema_issuer:manage)",
+      "requesting email/profile not configured on the app -> invalid_scope redirect; unconfigured offline_access is silently filtered out",
+      "omitting scope grants all scopes configured on the app",
+      "response scope echoes granted scopes, space-separated",
+      "PKCE S256 required; response_mode only web_message.opener (query rejected with invalid_request), default is query redirect"
+    ],
+    "dcr_quirks": [
+      "Vercel MCP accepts clients using CIMD (client_id is an HTTPS URL) without review, or clients reviewed and approved by Vercel",
+      "CIMD redirect URIs must be HTTPS, a custom scheme, or http loopback; logo_uri PNG/JPEG under 100 KB",
+      "metadata advertises registration_endpoint https://api.vercel.com/login/oauth/register, while docs say Vercel MCP 'supports clients that use CIMD or that have been reviewed and approved by Vercel'",
+      "explicit user consent required for each client connection"
+    ],
+    "rate_limits": {
+      "status": 429,
+      "headers": [],
+      "body_example": {
+        "error": {
+          "code": "rate_limited",
+          "message": "The rate limit of 6 exceeded for 'api-www-user-update-username'. Try again in 7 days",
+          "limit": {
+            "remaining": 0,
+            "reset": 1571432075,
+            "resetMs": 1571432075563,
+            "total": 6
+          }
+        }
+      },
+      "notes": "REST API limits are per endpoint (named limits with owner/user/team/project scope, e.g. api-domains-get 200/60 s); no general per-token limit and no limit for mcp.vercel.com tool calls documented. Rate-limit response headers not documented on official pages. Dynamic quotas return 429 rate_limit_exceeded"
+    },
+    "expired_token_response": {
+      "http_status": null,
+      "www_authenticate": "unknown",
+      "body_example": null,
+      "notes": "expired-token response undocumented. REST API generic 'Forbidden' (403-like, 'usually ... missing a user token'): {error:{code:'forbidden',message:'Not authorized'}}"
+    },
+    "revocation": "RFC 7009 POST https://api.vercel.com/login/oauth/token/revoke (token=, client auth e.g. Basic); access or refresh token; revoking the access token also revokes the refresh token. Introspection at https://api.vercel.com/login/oauth/token/introspect. All app tokens can be invalidated from the dashboard",
+    "sources": [
+      "https://vercel.com/docs/agent-resources/vercel-mcp",
+      "https://vercel.com/docs/sign-in-with-vercel/tokens",
+      "https://vercel.com/docs/sign-in-with-vercel/authorization-server-api",
+      "https://vercel.com/docs/sign-in-with-vercel/troubleshooting",
+      "https://vercel.com/docs/rest-api/errors",
+      "https://vercel.com/docs/limits",
+      "https://vercel.com/.well-known/oauth-authorization-server"
+    ]
+  }
+}

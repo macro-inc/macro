@@ -1,0 +1,46 @@
+{
+  "note": "Vendor documentation facts gathered 2026-11-10 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Dropbox",
+    "access_token_lifetime_seconds": 14400,
+    "refresh_token": "static",
+    "refresh_token_lifetime": "long-lived, won't expire automatically; valid until revoked unless refresh_token_expiration_seconds set at code exchange",
+    "rotation_reuse_grace": "n/a: refresh grant returns no new refresh token",
+    "token_response_quirks": [
+      "token_access_type defaults to online (no refresh_token); offline adds refresh_token",
+      "code response: access_token, expires_in 14400, token_type 'bearer' (lowercase), scope, refresh_token, account_id, uid",
+      "refresh response only {access_token, expires_in, token_type}"
+    ],
+    "token_error_shape": {
+      "http_status": null,
+      "body_example": {
+        "error": "<RFC6749 code>",
+        "error_description": "..."
+      }
+    },
+    "scope_quirks": [
+      "scopes set in App Console; per-authorization 'scope' param on authorize URL",
+      "include_granted_scopes not mentioned in the pages read"
+    ],
+    "rate_limits": {
+      "status": 429,
+      "headers": [
+        "Retry-After"
+      ],
+      "body_example": "unknown",
+      "notes": "Retry-After in seconds (error-handling page says 'may include'). 409 bodies have error, error_summary (match by prefix), optional user_message."
+    },
+    "expired_token_response": {
+      "http_status": 401,
+      "www_authenticate": "unknown",
+      "body_example": "unknown"
+    },
+    "revocation": "app revokes via /2/auth/token/revoke; users revoke in account settings",
+    "sources": [
+      "https://docs.dropboxapi.com/dropbox-api/docs/oauth",
+      "https://docs.dropboxapi.com/dropbox-api/docs/get-started/authorization.md",
+      "https://docs.dropboxapi.com/dropbox-api/docs/error-handling",
+      "https://docs.dropboxapi.com/dropbox-api/llms.txt"
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+id = "google_sheets"
+name = "Google Sheets"
+description = "Read and update spreadsheets, cell values, and formulas, and insert rows or columns."
+access = ["mcp"]
+mcp_url = "https://sheetsmcp.googleapis.com/mcp/v1"
+client_registration = "own_app"
+# The `drive` scope, on the Drive project's client: Google verified `drive` there (2026-11-25), and its Sheets MCP server takes it (tested 2026-12-05), so any Google account can connect without a new review.
+scopes = ["openid", "https://www.googleapis.com/auth/drive"]
+authorize_params = { access_type = "offline", prompt = "consent" }
+revocation_url = "https://oauth2.googleapis.com/revoke"
+# Google: "Revocation removes all OAuth 2.0 scopes previously granted to a project ... for all clients registered under that project" (developers.google.com/identity/protocols/oauth2/web-server#tokenrevoke)
+revokes = "grant"
+pipedream_app_slugs = ["google_sheets"]
+status = "live"
+probed = 2026-11-03

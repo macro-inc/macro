@@ -1,0 +1,40 @@
+{
+  "note": "Vendor documentation facts gathered 2026-12-02 by reading the URLs in sources; null or unknown where the docs are silent. Never values invented for the mock.",
+  "facts": {
+    "vendor": "Float",
+    "access_token_lifetime_seconds": null,
+    "refresh_token": "unknown (the authorization server's metadata advertises the refresh_token grant; the docs say nothing about tokens)",
+    "refresh_token_lifetime": "unknown",
+    "rotation_reuse_grace": "unknown",
+    "token_response_quirks": [
+      "MCP server and its authorization server are both at mcp.float.com (authorize, token, register), in front of Float's own OAuth at app.float.com; none of its token behaviour is documented"
+    ],
+    "token_error_shape": {
+      "http_status": null,
+      "body_example": null,
+      "notes": "Undocumented; the observation in token_error.json wins"
+    },
+    "scope_quirks": [
+      "One scope, basic; the server is read-only",
+      "Only Account Owners and users with the default Admin access role can connect; anyone else sees 'You don't have sufficient rights'"
+    ],
+    "dcr_quirks": [
+      "OAuth works only for approved MCP client providers and their redirect URI patterns; any other redirect URI gets invalid_request 'does not match the allowed patterns' until Float Support adds the provider (Macro is on the approved list)"
+    ],
+    "rate_limits": {
+      "status": null,
+      "headers": [],
+      "body_example": null,
+      "notes": "Undocumented for the MCP server"
+    },
+    "expired_token_response": {
+      "http_status": null,
+      "www_authenticate": "unknown",
+      "notes": "Undocumented; metadata.json records 401 with a Bearer invalid_token challenge for a request without a valid token"
+    },
+    "revocation": "unknown; the authorization server's metadata has no revocation_endpoint",
+    "sources": [
+      "https://support.float.com/en/articles/12688168-float-mcp-beta"
+    ]
+  }
+}

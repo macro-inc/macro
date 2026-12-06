@@ -1,0 +1,53 @@
+# PayPal: MCP and OAuth at mcp.paypal.com; consent on www.paypal.com.
+app = "paypal"
+sources = [
+  "crates/connect_vendor_mock/observations/paypal/metadata.json",
+  "crates/connect_vendor_mock/observations/paypal/token_error.json",
+  "crates/connect_vendor_mock/observations/paypal/docs.json",
+  "https://developer.paypal.com/tools/mcp-server/",
+]
+
+[discovery]
+observed = "crates/connect_vendor_mock/observations/paypal/metadata.json"
+challenge_on = "initialize"
+
+[registration]
+kind = "dcr"
+token_endpoint_auth_methods = ["client_secret_basic", "client_secret_post", "none"]
+# dcr_required_fields, dcr_clients_expire: undocumented.
+
+[token]
+response_format = "json"
+# Observed, not documented: the first dev grant expired an hour after consent
+# (docs.json, access_token_lifetime_observed).
+access_token_lifetime_seconds = 3600
+# Observed: a refresh on dev 2026-11-14 11:21Z, after the first token's hour
+# (live check, "token refreshed"). Rotation is undocumented.
+refresh = "static"
+# refresh_token_lifetime_seconds: undocumented.
+# scope: undocumented.
+scope_in_response = "omitted"
+error_style = "rfc6749"
+# Recorded: a refresh from an unknown client is refused about the client.
+unknown_client_refresh = "invalid_client"
+
+# Recorded.
+[token.errors.invalid_client]
+status = 401
+body = { error = "invalid_client", error_description = "Client not found" }
+
+# Not recorded and undocumented: the RFC 6749 shape.
+[token.errors.invalid_grant]
+status = 400
+body = { error = "invalid_grant" }
+
+[scopes]
+granted = "as_requested"
+
+# api.rate_limit: undocumented.
+
+# Undocumented: the status metadata.json records for a request without a
+# valid token, with its recorded challenge.
+[api.expired_token]
+status = 401
+www_authenticate = 'Bearer realm="OAuth", resource_metadata="https://mcp.paypal.com/.well-known/oauth-protected-resource/mcp", error="invalid_token", error_description="Missing or invalid access token"'
