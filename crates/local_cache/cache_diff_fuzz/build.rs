@@ -96,8 +96,10 @@ fn main() {
     // `cfg(staged_write)`, so `--stage-writes` can stage one ahead of an op.
     println!("cargo::rustc-check-cfg=cfg(staged_write)");
     if std::env::var_os("CACHE_DIFF_FUZZ_STAGED_HYDRATE").is_some_and(|value| value == "1")
-        && std::fs::read_to_string(manifest.join(format!("../{cache_core}/src/engine/staged_write.rs")))
-            .is_ok_and(|source| source.contains("pub async fn stage_write("))
+        && std::fs::read_to_string(
+            manifest.join(format!("../{cache_core}/src/engine/staged_write.rs")),
+        )
+        .is_ok_and(|source| source.contains("pub async fn stage_write("))
     {
         println!("cargo::rustc-cfg=staged_write");
     }
