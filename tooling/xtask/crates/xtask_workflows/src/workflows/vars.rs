@@ -210,7 +210,8 @@ pub const BUN_CACHE_VOLUME_DIR: &str = "/home/runner/.bun/install/cache";
 
 /// Vitest's filesystem module cache for the web `Test` job. `apps/web`'s
 /// Vitest config reads it from `VITEST_MODULE_CACHE_DIR` and keys entries by
-/// the lockfile and tsconfig, so PR jobs can share one volume.
+/// the transform toolchain's versions and tsconfig, so PR jobs can share one
+/// volume and a lockfile change elsewhere keeps it warm.
 pub const VITEST_MODULE_CACHE_VOLUME_DIR: &str = "/home/runner/.cache/vitest-modules";
 
 /// Browser wasm packages keyed by their inputs, so the PR build reuses a package

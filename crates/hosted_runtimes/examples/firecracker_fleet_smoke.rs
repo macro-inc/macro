@@ -24,7 +24,7 @@ use chrono::Utc;
 use clap::Parser;
 use hosted_runtimes::domain::enrollment::{DeviceSecret, Enrollment};
 use hosted_runtimes::domain::ids::{ComputerId, HostId, PairingId};
-use hosted_runtimes::domain::image::{GuestImage, GuestImages};
+use hosted_runtimes::domain::image::GuestImage;
 use hosted_runtimes::domain::lifecycle::{Context, provision};
 use hosted_runtimes::domain::models::{Computer, ComputerName, ControlPlaneId};
 use hosted_runtimes::domain::ports::{Fleet, FleetError, GuestProcess};
@@ -66,7 +66,6 @@ struct Args {
 #[tokio::main]
 async fn main() -> Result<(), rootcause::Report> {
     let args = Args::parse();
-    let image = GuestImage::try_new(&args.image)?;
     let fleet = FirecrackerFleet::new(
         &firecracker_host_api::client::HostEndpoint {
             url: args.url.clone(),
@@ -78,10 +77,6 @@ async fn main() -> Result<(), rootcause::Report> {
         },
         FirecrackerFleetConfig {
             control_plane_id: ControlPlaneId::try_new(&args.control_plane_id)?,
-            images: GuestImages {
-                regular: image.clone(),
-                agent: image,
-            },
             host_name: hosted_runtimes::domain::models::HostName::try_new("smoke")?,
         },
     )?;
@@ -172,12 +167,14 @@ async fn run(
     let id = computer.id;
     let started = Instant::now();
     let mut attempt = 0;
+    let wanted = GuestImage::try_new(&args.image)?;
     let image = loop {
         match fleet
             .create(
                 computer,
                 enrollment.generation,
                 &SmokeEnrollment(enrollment.clone()),
+                &wanted,
                 true,
             )
             .await
@@ -204,6 +201,7 @@ async fn run(
             computer,
             enrollment.generation,
             &SmokeEnrollment(enrollment.clone()),
+            &wanted,
             true,
         )
         .await?;

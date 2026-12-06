@@ -137,6 +137,7 @@ impl Fleet for SimHost {
         _computer: &Computer,
         _generation: EnrollmentGeneration,
         _enrollment: &impl FleetEnrollment,
+        _image: &GuestImage,
         _start: bool,
     ) -> Result<GuestImage, SimError> {
         Err(SimError)
@@ -438,6 +439,7 @@ async fn a_purchase_burst_spreads_over_hosts_and_pressure_hibernates_only_idle_c
         FakeSetupNotices::default(),
         Arc::clone(&clock),
         Arc::new(FixedDeployment),
+        crate::domain::fakes::fixed_images(),
     )
     .await
     .unwrap()
@@ -662,6 +664,7 @@ async fn a_wake_storm_restores_through_the_hosts_bounded_queue(pool: PgPool) {
             FakeSetupNotices::default(),
             Arc::clone(&clock),
             Arc::new(FixedDeployment),
+            crate::domain::fakes::fixed_images(),
         )
         .await
         .unwrap(),
@@ -705,7 +708,11 @@ async fn a_wake_storm_restores_through_the_hosts_bounded_queue(pool: PgPool) {
     clock.advance(Duration::seconds(10));
     operator.overcommit().await.unwrap();
     for id in &computers {
-        assert!(repo.request_wake(*id, clock.now()).await.unwrap());
+        let request = crate::domain::ports::WakeRequest {
+            cause: crate::domain::overcommit::telemetry::WakeReason::Event,
+            traceparent: None,
+        };
+        assert!(repo.request_wake(*id, &request, clock.now()).await.unwrap());
     }
 
     // Every one is asked to wake at once.

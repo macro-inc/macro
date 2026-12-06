@@ -11,16 +11,18 @@ use agent_mailbox::domain::service::AgentMailboxService;
 use agent_mailbox::domain::snapshots::MailSnapshots;
 use agent_mailbox::inbound::webhook::webhook_url;
 use agent_mailbox::outbound::broker::BrokerMailEvents;
-use agent_mailbox::outbound::computer_wake::ComputerWakes;
 use agent_mailbox::outbound::deadsimple::webhooks::{EnsureWebhookError, EnsuredWebhook};
 use agent_mailbox::outbound::deadsimple::{ApiKey, DeadSimple, MailboxOwner};
-use agent_mailbox::outbound::pg::{PgAgentDirectory, PgAgentMailboxRepository, PgMailSnapshots};
+use agent_mailbox::outbound::pg::{
+    PgAgentDirectory, PgAgentMailboxRepository, PgArrivalOutbox, PgMailSnapshots,
+};
 use agent_mailbox::outbound::rollout::CreatorRollout;
 use anyhow::Context;
-use computer_wake_client::ComputerWakeClient;
 use feature_flags::outbound::posthog::PostHogFeatureFlags;
+use hosted_runtimes::outbound::pg::PgComputerAgents;
 use macro_env::Environment;
-use macro_service_urls::{AgentHarnessServiceUrl, DeadSimpleApiUrl, EmailServiceUrl};
+use macro_service_urls::{DeadSimpleApiUrl, EmailServiceUrl};
+use teammate_events::outbound::pg::PgTeammateEventWriter;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
@@ -39,18 +41,17 @@ pub(crate) type MailSnapshotsSvc =
     MailSnapshots<Arc<AgentMailboxSvc>, PgMailSnapshots, PgMailSnapshots>;
 
 pub(crate) type MailArrivalsSvc = MailArrivals<
-    PgAgentMailboxRepository,
+    PgArrivalOutbox<PgTeammateEventWriter<PgComputerAgents>>,
     DeadSimple,
     BrokerMailEvents<EmailEventBroker>,
-    ComputerWakes,
     BrokerMailEvents<EmailEventBroker>,
 >;
 
 /// How often a webhook check startup could not finish is tried again.
 const WEBHOOK_RETRY_EVERY: Duration = Duration::from_secs(60);
 
-/// How often the relay looks for received mail to publish and wake for,
-/// and for queued sends that are due.
+/// How often the relay looks for received mail to publish, and for queued
+/// sends that are due.
 const RELAY_EVERY: Duration = Duration::from_secs(2);
 /// How often the walker looks for mailboxes never walked into the index.
 const WALK_EVERY: Duration = Duration::from_secs(30);
@@ -235,7 +236,9 @@ pub(crate) fn spawn_webhook_retry(
 }
 
 /// Mail arrivals: the provider's webhook records mail (a `mail.changed`
-/// hint), the relay publishes `mail.received` and wakes the agent's computer.
+/// hint) with the agent's `mail.received` teammate event, which asks for its
+/// computer to wake in the same transaction; the relay publishes the
+/// `mail.received` Kafka event.
 pub(crate) fn mail_arrivals(
     config: &Config,
     db: sqlx::PgPool,
@@ -247,22 +250,17 @@ pub(crate) fn mail_arrivals(
         MailboxOwner::of(config.environment),
     )
     .context("could not build the deadsimple.email client")?;
-    let wakes = ComputerWakeClient::new(
-        &AgentHarnessServiceUrl::new()?,
-        config.internal_api_key.as_ref(),
-    )
-    .context("could not build the computer wake client")?;
+    let events = PgTeammateEventWriter::new(PgComputerAgents::new(db.clone()));
 
     Ok(MailArrivals::new(
-        PgAgentMailboxRepository::new(db),
+        PgArrivalOutbox::new(PgAgentMailboxRepository::new(db), events),
         provider,
         BrokerMailEvents::new(broker.clone()),
-        ComputerWakes::new(wakes),
         BrokerMailEvents::new(broker),
     ))
 }
 
-/// Relay received mail and send queued sends that are due, every
+/// Publish received mail and send queued sends that are due, every
 /// [`RELAY_EVERY`] until `cancel`. A round opens no span of its own (it runs
 /// every two seconds, mostly with nothing due); each relayed message joins
 /// the trace of the delivery that noticed it, each queued send gets a span of

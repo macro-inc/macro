@@ -239,7 +239,7 @@ test('a picked Google font downloads before it applies, and a deck naming it loa
   });
 
   // A deck that names Inter downloads it as it opens.
-  await page.getByTestId('pptx-save-state').click();
+  await page.keyboard.press('ControlOrMeta+s');
   await expect
     .poll(() => page.evaluate(() => window.pptxFixture.saves()))
     .toBe(1);

@@ -26,7 +26,10 @@ model               presentation, slides, inheritance (slide → layout → mast
 geometry            the 187 preset shapes and custom geometry (DrawingML formulas)
 render              display lists (scene), text layout, pictures, tables, charts,
                     EMF/WMF, effects; rasterized with tiny-skia
-font                font database, family substitution, metrics, kerning, outlines
+font                font database, family substitution, metrics, OpenType shaping
+                    (harfrust), outlines
+bidi                the Unicode Bidirectional Algorithm (embedding levels, line
+                    reordering), shared with docx_engine
 inspect             outlines and caret layouts for editors and AI tools
 edit                EditOp batches, undo/redo, autofit, slide/notes/table structure
 collab              the presentation as CRDT maps for live collaboration
@@ -75,10 +78,16 @@ with, and, for a chart whose formulas name one sheet's rows or columns,
 `data`: the embedded workbook, its data sheet and the ranges the chart reads.
 `setChartCells` writes cells of that sheet (formulas with the results the
 editor calculated) and can move those ranges, adding or removing series,
-through the same binding. Data and type edits apply to single-plot bar, column, line, pie,
-doughnut, and area charts with cached data (the outline's
-`chart.editable`); new charts are built through the same code and come with
-a generated workbook.
+through the same binding. Data and type edits apply to charts with cached
+data whose every plot is a type the editor makes (the outline's
+`chart.editable`): bar, column, line, pie, doughnut, area, scatter, bubble,
+radar, stock, and surface, combinations included. `setChartType`
+(`edit/chart_type.rs`) rebuilds every plot as one, mapping roles
+(categories and values become scatter and bubble x and y values and back;
+new bubbles get size cells holding 1) and fitting axes and data labels to
+the new type; `setSeriesChartType` moves one series into a bar, column,
+line, or area plot on the primary or secondary axes. New charts are built
+through the same code and come with a generated workbook.
 
 After text edits, shapes with `normAutofit` are re-fitted (PowerPoint's font
 scale ladder) and `spAutoFit` shapes grow to their text, so saved files open
@@ -201,7 +210,10 @@ like Loro's JavaScript text). Each shared text keeps the XML it was read from
 and the hash of its content, and writes that XML back while the content is
 unchanged, so the corpus test also checks that format 2 saves the same bytes
 as format 1. The engine reads both formats and refuses newer ones; it writes
-format 2 only when asked (`enable_collab_with`, `upgrade_collab_layout`).
+format 2 only when asked (`enable_collab_with`, `upgrade_collab_layout`). The
+web app reads format 2 rooms (`pptxText` maps of Loro rich texts) and seeds
+new rooms in it only behind the `office-crdt-pptx-text` flag (wasm
+`enableCollab(seed, 2)`); existing rooms are not upgraded yet.
 
 ### Fonts
 
@@ -221,8 +233,8 @@ says how each family is drawn (exact, embedded, substitute, fallback), and
 host can load on demand (Gelasio for Georgia, Arimo for Arial...).
 
 Fonts a deck embeds (`p:embeddedFontLst`) are drawn for that deck only:
-`font::embedding` unwraps Embedded OpenType (plain or XOR-encrypted; MicroType
-Express compressed files are reported, not decoded), plain TrueType/OpenType,
+`font::embedding` unwraps Embedded OpenType (plain, XOR-encrypted, or MicroType
+Express compressed, which `font_db::mtx` decompresses), plain TrueType/OpenType,
 and ECMA-376 GUID-obfuscated files, and reads each font's OS/2 `fsType`. Fonts
 whose license forbids embedding are not used. Every entry point that takes a
 `&FontDb` lays out with `FontDb::with_document_faces`, the host's faces plus
@@ -247,6 +259,12 @@ deck.apply(
 std::fs::write("edited.pptx", deck.save()?)?;
 ```
 
+A new deck comes from `Presentation::blank()` (or its bytes from
+`blank::blank_deck()`): 16:9, the Office theme, one master with PowerPoint's
+eleven standard layouts, and one empty Title Slide (id 256, title shape 2,
+subtitle shape 3). It is written from the text templates in `src/blank/` and a
+layout table, never a stored binary, and every call gives the same bytes.
+
 The browser build: `just build-pptx-engine-wasm` from `apps/web` (wasm-pack,
 `--target web`, SIMD enabled; `ensure-pptx-engine-wasm` rebuilds only when
 sources changed).
@@ -266,15 +284,17 @@ sources changed).
   `apps/web/src/features/block-pptx/browser-test`, plus an opt-in engine
   benchmark there (`bench.config.ts`).
 
-Current state (54 decks, 514 slides; LibreOffice 24.2 references with the
+Current state (55 decks, 517 slides; LibreOffice 24.2 references with the
 engine's fonts): mean SSIM 0.89, median 0.93. LibreOffice is a reference, not
 ground truth; slide `note`s in the baseline record known cases where it is the
 one that differs from PowerPoint (pattern fills, for example).
 
 ## Known gaps
 
-- Text: no complex-script shaping (Arabic joining, Indic reordering), no
-  hyphenation, no font-based fallback for CJK beyond the bundled faces.
+- Text: text inside a bidi isolate is resolved apart from the text around
+  it rather than as one isolating run sequence; vertical (upright) text is
+  not shaped; no hyphenation, no font-based fallback for CJK beyond the
+  bundled faces.
   Fonts without a metric-compatible substitute change line breaks.
 - Charts: surface charts, error bars, and pie-of-pie are approximated or
   skipped; 3-D line and area charts are drawn flat.
@@ -288,8 +308,9 @@ one that differs from PowerPoint (pattern fills, for example).
   edited in a layout the engine lays out. Only the layouts listed under
   SmartArt are laid out; per-node formatting from PowerPoint (moved or
   recolored shapes) is kept but not re-applied after a structural edit.
-- Combination, scatter, bubble, stock, surface, and radar charts take
-  formatting edits but not data or type edits.
+- Combination, scatter, bubble, stock, surface, and radar charts take data
+  edits only through their workbook cells. A stock chart keeps its series;
+  only bar, column, line, and area series combine (`setSeriesChartType`).
 - Animations: rendering shows every shape, as PowerPoint's editing view
   does (the web slide show plays the builds); new effects take PowerPoint's gallery
   options only (no sounds, smoothing, or text-by-letter settings), and

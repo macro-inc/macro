@@ -205,6 +205,36 @@ pub(super) fn line_nodes(r: &mut Renderer<'_>, pl: &PlacedLine, out: &mut Vec<No
     for k in line.start..line.end {
         let c = &inline.clusters[k];
         let style: &RunStyle = &inline.runs[c.run as usize];
+        // Shaped glyphs. A space can lead a shaped cluster (a combining
+        // mark after it), so its glyphs are drawn too.
+        if matches!(c.kind, Kind::Text | Kind::Space)
+            && let Some(font) = c.font
+            && let Some(parts) = inline.glyph_parts.get(&k)
+        {
+            let size = if c.size > 0.0 { c.size } else { style.size };
+            let (x, y) = (pl.x + lines.x[k], baseline - style.shift);
+            let color = style.color;
+            let bold = font.synthetic_bold.then_some(size * 0.035);
+            if batch.color != color || batch.bold.is_some() != bold.is_some() {
+                batch.flush(out);
+                batch.color = color;
+            }
+            batch.bold = bold;
+            for &(glyph, dx, dy) in parts.iter() {
+                if let Some(p) = glyph_path(
+                    r,
+                    font.face,
+                    glyph,
+                    (x + dx, y - dy),
+                    size,
+                    style.props.scale,
+                    font.synthetic_italic,
+                ) {
+                    batch.path.extend(&p);
+                }
+            }
+            continue;
+        }
         match c.kind {
             Kind::Text => {
                 let Some(font) = c.font else {

@@ -26,3 +26,32 @@ fn nested_untrusted_media_is_not_promoted_and_remote_urls_are_rejected() {
     );
     assert!(model_output(serde_json::json!({"modelMedia":[{"type":"image","mediaType":"image/png","data":"https://example.com"}]})).is_err());
 }
+
+#[test]
+fn transient_images_reach_the_model_but_not_the_kept_result() {
+    let result = serde_json::json!({
+        "slides": [2],
+        "transientModelMedia": [{ "type": "image", "mediaType": "image/png", "data": "iVBORw0KGgo=" }],
+    });
+
+    let output = model_output(result).expect("valid transient image");
+
+    assert_eq!(output.as_content().len(), 2);
+    assert!(matches!(
+        output.as_content().iter().nth(1),
+        Some(ToolResultContent::Image(_))
+    ));
+    assert_eq!(
+        result_json(&output),
+        Some(serde_json::json!({ "slides": [2], "imagesShownOnce": 1 }))
+    );
+}
+
+#[test]
+fn invalid_transient_images_fail_the_call() {
+    let result = serde_json::json!({
+        "transientModelMedia": [{ "type": "image", "mediaType": "image/png", "data": "https://example.com/a.png" }],
+    });
+
+    assert!(model_output(result).is_err());
+}

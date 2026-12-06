@@ -30,10 +30,16 @@ interface Move {
 export function createChartSheetSync(options: {
   /** The data sheet's cells with their calculated results. */
   cells: Accessor<Record<string, SheetCell>>;
+  /** The cells as the workbook was opened, before any results: what the
+   * chart holds, for edits made before the first calculation settles. */
+  opened: Record<string, SheetCell>;
   /** Whether the sheet has its first results and is not recalculating. */
   settled: Accessor<boolean>;
   ranges: ChartDataRanges;
   commit: (edit: ChartSheetEdit) => Promise<void>;
+  /** Ends the current undo step: called around a commit that carries a row
+   * or column change, so that change is a step of its own. */
+  isolate?: () => void;
 }) {
   // Each series names the chart series it is, so removing one keeps the
   // others on their plots.
@@ -48,9 +54,13 @@ export function createChartSheetSync(options: {
   // Moves since the last commit: their cells moved, they weren't typed.
   let moves: Move[] = [];
   let nextSeq = 0;
+  // Commits since the last one that carried a row or column change.
+  let sinceStructure = 0;
+  // Stopped for good: the grid is about to open again.
+  let halted = false;
 
   async function flush() {
-    if (!sent()) return;
+    if (!sent() || halted) return;
     if (saving()) {
       again = true;
       return;
@@ -60,7 +70,7 @@ export function createChartSheetSync(options: {
       do {
         again = false;
         // Busy again: the next settled state flushes what is left.
-        if (!options.settled()) break;
+        if (!options.settled() || halted) break;
         const before = sent();
         if (!before) break;
         const current = options.cells();
@@ -76,10 +86,16 @@ export function createChartSheetSync(options: {
           moves = moves.filter((m) => seen === undefined || m.seq > seen);
           continue;
         }
+        const structural = moves.some(
+          (m) => m.change && seen !== undefined && m.seq <= seen
+        );
+        if (structural) options.isolate?.();
         await options.commit({
           cells,
           ...(rangesChanged ? { ranges: next } : {}),
         });
+        if (structural) options.isolate?.();
+        sinceStructure = structural ? 0 : sinceStructure + 1;
         setSent(current);
         // The chart now holds the series in this order.
         committed = numberSeries(next);
@@ -108,10 +124,17 @@ export function createChartSheetSync(options: {
   createEffect(
     on([options.settled, options.cells, ranges], ([settled]) => {
       if (!settled) return;
-      // The first settled state is the chart's own data: nothing to send.
+      // The first settled state is the chart's own data, unless cells were
+      // typed before it: then the opened workbook is, and they are sent
+      // (with the formula results that followed them).
       if (!sent()) {
-        setSent(options.cells());
-        return;
+        const current = options.cells();
+        const typed = Object.keys({ ...options.opened, ...current }).some(
+          (address) =>
+            options.opened[address]?.source !== current[address]?.source
+        );
+        setSent(typed ? options.opened : current);
+        if (!typed) return;
       }
       fireAndForget(flush(), 'pptx-chart-data');
     })
@@ -121,8 +144,6 @@ export function createChartSheetSync(options: {
     ranges,
     error,
     saving,
-    /** Whether the chart's own data is read, so edits can be told from it. */
-    ready: () => sent() !== undefined,
     /** Sends what a failed commit left unsent. */
     retry: () => fireAndForget(flush(), 'pptx-chart-data'),
     /**
@@ -132,6 +153,12 @@ export function createChartSheetSync(options: {
      * commit carries the moved cells and the ranges that read them.
      */
     shifted: (change: AxisChange) => shiftRanges(ranges(), change),
+    /** Commits since the last row or column change was committed. */
+    commitsSinceStructure: () => sinceStructure,
+    /** Stops sending for good (the grid is about to open again). */
+    halt: () => {
+      halted = true;
+    },
     moveTo: (next: ChartDataRanges, change: AxisChange) => {
       moves.push({ seq: nextSeq++, change });
       setRanges(next);

@@ -470,6 +470,17 @@ describe('spreadsheet clipboard and formatting', () => {
   });
 });
 
+describe('typing into a cell', () => {
+  it('keeps keys typed before the cell editor takes focus', () => {
+    const { grid, key } = setup();
+    // The first key opens the editor; the next ones reach the grid until
+    // the editor's input has focus.
+    for (const letter of 'Revenue') key(letter);
+    expect(grid.editing()).toBe('cell');
+    expect(grid.draft()).toBe('Revenue');
+  });
+});
+
 describe('spreadsheet read-only permissions', () => {
   it('blocks every write and history action but permits navigation and copy', () => {
     const { grid, setCells, setCanEdit, undo, redo, key } = setup({

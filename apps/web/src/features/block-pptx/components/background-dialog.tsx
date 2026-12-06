@@ -1,7 +1,8 @@
 /**
  * Format Background, as a dialog like Google Slides' Background: the
  * slide's fill (following its layout, none, a color or a gradient), applied
- * live to the selected slides, with Apply to all and Done.
+ * live to the selected slides, with Apply to all and Done. The Format pane
+ * shows the same fields while nothing is selected, as PowerPoint's does.
  */
 
 import X from '@icon/system/regular/x.svg';
@@ -13,18 +14,70 @@ import { FillControls } from './fill-controls';
 import type { PaneColors } from './pane-controls';
 import type { RibbonEnv } from './ribbon/ribbon';
 
-export function BackgroundDialog(props: {
-  env: RibbonEnv;
-  onClose: () => void;
-}) {
+/**
+ * The slide's background fill and Apply to all: the body of the Format
+ * Background dialog, and of the Format pane while nothing is selected.
+ */
+export function BackgroundFields(props: { env: RibbonEnv }) {
   const env = props.env;
-  const c = env.commands;
   const background = () => env.slide()?.background;
   const colors = (): PaneColors => ({
     themeColors: env.deck()?.themeColors ?? [],
     themeGrid: env.themeGrid(),
     standard: env.standardColors,
   });
+  return (
+    <Show when={env.slide()?.id} keyed>
+      <div class="flex flex-col gap-2">
+        <FillControls
+          colors={colors()}
+          kind={background()?.kind}
+          color={background()?.color}
+          transparency={transparencyOf(background()?.alpha)}
+          gradient={{
+            linear: background()?.gradient?.angle !== undefined,
+            start: background()?.gradient?.colors[0],
+            end: background()?.gradient?.colors.at(-1),
+            angle: background()?.gradient?.angle,
+          }}
+          inherited={background()?.own === false}
+          allowReset
+          disabled={env.readonly()}
+          registerPending={env.commands.registerPending}
+          apply={(patch, group) =>
+            // Each selected slide keeps its own fill but for the edit.
+            env.commands.setBackgroundEach(
+              (bg) => patch && mergeFill(patch, bg ?? {}),
+              group
+            )
+          }
+        />
+      </div>
+    </Show>
+  );
+}
+
+/** Applies the current slide's background to every slide. */
+export function ApplyBackgroundToAll(props: { env: RibbonEnv }) {
+  return (
+    <Button
+      size="sm"
+      variant="secondary"
+      disabled={
+        props.env.readonly() || !props.env.commands.canApplyBackgroundToAll()
+      }
+      data-testid="pptx-background-apply-all"
+      onClick={() => props.env.commands.applyBackgroundToAll()}
+    >
+      Apply to all
+    </Button>
+  );
+}
+
+export function BackgroundDialog(props: {
+  env: RibbonEnv;
+  onClose: () => void;
+}) {
   return (
     <Dialog
       open
@@ -38,43 +91,9 @@ export function BackgroundDialog(props: {
         <Dialog.Title class="font-semibold text-ink text-sm">
           Format background
         </Dialog.Title>
-        <Show when={env.slide()?.id} keyed>
-          <div class="flex flex-col gap-2">
-            <FillControls
-              colors={colors()}
-              kind={background()?.kind}
-              color={background()?.color}
-              transparency={transparencyOf(background()?.alpha)}
-              gradient={{
-                linear: background()?.gradient?.angle !== undefined,
-                start: background()?.gradient?.colors[0],
-                end: background()?.gradient?.colors.at(-1),
-                angle: background()?.gradient?.angle,
-              }}
-              inherited={background()?.own === false}
-              allowReset
-              disabled={env.readonly()}
-              registerPending={c.registerPending}
-              apply={(patch, group) =>
-                // Each selected slide keeps its own fill but for the edit.
-                c.setBackgroundEach(
-                  (bg) => patch && mergeFill(patch, bg ?? {}),
-                  group
-                )
-              }
-            />
-          </div>
-        </Show>
+        <BackgroundFields env={props.env} />
         <div class="flex justify-end gap-2">
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={env.readonly() || !c.canApplyBackgroundToAll()}
-            data-testid="pptx-background-apply-all"
-            onClick={() => c.applyBackgroundToAll()}
-          >
-            Apply to all
-          </Button>
+          <ApplyBackgroundToAll env={props.env} />
           <Button
             size="sm"
             variant="primary"
