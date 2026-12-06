@@ -85,6 +85,16 @@ image under its item and renders back as one list, on desktop, tablet touch, and
 phone touch. Run just this case by adding `list-images.browser.e2e.ts` to the
 command above.
 
+## Image toolbar
+
+`image-toolbar.browser.e2e.ts` mounts the production Markdown editor with media
+and inserts an image. Clicking the image shows its toolbar; the test aligns it
+right, edits its alt text, crops it with the keyboard, sets a size and resets the
+crop from the overflow menu, and deletes it, checking the saved Markdown after
+each step (desktop and tablet touch). On desktop it also checks that Tab enters
+the toolbar, Escape returns to the editor, Space opens the image larger, and a
+click outside hides the toolbar. Screenshots go to the test's output folder.
+
 ## SVG code previews
 
 `svg-preview.browser.e2e.ts` previews an `svg` code block in a message

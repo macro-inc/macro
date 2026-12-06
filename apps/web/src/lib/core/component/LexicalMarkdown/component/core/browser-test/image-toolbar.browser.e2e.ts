@@ -1,0 +1,140 @@
+import { expect, type Page, test } from '@playwright/test';
+
+async function openFixture(page: Page) {
+  await page.context().route('**/*', async (route) => {
+    const url = new URL(route.request().url());
+    if (
+      url.hostname === 'localhost' &&
+      !url.pathname.includes('/__macro_dev/')
+    ) {
+      await route.continue();
+    } else {
+      await route.fulfill({ status: 401, body: '{}' });
+    }
+  });
+  await page.routeWebSocket('**/*', (socket) => socket.close());
+  await page.goto(
+    '/src/lib/core/component/LexicalMarkdown/component/core/browser-test/image-toolbar.html'
+  );
+  const editor = page.getByRole('textbox', { name: 'Document' });
+  await expect(editor).toBeVisible({ timeout: 60_000 });
+  await page.getByRole('button', { name: 'Insert image' }).click();
+  const image = editor.getByRole('img', { name: 'Chart' });
+  await expect(image).toBeVisible();
+  return { editor, image };
+}
+
+async function savedMarkdown(page: Page) {
+  await page.getByRole('button', { name: 'Save' }).click();
+  return (await page.getByTestId('saved-markdown').textContent()) ?? '';
+}
+
+test('the image toolbar aligns, crops, edits alt text and sizes an image', async ({
+  page,
+}, testInfo) => {
+  test.skip(
+    testInfo.project.name === 'mobile',
+    'Phones get the toolbar without corner grips; covered on desktop.'
+  );
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const { image } = await openFixture(page);
+
+  const toolbar = page.getByRole('toolbar', { name: 'Image' });
+  await image.click();
+  await expect(toolbar).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath('toolbar.png') });
+
+  // Alignment is a pressed state on the toolbar and is saved on the image.
+  const frame = page.locator('[data-image-frame]');
+  const center = await frame.boundingBox();
+  await toolbar.getByRole('button', { name: 'Right' }).click();
+  await expect(toolbar.getByRole('button', { name: 'Right' })).toHaveAttribute(
+    'aria-pressed',
+    'true'
+  );
+  const right = await frame.boundingBox();
+  expect((right?.x ?? 0) > (center?.x ?? 0)).toBe(true);
+  expect(await savedMarkdown(page)).toMatch(/"align":\s*"right"/);
+
+  // Alt text: Enter saves the field.
+  await image.click();
+  await toolbar.getByRole('button', { name: 'Edit alt text' }).click();
+  const altField = page.getByRole('textbox', { name: 'Alt text' });
+  await expect(altField).toBeFocused();
+  await altField.fill('Quarterly revenue chart');
+  await page.screenshot({ path: testInfo.outputPath('alt-text.png') });
+  await altField.press('Enter');
+  await expect(
+    page.getByRole('img', { name: 'Quarterly revenue chart' })
+  ).toBeVisible();
+
+  // Crop: shrink from the bottom right with the keyboard, then apply.
+  await page.getByRole('img', { name: 'Quarterly revenue chart' }).click();
+  await toolbar.getByRole('button', { name: 'Crop' }).click();
+  const area = page.getByRole('group', { name: 'Crop area' });
+  await expect(area).toBeFocused();
+  for (let i = 0; i < 20; i++) await area.press('Shift+ArrowLeft');
+  await page.screenshot({ path: testInfo.outputPath('crop.png') });
+  await toolbar.getByRole('button', { name: 'Apply' }).click();
+  await expect(area).toHaveCount(0);
+  expect(await savedMarkdown(page)).toMatch(
+    /"crop":\s*\{[^}]*"width":\s*0\.8[,}]/
+  );
+
+  // Overflow menu: set the size, then reset the crop.
+  await page.getByRole('img', { name: 'Quarterly revenue chart' }).click();
+  await toolbar.getByRole('button', { name: 'More image actions' }).click();
+  await page.getByRole('menuitem', { name: 'Set size' }).click();
+  await page.getByRole('menuitem', { name: /Medium/ }).click();
+  const column = await page
+    .getByRole('textbox', { name: 'Document' })
+    .boundingBox();
+  await expect
+    .poll(async () => (await frame.boundingBox())?.width ?? 0)
+    .toBeLessThan((column?.width ?? 0) * 0.55);
+  await page.getByRole('img', { name: 'Quarterly revenue chart' }).click();
+  await toolbar.getByRole('button', { name: 'More image actions' }).click();
+  await page.screenshot({ path: testInfo.outputPath('overflow.png') });
+  await page.getByRole('menuitem', { name: 'Reset crop' }).click();
+  expect(await savedMarkdown(page)).not.toMatch(/"crop"/);
+
+  // Delete from the menu.
+  await page.getByRole('img', { name: 'Quarterly revenue chart' }).click();
+  await toolbar.getByRole('button', { name: 'More image actions' }).click();
+  await page.getByRole('menuitem', { name: /Delete image/ }).click();
+  await expect(page.locator('[data-image-frame]')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('the image toolbar is reachable from the keyboard', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Keyboard path on desktop.');
+  const { image, editor } = await openFixture(page);
+  await image.click();
+  const toolbar = page.getByRole('toolbar', { name: 'Image' });
+  await expect(toolbar).toBeVisible();
+
+  // Tab moves into the toolbar; Escape returns to the editor.
+  await page.keyboard.press('Tab');
+  await expect(toolbar.getByRole('button').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(editor).toBeFocused();
+
+  // Space opens the image larger.
+  await page.keyboard.press('Space');
+  const viewer = page.getByRole('dialog');
+  await expect(viewer).toBeVisible();
+  // The viewer takes Escape once its image is ready.
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(viewer).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
+
+  // A click outside the editor hides the toolbar.
+  await image.click();
+  await expect(toolbar).toBeVisible();
+  await page.getByRole('heading', { name: 'Image toolbar' }).click();
+  await expect(toolbar).toHaveCount(0);
+});
