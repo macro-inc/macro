@@ -1,11 +1,9 @@
 import { CredentialField } from '@channel/Bots/CredentialField';
-import { LoadingSpinner } from '@core/component/LoadingSpinner';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { formatRelativeTimestamp } from '@entity';
 import KeyIcon from '@icon/system/regular/key.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import {
@@ -20,7 +18,9 @@ import {
 import type { CreatedUserApiKey } from '@service-storage/generated/schemas/createdUserApiKey';
 import type { UserApiKeyInfo } from '@service-storage/generated/schemas/userApiKeyInfo';
 import { Button, Dialog, Panel, Tooltip } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { createSignal, For, type JSX, Show } from 'solid-js';
+import { SettingsRowsSkeleton } from './components/settings-skeletons';
 import { SettingsCard, SettingsPage, SettingsSection } from './primitives';
 
 const USER_API_KEY_HEADER = 'x-macro-user-api-key';
@@ -77,11 +77,7 @@ export function ApiKeys() {
         <SettingsCard>
           <Show
             when={!keysQuery.isLoading}
-            fallback={
-              <div class="flex min-h-36 items-center justify-center">
-                <LoadingSpinner class="size-10 p-2" />
-              </div>
-            }
+            fallback={<SettingsRowsSkeleton label="Loading API keys" />}
           >
             <Show
               when={!keysQuery.isError}
@@ -214,7 +210,10 @@ function ApiKeyRow(props: {
           when={props.deleting}
           fallback={<TrashIcon class="size-3.5 touch:size-4" />}
         >
-          <SpinnerIcon class="animate-spin size-3.5 touch:size-6 shrink-0 pointer-events-none" />
+          <Spinner
+            decorative
+            class="size-3.5 touch:size-6 shrink-0 pointer-events-none"
+          />
         </Show>
       </Button>
     </div>
@@ -407,7 +406,7 @@ function ConfirmDialog(props: {
               onClick={props.onConfirm}
             >
               <Show when={props.pending} fallback={props.confirmLabel}>
-                <SpinnerIcon class="size-4 animate-spin" />
+                <Spinner size="sm" decorative />
               </Show>
             </Button>
           </div>

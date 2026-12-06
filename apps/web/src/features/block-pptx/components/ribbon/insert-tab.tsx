@@ -100,7 +100,7 @@ export function InsertTab(props: {
           disabled={ro()}
         >
           {(close) => (
-            <div class="flex max-h-[60vh] w-56 flex-col overflow-y-auto">
+            <div class="flex max-h-[60vh] min-w-56 flex-col overflow-y-auto">
               <For each={env.deck()?.layouts ?? []}>
                 {(layout) => (
                   <PopoverItem

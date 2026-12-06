@@ -38,7 +38,7 @@ alwaysApply: false
 - **FE-32** Style on the markup; `@utility` in `index.css` is only for styles
   shared by many components.
 - Skeletons sit at the loaded content's position and size, menus and pickers
-  included; the Macro-logo `LoadingSpinner` is for branded loading surfaces.
+  included (FE-68).
 - Menu actions share one glyph across header/context/mobile menus
   ([canonical icons](../../../apps/web/src/components/icon/system/README.md#menu-action-icons))
   in normal icon color (accent only for active state). Follow
