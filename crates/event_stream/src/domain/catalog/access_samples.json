@@ -2425,5 +2425,36 @@
         "total_minutes": 90
       }
     }
+  ],
+  "AgentApproval": [
+    {
+      "event_type": "agent_approvals.request.created",
+      "metadata": {
+        "agentUserId": "macro|agent@example.com",
+        "teamId": "00000000-0000-0000-0000-000000000001",
+        "requestId": "00000000-0000-0000-0000-000000000003",
+        "channelId": "00000000-0000-0000-0000-000000000004",
+        "danger": "payment",
+        "purpose": "pay the invoice",
+        "screenshot": {
+          "fileId": "file-1",
+          "width": 1280,
+          "height": 800
+        },
+        "expiresAt": "2026-12-05T10:00:00Z",
+        "addressedTo": [
+          "macro|person@example.com"
+        ]
+      }
+    },
+    {
+      "event_type": "agent_approvals.request.answered",
+      "metadata": {
+        "recipientUserId": "macro|agent@example.com",
+        "teamId": "00000000-0000-0000-0000-000000000001",
+        "requestId": "00000000-0000-0000-0000-000000000003",
+        "status": "approved"
+      }
+    }
   ]
 }

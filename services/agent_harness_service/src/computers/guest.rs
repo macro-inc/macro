@@ -28,7 +28,9 @@
 //!   ([`ensure_runtime`]) before the agent's hand-off ([`deliver_agent`]),
 //!   which waits for it on the socket's lock. A guest whose hello says its
 //!   last Home Manager switch failed is sent `home.rebuild` once per image
-//!   on this replica ([`rebuild_home`]).
+//!   on this replica ([`rebuild_home`]). A guest serving `screen.identify` is
+//!   told its computer's harness on every connect ([`identify_screen`]): the
+//!   agent's take-over links name it.
 //! - A hello's capabilities this build doesn't know are recorded on the
 //!   connect span and never sent a command.
 
@@ -50,6 +52,7 @@ use axum::response::{IntoResponse as _, Response};
 use axum::routing::{get, post};
 use axum::{Json, Router};
 use axum_extra::headers::{Authorization, HeaderMapExt, authorization::Bearer};
+use harness_id::HarnessId;
 use hosted_runtimes::domain::enrollment::GuestSecret;
 use hosted_runtimes::domain::guest::command::{
     GuestCommandBus, GuestCommandService, GuestCommandStore, GuestCommands as _, outcome_kind,
@@ -65,7 +68,8 @@ use hosted_runtimes::domain::runtime_update::{
     BundleIdentity, RunningRuntime, RuntimeUpdateResult,
 };
 use teammate_guest_protocol::command::{
-    AgentOutcome, GuestCommand, GuestOutcome, HomeCommand, RuntimeCommand, RuntimeOutcome,
+    AgentOutcome, Capability, GuestCommand, GuestOutcome, HomeCommand, RuntimeCommand,
+    RuntimeOutcome, ScreenCommand,
 };
 use teammate_guest_protocol::frame::{Envelope, GuestFrame, HarnessFrame, Hello, HomeStatus};
 use teammate_guest_protocol::runtime::GuestRuntimeOutcome;
@@ -238,7 +242,21 @@ pub(crate) struct GuestRoutes<Store, CommandStore, Bus> {
     /// The runtime a guest with none installs; `None` where this service
     /// drives no fleet.
     pub desired_runtime: Option<DesiredRuntime>,
+    /// A computer's harness, which a guest serving `screen.identify` is
+    /// told on every connect; `None` where this service drives no fleet.
+    pub harness_of: Option<HarnessOf>,
 }
+
+/// A computer's live harness: its id addresses the computer's screen
+/// (`/app/screen/<harness id>`).
+pub(crate) type HarnessOf = Arc<
+    dyn Fn(
+            ComputerId,
+        )
+            -> futures::future::BoxFuture<'static, Result<Option<HarnessId>, rootcause::Report>>
+        + Send
+        + Sync,
+>;
 
 /// What the computer lifecycle hears of guest sockets: an agent computer's
 /// presence.
@@ -309,6 +327,7 @@ impl<Store, CommandStore, Bus> Clone for GuestRoutes<Store, CommandStore, Bus> {
             timings: self.timings,
             presence: self.presence.clone(),
             desired_runtime: self.desired_runtime.clone(),
+            harness_of: self.harness_of.clone(),
         }
     }
 }
@@ -545,6 +564,7 @@ async fn serve<Store: GuestStore, CommandStore: GuestCommandStore, Bus: GuestCom
             && routes
                 .sockets
                 .first_home_rebuild(identity.computer_id, hello.image.clone());
+        let identify = hello.capabilities.contains(Capability::ScreenIdentify);
         let control = routes.sockets.hold(
             LiveGuest {
                 connection,
@@ -595,6 +615,16 @@ async fn serve<Store: GuestStore, CommandStore: GuestCommandStore, Bus: GuestCom
             let computer_id = identity.computer_id;
             tokio::spawn(
                 async move { rebuild_home(&commands, computer_id).await }.in_current_span(),
+            );
+        }
+        // The agent builds its owner's take-over link from its harness id,
+        // which the harness's exec wrote before guest daemons.
+        if let Some(harness_of) = routes.harness_of.clone().filter(|_| identify) {
+            let commands = Arc::clone(&routes.commands);
+            let computer_id = identity.computer_id;
+            tokio::spawn(
+                async move { identify_screen(&commands, computer_id, &harness_of).await }
+                    .in_current_span(),
             );
         }
         if let Some(presence) = &routes.presence {
@@ -920,6 +950,63 @@ pub(crate) async fn rebuild_home<CommandStore: GuestCommandStore, Bus: GuestComm
             Err(error) => {
                 tracing::Span::current().record("outcome", "not_sent");
                 tracing::warn!(%computer_id, error = ?error, "could not send a guest its Home Manager rebuild");
+                None
+            }
+        }
+    }
+    .instrument(span)
+    .await
+}
+
+/// How long `screen.identify` may take: one small file write.
+const SCREEN_IDENTIFY_DEADLINE: std::time::Duration = std::time::Duration::from_secs(15);
+
+/// Tell the guest of `computer_id` its harness (`screen.identify`), whose id
+/// the agent's take-over links name. A computer with no live harness is told
+/// nothing. The outcome is the span's; nothing waits for it.
+pub(crate) async fn identify_screen<CommandStore: GuestCommandStore, Bus: GuestCommandBus>(
+    commands: &GuestCommandService<CommandStore, Bus>,
+    computer_id: ComputerId,
+    harness_of: &HarnessOf,
+) -> Option<GuestOutcome> {
+    let span = tracing::info_span!(
+        "teammates.guest.screen_identify",
+        computer_id = %computer_id,
+        harness_id = tracing::field::Empty,
+        outcome = tracing::field::Empty,
+    );
+    async {
+        let span = tracing::Span::current();
+        let harness = match harness_of(computer_id).await {
+            Ok(Some(harness)) => harness,
+            Ok(None) => {
+                span.record("outcome", "no_harness");
+                return None;
+            }
+            Err(error) => {
+                span.record("outcome", "harness_unavailable");
+                tracing::warn!(%computer_id, error = ?error, "could not read a guest's harness");
+                return None;
+            }
+        };
+        span.record("harness_id", tracing::field::display(harness));
+        let envelope = Envelope {
+            id: uuid::Uuid::now_v7(),
+            traceparent: None,
+            deadline_ms: u64::try_from(SCREEN_IDENTIFY_DEADLINE.as_millis()).unwrap_or(u64::MAX),
+            command: GuestCommand::Screen(ScreenCommand::Identify {
+                harness_id: harness.as_uuid(),
+            }),
+        };
+        let (progress, _) = mpsc::unbounded_channel();
+        match commands.send(computer_id, envelope, progress).await {
+            Ok(outcome) => {
+                span.record("outcome", outcome_kind(&outcome));
+                Some(outcome)
+            }
+            Err(error) => {
+                span.record("outcome", "not_sent");
+                tracing::warn!(%computer_id, error = ?error, "could not tell a guest its harness");
                 None
             }
         }

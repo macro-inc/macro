@@ -46,6 +46,7 @@
       "crates/account_manager",
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -210,6 +211,7 @@
       "crates/activity",
       "crates/agent",
       "crates/agent_api_keys",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_billing",
       "crates/ai_toolset",
@@ -307,9 +309,50 @@
       "crates/user_quota",
       "crates/workspace-hack"
     ],
+    "agent_approval_events": [
+      "crates/agent_approval_events",
+      "crates/agent_correlation",
+      "crates/cowlike",
+      "crates/event_access",
+      "crates/kafka_util",
+      "crates/macro_auth",
+      "crates/macro_env",
+      "crates/macro_env_var",
+      "crates/macro_event_broker",
+      "crates/macro_event_topics",
+      "crates/macro_user_id",
+      "crates/model-entity",
+      "crates/remote_env_var",
+      "crates/workspace-hack"
+    ],
+    "agent_approvals": [
+      "crates/agent_approval_events",
+      "crates/agent_approvals",
+      "crates/agent_correlation",
+      "crates/bot_id",
+      "crates/bot_token",
+      "crates/cowlike",
+      "crates/event_access",
+      "crates/harness_id",
+      "crates/harness_token",
+      "crates/kafka_util",
+      "crates/macro_auth",
+      "crates/macro_authorization",
+      "crates/macro_env",
+      "crates/macro_env_var",
+      "crates/macro_event_broker",
+      "crates/macro_event_topics",
+      "crates/macro_user_id",
+      "crates/model-entity",
+      "crates/model-error-response",
+      "crates/model_user",
+      "crates/remote_env_var",
+      "crates/workspace-hack"
+    ],
     "agent_changes": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -424,6 +467,7 @@
     "agent_code_mode": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_code_mode",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -618,6 +662,7 @@
     "agent_egress": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_egress",
       "crates/agent_runtime_protocol",
@@ -766,6 +811,7 @@
     "agent_git": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_credentials",
       "crates/agent_git",
@@ -867,6 +913,7 @@
       "crates/activity",
       "crates/agent",
       "crates/agent_api_keys",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_egress",
       "crates/agent_harness",
@@ -1018,6 +1065,7 @@
       "crates/activity",
       "crates/agent",
       "crates/agent_api_keys",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_code_mode",
       "crates/agent_correlation",
@@ -1270,6 +1318,7 @@
       "crates/activity",
       "crates/agent",
       "crates/agent_api_keys",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_code_mode",
       "crates/agent_correlation",
@@ -1613,6 +1662,7 @@
     "agent_session": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -1723,6 +1773,7 @@
     "agent_session_realtime": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -1834,6 +1885,7 @@
     "agent_trigger": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -1950,6 +2002,7 @@
     "agent_trigger_service": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -2082,6 +2135,7 @@
     "ai_billing": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_billing",
       "crates/ai_toolset",
@@ -2181,6 +2235,7 @@
     "ai_billing_cli": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_billing",
       "crates/ai_toolset",
@@ -2285,6 +2340,7 @@
     "ai_tools": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_code_mode",
       "crates/agent_correlation",
@@ -2543,6 +2599,7 @@
     "attention_feed": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -2707,6 +2764,7 @@
       "crates/activity",
       "crates/agent",
       "crates/agent_api_keys",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_credentials",
       "crates/agent_git",
@@ -2948,6 +3006,7 @@
     "bots": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -3074,6 +3133,7 @@
     "cache-bench": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -3245,6 +3305,7 @@
     "cache-diff-fuzz": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -3423,6 +3484,7 @@
     "cache-wasm": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -3583,6 +3645,7 @@
     "calendar_events": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -3677,6 +3740,7 @@
     "calendar_scheduling": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -3779,6 +3843,7 @@
     "calendar_service": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -3892,6 +3957,7 @@
     "call": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -3998,6 +4064,7 @@
     "channel_bots": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_code_mode",
       "crates/agent_correlation",
@@ -4267,6 +4334,7 @@
     "channels": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -4433,6 +4501,7 @@
     "codex_cloud_agents": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -4544,6 +4613,7 @@
     "codex_connection": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -4667,6 +4737,7 @@
     "coding_agent_worker": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -4791,6 +4862,7 @@
     "cognition": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_billing",
       "crates/ai_toolset",
@@ -4980,6 +5052,7 @@
     "comms_db_client": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -5070,6 +5143,7 @@
     "complete_graph": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_credentials",
@@ -5756,6 +5830,7 @@
     "crm": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -5860,6 +5935,7 @@
     "cursor_cloud_agents": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -6135,6 +6211,7 @@
     "databases_sql": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -6328,6 +6405,7 @@
     "deleted_item_poller": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_billing",
@@ -6495,6 +6573,8 @@
       "crates/account_manager",
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
+      "crates/agent_approvals",
       "crates/agent_changes",
       "crates/agent_code_mode",
       "crates/agent_correlation",
@@ -6857,6 +6937,7 @@
     "document_upload_finalizer_handler": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_billing",
@@ -6988,6 +7069,7 @@
     "documents": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_billing",
@@ -7121,6 +7203,7 @@
     "docx_unzip_handler": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_billing",
@@ -7273,6 +7356,7 @@
     "email": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -7394,6 +7478,7 @@
     "email_api_client": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -7510,6 +7595,7 @@
     "email_e2e": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -7635,6 +7721,7 @@
     "email_focus_worker": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -7882,6 +7969,7 @@
     "email_reply_writer": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_billing",
       "crates/ai_toolset",
@@ -7982,6 +8070,7 @@
     "email_scheduled_handler": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -8105,6 +8194,7 @@
     "email_service": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_credentials",
       "crates/agent_mail_events",
@@ -8241,6 +8331,7 @@
     "email_service_client": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -8681,6 +8772,7 @@
     "event_stream": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_mail_events",
       "crates/agent_runtime_protocol",
@@ -9022,6 +9114,7 @@
     "forms": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -9178,6 +9271,7 @@
     "github": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_billing",
@@ -9417,6 +9511,7 @@
     "granola_sync": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -9566,6 +9661,7 @@
     "graphql_calendar": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -9662,6 +9758,7 @@
     "graphql_channel": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -9863,6 +9960,7 @@
     "graphql_crm": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -10036,6 +10134,7 @@
     "graphql_databases": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -10208,6 +10307,7 @@
     "graphql_email": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -10331,6 +10431,7 @@
     "graphql_entity_mutation": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -10502,6 +10603,7 @@
     "graphql_favorite": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -10674,6 +10776,7 @@
     "graphql_initiative": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -10892,6 +10995,7 @@
     "graphql_notification_inbox": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -11261,6 +11365,7 @@
     "graphql_registered_work": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -11432,6 +11537,7 @@
     "graphql_scheduled_action": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -11594,6 +11700,7 @@
     "graphql_soup": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -11791,6 +11898,7 @@
     "graphql_team_agent_mail": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_credentials",
       "crates/agent_git",
@@ -11912,6 +12020,7 @@
     "graphql_time_tracking": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -12083,6 +12192,7 @@
     "graphql_work_feed": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -12374,6 +12484,7 @@
     "image_generation": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_billing",
@@ -12572,6 +12683,7 @@
     "imap_engine": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -12671,6 +12783,7 @@
     "import": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -13405,6 +13518,7 @@
     "jev": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_billing",
       "crates/ai_toolset",
@@ -14069,6 +14183,7 @@
     "memory": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -14483,6 +14598,7 @@
     "models_search": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -14618,6 +14734,7 @@
     "models_soup": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -14745,6 +14862,7 @@
     "name_search": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -14924,6 +15042,7 @@
     "notification_inbox": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -15163,6 +15282,7 @@
     "notification_service": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -15696,6 +15816,7 @@
     "projects": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_billing",
@@ -15999,6 +16120,7 @@
     "reminders": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -16134,6 +16256,7 @@
     "routine_program": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -16228,6 +16351,7 @@
     "routines": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -16342,6 +16466,7 @@
     "scheduled_action": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -16503,6 +16628,7 @@
     "search_freshness_probe": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -16633,6 +16759,7 @@
     "search_processing_service": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -16802,6 +16929,7 @@
     "search_service": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -16944,6 +17072,7 @@
     "search_service_client": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -17123,6 +17252,7 @@
     "seed_cli": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/ai_toolset",
@@ -17335,6 +17465,7 @@
     "skills": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -17499,6 +17630,7 @@
     "slack_import_worker": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -17646,6 +17778,7 @@
     "slack_integration": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -17794,6 +17927,7 @@
     "soup": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -17935,6 +18069,7 @@
     "soup-filter-cache-adapter": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -18084,6 +18219,7 @@
     "soup-filter-projection": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
@@ -18228,6 +18364,7 @@
     "soup_realtime": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -18541,6 +18678,7 @@
     "suggestion_generation": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -18703,6 +18841,7 @@
     "suggestions": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",
       "crates/agent_session",
@@ -18942,6 +19081,7 @@
     "system_skills": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -19205,6 +19345,7 @@
     "team_agents": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_credentials",
       "crates/agent_git",
@@ -19354,6 +19495,7 @@
     "teammates_admin": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_credentials",
       "crates/agent_git",
@@ -19474,6 +19616,7 @@
     "teammates_control": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_credentials",
       "crates/agent_git",
@@ -19593,6 +19736,7 @@
     "teams": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_toolset",
       "crates/ai_usage",
@@ -19779,6 +19923,7 @@
     "universal_input": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_billing",
       "crates/ai_toolset",
@@ -20108,6 +20253,7 @@
     "web_search": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/ai_billing",
       "crates/ai_toolset",
@@ -20208,6 +20354,7 @@
     "webhook": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_correlation",
       "crates/agent_mail_events",
       "crates/agent_runtime_protocol",
@@ -20568,6 +20715,7 @@
     "work_feed": [
       "crates/activity",
       "crates/agent",
+      "crates/agent_approval_events",
       "crates/agent_changes",
       "crates/agent_correlation",
       "crates/agent_runtime_protocol",

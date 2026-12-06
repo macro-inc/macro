@@ -14,10 +14,9 @@ lives in each mounted crate; DSS only composes. Document content lives in
 - GraphQL refuses programs and every agent-session scope; REST `/items` and
   `/search` hide Macro sign-in emails from programs. A new sharing field must
   join `agent_correlation::context::refuse_sharing`.
-- PR detail and Soup reads hydrate sync-owned native stacks from PostgreSQL,
-  resolving optional Macro record IDs within the source; never call GitHub to
-  populate a stack during a read.
-- GitHub sync fetches review threads inline during eligible PR webhooks; expose stored discussion through PR detail, not Soup.
+- Read stored PR stacks from PostgreSQL, resolving Macro IDs within the source;
+  never fetch live stacks during reads. Inline PR sync stores review threads;
+  expose full discussion only on authorized PR detail, not Soup.
 - PostHog gates fail closed (`enable-time-tracking`, `enable-passwords-v1`,
   `enable-programmatic-calls`, `enable-crm-thread-exclusions` on writes); a
   local stack turns time tracking and Passwords on without PostHog. The
@@ -29,6 +28,7 @@ lives in each mounted crate; DSS only composes. Document content lives in
   (`CredentialOrigin::Session`). Agent credential requests check channel access
   via `src/outbound/passwords_channels.rs`; `deliver_credential_requests`
   publishes their outbox to `macro.passwords` every 2 s.
+- `/agent-approvals/agent` takes only an agent's API key; card routes a session.
 - The `x-macro-crm-access` header is a cache hint; it never authorizes.
 - Debug builds run 8 MiB worker stacks (`src/main.rs`); raise that rather than
   boxing futures for stack room.
