@@ -53,6 +53,7 @@ import promptBlock from './en/prompt-block';
 import routineDrafts from './en/routine-drafts';
 import routineFilters from './en/routine-filters';
 import routineMenu from './en/routine-menu';
+import routineRuns from './en/routine-runs';
 import routineSuggestions from './en/routine-suggestions';
 import routineTemplates from './en/routine-templates';
 import routinesList from './en/routines-list';
@@ -142,6 +143,7 @@ export default {
   routineDrafts,
   routineFilters,
   routineMenu,
+  routineRuns,
   routineTemplates,
   routineSuggestions,
   planRaise,

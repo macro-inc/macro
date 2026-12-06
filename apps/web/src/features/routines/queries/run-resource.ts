@@ -54,6 +54,7 @@ const stepSchema = z.discriminatedUnion('kind', [
         )
         .optional(),
       calls_truncated: z.boolean().optional(),
+      waited_ms: z.number().optional(),
       output: z.unknown().optional(),
       error: z.string().optional(),
     })
@@ -69,6 +70,7 @@ const stepSchema = z.discriminatedUnion('kind', [
         durationMs: call.duration_ms,
       })),
       callsTruncated: step.calls_truncated ?? false,
+      waitedMs: step.waited_ms,
       output: step.output,
       error: step.error,
     })),
