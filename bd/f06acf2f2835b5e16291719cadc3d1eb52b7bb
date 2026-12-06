@@ -1,0 +1,55 @@
+apps/web/src/features/next-soup/filters/assignee-filter.ts
+  s_c5fc8f722f6966::t_e8ca81dde6c1c3 1-32
+apps/web/src/features/next-soup/core/search-operator-filters.ts
+  s_c5fc8f722f6966::t_5e68218413ab8d 4
+  s_c5fc8f722f6966::t_1d274d446dee4b 534,610
+apps/web/src/features/next-soup/core/search-query.ts
+  s_c5fc8f722f6966::t_1d274d446dee4b 144
+  s_c5fc8f722f6966::t_5e68218413ab8d 2
+apps/web/src/features/next-soup/filters/assignee-filter.test.ts
+  s_c5fc8f722f6966::t_e8ca81dde6c1c3 1-25
+apps/web/src/features/entity/utils/task-properties.ts
+  s_c5fc8f722f6966::t_9b51d0aa948da6 118-123
+apps/web/src/features/next-soup/soup-view/filters-bar/unified-filter-dropdown.tsx
+  s_c5fc8f722f6966::t_2672bfbde93efd 33
+  s_c5fc8f722f6966::t_a1f7008d329e53 682-683
+  s_c5fc8f722f6966::t_d2fadf65e280a7 3
+  s_c5fc8f722f6966::t_825487cd045a40 4
+apps/web/src/features/tasks-view/filters/task-facets.ts
+  s_c5fc8f722f6966::t_d2fadf65e280a7 1
+  s_c5fc8f722f6966::t_ee5258dbc7225c 16,99-112
+apps/web/src/features/next-soup/filters/configs/task.ts
+  s_c5fc8f722f6966::t_d2fadf65e280a7 8,215
+  s_c5fc8f722f6966::t_2a6288ce5971b1 2,211-213,220-222
+apps/web/src/features/next-soup/soup-view/filters-bar/search/search-filters-state.ts
+  s_c5fc8f722f6966::t_ff42efde58ed3a 92-96
+apps/web/src/features/tasks-view/queries/task-search.test.ts
+  s_c5fc8f722f6966::t_3ccb8adec8988e 81-99
+apps/web/src/features/entity/index.ts
+  s_c5fc8f722f6966::t_2a6288ce5971b1 74
+apps/web/src/features/tasks-view/queries/task-search.ts
+  s_c5fc8f722f6966::t_933ece0393994b 71-77
+  s_c5fc8f722f6966::t_72a00ddd7f9f0b 69-70,79-87,96-97
+  s_c5fc8f722f6966::t_8470ebbeb4d703 18
+apps/web/src/features/next-soup/soup-view/filters-bar/use-filter-refinements.tsx
+  s_c5fc8f722f6966::t_2672bfbde93efd 8
+  s_c5fc8f722f6966::t_a1f7008d329e53 193-194
+apps/web/src/features/tasks-view/AGENTS.md
+  s_c5fc8f722f6966::t_36fcac501283ae 24-26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bdf06acf2f2835b5e16291719cadc3d1eb52b7bb",
+  "prompts": {},
+  "sessions": {
+    "s_c5fc8f722f6966": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c4da0ec7-4a99-4a75-a369-f536bd7235b1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
