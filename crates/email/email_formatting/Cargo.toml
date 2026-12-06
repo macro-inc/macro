@@ -1,0 +1,23 @@
+[package]
+edition = "2024"
+name = "email_formatting"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+askama = { workspace = true }
+chrono = { workspace = true }
+hmac = { workspace = true }
+macro_env = { workspace = true }
+macro_user_id = { workspace = true }
+model_notifications = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+sha2 = { workspace = true }
+tracing = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+notification_core = {workspace = true, default-features = false}
+service_urls = {workspace = true}
+
+[dev-dependencies]
+serde_json = { workspace = true }

@@ -14,11 +14,10 @@ use axum::{
 };
 use cookie::Cookie;
 use fusionauth::FusionAuthClient;
-use macro_auth::{
-    headers::AccessTokenExtractor,
-    middleware::decode_jwt::{JwtValidationArgs, fusionauth_user_of_access_token_allow_expired},
-};
-use model::response::EmptyResponse;
+use macro_auth::headers::AccessTokenExtractor;
+use macro_auth::middleware::decode_jwt::JwtValidationArgs;
+use macro_auth::middleware::decode_jwt::fusionauth_user_of_access_token_allow_expired;
+use shared_types::response::EmptyResponse;
 use tower_cookies::{CookieManagerLayer, Cookies};
 use tracing::field::Empty;
 

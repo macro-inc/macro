@@ -6,19 +6,19 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
-use external_chat::domain::models::{MediaKind, MediaShape};
+use external_chat_core::models::{MediaKind, MediaShape};
 use macro_kms::Kms;
 use sqlx::PgPool;
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
 use uuid::Uuid;
-use whatsapp_linked::domain::events::{
+use whatsapp_linked_core::events::{
     ChatUpdate, ClaimedSend, InboundEvent, LookupAnswer, MediaImport, MessageAnchor, OutboundMedia,
     OutgoingContent, PictureAnswer, PictureCheck, SessionScope, Target,
 };
-use whatsapp_linked::domain::jid::PhoneNumber;
-use whatsapp_linked::domain::models::{GroupInfo, Identity, Participant};
+use whatsapp_linked_core::jid::PhoneNumber;
+use whatsapp_linked_core::models::{GroupInfo, Identity, Participant};
 use whatsapp_store_pg::kms::WhatsAppDataKeys;
 use whatsapp_store_pg::{PgWhatsAppStore, WhatsAppStoreError};
 use whatsmeow::download::{DownloadError, MediaType};

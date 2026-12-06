@@ -2,10 +2,10 @@
 //! each read about once a minute into a switch the domain reads.
 
 use crate::config::{Config, Environment};
-use feature_flags::outbound::posthog::PostHogFeatureFlags;
-use feature_flags::{ServiceContext, ServiceFeatureFlags};
+use feature_flags_outbound::posthog::PostHogFeatureFlags;
 use std::time::Duration;
 use tokio_util::sync::CancellationToken;
+use {feature_flags_core::ServiceContext, feature_flags_core::ServiceFeatureFlags};
 
 #[cfg(test)]
 mod test;
@@ -72,9 +72,9 @@ where
     F: ServiceFeatureFlags,
     S: Fn(bool) -> bool + Send + Sync,
 {
-    feature_flags::polling::run(
+    feature_flags_core::polling::run(
         flags,
-        feature_flags::polling::DefaultOffFlag {
+        feature_flags_core::polling::DefaultOffFlag {
             key: flag.key,
             name: flag.name,
             context: OUTLOOK_SYNC_CONTEXT,
