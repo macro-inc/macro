@@ -193,6 +193,7 @@ test('every prod monitor is graphed on its dashboard with its thresholds', () =>
     'firecracker-host-unhealthy',
     'firecracker-reconcile-drift',
     'firecracker-restore-latency',
+    'firecracker-storage-pool',
     'firecracker-wake-failures',
     'imap-credentials-fleet-guard',
     'imap-credentials-unreadable-spike',
@@ -436,6 +437,18 @@ test('Firecracker memory follows admission policy and unresolved drift persists 
   expect(drift?.inputs.query).toBe(
     'min(last_5m):max:firecracker_host.reconcile.drift{env:prod,service:firecracker-host} by {host} > 0'
   );
+});
+
+test('Firecracker storage pool usage is a per-host percentage of used plus available', () => {
+  const storage = monitors().find((r) => r.name === 'firecracker-storage-pool');
+  const tags = '{env:prod,service:firecracker-host} by {host}';
+  expect(storage?.inputs.query).toBe(
+    `avg(last_15m):100 * max:firecracker_host.storage.used${tags} / (max:firecracker_host.storage.used${tags} + max:firecracker_host.storage.available${tags}) > 85`
+  );
+  expect(storage?.inputs.monitorThresholds).toEqual({
+    critical: '85',
+    warning: '70',
+  });
 });
 
 test('the probe judges rotation rounds per type, the crowded prefix apart and failures per operation', () => {
