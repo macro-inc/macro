@@ -77,6 +77,7 @@ let
       device_secret = "mhds_device";
       name = "test computer";
       deployment = {
+        environment = "local";
         agent_harness_url = "http://127.0.0.1:${toString harnessPort}";
         document_storage_url = "http://127.0.0.1:${toString harnessPort}";
         app_url = "http://127.0.0.1:${toString harnessPort}";
