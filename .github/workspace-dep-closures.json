@@ -21094,6 +21094,12 @@
       "crates/fig_engine",
       "crates/font_db",
       "crates/psd_engine"
+    ],
+    "sync_service": [
+      "crates/macro_sync_service_jwt",
+      "crates/worker-rs-otel",
+      "services/sync_service",
+      "services/sync_service/bebop-schema"
     ]
   }
 }
