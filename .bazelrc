@@ -38,9 +38,14 @@ test --test_summary=terse
 
 # Tests against the Postgres and Redis tooling/bazel-experiment/testdb.sh
 # starts: `bazel test $(tooling/bazel-experiment/testdb.sh flags) //...`.
-# First-party crates then check sqlx queries against that database, as
-# `cargo test` does, instead of the offline cache.
+# Test binaries then check their sqlx queries against that database, as
+# `cargo test` does; libraries keep using the offline cache.
 build:testdb --define=sqlx=online
+# libtest runs as many tests at once as the machine has cores, in every test
+# target: 24 targets at once on 96 cores ran out of Postgres connections
+# (PoolTimedOut). 12 targets of 8 threads stay near CI's nextest concurrency.
+test:testdb --local_test_jobs=12
+test:testdb --test_env=RUST_TEST_THREADS=8
 
 # Clippy with tooling/just/rust.just's flags: bazel build --config=clippy //...
 build:clippy --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect

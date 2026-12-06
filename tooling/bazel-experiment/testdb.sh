@@ -7,14 +7,15 @@
 #   tooling/bazel-experiment/testdb.sh flags  print the bazel flags
 #   tooling/bazel-experiment/testdb.sh down   remove both containers
 #
-# The flags compile first-party crates against the live database
-# (--config=testdb, SQLX_OFFLINE unset as the Rust guardrails ask for tests)
+# The flags compile test binaries against the live database (--config=testdb,
+# SQLX_OFFLINE off as the Rust guardrails ask for tests; libraries stay offline)
 # and give tests the URLs. Postgres keeps its data on a tmpfs.
 set -euo pipefail
 
 name=${TESTDB_NAME:-bazel-experiment-testdb}
 pg_port=${TESTDB_PG_PORT:-55434}
-redis_port=${TESTDB_REDIS_PORT:-56381}
+# CI's Redis port: some tests connect to redis://127.0.0.1:6379 directly.
+redis_port=${TESTDB_REDIS_PORT:-6379}
 url="postgres://user:password@127.0.0.1:${pg_port}/macrodb"
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 

@@ -107,7 +107,13 @@ BUILD_SCRIPT_DATA = {
 COMPILE_DATA = {
     "agent_git": ["packages/starter-agent"],
     # Found at run time from CARGO_MANIFEST_DIR (config.rs SEED_DIR_MARKER).
-    "local_e2e_test_support": ["tooling/seed_cli/seed/local_e2e"],
+    "local_e2e_test_support": ["tooling/seed_cli/seed"],
+    # config/test.rs checks the service's names against the stack and localstack.
+    "whatsapp_session_service": [
+        "infra/stacks/whatsapp-session-service/Pulumi.yaml",
+        "infra/stacks/whatsapp-session-service/service.ts",
+        "tooling/xtask/crates/xtask_local/src/local/resources.rs",
+    ],
 }
 
 # Escaped include paths that are generated at build time or not needed.
@@ -341,8 +347,12 @@ INCLUDE_MANIFEST = re.compile(
 )
 
 
-def escapes_of(pkg_dir: Path, files: list[tuple[Path, str]]) -> set[str]:
-    """Repository paths outside pkg_dir that its sources include at compile time."""
+def escapes_of(pkg_dir: Path, files: list[tuple[Path, str]], inside: bool = False) -> set[str]:
+    """Repository paths outside pkg_dir that its sources include at compile time.
+
+    With inside, the .rs files inside pkg_dir but in a directory the library's
+    srcs glob leaves out (tests/, benches/, examples/), relative to pkg_dir.
+    """
     found = set()
     for f, text in files:
         if "include" not in text and "migrat" not in text and "CARGO_MANIFEST_DIR" not in text and "query_file" not in text and "#[path" not in text and "fixtures(" not in text:
@@ -363,6 +373,11 @@ def escapes_of(pkg_dir: Path, files: list[tuple[Path, str]]) -> set[str]:
     out = set()
     for p in found:
         rel = os.path.relpath(p, REPO)
+        if inside:
+            if Path(p).is_relative_to(pkg_dir) and p.endswith(".rs") and Path(p).exists() \
+                    and is_test_path(Path(p), pkg_dir):
+                out.add(os.path.relpath(p, pkg_dir))
+            continue
         if rel.startswith("..") or Path(p).is_relative_to(pkg_dir):
             continue
         if not Path(p).exists():
@@ -508,6 +523,7 @@ def main() -> None:
     escapes = {}
     test_escapes = {}
     runtime_manifest = {}
+    lib_extra_srcs = {}
     sqlx_files = {}
     # Tracked files only, grouped by their (innermost) member package.
     member_of = {p.rel: p for p in pkgs.values()}
@@ -540,6 +556,7 @@ def main() -> None:
                         hashes.add(h)
         lib_rs = [(f, t) for f, t in rs if not is_test_path(f, pkg.dir)]
         escapes[pkg.key] = escapes_of(pkg.dir, lib_rs)
+        lib_extra_srcs[pkg.key] = sorted(escapes_of(pkg.dir, lib_rs, inside=True))
         runtime_manifest[pkg.key] = reads_manifest_dir_at_runtime(lib_rs)
         test_escapes[pkg.key] = escapes_of(pkg.dir, rs) - escapes[pkg.key]
         sqlx_files[pkg.key] = sorted(f".sqlx/{sqlx_root[h]}" for h in hashes)
@@ -573,7 +590,7 @@ def main() -> None:
     for pkg in sorted(pkgs.values(), key=lambda p: p.rel):
         outputs[f"{pkg.rel}/BUILD.bazel"] = emit_package(
             pkg, pkgs_by_key, by_id, id_of_key, extern_name, feats, edges, in_local,
-            escape_labels, escapes, test_escapes, sqlx_files, runtime_manifest,
+            escape_labels, escapes, test_escapes, sqlx_files, runtime_manifest, lib_extra_srcs,
         )
 
     # Exports owned by member packages are appended to their BUILD files.
@@ -654,7 +671,7 @@ def sorted_labels(labels) -> list[str]:
 
 
 def emit_package(pkg, pkgs_by_key, by_id, id_of_key, extern_name, feats, edges, in_local,
-                 escape_labels, escapes, test_escapes, sqlx_files, runtime_manifest) -> str:
+                 escape_labels, escapes, test_escapes, sqlx_files, runtime_manifest, lib_extra_srcs) -> str:
     out = [HEADER]
     loads = set()
     body = []
@@ -733,7 +750,8 @@ def emit_package(pkg, pkgs_by_key, by_id, id_of_key, extern_name, feats, edges, 
         lint_config = ":clippy_lints"
 
     rel = lambda t: os.path.relpath(t["src_path"], pkg.dir)
-    lib_srcs = Raw('glob(["**/*.rs"], exclude = ["tests/**", "benches/**", "examples/**"])')
+    lib_srcs = Raw('glob(["**/*.rs"], exclude = ["tests/**", "benches/**", "examples/**"])'
+                   + (" + " + starlark(lib_extra_srcs[pkg.key]) if lib_extra_srcs[pkg.key] else ""))
     data_glob = 'glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"])'
     pkg_files = 'glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"])'
     sqlx_label = [f"//:sqlx_{pkg.name}"] if sqlx_files[pkg.key] else []
@@ -842,7 +860,7 @@ def emit_package(pkg, pkgs_by_key, by_id, id_of_key, extern_name, feats, edges, 
     # rust_test with `crate` doesn't inherit the library's crate_features.
     test_features = sorted(feats["test"].get(pkg.key, set()))
     if pkg.has_rlib and not pkg.is_proc_macro and pkg.lib.get("test", True):
-        loads.update({"rust_test", "TEST_PROFILE_ONLY", "TEST_ENV"})
+        loads.update({"rust_test", "TEST_PROFILE_ONLY", "TEST_ENV", "TEST_RUSTC_ENV"})
         body.append(call(
             "rust_test",
             name="lib_test",
@@ -854,7 +872,7 @@ def emit_package(pkg, pkgs_by_key, by_id, id_of_key, extern_name, feats, edges, 
             compile_data=test_compile_data,
             data=test_runfiles,
             env=Raw("TEST_ENV"),
-            rustc_env=env_expr,
+            rustc_env=Raw("_RUSTC_ENV | TEST_RUSTC_ENV"),
             tags=["manual", "e2e"] if E2E_TESTS.get(pkg.name) == "all" else None,
             target_compatible_with=Raw("TEST_PROFILE_ONLY"),
         ))
@@ -868,11 +886,11 @@ def emit_package(pkg, pkgs_by_key, by_id, id_of_key, extern_name, feats, edges, 
     test_bins = sorted(b["name"] for b in pkg.bins if b["name"] in named_bins)
     if named_bins - set(test_bins):
         raise SystemExit(f"gen_build: {pkg.name}'s tests name binaries it doesn't have: {sorted(named_bins - set(test_bins))}")
-    test_env = env_expr
+    test_env = Raw("_RUSTC_ENV | TEST_RUSTC_ENV")
     if test_bins:
-        test_env = Raw("_RUSTC_ENV | " + starlark({f"CARGO_BIN_EXE_{b}": f"$(rootpath :{b})" for b in test_bins}))
+        test_env = Raw(test_env.text + " | " + starlark({f"CARGO_BIN_EXE_{b}": f"$(rootpath :{b})" for b in test_bins}))
     for t in pkg.tests:
-        loads.update({"rust_test", "TEST_PROFILE_ONLY", "TEST_ENV"})
+        loads.update({"rust_test", "TEST_PROFILE_ONLY", "TEST_ENV", "TEST_RUSTC_ENV"})
         nd = deps_of("test", ["normal", "dev"], False)
         npd = deps_of("test", ["normal", "dev"], True)
         body.append(call(
@@ -903,7 +921,7 @@ def emit_package(pkg, pkgs_by_key, by_id, id_of_key, extern_name, feats, edges, 
         out.append(f'load("@rules_rust//rust:defs.bzl", {", ".join(json.dumps(r) for r in rust_rules)})\n')
     if "cargo_build_script" in loads:
         out.append('load("@rules_rust//cargo:defs.bzl", "cargo_build_script")\n')
-    ours = sorted(loads & {"NOT_IN_LOCAL_STACK", "TEST_PROFILE_ONLY", "TEST_ENV", "RUSTC_ENV"})
+    ours = sorted(loads & {"NOT_IN_LOCAL_STACK", "TEST_PROFILE_ONLY", "TEST_ENV", "TEST_RUSTC_ENV", "RUSTC_ENV"})
     if ours:
         out.append(f'load("//bazel/rust:defs.bzl", {", ".join(json.dumps(r) for r in ours)})\n')
     out.append("\npackage(default_visibility = [\"//visibility:public\"])\n\n")

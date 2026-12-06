@@ -166,6 +166,10 @@ def main() -> None:
         lines.append(f"common --repo_env={q(name + '=' + repo_env[name])}")
         lines.append(f"common --action_env={q(name + '=' + value)}")
         lines.append(f"common --host_action_env={q(name + '=' + value)}")
+    # Tests run with the PATH `cargo test` gets in the dev shell, plus the git
+    # above (agent_git's tests run git and git-http-backend). Without it a test
+    # sees Bazel's default /bin:/usr/bin, which on NixOS holds only sh.
+    lines.append(f"test --test_env={q('PATH=' + repo_env['PATH'])}")
     rustc_env = ",".join(f"{k}={v}" for k, v in passed.items())
     lines.append(f"common --@rules_rust//rust/settings:extra_rustc_env={q(rustc_env)}")
     lines.append(f"common --@rules_rust//rust/settings:extra_exec_rustc_env={q(rustc_env)}")

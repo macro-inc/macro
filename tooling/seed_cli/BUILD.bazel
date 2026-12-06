@@ -88,8 +88,8 @@ rust_binary(
 )
 
 filegroup(
-    name = "files_seed_local_e2e",
-    srcs = glob(["seed/local_e2e/**"]),
+    name = "files_seed",
+    srcs = glob(["seed/**"]),
     visibility = [
         "//visibility:public",
     ],

@@ -30,18 +30,22 @@ TEST_ENV = {
 # rules_rust's process wrapper replaces ${pwd} with the action's execution root,
 # so the action key holds no absolute path. rustc_env values go through "Make"
 # variable expansion first, hence $$.
-#
-# With --config=testdb the macros check queries against DATABASE_URL instead
-# (a Make variable: --define=DATABASE_URL=...), as `cargo test` does: tests'
-# own queries have no .sqlx entries. The schema isn't an input Bazel sees, so
-# those outputs depend on the database they were built against.
 RUSTC_ENV = {
     "CARGO": "$${pwd}/bazel/rust/sqlx_cargo.sh",
     "SQLX_BAZEL_ROOT": "$${pwd}",
-} | select({
+    "SQLX_OFFLINE": "true",
+}
+
+# Added to RUSTC_ENV for test binaries. Tests' own queries have no .sqlx
+# entries (they compile against a live database, as `cargo test` does), so with
+# --config=testdb the macros check them against DATABASE_URL (a Make variable:
+# --define=DATABASE_URL=...). Libraries stay offline, so their outputs are the
+# same with and without a database. The schema isn't an input Bazel sees: test
+# binaries built this way depend on the database they were built against.
+TEST_RUSTC_ENV = select({
     "//bazel/rust:sqlx_online": {
         "DATABASE_URL": "$(DATABASE_URL)",
         "SQLX_OFFLINE": "false",
     },
-    "//conditions:default": {"SQLX_OFFLINE": "true"},
+    "//conditions:default": {},
 })

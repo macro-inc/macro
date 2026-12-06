@@ -23,6 +23,8 @@ def rust_root_files():
         "infra/stacks/fusionauth-instance/Pulumi.prod.yaml",
         "infra/stacks/fusionauth-instance/index.ts",
         "infra/stacks/fusionauth-instance/templates/reconcile_microsoft_signin.js",
+        "infra/stacks/whatsapp-session-service/Pulumi.yaml",
+        "infra/stacks/whatsapp-session-service/service.ts",
         "nix/macro-box/files/agent-runtime-prewarm",
         "nix/macro-box/macro-box.nix",
         "package.json",

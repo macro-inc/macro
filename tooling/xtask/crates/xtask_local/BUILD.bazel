@@ -120,6 +120,7 @@ exports_files(
         "src/local/identity/macro-api-token.local.private.pem",
         "src/local/identity/macro-api-token.local.public.pem",
         "src/local/kickstart.rs",
+        "src/local/resources.rs",
     ],
     visibility = [
         "//visibility:public",

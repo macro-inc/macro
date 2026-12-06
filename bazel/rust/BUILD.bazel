@@ -39,8 +39,8 @@ config_setting(
     flag_values = {":profile": "clippy"},
 )
 
-# --config=testdb: first-party crates check their sqlx queries against the
-# database --define=DATABASE_URL=... names (defs.bzl RUSTC_ENV).
+# --config=testdb: test binaries check their sqlx queries against the
+# database --define=DATABASE_URL=... names (defs.bzl TEST_RUSTC_ENV).
 config_setting(
     name = "sqlx_online",
     define_values = {"sqlx": "online"},
