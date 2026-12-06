@@ -1,5 +1,5 @@
 import { createSolidMachine } from '@macro-inc/machine/solid';
-import { Telemetry } from '@macro-inc/observability';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import type { SnapPage } from '@ui/components/SnapPager/SnapPager';
 import { type Accessor, createMemo } from 'solid-js';
 import {
@@ -10,7 +10,7 @@ import {
   type PageStagingState,
 } from '../core/page-staging';
 
-/** Runs `work` once the main thread is free; returns its cancel. */
+/** Runs `work` later, once the main thread is free; returns its cancel. */
 export type ScheduleIdle = (work: () => void) => () => void;
 
 // A busy or hidden tab still builds its pages, a second late at most.
@@ -38,13 +38,17 @@ export interface PageStagingOptions {
   activePage: Accessor<number>;
   /** The viewport's live position, fractional while a swipe moves it. */
   viewport: Accessor<number>;
+  /** True while the pager moves: a page built then would stall the gesture. */
+  moving: Accessor<boolean>;
+  /** The trace each build joins: the view that opened the pager. */
+  trace?: TraceContext;
   schedule?: ScheduleIdle;
 }
 
 /**
  * Builds the pager's visible page first and each other page when the main
- * thread is free, nearest first. A page that comes into view (paging, a
- * swipe) is built at once and stays built.
+ * thread is free and the pager is still, nearest first. A page that comes
+ * into view (paging, a swipe) is built at once and stays built.
  */
 export function createPageStaging(options: PageStagingOptions) {
   const schedule = options.schedule ?? scheduleAfterIdle;
@@ -65,38 +69,50 @@ export function createPageStaging(options: PageStagingOptions) {
     initial: { t: 'staging', built: [] },
     def: PAGE_STAGING,
     scopes: {
-      staging: (state, dispatch) =>
-        schedule(() => {
+      staging: (state, dispatch) => {
+        const build = () => {
+          if (options.moving()) {
+            cancel = schedule(build);
+            return;
+          }
           const viewport = options.viewport();
           const pages = options
             .pages()
             .map((page) => ({ key: page.key, position: page.position() }));
-          const next = nextPageToBuild(pages, viewport, isBuilt);
+          const next = nextPageToBuild(
+            pages,
+            viewport,
+            (key) => shown().includes(key) || state.built.includes(key)
+          );
           const page = pages.find((candidate) => candidate.key === next);
           if (!page) {
             dispatch({ t: 'idle', next: undefined });
             return;
           }
-          const span = Telemetry.span('calendar.page.build', {
-            sampling: 'perf',
-            attributes: {
-              'calendar.page.distance': Math.abs(page.position - viewport),
-              'calendar.page.built_count': state.built.length,
-            },
-          });
+          const start = () =>
+            Telemetry.span('calendar.page.build', {
+              sampling: 'perf',
+              attributes: {
+                'calendar.page.distance': Math.abs(page.position - viewport),
+                'calendar.page.built_count': state.built.length,
+              },
+            });
+          const span = options.trace ? options.trace.run(start) : start();
           try {
             // The page mounts synchronously inside this dispatch.
             span.run(() => dispatch({ t: 'idle', next: page.key }));
           } finally {
             span.end();
           }
-        }),
+        };
+        let cancel = schedule(build);
+        return () => cancel();
+      },
     },
   });
-  const isBuilt = (key: number) =>
-    shown().includes(key) || machine.state().built.includes(key);
   return {
-    isBuilt,
+    isBuilt: (key: number) =>
+      shown().includes(key) || machine.state().built.includes(key),
     /** Built while on screen, so its loads are what the reader waits for. */
     isBuiltOnScreen: (key: number) => shown().includes(key),
   };

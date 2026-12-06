@@ -1,4 +1,4 @@
-import { OutsideFlow } from '@app/observability/flow';
+import { OutsideFlow, useFlow } from '@app/observability/flow';
 import { SnapPager } from '@ui/components/SnapPager/SnapPager';
 import { For, type JSX, Show, untrack } from 'solid-js';
 import {
@@ -16,7 +16,7 @@ interface StagedCalendarPagesProps {
 
 /**
  * A page built off screen loads outside the view's flow: the view is ready
- * when the page the reader sees is.
+ * when the page the reader sees is. It stays outside once paged to.
  */
 function StagedPage(props: { onScreen: boolean; children: JSX.Element }) {
   return untrack(() => props.onScreen) ? (
@@ -33,10 +33,14 @@ function StagedPage(props: { onScreen: boolean; children: JSX.Element }) {
  */
 export function StagedCalendarPages(props: StagedCalendarPagesProps) {
   const calendarPager = useCalendarPager();
+  const flow = useFlow();
   const staging = createPageStaging({
     pages: calendarPager.pager.pages,
     activePage: calendarPager.activePageId,
     viewport: calendarPager.pager.fractionalPosition,
+    moving: () =>
+      calendarPager.pager.phase() !== 'idle' || calendarPager.pager.locked(),
+    trace: { run: (work) => flow.span.run(work) },
     schedule: untrack(() => props.schedule),
   });
   return (

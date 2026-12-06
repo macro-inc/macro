@@ -48,6 +48,8 @@ declare global {
     pagerFixture: {
       /** Runs the oldest waiting idle work; false when none waits. */
       runIdle: () => boolean;
+      /** The pager's phase: `idle` once a gesture has settled. */
+      phase?: () => string;
     };
   }
 }
@@ -159,6 +161,7 @@ function Fixture() {
 
 function Pages() {
   const pager = useCalendarPager();
+  window.pagerFixture.phase = pager.pager.phase;
   return (
     <SnapPager.Root controller={pager.pager}>
       <div class="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">

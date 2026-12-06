@@ -13,7 +13,8 @@ const BASE = `http://127.0.0.1:${CALENDAR_PAGER_BROWSER_PORT}/`;
 const OPENED = new Date(2030, 0, 2, 10);
 
 test.beforeEach(async ({ page }) => {
-  await page.clock.setFixedTime(OPENED);
+  // A running clock: the pager settles a gesture once `Date.now()` moves on.
+  await page.clock.setSystemTime(OPENED);
 });
 
 const activePage = (page: Page) =>
@@ -137,32 +138,64 @@ test.describe('on a phone', () => {
     isMobile: true,
   });
 
-  /** A finger dragged across the pager: negative `distance` goes forward. */
-  async function swipe(page: Page, distance: number) {
+  /** A finger put down `offset` px right of the pager's centre. */
+  async function touch(page: Page, offset: number) {
     const box = await page.locator('[data-pager]').boundingBox();
     if (!box) throw new Error('No pager');
     const y = box.y + box.height / 2;
-    const startX = box.x + box.width / 2 - distance / 2;
+    let x = box.x + box.width / 2 + offset;
     const cdp = await page.context().newCDPSession(page);
-    const steps = 10;
-    const at = (step: number) => [
-      { x: startX + (distance * step) / steps, y, id: 1 },
-    ];
     await cdp.send('Input.dispatchTouchEvent', {
       type: 'touchStart',
-      touchPoints: at(0),
+      touchPoints: [{ x, y, id: 1 }],
     });
-    for (let step = 1; step <= steps; step += 1)
-      await cdp.send('Input.dispatchTouchEvent', {
-        type: 'touchMove',
-        touchPoints: at(step),
-      });
-    await cdp.send('Input.dispatchTouchEvent', {
-      type: 'touchEnd',
-      touchPoints: [],
-    });
-    await cdp.detach();
+    return {
+      /** Drags the finger: negative `distance` goes forward. */
+      async move(distance: number) {
+        const steps = 10;
+        for (let step = 1; step <= steps; step += 1)
+          await cdp.send('Input.dispatchTouchEvent', {
+            type: 'touchMove',
+            touchPoints: [{ x: x + (distance * step) / steps, y, id: 1 }],
+          });
+        x += distance;
+      },
+      async lift() {
+        await cdp.send('Input.dispatchTouchEvent', {
+          type: 'touchEnd',
+          touchPoints: [],
+        });
+        await cdp.detach();
+      },
+    };
   }
+
+  /** A finger dragged across the pager: negative `distance` goes forward. */
+  async function swipe(page: Page, distance: number) {
+    const finger = await touch(page, -distance / 2);
+    await finger.move(distance);
+    await finger.lift();
+  }
+
+  test('pages built in idle time wait while a finger moves the pager', async ({
+    page,
+  }) => {
+    await open(page, 'idle=held');
+    const finger = await touch(page, 60);
+    await finger.move(-120);
+    // The neighbour the drag shows is built at once.
+    await expect(builtPages(page)).toHaveCount(2);
+
+    expect(await runIdle(page)).toBe(true);
+    await expect(builtPages(page)).toHaveCount(2);
+
+    await finger.lift();
+    await expect
+      .poll(() => page.evaluate(() => window.pagerFixture.phase?.()))
+      .toBe('idle');
+    expect(await runIdle(page)).toBe(true);
+    await expect(builtPages(page)).toHaveCount(3);
+  });
 
   test('a swipe right after opening never shows a page that is not built', async ({
     page,
