@@ -572,9 +572,11 @@ export function createReplyComposer(
       schedule.state().type !== 'scheduled' &&
       !props.connectivity.looksOffline(),
     services: props.attachmentStorage,
+    reloadDraft: props.drafts.reloadDraft,
     attachments: form.attachments,
     draftId: () =>
       session.identity().kind === 'server' ? savedDraftId() : undefined,
+    threadId: savedDraftThreadId,
     inboxId: persistedInboxId,
   });
 
@@ -1199,6 +1201,11 @@ export function createReplyComposer(
     if (attachmentLinks.uploading())
       return refuseSend(props.notices, 'files-uploading');
     if (attachmentPersistence.forwardingPending())
+      return refuseSend(props.notices, 'attachment-not-uploaded');
+    if (
+      attachmentPersistence.forwardingUnverified() &&
+      !(await attachmentPersistence.verifyForwarded().catch(() => false))
+    )
       return refuseSend(props.notices, 'attachment-not-uploaded');
     const currentEditor = editor();
     const rememberCurrentReply = () => {

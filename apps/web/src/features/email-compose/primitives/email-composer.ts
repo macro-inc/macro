@@ -318,9 +318,11 @@ export function createEmailComposer(props: EmailComposerOptions) {
       schedule.state().type !== 'scheduled' &&
       !props.connectivity.looksOffline(),
     services: props.attachmentStorage,
+    reloadDraft: props.drafts.reloadDraft,
     attachments: form.attachments,
     draftId: () =>
       session.identity().kind === 'server' ? currentDraftId() : undefined,
+    threadId: currentThreadId,
     inboxId: persistedInboxId,
   });
 
@@ -986,6 +988,11 @@ export function createEmailComposer(props: EmailComposerOptions) {
     if (attachmentLinks.uploading())
       return refuseSend(props.notices, 'files-uploading');
     if (attachmentPersistence.forwardingPending())
+      return refuseSend(props.notices, 'attachment-not-uploaded');
+    if (
+      attachmentPersistence.forwardingUnverified() &&
+      !(await attachmentPersistence.verifyForwarded().catch(() => false))
+    )
       return refuseSend(props.notices, 'attachment-not-uploaded');
     // Send Later schedules the saved draft; only immediate sends use the outbox.
     const scheduleAction = schedule.action();

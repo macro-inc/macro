@@ -2,6 +2,7 @@ import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type {
   EmailAttachmentStorage,
+  EmailDraftStorage,
   UploadEmailAttachments,
 } from '../context/compose-capabilities';
 import { createAttachmentPersistence } from './attachment-persistence';
@@ -12,7 +13,8 @@ afterEach(() => disposers.splice(0).forEach((dispose) => dispose()));
 
 function setup(
   uploadAttachments: (input: UploadEmailAttachments) => Promise<void>,
-  confirmRemoval = false
+  confirmRemoval = false,
+  reloadDraft?: EmailDraftStorage['reloadDraft']
 ) {
   return createRoot((dispose) => {
     disposers.push(dispose);
@@ -35,7 +37,9 @@ function setup(
       confirmRemoval,
       attachments: form.attachments,
       draftId,
+      threadId: () => 'thread',
       inboxId: () => 'secondary-inbox',
+      reloadDraft,
     });
     return { form, services, persistence, setDraftId };
   });
@@ -135,6 +139,65 @@ describe('draft attachment persistence', () => {
     expect([...registered]).toEqual([notes.attachmentId]);
     expect(state.persistence.uploading()).toBe(false);
     expect(state.persistence.forwardingPending()).toBe(false);
+  });
+
+  it('reconciles an unverified receipt before delivery without registering it again', async () => {
+    const reload = vi.fn<NonNullable<EmailDraftStorage['reloadDraft']>>();
+    const state = setup(async () => {}, true, reload);
+    const unverified = {
+      type: 'forwarded' as const,
+      attachmentId: 'menu',
+      registrationPending: false,
+      registrationUnverified: true,
+      fileName: 'menu.txt',
+      mimeType: 'text/plain',
+      fileSize: 1,
+    };
+    state.form.attachments.add(unverified);
+    const local = { type: 'local' as const, file: new File(['text'], 'local') };
+    state.form.attachments.add(local);
+
+    reload.mockResolvedValueOnce(undefined);
+    expect(await state.persistence.verifyForwarded()).toBe(false);
+    expect(state.form.attachments.list()).toEqual([unverified, local]);
+
+    type Draft = NonNullable<Awaited<ReturnType<typeof reload>>>;
+    reload.mockResolvedValueOnce({
+      draft_generation: 0,
+      attachments_forwarded: [],
+    } as Draft);
+    expect(await state.persistence.verifyForwarded()).toBe(true);
+    expect(state.form.attachments.list()).toEqual([local]);
+    expect(state.services.addForwardedAttachments).not.toHaveBeenCalled();
+  });
+
+  it('orders removal from a reopened composer after its earlier registration', async () => {
+    const original = setup(async () => {}, true);
+    const reopened = setup(async () => {}, true);
+    const forwarded = {
+      type: 'forwarded' as const,
+      attachmentId: 'menu',
+      registrationPending: true,
+      fileName: 'menu.txt',
+      mimeType: 'text/plain',
+      fileSize: 1,
+    };
+    original.form.attachments.add(forwarded);
+    reopened.form.attachments.add(forwarded);
+    const started = Promise.withResolvers<void>();
+    const finish = Promise.withResolvers<void>();
+    original.services.addForwardedAttachments.mockImplementation(async () => {
+      started.resolve();
+      await finish.promise;
+    });
+    const registering = original.persistence.upload('draft');
+    await started.promise;
+    const removing = reopened.persistence.remove(forwarded);
+    expect(reopened.services.removeForwardedAttachment).not.toHaveBeenCalled();
+    finish.resolve();
+    await registering;
+    expect(await removing).toBe(true);
+    expect(reopened.form.attachments.list()).toEqual([]);
   });
 
   it('removes a pending forwarded file when registration failed', async () => {

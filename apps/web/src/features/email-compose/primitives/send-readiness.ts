@@ -99,7 +99,7 @@ export function sendRefusalAfterSave(input: {
             (input.queueActive && attachment.uploaded !== true))) ||
         (attachment.type === 'remote' && attachment.uploadPending === true) ||
         (attachment.type === 'forwarded' &&
-          attachment.registrationPending === true)
+          (attachment.registrationPending || attachment.registrationUnverified))
     )
   ) {
     return 'attachment-not-uploaded';

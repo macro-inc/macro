@@ -6,6 +6,7 @@ import type {
 import { crmSnapshotAuthorization } from '@app/lib/urql-solid/authorization';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { ThrownResultError } from '@core/util/result';
 import { StaleCacheAuthorityError } from '@graphql-cache/authority';
 import {
   readRecordsByKeys,
@@ -41,6 +42,7 @@ import { emailKeys } from './keys';
 import {
   abandonDraftDelete,
   beginDraftAttempt,
+  clearRemovedForwardedReceipts,
   draftSyncPaused,
   emailSendOwnsDraft,
   localDraftMessage,
@@ -116,6 +118,8 @@ export async function readEmailDraft(
   ) {
     // The save can settle before the forwarded attachment POSTs. Restore the
     // working copy's intended files when the cached draft lacks them.
+    let draft = serverDraft;
+    let workingCopy = local;
     let attachments;
     if (local && serverDraft && registeredForwarded) {
       const missing = local.attachments
@@ -125,43 +129,73 @@ export async function readEmailDraft(
         (file) => file.registrationPending === false
       );
       // The cache may predate a receipt or show a removal by another device.
-      const fresh = hasReceipt
-        ? await fetchFreshEmailThread(
-            serverDraft.thread_db_id,
-            serverDraft.db_id
+      let fresh;
+      if (hasReceipt) {
+        const thread = await fetchFreshEmailThread(
+          serverDraft.thread_db_id,
+          serverDraft.db_id
+        ).catch((error) => {
+          if (
+            error instanceof ThrownResultError &&
+            error.errors.some(({ code }) =>
+              ['UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND'].includes(code)
+            )
           )
-            .then((thread) =>
-              thread.messages.find(
-                (message) => message.db_id === serverDraft.db_id
-              )
-            )
-            .catch(() => undefined)
-        : undefined;
+            throw error;
+          return undefined;
+        });
+        fresh = thread?.messages.find(
+          (message) => message.db_id === serverDraft.db_id
+        );
+        if (thread && !fresh)
+          throw new ThrownResultError([
+            {
+              code: 'NOT_FOUND',
+              message: 'Email draft is no longer available',
+            },
+          ]);
+        if (fresh && !fresh.is_draft)
+          throw new ThrownResultError([
+            {
+              code: 'NOT_FOUND',
+              message: 'Email message is no longer a draft',
+            },
+          ]);
+        if (fresh) {
+          draft = fresh;
+          if (fresh.draft_generation !== serverDraft.draft_generation)
+            workingCopy = undefined;
+        }
+      }
       if (missing.length) {
-        const saved = draftFormAttachments(fresh ?? serverDraft);
+        const saved = draftFormAttachments(draft);
         const savedIds = new Set(saved.map((file) => file.attachmentId));
-        const sameDraft =
-          !fresh ||
-          (fresh.is_draft &&
-            fresh.draft_generation === serverDraft.draft_generation);
-        const recoverable = sameDraft
-          ? missing.filter(
-              (file) =>
-                !savedIds.has(file.attachmentId) &&
-                (file.registrationPending === true ||
-                  (!fresh && file.registrationPending === false))
-            )
-          : [];
+        const recoverable = [];
+        const removed = new Set<string>();
+        if (workingCopy) {
+          for (const file of missing) {
+            if (savedIds.has(file.attachmentId)) continue;
+            if (file.registrationPending === true) recoverable.push(file);
+            if (file.registrationPending === false) {
+              if (fresh) removed.add(file.attachmentId);
+              else recoverable.push({ ...file, registrationUnverified: true });
+            }
+          }
+          if (removed.size)
+            await clearRemovedForwardedReceipts(local, removed).catch(
+              reportError
+            );
+        }
         attachments = [...saved, ...recoverable];
       }
     }
     return {
-      draft: serverDraft,
+      draft,
       persistence: selected.identity?.pending
         ? ('queued' as const)
         : ('committed' as const),
       mutationUuid: local?.key ?? selected.identity?.mutationUuid ?? undefined,
-      local: selected.record.isDraft ? local : undefined,
+      local: draft ? workingCopy : undefined,
       ...(attachments ? { attachments } : {}),
     };
   }

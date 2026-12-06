@@ -682,13 +682,13 @@ export function createEmailComposeContext(): EmailComposeContext {
             attachmentID: attachmentId,
           })),
           async onRegistered(attachmentId) {
+            onRegistered?.(attachmentId);
             if (draftQueueActive())
               await recordForwardedAttachmentRegistration(
                 draftId,
                 draftGeneration ?? 0,
                 attachmentId
               );
-            onRegistered?.(attachmentId);
           },
           linkId: headerId(inboxId),
         }),

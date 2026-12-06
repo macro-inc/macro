@@ -5,6 +5,7 @@ import {
   uploadNativeStagedFileToPresignedUrl,
 } from '@core/mobile/nativeStagedUpload';
 import { throwOnErr } from '@core/util/result';
+import { Telemetry } from '@macro-inc/observability';
 import { type MutationCallbacks, withCallbacks } from '@queries/utils';
 import { emailClient } from '@service-email/client';
 import { uploadToPresignedUrl } from '@service-storage/util/uploadToPresignedUrl';
@@ -260,7 +261,14 @@ export const useAddForwardedAttachmentsMutation = (
               params.linkId
             )
         );
-        await params.onRegistered?.(att.attachmentID);
+        try {
+          await params.onRegistered?.(att.attachmentID);
+        } catch (error) {
+          // The association already committed. Continue with the next file.
+          Telemetry.error(
+            error instanceof Error ? error : new Error(String(error))
+          );
+        }
       }
     },
     ...withCallbacks<void, Error, AddForwardedAttachmentsParams>(

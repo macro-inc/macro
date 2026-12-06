@@ -22,6 +22,8 @@ export type DraftFormAttachment =
       type: 'forwarded';
       attachmentId: string;
       registrationPending?: boolean;
+      /** The cached associations omit a file with a local registration receipt. */
+      registrationUnverified?: boolean;
       fileName: string;
       mimeType: string;
       fileSize: number;

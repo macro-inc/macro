@@ -335,6 +335,11 @@ async function persistLocalDraft(input: LocalDraftInput): Promise<LocalDraft> {
     // Document attachments exist only in the AI draft composer, which keeps no
     // local draft.
     if (attachment.type === 'document') continue;
+    if (attachment.type === 'forwarded') {
+      const { registrationUnverified: _unverified, ...stored } = attachment;
+      attachments.push(stored);
+      continue;
+    }
     if (attachment.type !== 'local') {
       attachments.push({ ...attachment });
       continue;
@@ -421,6 +426,11 @@ export async function restoreLocalAttachments(
                 !registeredForwarded?.has(attachment.attachmentId) &&
                 (!local.serverDraftId ||
                   attachment.registrationPending !== false),
+              ...(local.serverDraftId &&
+              attachment.registrationPending === false &&
+              !registeredForwarded?.has(attachment.attachmentId)
+                ? { registrationUnverified: true }
+                : {}),
             }
           : attachment
       );
@@ -542,6 +552,28 @@ export async function recordForwardedAttachmentRegistration(
       ),
     };
   });
+}
+
+/** Retire receipts that disagree with a fresh read of the same draft. */
+export async function clearRemovedForwardedReceipts(
+  local: LocalDraft,
+  removedIds: ReadonlySet<string>
+): Promise<void> {
+  const owner = await emailStorageSession();
+  await localDraftStore.update(owner, local.key, (current) =>
+    current.generation === local.generation &&
+    current.revision === local.revision
+      ? {
+          ...current,
+          attachments: current.attachments.filter(
+            (file) =>
+              file.type !== 'forwarded' ||
+              file.registrationPending !== false ||
+              !removedIds.has(file.attachmentId)
+          ),
+        }
+      : current
+  );
 }
 
 /** A record ID is not an upload receipt; persist both stages independently. */

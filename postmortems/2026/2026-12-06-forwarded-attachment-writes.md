@@ -17,6 +17,7 @@ paths:
   - "apps/web/src/features/email-compose/primitives/reply-composer.ts"
   - "apps/web/src/features/email-compose/primitives/send-readiness.ts"
   - "apps/web/src/features/email-compose/primitives/send-schedule.test.ts"
+  - "apps/web/src/lib/queries/email/attachment.test.tsx"
   - "apps/web/src/lib/queries/email/attachment.ts"
   - "apps/web/src/lib/queries/email/draft-queue.test.ts"
   - "apps/web/src/lib/queries/email/draft-queue.ts"
@@ -52,8 +53,10 @@ Require them to complete before Send. Order registration and removal and
 re-read the form at registration time so a later save cannot re-add a
 removed file. A missing association is sufficient when removing a file
 whose registration has never been confirmed. Replacement drafts register
-their own forwarded files. Store a receipt for each successful registration and
-merge pending local forwards with the saved attachments when reopening.
+their own forwarded files. Store each registration receipt and merge pending
+local forwards with the saved attachments when reopening. Reconcile a receipt
+missing from the cache against the saved draft. Keep the working copy editable
+during an outage and verify its attachments before delivery.
 
 ## How it was found
 

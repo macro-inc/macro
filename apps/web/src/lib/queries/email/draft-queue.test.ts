@@ -1,5 +1,6 @@
 import type { LocalDraft } from '@app/features/email-compose/core/local-draft';
 import { toast } from '@core/component/Toast/Toast';
+import { ThrownResultError } from '@core/util/result';
 import { StaleCacheAuthorityError } from '@graphql-cache/authority';
 import { optimisticContextOf } from '@graphql-cache/exchange/optimistic';
 import type { MutationSettlement } from '@graphql-cache/protocol';
@@ -21,6 +22,7 @@ import { queryClient } from '../client';
 import { emailKeys } from './keys';
 import {
   beginDraftAttempt,
+  clearRemovedForwardedReceipts,
   emailSendOwnsDraft,
   localDraftMessage,
   markDraftAttemptQueued,
@@ -417,6 +419,7 @@ vi.mock('./local-drafts', () => ({
   localDraftMessage: vi.fn(),
   restoreLocalAttachments: vi.fn(),
   beginDraftAttempt: vi.fn(),
+  clearRemovedForwardedReceipts: vi.fn(async () => {}),
   markDraftAttemptQueued: vi.fn(),
   draftSyncPaused: vi.fn(),
   emailSendOwnsDraft: vi.fn(async () => false),
@@ -538,6 +541,10 @@ it('restores forwarded files when only the body save has settled', async () => {
     }),
     pending,
   ]);
+  expect(clearRemovedForwardedReceipts).toHaveBeenCalledWith(
+    local,
+    new Set(['already-removed'])
+  );
 
   fresh.attachments_forwarded.push({
     ...fresh.attachments_forwarded[0],
@@ -549,6 +556,60 @@ it('restores forwarded files when only the body save has settled', async () => {
     pending,
   ]);
 });
+
+it.each(['removed', 'sent', 'replaced', 'unavailable', 'denied'] as const)(
+  'reopens a draft with an older cache after its server state is %s',
+  async (state) => {
+    const { draftResult } = await setup();
+    const cached = draftResult();
+    const local = workingCopy('synced');
+    const receipt = {
+      type: 'forwarded' as const,
+      attachmentId: 'provider-file',
+      registrationPending: false,
+      fileName: 'menu.txt',
+      mimeType: 'text/plain',
+      fileSize: 1,
+    };
+    local.attachments = [receipt];
+    vi.mocked(readLocalDraft).mockResolvedValue(local);
+    mocks.readRecordsByKeys.mockResolvedValue(cached);
+    const fresh = {
+      ...mapGraphqlEmailMessage(cached.records[0].record),
+      is_draft: state !== 'sent',
+      draft_generation: 1,
+      subject: 'New generation',
+    };
+    const denied = new ThrownResultError([
+      { code: 'FORBIDDEN', message: 'No access' },
+    ]);
+    if (state === 'unavailable')
+      mocks.fetchFreshEmailThread.mockRejectedValue(new Error('offline'));
+    else if (state === 'denied')
+      mocks.fetchFreshEmailThread.mockRejectedValue(denied);
+    else
+      mocks.fetchFreshEmailThread.mockResolvedValue({
+        messages: state === 'removed' ? [] : [fresh],
+      });
+    const result = readEmailDraft(serverId);
+    if (state === 'removed' || state === 'sent') {
+      await expect(result).rejects.toBeInstanceOf(ThrownResultError);
+    } else if (state === 'denied') {
+      await expect(result).rejects.toBe(denied);
+    } else if (state === 'replaced') {
+      await expect(result).resolves.toMatchObject({
+        draft: fresh,
+        local: undefined,
+        attachments: [],
+      });
+    } else {
+      await expect(result).resolves.toMatchObject({
+        local,
+        attachments: [{ ...receipt, registrationUnverified: true }],
+      });
+    }
+  }
+);
 
 it('keeps a confirmed server identity while attachment receipts are pending', async () => {
   await setup();
