@@ -111,10 +111,11 @@ export function createTouchReorder(options: {
     }
     held.x = e.clientX;
     held.y = e.clientY;
-    // Near either end, the list scrolls so far slides can be reached.
+    // Near either end, the list scrolls so far slides can be reached, along
+    // the way it overflows: a filmstrip across, the sorter's grid down.
     const list = options.list();
     const box = list.getBoundingClientRect();
-    if (options.across()) {
+    if (list.scrollWidth > list.clientWidth) {
       if (e.clientX < box.left + EDGE) list.scrollBy(-EDGE_STEP, 0);
       else if (e.clientX > box.right - EDGE) list.scrollBy(EDGE_STEP, 0);
     } else if (e.clientY < box.top + EDGE) list.scrollBy(0, -EDGE_STEP);
