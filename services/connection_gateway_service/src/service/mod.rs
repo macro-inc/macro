@@ -2,6 +2,8 @@ pub mod connection;
 pub mod dynamodb;
 pub mod entity_grants;
 pub mod fanout;
+pub mod gateway_registry;
+pub mod orphan_pruner;
 pub mod redis;
 pub mod seen;
 pub mod sender;

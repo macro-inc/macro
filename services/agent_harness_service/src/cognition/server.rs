@@ -206,10 +206,15 @@ pub async fn build(
 
     tracing::info!("initialized stream repo");
 
-    let connection_manager =
-        connection_gateway::service::dynamodb::create_dynamo_db_connection_manager(dynamodb_client)
-            .await
-            .context("failed to create connection manager")?;
+    // Only reads which entities are connected: this service holds no sockets
+    // and writes no rows, so it never registers the gateway id it is given.
+    let (connection_manager, _gateway_registry) =
+        connection_gateway::service::dynamodb::create_dynamo_db_connection_manager(
+            dynamodb_client,
+            connection_gateway::service::gateway_registry::new_gateway_id(),
+        )
+        .await
+        .context("failed to create connection manager")?;
 
     tracing::info!("initialized connection repo");
     let connection_gateway_client = Arc::new(ConnectionGatewayClient::new(

@@ -17,7 +17,7 @@ use axum::http::{
     header::{AUTHORIZATION, CONTENT_TYPE},
 };
 use config::Config;
-use constants::ORIGINS;
+use constants::{BACKGROUND_CALL_TIMEOUT, ORIGINS};
 use entity_access::{domain::service::EntityAccessServiceImpl, outbound::PgAccessRepository};
 use frecency::{
     domain::services::{EventIngestorImpl, PullAggregatorImpl},
@@ -41,6 +41,7 @@ use macro_entrypoint::MacroEntrypoint;
 use macro_env::Environment;
 use macro_tower_layers::MacroRequestIdAndTracingLayer;
 use service::dynamodb::create_dynamo_db_connection_manager;
+use service::gateway_registry;
 use service::redis::poll_messages;
 use sqlx::postgres::PgPoolOptions;
 use stream::outbound::redis_pg::{RedisPostgresStreamManager, RedisPostgresStreamRepo};
@@ -97,7 +98,13 @@ async fn main() -> Result<()> {
             .context("failed to connect to redis")?,
     );
 
-    let connection_manager = create_dynamo_db_connection_manager(dynamodb_client.clone()).await?;
+    let gateway_id = gateway_registry::new_gateway_id();
+    let (connection_manager, gateway_registry) =
+        create_dynamo_db_connection_manager(dynamodb_client.clone(), gateway_id.clone()).await?;
+    let registration =
+        gateway_registry::register(&gateway_registry, gateway_id.clone(), &connection_manager)
+            .await
+            .context("failed to register in the gateway registry")?;
 
     let redis_connection = redis_client
         .get_multiplexed_async_connection()
@@ -124,7 +131,16 @@ async fn main() -> Result<()> {
         shutdown.clone(),
     );
 
-    let fanout_gateway_id: Arc<str> = Arc::from(uuid::Uuid::new_v4().to_string());
+    connection_manager.start_orphan_pruner(&background, shutdown.clone());
+    let lapsed = connection_manager.lapsed();
+    background.spawn(gateway_registry::run_heartbeat(
+        Arc::new(gateway_registry),
+        registration,
+        connection_manager.clone(),
+        shutdown.clone(),
+    ));
+
+    let fanout_gateway_id: Arc<str> = Arc::from(gateway_id.0.as_str());
     let context = context::ApiContext {
         connection_manager,
         entity_access: Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(
@@ -184,17 +200,33 @@ async fn main() -> Result<()> {
         .await
         .context("failed to bind to port")?;
 
-    let served = axum::serve(listener, app.into_make_service())
-        .await
-        .context("failed to serve");
+    // An instance whose lease expired (its heartbeat lapsed, or its registry
+    // entry was deleted) may be taken for dead, its rows deleted: it has
+    // dropped its sockets, and exits so that a new instance, under a new id,
+    // replaces it.
+    let served = tokio::select! {
+        served = axum::serve(listener, app.into_make_service()).into_future() => {
+            served.context("failed to serve")
+        }
+        () = lapsed => Err(anyhow::anyhow!(
+            "gateway lease expired; exiting so a new instance replaces this one"
+        )),
+    };
 
-    // Reached only when serving fails: there is no graceful shutdown, so a
-    // stopped instance exits without this and its last round of seen marks
-    // (at most `FLUSH_EVERY`) is never written. Its clients reconnect to
-    // another instance, which marks them again on connect.
+    // Reached only when serving fails or the heartbeat lapses: there is no
+    // graceful shutdown, so a stopped instance exits without this and its
+    // last round of seen marks (at most `FLUSH_EVERY`) is never written. Its
+    // clients reconnect to another instance, which marks them again on
+    // connect. The wait is bounded: a lapsed instance must exit, not wait on
+    // a flush or a socket handler that hangs.
     shutdown.cancel();
     background.close();
-    background.wait().await;
+    if tokio::time::timeout(BACKGROUND_CALL_TIMEOUT, background.wait())
+        .await
+        .is_err()
+    {
+        tracing::warn!("background tasks still running at exit; exiting without them");
+    }
 
     served
 }

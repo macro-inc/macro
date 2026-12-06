@@ -46,6 +46,14 @@ pub(crate) fn record_span_error(span: &tracing::Span, error: &(impl std::fmt::Di
     span.record("otel.status_description", tracing::field::display(error));
 }
 
+/// `id` as a span field if it is a UUID, as the ids gateways mint for
+/// themselves and their sockets are; `None` otherwise. An id read from a row
+/// is free text that a hand-written row could fill with anything, an email
+/// included.
+pub(crate) fn uuid_field(id: &str) -> Option<tracing::field::DisplayValue<uuid::Uuid>> {
+    uuid::Uuid::try_parse(id).ok().map(tracing::field::display)
+}
+
 static STREAM_EVENT_TYPE: &str = "stream_event";
 impl TryFrom<StreamEvent> for Message {
     type Error = anyhow::Error;
@@ -85,3 +93,6 @@ impl TryFrom<OutgoingMessage> for axum::extract::ws::Message {
         }
     }
 }
+
+#[cfg(test)]
+mod tests;

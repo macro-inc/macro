@@ -14,7 +14,9 @@ cargo run --features local_auth
 
 ### Stale Connections
 
-This utility scans the DynamoDB table for stale WebSocket connections using the same timeout logic as the service (60 seconds).
+This utility scans the DynamoDB table for stale WebSocket connections: rows more than 60 seconds past their last ping, or past their creation if they have no ping (presence takes a row as inactive from 60 seconds). It skips the gateway registry's items (PK `gateway_registry`), which are not connections. A build from before the registry does not, so don't run one with `DELETE_STALE=1`: it would delete every instance's registry item. Peers may take an instance missing from the registry for dead, so an instance whose heartbeat finds its item deleted never writes it back: it drops its sockets and exits at that heartbeat (every 30 seconds), and its replacement registers afresh. Deleting the registry's items restarts every running instance, and their sockets reconnect.
+
+`DELETE_STALE=1` is not the way to clear rows from before the registry (rows with no `gateway_id`), which the service's orphan pruning never judges or deletes. This utility selects rows by age and deletes them by key alone, so it also deletes the row of a socket still open on a current instance once that row is more than 60 seconds past its last stored ping, or past its creation if it has none. Clearing those rows needs a separate cleanup that selects only rows with no `gateway_id`, once no instance of the old version runs, and deletes each on the condition that it still has none.
 
 #### Running the script:
 

@@ -7,7 +7,7 @@ use crate::{
         message::{OutgoingMessage, record_span_error},
         tracking::EntityConnectionExt,
     },
-    service::entity_grants::EntityGrants,
+    service::{connection::AddConnectionError, entity_grants::EntityGrants},
 };
 use anyhow::Result;
 use axum::{
@@ -16,6 +16,7 @@ use axum::{
         State,
         ws::{Message as AxumWebsocketMessage, WebSocket, WebSocketUpgrade},
     },
+    http::StatusCode,
     response::IntoResponse,
     routing::get,
 };
@@ -24,7 +25,7 @@ use futures::{
     sink::SinkExt,
     stream::{SplitSink, StreamExt},
 };
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal, UserOrInternalEntity};
 use macro_user_id::user_id::MacroUserIdStr;
 use messages::handle_websocket_stream;
 use model::user::UserContext;
@@ -41,9 +42,12 @@ pub fn router() -> Router<AppState> {
 }
 
 /// Handle upgrading the https connection to a websocket connection
+///
+/// The span records whether a user or an internal service connects, not
+/// which user: a user id is an email.
 #[tracing::instrument(
     skip(ws, authorization, ctx, config),
-    fields(actor = %authorization.acting_entity())
+    fields(actor.kind = actor_kind(authorization.acting_entity()))
 )]
 pub async fn ws_handler(
     ws: WebSocketUpgrade,
@@ -57,16 +61,38 @@ pub async fn ws_handler(
     // token, an agent or an internal service connecting for them.
     let seen = authorization.authorization.user.is_human_session();
 
+    // This instance's lease has expired: it is about to exit, and others may
+    // take it for dead and delete the rows of any socket it takes. The client
+    // retries and lands on a healthy instance.
+    if !ctx.connection_manager.is_accepting() {
+        tracing::debug!("refusing a socket after this gateway's lease expired");
+        return StatusCode::SERVICE_UNAVAILABLE.into_response();
+    }
+
     ws.on_upgrade(move |socket| {
         handle_websocket_connection(socket, ctx, config, macro_user_id, user_context, seen)
     })
+    .into_response()
+}
+
+fn actor_kind(actor: UserOrInternalEntity<'_>) -> &'static str {
+    match actor {
+        UserOrInternalEntity::User(_) => "user",
+        UserOrInternalEntity::Internal => "internal",
+    }
 }
 
 /// Handles a new websocket connection
 /// Should create a new connection in the connection manager,
 /// and spawn tasks for both forwarding of messages, and reading incoming messages from the client.
 /// If any part of forwarding or reading fails, then the connection should be removed from the connection manager.
-#[tracing::instrument(skip(socket, ctx, config, macro_user_id, user_context), fields(user_id=?macro_user_id))]
+///
+/// The span names the socket by its connection id, not its user: a user id is
+/// an email, and an error report made in this span captures its fields.
+#[tracing::instrument(
+    skip(socket, ctx, config, macro_user_id, user_context),
+    fields(connection.id = tracing::field::Empty)
+)]
 async fn handle_websocket_connection(
     socket: WebSocket,
     ctx: ApiContext,
@@ -78,6 +104,7 @@ async fn handle_websocket_connection(
     let (sink, stream) = socket.split();
     let (sender, receiver) = tokio::sync::mpsc::channel::<OutgoingMessage>(100);
     let connection_id = uuid::Uuid::new_v4().to_string();
+    tracing::Span::current().record("connection.id", connection_id.as_str());
 
     // Create guard that records last online time when websocket connection closes
     let last_online_guard = ctx.last_online_worker.new_guard(macro_user_id.clone());
@@ -85,7 +112,7 @@ async fn handle_websocket_connection(
     let sender_connection_id = connection_id.clone();
     let sender_task = tokio::spawn(forwarder(sink, receiver, sender_connection_id));
 
-    if let Err(err) = ctx
+    match ctx
         .connection_manager
         .add_connection(
             EntityType::User
@@ -97,8 +124,15 @@ async fn handle_websocket_connection(
         )
         .await
     {
-        tracing::error!(error=?err, "unable to add initial connection entry");
-        return;
+        Ok(()) => {}
+        Err(AddConnectionError::LeaseExpired) => {
+            tracing::debug!("refused a socket after this gateway's lease expired");
+            return;
+        }
+        Err(AddConnectionError::Persistence(err)) => {
+            tracing::error!(error=?err, "unable to add initial connection entry");
+            return;
+        }
     }
 
     let connection_context = ConnectionContext {
@@ -127,12 +161,13 @@ async fn handle_websocket_connection(
     };
 
     tokio::select! {
-        res = sender_task => {
-            res.inspect(|_| tracing::debug!("sender task finished"))
-                .inspect_err(|err| {
-                    tracing::error!(error=?err, "sender task failed");
-                }).ok();
-        }
+        res = sender_task => match res {
+            Ok(_) => tracing::debug!("sender task finished"),
+            // Dropping a connection aborts its forwarder: a refused send, or
+            // an instance letting its sockets go.
+            Err(err) if err.is_cancelled() => tracing::debug!("sender task aborted"),
+            Err(err) => tracing::error!(error=?err, "sender task failed"),
+        },
         res = receiver_task => {
             res.inspect(|_| tracing::debug!("receiver task finished"))
                 .inspect_err(|err| {
@@ -150,7 +185,6 @@ async fn handle_websocket_connection(
             tracing::error!(
                 error=?e,
                 connection_id=?connection_id,
-                user_id=?user_context.user_id,
                 "failed to remove connection after websocket connection closed"
             );
         })

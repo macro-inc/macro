@@ -5623,6 +5623,7 @@ dependencies = [
  "opentelemetry",
  "postcard",
  "redis",
+ "rootcause",
  "secretsmanager_client",
  "serde",
  "serde_dynamo",
@@ -5630,6 +5631,7 @@ dependencies = [
  "sqlx",
  "stream",
  "strum 0.27.2",
+ "thiserror 2.0.18",
  "tokio",
  "tokio-util",
  "tower 0.5.3",
@@ -5639,6 +5641,7 @@ dependencies = [
  "utoipa",
  "utoipa-swagger-ui",
  "uuid",
+ "wiremock",
  "workspace-hack",
 ]
 

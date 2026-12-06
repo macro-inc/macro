@@ -1,4 +1,5 @@
 use crate::{config::Config, context::ApiContext};
+use connection_gateway_models::fanout::GatewayId;
 use model::user::UserContext;
 use model_entity::EntityType;
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -31,9 +32,33 @@ pub struct StoredConnectionEntity {
     pub user_id: String,
     /// the timestamp of the last ping
     pub last_ping: Option<u64>,
+    /// The gateway instance holding this connection's socket, or `None` for
+    /// a row written before instances recorded themselves. Storage only: no
+    /// API returns it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(ignore)]
+    pub gateway_id: Option<GatewayId>,
 }
 
 impl StoredConnectionEntity {
+    /// A new row for `new_connection`, whose socket `gateway` holds.
+    pub fn new(new_connection: UserEntityConnection<'_>, gateway: GatewayId) -> Self {
+        Self {
+            pk: format!(
+                "#{}#{}",
+                new_connection.extra.extra.entity_type, new_connection.extra.extra.entity_id
+            ),
+            sk: new_connection.extra.connection_id.to_string(),
+            entity_type: new_connection.extra.extra.entity_type,
+            entity_id: new_connection.extra.extra.entity_id.into_owned(),
+            connection_id: new_connection.extra.connection_id.into_owned(),
+            created_at: u64::try_from(chrono::Utc::now().timestamp_millis()).unwrap_or(0),
+            user_id: new_connection.user_id.into_owned(),
+            last_ping: None,
+            gateway_id: Some(gateway),
+        }
+    }
+
     pub fn is_active_in_threshold(&self, threshold: Option<u64>) -> bool {
         let current_timestamp: u64 = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -53,27 +78,6 @@ impl StoredConnectionEntity {
         };
         let last_seen = self.last_ping.unwrap_or(self.created_at);
         now.saturating_sub(last_seen) < threshold
-    }
-}
-
-impl<'a> From<UserEntityConnection<'a>> for StoredConnectionEntity {
-    fn from(new_connection: UserEntityConnection<'a>) -> Self {
-        Self {
-            pk: format!(
-                "#{}#{}",
-                new_connection.extra.extra.entity_type, new_connection.extra.extra.entity_id
-            ),
-            sk: new_connection.extra.connection_id.to_string(),
-            entity_type: new_connection.extra.extra.entity_type,
-            entity_id: new_connection.extra.extra.entity_id.into_owned(),
-            connection_id: new_connection.extra.connection_id.into_owned(),
-            created_at: SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_millis() as u64,
-            user_id: new_connection.user_id.into_owned(),
-            last_ping: None,
-        }
     }
 }
 

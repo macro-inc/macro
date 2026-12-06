@@ -30,6 +30,14 @@ struct ConnectionInfo {
 impl ConnectionInfo {
     fn from_item(item: &HashMap<String, AttributeValue>) -> Option<Self> {
         let pk = item.get("PK")?.as_s().ok()?.clone();
+        // Every connection row's partition is `#<entity_type>#<entity_id>`.
+        // Anything else, such as the gateway registry, is not a connection
+        // and must never be deleted as a stale one: peers watch a live
+        // gateway missing from the registry, and after five minutes judge it
+        // dead and its rows orphaned.
+        if !pk.starts_with('#') {
+            return None;
+        }
         let sk = item.get("SK")?.as_s().ok()?.clone();
 
         let entity_type = item
@@ -254,10 +262,9 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     }
 
-    println!("\n💡 Usage options:");
-    println!("  - Export to CSV: EXPORT_CSV=1 cargo run --bin list_stale_connections <table_name>");
+    println!("\n💡 Usage:");
     println!(
-        "  - Delete stale connections: DELETE_STALE=1 cargo run --bin list_stale_connections <table_name>"
+        "  - Delete stale connections: DELETE_STALE=1 cargo run --bin stale_connections <table_name>"
     );
 
     Ok(())
