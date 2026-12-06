@@ -23,6 +23,9 @@ env_vars! {
     /// email_service mail arrived (`tooling/scripts/register-deadsimple-webhook.sh`
     /// prints it once). Local stacks get the fake vendor's.
     pub struct DeadsimpleWebhookSecret;
+    /// KMS key (alias) the IMAP engine encrypts saved mailbox passwords with:
+    /// `alias/imap-credentials-<stack>`, created by the email-service stack.
+    pub struct ImapCredentialKmsKeyId;
 }
 
 maybe_env_vars! {
@@ -31,6 +34,10 @@ maybe_env_vars! {
     pub struct PosthogApiKey;
     /// PostHog host; defaults to the project's US region.
     pub struct PosthogHost;
+    /// Local-only map from a mail server's host:port to a lab container.
+    pub struct ImapTestEndpointMap;
+    /// Local-only PEM trust root for the lab's TLS certificates.
+    pub struct ImapTestTrustRootPem;
 }
 
 #[derive(macro_config::MacroConfig)]
@@ -184,6 +191,15 @@ pub struct Config {
 
     /// deadsimple.email webhook signing secret (see [`DeadsimpleWebhookSecret`]).
     pub deadsimple_webhook_secret: DeadsimpleWebhookSecret,
+
+    /// IMAP credential key (see [`ImapCredentialKmsKeyId`]).
+    pub imap_credential_kms_key_id: ImapCredentialKmsKeyId,
+
+    /// Local IMAP lab endpoint overrides; refused outside the local environment.
+    pub imap_test_endpoint_map: ImapTestEndpointMap,
+
+    /// Local IMAP lab trust root; refused outside the local environment.
+    pub imap_test_trust_root_pem: ImapTestTrustRootPem,
 }
 
 impl Config {

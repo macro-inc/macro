@@ -16,6 +16,7 @@
   guest,
   macrod,
   harnessd,
+  teammateGuest,
   homeManager,
 }:
 let
@@ -73,6 +74,7 @@ pkgs.testers.runNixOSTest {
       macro.box = {
         inherit macrod;
         harnessd.package = harnessd;
+        agent.guest.package = teammateGuest;
         agentMode = true;
         dataDisk = null;
         claudeCode = pkgs.writeShellScriptBin "claude" "env";

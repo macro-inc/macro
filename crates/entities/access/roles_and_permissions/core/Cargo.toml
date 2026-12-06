@@ -1,0 +1,16 @@
+[package]
+edition = "2024"
+name = "roles_and_permissions_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+anyhow = { workspace = true }
+macro_user_id = { workspace = true }
+non_empty = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true }

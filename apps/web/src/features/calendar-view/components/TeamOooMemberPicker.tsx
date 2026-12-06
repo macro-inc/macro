@@ -104,6 +104,7 @@ export function TeamOooMemberPicker(props: {
           fillHeight: props.sheet,
         }}
         presentation={props.sheet ? 'sheet' : undefined}
+        autoFocus={props.sheet === true}
         selectedOptions={() => new Set(props.choice.selectedMemberIds())}
         setSelectedOptions={(ids) => props.choice.setMembers([...ids])}
         onCancel={props.onCancel}

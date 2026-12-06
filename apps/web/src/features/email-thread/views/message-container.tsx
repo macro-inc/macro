@@ -60,11 +60,10 @@ export function MessageContainer(props: MessageContainerProps) {
     ) ||
     context.messages.bottomReplyOpenOn(props.message.db_id);
 
-  const showInlineReplyInput = createMemo(() => {
-    if (isTouchDevice()) return false;
-    if (!props.isLastMessage) return showReply() || !!draftChild();
-    return context.messages.bottomReplyOpen() || !!draftChild();
-  });
+  // An open reply stays with its message when Undo makes it the last card.
+  const showInlineReplyInput = createMemo(
+    () => !isTouchDevice() && (showReply() || !!draftChild())
+  );
 
   const showDesktopLastReplyControls = createMemo(
     () =>
@@ -129,8 +128,7 @@ export function MessageContainer(props: MessageContainerProps) {
     ) {
       context.messages.setReplyingToMessageId(undefined);
     }
-    // Reply/Reply-All/Forward actions on the last message open the bottom
-    // reply input (the inline reply only renders for non-last messages).
+    // The last message's actions also control the bottom Reply… bar.
     if (props.isLastMessage) {
       context.messages.setBottomReplyOpen(newValue);
     } else if (!newValue) {

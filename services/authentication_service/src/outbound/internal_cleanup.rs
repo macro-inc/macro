@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use macro_authorization::INTERNAL_API_KEY_HEADER;
+use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::{Report, prelude::ResultExt};
 

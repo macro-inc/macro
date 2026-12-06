@@ -110,11 +110,18 @@ test.describe("the phone composer's send time, Gmail inbox", () => {
       .getByRole('button', { name: 'Schedule send', exact: true })
       .tap();
     await expect(scheduledNotice(page)).toBeVisible({ timeout: 30_000 });
-    await expect.poll(async () => (await scheduled(mailbox)).length).toBe(1);
+    // Asking the service whether it holds the message can outlast the
+    // notice's eight seconds of Undo on a busy machine: ask while Undo's
+    // request waits.
+    const unschedule = await hold(page, scheduleRequest('DELETE'));
     await scheduledNotice(page).getByRole('button', { name: 'Undo' }).tap();
-    await expect(page.getByRole('textbox', { name: 'Subject' })).toHaveValue(
-      'Picnic undone'
-    );
+    await unschedule.arrived;
+    await expect.poll(async () => (await scheduled(mailbox)).length).toBe(1);
+    await unschedule.release();
+    // A phone folds a written subject to one line, a button that opens it.
+    await expect(
+      page.getByRole('button', { name: 'Picnic undone', exact: true })
+    ).toBeVisible();
     await expect(phoneBody(page)).toBeEditable();
     await expect(phoneBody(page)).toContainText('Bring a blanket.');
     saw('STC-065');

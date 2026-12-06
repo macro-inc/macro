@@ -1,6 +1,6 @@
 use std::convert::Infallible;
 
-use computer_screen::domain::models::Driver;
+use computer_screen_core::models::Driver;
 
 use super::super::tunnel::TunnelExited;
 use super::*;
@@ -225,22 +225,25 @@ mod over_the_wire {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use axum::extract::WebSocketUpgrade;
-    use computer_screen::outbound::lease_changes::PgLeaseChanges;
-    use computer_screen::outbound::pg::PgScreenRepo;
+    use computer_screen_outbound::lease_changes::PgLeaseChanges;
+    use computer_screen_outbound::pg::PgScreenRepo;
     use futures::{SinkExt as _, StreamExt as _};
     use harness_id::HarnessId;
     use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::PgPool;
-    use team_agents::domain::activity::{ActivityKind, ActivityLine, ActivityStore as _};
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     use tokio::sync::Notify;
     use tokio_tungstenite::tungstenite::Message as ClientFrame;
     use tokio_util::task::TaskTracker;
+    use {
+        team_agents_core::activity::ActivityKind, team_agents_core::activity::ActivityLine,
+        team_agents_core::activity::ActivityStore as _,
+    };
 
     use super::*;
     use crate::computers::screen::access::{HarnessScreenAccess, MacroPeople};
     use crate::computers::screen::clipboard_secrets::ClearClipboard;
-    use crate::computers::screen::guest_files::GuestFiles;
+    use crate::computers::screen::guest_screen::GuestScreen;
     use crate::computers::screen::media::VncMedia;
     use crate::computers::screen::tunnel::GuestStream;
 
@@ -435,26 +438,26 @@ mod over_the_wire {
         } = options;
         let tasks = TaskTracker::new();
         let shutdown = CancellationToken::new();
-        let activity = Arc::new(team_agents::domain::activity::ActivityFeed::new(
-            team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone()),
-            team_agents::outbound::pg_activity::PgActivityChanges::listen(
+        let activity = Arc::new(team_agents_core::activity::ActivityFeed::new(
+            team_agents_outbound::pg_activity::PgActivityStore::new(pool.clone()),
+            team_agents_outbound::pg_activity::PgActivityChanges::listen(
                 pool.clone(),
                 &tasks,
                 shutdown.clone(),
             )
             .await,
         ));
-        let screens = Arc::new(computer_screen::domain::service::ScreenService::new(
+        let screens = Arc::new(computer_screen_core::service::ScreenService::new(
             PgScreenRepo::new(pool.clone()),
-            GuestFiles::new(None, &tasks, shutdown.clone()),
+            GuestScreen::new(None, &tasks, shutdown.clone()),
             PgLeaseChanges::listen(pool.clone(), &tasks, shutdown.clone()).await,
             HarnessScreenAccess::new(
-                Arc::new(harnesses::domain::service::HarnessServiceImpl::new(
-                    harnesses::outbound::pg_harness_repo::PgHarnessRepo::new(pool.clone()),
-                    hosted_runtimes::outbound::pg::PgComputerAgents::new(pool.clone()),
+                Arc::new(harnesses_core::service::HarnessServiceImpl::new(
+                    harnesses_outbound::pg_harness_repo::PgHarnessRepo::new(pool.clone()),
+                    hosted_runtimes_outbound::pg::PgComputerAgents::new(pool.clone()),
                 )),
-                hosted_runtimes::domain::rollout::ComputerRollout::default(),
-                hosted_runtimes::outbound::pg::PgComputerAgents::new(pool.clone()),
+                hosted_runtimes_core::rollout::ComputerRollout::default(),
+                hosted_runtimes_outbound::pg::PgComputerAgents::new(pool.clone()),
             ),
             MacroPeople::new(pool),
         ));
@@ -719,7 +722,7 @@ mod over_the_wire {
         .execute(&pool)
         .await
         .unwrap();
-        let store = team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone());
+        let store = team_agents_outbound::pg_activity::PgActivityStore::new(pool.clone());
         let scout = MacroUserIdStr::try_from("macro|scout@example.com".to_owned()).unwrap();
         store
             .write(

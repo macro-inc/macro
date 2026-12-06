@@ -54,14 +54,14 @@ export type AddServerRequest = {
  * Everything we use AI for. The wire / DB form of each variant is its
  * `snake_case` name.
  */
-export type AiFeature = 'chat' | 'memory' | 'automation' | 'dynamic_completions_api' | 'chat_rename' | 'call_summary' | 'channel_bot' | 'ai_projection' | 'ai_editing' | 'import' | 'agent_session' | 'agent_repository_choice' | 'agent_mode_choice' | 'agent_activity_summary' | 'dictation' | 'image_generation' | 'email_focus' | 'web_search' | 'non_billable_agent_session' | 'email_draft_reply' | 'email_draft_reply_free';
+export type AiFeature = 'chat' | 'memory' | 'automation' | 'dynamic_completions_api' | 'chat_rename' | 'call_summary' | 'channel_bot' | 'ai_projection' | 'ai_editing' | 'import' | 'agent_session' | 'agent_repository_choice' | 'agent_mode_choice' | 'agent_activity_summary' | 'dictation' | 'image_generation' | 'email_focus' | 'web_search' | 'non_billable_agent_session' | 'routine_condition' | 'routine_code_upgrade' | 'email_draft_reply' | 'email_draft_reply_free';
 
 /**
  * A structured part within an assistant message.
  *
  * When the model responds with tool calls the full turn is persisted as a
- * flat sequence of these parts.  [`crate::convert::to_rig_messages`]
- * reconstructs the turn boundaries that providers expect.
+ * flat sequence of these parts. `agent`'s `to_rig_messages` reconstructs the
+ * turn boundaries that providers expect.
  */
 export type AssistantMessagePart = {
     /**

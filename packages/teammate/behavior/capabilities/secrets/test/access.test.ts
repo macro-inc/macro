@@ -24,6 +24,14 @@ const asked = async () => {
       woken.push(request);
       return { kind: 'done' as const, reply: '' };
     },
+    // Access requests post nothing after their wake.
+    wakes: { of: () => undefined },
+    receipts: { of: async () => [], clear: async () => undefined },
+    chat: {
+      send: async (): Promise<never> => {
+        throw new Error('nothing is posted for an access request');
+      },
+    },
   };
   return { ...setup, shared, other, woken, handling };
 };

@@ -17,6 +17,7 @@ import {
   knobPickerType,
   knobTypeOfPicked,
 } from '../core/knobs';
+import { RoutinePickerSkeleton } from './routine-skeletons';
 
 type EntityKnob = Extract<Knob, { type: 'entity' }>;
 
@@ -173,7 +174,7 @@ function EntityList(props: {
     props.onInput({ type, id });
   };
   return (
-    <Suspense fallback={<p class="p-3 text-sm text-ink-muted">Loading…</p>}>
+    <Suspense fallback={<RoutinePickerSkeleton label="Loading items" search />}>
       <PropertyEntitySelector
         config={{
           isMultiSelect: false,

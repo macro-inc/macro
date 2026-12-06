@@ -36,6 +36,7 @@ import {
   Show,
 } from 'solid-js';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
+import { PickerRowsSkeleton } from '../picker-skeleton';
 import {
   addressedPeople,
   completeAddress,
@@ -91,6 +92,8 @@ type EntityInputProps = {
   onCancel?: () => void;
   /** Standalone sheet spacing; leaves the popover presentation unchanged. */
   presentation?: 'sheet';
+  /** Disable when the containing surface focuses the search on open. */
+  autoFocus?: boolean;
   /** Override empty-result content; null hides the default message. */
   emptyState?: JSX.Element;
 };
@@ -783,7 +786,10 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     if (e.defaultPrevented) e.stopPropagation();
   };
 
-  useSearchInputFocus(() => searchInputRef);
+  useSearchInputFocus(
+    () => searchInputRef,
+    () => props.autoFocus !== false
+  );
 
   const fills = () => props.config.fillHeight === true;
   const inSheet = () => props.presentation === 'sheet';
@@ -932,25 +938,23 @@ export function PropertyEntitySelector(props: EntityInputProps) {
         {props.emptyState !== undefined ? (
           props.emptyState
         ) : (
-          <div class="text-center py-4 text-ink-muted text-sm">
-            <Show
-              when={!isLoadingEntities() && !hasMore()}
-              fallback={<span>Loading...</span>}
-            >
+          <Show
+            when={!isLoadingEntities() && !hasMore()}
+            fallback={<PickerRowsSkeleton label={t('common.loadingOptions')} />}
+          >
+            <div class="text-center py-4 text-ink-muted text-sm">
               {addressMessage() ??
                 props.config.emptyMessage ??
                 `No ${getEntityTypePluralLabel(props.config.specificEntityType)} found`}
-            </Show>
-          </div>
+            </div>
+          </Show>
         )}
       </Show>
       <Show when={sortedEntities().length === 0 && hasMore()}>
         <div ref={setSentinel} class="h-px [overflow-anchor:none]" />
       </Show>
       <Show when={isLoadingMore()}>
-        <div role="status" class="px-2 py-2 text-xs text-ink-muted">
-          {t('common.loadingOptions')}
-        </div>
+        <PickerRowsSkeleton label={t('common.loadingOptions')} count={2} />
       </Show>
       <Show when={paginationError()}>
         <Button

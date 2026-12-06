@@ -1,4 +1,5 @@
 import {
+  executeOptimisticMutation,
   optimisticMutationDispositionOf,
   type QueryRevalidation,
 } from '@graphql-cache/exchange/optimistic';
@@ -31,17 +32,40 @@ export async function markGraphqlEmailThreadSeen(
   client: Client,
   threadId: string,
   revalidations: readonly QueryRevalidation[] = [],
-  withMessages = false
+  withMessages = false,
+  shownUnreadMessageIds: readonly string[] = []
 ): Promise<EmailReadStateDisposition> {
-  const result = await client
-    .mutation(
-      withMessages
-        ? MarkEmailThreadSeenWithMessagesDocument
-        : MarkEmailThreadSeenDocument,
-      { input: { threadId } },
-      { optimisticMutation: { revalidations } }
-    )
-    .toPromise();
+  const variables = { input: { threadId } };
+  // A detail view has already shown these messages as unread. Install the
+  // read flags durably before sending the write so a reload can see them
+  // even if it interrupts the response.
+  const mutation = shownUnreadMessageIds.length
+    ? executeOptimisticMutation(
+        client,
+        MarkEmailThreadSeenWithMessagesDocument,
+        variables,
+        {
+          markEmailThreadSeen: {
+            __typename: 'GraphqlSoupEmailThread',
+            id: threadId,
+            isRead: true,
+            messages: shownUnreadMessageIds.map((id) => ({
+              __typename: 'GraphqlSoupEmailMessage' as const,
+              id,
+              isRead: true,
+            })),
+          },
+        },
+        { uuid: crypto.randomUUID(), revalidations }
+      )
+    : client.mutation(
+        withMessages
+          ? MarkEmailThreadSeenWithMessagesDocument
+          : MarkEmailThreadSeenDocument,
+        variables,
+        { optimisticMutation: { revalidations } }
+      );
+  const result = await mutation.toPromise();
   return readStateDisposition(
     result,
     Boolean(result.data?.markEmailThreadSeen)

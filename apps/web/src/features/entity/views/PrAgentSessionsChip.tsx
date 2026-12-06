@@ -59,7 +59,7 @@ export function PrAgentSessionsChip(props: { url?: string; class?: string }) {
     );
 
   return (
-    <Suspense>
+    <Suspense fallback={null}>
       <Show when={sessionIds().length > 0}>
         <Show
           when={sessionIds().length === 1}

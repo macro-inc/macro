@@ -10,6 +10,12 @@ async function open(page: Page, extra = '') {
   await expect(page.getByTestId('pptx-thumbnail').first()).toBeVisible();
 }
 
+/** Picks `label` from a design-system select. */
+async function pick(page: Page, testId: string, label: string) {
+  await page.getByTestId(testId).click();
+  await page.getByRole('option', { name: label, exact: true }).click();
+}
+
 function outline(page: Page) {
   return page.evaluate(async () => {
     const engine = window.pptxFixture.engine();
@@ -32,14 +38,18 @@ test('Header & Footer applies to all, skips title slides, and fixes the date', a
   const dialog = page.getByTestId('pptx-header-footer');
   await expect(dialog).toBeVisible();
   // It starts from what the slide shows (the deck's fixed date and footer).
-  await expect(page.getByTestId('pptx-hf-slide-number')).toBeChecked();
-  await expect(page.getByTestId('pptx-hf-date-fixed')).toBeChecked();
+  await expect(page.getByTestId('pptx-hf-slide-number')).toHaveAttribute(
+    'data-checked'
+  );
+  await expect(page.getByTestId('pptx-hf-date-fixed')).toHaveAttribute(
+    'data-checked'
+  );
   await expect(page.getByTestId('pptx-hf-footer-text')).toHaveValue(
     'Northwind Analytics · Q3 FY2024'
   );
   await page.getByTestId('pptx-hf-date-fixed-text').fill('Q3 2026');
   await page.getByTestId('pptx-hf-footer-text').fill('Contoso');
-  await page.getByTestId('pptx-hf-not-on-title').check();
+  await page.getByTestId('pptx-hf-not-on-title').click();
   await page.getByTestId('pptx-hf-apply-all').click();
   await expect(dialog).toBeHidden();
   await expect
@@ -58,10 +68,13 @@ test('Header & Footer applies to all, skips title slides, and fixes the date', a
   // Apply changes the selected slide only: an automatic date, no footer.
   await page.getByTestId('pptx-thumbnail').nth(1).click();
   await page.getByTestId('pptx-insert-header-footer').click();
-  await expect(page.getByTestId('pptx-hf-not-on-title')).toBeChecked();
-  await page.getByTestId('pptx-hf-date-auto').check();
-  await page.getByTestId('pptx-hf-date-format').selectOption('datetime4');
-  await page.getByTestId('pptx-hf-footer').uncheck();
+  await expect(page.getByTestId('pptx-hf-not-on-title')).toHaveAttribute(
+    'data-checked'
+  );
+  await page.getByTestId('pptx-hf-date-auto').click();
+  await page.getByTestId('pptx-hf-date-format').click();
+  await page.getByRole('option').nth(3).click();
+  await page.getByTestId('pptx-hf-footer').click();
   await expect(page.getByTestId('pptx-hf-footer-text')).toBeDisabled();
   await page.getByTestId('pptx-hf-apply').click();
   await expect
@@ -84,11 +97,9 @@ test('the date formats are listed by example', async ({ page }) => {
   await open(page);
   await page.getByTestId('pptx-tab-insert').click();
   await page.getByTestId('pptx-insert-date-time').click();
-  await page.getByTestId('pptx-hf-date-auto').check();
-  const options = await page
-    .getByTestId('pptx-hf-date-format')
-    .locator('option')
-    .allTextContents();
+  await page.getByTestId('pptx-hf-date-auto').click();
+  await page.getByTestId('pptx-hf-date-format').click();
+  const options = await page.getByRole('option').allTextContents();
   expect(options).toHaveLength(13);
   const now = new Date();
   expect(options[0]).toBe(
@@ -132,11 +143,11 @@ test('Slide Size: Standard with Ensure Fit scales content and the stage follows'
   await page.getByTestId('pptx-slide-size').click();
   await page.getByTestId('pptx-slide-size-custom').click();
   await expect(page.getByTestId('pptx-slide-size-width')).toHaveValue('10 in');
-  await expect(page.getByTestId('pptx-slide-size-preset')).toHaveValue(
-    'screen4x3'
+  await expect(page.getByTestId('pptx-slide-size-preset')).toHaveText(
+    'On-screen Show (4:3)'
   );
-  await page.getByTestId('pptx-slide-size-preset').selectOption('a4');
-  await page.getByTestId('pptx-slide-size-portrait').check();
+  await pick(page, 'pptx-slide-size-preset', 'A4 Paper (210x297 mm)');
+  await page.getByTestId('pptx-slide-size-portrait').click();
   await expect(page.getByTestId('pptx-slide-size-height')).toHaveValue(
     '10.833 in'
   );
@@ -193,7 +204,11 @@ test('sections: add, rename, select, collapse, move, and remove from the rail', 
 
   // Clicking a header selects its slides.
   await headers.nth(1).click();
-  await expect(rail.locator('[aria-selected="true"]')).toHaveCount(6);
+  // Thumbnails say they are selected in their names (no aria-selected on a
+  // button).
+  await expect(
+    rail.getByRole('button', { name: /^Slide \d+.*, selected$/ })
+  ).toHaveCount(6);
   await expect(page.getByTestId('pptx-status-selected')).toHaveText(
     '6 slides selected'
   );

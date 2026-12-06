@@ -92,7 +92,7 @@ export default {
   setPriority: 'Set priority',
   setAssignee: 'Set assignee',
   openPropertyEditor: 'Open property editor',
-  propertyValuesLoading: 'Loading {{values}}…',
+  propertyValuesLoading: 'Loading {{values}}',
   propertyValuesUnavailable: "Couldn't load this item's {{values}}",
   propertyLinks: 'links',
 
