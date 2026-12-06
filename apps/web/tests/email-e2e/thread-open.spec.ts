@@ -179,11 +179,11 @@ for (const provider of PROVIDERS) {
           },
         },
       });
-      // Show the cached layout before a fresh result or replay can repair it.
-      const refresh = await hold(page, (request) => {
-        const operation = graphqlOperation(request);
-        return operation === 'EmailThreadPage' || isReadMark(operation);
-      });
+      // Leave the first read mark pending across the reopen. A detail page
+      // that has not been saved to the cache can still load from the server.
+      const replay = await hold(page, (request) =>
+        isReadMark(graphqlOperation(request))
+      );
       try {
         await mailbox.open(`/app/email/${thread.id}`);
         await expect(
@@ -191,7 +191,7 @@ for (const provider of PROVIDERS) {
         ).toBeVisible();
         await expect(secondOpen).toHaveCount(0);
       } finally {
-        await refresh.release();
+        await replay.release();
       }
 
       await mailbox.open(

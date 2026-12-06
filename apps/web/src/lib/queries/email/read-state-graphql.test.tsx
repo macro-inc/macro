@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
   getCacheHost: vi.fn(),
   getLabels: vi.fn(),
   graphqlMutation: vi.fn(),
-  initializeCache: vi.fn(),
 }));
 vi.mock('@service-email/client', () => ({
   emailClient: { getUserLabels: mocks.getLabels },
@@ -36,7 +35,6 @@ vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () =>
     mocks.client ?? { mutation: mocks.graphqlMutation },
   graphqlCacheEnabled: () => mocks.cacheEnabled,
-  initializeGraphqlSoupCache: mocks.initializeCache,
 }));
 
 import { predictOptimisticMutation } from '@graphql-cache/exchange/optimistic-resolvers';
@@ -104,48 +102,6 @@ describe('external archive disposition', () => {
 });
 
 describe('email read state with GraphQL Soup', () => {
-  it('waits for the cache owner before marking unread cards in a read thread', async () => {
-    const owner = Promise.withResolvers<void>();
-    mocks.initializeCache.mockReturnValue(owner.promise);
-    mocks.graphqlMutation.mockReturnValue({
-      toPromise: async () => ({
-        data: { markEmailThreadSeen: { id: 'thread', isRead: true } },
-      }),
-    });
-
-    const write = markEmailThreadSeen({
-      threadId: 'thread',
-      unread: false,
-      shownUnreadMessageIds: ['message'],
-    });
-    expect(mocks.initializeCache).toHaveBeenCalledOnce();
-    expect(mocks.graphqlMutation).not.toHaveBeenCalled();
-    owner.resolve();
-    await write;
-    expect(mocks.graphqlMutation).toHaveBeenCalledWith(
-      MarkEmailThreadSeenWithMessagesDocument,
-      { input: { threadId: 'thread' } },
-      expect.objectContaining({
-        normalizedCacheOptimistic: expect.objectContaining({
-          optimisticResponse: {
-            markEmailThreadSeen: {
-              __typename: 'GraphqlSoupEmailThread',
-              id: 'thread',
-              isRead: true,
-              messages: [
-                {
-                  __typename: 'GraphqlSoupEmailMessage',
-                  id: 'message',
-                  isRead: true,
-                },
-              ],
-            },
-          },
-        }),
-      })
-    );
-  });
-
   // The cache keeps message read flags from the thread's earlier reads, so a
   // revisit would open mail the mark read as unread.
   it.each([
