@@ -1,0 +1,19 @@
+--- a/crate_universe/extensions.bzl
++++ b/crate_universe/extensions.bzl
+@@ -793,10 +793,15 @@
+             kwargs = {}
+             if len(CARGO_BAZEL_URLS) == 0:
+                 kwargs["generator"] = "@cargo_bazel_bootstrap//:cargo-bazel"
++            # Patched (bazel/rust/rules_rust_relative_paths.patch): a relative
++            # path is relative to the root module, so the lockfile is portable.
++            path = repo["Path"]["path"]
++            if not path.startswith("/"):
++                path = str(nonhermetic_root_bazel_workspace_dir.get_child(path))
+             local_crate_mirror(
+                 name = crate_repo_name,
+                 options_json = json.encode(options),
+-                path = repo["Path"]["path"],
++                path = path,
+                 **kwargs
+             )
+         else:

@@ -21,10 +21,15 @@ fn main() -> io::Result<()> {
     collect(&root, &root, &mut files)?;
     files.sort();
 
+    // Include each file by its path from the crate, not the absolute path this
+    // script found it at: a build system may run this script and compile the
+    // crate in different directories (Bazel's sandboxes), and an absolute path
+    // in OUT_DIR would make the generated source machine-specific.
     let mut source = String::from("&[\n");
-    for (relative, absolute, executable) in files {
+    for (relative, executable) in files {
+        let from_crate = format!("/../../packages/starter-agent/{relative}");
         source.push_str(&format!(
-            "TemplateFile {{ path: {relative:?}, contents: include_str!({absolute:?}), executable: {executable} }},\n"
+            "TemplateFile {{ path: {relative:?}, contents: include_str!(concat!(env!(\"CARGO_MANIFEST_DIR\"), {from_crate:?})), executable: {executable} }},\n"
         ));
     }
     source.push_str("]\n");
@@ -32,11 +37,7 @@ fn main() -> io::Result<()> {
     Ok(())
 }
 
-fn collect(
-    root: &Path,
-    directory: &Path,
-    files: &mut Vec<(String, String, bool)>,
-) -> io::Result<()> {
+fn collect(root: &Path, directory: &Path, files: &mut Vec<(String, bool)>) -> io::Result<()> {
     // Watching directories as well as files detects additions and removals.
     println!("cargo:rerun-if-changed={}", directory.display());
     for entry in fs::read_dir(directory)? {
@@ -56,12 +57,8 @@ fn collect(
                 .map_err(io::Error::other)?
                 .to_str()
                 .ok_or_else(|| io::Error::other("non-UTF-8 template path"))?;
-            let absolute = path
-                .to_str()
-                .ok_or_else(|| io::Error::other("non-UTF-8 template path"))?;
             files.push((
                 relative.replace('\\', "/"),
-                absolute.to_owned(),
                 metadata.permissions().mode() & 0o111 != 0,
             ));
         } else {

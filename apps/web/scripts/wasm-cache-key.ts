@@ -5,6 +5,7 @@
 //   (`wasm_closures` in .github/workspace-dep-closures.json, written by
 //   `cargo x deps`), the toolchain pin, the Nix flake and its definitions (they
 //   choose wasm-pack, wasm-bindgen and binaryen), `.cargo` and `static_assets`.
+//   Bazel BUILD files are left out: cargo never reads them.
 // - Its slice of Cargo.lock: every locked package reachable from those crates
 //   without passing through a workspace crate outside them. Lockfile edges
 //   cover every target and dependency kind, so the slice holds at least what
@@ -207,6 +208,7 @@ export function wasmCacheKey(
     'nix',
     '.cargo',
     'static_assets',
+    ':(exclude,glob)**/BUILD.bazel',
   ])
     .split('\0')
     .filter((file) => file !== '');

@@ -1,0 +1,10 @@
+# JS side of the Bazel experiment, imported by the root .bazelrc.
+#
+# js_run actions copy their declared inputs into a private work tree
+# (bazel/js/runner.mjs), which already keeps undeclared sources out; a sandbox
+# would add a symlink per input (24k for apps/web) for nothing. Run them
+# unsandboxed. The disk cache still stores their results.
+build --strategy=JsTypecheck=local
+build --strategy=JsTest=local
+build --strategy=JsLint=local
+build --strategy=JsBundle=local

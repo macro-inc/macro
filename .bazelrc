@@ -1,0 +1,76 @@
+# Bazel configuration for the Bazel experiment (tooling/bazel-experiment/RUST.md).
+# Run Bazel through tooling/bazel-experiment/bazel: it writes .bazelrc.user with
+# this machine's state paths and the Nix dev shell's toolchain environment.
+
+common --enable_bzlmod
+# MODULE.bazel.lock pins module resolution; crate_universe's own lock is
+# bazel/rust/cargo-bazel-lock.json.
+common --lockfile_mode=update
+
+# Actions see only the environment named here and in .bazelrc.user, never the
+# caller's shell, so cache keys don't depend on who runs Bazel.
+common --incompatible_strict_action_env
+
+# --- Rust -------------------------------------------------------------------
+# Like `cargo build`'s dev profile: opt-level 0 with debug assertions (rustc's
+# default at opt-level 0) and line-tables-only debug info (CARGO_PROFILE_DEV_DEBUG
+# in the dev shell); build scripts and proc macros unoptimized without debug info
+# (cargo's build-override defaults).
+build --compilation_mode=fastbuild
+build --host_compilation_mode=fastbuild
+build --@rules_rust//rust/settings:extra_rustc_flag=-Cdebuginfo=line-tables-only
+# mold, as in the dev shell's CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS. A
+# later -fuse-ld wins over the C toolchain's.
+build --@rules_rust//rust/settings:extra_rustc_flag=-Clink-arg=-fuse-ld=mold
+build --@rules_rust//rust/settings:extra_exec_rustc_flag=-Clink-arg=-fuse-ld=mold
+# Build scripts see the default shell environment (--action_env), like cargo's.
+build --@rules_rust//cargo/settings:use_default_shell_env=True
+
+# Feature profile of first-party crates (bazel/rust/BUILD.bazel):
+#   local     - the crates `just run_local` builds, with its features (default)
+#   workspace - every crate, as `cargo build --workspace`
+#   test      - every crate with dev-dependencies, as `cargo test --workspace`
+#   clippy    - every crate, as rust.just's `cargo clippy --workspace --all-features`
+test --//bazel/rust:profile=test
+
+test --test_output=errors
+test --test_summary=terse
+# `bazel test //...` builds only the tests it runs, and leaves out the ones
+# that need Postgres or Redis (tagged `postgres` or `redis` by gen_build.py):
+# most `postgres` tests don't compile without the database, and Bazel retries
+# a failed compile on every run. `checkout` tests need a git checkout as their
+# working directory (gen_build.py CHECKOUT_TESTS); run them with cargo.
+test --build_tests_only
+test --test_tag_filters=-postgres,-redis,-checkout
+
+# Tests against the Postgres and Redis tooling/bazel-experiment/testdb.sh
+# starts: `bazel test $(tooling/bazel-experiment/testdb.sh flags) //...`.
+# Runs the `postgres` and `redis` tests too. The `postgres` test binaries then
+# check their sqlx queries against that database, as `cargo test` does;
+# libraries and the other tests keep using the offline cache.
+build:testdb --define=sqlx=online
+test:testdb --test_tag_filters=-checkout
+# libtest runs as many tests at once as the machine has cores, in every test
+# target: 24 targets at once on 96 cores ran out of Postgres connections
+# (PoolTimedOut). 12 targets of 8 threads keep about 96 tests in flight.
+test:testdb --local_test_jobs=12
+test:testdb --test_env=RUST_TEST_THREADS=8
+
+# Clippy with tooling/just/rust.just's flags: bazel build --config=clippy //...
+build:clippy --aspects=@rules_rust//rust:defs.bzl%rust_clippy_aspect
+build:clippy --output_groups=clippy_checks
+build:clippy --@rules_rust//rust/settings:clippy.toml=//:clippy.toml
+build:clippy --@rules_rust//rust/settings:clippy_flag=-Dwarnings
+build:clippy --@rules_rust//rust/settings:clippy_flag=-Dclippy::disallowed_methods
+build:clippy --//bazel/rust:profile=clippy
+
+# --- JS ---------------------------------------------------------------------
+# The Bun workspace's tools run as cached actions (bazel/js, apps/web/BUILD.bazel).
+try-import %workspace%/bazel/js.bazelrc
+
+# --- Shared machine ---------------------------------------------------------
+build --jobs=32
+build --local_resources=cpu=32
+build --local_resources=memory=HOST_RAM*.4
+
+try-import %workspace%/.bazelrc.user

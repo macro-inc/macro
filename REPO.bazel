@@ -1,0 +1,12 @@
+# Directories Bazel never loads packages from: package-manager, cargo and
+# wrangler output (local wrangler runs leave root-owned temp dirs), and
+# run_local's per-instance state (Caddy leaves a root-owned data dir there,
+# which `//...` otherwise fails to list).
+ignore_directories([
+    "**/.wrangler",
+    "infra/local/generated",
+    "**/node_modules",
+    "**/.git",
+    "target",
+    "outputs",
+])

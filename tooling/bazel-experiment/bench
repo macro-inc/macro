@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Run the benchmark harness inside the repository's Nix dev shell, so "current"
+# scenarios see exactly the developer environment (kache, mold, toolchains).
+#   tooling/bazel-experiment/bench list
+#   tooling/bazel-experiment/bench run all
+set -euo pipefail
+here="$(\cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+repo="$(\cd "$here/../.." && pwd)"
+if [ -n "${IN_NIX_SHELL:-}" ]; then
+  exec python3 -u "$here/bench.py" "$@"
+fi
+exec nix develop "$repo" --command python3 -u "$here/bench.py" "$@"
