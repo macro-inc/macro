@@ -1003,7 +1003,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
               props.config.agentSlot?.createAgent?.();
             }}
           >
-            <SparkleIcon class="size-4 shrink-0 text-violet-ink" />
+            <SparkleIcon class="size-4 shrink-0 text-ink-muted" />
             {t('agentField.createAgent')}
           </button>
         </div>
