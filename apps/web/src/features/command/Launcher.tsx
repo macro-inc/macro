@@ -1089,15 +1089,14 @@ export const [createMenuOpen, setCreateMenuOpen] = createControlledOpenSignal(
   { id: 'launcher' }
 );
 
-const [createMenuLayoutMounted, setCreateMenuLayoutMounted] =
-  createSignal(false);
+const [createMenuLayoutMounts, setCreateMenuLayoutMounts] = createSignal(0);
 
 /**
  * Whether the desktop create menu is open but its lazily loaded layout has not
  * mounted yet, so nothing in it has taken focus or its keys.
  */
 export function createMenuLayoutPending(): boolean {
-  return createMenuOpen() && !isMobile() && !createMenuLayoutMounted();
+  return createMenuOpen() && !isMobile() && createMenuLayoutMounts() === 0;
 }
 
 type LauncherMenuItemProps = {
@@ -1394,7 +1393,6 @@ export const LauncherShell = (
   onMount(() => {
     if (!ref) return;
     attachHotkeys(ref);
-    setCreateMenuLayoutMounted(true);
     queueMicrotask(() => {
       if (searchMode()) {
         searchInputRef?.focus({ preventScroll: true });
@@ -1405,7 +1403,11 @@ export const LauncherShell = (
   });
 
   onCleanup(hkGroup.dispose);
-  onCleanup(() => setCreateMenuLayoutMounted(false));
+
+  onMount(() => {
+    setCreateMenuLayoutMounts((count) => count + 1);
+    onCleanup(() => setCreateMenuLayoutMounts((count) => count - 1));
+  });
 
   const bodyState: LauncherBodyState = {
     sections,

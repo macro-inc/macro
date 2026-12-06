@@ -62,10 +62,16 @@ afterEach(() => {
   setActiveScope('global');
 });
 
+/** Returns false when a handler cancelled the key. */
 function keyDown(key: string, shiftKey = false) {
   const target = document.activeElement ?? document.body;
-  target.dispatchEvent(
-    new KeyboardEvent('keydown', { key, shiftKey, bubbles: true })
+  return target.dispatchEvent(
+    new KeyboardEvent('keydown', {
+      key,
+      shiftKey,
+      bubbles: true,
+      cancelable: true,
+    })
   );
 }
 
@@ -82,9 +88,10 @@ function press(key: string, shiftKey = false) {
 }
 
 function type(key: string, shiftKey = false) {
-  press(key, shiftKey);
+  const typed = keyDown(key, shiftKey);
+  keyUp(key, shiftKey);
   const input = document.activeElement;
-  if (input instanceof HTMLInputElement) {
+  if (typed && input instanceof HTMLInputElement) {
     input.value += key;
     input.dispatchEvent(new InputEvent('input', { bubbles: true }));
   }
