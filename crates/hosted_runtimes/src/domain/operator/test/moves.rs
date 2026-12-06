@@ -122,7 +122,7 @@ async fn running_computer(operator: &TwoHostOperator) -> ComputerId {
     let mut computers = operator.repo.computers.lock().unwrap();
     let computer = computers.get_mut(&id).unwrap();
     computer.state.phase = Phase::Running;
-    computer.state.macrod_connected = true;
+    computer.state.daemon_connected = true;
     id
 }
 
@@ -170,7 +170,7 @@ async fn a_running_computer_moves_after_its_rounds_converge_and_commits_once_mac
     {
         let computers = operator.repo.computers.lock().unwrap();
         assert_eq!(computers[&id].state.phase, Phase::Booting);
-        assert!(!computers[&id].state.macrod_connected);
+        assert!(!computers[&id].state.daemon_connected);
     }
     assert!(
         operator

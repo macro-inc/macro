@@ -6,10 +6,12 @@ mod agents;
 mod boot;
 mod effect_signals;
 mod guests;
+mod host_admin;
 mod host_scope;
 mod overcommit;
 mod overcommit_scenario;
 mod release_channels;
+mod search;
 mod usage;
 
 use chrono::{Duration, TimeZone};
@@ -462,7 +464,7 @@ async fn a_replaced_timer_does_not_fire(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(due.len(), 1);
-    assert_eq!(due[0].kind, TimerKind::MacrodMissing);
+    assert_eq!(due[0].kind, TimerKind::DaemonMissing);
 
     let mut stale = due[0].clone();
     stale.fire_at -= Duration::seconds(1);
@@ -667,6 +669,7 @@ async fn deleting_the_buyer_keeps_computers_and_reservations(pool: PgPool) {
 mod enrollment;
 
 mod capacity;
+mod image_catalog;
 mod image_upgrades;
 mod moves;
 mod runtime_updates;
@@ -710,9 +713,11 @@ async fn fleet_attachment_tracks_host_heartbeat_freshness(pool: PgPool) {
     );
 }
 
-/// The sign-in refresh visits awake computers that have a harness.
+/// Awake computers are those awake with a harness; the sign-in refresh
+/// visits a person's only, as an agent teammate's runs no harnessd.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn awake_computers_are_those_awake_with_a_harness(pool: PgPool) {
+    insert_team(&pool).await;
     sqlx::raw_sql(
         r#"
         INSERT INTO hosted_runtime_host (id, name, awake_capacity_units, sold_capacity_units)
@@ -722,7 +727,9 @@ async fn awake_computers_are_those_awake_with_a_harness(pool: PgPool) {
             ('00000000-0000-7000-8000-0000000000a1', 'Awake', 'macro|owner@example.com',
                 'macro|owner@example.com', '00000000-0000-7000-8000-0000000000c1'),
             ('00000000-0000-7000-8000-0000000000a2', 'Asleep', 'macro|owner@example.com',
-                'macro|owner@example.com', '00000000-0000-7000-8000-0000000000c2');
+                'macro|owner@example.com', '00000000-0000-7000-8000-0000000000c2'),
+            ('00000000-0000-7000-8000-0000000000a4', 'Agent', 'macro|owner@example.com',
+                'macro|owner@example.com', '00000000-0000-7000-8000-0000000000c4');
         INSERT INTO hosted_runtime
             (id, team_id, name, vcpus, memory_gib, disk_gib, catalog_entry, state,
              created_by, price_id, purchase_key, host_id, awake, harness_id)
@@ -741,6 +748,15 @@ async fn awake_computers_are_those_awake_with_a_harness(pool: PgPool) {
                 'Unenrolled', 4, 8, 100, 'standard@2026-11', '{}',
                 'macro|owner@example.com', 'price_standard', 'buy-3',
                 '00000000-0000-7000-8000-00000000b0b0', true, NULL);
+        INSERT INTO hosted_runtime
+            (id, team_id, name, vcpus, memory_gib, disk_gib, catalog_entry, state,
+             created_by, price_id, purchase_key, host_id, awake, harness_id, agent_user_id)
+        VALUES
+            ('00000000-0000-7000-8000-0000000000c4', '00000000-0000-7000-8000-0000000000aa',
+                'Agent', 4, 8, 100, 'standard@2026-11', '{}',
+                'macro|owner@example.com', 'price_standard', 'buy-4',
+                '00000000-0000-7000-8000-00000000b0b0', true,
+                '00000000-0000-7000-8000-0000000000a4', 'macro|owner@example.com');
         "#,
     )
     .execute(&pool)
@@ -748,13 +764,109 @@ async fn awake_computers_are_those_awake_with_a_harness(pool: PgPool) {
     .unwrap();
     let repo = PgComputerRepo::new(pool);
 
+    let mut awake = repo.awake_computers().await.unwrap();
+    awake.sort_by_key(|(_, computer)| computer.as_uuid());
     assert_eq!(
-        repo.awake_computers().await.unwrap(),
+        awake,
+        vec![
+            (
+                HarnessId::new_from_uuid(Uuid::from_u128(
+                    0x0000_0000_0000_7000_8000_0000_0000_00a1
+                )),
+                ComputerId::new_from_uuid(Uuid::from_u128(
+                    0x0000_0000_0000_7000_8000_0000_0000_00c1
+                )),
+            ),
+            (
+                HarnessId::new_from_uuid(Uuid::from_u128(
+                    0x0000_0000_0000_7000_8000_0000_0000_00a4
+                )),
+                ComputerId::new_from_uuid(Uuid::from_u128(
+                    0x0000_0000_0000_7000_8000_0000_0000_00c4
+                )),
+            ),
+        ]
+    );
+    assert_eq!(
+        repo.awake_person_computers().await.unwrap(),
         vec![(
             HarnessId::new_from_uuid(Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_00a1)),
             ComputerId::new_from_uuid(Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_00c1)),
         )]
     );
+}
+
+/// The backfill records each computer's live harness where none is, keeps
+/// a recorded one, skips a released one, and changes nothing when rerun.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_harness_backfill_records_each_computers_live_harness(pool: PgPool) {
+    let backfill = include_str!(
+        "../../../../macro_db_client/migrations/20261206000000_hosted_runtime_harness_backfill.sql"
+    );
+    sqlx::raw_sql(
+        r#"
+        INSERT INTO hosted_runtime_host (id, name, awake_capacity_units, sold_capacity_units)
+        VALUES ('00000000-0000-7000-8000-00000000b0b0', 'backfill-host', 9, 9);
+        INSERT INTO hosted_runtime
+            (id, team_id, name, vcpus, memory_gib, disk_gib, catalog_entry, state,
+             created_by, price_id, purchase_key, host_id, awake, harness_id)
+        VALUES
+            ('00000000-0000-7000-8000-0000000000c1', '00000000-0000-7000-8000-0000000000aa',
+                'Cut over', 4, 8, 100, 'standard@2026-11', '{}',
+                'macro|owner@example.com', 'price_standard', 'buy-1',
+                '00000000-0000-7000-8000-00000000b0b0', true, NULL),
+            ('00000000-0000-7000-8000-0000000000c2', '00000000-0000-7000-8000-0000000000aa',
+                'Recorded', 4, 8, 100, 'standard@2026-11', '{}',
+                'macro|owner@example.com', 'price_standard', 'buy-2',
+                '00000000-0000-7000-8000-00000000b0b0', true, NULL),
+            ('00000000-0000-7000-8000-0000000000c3', '00000000-0000-7000-8000-0000000000aa',
+                'Released', 4, 8, 100, 'standard@2026-11', '{}',
+                'macro|owner@example.com', 'price_standard', 'buy-3',
+                '00000000-0000-7000-8000-00000000b0b0', true, NULL);
+        INSERT INTO harnesses (id, name, owner_user_id, created_by, computer_id, deleted_at)
+        VALUES
+            ('00000000-0000-7000-8000-0000000000a1', 'Cut over', 'macro|owner@example.com',
+                'macro|owner@example.com', '00000000-0000-7000-8000-0000000000c1', NULL),
+            ('00000000-0000-7000-8000-0000000000a2', 'Recorded', 'macro|owner@example.com',
+                'macro|owner@example.com', '00000000-0000-7000-8000-0000000000c2', NULL),
+            ('00000000-0000-7000-8000-0000000000a3', 'Released', 'macro|owner@example.com',
+                'macro|owner@example.com', '00000000-0000-7000-8000-0000000000c3', now());
+        UPDATE hosted_runtime SET harness_id = '00000000-0000-7000-8000-0000000000a2'
+        WHERE id = '00000000-0000-7000-8000-0000000000c2';
+        "#,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let recorded =
+        || sqlx::query!("SELECT id, harness_id FROM hosted_runtime ORDER BY id").fetch_all(&pool);
+
+    for _ in 0..2 {
+        sqlx::raw_sql(backfill).execute(&pool).await.unwrap();
+        let rows: Vec<(Uuid, Option<Uuid>)> = recorded()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|row| (row.id, row.harness_id))
+            .collect();
+        assert_eq!(
+            rows,
+            vec![
+                (
+                    Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_00c1),
+                    Some(Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_00a1)),
+                ),
+                (
+                    Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_00c2),
+                    Some(Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_00a2)),
+                ),
+                (
+                    Uuid::from_u128(0x0000_0000_0000_7000_8000_0000_0000_00c3),
+                    None
+                ),
+            ]
+        );
+    }
 }
 
 /// A pool timeout reaches the domain as unavailable storage, which the
@@ -770,4 +882,116 @@ fn only_a_pool_timeout_is_unavailable_storage() {
 
     assert!(timed_out.is_storage_unavailable());
     assert!(!missing.is_storage_unavailable());
+}
+
+/// A guest's first install is recorded as what the computer runs (bundle
+/// and release) only while it records nothing: an update's outcome is never
+/// overwritten. A new image makes it unknown again.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_first_runtime_is_recorded_only_while_the_computer_records_none(pool: PgPool) {
+    use crate::domain::computer_admin::ComputerRuntimeVersions;
+    use crate::domain::runtime_update::{BundleIdentity, RunningRuntime};
+
+    insert_team(&pool).await;
+    let repo = PgComputerRepo::new(pool.clone());
+    host(&repo, "runtime-dev-1", 31, 7, 3).await;
+    let computer = bought(&repo, 1).await;
+    let installed = |commit: char, release: u64| RunningRuntime {
+        bundle: BundleIdentity {
+            commit: commit.to_string().repeat(40),
+            digest: "b".repeat(64),
+        },
+        release: Some(semver::Version::new(4, 0, release)),
+    };
+
+    assert!(
+        repo.record_first_runtime(computer.id, &installed('a', 31))
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        repo.running_runtime(computer.id).await.unwrap(),
+        Some(installed('a', 31))
+    );
+
+    assert!(
+        !repo
+            .record_first_runtime(computer.id, &installed('c', 32))
+            .await
+            .unwrap()
+    );
+    assert_eq!(
+        repo.running_runtime(computer.id).await.unwrap(),
+        Some(installed('a', 31))
+    );
+
+    repo.record_image(
+        computer.id,
+        &crate::domain::image::GuestImage::try_new("macro-box-agent/2026-12-06a").unwrap(),
+    )
+    .await
+    .unwrap();
+    assert_eq!(repo.running_runtime(computer.id).await.unwrap(), None);
+}
+
+/// While the previous release still runs, its writes of the release or the
+/// image (which never name the bundle) make what the computer runs unknown
+/// rather than leave the old bundle standing; the new writes keep theirs.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_write_of_the_release_without_the_bundle_makes_it_unknown(pool: PgPool) {
+    use crate::domain::computer_admin::ComputerRuntimeVersions;
+    use crate::domain::runtime_update::{BundleIdentity, RunningRuntime};
+
+    insert_team(&pool).await;
+    let repo = PgComputerRepo::new(pool.clone());
+    host(&repo, "runtime-dev-1", 31, 7, 3).await;
+    let computer = bought(&repo, 1).await;
+    let installed = RunningRuntime {
+        bundle: BundleIdentity {
+            commit: "a".repeat(40),
+            digest: "b".repeat(64),
+        },
+        release: Some(semver::Version::new(4, 0, 31)),
+    };
+    let previous_release_write = |sql: &'static str| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query(sql)
+                .bind(computer.id.as_uuid())
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+    };
+
+    assert!(
+        repo.record_first_runtime(computer.id, &installed)
+            .await
+            .unwrap()
+    );
+    // An unrelated write keeps it.
+    previous_release_write("UPDATE hosted_runtime SET name = name WHERE id = $1").await;
+    assert_eq!(
+        repo.running_runtime(computer.id).await.unwrap(),
+        Some(installed.clone())
+    );
+
+    // The previous release's applied update records only its release.
+    previous_release_write("UPDATE hosted_runtime SET runtime_version = '4.0.32' WHERE id = $1")
+        .await;
+    assert_eq!(repo.running_runtime(computer.id).await.unwrap(), None);
+
+    // Its image change, likewise.
+    sqlx::query!(
+        "UPDATE hosted_runtime SET runtime_bundle = 'c', runtime_digest = 'd' WHERE id = $1",
+        computer.id.as_uuid()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    previous_release_write(
+        "UPDATE hosted_runtime SET image = 'macro-box-agent/2026-12-06b' WHERE id = $1",
+    )
+    .await;
+    assert_eq!(repo.running_runtime(computer.id).await.unwrap(), None);
 }

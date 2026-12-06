@@ -400,7 +400,7 @@ describe('form collaboration session', () => {
           append: async (update) => {
             appending.resolve();
             await landed.promise;
-            await store.append(update);
+            return store.append(update);
           },
           getAll: () => store.getAll(),
           markDelivered: (ids) => store.markDelivered(ids),
@@ -574,7 +574,7 @@ describe('form collaboration session', () => {
               refused.resolve();
               throw new DOMException('Quota exceeded', 'QuotaExceededError');
             }
-            await store.append(update);
+            return store.append(update);
           },
           getAll: () => store.getAll(),
           markDelivered: (ids) => store.markDelivered(ids),

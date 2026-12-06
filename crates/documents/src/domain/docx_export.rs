@@ -1,4 +1,5 @@
-//! Export an uploaded Word document only after its extracted parts are ready.
+//! Export an uploaded Word document: its live copy once someone has opened or
+//! edited it in Macro, otherwise the upload, once its extracted parts are ready.
 
 use chrono::{DateTime, TimeDelta, Utc};
 use entity_access::domain::models::{EntityAccessReceipt, EntityType, ViewAccessLevel};
@@ -55,11 +56,59 @@ pub trait DocxExportStore: Send + Sync {
     ) -> impl Future<Output = Result<String, Self::Err>> + Send;
 }
 
+/// The rollout flag, evaluated for the document's owner: while it is off,
+/// server readers of a Word document read the upload, as before.
+pub const DOCX_LIVE_EXPORT_FLAG: &str = "docx-live-export";
+
+/// A Word document's collaborative room: the document as edited in Macro.
+pub trait DocxLiveCopy: Send + Sync {
+    /// The adapter's error.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// Whether [`DOCX_LIVE_EXPORT_FLAG`] is on for the document. A flag that
+    /// cannot be read is off.
+    fn enabled(&self, document_id: &str) -> impl Future<Output = bool> + Send;
+
+    /// The room's current version, or `None` when the document has no room.
+    fn version(
+        &self,
+        document_id: &str,
+    ) -> impl Future<Output = Result<Option<String>, Self::Err>> + Send;
+
+    /// The signed URL of an export of exactly this version, if one is stored.
+    fn cached(
+        &self,
+        document_id: &str,
+        version: &str,
+    ) -> impl Future<Output = Result<Option<String>, Self::Err>> + Send;
+
+    /// Build a `.docx` from the room's current state, store it under the
+    /// version it was built from and sign it.
+    fn build(&self, document_id: &str)
+    -> impl Future<Output = Result<LiveBuild, Self::Err>> + Send;
+}
+
+/// The outcome of [`DocxLiveCopy::build`].
+#[derive(Debug, PartialEq, Eq)]
+pub enum LiveBuild {
+    /// The signed URL of the export.
+    Ready(String),
+    /// The room exists but nobody has seeded it: the upload is the document.
+    Unseeded,
+    /// Too many exports are being built; retry shortly.
+    Busy,
+    /// The room's state is past the size an export reads.
+    TooLarge,
+}
+
 /// An export may be requested while the upload is still being extracted.
 #[derive(Debug, PartialEq, Eq)]
 pub enum DocxExport {
-    /// The version exists, but the worker has not saved its parts yet.
+    /// The version exists, but the worker has not saved its parts yet, or
+    /// the live export is waiting for a build slot.
     Processing,
+    /// The live document is too large to export.
+    TooLarge,
     /// No parts and no kept original, and the upload is past the time either
     /// could still arrive: there is nothing to download.
     Unavailable,
@@ -72,15 +121,29 @@ pub enum DocxExport {
 /// An upload without Word parts never gets any: its kept original is the
 /// download. A document with neither, older than [`UPLOAD_RETENTION`], never
 /// will.
-#[tracing::instrument(skip_all, fields(document_id = %access.entity().entity_id, part_count), err)]
+///
+/// With [`DOCX_LIVE_EXPORT_FLAG`] on, a document with a seeded room exports
+/// the room: edits made in Macro live only there.
+#[tracing::instrument(
+    name = "docx.export",
+    skip_all,
+    fields(document_id = %access.entity().entity_id, source, cache_hit, outcome, part_count),
+    err
+)]
 pub async fn export_docx(
     store: &impl DocxExportStore,
+    live: &impl DocxLiveCopy,
     access: EntityAccessReceipt<ViewAccessLevel>,
 ) -> Result<DocxExport, DocumentError> {
     if access.entity().entity_type != EntityType::Document {
         return Err(DocumentError::Unauthorized);
     }
     let document_id = &access.entity().entity_id;
+    if let Some(export) = export_live(live, document_id).await? {
+        tracing::Span::current().record("source", "live");
+        return Ok(export);
+    }
+    tracing::Span::current().record("source", "bom");
     let parts = store
         .parts(document_id)
         .await
@@ -114,6 +177,47 @@ pub async fn export_docx(
             .await
             .map_err(|error| DocumentError::Internal(error.into()))?,
     ))
+}
+
+/// The room's export, or `None` when the upload is the document: the flag is
+/// off, or there is no room, or nobody has seeded it.
+async fn export_live(
+    live: &impl DocxLiveCopy,
+    document_id: &str,
+) -> Result<Option<DocxExport>, DocumentError> {
+    if !live.enabled(document_id).await {
+        return Ok(None);
+    }
+    let internal = |error| DocumentError::Internal(anyhow::Error::new(error));
+    let Some(version) = live.version(document_id).await.map_err(internal)? else {
+        return Ok(None);
+    };
+    let span = tracing::Span::current();
+    if let Some(url) = live.cached(document_id, &version).await.map_err(internal)? {
+        span.record("cache_hit", true);
+        span.record("outcome", "ready");
+        return Ok(Some(DocxExport::Ready(url)));
+    }
+    span.record("cache_hit", false);
+    let export = match live.build(document_id).await.map_err(internal)? {
+        LiveBuild::Ready(url) => DocxExport::Ready(url),
+        LiveBuild::Busy => DocxExport::Processing,
+        LiveBuild::TooLarge => DocxExport::TooLarge,
+        LiveBuild::Unseeded => {
+            span.record("outcome", "unseeded");
+            return Ok(None);
+        }
+    };
+    span.record(
+        "outcome",
+        match export {
+            DocxExport::Ready(_) => "ready",
+            DocxExport::Processing => "busy",
+            DocxExport::TooLarge => "too_large",
+            DocxExport::Unavailable => "unavailable",
+        },
+    );
+    Ok(Some(export))
 }
 
 #[cfg(test)]

@@ -43,7 +43,7 @@ where
         match registration {
             Ok(host) => {
                 self.repo
-                    .postpone_macrod_timers(host.id, self.clock.now() + MACROD_GRACE)
+                    .postpone_daemon_timers(host.id, self.clock.now() + DAEMON_GRACE)
                     .await
                     .map_err(internal)?;
                 tracing::info!(host_id = %host.id, host = %host.name, healthy = true,

@@ -1,6 +1,7 @@
 //! The presentation model derived from the package XML.
 
 pub mod color;
+pub mod embedded_fonts;
 pub mod field;
 pub mod fill;
 pub mod masters;

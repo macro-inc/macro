@@ -2,7 +2,7 @@
 
 use super::acp_agent::TuiAgent;
 use serde::{Deserialize, Serialize};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 #[cfg(test)]
 mod test;
@@ -34,7 +34,7 @@ impl Store {
             .recursive(true)
             .mode(0o700)
             .create(path.parent().unwrap_or(&self.0))?;
-        write_private(&path, &serde_json::to_vec(record)?)
+        crate::private_file::write(&path, &serde_json::to_vec(record)?)
     }
 
     pub fn load(&self, id: &str) -> std::io::Result<Record> {
@@ -63,24 +63,4 @@ impl Store {
             })
             .collect()
     }
-}
-
-pub(crate) fn write_private(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::io::Write as _;
-    use std::os::unix::fs::OpenOptionsExt as _;
-    let pending = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
-    let result = (|| {
-        let mut file = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&pending)?;
-        file.write_all(bytes)?;
-        file.sync_all()?;
-        std::fs::rename(&pending, path)
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(&pending);
-    }
-    result
 }

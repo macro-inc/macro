@@ -11,17 +11,17 @@
  * owner. Plain contacts that moved nothing count towards last contact and
  * the interaction count only, as the teammate's `seen` does.
  */
+import type { FetchWithTokenErrorCode } from '@core/util/fetchWithToken';
 import type { ResultError } from '@core/util/result';
 import type {
-  TeammatePeopleAnswer,
-  TeammatePeopleClient,
-  TeammatePeopleErrorCode,
-  TeammatePersonAnswer,
-  TeammatePersonRow,
-  TeammatePersonView,
-} from '@service-agent-harness/teammate-people';
+  PeopleAnswer,
+  PersonAnswer,
+  PersonRow,
+  PersonView,
+} from '@service-agent-harness/generated/schemas';
 import { err, ok } from 'neverthrow';
-import type { Feeling, PeopleChannel } from '../core/people';
+import { type Feeling, type PeopleChannel, stanceOf } from '../core/people';
+import type { HarnessPeopleClient } from '../queries/harness-people-source';
 
 const DIMENSIONS = ['like', 'trust', 'respect'] as const;
 type Importance = 1 | 2 | 3;
@@ -112,8 +112,8 @@ function feelingSeries(
   impressions: readonly Impression[],
   now: Date,
   days = 90
-): TeammatePersonView['series'] {
-  const points: TeammatePersonView['series'] = [];
+): PersonView['series'] {
+  const points: PersonView['series'] = [];
   for (let back = days; back >= 0; back -= 1) {
     const at = new Date(now.getTime() - back * DAY_MS);
     points.push({ at: at.toISOString(), ...feel(impressions, at) });
@@ -453,28 +453,31 @@ function moved(act: ActName): Feeling {
   return { like, trust, respect };
 }
 
-function row(seed: Seed, now: Date): TeammatePersonRow {
+function row(seed: Seed, now: Date): PersonRow {
   const events = eventsOf(seed, now);
   const forgotten = seed.forgottenDaysAgo !== undefined;
   const lastContact = seed.contacts[0];
+  const feeling = feel(events, now);
   return {
     key: seed.slug,
     userId: `macro|${seed.handle}`,
     name: seed.name,
-    feeling: feel(events, now),
+    feeling,
+    stance: stanceOf(feeling),
     known: events.some(({ act }) => DIMENSIONS.some((d) => ACTS[act][d] !== 0)),
     lastContact: forgotten || !lastContact ? null : iso(now, lastContact[0]),
     forgotten,
   };
 }
 
-function view(seed: Seed, now: Date): TeammatePersonView {
+function view(seed: Seed, now: Date): PersonView {
   const events = eventsOf(seed, now);
   const forgotten = seed.forgottenDaysAgo !== undefined;
   return {
     ...row(seed, now),
     firstMet: iso(now, seed.firstMetDaysAgo),
     interactionCount: seed.interactionCount,
+    byChannel: null,
     forgottenAt: forgotten ? iso(now, seed.forgottenDaysAgo ?? 0) : null,
     reflection:
       seed.reflection && !forgotten
@@ -488,6 +491,7 @@ function view(seed: Seed, now: Date): TeammatePersonView {
       // The owner never sees a private note.
       summary: forgotten || event.private ? '' : event.summary,
       act: event.act,
+      importance: event.importance,
       private: event.private,
       moved: moved(event.act),
     })),
@@ -511,21 +515,21 @@ export type FixturePeopleMode =
   | 'unavailable'
   | 'failed';
 
-const FAILED: ResultError<TeammatePeopleErrorCode>[] = [
+const FAILED: ResultError<FetchWithTokenErrorCode>[] = [
   { code: 'SERVER_ERROR', message: 'The fixture refuses this read' },
 ];
-const NOT_FOUND: ResultError<TeammatePeopleErrorCode>[] = [
+const NOT_FOUND: ResultError<FetchWithTokenErrorCode>[] = [
   { code: 'NOT_FOUND', message: 'No such teammate' },
 ];
 
 /** A harness client over the invented people, answering as `mode` says. */
 export function fixturePeopleClient(
   mode: FixturePeopleMode
-): TeammatePeopleClient {
+): HarnessPeopleClient {
   const now = new Date();
   const seeds = mode === 'empty' ? [] : SEEDS;
   const notReady = ():
-    | Exclude<TeammatePeopleAnswer, { state: 'ready' }>
+    | Exclude<PeopleAnswer, { state: 'ready' }>
     | undefined => {
     if (mode === 'asleep') return { state: 'asleep' };
     if (mode === 'outdated')
@@ -540,7 +544,7 @@ export function fixturePeopleClient(
     list: async () => {
       if (mode === 'failed') return err(FAILED);
       if (mode === 'notfound') return err(NOT_FOUND);
-      const answer: TeammatePeopleAnswer = notReady() ?? {
+      const answer: PeopleAnswer = notReady() ?? {
         state: 'ready',
         asOf: now.toISOString(),
         people: seeds.map((seed) => row(seed, now)),
@@ -552,7 +556,7 @@ export function fixturePeopleClient(
       if (mode === 'failed') return err(FAILED);
       if (mode === 'notfound') return err(NOT_FOUND);
       const seed = seeds.find((each) => each.slug === key);
-      const answer: TeammatePersonAnswer = notReady() ?? {
+      const answer: PersonAnswer = notReady() ?? {
         state: 'ready',
         asOf: now.toISOString(),
         person: seed ? view(seed, now) : null,

@@ -100,6 +100,88 @@ An email snooze returns its original conversation to the inbox and adds a
 notification to that email row in Home. It has no separate reminder toast or
 detail view. See [Email reminders](reminders.md#delivery-and-undo).
 
+## Connecting an inbox
+
+Entry points: **Connect email** in Email or Home (a fresh account shows
+**Connect your email**, or offers the verified sign-in address with **Use a
+different account** beside it), the provider rows in **Settings → Email**, and
+the Gmail, Outlook and IMAP / SMTP rows in **Settings → Integrations**.
+Onboarding keeps its Google and Microsoft actions; a suggested IMAP inbox is an
+additional choice in the same outlined button style.
+
+The provider chooser opens immediately and stays open while the list reloads,
+including while provider availability is still loading. Gmail, Google
+Workspace and enabled Outlook connections use provider consent. When
+availability succeeds with one consent provider and no IMAP choice, consent
+starts directly. If providers cannot load, **Try again** retries the read and
+never starts a provider automatically. Calendar connections never offer IMAP.
+On phones the chooser is the standard drawer with **Cancel** pinned in its
+footer. Choose a provider or Cancel; closing the owning view ends the dialog.
+
+Selecting **Other email (IMAP / SMTP)** replaces the chooser with the IMAP form
+once the form is ready. The form shows the signed-in address and discovers its
+servers. For Google- and Microsoft-hosted mailboxes it offers consent first
+when available, passing that address as the sign-in hint; **Use an app password
+instead** stays available. Known custom Google Workspace and Microsoft 365
+domains use domain-only MX hints, unknown hosts keep the chooser, and hints
+never bypass the enrollment availability policy. Fastmail opens the password
+form directly.
+
+The default form is the address and one **Password or app password** field. A
+line under it names the servers Macro will sign in to; choosing **Connect
+inbox** with those servers shown confirms them (there is no separate trust
+step). **Server settings** expands the incoming and outgoing server name, port
+(SSL/TLS or STARTTLS, named in the value and the menu) and username, and **Use
+a separate outgoing password**. Changing a server setting clears typed
+passwords. **Create an app password** opens the provider's page through the
+app's external-link opener. Passwords use the shared masked input with
+autocomplete off, the form excludes analytics capture, and passwords clear after
+every attempt while the server settings stay.
+
+During verification **Connect inbox** keeps its place and width with a loading
+indicator. A rejected sign-in shows **Sign-in was rejected. Check your username
+and app password.**; DNS, TCP, TLS and timeout failures show their own guidance
+instead of blaming the password. A retry after an ambiguous failure reuses the
+original request id: an in-progress promotion stays retryable, and a completed
+one returns the same inbox without probing credentials again. Check idle,
+checking, refusal and retry on desktop and phone: error copy wraps without
+clipping, and phones keep the actions pinned outside the scroll body.
+
+Keep the inbox open after connecting a test account with existing mail: it
+shows **Syncing your inbox**, then imported rows without a reload. Deliver
+another message after the import, with and without signal notifications, and
+check it appears in the unchanged open inbox, including mail delivered between a
+completed scan and IDLE setup. Only Inbox is IDLE-watched; other folders follow
+the periodic poll.
+
+### Settings → Email
+
+Each inbox row shows import progress and **Reconnect** when sign-in is needed;
+a delegate of an IMAP inbox sees **Ask the inbox owner to reconnect.** instead,
+because the password is the owner's. When **Force sync** meets provider pacing
+it shows **Paused by your provider until** with the localized time, not that a
+resync started; reconnecting preserves that wait. If Macro can't read the saved
+password, the row says so and asks to reconnect; any other mailbox issue says
+Macro keeps retrying and to reconnect if it continues. **N messages could not be
+read** counts messages whose headers later full scans keep retrying; it is not a
+sign-in problem, so never reconnect automatically.
+
+An owned IMAP inbox has a gear button, **Mailbox settings**. The dialog shows
+the address with **Reconnect**, both servers on one line, the provider's setup
+link, and **Folders**. Each folder is one row: its name, a status line, a
+**Sync** checkbox, and a menu whose **Role** choices start at **Automatic**.
+Inbox is always synced and keeps its role. Server Drafts are labelled as not
+synced to Macro, have no Sync checkbox and never count towards the notice about
+included folders outside the latest sync; other omitted folders show **Outside
+the latest sync**. **Save settings** applies changes; a conflicting save reloads
+the settings and asks to save again. **Reconnect** opens the IMAP form for the
+same inbox with its saved servers and empty passwords; when the saved settings
+can't be read it opens blank server fields instead of creating another link.
+Test with synthetic credentials only.
+
+The chooser, the IMAP form, Mailbox settings and the Email empty states use the
+interface language; the rest of **Settings → Email** is still English.
+
 ## Account changes
 
 Channel and connected-inbox metadata belongs to the signed-in viewer. During a
@@ -119,16 +201,24 @@ trigger a background cache refresh: rows should not disappear and return. A
 confirmed archive still removes its row. Cached pagination preserves its position
 while those server-confirmed rows load their canonical previews.
 
+An IMAP original-source or attachment download above the supported size returns
+**This message is too large to open in Macro (over 25 MB).** It is a permanent
+content limit, not a temporary server failure. A busy ordinary email mutation
+waits for the suggested delay (at most five seconds) and retries once, then
+reports **Mailbox is busy, try again.** Sending is excluded from this retry;
+follow the existing accepted/failed/unconfirmed delivery state instead.
+
 Email has no Tags section in its inner sidebar. Filter by tag through
 **Filters → Tags** on desktop or the mobile filter drawer; this keeps the current
 mailbox tab. On All, selected tag names appear in the header and breadcrumb.
 A narrow pane keeps its short `Email` or `Inbox` breadcrumb label. A tag filter
 on any other tab keeps that tab's title.
 
-Gmail labels and Outlook categories that people made show read-only, after a
-row's tags under the same limit of three, with a label icon where a tag has its
-color dot. A nested Gmail label shows its own name on the row and its whole
-name (`Customers / Larkspur`) on hover. Gmail's system labels and labels it hides
+Gmail and IMAP labels and Outlook categories that people made show read-only,
+after a row's tags under the same limit of three, with a label icon where a tag
+has its color dot. A nested Gmail label shows its own name on the row and its whole
+name (`Customers / Larkspur`) on hover. Outlook and IMAP names stay whole.
+Gmail's system labels and labels it hides
 from the message list never show, and phone rows show neither tags nor labels.
 An open thread shows them as one pill after its tags (`3 Labels`, or a sole
 label's name) listing their whole names, and in a Labels section of the side
@@ -195,9 +285,8 @@ starts it and brings up the native controls. When it ends, the last frame dims u
 focus) hides it on that device for good (`localStorage`
 `email-tutorial-row-dismissed`). Closing the video (Escape or its X) puts the keyboard back on the entry that opened it, unless the support link closed it; dismissing any tutorial entry from the keyboard moves it to the next tutorial in a sidebar group, else the list beside the entry, else the view around it, while a mouse dismissal leaves it where it was. It is outside the virtualized rows, so list
 keyboard focus skips it.
-Compose via the `Email` button (or `Create` → `Email E`). On a fresh local user it
-shows `Connect your email`; Gmail/Google Workspace and enabled Outlook connections
-use provider consent. Most functionality needs a connected account. Search is `Ctrl+F` within the surface: it focuses the list header's search field, and when a thread or a new email has replaced the list it is left to the browser's find. Outside a text field, `/` opens the app's Search view from Email in every state, as in every other view. The Email sidebar has no search field. The search field takes Gmail-style operators as typed text (`subject:lunch`, `from:ana`, `is:unread`, `has:attachment`, `after:2025/01/31`, `newer_than:1m`, `-in:inbox`), which the search service reads; the list in `crates/search_service/AGENTS.md` is the reference.
+Compose via the `Email` button (or `Create` → `Email E`); without an inbox it
+shows the connect choices in [Connecting an inbox](#connecting-an-inbox). Most functionality needs a connected account. Search is `Ctrl+F` within the surface: it focuses the list header's search field, and when a thread or a new email has replaced the list it is left to the browser's find. Outside a text field, `/` opens the app's Search view from Email in every state, as in every other view. The Email sidebar has no search field. The search field takes Gmail-style operators as typed text (`subject:lunch`, `from:ana`, `is:unread`, `has:attachment`, `after:2025/01/31`, `newer_than:1m`, `-in:inbox`), which the search service reads; the list in `crates/search_service/AGENTS.md` is the reference.
 
 Email search covers all mail from every tab ("Search all mail"), as the All
 tab lists it, except Spam and Trash, which the search index leaves out (they
@@ -419,7 +508,8 @@ sharing an inbox or thread inside Macro remains available.
 
 A Microsoft 365 tenant that lets only administrators consent sends the user
 back to an `Admin approval required` dialog with `Copy admin approval link`
-(a tenant-wide approval link for IT) and `Connect a different account`.
+(a tenant-wide approval link for IT) and `Connect a different account`. The
+copy action becomes available once the signed-in session and its approval link load.
 Cancelling on the provider's consent screen returns to the previous view
 silently. An administrator who opens the approval link returns to
 `Approved. Try connecting again.` with the connect dialog open. On native
@@ -1728,12 +1818,20 @@ notice that stays on screen until the send ends and changes in place: **Undo**
 leaves at the deadline, and **Sending…** then becomes **Email sent** only after
 delivery; it never closes and reopens while the send is in motion. A send
 that makes no progress for 30 seconds (retrying, or waiting on sign-in) lets
-its notice expire, and a new one follows it once the server accepts it. This holds
+its notice expire, and a new one follows it once the server accepts it. After
+the undo deadline, a send with no progress for 30 seconds shows **Still
+sending…** while confirmation continues; a local timer never says **Delivery
+unconfirmed**. Repeated unchanged status polls
+must not restart that deadline; a later confirmed delivery becomes **Email sent**.
+This holds
 when another Mail tab delivers or cancels the send first, and a cancelled reply
 still returns its thread to Inbox. When the server cannot say how such a send
 ended, the notice closes. A send that fails after it was queued turns the
 notice into a persistent **Email failed to send**, and **Delivery unconfirmed**
-reports a send the provider did not confirm. An offline send shows **Email
+reports a send the provider did not confirm. For IMAP, a typed connection failure before any message-body byte after one fresh retry ends as **Email failed to send** and
+releases the next draft on that link. A generic service outage or a lost reply
+after DATA stays unconfirmed and must never automatically resend.
+An offline send shows **Email
 queued to send**, which expires as usual, and returns to the email list; once
 the send goes out a **Sending…** notice follows it the same way. The status panel shows a send only while it waits on this
 device (**Queued on this device**, or **Waiting for a connection.** once an
@@ -1741,6 +1839,27 @@ attempt could not reach the server), needs attention, or is scheduled
 (**Scheduled**). On phones the panel sits below the safe area and the floating
 header. Only one active send can own a draft across tabs; queued composers
 remain read-only.
+
+IMAP send refusals name a sender, recipient or message refusal when the server
+gives that evidence; a recipient refusal names the address from the loaded
+message, and no accepted recipient receives the body after another RCPT is
+refused. A sender refusal points to the sending address in **Settings →
+Email**. The send is marked failed, with details in the conversation or Drafts,
+and needs a deliberate recovery. Without a provider reason the status reads
+**This message was not submitted. Try sending again.** The failure toast has no
+automatic timeout: **Maybe later**, close or swipe it away on a phone to dismiss
+it for that attempt, and the conversation and Drafts keep the details and
+recovery actions, including on a phone with one visible toast slot.
+
+Queue independence: a delayed autosave or send on one draft must not block a
+different draft in the same inbox. Read/star/archive and similar commands retain
+their accepted order only when they touch the same message; a delayed command
+still blocks its later overlapping command until it finishes. Verify independent
+drafts, edits/reschedules/cancels of a quiet synced draft, and terminal command
+release without treating a queued or uncertain send as delivered.
+For a long conversation, one organization action keeps one result and remains
+pending until its message updates finish. A successful tail must not hide an
+earlier failure, including after reconnect.
 
 Queued sends remain visible in **Drafts** and their conversation with a persistent
 status and **Cancel** action. A failed send says why when its draft does: it
@@ -2308,3 +2427,4 @@ the view and confirm results stay within it.
 Opening a row clears its unread state immediately; direct details mark read when
 ready. See [reading items](notifications.md#reading-items) for failure, keyboard,
 mobile, and email inbox checks.
+

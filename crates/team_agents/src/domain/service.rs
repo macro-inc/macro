@@ -197,7 +197,9 @@ fn avatar_url(avatar: Option<String>) -> Result<Option<String>, TeamAgentError> 
     }
 }
 
-fn validate(request: CreateTeamAgent) -> Result<TeamAgentInvite, TeamAgentError> {
+/// What the invite refuses before it creates anything: its name, purchase
+/// key, profile texts and picture.
+pub(crate) fn validate(request: CreateTeamAgent) -> Result<TeamAgentInvite, TeamAgentError> {
     let name = AgentName::try_new(&request.name)?;
     let purchase_key = PurchaseKey::try_new(request.purchase_key)
         .map_err(|_| TeamAgentError::InvalidPurchaseKey)?;

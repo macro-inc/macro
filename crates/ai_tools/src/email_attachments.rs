@@ -39,7 +39,8 @@ const DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60);
 ///
 /// Only single-file documents attach: uploads such as PDFs, images, and
 /// spreadsheets served from document storage. A Word document attaches as
-/// its PDF rendering, the one single-file form the storage keeps of it. A
+/// a PDF: rendered from the live document when it was edited in Macro,
+/// otherwise the PDF rendering the storage keeps of the upload. A
 /// Macro-native document is sync-service content with no file, and is
 /// refused with a reason the model can relay.
 pub struct DocumentAttachmentSource<D> {
@@ -93,6 +94,31 @@ impl<D: DocumentService> DraftAttachmentSource for DocumentAttachmentSource<D> {
             .map_err(|e| unavailable(&document_id, format!("it could not be found ({e})")))?;
         let name = basic.document_name.clone();
         let file_type = basic.try_file_type();
+
+        // A Word document edited in Macro attaches as a PDF of the live
+        // document: its stored PDF rendering is of the upload.
+        if file_type == Some(FileType::Docx)
+            && let Some(bytes) = self
+                .documents
+                .live_word_pdf(receipt.clone())
+                .await
+                .map_err(|e| unavailable(&name, format!("it could not be rendered as PDF ({e})")))?
+        {
+            if bytes.len() > MAX_DRAFT_ATTACHMENTS_BYTES {
+                return Err(EmailErr::AttachmentsTooLarge {
+                    total_bytes: bytes.len(),
+                    limit_bytes: MAX_DRAFT_ATTACHMENTS_BYTES,
+                });
+            }
+            return Ok(SourcedAttachment {
+                file_name: attachment_file_name(&name, Some(FileType::Pdf.as_str())),
+                content_type: ContentType::from(Some(FileType::Pdf))
+                    .mime_type()
+                    .to_owned(),
+                bytes,
+                is_inline: false,
+            });
+        }
 
         let location = self
             .documents

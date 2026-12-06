@@ -55,6 +55,7 @@ import {
   Checkbox,
   cn,
   Calendar as MiniCalendar,
+  Skeleton,
 } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
 import { getDaysInMonth } from 'date-fns';
@@ -263,13 +264,14 @@ function windowDateLabel(window: TeamOooWindow): string {
 
 function TeamOooSkeleton() {
   return (
-    <div aria-hidden="true" class="flex flex-col gap-0.5">
+    <Skeleton.Root
+      label={t('calendar.loadingTeamTimeOff')}
+      class="flex flex-col gap-0.5"
+    >
       <For each={[0, 1, 2]}>
-        {() => (
-          <div class="skeleton-shimmer h-8 w-full rounded-lg bg-skeleton" />
-        )}
+        {() => <Skeleton.Box radius="lg" class="h-8 w-full" />}
       </For>
-    </div>
+    </Skeleton.Root>
   );
 }
 

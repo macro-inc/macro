@@ -1,5 +1,10 @@
 //! Translate the owning entity-access service's typed receipts, not permission
 //! tables or event actors, into the routine domain's narrow capability port.
+//! An event reaches a routine only through its owner's relationship with the
+//! entity (ownership, a share, a team, project or channel grant, a team link,
+//! or channel participation), never through an anyone-with-the-link share or
+//! a public channel's open membership: a routine watches events across every
+//! owner, so a link's reach must not extend to unrelated routines.
 //! GitHub deliveries are the owner's when they hold a claim to the delivering
 //! installation, as the GitHub domain decides it.
 
@@ -52,7 +57,7 @@ impl<S: EntityAccessService, G: GithubInstallationClaims> CurrentOwnerAccess
         event: &EventReference,
     ) -> Result<Option<EventAccessCapability>, Report> {
         let entity_id = match event.source() {
-            EventSource::Entity { entity_id, .. } => entity_id.to_string(),
+            EventSource::Entity { entity_id, .. } => entity_id,
             EventSource::Github(delivery) => {
                 let claimed = self
                     .github
@@ -69,9 +74,8 @@ impl<S: EntityAccessService, G: GithubInstallationClaims> CurrentOwnerAccess
         let result = match event.entity_type() {
             EventEntityType::Document => self
                 .service
-                .generate_entity_access_receipt::<ViewAccessLevel>(
+                .generate_relationship_access_receipt::<ViewAccessLevel>(
                     owner,
-                    None,
                     id,
                     EntityType::Document,
                 )
@@ -79,14 +83,13 @@ impl<S: EntityAccessService, G: GithubInstallationClaims> CurrentOwnerAccess
                 .map(EventAccessCapability::Document),
             EventEntityType::Channel => self
                 .service
-                .generate_entity_access_receipt::<ViewOnly>(owner, None, id, EntityType::Channel)
+                .generate_relationship_access_receipt::<ViewOnly>(owner, id, EntityType::Channel)
                 .await
                 .map(EventAccessCapability::Channel),
             EventEntityType::EmailThread => self
                 .service
-                .generate_entity_access_receipt::<ViewAccessLevel>(
+                .generate_relationship_access_receipt::<ViewAccessLevel>(
                     owner,
-                    None,
                     id,
                     EntityType::EmailThread,
                 )
@@ -94,9 +97,8 @@ impl<S: EntityAccessService, G: GithubInstallationClaims> CurrentOwnerAccess
                 .map(EventAccessCapability::EmailThread),
             EventEntityType::Call => self
                 .service
-                .generate_entity_access_receipt::<ViewAccessLevel>(
+                .generate_relationship_access_receipt::<ViewAccessLevel>(
                     owner,
-                    None,
                     id,
                     EntityType::Call,
                 )

@@ -149,11 +149,16 @@ agent_fold_wasm_target := justfile_directory() / "../../target/agent-fold-wasm"
 database_sql_wasm_target := justfile_directory() / "../../target/database-sql-wasm"
 natural_time_wasm_target := justfile_directory() / "../../target/natural-time-wasm"
 pptx_engine_wasm_target := justfile_directory() / "../../target/pptx-engine-wasm"
+pptx_engine_wasm_out := justfile_directory() / "src/lib/core/pptx-engine/wasm"
+# Words split by the shell: no spaces inside one (rustc takes -Ctarget-feature).
+pptx_engine_wasm_build := "env CARGO_TARGET_DIR=" + pptx_engine_wasm_target + " CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS=-Ctarget-feature=+simd128 wasm-pack build " + justfile_directory() / "../../crates/pptx_engine" + " --target web --release --out-dir " + pptx_engine_wasm_out
 docx_engine_wasm_target := justfile_directory() / "../../target/docx-engine-wasm"
 fig_engine_wasm_target := justfile_directory() / "../../target/fig-engine-wasm"
 psd_engine_wasm_target := justfile_directory() / "../../target/psd-engine-wasm"
 ai_engine_wasm_target := justfile_directory() / "../../target/ai-engine-wasm"
 password_import_wasm_target := justfile_directory() / "../../target/password-import-wasm"
+sync_service_dir := justfile_directory() / "../../services/sync_service"
+worker_build_root := justfile_directory() / "../../target/worker-build"
 
 [parallel]
 build-wasm: build-cache-wasm build-agent-fold-wasm build-database-sql-wasm build-natural-time-wasm build-pptx-engine-wasm build-docx-engine-wasm build-fig-engine-wasm build-psd-engine-wasm build-ai-engine-wasm build-password-import-wasm
@@ -266,6 +271,13 @@ test-calendar-details-browser *ARGS:
 test-agent-screen-browser *ARGS:
     env -u LD_LIBRARY_PATH bunx playwright test --config src/features/agent-screen/browser-test/playwright.config.ts {{ARGS}}
 
+# The presentation editor over the real pptx engine wasm and corpus decks, and
+# its collaboration over the sync Worker in Miniflare, in Chromium. Builds the
+# engine and the Worker first when their sources changed. Same LD_LIBRARY_PATH
+# caveat as the sign-up browser tests above.
+test-pptx-browser *ARGS: ensure-pptx-engine-wasm ensure-sync-worker
+    env -u LD_LIBRARY_PATH bunx playwright test --config src/features/block-pptx/browser-test/playwright.config.ts {{ARGS}}
+
 # Optimistic mutations through the real worker/WASM cache in Chromium. Same
 # LD_LIBRARY_PATH caveat as the sign-up browser tests above.
 test-functional *ARGS:
@@ -337,6 +349,18 @@ test-email-e2e-full-stack instance *ARGS:
     export EMAIL_E2E_STACK_SQS_URL="$queues"
     export EMAIL_E2E_STACK_MODEL_URL="http://localhost:$model"
     export EMAIL_E2E_STACK_NO_DOPPLER=true
+    dovecot=$(docker ps -q --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=imap-lab-dovecot")
+    if [ -z "$dovecot" ] && [ "${IMAP_LAB_REQUIRED:-}" = true ]; then
+        echo "The IMAP browser tier requires this instance’s Dovecot sidecar" >&2
+        exit 1
+    fi
+    if [ -n "$dovecot" ]; then
+        imaps=$(docker port "$dovecot" 31993/tcp | sed 's/.*://')
+        relay=$(docker ps -q --filter "label=com.docker.compose.project=$project" --filter "label=com.docker.compose.service=imap-lab-mailpit")
+        mailpit=$(docker port "$relay" 8025/tcp | sed 's/.*://')
+        export IMAP_LAB_IMAPS_PORT="$imaps"
+        export EMAIL_E2E_STACK_MAILPIT_URL="http://localhost:$mailpit"
+    fi
     env -u LD_LIBRARY_PATH bunx playwright test --config tests/email-e2e/playwright.config.ts {{ARGS}}
 
 # The coverage ledger of the email UI, from the last run of the browser suite
@@ -555,17 +579,47 @@ ensure-natural-time-wasm:
 # worker by the pptx block) into src/lib/core/pptx-engine/wasm (gitignored).
 # SIMD speeds up rasterization; every browser the app supports has it.
 build-pptx-engine-wasm:
-    scripts/cached-wasm-build.sh pptx_engine {{justfile_directory()}}/src/lib/core/pptx-engine/wasm -- env CARGO_TARGET_DIR="{{pptx_engine_wasm_target}}" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128" wasm-pack build {{justfile_directory()}}/../../crates/pptx_engine --target web --release --out-dir {{justfile_directory()}}/src/lib/core/pptx-engine/wasm
+    scripts/cached-wasm-build.sh pptx_engine {{pptx_engine_wasm_out}} -- {{pptx_engine_wasm_build}}
+    just --justfile "{{justfile()}}" pptx-engine-wasm-key > {{pptx_engine_wasm_out}}/input-key.txt
 
-# Dev fast path: build the pptx-engine wasm pkg only when it is missing or any
-# engine source is newer than the built artifact.
+# The hash of what the pptx-engine wasm is built from (the crates it compiles,
+# their Cargo.lock slice, toolchain, profile and build command: see
+# scripts/wasm-cache-key.ts). The build stores it beside the wasm as
+# input-key.txt; the browser suite refuses to run against a wasm whose key
+# differs.
+pptx-engine-wasm-key:
+    @bun scripts/wasm-cache-key.ts pptx_engine -- {{pptx_engine_wasm_build}}
+
+# Dev fast path: build the pptx-engine wasm pkg when it is missing or was built
+# from other inputs. By content, not mtime: a checkout or merge can leave an
+# old wasm newer than the sources it no longer matches.
 ensure-pptx-engine-wasm:
     #!/usr/bin/env bash
     set -euo pipefail
-    WASM="{{justfile_directory()}}/src/lib/core/pptx-engine/wasm/pptx_engine_bg.wasm"
-    CRATE="{{justfile_directory()}}/../../crates/pptx_engine"
-    if [ ! -f "$WASM" ] || [ -n "$(find "$CRATE/src" "$CRATE/fonts" "$CRATE/assets" "$CRATE/Cargo.toml" -newer "$WASM" -print -quit)" ]; then
+    out="{{pptx_engine_wasm_out}}"
+    want=$(just --justfile "{{justfile()}}" pptx-engine-wasm-key)
+    have=$(cat "$out/input-key.txt" 2>/dev/null || true)
+    if [ ! -f "$out/pptx_engine_bg.wasm" ] || [ "$want" != "$have" ]; then
         just --justfile "{{justfile()}}" build-pptx-engine-wasm
+    fi
+
+# Build the sync Worker (services/sync_service/build) that browser suites run in
+# Miniflare for collaboration. The pinned worker-build is installed under
+# target/, which the dev shell's PATH doesn't reach, only when the package is
+# not cached.
+build-sync-worker:
+    scripts/cached-wasm-build.sh sync_service {{sync_service_dir}}/build -- bash -c 'tool="$1/bin/worker-build"; [ -x "$tool" ] || cargo install -q worker-build@0.8.4 --locked --root "$1"; cd "$0" && "$tool" --features create-default-state,bebop-owned-all' {{sync_service_dir}} {{worker_build_root}}
+
+# Dev fast path: build the sync Worker only when it is missing or any of its
+# sources (with the workspace crates it compiles, the lockfile and the
+# toolchain) is newer than the built shim.
+ensure-sync-worker:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    SHIM="{{sync_service_dir}}/build/worker/shim.mjs"
+    ROOT="{{justfile_directory()}}/../.."
+    if [ ! -f "$SHIM" ] || [ -n "$(find "{{sync_service_dir}}/src" "{{sync_service_dir}}/bebop-schema" "{{sync_service_dir}}/build.rs" "{{sync_service_dir}}/Cargo.toml" "$ROOT/crates/macro_sync_service_jwt" "$ROOT/crates/worker-rs-otel" "$ROOT/Cargo.lock" "$ROOT/rust-toolchain.toml" -newer "$SHIM" -print -quit)" ]; then
+        just --justfile "{{justfile()}}" build-sync-worker
     fi
 
 # Build the docx-engine wasm module (DOCX layout, rendering and editing, hosted

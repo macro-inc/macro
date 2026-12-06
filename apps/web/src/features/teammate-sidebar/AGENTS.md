@@ -38,7 +38,7 @@ identity header, status, and lazy panes (Tasks, Computer, Costs, Mail, People, A
 - Saving a drawn face sends `portrait` + `avatarUrl`; an image upload sends
   `portrait: null`.
 - People (owner only, `useAgentOwner`; `enable-teammate-people`) reads the harness via
-  `queries/harness-people-source.ts`: unknown acts, channels and reasons fall back,
+  `queries/harness-people-source.ts` (generated harness URLs and schemas): unknown acts, channels and reasons fall back,
   never error; only `unavailable` offers Try again (`docs/agent-guide/channels.md`).
 
 ## Checks

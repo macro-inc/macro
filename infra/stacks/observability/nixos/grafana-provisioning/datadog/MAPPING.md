@@ -33,7 +33,7 @@ runs every five or fifteen minutes is still replayed every minute, so live
 it can start up to its interval later. Live is the rule running in
 Grafana.
 
-Of 156 monitors, 117 are ported, 15 were Grafana rules already and 24 are not ported.
+Of 157 monitors, 116 are ported, 16 were Grafana rules already and 25 are not ported.
 
 | Monitor | Datadog | Route | Grafana |
 | --- | --- | --- | --- |
@@ -89,14 +89,14 @@ Of 156 monitors, 117 are ported, 15 were Grafana rules already and 24 are not po
 | `macrodb-low-burst-balance` | [1062636](https://us5.datadoghq.com/monitors/1062636) | notify | not ported |
 | `rds-low-freeable-memory` | [16918778](https://us5.datadoghq.com/monitors/16918778) | notify | ported, 4 rules |
 | `rds-high-iops` | [16918920](https://us5.datadoghq.com/monitors/16918920) | notify | ported, 4 rules |
-| `rds-storage-utilization` | [6120132](https://us5.datadoghq.com/monitors/6120132) | page | ported, 18 rules |
+| `rds-storage-utilization` | [6120132](https://us5.datadoghq.com/monitors/6120132) | page | ported, 10 rules |
 | `ses-complaint-rate` | [4178105](https://us5.datadoghq.com/monitors/4178105) | page | ported, 1 rule |
 | `ses-bounce-rate` | [1333601](https://us5.datadoghq.com/monitors/1333601) | page | ported, 2 rules |
-| `ses-high-email-sends` | [4757927](https://us5.datadoghq.com/monitors/4757927) | page | ported, 2 rules |
+| `ses-high-email-sends` | [4757927](https://us5.datadoghq.com/monitors/4757927) | notify | ported, 1 rule |
 | `macro-cache-available-memory-low` | [1062487](https://us5.datadoghq.com/monitors/1062487) | page | ported, 2 rules |
 | `cloud-storage-cache-high-cpu` | [1062685](https://us5.datadoghq.com/monitors/1062685) | notify | not ported |
 | `cloud-storage-cache-low-memory` | [1062687](https://us5.datadoghq.com/monitors/1062687) | notify | not ported |
-| `graphql-soup-dss-5xx` | [23404593](https://us5.datadoghq.com/monitors/23404593) | page | ported, 2 rules |
+| `graphql-soup-dss-5xx` | [23404593](https://us5.datadoghq.com/monitors/23404593) | page | ported, 1 rule |
 | `gateway-alb-rejected-connections` | not deployed | notify | ported, 1 rule |
 | `dss-cpu-at-capacity` | not deployed | notify | ported, 1 rule |
 | `graphql-soup-dss-memory` | [23404579](https://us5.datadoghq.com/monitors/23404579) | notify | ported, 2 rules |
@@ -167,12 +167,13 @@ Of 156 monitors, 117 are ported, 15 were Grafana rules already and 24 are not po
 | `search-probe-prefix-unseen` | not deployed | notify | ported, 1 rule |
 | `search-probe-failing` | not deployed | notify | ported, 1 rule |
 | `storage-pool-wait` | not deployed | notify | ported, 2 rules |
-| `macrodb-free-storage-forecast` | [23404619](https://us5.datadoghq.com/monitors/23404619) | notify | ported, 1 rule |
+| `macrodb-free-storage-forecast` | [23404619](https://us5.datadoghq.com/monitors/23404619) | notify | not ported |
 | `macrodb-primary-freeable-memory` | [23404625](https://us5.datadoghq.com/monitors/23404625) | notify | already a Grafana rule |
 | `macrodb-replica-freeable-memory` | [23404615](https://us5.datadoghq.com/monitors/23404615) | notify | already a Grafana rule |
 | `macrodb-swap` | [23404624](https://us5.datadoghq.com/monitors/23404624) | notify | already a Grafana rule |
 | `macrodb-load` | [23404613](https://us5.datadoghq.com/monitors/23404613) | notify | already a Grafana rule |
 | `macrodb-cpu` | [23404614](https://us5.datadoghq.com/monitors/23404614) | notify | already a Grafana rule |
+| `macrodb-primary-cpu-saturated` | not deployed | notify | already a Grafana rule |
 | `macrodb-primary-connections` | [23404617](https://us5.datadoghq.com/monitors/23404617) | notify | already a Grafana rule |
 | `macrodb-replica-connections` | [23404622](https://us5.datadoghq.com/monitors/23404622) | notify | already a Grafana rule |
 | `macrodb-replica-lag` | [23404620](https://us5.datadoghq.com/monitors/23404620) | notify | already a Grafana rule |
@@ -823,34 +824,6 @@ Comparison: Replay, 2026-11-13 05:00 to 11-28 00:00 UTC: macro-db-prod and its r
 - Value: `100 - $free / (20 * 1073741824) * 100`; no data keeps the last state, and a missing series keeps its state for a day.
 - Translation: Datadog's `{*} by {dbinstanceidentifier,engine}` as a rule per instance, with its allocated storage written in rds.nix (20 GiB): CloudWatch has free space but not the total. Storage autoscaling makes that number stale.
 
-#### macro-db-dev
-
-- Rules: `dd-a8efb4582845-crit` (critical, > 90), `dd-a8efb4582845-warn` (warning, > 85)
-- `free`: mean over 1h, 15m late. CloudWatch us-east-1: `AWS/RDS FreeStorageSpace {DBInstanceIdentifier=macro-db-dev} Average` per minute
-- Value: `100 - $free / (100 * 1073741824) * 100`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: Datadog's `{*} by {dbinstanceidentifier,engine}` as a rule per instance, with its allocated storage written in rds.nix (100 GiB): CloudWatch has free space but not the total. Storage autoscaling makes that number stale.
-
-#### macro-db-dev-read-replica
-
-- Rules: `dd-424a1be15bdc-crit` (critical, > 90), `dd-424a1be15bdc-warn` (warning, > 85)
-- `free`: mean over 1h, 15m late. CloudWatch us-east-1: `AWS/RDS FreeStorageSpace {DBInstanceIdentifier=macro-db-dev-read-replica} Average` per minute
-- Value: `100 - $free / (50 * 1073741824) * 100`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: Datadog's `{*} by {dbinstanceidentifier,engine}` as a rule per instance, with its allocated storage written in rds.nix (50 GiB): CloudWatch has free space but not the total. Storage autoscaling makes that number stale.
-
-#### macro-db-prod
-
-- Rules: `dd-470ac73bfc3e-crit` (critical, > 90), `dd-470ac73bfc3e-warn` (warning, > 85)
-- `free`: mean over 1h, 15m late. CloudWatch us-east-1: `AWS/RDS FreeStorageSpace {DBInstanceIdentifier=macro-db-prod} Average` per minute
-- Value: `100 - $free / (5000 * 1073741824) * 100`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: Datadog's `{*} by {dbinstanceidentifier,engine}` as a rule per instance, with its allocated storage written in rds.nix (5000 GiB): CloudWatch has free space but not the total. Storage autoscaling makes that number stale.
-
-#### macro-db-prod-read-replica
-
-- Rules: `dd-ad8ff8fc3872-crit` (critical, > 90), `dd-ad8ff8fc3872-warn` (warning, > 85)
-- `free`: mean over 1h, 15m late. CloudWatch us-east-1: `AWS/RDS FreeStorageSpace {DBInstanceIdentifier=macro-db-prod-read-replica} Average` per minute
-- Value: `100 - $free / (5000 * 1073741824) * 100`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: Datadog's `{*} by {dbinstanceidentifier,engine}` as a rule per instance, with its allocated storage written in rds.nix (5000 GiB): CloudWatch has free space but not the total. Storage autoscaling makes that number stale.
-
 #### observability-grafana
 
 - Rules: `dd-c0512b015dbc-crit` (critical, > 90), `dd-c0512b015dbc-warn` (warning, > 85)
@@ -881,16 +854,16 @@ Comparison: Replay, 2026-11-13 05:00 to 11-28 00:00 UTC: both start in the warni
 
 - Rules: `dd-8ddffa06f549-crit` (critical, > 0.05), `dd-8ddffa06f549-warn` (warning, > 0.03)
 - `ses`: mean over 1h, 15m late. CloudWatch us-east-1: `AWS/SES Reputation.BounceRate {} Average` per minute
-- Value: `$ses`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: The account's reputation metric: 0.0247 here when Datadog showed 0.0246.
+- Value: `$ses`; no data keeps the last state, and a missing series keeps its state for a day; once firing, a rule resolves only when the value is no longer > 0.045, or for warning > 0.025, Datadog's recovery threshold.
+- Translation: The account's reputation metric: 0.0247 here when Datadog showed 0.0246. While the critical rule holds between its threshold and its recovery threshold, the warning rule fires too, where Datadog shows critical alone.
 
 ### `ses-high-email-sends`
 
-[SES] HIGH EMAIL SENDS · Datadog [4757927](https://us5.datadoghq.com/monitors/4757927) · pages in Datadog
+[SES] HIGH EMAIL SENDS · Datadog [4757927](https://us5.datadoghq.com/monitors/4757927) · notifies in Datadog
 
-Comparison: Replay, 2026-11-13 05:00 to 11-28 00:00 UTC: Datadog warned twice on 11-20, at 22:29 for 3 minutes and at 22:36 for 7; Grafana warned a minute later each time, for the same lengths, and neither went critical. Live, 2026-11-27 23:43 to 11-28 00:48 UTC: neither fired.
+Comparison: Replay, 2026-11-13 05:00 to 11-28 00:00 UTC: Datadog warned twice on 11-20, at 22:29 for 3 minutes and at 22:36 for 7; Grafana warned a minute later each time, for the same lengths, and neither went critical. Live, 2026-11-27 23:43 to 11-28 00:48 UTC: neither fired. Since 2026-12-05 the monitor notifies instead of paging and has no warning band.
 
-- Rules: `dd-2ac9f2f73291-crit` (critical, > 250), `dd-2ac9f2f73291-warn` (warning, > 200)
+- Rules: `dd-2ac9f2f73291-crit` (critical, > 250)
 - `ses`: sum over 1h, 15m late. CloudWatch us-east-1: `AWS/SES Send {} Sum` per minute
 - Value: `$ses`.
 - Translation: Sends summed over the hour, as Datadog's `sum(last_1h)` of per-minute sums (`aws.ses.send.sum`). Datadog groups by account, but has SES data from one, the account Grafana reads, and only in us-east-1; CloudWatch has no SES sends in us-east-2, us-west-2 or eu-west-1: 37 in both when compared.
@@ -928,14 +901,15 @@ Rule group `Datadog graphql-soup` (every 1m).
 
 ### `graphql-soup-dss-5xx`
 
-[PROD] GraphQL soup: cloud-storage-service target group 5xx · Datadog [23404593](https://us5.datadoghq.com/monitors/23404593) · pages in Datadog
+[PROD] GraphQL soup: cloud-storage-service target group 5xx rate · Datadog [23404593](https://us5.datadoghq.com/monitors/23404593) · pages in Datadog
 
-Comparison: Replay, 2026-11-13 05:00 to 11-28 00:00 UTC: each of Datadog's 129 warning or critical episodes overlaps a Grafana one, which starts a median minute earlier and ends a minute later, 106 of them within 5 minutes at both ends; 115 of Grafana's 118 overlap a Datadog one, and the other 3 lasted 1 to 2 minutes. Same state (OK, warning, critical) in 98.3% of minutes. Live, 2026-11-27 23:43 to 11-28 00:48 UTC: neither fired.
+Comparison: Not compared since the monitor became a rate on 2026-12-05. As a count (> 25, warning > 10), replay 2026-11-13 05:00 to 11-28 00:00 UTC: 115 of Grafana's 118 episodes overlapped Datadog's 129, same state in 98.3% of minutes.
 
-- Rules: `dd-62f0debe358f-crit` (critical, > 25), `dd-62f0debe358f-warn` (warning, > 10)
+- Rules: `dd-62f0debe358f-crit` (critical, > 0.005)
 - `errors`: sum over 15m. CloudWatch us-east-1: `AWS/ApplicationELB HTTPCode_Target_5XX_Count {LoadBalancer=app/prod-gateway-alb/8e99d35bdc70b1c9, TargetGroup=targetgroup/prod-cloud-storage-service-tg/efcc30d4d72a4d50} Sum` per minute
-- Value: `$errors`.
-- Translation: The target group's 5xx count on prod-gateway-alb, its only load balancer, summed over 15 minutes. No 5xx means no datapoints, which is OK.
+- `requests`: sum over 15m. CloudWatch us-east-1: `AWS/ApplicationELB RequestCount {LoadBalancer=app/prod-gateway-alb/8e99d35bdc70b1c9, TargetGroup=targetgroup/prod-cloud-storage-service-tg/efcc30d4d72a4d50} Sum` per minute
+- Value: `$errors / ($requests + 1000)`; once firing, a rule resolves only when the value is no longer > 0.004, Datadog's recovery threshold.
+- Translation: The target group's 5xx responses as a share of its requests on prod-gateway-alb, its only load balancer, over 15 minutes, with 1,000 added to the requests as Datadog's query does, so a quiet window needs more errors to cross 0.5%. No 5xx means no datapoints, which sums to 0.
 
 ### `gateway-alb-rejected-connections`
 
@@ -1734,22 +1708,13 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 
 ## `monitors/macrodb.ts`
 
-Rule groups `Datadog macrodb every 5m` (every 5m), `Datadog macrodb` (every 1m).
+Rule group `Datadog macrodb` (every 1m).
 
 ### `macrodb-free-storage-forecast`
 
-[PROD] macro-db-prod free storage forecast to run low within a week · Datadog [23404619](https://us5.datadoghq.com/monitors/23404619) · notifies in Datadog
+[PROD] macro-db-prod storage forecast to reach 90% of its autoscaling cap within two weeks · Datadog [23404619](https://us5.datadoghq.com/monitors/23404619) · notifies in Datadog
 
-Comparison: Live from 2026-11-30 08:06 UTC, its first evaluations: both instances critical (the band's low edge within the week: 37 GB for macro-db-prod, 118 GB for its replica), as in Datadog, which has been in Alert on both since 11-27 07:16 UTC.
-
-- Rules: `dd-b9093b523f81-crit` (critical, <= 500000000000), in `Datadog macrodb every 5m`
-- `points`: count over 168h. CloudWatch us-east-1: `FILL(SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="FreeStorageSpace" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="macro-db-prod-read-replica")', 'Average', 3600), LINEAR)`
-- `mean`: mean over 168h. CloudWatch us-east-1: `FILL(SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="FreeStorageSpace" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="macro-db-prod-read-replica")', 'Average', 3600), LINEAR)`
-- `running`: mean over 168h. CloudWatch us-east-1: `RUNNING_SUM(FILL(SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="FreeStorageSpace" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="macro-db-prod-read-replica")', 'Average', 3600), LINEAR))`
-- `square`: mean over 168h. CloudWatch us-east-1: `FILL(SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="FreeStorageSpace" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="macro-db-prod-read-replica")', 'Average', 3600), LINEAR)^2`
-- `repeated`: count over 168h. CloudWatch us-east-1: `FILL(SEARCH('{AWS/RDS,DBInstanceIdentifier} MetricName="FreeStorageSpace" (DBInstanceIdentifier="macro-db-prod" OR DBInstanceIdentifier="macro-db-prod-read-replica")', 'Average', 3600), REPEAT)`
-- Value: `$mean + (6 * ($points + 1) * $mean - 12 * $running) / (($points + 1) * ($points - 1)) * (($points - 1) / 2 + $repeated - $points + 168 * ((6 * ($points + 1) * $mean - 12 * $running) / (($points + 1) * ($points - 1)) < 0)) - abs($square - $mean * $mean - (6 * ($points + 1) * $mean - 12 * $running) / (($points + 1) * ($points - 1)) * (6 * ($points + 1) * $mean - 12 * $running) / (($points + 1) * ($points - 1)) * ($points * $points - 1) / 12) ** 0.5`; no data keeps the last state, and a missing series keeps its state for a day; while `$points >= 2` is false the rule keeps its state.
-- Translation: Datadog's linear forecast of each instance's hourly mean (its `min:` is across an instance's series, of which there is one, and its forecast rolls each hour up by the mean), a line fitted to the last week, at its lowest in the next week less one deviation, the low edge of Datadog's band. `macro-db-prod*` is the primary and its replica. The band is one standard deviation of the week's points around the line; Datadog doesn't document how it sizes its band, and its `model='default'` may also refit after a level shift, where this is a plain least-squares fit.
+Not ported. Datadog forecasts used bytes, `aws.rds.total_storage_space` less free, against the 10,000 GiB autoscaling cap. Grafana has no allocated-storage series (CloudWatch has only free space), and a forecast of free space alone resets at every autoscale step, so its shadow was removed (alerting.nix's deleteRules).
 
 ### `macrodb-primary-freeable-memory`
 
@@ -1780,6 +1745,12 @@ Already a Grafana rule: `macrodb-load-crit`, `macrodb-load-warn`. The rule is in
 [PROD] macro-db-prod CPU high · Datadog [23404614](https://us5.datadoghq.com/monitors/23404614) · notifies in Datadog
 
 Already a Grafana rule: `macrodb-cpu-crit`, `macrodb-cpu-warn`. The rule is in `prod-alerts.nix` (with its panel on the Prod alerts dashboard), with the same query: Each instance's `CPUUtilization` Average, averaged over 15 minutes, warning above 70 and critical above 85%. Grafana pages on critical; Datadog's copy only notifies.
+
+### `macrodb-primary-cpu-saturated`
+
+[PROD] macro-db-prod CPU saturated · Datadog not deployed · notifies in Datadog
+
+Already a Grafana rule: `macrodb-primary-cpu-saturated-crit`. The rule is in `prod-alerts.nix` (with its panel on the Prod alerts dashboard), with the same query: macro-db-prod's `CPUUtilization` Average, firing when every minute of five is at least 90% and resolving once every minute of five is under 80%. Datadog's copy reads the same minimum 15 minutes late and recovers once that minimum is under 80. It notifies, as Datadog's copy will once the monitoring stack deploys it.
 
 ### `macrodb-primary-connections`
 

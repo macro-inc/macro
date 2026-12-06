@@ -31,7 +31,7 @@ use crate::{
     rate_limit_config::RATE_LIMIT_CONFIG,
 };
 use channels::domain::{
-    models::{ChannelType, CreateChannelRequest},
+    models::{CreateChannelRequest, CreateChannelType},
     ports::ChannelService,
 };
 use favorites::domain::ports::FavoritesService;
@@ -659,7 +659,7 @@ fn spawn_human_signup_content(ctx: &ApiContext, user_id: &str, email: &str) {
                     owner_id.clone(),
                     CreateChannelRequest {
                         name: Some(support_channel_name),
-                        channel_type: ChannelType::Private,
+                        channel_type: CreateChannelType::Private,
                         team_id: None,
                         auto_join_team: false,
                         participants,

@@ -44,7 +44,7 @@ codex_cloud_agents = { path = "../../crates/codex_cloud_agents" }
 cursor_api_key = { path = "../../crates/cursor_api_key" }
 cursor_cloud_agents = { path = "../../crates/cursor_cloud_agents" }
 aes-gcm = { workspace = true }
-calendar_events = { path = "../../crates/calendar_events" }
+calendar_events = { path = "../../crates/calendar_events", features = ["postgres"] }
 analytics_client = { path = "../../crates/analytics_client" }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
@@ -55,6 +55,7 @@ async-stripe = { workspace = true, default-features = false, features = [
 ] }
 async-stripe-webhook = { version = "1.0.0-alpha.4", default-features = false }
 aws-sdk-kms = { workspace = true }
+macro_kms = { path = "../../crates/macro_kms" }
 aws-sdk-secretsmanager = { workspace = true }
 aws-sdk-sesv2 = { workspace = true }
 aws-sdk-sqs = { workspace = true }

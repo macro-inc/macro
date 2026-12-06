@@ -42,9 +42,8 @@ mod ports;
 pub use list::{ProxyListError, lapses_after, parse_proxy_list};
 pub use models::{
     BrowserNetworkEvent, BrowserNetworkEventKind, BrowserNetworkEventReason, BrowserNetworkEvents,
-    CheckRecorded, EncryptedProxyCredentials, EventCursor, ExistingProxy, HeldLease, ImportReport,
-    ImportWrite, ImportedProxy, PoolCounts, ProxyAtGeneration, ProxyCredentials, ProxyStatus,
-    RoundReport, StoredProxy,
+    CheckRecorded, EventCursor, ExistingProxy, HeldLease, ImportReport, ImportWrite, ImportedProxy,
+    PoolCounts, ProxyAtGeneration, ProxyCredentials, ProxyStatus, RoundReport, StoredProxy,
 };
 pub use ports::{BrowserProxyStore, ProbeVerdict, ProxyCredentialsCipher, ProxyProber};
 
@@ -232,11 +231,6 @@ enum NetworkMode {
     Residential,
     Direct,
 }
-
-/// Another change to a proxy kept winning over the import's.
-#[derive(Debug, thiserror::Error)]
-#[error("a proxy kept changing during its import; import the list again")]
-struct ImportContended;
 
 /// The agent and team a browser network key was issued for.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -566,7 +560,7 @@ where
             }
             // Only a proxy found is unchanged, revived or replaced.
             (ImportAction::Unchanged | ImportAction::Revive | ImportAction::Replace, None) => {
-                return Err(TeamAgentError::internal(ImportContended));
+                return Err(TeamAgentError::ImportContended);
             }
         })
     }
@@ -1049,7 +1043,7 @@ where
                     break report;
                 }
                 None if attempt < IMPORT_ATTEMPTS => continue,
-                None => return Err(TeamAgentError::internal(ImportContended)),
+                None => return Err(TeamAgentError::ImportContended),
             }
         };
         tracing::info!(

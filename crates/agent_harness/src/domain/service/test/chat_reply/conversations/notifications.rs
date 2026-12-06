@@ -43,8 +43,8 @@ async fn a_running_quiet_batch_leaves_the_next_conversation_message_queued(pool:
         .enqueue(
             PendingNotification::new(ProduceNotification {
                 session_id: session,
-                subject_id: "quiet".into(),
                 event: NotificationEvent::AppConnected {
+                    app_slug: "quiet".into(),
                     app: "Calendar".into(),
                 },
                 dedupe_key: None,

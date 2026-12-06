@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Regenerates crates/pptx_engine/fonts from system font packages
-# (fonts-crosextra-carlito, fonts-crosextra-caladea, fonts-liberation, fonts-dejavu-core)
-# and the Noto Arabic and Hebrew fonts (downloaded from notofonts.github.io).
+# (fonts-crosextra-carlito, fonts-crosextra-caladea, fonts-liberation, fonts-dejavu-core),
+# Gelasio (downloaded from its GitHub repository), and the Noto Arabic,
+# Hebrew and Indic fonts (downloaded from notofonts.github.io).
 # Requires fonttools (`pip install fonttools`) and curl.
 set -euo pipefail
 OUT="$(cd "$(dirname "$0")/../fonts" && pwd)"
@@ -16,6 +17,18 @@ for f in /usr/share/fonts/truetype/crosextra/*.ttf \
     --no-hinting --desubroutinize --name-IDs='*' --name-languages='*' \
     --output-file="$OUT/$(basename "$f")"
 done
+
+# Gelasio (Georgia's metric-compatible stand-in), bundled only in native
+# builds; browsers fetch it on demand.
+GELASIO="https://raw.githubusercontent.com/SorkinType/Gelasio/4d7a1d2c662582095982a3851e50d7f1e034255b/fonts/ttf"
+GTMP="$(mktemp -d)"
+for w in Regular Bold Italic BoldItalic; do
+  curl -sSfL -o "$GTMP/Gelasio-$w.ttf" "$GELASIO/Gelasio-$w.ttf"
+  pyftsubset "$GTMP/Gelasio-$w.ttf" --unicodes="$UNI" --layout-features='kern,liga,clig,locl,mark,mkmk,ccmp' \
+    --no-hinting --desubroutinize --name-IDs='*' --name-languages='*' \
+    --output-file="$OUT/Gelasio-$w.ttf"
+done
+rm -rf "$GTMP"
 
 # Arabic and Hebrew: their own letters (with the Arabic presentation forms and
 # the layout features shaping uses); other text falls back to the faces above.
@@ -40,3 +53,25 @@ for f in NotoSansHebrew NotoSerifHebrew; do
       --no-hinting --desubroutinize --name-IDs='*' --output-file="$OUT/$f-$w.ttf"
   done
 done
+
+# Indic scripts, bundled only in native builds (browsers fetch them on
+# demand): each script's letters with basic Latin, dandas, joiners and the
+# rupee sign, and every layout feature (Indic shaping uses most of them).
+COMMON='U+0020-007E,U+00A0,U+0964-0965,U+200B-200D,U+20B9,U+25CC'
+while read -r f range; do
+  for w in Regular Bold; do
+    curl -sSfL -o "$TMP/$f-$w.ttf" "$NOTO/$f/hinted/ttf/$f-$w.ttf"
+    pyftsubset "$TMP/$f-$w.ttf" --unicodes="$COMMON,$range" --layout-features='*' \
+      --no-hinting --desubroutinize --name-IDs='*' --output-file="$OUT/$f-$w.ttf"
+  done
+done <<'EOF'
+NotoSansDevanagari U+0900-097F,U+A8E0-A8FF,U+1CD0-1CFF
+NotoSansBengali U+0980-09FF
+NotoSansGurmukhi U+0A00-0A7F
+NotoSansGujarati U+0A80-0AFF
+NotoSansOriya U+0B00-0B7F
+NotoSansTamil U+0B80-0BFF
+NotoSansTelugu U+0C00-0C7F
+NotoSansKannada U+0C80-0CFF
+NotoSansMalayalam U+0D00-0D7F
+EOF

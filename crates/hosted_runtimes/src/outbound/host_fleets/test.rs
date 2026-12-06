@@ -3,13 +3,6 @@ use uuid::Uuid;
 use super::*;
 use crate::domain::models::HostConnection;
 
-fn images() -> GuestImages<GuestImage> {
-    GuestImages {
-        regular: GuestImage::try_new("macro-box/2026-11-17").unwrap(),
-        agent: GuestImage::try_new("macro-box-agent/2026-11-17").unwrap(),
-    }
-}
-
 fn settings() -> FirecrackerSettings {
     FirecrackerSettings {
         control_plane_id: ControlPlaneId::try_new("test-a").unwrap(),
@@ -17,7 +10,6 @@ fn settings() -> FirecrackerSettings {
         client_key_pem: zeroize::Zeroizing::new("not a key".to_owned()),
         connect_timeout: Duration::from_secs(5),
         request_timeout: Duration::from_secs(60),
-        images: images(),
     }
 }
 

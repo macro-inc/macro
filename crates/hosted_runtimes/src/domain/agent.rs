@@ -2,11 +2,10 @@
 //!
 //! This crate knows only which agent account a computer runs; the persona
 //! (its credentials, workspace and prompt) belongs to `team_agents`. At
-//! enrollment the operator asks an [`AgentEnrollmentSource`] for the agent's
-//! environment and hands it to macrod inside the [`Enrollment`], which writes
-//! it where the guest's brain reads it.
-//!
-//! [`Enrollment`]: crate::domain::enrollment::Enrollment
+//! the agent's first start the harness asks an [`AgentEnrollmentSource`] for
+//! the agent's environment and hands it to the guest daemon in
+//! `agent.deliver` ([`AgentEnrollment::deliver_command`]), which writes it
+//! where the guest's brain reads it.
 
 use std::{collections::BTreeMap, future::Future, pin::Pin};
 
@@ -105,23 +104,59 @@ impl Drop for AgentEnv {
     }
 }
 
-/// What macrod needs to run the agent a computer was bought for.
+/// What the guest needs to run the agent a computer was bought for.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AgentEnrollment {
     /// The agent's Macro account.
     pub agent_user_id: MacroUserIdStr<'static>,
     /// The environment the guest's brain runs with. Never the computer's
-    /// browser network key: a caller that forwards it whole hands it to the
-    /// agent on an image that installs it whole.
+    /// browser network key, which the agent must not read.
     pub env: AgentEnv,
-    /// The computer's browser network key, apart from `env` so only a
-    /// caller that knows it reads it: the agent harness adds it to the
-    /// environment of a runtime whose image keeps it from the agent
-    /// (`agent_runtime_protocol`'s `ACCEPTS_BROWSER_NETWORK_KEY`). An older
-    /// caller ignores the field, so its computers get no key and browse
-    /// directly.
+    /// The computer's browser network key, apart from `env`: only the
+    /// browser network gets it ([`Self::deliver_command`]). An older issuer
+    /// leaves it out, so its computers get no key and browse directly.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub browser_network_key: Option<AgentSecret>,
+}
+
+/// What the browser network reads from the agent's environment besides
+/// the computer's browser network key (`nix/macro-box/files/agent-browser-net`).
+const BROWSER_NETWORK_VARIABLES: [&str; 4] = [
+    "OVERRIDE_AGENT_HARNESS_SERVICE_URL",
+    "MACRO_GATEWAY",
+    "OVERRIDE_AGENT_HARNESS_EGRESS_URL",
+    "MACRO_API_KEY",
+];
+
+impl AgentEnrollment {
+    /// The guest daemon's `agent.deliver`: the agent's environment, and
+    /// apart from it what the browser network loads (the computer's browser
+    /// network key and the addresses and key it needs). Without a browser
+    /// network key the browser network gets nothing, and the agent's browser
+    /// browses directly.
+    pub fn deliver_command(&self) -> teammate_guest_protocol::command::AgentCommand {
+        use teammate_guest_protocol::command::{AgentCommand, BROWSER_NETWORK_KEY, Environment};
+
+        let environment: BTreeMap<String, String> = self
+            .env
+            .expose()
+            .iter()
+            .map(|(key, value)| (key.as_str().to_owned(), value.clone()))
+            .collect();
+        let mut browser_network = BTreeMap::new();
+        if let Some(key) = &self.browser_network_key {
+            browser_network.insert(BROWSER_NETWORK_KEY.to_owned(), key.expose().to_owned());
+            for name in BROWSER_NETWORK_VARIABLES {
+                if let Some(value) = environment.get(name) {
+                    browser_network.insert(name.to_owned(), value.clone());
+                }
+            }
+        }
+        AgentCommand::Deliver {
+            environment: Environment(environment),
+            browser_network: Environment(browser_network),
+        }
+    }
 }
 
 /// A credential for the computer, apart from the agent's environment.

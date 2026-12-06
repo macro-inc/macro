@@ -11,14 +11,18 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use crate::domain::ids::HostId;
-use crate::domain::image::{GuestImage, GuestImages};
+use crate::domain::guest::command::SharedGuestCommands;
+use crate::domain::ids::{ComputerId, HostId};
 use crate::domain::models::{ControlPlaneId, HostRecord};
 use crate::domain::ports::{FleetHandle, Fleets};
+use crate::domain::runtime_update::{
+    GuestRuntimeUpdate, GuestRuntimeUpdateReport, RuntimeBundle, RuntimeUpdateProgress,
+};
 use crate::outbound::configured_fleet::ConfiguredFleet;
 use crate::outbound::firecracker_fleet::{
     FirecrackerFleet, FirecrackerFleetConfig, FirecrackerFleetError,
 };
+use crate::outbound::guest_runtime_update::{GuestSocketRuntimeUpdate, GuestSocketUpdateError};
 use firecracker_host_api::client::HostEndpoint;
 
 #[cfg(test)]
@@ -37,8 +41,6 @@ pub struct FirecrackerSettings {
     pub connect_timeout: Duration,
     /// Time for a whole request.
     pub request_timeout: Duration,
-    /// Image names new computers are restored from.
-    pub images: GuestImages<GuestImage>,
 }
 
 impl std::fmt::Debug for FirecrackerSettings {
@@ -46,7 +48,6 @@ impl std::fmt::Debug for FirecrackerSettings {
         formatter
             .debug_struct("FirecrackerSettings")
             .field("control_plane_id", &self.control_plane_id)
-            .field("images", &self.images)
             .finish_non_exhaustive()
     }
 }
@@ -73,11 +74,13 @@ pub enum HostFleetsError {
     Firecracker(#[from] FirecrackerFleetError),
 }
 
-/// Every host's fleet.
+/// Every host's fleet, and the agent computers' runtime updates over their
+/// guest daemons' sockets, whichever host holds them.
 pub struct HostFleets {
     home: Option<ConfiguredFleet>,
     firecracker: Option<FirecrackerSettings>,
     built: Mutex<HashMap<HostId, (HostRecord, Arc<ConfiguredFleet>)>>,
+    guest_runtime: Option<GuestSocketRuntimeUpdate<SharedGuestCommands>>,
 }
 
 impl HostFleets {
@@ -88,9 +91,47 @@ impl HostFleets {
             home,
             firecracker,
             built: Mutex::new(HashMap::new()),
+            guest_runtime: None,
         }
     }
 
+    /// Update agent computers' runtimes through `commands`; without it every
+    /// update fails, its result unknown.
+    pub fn with_guest_commands(mut self, commands: SharedGuestCommands) -> Self {
+        self.guest_runtime = Some(GuestSocketRuntimeUpdate::new(commands));
+        self
+    }
+
+    fn guest_runtime(
+        &self,
+    ) -> Result<&GuestSocketRuntimeUpdate<SharedGuestCommands>, GuestSocketUpdateError> {
+        self.guest_runtime
+            .as_ref()
+            .ok_or(GuestSocketUpdateError::NoGuestCommands)
+    }
+}
+
+impl GuestRuntimeUpdate for HostFleets {
+    type Err = GuestSocketUpdateError;
+
+    async fn update_guest_runtime(
+        &self,
+        computer: ComputerId,
+        update: uuid::Uuid,
+        bundle: &RuntimeBundle,
+        progress: tokio::sync::mpsc::UnboundedSender<RuntimeUpdateProgress>,
+    ) -> Result<GuestRuntimeUpdateReport, Self::Err> {
+        self.guest_runtime()?
+            .update_guest_runtime(computer, update, bundle, progress)
+            .await
+    }
+
+    async fn runtime_update_settled(&self, computer: ComputerId) -> Result<(), Self::Err> {
+        self.guest_runtime()?.runtime_update_settled(computer).await
+    }
+}
+
+impl HostFleets {
     fn build(&self, host: &HostRecord) -> Result<ConfiguredFleet, HostFleetsError> {
         let settings = self
             .firecracker
@@ -115,7 +156,6 @@ impl HostFleets {
             },
             FirecrackerFleetConfig {
                 control_plane_id: settings.control_plane_id.clone(),
-                images: settings.images.clone(),
                 host_name: host.name.clone(),
             },
         )?))

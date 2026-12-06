@@ -23,6 +23,7 @@ pub fn fonts() -> &'static FontDb {
                 db.register(bytes);
             }
         }
+        db.register_synthetic();
         db
     })
 }

@@ -60,7 +60,7 @@ fn a_tool_turn_streams_calls_results_and_its_end() {
                 "sessionUpdate": "agent_message_chunk",
                 "content": {"type": "text", "text": "Built it."},
             })),
-            LogEvent::TurnEnded("end_turn"),
+            LogEvent::TurnEnded(StopReason::EndTurn),
         ]
     );
 }
@@ -153,7 +153,7 @@ fn api_messages_snapshot() {
             }
             LogEvent::TurnEnded(stop) => (
                 "_session/turn_complete",
-                json!({"sessionId":"s", "outcome":{"kind":if stop == "cancelled" {"cancelled"} else {"finished"}}}),
+                json!({"sessionId":"s", "outcome":{"kind":if stop == StopReason::Cancelled {"cancelled"} else {"finished"}}}),
             ),
         };
         wire.push_str(&json!({"direction":"to_server", "content":{"type":"acp", "jsonrpc":"2.0", "method":method, "params":params}}).to_string());
@@ -235,7 +235,10 @@ fn an_interrupt_cancels_the_turn_instead_of_opening_one() {
         "type": "user", "uuid": "i1", "interruptedMessageId": "msg_1",
         "message": {"content": [{"type": "text", "text": "[Request interrupted by user]"}]}
     }));
-    assert_eq!(log.entry(&tagged), [LogEvent::TurnEnded("cancelled")]);
+    assert_eq!(
+        log.entry(&tagged),
+        [LogEvent::TurnEnded(StopReason::Cancelled)]
+    );
 
     // Older CLIs write the marker without the tag, after the refused tool.
     let untagged = line(json!({
@@ -254,7 +257,7 @@ fn an_interrupt_cancels_the_turn_instead_of_opening_one() {
                 "status": "failed",
                 "content": [{"type": "content", "content": {"type": "text", "text": "The user doesn't want to proceed"}}],
             })),
-            LogEvent::TurnEnded("cancelled"),
+            LogEvent::TurnEnded(StopReason::Cancelled),
         ]
     );
 }

@@ -1,4 +1,4 @@
-use super::{ComputerRole, ControlPlaneId, GuestImage};
+use super::{ComputerRole, ControlPlaneId, DeploymentEnvironment, GuestImage};
 
 #[test]
 fn invalid_values_do_not_deserialize() {
@@ -17,5 +17,17 @@ fn a_computer_role_is_its_snake_case_name_on_every_wire() {
     ] {
         assert_eq!(serde_json::to_value(role).unwrap(), wire);
         assert_eq!(role.to_string(), wire);
+    }
+}
+
+#[test]
+fn a_deployment_environment_is_its_span_name_on_every_wire() {
+    for (environment, wire) in [
+        (DeploymentEnvironment::Production, "prod"),
+        (DeploymentEnvironment::Develop, "dev"),
+        (DeploymentEnvironment::Local, "local"),
+    ] {
+        assert_eq!(serde_json::to_value(environment).unwrap(), wire);
+        assert_eq!(environment.to_string(), wire);
     }
 }

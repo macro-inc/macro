@@ -159,6 +159,7 @@ const traced = (
     const answered = await answer();
     span.set('agent.migration.status', answered.status);
     span.set('agent.migration.synced', answered.synced);
+    span.set('agent.migration.restart_pending', answered.restarting);
     await tellOwner(context, span, answered, decidedBy);
     return answered;
   });
@@ -193,6 +194,10 @@ export const stageMigration = (
  * When it doesn't ask your owner and you decided it yourself (no
  * `decidedBy`), your owner gets a DM with its owner message once it changed
  * your repository: don't send one too.
+ *
+ * An answer is a commit outside `state/`, so you restart onto it once
+ * nothing runs (`restarting`), as onto a landing: until then you run the
+ * behavior you started with, and runtime updates wait.
  */
 export const applyMigration = (
   context: MigrationsContext,
@@ -210,6 +215,7 @@ export const applyMigration = (
     }
     span.set('agent.migration.status', answered.status);
     span.set('agent.migration.synced', answered.synced);
+    span.set('agent.migration.restart_pending', answered.restarting);
     await tellOwner(context, span, answered, decidedBy);
     return answered;
   });

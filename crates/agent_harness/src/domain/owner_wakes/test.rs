@@ -48,22 +48,19 @@ fn woken(notifications: Vec<Notification>, reply: &str) -> RecordedTurn {
     }
 }
 
-fn notification(subject: impl ToString, event: NotificationEvent) -> Notification {
+fn notification(event: NotificationEvent) -> Notification {
     Notification {
         id: macro_uuid::generate_uuid_v7(),
-        subject_id: subject.to_string(),
         created_at: "2026-12-03T00:00:00Z".into(),
         event,
     }
 }
 
 fn connected(app: &str) -> Notification {
-    notification(
-        app,
-        NotificationEvent::AppConnected {
-            app: "Google Sheets".into(),
-        },
-    )
+    notification(NotificationEvent::AppConnected {
+        app_slug: app.into(),
+        app: "Google Sheets".into(),
+    })
 }
 
 fn outcome(by: &MacroUserIdStr<'static>) -> ReviewOutcome {
@@ -78,25 +75,28 @@ fn outcome(by: &MacroUserIdStr<'static>) -> ReviewOutcome {
 /// `by` approved `review`, and the actions it started are done.
 fn decided(review: Uuid, by: &MacroUserIdStr<'static>) -> Vec<Notification> {
     vec![
-        notification(review, NotificationEvent::ReviewDecided(outcome(by))),
-        notification(
+        notification(NotificationEvent::ReviewDecided {
             review,
-            NotificationEvent::ReviewSettled(ReviewSettlement::Actions(outcome(by))),
-        ),
+            outcome: outcome(by),
+        }),
+        notification(NotificationEvent::ReviewSettled {
+            review,
+            settlement: ReviewSettlement::Actions(outcome(by)),
+        }),
     ]
 }
 
 fn planned(review: Uuid) -> Notification {
-    notification(
+    notification(NotificationEvent::ImportPlanned {
         review,
-        NotificationEvent::ImportPlanned(ImportPlan {
+        plan: ImportPlan {
             source: Default::default(),
             copy: 1,
             task_lists: 0,
             skipped: 0,
             by_hand: 0,
-        }),
-    )
+        },
+    })
 }
 
 fn origin(raised_in: &RecordedTurn) -> ReviewOrigin {
@@ -218,9 +218,9 @@ fn an_import_planned_for_the_owner_acts_for_the_owner() {
 fn a_settled_import_follows_its_reviews_decision() {
     let review = Uuid::now_v7();
     let asked = prompted(Some(owner()), "Planning the import.");
-    let settled = notification(
+    let settled = notification(NotificationEvent::ReviewSettled {
         review,
-        NotificationEvent::ReviewSettled(ReviewSettlement::Import {
+        settlement: ReviewSettlement::Import {
             import: serde_json::from_value(serde_json::json!({
                 "outcome": "completed",
                 "imported": 0, "planned": 0, "documents": 0, "databases": 0,
@@ -229,8 +229,8 @@ fn a_settled_import_follows_its_reviews_decision() {
                 "waitingOnTeammates": 0, "failures": [], "handItems": []
             }))
             .expect("a settlement"),
-        }),
-    );
+        },
+    });
     for (decided_by, for_owner) in [(owner(), true), (other(), false)] {
         let origins = HashMap::from([(
             review,

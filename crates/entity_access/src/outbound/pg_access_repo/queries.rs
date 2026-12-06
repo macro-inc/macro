@@ -37,7 +37,9 @@ pub mod database_access;
 pub mod database_row_access;
 pub mod document_access;
 pub mod email_thread_shares;
+pub mod entity_accessor;
 pub mod entity_audiences;
+pub mod entity_teams;
 pub mod foreign_entity_access;
 pub mod form_access;
 pub mod import_access;
@@ -58,6 +60,25 @@ mod typed_owner_test;
 /// Type safety for source ids for entity_access table
 #[derive(Debug, Clone)]
 pub struct SourceIds(pub Vec<String>);
+
+/// Whether an anyone-with-the-link share (`linkShare = 'PUBLIC'`) grants its
+/// level. A team link (`linkShare = 'TEAM'`) grants the owner's teammates
+/// either way: it names who may open the link.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PublicLinks {
+    /// A public link grants its level to anyone who opens it.
+    Grant,
+    /// Only a relationship with the entity grants access: ownership, a share,
+    /// a team, project or channel grant, or a team link.
+    Ignore,
+}
+
+impl PublicLinks {
+    /// Bound into the queries as the condition a public link must also meet.
+    fn grants(self) -> bool {
+        self == Self::Grant
+    }
+}
 
 type UserSourceIdsKey = (DatabaseKey, String);
 type UserSourceIds = Result<Arc<SourceIds>, Arc<sqlx::Error>>;
@@ -222,8 +243,8 @@ pub async fn get_team_scope_source_ids(
     Ok(SourceIds(source_ids))
 }
 
-/// Grabs all user IDs with access to an entity via the entity_access table.
-#[tracing::instrument(skip(pool), err)]
+/// Grabs all user IDs with access to an entity via the entity_access table,
+/// cached for 10 s per process. [`get_entity_users_uncached`] reads through.
 #[cfg_attr(
     not(test),
     cached(
@@ -234,6 +255,17 @@ pub async fn get_team_scope_source_ids(
     )
 )]
 pub(in crate::outbound::pg_access_repo) async fn get_entity_users(
+    pool: &Pool<Postgres>,
+    entity_id: &uuid::Uuid,
+    entity_type: EntityType,
+) -> anyhow::Result<Vec<MacroUserIdStr<'static>>> {
+    get_entity_users_uncached(pool, entity_id, entity_type).await
+}
+
+/// Grabs all user IDs with access to an entity via the entity_access table,
+/// reading the database every time.
+#[tracing::instrument(skip(pool), err)]
+pub(in crate::outbound::pg_access_repo) async fn get_entity_users_uncached(
     pool: &Pool<Postgres>,
     entity_id: &uuid::Uuid,
     entity_type: EntityType,
@@ -275,47 +307,7 @@ pub(in crate::outbound::pg_access_repo) async fn get_entity_users(
         vec![]
     };
 
-    let mut users: Vec<MacroUserIdStr<'static>> = sqlx::query_scalar!(
-        r#"
-    SELECT user_id FROM (
-        -- Direct user grants
-        SELECT source_id as user_id FROM entity_access
-        WHERE entity_id = $1 AND entity_type = $2 AND source_type = 'user'
-
-        UNION ALL
-
-        -- Channel Members
-        SELECT cp.user_id FROM comms_channel_participants cp
-        WHERE cp.left_at IS NULL AND cp.channel_id IN (
-            SELECT source_id::uuid FROM entity_access
-            WHERE entity_id = $1 AND entity_type = $2 AND source_type = 'channel'
-        )
-
-        UNION ALL
-
-        -- Team Members
-        SELECT tu.user_id FROM team_user tu
-        WHERE tu.team_id IN (
-            SELECT source_id::uuid FROM entity_access
-            WHERE entity_id = $1 AND entity_type = $2 AND source_type = 'team'
-        )
-    ) AS combined_users
-
-    "#,
-        entity_id,
-        entity_type.as_ref(),
-    )
-    .fetch_all(pool)
-    .await?
-    .into_iter()
-    .filter_map(|u| {
-        u.and_then(|u| {
-            MacroUserIdStr::parse_from_str(u.as_str())
-                .ok()
-                .map(|u| u.into_owned())
-        })
-    })
-    .collect::<Vec<MacroUserIdStr<'static>>>();
+    let mut users = entity_access_db_utils::entity_users(pool, entity_id, entity_type).await?;
 
     // add in email owner (if applicable)
     users.append(&mut email_owner);

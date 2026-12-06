@@ -1,6 +1,6 @@
 import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
 import ArrowRightIcon from '@icon/system/regular/arrow-right.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
+import { Spinner } from '@ui/components/Spinner';
 import { Show } from 'solid-js';
 import { GRANOLA_APP_SLUG, GRANOLA_ICON_URL } from '../core/granola';
 
@@ -37,7 +37,7 @@ export function GranolaPromoChip(props: {
           <ArrowRightIcon class="size-3.5 shrink-0 text-ink-muted transition-transform group-hover:translate-x-0.5 group-hover:text-ink" />
         }
       >
-        <SpinnerIcon class="size-3.5 shrink-0 animate-spin text-ink-muted" />
+        <Spinner decorative class="size-3.5 shrink-0 text-ink-muted" />
       </Show>
     </button>
   );

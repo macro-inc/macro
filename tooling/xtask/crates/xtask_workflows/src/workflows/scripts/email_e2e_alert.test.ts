@@ -532,6 +532,26 @@ describe('findings', () => {
     assert.match(message, /Failed tests \(11\): .*`test 7` and 3 more\n/);
   });
 
+  test('a failure to a channel told of failures only links the runs for the current status', () => {
+    const message = failureMessage(
+      { ...CONTEXT, runsUrl: 'https://github.com/o/r/actions/workflows/email_e2e.yml?query=branch%3Amain' },
+      [{ name: 'Email end-to-end (2/3)', step: 'run the email end-to-end scenarios' }],
+      null,
+      null,
+    );
+
+    assert.equal(
+      message,
+      [
+        '🚨 · **Email end-to-end failed on main** · push of `aaaaaaa` fix(email): keep the ‹draft› of a reply ([#123](https://github.com/o/r/pull/123))',
+        'Failed jobs: 2/3 at “run the email end-to-end scenarios”',
+        'No coverage report was written: the failed step’s log says what went wrong.',
+        'No message follows when it passes again: [its runs on main](https://github.com/o/r/actions/workflows/email_e2e.yml?query=branch%3Amain) show the current status.',
+        '[Run](https://github.com/o/r/actions/runs/1010) · [What to do](https://github.com/o/r/blob/main/docs/development/ci.md#when-an-email-end-to-end-alert-fires)',
+      ].join('\n'),
+    );
+  });
+
   test('a recovery says since when it had failed', () => {
     assert.equal(
       recoveryMessage(CONTEXT, streamRun(7)),

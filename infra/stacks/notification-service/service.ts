@@ -523,3 +523,60 @@ export class NotificationService extends pulumi.ComponentResource {
     );
   }
 }
+
+/**
+ * The SES configuration set notification emails are sent through, publishing
+ * their send, delivery, bounce and complaint events to CloudWatch counted per
+ * notification type (the `notification_type` tag the email adapter sets in
+ * `crates/notification/src/outbound/email.rs`).
+ *
+ * Sends name it once `SES_CONFIGURATION_SET` is in the service's Doppler
+ * config, which must happen only after this resource is deployed: SES rejects
+ * a send that names a configuration set that does not exist.
+ */
+export class NotificationEmailEvents extends pulumi.ComponentResource {
+  public configurationSetName: pulumi.Output<string>;
+
+  constructor(
+    name: string,
+    { tags }: { tags: { [key: string]: string } },
+    opts?: pulumi.ComponentResourceOptions
+  ) {
+    super('my:components:NotificationEmailEvents', name, {}, opts);
+
+    const configurationSet = new aws.sesv2.ConfigurationSet(
+      `${name}-configuration-set`,
+      {
+        configurationSetName: `notification-email-${stack}`,
+        reputationOptions: { reputationMetricsEnabled: true },
+        tags,
+      },
+      { parent: this }
+    );
+
+    new aws.sesv2.ConfigurationSetEventDestination(
+      `${name}-cloudwatch`,
+      {
+        configurationSetName: configurationSet.configurationSetName,
+        eventDestinationName: 'cloudwatch-by-notification-type',
+        eventDestination: {
+          enabled: true,
+          matchingEventTypes: ['SEND', 'DELIVERY', 'BOUNCE', 'COMPLAINT'],
+          cloudWatchDestination: {
+            dimensionConfigurations: [
+              {
+                dimensionName: 'notification_type',
+                dimensionValueSource: 'MESSAGE_TAG',
+                defaultDimensionValue: 'untagged',
+              },
+            ],
+          },
+        },
+      },
+      { parent: this }
+    );
+
+    this.configurationSetName = configurationSet.configurationSetName;
+    this.registerOutputs({ configurationSetName: this.configurationSetName });
+  }
+}

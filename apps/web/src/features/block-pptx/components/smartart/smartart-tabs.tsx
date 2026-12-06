@@ -145,6 +145,7 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
     <>
       <RibbonGroup label="Create Graphic">
         <RibbonPopover
+          large
           label="Add Shape"
           text="Add Shape"
           icon={<PlusSquare class="size-3.5" />}
@@ -152,12 +153,13 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
           testId="pptx-smartart-add-shape"
         >
           {(close) => (
-            <div class="flex w-44 flex-col">
+            <div class="flex min-w-44 flex-col">
               <AddShapeItems smartArt={s()} close={close} />
             </div>
           )}
         </RibbonPopover>
         <RibbonTextButton
+          large
           aria-label="Text Pane"
           tooltip="Show or hide the Text Pane"
           aria-pressed={s().pane.open()}
@@ -165,7 +167,7 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
           data-testid="pptx-smartart-text-pane"
           onClick={() => s().pane.toggle()}
         >
-          <SidebarSimple />
+          <SidebarSimple class="size-4" />
           Text Pane
         </RibbonTextButton>
         <RibbonButton
@@ -207,6 +209,7 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
       </RibbonGroup>
       <RibbonGroup label="Layouts">
         <RibbonPopover
+          large
           label="Layouts"
           text={outline()?.layout.name ?? 'Layouts'}
           icon={<TreeStructure class="size-3.5" />}
@@ -246,6 +249,7 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
       </RibbonGroup>
       <RibbonGroup label="SmartArt Styles">
         <RibbonPopover
+          large
           label="Change Colors"
           text="Change Colors"
           icon={<Palette class="size-3.5" />}
@@ -269,6 +273,7 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
           )}
         </RibbonPopover>
         <RibbonPopover
+          large
           label="SmartArt Styles"
           text={outline()?.styleName ?? 'Styles'}
           icon={<Shapes class="size-3.5" />}
@@ -311,23 +316,25 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
       </RibbonGroup>
       <RibbonGroup label="Reset">
         <RibbonTextButton
+          large
           aria-label="Reset Graphic"
           tooltip="Discard formatting changes to the graphic"
           data-testid="pptx-smartart-reset"
           disabled={!supported()}
           onClick={() => fireAndForget(s().reset(), 'pptx-editor')}
         >
-          <ArrowCounterClockwise />
+          <ArrowCounterClockwise class="size-4" />
           Reset Graphic
         </RibbonTextButton>
         <RibbonPopover
+          large
           label="Convert"
           text="Convert"
           icon={<Swap class="size-3.5" />}
           testId="pptx-smartart-convert"
         >
           {(close) => (
-            <div class="flex w-44 flex-col">
+            <div class="flex min-w-44 flex-col">
               <PopoverItem
                 label="Convert to Text"
                 testId="pptx-smartart-convert-text"

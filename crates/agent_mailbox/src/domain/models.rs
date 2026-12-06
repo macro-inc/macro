@@ -7,6 +7,8 @@ use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
+use crate::domain::expectations::ExpectedDomain;
+
 /// The provider's id for a mailbox.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct ProviderMailboxId(pub String);
@@ -222,6 +224,10 @@ pub struct MailMessage {
     /// shown to the agent.
     #[cfg_attr(feature = "wire", serde(skip))]
     pub headers: BTreeMap<String, String>,
+    /// How many files it offers as downloads, inline images left out; 0
+    /// where the provider lists messages without their files.
+    #[cfg_attr(feature = "wire", serde(skip))]
+    pub attachment_count: u16,
 }
 
 /// One message as the agent's team admins read it: the message with its
@@ -556,12 +562,18 @@ pub enum AgentMailboxError {
     /// Mailboxes are only for agent accounts.
     #[error("only an agent teammate has a mailbox")]
     NotAnAgent,
+    /// The agent is not a participant of the channel it named.
+    #[error("the agent is not a participant of that channel")]
+    NotInChannel,
     /// The queued send is being sent now and can no longer be cancelled.
     #[error("the queued send is being sent now and can no longer be cancelled")]
     SendInProgress,
     /// The mailbox's queue of sends past the caps is full.
     #[error("the send queue is full; cancel a queued send or wait for the queue to drain")]
     QueueFull,
+    /// The agent holds as many open mail expectations as it may.
+    #[error("too many open mail expectations; wait for one to close")]
+    TooManyExpectations,
     /// The request is malformed.
     #[error("{0}")]
     Invalid(String),
@@ -601,14 +613,28 @@ pub enum Disposition {
     /// Automated mail (auto-replies, bulk, lists, no-reply senders): logged,
     /// no event, no wake.
     Automated,
-    /// The provider rated it a high prompt-injection risk: published and
-    /// woken like a `Wake`, so the agent's code (never a model) tells its
+    /// The provider rated it a high prompt-injection risk: told to the agent
+    /// and woken like a `Wake`, so the agent's code (never a model) tells its
     /// owner it was screened out.
     HighRisk,
 }
 
-/// One received message as the arrivals outbox records it: dedupe on
-/// (mailbox, message), and for a `Wake` the pending event and wake.
+impl Disposition {
+    /// Whether the agent hears of the mail: a `mail.received` teammate event
+    /// (which wakes its computer) and the Kafka event.
+    #[must_use]
+    pub fn tells_agent(self) -> bool {
+        match self {
+            Self::Wake | Self::HighRisk => true,
+            Self::Automated => false,
+        }
+    }
+}
+
+/// One received message as the arrivals outbox records it, deduped on
+/// (mailbox, message). Mail that [`Disposition::tells_agent`] gets its
+/// `mail.received` teammate event (and with it the computer's wake) in the
+/// same transaction, and an event id the relay publishes it under.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ReceivedMail {
     /// The provider's mailbox.
@@ -617,18 +643,28 @@ pub struct ReceivedMail {
     pub message: ProviderMessageId,
     /// The agent the mailbox belongs to.
     pub agent: MacroUserIdStr<'static>,
-    /// The event's id, the same on every delivery attempt.
-    pub event_id: Uuid,
     /// When the provider recorded it.
     pub received_at: DateTime<Utc>,
     /// The provider's verdict.
     pub injection_risk: InjectionRisk,
     /// What the screen decided.
     pub disposition: Disposition,
+    /// The domain of the expectation that let it wake the agent, when only
+    /// that did: the screen alone held it back as automated.
+    pub expected_from_domain: Option<ExpectedDomain>,
     /// The W3C `traceparent` of the delivery that noticed it.
     pub traceparent: Option<String>,
-    /// Whether `mail.received` went out; a retry then only wakes.
-    pub published: bool,
+}
+
+/// Recorded mail the agent hears of, still to publish as `mail.received` on
+/// Kafka (for webhooks, event streams and the admins' live view).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct UnpublishedMail {
+    /// The mail as recorded.
+    pub mail: ReceivedMail,
+    /// The event's id, the same on every publish attempt and the agent's
+    /// catch-up cursor.
+    pub event_id: Uuid,
 }
 
 /// One message as the mailbox index stores it: what a list shows, and for a
@@ -778,6 +814,14 @@ pub struct WakeArrival {
     pub event_id: Uuid,
     /// The message.
     pub message_id: ProviderMessageId,
+    /// The domain the agent said it expects mail from, when only that let
+    /// this automated mail wake it; absent otherwise.
+    #[cfg_attr(
+        feature = "wire",
+        serde(default, skip_serializing_if = "Option::is_none")
+    )]
+    #[cfg_attr(feature = "inbound", schema(value_type = Option<String>))]
+    pub expected_from_domain: Option<ExpectedDomain>,
     /// When the mailbox received it.
     pub received_at: DateTime<Utc>,
     /// The provider's verdict.
@@ -798,8 +842,8 @@ pub struct WakeArrivals {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, strum::AsRefStr, strum::IntoStaticStr)]
 #[strum(serialize_all = "snake_case")]
 pub enum Arrival {
-    /// Recorded with this disposition; a `Wake` is published and woken by
-    /// the relay.
+    /// Recorded with this disposition; a `Wake` or `HighRisk` with its
+    /// teammate event and wake.
     Recorded(Disposition),
     /// Already recorded by an earlier delivery.
     Duplicate,

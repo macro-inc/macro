@@ -1,16 +1,23 @@
+import { SERVER_HOSTS } from '@core/constant/servers';
+import {
+  type FetchWithTokenErrorCode,
+  fetchWithToken,
+} from '@core/util/fetchWithToken';
 import type { ResultError } from '@core/util/result';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { recordAgentTelemetryId } from '@queries/team-agents/telemetry-id';
 import {
-  type TeammatePeopleAnswer,
-  type TeammatePeopleClient,
-  type TeammatePeopleResult,
-  type TeammatePersonAnswer,
-  type TeammatePersonRow,
-  type TeammatePersonView,
-  teammatePeopleClient,
-} from '@service-agent-harness/teammate-people';
-import { err, ok } from 'neverthrow';
+  getGetTeammatePersonUrl,
+  getListTeammatePeopleUrl,
+} from '@service-agent-harness/generated/client';
+import type {
+  Interaction,
+  PeopleAnswer,
+  PersonAnswer,
+  PersonRow,
+  PersonView,
+} from '@service-agent-harness/generated/schemas';
+import { err, ok, type Result } from 'neverthrow';
 import { match } from 'ts-pattern';
 import type {
   PeopleRead,
@@ -28,13 +35,46 @@ import {
 
 /**
  * The People pane's source in the app: the harness reads the teammate's own
- * computer for its owner (`teammatePeopleClient`), and this maps its answer
- * onto the pane's model. Nothing is kept beyond the query cache in memory.
+ * computer for its owner (`GET /teammates/{agent}/people[/{key}]`), and this
+ * maps its answer onto the pane's model. Nothing is kept beyond the query
+ * cache in memory.
+ *
+ * `act`, `channel` and an unavailable `reason` are open sets on the wire: a
+ * newer harness can send one this build doesn't know, so the mapping falls
+ * back rather than trusting the generated enums.
  */
+
+export type HarnessPeopleResult<Answer> = Result<
+  Answer,
+  ResultError<FetchWithTokenErrorCode>[]
+>;
+
+/** The harness's people reads; 404 for anyone but the teammate's owner. */
+export type HarnessPeopleClient = {
+  list: (agentUserId: string) => Promise<HarnessPeopleResult<PeopleAnswer>>;
+  card: (
+    agentUserId: string,
+    personKey: string
+  ) => Promise<HarnessPeopleResult<PersonAnswer>>;
+};
+
+const harnessPeopleClient: HarnessPeopleClient = {
+  list: (agentUserId) =>
+    fetchWithToken<PeopleAnswer>(
+      `${SERVER_HOSTS['agent-harness']}${getListTeammatePeopleUrl(encodeURIComponent(agentUserId))}`
+    ),
+  card: (agentUserId, personKey) =>
+    fetchWithToken<PersonAnswer>(
+      `${SERVER_HOSTS['agent-harness']}${getGetTeammatePersonUrl(
+        encodeURIComponent(agentUserId),
+        encodeURIComponent(personKey)
+      )}`
+    ),
+};
 
 const MACRO_PREFIX = 'macro|';
 
-function toPersonSummary(row: TeammatePersonRow): PersonSummary {
+function toPersonSummary(row: PersonRow): PersonSummary {
   return {
     id: row.key,
     name: row.name,
@@ -49,9 +89,7 @@ function toPersonSummary(row: TeammatePersonRow): PersonSummary {
   };
 }
 
-function toInteraction(
-  event: TeammatePersonView['interactions'][number]
-): PersonInteraction {
+function toInteraction(event: Interaction): PersonInteraction {
   return {
     id: event.id,
     at: event.at,
@@ -63,7 +101,7 @@ function toInteraction(
   };
 }
 
-function toPersonCard(view: TeammatePersonView): PersonCard {
+function toPersonCard(view: PersonView): PersonCard {
   return {
     ...toPersonSummary(view),
     firstMet: view.firstMet ?? undefined,
@@ -89,7 +127,7 @@ function unavailableRead(reason: string): PeopleRead<never> {
 
 /** A computer that can't answer, in the pane's words: asleep, outdated, or not at all. */
 function notReady(
-  answer: Exclude<TeammatePeopleAnswer, { state: 'ready' }>
+  answer: Exclude<PeopleAnswer, { state: 'ready' }>
 ): PeopleRead<never> {
   return match(answer)
     .returnType<PeopleRead<never>>()
@@ -99,15 +137,13 @@ function notReady(
 }
 
 function toPeopleRead(
-  answer: TeammatePeopleAnswer
+  answer: PeopleAnswer
 ): PeopleRead<readonly PersonSummary[]> {
   if (answer.state !== 'ready') return notReady(answer);
   return { state: 'ready', value: answer.people.map(toPersonSummary) };
 }
 
-function toPersonRead(
-  answer: TeammatePersonAnswer
-): PeopleRead<PersonCard | null> {
+function toPersonRead(answer: PersonAnswer): PeopleRead<PersonCard | null> {
   if (answer.state !== 'ready') return notReady(answer);
   return {
     state: 'ready',
@@ -116,10 +152,7 @@ function toPersonRead(
 }
 
 /** Ids, states and counts only: never a name, note or user id. */
-function recordAnswer(
-  span: Span,
-  answer: TeammatePeopleAnswer | TeammatePersonAnswer
-) {
+function recordAnswer(span: Span, answer: PeopleAnswer | PersonAnswer) {
   span.setAttr('teammate.people.state', answer.state);
   if (answer.state === 'unavailable')
     span.setAttr('teammate.people.reason', answer.reason);
@@ -128,7 +161,7 @@ function recordAnswer(
     span.setAttr('people.count', answer.people.length);
     span.setAttr('people.unreadable', answer.unreadable);
   } else {
-    span.setAttr('people.found', answer.person !== null);
+    span.setAttr('people.found', Boolean(answer.person));
     span.setAttr(
       'people.interactions',
       answer.person?.interactions.length ?? 0
@@ -145,11 +178,11 @@ function recordFailure(span: Span, errors: ResultError<string>[]) {
  * One read as a span (`teammate.people.list` / `.card`) under whatever the
  * caller runs it in (the pane's flow), so the harness request is its child.
  */
-function tracedRead<W extends TeammatePeopleAnswer | TeammatePersonAnswer, T>(
+function tracedRead<Wire extends PeopleAnswer | PersonAnswer, T>(
   name: string,
   agentUserId: string,
-  request: () => Promise<TeammatePeopleResult<W>>,
-  toRead: (answer: W) => PeopleRead<T>
+  request: () => Promise<HarnessPeopleResult<Wire>>,
+  toRead: (answer: Wire) => PeopleRead<T>
 ): Promise<PeopleReadResult<T>> {
   return Telemetry.span(name, async (span) => {
     const recorded = recordAgentTelemetryId(span, agentUserId);
@@ -172,7 +205,7 @@ function tracedRead<W extends TeammatePeopleAnswer | TeammatePersonAnswer, T>(
 
 /** A `PeopleSource` over a harness client; tests pass a fake one. */
 export function createHarnessPeopleSource(
-  client: TeammatePeopleClient,
+  client: HarnessPeopleClient,
   agentUserId: string
 ): PeopleSource {
   return {
@@ -195,5 +228,5 @@ export function createHarnessPeopleSource(
 
 /** The teammate's people through the harness, as the app reads them. */
 export function harnessPeopleSourceFor(agentUserId: string): PeopleSource {
-  return createHarnessPeopleSource(teammatePeopleClient, agentUserId);
+  return createHarnessPeopleSource(harnessPeopleClient, agentUserId);
 }

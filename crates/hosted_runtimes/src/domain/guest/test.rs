@@ -131,12 +131,13 @@ impl GuestStore for FakeGuests {
         &self,
         computer_id: ComputerId,
         connection: GuestConnectionId,
-    ) -> Result<(), FakeError> {
+    ) -> Result<bool, FakeError> {
         let mut connections = self.connections.lock().unwrap();
-        if connections.get(&computer_id) == Some(&connection) {
+        let current = connections.get(&computer_id) == Some(&connection);
+        if current {
             connections.remove(&computer_id);
         }
-        Ok(())
+        Ok(current)
     }
 }
 
@@ -227,7 +228,7 @@ async fn a_newer_generation_supersedes_and_revokes_the_older() {
             version: "0.1.0".to_owned(),
             commit: "abc".to_owned(),
         },
-        capabilities: Vec::new(),
+        capabilities: teammate_guest_protocol::command::Capabilities::default(),
         image: None,
         generation: 1,
         runtime: None,
@@ -357,7 +358,7 @@ fn only_this_protocol_and_the_credentials_generation_are_admitted() {
             version: "0.1.0".to_owned(),
             commit: "abc".to_owned(),
         },
-        capabilities: Vec::new(),
+        capabilities: teammate_guest_protocol::command::Capabilities::default(),
         image: None,
         generation: 1,
         runtime: None,

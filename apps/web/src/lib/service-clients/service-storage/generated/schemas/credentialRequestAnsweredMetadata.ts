@@ -8,7 +8,7 @@ import type { CredentialRequestAnsweredMetadataItemId } from './credentialReques
 import type { CredentialRequestOutcome } from './credentialRequestOutcome';
 
 /**
- * Metadata for [`PasswordTopicEvent::CredentialRequestAnswered`].
+ * Public body of `passwords.credential_request.answered`.
  */
 export interface CredentialRequestAnsweredMetadata {
   /** The item picked, when one was. */

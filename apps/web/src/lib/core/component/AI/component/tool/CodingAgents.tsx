@@ -1,6 +1,9 @@
 import CodeIcon from '@icon/system/regular/code.svg';
 import { createSignal, For, type JSX, Show, Suspense } from 'solid-js';
-import { MagicChip } from '../../../LexicalMarkdown/component/decorator/MagicChip';
+import {
+  MagicChip,
+  MagicChipSkeleton,
+} from '../../../LexicalMarkdown/component/decorator/MagicChip';
 import { BaseTool } from './BaseTool';
 import { Tool } from './Tool';
 import { createToolRenderer, useToolError } from './ToolRenderer';
@@ -85,9 +88,7 @@ export const dispatchCodingAgentHandler = createToolRenderer({
         }
       >
         {(result) => (
-          <Suspense
-            fallback={<DispatchStatus>Loading coding session…</DispatchStatus>}
-          >
+          <Suspense fallback={<MagicChipSkeleton />}>
             <MagicChip
               agentSessionId={result().agent_session_id}
               promptedMessage={{ turn: 0, author: 'user' }}

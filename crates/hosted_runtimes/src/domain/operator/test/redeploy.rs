@@ -210,7 +210,7 @@ async fn timer_delivery_consults_fleet_before_applying_missing_macrod() {
             .unwrap()
             .push(crate::domain::ports::DueTimer {
                 computer_id: id,
-                kind: TimerKind::MacrodMissing,
+                kind: TimerKind::DaemonMissing,
                 fire_at: now(),
             });
         operator.fire_timers().await.unwrap();
@@ -239,7 +239,7 @@ async fn timer_delivery_consults_fleet_before_applying_missing_macrod() {
         );
         assert!(operator.repo.events.lock().unwrap().contains(&(
             id,
-            Event::MacrodMissing {
+            Event::DaemonMissing {
                 instance_status: observed
             }
         )));
@@ -264,7 +264,7 @@ async fn a_timer_whose_computer_cannot_be_read_stays_due_and_crashes_nothing() {
         });
     let timer = crate::domain::ports::DueTimer {
         computer_id: id,
-        kind: TimerKind::MacrodMissing,
+        kind: TimerKind::DaemonMissing,
         fire_at: now(),
     };
     operator.repo.timers.lock().unwrap().push(timer.clone());
@@ -281,7 +281,7 @@ async fn a_timer_whose_computer_cannot_be_read_stays_due_and_crashes_nothing() {
     assert_eq!(*operator.repo.timers.lock().unwrap(), vec![timer]);
     assert!(
         !operator.repo.events.lock().unwrap().iter().any(
-            |(computer, event)| *computer == id && matches!(event, Event::MacrodMissing { .. })
+            |(computer, event)| *computer == id && matches!(event, Event::DaemonMissing { .. })
         )
     );
 
@@ -290,7 +290,7 @@ async fn a_timer_whose_computer_cannot_be_read_stays_due_and_crashes_nothing() {
     assert!(operator.repo.timers.lock().unwrap().is_empty());
     assert!(operator.repo.events.lock().unwrap().contains(&(
         id,
-        Event::MacrodMissing {
+        Event::DaemonMissing {
             instance_status: Some(InstanceStatus::Running)
         }
     )));
@@ -353,15 +353,15 @@ async fn daemon_restart_effect_is_ignored_after_reconnection() {
             .get_mut(&id)
             .unwrap()
             .state
-            .macrod_misses = crate::domain::lifecycle::MAX_MACROD_MISSES;
+            .daemon_misses = crate::domain::lifecycle::MAX_DAEMON_MISSES;
         if reconnected {
-            operator.macrod_connected(HARNESS, true).await.unwrap();
+            operator.macrod_connected(HARNESS).await.unwrap();
         }
         operator.fleet.calls.lock().unwrap().clear();
         operator.repo.effects.lock().unwrap().push(PendingEffect {
             id: 30,
             computer_id: id,
-            effect: Effect::RestartMacrod { host: HOST },
+            effect: Effect::RestartDaemon { host: HOST },
             attempts: 0,
             queued_at: chrono::DateTime::UNIX_EPOCH,
         });
@@ -371,7 +371,7 @@ async fn daemon_restart_effect_is_ignored_after_reconnection() {
             if reconnected {
                 vec![]
             } else {
-                vec![format!("restart_macrod {id}")]
+                vec![format!("restart_daemon {id} Person")]
             }
         );
     }

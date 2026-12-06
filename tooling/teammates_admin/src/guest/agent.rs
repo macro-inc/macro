@@ -1,7 +1,5 @@
 //! `agent.deliver` and `agent.remove`: the daemon installs the agent's
-//! environment itself, as root, where `macro-agent-apply`
-//! (`nix/macro-box/_agent-inbox.nix`) installs what macrod staged until the
-//! cut-over deletes both:
+//! environment itself, as root:
 //!
 //! - `agent.env`, macro's and 0600, which the agent loads as a credential;
 //! - `browser-network.env`, root's and 0600, which only the browser network
@@ -12,9 +10,14 @@
 //! on a changed file and leave them stopped once it is gone, so the daemon
 //! restarts nothing itself; `remove` stops the agent too, so it is stopped
 //! when the outcome says so. Values are never logged or echoed.
+//!
+//! The first delivery of a boot also leaves its envelope's `traceparent`
+//! for `start-agent`, so the agent's first start joins the setup trace.
 
 use std::io::Write as _;
-use std::os::unix::fs::{MetadataExt as _, OpenOptionsExt as _};
+use std::os::unix::fs::{
+    DirBuilderExt as _, MetadataExt as _, OpenOptionsExt as _, PermissionsExt as _,
+};
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 use std::sync::Mutex;
@@ -28,8 +31,10 @@ use zeroize::Zeroizing;
 #[cfg(test)]
 pub(super) mod test;
 
-/// The largest file installed (`maxBytes` in `_agent-inbox.nix`).
+/// The largest file installed.
 const MAX_BYTES: usize = 64 * 1024;
+/// The longest setup trace kept (a W3C `traceparent` is 55 characters).
+const MAX_TRACEPARENT_BYTES: usize = 128;
 
 /// What `_agent.nix` gives the daemon (`--agent-environment`).
 #[derive(Debug, Clone, Deserialize)]
@@ -44,6 +49,9 @@ pub(crate) struct AgentConfig {
     /// The agent's user and group (macro's), which own `agent.env`.
     pub user: u32,
     pub group: u32,
+    /// Where `start-agent` reads the setup trace its first start joins
+    /// (`/run/macrod/agent-traceparent`).
+    pub setup_traceparent: PathBuf,
 }
 
 impl AgentConfig {
@@ -123,7 +131,7 @@ impl AgentEnvironment {
         };
         let span = tracing::Span::current();
 
-        // The browser network's first, as `macro-agent-apply` does, so the
+        // The browser network's first, so the
         // browser network restarts onto it.
         let browser_network_change = match &files.browser_network {
             Some(contents) => install(&self.config.browser_network, contents, None),
@@ -151,6 +159,48 @@ impl AgentEnvironment {
                 tracing::error!(error = %error, "agent.env could not be installed");
                 AgentOutcome::Failed {}
             }
+        }
+    }
+
+    /// Leave `traceparent`, if it is one, for the agent's first start this
+    /// boot: written once (a redelivery's changes nothing), root's and
+    /// world-readable (not a secret). Best effort: it is only telemetry.
+    pub fn record_setup_trace(&self, traceparent: Option<&str>) {
+        let Some(traceparent) = traceparent.filter(|trace| valid_traceparent(trace)) else {
+            return;
+        };
+        let path = &self.config.setup_traceparent;
+        if path.exists() {
+            return;
+        }
+        let written = (|| {
+            if let Some(parent) = path.parent() {
+                std::fs::DirBuilder::new()
+                    .recursive(true)
+                    .mode(0o755)
+                    .create(parent)?;
+            }
+            let staged = staged_path(path);
+            let _ = std::fs::remove_file(&staged);
+            let mut file = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .mode(0o644)
+                .open(&staged)?;
+            // Readable whatever the daemon's umask: the agent reads it.
+            file.set_permissions(std::fs::Permissions::from_mode(0o644))?;
+            file.write_all(format!("{traceparent}\n").as_bytes())?;
+            file.sync_all()?;
+            // A hard link never replaces: a trace already there stays.
+            let linked = std::fs::hard_link(&staged, path);
+            std::fs::remove_file(&staged)?;
+            match linked {
+                Err(error) if error.kind() != std::io::ErrorKind::AlreadyExists => Err(error),
+                _ => Ok(()),
+            }
+        })();
+        if let Err(error) = written {
+            tracing::warn!(error = %error, "the setup trace could not be left for the agent");
         }
     }
 
@@ -264,8 +314,7 @@ fn installed(path: &Path, contents: &str, owner: Option<(u32, u32)>) -> bool {
             .is_ok_and(|current| current.as_slice() == contents.as_bytes())
 }
 
-/// The staged file beside `path`: a name neither the image's path units
-/// nor `macro-agent-apply` (`<name>.new`) use.
+/// The staged file beside `path`: a name the image's path units don't watch.
 fn staged_path(path: &Path) -> PathBuf {
     let mut name = path.file_name().unwrap_or_default().to_os_string();
     name.push(".guest-staged");
@@ -278,4 +327,23 @@ fn remove(path: &Path) -> std::io::Result<Change> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(Change::Unchanged),
         Err(error) => Err(error),
     }
+}
+
+/// Whether `text` is a W3C `traceparent` (version 00, nonzero ids), so
+/// nothing else reaches the file `start-agent` reads.
+fn valid_traceparent(text: &str) -> bool {
+    let hex = |part: &str, length: usize| {
+        part.len() == length
+            && part
+                .chars()
+                .all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c))
+    };
+    let nonzero = |part: &str| part.chars().any(|c| c != '0');
+    let parts: Vec<&str> = text.split('-').collect();
+    text.len() <= MAX_TRACEPARENT_BYTES
+        && matches!(
+            parts.as_slice(),
+            ["00", trace, span, flags]
+                if hex(trace, 32) && nonzero(trace) && hex(span, 16) && nonzero(span) && hex(flags, 2)
+        )
 }

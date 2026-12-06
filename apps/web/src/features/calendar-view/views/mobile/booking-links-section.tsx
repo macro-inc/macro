@@ -1,5 +1,4 @@
 import { ViewSidebar } from '@app/components/view-shell';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { CopyAvailabilityButton } from '@app/features/calendar/availability/CopyAvailabilityButton';
 import { useConnectCalendar } from '@app/features/calendar/hooks/use-connect-calendar';
 import { copyBookingLink } from '@app/features/scheduling/booking-link';
@@ -17,6 +16,7 @@ import CopyIcon from '@icon/system/regular/copy.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Button, CopyFeedback } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createCopyState } from '@ui/utils/create-copy-state';
 import { For, Match, Switch } from 'solid-js';
 
@@ -70,17 +70,17 @@ export function MobileCalendarBookingLinksSection() {
       </div>
       <Switch>
         <Match when={source.isPending}>
-          <ListSkeleton.Root
+          <Skeleton.Root
             class="px-3"
             label={t('calendar.menuLoadingBookingLinks')}
           >
-            <ListSkeleton.Row>
-              <ListSkeleton.Bar class="h-4 w-32" />
-            </ListSkeleton.Row>
-            <ListSkeleton.Row>
-              <ListSkeleton.Bar class="h-4 w-40" />
-            </ListSkeleton.Row>
-          </ListSkeleton.Root>
+            <div class="flex h-(--sidebar-row-height) min-w-0 items-center gap-(--sidebar-label-gap) px-(--sidebar-item-inset)">
+              <Skeleton.Line width={128} />
+            </div>
+            <div class="flex h-(--sidebar-row-height) min-w-0 items-center gap-(--sidebar-label-gap) px-(--sidebar-item-inset)">
+              <Skeleton.Line width={160} />
+            </div>
+          </Skeleton.Root>
         </Match>
         <Match when={source.isError}>
           <Button

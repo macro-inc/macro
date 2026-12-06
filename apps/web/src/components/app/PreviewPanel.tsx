@@ -1,7 +1,9 @@
+import { t } from '@app/lib/i18n';
 import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import type { BlockOrchestrator } from '@core/orchestrator';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { createContextProvider } from '@solid-primitives/context';
+import { Skeleton } from '@ui/components/Skeleton';
 import deepEqual from 'fast-deep-equal';
 import {
   type Accessor,
@@ -108,7 +110,13 @@ export function PreviewFrame(props: PreviewFrameProps) {
         </Show>
         <SplitHeaderScope.Toolbar />
         <div class="min-h-0 flex-1">
-          <Suspense>{props.children}</Suspense>
+          <Suspense
+            fallback={
+              <Skeleton.List label={t('common.loading')} class="px-2 pt-2" />
+            }
+          >
+            {props.children}
+          </Suspense>
         </div>
       </SplitHeaderScope.Root>
     </div>

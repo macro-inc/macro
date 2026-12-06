@@ -5,7 +5,7 @@ use attachment::{AttachmentContent, AttachmentPart, Attachments};
 use model_entity::EntityType;
 use non_empty::NonEmpty;
 use rig_core::message::{
-    AssistantContent, DocumentSourceKind, ImageMediaType, Message, UserContent,
+    AssistantContent, DocumentSourceKind, ImageMediaType, Message, ToolResultContent, UserContent,
 };
 use serde_json::json;
 
@@ -656,5 +656,44 @@ fn normalized_uploaded_image_has_the_mime_type_required_by_gemini() {
         wire["parts"][1]["inlineData"]["data"]
             .as_str()
             .is_some_and(|data| !data.is_empty())
+    );
+}
+
+#[test]
+fn a_replayed_result_that_showed_transient_images_says_they_are_not_kept() {
+    let msg = assistant_parts(vec![
+        AssistantMessagePart::ToolCall {
+            name: "RenderPresentation".to_owned(),
+            json: json!({"documentId": "d"}),
+            id: "call_1".to_owned(),
+        },
+        AssistantMessagePart::ToolCallResponseJson {
+            name: "RenderPresentation".to_owned(),
+            json: json!({"slides": [1], "imagesShownOnce": 1}),
+            id: "call_1".to_owned(),
+        },
+    ]);
+    let messages = to_rig_messages(&[msg]);
+
+    let Message::User { content } = &messages[1] else {
+        panic!("expected user message with tool result");
+    };
+    let UserContent::ToolResult(result) = content.first() else {
+        panic!("expected a tool result");
+    };
+    let texts: Vec<_> = result
+        .content
+        .iter()
+        .map(|part| match part {
+            ToolResultContent::Text(text) => text.text.clone(),
+            other => panic!("expected only text on replay, got {other:?}"),
+        })
+        .collect();
+    assert_eq!(
+        texts,
+        vec![
+            r#"{"slides":[1],"imagesShownOnce":1}"#.to_owned(),
+            "The images this result showed are not kept in the conversation; render again to look at them.".to_owned(),
+        ]
     );
 }

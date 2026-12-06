@@ -210,6 +210,15 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
                         authorization_state: state.authorization_state.clone(),
                     },
                 ),
+            )
+            .merge(
+                team_agents::inbound::owner_time_zone_router::team_agent_owner_time_zone_router(
+                    team_agents::inbound::owner_time_zone_router::TeamAgentOwnerTimeZoneRouterState {
+                        service: state.team_agent_owner_time_zone.clone(),
+                        entity_access_service: state.entity_access_service.clone(),
+                        authorization_state: state.authorization_state.clone(),
+                    },
+                ),
             ),
         )
         .merge(

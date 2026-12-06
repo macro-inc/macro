@@ -544,3 +544,38 @@ fn libreoffice_opens_decks_with_equations() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// A tall inline equation's box counts in its line's text extent, so the
+/// caret and selection highlight cover it, not just the text beside it.
+#[test]
+fn a_tall_equation_widens_its_lines_text_extent() {
+    let mut pres = open(&text_box(
+        2,
+        0,
+        0,
+        4_000_000,
+        1_000_000,
+        &para("Area is  here"),
+    ));
+    let extent = |pres: &mut Presentation| {
+        let lay = pres.text_layout(0, 2, None, fonts()).unwrap().unwrap();
+        let line = &lay.lines[0];
+        (
+            line.baseline - line.text_top,
+            line.text_bottom - line.baseline,
+        )
+    };
+    let (plain_above, plain_below) = extent(&mut pres);
+    apply(
+        &mut pres,
+        insert(
+            Some(2),
+            Some((0, 8)),
+            r"\frac{\frac{1}{2}}{\frac{3}{4}}",
+            None,
+        ),
+    );
+    let (above, below) = extent(&mut pres);
+    assert!(above > plain_above + 1.0, "{above} vs {plain_above}");
+    assert!(below > plain_below + 1.0, "{below} vs {plain_below}");
+}

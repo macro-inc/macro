@@ -560,3 +560,35 @@ impl PgTeamAgentsRepo {
         Ok(CreatedAccount::Created)
     }
 }
+
+impl crate::domain::agent_admin::AgentDirectory for PgTeamAgentsRepo {
+    type Err = PgTeamAgentsError;
+
+    #[tracing::instrument(skip_all, err)]
+    async fn invited_by(
+        &self,
+        owner: &MacroUserIdStr<'_>,
+    ) -> Result<Vec<TeamAgentRecord>, Self::Err> {
+        let rows = sqlx::query_as!(
+            AgentRow,
+            r#"
+            SELECT agent.user_id, agent.team_id, agent.created_by,
+                   agent.persona_seed AS "persona_seed: sqlx::types::Json<PersonaSeed>",
+                   agent.created_at, agent.first_online_at, agent.browser_proxy_country,
+                   activity.line AS "activity_line?",
+                   activity.kind AS "activity_kind?: ActivityKind",
+                   activity.updated_at AS "activity_at?",
+                   activity.listening_until AS "activity_listening_until?"
+            FROM team_agents agent
+            LEFT JOIN team_agent_activity activity ON activity.user_id = agent.user_id
+            WHERE agent.created_by = $1
+            ORDER BY agent.created_at, agent.user_id
+            "#,
+            owner.as_ref(),
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.into_iter().map(TeamAgentRecord::try_from).collect()
+    }
+}

@@ -5,7 +5,7 @@
 //!
 //! The desired runtime is the default release channel's target, of any
 //! major (the channel's major moves with it; a brain that can't run a
-//! release is refused by the guest updater, exit 6), rolled to every
+//! release is refused by the guest daemon, `incompatible`), rolled to every
 //! computer at once: [`RuntimeAdmin`] keeps that channel's settings at
 //! [`all_at_once`] whenever it sets the target, and creates the channel on
 //! the first [`RuntimeCommand::SetDesired`]. The rollout pass
@@ -19,14 +19,15 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::domain::ids::ComputerId;
-use crate::domain::ports::{ReleaseChannels, RuntimeReleaseCatalog};
+use crate::domain::ports::{BundleUrls, ReleaseChannels, RuntimeReleaseCatalog};
 use crate::domain::release_channel::{
     BatchPlan, ChannelName, ChannelSettings, NewReleaseChannel, PromoteRefusal, ReleaseChannel,
     ReleaseChannelError, RuntimeMajor,
 };
 use crate::domain::runtime_release::{RuntimeCatalogError, RuntimeRelease};
 use crate::domain::runtime_update::{
-    RuntimeBundle, RuntimeUpdateAdmin, RuntimeUpdateOutcome, RuntimeUpdateRequested,
+    AbandonReason, RuntimeBundle, RuntimeRefusal, RuntimeUpdateAbandoned, RuntimeUpdateAdmin,
+    RuntimeUpdateHoldCleared, RuntimeUpdateOutcome, RuntimeUpdateRequested,
 };
 use crate::domain::service::{Clock, ComputerError};
 
@@ -48,7 +49,7 @@ pub const DEFAULT_CHANNEL: &str = "default";
 pub enum RuntimeChoice {
     /// The newest release of any major, prereleases excluded, now and (once
     /// the rollout follows it) as each newer one is released. A brain that
-    /// can't run a release is refused by the guest updater (exit 6).
+    /// can't run a release is refused by the guest daemon (`incompatible`).
     Newest,
     /// This release, until it is set again.
     Version {
@@ -134,6 +135,24 @@ pub enum RuntimeCommand {
         /// The update.
         id: Uuid,
     },
+    /// End an update its guest has not started, so it no longer holds its
+    /// computer; refused once the guest reported a step of it.
+    Abandon {
+        /// The update.
+        id: Uuid,
+        /// Why, for the audit log.
+        reason: AbandonReason,
+        /// The update's id as the operator typed it.
+        confirm: Uuid,
+    },
+    /// Clear the hold of an update that ended `needs_operator`, once the
+    /// operator settled its computer, so it no longer holds it.
+    ClearHold {
+        /// The update.
+        id: Uuid,
+        /// The update's id as the operator typed it.
+        confirm: Uuid,
+    },
 }
 
 impl RuntimeCommand {
@@ -155,9 +174,55 @@ impl RuntimeCommand {
                 ..
             } => Some(version.to_string()),
             Self::Update { computer, .. } => Some(computer.to_string()),
-            Self::Status { id } => Some(id.to_string()),
+            Self::Status { id } | Self::Abandon { id, .. } | Self::ClearHold { id, .. } => {
+                Some(id.to_string())
+            }
         }
     }
+
+    /// Why it runs, for the audit log, for the commands that say.
+    pub fn reason(&self) -> Option<&'static str> {
+        match self {
+            Self::Abandon { reason, .. } => Some((*reason).into()),
+            Self::Desired {}
+            | Self::SetDesired { .. }
+            | Self::Update { .. }
+            | Self::Status { .. }
+            | Self::ClearHold { .. } => None,
+        }
+    }
+}
+
+/// Who abandoned a runtime update, as the control plane's audit log names
+/// them: never a person.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub enum AbandonedBy {
+    /// An operator's terminal.
+    Operator,
+    /// A workflow run.
+    GithubRun {
+        /// The run's id.
+        run_id: u64,
+    },
+}
+
+/// Who abandoned a runtime update, why and when.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub struct RuntimeAbandonment {
+    /// Who.
+    pub by: AbandonedBy,
+    /// Why.
+    pub reason: AbandonReason,
+    /// When the command was sent.
+    pub at: DateTime<Utc>,
 }
 
 /// What a [`RuntimeCommand`] did. Never carries a bundle's URL.
@@ -193,6 +258,22 @@ pub enum RuntimeOutcome {
         id: Uuid,
         /// Its outcome.
         result: Option<RuntimeUpdateOutcome>,
+        /// Why the guest refused it, when it did.
+        refusal: Option<RuntimeRefusal>,
+        /// Who abandoned it and why, when an operator did: read from the
+        /// control plane's audit log, which holds it (`None` from
+        /// [`RuntimeAdmin`]).
+        abandonment: Option<RuntimeAbandonment>,
+    },
+    /// Abandoned (`Abandon`): it no longer holds its computer.
+    Abandoned {
+        /// The update.
+        id: Uuid,
+    },
+    /// Its hold is cleared (`ClearHold`): it no longer holds its computer.
+    HoldCleared {
+        /// The update.
+        id: Uuid,
     },
 }
 
@@ -214,9 +295,35 @@ pub enum RuntimeAdminError<Err: std::error::Error + Send + Sync + 'static> {
     /// The release catalog could not be read.
     #[error("the release catalog could not be read")]
     Catalog(#[source] RuntimeCatalogError),
-    /// The command's `confirm` is not the computer it acts on.
+    /// The command's `confirm` is not the computer or update it acts on.
     #[error("not confirmed: type {0} exactly to confirm")]
-    Unconfirmed(ComputerId),
+    Unconfirmed(String),
+    /// No such runtime update.
+    #[error("no runtime update {0}")]
+    UnknownUpdate(Uuid),
+    /// The update holds nothing to clear: it is pending, or it ended with
+    /// another outcome than `needs_operator`.
+    #[error("runtime update {id} holds nothing to clear: it {}", describe_not_held(.outcome))]
+    NotHeld {
+        /// The update.
+        id: Uuid,
+        /// How it ended, if it did.
+        outcome: Option<RuntimeUpdateOutcome>,
+    },
+    /// The update already ended, so there is nothing to abandon.
+    #[error("runtime update {id} already ended: {}", .outcome.as_ref())]
+    AlreadyEnded {
+        /// The update.
+        id: Uuid,
+        /// How it ended.
+        outcome: RuntimeUpdateOutcome,
+    },
+    /// The guest reported a step of the update: a started transaction
+    /// finishes or rolls back on the guest, never by an operator.
+    #[error(
+        "runtime update {0} was started by its guest: it finishes or rolls back there, so it can't be abandoned"
+    )]
+    Started(Uuid),
     /// The bundle is not a well-formed request.
     #[error("the request is not a runtime bundle")]
     Malformed,
@@ -229,6 +336,13 @@ pub enum RuntimeAdminError<Err: std::error::Error + Send + Sync + 'static> {
     /// The computer operator failed.
     #[error(transparent)]
     Computer(#[from] ComputerError),
+}
+
+fn describe_not_held(outcome: &Option<RuntimeUpdateOutcome>) -> String {
+    outcome.as_ref().map_or_else(
+        || "is still pending".to_owned(),
+        |outcome| format!("ended {}", outcome.as_ref()),
+    )
 }
 
 fn describe(version: &Option<Version>) -> String {
@@ -303,6 +417,44 @@ where
         )))
 }
 
+/// The desired release and its bundle.
+#[derive(Debug, Clone)]
+pub struct DesiredBundle {
+    /// The release, which the computer records once its guest installs it.
+    pub release: Version,
+    /// What its guest downloads.
+    pub bundle: RuntimeBundle,
+}
+
+/// The desired release's bundle, downloadable for
+/// [`BUNDLE_URL_LIFETIME`](crate::domain::release_rollout::BUNDLE_URL_LIFETIME):
+/// what a computer's guest installs (`runtime.install`) when it has no
+/// runtime, before its agent first starts. `None` before a desired runtime
+/// is set.
+pub async fn desired_bundle<Channels, Catalog>(
+    channels: &Channels,
+    catalog: &Catalog,
+) -> RuntimeAdminResult<Option<DesiredBundle>, Channels::Err>
+where
+    Channels: ReleaseChannels,
+    Catalog: RuntimeReleaseCatalog + BundleUrls,
+{
+    let Some(release) = desired_release(channels, catalog).await? else {
+        return Ok(None);
+    };
+    let url = catalog
+        .bundle_url(
+            &release,
+            crate::domain::release_rollout::BUNDLE_URL_LIFETIME,
+        )
+        .await
+        .map_err(RuntimeAdminError::Catalog)?;
+    Ok(Some(DesiredBundle {
+        release: release.version().clone(),
+        bundle: release.bundle(url),
+    }))
+}
+
 /// The runtime commands over channel storage, the release catalog and,
 /// where this service runs computers, the computer operator.
 pub struct RuntimeAdmin<Channels, Catalog, Time, Updates> {
@@ -357,7 +509,7 @@ where
                 confirm,
             } => {
                 if computer != confirm {
-                    return Err(RuntimeAdminError::Unconfirmed(computer));
+                    return Err(RuntimeAdminError::Unconfirmed(computer.to_string()));
                 }
                 if !bundle.well_formed() {
                     return Err(RuntimeAdminError::Malformed);
@@ -371,10 +523,40 @@ where
             }
             RuntimeCommand::Status { id } => {
                 let updates = self.updates.as_ref().ok_or(RuntimeAdminError::NoFleet)?;
+                let result = updates.outcome(id).await?;
                 Ok(RuntimeOutcome::Status {
                     id,
-                    result: updates.outcome(id).await?,
+                    result: result.map(|result| result.outcome),
+                    refusal: result.and_then(|result| result.refusal),
+                    abandonment: None,
                 })
+            }
+            RuntimeCommand::Abandon { id, confirm, .. } => {
+                if id != confirm {
+                    return Err(RuntimeAdminError::Unconfirmed(id.to_string()));
+                }
+                let updates = self.updates.as_ref().ok_or(RuntimeAdminError::NoFleet)?;
+                match updates.abandon(id).await? {
+                    RuntimeUpdateAbandoned::Abandoned => Ok(RuntimeOutcome::Abandoned { id }),
+                    RuntimeUpdateAbandoned::NotFound => Err(RuntimeAdminError::UnknownUpdate(id)),
+                    RuntimeUpdateAbandoned::Settled(outcome) => {
+                        Err(RuntimeAdminError::AlreadyEnded { id, outcome })
+                    }
+                    RuntimeUpdateAbandoned::Started => Err(RuntimeAdminError::Started(id)),
+                }
+            }
+            RuntimeCommand::ClearHold { id, confirm } => {
+                if id != confirm {
+                    return Err(RuntimeAdminError::Unconfirmed(id.to_string()));
+                }
+                let updates = self.updates.as_ref().ok_or(RuntimeAdminError::NoFleet)?;
+                match updates.clear_hold(id).await? {
+                    RuntimeUpdateHoldCleared::Cleared => Ok(RuntimeOutcome::HoldCleared { id }),
+                    RuntimeUpdateHoldCleared::NotFound => Err(RuntimeAdminError::UnknownUpdate(id)),
+                    RuntimeUpdateHoldCleared::NotHeld(outcome) => {
+                        Err(RuntimeAdminError::NotHeld { id, outcome })
+                    }
+                }
             }
         }
     }

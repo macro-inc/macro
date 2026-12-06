@@ -23,14 +23,39 @@ use crate::domain::spec::ComputerResources;
 use crate::domain::telemetry::invite_purchase_phase;
 
 mod agents;
+
+/// What a computer runs, from its row's three columns: a bundle with its
+/// digest, and the release it was when it was one. A release with no bundle
+/// (written before bundles were recorded) is unknown, as is no bundle.
+pub(crate) fn running_runtime(
+    bundle: Option<String>,
+    digest: Option<String>,
+    release: Option<String>,
+) -> Result<Option<crate::domain::runtime_update::RunningRuntime>, PgComputerError> {
+    let (Some(commit), Some(digest)) = (bundle, digest) else {
+        return Ok(None);
+    };
+    let release = release
+        .map(|text| {
+            crate::domain::runtime_release::parse_version(&text)
+                .map_err(|error| PgComputerError::Corrupt(error.to_string()))
+        })
+        .transpose()?;
+    Ok(Some(crate::domain::runtime_update::RunningRuntime {
+        bundle: crate::domain::runtime_update::BundleIdentity { commit, digest },
+        release,
+    }))
+}
 pub use agents::PgComputerAgents;
 mod admission;
 mod apply;
 mod effect_signals;
 pub use effect_signals::PgEffectSignals;
+mod guest_commands;
 mod guests;
 pub use guests::PgGuests;
 mod hosts;
+mod image_catalog;
 mod image_upgrades;
 mod moves;
 mod records;
@@ -40,6 +65,7 @@ mod reservations;
 mod rollout;
 mod row;
 mod runtime_updates;
+mod search;
 mod usage;
 use row::{ComputerRow, ReservationRow};
 
@@ -523,6 +549,31 @@ impl ComputerRepo for PgComputerRepo {
             .collect())
     }
 
+    async fn awake_person_computers(
+        &self,
+    ) -> Result<Vec<(HarnessId, ComputerId)>, PgComputerError> {
+        let rows = sqlx::query!(
+            r#"
+            SELECT id, harness_id AS "harness_id!"
+            FROM hosted_runtime
+            -- An agent teammate's computer runs no harnessd.
+            WHERE awake AND hibernated_at IS NULL AND harness_id IS NOT NULL
+              AND agent_user_id IS NULL
+            "#,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(rows
+            .into_iter()
+            .map(|row| {
+                (
+                    HarnessId::new_from_uuid(row.harness_id),
+                    ComputerId::new_from_uuid(row.id),
+                )
+            })
+            .collect())
+    }
+
     async fn set_harness(
         &self,
         computer_id: ComputerId,
@@ -590,13 +641,19 @@ impl ComputerRepo for PgComputerRepo {
     ) -> Result<(), PgComputerError> {
         // A new image boots its own runtime (the guest resets its runtime
         // selection when the system image changes), so the release last
-        // applied no longer runs.
+        // applied no longer runs, and refusals before it no longer count.
         sqlx::query!(
             r#"
             UPDATE hosted_runtime
             SET image = $2,
                 runtime_version = CASE WHEN image IS DISTINCT FROM $2 THEN NULL
-                                       ELSE runtime_version END
+                                       ELSE runtime_version END,
+                runtime_bundle = CASE WHEN image IS DISTINCT FROM $2 THEN NULL
+                                      ELSE runtime_bundle END,
+                runtime_digest = CASE WHEN image IS DISTINCT FROM $2 THEN NULL
+                                      ELSE runtime_digest END,
+                image_changed_at = CASE WHEN image IS DISTINCT FROM $2 THEN now()
+                                        ELSE image_changed_at END
             WHERE id = $1
             "#,
             computer_id.as_uuid(),
@@ -605,6 +662,27 @@ impl ComputerRepo for PgComputerRepo {
         .execute(&self.pool)
         .await?;
         Ok(())
+    }
+
+    async fn record_first_runtime(
+        &self,
+        computer_id: ComputerId,
+        installed: &crate::domain::runtime_update::RunningRuntime,
+    ) -> Result<bool, PgComputerError> {
+        let recorded = sqlx::query!(
+            r#"
+            UPDATE hosted_runtime
+            SET runtime_bundle = $2, runtime_digest = $3, runtime_version = $4
+            WHERE id = $1 AND runtime_bundle IS NULL AND runtime_version IS NULL
+            "#,
+            computer_id.as_uuid(),
+            installed.bundle.commit,
+            installed.bundle.digest,
+            installed.release.as_ref().map(ToString::to_string),
+        )
+        .execute(&self.pool)
+        .await?;
+        Ok(recorded.rows_affected() == 1)
     }
 
     async fn set_default_agent(
@@ -882,7 +960,7 @@ impl ComputerRepo for PgComputerRepo {
     }
 
     #[tracing::instrument(skip(self), err)]
-    async fn postpone_macrod_timers(
+    async fn postpone_daemon_timers(
         &self,
         host: HostId,
         deadline: DateTime<Utc>,
@@ -894,7 +972,7 @@ impl ComputerRepo for PgComputerRepo {
             .filter_map(|record| record.healthy().map(|computer| computer.id.as_uuid()))
             .collect();
         sqlx::query!(
-            "UPDATE hosted_runtime_timer t SET fire_at = $2 FROM hosted_runtime c WHERE t.computer_id = c.id AND c.host_id = $1 AND t.kind = 'macrod_missing' AND t.computer_id = ANY($3)",
+            "UPDATE hosted_runtime_timer t SET fire_at = $2 FROM hosted_runtime c WHERE t.computer_id = c.id AND c.host_id = $1 AND t.kind = 'daemon_missing' AND t.computer_id = ANY($3)",
             host.into_inner(),
             deadline,
             &healthy_ids,

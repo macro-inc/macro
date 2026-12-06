@@ -9,6 +9,7 @@ use std::time::Duration;
 use macro_authorization::INTERNAL_API_KEY_HEADER;
 use macro_env_var::env_vars;
 use macro_service_urls::AgentHarnessServiceUrl;
+use macro_service_urls::macro_env::Environment;
 use reqwest::Method;
 use reqwest::header::{HeaderMap, HeaderValue};
 use serde::Serialize;
@@ -27,14 +28,14 @@ pub struct Harness {
 
 impl Harness {
     /// A client whose calls each take at most `timeout`.
-    pub fn new(timeout: Duration) -> Result<Self, rootcause::Report> {
+    pub fn new(timeout: Duration, env: Environment) -> Result<Self, rootcause::Report> {
         let key = InternalApiKey::new()?;
         let mut key = HeaderValue::from_str(key.as_ref())
             .map_err(|_| rootcause::report!("INTERNAL_API_KEY is not a header value"))?;
         key.set_sensitive(true);
         Ok(Self {
             client: reqwest::Client::builder().timeout(timeout).build()?,
-            base: AgentHarnessServiceUrl::new()?
+            base: AgentHarnessServiceUrl::new_for_environment(env)?
                 .to_string()
                 .trim_end_matches('/')
                 .to_owned(),

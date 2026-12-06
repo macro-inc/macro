@@ -410,7 +410,7 @@ async fn a_cancelled_turn_presses_esc_until_the_native_agent_stops() {
         .await
         .unwrap();
 
-    assert_eq!(stop, "cancelled");
+    assert_eq!(stop, StopReason::Cancelled);
     assert_eq!(std::fs::read_to_string(presses).unwrap(), "esc\nesc\n");
     adapter.shutdown.cancel();
 }
@@ -530,7 +530,7 @@ async fn check_control_delivery(kind: TuiAgent, command: &str, reject: bool) {
             "failed delivery must not be acknowledged"
         );
     } else {
-        assert_eq!(outcome.unwrap(), "end_turn");
+        assert_eq!(outcome.unwrap(), StopReason::EndTurn);
         let acknowledgment = output.try_recv().unwrap();
         assert_eq!(
             acknowledgment["params"]["update"]["sessionUpdate"],
@@ -664,7 +664,7 @@ async fn a_late_codex_item_never_answers_a_waiting_macro_prompt() {
     append(json!({"type":"task_complete"}));
     assert_eq!(
         adapter.forward(&session, live, &mut None).unwrap(),
-        (true, Some("end_turn"))
+        (true, Some(StopReason::EndTurn))
     );
     while output.try_recv().is_ok() {}
 
@@ -781,7 +781,7 @@ async fn a_prompt_to_a_busy_native_session_waits_for_its_turn_then_submits() {
         next().await["params"]["update"]["content"]["text"],
         "answered"
     );
-    assert_eq!(prompt.await.unwrap().unwrap(), "end_turn");
+    assert_eq!(prompt.await.unwrap().unwrap(), StopReason::EndTurn);
     let name = agent_name(&id);
     let calls = std::fs::read_to_string(root.path().join("calls")).unwrap();
     assert_eq!(
@@ -884,7 +884,7 @@ async fn a_prompt_dismisses_the_exit_confirmation_a_second_ctrl_c_left() {
     .await
     .unwrap();
 
-    assert_eq!(outcome.unwrap(), "end_turn");
+    assert_eq!(outcome.unwrap(), StopReason::EndTurn);
     let name = agent_name(&id);
     let calls = std::fs::read_to_string(root.path().join("calls")).unwrap();
     let stayed = calls
@@ -1232,7 +1232,7 @@ async fn a_prompt_is_typed_at_once_when_only_background_work_keeps_herdr_working
     .await
     .expect("the prompt was held behind background work");
 
-    assert_eq!(outcome.unwrap(), "end_turn");
+    assert_eq!(outcome.unwrap(), StopReason::EndTurn);
     let calls = herdr_calls(root.path());
     assert_eq!(
         calls
@@ -1281,7 +1281,7 @@ async fn a_prompt_waits_for_a_running_turn_until_the_transcript_ends_it() {
         .expect("the prompt was not typed after the transcript ended the turn")
         .unwrap();
 
-    assert_eq!(outcome.unwrap(), "end_turn");
+    assert_eq!(outcome.unwrap(), StopReason::EndTurn);
     let texts: Vec<_> = std::iter::from_fn(|| output.try_recv().ok())
         .filter_map(|message| {
             message["params"]["update"]["content"]["text"]
@@ -1322,7 +1322,7 @@ async fn a_dialog_holds_a_prompt_even_after_the_transcripts_turn_end() {
         .expect("the prompt was not typed once the dialog closed")
         .unwrap();
 
-    assert_eq!(outcome.unwrap(), "end_turn");
+    assert_eq!(outcome.unwrap(), StopReason::EndTurn);
     adapter.shutdown.cancel();
 }
 
@@ -1351,7 +1351,7 @@ async fn a_stop_with_background_work_running_presses_esc_once() {
         .await
         .unwrap();
 
-    assert_eq!(stop, "cancelled");
+    assert_eq!(stop, StopReason::Cancelled);
     assert_eq!(herdr_calls(root.path()).matches("send-keys").count(), 1);
     adapter.shutdown.cancel();
 }
@@ -1430,6 +1430,6 @@ async fn a_slash_command_without_a_transcript_turn_ends_once_herdr_is_idle() {
         .expect("the command's turn did not end once herdr was idle")
         .unwrap();
 
-    assert_eq!(outcome.unwrap(), "end_turn");
+    assert_eq!(outcome.unwrap(), StopReason::EndTurn);
     adapter.shutdown.cancel();
 }

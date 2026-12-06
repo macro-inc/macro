@@ -18,6 +18,12 @@
 // span, whose APM resource is `graphql.<type>.<operationName>` (lowercased in
 // metric tags) once https://github.com/macro-inc/macro/pull/7911 deploys; until
 // then they have no data.
+// Datadog files the `graphql.execute` span's stats under
+// `trace.graphql.server.request`, not `trace.Internal`: the error-rate monitor
+// reads that metric (`trace.Internal` keeps only a few thousand stray hits a
+// day). The count, latency and unauthenticated monitors still read
+// `trace.Internal`; moving them changes what they fire on, so they wait for
+// their own retune.
 import * as datadog from '@pulumi/datadog';
 import { goalertWebhooks } from '../goalert';
 import { notify, RENOTIFY_MINUTES } from '../notify';
@@ -144,7 +150,7 @@ rolloutMonitor('graphql-soup-operation-errors', {
 rolloutMonitor('graphql-soup-operation-error-rate', {
   name: '[PROD] GraphQL soup: {{resource_name.name}} error rate high',
   type: 'query alert',
-  query: `sum(last_15m):sum:trace.Internal.errors{${GRAPHQL_OPERATIONS}} by {resource_name}.as_count() / (sum:trace.Internal.hits{${GRAPHQL_OPERATIONS}} by {resource_name}.as_count() + 200) > 0.05`,
+  query: `sum(last_15m):sum:trace.graphql.server.request.errors{${GRAPHQL_OPERATIONS}} by {resource_name}.as_count() / (sum:trace.graphql.server.request.hits{${GRAPHQL_OPERATIONS}} by {resource_name}.as_count() + 200) > 0.05`,
   description:
     'More than 5% of `{{resource_name.name}}` executions failed in 15 minutes (beyond a 10-error floor).',
   critical: '0.05',
@@ -251,15 +257,20 @@ rolloutMonitor('graphql-soup-dss-memory', {
   service: 'cloud-storage-service',
 });
 
-// Breached in one incident during the pre-rollout week (max 335 in 15 minutes).
+// A rate, not a count: at about 80,000 requests in 15 minutes, a fixed 25
+// errors is 0.03% and paged on routine volume (1,832 critical windows from
+// 2026-11-13 to 12-04, median 0.23%). Both real November incidents (11-14 and
+// 11-19) passed 1%; nothing after 11-21 reached 0.5%. Adding 1,000 to the
+// requests raises the errors a quiet window needs (6 of 100 still pages); it
+// is smoothing, not a minimum volume. One page, no warning band.
 rolloutMonitor('graphql-soup-dss-5xx', {
-  name: '[PROD] GraphQL soup: cloud-storage-service target group 5xx',
+  name: '[PROD] GraphQL soup: cloud-storage-service target group 5xx rate',
   type: 'query alert',
-  query: `sum(last_15m):sum:aws.applicationelb.httpcode_target_5xx{${DSS_TARGET_GROUP}}.as_count() > 25`,
+  query: `sum(last_15m):sum:aws.applicationelb.httpcode_target_5xx{${DSS_TARGET_GROUP}}.as_count() / (sum:aws.applicationelb.request_count{${DSS_TARGET_GROUP}}.as_count() + 1000) > 0.005`,
   description:
-    'cloud-storage-service returned {{value}} 5xx responses through the ALB in 15 minutes (normal median 0).',
-  critical: '25',
-  warning: '10',
+    'More than 0.5% of cloud-storage-service requests through the ALB returned 5xx in 15 minutes (normal about 0.1%). Find the failing routes in the DSS access logs by target status.',
+  critical: '0.005',
+  criticalRecovery: '0.004',
   service: 'cloud-storage-service',
   severe: true,
 });

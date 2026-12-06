@@ -136,8 +136,8 @@ function writeBlock(doc: LoroDoc, record: BlockRecord) {
 
 /**
  * Writes a document's whole state (seeding or migrating) in one commit. The
- * backend seeds documents nobody has opened the same way
- * (`crates/documents/src/domain/word_document/seed.rs`); keep them in step.
+ * backend seeds documents nobody has opened, and reads rooms back, the same
+ * way (`crates/docx_engine/src/collab/loro.rs`); keep them in step.
  */
 export function writeCollabState(
   doc: LoroDoc,

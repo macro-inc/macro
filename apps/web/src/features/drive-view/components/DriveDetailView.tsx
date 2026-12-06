@@ -5,7 +5,6 @@ import {
   entityDetailOpensMarkdown,
 } from '@app/components/entity-detail/EntityDetail';
 import { EntityDetailBreadcrumbItem } from '@app/components/entity-detail/EntityDetailBreadcrumbItem';
-import { EntityDetailBreadcrumbSkeleton } from '@app/components/entity-detail/EntityDetailBreadcrumbSkeleton';
 import { EntityDetailFrame } from '@app/components/entity-detail/EntityDetailFrame';
 import {
   type EntityDetailNavigationEntry,
@@ -20,6 +19,7 @@ import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { ShareTrigger } from '@core/component/TopBar/ShareButton';
 import { useDocumentShareModal } from '@core/component/TopBar/shareModal';
 import { UnavailableFileMenu } from '@core/component/views/shared/unavailable-file-menu';
+import { Skeleton } from '@ui/components/Skeleton';
 import { For, Match, Show, Switch } from 'solid-js';
 import { useOptionalDriveView } from '../context/drive-context';
 import { driveLocationBreadcrumbs } from '../core/breadcrumbs';
@@ -90,7 +90,7 @@ function DriveDetailTopBar() {
       <ViewShell.TopBarTitle>
         <DriveBreadcrumbsOutlet
           aria-label="File location"
-          fallback={<EntityDetailBreadcrumbSkeleton />}
+          fallback={<Skeleton.Breadcrumb label="Loading location" />}
         />
       </ViewShell.TopBarTitle>
       <ViewShell.TopBarActions>

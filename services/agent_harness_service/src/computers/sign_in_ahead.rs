@@ -57,10 +57,6 @@ impl<Harnesses: HarnessService> SignInAhead<Harnesses> {
                 return;
             }
         };
-        // The agent reads its harness id from its home; written only when
-        // it changed.
-        super::screen::guest_files::record_harness(self.operator.as_ref(), computer_id, harness)
-            .await;
         let setup_completed = match self.operator.computer_setup(harness).await {
             Ok(Some(ComputerSetup::Completed)) => true,
             Ok(Some(ComputerSetup::Unfinished)) => false,
