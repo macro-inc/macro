@@ -1,0 +1,26 @@
+apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.ts
+  s_be904517fa7b0a::t_1a6c49c84c0805 417,421,428,959,967,969,972,983-984
+  s_be904517fa7b0a::t_df631909b2687c 973-980
+  s_be904517fa7b0a::t_35ddb53c949c26 411-416,418-420,422-427,429-438,953-958,960-966,968,970-971,981-982,985-986,1361,1431,1440,1499,2162,2179-2182
+apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.test.ts
+  s_be904517fa7b0a::t_a8126151cbdfb7 5959-5962
+  s_be904517fa7b0a::t_82116695feebbb 5943-5958,5963-5982
+apps/web/src/lib/graphql-cache/AGENTS.md
+  s_be904517fa7b0a::t_fd04f09df1bfc9 22-25
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "82b1140cb86fea306aafc07881680bc59f409ffb",
+  "prompts": {},
+  "sessions": {
+    "s_be904517fa7b0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "920fb95a-0f01-4811-8def-4a16107d7371",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
