@@ -22,7 +22,7 @@ name = "authentication_service_doppler_config"
 path = "src/doppler_config.rs"
 
 [features]
-default = []
+default = ["rate_limit"]
 local = []
 # Local opt-out for the throttles `rate_limit` installs — additive, so local
 # builds stay in the one unified `cargo` invocation. See `RATE_LIMIT_ENABLED`.
