@@ -24,12 +24,14 @@ import {
 import type {
   CellRef,
   ClipboardPayload,
+  CollabChange,
   CollabEntries,
+  CollabFormat,
   DeckOutline,
   EditOp,
   EditResult,
-  EntryChange,
   FindOptions,
+  FontResolution,
   LinkRegion,
   PresetPath,
   ShapeGeometryInfo,
@@ -184,26 +186,33 @@ export async function openPresentationEntries(
 }
 
 /**
- * Starts collaborative editing of an opened file; resolves with every entry
- * of the shared maps (the seed of a new shared presentation).
+ * Starts collaborative editing of an opened file in the layout `format`
+ * names; resolves with every entry of the shared maps (the seed of a new
+ * shared presentation).
  */
 export async function enableCollab(
   docKey: string,
-  seed: number
-): Promise<EntryChange[]> {
+  seed: number,
+  format: CollabFormat
+): Promise<CollabChange[]> {
   return (
-    await request({ kind: 'enableCollab', docKey, seed }, 'collab', [], {
-      name: 'pptx.collab.enable',
-      sampling: 'perf',
-      attributes: { 'pptx.doc_key': docKey },
-    })
+    await request(
+      { kind: 'enableCollab', docKey, seed, format },
+      'collab',
+      [],
+      {
+        name: 'pptx.collab.enable',
+        sampling: 'perf',
+        attributes: { 'pptx.doc_key': docKey, 'pptx.collab.format': format },
+      }
+    )
   ).changes;
 }
 
 /** Applies shared-map changes made elsewhere (other peers, undo, redo). */
 export async function applyCollabChanges(
   docKey: string,
-  changes: EntryChange[]
+  changes: CollabChange[]
 ): Promise<EditResult | null> {
   const r = await request(
     { kind: 'applyCollab', docKey, changes: JSON.stringify(changes) },
@@ -404,7 +413,7 @@ export interface EditOutcome {
   result: EditResult | null;
   history: HistoryState;
   /** For a collaborative presentation, the shared-map changes owed. */
-  changes?: EntryChange[];
+  changes?: CollabChange[];
 }
 
 /**
@@ -546,4 +555,68 @@ export async function findText(
   return (
     await request({ kind: 'findText', docKey, query, options }, 'matches')
   ).matches;
+}
+
+/**
+ * Registers a font file (TTF, OTF, TTC, WOFF or WOFF2) for every open and
+ * later presentation; resolves to the faces it added (0 when unreadable or
+ * past the worker's budget). `key` names the file (its URL): one already
+ * registered under it answers with its faces and is not added again. The
+ * bytes are transferred to the worker.
+ */
+export async function registerFont(
+  bytes: ArrayBuffer,
+  key: string
+): Promise<number> {
+  return (
+    await request(
+      { kind: 'registerFont', docKey: '', bytes, key },
+      'fontRegistered',
+      [bytes]
+    )
+  ).faces;
+}
+
+/** The Latin font families a presentation's text names, most used first. */
+export async function getFontFamilies(docKey: string): Promise<string[]> {
+  return (await request({ kind: 'fontFamilies', docKey }, 'families')).families;
+}
+
+/**
+ * The bytes of the font a presentation embeds and draws for `family` (its
+ * regular face when it has one), or undefined when it embeds none.
+ */
+export async function getEmbeddedFontData(
+  docKey: string,
+  family: string
+): Promise<Uint8Array | undefined> {
+  return (
+    (await request({ kind: 'embeddedFontData', docKey, family }, 'fontData'))
+      .bytes ?? undefined
+  );
+}
+
+/** Every character a presentation's text uses, each once. */
+export async function getTextCharacters(docKey: string): Promise<string> {
+  return (await request({ kind: 'textCharacters', docKey }, 'text')).text;
+}
+
+/** How each of `families` is drawn in a presentation (its embedded fonts included). */
+export async function getFontResolution(
+  docKey: string,
+  families: string[]
+): Promise<FontResolution[]> {
+  return (
+    await request(
+      { kind: 'fontResolution', docKey, families },
+      'fontResolution'
+    )
+  ).fonts;
+}
+
+/** The families the engine draws `family` with when it isn't registered, best first. */
+export async function getFontSubstitutes(family: string): Promise<string[]> {
+  return (
+    await request({ kind: 'fontSubstitutes', docKey: '', family }, 'families')
+  ).families;
 }

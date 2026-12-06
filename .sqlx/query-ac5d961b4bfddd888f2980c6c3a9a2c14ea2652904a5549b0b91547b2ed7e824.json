@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT crm_copy_company_deal_fields($1, true)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "crm_copy_company_deal_fields",
+        "type_info": "Void"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ac5d961b4bfddd888f2980c6c3a9a2c14ea2652904a5549b0b91547b2ed7e824"
+}

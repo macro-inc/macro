@@ -605,6 +605,8 @@ export function ShapeFormatTab() {
           </RibbonTextButton>
           <RibbonPopover
             label="Arrange"
+            // Align and Rotate open beside the menu.
+            class="overflow-visible"
             text="Arrange"
             icon={<Stack />}
             disabled={ro()}
@@ -871,7 +873,7 @@ export function TransitionsTab() {
                 aria-pressed={kind() === t.kind}
                 data-testid={`pptx-transition-${t.kind}`}
                 disabled={ro()}
-                class="flex h-14 w-14 flex-col items-center justify-center gap-1 rounded-md text-[10px] leading-tight hover:bg-ink/5 disabled:opacity-50"
+                class="flex h-14 w-14 flex-col items-center justify-start gap-1 rounded-md pt-2 text-[10px] leading-tight hover:bg-ink/5 disabled:opacity-50"
                 classList={{ 'bg-accent-bg text-accent': kind() === t.kind }}
                 onClick={() =>
                   fireAndForget(
@@ -880,6 +882,7 @@ export function TransitionsTab() {
                   )
                 }
               >
+                {/* Icons line up whether a name takes one line or two. */}
                 <TransitionIcon kind={t.kind} />
                 {t.label}
               </button>
@@ -962,7 +965,7 @@ export function TransitionsTab() {
         </RibbonStack>
         <RibbonStack>
           <span class="px-1 text-ink-muted text-xs">Advance Slide</span>
-          <label class="flex items-center gap-1 px-1 text-xs">
+          <label class="flex min-h-6 items-center gap-1 px-1 text-xs">
             <input
               type="checkbox"
               class="accent-accent"
@@ -981,7 +984,7 @@ export function TransitionsTab() {
             On Mouse Click
           </label>
           <div class="flex items-center gap-1">
-            <label class="flex items-center gap-1 px-1 text-xs">
+            <label class="flex min-h-6 items-center gap-1 px-1 text-xs">
               <input
                 type="checkbox"
                 class="accent-accent"

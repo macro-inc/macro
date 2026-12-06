@@ -178,7 +178,7 @@ test('ribbon controls never overlap, on any tab, at any width', async ({
   await page.getByTestId('pptx-tab-insert').click();
   await page.getByTestId('pptx-insert-chart').click();
   await page.getByTestId('pptx-chart-column-clustered').click();
-  await page.getByTestId('pptx-chart-apply').click();
+  await page.getByTestId('pptx-chart-data-close').click();
   await expect(page.getByTestId('pptx-tab-chart-design')).toBeVisible();
   problems.push(...(await checkEveryTab(page)));
   await leave(page, 'pptx-tab-chart-design');
@@ -218,7 +218,6 @@ test('groups step down right to left as PowerPoint’s do, and come back', async
   await page.getByTestId('pptx-tab-home').click();
   const row = page.getByTestId('pptx-ribbon-row');
   const first = row.getByRole('group', { name: 'Clipboard', exact: true });
-  const last = row.getByRole('group', { name: 'Editing', exact: true });
   // Ribbon groups only (a combobox is a group too).
   const stepped = row.locator(
     '[role="group"][data-level]:not([data-level="0"])'
@@ -234,9 +233,13 @@ test('groups step down right to left as PowerPoint’s do, and come back', async
   await expect(page.getByRole('tooltip')).toHaveCount(0);
 
   await page.mouse.move(0, 0);
+  await page.setViewportSize({ width: 1100, height: 900 });
+  // Groups on the right step down first; one folds only while the row has
+  // no room for it (at 1100 px one does, not three with room to spare).
+  await expect(row.locator('[role="group"][data-level="3"]')).toHaveCount(1);
   await page.setViewportSize({ width: 1000, height: 900 });
-  // The rightmost group steps down first; the leftmost keeps its size.
-  await expect(last).not.toHaveAttribute('data-level', '0');
+  await expect(stepped.first()).toBeVisible();
+  // The leftmost keeps its size.
   await expect(first).toHaveAttribute('data-level', '0');
 
   await page.setViewportSize({ width: 640, height: 900 });
@@ -343,4 +346,33 @@ test('View ▸ Zoom shows the fit zoom and steps from it', async ({ page }) => {
   await expect(
     page.getByRole('button', { name: 'Fit to window' })
   ).not.toHaveAttribute('aria-pressed');
+});
+
+test('transition tiles line up their icons, two-line names included', async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByTestId('pptx-tab-transitions').click();
+  const tops = await page
+    .locator('[data-testid="pptx-transitions"] > button svg')
+    .evaluateAll((icons) =>
+      icons.map((icon) => Math.round(icon.getBoundingClientRect().top))
+    );
+  expect(tops.length).toBeGreaterThan(10);
+  expect(new Set(tops).size).toBe(1);
+});
+
+test('a pressed button keeps its tooltip hidden until the pointer leaves', async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByTestId('pptx-tab-view').click();
+  const zoomIn = page.getByRole('button', { name: 'Zoom in' }).first();
+  await zoomIn.click();
+  await page.waitForTimeout(1_000);
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+  // Leaving and coming back shows it again.
+  await page.mouse.move(5, 5);
+  await zoomIn.hover();
+  await expect(page.getByRole('tooltip')).toBeVisible();
 });

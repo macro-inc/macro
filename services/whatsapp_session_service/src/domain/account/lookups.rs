@@ -2,7 +2,7 @@
 //! people not in the chat list.
 
 use tracing::Instrument;
-use whatsapp_linked::domain::events::LookupAnswer;
+use whatsapp_linked_core::events::LookupAnswer;
 
 use super::{AccountExit, Running, SessionError, WhatsAppSession, survive};
 
