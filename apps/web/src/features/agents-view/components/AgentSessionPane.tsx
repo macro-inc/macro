@@ -29,6 +29,7 @@ import {
 } from '@app/features/changes/changes';
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
 import { SessionAgentRuntime } from '@app/features/runtime-sharing/views/SessionAgentRuntime';
+import { ConnectorsOutageBanner } from '@app/features/settings/connections/outage-banner';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
 import { SplitHeaderScope } from '@components/app/SplitHeaderScope';
@@ -382,6 +383,10 @@ function SessionContent(props: {
                   }
                 >
                   <AgentPreviewBanner />
+                  <ConnectorsOutageBanner
+                    dismissible
+                    class="mx-4 mt-3 shrink-0"
+                  />
                   <SessionClearance
                     enabled={persistentFloating()}
                     class="transcript-host @min-[900px]/agent-session:pr-(--details-clearance)"

@@ -1,4 +1,5 @@
-//! Team agents join on an included seat that billing never sees.
+//! Team agents, and agent accounts invited by email, join on an included seat
+//! that billing never sees.
 
 use super::*;
 
@@ -610,6 +611,7 @@ async fn the_members_api_refuses_an_agent_and_team_agents_removes_it() {
     let mut team_repository =
         MockTeamRepository::new(Vec::new(), "Acme", Arc::new(Mutex::new(Vec::new())));
     team_repository.seat_included = true;
+    team_repository.team_agent = true;
     team_repository.removed_member = Some(TeamMember {
         team_id,
         user_id: agent_id.clone().into_owned(),
@@ -646,4 +648,236 @@ async fn the_members_api_refuses_an_agent_and_team_agents_removes_it() {
         .await
         .unwrap();
     assert_eq!(*team_repository.remove_user_calls.lock().unwrap(), 1);
+}
+
+#[tokio::test]
+async fn an_agent_account_accepting_an_invite_is_not_billed_a_seat() {
+    let team_id = uuid::Uuid::from_u128(0x7a_0101);
+    let invite_id = uuid::Uuid::from_u128(0x7a_0102);
+    let agent_id = MacroUserIdStr::parse_from_str("macro|agent@example.com").unwrap();
+    let subscription_id: stripe::SubscriptionId = "sub_team".parse().unwrap();
+
+    let mut team_repository =
+        MockTeamRepository::new(Vec::new(), "Acme", Arc::new(Mutex::new(Vec::new())));
+    team_repository.team_subscription_id = Some(subscription_id.clone());
+    team_repository.team_payment_status = true;
+    let mut accepted = make_accepted_invite(team_id, invite_id, &agent_id);
+    accepted.seat_included = true;
+    team_repository.accepted_invite = Some(accepted);
+    let customer_repository = MockCustomerRepository {
+        subscription_id,
+        ..Default::default()
+    };
+    let channel_service = RecordingChannelService::default();
+    let roles_service = MockUserRolesAndPermissionsService::default();
+
+    let service = TeamServiceImpl::new(
+        team_repository.clone(),
+        customer_repository.clone(),
+        channel_service.clone(),
+        roles_service.clone(),
+        Arc::new(MockNotificationIngress::new(HashSet::new())),
+        NoOpCrmEnqueuer,
+        NoOpTeamCrmSettingsRepository,
+    );
+
+    service.join_team(&invite_id, &agent_id).await.unwrap();
+
+    assert!(
+        customer_repository
+            .increment_calls
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        customer_repository
+            .seat_plan_calls
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        *customer_repository
+            .subscription_lookup_calls
+            .lock()
+            .unwrap(),
+        0
+    );
+    // A paying team still covers the seat's roles.
+    assert_eq!(
+        *roles_service.upsert_calls.lock().unwrap(),
+        vec![(
+            "macro|agent@example.com".to_string(),
+            vec![RoleId::TeamSubscriber, RoleId::SubOpus]
+        )]
+    );
+    assert_eq!(*team_repository.rollback_accept_calls.lock().unwrap(), 0);
+}
+
+#[tokio::test]
+async fn a_failed_agent_account_invite_join_takes_back_no_seat() {
+    let team_id = uuid::Uuid::from_u128(0x7a_0103);
+    let invite_id = uuid::Uuid::from_u128(0x7a_0104);
+    let agent_id = MacroUserIdStr::parse_from_str("macro|agent@example.com").unwrap();
+    let subscription_id: stripe::SubscriptionId = "sub_team".parse().unwrap();
+
+    let mut team_repository =
+        MockTeamRepository::new(Vec::new(), "Acme", Arc::new(Mutex::new(Vec::new())));
+    team_repository.team_subscription_id = Some(subscription_id.clone());
+    team_repository.team_payment_status = true;
+    let mut accepted = make_accepted_invite(team_id, invite_id, &agent_id);
+    accepted.seat_included = true;
+    team_repository.accepted_invite = Some(accepted);
+    let customer_repository = MockCustomerRepository {
+        subscription_id,
+        ..Default::default()
+    };
+    let channel_service = RecordingChannelService {
+        fail_auto_join: true,
+        ..Default::default()
+    };
+    let roles_service = MockUserRolesAndPermissionsService::default();
+
+    let service = TeamServiceImpl::new(
+        team_repository.clone(),
+        customer_repository.clone(),
+        channel_service,
+        roles_service.clone(),
+        Arc::new(MockNotificationIngress::new(HashSet::new())),
+        NoOpCrmEnqueuer,
+        NoOpTeamCrmSettingsRepository,
+    );
+
+    service.join_team(&invite_id, &agent_id).await.unwrap_err();
+
+    assert!(
+        customer_repository
+            .increment_calls
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        customer_repository
+            .decrement_calls
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(*team_repository.rollback_accept_calls.lock().unwrap(), 1);
+    assert_eq!(roles_service.remove_calls.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn an_agent_account_joining_by_domain_is_not_billed_a_seat() {
+    let team_id = uuid::Uuid::from_u128(0x7a_0105);
+    let agent_id = MacroUserIdStr::parse_from_str("macro|agent@example.com").unwrap();
+    let subscription_id: stripe::SubscriptionId = "sub_team".parse().unwrap();
+
+    let mut team_repository =
+        MockTeamRepository::new(Vec::new(), "Acme", Arc::new(Mutex::new(Vec::new())));
+    team_repository.team_id_for_domain = Some(team_id);
+    team_repository.team_subscription_id = Some(subscription_id.clone());
+    team_repository.team_payment_status = true;
+    team_repository.joiner_is_agent = true;
+    team_repository.add_user_to_team_result = Some(TeamMember {
+        team_id,
+        user_id: agent_id.clone().into_owned(),
+        role: TeamRole::Member,
+        plan: SeatPlan::Premium,
+    });
+    let customer_repository = MockCustomerRepository {
+        subscription_id,
+        ..Default::default()
+    };
+    let roles_service = MockUserRolesAndPermissionsService::default();
+
+    let service = TeamServiceImpl::new(
+        team_repository.clone(),
+        customer_repository.clone(),
+        RecordingChannelService::default(),
+        roles_service.clone(),
+        Arc::new(MockNotificationIngress::new(HashSet::new())),
+        NoOpCrmEnqueuer,
+        NoOpTeamCrmSettingsRepository,
+    );
+
+    service
+        .try_join_team_by_domain(&agent_id)
+        .await
+        .unwrap()
+        .expect("the agent account should have joined");
+
+    // The join asks for a billed seat; the repository includes it.
+    assert_eq!(
+        *team_repository.added_seat_included.lock().unwrap(),
+        vec![false]
+    );
+    assert!(
+        customer_repository
+            .increment_calls
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(
+        *customer_repository
+            .subscription_lookup_calls
+            .lock()
+            .unwrap(),
+        0
+    );
+    assert_eq!(roles_service.upsert_calls.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn an_admin_removes_an_agent_account_without_touching_the_subscription() {
+    let team_id = uuid::Uuid::from_u128(0x7a_0106);
+    let admin_id = MacroUserIdStr::parse_from_str("macro|admin@example.com").unwrap();
+    let agent_id = MacroUserIdStr::parse_from_str("macro|agent@example.com").unwrap();
+    let subscription_id: stripe::SubscriptionId = "sub_team".parse().unwrap();
+
+    let mut team_repository =
+        MockTeamRepository::new(Vec::new(), "Acme", Arc::new(Mutex::new(Vec::new())));
+    team_repository.team_subscription_id = Some(subscription_id.clone());
+    team_repository.seat_included = true;
+    team_repository.team_agent = false;
+    team_repository.removed_member = Some(TeamMember {
+        team_id,
+        user_id: agent_id.clone().into_owned(),
+        role: TeamRole::Member,
+        plan: SeatPlan::Premium,
+    });
+    let customer_repository = MockCustomerRepository {
+        subscription_id,
+        ..Default::default()
+    };
+
+    let service = TeamServiceImpl::new(
+        team_repository.clone(),
+        customer_repository.clone(),
+        RecordingChannelService::default(),
+        MockUserRolesAndPermissionsService::default(),
+        Arc::new(MockNotificationIngress::new(HashSet::new())),
+        NoOpCrmEnqueuer,
+        NoOpTeamCrmSettingsRepository,
+    );
+
+    service
+        .remove_user_from_team(
+            test_team_receipt::<AdminTeamRole>(team_id, &admin_id),
+            &agent_id,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(*team_repository.remove_user_calls.lock().unwrap(), 1);
+    assert!(
+        customer_repository
+            .decrement_calls
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
 }

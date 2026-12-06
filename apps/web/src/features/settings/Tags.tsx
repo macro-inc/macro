@@ -1,6 +1,5 @@
 import PencilIcon from '@icon/system/regular/pencil-simple.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import UsersIcon from '@icon/system/regular/users-three.svg';
 import XIcon from '@icon/system/regular/x.svg';
@@ -23,6 +22,7 @@ import type { PropertyOptionResponse } from '@service-properties/generated/schem
 import type { TagScope } from '@service-properties/generated/schemas/tagScope';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import { Button, Dialog, Panel } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { SettingsCard, SettingsPage, SettingsSection } from './primitives';
 
@@ -129,7 +129,7 @@ function TagListSection(props: {
                                 when={props.sharingOptionId === option.id}
                                 fallback={<UsersIcon class="size-4" />}
                               >
-                                <SpinnerIcon class="size-4 animate-spin" />
+                                <Spinner size="sm" decorative />
                               </Show>
                             </Button>
                           )}
@@ -212,7 +212,7 @@ function ConfirmDialog(props: {
               onClick={props.onConfirm}
             >
               <Show when={props.pending} fallback={props.confirmLabel}>
-                <SpinnerIcon class="size-4 animate-spin" />
+                <Spinner size="sm" decorative />
               </Show>
             </Button>
           </div>

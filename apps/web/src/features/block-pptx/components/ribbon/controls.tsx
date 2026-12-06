@@ -658,12 +658,13 @@ function moveBetweenRows(event: KeyboardEvent) {
   // Only rows (or the menu itself) move: fields, swatches and tiles keep
   // their own arrows.
   if (target !== menu && !target.matches('[role^="menuitem"]')) return;
+  // A flyout's rows move among themselves; the outer rows among theirs.
+  const flyout = target.closest<HTMLElement>('[data-flyout]');
   const rows = [
-    ...menu.querySelectorAll<HTMLElement>(
-      // A flyout's own rows move among themselves (its own handler).
-      ':scope [role^="menuitem"]:not(:disabled):not([data-flyout] *)'
+    ...(flyout ?? menu).querySelectorAll<HTMLElement>(
+      ':scope [role^="menuitem"]:not(:disabled)'
     ),
-  ];
+  ].filter((row) => row.closest('[data-flyout]') === flyout);
   if (rows.length === 0) return;
   event.preventDefault();
   const at = rows.indexOf(target);

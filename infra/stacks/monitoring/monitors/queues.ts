@@ -1,4 +1,4 @@
-// Prod SQS queues: dead letters, backlog age and backlog growth. Prod Kafka
+// Prod SQS queues: dead letters and backlog age. Prod Kafka
 // consumer groups: committed-offset lag on every topic they read.
 //
 // The two queue-age monitors also exist in Grafana
@@ -40,7 +40,7 @@ const dashboard = new datadog.Dashboard('queue-alerts', {
       thresholdGraph({
         title: 'Prod work queue falling behind',
         query:
-          'max:aws.sqs.approximate_age_of_oldest_message{queuename:email-service-refresh-queue-prod OR queuename:convert-service-queue-prod OR queuename:ai-projection-queue-prod OR queuename:email-service-gmail-webhook-queue-prod OR queuename:notification-ingress-queue-prod} by {queuename}',
+          'max:aws.sqs.approximate_age_of_oldest_message{queuename:email-service-refresh-queue-prod OR queuename:convert-service-queue-prod OR queuename:email-service-gmail-webhook-queue-prod OR queuename:notification-ingress-queue-prod} by {queuename}',
         critical: '7200',
         warning: '1800',
       }),
@@ -49,12 +49,13 @@ const dashboard = new datadog.Dashboard('queue-alerts', {
         query:
           'max:aws.sqs.approximate_age_of_oldest_message{queuename:email-service-link-maintenance-queue-prod}',
         critical: '21600',
-        warning: '10800',
       }),
       thresholdGraph({
-        title: 'Email backfill backlog growing abnormally',
+        // No monitor: busy consumers drain a deep backlog in seconds, so
+        // depth alone isn't news; the age monitor above notifies on slow work.
+        title: 'Email backfill visible messages',
         query:
-          "anomalies(max:aws.sqs.approximate_number_of_messages_visible{queuename:email-service-backfill-queue-prod}, 'agile', 3)",
+          'max:aws.sqs.approximate_number_of_messages_visible{queuename:email-service-backfill-queue-prod}',
       }),
     ]),
     graphGroup('Kafka consumer lag', [
@@ -116,7 +117,7 @@ prodMonitor('sqs-work-queue-age', {
   title: 'Prod work queue falling behind',
   service: 'sqs',
   query:
-    'avg(last_15m):max:aws.sqs.approximate_age_of_oldest_message{queuename:email-service-refresh-queue-prod OR queuename:convert-service-queue-prod OR queuename:ai-projection-queue-prod OR queuename:email-service-gmail-webhook-queue-prod OR queuename:notification-ingress-queue-prod} by {queuename} > 7200',
+    'avg(last_15m):max:aws.sqs.approximate_age_of_oldest_message{queuename:email-service-refresh-queue-prod OR queuename:convert-service-queue-prod OR queuename:email-service-gmail-webhook-queue-prod OR queuename:notification-ingress-queue-prod} by {queuename} > 7200',
   monitorThresholds: { critical: '7200', warning: '1800' },
   pages: false,
   description:
@@ -127,37 +128,17 @@ prodMonitor('sqs-work-queue-age', {
 
 // No hand-written Grafana copy (its shadow rule is in `datadog/queues.nix`),
 // and not a work queue: the daily removal sweep backs it up for hours, which
-// the work-queue thresholds would page on every morning.
+// the work-queue thresholds would page on every morning. No warning band: a
+// sweep's ordinary drain passes three hours.
 prodMonitor('sqs-link-maintenance-age', {
   title: 'Link maintenance queue falling behind',
   service: 'email-service',
   query:
     'avg(last_15m):max:aws.sqs.approximate_age_of_oldest_message{queuename:email-service-link-maintenance-queue-prod} > 21600',
-  monitorThresholds: { critical: '21600', warning: '10800' },
+  monitorThresholds: { critical: '21600' },
   pages: false,
   description:
     'The oldest message in email-service-link-maintenance-queue-prod is {{value}} seconds old. The daily sweep of unused and inactive inboxes backs it up for a few hours; this long, its consumers are likely not running, and watch refreshes and health polls are late.',
-  dashboard: dashboard.url,
-  runbook: 'docs/runbooks/queues.md#backlog',
-});
-
-// No hand-written Grafana copy. Its shadow rule (`datadog/queues.nix` in the
-// Grafana provisioning) is a band around the mean of the 24 hours before the
-// alert window, in place of Datadog's anomaly model.
-prodMonitor('sqs-email-backfill-backlog-anomaly', {
-  title: 'Email backfill backlog growing abnormally',
-  service: 'email-service',
-  query:
-    "avg(last_4h):anomalies(max:aws.sqs.approximate_number_of_messages_visible{queuename:email-service-backfill-queue-prod}, 'agile', 3, direction='above', interval=300, alert_window='last_30m', count_default_zero='true') >= 1",
-  // An anomaly monitor recovers once no point in its window is outside the band.
-  monitorThresholds: { critical: '1', criticalRecovery: '0' },
-  monitorThresholdWindows: {
-    triggerWindow: 'last_30m',
-    recoveryWindow: 'last_15m',
-  },
-  pages: false,
-  description:
-    'Visible messages in email-service-backfill-queue-prod are above their usual band. A jump in enqueues loads macrodb through the backfill workers.',
   dashboard: dashboard.url,
   runbook: 'docs/runbooks/queues.md#backlog',
 });
