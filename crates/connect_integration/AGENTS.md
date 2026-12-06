@@ -15,14 +15,16 @@ An opt-in binary that checks a running Connect service through the public Rust c
   Its `--json` report is a contract; see `connect/docs/testing.md`.
 - `connections_listing` checks summary, connection listing, and user listing
   parameters for a fresh user.
-- `../../connect/tooling/integration.sh`: local Compose and dev entry points.
+- `../../connect/tooling/integration.sh`: `local` (`local.sh integration`: no
+  mocks, placeholder own-app credentials), `local-acceptance` and `dev` entry
+  points; each reads real vendors, so never from CI.
 - `local-acceptance` checks DCR app authorize pages through local Connect;
   `dev` checks every live app against the public dev URL. An `[api_key]` app
   (Granola) stops at Connect's key page, before its OAuth consent: the page
   asks for the key and refuses one without the vendor's prefix, which never
   reaches the vendor; only a real user has a real key.
-- Set `CONNECT_IT_PROJECT` to use an isolated Compose database when an existing
-  local project's migrations do not match this worktree.
+- Each local run starts its own Postgres 17 from `connect/docker-compose.yml`;
+  `CONNECT_DATABASE_URL` names a running server instead.
 
 ## Scope
 

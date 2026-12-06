@@ -45,7 +45,7 @@ grants in Connect's own Postgres database.
 
 ## Recipes
 
-- Run locally: from the repo root, use `docker compose -f docker-compose.yml up --build`, then request `http://localhost:8080/v1/catalog`. Set `CONNECT_PORT` when 8080 is in use. See `../../connect/docs/runbooks/bootstrap.md` for the customer creation command.
+- Run locally: from the repo root in `nix develop`, `connect/tooling/local.sh up` (`just connect-local up`) starts Postgres 17 from `connect/docker-compose.yml`, the mock vendors and `connect_api`, and prints Connect's URL and a local customer key; then request `<url>v1/catalog`. Set `CONNECT_PORT` to pick the port, `CONNECT_DATABASE_URL` to use a running Postgres instead. See `../../connect/docs/runbooks/bootstrap.md` for the customer creation command.
 - Set `CONNECT_PUBLIC_URL` to the Connect host root. Only live `own_app` entries need `<ID>_CLIENT_ID` and
   `<ID>_CLIENT_SECRET` at startup. Set `CONNECT_KMS_KEY_ID` for KMS grants, or
   `CONNECT_LOCAL_WRAPPING_KEY` to a base64-encoded 32-byte key for local
