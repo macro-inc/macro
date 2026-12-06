@@ -1093,6 +1093,13 @@ rendered, and edited by the Rust `pptx_engine` compiled to WebAssembly in a
 lazily created module worker, so the first open of a session pays a
 one-time ~6 MB module download.
 
+**PowerPoint** in the create menu (key **W**, Shift+W in a new split; also
+in project create menus and the mobile create sheet) makes a blank 16:9
+deck through `POST /documents/create_presentation` and opens it. It is
+behind the `enable-pptx-create` PostHog flag, off by default everywhere
+(`VITE_ENABLE_PPTX_CREATE=true` overrides it locally), and also needs
+`enable-pptx-editor`.
+
 Layout and test hooks:
 
 - **Ribbon** (`pptx-toolbar`): tabs `pptx-tab-<id>` for Home, Insert,
@@ -1178,7 +1185,8 @@ Layout and test hooks:
   `pptx-thumbnail` button per slide, labelled `Slide N: <title>`, with
   `aria-current="true"` on the current one. Hovering a thumbnail shows
   **Duplicate slide**, **Hide slide**/**Show slide**, and **Delete slide**;
-  thumbnails reorder by dragging; right-click opens cut/copy/paste, new,
+  thumbnails reorder by dragging (on touch, by holding a thumbnail still
+  until it lifts, then dragging; `pptx-phone.browser.e2e.ts`); right-click opens cut/copy/paste, new,
   duplicate, delete, layout, background, and hide. **New slide** is at the
   bottom. Shift-click selects a range and Cmd/Ctrl-click adds or removes a
   slide (`aria-selected`; the status bar shows `pptx-status-selected`);
@@ -1257,8 +1265,12 @@ Layout and test hooks:
   two-headed arrow along its on-screen direction (turned with the shape); the
   stage keeps that cursor while the handle is dragged. A middle-button drag,
   or a left drag while Space is held with the stage focused, pans the zoomed
-  stage (`pptx-stage-host`, grab cursor) without changing the selection.
-  Right-click opens
+  stage (`pptx-stage-host`, grab cursor) without changing the selection. On
+  touch a finger on a shape selects and moves it, handles grow
+  (`pptx-handle-target-<handle>`, up to 44px), two fingers pinch to zoom and
+  pan, one finger dragged outside the shapes pans a zoomed slide or swipes to
+  the next or previous slide, a double tap outside the shapes fits the slide,
+  and a held finger there opens the slide's menu. Right-click opens
   a menu for what is under the pointer (shapes, text being edited, a table, a
   chart, or the empty slide). The stage covers exactly the slide, so slide
   point `(x, y)` is at `stage.left + x × stage.width / slideWidth`.
@@ -1284,6 +1296,12 @@ Layout and test hooks:
   caret lies across the rotated line, and arrow keys follow the screen (in
   text rotated 90°, Down is the next character and Left the next line).
   Turning a text box that resizes to fit its text swaps its width and height.
+  On touch, a tap on the selected text shape edits it with the caret at the
+  tap (a first tap only selects), a double tap edits with the word selected, a finger held on the
+  text being edited selects the word there, a selection shows knobs at its
+  ends (`pptx-selection-end-<start|end>`) that a finger drags, and a bar over
+  it (`pptx-text-touch-bar`) has Cut, Copy, Paste and Select all; a text box
+  opened by touch while small on screen is zoomed in on.
 - **Tables**: press a table that isn't selected and drag to move it, or
   release without dragging to type in the clicked cell in place (same
   caret); Tab and
@@ -1457,12 +1475,28 @@ Layout and test hooks:
   only its own setting on each selected shape (a new color keeps the
   transparency; transparency keeps each shape's color), and a margin edit
   keeps each shape's other margins. The Animation, Selection,
-  Comments and Spelling panes share the same 320px shell; on phones every
-  pane opens as a bottom sheet (the fixture's `?phone`).
+  Comments and Spelling panes share the same 320px shell and one slot:
+  opening one replaces whichever is open, and closing it leaves the slot
+  empty (`pptx-panes.browser.e2e.ts`); on phones, and on touch tablets
+  narrower than 900px (upright), every pane opens as a bottom sheet (the
+  fixture's `?phone`), and turning a tablet moves an open pane between the
+  side and the sheet (`pptx-tablet.browser.e2e.ts`).
+- **Phones** (the fixture's `?phone`): a deck opens to view, with Edit (`pptx-phone-edit`) to turn editing on and Done (`pptx-phone-done`) to turn it off; a top bar (`pptx-phone-top-bar`:
+  Undo, Redo, the slide's place `pptx-status-slide`, `pptx-present`), the
+  slide at full width, the filmstrip (`pptx-slide-rail` as one row), and a
+  bottom toolbar (`pptx-phone-toolbar`: `pptx-phone-format`,
+  `pptx-phone-insert`, `pptx-phone-new-slide`, `pptx-phone-comments`,
+  `pptx-phone-more`). Insert and More open the ribbon's tab contents in a
+  sheet (`pptx-phone-ribbon`; pick a tab by its radio,
+  `getByRole('radio', { name: 'Home' })`). A chart's Edit Data opens its
+  grid under the slide. More ▸ View ▸ Slide Sorter shows the sorter in place
+  of the slide. No notes or status bar.
 - **Format background** (right-click the slide or a thumbnail, or Design ▸
   Format Background): a dialog (`pptx-background-dialog`) with the slide's
   fill, `pptx-background-reset` to follow the layout's background,
-  `pptx-background-apply-all` and `pptx-background-done`.
+  `pptx-background-apply-all` and `pptx-background-done`. While nothing is
+  selected, the Format pane shows the same fields inline under "Format
+  background" (`pptx-pane-background`), as PowerPoint's does.
 - **Find and replace** (`pptx-find`, Cmd/Ctrl+F and Cmd/Ctrl+H): find input
   `pptx-find-input`, `pptx-replace-input`, count `pptx-find-count`, and
   `pptx-replace-all`; Enter steps through matches, selecting each in its shape
@@ -1625,20 +1659,9 @@ Layout and test hooks:
   `pptx-presenter-media-toggle`, `pptx-presenter-media-stop`, seek
   `pptx-presenter-media-seek`, time `pptx-presenter-media-time`). With the
   audience window closed, the console's copy plays the sound.
-- **Keyboard** on the stage: Cmd/Ctrl+Z, Shift+Cmd/Ctrl+Z (or Ctrl+Y),
-  Cmd/Ctrl+S saves now, Cmd/Ctrl+A selects all, Shift+Cmd/Ctrl+C and V copy
-  and paste formatting, Cmd/Ctrl+C/X/V copy, cut, and
-  paste shapes (and slides from the rail; also across decks), Cmd/Ctrl+D
-  duplicates, Cmd/Ctrl+G and Shift+Cmd/Ctrl+G group and ungroup, Cmd/Ctrl+] and
-  [ (with Shift: to front/back) reorder, Cmd/Ctrl+M adds a slide, arrows nudge
-  (Shift for 10 pt), Delete removes, Tab walks through shapes (past the last
-  one, or before the first with Shift+Tab, it leaves the stage), F6 and
-  Shift+F6 move between the ribbon, slide rail, stage, notes and status bar
-  (`data-pptx-region`; the rail's tab stop is the current slide's
-  thumbnail, which the arrows move), PageUp/PageDown
-  change slides, F7 checks spelling, Ctrl+Alt+M adds a comment,
-  Cmd/Ctrl+±/0 and Cmd/Ctrl+wheel zoom. The status bar shows the
-  slide number and a zoom slider (`pptx-zoom` fits the slide).
+- **Keyboard**: PowerPoint's shortcuts, with Cmd for Ctrl on a Mac; see
+  [the table](#presentation-keyboard-shortcuts) below. The status bar shows
+  the slide number and a zoom slider (`pptx-zoom` fits the slide).
 - **Print** (`pptx-print-open` beside Download, or Cmd/Ctrl+P) opens
   `pptx-print`: layout (`pptx-print-layout-slides|notes|handouts3|handouts6`),
   all/current/range slides (`pptx-print-range`, e.g. `1-3, 5`), hidden slides,
@@ -1647,9 +1670,133 @@ Layout and test hooks:
   `pptx-print-summary` shows the page count or progress.
 - **Speaker notes** (`pptx-notes`) sit below the slide.
 
+<a id="presentation-keyboard-shortcuts"></a>
+**Keyboard shortcuts.** Microsoft's "Keyboard shortcuts in PowerPoint", in
+one table (`block-pptx/core/shortcuts.ts`). The app's hotkey system runs it
+(the shortcut sheet lists it); on a touch device, where that system is off,
+the editor runs the same table itself, so an iPad's hardware keyboard keeps
+every shortcut. Where two rows share keys, what is selected decides: with
+nothing selected, Cmd/Ctrl+arrows move slides and Cmd/Ctrl+= zooms; with
+shapes or text, they nudge and set subscript. On a Mac, Cmd+] and [ promote
+and demote a paragraph while typing (Option+Shift+arrows extend the
+selection by a word there) and step the font a point otherwise. Shift+F3
+replaces only the letters that change, so formatting, links and equations
+stay.
+
+| Action | Windows, Linux | macOS |
+| --- | --- | --- |
+| **Slides and files** | | |
+| New slide | Ctrl+M | Cmd+M |
+| Duplicate slide | Ctrl+Shift+D | Cmd+Shift+D |
+| Next slide | Page Down | Page Down |
+| Previous slide | Page Up | Page Up |
+| Move slide up (nothing selected) | Ctrl+Up | Cmd+Up |
+| Move slide down (nothing selected) | Ctrl+Down | Cmd+Down |
+| Move slide to the beginning (nothing selected) | Ctrl+Shift+Up | Cmd+Shift+Up |
+| Move slide to the end (nothing selected) | Ctrl+Shift+Down | Cmd+Shift+Down |
+| Save | Ctrl+S | Cmd+S |
+| Save a copy (download) | Ctrl+Shift+S | Cmd+Shift+S |
+| Print | Ctrl+P | Cmd+P |
+| Undo | Ctrl+Z | Cmd+Z |
+| Redo | Ctrl+Y, Ctrl+Shift+Z | Cmd+Y, Cmd+Shift+Z |
+| Find | Ctrl+F | Cmd+F |
+| Replace | Ctrl+H, Ctrl+Shift+H | Cmd+H, Cmd+Shift+H |
+| **View and review** | | |
+| Slide show from the beginning | F5 | F5 |
+| Slide show from the current slide | Shift+F5 | Shift+F5 |
+| Presenter View | Alt+F5 | Option+F5 |
+| Presenter View from the current slide | Alt+Shift+F5 | Option+Shift+F5 |
+| Zoom in (nothing selected) | Ctrl+=, Ctrl+Shift+=, Ctrl+keypad + | Cmd+=, Cmd+Shift+=, Cmd+keypad + |
+| Zoom out | Ctrl+- | Cmd+- |
+| Fit slide to window | Ctrl+Alt+O, Ctrl+0 | Cmd+Option+O, Cmd+0 |
+| Show guides | Alt+F9 | Option+F9 |
+| Show gridlines | Shift+F9 | Shift+F9 |
+| Selection Pane | Alt+F10 | Option+F10 |
+| Spelling | F7 | F7 |
+| New comment | Ctrl+Alt+M | Cmd+Option+M |
+| **Objects** | | |
+| Insert link | Ctrl+K | Cmd+K |
+| Insert equation | Alt+= | Option+= |
+| Format the selected object | Ctrl+Shift+1 | Cmd+Shift+1 |
+| Format the slide background | Ctrl+Shift+2 | Cmd+Shift+2 |
+| Select all objects, or all text while typing | Ctrl+A | Cmd+A |
+| Duplicate | Ctrl+D | Cmd+D |
+| Group | Ctrl+G | Cmd+G |
+| Ungroup | Ctrl+Shift+G | Cmd+Shift+G |
+| Bring forward | Ctrl+Shift+] | Cmd+Shift+] |
+| Send backward | Ctrl+Shift+[ | Cmd+Shift+[ |
+| Rotate 15° clockwise | Alt+Right | Option+Right |
+| Rotate 15° counterclockwise | Alt+Left | Option+Left |
+| Nudge left half a point | Ctrl+Left | Cmd+Left |
+| Nudge right half a point | Ctrl+Right | Cmd+Right |
+| Nudge up half a point | Ctrl+Up | Cmd+Up |
+| Nudge down half a point | Ctrl+Down | Cmd+Down |
+| Nudge left 10 points | Ctrl+Shift+Left | Cmd+Shift+Left |
+| Nudge right 10 points | Ctrl+Shift+Right | Cmd+Shift+Right |
+| Nudge up 10 points | Ctrl+Shift+Up | Cmd+Shift+Up |
+| Nudge down 10 points | Ctrl+Shift+Down | Cmd+Shift+Down |
+| Make 1 point wider | Shift+Right | Shift+Right |
+| Make 1 point narrower | Shift+Left | Shift+Left |
+| Make 1 point taller | Shift+Up | Shift+Up |
+| Make 1 point shorter | Shift+Down | Shift+Down |
+| Next title or body placeholder | Ctrl+Enter | Cmd+Enter |
+| Copy formatting | Ctrl+Shift+C | Cmd+Shift+C |
+| Paste formatting | Ctrl+Shift+V | Cmd+Shift+V |
+| **Text** | | |
+| Bold | Ctrl+B | Cmd+B |
+| Italic | Ctrl+I | Cmd+I |
+| Underline | Ctrl+U | Cmd+U |
+| Subscript | Ctrl+= | Cmd+= |
+| Superscript | Ctrl+Shift+= | Cmd+Shift+= |
+| Clear character formatting | Ctrl+Space | Control+Space |
+| Change case | Shift+F3 | Shift+F3 |
+| Choose a font | Ctrl+Shift+F | Cmd+Shift+F |
+| Increase font size | Ctrl+Shift+> | Cmd+Shift+> |
+| Decrease font size | Ctrl+Shift+< | Cmd+Shift+< |
+| Increase font size by 1 point | Ctrl+] | Cmd+] |
+| Decrease font size by 1 point | Ctrl+[ | Cmd+[ |
+| Align left | Ctrl+L | Cmd+L |
+| Center | Ctrl+E | Cmd+E |
+| Align right | Ctrl+R | Cmd+R |
+| Justify | Ctrl+J | Cmd+J |
+| Promote paragraph (while typing) | Alt+Shift+Left | Cmd+[ |
+| Demote paragraph (while typing) | Alt+Shift+Right | Cmd+] |
+| **Without modifiers** | | |
+| Nudge 1 point | Arrow keys | Arrow keys |
+| Select the next or previous object (past the last or first, leave the stage) | Tab, Shift+Tab | Tab, Shift+Tab |
+| Move between the ribbon, slide rail, stage, notes and status bar (`data-pptx-region`; the rail's tab stop is the current slide's thumbnail, which the arrows move) | F6, Shift+F6 | F6, Shift+F6 |
+| Edit the selected object's text | Enter, F2 | Return, F2 |
+| Back to the object, then clear the selection | Esc | Esc |
+| Delete the selected objects | Delete, Backspace | Delete |
+| Copy, cut, paste objects or text | Ctrl+C, Ctrl+X, Ctrl+V | Cmd+C, Cmd+X, Cmd+V |
+| Up or down a paragraph (while typing) | Ctrl+Up, Ctrl+Down | Option+Up, Option+Down |
+| Start or end of the text (while typing) | Ctrl+Home, Ctrl+End | Cmd+Up, Cmd+Down |
+| Show tabs only | Ctrl+F1 | Ctrl+F1 |
+
+**KeyTips** (Windows and Linux; PowerPoint for Mac has none, and Option is a
+typing key there). Tap Alt or press F10, and each ribbon tab
+shows its letter (`pptx-keytips`, badges `[data-keytip]`): H Home, N Insert,
+G Design, K Transitions, A Animations, S Slide Show, R Review, W View, M Slide
+Master, and J plus a letter for the contextual tabs (JD Shape Format, JP
+Picture Format, JT and JL for tables, JC Chart Design, JS SmartArt Design, JE
+Equation). Typing one opens the tab and shows its commands' letters; a
+command that opens a menu shows the menu's, and a field (font, size) takes
+the keyboard. Common commands keep PowerPoint's letters (Alt, H, 1 is Bold;
+Alt, H, F, S the font size); the rest are given letters from their names,
+never one that starts another (`core/keytips.ts`). Escape clears a partly
+typed letter, then goes up a level; another Alt tap, a click, or any other
+key puts them away. Keys typed while they show never reach the slide.
+
+Not bound, because the browser keeps them: new presentation (Ctrl+N, and
+the Mac's Cmd+Shift+N for a new slide), the font dialog's Ctrl+T, close and
+quit (Ctrl+W, Ctrl+Q), the Mac's view keys (Cmd+1–4), and Ctrl+Tab in a
+table cell. Not bound yet: Regroup, Paste Special, the animation painter,
+moving paragraphs up and down, and Shift+F4 (press Enter in the Find box).
+
 Changes save automatically 1.5 s after the last edit, when the tab is hidden,
-and when the editor closes; `pptx-save-state` reads **Saved**, **Unsaved
-changes**, **Saving…**, or **Save failed**. Each save stores the whole file as a
+and when the editor closes (Cmd/Ctrl+S saves now). Saving shows no status;
+only a failed save shows `pptx-save-state` (**Save failed**, click to try
+again) beside Print. Each save stores the whole file as a
 new document version through `PUT /documents/{id}/simple_save` (limit
 100 MB). Viewers without edit access get the same view with editing disabled.
 
@@ -1681,6 +1828,23 @@ new version (`saveAs` creates an edited copy instead). When an `EditPresentation
 editor of that deck reloads in place and says **Updated with changes made
 elsewhere.** If it holds unsaved edits it keeps them and says the deck also
 changed elsewhere; saving those edits replaces the other version.
+
+Macro AI also looks at slides: `RenderPresentation` renders up to 8 slides
+with the engine into at most two PNGs (one per slide for one or two, two-column
+sheets of four otherwise), and an `EditPresentation` result shows the slides
+it changed the same way (not for `saveAs`). The model sees those images only
+in that turn; the conversation keeps only the stored renders' file ids. Their
+chat tool rows (**Looked at presentation**, **Edit presentation**) expand to
+the rendered slides, loaded from `GET /documents/{id}/presentation/renders/{fileId}`
+with the viewer's access to the deck. SDK programs render with
+`document.renderPresentation({ slides })`.
+
+New decks come from `POST /documents/create_presentation`
+(`{documentName, projectId?}` → `{documentId}`), `CreateDocument` with
+`fileExtension: "pptx"` and empty content, or the SDK's
+`macro.documents.createPresentation({ name })`. Each stores the engine's blank
+deck (16:9, Office theme, the eleven standard layouts, one empty Title Slide)
+as an ordinary `.pptx` that opens at `/app/pptx/<documentId>`.
 
 To exercise the editor without a backend, run the browser fixture from
 `apps/web`:
@@ -2212,7 +2376,7 @@ bunx vite --config src/features/block-fig/browser-test/vite.config.ts
 # http://127.0.0.1:3019/?file=showcase.fig
 ```
 
-It opens files from `crates/fig_engine/tests/fixtures` (the synthetic
+It opens files from `crates/engines/fig/fig_engine/tests/fixtures` (the synthetic
 `showcase.fig`, `design-system.fig` with components, a component set,
 properties, and styles, and `prototype.fig`, a clickable prototype), or from any directory named by `FIG_CORPUS_DIR`; the header
 also opens a local `.fig`. `?edit` makes the file editable and `?new` opens a
@@ -2473,7 +2637,7 @@ menus) makes a new one with a single 1920 × 1080 artboard. Both are behind
 the `enable-ai-editor` PostHog flag (on by default in development builds;
 `ENABLE_AI_EDITOR` overrides it); with the flag off the block offers the
 file for download. The file is read, rendered, and edited by the Rust
-`ai_engine` compiled to WebAssembly, in a primary worker plus up to three
+`illustrator_engine` compiled to WebAssembly, in a primary worker plus up to three
 tile-raster helpers; the canvas composites tiles at the device pixel ratio
 over a gray pasteboard and redraws only what an edit changed.
 
@@ -2492,7 +2656,7 @@ faithfully is listed in `ai-warnings`.
 
 Everyone with the file open edits it live. Changes go through the sync
 service as the Loro maps `aiMeta`, `aiDoc`, `aiNodes`, and `aiImages`
-(`ai_engine::collab`); the stored `.ai` stays the base everyone opens, and
+(`illustrator_engine::collab`); the stored `.ai` stays the base everyone opens, and
 the first person who can edit seeds the shared copy. Each person creates
 objects in an id session (1–4095) picked at random among those the people
 present do not use, published in their presence. Undo takes back only your
@@ -2613,7 +2777,7 @@ Illustrator documents (`ai`). All three are design files in the `vector`
 association, beside Figma designs, so a Photoshop document is never handled
 as a picture, despite its `image/vnd.adobe.photoshop` media type: the image
 block and image attachments for the agent skip it. The backend reads these
-documents with the Rust `psd_engine` and `ai_engine`, the same engines the
+documents with the Rust `psd_engine` and `illustrator_engine`, the same engines the
 browser editors run as WebAssembly.
 
 Macro AI reads them with `ReadPhotoshopDocument` and
@@ -2628,7 +2792,7 @@ attaching one points the agent at its tool):
 - Illustrator: the artboards with their names, positions, and sizes in
   points, then the layer tree from top to bottom with each object's kind,
   name, id, position, size, fill, and stroke, and the text of text objects
-  with their fonts (`ai_engine::describe::outline`).
+  with their fonts (`illustrator_engine::describe::outline`).
 
 Descriptions stop at about 60,000 characters. The tools open files up to
 300 MB; a Photoshop document whose layers decode to more than 512 MB of

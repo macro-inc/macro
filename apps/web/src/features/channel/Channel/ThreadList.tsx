@@ -684,6 +684,29 @@ export function ThreadList(props: ThreadListProps) {
     props.shortListAlign === 'start'
       ? 0
       : Math.max(0, viewportSize() - virtualizer.getTotalSize());
+  // A short list aligned to its end places each row by its bottom edge, at
+  // the place its top edge would give it. A row that grows before it is
+  // measured again (the channel's "created" line arriving above the first
+  // message) then grows upward, where measuring puts it, instead of pushing
+  // the messages under a still pointer down for a frame: Chromium moves
+  // hover in that frame, and the message the pointer was on loses its
+  // toolbar.
+  const rowPosition = (item: VirtualItem): JSX.CSSProperties => {
+    const offset = shortListOffset();
+    if (offset === 0) {
+      return {
+        top: '0',
+        bottom: 'auto',
+        transform: `translateY(calc(${item.start}px - var(--channel-scroll-adjustment, 0px)))`,
+      };
+    }
+    return {
+      top: 'auto',
+      bottom: `calc(100% - ${offset + item.end}px)`,
+      transform:
+        'translateY(calc(0px - var(--channel-scroll-adjustment, 0px)))',
+    };
+  };
   // The adapter mutates its store by index. Snapshot those values and let Key
   // own each row's accessor by message ID, including while a row is removed.
   // A lookup into a shared map can disappear before queued row effects run.
@@ -964,10 +987,9 @@ export function ThreadList(props: ThreadListProps) {
                   data-index={item().index}
                   style={{
                     position: 'absolute',
-                    top: 0,
                     left: 0,
                     width: '100%',
-                    transform: `translateY(calc(${item().start + shortListOffset()}px - var(--channel-scroll-adjustment, 0px)))`,
+                    ...rowPosition(item()),
                     'overflow-anchor': 'none',
                   }}
                 >

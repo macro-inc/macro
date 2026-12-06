@@ -264,8 +264,7 @@ From `services/agent_harness_service/src/config.rs`
 | --- | --- | --- | --- | --- |
 | `COMPUTERS_FLEET` | Yes, to attach a fleet | No | `firecracker` | `firecracker`. Absent attaches no fleet; `docker` is refused outside local; `incus` attaches none. |
 | `COMPUTERS_CONTROL_PLANE_ID` | Yes | No | three lowercase letters | ASCII letters, digits, `-`, `_`; distinct from dev's. Never change it once computers exist: a control plane reconciles only instances carrying its id. |
-| `COMPUTERS_IMAGE` | Yes | No | `macro-box-agent/2026-12-03e` | The image staged in section 4. Dev sets it to the agent image too. |
-| `COMPUTERS_AGENT_IMAGE` | Yes | No | `macro-box-agent/2026-12-03e` | The image staged in section 4. |
+| `COMPUTERS_IMAGE`, `COMPUTERS_AGENT_IMAGE` | Only for a rollback to a harness older than the desired-image change | No | `macro-box-agent/2026-12-03e` | Read by no current harness: new computers boot each family's desired image (section 4). Set them to the desired images while a deployed rollback image still reads them; delete them from `dev` and `prd` once none does. |
 | `COMPUTERS_FIRECRACKER_CLIENT_CERT` | Yes | No (public) | PEM | `control-plane-prod.crt` from 1.2 |
 | `COMPUTERS_FIRECRACKER_CLIENT_KEY` | Yes | Yes | PEM | `control-plane-prod.key` from 1.2 |
 | `COMPUTERS_ROLLOUT_ALLOWLIST` | No | No | set in dev | **Never set in production**: the harness and the authentication service refuse to start with any non-blank value there (`RolloutAllowlist::parse`). |
@@ -285,13 +284,11 @@ set_prd() {
 }
 set_prd COMPUTERS_FLEET firecracker
 set_prd COMPUTERS_CONTROL_PLANE_ID <id>
-set_prd COMPUTERS_IMAGE <image version>
-set_prd COMPUTERS_AGENT_IMAGE <image version>
 set_prd COMPUTERS_FIRECRACKER_CLIENT_CERT < control-plane-prod.crt
 set_prd COMPUTERS_FIRECRACKER_CLIENT_KEY < control-plane-prod.key
 ```
 
-**Verify:** the `--only-names` listing shows all six; no allowlist key.
+**Verify:** the `--only-names` listing shows all four; no allowlist key.
 
 ### 3.2 `authentication-service`, config `prd` — **Needs approval**
 
@@ -326,22 +323,17 @@ section 2's check passes; the authentication service no longer logs
 A new computer restores from its host's golden of its image and shape. The
 host builds a golden only from an image it holds, and only an image rollout
 stages image files on a host. The harness's goldens pass (every 60 s,
-`computer.goldens.ensure`) then keeps the goldens of `COMPUTERS_IMAGE` and
-`COMPUTERS_AGENT_IMAGE` ready on every **admitting** host, but cannot stage
-files: a host lacking the image logs `a host lacks an image new computers are
+`computer.goldens.ensure`) then keeps the goldens of each family's desired
+image ready on every **admitting** host, but cannot stage files: a host lacking the image logs `a host lacks an image new computers are
 created from; an image upgrade stages it`.
 
 The harness's image upgrade pass runs in every environment, and an upgrade
 may name no computers: it stages the image and builds its goldens on every
-admitting host, so a new production fleet can get its first golden. Today
-the **Firecracker image rollout** workflow and the `image-upgrade` CLI are
-still dev only; this section needs the change that moves image rollouts onto
-the `teammates-<env>` GitHub environments and the images commands, deployed
-to production. That change must cover:
-
-- the workflow's `environment` choice, its input check, and its roll-out
-  job, which reads the `macro-db-dev` secret and passes `--environment dev`;
-- the `image-upgrade` CLI's `Environment`, which accepts only `dev`.
+admitting host, so a new production fleet can get its first golden. The
+**Firecracker image rollout** workflow takes `prod` (dispatched from `main`
+by a repository admin or maintainer): it reads the `prd` operator key from
+Doppler and rolls out through the images commands. The `image-upgrade` CLI's `Environment` still
+accepts only `dev`.
 
 1. Choose an image already proven on dev. Read its version and source commit
    from a successful dev run:
@@ -363,17 +355,17 @@ to production. That change must cover:
    ```
 
 3. **Needs approval.** Dispatch **Firecracker image rollout** from `main`
-   with `environment=prod`, `image_version` and `source_sha` from step 1, the
-   computer ids to move (empty means every agent computer, and with none
-   it only stages the image), `batch_size`,
-   `idle_wait_minutes` and `reconnect_timeout_minutes`. The run first checks
+   with `environment=prod`, `image_version` and `source_sha` from step 1
+   (only a repository admin or maintainer may). The run first checks
    `packages/teammate` at `source_sha` (`bun run check`) and refuses to build
-   if it fails; it then publishes (or reuses) the files and records the
-   upgrade. The harness stages the image on every admitting host and builds
-   its goldens for every shape new computers are created in before the
-   upgrade rolls.
-4. If `COMPUTERS_IMAGE` and `COMPUTERS_AGENT_IMAGE` in `prd` do not already
-   name this version, set them and redeploy (3.1, 3.3).
+   if it fails; it then publishes (or reuses) the files, runs `teammates_admin
+   --env prod images publish`, waits until every admitting host has staged the image and
+   built its goldens (`images wait-staged`), and makes it both families'
+   desired image (`images set-desired agent`, then `regular`).
+4. New computers boot it; existing ones converge onto it. No redeploy. To set
+   a family's image by hand instead, `teammates_admin --env prod images
+   set-desired <family> <version>`, once `teammates_admin --env prod images
+   releases` shows it staged.
 
 **Verify:** harness logs show `image and its goldens ready on every host` for
 the upgrade; no `a golden of an image new computers are created from failed
@@ -493,12 +485,14 @@ Never delete a host's durable disk or its pool: it holds every computer.
 3. To stop new purchases landing on the host while keeping its computers:
    **Needs approval** `teammates_admin --env prod hosts edit firecracker-prod-1
    --admitting false`.
-4. For a bad image: **Needs approval** set `COMPUTERS_IMAGE` and
-   `COMPUTERS_AGENT_IMAGE` back to the last good version and redeploy (3.3);
-   existing computers move back only through an image rollout to that version
-   ([rollout runbook](firecracker-computers-rollout.md), section 4).
+4. For a bad image: **Needs approval** set each family's desired image back
+   to the last good version (`teammates_admin --env prod images set-desired`); the
+   harness's convergence pass moves existing computers back to it.
 5. To detach the fleet entirely: **Needs approval** delete `COMPUTERS_FLEET`
    from `prd` and redeploy; the harness logs `no computer fleet attached`.
+6. Never roll the harness back below the release with the daemon rename
+   (#14153) once a computer row exists: older builds can't read any computer
+   (Known traps).
 
 ## Known traps
 
@@ -516,6 +510,14 @@ Never delete a host's durable disk or its pool: it holds every computer.
   (section 4).
 - **Goldens only on admitting hosts.** Staging and the goldens pass cover
   admitting hosts only; a host kept at `admitting = false` gets neither.
+- **Daemon rename mid-roll.** The release with #14153 renames the timer
+  `macrod_missing` to `daemon_missing`, the computer state keys
+  `macrod_connected` and `macrod_misses` to `daemon_connected` and
+  `daemon_misses`, and the `restart_macrod` effect to `restart_daemon`.
+  Migrations run before the roll, so old harness tasks fail on computer rows
+  until they stop (wait for one deployment, 3.3). A temporary trigger
+  rewrites anything an old task writes under the old names, so no step is
+  needed; the release after drops it. There is no down migration.
 - **Old ECS tasks linger.** After a deploy reports success, old tasks run for
   minutes and still serve with the old configuration. Wait for one deployment
   (3.3) before testing.

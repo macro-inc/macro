@@ -119,7 +119,7 @@ impl Token {
 const LATE: &str = "zz";
 
 /// Fewest letters a prefix needs to be searched as one: shorter terms match
-/// exactly (`MIN_PREFIX_LEN` in crates/opensearch_client `search/query.rs`).
+/// exactly (`MIN_PREFIX_LEN` in `crates/clients/vendors/opensearch_client/src/search/query.rs`).
 const MIN_PREFIX_LEN: usize = 3;
 /// Fewest random letters after a prefix and [`LATE`], so every round's word
 /// is new.

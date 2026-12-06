@@ -48,7 +48,7 @@ fn email_indexer(pool: &sqlx::PgPool, opensearch: &Arc<OpensearchClient>) -> Ema
 /// The system Project property, seeded by the migrations.
 const PROJECT_PROPERTY: uuid::Uuid = uuid::Uuid::from_u128(0x00000001_0000_0000_0000_000000000014);
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn a_calendar_events_property_change_reaches_its_search_document(pool: sqlx::PgPool) {
     let event_id = "01980000-0000-7000-8000-00000000ca1e";
     let project_id = "01980000-0000-7000-8000-000000000001";
@@ -114,7 +114,7 @@ async fn a_calendar_events_property_change_reaches_its_search_document(pool: sql
 /// A thread's property change rewrites the thread under its lease instead of
 /// an update-by-query, which cannot carry the version email writes are fenced
 /// by. A thread the source no longer holds has nothing to rewrite.
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn an_email_thread_property_change_never_updates_by_query(pool: sqlx::PgPool) {
     let (opensearch, requests) = fake_opensearch().await;
     let email_indexer = email_indexer(&pool, &opensearch);

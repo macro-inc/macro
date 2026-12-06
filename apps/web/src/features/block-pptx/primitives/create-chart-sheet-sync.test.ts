@@ -1,5 +1,5 @@
 import type { ChartDataRanges } from '@core/pptx-engine/types';
-import { createRoot, createSignal } from 'solid-js';
+import { batch, createRoot, createSignal } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import type { ChartSheetEdit } from '../context/chart-sheet-source';
 import type { SheetCell } from '../core/chart-sheet';
@@ -16,16 +16,32 @@ const number = (n: number): SheetCell => ({
   number: n,
 });
 
-const tick = () => new Promise((done) => setTimeout(done, 0));
+/** Lets queued commits run: each takes a few microtasks. */
+async function drain() {
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+}
 
-function setup(commit: (edit: ChartSheetEdit) => Promise<void>) {
-  const [cells, setCells] = createSignal<Record<string, SheetCell>>({
-    B2: number(1),
-    B3: number(2),
-  });
-  const [settled, setSettled] = createSignal(true);
+const OPENED: Record<string, SheetCell> = {
+  B2: number(1),
+  B3: number(2),
+};
+
+function setup(
+  commit: (edit: ChartSheetEdit) => Promise<void>,
+  settledAtFirst = true,
+  isolate?: () => void
+) {
+  const [cells, setCells] = createSignal<Record<string, SheetCell>>(OPENED);
+  const [settled, setSettled] = createSignal(settledAtFirst);
   const sync = createRoot(() =>
-    createChartSheetSync({ cells, settled, ranges: RANGES, commit })
+    createChartSheetSync({
+      cells,
+      opened: OPENED,
+      settled,
+      ranges: RANGES,
+      commit,
+      isolate,
+    })
   );
   return { sync, setCells, setSettled };
 }
@@ -38,15 +54,14 @@ describe('createChartSheetSync', () => {
       sent.push(edit);
       if (fail) throw new Error('The chart did not update.');
     });
-    await tick();
-    expect(sync.ready()).toBe(true);
+    await drain();
     setCells({ B2: number(5), B3: number(2) });
-    await tick();
+    await drain();
     expect(sync.error()).toBe('The chart did not update.');
 
     fail = false;
     sync.retry();
-    await tick();
+    await drain();
     expect(sent).toHaveLength(2);
     expect(sent[1].cells).toEqual(sent[0].cells);
     expect(sync.error()).toBeUndefined();
@@ -57,14 +72,61 @@ describe('createChartSheetSync', () => {
     const { setCells, setSettled } = setup(async (edit) => {
       sent.push(edit);
     });
-    await tick();
+    await drain();
     setSettled(false);
     setCells({ B2: number(5), B3: number(2) });
-    await tick();
+    await drain();
     expect(sent).toHaveLength(0);
     setSettled(true);
-    await tick();
+    await drain();
     expect(sent).toHaveLength(1);
+  });
+
+  it('commits a row or column change as an undo step of its own', async () => {
+    const steps: string[] = [];
+    const { sync, setCells } = setup(
+      async () => {
+        steps.push('commit');
+      },
+      true,
+      () => steps.push('break')
+    );
+    await drain();
+    // A row inserted above row 3 moves B3 to B4.
+    const change = {
+      axis: 'row' as const,
+      index: 2,
+      count: 1,
+      kind: 'insert' as const,
+    };
+    const moved = sync.shifted(change);
+    if (!moved) throw new Error('The insert left no series.');
+    // The panel moves the cells and the ranges in one batch.
+    batch(() => {
+      setCells({ B2: number(1), B4: number(2) });
+      sync.moveTo(moved, change);
+    });
+    await drain();
+    expect(steps).toEqual(['break', 'commit', 'break']);
+    expect(sync.commitsSinceStructure()).toBe(0);
+
+    setCells({ B2: number(5), B4: number(2) });
+    await drain();
+    expect(steps).toEqual(['break', 'commit', 'break', 'commit']);
+    expect(sync.commitsSinceStructure()).toBe(1);
+  });
+
+  it('sends cells typed before the first calculation settles', async () => {
+    const sent: ChartSheetEdit[] = [];
+    const { setCells, setSettled } = setup(async (edit) => {
+      sent.push(edit);
+    }, false);
+    setCells({ B2: number(5), B3: number(2) });
+    setSettled(true);
+    await drain();
+    expect(sent.map((edit) => edit.cells)).toEqual([
+      [{ cell: 'B2', value: { type: 'number', value: 5 } }],
+    ]);
   });
 
   it('names each existing series in the ranges it sends', async () => {
@@ -72,10 +134,10 @@ describe('createChartSheetSync', () => {
     const { sync, setCells } = setup(async (edit) => {
       sent.push(edit);
     });
-    await tick();
+    await drain();
     // A name in the next column adds a series.
     setCells({ B2: number(1), B3: number(2), C1: { source: 'New' } });
-    await tick();
+    await drain();
     expect(sent[0].ranges?.series).toEqual([
       { name: 'B1', values: 'B2:B3', series: 0 },
       { name: 'C1', values: 'C2:C3' },

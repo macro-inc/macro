@@ -1,0 +1,18 @@
+[package]
+edition = "2024"
+name = "document_sync_router_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true }
+bebop = { workspace = true }
+sync_service_bebop_schema = { workspace = true, features = ["bebop-owned-all"] }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+
+[dev-dependencies]
+mockall = { workspace = true }
