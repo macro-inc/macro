@@ -446,7 +446,9 @@ const labelled = (text: string, at: number): boolean => {
  * secret) only after a secret's label, on the line or in `labelledAll`. A
  * run with `/` in it is a path more often than base64: each piece between
  * the slashes is judged on its own, and the whole run is masked only when
- * it reads as base64 (a `+` or `=` padding, not starting at a `/`).
+ * it reads as base64 (a `+` or `=` padding, not starting at a `/`). Once a
+ * piece is masked, the pieces before it are a run of their own, as when the
+ * text is masked again, and are judged as one.
  */
 const maskRun = (
   run: string,
@@ -463,26 +465,39 @@ const maskRun = (
       (kind === 'hex' && (labelledAll || labelled(text, at)))
     );
   };
+  const base64 = (whole: string): boolean =>
+    !whole.startsWith('/') &&
+    !publicIds.test(whole) &&
+    (whole.includes('+') || whole.endsWith('=')) &&
+    kindOf(whole.replaceAll('/', '')) === 'random';
 
   if (!run.includes('/'))
     return secret(run) ? { value: masked('', run), count: 1 } : undefined;
 
   const pieces = run.split('/');
-  const count = pieces.filter(secret).length;
-  if (count > 0)
-    return {
-      value: pieces
-        .map((piece) => (secret(piece) ? masked('', piece) : piece))
-        .join('/'),
-      count,
-    };
+  const secrets = pieces.map(secret);
+  const firstSecret = secrets.indexOf(true);
+  if (firstSecret === -1)
+    return base64(run) ? { value: masked('', run), count: 1 } : undefined;
+  const maskedPieces = pieces.map((piece, index) =>
+    secrets[index] === true ? masked('', piece) : piece
+  );
+  const count = secrets.filter((isSecret) => isSecret).length;
 
-  const base64 =
-    !run.startsWith('/') &&
-    !publicIds.test(run) &&
-    (run.includes('+') || run.endsWith('=')) &&
-    kindOf(run.replaceAll('/', '')) === 'random';
-  return base64 ? { value: masked('', run), count: 1 } : undefined;
+  // The pieces before the first secret one, with the `/` after them, end at
+  // its mask: a run of their own when the text is masked again.
+  const head = run.slice(
+    0,
+    pieces
+      .slice(0, firstSecret)
+      .reduce((length, piece) => length + piece.length + 1, 0)
+  );
+  if (head.length >= table.random.shortest && base64(head))
+    return {
+      value: masked('', head) + maskedPieces.slice(firstSecret).join('/'),
+      count: count + 1,
+    };
+  return { value: maskedPieces.join('/'), count };
 };
 
 /**

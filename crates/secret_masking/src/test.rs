@@ -178,6 +178,7 @@ fn long_texts_made_to_be_slow_are_masked_quickly() {
         "bearer abcdefghijklmnopqrstuv ".repeat(20_000),
         format!("a+xox{}://u:p@", "b-1234567890").repeat(20_000),
         format!("-----BEGIN AKIA{} PRIVATE KEY-----\n", "1234567890ABCDEF").repeat(20_000),
+        format!("{}/", "Ab3+Cd4-Ef5_Gh6+Ij7-Kl8").repeat(50_000),
     ];
     for text in texts {
         let started = std::time::Instant::now();
@@ -236,6 +237,19 @@ fn hints_holding_shapes() -> impl Strategy<Value = String> {
     prop::collection::vec(piece, 0..8).prop_map(|pieces| pieces.concat())
 }
 
+/// Runs of token characters split by `/`, some pieces long and random
+/// enough to mask and some not.
+fn slashed_runs() -> impl Strategy<Value = String> {
+    let piece = prop_oneof![
+        3 => "[A-Za-z0-9_+-]{1,30}",
+        2 => Just("/".to_owned()),
+        1 => Just("=".to_owned()),
+        1 => Just(" ".to_owned()),
+        1 => Just(MASK_START.to_owned()),
+    ];
+    prop::collection::vec(piece, 0..12).prop_map(|pieces| pieces.concat())
+}
+
 proptest! {
     #![proptest_config(ProptestConfig::with_cases(4096))]
 
@@ -249,6 +263,14 @@ proptest! {
 
     #[test]
     fn masking_twice_masks_nothing_more_in_kept_hints(text in hints_holding_shapes()) {
+        let once = mask(&text);
+        let twice = mask(&once.text);
+        prop_assert_eq!(twice.count, 0, "{:?} became {:?}", text, once.text);
+        prop_assert_eq!(twice.text.as_ref(), once.text.as_ref());
+    }
+
+    #[test]
+    fn masking_twice_masks_nothing_more_in_slashed_runs(text in slashed_runs()) {
         let once = mask(&text);
         let twice = mask(&once.text);
         prop_assert_eq!(twice.count, 0, "{:?} became {:?}", text, once.text);

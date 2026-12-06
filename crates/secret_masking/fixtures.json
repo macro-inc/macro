@@ -542,6 +542,16 @@
     "count": 2
   },
   {
+    "name": "path pieces before a random one that read as base64 together",
+    "text": [
+      "blob 9fQ+x2Lm7Wd/Zr8+Kw4Pq7Tn3Bv/Hb5cVy3Nd8Rf2Gk6Mp9Ws4Jt1Xe"
+    ],
+    "expected": [
+      "blob …[redacted 28 chars]…[redacted 27 chars]"
+    ],
+    "count": 2
+  },
+  {
     "name": "access key in a private key's label",
     "text": [
       "-----BEGIN AKI",
