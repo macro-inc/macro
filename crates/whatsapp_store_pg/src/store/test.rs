@@ -4,6 +4,7 @@
 use std::sync::Arc;
 
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use macro_kms::{FakeKms, KmsKeyId, KmsOperation};
 use sqlx::{Pool, Postgres};
 use uuid::Uuid;
 use whatsmeow::signal::CurveSignatures;
@@ -11,9 +12,32 @@ use whatsmeow::store::{IdentityStore, PreKeyStore, SessionStore};
 
 use super::PgWhatsAppStore;
 use crate::error::{WhatsAppStoreError, is_fenced};
-use crate::kms::FakeWhatsAppKms;
+use crate::kms::WhatsAppDataKeys;
 
 pub(crate) const KMS_KEY_ID: &str = "arn:aws:kms:us-east-1:123456789012:key/whatsapp-test";
+/// A key the data keys were not wrapped under: what a store sees after KMS
+/// lost the key, or the service was pointed at another one.
+const OTHER_KMS_KEY_ID: &str = "arn:aws:kms:us-east-1:123456789012:key/whatsapp-other";
+
+/// Data keys under `key_id`, over `kms`.
+fn data_keys_under(kms: &Arc<FakeKms>, key_id: &str) -> WhatsAppDataKeys<Arc<FakeKms>> {
+    WhatsAppDataKeys::new(Arc::clone(kms), KmsKeyId::new(key_id.to_owned()).unwrap())
+}
+
+/// How many `GenerateDataKey` and `Decrypt` calls `kms` received.
+fn generate_and_decrypt_calls(kms: &FakeKms) -> (usize, usize) {
+    let calls = kms.calls();
+    let count = |operation: KmsOperation| {
+        calls
+            .iter()
+            .filter(|call| call.operation == operation)
+            .count()
+    };
+    (
+        count(KmsOperation::GenerateDataKey),
+        count(KmsOperation::Decrypt),
+    )
+}
 
 /// Signatures are only used to sign a new device's prekey here.
 pub(crate) struct FixedSignatures;
@@ -77,9 +101,10 @@ pub(crate) async fn insert_account(pool: &Pool<Postgres>, user_id: &str) -> Uuid
 /// A store of a new account, at lease epoch 0.
 pub(crate) async fn open_new_store(pool: &Pool<Postgres>) -> Arc<PgWhatsAppStore> {
     let account_id = insert_account(pool, "macro|whatsapp-store-owner").await;
-    let kms = FakeWhatsAppKms::new(KMS_KEY_ID);
+    let kms = Arc::new(FakeKms::new());
+    let data_keys = data_keys_under(&kms, KMS_KEY_ID);
     Arc::new(
-        PgWhatsAppStore::open(pool.clone(), account_id, 0, &kms)
+        PgWhatsAppStore::open(pool.clone(), account_id, 0, &data_keys)
             .await
             .expect("the account is new"),
     )
@@ -99,21 +124,22 @@ async fn set_lease_epoch(pool: &Pool<Postgres>, account_id: Uuid, lease_epoch: i
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn the_data_key_is_generated_once_and_unwrapped_on_every_later_open(pool: Pool<Postgres>) {
     let account_id = insert_account(&pool, "macro|data-key").await;
-    let kms = FakeWhatsAppKms::new(KMS_KEY_ID);
+    let kms = Arc::new(FakeKms::new());
+    let data_keys = data_keys_under(&kms, KMS_KEY_ID);
 
-    let first = PgWhatsAppStore::open(pool.clone(), account_id, 0, &kms)
+    let first = PgWhatsAppStore::open(pool.clone(), account_id, 0, &data_keys)
         .await
         .unwrap();
     first
         .put_session("111:0", b"session".to_vec())
         .await
         .unwrap();
-    assert_eq!((kms.generate_calls(), kms.decrypt_calls()), (1, 0));
+    assert_eq!(generate_and_decrypt_calls(&kms), (1, 0));
 
-    let second = PgWhatsAppStore::open(pool.clone(), account_id, 0, &kms)
+    let second = PgWhatsAppStore::open(pool.clone(), account_id, 0, &data_keys)
         .await
         .unwrap();
-    assert_eq!((kms.generate_calls(), kms.decrypt_calls()), (1, 1));
+    assert_eq!(generate_and_decrypt_calls(&kms), (1, 1));
     assert_eq!(
         second.get_session("111:0").await.unwrap(),
         Some(b"session".to_vec())
@@ -123,17 +149,18 @@ async fn the_data_key_is_generated_once_and_unwrapped_on_every_later_open(pool: 
         .put_session("222:0", b"other".to_vec())
         .await
         .unwrap();
-    assert_eq!((kms.generate_calls(), kms.decrypt_calls()), (1, 1));
+    assert_eq!(generate_and_decrypt_calls(&kms), (1, 1));
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn concurrent_first_opens_agree_on_one_data_key(pool: Pool<Postgres>) {
     let account_id = insert_account(&pool, "macro|first-opens").await;
-    let kms = FakeWhatsAppKms::new(KMS_KEY_ID);
+    let kms = Arc::new(FakeKms::new());
+    let data_keys = data_keys_under(&kms, KMS_KEY_ID);
 
     let (first, second) = tokio::join!(
-        PgWhatsAppStore::open(pool.clone(), account_id, 0, &kms),
-        PgWhatsAppStore::open(pool.clone(), account_id, 0, &kms),
+        PgWhatsAppStore::open(pool.clone(), account_id, 0, &data_keys),
+        PgWhatsAppStore::open(pool.clone(), account_id, 0, &data_keys),
     );
     let (first, second) = (first.unwrap(), second.unwrap());
 
@@ -268,13 +295,14 @@ async fn a_value_moved_to_another_store_does_not_decrypt(pool: Pool<Postgres>) {
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_value_moved_to_another_account_does_not_decrypt(pool: Pool<Postgres>) {
-    let kms = FakeWhatsAppKms::new(KMS_KEY_ID);
+    let kms = Arc::new(FakeKms::new());
+    let data_keys = data_keys_under(&kms, KMS_KEY_ID);
     let alice_account = insert_account(&pool, "macro|alice").await;
     let bob_account = insert_account(&pool, "macro|bob").await;
-    let alice = PgWhatsAppStore::open(pool.clone(), alice_account, 0, &kms)
+    let alice = PgWhatsAppStore::open(pool.clone(), alice_account, 0, &data_keys)
         .await
         .unwrap();
-    let bob = PgWhatsAppStore::open(pool.clone(), bob_account, 0, &kms)
+    let bob = PgWhatsAppStore::open(pool.clone(), bob_account, 0, &data_keys)
         .await
         .unwrap();
     alice
@@ -301,13 +329,14 @@ async fn a_value_moved_to_another_account_does_not_decrypt(pool: Pool<Postgres>)
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_data_key_moved_to_another_account_does_not_unwrap(pool: Pool<Postgres>) {
-    let kms = FakeWhatsAppKms::new(KMS_KEY_ID);
+    let kms = Arc::new(FakeKms::new());
+    let data_keys = data_keys_under(&kms, KMS_KEY_ID);
     let alice_account = insert_account(&pool, "macro|alice").await;
     let bob_account = insert_account(&pool, "macro|bob").await;
-    PgWhatsAppStore::open(pool.clone(), alice_account, 0, &kms)
+    PgWhatsAppStore::open(pool.clone(), alice_account, 0, &data_keys)
         .await
         .unwrap();
-    PgWhatsAppStore::open(pool.clone(), bob_account, 0, &kms)
+    PgWhatsAppStore::open(pool.clone(), bob_account, 0, &data_keys)
         .await
         .unwrap();
 
@@ -325,7 +354,7 @@ async fn a_data_key_moved_to_another_account_does_not_unwrap(pool: Pool<Postgres
     .await
     .unwrap();
 
-    let error = PgWhatsAppStore::open(pool.clone(), bob_account, 0, &kms)
+    let error = PgWhatsAppStore::open(pool.clone(), bob_account, 0, &data_keys)
         .await
         .unwrap_err();
     assert!(matches!(error, WhatsAppStoreError::Kms(_)), "{error:?}");
@@ -333,15 +362,16 @@ async fn a_data_key_moved_to_another_account_does_not_unwrap(pool: Pool<Postgres
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_data_key_does_not_unwrap_for_another_owner_or_kms_key(pool: Pool<Postgres>) {
-    let kms = FakeWhatsAppKms::new(KMS_KEY_ID);
+    let kms = Arc::new(FakeKms::new());
+    let data_keys = data_keys_under(&kms, KMS_KEY_ID);
     let account_id = insert_account(&pool, "macro|owner").await;
-    PgWhatsAppStore::open(pool.clone(), account_id, 0, &kms)
+    PgWhatsAppStore::open(pool.clone(), account_id, 0, &data_keys)
         .await
         .unwrap();
 
-    // Another KMS key (or another key altogether) refuses the wrapped key.
-    let other_kms = FakeWhatsAppKms::new(KMS_KEY_ID);
-    let error = PgWhatsAppStore::open(pool.clone(), account_id, 0, &other_kms)
+    // Another KMS key refuses the wrapped key.
+    let other_key = data_keys_under(&kms, OTHER_KMS_KEY_ID);
+    let error = PgWhatsAppStore::open(pool.clone(), account_id, 0, &other_key)
         .await
         .unwrap_err();
     assert!(matches!(error, WhatsAppStoreError::Kms(_)), "{error:?}");
@@ -355,7 +385,7 @@ async fn a_data_key_does_not_unwrap_for_another_owner_or_kms_key(pool: Pool<Post
     .execute(&pool)
     .await
     .unwrap();
-    let error = PgWhatsAppStore::open(pool.clone(), account_id, 0, &kms)
+    let error = PgWhatsAppStore::open(pool.clone(), account_id, 0, &data_keys)
         .await
         .unwrap_err();
     assert!(matches!(error, WhatsAppStoreError::Kms(_)), "{error:?}");
@@ -364,8 +394,9 @@ async fn a_data_key_does_not_unwrap_for_another_owner_or_kms_key(pool: Pool<Post
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_device_whose_key_kms_lost_is_reset_without_unwrapping_it(pool: Pool<Postgres>) {
     let account_id = insert_account(&pool, "macro|lost-key").await;
-    let lost = FakeWhatsAppKms::new(KMS_KEY_ID);
-    PgWhatsAppStore::open(pool.clone(), account_id, 0, &lost)
+    let lost = Arc::new(FakeKms::new());
+    let lost_key = data_keys_under(&lost, OTHER_KMS_KEY_ID);
+    PgWhatsAppStore::open(pool.clone(), account_id, 0, &lost_key)
         .await
         .unwrap()
         .put_session("111:0", b"session".to_vec())
@@ -374,8 +405,9 @@ async fn a_device_whose_key_kms_lost_is_reset_without_unwrapping_it(pool: Pool<P
 
     // KMS lost the wrapping key (a new LocalStack, a deleted key): the stored
     // data key never unwraps again, and the failure says so.
-    let kms = FakeWhatsAppKms::new(KMS_KEY_ID);
-    let error = PgWhatsAppStore::open(pool.clone(), account_id, 0, &kms)
+    let kms = Arc::new(FakeKms::new());
+    let data_keys = data_keys_under(&kms, KMS_KEY_ID);
+    let error = PgWhatsAppStore::open(pool.clone(), account_id, 0, &data_keys)
         .await
         .unwrap_err();
     assert!(error.is_unreadable_device(), "{error:?}");
@@ -397,19 +429,23 @@ async fn a_device_whose_key_kms_lost_is_reset_without_unwrapping_it(pool: Pool<P
             .unwrap(),
         "nothing left to reset"
     );
-    assert_eq!(kms.decrypt_calls(), 1, "resetting never calls KMS");
-    let fresh = PgWhatsAppStore::open(pool.clone(), account_id, 0, &kms)
+    assert_eq!(
+        generate_and_decrypt_calls(&kms),
+        (0, 1),
+        "resetting never calls KMS"
+    );
+    let fresh = PgWhatsAppStore::open(pool.clone(), account_id, 0, &data_keys)
         .await
         .unwrap();
-    assert_eq!(kms.generate_calls(), 1);
+    assert_eq!(generate_and_decrypt_calls(&kms), (1, 1));
     assert_eq!(fresh.get_session("111:0").await.unwrap(), None);
 }
 
 #[test]
 fn only_refusals_and_undecryptable_devices_are_unreadable() {
-    use crate::kms::WhatsAppKmsError;
-    assert!(WhatsAppStoreError::Kms(WhatsAppKmsError::refused()).is_unreadable_device());
-    assert!(!WhatsAppStoreError::Kms(WhatsAppKmsError::unavailable()).is_unreadable_device());
+    use macro_kms::KmsError;
+    assert!(WhatsAppStoreError::Kms(KmsError::refused()).is_unreadable_device());
+    assert!(!WhatsAppStoreError::Kms(KmsError::unavailable()).is_unreadable_device());
     assert!(WhatsAppStoreError::Decrypt.is_unreadable_device());
     assert!(WhatsAppStoreError::UnsupportedVersion(2).is_unreadable_device());
     assert!(!WhatsAppStoreError::Fenced.is_unreadable_device());
@@ -417,9 +453,10 @@ fn only_refusals_and_undecryptable_devices_are_unreadable() {
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_unknown_encryption_version_is_refused_before_calling_kms(pool: Pool<Postgres>) {
-    let kms = FakeWhatsAppKms::new(KMS_KEY_ID);
+    let kms = Arc::new(FakeKms::new());
+    let data_keys = data_keys_under(&kms, KMS_KEY_ID);
     let account_id = insert_account(&pool, "macro|version").await;
-    PgWhatsAppStore::open(pool.clone(), account_id, 0, &kms)
+    PgWhatsAppStore::open(pool.clone(), account_id, 0, &data_keys)
         .await
         .unwrap();
     sqlx::query!(
@@ -430,34 +467,36 @@ async fn an_unknown_encryption_version_is_refused_before_calling_kms(pool: Pool<
     .await
     .unwrap();
 
-    let error = PgWhatsAppStore::open(pool.clone(), account_id, 0, &kms)
+    let error = PgWhatsAppStore::open(pool.clone(), account_id, 0, &data_keys)
         .await
         .unwrap_err();
     assert!(
         matches!(error, WhatsAppStoreError::UnsupportedVersion(2)),
         "{error:?}"
     );
-    assert_eq!(kms.decrypt_calls(), 0);
+    assert_eq!(generate_and_decrypt_calls(&kms), (1, 0));
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn opening_a_missing_account_fails(pool: Pool<Postgres>) {
-    let kms = FakeWhatsAppKms::new(KMS_KEY_ID);
-    let error = PgWhatsAppStore::open(pool.clone(), Uuid::now_v7(), 0, &kms)
+    let kms = Arc::new(FakeKms::new());
+    let data_keys = data_keys_under(&kms, KMS_KEY_ID);
+    let error = PgWhatsAppStore::open(pool.clone(), Uuid::now_v7(), 0, &data_keys)
         .await
         .unwrap_err();
     assert!(
         matches!(error, WhatsAppStoreError::AccountNotFound),
         "{error:?}"
     );
-    assert_eq!(kms.generate_calls(), 0);
+    assert_eq!(generate_and_decrypt_calls(&kms), (0, 0));
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_takeover_fences_out_the_previous_holder(pool: Pool<Postgres>) {
-    let kms = FakeWhatsAppKms::new(KMS_KEY_ID);
+    let kms = Arc::new(FakeKms::new());
+    let data_keys = data_keys_under(&kms, KMS_KEY_ID);
     let account_id = insert_account(&pool, "macro|fencing").await;
-    let previous = PgWhatsAppStore::open(pool.clone(), account_id, 0, &kms)
+    let previous = PgWhatsAppStore::open(pool.clone(), account_id, 0, &data_keys)
         .await
         .unwrap();
     previous
@@ -485,12 +524,12 @@ async fn a_takeover_fences_out_the_previous_holder(pool: Pool<Postgres>) {
         0
     );
 
-    let error = PgWhatsAppStore::open(pool.clone(), account_id, 0, &kms)
+    let error = PgWhatsAppStore::open(pool.clone(), account_id, 0, &data_keys)
         .await
         .unwrap_err();
     assert!(matches!(error, WhatsAppStoreError::Fenced), "{error:?}");
 
-    let next = PgWhatsAppStore::open(pool.clone(), account_id, 1, &kms)
+    let next = PgWhatsAppStore::open(pool.clone(), account_id, 1, &data_keys)
         .await
         .unwrap();
     assert_eq!(
@@ -509,9 +548,10 @@ async fn a_takeover_fences_out_the_previous_holder(pool: Pool<Postgres>) {
 /// holder, so the write either lands before the takeover or not at all.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_takeover_waits_for_an_in_flight_write(pool: Pool<Postgres>) {
-    let kms = FakeWhatsAppKms::new(KMS_KEY_ID);
+    let kms = Arc::new(FakeKms::new());
+    let data_keys = data_keys_under(&kms, KMS_KEY_ID);
     let account_id = insert_account(&pool, "macro|in-flight").await;
-    let previous = PgWhatsAppStore::open(pool.clone(), account_id, 0, &kms)
+    let previous = PgWhatsAppStore::open(pool.clone(), account_id, 0, &data_keys)
         .await
         .unwrap();
 
@@ -564,15 +604,16 @@ async fn a_takeover_waits_for_an_in_flight_write(pool: Pool<Postgres>) {
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn concurrent_writers_do_not_lose_writes_or_reuse_prekey_ids(pool: Pool<Postgres>) {
-    let kms = FakeWhatsAppKms::new(KMS_KEY_ID);
+    let kms = Arc::new(FakeKms::new());
+    let data_keys = data_keys_under(&kms, KMS_KEY_ID);
     let account_id = insert_account(&pool, "macro|concurrent").await;
     let first = Arc::new(
-        PgWhatsAppStore::open(pool.clone(), account_id, 0, &kms)
+        PgWhatsAppStore::open(pool.clone(), account_id, 0, &data_keys)
             .await
             .unwrap(),
     );
     let second = Arc::new(
-        PgWhatsAppStore::open(pool.clone(), account_id, 0, &kms)
+        PgWhatsAppStore::open(pool.clone(), account_id, 0, &data_keys)
             .await
             .unwrap(),
     );
@@ -622,13 +663,14 @@ async fn concurrent_writers_do_not_lose_writes_or_reuse_prekey_ids(pool: Pool<Po
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn sealed_blobs_open_only_for_their_account_and_purpose(pool: Pool<Postgres>) {
-    let kms = FakeWhatsAppKms::new(KMS_KEY_ID);
+    let kms = Arc::new(FakeKms::new());
+    let data_keys = data_keys_under(&kms, KMS_KEY_ID);
     let alice_account = insert_account(&pool, "macro|alice").await;
     let bob_account = insert_account(&pool, "macro|bob").await;
-    let alice = PgWhatsAppStore::open(pool.clone(), alice_account, 0, &kms)
+    let alice = PgWhatsAppStore::open(pool.clone(), alice_account, 0, &data_keys)
         .await
         .unwrap();
-    let bob = PgWhatsAppStore::open(pool.clone(), bob_account, 0, &kms)
+    let bob = PgWhatsAppStore::open(pool.clone(), bob_account, 0, &data_keys)
         .await
         .unwrap();
 
