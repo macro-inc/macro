@@ -136,6 +136,10 @@ pub const CI_SCCACHE_NAME: &str = "sccache-ci";
 /// volume.
 pub const WEB_CI_CACHE_TAG: &str = "web-ci";
 
+/// The runner volume of the pull requests' `Test (changed files)` job: a tag of
+/// its own, so it never waits on the same runners as Typecheck and Biome.
+pub const WEB_TEST_CHANGED_CACHE_TAG: &str = "web-ci-vitest";
+
 /// The runner volume and remote sccache of `Main Tests`' web suites on
 /// `main`, which no pull request job writes
 /// ([`super::web_app_check_main::main_web_runner`]).

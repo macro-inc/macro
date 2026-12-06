@@ -128,3 +128,30 @@ fn physical_trash_and_plain_imap_moves_remain_physical_despite_effective_role_ov
     assert!(physical);
     assert!(matches!(remote,RemoteAction::Move(path) if path=="Trash"));
 }
+
+#[test]
+fn plain_imap_tag_edits_and_reads_leave_dollar_keywords_to_the_server() {
+    let inbox = folder("inbox", "INBOX", None, FolderRole::Inbox);
+    let desired = MessageAction::SetTags(vec!["hello2".into(), "$IsTrusted".into()]);
+    let (action, _) = remote_action(&desired, &inbox, None, &facts(None)).unwrap();
+    assert!(matches!(action, RemoteAction::Keywords(tags) if tags == ["hello2"]));
+    // A system flag is not a tag: refused before any write, not dropped.
+    assert!(matches!(
+        remote_action(
+            &MessageAction::SetTags(vec!["hello".into(), "\\Trash".into()]),
+            &inbox,
+            None,
+            &facts(None)
+        ),
+        Err(Error::Invalid)
+    ));
+    // Gmail labels are not keywords: a `$` label stays a label.
+    let (action, _) = remote_action(
+        &MessageAction::SetTags(vec!["$money".into()]),
+        &inbox,
+        None,
+        &facts(Some(vec!["\\Inbox"])),
+    )
+    .unwrap();
+    assert!(matches!(action, RemoteAction::GmailLabels { add, .. } if add == ["$money"]));
+}

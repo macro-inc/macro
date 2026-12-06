@@ -81,8 +81,11 @@ HANDOVER_CHECKER_DEEP=1 bunx vitest run src/lib/graphql-cache/checker   # hours
 HANDOVER_CHECKER_REPORT=/tmp/handover bunx vitest run src/lib/graphql-cache/checker  # an existing directory
 ```
 
-A new scenario goes in the part of `EXPLORED_PARTS` that keeps the parts about
-as long as the longest scenario; add a part file when none has room.
+A new scenario goes in a part of `EXPLORED_PARTS` that stays near a minute;
+add a part file when none has room. The web Vitest config runs
+`*.checker.test.ts` files first and deals them round-robin across CI's test
+shards, so a part's shard follows from its number (see the comment on
+`EXPLORED_PARTS`).
 
 The report (one JSON file per exploration part, `explore-<n>.json`, and
 `scripts.json`) has every violation with a shortest schedule that shows it and the

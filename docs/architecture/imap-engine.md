@@ -1026,6 +1026,14 @@ source.
 - Gmail scans All Mail, Spam and Trash and derives label feeds with shared header
   storage. Keep virtual feed locators on the physical All Mail path, preserve native
   ids and hash label membership in organization versions.
+- Tags are user keywords only (`is_user_keyword`): `\\` system flags and `$`
+  keywords (RFC 5788 `$Forwarded`, `$Junk`, `$MDNSent`, Apple `$MailFlagBit*`,
+  Fastmail `$X-ME-*`, `$HasAttachment`, Thunderbird `$label1`) stay flags. A tag
+  edit sends +FLAGS/-FLAGS deltas of user keywords, or a guarded FLAGS
+  replacement that carries the server's system flags and `$` keywords back, and
+  drops `$` names it is given. Gmail labels keep their own rules, `$` or not.
+  Each IMAP folder-catalog pass removes `$` tags an older build imported (local
+  rows only, batched, skipped for Gmail servers).
 - Pass committed physical folder state into every IDLE watch. Compare SELECT's
   UIDVALIDITY, UIDNEXT, EXISTS and CONDSTORE watermark; consume unsolicited changes
   queued before the IDLE continuation. Use an absolute deadline independent of

@@ -6,7 +6,7 @@ use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use {macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEventBroker};
 
-use agent_mailbox_core::models::{ProviderMessageId, ReceivedMail};
+use agent_mailbox_core::models::{ProviderMessageId, UnpublishedMail};
 use agent_mailbox_core::ports::{MailChanges, MailEvents};
 
 /// Publishes received mail and index change hints through the service's
@@ -33,9 +33,10 @@ impl<Broker: MacroEventBroker> MailEvents for BrokerMailEvents<Broker> {
     /// Waits for the publish, so the outbox marks only what Kafka took. The
     /// current span (the relay's, parented on the delivery) travels in the
     /// record's trace headers.
-    async fn received(&self, mail: &ReceivedMail) -> Result<(), Self::Err> {
+    async fn received(&self, unpublished: &UnpublishedMail) -> Result<(), Self::Err> {
+        let mail = &unpublished.mail;
         let event = AgentMailMacroEvent::received(
-            mail.event_id,
+            unpublished.event_id,
             MailReceivedMetadata {
                 recipient_user_id: mail.agent.clone(),
                 message_id: mail.message.0.clone(),

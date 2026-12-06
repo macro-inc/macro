@@ -86,7 +86,7 @@ mod environment {
 /// `hc` is. A process `hc run` starts inherits the herdr-core server's `PATH`,
 /// not the shell's, so `hc` is not looked up there. A terminal started
 /// before herdr-core set `HC_BIN` keeps lacking it until it is restarted.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, Clone, Copy, thiserror::Error)]
 #[error(
     "macrod runs in a herdr-core terminal (HC_TERMINAL_ID is set) but HC_BIN, the path of \
      herdr-core's `hc`, is not set; update herdr-core, then restart this terminal in herdr \

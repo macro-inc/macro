@@ -25,10 +25,9 @@ use firecracker_host_api::{
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
-use crate::stderr_tail::{STDERR_TAIL_BYTES, log_failure};
 use hosted_runtimes_core::enrollment::{EnrollmentGeneration, EnrollmentIssueError};
 use hosted_runtimes_core::ids::ComputerId;
-use hosted_runtimes_core::image::{GuestImage, GuestImages, ROOT_DISK_GIB, data_disk_gib};
+use hosted_runtimes_core::image::{GuestImage, ROOT_DISK_GIB, data_disk_gib};
 use hosted_runtimes_core::models::{Computer, ControlPlaneId, HostRegistration};
 use hosted_runtimes_core::overcommit::{HostAgentLimits, MemoryReport};
 use hosted_runtimes_core::ports::{
@@ -60,8 +59,6 @@ const ROOT: u32 = 0;
 pub struct FirecrackerFleetConfig {
     /// Owner identity shared by control-plane replicas.
     pub control_plane_id: ControlPlaneId,
-    /// Image names the host has goldens for, such as `macro-box/2026-11-17`.
-    pub images: GuestImages<GuestImage>,
     /// The host row's name, which registration keeps.
     pub host_name: hosted_runtimes_core::models::HostName,
 }
@@ -456,6 +453,7 @@ impl Fleet for FirecrackerFleet {
         computer: &Computer,
         generation: EnrollmentGeneration,
         enrollment: &impl FleetEnrollment,
+        image: &GuestImage,
         start: bool,
     ) -> Result<GuestImage, FirecrackerFleetError> {
         let existing = self.find(computer.id).await?;
@@ -501,7 +499,6 @@ impl Fleet for FirecrackerFleet {
         }
         let resources = host_resources(computer.resources)?;
         let enrollment = enrollment.issue().await?;
-        let image = self.config.images.for_enrollment(&enrollment).clone();
         let created = self
             .client
             .create(

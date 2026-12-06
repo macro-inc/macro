@@ -126,6 +126,7 @@ fn pass() -> Pass {
             .unwrap(),
             published_by: Actor::try_new("ci").unwrap(),
             published_at: now(),
+            staged: true,
         });
         catalog.desired.lock().unwrap().insert(
             family,
@@ -239,4 +240,27 @@ async fn a_start_another_replica_won_is_not_an_error() {
     pass.pass().await.unwrap();
 
     assert_eq!(pass.upgrades.asked.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_release_no_upgrade_staged_is_staged_first_with_no_computers() {
+    let pass = pass();
+    drift(&pass, ImageFamily::Agent, vec![computer(1)]);
+    let mut release = pass.catalog.releases.lock().unwrap()[0].clone();
+    release.version = version("macro-box/2026-12-05a");
+    release.staged = false;
+    pass.catalog.releases.lock().unwrap().push(release);
+
+    pass.pass().await.unwrap();
+
+    let asked = pass.upgrades.asked.lock().unwrap();
+    assert_eq!(asked.len(), 1);
+    assert_eq!(asked[0].image, version("macro-box/2026-12-05a"));
+    assert!(asked[0].computers.is_empty());
+    assert_eq!(asked[0].sources.len(), 3);
+    // A staging that failed is retried only after the delay.
+    assert_eq!(
+        *pass.catalog.unstaged_asked.lock().unwrap(),
+        vec![now() - RETRY_DELAY]
+    );
 }

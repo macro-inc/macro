@@ -7,13 +7,13 @@ version = "0.1.0"
 [features]
 
 [dependencies]
+macro_kms = { workspace = true }
 genai_telemetry = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 agent_credentials = { workspace = true }
 calendar_events_core = { workspace = true }
 agent_mailbox_core = { workspace = true, default-features = false, features = ["wire"] }
 ai_billing_core = { workspace = true, default-features = false }
-aws-sdk-kms = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 entity_kind = { workspace = true }
 macro_auth = { workspace = true }
@@ -49,6 +49,7 @@ hosted_runtimes_core = {workspace = true, features = ["schema"], default-feature
 service_urls = {workspace = true}
 
 [dev-dependencies]
+macro_kms = { workspace = true, features = ["fake"] }
 calendar_events_outbound = { workspace = true, features = ["postgres"] }
 chrono-tz = { workspace = true }
 agent_credentials = { workspace = true, features = ["postgres"] }

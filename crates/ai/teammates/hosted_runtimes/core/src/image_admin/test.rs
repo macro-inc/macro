@@ -125,6 +125,13 @@ async fn set_desired_needs_a_published_version_and_what_was_read() {
         .run(publish("macro-box-agent/2026-12-05a", 'b'))
         .await
         .unwrap();
+    // Published is not enough: new computers would boot an image no host holds.
+    assert!(matches!(
+        admin.run(set("macro-box-agent/2026-12-04a", None)).await,
+        Err(ImageAdminError::NotStaged(_))
+    ));
+    admin.catalog.stage(&version("macro-box-agent/2026-12-04a"));
+    admin.catalog.stage(&version("macro-box-agent/2026-12-05a"));
     assert_eq!(
         admin
             .run(set("macro-box-agent/2026-12-04a", None))
@@ -166,6 +173,7 @@ async fn status_counts_each_family_with_a_desired_image() {
         .run(publish("macro-box-agent/2026-12-04a", 'a'))
         .await
         .unwrap();
+    admin.catalog.stage(&version("macro-box-agent/2026-12-04a"));
     admin
         .run(ImagesCommand::SetDesired {
             family: ImageFamily::Agent,
@@ -235,4 +243,43 @@ fn a_command_and_outcome_are_camel_case_json() {
             "{refused}"
         );
     }
+}
+
+#[tokio::test]
+async fn new_computers_boot_their_familys_desired_image_and_none_without_one() {
+    let catalog = FakeImageCatalog::default();
+    catalog.releases.lock().unwrap().push(ImageRelease {
+        version: version("macro-box-agent/2026-12-04a"),
+        source_sha: SourceSha::try_new(&"c".repeat(40)).unwrap(),
+        files: ImageFiles::try_new(files('a')).unwrap(),
+        published_by: ci(),
+        published_at: now(),
+        staged: true,
+    });
+    catalog
+        .set_desired(
+            ImageFamily::Agent,
+            None,
+            &version("macro-box-agent/2026-12-04a"),
+            &ci(),
+            now(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let images = DesiredImages(catalog);
+
+    assert_eq!(
+        images
+            .image_for(ComputerRole::Agent)
+            .await
+            .unwrap()
+            .as_str(),
+        "macro-box-agent/2026-12-04a"
+    );
+    assert!(matches!(
+        images.image_for(ComputerRole::Person).await,
+        Err(NewImageError::NotSet(ImageFamily::Regular))
+    ));
+    assert_eq!(images.every().await.unwrap().len(), 1);
 }

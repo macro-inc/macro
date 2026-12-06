@@ -4,9 +4,11 @@
 //! restricted to that inbox.
 //!
 //! Mail is hosted by a provider behind a provider-neutral port
-//! ([`ports::MailProvider`]), called with one server-side credential.
-//! Mail arriving wakes the agent through [`arrivals`]: the provider's
-//! signed webhook, a screen in code, an outbox, `mail.received`, and a wake.
+//! ([`domain::ports::MailProvider`]), called with one server-side credential.
+//! Mail arriving wakes the agent through [`domain::arrivals`]: the provider's
+//! signed webhook, a screen in code, and the agent's `mail.received` teammate
+//! event (with its computer's wake) in the transaction that records it; an
+//! outbox then publishes the Kafka `mail.received`.
 //!
 //! # Architecture
 //!

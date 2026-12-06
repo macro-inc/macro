@@ -392,3 +392,39 @@ fn a_session_slug_resolves_its_runtime_and_a_blank_one_is_an_error() {
         Ok(AgentKind::CodexCloud)
     );
 }
+
+/// A sandbox holds the session token and no provider key: opencode's one
+/// provider is pointed at the egress's Anthropic gateway with the token as
+/// its API key, whatever image the sandbox was built from.
+#[test]
+fn the_sandbox_reaches_anthropic_only_through_the_egress_gateway() {
+    let egress = SandboxEgress {
+        base_url: "https://egress.example.test/agent-harness-egress/".to_owned(),
+        session_token: "placeholder-session-credential".to_owned(),
+        mcp_servers: Vec::new(),
+        custom_servers: Vec::new(),
+    };
+    let env: std::collections::BTreeMap<String, String> =
+        egress.environment().into_iter().collect();
+
+    assert_eq!(
+        env[ANTHROPIC_API_KEY_VARIABLE],
+        "placeholder-session-credential"
+    );
+    let opencode: serde_json::Value = serde_json::from_str(&env[OPENCODE_CONFIG_VARIABLE]).unwrap();
+    assert_eq!(
+        opencode,
+        serde_json::json!({"provider": {"anthropic": {"options": {
+            "baseURL": "https://egress.example.test/agent-harness-egress/anthropic/v1",
+        }}}})
+    );
+    assert_eq!(
+        env.keys().map(String::as_str).collect::<Vec<_>>(),
+        [
+            ANTHROPIC_API_KEY_VARIABLE,
+            EGRESS_URL_VARIABLE,
+            SESSION_TOKEN_VARIABLE,
+            OPENCODE_CONFIG_VARIABLE,
+        ]
+    );
+}

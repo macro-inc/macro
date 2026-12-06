@@ -168,7 +168,7 @@ fn complete_microsoft_credentials_are_resolved() {
     assert_eq!(credentials.client_id, "microsoft-client-id");
     assert_eq!(credentials.client_secret, "microsoft-client-secret");
     assert_eq!(credentials.tenant_id, "microsoft-tenant-id");
-    assert_eq!(credentials.token_kms_key_id, "microsoft-kms-key");
+    assert_eq!(credentials.token_kms_key_id.as_str(), "microsoft-kms-key");
 }
 
 #[test]

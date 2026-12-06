@@ -18,7 +18,10 @@ the log (`GET /computers/agents/me/events`) and acks it. Design:
 
 - Emit only with `TeammateEventWriter` inside the transaction that changes
   the producer's state; it takes the agent's head row lock until commit, so
-  keep that transaction short.
+  keep that transaction short. Take no `hosted_runtime` row lock before it
+  (the wake takes that after the head row).
+- Producers: `mail.received` from `agent_mailbox`'s `PgArrivalOutbox`
+  (dedupe key `mail.received:<mailbox>:<message>`, emitted before its row).
 - `seq` follows commit order but has holes where a coalesced row was
   replaced; readers page by `seq > after`, never by counting.
 - Payloads carry ids, never content, and use plain ids: producers depend on

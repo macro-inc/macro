@@ -14,8 +14,8 @@ name = "whatsapp_session_service_doppler_config"
 path = "src/doppler_config.rs"
 
 [dependencies]
+macro_kms = { workspace = true }
 async-trait = { workspace = true }
-aws-sdk-kms = { workspace = true }
 axum = { workspace = true }
 chrono = { workspace = true }
 futures = { workspace = true }
@@ -48,8 +48,9 @@ external_chat_outbound = {workspace = true,  default-features = false}
 service_urls = {workspace = true}
 
 [dev-dependencies]
+macro_kms = { workspace = true, features = ["fake"] }
 macro_db_migrator = { workspace = true }
 sha2 = { workspace = true }
 tracing-subscriber = { workspace = true }
 whatsapp_fake_server = { workspace = true }
-whatsapp_store_pg = { workspace = true, features = ["fake-kms"] }
+whatsapp_store_pg = { workspace = true }

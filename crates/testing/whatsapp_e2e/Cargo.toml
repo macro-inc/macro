@@ -6,6 +6,7 @@ version = "0.1.0"
 description = "End-to-end tests of WhatsApp linked devices: session-service replicas, the linked-devices domain and MacroDB against a fake WhatsApp server."
 
 [dependencies]
+macro_kms = { workspace = true, features = ["fake"] }
 entity_access_db_utils = { workspace = true }
 async-trait = { workspace = true }
 sqlx = { workspace = true }
@@ -14,10 +15,9 @@ tokio-util = { workspace = true, features = ["rt"] }
 uuid = { workspace = true }
 whatsapp_fake_server = { workspace = true }
 whatsapp_session_service = { workspace = true }
-whatsapp_store_pg = { workspace = true, features = ["fake-kms"] }
+whatsapp_store_pg = { workspace = true }
 whatsmeow = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace_hack" }
-zeroize = { workspace = true }
 entity_access_core = {workspace = true,  default-features = false}
 external_chat_core = {workspace = true,  default-features = false}
 external_chat_outbound = {workspace = true,  default-features = false}

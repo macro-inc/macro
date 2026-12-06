@@ -11,6 +11,7 @@
 //! visited settings yet, and it has to reach the channel as that sentence.
 
 use cursor_api_key::cipher::{CursorApiKey, CursorApiKeyCipher};
+use macro_kms::Kms;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 
@@ -45,22 +46,21 @@ pub trait CursorApiKeys: Send + Sync + 'static {
 
 /// Reads keys from `cursor_configs`, decrypting through `cipher`.
 #[derive(Clone)]
-pub struct PgCursorApiKeys<Cipher> {
+pub struct PgCursorApiKeys<K> {
     pool: PgPool,
-    cipher: Cipher,
+    cipher: CursorApiKeyCipher<K>,
 }
 
-impl<Cipher> PgCursorApiKeys<Cipher> {
-    /// Read keys from `pool` and decrypt them with `cipher`.
-    pub fn new(pool: PgPool, cipher: Cipher) -> Self {
+impl<K> PgCursorApiKeys<K> {
+    /// Read keys from `pool` and decrypt them with `cipher`, a
+    /// [`CursorApiKeyCipher::reader`]: registering keys belongs to the
+    /// authentication service.
+    pub fn new(pool: PgPool, cipher: CursorApiKeyCipher<K>) -> Self {
         Self { pool, cipher }
     }
 }
 
-impl<Cipher> CursorApiKeys for PgCursorApiKeys<Cipher>
-where
-    Cipher: CursorApiKeyCipher + Clone + 'static,
-{
+impl<K: Kms + 'static> CursorApiKeys for PgCursorApiKeys<K> {
     async fn resolve(&self, owner: &MacroUserIdStr<'_>) -> Result<ResolvedCursorConfig> {
         let owner = owner.as_ref();
         let stored = cursor_api_key::store::get_cursor_api_key(&self.pool, owner)

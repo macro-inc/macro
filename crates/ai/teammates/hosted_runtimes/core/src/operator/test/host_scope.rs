@@ -89,6 +89,7 @@ pub(super) async fn two_host_operator()
         FakeSetupNotices::default(),
         FixedClock,
         std::sync::Arc::new(crate::fakes::FixedDeployment),
+        crate::fakes::fixed_images(),
     )
     .await
     .unwrap()

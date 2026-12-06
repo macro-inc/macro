@@ -12,6 +12,7 @@
 
 use std::time::Duration;
 
+use chrono::{DateTime, Utc};
 use futures::StreamExt as _;
 use futures::stream::BoxStream;
 use teammate_guest_protocol::command::{
@@ -45,13 +46,23 @@ pub struct SentCommand {
     pub traceparent: Option<String>,
 }
 
+/// How a recorded command ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RecordedOutcome {
+    /// The guest's outcome.
+    Guest(GuestOutcome),
+    /// The guest sent none by the deadline and [`EXPIRY_GRACE`] after it,
+    /// so the harness ended it. One the guest sends later is not kept.
+    Expired,
+}
+
 /// What recording a sent command found.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Sent {
     /// Recorded, or a retry of one still without an outcome.
     Pending,
     /// A retry of one whose outcome is recorded.
-    Finished(GuestOutcome),
+    Finished(RecordedOutcome),
     /// The id was sent to another computer or as another command.
     Mismatch,
 }
@@ -97,7 +108,7 @@ pub trait GuestCommandStore: Send + Sync + 'static {
     fn outcome(
         &self,
         id: Uuid,
-    ) -> impl Future<Output = Result<Option<GuestOutcome>, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<Option<RecordedOutcome>, Self::Err>> + Send;
 
     /// Note progress on `computer_id`'s command `id`; `None` for no such command.
     fn record_progress(
@@ -128,6 +139,96 @@ pub trait GuestCommandStore: Send + Sync + 'static {
         computer_id: ComputerId,
         capabilities: &[Capability],
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+}
+
+/// How long a finished command's row is kept, unless it is its computer's
+/// newest of its capability.
+pub const RETENTION: chrono::Duration = chrono::Duration::days(7);
+/// How long past its deadline a command without an outcome is still let
+/// have one, before it is [`RecordedOutcome::Expired`]: every waiter has
+/// given up by its deadline, and this leaves a slow guest's late outcome
+/// (sent, or replayed after a reconnect) room to land first.
+pub const EXPIRY_GRACE: chrono::Duration = chrono::Duration::minutes(5);
+/// Rows one retention batch expires or deletes, in its own short transaction.
+const RETENTION_BATCH: u32 = 1000;
+
+/// Ends commands that will get no outcome, and deletes the rows of
+/// commands past their retention.
+pub trait GuestCommandRetention: Send + Sync {
+    /// Adapter failure type.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// Record [`RecordedOutcome::Expired`] on up to `limit` commands still
+    /// without an outcome whose deadline (counted from when they were last
+    /// sent) passed before `deadline_before`; returns how many. Concurrent
+    /// calls each skip the rows another is expiring.
+    fn expire_overdue(
+        &self,
+        deadline_before: DateTime<Utc>,
+        limit: u32,
+    ) -> impl Future<Output = Result<u64, Self::Err>> + Send;
+
+    /// Delete up to `limit` commands whose outcome was recorded before
+    /// `before`, never a computer's newest command of a capability nor one
+    /// still without an outcome; returns how many. Concurrent calls each
+    /// skip the rows another is deleting.
+    fn delete_finished(
+        &self,
+        before: DateTime<Utc>,
+        limit: u32,
+    ) -> impl Future<Output = Result<u64, Self::Err>> + Send;
+}
+
+/// What one retention round did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Pruned {
+    /// Commands ended as [`RecordedOutcome::Expired`].
+    pub expired: u64,
+    /// Rows deleted.
+    pub deleted: u64,
+}
+
+/// Expire every command past its deadline and [`EXPIRY_GRACE`] at `now`,
+/// then delete every command past [`RETENTION`], each a batch at a time
+/// until a batch comes back short, so no transaction holds its locks for
+/// long. An expired command is kept for [`RETENTION`] like any other.
+#[tracing::instrument(
+    name = "teammates.guest.command_retention",
+    skip_all,
+    fields(expired = tracing::field::Empty, deleted = tracing::field::Empty),
+    err
+)]
+pub async fn prune<Store: GuestCommandRetention>(
+    store: &Store,
+    now: DateTime<Utc>,
+) -> Result<Pruned, Store::Err> {
+    let span = tracing::Span::current();
+
+    let deadline_before = now - EXPIRY_GRACE;
+    let mut expired = 0;
+    loop {
+        let batch = store
+            .expire_overdue(deadline_before, RETENTION_BATCH)
+            .await?;
+        expired += batch;
+        if batch < u64::from(RETENTION_BATCH) {
+            break;
+        }
+    }
+    span.record("expired", expired);
+
+    let before = now - RETENTION;
+    let mut deleted = 0;
+    loop {
+        let batch = store.delete_finished(before, RETENTION_BATCH).await?;
+        deleted += batch;
+        if batch < u64::from(RETENTION_BATCH) {
+            break;
+        }
+    }
+    span.record("deleted", deleted);
+
+    Ok(Pruned { expired, deleted })
 }
 
 /// What a waiter hears about a command.
@@ -195,6 +296,11 @@ pub enum GuestCommandError {
     /// No outcome within the deadline; the guest may still report one.
     #[error("the guest sent no outcome in time")]
     TimedOut,
+    /// A retry of a command the harness ended as
+    /// [`RecordedOutcome::Expired`]: no outcome will ever be recorded, and
+    /// its id can't be sent again.
+    #[error("the command expired without an outcome")]
+    Expired,
     /// The id was used for another computer or another command.
     #[error("the command id was used for another command")]
     IdReused,
@@ -209,6 +315,7 @@ impl GuestCommandError {
             Self::Unsupported(_) => "unsupported",
             Self::NotConnected => "not_connected",
             Self::TimedOut => "timed_out",
+            Self::Expired => "expired",
             Self::IdReused => "id_reused",
             Self::Internal(_) => "internal",
         }
@@ -297,6 +404,14 @@ impl<'erased> GuestCommands for std::sync::Arc<dyn ErasedGuestCommands + 'erased
         self.as_ref()
             .unsettled_erased(computer_id, capabilities)
             .await
+    }
+}
+
+/// A recorded outcome as what `send` returns.
+fn finished_outcome(outcome: RecordedOutcome) -> Result<GuestOutcome, GuestCommandError> {
+    match outcome {
+        RecordedOutcome::Guest(outcome) => Ok(outcome),
+        RecordedOutcome::Expired => Err(GuestCommandError::Expired),
     }
 }
 
@@ -425,8 +540,24 @@ impl<Store: GuestCommandStore, Bus: GuestCommandBus> GuestCommandService<Store, 
         genai_telemetry::propagation::attach(&span, recorded.traceparent.as_deref());
         if !recorded.first {
             // A waiter reads the row whenever it subscribes, so only the
-            // first outcome is published.
-            span.record("recorded", "replayed");
+            // first outcome is published. One after the command expired is
+            // not kept: what read the expiry already acted on it.
+            let stored = self
+                .store
+                .outcome(id)
+                .await
+                .map_err(|error| rootcause::Report::new(error).into_dynamic())?;
+            match stored {
+                Some(RecordedOutcome::Expired) => {
+                    span.record("recorded", "after_expiry");
+                    span.in_scope(|| {
+                        tracing::warn!("a guest reported an outcome after its command expired");
+                    });
+                }
+                Some(RecordedOutcome::Guest(_)) | None => {
+                    span.record("recorded", "replayed");
+                }
+            }
             return Ok(());
         }
         span.record("recorded", "first");
@@ -492,7 +623,7 @@ impl<Store: GuestCommandStore, Bus: GuestCommandBus> GuestCommandService<Store, 
             .map_err(internal)?;
         match sent {
             Sent::Pending => {}
-            Sent::Finished(outcome) => return Ok(outcome),
+            Sent::Finished(outcome) => return finished_outcome(outcome),
             Sent::Mismatch => return Err(GuestCommandError::IdReused),
         }
 
@@ -504,7 +635,7 @@ impl<Store: GuestCommandStore, Bus: GuestCommandBus> GuestCommandService<Store, 
         loop {
             let mut events = self.bus.subscribe(id).await.map_err(internal)?;
             if let Some(outcome) = self.store.outcome(id).await.map_err(internal)? {
-                return Ok(outcome);
+                return finished_outcome(outcome);
             }
             if let Some(envelope) = envelope.take() {
                 self.bus

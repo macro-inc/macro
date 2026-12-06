@@ -6677,6 +6677,31 @@ export type CreatePipelineRequest = {
     stages?: Array<string>;
 };
 
+/**
+ * A new, empty presentation to create.
+ */
+export type CreatePresentationRequest = {
+    /**
+     * Presentation name, without the `.pptx` extension.
+     */
+    documentName: string;
+    /**
+     * Project to create it in; the caller needs edit access to it.
+     */
+    projectId?: string | null;
+};
+
+/**
+ * A created presentation.
+ */
+export type CreatePresentationResponse = {
+    /**
+     * The new presentation's document ID; it opens like any uploaded
+     * `.pptx`.
+     */
+    documentId: string;
+};
+
 export type CreateProjectRequest = {
     /**
      * The name of the project.
@@ -37143,6 +37168,41 @@ export type CreateMarkdownHandlerResponses = {
 };
 
 export type CreateMarkdownHandlerResponse = CreateMarkdownHandlerResponses[keyof CreateMarkdownHandlerResponses];
+
+export type CreatePresentationData = {
+    body: CreatePresentationRequest;
+    path?: never;
+    query?: never;
+    url: '/documents/create_presentation';
+};
+
+export type CreatePresentationErrors = {
+    /**
+     * An empty name
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: ErrorResponse;
+    /**
+     * Project edit access denied, or the caller cannot create documents
+     */
+    403: unknown;
+    /**
+     * Document name exceeds the maximum length
+     */
+    422: unknown;
+    500: ErrorResponse;
+};
+
+export type CreatePresentationError = CreatePresentationErrors[keyof CreatePresentationErrors];
+
+export type CreatePresentationResponses = {
+    200: CreatePresentationResponse;
+};
+
+export type CreatePresentationResponse2 = CreatePresentationResponses[keyof CreatePresentationResponses];
 
 export type CreateSkillHandlerData = {
     body: CreateSkillRequest;

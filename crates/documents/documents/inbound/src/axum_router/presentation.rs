@@ -5,7 +5,12 @@
 //! it was based on.
 
 use super::DocumentRouterState;
-use crate::axum_router::DocumentRejection;
+use documents_core::{
+    create::{NewDocumentMetadata, NonMarkdownFileType},
+    models::DocumentError,
+    ports::{DocumentService, create::DocumentCreationService},
+    presentation::{PresentationEditOutcome, PresentationError, PresentationWrite, blank_deck},
+};
 use axum::{
     Extension, Json,
     body::Bytes,
@@ -14,12 +19,14 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use axum_extra::extract::Query;
-use documents_core::adapters::DocumentAdapters;
-use documents_core::{
-    create::{NewDocumentMetadata, NonMarkdownFileType},
-    models::DocumentError,
-    ports::{DocumentService, create::DocumentCreationService},
-    presentation::{PresentationEditOutcome, PresentationError, PresentationWrite},
+use entity_access::{
+    domain::{
+        models::{EditAccessLevel, EntityType, ViewAccessLevel},
+        ports::EntityAccessService,
+    },
+    inbound::axum_extractors::{
+        DocumentAccessExtractor, ProjectBodyAccessLevelExtractorV2, principal_entity_access_receipt,
+    },
 };
 use entity_registry_inbound::CreationPrincipalExtractor;
 use pptx_engine::EditOp;
@@ -197,6 +204,27 @@ pub struct PresentationRendered {
     pub images: Vec<PresentationSlideImage>,
     /// Slides asked for but not rendered, over the limit of 8.
     pub omitted: Vec<u32>,
+}
+
+/// A new, empty presentation to create.
+#[derive(Debug, serde::Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatePresentationRequest {
+    /// Presentation name, without the `.pptx` extension.
+    #[schema(min_length = 1)]
+    pub document_name: String,
+    /// Project to create it in; the caller needs edit access to it.
+    #[serde(default)]
+    pub project_id: Option<uuid::Uuid>,
+}
+
+/// A created presentation.
+#[derive(Debug, serde::Serialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct CreatePresentationResponse {
+    /// The new presentation's document ID; it opens like any uploaded
+    /// `.pptx`.
+    pub document_id: String,
 }
 
 fn ensure_presentation(document: &DocumentBasic) -> Result<(), DocumentError> {
@@ -647,4 +675,66 @@ pub async fn get_presentation_render_handler<
     }
     .await;
     result.map_err(DocumentRejection)
+}
+
+/// Create a new, empty PowerPoint presentation: 16:9, the Office theme, the
+/// standard eleven layouts and one empty Title Slide, stored as an ordinary
+/// `.pptx` the caller owns.
+#[utoipa::path(
+    post,
+    tag = "document",
+    path = "/documents/create_presentation",
+    operation_id = "create_presentation",
+    request_body = CreatePresentationRequest,
+    responses(
+        (status = 200, body = CreatePresentationResponse),
+        (status = 400, description = "An empty name", body = model_error_response::ErrorResponse),
+        (status = 401, description = "Authentication required", body = model_error_response::ErrorResponse),
+        (status = 403, description = "Project edit access denied, or the caller cannot create documents"),
+        (status = 422, description = "Document name exceeds the maximum length"),
+        (status = 500, body = model_error_response::ErrorResponse)
+    )
+)]
+#[tracing::instrument(skip_all, err)]
+pub async fn create_presentation_handler<
+    T: DocumentService + DocumentCreationService,
+    Svc: EntityAccessService,
+    Auth: MacroAuthorizationService,
+>(
+    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    CreationPrincipalExtractor { principal, .. }: CreationPrincipalExtractor<Auth>,
+    project: ProjectBodyAccessLevelExtractorV2<
+        permissions_types::share_permission::access_level::EditAccessLevel,
+        CreatePresentationRequest,
+        Svc,
+        Auth,
+    >,
+) -> Result<Json<CreatePresentationResponse>, DocumentError> {
+    let request = project.into_inner();
+    let name = request
+        .document_name
+        .trim()
+        .trim_end_matches(".pptx")
+        .trim();
+    if name.is_empty() {
+        return Err(DocumentError::BadRequest(
+            "documentName must name the new presentation".to_string(),
+        ));
+    }
+    let mut metadata = NewDocumentMetadata::builder(name.to_string());
+    if let Some(project_id) = request.project_id {
+        metadata = metadata.project_id(project_id);
+    }
+    let created = state
+        .creator
+        .create_file(
+            &principal,
+            metadata.build(),
+            NonMarkdownFileType::new(FileType::Pptx)?,
+            blank_deck()?,
+        )
+        .await?;
+    Ok(Json(CreatePresentationResponse {
+        document_id: created.document_id().to_string(),
+    }))
 }

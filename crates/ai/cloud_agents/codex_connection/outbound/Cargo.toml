@@ -5,16 +5,16 @@ edition = "2024"
 publish = false
 
 [dependencies]
+macro_kms = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
-aes-gcm = { workspace = true }
 async-trait = { workspace = true }
-aws-sdk-kms = { workspace = true }
 codex_connection_core = { workspace = true, default-features = false }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
-zeroize = { workspace = true }
 
 [dev-dependencies]
+macro_kms = { workspace = true, features = ["fake"] }
+aes-gcm = { workspace = true }
 chrono = { workspace = true }
 macro_db_migrator = { workspace = true }
 rootcause = { workspace = true }

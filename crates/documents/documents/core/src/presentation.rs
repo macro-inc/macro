@@ -578,6 +578,13 @@ impl PresentationService {
     }
 }
 
+/// The bytes of a new, empty presentation: 16:9, the Office theme, the
+/// standard eleven layouts and one empty Title Slide. Every call returns the
+/// same bytes.
+pub fn blank_deck() -> anyhow::Result<Vec<u8>> {
+    pptx_engine::blank::blank_deck().context("making a blank presentation")
+}
+
 fn open(bytes: Vec<u8>) -> anyhow::Result<Presentation> {
     Presentation::open(bytes).map_err(|e| PresentationError::Unreadable(e.to_string()).into())
 }

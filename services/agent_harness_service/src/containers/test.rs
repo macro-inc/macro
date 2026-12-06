@@ -1,11 +1,19 @@
 use super::*;
 use agent_fold_core::service::FoldedMessageService;
 use agent_harness_core::model::SandboxEgress;
-use agent_harness_core::testing::helpers::egress::test_egress;
-use agent_harness_outbound::daytona::AnthropicApiKey;
+use agent_harness_outbound::local::{LocalContainerManager, LocalSettings};
+use agent_harness::testing::helpers::egress::test_egress;
+use agent_inmem_core::engine::{TurnEngine, TurnRequest};
 use agent_inmem_core::mcp::NoMcpServers;
+use agent_inmem_core::model_access::{InMemModelAccess, ModelAccess, ModelAccessError};
 use agent_inmem_outbound::log_frames::LogFrameSource;
+use agent_session_core::model::{ClaimOutcome, ReplicaId};
+use agent_session_core::ports::{AgentSessionRepo, NoOpRealtime, SessionOwnership};
+use agent_session_core::ports::{
+    NoOpAgentSessionNameGenerator, NoOpTurnObserver, NoopLifecyclePublisher,
+};
 use agent_session_core::service::AgentSessionServiceImpl;
+use agent_session::testing::{InMemoryAgentSessionRepo, test_agent_session};
 use bot_id::BotId;
 use std::sync::Arc;
 use {
@@ -38,7 +46,6 @@ fn unreachable_sandbox() -> HarnessContainers {
         docker_binary: "false".to_owned(),
         image: "unused".to_owned(),
         network: "unused".to_owned(),
-        anthropic_api_key: AnthropicApiKey::new(String::new()),
     }))
 }
 

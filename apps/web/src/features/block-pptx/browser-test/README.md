@@ -7,6 +7,10 @@ and exposed to tests. It verifies the editor and engine integration, not
 storage or permissions.
 
 From `apps/web` (build the engine first with `just ensure-pptx-engine-wasm`):
+it rebuilds when the engine's sources, `Cargo.lock`, toolchain or build flags
+differ from what the wasm was built from, by content (`input-key.txt` beside
+the wasm), and the suite refuses to start against a wasm built from anything
+else (`wasm-check.ts`).
 
 ```sh
 bunx vite --config src/features/block-pptx/browser-test/vite.config.ts

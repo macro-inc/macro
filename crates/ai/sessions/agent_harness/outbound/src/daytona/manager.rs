@@ -15,10 +15,7 @@ use {
 
 use super::client::DaytonaClient;
 use super::errors::DaytonaError;
-use super::types::{AnthropicApiKey, DaytonaSettings, Env, Labels, PortPreview, Snapshot};
-use crate::managed_containers::ManagedContainers;
-use crate::provision::{self, SESSION_LABEL};
-use crate::sidecar::SidecarTransport;
+use super::types::{DaytonaSettings, Env, Labels, PortPreview, Snapshot};
 use agent_harness_core::error::{HarnessError, Result};
 use agent_harness_core::model::SpawnContainer;
 use agent_harness_core::pending::PendingCommands;
@@ -94,7 +91,6 @@ impl DaytonaContainerManagerState {
 pub struct DaytonaContainerManager {
     client: DaytonaClient,
     snapshot: Snapshot,
-    anthropic_api_key: AnthropicApiKey,
     managed: Arc<DaytonaContainerManagerState>,
 }
 
@@ -106,7 +102,6 @@ impl DaytonaContainerManager {
             api_url,
             api_key,
             snapshot,
-            anthropic_api_key,
         } = settings;
         let client = DaytonaClient::new(api_url, api_key);
         let managed = Arc::new(DaytonaContainerManagerState::new(pending));
@@ -116,7 +111,6 @@ impl DaytonaContainerManager {
         Self {
             client,
             snapshot,
-            anthropic_api_key,
             managed,
         }
     }
@@ -373,17 +367,9 @@ impl ContainerManager for DaytonaContainerManager {
             egress,
             ..
         } = command;
-        // `ANTHROPIC_API_KEY` is what activates opencode's `anthropic`
-        // provider — with `enabled_providers` pinned in
-        // `container/opencode.json`, it is the sandbox's only model source.
-        // Nothing else goes in: the repository and its credential now reach
-        // the sandbox through the egress proxy.
-        let mut env = HashMap::from([(
-            "ANTHROPIC_API_KEY".to_owned(),
-            self.anthropic_api_key.expose().to_owned(),
-        )]);
-        env.extend(egress.environment());
-        let env = Env::from(env);
+        // Only the egress variables go in: the repository, its credential and
+        // the model provider all sit behind the egress proxy.
+        let env = Env::from(egress.environment().into_iter().collect::<HashMap<_, _>>());
         let labels = Labels::from(HashMap::from([(
             SESSION_LABEL.to_owned(),
             session_id.to_string(),

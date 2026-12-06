@@ -274,14 +274,32 @@ pub(crate) type TeamAgentOwnCostsType = team_agents_core::own_costs::AgentOwnCos
 >;
 
 /// An agent teammate's read of its owner's time zone.
-pub(crate) type TeamAgentOwnerTimeZoneType = team_agents_core::owner_time_zone::AgentOwnerTimeZones<
-    team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo,
-    team_agents_outbound::team_membership::TeamsMembership<TeamsServiceType>,
-    agent_credentials::rollout::PgAgentCreators,
-    feature_flags_outbound::posthog::PostHogFeatureFlags,
-    team_agents_outbound::calendar_time_zones::CalendarTimeZones<
-        calendar_events_core::service::CalendarService<
-            calendar_events_outbound::pg::PgCalendarRepository,
+pub(crate) type TeamAgentOwnerTimeZoneType =
+    team_agents_core::owner_time_zone::AgentOwnerTimeZones<
+        team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+        team_agents_outbound::team_membership::TeamsMembership<TeamsServiceType>,
+        agent_credentials::rollout::PgAgentCreators,
+        feature_flags_outbound::posthog::PostHogFeatureFlags,
+        team_agents_outbound::calendar_time_zones::CalendarTimeZones<
+            calendar_events_core::service::CalendarService<
+                calendar_events_outbound::pg::PgCalendarRepository,
+            >,
+        >,
+    >;
+
+pub(crate) type FavoritesServiceType = favorites_core::service::FavoritesServiceImpl<
+    favorites_outbound::pg_favorites_repo::PgFavoritesRepo,
+>;
+
+pub(crate) type AuthorizationService = MacroAuthorizationServiceImpl<MacroAuthJwtValidator>;
+
+pub(crate) type AgentApiKeysType = agent_api_keys_core::AgentKeyService<
+    agent_api_keys_outbound::PgAgentKeyRepo,
+    agent_api_keys_outbound::KmsAgentKeyCipher<macro_kms::AwsKms>,
+    agent_api_keys_outbound::EntitlementKeyPlans<
+        ai_billing_outbound::RolesTeamsEntitlementSource<
+            UserRolesAndPermissionsServiceImpl<MacroDB>,
+            teams_outbound::team_repo::TeamRepositoryImpl,
         >,
     >,
 >;
@@ -321,7 +339,7 @@ pub(crate) struct ApiContext {
     pub auth_client: Arc<fusionauth::FusionAuthClient>,
     pub microsoft_auth: Option<Arc<dyn MicrosoftAuth>>,
     /// Encrypts users' Cursor API keys.
-    pub cursor_api_key_cipher: Arc<dyn CursorApiKeyCipher>,
+    pub cursor_api_key_cipher: Arc<CursorApiKeyCipher<macro_kms::AwsKms>>,
     /// Agents' own Anthropic and OpenAI API keys.
     pub agent_api_keys: Arc<AgentApiKeysType>,
     /// Who may change an agent, for its API key.

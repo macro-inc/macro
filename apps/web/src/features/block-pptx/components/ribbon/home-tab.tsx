@@ -72,6 +72,7 @@ import {
   RibbonTextButton,
 } from './controls';
 import { SectionMenu } from './deck-setup-controls';
+import { FlyoutItem } from './effects-menu';
 import { FontSizePicker } from './font-controls';
 import { FontPicker } from './font-picker';
 import { useRibbon } from './ribbon';
@@ -100,7 +101,7 @@ const NUMBERING: { scheme: string; label: string; sample: string }[] = [
 
 const LINE_SPACINGS = [1, 1.15, 1.5, 2, 2.5, 3];
 
-/** Arrange menu: order, group, align, rotate. Shared with Shape Format. */
+/** Arrange menu: order, group, and Align and Rotate submenus. Shared with Shape Format. */
 export function ArrangeMenu(props: { close: () => void }) {
   const env = useRibbon();
   const c = env.commands;
@@ -127,8 +128,20 @@ export function ArrangeMenu(props: { close: () => void }) {
       icon: <AlignCenterVertical />,
     },
   ];
+  // Align and Rotate open beside the menu, as in PowerPoint; another row
+  // under the pointer closes them.
+  const [flyout, setFlyout] = createSignal<string | null>(null);
   return (
-    <div class="flex min-w-56 flex-col">
+    <div
+      class="flex min-w-56 flex-col"
+      onPointerOver={(e) => {
+        if (
+          e.target instanceof Element &&
+          !e.target.closest('[data-flyout-item]')
+        )
+          setFlyout(null);
+      }}
+    >
       <PopoverItem
         label="Selection Pane…"
         icon={<Stack />}
@@ -183,44 +196,65 @@ export function ArrangeMenu(props: { close: () => void }) {
         onClick={run(() => c.ungroup())}
       />
       <PopoverLabel>Position objects</PopoverLabel>
-      <For each={alignItems}>
-        {(item) => (
-          <PopoverItem
-            label={item.label}
-            icon={item.icon}
-            disabled={
-              item.mode.startsWith('distribute')
-                ? count() < 3 && count() !== 1
-                : count() === 0
-            }
-            onClick={run(() => c.alignShapes(item.mode))}
-          />
+      <FlyoutItem
+        id="align"
+        label="Align"
+        icon={<AlignLeft />}
+        testId="pptx-arrange-align"
+        open={flyout}
+        setOpen={setFlyout}
+        disabled={count() === 0}
+        content={() => (
+          <div class="flex min-w-48 flex-col" role="menu" aria-label="Align">
+            <For each={alignItems}>
+              {(item) => (
+                <PopoverItem
+                  label={item.label}
+                  icon={item.icon}
+                  disabled={
+                    item.mode.startsWith('distribute')
+                      ? count() < 3 && count() !== 1
+                      : count() === 0
+                  }
+                  onClick={run(() => c.alignShapes(item.mode))}
+                />
+              )}
+            </For>
+          </div>
         )}
-      </For>
-      <PopoverLabel>Rotate</PopoverLabel>
-      <PopoverItem
-        label="Rotate right 90°"
-        disabled={count() === 0}
+      />
+      <FlyoutItem
+        id="rotate"
+        label="Rotate"
         icon={<ArrowClockwise />}
-        onClick={run(() => c.rotate('right90'))}
-      />
-      <PopoverItem
-        label="Rotate left 90°"
+        testId="pptx-arrange-rotate"
+        open={flyout}
+        setOpen={setFlyout}
         disabled={count() === 0}
-        icon={<ArrowCounterClockwise />}
-        onClick={run(() => c.rotate('left90'))}
-      />
-      <PopoverItem
-        label="Flip vertical"
-        disabled={count() === 0}
-        icon={<FlipVertical />}
-        onClick={run(() => c.rotate('flipV'))}
-      />
-      <PopoverItem
-        label="Flip horizontal"
-        disabled={count() === 0}
-        icon={<FlipHorizontal />}
-        onClick={run(() => c.rotate('flipH'))}
+        content={() => (
+          <div class="flex min-w-48 flex-col" role="menu" aria-label="Rotate">
+            <PopoverItem
+              label="Rotate right 90°"
+              icon={<ArrowClockwise />}
+              onClick={run(() => c.rotate('right90'))}
+            />
+            <PopoverItem
+              label="Rotate left 90°"
+              icon={<ArrowCounterClockwise />}
+              onClick={run(() => c.rotate('left90'))}
+            />
+            <PopoverItem
+              label="Flip vertical"
+              icon={<FlipVertical />}
+              onClick={run(() => c.rotate('flipV'))}
+            />
+            <PopoverItem
+              label="Flip horizontal"
+              icon={<FlipHorizontal />}
+              onClick={run(() => c.rotate('flipH'))}
+            />
+          </div>
+        )}
       />
     </div>
   );
@@ -940,6 +974,8 @@ export function HomeTab() {
         </RibbonPopover>
         <RibbonPopover
           label="Arrange"
+          // Align and Rotate open beside the menu.
+          class="overflow-visible"
           text="Arrange"
           large
           icon={<Stack />}

@@ -24,6 +24,8 @@ replica holds the account's Postgres advisory lock. No HTTP API besides
 - Never ask the phone for history or look numbers up on our own: history only
   continues imports the owner started, and lookups answer explicit owner
   requests (WhatsApp bans bulk usync).
+- `main.rs` builds the device store's keys as
+  `WhatsAppDataKeys::new(macro_kms::AwsKms::new(..), key)`.
 - A KMS outage wipes nothing (accounts exit `Failed` and retry); a KMS refusal
   makes devices unreadable and connected accounts `logged_out`. Check the key
   and task role before asking people to re-pair.

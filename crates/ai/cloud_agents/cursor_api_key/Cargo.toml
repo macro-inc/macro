@@ -6,14 +6,14 @@ version = "0.1.0"
 
 [dependencies]
 anyhow = { workspace = true }
-async-trait = { workspace = true }
-aws-sdk-kms = { workspace = true }
 chrono = { workspace = true }
+macro_kms = { workspace = true }
 sqlx = { workspace = true }
 thiserror = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 zeroize = { workspace = true }
 
 [dev-dependencies]
+macro_kms = { workspace = true, features = ["fake"] }
 macro_db_migrator = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

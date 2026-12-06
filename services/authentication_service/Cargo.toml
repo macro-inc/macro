@@ -33,7 +33,6 @@ return_passwordless_code = []
 [dependencies]
 agent_mailbox_outbound = { workspace = true, default-features = false }
 cursor_api_key = { workspace = true }
-aes-gcm = { workspace = true }
 analytics_client = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
@@ -43,7 +42,7 @@ async-stripe = { workspace = true, default-features = false, features = [
   "runtime-tokio-hyper",
 ] }
 async-stripe-webhook = { version = "1.0.0-alpha.4", default-features = false }
-aws-sdk-kms = { workspace = true }
+macro_kms = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true }
 aws-sdk-sesv2 = { workspace = true }
 aws-sdk-sqs = { workspace = true }
@@ -239,6 +238,8 @@ hosted_runtimes_inbound = {workspace = true,  default-features = false}
 hosted_runtimes_outbound = {workspace = true,  default-features = false, features = ["fleet"]}
 
 [dev-dependencies]
+macro_kms = { workspace = true, features = ["fake"] }
+aes-gcm = { workspace = true }
 feature_flags_core = { workspace = true, features = ["test-utils"] }
 cool_asserts = "2"
 macro_auth = { workspace = true, features = ["testing"] }

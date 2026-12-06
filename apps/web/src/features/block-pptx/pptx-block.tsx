@@ -57,6 +57,7 @@ import {
   type StoredPresentation,
 } from './context/pptx-editor-context';
 import type { PptxData } from './definition';
+import { createPanesAsSheets } from './primitives/create-panes-as-sheets';
 import { createPresentationCollabSession } from './queries/presentation-collab';
 import {
   buildPresentationSeed,
@@ -320,6 +321,7 @@ function DownloadOnly(props: { onDownload: () => void }): JSX.Element {
 export default function PptxBlock(props: { share?: string }) {
   useBlockEntityCommands();
   const documentId = useBlockId();
+  const panesAsSheets = createPanesAsSheets();
   const name = useBlockDocumentName('Presentation');
   const downloadName = useBlockDocumentDownloadName();
   const canEdit = useCanEdit();
@@ -382,9 +384,13 @@ export default function PptxBlock(props: { share?: string }) {
           />
         </Show>
         <div class="min-h-0 flex-1">
-          {/* Phones show the right-side panes as bottom sheets. */}
+          {/*
+            Phones, and touch tablets held upright (where a 320px pane
+            beside the rail would leave the slide a third of the width),
+            show the right-side panes as bottom sheets.
+          */}
           <PaneFrameContext.Provider
-            value={isMobile() ? SheetPaneFrame : SidePaneFrame}
+            value={() => (panesAsSheets() ? SheetPaneFrame : SidePaneFrame)}
           >
             <EditorLayoutContext.Provider
               value={isMobile() ? PhoneEditorLayout : DesktopEditorLayout}

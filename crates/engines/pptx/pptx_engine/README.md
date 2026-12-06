@@ -233,8 +233,8 @@ says how each family is drawn (exact, embedded, substitute, fallback), and
 host can load on demand (Gelasio for Georgia, Arimo for Arial...).
 
 Fonts a deck embeds (`p:embeddedFontLst`) are drawn for that deck only:
-`font::embedding` unwraps Embedded OpenType (plain or XOR-encrypted; MicroType
-Express compressed files are reported, not decoded), plain TrueType/OpenType,
+`font::embedding` unwraps Embedded OpenType (plain, XOR-encrypted, or MicroType
+Express compressed, which `font_db::mtx` decompresses), plain TrueType/OpenType,
 and ECMA-376 GUID-obfuscated files, and reads each font's OS/2 `fsType`. Fonts
 whose license forbids embedding are not used. Every entry point that takes a
 `&FontDb` lays out with `FontDb::with_document_faces`, the host's faces plus
@@ -258,6 +258,12 @@ deck.apply(
 )?;
 std::fs::write("edited.pptx", deck.save()?)?;
 ```
+
+A new deck comes from `Presentation::blank()` (or its bytes from
+`blank::blank_deck()`): 16:9, the Office theme, one master with PowerPoint's
+eleven standard layouts, and one empty Title Slide (id 256, title shape 2,
+subtitle shape 3). It is written from the text templates in `src/blank/` and a
+layout table, never a stored binary, and every call gives the same bytes.
 
 The browser build: `just build-pptx-engine-wasm` from `apps/web` (wasm-pack,
 `--target web`, SIMD enabled; `ensure-pptx-engine-wasm` rebuilds only when

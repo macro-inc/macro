@@ -144,7 +144,7 @@ impl crate::runtime_update::GuestRuntimeUpdate for FakeFleet {
     }
 }
 
-const BASE_IMAGE: &str = "macro-box/2026-11-01";
+const BASE_IMAGE: &str = crate::fakes::NEW_IMAGE;
 
 impl Fleet for FakeFleet {
     type Err = FakeFleetError;
@@ -160,9 +160,10 @@ impl Fleet for FakeFleet {
         computer: &Computer,
         generation: EnrollmentGeneration,
         enrollment: &impl FleetEnrollment,
+        image: &GuestImage,
         start: bool,
     ) -> Result<GuestImage, FakeFleetError> {
-        let image = GuestImage::try_new(BASE_IMAGE).unwrap();
+        let image = image.clone();
         if self.rejects {
             return Err(FakeFleetError::Rejected);
         }
@@ -340,6 +341,7 @@ async fn unavailable_host_does_not_abort_startup_and_registration_retries_with_b
         FakeSetupNotices::default(),
         TestClock(Mutex::new(now())),
         std::sync::Arc::new(crate::fakes::FixedDeployment),
+        crate::fakes::fixed_images(),
     )
     .await
     .unwrap();
@@ -483,6 +485,7 @@ async fn operator(
         FakeSetupNotices::default(),
         FixedClock,
         std::sync::Arc::new(crate::fakes::FixedDeployment),
+        crate::fakes::fixed_images(),
     )
     .await
     .unwrap()

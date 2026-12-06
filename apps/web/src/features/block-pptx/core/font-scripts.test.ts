@@ -26,4 +26,11 @@ describe('fonts for scripts the bundled faces lack', () => {
       'Noto Sans Devanagari',
     ]);
   });
+
+  it('draws Odia, and Devanagari past its main block (Vedic marks)', () => {
+    expect(scriptFamilies('ଓଡ଼ିଆ')).toEqual(['Noto Sans Oriya']);
+    expect(scriptFamilies('\u{A8F2}\u{1CD0}')).toEqual([
+      'Noto Sans Devanagari',
+    ]);
+  });
 });

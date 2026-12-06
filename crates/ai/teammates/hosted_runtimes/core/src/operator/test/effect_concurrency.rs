@@ -25,6 +25,7 @@ async fn two_starts(
         FakeSetupNotices::default(),
         FixedClock,
         Arc::new(crate::fakes::FixedDeployment),
+        crate::fakes::fixed_images(),
     )
     .await
     .unwrap();

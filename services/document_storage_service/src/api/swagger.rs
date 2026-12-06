@@ -472,6 +472,7 @@ impl Modify for StableTags {
         documents_inbound::axum_router::presentation::copy_presentation_handler,
         documents_inbound::axum_router::presentation::render_presentation_handler,
         documents_inbound::axum_router::presentation::get_presentation_render_handler,
+        documents_inbound::axum_router::presentation::create_presentation_handler,
         documents_inbound::axum_router::presentation::save_presentation_file_handler,
         documents_inbound::axum_router::word_document::read_word_document_handler,
         documents_inbound::axum_router::word_document::edit_word_document_handler,

@@ -205,11 +205,10 @@ pub struct Config {
     /// keeping image builds off the first-prompt critical path.
     #[macro_config_default(String::from("macro-agent-harness"))]
     pub daytona_snapshot: String,
-    /// API key sandboxes run Anthropic models with. Injected into the
-    /// sandbox environment at creation, where it activates opencode's
-    /// `anthropic` provider — the only provider
-    /// `crates/ai/sessions/agent_harness/container/opencode.json` enables. Empty means
-    /// sandboxes advertise no models and managed sessions cannot prompt.
+    /// Macro's Anthropic key, used only by the Anthropic gateway
+    /// (`/anthropic`, `/brain/anthropic`). It never enters a sandbox or a
+    /// computer: their runtimes call the gateway on a session token. Empty
+    /// refuses every gateway call.
     #[macro_config_default(String::new())]
     pub anthropic_api_key: String,
     /// LiveKit project key for agent call speech.
@@ -484,8 +483,6 @@ pub enum ComputerFleetConfig {
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub struct FirecrackerFleetSettings {
     pub computers_control_plane_id: String,
-    pub computers_image: String,
-    pub computers_agent_image: String,
     pub computers_firecracker_client_cert: String,
     pub computers_firecracker_client_key: String,
 }
@@ -497,8 +494,6 @@ impl FirecrackerFleetSettings {
                 "COMPUTERS_CONTROL_PLANE_ID",
                 self.computers_control_plane_id.as_str(),
             ),
-            ("COMPUTERS_IMAGE", self.computers_image.as_str()),
-            ("COMPUTERS_AGENT_IMAGE", self.computers_agent_image.as_str()),
             (
                 "COMPUTERS_FIRECRACKER_CLIENT_CERT",
                 self.computers_firecracker_client_cert.as_str(),
