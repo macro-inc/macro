@@ -10,6 +10,8 @@ keep definition authorization consistent across filtering, grouping and sorting.
 - `cargo test -p properties` (local MacroDB).
 - `cargo test -p properties --no-default-features --features outbound`: the
   outbound-only build other services depend on.
+- `cargo check -p properties --lib --no-default-features --features outbound`:
+  verify SQL types without dev-dependency feature unification.
 
 ## Gotchas
 

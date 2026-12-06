@@ -31,6 +31,7 @@ outbound = [
   "dep:notification",
   "dep:sqlx",
   "dep:tokio",
+  "entity_access/outbound",
   "ports",
 ]
 ports = []
