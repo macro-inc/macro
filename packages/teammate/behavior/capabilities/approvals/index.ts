@@ -10,6 +10,7 @@ import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import type { Base } from '../../context/index.ts';
 import { type Danger, dangers, dangerWords } from '../browser/danger.ts';
+import type { Receipts } from '../chat/receipts.ts';
 import { logStream, mostQuestion } from './config.ts';
 import { addPending } from './pending.ts';
 import type { ApprovalsPorts } from './ports.ts';
@@ -18,10 +19,11 @@ import type { ApprovalStatus } from './wire.ts';
 export type { ApprovalsPorts } from './ports.ts';
 
 /** The parts of the context the approvals functions read. */
-export type Needs = { readonly approvals: ApprovalsPorts } & Pick<
-  Base,
-  'disk' | 'join' | 'state' | 'log' | 'trace' | 'clock'
->;
+export type Needs = {
+  readonly approvals: ApprovalsPorts;
+  /** The wake's receipts: a card is said in its conversation like a post. */
+  readonly receipts: Pick<Receipts, 'record'>;
+} & Pick<Base, 'disk' | 'join' | 'state' | 'log' | 'trace' | 'clock'>;
 
 /** A screenshot from the browser's `screenshot`. */
 type Shown = {
@@ -101,6 +103,14 @@ export const confirmWithPeople = async (
     });
     span.set(askAttributes.requestId, view.requestId);
     span.set(askAttributes.status, view.status);
+    // The card reached the conversation: the wake that asked it said
+    // something there, as a post would (a mail run that asked its owner
+    // gets no second line about the same mail).
+    await needs.receipts.record({
+      kind: 'approval',
+      channelId: where,
+      messageId: view.requestId,
+    });
     if (view.status === 'open') {
       await addPending(needs, {
         requestId: view.requestId,

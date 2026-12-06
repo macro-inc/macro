@@ -9,6 +9,7 @@ import {
   pollApprovals,
 } from '../../../events/handlers/approvals.ts';
 import type { Danger } from '../../browser/danger.ts';
+import type { Receipt } from '../../chat/receipts.ts';
 import { pollSchedule } from '../config.ts';
 import { approvalStatus, confirmWithPeople } from '../index.ts';
 import { readPending } from '../pending.ts';
@@ -92,8 +93,14 @@ const rig = () => {
       },
     },
   };
+  const filed: Omit<Receipt, 'at'>[] = [];
   const context = {
     approvals,
+    receipts: {
+      record: async (receipt: Omit<Receipt, 'at'>) => {
+        filed.push(receipt);
+      },
+    },
     disk,
     join,
     state: makeState({ root: '/agent', join }),
@@ -123,6 +130,7 @@ const rig = () => {
     spans,
     answer,
     woken,
+    filed,
   };
 };
 
@@ -165,6 +173,23 @@ test("an ask puts a card with the question, the danger and the stored screenshot
     },
   ]);
   expect(JSON.stringify(spans)).not.toContain('Pro plan');
+});
+
+test('an ask files a receipt for the card in its conversation, so the wake that asked counts as having told the owner', async () => {
+  const { context, filed } = rig();
+  await confirmWithPeople(context, {
+    question: 'Confirm the sign-up on acme.example?',
+    danger: 'accept_terms',
+  });
+  await confirmWithPeople(context, {
+    question: 'Delete the old staging project?',
+    danger: 'delete_data',
+    channelId: 'ops',
+  });
+  expect(filed).toEqual([
+    { kind: 'approval', channelId: 'owner-dm', messageId: 'r1' },
+    { kind: 'approval', channelId: 'ops', messageId: 'r2' },
+  ]);
 });
 
 test('an ask can go to a named channel, with no screenshot; an empty question is refused', async () => {
