@@ -7,7 +7,6 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
 };
-use document_id::DocumentId;
 use documents_core::adapters::DocumentAdapters;
 use entity_access_core::ports::EntityAccessService;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -64,11 +63,7 @@ pub async fn sync_content_updated_handler<
         }
         state
             .service
-            .publish_sync_content_updated(
-                &DocumentId::parse(&document_id)
-                    .map_err(|_| DocumentError::NotFound(document_id.clone()))?,
-                editors,
-            )
+            .publish_sync_content_updated(&document_id, editors)
             .await?;
         Ok(StatusCode::OK)
     }

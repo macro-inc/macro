@@ -7,7 +7,6 @@ use axum::{
     http::{Request, StatusCode, request::Builder},
 };
 use bot_id::NonSystemBotId;
-use document_id::DocumentId;
 use entity_kind::Entity;
 use entity_registry_core::NonUserOwners;
 use http_body_util::BodyExt;
@@ -617,7 +616,7 @@ impl DocumentUploadReadyService for FakeDocumentService {
 impl DocumentContentEventService for FakeDocumentService {
     async fn publish_sync_content_updated(
         &self,
-        document_id: &DocumentId,
+        document_id: &str,
         editors: Vec<documents_core::events::DocumentSyncEditor>,
     ) -> Result<(), DocumentError> {
         self.sync_content_calls
@@ -632,7 +631,7 @@ impl DocumentContentEventService for FakeDocumentService {
 
     async fn publish_content_uploaded(
         &self,
-        document_id: &DocumentId,
+        document_id: &str,
         file_type: FileType,
         document_version_id: Option<String>,
     ) -> Result<(), DocumentError> {

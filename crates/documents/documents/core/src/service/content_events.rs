@@ -2,7 +2,6 @@
 
 use super::*;
 use crate::events::{DocumentContentUploadedMetadata, DocumentSyncContentUpdatedMetadata};
-use document_id::DocumentId;
 
 impl<
     R: DocumentRepo,
@@ -15,14 +14,17 @@ impl<
     S: DocumentSyncPort,
 > DocumentContentEventService for DocumentServiceImpl<R, U, T, C, Eam, F, B, S>
 {
-    #[tracing::instrument(err, skip(self, document_id), fields(document_id = %document_id))]
+    #[tracing::instrument(
+        err,
+        skip_all,
+        fields(document_id = ?document_id, file_type = ?file_type, document_version_id = ?document_version_id)
+    )]
     async fn publish_content_uploaded(
         &self,
-        document_id: &DocumentId,
+        document_id: &str,
         file_type: FileType,
         document_version_id: Option<String>,
     ) -> Result<(), DocumentError> {
-        let document_id = document_id.as_str();
         let document = self
             .repo
             .get_basic_document(document_id)
@@ -43,13 +45,16 @@ impl<
             .map_err(|error| DocumentError::Internal(error.into()))
     }
 
-    #[tracing::instrument(err, skip(self, document_id), fields(document_id = %document_id))]
+    #[tracing::instrument(
+        err,
+        skip_all,
+        fields(document_id = ?document_id, editors = ?editors)
+    )]
     async fn publish_sync_content_updated(
         &self,
-        document_id: &DocumentId,
+        document_id: &str,
         editors: Vec<crate::events::DocumentSyncEditor>,
     ) -> Result<(), DocumentError> {
-        let document_id = document_id.as_str();
         let document = self
             .repo
             .get_basic_document(document_id)

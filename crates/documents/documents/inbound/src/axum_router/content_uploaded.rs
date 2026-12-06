@@ -6,7 +6,6 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
 };
-use document_id::DocumentId;
 use documents_core::adapters::DocumentAdapters;
 use entity_access_core::ports::EntityAccessService;
 use serde::Deserialize;
@@ -45,12 +44,7 @@ pub async fn content_uploaded_handler<
     let result: Result<_, DocumentError> = async move {
         state
             .service
-            .publish_content_uploaded(
-                &DocumentId::parse(&document_id)
-                    .map_err(|_| DocumentError::NotFound(document_id.clone()))?,
-                request.file_type,
-                request.document_version_id,
-            )
+            .publish_content_uploaded(&document_id, request.file_type, request.document_version_id)
             .await?;
 
         Ok(StatusCode::OK)
