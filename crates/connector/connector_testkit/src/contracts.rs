@@ -11,6 +11,7 @@ mod lock;
 mod recorders;
 mod secrets;
 mod sessions;
+pub(crate) mod support;
 mod tokens;
 mod transport;
 mod vault;
