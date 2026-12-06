@@ -5,45 +5,47 @@
 //! Purchases and the team routes live in authentication_service; both share
 //! the `hosted_runtime*` tables.
 
-use hosted_runtimes::domain::ids::{ComputerId, PairingId};
-use hosted_runtimes::domain::image::GuestImages;
-use hosted_runtimes::domain::image_admin::DesiredImages;
+use hosted_runtimes_core::ids::{ComputerId, PairingId};
+use hosted_runtimes_core::image::GuestImages;
+use hosted_runtimes_core::image_admin::DesiredImages;
 
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_harness::domain::ports::{
-    ConnectionRecorded, HarnessConnection, HarnessPresence, RuntimeAccepts, RuntimeConnectionId,
-};
 use anyhow::Context;
 use harness_id::HarnessId;
-use harnesses::domain::models::CreateHostedPairing;
-use harnesses::domain::ports::{HarnessError, HarnessService};
-use harnesses::domain::service::HarnessServiceImpl;
-use hosted_runtimes::domain::enrollment::{
+use harnesses_core::models::CreateHostedPairing;
+use harnesses_core::ports::{HarnessError, HarnessService};
+use harnesses_core::service::HarnessServiceImpl;
+use hosted_runtimes_core::enrollment::{
     Deployment, DeploymentEnvironment, DeploymentSource, DeploymentUnavailable,
 };
-use hosted_runtimes::domain::models::{Computer, ControlPlaneId};
-use hosted_runtimes::domain::operator::ComputerOperator;
-use hosted_runtimes::domain::operator::MacrodConnected;
-use hosted_runtimes::domain::operator::{ImageConvergence, ReleaseRollout};
-use hosted_runtimes::domain::ports::{DefaultAgent, Harnesses, HostedPairing};
-use hosted_runtimes::domain::service::SystemClock;
-use hosted_runtimes::outbound::configured_fleet::ConfiguredFleet;
-use hosted_runtimes::outbound::docker_fleet::{DockerFleet, DockerFleetConfig};
-use hosted_runtimes::outbound::firecracker_fleet;
-use hosted_runtimes::outbound::host_fleets::{FirecrackerSettings, HostFleets};
-use hosted_runtimes::outbound::pg::{
+use hosted_runtimes_core::models::{Computer, ControlPlaneId};
+use hosted_runtimes_core::operator::ComputerOperator;
+use hosted_runtimes_core::operator::MacrodConnected;
+use hosted_runtimes_core::operator::{ImageConvergence, ReleaseRollout};
+use hosted_runtimes_core::ports::{DefaultAgent, Harnesses, HostedPairing};
+use hosted_runtimes_core::service::SystemClock;
+use hosted_runtimes_outbound::configured_fleet::ConfiguredFleet;
+use hosted_runtimes_outbound::docker_fleet::{DockerFleet, DockerFleetConfig};
+use hosted_runtimes_outbound::firecracker_fleet;
+use hosted_runtimes_outbound::host_fleets::{FirecrackerSettings, HostFleets};
+use hosted_runtimes_outbound::pg::{
     PgComputerAgents, PgComputerRepo, PgEffectSignals, PgGuests, PgReleaseChannels,
 };
-use hosted_runtimes::outbound::runtime_release_catalog::S3RuntimeReleaseCatalog;
+use hosted_runtimes_outbound::runtime_release_catalog::S3RuntimeReleaseCatalog;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
-use team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo;
+use team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
+use {
+    agent_harness_core::ports::ConnectionRecorded, agent_harness_core::ports::HarnessConnection,
+    agent_harness_core::ports::HarnessPresence, agent_harness_core::ports::RuntimeAccepts,
+    agent_harness_core::ports::RuntimeConnectionId,
+};
 
 use crate::config::{ComputerFleetConfig, Config, Environment};
 
@@ -102,12 +104,12 @@ const GUEST_COMMAND_RETENTION_TICK: Duration = Duration::from_secs(10 * 60);
 /// The harness service over the harness table, marking agent teammates'
 /// computers from the computer table.
 pub type PgHarnessService =
-    HarnessServiceImpl<harnesses::outbound::pg_harness_repo::PgHarnessRepo, PgComputerAgents>;
+    HarnessServiceImpl<harnesses_outbound::pg_harness_repo::PgHarnessRepo, PgComputerAgents>;
 
 /// [`PgHarnessService`] over `pool`.
 pub fn harness_service(pool: &PgPool) -> PgHarnessService {
     HarnessServiceImpl::new(
-        harnesses::outbound::pg_harness_repo::PgHarnessRepo::new(pool.clone()),
+        harnesses_outbound::pg_harness_repo::PgHarnessRepo::new(pool.clone()),
         PgComputerAgents::new(pool.clone()),
     )
 }
@@ -129,14 +131,14 @@ pub(crate) fn harness_of(pool: &PgPool) -> guest::HarnessOf {
 
 /// The notification ingress the operator's setup notices go through.
 pub type SetupNotifications =
-    notification::domain::service::SqsNotificationIngress<notification::outbound::queue::SqsQueue>;
+    notification_core::service::SqsNotificationIngress<notification_outbound::queue::SqsQueue>;
 
 pub type Operator = ComputerOperator<
     PgComputerRepo,
     HostFleets,
     HostedHarnesses,
     SystemClock,
-    team_agents::outbound::setup_notices::IngressSetupNotices<SetupNotifications, PgTeamAgentsRepo>,
+    team_agents_outbound::setup_notices::IngressSetupNotices<SetupNotifications, PgTeamAgentsRepo>,
 >;
 
 /// The release rollout pass over MacroDB and the teammate runtime bucket,
@@ -209,7 +211,7 @@ pub(crate) async fn desired_runtime(
             let catalog = Arc::clone(&catalog);
             let channels = Arc::clone(&channels);
             Box::pin(async move {
-                hosted_runtimes::domain::runtime_admin::desired_bundle(&*channels, &*catalog)
+                hosted_runtimes_core::runtime_admin::desired_bundle(&*channels, &*catalog)
                     .await
                     .map_err(|error| rootcause::Report::new(error).into_dynamic())
             })
@@ -262,7 +264,7 @@ impl screen::tunnel::ScreenWaker for Operator {
                 + '_,
         >,
     > {
-        use hosted_runtimes::domain::operator::DispatchWake;
+        use hosted_runtimes_core::operator::DispatchWake;
         use screen::tunnel::{TunnelError, Woken};
         Box::pin(async move {
             match self.wake_for_dispatch(harness, SCREEN_WAKE_TIMEOUT).await {
@@ -339,8 +341,10 @@ impl screen::tunnel::GuestExec for Operator {
                 + 'a,
         >,
     > {
-        use hosted_runtimes::domain::ports::{Fleet as _, FleetError as _};
         use screen::tunnel::{GuestProgram, TunnelError};
+        use {
+            hosted_runtimes_core::ports::Fleet as _, hosted_runtimes_core::ports::FleetError as _,
+        };
         Box::pin(async move {
             let (fleet, image) = self
                 .fleet_and_image_of(computer)
@@ -375,7 +379,7 @@ pub(crate) async fn operator(
     pool: &PgPool,
     harnesses: HostedHarnesses,
     notifications: Arc<SetupNotifications>,
-    guest_commands: hosted_runtimes::domain::guest::command::SharedGuestCommands,
+    guest_commands: hosted_runtimes_core::guest::command::SharedGuestCommands,
 ) -> anyhow::Result<Option<Arc<Operator>>> {
     let Some(fleet_config) = fleet_config else {
         tracing::warn!("no computer fleet attached; computer routes are unavailable");
@@ -384,7 +388,7 @@ pub(crate) async fn operator(
     // The images new computers are created from: each family's desired
     // image on Firecracker hosts (`teammates_admin images set-desired`), the
     // configured local tags on Docker.
-    let images: Arc<dyn hosted_runtimes::domain::image::NewComputerImages> = match &fleet_config {
+    let images: Arc<dyn hosted_runtimes_core::image::NewComputerImages> = match &fleet_config {
         ComputerFleetConfig::Firecracker(_) => {
             Arc::new(DesiredImages(PgComputerRepo::new(operator_pool(pool))))
         }
@@ -393,7 +397,7 @@ pub(crate) async fn operator(
                 regular: settings.computers_image.as_str(),
                 agent: settings.computers_agent_image.as_str(),
             }
-            .try_map(hosted_runtimes::domain::image::GuestImage::try_new)?,
+            .try_map(hosted_runtimes_core::image::GuestImage::try_new)?,
         ),
     };
     let fleet = match fleet_config {
@@ -419,7 +423,7 @@ pub(crate) async fn operator(
                         )?,
                         network: settings.computers_docker_network.clone(),
                         enrollment_dir: settings.computers_docker_enrollment_dir.clone().into(),
-                        host_name: hosted_runtimes::domain::models::HostName::try_new(
+                        host_name: hosted_runtimes_core::models::HostName::try_new(
                             &settings.computers_host_name,
                         )?,
                         memory_gb: settings.computers_docker_memory_gb,
@@ -444,7 +448,7 @@ pub(crate) async fn operator(
         PgComputerRepo::new(operator_pool(pool)),
         fleet,
         harnesses,
-        team_agents::outbound::setup_notices::IngressSetupNotices::new(
+        team_agents_outbound::setup_notices::IngressSetupNotices::new(
             notifications,
             PgTeamAgentsRepo::new(pool.clone()),
         ),
@@ -497,7 +501,7 @@ impl DeploymentSource for ServiceDeployment {
 }
 
 fn resolve_deployment(environment: Environment) -> anyhow::Result<Deployment> {
-    use macro_service_urls::{
+    use service_urls::{
         AgentHarnessEgressUrl, AgentHarnessServiceUrl, AppServiceUrl, DocumentStorageServiceUrl,
         TeammateRuntimeBucketUrl, TelemetryIntakeUrl,
     };
@@ -521,7 +525,7 @@ fn resolve_deployment(environment: Environment) -> anyhow::Result<Deployment> {
 /// as the authentication service's `agent_addresses` judges), which a computer
 /// can't reach (a local stack whose collector isn't wired for computers): the
 /// computer then exports no spans.
-fn computer_reachable(url: macro_service_urls::Url) -> Option<macro_service_urls::Url> {
+fn computer_reachable(url: service_urls::Url) -> Option<service_urls::Url> {
     let loopback = url.host_str().is_some_and(|host| {
         let host = host.to_ascii_lowercase();
         host == "localhost"
@@ -575,7 +579,7 @@ impl Pass {
 /// The Claude sign-in watch's ports.
 pub struct ClaudeSignInWatch<Ingress> {
     /// Computers signed in to Claude through Macro.
-    pub sign_ins: hosted_runtimes::outbound::pg_sign_ins::PgClaudeSignIns,
+    pub sign_ins: hosted_runtimes_outbound::pg_sign_ins::PgClaudeSignIns,
     /// Their notices.
     pub notices: claude_expiry::IngressClaudeSignInNotices<Ingress>,
     /// harnessd on every computer, whose status the watch refreshes.
@@ -588,7 +592,7 @@ pub type HostedHarnessd = harnessd::Harnessd<PgHarnessService>;
 /// Run the operator's passes until `shutdown`. The effect pass also runs as
 /// soon as `effect_signals` hears of a queued fleet effect, so a purchase
 /// does not wait out [`EFFECT_TICK`].
-pub fn spawn_loops<Ingress: notification::domain::service::NotificationIngress>(
+pub fn spawn_loops<Ingress: notification_core::service::NotificationIngress>(
     operator: Arc<Operator>,
     claude_sign_ins: ClaudeSignInWatch<Ingress>,
     rollouts: Rollouts,
@@ -628,7 +632,7 @@ pub fn spawn_loops<Ingress: notification::domain::service::NotificationIngress>(
     }
 }
 
-async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
+async fn run_pass<Ingress: notification_core::service::NotificationIngress>(
     pass: Pass,
     operator: Arc<Operator>,
     claude_sign_ins: Arc<ClaudeSignInWatch<Ingress>>,
@@ -745,7 +749,7 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
                     .run_until_cancelled(async {
                         let computers = operator.awake_person_computers().await?;
                         claude_sign_ins.harnessd.refresh_each(&computers).await;
-                        Ok::<_, hosted_runtimes::domain::service::ComputerError>(())
+                        Ok::<_, hosted_runtimes_core::service::ComputerError>(())
                     })
                     .await
                     .transpose()
@@ -786,8 +790,8 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
 
 fn storage_unavailable(error: &anyhow::Error) -> bool {
     error
-        .downcast_ref::<hosted_runtimes::domain::service::ComputerError>()
-        .is_some_and(hosted_runtimes::domain::service::ComputerError::is_storage_unavailable)
+        .downcast_ref::<hosted_runtimes_core::service::ComputerError>()
+        .is_some_and(hosted_runtimes_core::service::ComputerError::is_storage_unavailable)
 }
 
 /// The slice of [`HarnessService`] the control plane uses; object-safe so
@@ -798,7 +802,7 @@ pub trait HostedHarnessService: Send + Sync + 'static {
         request: CreateHostedPairing,
     ) -> Pin<
         Box<
-            dyn Future<Output = Result<harnesses::domain::models::HostedPairing, HarnessError>>
+            dyn Future<Output = Result<harnesses_core::models::HostedPairing, HarnessError>>
                 + Send
                 + '_,
         >,
@@ -831,7 +835,7 @@ impl<Service: HarnessService + Send + Sync + 'static> HostedHarnessService for S
         request: CreateHostedPairing,
     ) -> Pin<
         Box<
-            dyn Future<Output = Result<harnesses::domain::models::HostedPairing, HarnessError>>
+            dyn Future<Output = Result<harnesses_core::models::HostedPairing, HarnessError>>
                 + Send
                 + '_,
         >,
@@ -917,7 +921,7 @@ impl Harnesses for HostedHarnesses {
             .await?;
         Ok(HostedPairing {
             pairing_id: pairing.pairing_id,
-            device_secret: hosted_runtimes::domain::enrollment::DeviceSecret::new(
+            device_secret: hosted_runtimes_core::enrollment::DeviceSecret::new(
                 pairing.device_secret.expose().to_owned(),
             ),
         })
@@ -951,7 +955,7 @@ impl Harnesses for HostedHarnesses {
     async fn deliver_agent(
         &self,
         computer_id: ComputerId,
-        generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
+        generation: hosted_runtimes_core::enrollment::EnrollmentGeneration,
     ) -> Result<(), Self::Err> {
         crate::runtime_commands::publish_deliver_agent(
             &self.runtime_bus,
@@ -965,8 +969,8 @@ impl Harnesses for HostedHarnesses {
     async fn redeliver_agent(
         &self,
         computer_id: ComputerId,
-        generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
-    ) -> Result<hosted_runtimes::domain::agent_redelivery::RedeliveryHandOff, Self::Err> {
+        generation: hosted_runtimes_core::enrollment::EnrollmentGeneration,
+    ) -> Result<hosted_runtimes_core::agent_redelivery::RedeliveryHandOff, Self::Err> {
         Ok(
             crate::runtime_commands::request_redelivery(&self.runtime_bus, computer_id, generation)
                 .await?,
@@ -1136,7 +1140,7 @@ impl harnessd::HarnessdTransport for FleetTransport {
         >,
     > {
         Box::pin(async move {
-            use hosted_runtimes::domain::ports::Fleet as _;
+            use hosted_runtimes_core::ports::Fleet as _;
 
             let deadline = harnessd::answer_timeout(&request);
             let exchange = async {
@@ -1163,7 +1167,7 @@ impl next_wake::NextWakes for Operator {
         &self,
         agent: &macro_user_id::user_id::MacroUserIdStr<'static>,
         at: Option<chrono::DateTime<chrono::Utc>>,
-    ) -> impl Future<Output = Result<bool, hosted_runtimes::domain::service::ComputerError>> + Send
+    ) -> impl Future<Output = Result<bool, hosted_runtimes_core::service::ComputerError>> + Send
     {
         Operator::set_agent_next_wake(self, agent, at)
     }

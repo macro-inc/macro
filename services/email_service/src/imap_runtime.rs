@@ -4,14 +4,14 @@ use tokio_util::sync::CancellationToken;
 
 /// Resume durable linking reservations after interruption without retaining passwords.
 pub async fn recover<R, G, F>(
-    service: email::domain::mailbox::imap_connection::ImapConnectionService<R, G, F>,
+    service: email_core::mailbox::imap_connection::ImapConnectionService<R, G, F>,
     cancellation: CancellationToken,
 ) where
-    R: email::domain::mailbox::imap_connection::ImapConnectionRepository,
-    G: email::domain::mailbox::imap_connection::ImapConnectionGateway,
-    F: email::domain::mailbox::imap_connection::ImapConnectionEnrollment,
+    R: email_core::mailbox::imap_connection::ImapConnectionRepository,
+    G: email_core::mailbox::imap_connection::ImapConnectionGateway,
+    F: email_core::mailbox::imap_connection::ImapConnectionEnrollment,
 {
-    use email::domain::mailbox::imap_connection::ConnectionRecoveryTick;
+    use email_core::mailbox::imap_connection::ConnectionRecoveryTick;
     loop {
         let result = tokio::select! {
             biased;
@@ -33,12 +33,12 @@ pub async fn recover<R, G, F>(
 
 /// One globally leased, resumable cursor; replicas only compete for a bounded page.
 pub async fn catch_up<R>(
-    service: email::domain::mailbox::imap_catchup::ImapCatchupService<R>,
+    service: email_core::mailbox::imap_catchup::ImapCatchupService<R>,
     cancellation: CancellationToken,
 ) where
-    R: email::domain::mailbox::imap_catchup::ImapCatchupRepository,
+    R: email_core::mailbox::imap_catchup::ImapCatchupRepository,
 {
-    use email::domain::mailbox::imap_catchup::{CatchupTick, IMAP_CATCHUP_IDLE_SECONDS};
+    use email_core::mailbox::imap_catchup::{CatchupTick, IMAP_CATCHUP_IDLE_SECONDS};
     let idle = std::time::Duration::from_secs(u64::from(IMAP_CATCHUP_IDLE_SECONDS));
     let mut requested = false;
     loop {

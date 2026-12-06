@@ -1,10 +1,13 @@
 use super::*;
-use email::domain::attachment_access::{AttachmentReadRecord, AttachmentReadRepository};
-use email::domain::mailbox::MailboxError;
+use email_core::mailbox::MailboxError;
+use email_types::service::message;
 use futures::future::BoxFuture;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use models_email::service::message;
 use std::sync::{Arc, Mutex};
+use {
+    email_core::attachment_access::AttachmentReadRecord,
+    email_core::attachment_access::AttachmentReadRepository,
+};
 
 struct Reader {
     db: PgPool,
@@ -19,11 +22,16 @@ impl AuthorizedAttachmentBytes for Reader {
         Box::pin(async move {
             assert_eq!(actor, "macro|gmail-native@example.com");
             self.read.lock().unwrap().push(id);
-            let record = email::outbound::EmailPgRepo::new(self.db.clone())
-                .attachment_read_record(id)
-                .await
-                .map_err(|_| MailboxError::Persistence)?
-                .ok_or(MailboxError::Persistence)?;
+            let record = email_outbound::EmailPgRepo::new(
+                self.db.clone(),
+                std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
+                    self.db.clone(),
+                )),
+            )
+            .attachment_read_record(id)
+            .await
+            .map_err(|_| MailboxError::Persistence)?
+            .ok_or(MailboxError::Persistence)?;
             Ok((record, vec![1, 2, 3]))
         })
     }
@@ -113,16 +121,21 @@ impl AuthorizedAttachmentBytes for SourceInboxReader {
     ) -> BoxFuture<'a, Result<(AttachmentReadRecord, Vec<u8>), MailboxError>> {
         Box::pin(async move {
             assert_eq!(actor, "macro|forwarder@example.com");
-            let record = email::outbound::EmailPgRepo::new(self.db.clone())
-                .attachment_read_record(id)
-                .await
-                .map_err(|_| MailboxError::Persistence)?
-                .ok_or(MailboxError::Persistence)?;
+            let record = email_outbound::EmailPgRepo::new(
+                self.db.clone(),
+                std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
+                    self.db.clone(),
+                )),
+            )
+            .attachment_read_record(id)
+            .await
+            .map_err(|_| MailboxError::Persistence)?
+            .ok_or(MailboxError::Persistence)?;
             assert_eq!(record.link.id, self.source_link);
             assert_eq!(record.mailbox.link_id, self.source_link);
             assert_eq!(
                 record.link.provider,
-                models_email::service::link::UserProvider::Outlook
+                email_types::service::link::UserProvider::Outlook
             );
             assert_eq!(record.message_provider_id, "original-message");
             assert_eq!(

@@ -1,9 +1,9 @@
 //! Whether a live-stream subscriber is an agent teammate, from `team_agents`.
 
-use event_stream::domain::ports::TeamAgentDirectory;
+use event_stream_core::ports::TeamAgentDirectory;
 use futures::future::BoxFuture;
 use macro_user_id::user_id::MacroUserIdStr;
-use team_agents::domain::ports::TeamAgentRepository;
+use team_agents_core::ports::TeamAgentRepository;
 
 /// Answers with the agent repository's lookup by primary key, once per stream.
 pub struct TeamAgentStreamChecker<R> {

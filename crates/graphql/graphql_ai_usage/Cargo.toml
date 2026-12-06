@@ -1,0 +1,19 @@
+[package]
+name = "graphql_ai_usage"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+ai_billing_core = { workspace = true }
+ai_usage_outbound = { workspace = true }
+async-graphql = { workspace = true }
+futures = { workspace = true }
+graphql_common = { workspace = true }
+macro_user_id = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+
+[dev-dependencies]
+chrono = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }

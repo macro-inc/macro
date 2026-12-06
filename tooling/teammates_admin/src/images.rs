@@ -7,11 +7,11 @@ use std::path::{Path, PathBuf};
 use std::str::FromStr;
 use std::time::Duration;
 
-use hosted_runtimes::domain::image_admin::{
+use hosted_runtimes_core::image_admin::{
     Actor, ImageFamily, ImageRelease, ImagesCommand, ImagesOutcome, SourceSha,
 };
-use hosted_runtimes::domain::image_upgrade::{ImageFile, ImageVersion};
-use teammates_control::domain::{AdminCommand, AdminOutcome};
+use hosted_runtimes_core::image_upgrade::{ImageFile, ImageVersion};
+use teammates_control_core::{AdminCommand, AdminOutcome};
 
 use crate::cli::{Context, Exit, Failure, Outcome};
 use crate::confirm;
@@ -79,7 +79,7 @@ pub enum ImagesCommandLine {
 pub struct Expected(Option<ImageVersion>);
 
 impl FromStr for Expected {
-    type Err = hosted_runtimes::domain::image_upgrade::InvalidImageVersion;
+    type Err = hosted_runtimes_core::image_upgrade::InvalidImageVersion;
 
     fn from_str(text: &str) -> Result<Self, Self::Err> {
         if text == "unset" {

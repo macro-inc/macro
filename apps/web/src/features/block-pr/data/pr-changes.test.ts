@@ -170,9 +170,13 @@ describe('phone Changes accessory', () => {
       fireEvent.keyDown(refreshItem, { key: 'Enter' });
       expect(refresh).toHaveBeenCalledTimes(1);
       await vi.waitFor(() => {
-        expect(within(container).getByRole('status').textContent).toContain(
-          'could not be refreshed'
-        );
+        // A diff still loading shows its own skeleton status, so find the
+        // refresh error by its text, then check it is announced as a status.
+        expect(
+          within(container)
+            .getByText(/could not be refreshed/)
+            .getAttribute('role')
+        ).toBe('status');
       });
     } finally {
       dispose();

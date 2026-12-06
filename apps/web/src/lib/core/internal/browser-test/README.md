@@ -177,7 +177,7 @@ It measures retained entry/queue bounds, not a full-app heap or native CallKit U
 
 This is synthetic UI/storage coverage, not whole-app memory acceptance, physical
 mobile hardware or a live-backend trace. Further Turso/OPFS coverage lives in
-`crates/client/cache-turso`.
+`crates/local_cache/cache_turso`.
 
 `/?call-sharing` mounts the real call Share dialog, forwarding composer, dropdowns,
 and link controls with production permission queries and GraphQL mutations. The
