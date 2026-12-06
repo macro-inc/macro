@@ -499,6 +499,9 @@ Never delete a host's durable disk or its pool: it holds every computer.
    ([rollout runbook](firecracker-computers-rollout.md), section 4).
 5. To detach the fleet entirely: **Needs approval** delete `COMPUTERS_FLEET`
    from `prd` and redeploy; the harness logs `no computer fleet attached`.
+6. Never roll the harness back below the release with the daemon rename
+   (#14153) once a computer row exists: older builds can't read any computer
+   (Known traps).
 
 ## Known traps
 
@@ -516,6 +519,14 @@ Never delete a host's durable disk or its pool: it holds every computer.
   (section 4).
 - **Goldens only on admitting hosts.** Staging and the goldens pass cover
   admitting hosts only; a host kept at `admitting = false` gets neither.
+- **Daemon rename mid-roll.** The release with #14153 renames the timer
+  `macrod_missing` to `daemon_missing`, the computer state keys
+  `macrod_connected` and `macrod_misses` to `daemon_connected` and
+  `daemon_misses`, and the `restart_macrod` effect to `restart_daemon`.
+  Migrations run before the roll, so old harness tasks fail on computer rows
+  until they stop (wait for one deployment, 3.3). A temporary trigger
+  rewrites anything an old task writes under the old names, so no step is
+  needed; the release after drops it. There is no down migration.
 - **Old ECS tasks linger.** After a deploy reports success, old tasks run for
   minutes and still serve with the old configuration. Wait for one deployment
   (3.3) before testing.

@@ -9977,9 +9977,25 @@ export interface ChartSeriesData {
    */
   name: string;
   /**
-   * One value per category (`null` for a blank).
+   * One value per category (`null` for a blank); a scatter or bubble
+   * series' y values.
    */
   values: (number | null)[];
+  /**
+   * A scatter or bubble series' x values, one per value (kept when
+   * omitted; a new series shares or copies the previous one's).
+   */
+  x?: (number | null)[] | null;
+  /**
+   * A bubble series' sizes, one per value (kept when omitted; 1 for a
+   * new series).
+   */
+  sizes?: (number | null)[] | null;
+  /**
+   * For a new series of a combination chart: the index of the plot it
+   * joins (the outline's `plots`; the last series' plot when omitted).
+   */
+  plot?: number | null;
 }
 /**
  * One bullet of a SmartArt graphic's text: a node and its outline level.

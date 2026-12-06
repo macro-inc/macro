@@ -4890,9 +4890,25 @@ export type ChartSeriesData = {
      */
     name: string;
     /**
-     * One value per category (`null` for a blank).
+     * For a new series of a combination chart: the index of the plot it
+     * joins (the outline's `plots`; the last series' plot when omitted).
+     */
+    plot?: number | null;
+    /**
+     * A bubble series' sizes, one per value (kept when omitted; 1 for a
+     * new series).
+     */
+    sizes?: Array<number | null> | null;
+    /**
+     * One value per category (`null` for a blank); a scatter or bubble
+     * series' y values.
      */
     values: Array<number | null>;
+    /**
+     * A scatter or bubble series' x values, one per value (kept when
+     * omitted; a new series shares or copies the previous one's).
+     */
+    x?: Array<number | null> | null;
 };
 
 /**

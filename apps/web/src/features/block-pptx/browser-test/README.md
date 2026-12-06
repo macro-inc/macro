@@ -17,7 +17,9 @@ Open `http://127.0.0.1:3018/?deck=generated/kitchen-sink-financial.pptx`
 header switches between corpus decks or opens a local `.pptx`. Query
 parameters: `readonly` for a viewer, `autosave=<ms>` (`0` saves only on
 demand), `collab` to open the deck over a local Loro document with the app's
-collaborative engine and undo history (no sync service), `theme=<name>`
+collaborative engine and undo history (no sync service; `collab=2` shares
+slide text as rich text, format 2, and `pptxFixture.remoteInsert` types in
+it as another person would), `theme=<name>`
 (`Macro Light`, `Macro Dark`) to draw in a theme, `googleFonts` to download
 the fonts the deck names (and picked ones) from Google Fonts, as the app does
 (off by default so the regressions stay offline). The editor renders
@@ -51,7 +53,8 @@ with its reason. `pptx-keyboard.browser.e2e.ts` covers keyboard focus
 They cover the slide show staying full screen as it resizes, builds, and
 advances (`pptx-present.browser.e2e.ts`), rendering (thumbnails, native charts, real-world decks), typing
 with undo and autosave, selecting text by click, double-click, triple-click,
-drag, Shift and Ctrl+A (`pptx-text-selection.browser.e2e.ts`), dragging and
+drag, Shift and Ctrl+A (`pptx-text-selection.browser.e2e.ts`), two people
+typing in one shared text (`pptx-shared-text.browser.e2e.ts`), dragging and
 resizing, panning a zoomed stage with the middle button or Space and a drag
 (`pptx-pan.browser.e2e.ts`), the handles' rotate and resize cursors, also on a
 rotated shape and while dragged (`pptx-cursors.browser.e2e.ts`), inserting

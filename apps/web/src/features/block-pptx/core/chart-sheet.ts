@@ -290,6 +290,9 @@ export function shiftRanges(
       values: boundsA1(nextValues),
       ...(x ? { x } : {}),
       ...(sizes ? { sizes } : {}),
+      // The chart series it is stays with it: removing an earlier one
+      // mustn't move it onto that one's plot.
+      ...(s.series !== undefined ? { series: s.series } : {}),
     });
   }
   if (series.length === 0) return;
