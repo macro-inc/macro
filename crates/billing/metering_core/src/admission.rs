@@ -7,7 +7,7 @@
 //! not a snapshot: each is read when it is asked, as the gateways read them
 //! today.
 
-use ai_billing::AiAdmissionError;
+use ai_billing_core::AiAdmissionError;
 use macro_user_id::user_id::MacroUserIdStr;
 
 #[cfg(test)]

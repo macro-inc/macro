@@ -4,12 +4,12 @@ use {agent_session_core::model::AgentSessionId, agent_session_core::model::Sandb
 
 use super::docker::{ContainerRef, Docker, RunSpec};
 use super::errors::LocalError;
+use crate::provision::{self, SESSION_LABEL};
+use crate::sidecar::SidecarTransport;
 use agent_harness_core::error::{HarnessError, Result};
 use agent_harness_core::model::{SandboxEgress, SpawnContainer};
 use agent_harness_core::ports::ContainerManager;
 use agent_harness_core::sandbox::{SandboxResizeEffect, create_only_resize_effect};
-use crate::provision::{self, SESSION_LABEL};
-use crate::sidecar::SidecarTransport;
 
 #[cfg(test)]
 mod test;

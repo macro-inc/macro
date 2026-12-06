@@ -13,6 +13,7 @@ serde_json = { workspace = true }
 sqlx = { workspace = true }
 
 [dev-dependencies]
+serde = { workspace = true, features = ["derive"] }
 macro_kms = { workspace = true, features = ["fake"] }
 aes-gcm = { workspace = true }
 chrono = { workspace = true }

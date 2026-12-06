@@ -661,7 +661,7 @@ where
     #[cfg(feature = "ai_tools")]
     let router = router.route(
         "/create_presentation",
-        axum::routing::post(presentation::create_presentation_handler::<T, Svc, Auth>),
+        axum::routing::post(presentation::create_presentation_handler::<T, Svc, Auth, Adapters>),
     );
 
     router.with_state(state)

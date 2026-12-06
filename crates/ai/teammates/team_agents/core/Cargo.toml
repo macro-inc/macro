@@ -7,6 +7,7 @@ version = "0.1.0"
 [features]
 
 [dependencies]
+macro_kms = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 agent_credentials = { workspace = true }
 agent_git_core = {workspace = true }
@@ -38,6 +39,7 @@ uuid = { workspace = true, features = ["serde", "v7"] }
 zeroize = { workspace = true }
 
 [dev-dependencies]
+macro_kms = { workspace = true, features = ["fake"] }
 feature_flags_core = { workspace = true, features = ["test-utils"] }
 harness_id = { workspace = true, features = ["test-utils"] }
 serde_json = { workspace = true }

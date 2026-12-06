@@ -6,9 +6,9 @@ use skrifa::instance::{LocationRef, Size};
 use skrifa::outline::{DrawSettings, OutlinePen};
 use skrifa::{FontRef, MetadataProvider};
 
-const HEBREW: &[u8] = include_bytes!("../../../pptx_engine/fonts/NotoSansHebrew-Regular.ttf");
+const HEBREW: &[u8] = include_bytes!("../../../pptx/pptx_engine/fonts/NotoSansHebrew-Regular.ttf");
 const HEBREW_MTX: &[u8] = include_bytes!("testdata/NotoSansHebrew-Regular.mtx");
-const CARLITO: &[u8] = include_bytes!("../../../pptx_engine/fonts/Carlito-Regular.ttf");
+const CARLITO: &[u8] = include_bytes!("../../../pptx/pptx_engine/fonts/Carlito-Regular.ttf");
 const CARLITO_MTX: &[u8] = include_bytes!("testdata/Carlito-Regular.mtx");
 
 #[derive(Default)]

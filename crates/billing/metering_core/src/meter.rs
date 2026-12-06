@@ -1,7 +1,7 @@
 //! Metering: the usage a provider reported during a call, folded by the
 //! gateway's rule into what the call is billed, or a typed reason it is not.
 
-use ai_usage::UsageAmount;
+use ai_usage_core::UsageAmount;
 
 #[cfg(test)]
 mod test;

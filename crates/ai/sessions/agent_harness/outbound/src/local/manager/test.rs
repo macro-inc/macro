@@ -1,5 +1,5 @@
 use super::*;
-use crate::testing::helpers::egress::test_egress;
+use agent_harness_core::testing::helpers::egress::test_egress;
 
 /// One container per session, so a resume finds exactly one and `docker ps`
 /// says which session it belongs to.

@@ -22,7 +22,7 @@ use feature_flags_outbound::posthog::PostHogFeatureFlags;
 use hosted_runtimes_outbound::pg::PgComputerAgents;
 use macro_env::Environment;
 use service_urls::{DeadSimpleApiUrl, EmailServiceUrl};
-use teammate_events::outbound::pg::PgTeammateEventWriter;
+use teammate_events_outbound::pg::PgTeammateEventWriter;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 

@@ -12,12 +12,12 @@ fake = []
 aes-gcm = { workspace = true }
 async-trait = { workspace = true }
 aws-sdk-kms = { workspace = true }
-macro_aws_config = { workspace = true }
+aws-types = { workspace = true }
 serde = { workspace = true }
 sqlx = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 zeroize = { workspace = true }
 
 [dev-dependencies]

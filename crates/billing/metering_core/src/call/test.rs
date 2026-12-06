@@ -1,5 +1,5 @@
-use ai_billing::{AiAdmissionError, DenyReason};
-use ai_usage::UsageAmount;
+use ai_billing_core::{AiAdmissionError, DenyReason};
+use ai_usage_core::UsageAmount;
 use chrono::TimeZone;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use proptest::prelude::*;

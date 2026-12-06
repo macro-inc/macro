@@ -172,7 +172,7 @@ fn saving_keeps_the_font_parts() {
 fn compressed_embeds_are_drawn() {
     // A MicroType Express compressed EOT, as PowerPoint writes.
     let mtx: &[u8] =
-        include_bytes!("../../../../font_db/src/mtx/testdata/NotoSansHebrew-Regular.mtx");
+        include_bytes!("../../../../../font_db/src/mtx/testdata/NotoSansHebrew-Regular.mtx");
     let mut eot = vec![0u8; 102];
     let size = (eot.len() + mtx.len()) as u32;
     eot[0..4].copy_from_slice(&size.to_le_bytes());

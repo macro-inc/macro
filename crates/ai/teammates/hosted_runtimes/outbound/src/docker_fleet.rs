@@ -23,6 +23,7 @@ use std::process::Stdio;
 use chrono::{DateTime, Utc};
 use macro_env::Environment;
 
+use crate::stderr_tail::{STDERR_TAIL_BYTES, log_failure, read_tail};
 use hosted_runtimes_core::enrollment::{Enrollment, EnrollmentGeneration, EnrollmentIssueError};
 use hosted_runtimes_core::ids::{ComputerId, PairingId};
 use hosted_runtimes_core::image::{GuestImage, InvalidGuestImage};

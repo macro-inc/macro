@@ -8,6 +8,7 @@ version = "0.1.0"
 test-utils = []
 
 [dependencies]
+macro_kms = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 rustls = { workspace = true }
 agent-client-protocol = { workspace = true }

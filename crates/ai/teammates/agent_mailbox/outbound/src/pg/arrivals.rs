@@ -5,9 +5,9 @@ use chrono::{DateTime, Utc};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgConnection;
-use teammate_events::domain::event::{MailReceived, TeammateEvent};
-use teammate_events::domain::models::{DedupeKey, Emitted};
-use teammate_events::domain::ports::TeammateEventWriter;
+use teammate_events_core::event::{MailReceived, TeammateEvent};
+use teammate_events_core::models::{DedupeKey, Emitted};
+use teammate_events_core::ports::TeammateEventWriter;
 use uuid::Uuid;
 
 use super::{MailboxRow, PgAgentMailboxError, PgAgentMailboxRepository};

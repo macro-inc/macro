@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+macro_kms = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 async-trait = { workspace = true }
 chrono = { workspace = true }

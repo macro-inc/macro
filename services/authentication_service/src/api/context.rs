@@ -274,32 +274,14 @@ pub(crate) type TeamAgentOwnCostsType = team_agents_core::own_costs::AgentOwnCos
 >;
 
 /// An agent teammate's read of its owner's time zone.
-pub(crate) type TeamAgentOwnerTimeZoneType =
-    team_agents_core::owner_time_zone::AgentOwnerTimeZones<
-        team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo,
-        team_agents_outbound::team_membership::TeamsMembership<TeamsServiceType>,
-        agent_credentials::rollout::PgAgentCreators,
-        feature_flags_outbound::posthog::PostHogFeatureFlags,
-        team_agents_outbound::calendar_time_zones::CalendarTimeZones<
-            calendar_events_core::service::CalendarService<
-                calendar_events_outbound::pg::PgCalendarRepository,
-            >,
-        >,
-    >;
-
-pub(crate) type FavoritesServiceType = favorites_core::service::FavoritesServiceImpl<
-    favorites_outbound::pg_favorites_repo::PgFavoritesRepo,
->;
-
-pub(crate) type AuthorizationService = MacroAuthorizationServiceImpl<MacroAuthJwtValidator>;
-
-pub(crate) type AgentApiKeysType = agent_api_keys_core::AgentKeyService<
-    agent_api_keys_outbound::PgAgentKeyRepo,
-    agent_api_keys_outbound::KmsAgentKeyCipher<macro_kms::AwsKms>,
-    agent_api_keys_outbound::EntitlementKeyPlans<
-        ai_billing_outbound::RolesTeamsEntitlementSource<
-            UserRolesAndPermissionsServiceImpl<MacroDB>,
-            teams_outbound::team_repo::TeamRepositoryImpl,
+pub(crate) type TeamAgentOwnerTimeZoneType = team_agents_core::owner_time_zone::AgentOwnerTimeZones<
+    team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo,
+    team_agents_outbound::team_membership::TeamsMembership<TeamsServiceType>,
+    agent_credentials::rollout::PgAgentCreators,
+    feature_flags_outbound::posthog::PostHogFeatureFlags,
+    team_agents_outbound::calendar_time_zones::CalendarTimeZones<
+        calendar_events_core::service::CalendarService<
+            calendar_events_outbound::pg::PgCalendarRepository,
         >,
     >,
 >;
@@ -312,7 +294,7 @@ pub(crate) type AuthorizationService = MacroAuthorizationServiceImpl<MacroAuthJw
 
 pub(crate) type AgentApiKeysType = agent_api_keys_core::AgentKeyService<
     agent_api_keys_outbound::PgAgentKeyRepo,
-    agent_api_keys_outbound::KmsAgentKeyCipher<cursor_api_key::cipher::AwsKmsCiphertexts>,
+    agent_api_keys_outbound::KmsAgentKeyCipher<macro_kms::AwsKms>,
     agent_api_keys_outbound::EntitlementKeyPlans<
         ai_billing_outbound::RolesTeamsEntitlementSource<
             UserRolesAndPermissionsServiceImpl<MacroDB>,

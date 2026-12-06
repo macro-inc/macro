@@ -53,10 +53,10 @@ pub enum PgAgentMailboxError {
     Corrupt(&'static str),
     /// The agent's teammate event could not be written.
     #[error(transparent)]
-    TeammateEvent(#[from] teammate_events::domain::error::TeammateEventError),
+    TeammateEvent(#[from] teammate_events_core::error::TeammateEventError),
     /// Provider ids too long for a teammate event's dedupe key.
     #[error(transparent)]
-    DedupeKey(#[from] teammate_events::domain::models::InvalidDedupeKey),
+    DedupeKey(#[from] teammate_events_core::models::InvalidDedupeKey),
 }
 
 /// Agent mailboxes in MacroDB.

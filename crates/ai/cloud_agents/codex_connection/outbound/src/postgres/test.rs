@@ -1,6 +1,6 @@
 use super::*;
-use codex_connection_core::{LoginAttempt, LoginStatus};
 use crate::cipher::KmsStateCipher;
+use codex_connection_core::{LoginAttempt, LoginStatus};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_kms::FakeKms;
 use uuid::Uuid;

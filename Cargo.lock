@@ -354,6 +354,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "lazy-regex",
+ "macro_kms",
  "macro_user_id",
  "macro_uuid",
  "thiserror 2.0.18",
@@ -373,6 +374,7 @@ dependencies = [
  "async-trait",
  "cursor_api_key",
  "macro_db_migrator",
+ "macro_kms",
  "macro_user_id",
  "macro_uuid",
  "sqlx",
@@ -1109,6 +1111,7 @@ dependencies = [
  "lexical_client",
  "macro_db_migrator",
  "macro_env_var",
+ "macro_kms",
  "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
@@ -1203,7 +1206,6 @@ dependencies = [
  "attachment",
  "authentication_service_client",
  "aws-sdk-dynamodb",
- "aws-sdk-kms",
  "aws-sdk-s3",
  "aws-sdk-secretsmanager",
  "aws-sdk-sqs",
@@ -1348,6 +1350,7 @@ dependencies = [
  "macro_event_broker_core",
  "macro_event_broker_inbound",
  "macro_event_broker_outbound",
+ "macro_kms",
  "macro_middleware",
  "macro_queues",
  "macro_tower_layers",
@@ -1818,8 +1821,8 @@ dependencies = [
  "agent_mail_events",
  "agent_mailbox_core",
  "chrono",
- "computer_wake_client",
  "feature_flags_core",
+ "hosted_runtimes_core",
  "http 1.4.0",
  "macro_db_migrator",
  "macro_event_broker_core",
@@ -1832,6 +1835,8 @@ dependencies = [
  "service_urls",
  "sqlx",
  "strum 0.27.2",
+ "teammate_events_core",
+ "teammate_events_outbound",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
@@ -3837,7 +3842,6 @@ dependencies = [
  "async-stripe",
  "async-stripe-webhook",
  "async-trait",
- "aws-sdk-kms",
  "aws-sdk-secretsmanager",
  "aws-sdk-sesv2",
  "aws-sdk-sqs",
@@ -3921,6 +3925,7 @@ dependencies = [
  "macro_env_var",
  "macro_event_broker_core",
  "macro_event_broker_outbound",
+ "macro_kms",
  "macro_middleware",
  "macro_queues",
  "macro_tower_layers",
@@ -7050,6 +7055,7 @@ dependencies = [
  "async-trait",
  "chrono",
  "codex_cloud_agents_core",
+ "macro_kms",
  "macro_user_id",
  "rootcause",
  "serde",
@@ -7066,18 +7072,18 @@ version = "0.1.0"
 dependencies = [
  "aes-gcm 0.10.3",
  "async-trait",
- "aws-sdk-kms",
  "chrono",
  "codex_cloud_agents_core",
  "codex_connection_core",
  "macro_db_migrator",
+ "macro_kms",
  "rootcause",
+ "serde",
  "serde_json",
  "sqlx",
  "tokio",
  "uuid",
  "workspace-hack",
- "zeroize",
 ]
 
 [[package]]
@@ -8578,10 +8584,9 @@ name = "cursor_api_key"
 version = "0.1.0"
 dependencies = [
  "anyhow",
- "async-trait",
- "aws-sdk-kms",
  "chrono",
  "macro_db_migrator",
+ "macro_kms",
  "sqlx",
  "thiserror 2.0.18",
  "tokio",
@@ -11298,7 +11303,6 @@ dependencies = [
  "channels_outbound",
  "chrono",
  "cloudfront_sign",
- "computer_wake_client",
  "connection_gateway_client",
  "contacts_core",
  "contacts_outbound",
@@ -11330,6 +11334,7 @@ dependencies = [
  "generic_email_domains",
  "gmail_client",
  "google_token",
+ "hosted_runtimes_outbound",
  "html-escape",
  "http-body-util",
  "imap_engine_core",
@@ -11388,6 +11393,8 @@ dependencies = [
  "strum_macros 0.27.2",
  "system_properties_core",
  "system_properties_outbound",
+ "teammate_events_core",
+ "teammate_events_outbound",
  "thiserror 2.0.18",
  "tokio",
  "tokio-retry",
@@ -18100,6 +18107,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "macro_kms"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm 0.10.3",
+ "async-trait",
+ "aws-sdk-kms",
+ "aws-types",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "workspace-hack",
+ "zeroize",
+]
+
+[[package]]
 name = "macro_middleware"
 version = "0.1.0"
 dependencies = [
@@ -18415,19 +18440,18 @@ dependencies = [
  "ai_toolset",
  "anyhow",
  "askama",
- "async-trait",
  "axum",
  "axum-extra",
  "base64 0.22.1",
  "bot_id",
  "chrono",
- "cursor_api_key",
  "fusionauth",
  "jsonwebtoken 10.3.0",
  "macro_auth",
  "macro_authorization_core",
  "macro_authorization_inbound",
  "macro_db_migrator",
+ "macro_kms",
  "macro_tower_layers",
  "macro_user_id",
  "rand 0.9.4",
@@ -18451,7 +18475,6 @@ dependencies = [
  "uuid",
  "wiremock",
  "workspace-hack",
- "zeroize",
 ]
 
 [[package]]
@@ -18779,6 +18802,20 @@ dependencies = [
  "tracing",
  "uuid",
  "wiremock",
+ "workspace-hack",
+]
+
+[[package]]
+name = "metering_core"
+version = "0.1.0"
+dependencies = [
+ "ai_billing_core",
+ "ai_usage_core",
+ "chrono",
+ "macro_user_id",
+ "proptest",
+ "strum 0.27.2",
+ "uuid",
  "workspace-hack",
 ]
 
@@ -27555,6 +27592,7 @@ dependencies = [
  "harness_id",
  "hosted_runtimes_core",
  "isocountry",
+ "macro_kms",
  "macro_user_id",
  "nom 8.0.0",
  "opentelemetry",
@@ -27615,7 +27653,6 @@ dependencies = [
  "agent_mailbox_core",
  "ai_billing_core",
  "ai_billing_outbound",
- "aws-sdk-kms",
  "axum",
  "calendar_events_core",
  "calendar_events_outbound",
@@ -27630,6 +27667,7 @@ dependencies = [
  "macro_auth",
  "macro_db_migrator",
  "macro_env",
+ "macro_kms",
  "macro_tower_layers",
  "macro_user_id",
  "model_notifications",
@@ -30385,6 +30423,7 @@ dependencies = [
  "external_chat_core",
  "external_chat_outbound",
  "macro_db_migrator",
+ "macro_kms",
  "macro_user_id",
  "sqlx",
  "tokio",
@@ -30398,7 +30437,6 @@ dependencies = [
  "whatsmeow",
  "whatsmeow_signal",
  "workspace-hack",
- "zeroize",
 ]
 
 [[package]]
@@ -30501,7 +30539,6 @@ name = "whatsapp_session_service"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "aws-sdk-kms",
  "axum",
  "chrono",
  "datastore_env_vars",
@@ -30514,6 +30551,7 @@ dependencies = [
  "macro_db_migrator",
  "macro_entrypoint",
  "macro_env",
+ "macro_kms",
  "nom 8.0.0",
  "reqwest 0.13.4",
  "rootcause",
@@ -30544,11 +30582,11 @@ version = "0.1.0"
 dependencies = [
  "aes-gcm 0.10.3",
  "async-trait",
- "aws-sdk-kms",
  "chrono",
  "futures",
  "hex",
  "macro_db_migrator",
+ "macro_kms",
  "postcard",
  "prost 0.14.3",
  "rand 0.9.4",

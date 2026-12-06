@@ -1,9 +1,9 @@
 //! Owner rows provide a cross-replica lock across token exchange and rotation.
 
+use async_trait::async_trait;
 use codex_connection_core::{
     ConnectionError, ConnectionRepository, ConnectionState, ConnectionTransaction, StateCipher,
 };
-use async_trait::async_trait;
 use macro_kms::SealedEnvelope;
 use sqlx::{PgPool, Postgres, Transaction};
 use std::sync::Arc;

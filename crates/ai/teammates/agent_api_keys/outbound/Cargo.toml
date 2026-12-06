@@ -5,6 +5,7 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
+macro_kms = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 agent_api_keys_core = { workspace = true, default-features = false }
 anyhow = { workspace = true }
@@ -16,6 +17,7 @@ sqlx = { workspace = true }
 ai_billing_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
+macro_kms = { workspace = true, features = ["fake"] }
 macro_db_migrator = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 zeroize = { workspace = true }

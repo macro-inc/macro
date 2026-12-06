@@ -92,9 +92,8 @@ pub struct ComputerOperator<Repo, Machines, Registry, Time, SetupNotifier> {
     staging_requested:
         std::sync::Mutex<std::collections::HashSet<(crate::image_upgrade::UpgradeId, HostId)>>,
     /// Hosts this replica asked to build each upgrade's goldens.
-    goldens_requested: std::sync::Mutex<
-        std::collections::HashSet<(crate::image_upgrade::UpgradeId, HostId)>,
-    >,
+    goldens_requested:
+        std::sync::Mutex<std::collections::HashSet<(crate::image_upgrade::UpgradeId, HostId)>>,
     /// The images new computers are created from, whose goldens the
     /// goldens pass keeps ready on every admitting Firecracker host.
     images: std::sync::Arc<dyn crate::image::NewComputerImages>,

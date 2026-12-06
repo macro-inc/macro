@@ -32,19 +32,6 @@ use whatsmeow::types::{Jid, MessageInfo, MessageSource, WebAuthnResponse};
 use whatsmeow::{
     Client, ClientConfig, ClientError, Dialer, Event, EventHandler, QrChannelItem, Signal,
 };
-use {external_chat_core::models::MediaKind, external_chat_core::models::MediaShape};
-use {
-    whatsapp_linked_core::events::ChatUpdate, whatsapp_linked_core::events::ClaimedSend,
-    whatsapp_linked_core::events::InboundEvent, whatsapp_linked_core::events::LookupAnswer,
-    whatsapp_linked_core::events::MediaImport, whatsapp_linked_core::events::MessageAnchor,
-    whatsapp_linked_core::events::OutboundMedia, whatsapp_linked_core::events::OutgoingContent,
-    whatsapp_linked_core::events::PictureAnswer, whatsapp_linked_core::events::PictureCheck,
-    whatsapp_linked_core::events::SessionScope, whatsapp_linked_core::events::Target,
-};
-use {
-    whatsapp_linked_core::models::GroupInfo, whatsapp_linked_core::models::Identity,
-    whatsapp_linked_core::models::Participant,
-};
 
 use crate::domain::ports::{
     DownloadFailure, InboundSink, SendFailure, SessionConnector, SessionError, SessionEvent,

@@ -16,6 +16,9 @@ use {
 use super::client::DaytonaClient;
 use super::errors::DaytonaError;
 use super::types::{DaytonaSettings, Env, Labels, PortPreview, Snapshot};
+use crate::managed_containers::ManagedContainers;
+use crate::provision::{self, SESSION_LABEL};
+use crate::sidecar::SidecarTransport;
 use agent_harness_core::error::{HarnessError, Result};
 use agent_harness_core::model::SpawnContainer;
 use agent_harness_core::pending::PendingCommands;

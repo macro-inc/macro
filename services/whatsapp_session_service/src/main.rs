@@ -45,11 +45,10 @@ async fn run() -> Result<(), rootcause::Report> {
         .connect(config.database_url.as_ref())
         .await?;
     let lock_options: PgConnectOptions = config.database_url.as_ref().parse()?;
-    let dialer: Arc<dyn Dialer> =
-        match service_urls::read_override_env(WEBSOCKET_URL_OVERRIDE)? {
-            Some(url) => Arc::new(WebSocketDialer { url }),
-            None => Arc::new(WebSocketDialer::default()),
-        };
+    let dialer: Arc<dyn Dialer> = match service_urls::read_override_env(WEBSOCKET_URL_OVERRIDE)? {
+        Some(url) => Arc::new(WebSocketDialer { url }),
+        None => Arc::new(WebSocketDialer::default()),
+    };
     let data_keys = WhatsAppDataKeys::new(
         AwsKms::new(&macro_aws_config::get_macro_aws_config().await),
         SessionKmsKey::for_environment(environment).parse()?,

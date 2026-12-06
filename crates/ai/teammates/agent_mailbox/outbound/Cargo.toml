@@ -5,13 +5,15 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
+hosted_runtimes_core = { workspace = true }
+teammate_events_outbound = { workspace = true }
+teammate_events_core = { workspace = true }
 serde_path_to_error = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 agent_credentials = { workspace = true }
 agent_mail_events = { workspace = true }
 agent_mailbox_core = { workspace = true, default-features = false  }
 chrono = { workspace = true, features = ["serde"] }
-computer_wake_client = { workspace = true }
 http = { workspace = true }
 service_urls = { workspace = true }
 macro_tower_layers = { workspace = true }

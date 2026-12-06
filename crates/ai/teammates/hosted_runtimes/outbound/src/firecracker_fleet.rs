@@ -25,6 +25,7 @@ use firecracker_host_api::{
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
+use crate::stderr_tail::{STDERR_TAIL_BYTES, log_failure};
 use hosted_runtimes_core::enrollment::{EnrollmentGeneration, EnrollmentIssueError};
 use hosted_runtimes_core::ids::ComputerId;
 use hosted_runtimes_core::image::{GuestImage, ROOT_DISK_GIB, data_disk_gib};

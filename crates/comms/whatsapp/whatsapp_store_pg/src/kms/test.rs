@@ -4,6 +4,7 @@ use std::sync::Arc;
 use macro_kms::{FakeKms, KmsCall, KmsError, KmsKeyArn, KmsOperation, Plaintext};
 
 use super::*;
+use uuid::Uuid;
 
 const ACCOUNT: Uuid = Uuid::from_u128(0x0194b2a6_7c1e_7d3f_9a8b_1c2d3e4f5a6b);
 const KMS_KEY: &str = "arn:aws:kms:us-east-1:123456789012:key/whatsapp-test";

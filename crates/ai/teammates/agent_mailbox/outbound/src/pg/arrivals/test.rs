@@ -5,12 +5,12 @@ use hosted_runtimes_core::overcommit::telemetry::WakeReason;
 use hosted_runtimes_core::ports::{AgentWakeRequest, AgentWakeRequests, WakeRequest};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
-use teammate_events::outbound::pg::PgTeammateEventWriter;
+use teammate_events_outbound::pg::PgTeammateEventWriter;
 
 use super::*;
+use crate::pg::test::{ADA, ada, indexed, insert_user, provisioned, ready_mailbox};
 use agent_mailbox_core::models::InjectionRisk;
 use agent_mailbox_core::ports::AgentMailboxRepository;
-use crate::pg::test::{ADA, ada, indexed, insert_user, provisioned, ready_mailbox};
 
 const TRACEPARENT: &str = "00-11111111111111111111111111111111-2222222222222222-01";
 

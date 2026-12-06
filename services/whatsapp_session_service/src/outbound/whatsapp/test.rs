@@ -26,6 +26,9 @@ use crate::domain::ports::{
     AccountControl, AccountExit, AccountRunner, InboundSink, SessionConnector, SessionError,
     SessionEvent, WhatsAppSession,
 };
+use external_chat_core::models::AttachmentRef;
+use external_chat_core::models::MediaKind;
+use external_chat_core::models::MediaShape;
 
 /// Data keys under `key_id`, over a fake KMS. The fake binds the key id into
 /// what it wraps, so data keys under one key never unwrap under another.

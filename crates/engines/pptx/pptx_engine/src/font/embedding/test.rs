@@ -4,7 +4,7 @@ const CALADEA: &[u8] = include_bytes!("../../../fonts/Caladea-Regular.ttf");
 const HEBREW: &[u8] = include_bytes!("../../../fonts/NotoSansHebrew-Regular.ttf");
 /// `HEBREW` compressed by sfntly's MicroType Express encoder.
 const HEBREW_MTX: &[u8] =
-    include_bytes!("../../../../font_db/src/mtx/testdata/NotoSansHebrew-Regular.mtx");
+    include_bytes!("../../../../../font_db/src/mtx/testdata/NotoSansHebrew-Regular.mtx");
 const GUID: &str = "{0F1E2D3C-4B5A-6978-8796-A5B4C3D2E1F0}";
 
 /// `sfnt` with its OS/2 `fsType` set to `fs_type`.

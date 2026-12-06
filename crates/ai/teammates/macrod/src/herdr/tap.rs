@@ -10,10 +10,6 @@ use agent_client_protocol::schema::v1::{
 };
 use agent_session_core::model::{AgentSessionId, MACRO_AGENT_SESSION_META_KEY};
 use serde_json::Value;
-use {
-    agent_session_core::model::AgentSessionId,
-    agent_session_core::model::MACRO_AGENT_SESSION_META_KEY,
-};
 
 use crate::acp_line::{self, FromAgent, Line, ToAgent};
 

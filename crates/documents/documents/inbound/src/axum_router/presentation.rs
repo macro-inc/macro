@@ -5,12 +5,7 @@
 //! it was based on.
 
 use super::DocumentRouterState;
-use documents_core::{
-    create::{NewDocumentMetadata, NonMarkdownFileType},
-    models::DocumentError,
-    ports::{DocumentService, create::DocumentCreationService},
-    presentation::{PresentationEditOutcome, PresentationError, PresentationWrite, blank_deck},
-};
+use crate::axum_router::DocumentRejection;
 use axum::{
     Extension, Json,
     body::Bytes,
@@ -19,15 +14,14 @@ use axum::{
     response::{IntoResponse, Response},
 };
 use axum_extra::extract::Query;
-use entity_access::{
-    domain::{
-        models::{EditAccessLevel, EntityType, ViewAccessLevel},
-        ports::EntityAccessService,
-    },
-    inbound::axum_extractors::{
-        DocumentAccessExtractor, ProjectBodyAccessLevelExtractorV2, principal_entity_access_receipt,
-    },
+use documents_core::adapters::DocumentAdapters;
+use documents_core::{
+    create::{NewDocumentMetadata, NonMarkdownFileType},
+    models::DocumentError,
+    ports::{DocumentService, create::DocumentCreationService},
+    presentation::{PresentationEditOutcome, PresentationError, PresentationWrite, blank_deck},
 };
+use entity_access_inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2;
 use entity_registry_inbound::CreationPrincipalExtractor;
 use pptx_engine::EditOp;
 use shared_types::document::{DocumentBasic, FileType};
@@ -700,8 +694,9 @@ pub async fn create_presentation_handler<
     T: DocumentService + DocumentCreationService,
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
+    Adapters: DocumentAdapters,
 >(
-    State(state): State<DocumentRouterState<T, Svc, Auth>>,
+    State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     CreationPrincipalExtractor { principal, .. }: CreationPrincipalExtractor<Auth>,
     project: ProjectBodyAccessLevelExtractorV2<
         permissions_types::share_permission::access_level::EditAccessLevel,
@@ -709,32 +704,36 @@ pub async fn create_presentation_handler<
         Svc,
         Auth,
     >,
-) -> Result<Json<CreatePresentationResponse>, DocumentError> {
-    let request = project.into_inner();
-    let name = request
-        .document_name
-        .trim()
-        .trim_end_matches(".pptx")
-        .trim();
-    if name.is_empty() {
-        return Err(DocumentError::BadRequest(
-            "documentName must name the new presentation".to_string(),
-        ));
+) -> Result<Json<CreatePresentationResponse>, DocumentRejection<DocumentError>> {
+    let result: Result<_, DocumentError> = async {
+        let request = project.into_inner();
+        let name = request
+            .document_name
+            .trim()
+            .trim_end_matches(".pptx")
+            .trim();
+        if name.is_empty() {
+            return Err(DocumentError::BadRequest(
+                "documentName must name the new presentation".to_string(),
+            ));
+        }
+        let mut metadata = NewDocumentMetadata::builder(name.to_string());
+        if let Some(project_id) = request.project_id {
+            metadata = metadata.project_id(project_id);
+        }
+        let created = state
+            .creator
+            .create_file(
+                &principal,
+                metadata.build(),
+                NonMarkdownFileType::new(FileType::Pptx)?,
+                blank_deck()?,
+            )
+            .await?;
+        Ok(Json(CreatePresentationResponse {
+            document_id: created.document_id().to_string(),
+        }))
     }
-    let mut metadata = NewDocumentMetadata::builder(name.to_string());
-    if let Some(project_id) = request.project_id {
-        metadata = metadata.project_id(project_id);
-    }
-    let created = state
-        .creator
-        .create_file(
-            &principal,
-            metadata.build(),
-            NonMarkdownFileType::new(FileType::Pptx)?,
-            blank_deck()?,
-        )
-        .await?;
-    Ok(Json(CreatePresentationResponse {
-        document_id: created.document_id().to_string(),
-    }))
+    .await;
+    result.map_err(DocumentRejection)
 }

@@ -22,10 +22,11 @@ pub struct AwsKms {
 }
 
 impl AwsKms {
-    /// Calls KMS with `config`, from `macro_aws_config`, so composition roots
-    /// never name `aws_sdk_kms` themselves.
+    /// Calls KMS with `config` (the `macro_aws_config` one, an
+    /// `aws_types::SdkConfig`), so composition roots never name `aws_sdk_kms`
+    /// themselves.
     #[must_use]
-    pub fn new(config: &macro_aws_config::SdkConfig) -> Self {
+    pub fn new(config: &aws_types::SdkConfig) -> Self {
         Self {
             client: aws_sdk_kms::Client::new(config),
         }

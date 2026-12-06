@@ -1,4 +1,4 @@
-use ai_billing::{AiAdmissionError, DenyReason};
+use ai_billing_core::{AiAdmissionError, DenyReason};
 
 use super::*;
 
