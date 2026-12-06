@@ -46,7 +46,7 @@ import {
   rowKeyForSection,
   useChannelsRail,
 } from '../ChannelsRailContext';
-import { RailListError, RailListLoadingMore } from '../ChannelsRailSection';
+import { RailListError, RailListSkeleton } from '../ChannelsRailSection';
 import {
   type ChannelRailSectionRows,
   groupChannelRailSections,
@@ -225,7 +225,7 @@ function SectionStatus(props: { group: ChannelsGroup }) {
     <div>
       <Switch>
         <Match when={source().isLoading() || source().isLoadingMore()}>
-          <RailListLoadingMore variant="channel" />
+          <RailListSkeleton variant="channel" />
         </Match>
         <Match when={source().error()}>
           <RailListError retry={source().refresh} compact />
@@ -280,7 +280,7 @@ function BrowseRow(props: {
           {(row) => (
             <Switch>
               <Match when={row().state === 'loading'}>
-                <RailListLoadingMore variant="channel" />
+                <RailListSkeleton variant="channel" />
               </Match>
               <Match when={row().state === 'error'}>
                 <RailListError retry={rail.retryReferencedChannels} compact />

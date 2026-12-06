@@ -4,7 +4,7 @@ import { Button } from '@ui';
 import { Show } from 'solid-js';
 import { ItemForm } from '../../../passwords/components/item-form';
 import { useAgentRequestsContext } from '../../context/agent-requests-context';
-import type { AgentRequestEvent } from '../../core/request';
+import type { CredentialRequestEvent } from '../../core/request';
 import { createNewItem } from '../../primitives/new-item';
 import type { RequestCard } from '../../primitives/request-card';
 
@@ -15,7 +15,7 @@ import type { RequestCard } from '../../primitives/request-card';
  * request is answered.
  */
 export function NewItemPart(props: {
-  request: AgentRequestEvent;
+  request: CredentialRequestEvent;
   card: RequestCard;
   onDone: () => void;
   onCancel: () => void;

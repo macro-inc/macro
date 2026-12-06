@@ -13,6 +13,7 @@ import { Show } from 'solid-js';
 import { MacroVideoReview } from './macro-video-review';
 import { blockData } from './signal/blockData';
 import { MobileVideoHeader } from './views/mobile/video-header';
+import { VideoSkeleton } from './views/shared/video-skeleton';
 import { VideoHeader } from './views/video-header';
 
 export default function BlockVideo() {
@@ -22,7 +23,7 @@ export default function BlockVideo() {
   const isOwner = useIsDocumentOwner();
 
   return (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer loadingFallback={<VideoSkeleton />}>
       <div class="relative flex size-full flex-col overflow-hidden overscroll-none">
         <SidePanel.Layout defaultOpen={false} floating>
           <FileSidePanelSections />

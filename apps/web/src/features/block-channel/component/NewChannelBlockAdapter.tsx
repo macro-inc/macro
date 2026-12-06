@@ -236,7 +236,7 @@ function NewTop(props: { channelId: string }) {
   });
 
   return (
-    <Suspense>
+    <Suspense fallback={null}>
       <Show when={isActivePhoneCall() && !panel.handle.canGoBack()}>
         <SplitHeaderLeft>
           <HeaderIsland class="order-first gap-0 px-1">

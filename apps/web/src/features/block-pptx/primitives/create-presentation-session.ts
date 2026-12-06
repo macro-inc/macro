@@ -24,6 +24,7 @@ import type {
   SlideOutline,
 } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { type Accessor, batch, createSignal, onCleanup } from 'solid-js';
 import type {
   EditOutcome,
@@ -92,6 +93,12 @@ export interface PresentationSession {
   apply: (ops: EditOp[], group?: string) => Promise<EditResult | null>;
   undo: () => Promise<EditResult | null>;
   redo: () => Promise<EditResult | null>;
+  /**
+   * Registers edits still on their way to the engine (typing sent as it
+   * happens): undo and redo wait for `flush` first, so they never land ahead
+   * of a change made before them. Returns the unregister.
+   */
+  registerPending: (flush: () => Promise<unknown>) => () => void;
   breakGroup: () => void;
   /** Saves now (waits for a save already running). */
   save: () => Promise<void>;
@@ -204,6 +211,9 @@ export function createPresentationSession(
     const changedPages = result.changedLayouts ?? [];
     if (result.changedSlides.length === 0 && changedPages.length === 0) return;
     if (inMaster && result.changedSlides.length > 0) slidesStale = true;
+    // Pixels first: the engine already holds the change, so renders can go
+    // out now, ahead of the outline reads below, instead of after them.
+    bump([...result.changedSlides, ...changedPages]);
     const shownPages = pages();
     const [updates, pageUpdates] = await Promise.all([
       inMaster
@@ -240,7 +250,6 @@ export function createPresentationSession(
           });
           return { ...d, slides };
         });
-      bump([...result.changedSlides, ...changedPages]);
     });
   }
 
@@ -280,6 +289,11 @@ export function createPresentationSession(
     }, delay);
   }
 
+  const pendingFlushes = new Set<() => Promise<unknown>>();
+  async function flushPending() {
+    await Promise.allSettled([...pendingFlushes].map((flush) => flush()));
+  }
+
   async function settle(outcome: EditOutcome): Promise<EditResult | null> {
     setHistory(outcome.history);
     const result = outcome.result;
@@ -317,13 +331,16 @@ export function createPresentationSession(
     if (changeCount === savedCount) return;
     const target = changeCount;
     setSaveState('saving');
-    saving = (async () => {
+    saving = Telemetry.span('pptx.save', async (span) => {
+      span.setAttr('pptx.save.changes', target - savedCount);
+      span.setAttr('pptx.collaborative', engine.collaborative === true);
       try {
-        await store();
+        await store(span);
         savedCount = target;
         if (!disposed)
           setSaveState(changeCount === savedCount ? 'saved' : 'dirty');
       } catch (error) {
+        span.error(error);
         if (!disposed) setSaveState('error');
         options.notifyError(
           error instanceof Error
@@ -334,7 +351,7 @@ export function createPresentationSession(
       } finally {
         saving = undefined;
       }
-    })();
+    });
     await saving;
     if (changeCount !== savedCount) scheduleSave();
   }
@@ -351,21 +368,27 @@ export function createPresentationSession(
    * on. When another was stored since, a collaborative presentation brings
    * its changes in and tries again; anything else keeps its edits unsaved.
    */
-  async function store(): Promise<void> {
+  async function store(span: Span): Promise<void> {
     for (let attempt = 1; attempt <= MAX_SAVE_ATTEMPTS; attempt++) {
       const expected = expectedVersion();
       const bytes = await engine.save();
-      const outcome = await options.persist(bytes, expected);
+      const outcome = await span.run(() => options.persist(bytes, expected));
       if ('saved' in outcome) {
+        span.setAttr('pptx.bytes', bytes.byteLength);
+        span.setAttr('pptx.save.attempts', attempt);
+        span.setAttr('pptx.save.version', outcome.saved);
         basedOn = outcome.saved;
         engine.onSaved?.(outcome.saved);
         return;
       }
-      if (!engine.collaborative || !options.fetchLatest)
+      if (!engine.collaborative || !options.fetchLatest) {
+        span.setAttr('pptx.save.attempts', attempt);
         throw new Error(CHANGED_ELSEWHERE);
+      }
       const latest = await options.fetchLatest();
       await engine.reopen(latest);
     }
+    span.setAttr('pptx.save.attempts', MAX_SAVE_ATTEMPTS);
     throw new Error(
       'This presentation keeps changing elsewhere; your edits will be saved with the next change.'
     );
@@ -459,8 +482,18 @@ export function createPresentationSession(
     slideVersion: (id) => versions().get(id) ?? 0,
     saveState,
     apply: (ops, group) => run(() => engine.apply(ops, group)),
-    undo: () => run(() => engine.undo()),
-    redo: () => run(() => engine.redo()),
+    undo: async () => {
+      await flushPending();
+      return run(() => engine.undo());
+    },
+    redo: async () => {
+      await flushPending();
+      return run(() => engine.redo());
+    },
+    registerPending: (flush) => {
+      pendingFlushes.add(flush);
+      return () => pendingFlushes.delete(flush);
+    },
     breakGroup: () => {
       void engine
         .breakGroup()

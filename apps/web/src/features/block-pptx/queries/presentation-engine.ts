@@ -31,6 +31,7 @@ import {
   savePresentation,
   undoEdit,
 } from '@core/pptx-engine/client';
+import type { RenderTrace } from '@core/pptx-engine/telemetry';
 import type {
   CellRef,
   CollabEntries,
@@ -38,6 +39,7 @@ import type {
   EntryChange,
   FindOptions,
 } from '@core/pptx-engine/types';
+import type { Span } from '@macro-inc/observability';
 import { type LoroDoc, UndoManager } from 'loro-crdt';
 import type {
   EditOutcome,
@@ -75,20 +77,23 @@ function readers(key: string) {
   return {
     outline: () => getOutline(key),
     slideOutline: (index: number) => getSlideOutline(key, index),
-    render: (index: number, width: number) => renderSlide(key, index, width),
+    render: (index: number, width: number, trace?: RenderTrace) =>
+      renderSlide(key, index, width, trace),
     renderLayer: (
       index: number,
       width: number,
       mode: 'without' | 'only',
-      shape: number
-    ) => renderSlideLayer(key, index, width, mode, shape),
+      shape: number,
+      trace?: RenderTrace
+    ) => renderSlideLayer(key, index, width, mode, shape, trace),
     renderSpan: (
       index: number,
       width: number,
       start: number,
       end: number,
-      backdrop: boolean
-    ) => renderSlideSpan(key, index, width, start, end, backdrop),
+      backdrop: boolean,
+      trace?: RenderTrace
+    ) => renderSlideSpan(key, index, width, start, end, backdrop, trace),
     textLayout: (index: number, shape: number, cell?: CellRef) =>
       getTextLayout(key, index, shape, cell),
     linkRegions: (index: number) => getLinkRegions(key, index),
@@ -110,14 +115,16 @@ function readers(key: string) {
 }
 
 /**
- * Opens `bytes` (transferred to the worker) and returns the engine for it.
- * Rejects when the file is not a readable presentation.
+ * Opens `bytes` (transferred to the worker) and returns the engine for it,
+ * tracing the open under `parent`. Rejects when the file is not a readable
+ * presentation.
  */
 export async function openWorkerPresentation(
-  bytes: ArrayBuffer
+  bytes: ArrayBuffer,
+  parent?: Span
 ): Promise<PresentationEngine> {
   const key = newKey();
-  await openPresentation(key, bytes);
+  await openPresentation(key, bytes, parent);
   return {
     ...readers(key),
     apply: (ops, group) => applyEdits(key, ops, group),
@@ -183,6 +190,8 @@ export interface CollaborativeEngineOptions {
   fetchVersion: (version: number) => Promise<ArrayBuffer>;
   /** Reports a failure to bring in changes made elsewhere while opening. */
   onCatchUpFailed?: (error: unknown) => void;
+  /** The span the engine's open is traced under. */
+  parent?: Span;
 }
 
 /**
@@ -335,7 +344,15 @@ export async function openCollaborativePresentation(
   }
 
   const entries: CollabEntries = readEntries(doc);
-  await openPresentationEntries(key, entries, peerSeed());
+  try {
+    await openPresentationEntries(key, entries, peerSeed(), options.parent);
+  } catch (error) {
+    // Nothing was opened: stop listening (a refused layout, say).
+    closed = true;
+    unsubscribe();
+    undo.free();
+    throw error;
+  }
   // An AI edit made while nobody had the deck open is in the stored file
   // only: bring it in before anyone edits (and saves) without it.
   await serial(() => catchUp(options.stored)).catch((error: unknown) => {

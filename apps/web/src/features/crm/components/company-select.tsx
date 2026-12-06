@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import BuildingsIcon from '@icon/system/regular/buildings.svg';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
@@ -5,8 +6,10 @@ import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import type { CollectionNode } from '@kobalte/core';
 import { Combobox } from '@kobalte/core/combobox';
 import { badgeTriggerClasses, Layer } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { type Accessor, createSignal, Show } from 'solid-js';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
+import { CrmListSkeleton } from './list-state';
 
 export type CompanyOption = { id: string; name: string; domain?: string };
 
@@ -119,9 +122,18 @@ export function CompanySelect(props: {
           <Show
             when={props.value}
             fallback={
-              <span class="truncate text-ink-extra-muted">
-                {props.loading ? 'Loading companies…' : 'Choose a company'}
-              </span>
+              <Show
+                when={!props.loading}
+                fallback={
+                  <Skeleton.Root label={t('crm.loadingCompanies')}>
+                    <Skeleton.Line size="xs" width={96} />
+                  </Skeleton.Root>
+                }
+              >
+                <span class="truncate text-ink-extra-muted">
+                  Choose a company
+                </span>
+              </Show>
             }
           >
             {(company) => (
@@ -160,13 +172,22 @@ export function CompanySelect(props: {
               <Show
                 when={hasMatches()}
                 fallback={
-                  <div class="px-2 py-3 text-center text-xs text-ink-muted">
-                    {props.loading
-                      ? 'Loading companies…'
-                      : search().trim()
+                  <Show
+                    when={!props.loading}
+                    fallback={
+                      <CrmListSkeleton
+                        label={t('crm.loadingCompanies')}
+                        count={4}
+                        panel
+                      />
+                    }
+                  >
+                    <div class="px-2 py-3 text-center text-xs text-ink-muted">
+                      {search().trim()
                         ? `No companies match "${search().trim()}"`
                         : 'No companies yet'}
-                  </div>
+                    </div>
+                  </Show>
                 }
               >
                 <CompanyListbox />
