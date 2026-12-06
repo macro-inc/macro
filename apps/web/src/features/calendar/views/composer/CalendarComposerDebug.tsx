@@ -2,15 +2,24 @@
  * Debug page for the event composer's parts: each row at rest (left) and open
  * (right), per variant, then the whole composer assembled from the same parts
  * for a new and an existing event. Each pair and composer edits its own local
- * draft; Save records the submit on the page and writes nothing. Mounted at
+ * draft; Save records the submit on the page and writes nothing. The phone
+ * sheet's groups and whole composer follow at a phone's width; "Touch
+ * styles" applies the touch sizes a phone gets. Mounted at
  * `/debug/calendar-composer-debug` in local builds.
  */
 
+import { SheetGroup } from '@components/app/mobile/SheetGroup';
 import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-router/mention-links';
 import type { CalendarAttendee } from '@service-storage/generated/schemas/calendarAttendee';
-import { Layer } from '@ui';
+import { Button, Layer } from '@ui';
 import { addDays, addMinutes, format, nextWednesday, set } from 'date-fns';
-import { createSignal, For, type JSX } from 'solid-js';
+import {
+  createSignal,
+  For,
+  type JSX,
+  onCleanup,
+  type ParentProps,
+} from 'solid-js';
 import {
   CalendarCallSummary,
   CallJoinPreview,
@@ -21,12 +30,17 @@ import {
   defaultEditorInitialValues,
   type EventEditorInitialValues,
 } from '../../components/composer/event-form-model';
+import { PhoneComposerMenuRoot } from '../../components/composer/phone-menu/PhoneComposerMenuRoot';
 import { ComposerRecurrence } from '../../components/composer/recurrence/ComposerRecurrence';
 import { CustomRecurrencePanel } from '../../components/composer/recurrence/CustomRecurrenceDialog';
+import { PhoneCalendarGroup } from '../../components/composer/rows/PhoneCalendarGroup';
+import { PhoneDateGroup } from '../../components/composer/rows/PhoneDateGroup';
+import { PhoneGuestsGroup } from '../../components/composer/rows/PhoneGuestsGroup';
 import { useCalendarComposer } from '../../context/calendar-composer-context';
 import { useEventEditor } from '../../hooks/use-event-editor';
 import { createCalendarComposerSetup } from '../../primitives/create-calendar-composer-setup';
 import type { CalendarEvent } from '../../types';
+import { MobileComposer } from './mobile/MobileComposer';
 
 type Variant =
   | 'empty'
@@ -402,6 +416,117 @@ function Assembled(props: {
   );
 }
 
+/** A phone sheet's scroller at a phone's width, in the drawer's fill. */
+function PhoneSheet(
+  props: ParentProps<{
+    label: string;
+    submits: number;
+    tall?: boolean;
+    ref: (element: HTMLDivElement) => void;
+  }>
+) {
+  return (
+    <div class="flex flex-col gap-2">
+      <p class="text-xs text-ink-extra-muted">
+        {props.label}
+        {props.submits ? ` · submitted ${props.submits}× (not saved)` : ''}
+      </p>
+      <div
+        ref={props.ref}
+        class="relative w-97.5 overflow-y-auto rounded-3xl bg-surface py-4"
+        classList={{ 'h-200': props.tall }}
+      >
+        {props.children}
+      </div>
+    </div>
+  );
+}
+
+/** One phone group at rest and open, each over its own draft. */
+function PhonePair(props: {
+  row: string;
+  variant: Variant;
+  part: (open: boolean, scroller: () => HTMLElement | undefined) => JSX.Element;
+}) {
+  const half = (open: boolean) => {
+    const { model, submits } = createDebugComposer(DRAFTS[props.variant]);
+    const [scroller, setScroller] = createSignal<HTMLElement>();
+    return (
+      <PhoneSheet
+        label={`Phone · ${props.row} · ${props.variant} · ${open ? 'open' : 'rest'}`}
+        submits={submits()}
+        ref={setScroller}
+      >
+        <EventComposer.Root model={model}>
+          <PhoneComposerMenuRoot scrollElement={scroller}>
+            <div class="flex flex-col gap-4 px-5">
+              {props.part(open, scroller)}
+            </div>
+          </PhoneComposerMenuRoot>
+        </EventComposer.Root>
+      </PhoneSheet>
+    );
+  };
+  return (
+    <div class="flex flex-wrap items-start gap-10">
+      {half(false)}
+      {half(true)}
+    </div>
+  );
+}
+
+/** The whole phone composer, its footer at the sheet's end. */
+function PhoneAssembled(props: {
+  label: string;
+  variant: Variant;
+  resolveAppLink: ReturnType<typeof useMacroMentionLinkResolver>;
+}) {
+  const draft = DRAFTS[props.variant];
+  const { model, submits } = createDebugComposer(draft);
+  const [scroller, setScroller] = createSignal<HTMLElement>();
+  return (
+    <PhoneSheet
+      label={`Phone composer · ${props.label}`}
+      submits={submits()}
+      tall
+      ref={setScroller}
+    >
+      <EventComposer.Root model={model} class="min-h-full">
+        <MobileComposer
+          scrollElement={scroller}
+          saveError={draft.saveError}
+          resolveAppLink={props.resolveAppLink}
+        />
+      </EventComposer.Root>
+    </PhoneSheet>
+  );
+}
+
+/** Applies the touch sizes and shapes to the whole page while on. */
+function TouchToggle() {
+  const root = document.documentElement;
+  const initial = root.dataset.touchDevice;
+  const [touch, setTouch] = createSignal(initial === 'true');
+  onCleanup(() => {
+    if (initial === undefined) delete root.dataset.touchDevice;
+    else root.dataset.touchDevice = initial;
+  });
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      aria-pressed={touch()}
+      onClick={() => {
+        const next = !touch();
+        setTouch(next);
+        root.dataset.touchDevice = String(next);
+      }}
+    >
+      Touch styles
+    </Button>
+  );
+}
+
 export default function CalendarComposerDebug() {
   const resolveAppLink = useMacroMentionLinkResolver();
   const rows: {
@@ -484,9 +609,42 @@ export default function CalendarComposerDebug() {
       ),
     },
   ];
+  const phoneRows: {
+    row: string;
+    variants: Variant[];
+    part: (
+      open: boolean,
+      scroller: () => HTMLElement | undefined
+    ) => JSX.Element;
+  }[] = [
+    {
+      row: 'When',
+      variants: ['empty', 'existing', 'error', 'all-day multi-day'],
+      part: (open, scroller) => (
+        <PhoneDateGroup scrollElement={scroller} defaultOpen={open} />
+      ),
+    },
+    {
+      row: 'Guests',
+      variants: ['empty', 'filled', 'existing', 'guest copy'],
+      part: (open) => <PhoneGuestsGroup defaultOpen={open} />,
+    },
+    {
+      row: 'Calendar',
+      variants: ['empty', 'existing'],
+      part: (open) => (
+        <SheetGroup>
+          <PhoneCalendarGroup defaultOpen={open} />
+        </SheetGroup>
+      ),
+    },
+  ];
   return (
     <div class="h-full overflow-y-auto bg-panel text-ink">
       <div class="flex flex-col gap-10 p-8">
+        <div>
+          <TouchToggle />
+        </div>
         <For each={rows}>
           {(row) => (
             <section class="flex flex-col gap-6">
@@ -522,6 +680,34 @@ export default function CalendarComposerDebug() {
           <Assembled
             label="all-day multi-day event"
             variant="all-day multi-day"
+            resolveAppLink={resolveAppLink}
+          />
+        </section>
+        <For each={phoneRows}>
+          {(row) => (
+            <section class="flex flex-col gap-6">
+              <For each={row.variants}>
+                {(variant) => (
+                  <PhonePair row={row.row} variant={variant} part={row.part} />
+                )}
+              </For>
+            </section>
+          )}
+        </For>
+        <section class="flex flex-wrap items-start gap-10">
+          <PhoneAssembled
+            label="new event"
+            variant="empty"
+            resolveAppLink={resolveAppLink}
+          />
+          <PhoneAssembled
+            label="existing event"
+            variant="existing"
+            resolveAppLink={resolveAppLink}
+          />
+          <PhoneAssembled
+            label="guest copy"
+            variant="guest copy"
             resolveAppLink={resolveAppLink}
           />
         </section>
