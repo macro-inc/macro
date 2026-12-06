@@ -87,6 +87,21 @@ template.
 
 Use Biome from `nix develop` to match infrastructure CI.
 
+## Microsoft email verification
+
+The Microsoft reconcile lambda requires a signature-verified ID token with an
+email matching UserInfo when supplied, the email used for account linking. Work and school
+accounts must carry a positive `xms_edov` claim. Consumer accounts may omit it,
+so absence is accepted only when the signed token has Microsoft's exact
+consumer tenant ID and issuer. Explicit false, null, or malformed claim values
+remain rejected, including for consumers. Email suffixes and guest `idp` claims
+do not qualify an account for the exception.
+
+Microsoft's [domain-owner verification policy](https://learn.microsoft.com/en-us/entra/identity-platform/reference-breaking-changes#omission-of-email-claims-with-an-unverified-domain-owner)
+considers MSA email verified; its [consumer discovery document](https://login.microsoftonline.com/consumers/v2.0/.well-known/openid-configuration)
+defines the issuer. FusionAuth [only passes signature-verified ID tokens to the lambda](https://fusionauth.io/docs/lambdas/reconcile/openid-connect-response-reconcile).
+The provider must retain issuer discovery and `emailVerifiedClaim: xms_edov`.
+
 # TODO
 - [ ] configure idps
 - [ ] sync prod with pulumi stack

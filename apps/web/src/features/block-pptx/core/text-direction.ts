@@ -20,6 +20,13 @@ const OTHER_DIRECTIONS: { value: TextDirection; label: string }[] = [
   { value: 'wordArtVertRtl', label: 'Stacked, right to left' },
 ];
 
+/** `name` as `formatBody` takes it, or undefined for one the editor has no choice for. */
+export const knownDirection = (
+  name: TextDirectionName
+): TextDirection | undefined =>
+  [...TEXT_DIRECTIONS, ...OTHER_DIRECTIONS].find((d) => d.value === name)
+    ?.value;
+
 /** The choices to offer when `current` is the selection's direction. */
 export const directionChoices = (current: TextDirectionName) => [
   ...TEXT_DIRECTIONS,

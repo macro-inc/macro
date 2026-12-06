@@ -59,6 +59,19 @@ vi.mock('@app/lib/urql-solid/authorization', () => ({
   crmSnapshotAuthorization: () => ({ epoch: 'epoch-1', paused: false }),
 }));
 
+// The page knows the owner's generation, so a restore can predict.
+vi.mock('@graphql-cache/session-generation', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@graphql-cache/session-generation')>();
+  return {
+    ...actual,
+    cacheSessionGeneration: {
+      ...actual.cacheSessionGeneration,
+      confirmed: () => true,
+    },
+  };
+});
+
 // One mounted inbox the cache cannot keep current: each Mail write reads it
 // again once it commits.
 vi.mock('../soup/graphql/active-queries', async () => {

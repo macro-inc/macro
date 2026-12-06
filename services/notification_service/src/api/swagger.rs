@@ -1,10 +1,4 @@
-extern crate notification as notification_crate;
-
 use crate::notification::send::push::PushNotificationData;
-use model::{
-    response::{EmptyResponse, ErrorResponse},
-    version::NotificationServiceApiVersion,
-};
 use model_notifications::{
     ChannelInviteMetadata, ChannelMentionMetadata, ChannelMessageReactionMetadata,
     ChannelMessageSendMetadata, ChannelReplyMetadata, CommentedOnDocumentMetadata,
@@ -14,6 +8,10 @@ use model_notifications::{
     GithubPrReview, GithubPrReviewState, GithubPrStatusChanged, GithubReviewRequested,
     InviteToTeamMetadata, ItemSharedMetadata, NewEmailMetadata,
     RepliedToDocumentCommentThreadMetadata, UserUnsubscribe,
+};
+use shared_types::{
+    response::{EmptyResponse, ErrorResponse},
+    version::NotificationServiceApiVersion,
 };
 use utoipa::OpenApi;
 
@@ -42,16 +40,16 @@ use crate::{
                 user_notification::get_typed_by_event_item_id,
                 user_notification::get_typed_notification_by_id,
                 ping::send_ping,
-                notification_crate::inbound::http::delete_notification,
-                notification_crate::inbound::http::bulk_delete_notifications,
-                notification_crate::inbound::http::bulk_mark_seen,
-                notification_crate::inbound::http::bulk_mark_done,
-                notification_crate::inbound::http::bulk_mark_undone,
+                notification_inbound::http::delete_notification,
+                notification_inbound::http::bulk_delete_notifications,
+                notification_inbound::http::bulk_mark_seen,
+                notification_inbound::http::bulk_mark_done,
+                notification_inbound::http::bulk_mark_undone,
 
                 /// /user_notifications/preferences
-                notification_crate::inbound::http::preferences::get_notification_type_preferences,
-                notification_crate::inbound::http::preferences::disable_notification_type,
-                notification_crate::inbound::http::preferences::enable_notification_type,
+                notification_inbound::http::preferences::get_notification_type_preferences,
+                notification_inbound::http::preferences::disable_notification_type,
+                notification_inbound::http::preferences::enable_notification_type,
 
                 /// /unsubscribe
                 unsubscribe::get_unsubscribes::handler,
@@ -78,7 +76,7 @@ use crate::{
                         EmptyResponse,
                         ErrorResponse,
                         CreateNotification,
-                        notification_crate::domain::models::device::DeviceRequest,
+                        notification_core::models::device::DeviceRequest,
                         UnsubscribeItemPathParams,
                         unsubscribe::items::BulkItem,
                         unsubscribe::items::BulkSetItemsRequest,
@@ -87,16 +85,16 @@ use crate::{
                         notification_settings::ChannelNotificationSettingsResponse,
                         notification_settings::ListChannelNotificationSettingsResponse,
                         notification_settings::UpdateChannelNotificationSettingsRequest,
-                        notification_crate::domain::channel_settings::ChannelNotificationKind,
+                        notification_core::channel_settings::ChannelNotificationKind,
                         notification_settings::sections::SectionNotificationSettingsResponse,
                         notification_settings::sections::ListSectionNotificationSettingsResponse,
                         notification_settings::sections::UpdateSectionNotificationSettingsRequest,
                         notification_settings::agent_sessions::AgentSessionNotificationSettingsResponse,
                         notification_settings::agent_sessions::ListAgentSessionNotificationSettingsResponse,
                         notification_settings::agent_sessions::UpdateAgentSessionNotificationSettingsRequest,
-                        notification_crate::domain::agent_session_settings::AgentSessionNotificationKind,
-                        notification_crate::domain::section_settings::ChannelSection,
-                        notification_crate::domain::section_settings::SectionMute,
+                        notification_core::agent_session_settings::AgentSessionNotificationKind,
+                        notification_core::section_settings::ChannelSection,
+                        notification_core::section_settings::SectionMute,
                         DeviceType,
                         PushNotificationData,
                         NewEmailMetadata,
@@ -138,9 +136,9 @@ use crate::{
                         user_notification::GetAllUserNotificationsResponse,
 
                         // WebSocket notification payload
-                        notification_crate::domain::models::queue_message::ConnGatewayNotificationPayload,
-                        notification_crate::inbound::http::BulkGetByEventItemIdsRequest,
-                        notification_crate::inbound::http::preferences::GetNotificationTypePreferencesResponse,
+                        notification_core::models::queue_message::ConnGatewayNotificationPayload,
+                        notification_inbound::http::BulkGetByEventItemIdsRequest,
+                        notification_inbound::http::preferences::GetNotificationTypePreferencesResponse,
                 ),
         ),
         tags(

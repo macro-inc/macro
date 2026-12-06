@@ -5,16 +5,19 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use github::domain::{
-    models::{GithubError, GithubLinkStatus},
-    ports::GithubLinkService,
-};
-use macro_authorization::{AccountHolderOrInternal, MacroAuthorizationExtractor};
 use macro_middleware::tracking::ClientIp;
-use model::response::{EmptyResponse, ErrorResponse};
 use serde_utils::urlencode::UrlEncoded;
+use shared_types::response::{EmptyResponse, ErrorResponse};
 use upstream_error::{UpstreamError, UpstreamErrorResponse};
 use url::Url;
+use {
+    github_core::models::GithubError, github_core::models::GithubLinkStatus,
+    github_core::ports::GithubLinkService,
+};
+use {
+    macro_authorization_inbound::AccountHolderOrInternal,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 use crate::{
     account_link_state::{AccountLinkState, LinkProvider, sign_account_link_state},

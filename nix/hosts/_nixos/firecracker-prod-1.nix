@@ -88,7 +88,7 @@
     # The harness's egress, its VPC's NAT (shared with dev).
     apiSources = [ "35.171.97.195" ];
     clientCertificates = [ ./certs/control-plane-prod.crt ];
-    # ROOT_DISK_GIB in crates/hosted_runtimes/src/domain/image.rs.
+    # ROOT_DISK_GIB in crates/ai/teammates/hosted_runtimes/core/src/image.rs.
     storage.goldenRootDiskGib = 32;
     datadog.apiKeyFile = "/var/lib/macro/datadog-api-key";
     environment = "prod";

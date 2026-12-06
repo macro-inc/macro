@@ -14,6 +14,7 @@ const deck = {
       id: 256,
       index: 0,
       layout: 'Title',
+      background: { kind: 'none', own: false },
       hidden: false,
       shapes: [
         {

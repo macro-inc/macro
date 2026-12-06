@@ -13,11 +13,12 @@ import { Item } from '@ui';
 import { For, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
-  type ActName,
   agoParts,
+  type Feeling,
   type FeelingPoint,
   nudgesOf,
   PEOPLE_DIMENSIONS,
+  type PeopleAct,
   type PeopleChannel,
   type PeopleDimension,
   type PeopleStatus,
@@ -175,14 +176,14 @@ function dimensionColor(dimension: PeopleDimension): string {
 }
 
 /** What an act moved: "+Trust", "−−Trust" for a lot, or nothing. */
-export function Nudges(props: { act: ActName }) {
+export function Nudges(props: { moved: Feeling }) {
   const sign = (up: boolean, strong: boolean) => {
     const mark = up ? '+' : '−';
     return strong ? `${mark}${mark}` : mark;
   };
   return (
     <Show
-      when={nudgesOf(props.act).length > 0}
+      when={nudgesOf(props.moved).length > 0}
       fallback={
         <span class="text-xs text-ink-muted">
           {t('teammatePeople.movedNothing')}
@@ -190,7 +191,7 @@ export function Nudges(props: { act: ActName }) {
       }
     >
       <span data-people-nudges class="inline-flex flex-wrap gap-1">
-        <For each={nudgesOf(props.act)}>
+        <For each={nudgesOf(props.moved)}>
           {(nudge) => (
             <span
               data-people-nudge={`${nudge.up ? '+' : '-'}${nudge.dimension}`}
@@ -213,7 +214,12 @@ export function Nudges(props: { act: ActName }) {
 }
 
 /** A moment on the chart: an interaction that moved the feeling. */
-export type ChartMoment = { id: string; at: string; act: ActName };
+export type ChartMoment = {
+  id: string;
+  at: string;
+  act: PeopleAct;
+  moved: Feeling;
+};
 
 const CHART_WIDTH = 300;
 const CHART_HEIGHT = 120;
@@ -260,7 +266,7 @@ export function FeelingChart(props: {
     props.series.find((point) => Date.parse(point.at) >= Date.parse(at)) ??
     props.series.at(-1);
   const dotFor = (moment: ChartMoment) => {
-    const dimension = nudgesOf(moment.act)[0]?.dimension ?? 'like';
+    const dimension = nudgesOf(moment.moved)[0]?.dimension ?? 'like';
     return {
       dimension,
       left: (xOf(moment.at) / CHART_WIDTH) * 100,

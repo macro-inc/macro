@@ -1,9 +1,13 @@
 import { expect, type Page, test } from '@playwright/test';
-import { serveFromNode } from '../../calendar/browser-test/serve-from-node';
+import {
+  openFixture,
+  serveFromNode,
+} from '../../calendar/browser-test/serve-from-node';
+
+test.beforeEach(({ page }) => serveFromNode(page));
 
 async function openDetails(page: Page, query: string) {
-  await serveFromNode(page);
-  await page.goto(`/?${query}`);
+  await openFixture(page, `/?${query}`);
   await page
     .getByRole('button', { name: 'Planning review', exact: true })
     .click();

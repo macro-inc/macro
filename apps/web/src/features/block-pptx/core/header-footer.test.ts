@@ -17,6 +17,7 @@ const slide = (
   index: id,
   layout,
   hidden: false,
+  background: { kind: 'none', own: false },
   shapes: [],
   headerFooter,
 });

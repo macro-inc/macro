@@ -1,8 +1,10 @@
 use chrono::Utc;
-use email::domain::events::{
-    EmailEventOrigin, MessageReceivedMetadata, MessageSentMetadata, ThreadReadMetadata,
-};
+use email_core::focus::{FocusCategory, FocusVerdict};
 use macro_user_id::user_id::MacroUserIdStr;
+use {
+    email_core::events::EmailEventOrigin, email_core::events::MessageReceivedMetadata,
+    email_core::events::MessageSentMetadata, email_core::events::ThreadReadMetadata,
+};
 
 use super::*;
 
@@ -140,4 +142,56 @@ async fn failed_reads_neither_start_nor_end_a_loss() {
         started.elapsed(),
         2 * ASSIGNMENT_CHECK_INTERVAL + UNASSIGNED_LIMIT
     );
+}
+
+#[test]
+fn only_new_incoming_mail_can_draft_ahead_of_time() {
+    let thread_id = Uuid::new_v4();
+    assert_eq!(
+        owner_of_incoming(&received(thread_id, false)),
+        Some(owner())
+    );
+    assert_eq!(owner_of_incoming(&received(thread_id, true)), None);
+    let sent = EmailTopicEvent::MessageSent(MessageSentMetadata {
+        link_id: Uuid::new_v4(),
+        owner: owner(),
+        actor: None,
+        message_id: Uuid::new_v4(),
+        provider_message_id: "p".to_owned(),
+        thread_id,
+        provider_thread_id: "t".to_owned(),
+        subject: None,
+        to_emails: Vec::new(),
+        cc_emails: Vec::new(),
+        origin: EmailEventOrigin::ProviderSync,
+        sent_at: Utc::now(),
+    });
+    assert_eq!(owner_of_incoming(&sent), None);
+}
+
+fn verdict(is_focus: bool, needs_reply: bool) -> FocusVerdict {
+    FocusVerdict {
+        is_focus,
+        pinned: false,
+        calendar_hold_until: None,
+        category: FocusCategory::Customer,
+        needs_reply,
+        needs_follow_up: false,
+        awaiting_reply: false,
+        importance: 60,
+        importance_rate: 0,
+    }
+}
+
+#[test]
+fn only_new_focus_mail_waiting_on_a_reply_is_drafted_ahead_of_time() {
+    let new_mail =
+        |is_focus, needs_reply| ClassifyOutcome::Classified(verdict(is_focus, needs_reply));
+
+    assert!(drafts_ahead(&new_mail(true, true)));
+    assert!(!drafts_ahead(&new_mail(false, true)));
+    assert!(!drafts_ahead(&new_mail(true, false)));
+    let redecided = ClassifyOutcome::Redecided(verdict(true, true));
+    assert!(!drafts_ahead(&redecided));
+    assert!(!drafts_ahead(&ClassifyOutcome::UpToDate));
 }

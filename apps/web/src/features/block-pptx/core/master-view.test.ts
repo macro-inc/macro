@@ -53,7 +53,14 @@ function master(): MasterOutline {
 }
 
 function slide(id: number, index: number): SlideOutline {
-  return { id, index, layout: '', hidden: false, shapes: [] };
+  return {
+    id,
+    index,
+    layout: '',
+    hidden: false,
+    background: { kind: 'none', own: false },
+    shapes: [],
+  };
 }
 
 function deck(masters = [master()]): DeckOutline {

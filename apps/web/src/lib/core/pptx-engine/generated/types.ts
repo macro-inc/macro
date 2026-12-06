@@ -146,6 +146,40 @@ export type AnimationStart =
   /**  When the previous animation has finished. */
   | 'afterPrevious';
 
+/**  A slide's effective background. */
+export type BackgroundOutline = {
+  /**  Paint kind, as for fills. */
+  kind: FillKind;
+  /**
+   *  `#RRGGBB` of a solid background (a gradient's first stop, a pattern's
+   *  foreground).
+   */
+  color?: string;
+  /**  Opacity of a translucent solid background. */
+  alpha?: number;
+  /**  Stops and direction of a gradient background. */
+  gradient?: GradientOutline;
+  /**  The slide sets its own background (else it follows its layout). */
+  own: boolean;
+};
+
+/**  A shape's effective text box settings. */
+export type BodyOutline = {
+  /**  Vertical alignment: `top`, `middle`, or `bottom`. */
+  anchor: string;
+  /**  Margins `[left, top, right, bottom]` (points). */
+  insets: [number, number, number, number];
+  /**  Lines wrap at the box width. */
+  wrap: boolean;
+  /**  Number of text columns. */
+  columns: number;
+  /**
+   *  `none`, `shrink` (shrink text on overflow), or `resize` (resize shape
+   *  to fit text).
+   */
+  autofit: string;
+};
+
 /**  Text box (body) changes. */
 export type BodyPatch = {
   /**  `top`, `middle`, `bottom`. */
@@ -291,6 +325,95 @@ export type CellRef = {
   col: number;
 };
 
+/**  One cell a [`EditOp::SetChartCells`](super::EditOp::SetChartCells) writes. */
+export type ChartCellEdit = {
+  /**  The cell on the chart's data sheet (`B2`). */
+  cell: string;
+  /**  What it holds. */
+  value: ChartCellValue;
+};
+
+/**  A formula's calculated result in a [`ChartCellValue::Formula`]. */
+export type ChartCellResult =
+  /**  No result. */
+  | { type: 'empty' }
+  /**  A number. */
+  | {
+      type: 'number';
+      /**  The value. */
+      value: number;
+    }
+  /**  Text. */
+  | {
+      type: 'text';
+      /**  The text. */
+      text: string;
+    }
+  /**  `TRUE` or `FALSE`. */
+  | {
+      type: 'bool';
+      /**  The value. */
+      value: boolean;
+    }
+  /**  An error such as `#DIV/0!`. */
+  | {
+      type: 'error';
+      /**  The error as Excel writes it. */
+      code: string;
+    };
+
+/**
+ *  What a cell of a chart's workbook holds after a
+ *  [`EditOp::SetChartCells`](super::EditOp::SetChartCells).
+ */
+export type ChartCellValue =
+  /**  Nothing (the cell keeps its style). */
+  | { type: 'empty' }
+  /**  A number. */
+  | {
+      type: 'number';
+      /**  The value. */
+      value: number;
+    }
+  /**  Text. */
+  | {
+      type: 'text';
+      /**  The text. */
+      text: string;
+    }
+  /**
+   *  A formula, with the result the editor calculated for it (the engine
+   *  doesn't evaluate formulas).
+   */
+  | {
+      type: 'formula';
+      /**  The formula without its leading `=` (`SUM(B2:B3)`). */
+      formula: string;
+      /**  Its calculated result. */
+      result: ChartCellResult;
+    };
+
+/**
+ *  Where a chart's data lives on its data sheet, as cell ranges without the
+ *  sheet (`B1:L1`).
+ */
+export type ChartDataRanges = {
+  /**  The category labels: one row or column (absent when the chart has none). */
+  categories?: string;
+  /**  The series in plot order. */
+  series: ChartSeriesRange[];
+};
+
+/**  Where a chart's data lives in its embedded workbook. */
+export type ChartDataSource = {
+  /**  The workbook's part (its bytes come from `embeddedBytes`). */
+  workbook: string;
+  /**  The data sheet's name. */
+  sheet: string;
+  /**  The cells the chart reads. */
+  ranges: ChartDataRanges;
+};
+
 /**  How a bar, line, or area chart's series combine. */
 export type ChartGrouping =
   /**  Side by side. */
@@ -352,13 +475,38 @@ export type ChartOutline = {
   categories: string[];
   /**  Series in plot order. */
   series: ChartSeriesOutline[];
+  /**  The chart's plots, in document order (one, except for combinations). */
+  plots: ChartPlotOutline[];
   /**
-   *  Whether setChartData/setChartType can rewrite this chart (single plot
-   *  of bar/column/line/pie/doughnut/area with cached or literal data).
-   *  Combo charts, scatter/bubble/stock/surface/radar, and charts without
-   *  data caches are false.
+   *  Whether setChartData/setChartType can rewrite this chart: every plot
+   *  a type the editor makes, with cached data, held in workbook cells
+   *  (any type, combinations included) or in caches (a single bar, column,
+   *  line, pie, doughnut, or area plot). Charts without data caches are
+   *  false.
    */
   editable: boolean;
+  /**
+   *  Where an editable chart's data lives in its embedded workbook, when
+   *  its formulas name one sheet's rows or columns: what `setChartCells`
+   *  edits.
+   */
+  data?: ChartDataSource;
+};
+
+/**
+ *  One plot of a chart: a combination chart has several (columns with a
+ *  line, often on a secondary axis).
+ */
+export type ChartPlotOutline = {
+  /**
+   *  `bar`, `column`, `line`, `pie`, `doughnut`, `area`, `scatter`,
+   *  `radar`, `bubble`, or `stock`.
+   */
+  kind: string;
+  /**  `clustered`, `stacked`, `percentStacked`, or `standard` (bars, lines, areas). */
+  grouping?: string;
+  /**  Whether the plot is drawn against a second pair of axes. */
+  secondaryAxis: boolean;
 };
 
 /**  A series color for [`EditOp::FormatChart`](super::EditOp::FormatChart). */
@@ -373,22 +521,82 @@ export type ChartSeriesColor = {
 export type ChartSeriesData = {
   /**  Series name (legend text). */
   name: string;
-  /**  One value per category (`null` for a blank). */
+  /**
+   *  One value per category (`null` for a blank); a scatter or bubble
+   *  series' y values.
+   */
   values: (number | null)[];
+  /**
+   *  A scatter or bubble series' x values, one per value (kept when
+   *  omitted; a new series shares or copies the previous one's).
+   */
+  x?: (number | null)[];
+  /**
+   *  A bubble series' sizes, one per value (kept when omitted; 1 for a
+   *  new series).
+   */
+  sizes?: (number | null)[];
+  /**
+   *  For a new series of a combination chart: the index of the plot it
+   *  joins (the outline's `plots`; the last series' plot when omitted).
+   */
+  plot?: number;
 };
 
 /**  One series of a chart. */
 export type ChartSeriesOutline = {
   /**  Series name. */
   name: string;
-  /**  Values per category (`null` for blanks). */
+  /**  Values per category (`null` for blanks), exactly as cached. */
   values: (number | null)[];
+  /**
+   *  Excel number format of the values (`c:numCache/c:formatCode`), when
+   *  the series has one other than an empty code.
+   */
+  formatCode?: string;
+  /**
+   *  Number formats single points override `formatCode` with
+   *  (`c:pt/@formatCode`), per value; empty when no point has one.
+   */
+  pointFormatCodes?: (string | null)[];
   /**  Series fill/line color as `#RRGGBB` when explicit. */
   color?: string;
+  /**  Index of the series' plot in [`ChartOutline::plots`]. */
+  plot: number;
+  /**  Scatter and bubble x values (`null` for blanks). */
+  x?: (number | null)[];
+  /**  Bubble sizes (`null` for blanks). */
+  sizes?: (number | null)[];
 };
 
-/**  A collaborative presentation's maps: container → key → value. */
-export type CollabEntries = { [key in string]: { [key in string]: string } };
+/**  Where one series' name and values live. */
+export type ChartSeriesRange = {
+  /**  The name's cell (absent for a name the chart holds itself). */
+  name?: string;
+  /**
+   *  The values (y values of a scatter or bubble series): one row or
+   *  column, as long as the categories.
+   */
+  values: string;
+  /**  A scatter or bubble series' x values, as long as its values. */
+  x?: string;
+  /**  A bubble series' sizes, as long as its values. */
+  sizes?: string;
+  /**
+   *  The chart's series this range is for (0-based, in plot order), so a
+   *  series keeps its plot and formatting when an earlier one is removed.
+   *  Once any range names one, ranges without it are new series and series
+   *  no range names are removed; with none, series match by position.
+   */
+  series?: number;
+};
+
+/**  One change to the shared maps. */
+export type CollabChange =
+  /**  A string-map entry. */
+  | EntryChange
+  /**  A shared text. */
+  | TextChange;
 
 /**  A comment thread on a slide. */
 export type CommentOutline = {
@@ -514,6 +722,28 @@ export type DeckOutline = {
    */
   guides?: GuideOutline[];
 };
+
+/**  One step of a rich-text delta (the shape Loro's `applyDelta` takes). */
+export type DeltaOp =
+  /**  Keep characters, changing the listed attributes (`None` removes one). */
+  | ({
+      /**  How many. */
+      retain: number;
+      /**  Attribute changes. */
+      attributes?: { [key in string]: string | null };
+    } & { delete?: never; insert?: never })
+  /**  Insert text with exactly these attributes. */
+  | ({
+      /**  The text. */
+      insert: string;
+      /**  Its attributes. */
+      attributes?: { [key in string]: string };
+    } & { delete?: never; retain?: never })
+  /**  Delete characters. */
+  | ({
+      /**  How many. */
+      delete: number;
+    } & { attributes?: never; insert?: never; retain?: never });
 
 /**  One edit operation. */
 export type EditOp =
@@ -942,17 +1172,78 @@ export type EditOp =
       /**  Series in plot order (one value per category). */
       series: ChartSeriesData[];
     }
-  /**  Changes a chart's type (the chart must be `editable` in the outline). */
+  /**
+   *  Writes cells of a chart's embedded workbook, as its Edit Data grid
+   *  does, and optionally moves the chart's data to other cells
+   *  (`ranges`, which also adds or removes series). The chart's caches
+   *  are then read back from the workbook. The chart must have `data` in
+   *  the outline.
+   */
+  | {
+      op: 'setChartCells';
+      /**  Slide id. */
+      slide: number;
+      /**  Graphic frame id. */
+      shape: number;
+      /**  Cells to write on the chart's data sheet. */
+      cells: ChartCellEdit[];
+      /**  Where the chart's data lives after the edit (kept when omitted). */
+      ranges?: ChartDataRanges | null;
+    }
+  /**
+   *  Changes a chart's type: every series of a combination chart joins
+   *  the one new plot. Scatter and bubble series take the categories as
+   *  their x values (and give them back); a bubble chart gives series
+   *  without sizes a size of 1; a stock chart needs 3 series (high, low,
+   *  close) or 4 (open, high, low, close).
+   */
   | {
       op: 'setChartType';
       /**  Slide id. */
       slide: number;
       /**  Graphic frame id. */
       shape: number;
-      /**  `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`. */
+      /**
+       *  `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,
+       *  `scatter`, `bubble`, `radar`, `stock`, or `surface`.
+       */
       kind: string;
-      /**  `clustered`, `stacked`, `percentStacked`, or `standard` (kept or the type's default when omitted). */
+      /**
+       *  `clustered`, `stacked`, `percentStacked`, or `standard` for bar,
+       *  column, line, and area charts (kept or the type's default when omitted).
+       */
       grouping?: string | null;
+      /**
+       *  Scatter: `marker` (default), `lineMarker`, `line`, `smoothMarker`,
+       *  or `smooth`. Radar: `standard` (default), `marker`, or `filled`.
+       *  Surface: `3d` (default), `wireframe3d`, `contour`, or
+       *  `wireframeContour`.
+       */
+      style?: string;
+    }
+  /**
+   *  Changes one series' chart type, as PowerPoint's Combo chart does: the
+   *  series moves into a bar, column, line, or area plot on the primary or
+   *  secondary axis (created when the chart has none, removed when left
+   *  empty). Only bar, column, line, and area charts combine.
+   */
+  | {
+      op: 'setSeriesChartType';
+      /**  Slide id. */
+      slide: number;
+      /**  Graphic frame id. */
+      shape: number;
+      /**  The series' index in the outline's `series`. */
+      series: number;
+      /**  `bar`, `column`, `line`, or `area`. */
+      kind: string;
+      /**
+       *  `clustered`, `stacked`, `percentStacked`, or `standard` (joins a
+       *  plot of that kind whatever its grouping when omitted).
+       */
+      grouping?: string;
+      /**  On the secondary axis (kept when omitted). */
+      secondaryAxis?: boolean;
     }
   /**  Changes a chart's title, legend, data labels, or series colors (omitted fields stay). */
   | {
@@ -1880,6 +2171,44 @@ export type EffectsOutline = {
   inherited: boolean;
 };
 
+/**  One font file the presentation embeds. */
+export type EmbeddedFont = {
+  /**  The family the presentation names it by (`p:font@typeface`). */
+  typeface: string;
+  /**  Its style slot. */
+  slot: FontSlot;
+  /**  Its part name. */
+  part: string;
+  /**  Whether it is drawn. */
+  status: EmbeddedFontStatus;
+};
+
+/**  Whether an embedded font is drawn, and if not, why. */
+export type EmbeddedFontStatus =
+  /**  Drawn; its license allows any use. */
+  | 'installable'
+  /**  Drawn; its license allows viewing and editing this document. */
+  | 'editable'
+  /**
+   *  Drawn; its license allows viewing and printing this document (the
+   *  specification asks for read-only documents; the engine still draws it
+   *  while editing, so the text keeps its look).
+   */
+  | 'previewPrint'
+  /**  Not drawn: its license forbids embedding. */
+  | 'restricted'
+  /**  Not drawn: the part is missing or is not a font. */
+  | 'unreadable';
+
+/**
+ *  A collaborative presentation's maps: container → key → value, and the
+ *  shared texts (format 2).
+ */
+export type Entries = {
+  /**  The shared texts by key. */
+  pptxText?: { [key in string]: TextEntry };
+} & { [key in string]: { [key in string]: string } };
+
 /**  One entry written (`value`) or deleted (`None`). */
 export type EntryChange = {
   /**  The map. */
@@ -1923,6 +2252,23 @@ export type EquationOutline = {
   display: boolean;
 };
 
+/**  How a shape, line, or background is painted. */
+export type FillKind =
+  /**  No paint. */
+  | 'none'
+  /**  One color. */
+  | 'solid'
+  /**  A gradient. */
+  | 'gradient'
+  /**  A two-color pattern. */
+  | 'pattern'
+  /**  A picture. */
+  | 'picture'
+  /**  The enclosing group's fill. */
+  | 'group'
+  /**  A paint the engine has no name for, as written. */
+  | (string & {});
+
 /**  A fill specification. */
 export type FillSpec =
   /**  No fill. */
@@ -1951,6 +2297,23 @@ export type FindOptions = {
   /**  Only match whole words (no letter, digit, or `_` on either side). */
   wholeWord?: boolean;
 };
+
+/**  How one requested family is drawn. */
+export type FontResolution = {
+  /**  The family asked about. */
+  family: string;
+} & Resolution;
+
+/**  The style slot an embedded font fills. */
+export type FontSlot =
+  /**  `p:regular`. */
+  | 'regular'
+  /**  `p:bold`. */
+  | 'bold'
+  /**  `p:italic`. */
+  | 'italic'
+  /**  `p:boldItalic`. */
+  | 'boldItalic';
 
 /**
  *  One path of a shape's outline: sub-paths filled together (a sub-path
@@ -1986,6 +2349,14 @@ export type GlowOutline = {
   transparency: number;
   /**  Size in points. */
   sizePt: number;
+};
+
+/**  A gradient fill's stops and direction, in the terms `setFill` takes. */
+export type GradientOutline = {
+  /**  `#RRGGBB` of each stop, in order. */
+  colors: string[];
+  /**  Degrees of a linear gradient; `None` for a path (radial) gradient. */
+  angle?: number;
 };
 
 /**  Which way a drawing guide runs. */
@@ -2087,8 +2458,38 @@ export type LineBox = {
   baseline: number;
   /**  Bottom of the line. */
   bottom: number;
+  /**
+   *  Top of the text itself: the line's fonts' tall letters plus the space
+   *  their descent leaves under the letters, so a selection's padding is
+   *  the same above and below. Selections and the caret span the text, as
+   *  in PowerPoint, not the line box (whose spacing sits above the text).
+   */
+  textTop: number;
+  /**  Bottom of the text itself: the deepest descent below the baseline. */
+  textBottom: number;
   /**  Caret stops from the first character to just after the last. */
   stops: CaretStop[];
+};
+
+/**  A shape's effective outline. */
+export type LineOutline = {
+  /**  The outline paints nothing (`setLine` with `none`). */
+  none: boolean;
+  /**  Paint kind, as for fills. */
+  kind: FillKind;
+  /**
+   *  `#RRGGBB` of a solid outline (a gradient's first stop, a pattern's
+   *  foreground).
+   */
+  color?: string;
+  /**  Width in points. */
+  width: number;
+  /**  Dash preset (`solid`, `sysDot`, `dash`...), or `custom`. */
+  dash: string;
+  /**  Start arrowhead: `none`, `triangle`, `stealth`, `diamond`, `oval`, `arrow`. */
+  head: string;
+  /**  End arrowhead, as `head`. */
+  tail: string;
 };
 
 /**  Outline changes. */
@@ -2294,8 +2695,8 @@ export type NewShape =
        *  Process), `chevron1` (Basic Chevron Process), `cycle2` (Basic
        *  Cycle), `radial1` (Basic Radial: the first item is the center,
        *  level-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`
-       *  (Organization Chart), `venn1` (Basic Venn), or `pyramid1` (Basic
-       *  Pyramid).
+       *  (Organization Chart), `hierarchy4` (Table Hierarchy), `venn1`
+       *  (Basic Venn), or `pyramid1` (Basic Pyramid).
        */
       layout: string;
       /**
@@ -2350,6 +2751,27 @@ export type ParagraphAlign =
   /**  An alignment the engine has no name for, as written. */
   | (string & {});
 
+/**
+ *  A paragraph's effective format, in the units the editor's paragraph
+ *  commands take.
+ */
+export type ParagraphFormatOutline = {
+  /**  `left`, `center`, `right`, `justify`, or `distributed`. */
+  align: string;
+  /**  Indent before text (points). */
+  marginLeft: number;
+  /**  First-line indent relative to `margin_left` (points; negative hangs). */
+  indent: number;
+  /**  Space before, in points (absent when given as a percent of the text). */
+  spaceBefore?: number;
+  /**  Space after, in points (absent when given as a percent of the text). */
+  spaceAfter?: number;
+  /**  Line spacing as a multiple of single (absent when exact points). */
+  lineSpacing?: number;
+  /**  Exact line spacing in points (absent when a multiple). */
+  lineSpacingPoints?: number;
+};
+
 /**  One paragraph of a shape's text. */
 export type ParagraphOutline = {
   /**  Text (`\u{b}` marks line breaks, U+FFFC an equation). */
@@ -2358,6 +2780,11 @@ export type ParagraphOutline = {
   level: number;
   /**  The paragraph's equations, in order. */
   equations?: EquationOutline[];
+  /**
+   *  The paragraph's effective alignment, indents and spacing, inherited
+   *  or not (shapes whose text the model resolves).
+   */
+  format?: ParagraphFormatOutline;
 };
 
 /**  The resolved formatting of a paragraph. */
@@ -2603,6 +3030,25 @@ export type RepeatUntil =
   | 'untilNextClick'
   /**  Until the slide ends. */
   | 'untilEndOfSlide';
+
+/**  How a requested family is drawn. */
+export type Resolution =
+  /**  A registered face of that family. */
+  | { kind: 'exact' }
+  /**  The document's own embedded face. */
+  | { kind: 'embedded' }
+  /**  Its metric-compatible (or closest) replacement from [`SUBSTITUTES`]. */
+  | {
+      kind: 'substitute';
+      /**  The family drawn instead. */
+      drawnWith: string;
+    }
+  /**  The generic replacement for its kind (sans, serif, monospace). */
+  | {
+      kind: 'fallback';
+      /**  The family drawn instead. */
+      drawnWith: string;
+    };
 
 /**  Character formatting changes (`None` = leave unchanged). */
 export type RunPatch = {
@@ -2894,6 +3340,19 @@ export type ShapeOutline = {
   geometry?: string;
   /**  Solid fill as `#RRGGBB`. */
   fill?: string;
+  /**
+   *  The kind of the effective fill (`none`, `solid`, `gradient`,
+   *  `pattern`, `picture`, `group`), inherited or not.
+   */
+  fillKind?: FillKind;
+  /**  Opacity of a translucent solid fill (`setFill`'s `alpha`). */
+  fillAlpha?: number;
+  /**  Stops and direction of a gradient fill. */
+  fillGradient?: GradientOutline;
+  /**  The effective outline, inherited or not (shapes, pictures, connectors). */
+  line?: LineOutline;
+  /**  The effective text box settings, for shapes with text. */
+  body?: BodyOutline;
   /**  Whether the shape can hold text (text ops apply). */
   textEditable: boolean;
   /**
@@ -2956,6 +3415,8 @@ export type SlideOutline = {
   layoutGuides?: GuideOutline[];
   /**  Comment threads (PowerPoint's Comments pane), in the order they were added. */
   comments?: CommentOutline[];
+  /**  The background the slide shows, its own or its layout's and master's. */
+  background: BackgroundOutline;
 };
 
 /**
@@ -3091,8 +3552,8 @@ export type SmartArtEdit =
        *  List), `hList1` (Horizontal Bullet List), `process1` (Basic
        *  Process), `chevron1` (Basic Chevron Process), `cycle2` (Basic
        *  Cycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),
-       *  `orgChart1` (Organization Chart), `venn1` (Basic Venn), or
-       *  `pyramid1` (Basic Pyramid); a full id
+       *  `orgChart1` (Organization Chart), `hierarchy4` (Table Hierarchy),
+       *  `venn1` (Basic Venn), or `pyramid1` (Basic Pyramid); a full id
        *  (`urn:microsoft.com/office/officeart/2005/8/layout/process1`) or
        *  the display name also works.
        */
@@ -3328,6 +3789,12 @@ export type TableStyleOutline = {
   bandCol: boolean;
 };
 
+/**  One change to the `pptxText` container. */
+export type TextChange = {
+  /**  The text's key. */
+  text: string;
+} & TextEdit;
+
 /**  A text direction (`ST_TextVerticalType`). */
 export type TextDirection =
   /**  Horizontal. */
@@ -3363,6 +3830,40 @@ export type TextDirectionName =
   | 'wordArtVertRtl'
   /**  A direction the engine has no name for, as written. */
   | (string & {});
+
+/**  A change to one shared text. */
+export type TextEdit =
+  /**
+   *  The text is new, or replaced whole (what a peer sends for a text
+   *  another peer changed: its current state).
+   */
+  | {
+      op: 'set';
+      /**  The whole entry. */
+      entry: TextEntry;
+    }
+  /**
+   *  Edits to the text: the head when it changed, and a rich-text delta
+   *  whose counts are UTF-16 code units (as Loro's JavaScript text
+   *  counts).
+   */
+  | {
+      op: 'update';
+      /**  The new head. */
+      head?: string;
+      /**  The text delta. */
+      delta?: DeltaOp[];
+    }
+  /**  The text is gone. */
+  | { op: 'delete' };
+
+export type TextEntry = {
+  raw: string;
+  hash: string;
+  tag: string;
+  head: string;
+  text: DeltaOp[];
+};
 
 /**  A laid-out text body, for carets, selections, and hit testing. */
 export type TextLayoutInfo = {

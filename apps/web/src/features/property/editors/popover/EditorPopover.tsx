@@ -2,12 +2,14 @@ import { useIsInsideHoverCard } from '@core/component/HoverCard';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { isEditableInput } from '@core/util/isEditableInput';
 import { cn, Dropdown } from '@ui';
+import type { DropdownContentProps } from '@ui/components/Dropdown';
 import { type JSX, onCleanup, onMount, useContext } from 'solid-js';
 import { PropertyRootContext } from '../../core/context';
 
 type EditorPopoverProps = {
   children: JSX.Element;
   class?: string;
+  depth?: DropdownContentProps['depth'];
   /** Mount inside the nearest portal scope when hosted in a modal. */
   portalScope?: 'local';
   /** Where the popover mounts in place of the page body. */
@@ -135,7 +137,7 @@ export function EditorPopover(props: EditorPopoverProps) {
       onOpenAutoFocus={keepFocusOnOpen}
       onPointerDown={keepFocusOnTap}
       onMouseDown={keepFocusOnTap}
-      depth={3}
+      depth={props.depth}
     >
       <Dropdown.Group
         class="p-0 gap-0 flex-1 min-h-0"

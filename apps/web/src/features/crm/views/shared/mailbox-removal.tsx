@@ -1,8 +1,8 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Key } from '@solid-primitives/keyed';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
   type JSX,
@@ -147,7 +147,9 @@ export function SharedMailboxesSection(props: {
         <Switch>
           <Match when={props.query.isPending}>
             <SettingsCard>
-              <ListSkeleton.Bar class="m-4 h-16 rounded-xl" />
+              <Skeleton.Root label="Loading mailboxes" class="m-4">
+                <Skeleton.Box radius="xl" class="h-16 w-full" />
+              </Skeleton.Root>
             </SettingsCard>
           </Match>
           <Match when={props.query.isError || mailboxes().length > 0}>
@@ -385,7 +387,9 @@ export function TrashRemovalPage(props: {
         <Match when={props.query.isPending}>
           <SettingsSection>
             <SettingsCard>
-              <ListSkeleton.Bar class="m-4 h-16 rounded-xl" />
+              <Skeleton.Root label="Loading mailboxes" class="m-4">
+                <Skeleton.Box radius="xl" class="h-16 w-full" />
+              </Skeleton.Root>
             </SettingsCard>
           </SettingsSection>
         </Match>

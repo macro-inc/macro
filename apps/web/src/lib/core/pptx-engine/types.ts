@@ -1,5 +1,5 @@
 /**
- * The JSON shapes exchanged with `pptx_engine` (crates/pptx_engine). The
+ * The JSON shapes exchanged with `pptx_engine` (crates/engines/pptx). The
  * engine's wire types are generated into `./generated/types.ts` from the Rust
  * types (`just gen-pptx-engine-types` in apps/web); never restate one here.
  * This file adds only TypeScript-side names: narrower unions over values the
@@ -7,7 +7,9 @@
  */
 
 import type {
+  DeltaOp,
   EditOp,
+  Entries,
   GlowOptions,
   ReflectionOptions,
   ReflectionPreset,
@@ -20,6 +22,8 @@ import type {
 export type * from './generated/types';
 
 export type ShapeKind = ShapeKindName;
+export type CollabEntries = Entries;
+export type TextDeltaOp = DeltaOp;
 
 /** `setHeaderFooter`'s fields. */
 export type HeaderFooterPatch = Omit<
@@ -141,3 +145,28 @@ export type ReflectionSpec = 'none' | ReflectionPreset | ReflectionOptions;
 export type ClipboardPayload = string;
 
 export const MASTER_ID_BASE = 2147483648;
+
+export type ChartTypeKind =
+  | EditableChartKind
+  | 'scatter'
+  | 'bubble'
+  | 'radar'
+  | 'stock'
+  | 'surface';
+
+export type CombinedChartKind = 'bar' | 'column' | 'line' | 'area';
+
+export type ChartStyle =
+  | 'marker'
+  | 'lineMarker'
+  | 'line'
+  | 'smoothMarker'
+  | 'smooth'
+  | 'standard'
+  | 'filled'
+  | '3d'
+  | 'wireframe3d'
+  | 'contour'
+  | 'wireframeContour';
+
+export type CollabFormat = 1 | 2;

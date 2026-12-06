@@ -108,7 +108,7 @@ export function TextDirectionMenu(props: {
       testId={props.testId}
     >
       {(close) => (
-        <div class="flex w-52 flex-col">
+        <div class="flex min-w-52 flex-col">
           <For each={TEXT_DIRECTIONS}>
             {(d) => (
               <PopoverItem
