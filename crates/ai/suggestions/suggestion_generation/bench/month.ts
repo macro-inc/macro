@@ -16,7 +16,7 @@
 import { mkdirSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { Stack } from '../../scheduled_action/bench/stack';
+import type { Stack } from '../../../routines/scheduled_action/bench/stack';
 import { CATALOG } from './catalog';
 import { ANCHOR } from './clock';
 import { DOES, type Does, type InboxMessage, type MailStream, SENT_MESSAGES, SENT_TEXTS, type SentMessage, WINDOW_DAYS, WINDOW_MESSAGES, WINDOW_TEXTS } from './personas';

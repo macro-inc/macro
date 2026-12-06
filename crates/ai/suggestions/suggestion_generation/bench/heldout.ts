@@ -8,7 +8,7 @@ import { SQL } from 'bun';
 import { appendFileSync, closeSync, existsSync, mkdirSync, openSync, readdirSync, readFileSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import { type Stack, call, login } from '../../scheduled_action/bench/stack';
+import { type Stack, call, login } from '../../../routines/scheduled_action/bench/stack';
 import { CATALOG } from './catalog';
 import { ANCHOR } from './clock';
 import { HELDOUT_DIR, type Persona, folders, personas } from './personas';

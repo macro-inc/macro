@@ -6,12 +6,12 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { type Stack, call, exclusive, login, sdk, searchIndexer, stack } from '../../scheduled_action/bench/stack';
+import { type Stack, call, exclusive, login, sdk, searchIndexer, stack } from '../../../routines/scheduled_action/bench/stack';
 import { keyGaps } from './catalog';
 import { fixKeys, makeHeldout, spend, spent } from './heldout';
 import { NO_LIST, judgeList, marksProblem, runFinding, scoreWorkList } from './finding';
 import { JUDGE, asGrader, judgeCost, judgeFeed, judgeJobs, judgeRoutines, mailThreads, seedGraders } from './judge';
-import { seedId } from '../../scheduled_action/bench/setup';
+import { seedId } from '../../../routines/scheduled_action/bench/setup';
 import { type Persona, type Variant, contentKey, keyDigests, ownerEmail, personaDigest, personas, scenarioName, seatOf, slotName, unnamedPersona, who } from './personas';
 import { shiftDays } from './clock';
 import { UNJUDGED, type Waiting, judgeWaiting } from './judging';

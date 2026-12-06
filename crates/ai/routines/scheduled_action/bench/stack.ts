@@ -6,7 +6,7 @@ import { closeSync, existsSync, mkdirSync, openSync, readFileSync, statSync, unl
 import { homedir, loadavg } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 
-import { Macro } from '../../../../packages/sdk/src/macro';
+import { Macro } from '../../../../../packages/sdk/src/macro';
 
 export type Stack = {
   instance: string;

@@ -9,7 +9,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 
 import { SQL } from 'bun';
 
-import { type Stack, call, login } from '../../scheduled_action/bench/stack';
+import { type Stack, call, login } from '../../../routines/scheduled_action/bench/stack';
 import { type Persona, type Variant, ownerEmail, recentMessages, scenario, scenarioName, sentMessages, windowMessages } from './personas';
 import { clearInbox, writeInbox } from './stub';
 import type { WorkList } from './finding';

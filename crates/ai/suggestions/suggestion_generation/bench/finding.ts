@@ -9,7 +9,7 @@ import { SQL } from 'bun';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import type { Stack } from '../../scheduled_action/bench/stack';
+import type { Stack } from '../../../routines/scheduled_action/bench/stack';
 import { type MailStream, type Persona, SENT_TEXTS, WINDOW_DAYS, asWritten, sentMessages, truthAt, windowMessages } from './personas';
 import { author, obj, str, strs, write } from './heldout';
 import { CACHE, type Cost, costOf, userId } from './run';

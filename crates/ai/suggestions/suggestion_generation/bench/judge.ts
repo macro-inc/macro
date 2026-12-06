@@ -7,8 +7,8 @@
 
 import { SQL } from 'bun';
 
-import { seedId } from '../../scheduled_action/bench/setup';
-import { type Stack, call, login } from '../../scheduled_action/bench/stack';
+import { seedId } from '../../../routines/scheduled_action/bench/setup';
+import { type Stack, call, login } from '../../../routines/scheduled_action/bench/stack';
 import { CATALOG } from './catalog';
 import { CONTENT_KINDS, type FeedTruth, type Persona, type RoutinesTruth, SENT_TEXTS, type Variant, WINDOW_DAYS, WINDOW_TEXTS, asFirstSeat, contentKey, hasSent, messageIndex, messageKey, plainKey, recentMessages, renamesExactly, scenario, scenarioName, seatOf, sentMessages, truthAt, windowMessages } from './personas';
 import { shiftDays } from './clock';
