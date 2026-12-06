@@ -1,5 +1,5 @@
 //! The residential proxy pool agent teammates' browsers lease from
-//! (`team_agents::domain::browser_proxies`): its `/team_agents` routes, its
+//! (`team_agents_core::browser_proxies`): its `/team_agents` routes, its
 //! round every [`ROUND_INTERVAL`] on every replica. The operator's imports
 //! come through the control plane's `proxies` area (`runtime_operations`),
 //! so they are encrypted with this service's KMS grant.
@@ -8,25 +8,28 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use axum::Router;
-use entity_access::domain::ports::EntityAccessService;
-use hosted_runtimes::domain::ports::{PaidPlan, PaidPlanError};
-use hosted_runtimes::domain::service::{ComputerService, SystemClock};
-use hosted_runtimes::outbound::pg::PgComputerRepo;
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use entity_access_core::ports::EntityAccessService;
+use hosted_runtimes_outbound::pg::PgComputerRepo;
 use sqlx::PgPool;
-use team_agents::domain::browser_proxies::{BrowserProxyService, BrowserProxyServiceImpl};
-use team_agents::inbound::browser_network_router::{
+use team_agents_core::browser_proxies::{BrowserProxyService, BrowserProxyServiceImpl};
+use team_agents_inbound::browser_network_router::{
     BrowserNetworkRouterState, browser_network_router,
 };
-use team_agents::outbound::agent_addresses::AgentAddresses;
-use team_agents::outbound::hosted_runtimes_computers::HostedRuntimesComputers;
-use team_agents::outbound::http_proxy_prober::HttpProxyProber;
-use team_agents::outbound::kms_proxy_credentials::KmsProxyCredentials;
-use team_agents::outbound::pg_browser_proxies::PgBrowserProxyStore;
-use team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo;
+use team_agents_outbound::agent_addresses::AgentAddresses;
+use team_agents_outbound::hosted_runtimes_computers::HostedRuntimesComputers;
+use team_agents_outbound::http_proxy_prober::HttpProxyProber;
+use team_agents_outbound::kms_proxy_credentials::KmsProxyCredentials;
+use team_agents_outbound::pg_browser_proxies::PgBrowserProxyStore;
+use team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use uuid::Uuid;
+use {hosted_runtimes_core::ports::PaidPlan, hosted_runtimes_core::ports::PaidPlanError};
+use {hosted_runtimes_core::service::ComputerService, hosted_runtimes_core::service::SystemClock};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use crate::config::Config;
 

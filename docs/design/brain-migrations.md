@@ -1,6 +1,6 @@
 # Brain migrations
 
-A teammate's brain is its own git repository (`crates/agent_git`, seeded from
+A teammate's brain is its own git repository (`crates/ai/teammates/agent_git`, seeded from
 `packages/starter-agent`). The template only shapes new brains; existing ones
 keep whatever they were born with plus what the agent changed itself. A brain
 migration is a numbered change the teammate runtime suggests to its own
@@ -134,7 +134,7 @@ answered.
 
 ## CLI
 
-`brain-migrations` (`crates/agent_git`, `--features cli`, internal key, one
+`brain-migrations` (`crates/ai/teammates/agent_git`, `--features cli`, internal key, one
 environment), read only:
 
 - `status <agent>`: one teammate's answers.

@@ -28,7 +28,7 @@ const quickAccessSearch = (viewerId: string | undefined) =>
   });
 
 /** Filter a pending cache search without replacing its established ranking.
- * Match tokens as ordered subsequences, as cache-core/search.rs does; uFuzzy's
+ * Match tokens as ordered subsequences, as cache_core/src/search.rs does; uFuzzy's
  * stricter matching would drop cached hits only to restore them on completion.
  * A channel row a query word holding `@` finds by another member's address
  * stays too. */
