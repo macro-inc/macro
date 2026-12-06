@@ -366,6 +366,11 @@ Main was red at 6dee2708d6c; later main commits fixed what is marked below.
     `macro_entrypoint:lib_test` (once) failed the same way in runs without
     the database.
 
+On the final commit (287fe66137e) the same run passed 506 of 513 (the 4
+`checkout` targets excluded, `cache-diff-fuzz` skipped). The 6 failures were the
+5 fixed on main and `agent_harness:lib_test`; `genai_telemetry` and
+`search_service` passed that time.
+
 None of the 8 is caused by Bazel. The first full run, before the fixes in How
 tests find their files and The test database, had 167 targets failing to build
 and 111 failing, from a dead `CARGO_MANIFEST_DIR`, missing runfiles and the
@@ -559,6 +564,7 @@ The edit rows are what a developer feels after `git pull` or one change:
 | `postgres` binary tests | `bazel test $(testdb.sh flags) <18 targets>` | same | cold | 110 s | 108 s | 49 → 72 |
 | Service-free tests, binary tests included | `bazel test //...` | same | results cached (`pptx_engine` reran) | 4 s | 2 s | 35 → 34 |
 | Service-free tests after `agent_git`'s build script changed | `bazel test --keep_going //...` | 30acfbdc930 | 18 actions run, 167 disk cache hits | 181 s | 175 s | 25 → 40 |
+| Every test but `checkout`, same change | `bazel test --keep_going $(testdb.sh flags) //...` | 287fe66137e | 100 actions run (44 tests), 903 disk cache hits | 261 s | 219 s | 39 → 25 |
 
 - The first row includes the 111 test binaries that failed to compile
   without a database (before the `postgres` tag).
