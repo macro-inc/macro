@@ -1,3 +1,4 @@
+import { FREE_DEFAULT_MODEL } from '@core/component/AI/constant/model';
 import { SERVER_HOSTS } from '@core/constant/servers';
 import { cache } from '@core/util/cache';
 import {
@@ -7,7 +8,6 @@ import {
 import type { ObjectLike, ResultError } from '@core/util/result';
 import type { SafeFetchInit } from '@core/util/safeFetch';
 import type { DocumentTextPart } from '@service-cognition/generated/schemas/documentTextPart';
-import { FreeTierModel } from '@service-cognition/generated/schemas/freeTierModel';
 import type { Result } from 'neverthrow';
 import {
   type AI_USAGE_LIMIT_ERROR,
@@ -263,7 +263,7 @@ export const cognitionApiServiceClient = {
 /** A title of at most four words for `text`, or none when the model gave none. */
 export async function generateTitle(text: string): Promise<string | undefined> {
   const result = await cognitionApiServiceClient.structuredCompletion({
-    model: FreeTierModel['google/gemini-4-hydrogen'],
+    model: FREE_DEFAULT_MODEL,
     prompt: text,
     additional_instructions:
       'Generate a concise and informative title that describes the text above. A title is never longer than 4 words.',

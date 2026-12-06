@@ -2,8 +2,8 @@ import {
   type FacetSelection,
   TAG_FACET_ID,
 } from '@app/features/soup/filters/facets';
+import { FREE_DEFAULT_MODEL } from '@core/component/AI/constant/model';
 import type { DynamicSchema } from '@service-cognition/generated/schemas/dynamicSchema';
-import { FreeTierModel } from '@service-cognition/generated/schemas/freeTierModel';
 import type { StructuredCompletionRequest } from '@service-cognition/generated/schemas/structuredCompletionRequest';
 import { z } from 'zod';
 import {
@@ -30,7 +30,7 @@ export type AiTaskFilterPlan = {
 };
 
 /** Every user's plan may use it; the call counts against their AI allowance. */
-const AI_TASK_FILTER_MODEL = FreeTierModel['google/gemini-4-hydrogen'];
+const AI_TASK_FILTER_MODEL = FREE_DEFAULT_MODEL;
 
 /** Keep scoped tag prompts bounded. People never enter the prompt. */
 const MAX_CHOICES_PER_GROUP = 400;

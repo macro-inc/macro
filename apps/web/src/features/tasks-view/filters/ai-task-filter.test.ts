@@ -1,3 +1,4 @@
+import { FREE_DEFAULT_MODEL } from '@core/component/AI/constant/model';
 import { describe, expect, it, vi } from 'vitest';
 import {
   type AiTaskFilterCatalog,
@@ -30,7 +31,7 @@ describe('task filter extraction', () => {
       viewer: 'macro|viewer@example.com',
     });
     expect(request.prompt).toBe('high priority');
-    expect(request.model).toBe('google/gemini-4-hydrogen');
+    expect(request.model).toBe(FREE_DEFAULT_MODEL);
     expect(request.toolset).toEqual({ type: 'none' });
     expect(request.additional_instructions).not.toContain(
       'macro|viewer@example.com'
