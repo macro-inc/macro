@@ -160,6 +160,65 @@ export const onText = (
   return own.speaking ? 'after' : 'answer';
 };
 
+/**
+ * An answer's audio, held until `open`: its frames are read from the start,
+ * so speech is synthesized while it waits, and none is let out before the
+ * other agent's reply has played. LiveKit's own pause can't hold it: a reply
+ * that can't be interrupted resumes the output before it plays.
+ */
+export const heldUntil = <Frame>(
+  frames: ReadableStream<Frame>,
+  open: Promise<void>
+): ReadableStream<Frame> => {
+  const reader = frames.getReader();
+  const queue: Frame[] = [];
+  let ended = false;
+  let failed: { readonly error: unknown } | undefined;
+  let wake: (() => void) | undefined;
+  const woken = () => {
+    const resolve = wake;
+    wake = undefined;
+    resolve?.();
+  };
+  const filling = (async () => {
+    try {
+      for (;;) {
+        const read = await reader.read();
+        if (read.done) break;
+        queue.push(read.value);
+        woken();
+      }
+    } catch (error) {
+      failed = { error };
+    } finally {
+      ended = true;
+      woken();
+    }
+  })();
+  let opened = false;
+  return new ReadableStream<Frame>({
+    pull: async (controller) => {
+      if (!opened) {
+        await open;
+        opened = true;
+      }
+      for (;;) {
+        const frame = queue.shift();
+        if (frame !== undefined) return controller.enqueue(frame);
+        if (failed !== undefined) return controller.error(failed.error);
+        if (ended) return controller.close();
+        await new Promise<void>((resolve) => {
+          wake = resolve;
+        });
+      }
+    },
+    cancel: async (reason) => {
+      await reader.cancel(reason);
+      await filling;
+    },
+  });
+};
+
 /** What LiveKit measured about one answered turn, as a turn span's fields, in milliseconds. */
 export type TurnTimes = {
   /** The line ended (their speech, or their reply's playout) until the agent's first audio. */

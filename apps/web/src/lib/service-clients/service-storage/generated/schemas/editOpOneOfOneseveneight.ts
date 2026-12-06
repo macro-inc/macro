@@ -4,21 +4,20 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
-import type { EditOpOneOfOneseveneightMajor } from './editOpOneOfOneseveneightMajor';
-import type { EditOpOneOfOneseveneightMinor } from './editOpOneOfOneseveneightMinor';
+
 import type { EditOpOneOfOneseveneightName } from './editOpOneOfOneseveneightName';
 import type { EditOpOneOfOneseveneightOp } from './editOpOneOfOneseveneightOp';
+import type { ThemeColor } from './themeColor';
 
 /**
- * Sets the theme's heading (`major`) and body (`minor`) Latin fonts in
-every slide master's theme; text that uses theme fonts follows.
+ * Recolors the deck: sets theme color slots in every slide master's
+theme, so everything that uses theme colors (most text, shapes,
+charts, and tables) follows. Omitted slots keep their color.
  */
 export type EditOpOneOfOneseveneight = {
-  /** Heading font (kept when omitted). */
-  major?: EditOpOneOfOneseveneightMajor;
-  /** Body font (kept when omitted). */
-  minor?: EditOpOneOfOneseveneightMinor;
-  /** New name of the font scheme. */
+  /** Slots to set. */
+  colors: ThemeColor[];
+  /** New name of the color scheme. */
   name?: EditOpOneOfOneseveneightName;
   op: EditOpOneOfOneseveneightOp;
 };
