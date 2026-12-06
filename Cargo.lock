@@ -14057,6 +14057,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "macro_kms"
+version = "0.1.0"
+dependencies = [
+ "aes-gcm 0.10.3",
+ "async-trait",
+ "aws-sdk-kms",
+ "macro_aws_config",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "workspace-hack",
+ "zeroize",
+]
+
+[[package]]
 name = "macro_middleware"
 version = "0.1.0"
 dependencies = [
