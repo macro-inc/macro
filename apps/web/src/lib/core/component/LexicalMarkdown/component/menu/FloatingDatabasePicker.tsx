@@ -36,8 +36,8 @@ import { floatWithElement } from '../../directive/floatWithElement';
 import {
   type DatabasePickerRow,
   databasePickerPlugin,
-  type PickableDatabase,
   databasePickerRows,
+  type PickableDatabase,
   registerCreatedDatabaseUndo,
 } from '../../plugins/actions/database-picker';
 import {

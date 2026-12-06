@@ -13,7 +13,14 @@ import { useDatabaseTableChangedSync } from '@queries/storage/databases-sync';
 import type { DatabaseView } from '@service-storage/generated/schemas/databaseView';
 import { getEntityGraphqlClient } from '@service-storage/graphql-soup';
 import { Button, Card, Tooltip } from '@ui';
-import { createMemo, createSignal, onCleanup, Show } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  Show,
+} from 'solid-js';
+import { match } from 'ts-pattern';
 import { DatabaseEditorToolbar } from '../database/components/database-editor-toolbar';
 import { DatabaseTitle } from '../database/components/database-title';
 import { ViewSelect } from '../database/components/view-select';
@@ -24,6 +31,10 @@ import { databaseEntityMessage } from '../database/core/write-failure';
 import { createDatabaseUndo } from '../database/primitives/undo-controller';
 import type { DatabaseRecordsActions } from '../database/views/database-records-view';
 import { DatabaseGridSkeleton } from './component/DatabaseCardSkeleton';
+import {
+  DatabaseDraftTitle,
+  type DraftTitleExit,
+} from './component/DatabaseDraftTitle';
 import { DatabaseGrid } from './component/DatabaseGrid';
 import { renameDatabase } from './queries/rename-database';
 import { toViewColumn } from './queries/table-rows';
@@ -36,6 +47,10 @@ export function DocumentDatabase(props: {
   collapsed?: boolean;
   onToggle: () => void;
   onLocationChange?: (params: Record<string, string>) => void;
+  /** Where focus goes once a database just created here mounts. */
+  mountFocus?: 'title' | 'firstCell';
+  /** Esc in the new database's title: hand the caret back to the document. */
+  onLeave?: () => void;
 }) {
   const databaseId = props.databaseId;
   const [recordActions, setRecordActions] =
@@ -43,6 +58,30 @@ export function DocumentDatabase(props: {
   useDatabaseTableChangedSync(() => databaseId);
   const detail = useDatabaseDetailQuery(() => databaseId);
   const location = () => props.params ?? {};
+  const [drafting, setDrafting] = createSignal(props.mountFocus === 'title');
+  const [wantsFirstCell, setWantsFirstCell] = createSignal(
+    props.mountFocus === 'firstCell'
+  );
+  // The grid hands over its actions once it mounts, after the title focus.
+  createEffect(() => {
+    const actions = recordActions();
+    if (!wantsFirstCell() || !actions) return;
+    setWantsFirstCell(false);
+    fireAndForget(actions.focusFirstCell(), 'database-view');
+  });
+  const rename = (next: string) => {
+    renameDatabase(getEntityGraphqlClient(), databaseId, next).mapErr(
+      (failure) => toast.failure(databaseEntityMessage(failure, 'rename'))
+    );
+  };
+  const exitDraft = (exit: DraftTitleExit) => {
+    setDrafting(false);
+    match(exit)
+      .with('firstCell', () => setWantsFirstCell(true))
+      .with('leave', () => props.onLeave?.())
+      .with('blur', () => undefined)
+      .exhaustive();
+  };
   const [changedViews, setChangedViews] = createSignal<
     Record<string, DatabaseView>
   >({});
@@ -153,16 +192,20 @@ export function DocumentDatabase(props: {
           class="shrink-0 text-ink-muted"
         />
         <div class="min-w-0 flex-1">
-          <DatabaseTitle
-            name={name()}
-            canEdit={canEdit() && !props.collapsed}
-            onRename={(next) => {
-              renameDatabase(getEntityGraphqlClient(), databaseId, next).mapErr(
-                (failure) =>
-                  toast.failure(databaseEntityMessage(failure, 'rename'))
-              );
-            }}
-          />
+          <Show
+            when={
+              drafting() && !props.collapsed && (!detail.isSuccess || canEdit())
+            }
+            fallback={
+              <DatabaseTitle
+                name={name()}
+                canEdit={canEdit() && !props.collapsed}
+                onRename={rename}
+              />
+            }
+          >
+            <DatabaseDraftTitle onRename={rename} onExit={exitDraft} />
+          </Show>
         </div>
         <Show when={detail.isSuccess && !canEdit()}>
           <span class="text-xs text-ink-muted">Read only</span>

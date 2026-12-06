@@ -6,9 +6,10 @@ import {
   type DocumentCardDecoratorProps,
 } from '@macro-inc/lexical-core';
 import { Card } from '@ui';
-import { $getNodeByKey, SKIP_DOM_SELECTION_TAG } from 'lexical';
+import { $getNodeByKey, $isElementNode, SKIP_DOM_SELECTION_TAG } from 'lexical';
 import { createSignal, onCleanup, Show, Suspense, useContext } from 'solid-js';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
+import { takeDatabaseMountFocus } from '../../plugins/actions/database-title-focus';
 import { LexicalInteractiveBoundary } from '../core/LexicalInteractiveBoundary';
 
 const DocumentDatabase = lazy(async () => ({
@@ -21,6 +22,22 @@ export function DatabaseCard(props: DocumentCardDecoratorProps) {
   const wrapper = useContext(LexicalWrapperContext);
   const [collapsed, setCollapsed] = createSignal(false);
   const [params, setParams] = createSignal(props.blockParams ?? {});
+  // Set by the database picker for a database it just created.
+  const mountFocus = wrapper
+    ? takeDatabaseMountFocus(wrapper.editor, props.key)
+    : undefined;
+  const leave = () => {
+    if (!wrapper) return;
+    const editor = wrapper.editor;
+    editor.focus();
+    editor.update(() => {
+      const node = $getNodeByKey(props.key);
+      if (!$isDocumentCardNode(node)) return;
+      const next = node.getNextSibling();
+      if ($isElementNode(next)) next.selectStart();
+      else node.selectNext();
+    });
+  };
   let savedParams = props.blockParams;
   if (wrapper)
     onCleanup(
@@ -80,6 +97,8 @@ export function DatabaseCard(props: DocumentCardDecoratorProps) {
             collapsed={collapsed()}
             onToggle={toggle}
             onLocationChange={changeLocation}
+            mountFocus={mountFocus}
+            onLeave={leave}
           />
         </LexicalInteractiveBoundary>
       </Suspense>
