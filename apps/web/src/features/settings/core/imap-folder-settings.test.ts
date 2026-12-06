@@ -7,6 +7,8 @@ import {
   folderChange,
   outsideSync,
   saveError,
+  senderPreview,
+  settingsChange,
   withIncluded,
   withRole,
 } from './imap-folder-settings';
@@ -104,5 +106,44 @@ it('blocks a second save of the stale revision until a reload succeeds', () => {
   });
   expect(afterConflictReload(true, 3)).toEqual({
     error: 'imap.settingsChanged',
+  });
+});
+
+it('previews the From header with the trimmed name, or the bare address', () => {
+  expect(senderPreview('  Ada Lovelace ', 'ada@example.net')).toBe(
+    'Ada Lovelace <ada@example.net>'
+  );
+  expect(senderPreview('   ', 'ada@example.net')).toBe('ada@example.net');
+});
+
+it('saves only the name when only the name changed', () => {
+  const named = { ...settings, displayName: 'Ada' };
+  expect(settingsChange(named, draftFrom(named), ' Ada Lovelace ')).toEqual({
+    displayName: 'Ada Lovelace',
+  });
+  expect(settingsChange(named, draftFrom(named), '  ')).toEqual({
+    displayName: null,
+  });
+});
+
+it('saves only the folders when the name is untouched or unchanged', () => {
+  const named = { ...settings, displayName: 'Ada' };
+  const draft = withRole(draftFrom(named), 'review', 'archive');
+  const folders = {
+    expectedRevision: 3,
+    roleOverrides: { review: 'archive' },
+    excludedFolderIds: [],
+  };
+  expect(settingsChange(named, draft, undefined)).toEqual(folders);
+  expect(settingsChange(named, draft, ' Ada ')).toEqual(folders);
+});
+
+it('saves the folders and the name together when both changed', () => {
+  const draft = withIncluded(draftFrom(settings), 'review', false);
+  expect(settingsChange(settings, draft, 'Ada')).toEqual({
+    expectedRevision: 3,
+    roleOverrides: {},
+    excludedFolderIds: ['review'],
+    displayName: 'Ada',
   });
 });
