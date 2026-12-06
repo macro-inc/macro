@@ -41,6 +41,9 @@ struct Entry {
 #[derive(Clone, Debug)]
 pub(crate) struct ImageCache {
     entries: HashMap<ImageKey, Entry>,
+    /// Each decoded part's width and height, kept after its picture leaves,
+    /// so a cached prepared picture can be drawn without decoding again.
+    sizes: HashMap<String, (u32, u32)>,
     bytes: usize,
     budget: usize,
     clock: u64,
@@ -56,6 +59,7 @@ impl ImageCache {
     pub fn with_budget(budget: usize) -> Self {
         Self {
             entries: HashMap::new(),
+            sizes: HashMap::new(),
             bytes: 0,
             budget,
             clock: 0,
@@ -80,6 +84,9 @@ impl ImageCache {
     /// cache is over budget.
     pub fn insert(&mut self, key: ImageKey, image: Option<Arc<Raster>>) {
         self.clock += 1;
+        if let (true, Some(r)) = (key.variant.is_empty(), &image) {
+            self.sizes.insert(key.part.clone(), (r.width, r.height));
+        }
         let bytes = image.as_ref().map_or(0, |r| r.pixels.len());
         if let Some(old) = self.entries.insert(
             key.clone(),
@@ -108,8 +115,14 @@ impl ImageCache {
         }
     }
 
+    /// Width and height of `part`'s decoded picture, once it has been decoded.
+    pub fn size(&self, part: &str) -> Option<(u32, u32)> {
+        self.sizes.get(part).copied()
+    }
+
     /// Forgets every picture of `part`.
     pub fn forget(&mut self, part: &str) {
+        self.sizes.remove(part);
         let bytes = &mut self.bytes;
         self.entries.retain(|k, e| {
             let keep = k.part != part;
@@ -128,6 +141,11 @@ impl ImageCache {
         for (key, e) in entries {
             if !self.contains(key) && same(&key.part) {
                 self.insert(key.clone(), e.image.clone());
+            }
+        }
+        for (part, size) in &from.sizes {
+            if same(part) {
+                self.sizes.entry(part.clone()).or_insert(*size);
             }
         }
     }
