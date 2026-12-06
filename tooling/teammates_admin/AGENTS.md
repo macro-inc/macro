@@ -16,16 +16,16 @@ workspace-hack).
   `agent_mailbox::domain::admin`); this binary has no SQL, raw provider calls or policy. Add
   `src/<area>.rs` and a `main.rs` variant.
 - Every area but `runtime publish` runs under `agent-harness-service`'s Doppler config, through the
-  harness, which holds the grants, catalog and bucket. See the
+  harness, which holds the grants, catalog and bucket. Each command's use and refusals:
   [operator guide](../../docs/runbooks/teammates-admin.md).
-- `mail release` refuses a seated agent; `delete-orphan` only a mailbox `list` marks `orphan`
-  (email_service checks the typed id). `agents create` is the owner's Members invite, sent as them;
-  `computers redeliver` re-hands a running teammate its environment ([runbook](../../docs/runbooks/firecracker-computers.md)).
-- Commands that change what computers run ask for the typed channel name or computer id; the harness
-  refuses an `edit` from stale settings. `runtime set-desired <version|newest>` sends the desired
-  version it read (`--expected`) and is refused if it changed; `runtime update`'s `{version, digest,
-  url}` request file is read and never printed; `runtime abandon` ends only an unstarted update
-  ([rollout](../../docs/runbooks/firecracker-computers-rollout.md)).
+- `mail release` refuses seated agents. `delete-orphan` requires a mailbox listed as `orphan`
+  and a typed id. `agents create` sends the owner's Members invite as them.
+- `computers redeliver` reapplies a running agent's environment. Confirm runtime changes with
+  the typed channel name or computer id. `edit` rejects stale settings and `runtime set-desired`
+  sends `--expected` to reject a stale version. `runtime update` reads the request file's
+  `{version, digest, url}` without printing it. `runtime abandon` requires an unstarted update.
+  See [computers](../../docs/runbooks/firecracker-computers.md) and
+  [rollouts](../../docs/runbooks/firecracker-computers-rollout.md).
 - `runtime publish` (feature `release`, the only one linking the AWS SDK; no `--env`) is the release
   workflow's: CI's bucket key and `GH_TOKEN`, no control plane.
 
