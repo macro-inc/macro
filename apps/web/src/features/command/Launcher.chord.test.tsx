@@ -62,14 +62,23 @@ afterEach(() => {
   setActiveScope('global');
 });
 
-function press(key: string, shiftKey = false) {
+function keyDown(key: string, shiftKey = false) {
   const target = document.activeElement ?? document.body;
   target.dispatchEvent(
     new KeyboardEvent('keydown', { key, shiftKey, bubbles: true })
   );
+}
+
+function keyUp(key: string, shiftKey = false) {
+  const target = document.activeElement ?? document.body;
   target.dispatchEvent(
     new KeyboardEvent('keyup', { key, shiftKey, bubbles: true })
   );
+}
+
+function press(key: string, shiftKey = false) {
+  keyDown(key, shiftKey);
+  keyUp(key, shiftKey);
 }
 
 function type(key: string, shiftKey = false) {
@@ -102,6 +111,7 @@ function renderHarness() {
   // reach the `c` shortcut's command scope.
   const [layoutLoaded, setLayoutLoaded] = createSignal(true);
   const markDone = vi.fn();
+  const goTo = vi.fn();
   function Harness() {
     setHotkeyRoot(useHotKeyRoot());
     // The global `c` shortcut and its command scope, as GlobalHotkeys
@@ -115,6 +125,15 @@ function renderHarness() {
         return true;
       },
       activateCommandScopeId: CREATE_MENU_COMMAND_SCOPE,
+    });
+    registerHotkey({
+      hotkey: 'g',
+      scopeId: 'global',
+      description: 'Go to',
+      keyDownHandler: () => {
+        goTo();
+        return true;
+      },
     });
     useCreateMenuCommands(blocks);
     // The view the menu opens over, with a letter of its own (lists mark the
@@ -132,13 +151,18 @@ function renderHarness() {
     return (
       <div ref={(element) => attachGlobalDOMScope(element)}>
         <div tabIndex={0} data-testid="page" ref={attachPageScope} />
-        <Show when={createMenuOpen() && layoutLoaded()}>
-          <LauncherShell
-            blocks={blocks}
-            onClose={() => setCreateMenuOpen(false)}
-          >
-            {() => null}
-          </LauncherShell>
+        <Show when={createMenuOpen()}>
+          {/* The dialog the menu opens in focuses itself while the layout loads. */}
+          <div tabIndex={-1} data-testid="dialog">
+            <Show when={layoutLoaded()}>
+              <LauncherShell
+                blocks={blocks}
+                onClose={() => setCreateMenuOpen(false)}
+              >
+                {() => null}
+              </LauncherShell>
+            </Show>
+          </div>
         </Show>
       </div>
     );
@@ -152,8 +176,10 @@ function renderHarness() {
   ));
   return {
     createEmail,
+    goTo,
     markDone,
     page: view.getByTestId('page'),
+    dialog: () => view.getByTestId('dialog'),
     setLayoutLoaded,
   };
 }
@@ -189,15 +215,55 @@ it('types shift and a letter after c into the search box in search mode', async 
   expect(input instanceof HTMLInputElement && input.value).toBe('E');
 });
 
-it('runs no shortcut for a key pressed before the launcher has mounted, in search mode', () => {
-  const { createEmail, markDone, page, setLayoutLoaded } = renderHarness();
+it('runs no shortcut for a key pressed before the launcher has mounted, in search mode', async () => {
+  const { createEmail, dialog, goTo, markDone, page, setLayoutLoaded } =
+    renderHarness();
   setLayoutLoaded(false);
-  page.focus();
+  const reopen = () => {
+    setCreateMenuOpen(false);
+    page.focus();
+  };
+  const expectNothingRan = () => {
+    expect(createEmail).not.toHaveBeenCalled();
+    expect(markDone).not.toHaveBeenCalled();
+    expect(goTo).not.toHaveBeenCalled();
+    expect(createMenuOpen()).toBe(true);
+  };
+
+  // Right after c, while the c shortcut's scope is active.
+  reopen();
   press('c');
   press('e');
+  press('g');
+  expectNothingRan();
+
+  // Rolling from c into the letter releases c while the letter is held.
+  reopen();
+  keyDown('c');
+  keyDown('e');
+  keyUp('c');
+  keyUp('e');
+  press('e');
+  press('g');
+  expectNothingRan();
+
+  // After the dialog has focused itself.
+  reopen();
+  press('c');
+  dialog().focus();
+  press('e');
+  press('g');
+  expectNothingRan();
+
+  // Once the layout mounts, letters type into its search box.
+  setLayoutLoaded(true);
+  await vi.waitFor(() =>
+    expect(document.activeElement).toBeInstanceOf(HTMLInputElement)
+  );
+  type('e');
+  const input = document.activeElement;
+  expect(input instanceof HTMLInputElement && input.value).toBe('e');
   expect(createEmail).not.toHaveBeenCalled();
-  expect(markDone).not.toHaveBeenCalled();
-  expect(createMenuOpen()).toBe(true);
 });
 
 it('runs the create shortcut after c with search mode off', async () => {

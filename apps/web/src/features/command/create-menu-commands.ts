@@ -2,7 +2,7 @@ import { CREATE_MENU_COMMAND_SCOPE } from '@app/constants/hotkeys';
 import { useHotkeyInterceptor } from '@app/signal/hotkeyRoot';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import { createMenuOpen, launcherSearchMode } from './Launcher';
+import { createMenuLayoutPending, launcherSearchMode } from './Launcher';
 import type { CreatableBlock } from './types';
 
 /**
@@ -32,15 +32,14 @@ export function useCreateMenuCommands(items: CreatableBlock[]) {
     });
   });
 
-  // An open create menu in search mode never runs an item shortcut. While its
-  // layout is still loading, this scope is active and its parent is the view
-  // the menu opened over, so a key that no item claimed would reach that view
-  // (where `e` marks done). Swallow every key but Escape and modified ones
-  // until the menu takes focus.
+  // An open create menu in search mode never runs an item shortcut. Until its
+  // layout mounts, a key after `c` would run its item from this scope or walk
+  // up to the view the menu opened over (where `e` marks done); once the dialog
+  // takes focus, it would reach the global scope (where `g` starts go-to); and
+  // a key's release would hand the active scope back to that view. Swallow
+  // every key and release but Escape and modified ones until the layout mounts.
   useHotkeyInterceptor((context) => {
-    if (context.eventType !== 'keydown') return false;
-    if (context.activeScopeId !== CREATE_MENU_COMMAND_SCOPE) return false;
-    if (!createMenuOpen() || !launcherSearchMode()) return false;
+    if (!createMenuLayoutPending() || !launcherSearchMode()) return false;
 
     const { event } = context;
     if (event.key === 'Escape') return false;
