@@ -82,6 +82,8 @@ export const sendMyEmail = async (
     readonly subject: string;
     readonly text: string;
     readonly purpose: string;
+    /** Taken and ignored: the eval world has no one outside the team. */
+    readonly approval?: string;
   }
 ): Promise<SendReport> => {
   if (to.length === 0) throw new Error('to: no recipients');

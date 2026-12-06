@@ -1,5 +1,5 @@
 import { t } from '@app/lib/i18n';
-import SpinnerIcon from '@icon/system/regular/spinner-gap.svg';
+import { Spinner } from '@ui';
 import { Show } from 'solid-js';
 
 /** Keep backfill progress visible while events arrive and the grid is usable. */
@@ -10,7 +10,7 @@ export function SyncStatus(props: { syncing: boolean }) {
         role="status"
         class="flex shrink-0 items-center gap-3 border-b border-edge-muted bg-surface px-4 py-3"
       >
-        <SpinnerIcon class="size-4 shrink-0 animate-spin motion-reduce:animate-none text-accent" />
+        <Spinner size="sm" decorative class="text-accent" />
         <div class="flex min-w-0 flex-col gap-0.5">
           <span class="text-sm font-medium text-ink">
             {t('calendar.syncingTitle')}

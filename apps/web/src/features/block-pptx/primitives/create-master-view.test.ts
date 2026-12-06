@@ -137,7 +137,8 @@ describe('Slide Master view session', () => {
     return createRoot((dispose) => {
       const session = createPresentationSession({
         engine,
-        persist: async () => {},
+        persist: async () => ({ saved: 2 }),
+        storedVersion: 1,
         canEdit: () => true,
         notifyError: () => {},
         autosaveDelay: 0,

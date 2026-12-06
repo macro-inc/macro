@@ -859,3 +859,123 @@ async fn a_reconnect_behind_a_population_is_busy_and_keeps_its_attempt(db: PgPoo
 
     assert_eq!(service.initialize(again).await.unwrap(), link);
 }
+
+async fn imap_link(db: &PgPool, owner: &MacroUserIdStr<'_>, email: &str) -> Uuid {
+    let id = macro_uuid::generate_uuid_v7();
+    sqlx::query!(
+        "INSERT INTO email_links (id,macro_id,fusionauth_user_id,email_address,provider) VALUES ($1,$2,'fusion',$3,'IMAP')",
+        id,
+        owner.as_ref(),
+        email
+    )
+    .execute(db)
+    .await
+    .unwrap();
+    id
+}
+
+async fn gmail_admission(
+    db: &PgPool,
+    actor: &MacroUserIdStr<'_>,
+    email: &str,
+) -> Result<(), InitializationError> {
+    let mut tx = db.begin().await.unwrap();
+    lock_gmail_connection(&mut tx, actor.as_ref(), email).await
+}
+
+async fn outlook_admission(
+    db: &PgPool,
+    request: &InitializeMailbox,
+    email: &str,
+) -> Result<(), InitializationError> {
+    let mut tx = db.begin().await.unwrap();
+    let grant = VerifiedMailboxGrant {
+        email: email.into(),
+        ..grant(request.actor_fusion_id)
+    };
+    snapshot(&mut tx, request, &grant).await.map(|_| ())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn another_users_imap_link_neither_blocks_nor_reveals_gmail_or_outlook(db: PgPool) {
+    let connecting = actor(&db, "actor@example.com").await;
+    let squatter = actor(&db, "squatter@example.com").await;
+    let request = attempt(&db, connecting.clone()).await;
+    imap_link(&db, &squatter.1, "Claimed@Example.com").await;
+
+    gmail_admission(&db, &connecting.1, "claimed@example.com")
+        .await
+        .unwrap();
+    outlook_admission(&db, &request, "claimed@example.com")
+        .await
+        .unwrap();
+    // The claim stays its owner's: it still blocks the squatter's own connect.
+    assert!(matches!(
+        gmail_admission(&db, &squatter.1, "claimed@example.com").await,
+        Err(InitializationError::IdentityConflict)
+    ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn gmail_and_outlook_still_refuse_every_other_cross_provider_address(db: PgPool) {
+    let connecting = actor(&db, "actor@example.com").await;
+    let delegator = actor(&db, "delegator@example.com").await;
+    let own = actor(&db, "own@example.com").await;
+    let request = attempt(&db, connecting.clone()).await;
+
+    // The actor's own IMAP link.
+    imap_link(&db, &connecting.1, "mine@example.com").await;
+    // Another user's IMAP link the actor can read through an edge.
+    let shared = imap_link(&db, &delegator.1, "shared@example.com").await;
+    sqlx::query!(
+        "INSERT INTO macro_user_links (primary_macro_id, child_macro_id, link_id) VALUES ($1,$2,$3)",
+        connecting.1.as_ref(),
+        delegator.1.as_ref(),
+        shared
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    // The address's own account holds an IMAP link at it, where Gmail and
+    // Outlook would put the new link.
+    imap_link(&db, &own.1, "own@example.com").await;
+    // Another user's Outlook and Gmail links.
+    sqlx::query!(
+        "INSERT INTO email_links (id,macro_id,fusionauth_user_id,email_address,provider) VALUES ($1,$2,'fusion','outlook@example.com','OUTLOOK'), ($3,$2,'fusion','gmail@example.com','GMAIL')",
+        macro_uuid::generate_uuid_v7(),
+        delegator.1.as_ref(),
+        macro_uuid::generate_uuid_v7(),
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    for email in [
+        "MINE@example.com",
+        "shared@example.com",
+        "own@example.com",
+        "outlook@example.com",
+    ] {
+        assert!(
+            matches!(
+                gmail_admission(&db, &connecting.1, email).await,
+                Err(InitializationError::IdentityConflict)
+            ),
+            "gmail {email}"
+        );
+    }
+    for email in [
+        "MINE@example.com",
+        "shared@example.com",
+        "own@example.com",
+        "gmail@example.com",
+    ] {
+        assert!(
+            matches!(
+                outlook_admission(&db, &request, email).await,
+                Err(InitializationError::IdentityConflict)
+            ),
+            "outlook {email}"
+        );
+    }
+}

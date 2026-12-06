@@ -23,6 +23,7 @@ import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { SplitPanel } from '@components/app/split-panel';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { Skeleton } from '@ui';
 import { onMount, Suspense } from 'solid-js';
 import { CallsHeader } from '../components/calls-header';
 import { CallsSidebar } from '../components/calls-sidebar';
@@ -65,7 +66,7 @@ export function CallsView() {
         isTouchDevice() ? (
           false
         ) : (
-          <Suspense>
+          <Suspense fallback={null}>
             <CallsHeader />
           </Suspense>
         )
@@ -135,7 +136,15 @@ export function CallsView() {
             aside={{ preserveDuringResize: false }}
           >
             <ViewShell.Aside>
-              <Suspense>
+              <Suspense
+                fallback={
+                  <Skeleton.List
+                    label="Loading calls"
+                    count={8}
+                    class="gap-(--sidebar-row-gap) px-(--sidebar-gutter) pt-12"
+                  />
+                }
+              >
                 <SoupRowMetadataProvider>
                   <CallsSidebar onNavigate={openList} />
                 </SoupRowMetadataProvider>

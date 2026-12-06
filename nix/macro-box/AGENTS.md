@@ -17,7 +17,8 @@ Docs: `docs/architecture/firecracker-computers.md`,
 
 ## Gotchas
 
-- No CI builds these: build the `.#checks.x86_64-linux.macro-box*` you touched. Local
+- PR CI's `Macro box VM tests` builds every `macro-box*` check with KVM when a PR
+  touches the guest. Local
   Docker runs need `--tmpfs /run`, or systemd hides `/run/macro/enrollment.json`.
 - import-tree imports every `.nix` under `nix/`; helpers start with `_`.
 - Units are NixOS options only; copied/rewritten `environment.etc` files need a `mode`.

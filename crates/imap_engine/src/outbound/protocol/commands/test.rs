@@ -342,6 +342,8 @@ fn indexed_engine(transport: Arc<ProtocolTransport>) -> Arc<crate::domain::servi
         largest_range: Default::default(),
         stale: Default::default(),
         fenced_health_saves: Default::default(),
+        admissions: Default::default(),
+        verification_failures: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: AtomicU32::new(0),

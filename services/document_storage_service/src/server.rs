@@ -751,6 +751,7 @@ async fn run_server() -> anyhow::Result<()> {
         macro_event_broker.clone(),
     ));
 
+    let docx_live = crate::outbound::docx_export::DocxLiveExports::new(flags.clone());
     let document_service = Arc::new(
         DocumentServiceImpl::new(
             document_repo,
@@ -769,7 +770,10 @@ async fn run_server() -> anyhow::Result<()> {
         )
         // Sharing changes name the viewers they left out, for Soup to remove the
         // document from their lists.
-        .with_audience(entity_access_service.clone()),
+        .with_audience(entity_access_service.clone())
+        // Word documents' copies and text come from their rooms where the
+        // rollout flag is on.
+        .with_docx_live(docx_live.flag.clone()),
     );
 
     let foreign_entity_service = Arc::new(ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(
@@ -3509,6 +3513,7 @@ async fn run_server() -> anyhow::Result<()> {
         call_public_rate_limiter,
         sync_stream_budget,
         sync_stream_switch,
+        docx_live,
         webhook_state,
         sse_stream_state,
         call_internal_state,

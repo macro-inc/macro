@@ -45,6 +45,7 @@ import { useMutationUndoContext } from '@queries/undo';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { debounce } from '@solid-primitives/scheduled';
 import { Button, EmptyStatePanel } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
   createComputed,
@@ -1000,7 +1001,7 @@ export function NotificationsView(props: NotificationsViewProps) {
             aria-hidden="true"
             class="h-0 touch:h-(--mobile-content-inset-top)"
           />
-          <Suspense>
+          <Suspense fallback={<InboxListSkeleton />}>
             <Virtualizer
               ref={setVirtualizer}
               data={listItems()}
@@ -1269,7 +1270,9 @@ export function NotificationsView(props: NotificationsViewProps) {
                     {/* A calendar event shows under the view's calendar route,
                       which loads lazily: suspend only this pane, so the list
                       keeps its place. */}
-                    <Suspense>
+                    <Suspense
+                      fallback={<Skeleton.Pane label={t('common.loading')} />}
+                    >
                       <SplitRouter.Outlet
                         fallback={() => (
                           <Switch fallback={<NotificationsNoneSelected />}>

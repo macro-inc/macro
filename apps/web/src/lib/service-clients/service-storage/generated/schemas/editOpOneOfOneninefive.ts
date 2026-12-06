@@ -5,20 +5,20 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EditOpOneOfOneninefiveOp } from './editOpOneOfOneninefiveOp';
+import type { EditOpOneOfOneninefiveScale } from './editOpOneOfOneninefiveScale';
 
 /**
- * Starts a new section at a slide: the section takes that slide and the
-slides after it in its current section. In a deck without sections,
-the slides before it go into a "Default Section", as in PowerPoint.
-The new section's id is reported in the result.
+ * Changes the slide size of the deck (PowerPoint's Design ▸ Slide
+Size). Every slide, layout, and master changes; speaker notes keep
+their size.
  */
 export type EditOpOneOfOneninefive = {
-  /**
-   * Id of the section's first slide.
-   * @minimum 0
-   */
-  beforeSlide: number;
-  /** Section name. */
-  name: string;
+  /** Height in points, 72-4032 (540 for widescreen, 4:3, and A4; 405
+for 16:9 on-screen show). */
+  height: number;
   op: EditOpOneOfOneninefiveOp;
+  scale?: EditOpOneOfOneninefiveScale;
+  /** Width in points, 72-4032 (960 for 16:9 widescreen, 720 for 4:3
+and 16:9 on-screen show, 780 for A4). */
+  width: number;
 };
