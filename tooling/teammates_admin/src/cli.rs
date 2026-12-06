@@ -5,9 +5,9 @@
 #[cfg(test)]
 mod test;
 
-use macro_service_urls::macro_env::Environment;
 use serde::Serialize;
-use teammates_control::domain::AdminError;
+use service_urls::macro_env::Environment;
+use teammates_control_core::AdminError;
 
 /// The environment a command acts on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]

@@ -2,7 +2,7 @@
 
 Native Tauri IPC adapter for the normalized GraphQL cache: one locked
 `cache-core` engine shared across webviews. Cache policy lives in
-`crates/client/cache-core`, storage in `crates/client/cache-turso`. The web
+`crates/local_cache/cache_core`, storage in `crates/local_cache/cache_turso`. The web
 side is `src/lib/graphql-cache/host/tauri-host.ts`.
 
 ## Start here
@@ -40,4 +40,4 @@ From the repository root, with `SQLX_OFFLINE` unset:
 
 - `nix develop .#tauri-linux --command cargo test --manifest-path apps/web/tauri/Cargo.toml -p graphql_cache_plugin`
 
-Docs: `crates/client/README.md`, `docs/architecture/streamed-cache-sync.md`.
+Docs: `crates/clients/AGENTS.md`, `docs/architecture/streamed-cache-sync.md`.

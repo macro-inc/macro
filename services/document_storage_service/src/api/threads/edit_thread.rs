@@ -4,17 +4,20 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Extension, Json, extract};
-use entity_access::domain::models::EntityPermission;
-use entity_access::inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2;
-use entity_access::inbound::axum_extractors::ThreadAccessLevelExtractor;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
+use entity_access_core::models::EntityPermission;
+use entity_access_inbound::axum_extractors::ProjectBodyAccessLevelExtractorV2;
+use entity_access_inbound::axum_extractors::ThreadAccessLevelExtractor;
 use macro_db_client::share_permission::edit::edit_thread_permission;
-use model::response::{
+use permissions_types::share_permission::access_level::{
+    AccessLevel, EditAccessLevel, OwnerAccessLevel,
+};
+use shared_types::response::{
     ErrorResponse, GenericErrorResponse, GenericSuccessResponse, SuccessResponse,
 };
-use model::thread::EmailThreadPermission;
-use models_permissions::share_permission::access_level::{
-    AccessLevel, EditAccessLevel, OwnerAccessLevel,
+use shared_types::thread::EmailThreadPermission;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
 };
 
 #[derive(serde::Deserialize)]
@@ -29,7 +32,7 @@ pub struct PatchThreadRequestV2 {
     pub project_id: Option<String>,
     /// The share permissions for the thread.
     pub share_permission:
-        Option<models_permissions::share_permission::UpdateSharePermissionRequestV2>,
+        Option<permissions_types::share_permission::UpdateSharePermissionRequestV2>,
 }
 
 /// Edits the share permissions of a thread.
@@ -70,7 +73,7 @@ pub async fn edit_thread_handler(
 
     // A scoped session shares nothing; this route's path can't say whether
     // its body does.
-    if let Err(refused) = agent_correlation::context::refuse_sharing(req.share_permission.is_some())
+    if let Err(refused) = agent_attribution::context::refuse_sharing(req.share_permission.is_some())
     {
         return Err((
             StatusCode::FORBIDDEN,

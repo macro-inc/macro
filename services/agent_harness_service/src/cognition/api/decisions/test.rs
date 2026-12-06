@@ -3,15 +3,16 @@ use crate::cognition::api::context::test::{
     ADMISSION_TEST_USER, TestAdmission, admission_errors, authorized_request, test_api_context,
 };
 use axum::Router;
-use jev::domain::{
-    Probability, YesNoClassifier, YesNoQuestion,
-    decisions::{DecisionService, DecisionServiceImpl},
-};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
 use tower::ServiceExt;
+use {
+    jev_classifier_core::Probability, jev_classifier_core::YesNoClassifier,
+    jev_classifier_core::YesNoQuestion, jev_classifier_core::decisions::DecisionService,
+    jev_classifier_core::decisions::DecisionServiceImpl,
+};
 
 fn request_body() -> Value {
     json!({"input": {"subject": "Invoice"}, "questions": {"billing": "Is this about billing?"}})
@@ -42,7 +43,7 @@ struct NoProvider;
 impl YesNoClassifier for NoProvider {
     async fn classify(
         &self,
-        _: ai_usage::UsageContext,
+        _: ai_usage_core::UsageContext,
         _: &Value,
         _: &[YesNoQuestion],
     ) -> Result<Vec<Probability>, JevError> {
@@ -154,7 +155,7 @@ async fn admission_errors_use_the_shared_status_and_machine_code(pool: sqlx::PgP
             *admission.calls.lock().unwrap(),
             [(
                 ADMISSION_TEST_USER.into(),
-                ai_usage::AiFeature::DynamicCompletionsApi
+                ai_usage_core::AiFeature::DynamicCompletionsApi
             )]
         );
     }

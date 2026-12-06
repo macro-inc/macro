@@ -1,9 +1,9 @@
 # Firecracker computers: the host agent
 
 Macro computers can run as Firecracker microVMs instead of Incus VMs, per
-host. The control plane (`crates/hosted_runtimes`, `FirecrackerFleet`) drives
+host. The control plane (`crates/ai/teammates/hosted_runtimes`, `FirecrackerFleet`) drives
 one agent per Firecracker host, `services/firecracker_host_service`, over mTLS REST:
-the contract is `crates/firecracker_host_api`. Incus stays the default; see
+the contract is `crates/clients/services/firecracker_host_api`. Incus stays the default; see
 [Macro computers](macro-computers.md) for the lifecycle above the fleet. The
 isolation model and its threat analysis are in
 [Firecracker computers: security](firecracker-computers-security.md).
@@ -54,7 +54,7 @@ clone). The record save is the commit point, and a disk file no record names
 is deleted at startup. A hibernated computer is refused. `POST /v1/images`
 stages an image from URLs (zstd, SHA-256 checked, never replacing a version
 in place with other contents). The control plane drives both through its
-image upgrade pass (`crates/hosted_runtimes`, `domain::image_upgrade`).
+image upgrade pass (`crates/ai/teammates/hosted_runtimes`, `domain::image_upgrade`).
 Anything outside `/home` on the old system disk (`/etc`, `/nix` additions) does
 not move.
 

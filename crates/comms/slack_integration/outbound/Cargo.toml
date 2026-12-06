@@ -1,0 +1,42 @@
+[package]
+edition = "2024"
+name = "slack_integration_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+gateway = ["dep:connection_gateway_client"]
+ledger = ["dep:import_core", "dep:import_outbound"]
+postgres = ["dep:sqlx", "ledger"]
+s3 = ["dep:aws-sdk-s3", "dep:base64", "dep:macro_aws_config", "dep:s3_key", "dep:tokio"]
+sqs = ["dep:aws-sdk-sqs", "dep:macro_queues"]
+search = ["dep:reqwest"]
+worker = ["dep:tokio"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+aws-sdk-s3 = { workspace = true, optional = true }
+aws-sdk-sqs = { workspace = true, optional = true }
+base64 = { workspace = true, optional = true }
+chrono = { workspace = true }
+connection_gateway_client = { workspace = true, optional = true }
+futures = { workspace = true }
+macro_aws_config = { workspace = true, optional = true }
+macro_queues = { workspace = true, optional = true }
+macro_user_id = { workspace = true }
+reqwest = { workspace = true, optional = true }
+rootcause = { workspace = true }
+s3_key = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+slack_integration_core = { workspace = true, default-features = false  }
+sqlx = { workspace = true, optional = true }
+tokio = { workspace = true, optional = true, features = ["io-util"] }
+uuid = { workspace = true }
+entity_access_core = {workspace = true, default-features = false}
+import_core = {workspace = true, default-features = false, optional = true}
+import_outbound = {workspace = true, default-features = false, optional = true}
+
+[dev-dependencies]
+tokio = { workspace = true }
