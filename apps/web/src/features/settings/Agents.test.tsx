@@ -463,10 +463,9 @@ describe('Agents', () => {
       fireEvent.click(screen.getByRole('button', { name: 'Add agent' }));
       fireEvent.click(screen.getByRole('radio', { name: 'In Cursor' }));
       expect(screen.queryByText('Settings suspended')).toBeNull();
-      expect(screen.getByText('Loading models…')).toBeTruthy();
       expect(
-        (screen.getByLabelText('Default model') as HTMLButtonElement).disabled
-      ).toBe(true);
+        screen.getByRole('status', { name: 'Loading models…' })
+      ).toBeTruthy();
 
       if (outcome === 'error') {
         rejectModels(new Error('Cursor is unavailable'));

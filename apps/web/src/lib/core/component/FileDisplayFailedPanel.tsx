@@ -29,7 +29,7 @@ export function FileDisplayFailedPanel(props: {
           </Button>
           <Show when={props.downloadDocumentId}>
             {(documentId) => (
-              <Suspense>
+              <Suspense fallback={null}>
                 <FileDisplayFailedDownload documentId={documentId()} />
               </Suspense>
             )}

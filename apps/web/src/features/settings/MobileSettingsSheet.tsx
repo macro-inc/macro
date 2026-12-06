@@ -23,6 +23,7 @@ import {
 import { Dynamic } from 'solid-js/web';
 import { SettingsSearchResults } from './components/settings-search-results';
 import { SettingsSearchTarget } from './components/settings-search-target';
+import { SettingsPageSkeleton } from './components/settings-skeletons';
 import {
   type SettingsSearchResult,
   searchSettings,
@@ -268,12 +269,9 @@ export function MobileSettingsSheet(props: MobileSettingsSheetProps) {
                   >
                     <Suspense
                       fallback={
-                        <div
-                          role="status"
-                          class="p-8 text-center text-sm text-ink-muted"
-                        >
-                          {t('settingsNav.loadingSettings')}
-                        </div>
+                        <SettingsPageSkeleton
+                          label={t('settingsNav.loadingSettings')}
+                        />
                       }
                     >
                       <Show

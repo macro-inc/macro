@@ -68,7 +68,7 @@ export function CalendarTasksList(props: {
       </Show>
       <Show when={dragRoot()} keyed>
         {(element) => (
-          <Suspense>
+          <Suspense fallback={null}>
             <TaskDragSource element={element} titleOf={titleOf} />
           </Suspense>
         )}

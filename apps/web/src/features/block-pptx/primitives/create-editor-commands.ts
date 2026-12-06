@@ -339,6 +339,32 @@ export function createEditorCommands(options: EditorCommandsOptions) {
         }))
     );
   };
+  /**
+   * Sets each selected text shape's own text box settings, as one edit: a
+   * margin change keeps each shape's other margins.
+   */
+  const bodyEach = (
+    build: (
+      shape: ShapeOutline
+    ) => Extract<EditOp, { op: 'formatBody' }>['props'] | undefined
+  ) => {
+    const s = slide();
+    if (!s || cellRange()) return Promise.resolve(null);
+    const edit = editor.editing();
+    if (edit) {
+      const shape = editor.findShape(edit.shape);
+      const props = shape && !edit.cell ? build(shape) : undefined;
+      return props ? body(props) : Promise.resolve(null);
+    }
+    return apply(
+      editor.selection().flatMap((x) => {
+        const props = x.textEditable ? build(x) : undefined;
+        return props
+          ? [{ op: 'formatBody' as const, slide: s.id, shape: x.id, props }]
+          : [];
+      })
+    );
+  };
 
   /** The text direction Text Direction shows: the edited or first target's. */
   const textDirection = (): TextDirection => {
@@ -384,6 +410,20 @@ export function createEditorCommands(options: EditorCommandsOptions) {
   const setFill = (fill: FillSpec, group?: string) =>
     each(
       (s, shape) => ({ op: 'setFill', slide: s, shape: shape.id, fill }),
+      group
+    );
+  /** Fills each selected shape with its own `build(shape)`, as one edit. */
+  const setFillEach = (
+    build: (shape: ShapeOutline) => FillSpec,
+    group?: string
+  ) =>
+    each(
+      (s, shape) => ({
+        op: 'setFill',
+        slide: s,
+        shape: shape.id,
+        fill: build(shape),
+      }),
       group
     );
   const fillColor = (color: string | null) =>
@@ -1527,10 +1567,12 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     lineSpacing,
     spacing,
     body,
+    bodyEach,
     textDirection,
     setTextDirection,
     targets,
     setFill,
+    setFillEach,
     fillColor,
     setLine,
     setGeometry,

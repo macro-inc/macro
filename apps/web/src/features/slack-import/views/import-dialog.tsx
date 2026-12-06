@@ -5,6 +5,7 @@ import ArrowsClockwiseIcon from '@icon/system/regular/arrows-clockwise.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import FileZipIcon from '@icon/system/regular/file-zip.svg';
 import { ActionDialogShell, Button, cn, Dialog } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createEffect,
   createRoot,
@@ -514,7 +515,14 @@ export function ImportDialog(props: Props): JSX.Element {
             </Show>
 
             <Show when={!source.page() && !source.error()}>
-              <Notice tone="info">Loading import settings…</Notice>
+              <Skeleton.Root
+                label="Loading import settings"
+                class="flex flex-col gap-2"
+              >
+                <Skeleton.Line size="sm" width="1/3" />
+                <Skeleton.Box radius="lg" class="h-12 w-full" />
+                <Skeleton.Box radius="lg" class="h-12 w-full" />
+              </Skeleton.Root>
             </Show>
             <Show when={source.error()}>
               <Notice tone="warning">

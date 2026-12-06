@@ -39887,6 +39887,31 @@ export const editPresentationResponse = zod
   .describe('What an edit did.');
 
 /**
+ * @summary Store a whole `.pptx` (the request body) as the deck's newest version, as
+the browser editor saves it, if `expectedVersion` is still the latest
+version. Otherwise nothing is stored and `409` names the latest version:
+the caller brings in the changes made since and saves again, so an AI
+edit or another editor's save is never overwritten.
+ */
+export const savePresentationFileParams = zod.object({
+  document_id: zod.string().describe('Document identity'),
+});
+
+export const savePresentationFileQueryParams = zod.object({
+  expectedVersion: zod
+    .number()
+    .describe(
+      'The document version the saved deck was based on: the one the editor\nopened, or its last save.'
+    ),
+});
+
+export const savePresentationFileResponse = zod
+  .object({
+    version: zod.number().describe("The new version's id."),
+  })
+  .describe('The version a save was stored as.');
+
+/**
  * @summary Fetches the document pdf processing result for a given document id
  */
 export const getDocumentProcessingResultParams = zod.object({
