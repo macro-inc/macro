@@ -1156,6 +1156,7 @@ fn range(name: Option<&str>, values: &str) -> ChartSeriesRange {
         values: values.into(),
         x: None,
         sizes: None,
+        series: None,
     }
 }
 
@@ -1537,6 +1538,7 @@ fn set_chart_cells_adds_a_scatter_series_with_its_x_values() {
         values,
         x: first.x.clone(),
         sizes: None,
+        series: None,
     });
     apply(
         &mut pres,
@@ -2483,4 +2485,314 @@ fn chart_op_schemas_use_the_json_names() {
         assert!(schema.contains(name), "{name}");
     }
     assert!(!schema.contains("chart_type") && !schema.contains("series_colors"));
+}
+
+/// Applies `ops` and returns the error's text.
+fn refused(pres: &mut Presentation, ops: Vec<EditOp>) -> String {
+    pres.apply(&ops, fonts()).unwrap_err().to_string()
+}
+
+#[test]
+fn set_chart_cells_keeps_the_series_a_range_names() {
+    // Series idx 2 reads row 2, idx 0 row 3. Removing the first keeps the
+    // second's node (its plot and formatting), not the first's.
+    let (mut pres, shape, part, _) = rows_chart();
+    let mut second = range(Some("A3"), "B3:E3");
+    second.series = Some(1);
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartCells {
+            slide: 256,
+            shape,
+            cells: vec![],
+            ranges: Some(ChartDataRanges {
+                categories: Some("B1:E1".into()),
+                series: vec![second.clone()],
+            }),
+        }],
+    );
+    let xml = text_of(&pres, &part);
+    assert!(xml.contains("<c:idx val=\"0\"/>"), "{xml}");
+    assert!(!xml.contains("<c:idx val=\"2\"/>"), "{xml}");
+    let c = chart(&mut pres, 0, shape);
+    assert_eq!(c.series[0].values[0], Some(-1.0));
+
+    for (n, expected) in [(Some(5), "no series 5"), (Some(0), "two ranges")] {
+        let mut extra = range(None, "B3:E3");
+        extra.series = n;
+        let mut first = second.clone();
+        first.series = Some(0);
+        let err = refused(
+            &mut pres,
+            vec![EditOp::SetChartCells {
+                slide: 256,
+                shape,
+                cells: vec![],
+                ranges: Some(ChartDataRanges {
+                    categories: Some("B1:E1".into()),
+                    series: vec![first, extra],
+                }),
+            }],
+        );
+        assert!(err.contains(expected), "{expected}: {err}");
+    }
+}
+
+#[test]
+fn set_chart_cells_refuses_ranges_longer_than_a_chart() {
+    let (mut pres, shape, _, _) = rows_chart();
+    let err = refused(
+        &mut pres,
+        vec![EditOp::SetChartCells {
+            slide: 256,
+            shape,
+            cells: vec![],
+            ranges: Some(ChartDataRanges {
+                categories: None,
+                series: vec![range(None, "B2:B1048576")],
+            }),
+        }],
+    );
+    assert!(err.contains("longer than"), "{err}");
+}
+
+#[test]
+fn set_chart_cells_drops_x_values_a_range_leaves_out() {
+    let mut pres = corpus("charts-advanced.pptx");
+    let (i, slide, shape, scatter) = find_chart(&mut pres, |c| c.kind == "scatter");
+    let mut ranges = scatter.data.unwrap().ranges;
+    ranges.series[0].x = None;
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartCells {
+            slide,
+            shape,
+            cells: vec![],
+            ranges: Some(ranges),
+        }],
+    );
+    let c = chart(&mut pres, i, shape);
+    let ranges = c.data.unwrap().ranges;
+    assert!(ranges.series[0].x.is_none(), "{ranges:?}");
+    assert!(ranges.series[1].x.is_some(), "{ranges:?}");
+
+    let (_, slide, shape, bubble) = find_chart(&mut pres, |c| c.kind == "bubble");
+    let mut ranges = bubble.data.unwrap().ranges;
+    ranges.series[0].sizes = None;
+    let err = refused(
+        &mut pres,
+        vec![EditOp::SetChartCells {
+            slide,
+            shape,
+            cells: vec![],
+            ranges: Some(ranges),
+        }],
+    );
+    assert!(err.contains("bubble sizes"), "{err}");
+    assert_integrity(&mut pres);
+}
+
+#[test]
+fn scatter_charts_with_a_literal_title_find_their_sheet() {
+    let mut pres = corpus("charts-advanced.pptx");
+    let (i, _, shape, _) = find_chart(&mut pres, |c| c.kind == "scatter");
+    let part = chart_part_of(&mut pres, i, shape);
+    edit_chart_xml(&mut pres, &part, |xml| {
+        let mut out = String::new();
+        let mut rest = xml.as_str();
+        while let Some(start) = rest.find("<c:tx><c:strRef>") {
+            let end = start + rest[start..].find("</c:tx>").unwrap() + "</c:tx>".len();
+            out.push_str(&rest[..start]);
+            out.push_str("<c:tx><c:v>Named</c:v></c:tx>");
+            rest = &rest[end..];
+        }
+        out.push_str(rest);
+        out
+    });
+    let mut pres = assert_integrity(&mut pres);
+    let c = chart(&mut pres, i, shape);
+    let data = c.data.expect("the x and y values name the sheet");
+    assert!(data.ranges.series.iter().all(|s| s.name.is_none()));
+}
+
+#[test]
+fn literal_values_keep_the_charts_own_data() {
+    // Names in cells, values the chart holds itself: no grid, and data edits
+    // rewrite the chart's values.
+    let mut pres = Presentation::open(deck(&[""])).unwrap();
+    let r = apply(&mut pres, vec![new_chart("column", None)]);
+    let shape = r.created[0].shape.unwrap();
+    let part = chart_part_of(&mut pres, 0, shape);
+    edit_chart_xml(&mut pres, &part, |xml| {
+        let mut out = String::new();
+        let mut rest = xml.as_str();
+        while let Some(start) = rest.find("<c:val>") {
+            let end = start + rest[start..].find("</c:val>").unwrap() + "</c:val>".len();
+            out.push_str(&rest[..start]);
+            out.push_str("<c:val><c:numLit><c:formatCode>General</c:formatCode><c:ptCount val=\"3\"/><c:pt idx=\"0\"><c:v>1</c:v></c:pt><c:pt idx=\"1\"><c:v>2</c:v></c:pt><c:pt idx=\"2\"><c:v>3</c:v></c:pt></c:numLit></c:val>");
+            rest = &rest[end..];
+        }
+        out.push_str(rest);
+        out
+    });
+    let c = chart(&mut pres, 0, shape);
+    assert!(c.data.is_none(), "{:?}", c.data);
+    let (categories, mut series) = shown(&c);
+    series[0].values[0] = Some(9.0);
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartData {
+            slide: 256,
+            shape,
+            categories,
+            series,
+        }],
+    );
+    assert_eq!(chart(&mut pres, 0, shape).series[0].values[0], Some(9.0));
+    assert_integrity(&mut pres);
+}
+
+#[test]
+fn plots_reading_different_categories_are_not_edited_as_one() {
+    let mut pres = Presentation::open(deck(&[""])).unwrap();
+    let r = apply(&mut pres, vec![new_chart("column", None)]);
+    let shape = r.created[0].shape.unwrap();
+    let part = chart_part_of(&mut pres, 0, shape);
+    edit_chart_xml(&mut pres, &part, |xml| {
+        let at = xml.rfind("Sheet1!$A$2:$A$4").unwrap();
+        format!(
+            "{}Sheet1!$F$2:$F$4{}",
+            &xml[..at],
+            &xml[at + "Sheet1!$A$2:$A$4".len()..]
+        )
+    });
+    let c = chart(&mut pres, 0, shape);
+    assert!(c.data.is_none(), "{:?}", c.data);
+    let err = refused(
+        &mut pres,
+        vec![EditOp::SetChartCells {
+            slide: 256,
+            shape,
+            cells: vec![cell("B2", ChartCellValue::Number { value: 1.0 })],
+            ranges: None,
+        }],
+    );
+    assert!(err.contains("different categories"), "{err}");
+}
+
+#[test]
+fn set_chart_cells_refreshes_multi_level_category_labels() {
+    let mut pres = Presentation::open(deck(&[""])).unwrap();
+    let r = apply(&mut pres, vec![new_chart("column", None)]);
+    let shape = r.created[0].shape.unwrap();
+    let part = chart_part_of(&mut pres, 0, shape);
+    let book = workbook_of(&mut pres, &part);
+    // Column A: the outer level, B: the inner labels, C: the values.
+    let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    let mut inner = Package::open(pres.pkg.read(&book).unwrap().into_owned()).unwrap();
+    inner.write(
+        "/xl/worksheets/sheet1.xml",
+        format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?><worksheet xmlns=\"{main}\"><sheetData><row r=\"1\"><c r=\"C1\" t=\"inlineStr\"><is><t>S</t></is></c></row><row r=\"2\"><c r=\"A2\" t=\"inlineStr\"><is><t>H1</t></is></c><c r=\"B2\" t=\"inlineStr\"><is><t>Jan</t></is></c><c r=\"C2\"><v>1</v></c></row><row r=\"3\"><c r=\"B3\" t=\"inlineStr\"><is><t>Feb</t></is></c><c r=\"C3\"><v>2</v></c></row><row r=\"4\"><c r=\"A4\" t=\"inlineStr\"><is><t>H2</t></is></c><c r=\"B4\" t=\"inlineStr\"><is><t>Mar</t></is></c><c r=\"C4\"><v>3</v></c></row></sheetData></worksheet>").into_bytes(),
+        None,
+    );
+    pres.pkg.write(&book, inner.save().unwrap(), None);
+    let series = "<c:ser><c:idx val=\"0\"/><c:order val=\"0\"/><c:tx><c:strRef><c:f>Sheet1!$C$1</c:f><c:strCache><c:ptCount val=\"1\"/><c:pt idx=\"0\"><c:v>S</c:v></c:pt></c:strCache></c:strRef></c:tx><c:cat><c:multiLvlStrRef><c:f>Sheet1!$A$2:$B$4</c:f><c:multiLvlStrCache><c:ptCount val=\"3\"/><c:lvl><c:pt idx=\"0\"><c:v>Jan</c:v></c:pt><c:pt idx=\"1\"><c:v>Feb</c:v></c:pt><c:pt idx=\"2\"><c:v>Mar</c:v></c:pt></c:lvl><c:lvl><c:pt idx=\"0\"><c:v>H1</c:v></c:pt><c:pt idx=\"2\"><c:v>H2</c:v></c:pt></c:lvl></c:multiLvlStrCache></c:multiLvlStrRef></c:cat><c:val><c:numRef><c:f>Sheet1!$C$2:$C$4</c:f><c:numCache><c:formatCode>General</c:formatCode><c:ptCount val=\"3\"/><c:pt idx=\"0\"><c:v>1</c:v></c:pt><c:pt idx=\"1\"><c:v>2</c:v></c:pt><c:pt idx=\"2\"><c:v>3</c:v></c:pt></c:numCache></c:numRef></c:val></c:ser>";
+    edit_chart_xml(&mut pres, &part, |xml| {
+        let start = xml.find("<c:ser>").unwrap();
+        let end = xml.rfind("</c:ser>").unwrap() + "</c:ser>".len();
+        format!("{}{series}{}", &xml[..start], &xml[end..])
+    });
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartCells {
+            slide: 256,
+            shape,
+            cells: vec![cell("B3", ChartCellValue::Text { text: "Apr".into() })],
+            ranges: None,
+        }],
+    );
+    let xml = text_of(&pres, &part);
+    assert!(xml.contains("<c:v>Apr</c:v>"), "{xml}");
+    assert!(!xml.contains("<c:v>Feb</c:v>"), "{xml}");
+    assert!(
+        xml.contains("<c:pt idx=\"2\"><c:v>H2</c:v></c:pt>"),
+        "{xml}"
+    );
+    assert!(xml.contains("<c:f>Sheet1!$A$2:$B$4</c:f>"), "{xml}");
+    assert_integrity(&mut pres);
+}
+
+#[test]
+fn chart_edits_keep_shared_formulas_whole() {
+    let (mut pres, shape, _, book) = rows_chart();
+    edit_sheet_xml(&mut pres, &book, |xml| {
+        xml.replace(
+            "<f>6.288-C2</f>",
+            "<f t=\"shared\" ref=\"C3:E3\" si=\"0\">6.288-C2</f>",
+        )
+        .replace("<f>7.356-D2</f>", "<f t=\"shared\" si=\"0\"/>")
+    });
+    let err = refused(
+        &mut pres,
+        vec![EditOp::SetChartCells {
+            slide: 256,
+            shape,
+            cells: vec![cell("C3", ChartCellValue::Number { value: 1.0 })],
+            ranges: None,
+        }],
+    );
+    assert!(
+        err.contains("C3 holds a formula other cells share"),
+        "{err}"
+    );
+    // Its followers are free to change.
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartCells {
+            slide: 256,
+            shape,
+            cells: vec![cell("D3", ChartCellValue::Number { value: 1.0 })],
+            ranges: None,
+        }],
+    );
+}
+
+#[test]
+fn growing_a_headerless_table_leaves_its_first_row_alone() {
+    let (mut pres, shape, _, book) = chart_with_table(
+        r#"<table xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" id="1" name="Table1" displayName="Table1" ref="A1:C4" headerRowCount="0" totalsRowShown="0"><tableColumns count="3"><tableColumn id="1" name="Column1"/><tableColumn id="2" name="Column2"/><tableColumn id="3" name="Column3"/></tableColumns></table>"#,
+    );
+    let before = workbook_text(&pres, &book, "/xl/worksheets/sheet1.xml");
+    let c = chart(&mut pres, 0, shape);
+    let (categories, mut series) = shown(&c);
+    series.push(data("2026", &[Some(1.0), Some(2.0), Some(3.0)]));
+    apply(
+        &mut pres,
+        vec![EditOp::SetChartData {
+            slide: 256,
+            shape,
+            categories,
+            series,
+        }],
+    );
+    let table = workbook_text(&pres, &book, "/xl/tables/table1.xml");
+    assert!(table.contains("ref=\"A1:D4\""), "{table}");
+    let sheet = workbook_text(&pres, &book, "/xl/worksheets/sheet1.xml");
+    // The first row is data: a blank A1 stays blank, not "Category".
+    let a1 = |xml: &str| {
+        let start = xml.find("<c r=\"A1\"");
+        start.map(|s| {
+            let rest = &xml[s..];
+            let end = rest
+                .find("</c>")
+                .map(|e| e + 4)
+                .into_iter()
+                .chain(rest.find("/>").map(|e| e + 2))
+                .min()
+                .unwrap();
+            rest[..end].to_owned()
+        })
+    };
+    assert_eq!(a1(&before), a1(&sheet), "{sheet}");
+    assert!(!sheet.contains(">Category<"), "{sheet}");
 }

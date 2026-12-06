@@ -1,3 +1,4 @@
+import { Skeleton } from '@ui/components/Skeleton';
 import { createEffect, on, Suspense } from 'solid-js';
 import { CodeExecutionToolCall } from '../component/parts/CodeExecutionToolCall';
 import type {
@@ -72,7 +73,13 @@ export function CodeExecutionPart(props: {
   return (
     <Suspense
       fallback={
-        <p class="text-xs text-ink-extra-muted">Loading workspace activity…</p>
+        <Skeleton.Root
+          label="Loading workspace activity"
+          class="flex h-8 items-center gap-2"
+        >
+          <Skeleton.Box radius="sm" class="size-4" />
+          <Skeleton.Line size="xs" width={160} />
+        </Skeleton.Root>
       }
     >
       <CodeExecutionToolCall

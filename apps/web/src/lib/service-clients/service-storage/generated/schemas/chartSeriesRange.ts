@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ChartSeriesRangeName } from './chartSeriesRangeName';
+import type { ChartSeriesRangeSeries } from './chartSeriesRangeSeries';
 import type { ChartSeriesRangeSizes } from './chartSeriesRangeSizes';
 import type { ChartSeriesRangeX } from './chartSeriesRangeX';
 
@@ -14,6 +15,14 @@ import type { ChartSeriesRangeX } from './chartSeriesRangeX';
 export interface ChartSeriesRange {
   /** The name's cell (absent for a name the chart holds itself). */
   name?: ChartSeriesRangeName;
+  /**
+   * The chart's series this range is for (0-based, in plot order), so a
+series keeps its plot and formatting when an earlier one is removed.
+Once any range names one, ranges without it are new series and series
+no range names are removed; with none, series match by position.
+   * @minimum 0
+   */
+  series?: ChartSeriesRangeSeries;
   /** A bubble series' sizes, as long as its values. */
   sizes?: ChartSeriesRangeSizes;
   /** The values (y values of a scatter or bubble series): one row or

@@ -107,9 +107,29 @@ export type PptxRequest =
 export interface HistoryState {
   canUndo: boolean;
   canRedo: boolean;
+  /**
+   * The step undo would revert, named the same on the redo side once
+   * undone, so the editor can keep notes about it (where the caret was).
+   */
+  undoStep?: number;
+  /** The step redo would re-apply. */
+  redoStep?: number;
 }
 
-export type PptxResponse =
+/**
+ * When the worker received, started, and finished a request, as Unix time in
+ * milliseconds. The worker exports no spans; the page records these under
+ * the request's span.
+ */
+export interface WorkerTiming {
+  receivedAt: number;
+  startedAt: number;
+  finishedAt: number;
+}
+
+export type PptxResponse = PptxAnswer & { timing?: WorkerTiming };
+
+type PptxAnswer =
   | {
       id: number;
       ok: true;

@@ -53,8 +53,7 @@ impl<Store: RepositoryStore> Workspaces<Store> {
             fetched = tracing::field::Empty,
             outcome = tracing::field::Empty,
             otel.status_code = tracing::field::Empty,
-        ),
-        err
+        )
     )]
     pub(crate) async fn prepare(&self, session: &str, url: &str) -> rootcause::Result<PathBuf> {
         let result = self.worktree(session, url).await;

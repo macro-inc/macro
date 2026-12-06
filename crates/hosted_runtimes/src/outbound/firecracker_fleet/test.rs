@@ -353,14 +353,15 @@ async fn stopping_destroying_and_clearing_a_missing_guest_succeed() {
 }
 
 #[tokio::test]
-async fn error_codes_decide_lost_permanent_and_retried() {
-    for (status, code, missing, permanent) in [
-        (404, "notFound", true, false),
-        (409, "generationMismatch", false, true),
-        (422, "imageMissing", false, true),
-        (503, "goldenNotReady", false, false),
-        (503, "noNetworkSlot", false, false),
-        (504, "guestUnreachable", false, false),
+async fn error_codes_decide_lost_permanent_not_running_and_retried() {
+    for (status, code, missing, permanent, not_running) in [
+        (404, "notFound", true, false, false),
+        (409, "generationMismatch", false, true, false),
+        (409, "invalidState", false, false, true),
+        (422, "imageMissing", false, true, false),
+        (503, "goldenNotReady", false, false, false),
+        (503, "noNetworkSlot", false, false, false),
+        (504, "guestUnreachable", false, false, false),
     ] {
         let server = MockServer::start().await;
         Mock::given(method("POST"))
@@ -372,8 +373,12 @@ async fn error_codes_decide_lost_permanent_and_retried() {
         let error = fleet(&server).start(COMPUTER_ID).await.unwrap_err();
 
         assert_eq!(
-            (error.is_missing(), error.is_permanent()),
-            (missing, permanent),
+            (
+                error.is_missing(),
+                error.is_permanent(),
+                error.is_not_running()
+            ),
+            (missing, permanent, not_running),
             "{code}"
         );
     }
@@ -596,11 +601,14 @@ async fn exec_output_reaches_a_caller_that_reads_it_before_waiting_for_the_exit(
 }
 
 #[tokio::test]
-async fn restarting_macrod_runs_systemctl_as_root_and_fails_on_a_nonzero_exit() {
+async fn restarting_an_agents_daemon_runs_systemctl_as_root_and_fails_on_a_nonzero_exit() {
     let (url, served) = exec_server(ROOT).await;
     let fleet = FirecrackerFleet::over_plain_http(&url, config()).unwrap();
 
-    let error = fleet.restart_macrod(COMPUTER_ID).await.unwrap_err();
+    let error = fleet
+        .restart_daemon(COMPUTER_ID, crate::domain::enrollment::ComputerRole::Agent)
+        .await
+        .unwrap_err();
 
     assert!(
         matches!(
@@ -611,6 +619,6 @@ async fn restarting_macrod_runs_systemctl_as_root_and_fails_on_a_nonzero_exit() 
     );
     assert_eq!(
         served.await.unwrap().argv,
-        vec!["systemctl", "restart", "macrod"]
+        vec!["systemctl", "restart", "teammate-guest.service"]
     );
 }

@@ -184,6 +184,7 @@ pub async fn copy_handler(env: Env, mut req: Request, document_id: &str) -> Resu
     let init_body = {
         let new_req_body = serde_json::to_vec(&GetSnapshotRequest {
             version_id: body.version_id,
+            mode: None,
         })?;
         let new_req_path = format!("/document/{}/snapshot", document_id);
 

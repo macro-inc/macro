@@ -6,6 +6,7 @@ import {
   ListHeader,
   ListHeaderSearch,
 } from '@app/components/view-shell/ListHeader';
+import { ViewSkeleton } from '@app/components/view-shell/ViewSkeleton';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -67,7 +68,7 @@ export function DriveHeader() {
         <div class={cn('contents', collapsed('filters') && 'hidden')}>
           <Show when={state.value().location.kind === 'tab'}>
             <HeaderActionGroup label="File filters" size="md">
-              <Suspense>
+              <Suspense fallback={<ViewSkeleton.Control control={1} />}>
                 <DriveFilterMenu grouped hidden={collapsed('filters')} />
               </Suspense>
             </HeaderActionGroup>

@@ -4,13 +4,15 @@ use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
+use crate::domain::expectations::MailExpectation;
 use crate::domain::models::{
-    AgentMailbox, CancelQueued, CreateMailbox, DueSend, IndexCursor, IndexedMessage, MailMessage,
-    MailboxAddress, MailboxWalk, MessageList, MessagePage, OutgoingMessage, ProviderMailbox,
-    ProviderMailboxId, ProviderMessageId, ProvisionAttempt, ProvisionFailure, ProvisionedMailbox,
-    QueueEntry, ReceivedMail, ReplyMessage, SendCaps, SendFailure, SendLimits, SendRecord,
-    SendReservation, SentMessage, WakeArrival,
+    AgentMailbox, AgentMailboxError, CancelQueued, CreateMailbox, DueSend, IndexCursor,
+    IndexedMessage, MailMessage, MailboxAddress, MailboxWalk, MessageList, MessagePage,
+    OutgoingMessage, ProviderMailbox, ProviderMailboxId, ProviderMessageId, ProvisionAttempt,
+    ProvisionFailure, ProvisionedMailbox, QueueEntry, ReceivedMail, ReplyMessage, SendCaps,
+    SendFailure, SendLimits, SendRecord, SendReservation, SentMessage, WakeArrival,
 };
+use crate::domain::snapshots::{MailSnapshot, MailSnapshotId, StoredSnapshot};
 
 /// How a provider call failed, in the terms the service decides on.
 #[derive(Debug, thiserror::Error)]
@@ -315,6 +317,18 @@ pub trait AgentMailboxRepository: Send + Sync + 'static {
         queued: &ProviderMessageId,
     ) -> impl Future<Output = Result<CancelQueued, Self::Err>> + Send;
 
+    /// Record that the agent expects mail from a domain until a time,
+    /// clearing its closed expectations. Registering the domain again keeps
+    /// the later `until`. `None`, recording nothing, when the agent already
+    /// holds `max_open` open expectations for other domains; otherwise when
+    /// the expectation now closes.
+    fn expect_mail(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        expectation: &MailExpectation,
+        max_open: u32,
+    ) -> impl Future<Output = Result<Option<DateTime<Utc>>, Self::Err>> + Send;
+
     /// The agent's sends counted against `limits` in the hour and the 24
     /// hours before `now`, and its queue against `queue_limit`.
     fn send_caps(
@@ -344,6 +358,12 @@ pub trait ArrivalOutbox: Send + Sync + 'static {
         &self,
         mailbox: &ProviderMailboxId,
     ) -> impl Future<Output = Result<Option<AgentMailbox>, Self::Err>> + Send;
+
+    /// The agent's expectations still open, at most a handful.
+    fn open_expectations(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<Vec<MailExpectation>, Self::Err>> + Send;
 
     /// Index a received message with its wake, once. False when the webhook
     /// already recorded it; a message only walked before gets its wake.
@@ -414,6 +434,50 @@ pub trait MailboxInventory: Send + Sync + 'static {
     /// Every mailbox the provider account holds, all environments' alike.
     fn mailboxes(&self)
     -> impl Future<Output = Result<Vec<ProviderMailbox>, ProviderError>> + Send;
+}
+
+/// Reads a message from the calling agent's own mailbox, with every check
+/// the agent's own read makes (a seated agent teammate, its rollout, the
+/// message in its mailbox).
+pub trait OwnMail: Send + Sync + 'static {
+    /// One message in the agent's own mailbox; `NotFound` when it isn't there.
+    fn read_own_message(
+        &self,
+        agent: &MacroUserIdStr<'_>,
+        message: &ProviderMessageId,
+    ) -> impl Future<Output = Result<MailMessage, AgentMailboxError>> + Send;
+}
+
+/// Who is in a channel.
+pub trait ChannelParticipants: Send + Sync + 'static {
+    /// The error type.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// Whether `user` is a participant of `channel` now (joined, not left).
+    fn is_participant(
+        &self,
+        channel: Uuid,
+        user: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+}
+
+/// Stored snapshots of agent mail.
+pub trait MailSnapshotRepository: Send + Sync + 'static {
+    /// The error type.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// Store the snapshot, unless one of the same agent, message and channel
+    /// exists: then that one's id is answered and nothing is written.
+    fn store(
+        &self,
+        snapshot: &MailSnapshot,
+    ) -> impl Future<Output = Result<StoredSnapshot, Self::Err>> + Send;
+
+    /// One snapshot by its id.
+    fn snapshot(
+        &self,
+        id: MailSnapshotId,
+    ) -> impl Future<Output = Result<Option<MailSnapshot>, Self::Err>> + Send;
 }
 
 /// The addresses of agents' mailboxes, for showing an agent teammate's email

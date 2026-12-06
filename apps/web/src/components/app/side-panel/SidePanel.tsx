@@ -1,5 +1,5 @@
 import { CollapsibleSection } from '@app/components/view-shell/CollapsibleSection';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
+import { t } from '@app/lib/i18n';
 import { usePreference } from '@app/preferences/use-preference';
 import { useMaybeBlockAliasedName } from '@core/block';
 import { Resize, ResizeZoneContext } from '@core/component/Resize/Resize';
@@ -13,6 +13,7 @@ import InfoIcon from '@icon/system/regular/info.svg';
 import SidePanelIcon from '@icon/system/regular/sidebar-simple.svg';
 import { Accordion } from '@kobalte/core/accordion';
 import { Button, ButtonGroup, CountBadge, Panel, Scroll } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { cn } from '@ui/utils/classname';
 import {
   type Accessor,
@@ -707,7 +708,9 @@ function Footer(props: ParentProps) {
           aria-label="Details"
           class="border-b border-edge-muted p-3 text-xs leading-relaxed text-ink-muted"
         >
-          <Suspense fallback={<Loading />}>{props.children}</Suspense>
+          <Suspense fallback={<Skeleton.Section label={t('common.loading')} />}>
+            {props.children}
+          </Suspense>
         </section>
       ),
     });
@@ -806,7 +809,9 @@ function Section(
             </Show>
           </Accordion.Header>
           <Accordion.Content class="group/content overflow-hidden data-expanded:animate-accordion-down data-closed:animate-accordion-up">
-            <Suspense fallback={<Loading />}>
+            <Suspense
+              fallback={<Skeleton.Section label={t('common.loading')} />}
+            >
               <div class="px-3 pb-3 text-sm opacity-0 group-data-expanded/content:opacity-100 transition-opacity duration-150 ease-out">
                 {content()}
               </div>
@@ -917,18 +922,6 @@ function EmptyPill(props: { label?: JSX.Element } = {}) {
 }
 
 /**
- * Canonical loading fallback for side panel sections. Sized to roughly match
- * a one-row section so its appearance doesn't shift the panel layout.
- */
-function Loading() {
-  return (
-    <div class="flex items-center justify-center p-2">
-      <ListSkeleton.Bar class="h-2 w-full" />
-    </div>
-  );
-}
-
-/**
  * Section title with a muted count suffix. Renders `Label (n)` when `count > 0`,
  * otherwise just the label.
  */
@@ -965,7 +958,6 @@ export const SidePanel = {
   Pill,
   pillClass,
   EmptyPill,
-  Loading,
   CountTitle,
   Card,
   FLOATING_CLEARANCE_PX,
