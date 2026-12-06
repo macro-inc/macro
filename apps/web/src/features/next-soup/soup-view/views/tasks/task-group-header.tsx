@@ -7,6 +7,7 @@ import { getDisplayName, type MacroId, tryMacroId } from '@core/user';
 import ChevronRightIcon from '@icon/system/regular/caret-right.svg';
 import CircleDashed from '@icon/system/regular/circle-dashed.svg';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property';
+import { AgentGlyphView } from '@property/agent-field/AgentGlyph';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { usePropertyUserDisplay } from '@property/hooks/usePropertyUserDisplay';
 import { cn, Layer } from '@ui';
@@ -37,12 +38,7 @@ const AgentGroupContent = (props: { agentId: string }) => {
   const agent = usePropertyUserDisplay(() => props.agentId);
   return (
     <>
-      <UserIcon
-        id={props.agentId}
-        size="sm"
-        suppressClick
-        showTooltip={false}
-      />
+      <AgentGlyphView id={props.agentId} photoUrl={agent.photoUrl()} />
       <span class="truncate">{agent.name()}</span>
     </>
   );

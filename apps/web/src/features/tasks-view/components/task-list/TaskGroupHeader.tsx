@@ -1,6 +1,6 @@
 import type { SoupGroupHeaderRow } from '@app/features/soup';
 import { t } from '@app/lib/i18n';
-import { UserIcon } from '@core/component/UserIcon';
+
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -11,6 +11,7 @@ import { useListLayout } from '@entity/composed/list-entity/shared';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import ProjectIcon from '@icon/system/regular/cube.svg';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property';
+import { AgentGlyphView } from '@property/agent-field/AgentGlyph';
 import { EntityDisplayName } from '@property/component/EntityDisplayName';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { PropertyEmptyIcon } from '@property/extractors/PropertyEmpty';
@@ -201,11 +202,9 @@ export function TaskGroupHeader(props: {
                         props.groupBy === 'agent'
                       }
                     >
-                      <UserIcon
+                      <AgentGlyphView
                         id={props.row.groupId}
-                        size="sm"
-                        suppressClick
-                        showTooltip={false}
+                        photoUrl={agent.photoUrl()}
                       />
                     </Match>
                     <Match when={props.groupBy === 'project'}>

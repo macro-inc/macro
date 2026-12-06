@@ -1,3 +1,4 @@
+import { firstPartyBotMark } from '@core/component/firstPartyBotMark';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
@@ -15,6 +16,18 @@ export function isPeopleOrAgentProperty(propertyDefinitionId: string): boolean {
     propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES ||
     propertyDefinitionId === SYSTEM_PROPERTY_IDS.AGENT
   );
+}
+
+/**
+ * Whether an agent surface draws a principal as the bare robot glyph: an
+ * agent with no picture and no brand mark (Macro's and Cursor's keep theirs).
+ * People, and agents with a picture, keep their avatar.
+ */
+export function drawsAgentGlyph(
+  id: string,
+  photoUrl: string | undefined
+): boolean {
+  return isBotPrincipalId(id) && !photoUrl && !firstPartyBotMark(id);
 }
 
 /** The agent an Agent property holds, if any. */

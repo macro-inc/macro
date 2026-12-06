@@ -1,12 +1,13 @@
 import { NO_ASSIGNEE } from '@app/features/next-soup/filters';
 import type { SearchableOption } from '@app/features/next-soup/soup-view/filters-bar/searchable-multi-select';
 import { t } from '@app/lib/i18n';
-import { UserIcon } from '@core/component/UserIcon';
+
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { useUserId } from '@core/context/user';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { peopleBeforeAgents } from '@core/user/people-before-agents';
 import CircleDashedIcon from '@icon/system/regular/circle-dashed.svg';
+import { AgentGlyph } from '@property/agent-field/AgentGlyph';
 import { createRecentOutsideAssignees } from '@property/editors/selectors/recent-outside-assignees';
 import { useAgentAssignees } from '@property/queries/agent-assignees';
 import { useTeamMembers } from '@queries/team/members';
@@ -64,9 +65,7 @@ export function useAssigneePicker(
         result.push({
           id,
           label,
-          icon: () => (
-            <UserIcon id={id} size="sm" suppressClick showTooltip={false} />
-          ),
+          icon: () => <AgentGlyph id={id} />,
           // Agents follow the people, each marked as one: picking one
           // filters on the Agent field.
           ...(isBotPrincipalId(id)

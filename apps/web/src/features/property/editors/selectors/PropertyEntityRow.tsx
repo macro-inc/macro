@@ -5,6 +5,7 @@ import { Entity, type EntityData } from '@entity';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { InlineCheckbox } from '@ui';
 import { createEffect, Show } from 'solid-js';
+import { AgentGlyphView } from '../../agent-field/AgentGlyph';
 import type { CombinedEntity } from './entityUtils';
 import { OptionCheckBox } from './OptionCheckBox';
 
@@ -119,16 +120,13 @@ export function PropertyEntityRow(props: {
             <Show
               when={props.entity.kind === 'entity'}
               fallback={
-                <UserIcon
+                <AgentGlyphView
                   id={props.entity.id}
                   name={
                     props.entity.kind === 'user'
                       ? props.entity.data.name
                       : undefined
                   }
-                  size="sm"
-                  isDeleted={false}
-                  suppressClick={true}
                   photoUrl={
                     props.entity.kind === 'user'
                       ? props.entity.data.photoUrl

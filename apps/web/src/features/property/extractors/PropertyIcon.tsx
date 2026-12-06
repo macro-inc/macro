@@ -5,6 +5,7 @@ import CalendarIcon from '@phosphor/calendar-blank.svg';
 import { PropertyValueIcon } from '@property/component/propertyValue/PropertyValueIcon';
 import { cn } from '@ui';
 import { type JSX, Show } from 'solid-js';
+import { AgentGlyph } from '../agent-field/AgentGlyph';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import type { Property } from '../types';
 import { getEntityValues, getSelectValues } from '../utils';
@@ -17,7 +18,7 @@ type Props = {
 /**
  * Renders the icon associated with a property's value:
  * - SELECT_*: option icon for the first value (status/priority icons).
- * - ENTITY+USER: avatar for the first user.
+ * - ENTITY+USER: avatar for the first user; the Agent's glyph (`AgentGlyph`).
  * - Source: link icon.
  * - ENTITY+INITIATIVE: project icon when the property has a value.
  * - DATE: calendar icon.
@@ -60,6 +61,13 @@ export function PropertyIcon(props: Props): JSX.Element {
     props.property.specificEntityType === 'USER'
   ) {
     const userId = () => getEntityValues(props.property)[0]?.entity_id;
+    if (props.property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.AGENT) {
+      return (
+        <Show when={userId()}>
+          {(id) => <AgentGlyph id={id()} class={props.class} />}
+        </Show>
+      );
+    }
     return (
       <Show when={userId()}>
         {(id) => (

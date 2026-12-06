@@ -1,3 +1,4 @@
+import { MACRO_AGENT_BOT_ID } from '@core/constant/macroAgent';
 import { buildAgentDefaultProperty } from '@entity/extractors-property/property-helpers';
 import { describe, expect, it } from 'vitest';
 import type { Property } from '../types';
@@ -6,6 +7,7 @@ import {
   agentIdOf,
   agentRowDetail,
   agentValue,
+  drawsAgentGlyph,
   needsProjectAgentConfirm,
   nextAgent,
   peopleValue,
@@ -123,5 +125,18 @@ describe('needsProjectAgentConfirm', () => {
         taskCount: 4,
       })
     ).toBe(false);
+  });
+});
+
+describe('drawsAgentGlyph', () => {
+  it('draws an agent with no picture as the bare robot glyph', () => {
+    expect(drawsAgentGlyph(agentA, undefined)).toBe(true);
+    expect(drawsAgentGlyph(agentA, '')).toBe(true);
+  });
+
+  it('keeps the avatar for a pictured agent, a branded bot, or a person', () => {
+    expect(drawsAgentGlyph(agentA, 'https://example.com/a.png')).toBe(false);
+    expect(drawsAgentGlyph(`bot|${MACRO_AGENT_BOT_ID}`, undefined)).toBe(false);
+    expect(drawsAgentGlyph(person, undefined)).toBe(false);
   });
 });
