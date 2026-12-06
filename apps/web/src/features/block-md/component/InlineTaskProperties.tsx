@@ -35,6 +35,7 @@ import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity'
 import { isTemporaryGraphqlProperty } from '@queries/properties/graphql-optimistic';
 import { useTagsQuery } from '@queries/properties/tags';
 import { Key } from '@solid-primitives/keyed';
+import { Skeleton } from '@ui';
 import {
   createEffect,
   createMemo,
@@ -215,7 +216,20 @@ export function InlineTaskProperties() {
   };
 
   return (
-    <Suspense>
+    <Suspense
+      fallback={
+        <Show when={documentKind === 'task' || documentKind === 'document'}>
+          <Skeleton.Root
+            label={t('documentLoading.properties')}
+            class="flex flex-wrap items-center gap-1.5"
+          >
+            <Skeleton.Box radius="full" class="h-6 w-20" />
+            <Skeleton.Box radius="full" class="h-6 w-24" />
+            <Skeleton.Box radius="full" class="h-6 w-16" />
+          </Skeleton.Root>
+        </Show>
+      }
+    >
       <Show when={shouldShowRow()}>
         <PropertiesProvider
           entityId={blockId}

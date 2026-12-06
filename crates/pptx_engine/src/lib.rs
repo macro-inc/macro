@@ -9,6 +9,7 @@
 
 pub mod blank;
 pub mod boolean;
+mod chart;
 pub mod collab;
 pub mod edit;
 mod error;

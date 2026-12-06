@@ -2,7 +2,7 @@ import { UserIcon } from '@core/component/UserIcon';
 import UserPlus from '@icon/system/regular/user-plus.svg';
 import { Popover } from '@kobalte/core/popover';
 import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEntitySelector';
-import { AvatarGroup, Button, Layer, Tooltip } from '@ui';
+import { AvatarGroup, Button, Layer, Skeleton, Tooltip } from '@ui';
 import { type Accessor, createSignal, For, Show, Suspense } from 'solid-js';
 import type { MeetingTeammatesSource } from '../context/meeting-invite';
 
@@ -75,17 +75,21 @@ export function MeetingInvite(props: {
             <Show when={open()}>
               <Suspense
                 fallback={
-                  <p class="px-3 py-4 text-sm text-ink-muted">
-                    Loading teammates…
-                  </p>
+                  <Skeleton.List
+                    label="Loading teammates"
+                    variant="entity"
+                    count={4}
+                  />
                 }
               >
                 <Show
                   when={!props.source.loading()}
                   fallback={
-                    <p role="status" class="px-3 py-4 text-sm text-ink-muted">
-                      Loading teammates…
-                    </p>
+                    <Skeleton.List
+                      label="Loading teammates"
+                      variant="entity"
+                      count={4}
+                    />
                   }
                 >
                   <Show

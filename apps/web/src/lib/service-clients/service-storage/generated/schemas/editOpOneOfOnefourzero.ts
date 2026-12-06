@@ -5,22 +5,27 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EditOpOneOfOnefourzeroOp } from './editOpOneOfOnefourzeroOp';
+import type { EditOpOneOfOnefourzeroSlide } from './editOpOneOfOnefourzeroSlide';
 
 /**
- * Sets a shape's alt text (its description for screen readers); `""` removes it.
+ * Replaces text in shapes, group members, and table cells, on one slide
+or on every slide. A match may span differently formatted runs but not
+paragraphs; the replacement takes the formatting of the first matched
+character. The number of replacements is reported in the result.
  */
 export type EditOpOneOfOnefourzero = {
+  /** Text to find (within one paragraph). */
+  find: string;
+  /** Match upper and lower case exactly (default: ignore case). */
+  matchCase?: boolean;
   op: EditOpOneOfOnefourzeroOp;
+  /** Replacement text (may be empty; no paragraph or line breaks). */
+  replace: string;
   /**
-   * Shape id.
+   * Slide id; omit to replace on every slide.
    * @minimum 0
    */
-  shape: number;
-  /**
-   * Slide id.
-   * @minimum 0
-   */
-  slide: number;
-  /** Alt text. */
-  text: string;
+  slide?: EditOpOneOfOnefourzeroSlide;
+  /** Only match whole words (no letter, digit, or `_` on either side). */
+  wholeWord?: boolean;
 };

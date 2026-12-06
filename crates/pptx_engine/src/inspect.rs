@@ -32,6 +32,7 @@ pub use crate::edit::smartart::{SmartArtLayoutOutline, SmartArtNodeOutline, Smar
 pub use animation::AnimationOutline;
 
 mod animation;
+mod chart;
 
 pub use comments::{CommentOutline, CommentReplyOutline};
 pub use links::LinkRegion;
@@ -58,7 +59,7 @@ pub use equations::{EquationLayout, EquationOutline};
 
 mod equations;
 
-pub use format::{BackgroundOutline, BodyOutline, LineOutline};
+pub use format::{BackgroundOutline, BodyOutline, GradientOutline, LineOutline};
 
 mod format;
 
@@ -201,11 +202,30 @@ pub struct ChartOutline {
     pub categories: Vec<String>,
     /// Series in plot order.
     pub series: Vec<ChartSeriesOutline>,
+    /// The chart's plots, in document order (one, except for combinations).
+    pub plots: Vec<ChartPlotOutline>,
     /// Whether setChartData/setChartType can rewrite this chart (single plot
     /// of bar/column/line/pie/doughnut/area with cached or literal data).
     /// Combo charts, scatter/bubble/stock/surface/radar, and charts without
     /// data caches are false.
     pub editable: bool,
+    /// Where an editable chart's data lives in its embedded workbook, when
+    /// its formulas name one sheet's rows or columns: what `setChartCells`
+    /// edits.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub data: Option<ChartDataSource>,
+}
+
+/// Where a chart's data lives in its embedded workbook.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChartDataSource {
+    /// The workbook's part (its bytes come from `embeddedBytes`).
+    pub workbook: String,
+    /// The data sheet's name.
+    pub sheet: String,
+    /// The cells the chart reads.
+    pub ranges: crate::edit::ChartDataRanges,
 }
 
 /// One series of a chart.
@@ -227,6 +247,29 @@ pub struct ChartSeriesOutline {
     /// Series fill/line color as `#RRGGBB` when explicit.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
+    /// Index of the series' plot in [`ChartOutline::plots`].
+    pub plot: usize,
+    /// Scatter and bubble x values (`null` for blanks).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub x: Option<Vec<Option<f64>>>,
+    /// Bubble sizes (`null` for blanks).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sizes: Option<Vec<Option<f64>>>,
+}
+
+/// One plot of a chart: a combination chart has several (columns with a
+/// line, often on a secondary axis).
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChartPlotOutline {
+    /// `bar`, `column`, `line`, `pie`, `doughnut`, `area`, `scatter`,
+    /// `radar`, `bubble`, or `stock`.
+    pub kind: String,
+    /// `clustered`, `stacked`, `percentStacked`, or `standard` (bars, lines, areas).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub grouping: Option<String>,
+    /// Whether the plot is drawn against a second pair of axes.
+    pub secondary_axis: bool,
 }
 
 /// A shape on a slide.
@@ -286,6 +329,12 @@ pub struct ShapeOutline {
     /// `pattern`, `picture`, `group`), inherited or not.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fill_kind: Option<&'static str>,
+    /// Opacity of a translucent solid fill (`setFill`'s `alpha`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill_alpha: Option<f32>,
+    /// Stops and direction of a gradient fill.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill_gradient: Option<GradientOutline>,
     /// The effective outline, inherited or not (shapes, pictures, connectors).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line: Option<LineOutline>,
@@ -628,8 +677,9 @@ fn chart_outlines(pres: &mut Presentation, ctx: &SlideContext, shapes: &[Shape],
                 let Ok(part) = pres.part(name) else {
                     continue;
                 };
-                if let Some(mut outline) = crate::render::chart::chart_outline(pres, ctx, &part) {
+                if let Some(mut outline) = chart::chart_outline(pres, ctx, &part) {
                     outline.editable = crate::edit::chart::is_editable(&part.doc);
+                    outline.data = crate::edit::chart::data_source(pres, name, &part.doc);
                     out.insert(name.clone(), outline);
                 }
             }
@@ -776,6 +826,8 @@ fn shape_outline(s: &Shape, groups: &[GroupSpace], media: &Media) -> ShapeOutlin
             ShapeKindName::Shape | ShapeKindName::Text | ShapeKindName::Picture
         )
         .then(|| format::fill_kind(&s.fill)),
+        fill_alpha: format::fill_alpha(&s.fill),
+        fill_gradient: format::gradient_outline(&s.fill),
         line: matches!(
             kind,
             ShapeKindName::Shape

@@ -13,15 +13,27 @@ import type { JSX } from 'solid-js';
 export function MenuContent(props: {
   /** Extra classes, such as a scroll height. */
   class?: string;
+  /** Runs after the menu's own focus restore when it closes. */
+  onCloseAutoFocus?: (event: Event) => void;
   children: JSX.Element;
 }) {
   return (
     <ContextMenuContent
       class={cn('w-max min-w-56 max-w-[calc(100vw-1rem)]', props.class)}
+      onCloseAutoFocus={props.onCloseAutoFocus}
     >
       {props.children}
     </ContextMenuContent>
   );
+}
+
+/**
+ * An empty icon slot. Rows without an icon of their own keep their labels in
+ * line with their neighbours', as PowerPoint's menus do (an unticked toggle,
+ * a layout that is not the current one).
+ */
+export function NoIcon(props: { class?: string }) {
+  return <span aria-hidden="true" class={props.class} />;
 }
 
 /** A submenu row and the menu it opens. */

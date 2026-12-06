@@ -29,7 +29,6 @@ import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
 import ListIcon from '@icon/system/regular/list.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import SquaresFourIcon from '@icon/system/regular/squares-four.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import CloseIcon from '@icon/system/regular/x.svg';
@@ -52,8 +51,10 @@ import {
   Suspense,
   Switch,
 } from 'solid-js';
+import { DriveDetailSkeleton } from '../../components/file-detail-skeleton';
 import {
   DriveContentSkeleton,
+  DriveLoadingMoreRows,
   DriveRedesignEmptyState,
 } from '../../components/redesign/drive-empty-state';
 import { DriveGroupHeader } from '../../components/redesign/drive-group-header';
@@ -390,13 +391,7 @@ function MobileTrashView() {
             }}
           </For>
           <Show when={trash.isLoadingMore()}>
-            <div
-              role="status"
-              class="flex items-center justify-center gap-2 py-4 text-xs text-ink-muted"
-            >
-              <SpinnerIcon class="size-3.5 animate-spin" aria-hidden="true" />
-              <span>{t('drive.loadingMore')}</span>
-            </div>
+            <DriveLoadingMoreRows />
           </Show>
           <Show when={trash.hasMore() && !trash.isLoadingMore()}>
             <div class="flex justify-center py-4">
@@ -662,18 +657,6 @@ function MobileDriveGridCard(props: {
         </div>
       </div>
     </Show>
-  );
-}
-
-function MobileLoading() {
-  return (
-    <div class="grid size-full place-items-center pt-(--mobile-content-inset-top) text-ink-muted">
-      <SpinnerIcon
-        aria-hidden={false}
-        aria-label={t('drive.loadingFiles')}
-        class="size-5 animate-spin"
-      />
-    </div>
   );
 }
 
@@ -1102,7 +1085,14 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                 {/* A flex column, so each view's `flex-1` scroller fills the
                     pane and scrolls instead of growing to its content. */}
                 <ViewShell.Content class="flex flex-col">
-                  <Suspense fallback={<MobileLoading />}>
+                  <Suspense
+                    fallback={
+                      <DriveContentSkeleton
+                        mode={isGridMode() ? 'grid' : 'list'}
+                        class="pt-[calc(var(--mobile-content-inset-top)+1rem)]"
+                      />
+                    }
+                  >
                     <Switch>
                       <Match when={isTrash()}>
                         <MobileTrashView />
@@ -1251,16 +1241,7 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
                           </Show>
 
                           <Show when={source.isLoadingMore()}>
-                            <div
-                              role="status"
-                              class="flex items-center justify-center gap-2 py-4 text-xs text-ink-muted"
-                            >
-                              <SpinnerIcon
-                                class="size-3.5 animate-spin"
-                                aria-hidden="true"
-                              />
-                              <span>{t('drive.loadingMore')}</span>
-                            </div>
+                            <DriveLoadingMoreRows />
                           </Show>
                           <Show
                             when={source.hasMore() && !source.isLoadingMore()}
@@ -1563,7 +1544,11 @@ export function DriveRedesignMobileWorkspace(props: { tour?: JSX.Element }) {
             }
           >
             <Show when={navigation}>
-              <Suspense fallback={<MobileLoading />}>
+              <Suspense
+                fallback={
+                  <DriveDetailSkeleton class="pt-(--mobile-content-inset-top)" />
+                }
+              >
                 <SplitRouter.Outlet />
               </Suspense>
             </Show>

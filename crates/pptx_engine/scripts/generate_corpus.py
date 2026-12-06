@@ -321,6 +321,73 @@ def deck_text_fonts() -> Deck:
     return d
 
 
+CHARTEX_FIXTURES = Path(__file__).resolve().parent.parent / "src" / "chart" / "chartex" / "fixtures"
+RT_CHARTEX = "http://schemas.microsoft.com/office/2014/relationships/chartEx"
+CT_CHARTEX = "application/vnd.ms-office.chartex+xml"
+
+
+def add_chartex(deck: Deck, s: Slide, fixture: str, x, y, w, h) -> None:
+    """An Office 2016 chart (chartEx part) with the text box Excel writes as its fallback."""
+    index = sorted(p.stem for p in CHARTEX_FIXTURES.glob("*.xml")).index(fixture) + 1
+    part = Part(PackURI(f"/ppt/charts/chartEx{index}.xml"), CT_CHARTEX, deck.prs.part.package,
+                (CHARTEX_FIXTURES / f"{fixture}.xml").read_bytes())
+    rid = s.s.part.relate_to(part, RT_CHARTEX)
+    fid, tid = s.nid(), s.nid()
+    off = f'<a:off x="{inch(x)}" y="{inch(y)}"/><a:ext cx="{inch(w)}" cy="{inch(h)}"/>'
+    s.add(
+        '<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" '
+        'xmlns:cx1="http://schemas.microsoft.com/office/drawing/2015/9/8/chartex"><mc:Choice Requires="cx1">'
+        f'<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="{fid}" name="{fixture} chart"/><p:cNvGraphicFramePr/><p:nvPr/>'
+        f'</p:nvGraphicFramePr><p:xfrm>{off}</p:xfrm><a:graphic>'
+        '<a:graphicData uri="http://schemas.microsoft.com/office/drawing/2014/chartex">'
+        f'<cx:chart xmlns:cx="http://schemas.microsoft.com/office/drawing/2014/chartex" r:id="{rid}"/>'
+        '</a:graphicData></a:graphic></p:graphicFrame></mc:Choice><mc:Fallback>'
+        f'<p:sp><p:nvSpPr><p:cNvPr id="{tid}" name="{fixture} chart"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>'
+        f'<p:spPr><a:xfrm>{off}</a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>'
+        '<p:txBody><a:bodyPr anchor="ctr"/><a:lstStyle/><a:p><a:pPr algn="ctr"/><a:r><a:rPr lang="en-US" sz="1100"/>'
+        "<a:t>This chart isn't available in your version of PowerPoint.</a:t></a:r></a:p></p:txBody></p:sp>"
+        "</mc:Fallback></mc:AlternateContent>")
+
+
+def deck_charts_office_2016() -> Deck:
+    d = Deck("charts-office-2016", "Charts: Office 2016 kinds (waterfall, histogram, pareto, funnel, box & whisker, "
+             "treemap, sunburst)",
+             "Office 2016 charts (chartEx parts) with the text box Excel writes as their fallback, so the engine "
+             "draws them natively; the data comes from the spreadsheet engine's Office 2016 fixtures.",
+             ["chart", "chartex", "waterfall-chart", "histogram-chart", "pareto-chart", "funnel-chart",
+              "box-whisker-chart", "treemap-chart", "sunburst-chart"])
+    s = d.slide(title="Waterfall, histogram, pareto and funnel")
+    for (fixture, x, y) in (("waterfall", 0.3, 1.3), ("clusteredColumn", 5.1, 1.3),
+                            ("clusteredColumn_pareto", 0.3, 4.3), ("funnel", 5.1, 4.3)):
+        add_chartex(d, s, fixture, x, y, 4.6, 2.9)
+    s = d.slide(title="Box & whisker, treemap and sunburst")
+    for (fixture, x) in (("boxWhisker", 0.2), ("treemap", 3.4), ("sunburst", 6.6)):
+        add_chartex(d, s, fixture, x, 1.6, 3.2, 4.5)
+    return d
+
+
+def deck_text_substitute_fonts() -> Deck:
+    d = Deck("text-fonts-substitutes", "Text: Georgia and Arial Narrow, drawn with their stand-ins",
+             "Georgia (drawn with Gelasio) and Arial Narrow (Liberation Sans condensed to Arial Narrow's widths) "
+             "in four styles, and paragraphs wrapping in fixed-width boxes, so line breaks show the widths.",
+             ["text", "fonts", "font-substitution"])
+    s = d.slide(title="Georgia and Arial Narrow: regular, bold, italic, bold italic")
+    paras = []
+    for face in ["Georgia", "Arial Narrow", "Arial"]:
+        paras.append(p(
+            r(f"{face}:  ", sz=11, b=True, fill="7F7F7F", latin="Arial"),
+            r("Quick fox 0123 ", sz=20, latin=face), r("Bold ", sz=20, b=True, latin=face),
+            r("Italic ", sz=20, i=True, latin=face), r("Bold Italic", sz=20, b=True, i=True, latin=face),
+            spc_aft=("pts", 10)))
+    s.textbox(0.4, 1.5, 9.2, 3.0, *paras)
+    text = ("The budget funds 1,240 positions across 18 departments, with capital spending of "
+            "$412 million over the five-year plan and reserves held at 16 percent of revenue.")
+    for k, face in enumerate(["Georgia", "Arial Narrow", "Arial"]):
+        s.textbox(0.4 + k * 3.1, 4.6, 2.9, 2.6, p(r(text, sz=14, latin=face)),
+                  line=ln(0.75, "BFBFBF", dash="dash"))
+    return d
+
+
 def deck_text_runs() -> Deck:
     d = Deck("text-run-formatting", "Text: colors, highlight, spacing, baseline, caps, mixed runs",
              "Run-level formatting: srgb/scheme/preset/system/HSL colors with lumMod/lumOff/tint/shade/alpha, "
@@ -2415,6 +2482,8 @@ def validate_xsd(path: Path, xsd_dir: Path) -> list[str]:
 
 DECKS = {
     "text-fonts-sizes": deck_text_fonts,
+    "charts-office-2016": deck_charts_office_2016,
+    "text-fonts-substitutes": deck_text_substitute_fonts,
     "text-run-formatting": deck_text_runs,
     "text-paragraphs": deck_text_paragraphs,
     "text-bullets-numbering": deck_text_bullets,

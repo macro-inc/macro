@@ -5,6 +5,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import PresentationIcon from '@icon/system/regular/presentation.svg';
 import { usePresentationRenderQuery } from '@queries/presentation-renders/presentation-renders';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createMemo,
   createSignal,
@@ -131,7 +132,9 @@ function PresentationToolRow(props: {
       <div class="flex items-center gap-2">
         <div class="min-w-0 flex-1">
           {props.action} <span class="text-ink-placeholder">·</span>{' '}
-          <Suspense>
+          <Suspense
+            fallback={<Skeleton.Chip label={t('documentLoading.preview')} />}
+          >
             <ItemPreview
               class="inline-flex align-middle ring-0"
               id={props.documentId}

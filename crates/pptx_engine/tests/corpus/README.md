@@ -30,16 +30,17 @@ pptx-*` recipes below use it.
 ## Fidelity loop
 
 ```sh
-just pptx-loop        # pptx-refs, then score and round-trip, then a scoreboard row
+just pptx-loop        # pptx-refs, then score, round-trip and the M4 benchmark, then a scoreboard row
 just pptx-refs        # build the CLI, write fonts.conf, render references (unchanged decks skipped)
 just pptx-score       # score against the references; extra args go to `pptx_corpus score` (--update…)
 just pptx-roundtrip   # round-trip edits, and LibreOffice opens every edited deck
 ```
 
 Output goes to `PPTX_WORK` (default `$TMPDIR/pptx-fidelity`), outside the repository: `refs/`,
-`report/report.html` (renders, references, diffs), `roundtrip/`, and `scoreboard.md`, which
-`pptx-loop` appends one row to per run (date, commit, slides scored, mean and median SSIM, slides
-below 0.7 and 0.8, score and round-trip results). `PPTX_JOBS` sets LibreOffice workers (4).
+`report/report.html` (renders, references, diffs), `roundtrip/`, `bench.json`, and `scoreboard.md`,
+which `pptx-loop` appends one row to per run (date, commit, slides scored, mean and median SSIM,
+slides below 0.7 and 0.8, score and round-trip results, and metric M4: the corpus totals of first
+paint, thumbnail strip and text edit in milliseconds, from `pptx_corpus bench`, native). `PPTX_JOBS` sets LibreOffice workers (4).
 `pptx-loop` fails when the score or the round-trip fails, and stops before scoring (no
 scoreboard row) when a reference render fails.
 
@@ -98,7 +99,7 @@ and refreshes the manifest. Useful flags: `--only NAME…`, `--list`, `--no-libr
 | Fills, lines, effects | `fills-solid-gradient`, `fills-pattern-picture` (all 54 patterns, picture/tile fills, grpFill), `backgrounds` (master/layout/slide, bgRef 1001–1003), `lines-widths-dashes`, `lines-arrows-connectors`, `effects-shadow-glow-reflection` (incl. 3D, effectRef) |
 | Pictures, OLE | `pictures-raster-formats` (PNG alpha, JPEG, GIF, BMP, TIFF), `pictures-vector-emf-wmf-svg` (hand-built EMF/WMF, SVG + PNG fallback), `pictures-crop-effects` (srcRect incl. negative, blip effects), `ole-embedded-objects` (embedded xlsx with EMF preview / icon) |
 | Tables | `tables-merge-borders`, `tables-builtin-styles` (12 built-in style GUIDs, flags, custom `tableStyles.xml` style), `tables-financial-statement` |
-| Charts | `charts-basic`, `charts-advanced` (combo with secondary axis, scatter, bubble, radar, 100% stacked, waterfall) |
+| Charts | `charts-basic`, `charts-advanced` (combo with secondary axis, scatter, bubble, radar, 100% stacked, waterfall), `charts-office-2016` (chartEx waterfall, histogram, pareto, funnel, box & whisker, treemap and sunburst behind text fallbacks; the engine draws the first five natively and shows the fallback for treemap and sunburst) |
 | Structure | `groups-nested-transforms`, `slide-features` (hidden slide, notes, sections, hyperlinks, footers, fields, comments), `size-a4-portrait`, `kitchen-sink-financial` (16:9 earnings deck) |
 | LibreOffice-written | `lo-roundtrip-text-bullets`, `lo-roundtrip-shapes-fills`, `lo-roundtrip-kitchen-sink` (pptx → odp → pptx with LibreOffice 24.2) |
 
@@ -224,6 +225,15 @@ were available, the SSIM and mismatched-pixel fraction against them.
   and slide edits to every deck and checks that untouched slides render the
   same, the package stays consistent, undo restores the original bytes, and
   (with `--libreoffice`) LibreOffice opens every edited deck.
+- `pptx_corpus bench [--runs 5 --stage 1920 --thumbnail 300 --slides --extra
+  FILE… --out FILE.json]` times, per deck: open, outline, the first slide at
+  stage size, the thumbnail strip, a typed character with its re-renders, and
+  save. It reports the median of the runs from a fresh open, natively. Use a
+  release build. `--slides` also lists the slowest slides. The same steps run
+  in the browser (wasm, through the editor's worker), from `apps/web`:
+  `bunx playwright test -c src/features/block-pptx/browser-test/bench.config.ts`
+  (`PPTX_BENCH_ONLY`, `PPTX_BENCH_RUNS`, `PPTX_BENCH_OUT`; build the wasm with
+  `just build-pptx-engine-wasm` first).
 
 Adding a deck: put it under `generated/` or `wild/` (see above), render
 references for it, and run `pptx_corpus score --refs … --update` so the test

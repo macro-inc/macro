@@ -520,9 +520,10 @@ WHERE id = :'request_id'::uuid
 RETURNING id, computer_id, cleared_at;
 ```
 
-Service updates leave the guest daemon and the guest running. Cached bundles
-accumulate between reboots. Automatic pruning runs only at boot when the
-agent cgroup is empty, since a child can survive a service restart.
+Service updates leave the guest daemon and the guest running. The guest
+daemon prunes retired bundles at boot, before each runtime transaction and
+after each update, keeping any bundle a process in the agent's cgroup still
+runs from, since a child can survive a service restart.
 
 If `agent.env` changes during the candidate restart or readiness wait, the
 path unit's restart helper can time out after 20 seconds waiting for the
@@ -604,7 +605,7 @@ No customer data is migrated: there is none.
   down, golden refused, out of memory, slow restores, create, hibernate and wake
   failures, drift, evacuating a host).
 - A computer that gave up (status failed): after fixing the cause,
-  retry it with `POST /internal/computers/<computer-id>/retry` on the harness
-  (`x-internal-auth-key`); 200 answers its status, 409 means it has not given up.
+  `teammates_admin --env <env> computers retry <computer-id>`; a conflict
+  (exit 5) means it has not given up.
 - Capacity and overcommit: [computer capacity](computer-capacity.md).
 - Purchase traces: [computer setup traces](computer-setup-traces.md).

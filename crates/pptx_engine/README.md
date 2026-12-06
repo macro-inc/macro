@@ -26,7 +26,8 @@ model               presentation, slides, inheritance (slide → layout → mast
 geometry            the 187 preset shapes and custom geometry (DrawingML formulas)
 render              display lists (scene), text layout, pictures, tables, charts,
                     EMF/WMF, effects; rasterized with tiny-skia
-font                font database, family substitution, metrics, kerning, outlines
+font                font database, family substitution, metrics, OpenType shaping
+                    (harfrust), outlines
 inspect             outlines and caret layouts for editors and AI tools
 edit                EditOp batches, undo/redo, autofit, slide/notes/table structure
 collab              the presentation as CRDT maps for live collaboration
@@ -71,7 +72,11 @@ refused rather than half edited. Charts
 whose series name no cells rewrite the caches and lay the data sheet out
 afresh (`edit/chart_data.rs`, `edit/chart_workbook.rs`). Chart outlines
 give each series' number format and the formats single points override it
-with. Data and type edits apply to single-plot bar, column, line, pie,
+with, and, for a chart whose formulas name one sheet's rows or columns,
+`data`: the embedded workbook, its data sheet and the ranges the chart reads.
+`setChartCells` writes cells of that sheet (formulas with the results the
+editor calculated) and can move those ranges, adding or removing series,
+through the same binding. Data and type edits apply to single-plot bar, column, line, pie,
 doughnut, and area charts with cached data (the outline's
 `chart.editable`); new charts are built through the same code and come with
 a generated workbook.
@@ -164,7 +169,7 @@ Every edit updates the data model and the cached drawing PowerPoint shows.
 
 The engine lays out Basic Block List, Vertical and Horizontal Bullet List,
 Basic Process, Basic Chevron Process, Basic Cycle, Basic Radial, Hierarchy,
-Organization Chart, Basic Venn, and Basic Pyramid itself (shapes,
+Organization Chart, Table Hierarchy, Basic Venn, and Basic Pyramid itself (shapes,
 connectors, and one autofit font size per text level, colored from the color
 and style definitions). Other layouts, and graphics whose shapes were moved
 or restyled in PowerPoint, keep their drawing: text, colors, and style
@@ -186,6 +191,19 @@ random (`opc::IdSource`), so concurrent additions never collide. The corpus
 test checks that every deck renders identically after a round trip through
 the maps.
 
+That is format 1 (`collab::Layout::Shapes`), which a shape's text shares
+whole, so two people typing in one box overwrite each other. Format 2
+(`Layout::Text`, `pptxMeta.format = 2`) moves each slide shape's text body
+into a rich text in `pptxText` (`collab::text_body`: characters with one mark
+per run property, paragraph ends as `\n` carrying the paragraph properties),
+which merges character by character; the shape entry keeps a placeholder.
+Text changes travel as `CollabChange::Text` deltas (counted in UTF-16 units,
+like Loro's JavaScript text). Each shared text keeps the XML it was read from
+and the hash of its content, and writes that XML back while the content is
+unchanged, so the corpus test also checks that format 2 saves the same bytes
+as format 1. The engine reads both formats and refuses newer ones; it writes
+format 2 only when asked (`enable_collab_with`, `upgrade_collab_layout`).
+
 ### Fonts
 
 The engine bundles metric-compatible fonts (Liberation Sans/Serif/Mono for
@@ -193,8 +211,15 @@ Arial/Times New Roman/Courier New, Carlito for Calibri, Caladea for Cambria,
 DejaVu Sans), which are what layout is calibrated against. Native builds
 compile them in with the `embedded-fonts` feature; the wasm build always does,
 since the worker has no font directory. Other families map to the closest of
-those (`font::SUBSTITUTES`), and hosts can register more font files.
-`Presentation::missing_fonts` reports what a deck asked for but did not get.
+those (`font::SUBSTITUTES`), and hosts can register more font files:
+TrueType, OpenType, collections, and WOFF/WOFF2 (unpacked by `font_db`). A
+variable font is entered once per style it can draw (regular and bold
+weights, upright and italic), each at its place on the font's axes, so its
+bold is real rather than synthetic. `Presentation::missing_fonts` reports what
+a deck asked for but did not get, `FontDb::resolve` (wasm `fontResolution`)
+says how each family is drawn (exact, embedded, substitute, fallback), and
+`font::substitutes_for` (wasm `fontSubstitutes`) names the replacements a
+host can load on demand (Gelasio for Georgia, Arimo for Arial...).
 
 Fonts a deck embeds (`p:embeddedFontLst`) are drawn for that deck only:
 `font::embedding` unwraps Embedded OpenType (plain or XOR-encrypted; MicroType
@@ -240,11 +265,13 @@ sources changed).
   compares fingerprints with `tests/corpus/baseline.json`.
 - The `pptx_corpus` CLI (`--features cli`) renders decks, scores them against
   LibreOffice reference renders (SSIM, mismatch, HTML report), maintains the
-  baseline ratchet, and runs edit round-trip checks over the whole corpus.
-  `just pptx-loop` runs all of it with the pinned LibreOffice. See
+  baseline ratchet, runs edit round-trip checks over the whole corpus, and
+  times open, render, edit and save (`bench`). `just pptx-loop` runs the
+  fidelity checks with the pinned LibreOffice. See
   [tests/corpus/README.md](tests/corpus/README.md).
 - The web editor has Playwright tests against a fixture page:
-  `apps/web/src/features/block-pptx/browser-test`.
+  `apps/web/src/features/block-pptx/browser-test`, plus an opt-in engine
+  benchmark there (`bench.config.ts`).
 
 Current state (54 decks, 514 slides; LibreOffice 24.2 references with the
 engine's fonts): mean SSIM 0.89, median 0.93. LibreOffice is a reference, not
@@ -253,8 +280,11 @@ one that differs from PowerPoint (pattern fills, for example).
 
 ## Known gaps
 
-- Text: no complex-script shaping (Arabic joining, Indic reordering), no
-  hyphenation, no font-based fallback for CJK beyond the bundled faces.
+- Text: right-to-left runs are shaped (joined, ligatures, marks) and drawn
+  in visual order, but paragraphs have no bidirectional reordering yet, so
+  mixed-direction lines keep their words in logical order; vertical
+  (upright) text is not shaped; no hyphenation, no font-based fallback for
+  CJK beyond the bundled faces.
   Fonts without a metric-compatible substitute change line breaks.
 - Charts: surface charts, error bars, and pie-of-pie are approximated or
   skipped; 3-D line and area charts are drawn flat.

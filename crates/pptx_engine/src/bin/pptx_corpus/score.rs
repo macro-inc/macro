@@ -242,6 +242,12 @@ pub fn run(args: &Args) -> Result<bool, Box<dyn std::error::Error>> {
             println!("not updating: no slide was scored");
             return Ok(false);
         }
+        // Scores against references are recorded whole or not at all: a
+        // missing reference or a failed render would keep stale metrics.
+        if args.refs.is_some() && failures > 0 {
+            println!("not updating: {failures} errors");
+            return Ok(false);
+        }
         if regressions > 0 && !args.accept_regressions {
             println!(
                 "not updating: {regressions} slides regressed (pass --accept-regressions to record them)"

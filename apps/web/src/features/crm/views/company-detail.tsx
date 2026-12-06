@@ -204,7 +204,7 @@ function CompanyContent(props: CompanyProps) {
         )}
       />
       <Show when={listsEnabled()}>
-        <Suspense>
+        <Suspense fallback={null}>
           <CompanyListsSection companyId={props.companyId} />
         </Suspense>
       </Show>
@@ -215,7 +215,7 @@ function CompanyContent(props: CompanyProps) {
       >
         <CompanySharingSection company={company()} />
       </SidePanel.Section>
-      <Suspense>
+      <Suspense fallback={null}>
         <context.RecordActivity
           record={{ type: 'company', id: props.companyId }}
           order={RECORD_PANEL_ORDER.activity}

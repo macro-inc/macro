@@ -1,8 +1,7 @@
 import { DocumentPreviewContent } from '@core/component/DocumentPreview';
-import { DocumentPreviewSkeleton } from '@core/component/DocumentPreviewSkeleton';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
 import type { ShapeViewProps } from '@macro-inc/graphics/solid';
-import { Card } from '@ui';
+import { Card, Skeleton } from '@ui';
 import { type Component, ErrorBoundary, Show, Suspense } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { CanvasEmbedViewProps } from '../components/embed-view';
@@ -82,7 +81,17 @@ export function CanvasDocumentView(
           </div>
         }
       >
-        <Suspense fallback={<DocumentPreviewSkeleton />}>
+        <Suspense
+          fallback={
+            <Skeleton.Row
+              label="Loading document preview"
+              variant="entity"
+              lines={2}
+              meta={false}
+              class="w-full"
+            />
+          }
+        >
           <Show
             when={embedded()}
             fallback={

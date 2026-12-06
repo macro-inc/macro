@@ -1,13 +1,16 @@
 import { expect, test } from 'bun:test';
 import {
+  answerNext,
   collide,
   decodeTurn,
   encodeEnd,
   encodeText,
+  heldUntil,
   isAgent,
   mostTurnChars,
   onText,
   peerTurns,
+  talking,
   turnTimes,
 } from '../peer.ts';
 
@@ -137,6 +140,11 @@ test('turns go by data only when everyone else is an agent that has sent one', (
   expect(peerTurns([tod], new Set())).toBe(false);
   expect(peerTurns([tod, ann], new Set(['macro|tod']))).toBe(false);
   expect(peerTurns([], new Set())).toBe(false);
+  // A recorded call's transcription agent and recorder never talk, so they never keep turns off data.
+  const transcriber = { identity: 'agent-AJ_x', agent: false, service: true };
+  expect(peerTurns([tod, transcriber], new Set(['macro|tod']))).toBe(true);
+  expect(peerTurns([transcriber], new Set())).toBe(false);
+  expect(talking([tod, transcriber, ann])).toEqual([tod, ann]);
 });
 
 test('when two agents collide, exactly one answers', () => {
@@ -169,4 +177,45 @@ test("LiveKit's seconds become a turn's milliseconds", () => {
     ttft: undefined,
     ttsTtfb: undefined,
   });
+});
+
+test("an answer's audio is made while it waits, and none of it plays before the other's reply has", async () => {
+  let made = 0;
+  const { promise: synthesized, resolve: allMade } =
+    Promise.withResolvers<void>();
+  const frames = new ReadableStream<number>({
+    pull: (controller) => {
+      made += 1;
+      if (made > 3) {
+        allMade();
+        return controller.close();
+      }
+      controller.enqueue(made);
+    },
+  });
+  const { promise: open, resolve: release } = Promise.withResolvers<void>();
+  const reader = heldUntil(frames, open).getReader();
+  let first: number | undefined;
+  const reading = reader.read().then((read) => {
+    first = read.value;
+  });
+  // Synthesis runs ahead while the other agent still speaks; nothing is let out.
+  await synthesized;
+  expect(made).toBe(4);
+  expect(first).toBeUndefined();
+  release();
+  await reading;
+  expect(first).toBe(1);
+  expect((await reader.read()).value).toBe(2);
+  expect((await reader.read()).value).toBe(3);
+  expect((await reader.read()).done).toBe(true);
+});
+
+test("a text set aside in a collision is answered if the agent's own reply is cut off, so neither leaves it unanswered", () => {
+  expect(answerNext('Thursday?', undefined, false)).toBe('Thursday?');
+  expect(answerNext(undefined, 'One thing first.', false)).toBeUndefined();
+  expect(answerNext(undefined, 'One thing first.', true)).toBe(
+    'One thing first.'
+  );
+  expect(answerNext('Thursday?', 'One thing first.', true)).toBe('Thursday?');
 });

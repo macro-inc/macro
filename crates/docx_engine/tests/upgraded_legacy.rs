@@ -21,6 +21,7 @@ fn fonts() -> FontDb {
     for file in files {
         db.register(std::fs::read(file).expect("a font file"));
     }
+    db.register_synthetic();
     db
 }
 
