@@ -1,0 +1,50 @@
+crates/connect_accounts/src/inbound/accounts.rs
+  s_fa942fa452ccd8::t_19ad8729b01b37 193,200,231,235,239,283-286,290,295-300,304-322
+  s_fa942fa452ccd8::t_ddf485613508c5 192,210-214,291-294
+  s_fa942fa452ccd8::t_4c2d6ddb1473f9 25-26,29-32,34,41,56,79,325-326,329-330,337-338,348,357-358,362,376-377,381-382,384,389-390,396,407-408,412,419-420,424,431-432,457,459,470-471,474-475,489-490,493,498-499,528-529,535-536,541-543,547,552-553,557,568-569,573,578-579,583,588-589,595,605-606,610,615-616,620,625-626,630,632,638
+  s_fa942fa452ccd8::t_296bd098fc5dac 323
+crates/connect_accounts/src/domain/service/fakes.rs
+  s_fa942fa452ccd8::t_6f833d7139d729 1-13,17-105,108-158,160-368,373-525
+  s_fa942fa452ccd8::t_ddf485613508c5 14-16,106-107,159,369-372
+crates/connect_accounts/src/inbound/axum_router.rs
+  s_fa942fa452ccd8::t_0983a4a6958ccb 11,29-54,72-80,119
+crates/connect_accounts/src/inbound/email_verification.rs
+  s_fa942fa452ccd8::t_0983a4a6958ccb 71-74
+  s_fa942fa452ccd8::t_ddf485613508c5 22
+crates/connect_accounts/src/domain/service.rs
+  s_fa942fa452ccd8::t_6401fce0d977d4 1-68,74-132,139-166
+  s_fa942fa452ccd8::t_ddf485613508c5 69-73,133-138,167-170
+crates/connect_accounts/src/domain.rs
+  s_fa942fa452ccd8::t_d55f8f11d6603d 8,13
+crates/connect_accounts/src/domain/service/billing.rs
+  s_fa942fa452ccd8::t_044ca01bcc8cec 6,8,14
+  s_fa942fa452ccd8::t_44b5741b5a8a14 1-5,7,9-13,15-30
+crates/connect_accounts/src/domain/service/verification.rs
+  s_fa942fa452ccd8::t_44b5741b5a8a14 1-95
+crates/connect_accounts/Cargo.toml
+  s_fa942fa452ccd8::t_d55f8f11d6603d 32,39,43,45
+  s_fa942fa452ccd8::t_ddf485613508c5 54
+crates/connect_accounts/src/inbound/signup.rs
+  s_fa942fa452ccd8::t_0983a4a6958ccb 27,163-164,169,173-177
+crates/connect_accounts/src/domain/service/test.rs
+  s_fa942fa452ccd8::t_40441ee605b753 5-7,153-214
+  s_fa942fa452ccd8::t_ddf485613508c5 1-4,8-152,215
+Cargo.lock
+  s_fa942fa452ccd8::t_715181c304a050 5517
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1654104fd8117801ad6047e979d3333655eb174e",
+  "prompts": {},
+  "sessions": {
+    "s_fa942fa452ccd8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5353c1b7-25cf-4cbe-970f-ea06ac287132",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
