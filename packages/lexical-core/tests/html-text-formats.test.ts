@@ -93,6 +93,31 @@ function readNonWhitespaceTextSpecs(
 }
 
 describe('HTML text format Markdown transformers', () => {
+  it('preserves unmarked HTML code tags as literal text', () => {
+    const text = 'Type <code>foo</code> here.';
+    const editor = createEditorFromText([{ formats: [], text }]);
+
+    expect(exportMarkdown(editor, INTERNAL_TRANSFORMERS)).toBe(text);
+    expect(exportMarkdown(editor, EXTERNAL_TRANSFORMERS)).toBe(text);
+    for (const transformers of [
+      INTERNAL_TRANSFORMERS,
+      ALL_TRANSFORMERS,
+      EXTERNAL_TRANSFORMERS,
+    ]) {
+      expect(readTextSpecs(importMarkdown(text, transformers))).toEqual([
+        { formats: [], text },
+      ]);
+      expect(
+        readTextSpecs(
+          importMarkdown(
+            '<code data-md-code="true">foo&#92;</code>',
+            transformers
+          )
+        )
+      ).toEqual([{ formats: ['code'], text: 'foo\\' }]);
+    }
+  });
+
   it.each([
     ['underline', '<u>underline</u>'],
     ['superscript', '<sup>superscript</sup>'],
@@ -306,11 +331,11 @@ describe('text color and highlight Markdown', () => {
     for (const [transformers, markdown] of [
       [
         INTERNAL_TRANSFORMERS,
-        '<code>a&#40;</code>==<span data-color="red"><code> b&#96; &#60;&#47;span&#62; &#61;&#61; </code></span>==<code>&#41;</code>',
+        '<code data-md-code="true">a&#40;</code>==<span data-color="red"><code data-md-code="true"> b&#96; &#60;&#47;span&#62; &#61;&#61; </code></span>==<code data-md-code="true">&#41;</code>',
       ],
       [
         EXTERNAL_TRANSFORMERS,
-        '<code>a&#40;</code><mark data-highlight="true"><code> b&#96; &#60;&#47;span&#62; &#61;&#61; </code></mark><code>&#41;</code>',
+        '<code data-md-code="true">a&#40;</code><mark data-highlight="true"><code data-md-code="true"> b&#96; &#60;&#47;span&#62; &#61;&#61; </code></mark><code data-md-code="true">&#41;</code>',
       ],
     ] as const) {
       expect(exportMarkdown(editor, transformers)).toBe(markdown);
@@ -445,7 +470,7 @@ describe('text color and highlight Markdown', () => {
 
       const external = exportMarkdown(editor, EXTERNAL_TRANSFORMERS);
       expect(external).toBe(
-        '<code>pre</code><mark data-highlight="true"><code>foo &#92;</code></mark><code>post</code>'
+        '<code data-md-code="true">pre</code><mark data-highlight="true"><code data-md-code="true">foo &#92;</code></mark><code data-md-code="true">post</code>'
       );
       expect(readTextSpecs(importMarkdown(external, ALL_TRANSFORMERS))).toEqual(
         expected
@@ -649,7 +674,9 @@ describe('text color and highlight Markdown', () => {
     const copy = editor.read(() =>
       $convertSelectionToMarkdownString(INTERNAL_TRANSFORMERS, $getSelection())
     );
-    expect(copy).toBe('<span data-color="red"><code>b&#96;c</code></span>');
+    expect(copy).toBe(
+      '<span data-color="red"><code data-md-code="true">b&#96;c</code></span>'
+    );
     const pasted = importMarkdown(copy, ALL_TRANSFORMERS);
     expect(readTextSpecs(pasted)).toEqual([{ formats: ['code'], text: 'b`c' }]);
     expect(pasted.read(() => $getRoot().getAllTextNodes()[0].getStyle())).toBe(

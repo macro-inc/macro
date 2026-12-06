@@ -171,7 +171,8 @@ const MARK_FORMAT: HtmlTextFormat = {
 
 const HIGHLIGHT_MARK_IMPORTER = createHtmlTextFormatImporter(MARK_FORMAT);
 
-const HTML_CODE = /<code>(.*?)<\/code>/i;
+const HTML_CODE_OPEN = '<code data-md-code="true">';
+const HTML_CODE = new RegExp(`${HTML_CODE_OPEN}(.*?)</code>`, 'i');
 const HTML_CODE_IMPORTER: TextMatchTransformer = {
   dependencies: [],
   importRegExp: HTML_CODE,
@@ -343,7 +344,7 @@ function wrapInlineCode(
     /[!-\/:-@[-`{-~\r\n]/g,
     (character) => `&#${character.charCodeAt(0)};`
   );
-  return wrapWithHtmlTags(`<code>${code}</code>`, tags, true);
+  return wrapWithHtmlTags(`${HTML_CODE_OPEN}${code}</code>`, tags, true);
 }
 
 function exportStyledInlineCode(

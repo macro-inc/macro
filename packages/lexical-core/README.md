@@ -62,10 +62,11 @@ and drops colors. Every importer reads the attributed tag as a highlight.
 External import also recognizes bare `<mark>` as a highlight. Internal and
 combined import reserve the bare tag for comment marks.
 
-Code runs split by color or highlight use HTML `<code>` spans when their text
-could interfere with backtick delimiters or escape handling. Import decodes
-each span once and restores the literal code. The color and highlight wrappers
-still surround the selected span.
+Code runs split by color or highlight use `<code data-md-code="true">…</code>`
+when their text could interfere with backtick delimiters or escape handling.
+Import decodes each marked span once and restores the literal code. Bare
+`<code>` tags remain document text in all importers. Color and highlight
+wrappers surround the generated code span.
 
 Center and right alignment are stored on the first line of a paragraph or
 heading, as in `## Title <!-- md-align: right -->`. Alignment is read from the
