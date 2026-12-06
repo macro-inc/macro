@@ -255,9 +255,8 @@ or a custom property holding one contact, company, document or project, split
 the same way: click the name to open the item (shift-click for a new split; an
 item already open in another split is focused instead), and use the caret to
 change it. People who can't edit get the name alone.
-The property pills beneath the task title place Due date before Project and
-Assignees, with the task's agent pill (or **Assign to agent**) right after
-Assignees. Due date has no `Due date:` prefix and uses a 12px desktop icon.
+The property pills beneath the task title run Due date, Project, then
+Assignees; the task's agent pill (or **Assign to agent**) comes next. Due date has no `Due date:` prefix and uses a 12px desktop icon.
 On touch devices, these pills use 16px Status, Priority, Due date, and Project
 icons, including empty values. The tags selector in that row has a 36px minimum
 touch height.
@@ -1991,7 +1990,9 @@ On a task or project, and in the task composer, the Assignees menu lists
 **People**, then an **Agents** section headed by one muted line: "Agents start
 working as soon as you assign them, using your AI allowance." It offers only
 agents you can use: your own and your team's, plus the built-in session agents
-with the same availability as message mentions (classic Macro is left out). The
+with the same availability as message mentions (classic Macro is left out). The server refuses an agent you can't use; the menu offers a subset of the
+agents it allows (it also leaves out agents behind rollout flags and retired
+ones). The
 assigned agent's row says **Works automatically**; with one assigned, every
 other agent says **Replaces <name>**. A task or project holds at most one agent:
 picking another agent saves the people plus that agent in one write, and picking

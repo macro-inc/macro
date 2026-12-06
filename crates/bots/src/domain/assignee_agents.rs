@@ -14,10 +14,11 @@ use crate::domain::models::{BotKind, BotOwner};
 use crate::domain::ports::BotRepo;
 
 /// [`AgentAssignees`] over a [`BotRepo`]. Who may assign an agent matches who
-/// may start it from a task (`agent_trigger`'s gate) and what the web
-/// assignee picker offers: a system agent that runs sessions, or an active
-/// agent the person owns or shares through their team. Bots that run no
-/// sessions, classic Macro among them, and deleted agents are not agents here.
+/// may start it from a task (`agent_trigger`'s gate): a system agent that runs
+/// sessions, or an active agent the person owns or shares through their team.
+/// Bots that run no sessions, classic Macro among them, and deleted agents are
+/// not agents here. The web assignee menu offers a subset of what this allows
+/// (it also leaves out agents behind rollout flags and retired ones).
 pub struct BotRepoAgentAssignees<Repo> {
     repo: Repo,
 }
