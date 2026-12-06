@@ -235,16 +235,14 @@ export function ProjectsList(props: ProjectsListProps) {
                           <Button
                             variant="secondary"
                             data-owns-enter
-                            disabled={collection.loadingMore()}
+                            loading={collection.loadingMore()}
                             onClick={() =>
                               list.activate.key(more().id, {
                                 reason: 'pointer',
                               })
                             }
                           >
-                            {collection.loadingMore()
-                              ? 'Loading…'
-                              : 'Load more projects'}
+                            Load more projects
                           </Button>
                         </div>
                       </div>

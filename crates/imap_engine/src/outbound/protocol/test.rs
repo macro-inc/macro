@@ -613,6 +613,8 @@ async fn lost_real_smtp_final_reply_is_unknown_and_a_restarted_engine_never_retr
         largest_range: Default::default(),
         stale: Default::default(),
         fenced_health_saves: Default::default(),
+        admissions: Default::default(),
+        verification_failures: Default::default(),
         command_leases: None,
         owner_available: AtomicBool::new(true),
         owner_claims: std::sync::atomic::AtomicU32::new(0),

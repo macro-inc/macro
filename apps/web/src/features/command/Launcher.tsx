@@ -62,6 +62,7 @@ import {
   ToggleSwitch,
 } from '@ui';
 import { getNormalizedKeyString } from '@ui/components/Hotkey';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
   createMemo,
@@ -1515,6 +1516,25 @@ export const LauncherShell = (
   );
 };
 
+/** The create menu's pane, search row, option list, and preview. */
+function LauncherSkeleton() {
+  return (
+    <div class="elevated-surface create-menu-pane w-200 max-w-[calc(100vw-16px)] touch:mobile-sheet">
+      <Skeleton.Root label="Loading create menu" class="flex flex-col">
+        <div class="flex h-12 items-center border-b border-edge-muted px-4">
+          <Skeleton.Line width={160} />
+        </div>
+        <div class="flex h-80 min-h-0">
+          <Skeleton.List count={8} class="w-64 shrink-0 p-2 touch:w-full" />
+          <div class="min-w-0 flex-1 p-4 touch:hidden">
+            <Skeleton.Box radius="lg" class="size-full" />
+          </div>
+        </div>
+      </Skeleton.Root>
+    </div>
+  );
+}
+
 const DetailsLauncher = lazy(() => import('./DetailsLauncher'));
 const CarouselLauncher = lazy(() => import('./CarouselLauncher'));
 
@@ -1525,7 +1545,7 @@ export const LauncherInner = (props: LauncherInnerProps) => {
   // switch, so a late layout swap doesn't end it either.
   onCleanup(endCreateChord);
   return (
-    <Suspense>
+    <Suspense fallback={<LauncherSkeleton />}>
       <Show
         when={carouselFlag().enabled}
         fallback={<DetailsLauncher {...props} />}

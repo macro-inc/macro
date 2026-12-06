@@ -177,7 +177,13 @@ provider webhook (message.received, signed)
 - **Screened in code, before any model.** Automated mail (`Auto-Submitted`
   other than `no`, `Precedence: bulk|list|junk`, `List-Id`, `List-Unsubscribe`,
   no-reply senders) is recorded and never published or woken; it is listed in
-  the Mail pane. Received mail the provider rates a high injection risk (or sends
+  the Mail pane. The one exception is mail the agent said it expects: before
+  it waits for a site's mail (a sign-up's or sign-in's code, often from a
+  no-reply sender on a subdomain), its code calls
+  `POST /email/agent-mailbox/expectations` (`{ fromDomain, until }`, at most
+  an hour, at most 10 open; `agent_mailbox_expectations`), and while that is
+  open, automated mail from the domain or a subdomain wakes it like any
+  other (`expectation_matched` on `agent_mailbox.mail_arrived`). Received mail the provider rates a high injection risk (or sends
   without a verdict, or with one the adapter does not know) is never silent:
   it is published and wakes the computer like any other, and the teammate's
   code (no model turn) DMs the owner that it was screened out and why, by

@@ -4,20 +4,26 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { EditOpOneOfTwothreethreeInitials } from './editOpOneOfTwothreethreeInitials';
 import type { EditOpOneOfTwothreethreeOp } from './editOpOneOfTwothreethreeOp';
 
 /**
- * Replaces the text of a comment: a thread's first comment or a reply.
+ * Replies to a comment thread.
  */
 export type EditOpOneOfTwothreethree = {
-  /** Thread or reply id. */
+  /** The author's name. */
+  author: string;
+  /** Thread id (a comment's `id` in the outline). Legacy comments
+(`legacy-…` ids) cannot be replied to. */
   comment: string;
+  /** The author's initials (omit or null: derived from `author`). */
+  initials?: EditOpOneOfTwothreethreeInitials;
   op: EditOpOneOfTwothreethreeOp;
   /**
    * Slide id.
    * @minimum 0
    */
   slide: number;
-  /** The new text. */
+  /** The reply (`\n` separates paragraphs). */
   text: string;
 };

@@ -12,6 +12,7 @@ import { propertyPillClasses } from '@property/extractors/property-pill-classes'
 import { Button, ButtonGroup, ConfirmDialog, Dialog, Dropdown } from '@ui';
 import { createSignal, onCleanup, Show, Suspense } from 'solid-js';
 import { contactPropertyTouchTarget } from './contact-property-styles';
+import { CrmListSkeleton } from './list-state';
 
 /**
  * A singleton company relation drawn like a task's Project: one split pill
@@ -129,9 +130,11 @@ export function ContactCompanyProperty(props: {
         >
           <Suspense
             fallback={
-              <p role="status" class="p-3 text-sm text-ink-muted">
-                {t('crm.loadingCompanies')}
-              </p>
+              <CrmListSkeleton
+                label={t('crm.loadingCompanies')}
+                count={5}
+                panel
+              />
             }
           >
             <PropertyEntitySelector

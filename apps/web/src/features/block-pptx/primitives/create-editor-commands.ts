@@ -11,6 +11,8 @@ import type {
   BorderEdges,
   BulletSpec,
   CellRef,
+  ChartCellEdit,
+  ChartDataRanges,
   ChartGrouping,
   ChartSeriesData,
   CropOutline,
@@ -145,11 +147,13 @@ export function createEditorCommands(options: EditorCommandsOptions) {
   /** The selected cell range, when formatting goes to cells. */
   const cellRange = () =>
     editor.editing() ? undefined : options.tableTarget();
-  const runs = (props: RunPatch) => {
+  /** `keepFocus` leaves the keyboard where it is (a ribbon field stepping). */
+  const runs = (props: RunPatch, keepFocus = false) => {
     if (cellRange()) return formatCells(props);
-    return editor
-      .formatWith((t, range) => formatCommand(t, range, props))
-      .then(options.refocus);
+    const applied = editor.formatWith((t, range) =>
+      formatCommand(t, range, props)
+    );
+    return keepFocus ? applied : applied.then(options.refocus);
   };
   const paragraphs = (props: ParaPatch) => {
     if (cellRange())
@@ -169,8 +173,8 @@ export function createEditorCommands(options: EditorCommandsOptions) {
 
   const toggle = (key: TextToggle) => runs({ [key]: !format()[key] });
   const setFont = (font: string) => runs({ font });
-  const setFontSize = (size: number) =>
-    runs({ size: Math.max(1, Math.min(4000, size)) });
+  const setFontSize = (size: number, keepFocus = false) =>
+    runs({ size: Math.max(1, Math.min(4000, size)) }, keepFocus);
   const stepSize = (direction: 1 | -1) =>
     setFontSize(stepFontSize(format().size ?? 18, direction));
   const setTextColor = (color: string) => runs({ color });
@@ -337,6 +341,32 @@ export function createEditorCommands(options: EditorCommandsOptions) {
         }))
     );
   };
+  /**
+   * Sets each selected text shape's own text box settings, as one edit: a
+   * margin change keeps each shape's other margins.
+   */
+  const bodyEach = (
+    build: (
+      shape: ShapeOutline
+    ) => Extract<EditOp, { op: 'formatBody' }>['props'] | undefined
+  ) => {
+    const s = slide();
+    if (!s || cellRange()) return Promise.resolve(null);
+    const edit = editor.editing();
+    if (edit) {
+      const shape = editor.findShape(edit.shape);
+      const props = shape && !edit.cell ? build(shape) : undefined;
+      return props ? body(props) : Promise.resolve(null);
+    }
+    return apply(
+      editor.selection().flatMap((x) => {
+        const props = x.textEditable ? build(x) : undefined;
+        return props
+          ? [{ op: 'formatBody' as const, slide: s.id, shape: x.id, props }]
+          : [];
+      })
+    );
+  };
 
   /** The text direction Text Direction shows: the edited or first target's. */
   const textDirection = (): TextDirection => {
@@ -366,14 +396,38 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     }
     return editor.selection();
   };
-  const each = (build: (slide: number, shape: ShapeOutline) => EditOp) => {
+  const each = (
+    build: (slide: number, shape: ShapeOutline) => EditOp,
+    group?: string
+  ) => {
     const s = slide();
     if (!s) return Promise.resolve(null);
-    return apply(targets().map((shape) => build(s.id, shape)));
+    return apply(
+      targets().map((shape) => build(s.id, shape)),
+      group
+    );
   };
 
-  const setFill = (fill: FillSpec) =>
-    each((s, shape) => ({ op: 'setFill', slide: s, shape: shape.id, fill }));
+  /** Fills the selected shapes; edits sharing `group` are one undo step. */
+  const setFill = (fill: FillSpec, group?: string) =>
+    each(
+      (s, shape) => ({ op: 'setFill', slide: s, shape: shape.id, fill }),
+      group
+    );
+  /** Fills each selected shape with its own `build(shape)`, as one edit. */
+  const setFillEach = (
+    build: (shape: ShapeOutline) => FillSpec,
+    group?: string
+  ) =>
+    each(
+      (s, shape) => ({
+        op: 'setFill',
+        slide: s,
+        shape: shape.id,
+        fill: build(shape),
+      }),
+      group
+    );
   const fillColor = (color: string | null) =>
     setFill(color ? { kind: 'solid', color } : { kind: 'none' });
   const setLine = (line: LinePatch) =>
@@ -632,6 +686,25 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     if (!s) return Promise.resolve(null);
     return apply([{ op: 'setChartData', slide: s.id, shape, ...data }]);
   };
+  /** Writes cells of a chart's workbook (the Edit Data grid); one grid
+   * session is one undo step. */
+  const setChartCells = (
+    slideId: number,
+    shape: number,
+    edit: { cells: ChartCellEdit[]; ranges?: ChartDataRanges }
+  ) =>
+    apply(
+      [
+        {
+          op: 'setChartCells',
+          slide: slideId,
+          shape,
+          cells: edit.cells,
+          ...(edit.ranges ? { ranges: edit.ranges } : {}),
+        },
+      ],
+      `chart-data:${slideId}:${shape}`
+    );
   const insertChart = async (
     chartType: EditableChartKind,
     grouping: ChartGrouping | undefined,
@@ -753,23 +826,25 @@ export function createEditorCommands(options: EditorCommandsOptions) {
       'pptx-editor'
     );
   };
-  const setBackground = (fill: FillSpec | null, all = false) => {
+  const setBackground = (
+    fill: FillSpec | null,
+    all = false,
+    group?: string
+  ) => {
     const deck = session.outline();
     const s = slide();
     lastBackground = fill;
-    if (!deck || !s) return;
+    if (!deck || !s) return Promise.resolve(null);
     const ids = all
       ? deck.slides.map((x) => x.id)
       : selectedSlides().map((x) => x.id);
-    fireAndForget(
-      apply(
-        ids.map((id) => ({
-          op: 'setBackground' as const,
-          slide: id,
-          fill: fill ?? undefined,
-        }))
-      ),
-      'pptx-editor'
+    return apply(
+      ids.map((id) => ({
+        op: 'setBackground' as const,
+        slide: id,
+        fill: fill ?? undefined,
+      })),
+      group
     );
   };
 
@@ -1455,6 +1530,8 @@ export function createEditorCommands(options: EditorCommandsOptions) {
 
   return {
     canEdit,
+    /** Edits still on their way to the engine; undo and redo wait for them. */
+    registerPending: session.registerPending,
     animate,
     updateAnimations,
     moveAnimation,
@@ -1511,10 +1588,12 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     lineSpacing,
     spacing,
     body,
+    bodyEach,
     textDirection,
     setTextDirection,
     targets,
     setFill,
+    setFillEach,
     fillColor,
     setLine,
     setGeometry,
@@ -1543,6 +1622,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     formatChart,
     setChartType,
     setChartData,
+    setChartCells,
     insertChart,
     goToSlideId,
     addSlide,
