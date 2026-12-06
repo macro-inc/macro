@@ -1657,7 +1657,8 @@
       {
         "fingerprint": "ddddddddddddddddddddddeeeeeeeeeefffffffffffffffffffffffffffffffffffffffffededdedddddddeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeeefffffffffffffeccfffffffffffdddcccffffffffffecefbcffffffffeddddcbcffffffffeceffffffffeeedccddddcccfffffffeceffffffffffdddccddddcccffffffeddfffffffffffdddccddddcbcffffffecffffffffffffdddccddddcbcffffddefffffffffffffdddccddddcbcffc9cfffffffffffffffeeeeeeeeeedefffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffdacbbcdddddddddddcddddccdccdccdddbdddddddddddddddcddddccdccdccdd",
         "ssim": 0.8245,
-        "mismatch": 0.0796
+        "mismatch": 0.0796,
+        "note": "The left chart's value axis has display units (Millions): the engine shows $1,600 with a Millions label, as PowerPoint does; LibreOffice ignores dispUnits and prints the full values."
       },
       {
         "fingerprint": "ffffffffffffffffffffffffffffffffffeffefffffffffeffffffffffffffffffeefdedeeeedeeeeedeeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffecffffadfffeeffffdefffedfffdceffecffffaefffeeffffdeffedeffffcffffffffffffffffffffffffffffffffffededffedeefedeeffedeffdeedffeddffffefffffffffffffdddffddddffffefffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb2656542222222222243333443443443223333222222222222222222222222222",
