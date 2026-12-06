@@ -8,13 +8,7 @@ import { graphqlOperation, loadAppSteadily } from './harness/drafts';
 import { expect, type Mailbox, test } from './harness/fixtures';
 import { isSyncStreamPath } from './harness/front';
 import { silenceGateway } from './harness/gateway';
-import {
-  catchUpFinished,
-  deliverNoise,
-  focusRow,
-  openThreadId,
-  rowIds,
-} from './harness/list';
+import { deliverNoise, focusRow, openThreadId, rowIds } from './harness/list';
 import { anInbox, PROVIDERS } from './harness/providers';
 import { notice } from './harness/send';
 import { sidebarTab } from './harness/states-list';
@@ -216,7 +210,17 @@ for (const provider of PROVIDERS) {
       await silenceGateway(page);
       await page.routeWebSocket(/\/dss\/items\/soup\/graphql\/ws/, () => {});
       await mailbox.open();
-      await expect.poll(() => catchUpFinished(page)).toBe(true);
+      await expect
+        .poll(() =>
+          page.evaluate(() => {
+            // The app records this after it applies the sync to its cache.
+            const history = JSON.parse(
+              localStorage.getItem('macro:cache-sync-debug') ?? '{}'
+            ) as { sessions?: { syncedAt?: number }[] };
+            return history.sessions?.at(-1)?.syncedAt;
+          })
+        )
+        .toBeDefined();
       mailbox.front.stub(({ path }) =>
         isSyncStreamPath(path) ? { status: 500, json: {} } : undefined
       );
