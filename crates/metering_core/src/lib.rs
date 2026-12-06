@@ -3,7 +3,7 @@
 //! exactly once. No I/O, clock or randomness: the gateway's shell gathers
 //! facts, keeps time and carries out the effects.
 //!
-//! Design: the metered-gateway pattern (MACRO-7312). This crate has no callers
+//! Design: the metered-gateway pattern. This crate has no callers
 //! yet; gateways move onto it one per change, each proven byte-equal against
 //! the code it replaces.
 

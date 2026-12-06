@@ -1,6 +1,6 @@
 # metering_core
 
-The pure core of the metered-gateway pattern (MACRO-7312). One paid
+The pure core of the metered-gateway pattern. One paid
 upstream call is a state machine (`call::transition`):
 - checks asked one at a time in the gateway's order (`admission`);
 - forwarded;
