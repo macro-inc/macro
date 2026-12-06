@@ -79,6 +79,10 @@ rust_binary(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "default",
+        "loro",
+    ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
         "//crates/pptx_engine:fonts/Caladea-Regular.ttf",

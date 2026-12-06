@@ -65,6 +65,14 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "default",
+        "inbound",
+        "notification_sections",
+        "outbound",
+        "ports",
+        "postgres",
+    ],
     deps = [
         "//crates/macro_db_migrator:lib",
         "@crates//:serde_json-1.0.150",

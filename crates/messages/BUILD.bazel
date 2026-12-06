@@ -156,6 +156,20 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "ai_tools",
+        "annotations",
+        "broker",
+        "default",
+        "delivery",
+        "inbound",
+        "json-schema",
+        "outbound",
+        "ports",
+        "schema",
+        "static_media",
+        "test-utils",
+    ],
     deps = [
         "//crates/initiative:lib",
         "//crates/macro_db_migrator:lib",

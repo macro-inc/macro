@@ -98,6 +98,13 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "ai_tool",
+        "axum",
+        "default",
+        "kafka",
+        "schema",
+    ],
     deps = [
         "//crates/macro_db_migrator:lib",
         "//crates/rate_limit:lib",

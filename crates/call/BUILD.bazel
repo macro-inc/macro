@@ -104,6 +104,14 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "ai_tools",
+        "channels",
+        "default",
+        "inbound",
+        "outbound",
+        "ports",
+    ],
     deps = [
         "//crates/entity_access:lib",
         "//crates/macro_db_migrator:lib",

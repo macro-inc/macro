@@ -61,6 +61,16 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "all",
+        "auth",
+        "auth_rate_limit",
+        "default",
+        "login_code_rate_limit",
+        "mobile_welcome_email_rate_limit",
+        "notification_rate_limit",
+        "verify_email_rate_limit",
+    ],
     deps = [
         "//crates/macro_env_var:lib",
         "@crates//:tokio-1.54.1",

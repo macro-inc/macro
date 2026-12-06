@@ -125,6 +125,14 @@ rust_binary(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "axum",
+        "default",
+        "inbound",
+        "outbound",
+        "ports",
+        "schema",
+    ],
     deps = [
         "//crates/harness_id:lib",
         "//crates/macro_db_migrator:lib",

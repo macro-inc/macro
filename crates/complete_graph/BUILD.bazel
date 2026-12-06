@@ -162,6 +162,7 @@ rust_binary(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [],
     deps = [
         "//crates/agent_runtime_protocol:lib",
         "//crates/attention_feed:lib",

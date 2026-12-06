@@ -107,6 +107,17 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "axum",
+        "default",
+        "inbound",
+        "installation_claims",
+        "link",
+        "outbound",
+        "ports",
+        "schema",
+        "sync",
+    ],
     deps = [
         "//crates/document_sub_type:lib",
         "//crates/foreign_entity:lib",

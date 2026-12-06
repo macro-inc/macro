@@ -97,6 +97,13 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "ai_tools",
+        "axum",
+        "inbound",
+        "outbound",
+        "ports",
+    ],
     deps = [
         "//crates/ai_toolset:lib",
         "//crates/filter_ast:lib",

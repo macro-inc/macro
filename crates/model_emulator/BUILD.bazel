@@ -85,6 +85,7 @@ rust_binary(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [],
     deps = [
         "@crates//:futures-0.3.32",
         "@crates//:reqwest-0.13.4",

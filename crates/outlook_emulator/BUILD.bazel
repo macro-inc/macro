@@ -111,6 +111,7 @@ rust_binary(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [],
     deps = [
         "//crates/calendar_events:lib",
         "//crates/email_api_client:lib",

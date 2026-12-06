@@ -95,6 +95,10 @@ rust_binary(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "openapi",
+        "schema",
+    ],
     deps = [
         "@crates//:clap-4.6.1",
         "@crates//:pollster-0.4.0",

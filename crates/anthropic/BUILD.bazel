@@ -58,6 +58,10 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "default",
+        "openai",
+    ],
     deps = [
         "@crates//:rand-0.9.4",
         "@crates//:tokio-1.54.1",

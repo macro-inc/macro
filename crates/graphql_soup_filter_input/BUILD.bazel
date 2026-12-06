@@ -56,6 +56,10 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "default",
+        "server",
+    ],
     compile_data = glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + [
         "//bazel/rust:sqlx_cargo.sh",
     ],

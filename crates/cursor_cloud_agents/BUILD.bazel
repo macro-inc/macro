@@ -120,6 +120,10 @@ rust_binary(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "default",
+        "postgres",
+    ],
     deps = [
         "//crates/folds/agent_fold:lib",
         "@crates//:insta-1.48.0",

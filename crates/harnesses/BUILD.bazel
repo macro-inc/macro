@@ -113,6 +113,14 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "default",
+        "inbound",
+        "outbound",
+        "ports",
+        "schema",
+        "test-utils",
+    ],
     deps = [
         "//crates/harness_id:lib",
         "//crates/macro_db_migrator:lib",

@@ -49,6 +49,7 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [],
     deps = [
         "//crates/macro_user_id:lib",
         "@crates//:opentelemetry-0.31.0",

@@ -45,6 +45,7 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [],
     deps = [
         "@crates//:serde_json-1.0.150",
         "@crates//:tokio-1.54.1",

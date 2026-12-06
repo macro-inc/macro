@@ -59,6 +59,7 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [],
     deps = [
         "//crates/database_sql:lib",
         "@crates//:miniz_oxide-0.8.9",

@@ -47,6 +47,10 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "s3",
+        "sqs",
+    ],
     deps = [
         "@crates//:tokio-1.54.1",
         "@crates//:wiremock-0.6.5",

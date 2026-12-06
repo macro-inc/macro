@@ -78,6 +78,15 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "ai_tools",
+        "calendar",
+        "client",
+        "default",
+        "inbound",
+        "postgres",
+        "schema",
+    ],
     deps = [
         "@crates//:reqwest-0.13.4",
         "@crates//:tokio-1.54.1",

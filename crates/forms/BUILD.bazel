@@ -91,6 +91,18 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "ai_tools",
+        "default",
+        "entity_mutation",
+        "gateway",
+        "inbound",
+        "outbound",
+        "ports",
+        "postgres",
+        "scheduling",
+        "static_files",
+    ],
     deps = [
         "//crates/bot_id:lib",
         "//crates/entity_access:lib",

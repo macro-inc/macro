@@ -83,6 +83,10 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "admission",
+        "outbound",
+    ],
     deps = [
         "//crates/agent_session:lib",
         "//crates/bot_id:lib",

@@ -87,6 +87,12 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "default",
+        "macro_env_var",
+        "providers",
+        "test-fakes",
+    ],
     deps = [
         "//crates/macro_db_migrator:lib",
         "//crates/model_user:lib",

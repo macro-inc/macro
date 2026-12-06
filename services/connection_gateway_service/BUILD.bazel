@@ -380,6 +380,7 @@ rust_binary(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [],
     deps = [
         "//crates/macro_auth:lib",
         "@crates//:cool_asserts-2.0.4",

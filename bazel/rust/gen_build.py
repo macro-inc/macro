@@ -741,12 +741,16 @@ def emit_package(pkg, pkgs_by_key, by_id, id_of_key, extern_name, feats, edges, 
     )
     test_compile_data = Raw('glob(["**"], exclude = ["**/*.rs", "BUILD.bazel", "target/**", "node_modules/**"]) + '
                             + starlark(test_data))
+    # Cargo builds every target of a package with the package's features; a
+    # rust_test with `crate` doesn't inherit the library's crate_features.
+    test_features = sorted(feats["test"].get(pkg.key, set()))
     if pkg.has_rlib and not pkg.is_proc_macro and pkg.lib.get("test", True):
         loads.update({"rust_test", "TEST_PROFILE_ONLY"})
         body.append(call(
             "rust_test",
             name="lib_test",
             crate=":lib",
+            crate_features=test_features,
             deps=sorted_labels(tdeps[0]) or None,
             proc_macro_deps=tpm[0] or None,
             aliases={**tdeps[1], **tpm[1]} or None,
@@ -754,6 +758,19 @@ def emit_package(pkg, pkgs_by_key, by_id, id_of_key, extern_name, feats, edges, 
             rustc_env=env_expr,
             target_compatible_with=Raw("TEST_PROFILE_ONLY"),
         ))
+    # Cargo sets CARGO_BIN_EXE_<bin> when compiling integration tests and builds
+    # every binary of the package for them. Here a test gets only the binaries
+    # its sources name, as runfiles, with the variable set to the runfiles path
+    # (tests run from the runfiles root).
+    named_bins = set()
+    for f in sorted((pkg.dir / "tests").rglob("*.rs")) if (pkg.dir / "tests").is_dir() else []:
+        named_bins |= set(re.findall(r"CARGO_BIN_EXE_([A-Za-z0-9_-]+)", f.read_text(errors="replace")))
+    test_bins = sorted(b["name"] for b in pkg.bins if b["name"] in named_bins)
+    if named_bins - set(test_bins):
+        raise SystemExit(f"gen_build: {pkg.name}'s tests name binaries it doesn't have: {sorted(named_bins - set(test_bins))}")
+    test_env = env_expr
+    if test_bins:
+        test_env = Raw("_RUSTC_ENV | " + starlark({f"CARGO_BIN_EXE_{b}": f"$(rootpath :{b})" for b in test_bins}))
     for t in pkg.tests:
         loads.update({"rust_test", "TEST_PROFILE_ONLY"})
         nd = deps_of("test", ["normal", "dev"], False)
@@ -767,12 +784,13 @@ def emit_package(pkg, pkgs_by_key, by_id, id_of_key, extern_name, feats, edges, 
             crate_root=rel(t),
             edition=t["edition"],
             version=pkg.version,
-            crate_features=sorted(feats["test"].get(pkg.key, set())),
+            crate_features=test_features,
             deps=sorted_labels(nd[0] + lib_label + build_dep_labels),
             proc_macro_deps=npd[0] or None,
             aliases={**nd[1], **npd[1]} or None,
             compile_data=test_compile_data,
-            rustc_env=env_expr,
+            data=[f":{b}" for b in test_bins] or None,
+            rustc_env=test_env,
             target_compatible_with=Raw("TEST_PROFILE_ONLY"),
         ))
 

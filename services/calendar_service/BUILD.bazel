@@ -224,6 +224,10 @@ rust_binary(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "connection_gateway",
+        "default",
+    ],
     deps = [
         "//crates/macro_db_migrator:lib",
         "@crates//:opentelemetry-0.31.0",

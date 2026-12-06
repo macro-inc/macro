@@ -60,6 +60,7 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [],
     deps = [
         "@crates//:bytes-1.11.1",
         "@crates//:hyper-1.9.0",

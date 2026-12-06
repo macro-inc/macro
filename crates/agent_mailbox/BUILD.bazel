@@ -141,6 +141,13 @@ rust_binary(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "default",
+        "inbound",
+        "outbound",
+        "schema",
+        "wire",
+    ],
     deps = [
         "//crates/agent_mailbox_fake_vendor:lib",
         "//crates/macro_authorization:lib",

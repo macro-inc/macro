@@ -109,6 +109,17 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "ai_tools",
+        "attachment",
+        "entity_mutation",
+        "inbound",
+        "kafka_consumer",
+        "list",
+        "outbound",
+        "ports",
+        "schema",
+    ],
     deps = [
         "//crates/bot_id:lib",
         "//crates/kafka_util:lib",

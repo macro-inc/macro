@@ -72,6 +72,16 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "default",
+        "dispatch",
+        "dispatch-sqs",
+        "inbound",
+        "notify",
+        "outbound",
+        "ports",
+        "postgres",
+    ],
     deps = [
         "//crates/crm:lib",
         "//crates/email:lib",

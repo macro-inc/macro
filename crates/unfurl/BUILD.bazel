@@ -55,6 +55,12 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "axum",
+        "inbound",
+        "outbound",
+        "ports",
+    ],
     deps = [
         "@crates//:mockall-0.13.1",
         "@crates//:tokio-1.54.1",

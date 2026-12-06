@@ -70,6 +70,13 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "default",
+        "inbound",
+        "outbound",
+        "ports",
+        "postgres",
+    ],
     deps = [
         "//crates/macro_db_migrator:lib",
         "@crates//:mockall-0.13.1",

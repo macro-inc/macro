@@ -920,6 +920,12 @@ rust_binary(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "connection_gateway",
+        "default",
+        "delete_document_worker",
+        "location_check",
+    ],
     deps = [
         "//crates/frecency:lib",
         "//crates/macro_auth:lib",
@@ -1169,6 +1175,11 @@ rust_test(
         "//bazel/rust:sqlx_cargo.sh",
         "//:sqlx_document_storage_service",
     ],
-    rustc_env = _RUSTC_ENV,
+    data = [
+        ":document_storage_service",
+    ],
+    rustc_env = _RUSTC_ENV | {
+        "CARGO_BIN_EXE_document_storage_service": "$(rootpath :document_storage_service)",
+    },
     target_compatible_with = TEST_PROFILE_ONLY,
 )

@@ -92,6 +92,7 @@ rust_binary(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [],
     deps = [
         "@crates//:serial_test-3.4.0",
         "@crates//:tokio-1.54.1",

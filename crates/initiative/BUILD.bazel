@@ -84,6 +84,15 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "default",
+        "inbound",
+        "outbound",
+        "ports",
+        "postgres",
+        "resources",
+        "toolset",
+    ],
     deps = [
         "//crates/activity:lib",
         "//crates/agent_correlation:lib",

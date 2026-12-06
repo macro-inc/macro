@@ -608,6 +608,9 @@ rust_binary(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "test-support",
+    ],
     deps = [
         "//crates/calendar_scheduling:lib",
         "//crates/connectors:lib",

@@ -60,6 +60,9 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "standin",
+    ],
     deps = [
         "//crates/connectors:lib",
         "@crates//:tokio-1.54.1",

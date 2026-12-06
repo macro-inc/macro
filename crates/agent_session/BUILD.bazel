@@ -496,6 +496,15 @@ rust_binary(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "admission",
+        "ai_tools",
+        "default",
+        "inbound",
+        "outbound",
+        "schema",
+        "test-utils",
+    ],
     deps = [
         "//crates/bot_id:lib",
         "//crates/entity_access:lib",

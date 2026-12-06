@@ -69,6 +69,12 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "default",
+        "mock",
+        "native",
+        "schema",
+    ],
     deps = [
         "@crates//:cool_asserts-2.0.4",
     ],

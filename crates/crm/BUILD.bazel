@@ -128,6 +128,19 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "ai_tools",
+        "axum",
+        "call_link",
+        "default",
+        "inbound",
+        "lookup",
+        "merge",
+        "outbound",
+        "ports",
+        "search",
+        "trash_purge",
+    ],
     deps = [
         "//crates/agent_correlation:lib",
         "//crates/databases:lib",

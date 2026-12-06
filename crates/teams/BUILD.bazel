@@ -167,6 +167,15 @@ rust_binary(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "ai_tools",
+        "axum",
+        "default",
+        "inbound",
+        "outbound",
+        "ports",
+        "schema",
+    ],
     deps = [
         "//crates/macro_db_migrator:lib",
         "//crates/models_pagination:lib",

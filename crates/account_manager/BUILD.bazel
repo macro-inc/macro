@@ -63,6 +63,12 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "default",
+        "inbound",
+        "outbound",
+        "postgres",
+    ],
     deps = [
         "//crates/bot_id:lib",
         "//crates/macro_db_migrator:lib",

@@ -161,6 +161,7 @@ rust_binary(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [],
     deps = [
         "@crates//:chrono-0.4.45",
         "@crates//:opentelemetry_sdk-0.31.0",

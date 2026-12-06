@@ -106,6 +106,7 @@ rust_binary(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [],
     deps = [
         "@crates//:aws-sdk-s3-1.133.0",
         "@crates//:reqwest-0.13.4",
@@ -159,6 +160,11 @@ rust_test(
         "//bazel/rust:sqlx_cargo.sh",
         "//crates/macro_db_client:files_migrations",
     ],
-    rustc_env = _RUSTC_ENV,
+    data = [
+        ":slack_import_worker",
+    ],
+    rustc_env = _RUSTC_ENV | {
+        "CARGO_BIN_EXE_slack_import_worker": "$(rootpath :slack_import_worker)",
+    },
     target_compatible_with = TEST_PROFILE_ONLY,
 )

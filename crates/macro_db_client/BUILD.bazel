@@ -75,6 +75,11 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "account_merge_request",
+        "default",
+        "team",
+    ],
     deps = [
         "//crates/entity_access:lib",
     ],

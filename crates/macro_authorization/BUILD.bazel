@@ -64,6 +64,12 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "axum",
+        "default",
+        "outbound",
+        "postgres",
+    ],
     deps = [
         "//crates/agent_credentials:lib",
         "//crates/harness_id:lib",

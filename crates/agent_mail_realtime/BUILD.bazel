@@ -54,6 +54,10 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "default",
+        "kafka",
+    ],
     deps = [
         "@crates//:tokio-1.54.1",
     ],

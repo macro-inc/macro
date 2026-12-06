@@ -83,6 +83,13 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "ai_tools",
+        "default",
+        "inbound",
+        "outbound",
+        "ports",
+    ],
     deps = [
         "//crates/ai_toolset:lib",
         "//crates/entity_access:lib",

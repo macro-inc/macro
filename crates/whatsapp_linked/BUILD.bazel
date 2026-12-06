@@ -70,6 +70,13 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "default",
+        "inbound",
+        "outbound",
+        "ports",
+        "schema",
+    ],
     deps = [
         "//crates/bot_id:lib",
         "//crates/entity_access:lib",

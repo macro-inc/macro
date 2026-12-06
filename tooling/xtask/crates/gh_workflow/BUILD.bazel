@@ -49,6 +49,7 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [],
     deps = [
         "@crates//:pretty_assertions-1.4.1",
         "@crates//:serde_yaml-0.9.34+deprecated",

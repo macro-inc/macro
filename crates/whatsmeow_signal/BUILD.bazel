@@ -73,6 +73,7 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [],
     deps = [
         "//crates/whatsapp_fake_server:lib",
         "@crates//:hex-0.4.3",

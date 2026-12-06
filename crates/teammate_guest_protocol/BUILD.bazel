@@ -48,6 +48,10 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "default",
+        "schema",
+    ],
     deps = [
         "@crates//:serde_json-1.0.150",
     ],

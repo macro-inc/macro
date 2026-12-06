@@ -55,6 +55,10 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "default",
+        "migration-test-hooks",
+    ],
     deps = [
         "@crates//:chrono-0.4.45",
         "@crates//:miniz_oxide-0.8.9",

@@ -42,6 +42,7 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [],
     deps = [
         "@crates//:thiserror-2.0.18",
         "@crates//:tokio-1.54.1",

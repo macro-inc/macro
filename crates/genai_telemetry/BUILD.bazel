@@ -46,6 +46,7 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [],
     deps = [
         "@crates//:opentelemetry_sdk-0.31.0",
         "@crates//:tracing-subscriber-0.3.23",

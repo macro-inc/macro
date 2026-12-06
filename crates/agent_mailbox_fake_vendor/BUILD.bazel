@@ -82,6 +82,7 @@ rust_binary(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [],
     deps = [
         "//crates/agent_mailbox:lib",
         "//crates/macro_service_urls:lib",

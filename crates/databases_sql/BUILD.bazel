@@ -77,6 +77,11 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "ai_tools",
+        "default",
+        "inbound",
+    ],
     deps = [
         "//crates/model-entity:lib",
         "//crates/model_owner:lib",

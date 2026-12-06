@@ -44,6 +44,7 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [],
     deps = [
         "@crates//:chrono-0.4.45",
         "@crates//:tokio-1.54.1",

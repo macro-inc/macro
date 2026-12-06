@@ -159,6 +159,12 @@ rust_binary(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "client",
+        "default",
+        "inbound",
+        "outbound",
+    ],
     deps = [
         "//crates/macro_authorization:lib",
         "//crates/macro_db_migrator:lib",

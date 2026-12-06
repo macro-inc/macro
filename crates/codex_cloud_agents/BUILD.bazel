@@ -143,6 +143,9 @@ rust_binary(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "postgres",
+    ],
     deps = [
         "//crates/folds/agent_fold:lib",
         "@crates//:axum-0.8.9",

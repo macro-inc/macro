@@ -121,6 +121,19 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "default",
+        "gateway",
+        "inbound",
+        "ledger",
+        "outbound",
+        "ports",
+        "postgres",
+        "s3",
+        "search",
+        "sqs",
+        "worker",
+    ],
     deps = [
         "//crates/model_user:lib",
         "@crates//:tokio-1.54.1",

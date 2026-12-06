@@ -97,6 +97,21 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "ai_tools",
+        "call-meetings",
+        "default",
+        "dispatch",
+        "dispatch-sqs",
+        "gateway-refresh",
+        "google",
+        "inbound",
+        "mutation-client",
+        "notify",
+        "outlook",
+        "postgres",
+        "schema",
+    ],
     deps = [
         "//crates/macro_db_migrator:lib",
         "//crates/macro_user_id:lib",

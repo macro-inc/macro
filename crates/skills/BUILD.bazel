@@ -79,6 +79,13 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "ai_tools",
+        "axum",
+        "default",
+        "outbound",
+        "ports",
+    ],
     deps = [
         "//crates/model_user:lib",
         "@crates//:axum-0.8.9",

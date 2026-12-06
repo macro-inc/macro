@@ -130,6 +130,23 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "ai_schema",
+        "ai_tools",
+        "attachment",
+        "axum",
+        "calendar_invitations",
+        "gmail_senders",
+        "gmail_token",
+        "http_client",
+        "inbound",
+        "mailbox",
+        "outbound",
+        "ports",
+        "s3",
+        "schema",
+        "sqs",
+    ],
     deps = [
         "//crates/crm:lib",
         "//crates/email_api_client:lib",

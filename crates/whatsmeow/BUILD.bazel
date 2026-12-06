@@ -78,6 +78,9 @@ rust_library(
 rust_test(
     name = "lib_test",
     crate = ":lib",
+    crate_features = [
+        "testing",
+    ],
     deps = [
         "@crates//:axum-0.8.9",
         "@crates//:tempfile-3.27.0",
