@@ -100,7 +100,8 @@ teammates_admin --env <env> hosts edit fc-host-1 --admitting false
   message, with `computer.wake_audience`), `computer.wake_for_event` (per
   teammate wake, with `cause`, `coalesced` and `outcome`) and
   `computer.next_wake.record` in agent_harness_service.
-- Which computers sleep: `SELECT id, hibernated_at, wake_requested_at,
-  next_wake_at FROM hosted_runtime WHERE host_id = '<id>' AND hibernated_at
-  IS NOT NULL;`. A `next_wake_at` within 10 minutes keeps a computer awake. A
+- Which computers sleep: `teammates_admin --env <env> computers list --host
+  <id> --hibernated true`. Their wake times are on the row (`SELECT id,
+  wake_requested_at, next_wake_at FROM hosted_runtime WHERE id = ANY(...)`):
+  a `next_wake_at` within 10 minutes keeps a computer awake, and a
   `wake_requested_at` that stays set means the host has had no room since.
