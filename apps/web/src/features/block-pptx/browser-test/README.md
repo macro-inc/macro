@@ -17,7 +17,9 @@ header switches between corpus decks or opens a local `.pptx`. Query
 parameters: `readonly` for a viewer, `autosave=<ms>` (`0` saves only on
 demand), `collab` to open the deck over a local Loro document with the app's
 collaborative engine and undo history (no sync service), `theme=<name>`
-(`Macro Light`, `Macro Dark`) to draw in a theme. The editor renders
+(`Macro Light`, `Macro Dark`) to draw in a theme, `googleFonts` to download
+the fonts the deck names (and picked ones) from Google Fonts, as the app does
+(off by default so the regressions stay offline). The editor renders
 under a `<Suspense>`, as split-layout mounts the block in the app, so a
 resource read that would suspend the whole block shows up here too: read
 resources through `createSettledResource`. Test-only `window.pptxFixture`:
@@ -47,8 +49,10 @@ They cover the slide show staying full screen as it resizes, builds, and
 advances (`pptx-present.browser.e2e.ts`), rendering (thumbnails, native charts, real-world decks), typing
 with undo and autosave, selecting text by click, double-click, triple-click,
 drag, Shift and Ctrl+A (`pptx-text-selection.browser.e2e.ts`), dragging and
-resizing, the handles' rotate and resize cursors, also on a rotated shape and
-while dragged (`pptx-cursors.browser.e2e.ts`), inserting text boxes, adding
+resizing, panning a zoomed stage with the middle button or Space and a drag
+(`pptx-pan.browser.e2e.ts`), the handles' rotate and resize cursors, also on a
+rotated shape and while dragged (`pptx-cursors.browser.e2e.ts`), inserting
+text boxes, adding
 and deleting slides, reloading after an outside edit with and without unsaved
 local changes, read-only viewing, and the loading skeleton
 (`pptx-loading.browser.e2e.ts`: it holds the slide and the first thumbnail

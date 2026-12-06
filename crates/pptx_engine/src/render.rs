@@ -228,7 +228,13 @@ impl Presentation {
         let scale = (width_px as f32 / w_pt).min(max_height as f32 / h_pt);
         let height_px = (h_pt * scale).round().clamp(1.0, max_height as f32) as u32;
         let nodes = self.display_list_at(index, layer, fonts, Some(scale))?;
-        Ok(raster::rasterize(&nodes, width_px, height_px, scale))
+        Ok(raster::rasterize_cached(
+            &nodes,
+            width_px,
+            height_px,
+            scale,
+            &mut self.images,
+        ))
     }
 }
 
