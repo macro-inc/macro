@@ -79,17 +79,21 @@ export function ComposerDescriptionEditor(
         portalScope="local"
         onConnect={() => {
           const editor = config.lexical;
-          setEditorStateFromHtml(
-            editor,
-            calendarDescriptionToEditorHtml(original)
-          );
-          editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
+          // An empty description keeps the shell's empty paragraph, so the
+          // caret sits on the placeholder's line.
+          if (original) {
+            setEditorStateFromHtml(
+              editor,
+              calendarDescriptionToEditorHtml(original)
+            );
+            editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
+          }
           loaded = exportCalendarDescription(editor);
         }}
         refFn={(element) => (field = element)}
         // Field text, and every block opens and closes on the paragraph's
         // 6px, so a heading or list never moves the first line or the box.
-        class="min-h-0 w-full overflow-visible text-sm text-ink [&_.md>:first-child]:mt-1.5 [&_.md>:last-child]:mb-1.5"
+        class="w-full text-sm text-ink [&_.md>:first-child]:mt-1.5 [&_.md>:last-child]:mb-1.5"
       />
     </TextField.Surface>
   );
