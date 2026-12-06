@@ -469,7 +469,9 @@ fn the_roll_out_publishes_waits_for_staging_then_sets_both_families_with_only_th
                 "--env dev images publish --version {VERSION} --manifest {} --by https://example.invalid/run/1|key=operator-key|doppler=none",
                 manifest.display()
             ),
-            format!("--env dev images wait-staged {VERSION} --timeout-minutes 180|key=operator-key|doppler=none"),
+            format!(
+                "--env dev images wait-staged {VERSION} --timeout-minutes 180|key=operator-key|doppler=none"
+            ),
             format!(
                 "--env dev images set-desired agent {VERSION} --by https://example.invalid/run/1 --yes|key=operator-key|doppler=none"
             ),
