@@ -40,7 +40,7 @@ source: written
 
 # fix(calendar): translate the drag-to-create label and the team out of office section
 
-[#13598](https://github.com/macro-inc/macro/pull/13598), merged YYYY-MM-DD.
+[#13598](https://github.com/macro-inc/macro/pull/13598), merged 2026-12-04.
 
 ## Symptom
 

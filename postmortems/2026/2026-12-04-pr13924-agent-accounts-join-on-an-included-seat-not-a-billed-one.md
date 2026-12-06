@@ -26,7 +26,7 @@ source: written
 
 # fix(teams): agent accounts join on an included seat, not a billed one
 
-[#13924](https://github.com/macro-inc/macro/pull/13924), merged YYYY-MM-DD.
+[#13924](https://github.com/macro-inc/macro/pull/13924), merged 2026-12-04.
 
 ## Symptom
 

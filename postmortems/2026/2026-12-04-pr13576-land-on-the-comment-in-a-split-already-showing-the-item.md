@@ -24,7 +24,7 @@ source: written
 
 # fix(notifications): land on the comment in a split already showing the item
 
-[#13576](https://github.com/macro-inc/macro/pull/13576), merged YYYY-MM-DD.
+[#13576](https://github.com/macro-inc/macro/pull/13576), merged 2026-12-04.
 
 ## Symptom
 
