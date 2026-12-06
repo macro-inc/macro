@@ -9,6 +9,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import PencilSimple from '@icon/system/regular/pencil-simple.svg';
 import ShapesIcon from '@icon/system/regular/shapes.svg';
 import { createSignal, For, type JSX, Show } from 'solid-js';
+import { canEditPoints as pointsOf } from '../../primitives/create-edit-points';
 import { PopoverItem, PopoverLabel, RibbonPopover } from './controls';
 import { useRibbon } from './ribbon';
 import { ShapeGallery } from './shape-gallery';
@@ -108,7 +109,7 @@ export function EditShapeMenu() {
     !env.readonly() && env.selection().some((s) => pointsEditable(s));
   const canEditPoints = () => {
     const s = one();
-    return !env.readonly() && !!geometry() && !!s && pointsEditable(s);
+    return !env.readonly() && !!geometry() && pointsOf(s);
   };
   return (
     <RibbonPopover
