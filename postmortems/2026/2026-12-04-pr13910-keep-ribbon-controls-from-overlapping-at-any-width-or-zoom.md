@@ -44,7 +44,7 @@ Captioned controls use the labelled `sm` size, and their glyphs are sized on the
 
 ## How it was found
 
-Reported from dev with a real deck at 140% browser zoom. Reproduced in the block-pptx browser fixture with the Dickinson College sample deck at 100/140/200%.
+Reported from dev with a real deck at 140% browser zoom. Reproduced in the block-pptx browser fixture with a real-world sample deck at 100/140/200%.
 
 ## Prevention
 

@@ -239,7 +239,7 @@ export function ChartGallery(props: {
   onPick: (choice: ChartChoice) => void;
 }) {
   return (
-    <div class="flex w-64 flex-col gap-1" data-testid="pptx-chart-gallery">
+    <div class="flex min-w-64 flex-col gap-1" data-testid="pptx-chart-gallery">
       <For each={CHART_CHOICES}>
         {(group) => (
           <div>
@@ -624,7 +624,7 @@ export function ChartDesignTab(props: {
           disabled={ro()}
         >
           {(close) => (
-            <div class="flex w-56 flex-col gap-1">
+            <div class="flex min-w-56 flex-col gap-1">
               <PopoverItem
                 label="None"
                 onClick={() => {
@@ -665,7 +665,7 @@ export function ChartDesignTab(props: {
           disabled={ro()}
         >
           {(close) => (
-            <div class="flex w-36 flex-col">
+            <div class="flex min-w-36 flex-col">
               <For each={LEGEND_POSITIONS}>
                 {([pos, label]) => (
                   <PopoverItem
@@ -718,7 +718,7 @@ export function ChartDesignTab(props: {
           disabled={ro()}
         >
           {(close) => (
-            <div class="flex w-60 flex-col">
+            <div class="flex min-w-60 flex-col">
               <For each={palettes()}>
                 {(p) => (
                   <button

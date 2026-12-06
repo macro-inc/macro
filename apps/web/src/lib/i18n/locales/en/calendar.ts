@@ -85,6 +85,7 @@ export default {
   joinEvent: 'Join {{title}}',
   openEvent: 'Open {{title}}',
   loadingEvents: 'Loading events',
+  loadingTeamTimeOff: 'Loading team time off',
   noUpcomingEvents: 'No upcoming events',
   upcomingEventsFailed: 'Could not load upcoming events.',
   activeCallsFailed: 'Could not load active calls.',

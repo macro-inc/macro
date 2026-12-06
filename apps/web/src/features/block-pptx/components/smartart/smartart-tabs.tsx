@@ -152,7 +152,7 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
           testId="pptx-smartart-add-shape"
         >
           {(close) => (
-            <div class="flex w-44 flex-col">
+            <div class="flex min-w-44 flex-col">
               <AddShapeItems smartArt={s()} close={close} />
             </div>
           )}
@@ -327,7 +327,7 @@ export function SmartArtDesignTab(props: { smartArt: SmartArtState }) {
           testId="pptx-smartart-convert"
         >
           {(close) => (
-            <div class="flex w-44 flex-col">
+            <div class="flex min-w-44 flex-col">
               <PopoverItem
                 label="Convert to Text"
                 testId="pptx-smartart-convert-text"
