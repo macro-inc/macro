@@ -147,3 +147,16 @@ fn content_the_engine_cannot_draw_shows_the_shapes_of_its_fallback() {
     assert_eq!(px(&all, 150, 150), [255, 0, 0, 255]);
     assert_eq!(px(&all, 350, 150), [255, 255, 255, 255]);
 }
+
+#[test]
+fn a_fallback_shape_takes_its_enclosing_groups_fill() {
+    // The slicer frame of the test above, inside a green group; its fallback
+    // rectangle fills with the group's fill (`a:grpFill`).
+    let fallback = r#"<p:sp><p:nvSpPr><p:cNvPr id="5" name="R5"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr><p:spPr><a:xfrm><a:off x="1270000" y="1270000"/><a:ext cx="1270000" cy="1270000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom><a:grpFill/></p:spPr></p:sp>"#;
+    let group = format!(
+        r#"<p:grpSp><p:nvGrpSpPr><p:cNvPr id="3" name="Group"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="1270000" y="1270000"/><a:ext cx="1270000" cy="1270000"/><a:chOff x="1270000" y="1270000"/><a:chExt cx="1270000" cy="1270000"/></a:xfrm><a:solidFill><a:srgbClr val="00FF00"/></a:solidFill></p:grpSpPr><p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id="4" name="Slicer"/><p:cNvGraphicFramePr/><p:nvPr/></p:nvGraphicFramePr><p:xfrm><a:off x="1270000" y="1270000"/><a:ext cx="1270000" cy="1270000"/></p:xfrm><a:graphic><a:graphicData uri="http://schemas.microsoft.com/office/drawing/2010/slicer"><mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:sle15="http://schemas.microsoft.com/office/drawing/2012/slicer"><mc:Choice Requires="sle15"><sle15:slicer/></mc:Choice><mc:Fallback>{fallback}</mc:Fallback></mc:AlternateContent></a:graphicData></a:graphic></p:graphicFrame></p:grpSp>"#
+    );
+    let mut pres = Presentation::open(deck(&[&group])).unwrap();
+    let all = pres.render_slide(0, 960, fonts()).unwrap();
+    assert_eq!(px(&all, 150, 150), [0, 255, 0, 255]);
+}

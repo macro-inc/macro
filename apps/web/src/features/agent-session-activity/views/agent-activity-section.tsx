@@ -334,6 +334,7 @@ function AgentActivityItemRow(props: {
     <ActivityRow
       ref={props.ref}
       name={name()}
+      nameLoading={entityDisplay.isLoading()}
       icon={icon()}
       latest={props.item.steps[0] ? stepText(props.item.steps[0]) : ''}
       time={time(props.item.latest.occurredAt)}

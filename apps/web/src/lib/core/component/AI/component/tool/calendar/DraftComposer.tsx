@@ -48,6 +48,7 @@ import { useVisibleCalendarsQuery } from '@queries/calendar/calendars';
 import { useEmailLinksQuery } from '@queries/email/link';
 import type { CreateCalendarEvent } from '@service-cognition/generated/tools/types';
 import { Button, Layer } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createEffect,
   createMemo,
@@ -85,35 +86,31 @@ export type CalendarDraftComposerProps = {
 function CalendarDraftComposerFallback() {
   return (
     <Layer depth={2}>
-      <div
-        role="status"
-        aria-label={t('calendar.draftLoadingEditor')}
-        aria-busy="true"
-        class="flex min-h-64 flex-col gap-6 rounded-xl border border-edge-muted bg-surface p-4 shadow-sm"
-      >
-        <span class="sr-only">{t('calendar.draftLoadingEditor')}</span>
-
-        <div class="flex flex-col gap-4">
-          <div class="flex items-center gap-2">
-            <div class="skeleton-shimmer h-8 w-28 rounded-full bg-skeleton" />
-            <div class="skeleton-shimmer h-8 w-28 rounded-full bg-skeleton" />
-            <div class="skeleton-shimmer h-8 w-16 rounded-full bg-skeleton" />
-          </div>
-          <div class="skeleton-shimmer h-6 w-2/5 rounded-md bg-skeleton" />
-          <div class="skeleton-shimmer h-3 w-3/4 rounded-full bg-skeleton" />
-        </div>
-
-        <div class="flex flex-wrap gap-2">
-          <div class="skeleton-shimmer h-7 w-24 rounded-full bg-skeleton" />
-          <div class="skeleton-shimmer h-7 w-28 rounded-full bg-skeleton" />
-          <div class="skeleton-shimmer h-7 w-20 rounded-full bg-skeleton" />
-          <div class="skeleton-shimmer h-7 w-24 rounded-full bg-skeleton" />
-        </div>
-
-        <div class="mt-auto flex justify-end gap-3">
-          <div class="skeleton-shimmer h-8 w-16 rounded-full bg-skeleton" />
-          <div class="skeleton-shimmer h-8 w-28 rounded-full bg-skeleton" />
-        </div>
+      <div class="flex min-h-64 flex-col rounded-xl border border-edge-muted bg-surface p-4 shadow-sm">
+        <Skeleton.Root
+          label={t('calendar.draftLoadingEditor')}
+          class="flex flex-1 flex-col gap-6"
+        >
+          <span class="flex flex-col gap-4">
+            <span class="flex items-center gap-2">
+              <Skeleton.Box radius="full" class="h-8 w-28" />
+              <Skeleton.Box radius="full" class="h-8 w-28" />
+              <Skeleton.Box radius="full" class="h-8 w-16" />
+            </span>
+            <Skeleton.Line size="lg" width="2/5" />
+            <Skeleton.Line size="xs" width="3/4" />
+          </span>
+          <span class="flex flex-wrap gap-2">
+            <Skeleton.Box radius="full" class="h-7 w-24" />
+            <Skeleton.Box radius="full" class="h-7 w-28" />
+            <Skeleton.Box radius="full" class="h-7 w-20" />
+            <Skeleton.Box radius="full" class="h-7 w-24" />
+          </span>
+          <span class="mt-auto flex justify-end gap-3">
+            <Skeleton.Box radius="full" class="h-8 w-16" />
+            <Skeleton.Box radius="full" class="h-8 w-28" />
+          </span>
+        </Skeleton.Root>
       </div>
     </Layer>
   );
