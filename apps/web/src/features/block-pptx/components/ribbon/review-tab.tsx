@@ -134,7 +134,7 @@ export function ReviewTab() {
                 pressed={c().paneOpen()}
                 testId="pptx-review-show-comments"
                 onClick={() => c().togglePane()}
-                menuLabel="Comment display"
+                menuLabel="Show Comments options"
                 menuTestId="pptx-review-show-menu"
               >
                 {(close) => (
