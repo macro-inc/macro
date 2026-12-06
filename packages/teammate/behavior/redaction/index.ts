@@ -278,18 +278,18 @@ const replaced = (
 };
 
 /**
- * Known token shapes, each keeping its hint. The scan walks the places a
- * hint could start. At each: a data URL that doesn't start inside a token
- * is skipped whole; a place inside a word or a token is passed by; otherwise
- * the shapes are tried there, anchored, in the table's order, and the first
- * that matches is masked, or, when its `holds` check fails, the scan goes on
- * after its hint. Right after a mask counts as a start, so masking the
- * masked text again finds nothing new. `crates/secret_masking` walks the
- * same way.
+ * The secrets of the shapes in `text` from `from` on, in order, each with its
+ * mask. `maskEnd` is where a mask ends in the text masked again, which is a
+ * start too.
  */
-const maskShapes = (text: string): Masked<string> => {
+const findShapes = (
+  text: string,
+  from: number,
+  maskEnd: number | undefined
+): Replacement[] => {
   const replacements: Replacement[] = [];
-  candidates.lastIndex = 0;
+  let lastMaskEnd = maskEnd;
+  candidates.lastIndex = from;
 
   for (
     let candidate = candidates.exec(text);
@@ -305,7 +305,7 @@ const maskShapes = (text: string): Masked<string> => {
     }
 
     // Right after a mask is a start too, as it is when this text is masked again.
-    const afterMask = replacements.at(-1)?.to === at;
+    const afterMask = lastMaskEnd === at;
     const matched = firstShape(
       text,
       at,
@@ -326,17 +326,60 @@ const maskShapes = (text: string): Masked<string> => {
       continue;
     }
 
+    replacements.push(...hintShapes(text, at, secretFrom, end, afterMask));
     replacements.push({
-      from: at,
+      from: secretFrom,
       to: end,
-      value: masked(text.slice(at, secretFrom), secret),
+      value: masked('', secret),
       count: 1,
     });
+    lastMaskEnd = end;
     candidates.lastIndex = end;
   }
 
-  return replaced(text, replacements);
+  return replacements;
 };
+
+/**
+ * The secrets of the shapes in the hint from `at` to `secretFrom`, found as
+ * a scan of the masked text finds them, once the shape's secret is a mask and
+ * the shape no longer matches there: in the hint followed by that mask, after
+ * the characters `startsAt` reads before it.
+ */
+const hintShapes = (
+  text: string,
+  at: number,
+  secretFrom: number,
+  end: number,
+  afterMask: boolean
+): Replacement[] => {
+  const from = Math.max(0, at - 2);
+  const hintEnd = secretFrom - from;
+  const local =
+    text.slice(from, secretFrom) + masked('', text.slice(secretFrom, end));
+  // No secret holds a mask's start, so none runs on into the mask.
+  return findShapes(local, at - from, afterMask ? at - from : undefined)
+    .filter((found) => found.to <= hintEnd)
+    .map((found) => ({
+      ...found,
+      from: found.from + from,
+      to: found.to + from,
+    }));
+};
+
+/**
+ * Known token shapes, each keeping its hint. The scan walks the places a
+ * hint could start. At each: a data URL that doesn't start inside a token
+ * is skipped whole; a place inside a word or a token is passed by; otherwise
+ * the shapes are tried there, anchored, in the table's order, and the first
+ * that matches is masked, or, when its `holds` check fails, the scan goes on
+ * after its hint. A masked shape's hint is kept, so it is scanned too, as the
+ * masked text is (a token in a URL's scheme, a key in a private key's label).
+ * Right after a mask counts as a start, so masking the masked text again
+ * finds nothing new. `crates/secret_masking` walks the same way.
+ */
+const maskShapes = (text: string): Masked<string> =>
+  replaced(text, findShapes(text, 0, undefined));
 
 /** Bits per character, from how often each character occurs. */
 export const entropy = (text: string): number => {
