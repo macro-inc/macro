@@ -147,7 +147,12 @@ function editResponse(
     ok: true,
     kind: 'edit',
     result: json ? (JSON.parse(json) as EditResult) : null,
-    history: { canUndo: doc.canUndo(), canRedo: doc.canRedo() },
+    history: {
+      canUndo: doc.canUndo(),
+      canRedo: doc.canRedo(),
+      undoStep: doc.undoStep(),
+      redoStep: doc.redoStep(),
+    },
     changes,
   };
 }
@@ -350,6 +355,13 @@ async function serve(
         PptxResponse,
         Transferable[],
       ];
+    })
+    .with({ kind: 'embeddedBytes' }, ({ docKey, part }) => {
+      const bytes = documentFor(docKey).embeddedBytes(part);
+      return [
+        { id, ok: true, kind: 'embeddedBytes', bytes },
+        [bytes.buffer],
+      ] as [PptxResponse, Transferable[]];
     })
     .with({ kind: 'geometryPaths' }, ({ docKey, index, shape }) => {
       const geometry = JSON.parse(

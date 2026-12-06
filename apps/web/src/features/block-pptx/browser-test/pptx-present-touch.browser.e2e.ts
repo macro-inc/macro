@@ -34,23 +34,38 @@ async function swipe(cdp: CDPSession, from: number, to: number, y: number) {
   });
 }
 
-test('a show advances and goes back by taps and swipes on a phone', async ({
+test('a swipe turns the slide and a tap shows or hides the controls', async ({
   page,
   context,
 }) => {
   const cdp = await context.newCDPSession(page);
   await present(page);
   const counter = page.getByTestId('pptx-slideshow-counter');
-  // A tap on the right of the screen advances, on the left goes back.
+  const controls = page.getByTestId('pptx-slideshow-controls');
+  // The controls show as the show starts, then hide by themselves.
+  await expect(controls).toHaveAttribute('data-shown');
+  await expect(controls).not.toHaveAttribute('data-shown', { timeout: 5000 });
+  // A tap brings them back without turning the slide; another hides them.
   await page.touchscreen.tap(330, 420);
-  await expect(counter).toHaveText(/^2 \//);
+  await expect(controls).toHaveAttribute('data-shown');
   await page.touchscreen.tap(40, 420);
+  await expect(controls).not.toHaveAttribute('data-shown');
   await expect(counter).toHaveText(/^1 \//);
+  // Shown again, they hide by themselves.
+  await page.touchscreen.tap(200, 420);
+  await expect(controls).toHaveAttribute('data-shown');
+  await expect(controls).not.toHaveAttribute('data-shown', { timeout: 5000 });
   // A swipe left advances, right goes back, without also tapping.
   await swipe(cdp, 340, 60, 420);
   await expect(counter).toHaveText(/^2 \//);
   await swipe(cdp, 60, 340, 420);
   await expect(counter).toHaveText(/^1 \//);
+  await expect(controls).not.toHaveAttribute('data-shown');
+  // The controls' own buttons turn the slide.
+  await page.touchscreen.tap(200, 420);
+  await page.getByRole('button', { name: 'Next slide' }).tap();
+  await expect(counter).toHaveText(/^2 \//);
+  await expect(controls).toHaveAttribute('data-shown');
 });
 
 test('turning the phone refits the slide', async ({ page }) => {
