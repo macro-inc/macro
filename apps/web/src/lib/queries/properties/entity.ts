@@ -51,6 +51,7 @@ import {
 } from './in-flight-options';
 import { propertiesKeys } from './keys';
 import type { EntityPropertyOptionSelection } from './option-deltas';
+import { reportPropertySaveFailure } from './save-refusal';
 
 function toPropertyTargetEntityType(
   entityType: EntityType | PropertyTargetEntityType
@@ -561,8 +562,7 @@ function handleCommittedPropertySave(
 }
 
 function reportBulkPropertySaveFailure(error: Error): void {
-  console.error('Failed to bulk save properties', error);
-  toast.failure('Failed to save properties');
+  reportPropertySaveFailure(error);
 }
 
 /** Transport-neutral mutation interface exposed to property consumers. */

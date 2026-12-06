@@ -1995,8 +1995,13 @@ with the same availability as message mentions (classic Macro is left out). The
 assigned agent's row says **Works automatically**; with one assigned, every
 other agent says **Replaces <name>**. A task or project holds at most one agent:
 picking another agent saves the people plus that agent in one write, and picking
-the assigned agent unassigns it. A task or project saved earlier with several
-agents keeps them while only people change. Someone with no agent of their own
+the assigned agent unassigns it. A task or project saved earlier with more
+than one agent keeps them while only people change. The server enforces both
+rules for every writer (the app, the SDK, AI tools): a write that would leave
+two agents is refused with "A task can have one agent: <name> is already
+assigned" (or "A project …"), and an agent the writer can't use with "You
+can't assign this agent". The app shows the server's message in a toast and
+keeps the saved value. Someone with no agent of their own
 or their team's also gets **Create an agent**, which opens the agent setup.
 Search by name or handle; matching agents stay in their section. On phones the
 menu is a touch sheet (People, then Agents) on the task page, a task opened in
@@ -2019,8 +2024,8 @@ unless explicitly asked. This also applies to task assignments inherited from a
 project. When the task belongs to a project the assigning user can view, the
 startup prompt links that project and tells the agent to read its current
 description before starting work. The assignment instructions and task details
-are private startup context; no message is posted as you. People and the agent
-can remain assigned together. Unassigning or replacing an agent never stops its
+are private startup context; no message is posted as you. People can be
+assigned alongside the one agent. Unassigning or replacing an agent never stops its
 session. Removing an agent and saving, then assigning it again starts a new
 session; saving an unchanged assignment does not restart it.
 Work an agent teammate starts is held to fan-out limits. A chain of agent runs
