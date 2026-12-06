@@ -22,8 +22,10 @@
 #     tooling/xtask/crates/xtask_local/src/local/inventory.rs, with that
 #     service's local_features, as executables whose basename is the cargo bin
 #     name (stack.py lists them).
-#   - If tooling/bazel-experiment/assemble_local_stack.sh exists it is used as
-#     `assemble_local_stack.sh <dir>` instead of step 2's built-in assembly.
+#   - If tooling/bazel-experiment/assemble_local_stack.sh exists (the bazel-rust
+#     branch has one) it does steps 1 and 2 as `assemble_local_stack.sh <dir>`:
+#     it builds //:local_stack_bins, hard-links each output by its cargo bin
+#     name and checks each loads through a /nix/store dynamic linker.
 #   - The binaries are linked like the dev shell's cargo output (Nix glibc and
 #     its dynamic linker, /nix/store rpaths), since the containers see only
 #     /app/out and /nix/store and run_local passes the dev shell's /nix/store
@@ -59,12 +61,15 @@ if [ "${1:-}" = "--assemble-only" ]; then
 fi
 
 \cd "$repo"
-"$bazel" build "$target"
-
 mkdir -p "$bin_dir"
 if [ -x "$here/assemble_local_stack.sh" ]; then
-  "$here/assemble_local_stack.sh" "$bin_dir"
+  if [ "$target" != //:local_stack_bins ]; then
+    echo "assemble_local_stack.sh builds //:local_stack_bins only; unset BAZEL_STACK_TARGET" >&2
+    exit 2
+  fi
+  BAZEL="$bazel" "$here/assemble_local_stack.sh" "$bin_dir"
 else
+  "$bazel" build "$target"
   mapfile -t wanted < <(python3 -I -c '
 import sys; sys.path.insert(0, sys.argv[1])
 from stack import stack_bins
