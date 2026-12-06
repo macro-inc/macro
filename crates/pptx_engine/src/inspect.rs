@@ -589,6 +589,9 @@ pub struct TextLayoutInfo {
     pub transform: [f64; 6],
     /// Width and height of the layout box.
     pub size: [f32; 2],
+    /// Width of the widest line, insets included (wider than `size[0]` when
+    /// unwrapped text runs past the box).
+    pub content_width: f32,
     /// Paragraph texts (`\u{b}` = line break), indexed like caret stops.
     pub paragraphs: Vec<String>,
     /// Lines with caret stops.
@@ -1095,6 +1098,7 @@ impl Presentation {
                 .iter()
                 .map(crate::render::text::paragraph_text)
                 .collect(),
+            content_width: lay.content_width,
             lines: lay.lines,
             styles,
             equations: equations::layout_equations(&body.paragraphs, &lay.equations),
@@ -1168,6 +1172,7 @@ impl Presentation {
                 .iter()
                 .map(crate::render::text::paragraph_text)
                 .collect(),
+            content_width: lay.content_width,
             lines: lay.lines,
             styles: body
                 .paragraphs

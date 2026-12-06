@@ -1,0 +1,31 @@
+{
+  "cases": [
+    {
+      "id": "structure/add-risks-slide",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Add a new slide right after the agenda titled 'Risks' with three bullets: Supply chain, FX exposure, Customer concentration.",
+      "checks": [
+        {"kind": "slide_count", "equals": 9},
+        {"kind": "slide_titles", "equals": ["Q3 FY2024 Earnings Review", "Agenda", "Risks", "Quarter at a glance", "Revenue and operating margin", "Consolidated statement of operations", "Segment performance", "EBITDA bridge", "Notes and disclaimers"]},
+        {"kind": "slide_text", "slide": 3, "contains": "Supply chain"},
+        {"kind": "slide_text", "slide": 3, "contains": "FX exposure"},
+        {"kind": "slide_text", "slide": 3, "contains": "Customer concentration"},
+        {"kind": "unchanged", "allow_new_slides": true},
+        {"kind": "no_overflow", "slides": [3]},
+        {"kind": "inside_slide", "slides": [3]}
+      ],
+      "tags": ["structure"]
+    },
+    {
+      "id": "structure/delete-and-move",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "Delete the 'Notes and disclaimers' slide and move the 'EBITDA bridge' slide so it comes right after the agenda.",
+      "checks": [
+        {"kind": "slide_count", "equals": 7},
+        {"kind": "slide_titles", "equals": ["Q3 FY2024 Earnings Review", "Agenda", "EBITDA bridge", "Quarter at a glance", "Revenue and operating margin", "Consolidated statement of operations", "Segment performance"]},
+        {"kind": "unchanged", "except_slides": [8], "moved_slides": [7]}
+      ],
+      "tags": ["structure"]
+    }
+  ]
+}

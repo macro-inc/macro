@@ -1,0 +1,62 @@
+{
+  "model": "google/gemini-4-hydrogen",
+  "calls": [
+    {
+      "tool": "ReadPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    },
+    {
+      "tool": "RenderPresentation",
+      "input": {
+        "slides": [
+          2
+        ],
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "operations": [
+          {
+            "op": "duplicateSlide",
+            "slide": 257
+          }
+        ],
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "operations": [
+          {
+            "text": "Risks",
+            "op": "setText",
+            "slide": 264,
+            "shape": 2
+          },
+          {
+            "slide": 264,
+            "op": "setText",
+            "shape": 3,
+            "text": "Supply chain\nFX exposure\nCustomer concentration"
+          },
+          {
+            "props": {
+              "bullet": {
+                "kind": "inherit"
+              }
+            },
+            "slide": 264,
+            "op": "formatParagraphs",
+            "shape": 3
+          }
+        ],
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    }
+  ]
+}

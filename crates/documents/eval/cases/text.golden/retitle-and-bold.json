@@ -1,0 +1,36 @@
+{
+  "model": "google/gemini-4-hydrogen",
+  "calls": [
+    {
+      "tool": "ReadPresentation",
+      "input": {
+        "slides": [
+          1
+        ],
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "op": "setText",
+            "shape": 2,
+            "text": "Q3 FY2024 Results",
+            "slide": 256
+          },
+          {
+            "op": "formatText",
+            "shape": 2,
+            "props": {
+              "bold": true
+            },
+            "slide": 256
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+# The AI presentation-edit eval (README.md). Run from the repository root:
+#   just -f crates/documents/eval/justfile run --case text/ --max-cost 2
+
+root := justfile_directory() / "../../.."
+
+# Run cases against a model with the developer's own keys (Doppler local/lcl_personal).
+run *args:
+    cd "{{ root }}" && cargo build -p presentation_eval && doppler run -p local -c lcl_personal -- target/debug/presentation_eval run {{ args }}
+
+# Replay the committed goldens with no model (what CI runs, via cargo test).
+replay:
+    cd "{{ root }}" && cargo test -p presentation_eval
+
+# Print a deck as ReadPresentation describes it, for writing cases.
+describe deck *args:
+    cd "{{ root }}" && cargo run -q -p presentation_eval -- describe {{ deck }} {{ args }}

@@ -1,0 +1,37 @@
+{
+  "cases": [
+    {
+      "id": "data/chart-to-columns",
+      "deck": "generated/charts-basic.pptx",
+      "instruction": "Change the 'Units by region' chart on slide 2 into a column chart.",
+      "checks": [
+        {"kind": "chart_type", "slide": 2, "shape": {"name": "Chart 2"}, "equals": "column"},
+        {"kind": "chart_series", "slide": 2, "shape": {"name": "Chart 2"}, "series": "Units", "values": [420, 380, 515, 290, 330]},
+        {"kind": "unchanged", "except_slides": [2]}
+      ],
+      "tags": ["chart"]
+    },
+    {
+      "id": "data/chart-values",
+      "deck": "generated/charts-basic.pptx",
+      "instruction": "In the 'Units by region' chart, West should be 310 and Central 345. Update the chart.",
+      "checks": [
+        {"kind": "chart_series", "slide": 2, "shape": {"name": "Chart 2"}, "series": "Units", "values": [420, 380, 515, 310, 345]},
+        {"kind": "chart_type", "slide": 2, "shape": {"name": "Chart 2"}, "equals": "bar"},
+        {"kind": "unchanged", "except_slides": [2]}
+      ],
+      "tags": ["chart"]
+    },
+    {
+      "id": "data/table-cell",
+      "deck": "generated/kitchen-sink-financial.pptx",
+      "instruction": "In the statement of operations table, FY2024 diluted EPS should read $ 1.31.",
+      "checks": [
+        {"kind": "table_cell", "slide": 5, "shape": {"name": "Table 4"}, "row": 24, "col": 1, "equals": "$ 1.31"},
+        {"kind": "table_cell", "slide": 5, "shape": {"name": "Table 4"}, "row": 24, "col": 2, "equals": "$ 0.94"},
+        {"kind": "unchanged", "except_slides": [5]}
+      ],
+      "tags": ["table"]
+    }
+  ]
+}

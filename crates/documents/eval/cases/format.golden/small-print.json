@@ -1,0 +1,27 @@
+{
+  "model": "google/gemini-4-hydrogen",
+  "calls": [
+    {
+      "tool": "ReadPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140"
+      }
+    },
+    {
+      "tool": "EditPresentation",
+      "input": {
+        "documentId": "019fd3b9-3c6c-7c05-89c2-a27f01218140",
+        "operations": [
+          {
+            "slide": 263,
+            "props": {
+              "size": 12
+            },
+            "op": "formatText",
+            "shape": 5
+          }
+        ]
+      }
+    }
+  ]
+}
