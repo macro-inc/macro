@@ -38,8 +38,12 @@ export function FillControls(props: {
   color: string | undefined;
   /** Percent, if every target shares it. */
   transparency: number | undefined;
-  /** A gradient's first and last stop and angle, where every target shares them. */
-  gradient: { start?: string; end?: string; angle?: number };
+  /**
+   * A gradient's first and last stop and angle, where every target shares
+   * them; `linear` when every target's gradient is linear, the only kind
+   * these controls can rewrite without changing its shape.
+   */
+  gradient: { linear: boolean; start?: string; end?: string; angle?: number };
   /** Applies one edit; edits sharing `group` (one slider drag) are one undo step. */
   apply: (patch: FillPatch | null, group?: string) => unknown;
   /** Lets commands wait for a transparency drag's queued values. */
@@ -107,7 +111,10 @@ export function FillControls(props: {
           }
         />
       </Show>
-      <Show when={props.kind === 'gradient'}>
+      <Show when={props.kind === 'gradient' && !props.gradient.linear}>
+        <p class="text-ink-muted text-xs">Radial gradient</p>
+      </Show>
+      <Show when={props.kind === 'gradient' && props.gradient.linear}>
         <PaneColor
           label="Start color"
           value={props.gradient.start}

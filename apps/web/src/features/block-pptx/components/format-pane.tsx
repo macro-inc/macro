@@ -20,7 +20,7 @@ import Sparkle from '@icon/system/regular/sparkle.svg';
 import TextAa from '@icon/system/regular/text-aa.svg';
 import { Tabs } from '@ui';
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import { type FillPatch, mergeFill, transparencyOf } from '../core/fill';
+import { mergeFill, transparencyOf } from '../core/fill';
 import { boxOf } from '../core/geometry';
 import { unionBounds } from '../core/selection';
 import { directionChoices } from '../core/text-direction';
@@ -191,6 +191,9 @@ export function FormatPane(props: {
             color={shared(shapes(), (s) => s.fill)}
             transparency={shared(shapes(), (s) => transparencyOf(s.fillAlpha))}
             gradient={{
+              linear: shapes().every(
+                (s) => s.fillGradient?.angle !== undefined
+              ),
               start: shared(shapes(), (s) => s.fillGradient?.colors[0]),
               end: shared(shapes(), (s) => s.fillGradient?.colors.at(-1)),
               angle: shared(shapes(), (s) => s.fillGradient?.angle),
@@ -448,7 +451,7 @@ export function FormatPane(props: {
                 value={inset(index)}
                 min={0}
                 max={500}
-                disabled={ro()}
+                disabled={ro() || !shapes().some((s) => s.body)}
                 onCommit={(v) =>
                   fireAndForget(setInset(index, v), 'pptx-editor')
                 }

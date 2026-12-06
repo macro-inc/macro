@@ -45,6 +45,7 @@ export function BackgroundDialog(props: {
               color={background()?.color}
               transparency={transparencyOf(background()?.alpha)}
               gradient={{
+                linear: background()?.gradient?.angle !== undefined,
                 start: background()?.gradient?.colors[0],
                 end: background()?.gradient?.colors.at(-1),
                 angle: background()?.gradient?.angle,
