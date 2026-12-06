@@ -1,0 +1,239 @@
+import { $isListNode } from '@lexical/list';
+import {
+  $applyNodeReplacement,
+  $createParagraphNode,
+  $isParagraphNode,
+  type DOMConversionMap,
+  type DOMExportOutput,
+  type EditorConfig,
+  ElementNode,
+  type LexicalNode,
+  type LexicalUpdateJSON,
+  type NodeKey,
+  type ParagraphNode,
+  type RangeSelection,
+  type SerializedElementNode,
+  type Spread,
+  setDOMUnmanaged,
+} from 'lexical';
+
+/** The tones a callout can take, in menu order. Info is the default. */
+export const CALLOUT_TONES = ['info', 'warning', 'success'] as const;
+
+export type CalloutTone = (typeof CALLOUT_TONES)[number];
+
+export const DEFAULT_CALLOUT_TONE: CalloutTone = 'info';
+
+/** The non-Lexical mount that holds a callout's leading icon. */
+export const CALLOUT_ICON_CLASS = 'md-callout-icon';
+
+export type SerializedCalloutNode = Spread<
+  { tone: CalloutTone },
+  SerializedElementNode
+>;
+
+export function isCalloutTone(value: unknown): value is CalloutTone {
+  return CALLOUT_TONES.includes(value as CalloutTone);
+}
+
+function parseTone(value: unknown): CalloutTone {
+  return isCalloutTone(value) ? value : DEFAULT_CALLOUT_TONE;
+}
+
+/**
+ * A tinted note block with a leading icon. Its children are blocks
+ * (paragraphs and lists). Markdown stores it as a GitHub alert, so editors
+ * that don't know it read a plain quote.
+ *
+ * The icon is a non-Lexical mount placed before the managed children through
+ * `getDOMSlot`; the app portals its tone menu into it.
+ */
+export class CalloutNode extends ElementNode {
+  __tone: CalloutTone;
+
+  static getType(): string {
+    return 'callout';
+  }
+
+  static clone(node: CalloutNode): CalloutNode {
+    return new CalloutNode(node.__tone, node.__key);
+  }
+
+  constructor(tone: CalloutTone = DEFAULT_CALLOUT_TONE, key?: NodeKey) {
+    super(key);
+    this.__tone = parseTone(tone);
+  }
+
+  static importJSON(serialized: SerializedCalloutNode): CalloutNode {
+    return $createCalloutNode().updateFromJSON(serialized);
+  }
+
+  updateFromJSON(serialized: LexicalUpdateJSON<SerializedCalloutNode>): this {
+    return super.updateFromJSON(serialized).setTone(parseTone(serialized.tone));
+  }
+
+  exportJSON(): SerializedCalloutNode {
+    return {
+      ...super.exportJSON(),
+      type: CalloutNode.getType(),
+      version: 1,
+      tone: this.getTone(),
+    };
+  }
+
+  getTone(): CalloutTone {
+    return this.getLatest().__tone;
+  }
+
+  setTone(tone: CalloutTone): this {
+    if (this.getLatest().__tone === tone) return this;
+    const writable = this.getWritable();
+    writable.__tone = tone;
+    return writable;
+  }
+
+  isInline(): false {
+    return false;
+  }
+
+  canBeEmpty(): false {
+    return false;
+  }
+
+  canIndent(): false {
+    return false;
+  }
+
+  /** Backspace at the start of a callout turns it back into its blocks. */
+  collapseAtStart(_selection: RangeSelection): true {
+    for (const child of this.getChildren()) this.insertBefore(child);
+    this.remove();
+    return true;
+  }
+
+  createDOM(config: EditorConfig): HTMLElement {
+    const element = document.createElement('div');
+    const className = config.theme.callout;
+    element.className = typeof className === 'string' ? className : '';
+    element.classList.add('md-callout');
+    element.dataset.tone = this.__tone;
+    const icon = document.createElement('span');
+    icon.className = CALLOUT_ICON_CLASS;
+    icon.contentEditable = 'false';
+    setDOMUnmanaged(icon);
+    element.insertBefore(icon, element.firstChild);
+    return element;
+  }
+
+  updateDOM(prevNode: CalloutNode, dom: HTMLElement): boolean {
+    if (prevNode.__tone !== this.__tone) dom.dataset.tone = this.__tone;
+    return false;
+  }
+
+  getDOMSlot(element: HTMLElement) {
+    const slot = super.getDOMSlot(element);
+    const icon = element.querySelector(`:scope > .${CALLOUT_ICON_CLASS}`);
+    return icon ? slot.withAfter(icon) : slot;
+  }
+
+  static importDOM(): DOMConversionMap {
+    return {
+      div: (element: HTMLElement) => {
+        if (!element.hasAttribute('data-callout')) return null;
+        return {
+          conversion: (dom: HTMLElement) => ({
+            node: $createCalloutNode(
+              parseTone(dom.getAttribute('data-callout'))
+            ),
+          }),
+          priority: 2,
+        };
+      },
+    };
+  }
+
+  exportDOM(): DOMExportOutput {
+    const element = document.createElement('div');
+    element.setAttribute('data-callout', this.__tone);
+    return { element };
+  }
+}
+
+export function $createCalloutNode(
+  tone: CalloutTone = DEFAULT_CALLOUT_TONE
+): CalloutNode {
+  return $applyNodeReplacement(new CalloutNode(tone));
+}
+
+export function $isCalloutNode(
+  node: LexicalNode | null | undefined
+): node is CalloutNode {
+  return node instanceof CalloutNode;
+}
+
+/** Blocks a callout may hold: paragraphs and lists (checklists included). */
+export function $isCalloutChild(node: LexicalNode): boolean {
+  return $isParagraphNode(node) || $isListNode(node);
+}
+
+/**
+ * Keeps a callout to paragraphs and lists. Inline runs are wrapped in a
+ * paragraph; any other block (a callout, table, database, heading…) moves out
+ * in place, splitting the callout so the blocks keep their order. An empty
+ * callout gets an empty paragraph.
+ */
+export function $normalizeCalloutChildren(callout: CalloutNode): void {
+  const children = callout.getChildren();
+  if (children.length === 0) {
+    callout.append($createParagraphNode());
+    return;
+  }
+  if (children.every($isCalloutChild)) return;
+
+  let current: CalloutNode | null = callout;
+  let last: LexicalNode = callout;
+  let inlineRun: ParagraphNode | null = null;
+  for (const child of children) {
+    const allowed = $isCalloutChild(child);
+    if (!allowed && !child.isInline()) {
+      last.insertAfter(child);
+      last = child;
+      current = null;
+      inlineRun = null;
+      continue;
+    }
+    if (!current) {
+      current = $createCalloutNode(callout.getTone());
+      last.insertAfter(current);
+      last = current;
+    }
+    if (allowed) {
+      inlineRun = null;
+      current.append(child);
+      continue;
+    }
+    if (!inlineRun) {
+      inlineRun = $createParagraphNode();
+      current.append(inlineRun);
+    }
+    inlineRun.append(child);
+  }
+  if (callout.isEmpty()) callout.remove();
+}
+
+/**
+ * Enter in a callout's empty last paragraph moves that paragraph out below
+ * the callout, so the writer leaves it. Returns whether it handled the key.
+ */
+export function $exitCalloutOnEnter(selection: RangeSelection): boolean {
+  if (!selection.isCollapsed()) return false;
+  const anchor = selection.anchor.getNode();
+  const paragraph = $isParagraphNode(anchor) ? anchor : anchor.getParent();
+  if (!$isParagraphNode(paragraph) || !paragraph.isEmpty()) return false;
+  const callout = paragraph.getParent();
+  if (!$isCalloutNode(callout) || callout.getChildrenSize() < 2) return false;
+  if (paragraph.getNextSibling() !== null) return false;
+  callout.insertAfter(paragraph);
+  paragraph.selectStart();
+  return true;
+}
