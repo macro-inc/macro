@@ -3,8 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const state = vi.hoisted(() => ({
   enabledCalls: [] as boolean[],
+  /** The agents' first read is still out. */
+  agentsPending: false,
   team: {
     isSuccess: true,
+    isPending: false,
     data: {
       team: { id: 'team-1', owner_id: 'macro|owner@example.com' },
       members: [
@@ -15,6 +18,7 @@ const state = vi.hoisted(() => ({
   },
   agents: {
     isSuccess: true,
+    isPending: false,
     data: {
       agents: [
         {
@@ -45,10 +49,11 @@ vi.mock('../team/teams', () => ({
   },
 }));
 vi.mock('./team-agents', () => ({
-  useTeamAgentsQuery: () => state.agents,
+  useTeamAgentsQuery: () =>
+    state.agentsPending ? { isPending: true, data: undefined } : state.agents,
 }));
 
-const { useAgentOwnerId } = await import('./agent-owner');
+const { useAgentOwner, useAgentOwnerId } = await import('./agent-owner');
 
 function ownerOf(userId: string | undefined) {
   return createRoot((dispose) => {
@@ -82,5 +87,30 @@ describe('useAgentOwnerId', () => {
   it('reads nothing for a bot', () => {
     expect(ownerOf('bot|123')).toBeUndefined();
     expect(state.enabledCalls).toEqual([false]);
+  });
+});
+
+describe('useAgentOwner', () => {
+  function readOf(userId: string) {
+    return createRoot((dispose) => {
+      const owner = useAgentOwner(() => userId);
+      const read = { ownerId: owner.ownerId(), loading: owner.loading() };
+      dispose();
+      return read;
+    });
+  }
+
+  it('says it is still loading while the team’s agents are read, rather than naming no owner', () => {
+    state.agentsPending = true;
+    const read = readOf('macro|made@example.com');
+    state.agentsPending = false;
+    expect(read).toEqual({ ownerId: undefined, loading: true });
+  });
+
+  it('has finished loading once the agents are read', () => {
+    expect(readOf('macro|made@example.com')).toEqual({
+      ownerId: 'macro|maker@example.com',
+      loading: false,
+    });
   });
 });

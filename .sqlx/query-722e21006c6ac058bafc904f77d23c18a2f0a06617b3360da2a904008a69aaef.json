@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT requested.actor AS \"actor!\", requested.github_run_id, requested.reason,\n                   requested.at\n            FROM teammates_admin_audit requested\n            JOIN teammates_admin_audit finished\n              ON finished.command_id = requested.command_id\n             AND finished.phase = 'finished' AND finished.outcome = 'ok'\n            WHERE requested.phase = 'requested' AND requested.area = $1\n              AND requested.command = $2 AND requested.target = $3\n            ORDER BY requested.id\n            LIMIT 1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "actor!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "github_run_id",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "reason",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "722e21006c6ac058bafc904f77d23c18a2f0a06617b3360da2a904008a69aaef"
+}

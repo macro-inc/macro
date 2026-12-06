@@ -783,7 +783,7 @@ describe('routine history integration', () => {
       ).toBeTruthy();
       fireEvent.click(screen.getByRole('tab', { name: 'Runs' }));
       const rows = screen.getAllByRole('listitem', {
-        name: status === 'pending' ? 'Loading…' : 'Untitled run',
+        name: status === 'pending' ? 'Loading run' : 'Untitled run',
       });
       expect(rows).toHaveLength(2);
       for (const row of rows) {

@@ -29,6 +29,7 @@ use connectors::inbound::toolset::{
     DiscoverConnectorsResponse, DiscoveryRequest,
 };
 use macro_user_id::user_id::MacroUserIdStr;
+use rmcp::model::CallToolResult;
 use serde_json::{Value, json};
 use std::sync::Arc;
 
@@ -225,14 +226,7 @@ where
             .exchange_as(&settled.grant, &settled.user, &destination, request)
             .await
             .map_err(egress_error)?;
-        Ok(ConnectedToolResult {
-            is_error: result["isError"].as_bool().unwrap_or(false),
-            content: result["content"].as_array().cloned().unwrap_or_default(),
-            structured_content: result
-                .get("structuredContent")
-                .filter(|content| !content.is_null())
-                .cloned(),
-        })
+        called_tool_result(result)
     }
 
     async fn discover(
@@ -292,6 +286,31 @@ pub(super) fn listed_tools(result: &Value) -> Vec<ConnectedTool> {
             })
         })
         .collect()
+}
+
+/// Decodes a `tools/call` result. A reply that breaks the MCP result shape,
+/// such as a non-boolean `isError`, fails rather than reading as success.
+pub(super) fn called_tool_result(result: Value) -> Result<ConnectedToolResult, CodeModeError> {
+    let result: CallToolResult = serde_json::from_value(result).map_err(|error| {
+        tracing::warn!(%error, "a connected app answered a malformed tools/call result");
+        CodeModeError::ConnectedAppUnreachable
+    })?;
+    let content = result
+        .content
+        .iter()
+        .map(serde_json::to_value)
+        .collect::<Result<Vec<Value>, _>>()
+        .map_err(|error| {
+            tracing::error!(%error, "a tools/call content block could not be re-encoded");
+            CodeModeError::Unavailable
+        })?;
+    Ok(ConnectedToolResult {
+        is_error: result.is_error.unwrap_or(false),
+        content,
+        structured_content: result
+            .structured_content
+            .filter(|content| !content.is_null()),
+    })
 }
 
 pub(super) fn egress_error(error: EgressError) -> CodeModeError {

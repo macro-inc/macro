@@ -143,6 +143,7 @@ const _ValidBlockCombinations: BlockCombinationRules = {
   task: allBlockNames,
   snippet: allBlockNames,
   skill: allBlockNames,
+  slides: allBlockNames,
   routine: allBlockNames,
   csv: allBlockNames,
   pr: allBlockNames,
@@ -180,6 +181,7 @@ export const ValidNestingCombinations: BlockCombinationRules = {
   task: new Set([]),
   snippet: new Set([]),
   skill: new Set([]),
+  slides: new Set([]),
   routine: new Set([]),
   csv: new Set([]),
   pr: new Set([]),
@@ -407,8 +409,8 @@ export type BlockDefinition<
   /** The component for the block. */
   component: BlockComponent<Name>;
 
-  /** Lightweight placeholder while the block's component or data loads. */
-  loading?: Component;
+  /** The block's skeleton while its component or data loads, shaped like the block. */
+  loading: Component;
 
   /** flag to indicate wether this block should enable collaborative features. */
   liveTrackingEnabled?: boolean;

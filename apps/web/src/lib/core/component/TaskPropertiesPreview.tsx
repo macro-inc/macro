@@ -20,6 +20,7 @@ import type { PreviewDocumentProperties } from '@queries/preview/types';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { useDocumentAccessLevelQuery } from '@queries/storage/document-metadata';
 import { Key } from '@solid-primitives/keyed';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
   createContext,
@@ -28,7 +29,6 @@ import {
   Show,
   useContext,
 } from 'solid-js';
-import { DocumentPreviewIconSkeleton } from './DocumentPreviewSkeleton';
 
 const TASK_PREVIEW_PROPERTIES = [
   SYSTEM_PROPERTY_IDS.STATUS,
@@ -206,7 +206,9 @@ function TaskPropertiesPreviewContent(
               />
             }
           >
-            <DocumentPreviewIconSkeleton label="Loading task status" />
+            <Skeleton.Root label="Loading task status" class="size-4 shrink-0">
+              <Skeleton.Circle size={4} />
+            </Skeleton.Root>
           </Show>
         </Show>
       }

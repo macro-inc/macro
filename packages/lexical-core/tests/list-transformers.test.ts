@@ -1,3 +1,4 @@
+import { $generateHtmlFromNodes } from '@lexical/html';
 import {
   $createListItemNode,
   $createListNode,
@@ -13,6 +14,7 @@ import {
 } from 'lexical';
 import { describe, expect, it } from 'vitest';
 import { NodeReplacements, SupportedNodeTypes } from '../node-list';
+import { TASK_LIST_BAR_CLASS } from '../nodes/TaskListNode';
 import {
   CUSTOM_TRANSFORMERS,
   ORDERED_LIST_ENTER,
@@ -171,5 +173,27 @@ describe('custom ordered-list transformer', () => {
       start: 6,
     });
     expect(serializedEditorStateToMarkdown(state)).toBe('6. Reply');
+  });
+});
+
+describe('check list HTML export', () => {
+  it('leaves the task-list bar out of copied HTML', async () => {
+    const editor = makeEditor();
+
+    await update(editor, () => {
+      $getRoot()
+        .clear()
+        .append(
+          $createListNode('check').append(
+            $createListItemNode().append($createTextNode('Todo'))
+          )
+        );
+    });
+
+    const html = editor.read(() => $generateHtmlFromNodes(editor));
+
+    expect(html).toContain('<ul');
+    expect(html).toContain('Todo');
+    expect(html).not.toContain(TASK_LIST_BAR_CLASS);
   });
 });

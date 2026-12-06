@@ -2,7 +2,8 @@
  * Every wake says what the agent is and what it can do now, briefly, from
  * what is cheap to know: its name, its owner's and team's names and its
  * email address (each asked once, then kept for the life of the process),
- * whether its browser answers, its call voice (its checkout's), and what it
+ * whether its browser answers, its call voice (from the remote's main as
+ * last fetched), and what it
  * spent: today from its ledger (a file), the last 30 days from Macro's meter
  * as last read (never waited on: a stale read is refreshed behind the wake).
  * The full picture is `aboutMe`, the full usage `myUsage`. Its span

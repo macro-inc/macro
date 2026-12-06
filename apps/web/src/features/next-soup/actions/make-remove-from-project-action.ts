@@ -1,5 +1,3 @@
-import { t } from '@app/lib/i18n';
-import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { EntityData } from '@entity';
 import { createBulkRemoveFromProjectDssEntityMutation } from '@entity';
@@ -23,15 +21,8 @@ export const makeRemoveFromProjectAction = () => {
     const result = await removeMutation
       .mutateAsync({ entities })
       .catch(() => null);
-    if (!result) return false;
-    toast.success(
-      entities.length > 1
-        ? t('entityActions.toastRemovedCountFromFolder', {
-            count: entities.length,
-          })
-        : t('entityActions.toastRemovedFromFolder')
-    );
-    return true;
+    // The items leave the folder on screen.
+    return Boolean(result);
   };
 
   const executeWithSoup = async (

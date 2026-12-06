@@ -2,7 +2,7 @@ import { t } from '@app/lib/i18n';
 import { ScopedPortal } from '@core/component/ScopedPortal';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import { Popover } from '@kobalte/core/popover';
-import { Button, Checkbox, Layer } from '@ui';
+import { Button, Checkbox, MenuLayer } from '@ui';
 import { createSignal, For, Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { composerGuestName } from '../../../core/composer-guests';
@@ -52,7 +52,7 @@ export function ComposerGuestSelect() {
         </Popover.Trigger>
         <Show when={isOpen()}>
           <ScopedPortal scope="local">
-            <Layer depth={3}>
+            <MenuLayer>
               <Popover.Content
                 class="menu-surface z-action-menu w-[var(--kb-popper-anchor-width)] min-w-64 max-w-[calc(100vw-2rem)] p-1.5 outline-none"
                 onPointerDownOutside={closeMenuWithoutCreatingEvent}
@@ -97,7 +97,7 @@ export function ComposerGuestSelect() {
                   onClose={() => setOpen(false)}
                 />
               </Popover.Content>
-            </Layer>
+            </MenuLayer>
           </ScopedPortal>
         </Show>
       </Popover>

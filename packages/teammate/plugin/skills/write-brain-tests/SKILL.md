@@ -6,14 +6,15 @@ description: |
   script you wrote has worked twice and should become a capability.
 license: AGPL-3.0
 metadata:
-  version: "1.0.0"
+  version: "1.1.0"
 ---
 
 # Writing capabilities, and their tests
 
 Your brain is code you can change, so a change ships with its test. `land` refuses a branch whose
-`bun run check` is red, and refuses a new capability, skill or migration with nothing tested beside it
-(waive it only with a `No-Test: <why>` trailer on the last commit, and mean it).
+`bun run check` is red, refuses a new capability, skill or migration with nothing tested beside it,
+and refuses a change to one that has no test beside it at all (waive it only with a `No-Test: <why>`
+trailer on the last commit, and mean it).
 
 ## A capability is a pure function
 
@@ -68,8 +69,11 @@ eval fixture with a scripted brain and assert what you left behind (`runScenario
 
 ## Accumulate
 
-Your capabilities and tests are a library that grows. A one-off script is fine once; when it works
-twice, promote it: a function with `Needs`, a doc comment and a test, then call that.
+Your capabilities and tests are a library that grows. `myCapabilities` lists it: each capability's
+functions, the tests beside it, which are `untested`, and how land's latest check came out. Read it
+before writing code: call what is there. A one-off script is fine once; when it works twice, promote
+it: a function with `Needs`, a doc comment and a test, then call that. Give an untested capability its
+test before you change anything else in it.
 
 ## Running and reading failures
 

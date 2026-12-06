@@ -33,6 +33,8 @@ mod test;
 pub(crate) const CDN_PATH: &str = "_cdn";
 /// The header every SQS request carries.
 const SQS_TARGET: &str = "x-amz-target";
+/// The target prefix of every KMS call.
+const KMS_TARGET: &str = "TrentService.";
 /// The header S3 answers an object's SHA-256 in.
 const CHECKSUM_SHA256: &str = "x-amz-checksum-sha256";
 /// The payload hash that marks a body sent in signed or trailer chunks.
@@ -72,6 +74,8 @@ type Objects = Arc<Mutex<BTreeMap<(String, String), StoredObject>>>;
 struct Endpoint {
     http: reqwest::Client,
     sqs_url: String,
+    /// The lab's KMS, for a stack whose services run the IMAP engine.
+    kms_url: Option<String>,
     objects: Objects,
     refused_sends: RefusedSends,
     recorder: Recorder,
@@ -93,8 +97,13 @@ pub(crate) struct Aws {
 const FORWARD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
 impl Aws {
-    /// Starts the endpoint in front of the SQS server at `sqs_url`.
-    pub(crate) async fn start(sqs_url: &str, recorder: Recorder) -> Result<Self, Report> {
+    /// Starts the endpoint in front of the SQS server at `sqs_url`, and of the
+    /// KMS at `kms_url` when the stack has one.
+    pub(crate) async fn start(
+        sqs_url: &str,
+        kms_url: Option<&str>,
+        recorder: Recorder,
+    ) -> Result<Self, Report> {
         let objects = Objects::default();
         let refused_sends = RefusedSends::default();
         let endpoint = Endpoint {
@@ -104,6 +113,7 @@ impl Aws {
                 .build()
                 .context("could not build the AWS endpoint's HTTP client")?,
             sqs_url: sqs_url.trim_end_matches('/').to_owned(),
+            kms_url: kms_url.map(|url| url.trim_end_matches('/').to_owned()),
             objects: objects.clone(),
             refused_sends: refused_sends.clone(),
             recorder,
@@ -199,11 +209,40 @@ async fn answer(State(endpoint): State<Endpoint>, request: Request) -> Response 
     {
         return dynamodb_table();
     }
+    if let Some(target) = headers
+        .get(SQS_TARGET)
+        .and_then(|value| value.to_str().ok())
+        && target.starts_with(KMS_TARGET)
+    {
+        let Some(kms_url) = endpoint.kms_url.clone() else {
+            return StatusCode::NOT_IMPLEMENTED.into_response();
+        };
+        return forward(
+            &endpoint,
+            &kms_url,
+            method,
+            &headers,
+            &path,
+            query.as_deref(),
+            body,
+        )
+        .await;
+    }
     if headers.contains_key(SQS_TARGET) {
         if let Some(refusal) = refused_send(&endpoint.refused_sends, &headers, &body) {
             return refusal;
         }
-        return forward_to_sqs(&endpoint, method, &headers, &path, query.as_deref(), body).await;
+        let sqs_url = endpoint.sqs_url.clone();
+        return forward(
+            &endpoint,
+            &sqs_url,
+            method,
+            &headers,
+            &path,
+            query.as_deref(),
+            body,
+        )
+        .await;
     }
 
     let decoded = urlencoding::decode(path.trim_start_matches('/'))
@@ -410,15 +449,17 @@ fn refused_send(refused: &RefusedSends, headers: &HeaderMap, body: &Bytes) -> Op
 }
 
 /// Passes an SQS request on and answers what the SQS server answered.
-async fn forward_to_sqs(
+/// Forwards a JSON-protocol AWS call to `base`, recording the queue ones.
+async fn forward(
     endpoint: &Endpoint,
+    base: &str,
     method: Method,
     headers: &HeaderMap,
     path: &str,
     query: Option<&str>,
     body: Bytes,
 ) -> Response {
-    let mut url = format!("{}{path}", endpoint.sqs_url);
+    let mut url = format!("{base}{path}");
     if let Some(query) = query {
         url.push('?');
         url.push_str(query);
@@ -435,7 +476,7 @@ async fn forward_to_sqs(
     let answered = match forwarded.send().await {
         Ok(answered) => answered,
         Err(error) => {
-            tracing::error!(error = ?error, "could not reach the SQS server");
+            tracing::error!(error = ?error, "could not reach the AWS server");
             return StatusCode::BAD_GATEWAY.into_response();
         }
     };
@@ -448,6 +489,7 @@ async fn forward_to_sqs(
         && let Some(operation) = headers
             .get(SQS_TARGET)
             .and_then(|target| target.to_str().ok())
+            .filter(|target| !target.starts_with(KMS_TARGET))
             .and_then(|target| target.rsplit('.').next())
     {
         endpoint.recorder.queue_call(operation, &sent, &bytes);

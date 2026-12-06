@@ -32,6 +32,7 @@ pub use crate::edit::smartart::{SmartArtLayoutOutline, SmartArtNodeOutline, Smar
 pub use animation::AnimationOutline;
 
 mod animation;
+mod chart;
 
 pub use comments::{CommentOutline, CommentReplyOutline};
 pub use links::LinkRegion;
@@ -57,6 +58,10 @@ pub(crate) mod geometry;
 pub use equations::{EquationLayout, EquationOutline};
 
 mod equations;
+
+pub use format::{BackgroundOutline, BodyOutline, LineOutline};
+
+mod format;
 
 /// What kind of object a shape is.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
@@ -210,8 +215,16 @@ pub struct ChartOutline {
 pub struct ChartSeriesOutline {
     /// Series name.
     pub name: String,
-    /// Values per category (`null` for blanks).
+    /// Values per category (`null` for blanks), exactly as cached.
     pub values: Vec<Option<f64>>,
+    /// Excel number format of the values (`c:numCache/c:formatCode`), when
+    /// the series has one other than an empty code.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub format_code: Option<String>,
+    /// Number formats single points override `formatCode` with
+    /// (`c:pt/@formatCode`), per value; empty when no point has one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub point_format_codes: Vec<Option<String>>,
     /// Series fill/line color as `#RRGGBB` when explicit.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub color: Option<String>,
@@ -270,6 +283,16 @@ pub struct ShapeOutline {
     /// Solid fill as `#RRGGBB`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub fill: Option<String>,
+    /// The kind of the effective fill (`none`, `solid`, `gradient`,
+    /// `pattern`, `picture`, `group`), inherited or not.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill_kind: Option<&'static str>,
+    /// The effective outline, inherited or not (shapes, pictures, connectors).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub line: Option<LineOutline>,
+    /// The effective text box settings, for shapes with text.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub body: Option<BodyOutline>,
     /// Whether the shape can hold text (text ops apply).
     pub text_editable: bool,
     /// Text direction as `formatBody` takes it (`vert`, `vert270`,
@@ -342,6 +365,8 @@ pub struct SlideOutline {
     /// Comment threads (PowerPoint's Comments pane), in the order they were added.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub comments: Vec<CommentOutline>,
+    /// The background the slide shows, its own or its layout's and master's.
+    pub background: BackgroundOutline,
 }
 
 /// What a slide shows of PowerPoint's Header & Footer elements: the slide
@@ -604,7 +629,7 @@ fn chart_outlines(pres: &mut Presentation, ctx: &SlideContext, shapes: &[Shape],
                 let Ok(part) = pres.part(name) else {
                     continue;
                 };
-                if let Some(mut outline) = crate::render::chart::chart_outline(pres, ctx, &part) {
+                if let Some(mut outline) = chart::chart_outline(pres, ctx, &part) {
                     outline.editable = crate::edit::chart::is_editable(&part.doc);
                     out.insert(name.clone(), outline);
                 }
@@ -670,7 +695,7 @@ fn shape_outline(s: &Shape, groups: &[GroupSpace], media: &Media) -> ShapeOutlin
         ShapeKind::Frame(Graphic::Chart(_)) => (ShapeKindName::Chart, None),
         ShapeKind::Frame(Graphic::Diagram(_)) => (ShapeKindName::Diagram, None),
         ShapeKind::Frame(Graphic::Ole { .. }) => (ShapeKindName::Object, None),
-        ShapeKind::Frame(Graphic::Unknown) => (ShapeKindName::Other, None),
+        ShapeKind::Frame(Graphic::Fallback(_) | Graphic::Unknown) => (ShapeKindName::Other, None),
         ShapeKind::Shape => {
             let text_box = doc
                 .path(s.node, Ns::P, &["nvSpPr", "cNvSpPr"])
@@ -747,6 +772,20 @@ fn shape_outline(s: &Shape, groups: &[GroupSpace], media: &Media) -> ShapeOutlin
             _ => None,
         },
         fill: hex(&s.fill),
+        fill_kind: matches!(
+            kind,
+            ShapeKindName::Shape | ShapeKindName::Text | ShapeKindName::Picture
+        )
+        .then(|| format::fill_kind(&s.fill)),
+        line: matches!(
+            kind,
+            ShapeKindName::Shape
+                | ShapeKindName::Text
+                | ShapeKindName::Picture
+                | ShapeKindName::Connector
+        )
+        .then(|| format::line_outline(&s.line)),
+        body: s.text.as_ref().map(|t| format::body_outline(&t.body)),
         text_editable: doc.local(s.node) == "sp",
         text_direction: s
             .text
@@ -780,6 +819,8 @@ impl Presentation {
         index: usize,
         fonts: &FontDb,
     ) -> Result<SlideOutline> {
+        let document_fonts = self.document_font_db(fonts);
+        let fonts = document_fonts.as_deref().unwrap_or(fonts);
         let page = self.page(index)?;
         let ctx = self.page_context(index)?;
         let walk = WalkCtx {
@@ -832,7 +873,9 @@ impl Presentation {
             }
             None => masters::page_position(self, &ctx, page.id)?,
         };
+        let background = format::background_outline(&ctx);
         Ok(SlideOutline {
+            background,
             layout_guides,
             id: page.id,
             index,
@@ -938,6 +981,8 @@ impl Presentation {
         cell: Option<CellRef>,
         fonts: &FontDb,
     ) -> Result<Option<TextLayoutInfo>> {
+        let document_fonts = self.document_font_db(fonts);
+        let fonts = document_fonts.as_deref().unwrap_or(fonts);
         if let Some(cell) = cell {
             return self.cell_text_layout(index, shape, cell, fonts);
         }
@@ -1115,7 +1160,7 @@ fn merge_anchors(t: &Table) -> Vec<Vec<(usize, usize)>> {
     map
 }
 
-fn anchor_name(a: Anchor) -> &'static str {
+pub(crate) fn anchor_name(a: Anchor) -> &'static str {
     match a {
         Anchor::Top => "top",
         Anchor::Middle => "middle",

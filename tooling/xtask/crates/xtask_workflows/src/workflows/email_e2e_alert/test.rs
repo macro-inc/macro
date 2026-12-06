@@ -188,6 +188,23 @@ fn the_script_reads_the_names_the_workflow_gives() {
     }
 }
 
+/// Macro Alerts is told of failures only; the connectors channel hears
+/// recoveries too.
+#[test]
+fn only_the_connectors_channel_is_told_of_recoveries() {
+    for (name, workflow) in workflows() {
+        let posts_recovery =
+            step(&workflow, "decide what to post")["env"]["EMAIL_E2E_ALERT_POSTS_RECOVERY"]
+                .as_str();
+        let expected = if name == "connectors_e2e" {
+            "true"
+        } else {
+            "false"
+        };
+        assert_eq!(posts_recovery, Some(expected), "{name}");
+    }
+}
+
 /// The job reads the report the workflow's coverage job uploads.
 #[test]
 fn the_alert_downloads_the_report_the_workflow_uploads() {

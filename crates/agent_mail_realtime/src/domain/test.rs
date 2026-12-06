@@ -48,6 +48,7 @@ async fn a_subscriber_hears_only_its_own_agents_mail() {
             message_id: "msg-1".to_owned(),
             received_at: "2026-12-01T10:00:00Z".parse().unwrap(),
             injection_risk: agent_mail_events::InjectionRisk::None,
+            expected_from_domain: None,
             traceparent: None,
         }),
         None,

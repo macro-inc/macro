@@ -45,8 +45,8 @@ pub use ports::{
     SettlementOutcome, SettlementTrigger, UsageReader,
 };
 pub use pricing::{
-    AiPricing, IncludedAllowanceCents, OverageMarkupPercent, PlanAllowances, PricingError,
-    cost_cents,
+    AiPricing, FALLBACK_TOKEN_PRICES, IncludedAllowanceCents, OverageMarkupPercent, PlanAllowances,
+    PricingError, TokenPrices, cost_cents,
 };
 pub use service::{BillingServiceImpl, RECONCILED_CLOSED_PERIODS};
 pub use sweep::{RECONCILIATION_LOOKBACK, SettlementSweep, SweepReport};

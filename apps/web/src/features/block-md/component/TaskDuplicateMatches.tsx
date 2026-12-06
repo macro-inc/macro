@@ -18,7 +18,7 @@ export function TaskDuplicateMatchPill() {
   const [open, setOpen] = createSignal(false);
 
   return (
-    <Suspense>
+    <Suspense fallback={null}>
       <Show when={matches.count() > 0}>
         <Dropdown open={open()} onOpenChange={setOpen} placement="bottom-start">
           <Dropdown.Trigger
@@ -47,7 +47,7 @@ export function TaskDuplicateMatchesSidePanelSection() {
   const matches = useTaskDuplicateMatches();
 
   return (
-    <Suspense>
+    <Suspense fallback={null}>
       <Show when={matches.count() > 0}>
         <SidePanel.Section
           id="duplicates"
@@ -82,7 +82,6 @@ function useTaskDuplicateMatches() {
         matchIds: matchesToDismiss.map((match) => match.id),
         otherDocumentIds: matchesToDismiss.map((match) => match.taskId),
       });
-      toast.success(plural ? 'Duplicates dismissed.' : 'Duplicate dismissed.');
     } catch {
       toast.failure(
         plural
