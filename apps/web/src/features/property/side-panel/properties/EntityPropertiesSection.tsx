@@ -997,7 +997,6 @@ function UserStackPill(props: {
                   host={agentHost()}
                   nameOnly
                   class="min-w-0"
-                  iconClass="touch:size-4"
                 />
               )}
             </Show>

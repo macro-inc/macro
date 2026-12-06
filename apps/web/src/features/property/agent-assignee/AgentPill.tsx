@@ -7,15 +7,13 @@ import { type PropertyEditorSection, useProperty } from '../core/context';
 import { PropertyCaret } from '../extractors/PropertyCaret';
 import { propertyPillClasses } from '../extractors/property-pill-classes';
 import { usePropertyUserDisplay } from '../hooks/usePropertyUserDisplay';
-import { AgentGlyph } from './AgentGlyph';
+import { AgentPortrait } from './AgentPortrait';
 import type { AgentAssigneeHost } from './agent-assignee';
 
 type AgentPillStyle = {
   variant?: BadgeVariant;
   size?: BadgeSize;
   class?: string;
-  /** The robot's size, matching the row's other pill icons. */
-  iconClass?: string;
 };
 
 /**
@@ -75,10 +73,11 @@ export function AgentPill(
       )}
       onClick={open}
     >
-      <AgentGlyph
+      {/* The same avatar the people pill gives a person beside it. */}
+      <AgentPortrait
         id={props.agentId}
+        name={display.name()}
         photoUrl={display.photoUrl()}
-        class={props.iconClass}
       />
       <Show
         when={!props.nameOnly}
@@ -107,7 +106,12 @@ export function AgentPill(
  * pill that opens the Assignees menu listing agents alone. Nothing for a
  * viewer.
  */
-export function AssignToAgentPill(props: AgentPillStyle) {
+export function AssignToAgentPill(
+  props: AgentPillStyle & {
+    /** The sparkle's size, matching the row's other pill icons. */
+    iconClass?: string;
+  }
+) {
   // Assigning one opens a menu of the agents alone.
   const { readOnly, open } = useOpenAtAgents('agents-only');
   return (

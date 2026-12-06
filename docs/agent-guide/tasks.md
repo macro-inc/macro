@@ -2014,8 +2014,9 @@ Tasks, a project or My week, and the project page.
 The task title row and the Properties Assignees row show the people in the
 Assignees pill and the agent in its own pill after it: **<agent> works
 automatically** in the title row, the second part muted, and the agent's whole
-name alone in the narrower Properties row. An agent with no photo shows a plain
-muted robot; Macro, Cursor and Codex keep their marks. With no agent, someone
+name alone in the narrower Properties row. The agent shows its own picture, or
+without one its initial in the avatar a person without a photo gets; Macro,
+Cursor and Codex keep their marks. With no agent, someone
 who can edit sees a dashed **Assign to agent** pill. It opens a menu of agents
 alone, titled **Assign to agent** on phones: no People section, and a search
 finds agents only. The agent's own pill opens the whole menu at its Agents

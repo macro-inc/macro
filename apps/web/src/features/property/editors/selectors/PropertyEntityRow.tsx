@@ -7,7 +7,8 @@ import CheckIcon from '@icon/system/regular/check.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { cn, InlineCheckbox } from '@ui';
 import { createEffect, For, Show } from 'solid-js';
-import { AgentGlyph } from '../../agent-assignee/AgentGlyph';
+import { AgentPortrait } from '../../agent-assignee/AgentPortrait';
+import { isAgentAssigneeId } from '../../agent-assignee/agent-assignee';
 import type { CombinedEntity } from './entityUtils';
 import { OptionCheckBox } from './OptionCheckBox';
 
@@ -125,8 +126,10 @@ export function PropertyEntityRow(props: {
             <Show
               when={props.entity.kind === 'entity'}
               fallback={
+                // An agent shows the avatar a person does: its photo or its
+                // initial.
                 <Show
-                  when={props.agentRow}
+                  when={isAgentAssigneeId(props.entity.id)}
                   fallback={
                     <UserIcon
                       id={props.entity.id}
@@ -146,8 +149,9 @@ export function PropertyEntityRow(props: {
                     />
                   }
                 >
-                  <AgentGlyph
+                  <AgentPortrait
                     id={props.entity.id}
+                    name={getEntityName(props.entity)}
                     photoUrl={
                       props.entity.kind === 'user'
                         ? props.entity.data.photoUrl
