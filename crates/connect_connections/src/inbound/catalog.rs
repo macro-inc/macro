@@ -10,7 +10,10 @@ use connect_registry::{Access, App, ClientRegistration, Connector, Status};
 use serde::{Deserialize, de::DeserializeOwned};
 
 use super::ConnectionsState;
-use crate::domain::oauth::OAuthService;
+use crate::domain::{
+    catalog::{CatalogFilter, LISTED_BY_DEFAULT, select},
+    oauth::OAuthService,
+};
 use connect_core::{domain::Error, inbound::api_error};
 use connect_site::render::icon_version;
 
@@ -110,13 +113,21 @@ pub fn catalog_filter<T: DeserializeOwned>(
         (status = 400, body = ErrorResponse, description = "invalid_status, invalid_access, or invalid_client_registration")
     )
 )]
+#[cfg_attr(
+    feature = "test-support",
+    expect(
+        missing_docs,
+        reason = "a doc comment on a utoipa handler becomes its summary, and /openapi.json stays byte for byte"
+    )
+)]
 pub async fn catalog(
     State(state): State<ConnectionsState>,
     Query(query): Query<CatalogQuery>,
 ) -> Result<Json<Vec<CatalogEntry>>, (StatusCode, Json<ErrorResponse>)> {
-    let status: Option<Status> = match query.status.as_deref().unwrap_or("live") {
-        "all" => None,
-        text => Some(catalog_filter(text, "invalid_status")?),
+    let status: Option<Status> = match query.status.as_deref() {
+        None => Some(LISTED_BY_DEFAULT),
+        Some("all") => None,
+        Some(text) => Some(catalog_filter(text, "invalid_status")?),
     };
     let access: Option<Access> = query
         .access
@@ -128,14 +139,13 @@ pub async fn catalog(
         .as_deref()
         .map(|text| catalog_filter(text, "invalid_client_registration"))
         .transpose()?;
+    let filter = CatalogFilter {
+        status,
+        access,
+        registration,
+    };
     Ok(Json(
-        state
-            .apps
-            .iter()
-            .filter(|app| status.is_none_or(|status| app.status == status))
-            .filter(|app| app.superseded_by.is_none())
-            .filter(|app| access.is_none_or(|access| app.access.contains(&access)))
-            .filter(|app| registration.is_none_or(|kind| app.client_registration == kind))
+        select(state.apps, &filter)
             .map(|app| catalog_entry(&state.oauth, app))
             .collect(),
     ))
@@ -171,6 +181,13 @@ pub async fn catalog_app(
         (status = 404, description = "Unknown app or missing icon")
     )
 )]
+#[cfg_attr(
+    feature = "test-support",
+    expect(
+        missing_docs,
+        reason = "a doc comment on a utoipa handler becomes its summary, and /openapi.json stays byte for byte"
+    )
+)]
 pub async fn icon(
     State(state): State<ConnectionsState>,
     Path(id): Path<String>,
@@ -194,8 +211,7 @@ pub async fn icon(
 /// The catalog page's entries: every app not superseded, in registry order.
 /// Its inputs are fixed for the process, so the site builds it once.
 pub fn catalog_entries(apps: &[App], oauth: &OAuthService) -> Vec<CatalogEntry> {
-    apps.iter()
-        .filter(|app| app.superseded_by.is_none())
+    select(apps, &CatalogFilter::default())
         .map(|app| catalog_entry(oauth, app))
         .collect()
 }

@@ -1,3 +1,6 @@
+//! Vendors' OAuth: discovery, client registration, authorization, code
+//! exchange, refresh, revocation and API key checks, over HTTP.
+
 use chrono::{Duration, Utc};
 use connect_registry::{
     ApiOAuth, ApiTokenRequest, ApiTokenResponse, CLIENT_ID_PLACEHOLDER, Revocation,
@@ -31,6 +34,7 @@ const OFFLINE_ACCESS: &str = "offline_access";
 const REVOKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 const API_KEY_CHECK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
 
+/// The [`OAuthProvider`] over vendors' OAuth servers and token endpoints.
 pub struct VendorOAuth {
     http: reqwest::Client,
     rmcp_http: Arc<RmcpHttp>,
@@ -459,6 +463,87 @@ impl Drop for Registered {
 }
 
 impl VendorOAuth {
+    /// Sends the revocation `style` describes, retried while unanswered.
+    async fn revoke_request(
+        &self,
+        style: Revocation,
+        revocation_url: &str,
+        grant: &Grant,
+        client: Option<&Client>,
+    ) -> Result<(), RevokeError> {
+        // Tokens go in the body or a header, never the URL: a transport error
+        // can print the URL.
+        let (token, hint) = match grant.refresh_token.as_deref() {
+            Some(refresh) => (refresh, "refresh_token"),
+            None => (grant.access_token.as_str(), "access_token"),
+        };
+        let access = grant.access_token.as_str();
+        let request = match style {
+            Revocation::Token | Revocation::Slack => {
+                self.http.post(revocation_url).form(&[("token", token)])
+            }
+            Revocation::Rfc7009 => {
+                let client = client.ok_or(RevokeError::NoClient)?;
+                let mut form = vec![("token", token), ("token_type_hint", hint)];
+                let mut request = self.http.post(revocation_url);
+                match &client.secret {
+                    // RFC 6749 2.3.1: each half form-encoded before Basic.
+                    Some(secret) => {
+                        let secret = Zeroizing::new(form_encoded(secret));
+                        request =
+                            request.basic_auth(form_encoded(&client.id), Some(secret.as_str()));
+                    }
+                    None => form.push(("client_id", client.id.as_str())),
+                }
+                request.form(&form)
+            }
+            Revocation::Meta => self.http.delete(revocation_url).bearer_auth(access),
+            Revocation::Bearer => self.http.post(revocation_url).bearer_auth(access),
+            Revocation::JsonBasic => {
+                let client = client.ok_or(RevokeError::NoClient)?;
+                let secret = client.secret.as_ref().ok_or(RevokeError::NoClient)?;
+                self.http
+                    .post(revocation_url)
+                    .basic_auth(&client.id, Some(secret.as_str()))
+                    .json(&serde_json::json!({ "token": access }))
+            }
+            Revocation::Github => {
+                let client = client.ok_or(RevokeError::NoClient)?;
+                let secret = client.secret.as_ref().ok_or(RevokeError::NoClient)?;
+                let url = revocation_url.replace(CLIENT_ID_PLACEHOLDER, &form_encoded(&client.id));
+                self.http
+                    .delete(url)
+                    .basic_auth(&client.id, Some(secret.as_str()))
+                    .header(reqwest::header::ACCEPT, "application/vnd.github+json")
+                    .json(&serde_json::json!({ "access_token": access }))
+            }
+        };
+        // A revocation is safe to send again: the grant ends either way.
+        let response = send_retrying(request.timeout(REVOKE_TIMEOUT))
+            .await
+            .map_err(|failed| match failed {
+                Failed::Unanswered(_) => RevokeError::Unreachable,
+                Failed::Answered(response, _) => {
+                    tracing::Span::current().record("vendor_status", response.status().as_u16());
+                    RevokeError::Rejected(response.status().as_u16())
+                }
+            })?;
+        tracing::Span::current().record("vendor_status", response.status().as_u16());
+        // Slack's ok:false is an answer, never tried again.
+        if style == Revocation::Slack {
+            #[derive(serde::Deserialize)]
+            struct SlackAnswer {
+                ok: bool,
+            }
+            let answer: SlackAnswer = response.json().await.map_err(|_| RevokeError::Declined)?;
+            if !answer.ok {
+                return Err(RevokeError::Declined);
+            }
+        }
+        Ok(())
+    }
+
+    /// The adapter with its HTTP clients; `OAuth` when they can't be built.
     pub fn new() -> Result<Self, Error> {
         let http = reqwest::Client::builder()
             .user_agent(USER_AGENT)
@@ -920,6 +1005,11 @@ impl OAuthProvider for VendorOAuth {
         refreshed
     }
 
+    #[tracing::instrument(
+        name = "connect.oauth.revoke",
+        skip_all,
+        fields(vendor_status, outcome)
+    )]
     async fn revoke(
         &self,
         style: Revocation,
@@ -927,72 +1017,17 @@ impl OAuthProvider for VendorOAuth {
         grant: &Grant,
         client: Option<&Client>,
     ) -> Result<(), RevokeError> {
-        // Tokens go in the body or a header, never the URL: a transport error
-        // can print the URL.
-        let (token, hint) = match grant.refresh_token.as_deref() {
-            Some(refresh) => (refresh, "refresh_token"),
-            None => (grant.access_token.as_str(), "access_token"),
-        };
-        let access = grant.access_token.as_str();
-        let request = match style {
-            Revocation::Token | Revocation::Slack => {
-                self.http.post(revocation_url).form(&[("token", token)])
-            }
-            Revocation::Rfc7009 => {
-                let client = client.ok_or(RevokeError::NoClient)?;
-                let mut form = vec![("token", token), ("token_type_hint", hint)];
-                let mut request = self.http.post(revocation_url);
-                match &client.secret {
-                    // RFC 6749 2.3.1: each half form-encoded before Basic.
-                    Some(secret) => {
-                        let secret = Zeroizing::new(form_encoded(secret));
-                        request =
-                            request.basic_auth(form_encoded(&client.id), Some(secret.as_str()));
-                    }
-                    None => form.push(("client_id", client.id.as_str())),
-                }
-                request.form(&form)
-            }
-            Revocation::Meta => self.http.delete(revocation_url).bearer_auth(access),
-            Revocation::Bearer => self.http.post(revocation_url).bearer_auth(access),
-            Revocation::JsonBasic => {
-                let client = client.ok_or(RevokeError::NoClient)?;
-                let secret = client.secret.as_ref().ok_or(RevokeError::NoClient)?;
-                self.http
-                    .post(revocation_url)
-                    .basic_auth(&client.id, Some(secret.as_str()))
-                    .json(&serde_json::json!({ "token": access }))
-            }
-            Revocation::Github => {
-                let client = client.ok_or(RevokeError::NoClient)?;
-                let secret = client.secret.as_ref().ok_or(RevokeError::NoClient)?;
-                let url = revocation_url.replace(CLIENT_ID_PLACEHOLDER, &form_encoded(&client.id));
-                self.http
-                    .delete(url)
-                    .basic_auth(&client.id, Some(secret.as_str()))
-                    .header(reqwest::header::ACCEPT, "application/vnd.github+json")
-                    .json(&serde_json::json!({ "access_token": access }))
-            }
-        };
-        // A revocation is safe to send again: the grant ends either way.
-        let response = send_retrying(request.timeout(REVOKE_TIMEOUT))
-            .await
-            .map_err(|failed| match failed {
-                Failed::Unanswered(_) => RevokeError::Unreachable,
-                Failed::Answered(response, _) => RevokeError::Rejected(response.status().as_u16()),
-            })?;
-        // Slack's ok:false is an answer, never tried again.
-        if style == Revocation::Slack {
-            #[derive(serde::Deserialize)]
-            struct SlackAnswer {
-                ok: bool,
-            }
-            let answer: SlackAnswer = response.json().await.map_err(|_| RevokeError::Declined)?;
-            if !answer.ok {
-                return Err(RevokeError::Declined);
-            }
-        }
-        Ok(())
+        let result = self
+            .revoke_request(style, revocation_url, grant, client)
+            .await;
+        // Recorded once, here.
+        tracing::Span::current().record(
+            "outcome",
+            result
+                .as_ref()
+                .map_or_else(RevokeError::outcome, |()| "revoked"),
+        );
+        result
     }
 }
 

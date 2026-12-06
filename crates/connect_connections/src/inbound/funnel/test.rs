@@ -2,38 +2,21 @@ use chrono::TimeZone as _;
 
 use super::*;
 
-fn query(from: Option<&str>, to: Option<&str>) -> FunnelQuery {
-    FunnelQuery {
-        app_id: None,
-        from: from.map(str::to_owned),
-        to: to.map(str::to_owned),
-        customer_id: None,
-    }
-}
-
 #[test]
-fn a_window_takes_dates_or_instants_and_defaults_to_the_last_30_days() {
-    let now = Utc.with_ymd_and_hms(2026, 12, 1, 12, 0, 0).unwrap();
+fn a_bound_is_an_instant_or_a_utc_date() {
     assert_eq!(
-        window(&query(None, None), now).unwrap(),
-        (now - Duration::days(30), now)
+        instant("2026-11-25").unwrap(),
+        Utc.with_ymd_and_hms(2026, 11, 25, 0, 0, 0).unwrap()
     );
     assert_eq!(
-        window(
-            &query(Some("2026-11-25"), Some("2026-12-01T06:30:00Z")),
-            now
-        )
-        .unwrap(),
-        (
-            Utc.with_ymd_and_hms(2026, 11, 25, 0, 0, 0).unwrap(),
-            Utc.with_ymd_and_hms(2026, 12, 1, 6, 30, 0).unwrap()
-        )
+        instant("2026-12-01T06:30:00Z").unwrap(),
+        Utc.with_ymd_and_hms(2026, 12, 1, 6, 30, 0).unwrap()
     );
-    for (from, to) in [
-        (Some("2026-12-02"), Some("2026-12-01")),
-        (Some("2025-01-01"), Some("2026-12-01")),
-        (Some("yesterday"), None),
-    ] {
-        assert!(window(&query(from, to), now).is_err(), "{from:?} {to:?}");
+    assert_eq!(
+        instant("2026-12-01T07:30:00+01:00").unwrap(),
+        Utc.with_ymd_and_hms(2026, 12, 1, 6, 30, 0).unwrap()
+    );
+    for text in ["yesterday", "2026-13-01", ""] {
+        assert!(instant(text).is_err(), "{text}");
     }
 }

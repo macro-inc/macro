@@ -6,20 +6,18 @@ use axum::{
     extract::{Query, State},
     http::StatusCode,
 };
-use chrono::{DateTime, Duration, NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, Utc};
 use connect_client::wire::ErrorResponse;
 use serde::Deserialize;
 use uuid::Uuid;
 
-use crate::{domain::funnel::FunnelReport, inbound::ConnectionsState};
+use crate::{
+    domain::funnel::{DEFAULT_APP, FunnelReport, window},
+    inbound::ConnectionsState,
+};
 use connect_core::{domain::Error, inbound::api_error};
 
 pub const ROUTE: &str = "/v1/operator/funnel";
-
-/// The window when none is asked for: the last 30 days.
-const DEFAULT_WINDOW: Duration = Duration::days(30);
-/// The longest window one read covers.
-const MAX_WINDOW: Duration = Duration::days(366);
 
 #[derive(Deserialize)]
 pub struct FunnelQuery {
@@ -39,23 +37,6 @@ fn instant(text: &str) -> Result<DateTime<Utc>, Error> {
         .and_then(|day| day.and_hms_opt(0, 0, 0))
         .map(|at| at.and_utc())
         .ok_or(Error::InvalidRequest("invalid_window"))
-}
-
-fn window(
-    query: &FunnelQuery,
-    now: DateTime<Utc>,
-) -> Result<(DateTime<Utc>, DateTime<Utc>), Error> {
-    let to = query.to.as_deref().map(instant).transpose()?.unwrap_or(now);
-    let from = query
-        .from
-        .as_deref()
-        .map(instant)
-        .transpose()?
-        .unwrap_or(to - DEFAULT_WINDOW);
-    if from >= to || to - from > MAX_WINDOW {
-        return Err(Error::InvalidRequest("invalid_window"));
-    }
-    Ok((from, to))
 }
 
 #[utoipa::path(
@@ -80,13 +61,15 @@ pub async fn operator_funnel(
     Query(query): Query<FunnelQuery>,
 ) -> Result<Json<FunnelReport>, (StatusCode, Json<ErrorResponse>)> {
     let report = async {
-        let (from, to) = window(&query, Utc::now())?;
+        let from = query.from.as_deref().map(instant).transpose()?;
+        let to = query.to.as_deref().map(instant).transpose()?;
+        let (from, to) = window(from, to, Utc::now())?;
         let customer_id = query
             .customer_id
             .as_deref()
             .map(|id| Uuid::parse_str(id).map_err(|_| Error::NotFound))
             .transpose()?;
-        let app_id = query.app_id.as_deref().unwrap_or("slack");
+        let app_id = query.app_id.as_deref().unwrap_or(DEFAULT_APP);
         state
             .oauth
             .funnel_report(app_id, customer_id, from, to)

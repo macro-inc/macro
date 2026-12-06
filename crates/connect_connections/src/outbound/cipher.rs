@@ -16,15 +16,23 @@ use zeroize::Zeroizing;
 
 use crate::domain::{Envelope, GrantCipher, GrantData};
 
+/// A fresh data key: its plaintext to seal with, and itself wrapped, to
+/// store beside what it sealed.
 pub struct DataKey {
     plaintext: Zeroizing<Vec<u8>>,
     encrypted: Vec<u8>,
     key_id: String,
 }
 
+/// Makes and unwraps data keys, bound to their customer and connection.
+// `async_trait`, not a native async trait: services hold this port as
+// `Arc<dyn ..>`, which needs an object-safe trait.
 #[async_trait::async_trait]
 pub trait KeyWrapper: Send + Sync {
+    /// A new data key for one grant.
     async fn generate(&self, customer_id: Uuid, connection_id: Uuid) -> Result<DataKey, Error>;
+    /// The plaintext of a data key [`Self::generate`] wrapped with `key_id`
+    /// for the same customer and connection.
     async fn unwrap(
         &self,
         customer_id: Uuid,
@@ -45,11 +53,14 @@ fn aad(customer_id: Uuid, connection_id: Uuid) -> Vec<u8> {
     format!("connect-grant-v1:{customer_id}:{connection_id}").into_bytes()
 }
 
+/// Data keys from AWS KMS, with the customer and connection as the
+/// encryption context.
 pub struct KmsKeyWrapper {
     client: aws_sdk_kms::Client,
     key_id: String,
 }
 impl KmsKeyWrapper {
+    /// Wraps with the KMS key `key_id`.
     pub fn new(client: aws_sdk_kms::Client, key_id: String) -> Self {
         Self { client, key_id }
     }
@@ -99,10 +110,12 @@ impl KeyWrapper for KmsKeyWrapper {
     }
 }
 
+/// Data keys wrapped by a key from config, for local runs and tests.
 pub struct LocalKeyWrapper {
     key: Zeroizing<[u8; 32]>,
 }
 impl LocalKeyWrapper {
+    /// Wraps with a 32-byte key in base64; `Cipher` for anything else.
     pub fn from_base64(value: &str) -> Result<Self, Error> {
         let bytes = Zeroizing::new(STANDARD.decode(value).map_err(|_| Error::Cipher)?);
         let key: [u8; 32] = bytes.as_slice().try_into().map_err(|_| Error::Cipher)?;
@@ -161,10 +174,12 @@ impl KeyWrapper for LocalKeyWrapper {
     }
 }
 
+/// The [`GrantCipher`]: AES-256-GCM under a data key per grant.
 pub struct EnvelopeCipher {
     wrapper: Arc<dyn KeyWrapper>,
 }
 impl EnvelopeCipher {
+    /// Seals with data keys from `wrapper`.
     pub fn new(wrapper: Arc<dyn KeyWrapper>) -> Self {
         Self { wrapper }
     }
