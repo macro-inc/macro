@@ -12,7 +12,7 @@ Display-only, message-scoped translation hosted by the cognition API.
 - `src/outbound/redis_cache.rs` expires each message-scoped piece after 24 hours; keys include message type/id, target language, piece content, prompt version, and model.
 - `gemini.rs` makes content-free, metered Gemini 4 Hydrogen completions with provider-default thinking parameters.
 - The cognition router mounts `/translate/segments`; its OpenAPI document is in `agent_harness_service`.
-- Requests contain `{message, pieces, targetLanguage}` and are capped at 256 KiB, 64 pieces, 2,000 template characters per piece, and 12,000 template characters per batch; protected originals count toward the body bound, not the template bound.
+- Requests contain `{message, pieces, targetLanguage}`; enforce the shared character budget documented in [the feature guide](../../apps/web/src/features/message-translation/AGENTS.md#boundaries) before reading the source.
 - Send all uncached pieces in one numbered model batch with one system prompt; validate the entire response before any cache write and retry the whole batch once on malformed output.
 - Share the four-call concurrency bound across requests; every model attempt receives admission and usage metering.
 - `translate.segments` records message IDs, counts, locale, model, cache hits/misses, and retries without content.

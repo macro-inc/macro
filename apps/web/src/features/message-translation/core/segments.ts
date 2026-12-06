@@ -1,11 +1,7 @@
 import type { TranslationPiece } from './translation';
 
-export const MAX_SEGMENT_CHARACTERS = 2000;
-export const MAX_BATCH_CHARACTERS = 12000;
-export const MAX_BATCH_SEGMENTS = 64;
-// Reserve envelope space below the server's 256 KiB body limit.
-const MAX_BATCH_BYTES = 220_000;
-const encoder = new TextEncoder();
+// Keep aligned with the server budget documented in this feature's AGENTS.md.
+export const MAX_BATCH_CHARACTERS = 12_000;
 
 /** Adjacent runs in a paragraph share context without sharing their DOM ownership. */
 export type SegmentRun = {
@@ -33,10 +29,6 @@ const token = (index: number) => `⟦${index}⟧`;
 
 export function pieceCharacters(piece: TranslationPiece): number {
   return piece.text.length;
-}
-
-function pieceBytes(piece: TranslationPiece): number {
-  return encoder.encode(JSON.stringify(piece)).length;
 }
 
 /** Reject invented, missing, repeated, or malformed placeholders before applying text. */
@@ -75,32 +67,22 @@ export function validTranslation(
   );
 }
 
-/** Long paragraphs split only at sentence/word boundaries, never within a token. */
+/** Cut long paragraphs at the last space, without splitting tokens or surrogate pairs. */
 function paragraphChunks(text: string): string[] {
   const chunks: string[] = [];
-  let pending = '';
-  const sentences = new Intl.Segmenter(undefined, { granularity: 'sentence' });
-  for (const { segment } of sentences.segment(text)) {
-    if (pending.length + segment.length <= 1500) {
-      pending += segment;
-      continue;
-    }
-    if (pending) chunks.push(pending);
-    pending = segment;
-    while (pending.length > 1500) {
-      let cut = pending.lastIndexOf(' ', 1500);
-      if (cut < 1) cut = 1500;
-      const open = pending.lastIndexOf('⟦', cut - 1);
-      const close = pending.lastIndexOf('⟧', cut - 1);
-      if (open > close) cut = open;
-      if (cut < 1) break;
-      const last = pending.charCodeAt(cut - 1);
-      if (last >= 0xd800 && last <= 0xdbff) cut -= 1;
-      chunks.push(pending.slice(0, cut));
-      pending = pending.slice(cut);
-    }
+  while (text.length > 1500) {
+    let cut = text.lastIndexOf(' ', 1500);
+    if (cut < 1) cut = 1500;
+    const open = text.lastIndexOf('⟦', cut - 1);
+    const close = text.lastIndexOf('⟧', cut - 1);
+    if (open > close) cut = open;
+    if (cut < 1) break;
+    const last = text.charCodeAt(cut - 1);
+    if (last >= 0xd800 && last <= 0xdbff) cut -= 1;
+    chunks.push(text.slice(0, cut));
+    text = text.slice(cut);
   }
-  if (pending) chunks.push(pending);
+  if (text) chunks.push(text);
   return chunks;
 }
 
@@ -152,9 +134,7 @@ export function planTranslation(runs: readonly SegmentRun[]) {
       const piece = { text, placeholders: tokens.map(({ value }) => value) };
       const hasProse = /\p{L}/u.test(text.replace(TOKEN, ''));
       const requestIndex =
-        hasProse &&
-        pieceCharacters(piece) <= MAX_SEGMENT_CHARACTERS &&
-        pieceBytes(piece) <= MAX_BATCH_BYTES
+        hasProse && JSON.stringify([piece]).length <= MAX_BATCH_CHARACTERS
           ? pieces.push(piece) - 1
           : undefined;
       plans.push({ piece, tokens, requestIndex });
@@ -198,24 +178,16 @@ export function segmentBatches(
 ): TranslationPiece[][] {
   const batches: TranslationPiece[][] = [];
   let batch: TranslationPiece[] = [];
-  let characters = 0;
-  let bytes = 0;
+  let characters = 2; // Array brackets.
   for (const piece of pieces) {
-    const size = pieceCharacters(piece);
-    const encodedSize = pieceBytes(piece);
-    if (
-      batch.length >= MAX_BATCH_SEGMENTS ||
-      characters + size > MAX_BATCH_CHARACTERS ||
-      bytes + encodedSize > MAX_BATCH_BYTES
-    ) {
+    const size = JSON.stringify(piece).length;
+    if (batch.length && characters + size + 1 > MAX_BATCH_CHARACTERS) {
       batches.push(batch);
       batch = [];
-      characters = 0;
-      bytes = 0;
+      characters = 2;
     }
+    characters += size + (batch.length ? 1 : 0);
     batch.push(piece);
-    characters += size;
-    bytes += encodedSize;
   }
   if (batch.length) batches.push(batch);
   return batches;

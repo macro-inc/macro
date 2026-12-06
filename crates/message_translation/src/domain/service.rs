@@ -16,9 +16,8 @@ use super::validation::{restored_piece, valid_result};
 pub const MODEL: &str = "google/gemini-4-hydrogen";
 /// Change this when translation instructions or payload format change.
 pub const PROMPT_VERSION: &str = "3";
-const MAX_PIECES: usize = 64;
-const MAX_TOTAL_CHARS: usize = 12_000;
-const MAX_PIECE_CHARS: usize = 2_000;
+// Keep aligned with the budget in apps/web/src/features/message-translation/AGENTS.md.
+const MAX_BATCH_CHARACTERS: usize = 12_000;
 const MAX_CONCURRENT_MODEL_CALLS: usize = 4;
 
 /// The message whose currently accessible content is being translated.
@@ -199,13 +198,9 @@ impl<C: TranslationCache, M: TranslationModel> TranslationService<C, M> {
             .iter()
             .map(|piece| piece.text.chars().count())
             .sum::<usize>();
-        if request.pieces.len() > MAX_PIECES
-            || characters > MAX_TOTAL_CHARS
-            || request
-                .pieces
-                .iter()
-                .any(|piece| piece.text.chars().count() > MAX_PIECE_CHARS)
-        {
+        let batch =
+            serde_json::to_string(&request.pieces).map_err(|_| TranslationError::InvalidRequest)?;
+        if batch.encode_utf16().count() > MAX_BATCH_CHARACTERS {
             return Err(TranslationError::InvalidRequest);
         }
         let source = self.source.load(user.clone(), &request.message).await?;
