@@ -135,7 +135,10 @@ js_run(
     cpus = 8,
     cwd = "apps/web",
     mnemonic = "JsLint",
-    srcs = [":all_srcs"],
+    srcs = [
+        ":all_srcs",
+        "//:web_ignore_files",
+    ],
 )
 
 # Type-aware oxlint over the whole of apps/web, errors only (FE-12, FE-13,
@@ -152,7 +155,10 @@ js_run(
     cpus = 8,
     cwd = "apps/web",
     mnemonic = "JsLint",
-    srcs = [":all_srcs"],
+    srcs = [
+        ":all_srcs",
+        "//:web_ignore_files",
+    ],
 )
 
 [
