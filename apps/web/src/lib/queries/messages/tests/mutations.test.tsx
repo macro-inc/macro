@@ -582,10 +582,10 @@ describe('thread resolution', () => {
 });
 
 describe('sending', () => {
-  function mountSend() {
+  function mountSend(callbacks?: Parameters<typeof useSendMessageMutation>[0]) {
     let mutation!: ReturnType<typeof useSendMessageMutation>;
     function Harness() {
-      mutation = useSendMessageMutation();
+      mutation = useSendMessageMutation(callbacks);
       return null;
     }
     render(() => (
@@ -944,11 +944,17 @@ describe('sending', () => {
   // The composer has cleared, so a reload before the server answers would
   // lose the message, or put a stored one back in the composer.
   it.each([
-    { answer: 'stores it', stored: true },
-    { answer: 'refuses it', stored: false },
+    { answer: 'stores it', stored: true, handlerThrows: false },
+    { answer: 'refuses it', stored: false, handlerThrows: false },
+    // A failure callback that throws skips `onSettled`.
+    {
+      answer: 'refuses it and a failure callback throws',
+      stored: false,
+      handlerThrows: true,
+    },
   ])(
     'holds automatic reloads until the server $answer',
-    async ({ stored }) => {
+    async ({ stored, handlerThrows }) => {
       resetReloadForNewerBuildForTests();
       onTestFinished(resetReloadForNewerBuildForTests);
       const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
@@ -969,7 +975,15 @@ describe('sending', () => {
           })
       );
 
-      const send = mountSend();
+      const send = mountSend(
+        handlerThrows
+          ? {
+              onError: () => {
+                throw new Error('failure callback');
+              },
+            }
+          : undefined
+      );
       send.mutate({
         parent,
         message: { content: 'Hello' },

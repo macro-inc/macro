@@ -418,10 +418,16 @@ type SendMessageContext = {
  * the page holds the only copy of it. A reload then cuts the request off: the
  * message is lost, or the server stored it and the failed send puts it back
  * in the composer as a draft that repeats it. Each send holds automatic
- * reloads until it settles, keyed by its variables, which reach `onSettled`
- * even when `onMutate` throws.
+ * reloads until it settles, keyed by its variables, which reach the error and
+ * settled callbacks even when `onMutate` throws. A failure releases first: a
+ * failure callback that throws skips `onSettled`.
  */
 const sendReloadHolds = new WeakMap<SendMessageParams, () => void>();
+
+function releaseSendReloadHold(vars: SendMessageParams) {
+  sendReloadHolds.get(vars)?.();
+  sendReloadHolds.delete(vars);
+}
 
 /**
  * Mutation to send an channel message.
@@ -527,6 +533,7 @@ export function useSendMessageMutation(
             noteAppReviewMoment('channel_message_sent');
         },
         onError(error, vars, context) {
+          releaseSendReloadHold(vars);
           console.error('failed to send message', error);
           toast.failure('Failed to send message');
           if (context?.insert) {
@@ -534,8 +541,7 @@ export function useSendMessageMutation(
           }
         },
         onSettled: (data, _error, variables) => {
-          sendReloadHolds.get(variables)?.();
-          sendReloadHolds.delete(variables);
+          releaseSendReloadHold(variables);
           softInvalidateTargetCaches(
             variables.parent,
             resolveMessageTarget({

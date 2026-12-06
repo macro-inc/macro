@@ -1,4 +1,5 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import { holdAutomaticReload } from '@core/util/reloadForNewerBuild';
 import { Telemetry } from '@macro-inc/observability';
 import type { Accessor } from 'solid-js';
 import type {
@@ -59,6 +60,9 @@ export function createInputCommands(
         // stay in the box — a second copy — until the request settles.
         // The editor clears first, through its focus-preserving path; the
         // reset after it then has nothing left to import into the editor.
+        // From the clear until the send settles and a failed draft is back,
+        // the message is only in this page, so it holds automatic reloads.
+        const releaseReloadHold = holdAutomaticReload();
         deps.clearComposer?.();
         deps.reset();
         try {
@@ -81,6 +85,7 @@ export function createInputCommands(
           throw error;
         } finally {
           deps.setIsSending(false);
+          releaseReloadHold();
         }
       });
     },
