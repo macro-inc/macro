@@ -42,6 +42,7 @@ ai_tools = [
   "dep:psd_engine",
   "dep:schemars",
   "dep:sha2",
+  "dep:static_file_service_client",
   "document_create_adapters",
   "messages/json-schema",
   "outbound",
@@ -222,6 +223,7 @@ psd_engine = { path = "../psd_engine", optional = true }
 reqwest = { workspace = true, optional = true }
 schemars = { workspace = true, optional = true }
 sha2 = { workspace = true, optional = true }
+static_file_service_client = { path = "../static_file_service_client", optional = true }
 
 
 # Attachment

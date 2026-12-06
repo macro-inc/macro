@@ -68,6 +68,7 @@ fn suites_run_over_the_changes_since_the_last_pass() {
         "database_grid_changed",
         "calendar_details_changed",
         "agent_screen_changed",
+        "pptx_changed",
     ] {
         let expected = format!(
             "{output}: ${{{{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.{output} == 'true') && 'true' || 'false' }}}}"
@@ -130,7 +131,7 @@ fn browser_job(yaml: &str) -> &str {
         .find("name: Browser Tests\n")
         .expect("Browser Tests job");
     let end = yaml[start..]
-        .find("\n  ios-native-check:\n")
+        .find("\n  pptx-browser:\n")
         .map_or(yaml.len(), |offset| start + offset);
     &yaml[start..end]
 }
@@ -296,4 +297,64 @@ fn test_job_keeps_vitest_module_cache_on_the_cache_volume() {
         )),
         "vitest writes its module cache to the mounted path: {test_job}"
     );
+}
+
+/// The presentation suite builds the engine wasm and the sync Worker through
+/// the volume's package cache, then runs, only when its inputs changed.
+#[test]
+fn pptx_browser_tests_build_their_packages_and_run_when_their_inputs_change() {
+    let yaml = web_app_tests().to_string().expect("workflow yaml");
+    let filters = yaml
+        .split("filters: |")
+        .nth(1)
+        .and_then(|rest| rest.split("id: filter").next())
+        .expect("path-check filters");
+    let pptx = filters
+        .split("pptx_changed:")
+        .nth(1)
+        .and_then(|rest| rest.split("suite_changed:").next())
+        .expect("pptx_changed filter");
+    for path in [
+        "apps/web/src/features/block-pptx/**",
+        "apps/web/src/lib/core/pptx-engine/**",
+        "crates/pptx_engine/**",
+        "services/sync_service/**",
+        "packages/collaboration/**",
+    ] {
+        assert!(pptx.contains(path), "{path} runs the suite: {pptx}");
+    }
+    let job = &yaml[yaml.find("\n  pptx-browser:\n").expect("pptx-browser job")..];
+    assert!(
+        job.contains("if: needs.path-check.outputs.pptx_changed == 'true'"),
+        "{job}"
+    );
+    assert!(
+        job.contains(&format!(
+            "cache-tag={}",
+            vars::on_main_or(vars::MAIN_TESTS_WEB_CACHE_TAG, vars::WEB_CI_CACHE_TAG)
+        )),
+        "{job}"
+    );
+    assert!(
+        job.contains(&format!("WASM_PKG_CACHE_DIR: {}", vars::WASM_PKG_CACHE_DIR)),
+        "unchanged packages are reused: {job}"
+    );
+    assert!(job.contains("playwright: 'true'"), "{job}");
+    let build = job
+        .find("just build-pptx-engine-wasm build-sync-worker")
+        .expect("package build");
+    let suite = job.find("just test-pptx-browser").expect("suite");
+    assert!(build < suite, "{job}");
+    let decks = job
+        .find("git lfs pull --include 'crates/pptx_engine/tests/corpus/wild/*'")
+        .expect("the real-world decks are fetched from LFS");
+    assert!(decks < suite, "{job}");
+    let deps = job
+        .find("bunx playwright install-deps chromium")
+        .expect("Chromium's system libraries are installed");
+    assert!(deps < suite, "{job}");
+    let results = job
+        .find("name: pptx-browser-test-results")
+        .expect("failed tests' traces are kept");
+    assert!(suite < results, "{job}");
 }

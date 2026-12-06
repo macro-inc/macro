@@ -16,6 +16,7 @@ import {
   PopoverItem,
   RibbonGroup,
   RibbonPopover,
+  RibbonSplitButton,
   RibbonTextButton,
 } from './controls';
 import { useRibbon } from './ribbon';
@@ -126,22 +127,15 @@ export function ReviewTab() {
                 <ArrowRight class="size-4" />
                 Next
               </RibbonTextButton>
-              <RibbonTextButton
-                large
-                aria-label="Show Comments"
+              <RibbonSplitButton
+                label="Show Comments"
+                icon={<Chats />}
                 tooltip="Show the Comments pane"
-                aria-pressed={c().paneOpen()}
-                data-testid="pptx-review-show-comments"
+                pressed={c().paneOpen()}
+                testId="pptx-review-show-comments"
                 onClick={() => c().togglePane()}
-              >
-                <Chats class="size-4" />
-                Show Comments
-              </RibbonTextButton>
-              <RibbonPopover
-                label="Comment display"
-                icon={<span class="sr-only">Comment display</span>}
-                testId="pptx-review-show-menu"
-                placement="bottom-end"
+                menuLabel="Show Comments options"
+                menuTestId="pptx-review-show-menu"
               >
                 {(close) => (
                   <div class="flex min-w-48 flex-col">
@@ -166,7 +160,7 @@ export function ReviewTab() {
                     />
                   </div>
                 )}
-              </RibbonPopover>
+              </RibbonSplitButton>
             </RibbonGroup>
           </>
         );

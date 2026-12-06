@@ -161,7 +161,9 @@ export function CollabFixture(props: {
       // The seed takes its bytes; the editor opens the same version later.
       return buildPresentationSeed(
         { bytes: stored.bytes.slice(0), version: stored.version },
-        () => new LoroDoc()
+        () => new LoroDoc(),
+        // `format=2`: seed in the shared texts layout.
+        props.params.get('format') === '2' ? 2 : 1
       );
     },
     initialize: async (snapshot) => {
@@ -200,6 +202,15 @@ export function CollabFixture(props: {
     return state.t === 'ready' ? state.doc : undefined;
   };
 
+  const storedOutline = async () => {
+    const stored = await openWorkerPresentation((await files.latest()).bytes);
+    try {
+      return await stored.outline();
+    } finally {
+      stored.close();
+    }
+  };
+
   window.pptxFixture = {
     saved: () => null,
     saves,
@@ -208,6 +219,7 @@ export function CollabFixture(props: {
     errors,
     notices: () => [],
     externalEdit,
+    storedOutline,
     collab: {
       status: session.collaboration.status,
       peers: session.collaboration.peers,
@@ -216,16 +228,7 @@ export function CollabFixture(props: {
         const current = doc();
         return current ? readEntries(current) : {};
       },
-      storedOutline: async () => {
-        const stored = await openWorkerPresentation(
-          (await files.latest()).bytes
-        );
-        try {
-          return await stored.outline();
-        } finally {
-          stored.close();
-        }
-      },
+      storedOutline,
     },
   };
 

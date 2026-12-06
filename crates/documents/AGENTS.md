@@ -25,7 +25,7 @@ module; features compose non-trivially (`ai_tools` pulls in `outbound`).
   (`domain/docx_live.rs`): `/export` through `DocxLiveCopy`, copies (not of an
   earlier version), `get_document_text` and email PDFs (`live_word_pdf`, via
   the convert service). Flag off, no room, or a room nobody
-  seeded: the upload, as before. Search still indexes the upload's PDF.
+  seeded: the upload, as before. Search reads the room via `live_word_blocks`.
 - `pg_released_attachments.rs` and `import_copies::trash_copy` mirror
   `soft_delete_document`; keep all three in step. New file-version writers take
   `save_document`'s row lock. Link attachments only via
@@ -38,8 +38,7 @@ module; features compose non-trivially (`ai_tools` pulls in `outbound`).
 - Scoped agent sessions can't change sharing (`refuse_sharing`); creating or
   moving a document into a folder calls `project_grants::refuse_filing(_in)` in
   the transaction that writes `projectId`.
-- Imports keep source dates with `NewDocumentMetadata::builder(..)
-  .created_at(..).updated_at(..)`; folders widen to them.
+- Imports keep source dates (`NewDocumentMetadata::builder(..).created_at(..).updated_at(..)`); folders widen to them.
 - Content-location backfills (`src/bin/backfill_markdown_content_location.rs`,
   `justfile` recipes) dry-run by default; a prod apply needs typed confirmation.
 - `src/bin/enqueue_orphaned_email_attachments.rs` (the orphaned email attachment

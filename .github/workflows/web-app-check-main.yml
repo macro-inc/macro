@@ -133,6 +133,23 @@ jobs:
               - 'apps/web/src/lib/core/component/LexicalMarkdown/component/core/StaticMarkdown.tsx'
               - 'apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DocumentMention.tsx'
               - 'apps/web/src/lib/core/util/macroAppUrl.ts'
+            pptx_changed:
+              - 'apps/web/src/features/block-pptx/**'
+              - 'apps/web/src/lib/core/pptx-engine/**'
+              - 'apps/web/src/lib/service-clients/service-sync/**'
+              - 'crates/pptx_engine/**'
+              - 'services/sync_service/**'
+              - 'crates/macro_sync_service_jwt/**'
+              - 'crates/worker-rs-otel/**'
+              - 'packages/collaboration/**'
+              - 'apps/web/justfile'
+              - 'apps/web/scripts/cached-wasm-build.sh'
+              - 'apps/web/scripts/wasm-cache-key.ts'
+              - 'package.json'
+              - 'bun.lock'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
       - id: codegen
         name: Detect schema changes
         run: |

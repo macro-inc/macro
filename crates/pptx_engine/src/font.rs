@@ -6,10 +6,11 @@
 
 pub mod arabic;
 pub mod embedding;
+pub mod shaping;
 mod symbols;
 
 use crate::path::{Path, Point};
-use skrifa::instance::{LocationRef, Size};
+use skrifa::instance::{Location, LocationRef, Size};
 use skrifa::outline::{DrawSettings, OutlinePen};
 use skrifa::raw::tables::cmap::{CmapSubtable, PlatformId};
 use skrifa::raw::tables::gpos::{PairPos, PositionSubtables};
@@ -49,6 +50,9 @@ pub struct FaceMetrics {
     pub strike_thickness: f32,
     /// Height of capitals.
     pub cap_height: f32,
+    /// Top of the tall lowercase letters (b, d, l), which rise above the
+    /// capitals: where text's ink usually begins.
+    pub ascender_top: f32,
 }
 
 #[derive(Clone)]
@@ -60,6 +64,9 @@ struct FaceData {
     bold: bool,
     italic: bool,
     metrics: FaceMetrics,
+    /// Where on a variable font's axes this face sits (empty for a static
+    /// font, and for a variable font's default instance).
+    location: Location,
     /// Horizontal scale of a synthetic condensed face (1 for real faces):
     /// advances, kerning, and outlines are narrowed by it.
     scale_x: f32,
@@ -98,7 +105,12 @@ pub struct FontDb {
     faces: Vec<FaceData>,
     outlines: Mutex<OutlineCache>,
     kerning: Mutex<HashMap<(u32, u16, u16), f32>>,
+    /// Advances of variable-font instances (em units), which are costly to
+    /// compute one glyph at a time.
+    varied_advances: Mutex<HashMap<(u32, u16), f32>>,
     missing: Mutex<Vec<String>>,
+    /// Faces parsed for shaping and compiled shaping plans.
+    shaping: shaping::ShapingCache,
 }
 
 /// Families with metric-compatible (or closest available) replacements,
@@ -172,6 +184,25 @@ pub const SUBSTITUTES: &[(&str, &[&str])] = &[
     ("gisha", &["Noto Sans Hebrew"]),
     ("levenim mt", &["Noto Sans Hebrew"]),
     ("aharoni", &["Noto Sans Hebrew"]),
+    // Windows' Indic fonts: their letters come from the Noto faces (bundled
+    // in native builds, fetched on demand in browsers).
+    ("nirmala ui", &["Noto Sans Devanagari"]),
+    ("mangal", &["Noto Sans Devanagari"]),
+    ("kokila", &["Noto Sans Devanagari"]),
+    ("aparajita", &["Noto Sans Devanagari"]),
+    ("utsaah", &["Noto Sans Devanagari"]),
+    ("sanskrit text", &["Noto Sans Devanagari"]),
+    ("vrinda", &["Noto Sans Bengali"]),
+    ("shonar bangla", &["Noto Sans Bengali"]),
+    ("raavi", &["Noto Sans Gurmukhi"]),
+    ("shruti", &["Noto Sans Gujarati"]),
+    ("kalinga", &["Noto Sans Oriya"]),
+    ("latha", &["Noto Sans Tamil"]),
+    ("vijaya", &["Noto Sans Tamil"]),
+    ("gautami", &["Noto Sans Telugu"]),
+    ("vani", &["Noto Sans Telugu"]),
+    ("tunga", &["Noto Sans Kannada"]),
+    ("kartika", &["Noto Sans Malayalam"]),
 ];
 
 /// Replacement for unknown sans-serif families.
@@ -191,6 +222,65 @@ const GLYPH_FALLBACKS: &[&str] = &[
 /// Whether face 0 of a font file has the tables every face needs.
 pub(crate) fn has_usable_face(data: &[u8]) -> bool {
     parse_face(data, 0).is_some()
+}
+
+/// The generic replacement for an unknown family, guessed from its name.
+fn generic_fallback(lower: &str) -> &'static str {
+    if lower.contains("mono") || lower.contains("courier") || lower.contains("code") {
+        MONO_FALLBACK
+    } else if lower.contains("serif") && !lower.contains("sans")
+        || [
+            "times",
+            "roman",
+            "garamond",
+            "georgia",
+            "book",
+            "minion",
+            "baskerville",
+            "bodoni",
+            "caslon",
+        ]
+        .iter()
+        .any(|k| lower.contains(k))
+    {
+        SERIF_FALLBACK
+    } else {
+        SANS_FALLBACK
+    }
+}
+
+/// How a requested family is drawn.
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
+pub enum Resolution {
+    /// A registered face of that family.
+    Exact,
+    /// The document's own embedded face.
+    Embedded,
+    /// Its metric-compatible (or closest) replacement from [`SUBSTITUTES`].
+    Substitute {
+        /// The family drawn instead.
+        drawn_with: String,
+    },
+    /// The generic replacement for its kind (sans, serif, monospace).
+    Fallback {
+        /// The family drawn instead.
+        drawn_with: String,
+    },
+}
+
+/// The replacements [`SUBSTITUTES`] lists for a family, best first (empty
+/// when it lists none), for hosts that load fonts on demand.
+pub fn substitutes_for(family: &str) -> &'static [&'static str] {
+    let lower = family.trim().to_lowercase();
+    SUBSTITUTES
+        .iter()
+        .find(|(name, _)| *name == lower)
+        .map_or(&[], |(_, subs)| *subs)
 }
 
 /// Parses face `index` of a font file, requiring the tables every face needs.
@@ -277,7 +367,7 @@ type ScriptFaces = (
     &'static [&'static str],
 );
 
-/// Faces for Arabic and Hebrew letters, tried before the others.
+/// Faces for Arabic, Hebrew and Indic letters, tried before the others.
 const SCRIPT_FALLBACKS: &[ScriptFaces] = &[
     (
         is_arabic,
@@ -289,7 +379,48 @@ const SCRIPT_FALLBACKS: &[ScriptFaces] = &[
         &["Noto Serif Hebrew", "Noto Sans Hebrew"],
         &["Noto Sans Hebrew", "Noto Serif Hebrew"],
     ),
+    indic(
+        |c| matches!(c as u32, 0x0900..=0x097F | 0xA8E0..=0xA8FF | 0x1CD0..=0x1CFF),
+        &["Noto Sans Devanagari"],
+    ),
+    indic(
+        |c| matches!(c as u32, 0x0980..=0x09FF),
+        &["Noto Sans Bengali"],
+    ),
+    indic(
+        |c| matches!(c as u32, 0x0A00..=0x0A7F),
+        &["Noto Sans Gurmukhi"],
+    ),
+    indic(
+        |c| matches!(c as u32, 0x0A80..=0x0AFF),
+        &["Noto Sans Gujarati"],
+    ),
+    indic(
+        |c| matches!(c as u32, 0x0B00..=0x0B7F),
+        &["Noto Sans Oriya"],
+    ),
+    indic(
+        |c| matches!(c as u32, 0x0B80..=0x0BFF),
+        &["Noto Sans Tamil"],
+    ),
+    indic(
+        |c| matches!(c as u32, 0x0C00..=0x0C7F),
+        &["Noto Sans Telugu"],
+    ),
+    indic(
+        |c| matches!(c as u32, 0x0C80..=0x0CFF),
+        &["Noto Sans Kannada"],
+    ),
+    indic(
+        |c| matches!(c as u32, 0x0D00..=0x0D7F),
+        &["Noto Sans Malayalam"],
+    ),
 ];
+
+/// An Indic script, whose one bundled face draws serif and sans text alike.
+const fn indic(is: fn(char) -> bool, faces: &'static [&'static str]) -> ScriptFaces {
+    (is, faces, faces)
+}
 
 fn is_arabic(c: char) -> bool {
     matches!(c as u32, 0x0600..=0x06FF | 0x0750..=0x077F | 0x08A0..=0x08FF | 0xFB50..=0xFDFF | 0xFE70..=0xFEFF)
@@ -328,6 +459,10 @@ fn read_metrics(font: &FontRef<'_>) -> FaceMetrics {
     let strike = os2
         .as_ref()
         .map(|os2| (os2.y_strikeout_position(), os2.y_strikeout_size()));
+    let cap_height = os2
+        .as_ref()
+        .and_then(|os2| os2.s_cap_height())
+        .map_or(0.7, |h| f32::from(h) / upem);
     FaceMetrics {
         ascent: f32::from(ascender) / upem,
         descent: f32::from(descender).abs() / upem,
@@ -338,10 +473,18 @@ fn read_metrics(font: &FontRef<'_>) -> FaceMetrics {
         underline_thickness: underline.map_or(0.05, |(_, t)| f32::from(t).max(1.0) / upem),
         strike_pos: strike.map_or(0.26, |(pos, _)| f32::from(pos) / upem),
         strike_thickness: strike.map_or(0.05, |(_, t)| f32::from(t).max(1.0) / upem),
-        cap_height: os2
-            .and_then(|os2| os2.s_cap_height())
-            .map_or(0.7, |h| f32::from(h) / upem),
+        cap_height,
+        ascender_top: glyph_top(font, 'd').map_or(cap_height, |top| top / upem),
     }
+}
+
+/// The top of a letter's outline, in font units.
+fn glyph_top(font: &FontRef<'_>, letter: char) -> Option<f32> {
+    let glyph = font.charmap().map(letter)?;
+    let bounds = font
+        .glyph_metrics(Size::unscaled(), LocationRef::default())
+        .bounds(glyph)?;
+    (bounds.y_max > 0.0).then_some(bounds.y_max)
 }
 
 /// Bold by `fsSelection` or by a weight class of 600 or more.
@@ -437,7 +580,9 @@ impl Default for FontDb {
             faces: Vec::new(),
             outlines: Mutex::default(),
             kerning: Mutex::default(),
+            varied_advances: Mutex::default(),
             missing: Mutex::default(),
+            shaping: shaping::ShapingCache::default(),
         }
     }
 }
@@ -493,6 +638,7 @@ impl FontDb {
                 bold: face.bold,
                 italic: face.italic,
                 metrics: read_metrics(&parsed),
+                location: Location::default(),
                 data: Arc::clone(&face.data),
                 index: 0,
                 scale_x: 1.0,
@@ -514,8 +660,16 @@ impl FontDb {
         })
     }
 
-    /// Registers all faces in a TTF/OTF/TTC file. Returns the new face ids.
+    /// Registers all faces in a TTF/OTF/TTC, WOFF or WOFF2 file. A variable
+    /// font is entered once per style it can draw (regular and bold weights,
+    /// upright and italic), each at its place on the font's axes. Returns
+    /// the new face ids.
     pub fn register(&mut self, data: Vec<u8>) -> Vec<FaceId> {
+        let data = match font_db::woff::to_sfnt(&data) {
+            Some(std::borrow::Cow::Owned(sfnt)) => sfnt,
+            Some(std::borrow::Cow::Borrowed(_)) => data,
+            None => return Vec::new(),
+        };
         let data = Arc::new(data);
         let count = match FileRef::new(&data) {
             Ok(FileRef::Collection(collection)) => collection.len(),
@@ -529,20 +683,24 @@ impl FontDb {
             let Some(family) = family_name(&face) else {
                 continue;
             };
-            let entry = FaceData {
-                family_lower: family.to_lowercase(),
-                family,
-                bold: is_bold(&face),
-                italic: is_italic(&face),
-                metrics: read_metrics(&face),
-                data: Arc::clone(&data),
-                index,
-                scale_x: 1.0,
-                document: false,
-            };
-            let id = FaceId(self.faces.len() as u32);
-            self.faces.push(entry);
-            ids.push(id);
+            let metrics = read_metrics(&face);
+            for instance in instances(&face) {
+                let entry = FaceData {
+                    family_lower: family.to_lowercase(),
+                    family: family.clone(),
+                    bold: instance.bold,
+                    italic: instance.italic,
+                    metrics,
+                    location: instance.location,
+                    scale_x: 1.0,
+                    data: Arc::clone(&data),
+                    index,
+                    document: false,
+                };
+                let id = FaceId(self.faces.len() as u32);
+                self.faces.push(entry);
+                ids.push(id);
+            }
         }
         ids
     }
@@ -563,6 +721,7 @@ impl FontDb {
                 bold: f.bold,
                 italic: f.italic,
                 metrics: f.metrics,
+                location: f.location.clone(),
                 scale_x: scale_x * f.scale_x,
                 document: false,
             })
@@ -679,28 +838,7 @@ impl FontDb {
                 }
             }
         }
-        let generic =
-            if lower.contains("mono") || lower.contains("courier") || lower.contains("code") {
-                MONO_FALLBACK
-            } else if lower.contains("serif") && !lower.contains("sans")
-                || [
-                    "times",
-                    "roman",
-                    "garamond",
-                    "georgia",
-                    "book",
-                    "minion",
-                    "baskerville",
-                    "bodoni",
-                    "caslon",
-                ]
-                .iter()
-                .any(|k| lower.contains(k))
-            {
-                SERIF_FALLBACK
-            } else {
-                SANS_FALLBACK
-            };
+        let generic = generic_fallback(&lower);
         self.best_in_family(&generic.to_lowercase(), bold, italic)
             .or_else(|| {
                 self.faces.first().map(|_| FontChoice {
@@ -711,10 +849,53 @@ impl FontDb {
             })
     }
 
+    /// How `family` would be drawn (the regular face), without noting it as
+    /// missing: for font pickers and loaders.
+    pub fn resolve(&self, family: &str) -> Resolution {
+        let lower = family.trim().to_lowercase();
+        if let Some(c) = self.best_in_family(&lower, false, false) {
+            let document = self
+                .faces
+                .get(c.face.0 as usize)
+                .is_some_and(|f| f.document);
+            return if document {
+                Resolution::Embedded
+            } else {
+                Resolution::Exact
+            };
+        }
+        for sub in substitutes_for(&lower) {
+            if let Some(c) = self.best_in_family(&sub.to_lowercase(), false, false) {
+                return Resolution::Substitute {
+                    drawn_with: self.family(c.face).to_owned(),
+                };
+            }
+        }
+        // As `select` does: the generic family, else the first face.
+        let generic = generic_fallback(&lower);
+        let family = self
+            .best_in_family(&generic.to_lowercase(), false, false)
+            .map(|c| self.family(c.face))
+            .or_else(|| self.faces.first().map(|f| f.family.as_str()))
+            .unwrap_or(generic);
+        Resolution::Fallback {
+            drawn_with: family.to_owned(),
+        }
+    }
+
     fn with_face<R>(&self, id: FaceId, f: impl FnOnce(&FontRef<'_>) -> R) -> Option<R> {
+        self.with_face_at(id, |face, _| f(face))
+    }
+
+    /// Like `with_face`, also passing the face's place on the font's axes.
+    fn with_face_at<R>(
+        &self,
+        id: FaceId,
+        f: impl FnOnce(&FontRef<'_>, LocationRef<'_>) -> R,
+    ) -> Option<R> {
         let fd = self.faces.get(id.0 as usize)?;
         let face = FontRef::from_index(&fd.data, fd.index).ok()?;
-        Some(f(&face))
+        Some(f(&face, LocationRef::from(&fd.location)))
     }
 
     /// Horizontal scale of a face (below 1 for a synthetic condensed face).
@@ -732,15 +913,14 @@ impl FontDb {
     /// Maps characters to glyphs and advances (em units) in one face parse.
     pub fn shape_chars(&self, id: FaceId, chars: &[char]) -> Vec<(Option<u16>, f32)> {
         let scale_x = self.scale_x(id);
-        self.with_face(id, |f| {
+        self.with_face_at(id, |f, location| {
             let upem = units_per_em(f) / scale_x;
+            let advances = Advances::new(f, location);
             chars
                 .iter()
                 .map(|&c| {
                     let g = glyph_index(f, c).filter(|g| *g != 0);
-                    let adv = g
-                        .and_then(|g| glyph_advance(f, g))
-                        .map_or(0.0, |a| f32::from(a) / upem);
+                    let adv = g.and_then(|g| advances.get(f, g)).map_or(0.0, |a| a / upem);
                     (g, adv)
                 })
                 .collect()
@@ -750,15 +930,38 @@ impl FontDb {
 
     /// Advance of a glyph in em units.
     pub fn advance(&self, id: FaceId, glyph: u16) -> f32 {
+        let key = (id.0, glyph);
+        if let Some(v) = self
+            .varied_advances
+            .lock()
+            .ok()
+            .and_then(|m| m.get(&key).copied())
+        {
+            return v;
+        }
         let scale_x = self.scale_x(id);
-        self.with_face(id, |f| {
-            glyph_advance(f, glyph).map_or(0.0, |a| f32::from(a) * scale_x / units_per_em(f))
-        })
-        .unwrap_or(0.0)
+        let measured = self.with_face_at(id, |f, location| {
+            let advances = Advances::new(f, location);
+            let em = advances
+                .get(f, glyph)
+                .map_or(0.0, |a| a * scale_x / units_per_em(f));
+            (em, matches!(advances, Advances::Varied(_)))
+        });
+        let Some((em, varied)) = measured else {
+            return 0.0;
+        };
+        if varied && let Ok(mut m) = self.varied_advances.lock() {
+            if m.len() > 200_000 {
+                m.clear();
+            }
+            m.insert(key, em);
+        }
+        em
     }
 
     /// A face (other than `prefer`) that has a glyph for `ch`: for Arabic
-    /// and Hebrew a face of the script in `prefer`'s style (serif or sans).
+    /// and Hebrew a face of the script in `prefer`'s style (serif or sans),
+    /// for Indic scripts the script's Noto face.
     pub fn fallback_for(
         &self,
         ch: char,
@@ -821,7 +1024,7 @@ impl FontDb {
         }
         let scale_x = self.scale_x(id);
         let path = self
-            .with_face(id, |f| {
+            .with_face_at(id, |f, location| {
                 let mut b = OutlineBuilder {
                     path: Path::new(),
                     scale: 1.0 / units_per_em(f),
@@ -829,7 +1032,7 @@ impl FontDb {
                     drawn: false,
                 };
                 let outline = f.outline_glyphs().get(GlyphId::new(u32::from(glyph)))?;
-                let settings = DrawSettings::unhinted(Size::unscaled(), LocationRef::default());
+                let settings = DrawSettings::unhinted(Size::unscaled(), location);
                 outline.draw(settings, &mut b).ok()?;
                 // Glyphs without contours (spaces) have no outline.
                 b.drawn.then(|| Arc::new(b.path))
@@ -842,6 +1045,101 @@ impl FontDb {
             m.insert(key, path.clone());
         }
         path
+    }
+}
+
+/// One style a font file can draw: a static font's own, or a place on a
+/// variable font's axes.
+struct Instance {
+    location: Location,
+    bold: bool,
+    italic: bool,
+}
+
+/// The weights a variable font's regular and bold are entered at, clamped
+/// into its `wght` axis's range.
+const INSTANCE_WEIGHTS: [f32; 2] = [400.0, 700.0];
+
+/// The styles a face is entered as: itself for a static font; for a variable
+/// font, its regular and its bold (weights clamped into its `wght` axis's
+/// range; one face when both clamp to the same weight), each upright and
+/// italic where an `ital` axis offers both.
+fn instances(face: &FontRef<'_>) -> Vec<Instance> {
+    let axes = face.axes();
+    let wght = axes.iter().find(|a| a.tag() == Tag::new(b"wght"));
+    let ital = axes.iter().find(|a| a.tag() == Tag::new(b"ital"));
+    if wght.is_none() && ital.is_none() {
+        return vec![Instance {
+            location: Location::default(),
+            bold: is_bold(face),
+            italic: is_italic(face),
+        }];
+    }
+    // (weight, bold role): regular and bold, each clamped into the `wght`
+    // axis's range. The role, not the clamped weight, says which request a
+    // face answers (a 600-900 font's regular is 600, its bold 700); targets
+    // that clamp to one weight become one face with the regular role.
+    let weights: Vec<(Option<f32>, bool)> = match &wght {
+        Some(axis) => {
+            let mut targets: Vec<(Option<f32>, bool)> = Vec::new();
+            for (w, bold) in INSTANCE_WEIGHTS.iter().zip([false, true]) {
+                let w = w.max(axis.min_value()).min(axis.max_value());
+                if !targets.iter().any(|(t, _)| *t == Some(w)) {
+                    targets.push((Some(w), bold));
+                }
+            }
+            targets
+        }
+        None => vec![(None, is_bold(face))],
+    };
+    let slants: Vec<Option<f32>> = match &ital {
+        Some(axis) if axis.min_value() <= 0.0 && axis.max_value() >= 1.0 => {
+            vec![Some(0.0), Some(1.0)]
+        }
+        _ => vec![None],
+    };
+    let file_italic = is_italic(face);
+    let mut out = Vec::new();
+    for (weight, bold) in &weights {
+        for slant in &slants {
+            let mut settings: Vec<(&str, f32)> = Vec::new();
+            if let Some(w) = weight {
+                settings.push(("wght", *w));
+            }
+            if let Some(i) = slant {
+                settings.push(("ital", *i));
+            }
+            out.push(Instance {
+                location: axes.location(settings),
+                bold: *bold,
+                italic: slant.map_or(file_italic, |i| i >= 0.5),
+            });
+        }
+    }
+    out
+}
+
+/// Glyph advances in font units: the `hmtx` table at a static font's (or a
+/// variable font's default) location, else with the font's variations.
+enum Advances<'a> {
+    Default,
+    Varied(skrifa::metrics::GlyphMetrics<'a>),
+}
+
+impl<'a> Advances<'a> {
+    fn new(face: &FontRef<'a>, location: LocationRef<'a>) -> Self {
+        if location.coords().iter().all(|c| c.to_bits() == 0) {
+            Advances::Default
+        } else {
+            Advances::Varied(face.glyph_metrics(Size::unscaled(), location))
+        }
+    }
+
+    fn get(&self, face: &FontRef<'_>, glyph: u16) -> Option<f32> {
+        match self {
+            Advances::Default => glyph_advance(face, glyph).map(f32::from),
+            Advances::Varied(metrics) => metrics.advance_width(GlyphId::new(u32::from(glyph))),
+        }
     }
 }
 
@@ -1022,6 +1320,24 @@ pub mod embedded {
         include_bytes!("../fonts/Gelasio-Bold.ttf"),
         include_bytes!("../fonts/Gelasio-Italic.ttf"),
         include_bytes!("../fonts/Gelasio-BoldItalic.ttf"),
+        include_bytes!("../fonts/NotoSansDevanagari-Regular.ttf"),
+        include_bytes!("../fonts/NotoSansDevanagari-Bold.ttf"),
+        include_bytes!("../fonts/NotoSansBengali-Regular.ttf"),
+        include_bytes!("../fonts/NotoSansBengali-Bold.ttf"),
+        include_bytes!("../fonts/NotoSansGurmukhi-Regular.ttf"),
+        include_bytes!("../fonts/NotoSansGurmukhi-Bold.ttf"),
+        include_bytes!("../fonts/NotoSansGujarati-Regular.ttf"),
+        include_bytes!("../fonts/NotoSansGujarati-Bold.ttf"),
+        include_bytes!("../fonts/NotoSansOriya-Regular.ttf"),
+        include_bytes!("../fonts/NotoSansOriya-Bold.ttf"),
+        include_bytes!("../fonts/NotoSansTamil-Regular.ttf"),
+        include_bytes!("../fonts/NotoSansTamil-Bold.ttf"),
+        include_bytes!("../fonts/NotoSansTelugu-Regular.ttf"),
+        include_bytes!("../fonts/NotoSansTelugu-Bold.ttf"),
+        include_bytes!("../fonts/NotoSansKannada-Regular.ttf"),
+        include_bytes!("../fonts/NotoSansKannada-Bold.ttf"),
+        include_bytes!("../fonts/NotoSansMalayalam-Regular.ttf"),
+        include_bytes!("../fonts/NotoSansMalayalam-Bold.ttf"),
     ];
 
     /// Registers the bundled fonts (native builds add [`NATIVE_FONTS`]) and

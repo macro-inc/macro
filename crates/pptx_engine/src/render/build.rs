@@ -172,6 +172,21 @@ impl Builder<'_> {
             (Fill::Group, Some(g)) => g.clone(),
             (f, _) => f.clone(),
         };
+        // An Office 2016 chart whose fallback is not PowerPoint's own picture
+        // of it (Excel writes a "chart isn't available" text box) is drawn
+        // natively when the engine knows its kind. A picture fallback is
+        // PowerPoint's render of the unedited chart, so it stays.
+        if !matches!(s.kind, ShapeKind::Picture(_))
+            && let Some(chart) = super::chart::chart_ex_behind(s).and_then(|n| self.loader.part(&n))
+        {
+            let bbox = Rect::from_xywh(0.0, 0.0, s.xfrm.w, s.xfrm.h);
+            let mut nodes = Vec::new();
+            super::chart::chart_nodes(self, ctx, &chart, bbox, &world, &mut nodes);
+            if !nodes.is_empty() {
+                wrap_effects(&s.effects, s.xfrm.rect(), parent, nodes, out);
+                return;
+            }
+        }
         let mut nodes: Vec<Node> = Vec::new();
         match &s.kind {
             ShapeKind::Group(children) => {

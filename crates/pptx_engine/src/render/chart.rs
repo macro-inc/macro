@@ -6,7 +6,35 @@ use super::build::Builder;
 use super::scene::{Group, Node};
 use crate::chart::{ChartPart, THEME_OVERRIDE_REL, draw_chart};
 use crate::model::presentation::{PartRef, SlideContext};
+use crate::model::shape::Shape;
 use crate::path::{Affine, Path, Rect};
+use crate::xml::Ns;
+
+/// The chartEx part of an Office 2016 chart whose `mc:Fallback` shape
+/// `shape` is (the `mc:Choice` holds a graphic frame of chartex content).
+pub(crate) fn chart_ex_behind(shape: &Shape) -> Option<String> {
+    let doc = &shape.part.doc;
+    let fallback = doc.parent(shape.node)?;
+    if !(doc.ns(fallback) == Ns::MC && doc.local(fallback) == "Fallback") {
+        return None;
+    }
+    let ac = doc.parent(fallback)?;
+    let choice = doc
+        .children(ac)
+        .find(|&c| doc.ns(c) == Ns::MC && doc.local(c) == "Choice")?;
+    let frame = doc
+        .children(choice)
+        .find(|&c| doc.local(c) == "graphicFrame")?;
+    let data = doc.path(frame, Ns::A, &["graphic", "graphicData"])?;
+    if !doc
+        .attr(data, "uri")
+        .is_some_and(|u| u.ends_with("/chartex"))
+    {
+        return None;
+    }
+    let chart = doc.children(data).find(|&c| doc.local(c) == "chart")?;
+    shape.part.target(doc.attr_ns(chart, Ns::R, "id")?)
+}
 
 /// The name of a chart's `themeOverride` part, if it has one.
 pub(crate) fn theme_override_part(chart: &PartRef) -> Option<String> {

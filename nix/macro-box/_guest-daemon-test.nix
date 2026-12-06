@@ -9,8 +9,10 @@
 # runtime, which starts the waiting agent, then runs runtime transactions
 # through the daemon's Rust transaction against a fake agent (muppet's
 # maintenance bridge: ready and drain receipts) and a bundle the fake
-# harness serves as the computer's runtime bucket: one applied, one refused
-# (digest), one rolled back, another install refused (the agent runs), and
+# harness serves as the computer's runtime bucket: one applied (which keeps
+# the runtime it retired while the agent's child works in it, and a later
+# transaction prunes once it exits), one refused (digest), one rolled back,
+# another install refused (the agent runs), and
 # one interrupted by killing the daemon, which its next start rolls back. On the third socket the test
 # asks for the agent's commands one at a time: a deliver installs both
 # environment files and restarts the agent, a deliver with the browser
@@ -265,6 +267,8 @@ let
       ''
         import json
         import os
+        import subprocess
+        import sys
         import time
 
         CONTROL = "/run/macro-agent-runtime"
@@ -290,6 +294,14 @@ let
 
 
         runtime = identity()
+        # On the first runtime it leaves a child working in that runtime's
+        # bundle, as a call would: the unit's KillMode=process keeps it
+        # through the update's restart.
+        if runtime.startswith("${versions.install}:"):
+            subprocess.Popen(
+                [sys.executable, "-c", "import time\nwhile True:\n    time.sleep(60)", "hold-retired-runtime"],
+                cwd=f"{BUNDLES}/${versions.install}",
+            )
         while not os.path.exists(f"{STATE}/boot-head"):
             time.sleep(0.2)
         with open(f"{STATE}/boot-head") as file:
@@ -494,6 +506,17 @@ pkgs.testers.runNixOSTest {
         assert ready_runtime() == f"${versions.applied}:{digest}", ready_runtime()
         agent.succeed(f"test ! -e {bundles}/transaction.json && test ! -e /run/macro-agent-runtime/fence")
         assert agent.succeed(f"stat -c '%a %U' {bundles}/${versions.applied}/template.json").strip() == "444 root"
+
+    with subtest("an applied update keeps a retired runtime a process still runs from"):
+        # The fake agent's child, working in the installed runtime's bundle.
+        agent.succeed("pgrep -u macro -f hold-retired-runtime")
+        agent.succeed(f"test -d {bundles}/${versions.install}")
+        agent.succeed(f"test -d {bundles}/${versions.applied}")
+
+    with subtest("once that process exits, a later transaction prunes the runtime"):
+        agent.succeed("pkill -u macro -f hold-retired-runtime")
+        agent.wait_until_succeeds(f"test ! -e {bundles}/${versions.install}", timeout=900)
+        agent.succeed(f"test -d {bundles}/${versions.applied}")
 
     with subtest("a digest mismatch is refused and changes nothing"):
         result = outcome("${ids.digest}")

@@ -215,6 +215,18 @@ reason = "an agent teammate's own mailbox, read from Macro's index of the mail i
 entry = "http GET /internal/agent-mailboxes/user/{user_id}/index/{message_id}"
 reason = "an agent teammate's own mailbox, read from Macro's index of the mail it sends and receives at the mail vendor (crates/agent_mailbox, whose router and index have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
 
+[[entry_point]]
+entry = "http POST /email/agent-mailbox/expectations"
+reason = "an agent teammate's own mailbox at the mail vendor: the agent says which domain's automated mail should wake it (crates/agent_mailbox, whose router and service have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
+
+[[entry_point]]
+entry = "http POST /email/agent-mailbox/me/snapshots"
+reason = "an agent teammate snapshots a message of its own mailbox at the mail vendor for a channel card (crates/agent_mailbox, whose router, snapshot service and store have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
+
+[[entry_point]]
+entry = "http GET /email/agent-mailbox/snapshots/{snapshotId}"
+reason = "a channel participant reads a stored snapshot of a message from an agent teammate's own mailbox, for a channel card, after a check that they are in the channel (crates/agent_mailbox, whose router, snapshot service and store have their own tests); it reads no user's Gmail or Outlook inbox"
+
 # ------------------------------------------------------- not reached yet
 #
 # The product does call these; the harness or an emulator cannot yet make
