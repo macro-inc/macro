@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM connect_sessions WHERE customer_id = $1 AND external_user_id = $2 AND app_id IN ($3, $3 || ':api')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "631a3b42404a36eec9edf8dc07a503b1c1a88ae6ff7a33c5e641879d1c52373a"
+}

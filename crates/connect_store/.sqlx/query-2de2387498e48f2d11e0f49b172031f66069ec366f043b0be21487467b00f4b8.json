@@ -1,0 +1,130 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT state, customer_id, external_user_id, app_id, redirect_url, client_id, issuer, registration_kind, verifier_ciphertext, verifier_nonce, verifier_encrypted_data_key, verifier_kms_key_id, verifier_encryption_version, expires_at, consumed_at AS \"consumed_at?\", authorize_traceparent AS \"authorize_traceparent?\", tenant AS \"tenant?\", session_token AS \"session_token?\", created_at FROM oauth_states WHERE state = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "state",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "customer_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "external_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "app_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "redirect_url",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "client_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "issuer",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "registration_kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "verifier_ciphertext",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 9,
+        "name": "verifier_nonce",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 10,
+        "name": "verifier_encrypted_data_key",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 11,
+        "name": "verifier_kms_key_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "verifier_encryption_version",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 13,
+        "name": "expires_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 14,
+        "name": "consumed_at?",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 15,
+        "name": "authorize_traceparent?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 16,
+        "name": "tenant?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 17,
+        "name": "session_token?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 18,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "2de2387498e48f2d11e0f49b172031f66069ec366f043b0be21487467b00f4b8"
+}

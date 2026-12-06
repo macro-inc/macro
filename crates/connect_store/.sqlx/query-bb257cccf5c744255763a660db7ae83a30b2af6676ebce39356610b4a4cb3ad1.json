@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE customer_clients SET replaced_at = now() WHERE customer_id = $1 AND app_id = $2 AND replaced_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bb257cccf5c744255763a660db7ae83a30b2af6676ebce39356610b4a4cb3ad1"
+}

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM oauth_states WHERE customer_id = $1 AND external_user_id = $2 AND app_id IN ($3, $3 || ':api')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "10d808259ab99c3aabce33bfee58ff91eb62491ab1fec72aa39c3258895cd47e"
+}

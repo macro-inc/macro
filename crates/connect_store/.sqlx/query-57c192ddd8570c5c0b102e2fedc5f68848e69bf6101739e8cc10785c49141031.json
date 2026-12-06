@@ -1,0 +1,61 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT client_id, mcp_url, secret_ciphertext, secret_nonce, secret_encrypted_data_key,\nsecret_kms_key_id, secret_encryption_version FROM tenant_clients\nWHERE customer_id = $1 AND app_id = $2 AND tenant = $3\nAND ($4::text IS NULL OR client_id = $4) ORDER BY updated_at DESC LIMIT 1\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "client_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "mcp_url",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "secret_ciphertext",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 3,
+        "name": "secret_nonce",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 4,
+        "name": "secret_encrypted_data_key",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 5,
+        "name": "secret_kms_key_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "secret_encryption_version",
+        "type_info": "Int2"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "57c192ddd8570c5c0b102e2fedc5f68848e69bf6101739e8cc10785c49141031"
+}

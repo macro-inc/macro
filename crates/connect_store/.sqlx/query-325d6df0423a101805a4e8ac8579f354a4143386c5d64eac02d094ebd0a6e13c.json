@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE connections other SET status = 'needs_reauth', reauth_reason = $2, updated_at = now() FROM connections c WHERE c.id = $1 AND c.vendor_account IS NOT NULL AND other.id <> c.id AND other.customer_id = c.customer_id AND other.app_id = c.app_id AND other.vendor_account = c.vendor_account AND other.status = 'active' AND other.oauth_issuer = c.oauth_issuer AND other.oauth_client_id = c.oauth_client_id",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "325d6df0423a101805a4e8ac8579f354a4143386c5d64eac02d094ebd0a6e13c"
+}
