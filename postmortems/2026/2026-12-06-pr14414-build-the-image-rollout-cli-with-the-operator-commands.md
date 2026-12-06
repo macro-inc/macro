@@ -1,5 +1,5 @@
 ---
-pr: 00000
+pr: 14414
 title: "fix(ci): build the image roll-out CLI with the operator commands"
 date: 2026-12-06
 area: "ci"
