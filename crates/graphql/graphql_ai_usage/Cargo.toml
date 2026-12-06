@@ -6,7 +6,6 @@ publish = false
 
 [dependencies]
 ai_billing_core = { workspace = true }
-ai_usage_core = { workspace = true }
 ai_usage_outbound = { workspace = true }
 async-graphql = { workspace = true }
 futures = { workspace = true }
