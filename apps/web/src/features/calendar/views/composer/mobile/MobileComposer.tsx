@@ -1,11 +1,9 @@
-import { t } from '@app/lib/i18n';
 import { SheetFooter } from '@components/app/mobile/SheetFooter';
 import { SheetGroup } from '@components/app/mobile/SheetGroup';
 import { SheetRow } from '@components/app/mobile/SheetRow';
 import { virtualKeyboardVisible } from '@core/mobile/virtualKeyboard';
 import LocationIcon from '@icon/system/regular/map-pin.svg';
 import TextIcon from '@icon/system/regular/text-align-left.svg';
-import { Button } from '@ui';
 import {
   type Accessor,
   type ComponentProps,
@@ -42,7 +40,6 @@ export interface MobileComposerProps {
   titleIcon?: JSX.Element;
   saveError?: string;
   footerLeading?: JSX.Element;
-  onCancel?: () => void;
   resolveAppLink?: ComponentProps<typeof ComposerDescription>['resolveAppLink'];
 }
 
@@ -55,11 +52,11 @@ function MobileComposerFields(props: ParentProps<MobileComposerProps>) {
     props.scrollElement,
     title
   );
-  const optionalField = (field: ComposerOptionalField) => (
+  const textRow = (field: ComposerOptionalField) => (
     <SheetRow
       icon={
         // On the first line's height, as the text may wrap onto more lines.
-        <span class="flex h-8 items-center touch:h-9">
+        <span class="flex h-11 items-center">
           {field === 'description' ? (
             <TextIcon class="size-4" />
           ) : (
@@ -67,9 +64,13 @@ function MobileComposerFields(props: ParentProps<MobileComposerProps>) {
           )}
         </span>
       }
-      class="items-start py-1.5"
+      class="items-start"
     >
-      <ComposerTextRow field={field} resolveAppLink={props.resolveAppLink} />
+      <ComposerTextRow
+        field={field}
+        sheet
+        resolveAppLink={props.resolveAppLink}
+      />
     </SheetRow>
   );
   const footer = () => (
@@ -86,15 +87,7 @@ function MobileComposerFields(props: ParentProps<MobileComposerProps>) {
       </Show>
       <div class="flex items-center gap-2">
         {props.footerLeading}
-        <div class="min-w-0 flex-1" />
-        <Show when={props.onCancel}>
-          {(cancel) => (
-            <Button type="button" variant="ghost" size="lg" onClick={cancel()}>
-              {t('common.cancel')}
-            </Button>
-          )}
-        </Show>
-        <div class="min-w-0">
+        <div class="min-w-0 flex-1">
           <ComposerSubmit fullWidth />
         </div>
       </div>
@@ -116,18 +109,14 @@ function MobileComposerFields(props: ParentProps<MobileComposerProps>) {
         <MobileComposerTitle inputRef={setTitle} icon={props.titleIcon} />
         <PhoneDateGroup scrollElement={props.scrollElement} />
         <Show when={!model.isOutOfOffice()}>
-          <SheetGroup>{optionalField('description')}</SheetGroup>
+          <SheetGroup>{textRow('description')}</SheetGroup>
           <PhoneGuestsGroup />
-        </Show>
-        <Show when={!model.isOutOfOffice()}>
-          <SheetGroup>
-            <MobileComposerConference />
-          </SheetGroup>
         </Show>
         <SheetGroup>
           <Switch>
             <Match when={!model.isOutOfOffice()}>
-              {optionalField('location')}
+              <MobileComposerConference />
+              {textRow('location')}
             </Match>
             <Match when={model.isOutOfOffice()}>
               <MobileComposerDecline />
@@ -138,8 +127,8 @@ function MobileComposerFields(props: ParentProps<MobileComposerProps>) {
               </Show>
             </Match>
           </Switch>
+          <PhoneCalendarGroup />
         </SheetGroup>
-        <PhoneCalendarGroup />
         <ComposerNotices />
         {props.children}
       </div>

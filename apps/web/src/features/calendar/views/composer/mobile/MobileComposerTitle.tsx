@@ -15,7 +15,12 @@ export function MobileComposerTitle(
       <SheetRow
         icon={props.icon ?? <CalendarSwatch color={model.calendarColor()} />}
       >
-        <ComposerTitle inputRef={props.inputRef} />
+        {/* Return puts the keyboard away, and the sheet opens without it. */}
+        <ComposerTitle
+          autofocus={false}
+          submitOnEnter={false}
+          inputRef={props.inputRef}
+        />
       </SheetRow>
       <Show when={!model.isEdit()}>
         <SheetRow>
