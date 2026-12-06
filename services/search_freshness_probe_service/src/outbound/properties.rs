@@ -1,11 +1,11 @@
 //! The property probe's writes: a user-scoped text property named with the
 //! marker, and a document of the probe's own that holds its value.
 
-use models_properties::DataType;
-use models_properties::api::requests::{
+use properties_types::DataType;
+use properties_types::api::requests::{
     CreatePropertyDefinitionRequest, CreatePropertyScope, PropertyDataType, SetPropertyValue,
 };
-use models_properties::service::property_definition::PropertyDefinition;
+use properties_types::service::property_definition::PropertyDefinition;
 use reqwest::Method;
 use serde::Serialize;
 
@@ -17,7 +17,7 @@ use crate::domain::ports::PropertyWrites;
 #[cfg(test)]
 mod test;
 
-/// Mirrors `properties::inbound::axum_router::entities::SetEntityPropertyRequest`,
+/// Mirrors `properties_inbound::axum_router::entities::SetEntityPropertyRequest`,
 /// which lives beside its handler.
 #[derive(Serialize)]
 struct SetEntityProperty {

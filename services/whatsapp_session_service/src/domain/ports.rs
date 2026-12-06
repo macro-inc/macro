@@ -9,12 +9,16 @@ use chrono::{DateTime, Utc};
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
 use uuid::Uuid;
-use whatsapp_linked::domain::events::{
-    ChatUpdate, ClaimedSend, HistoryPage, InboundEvent, LookupAnswer, MediaImport, MessageAnchor,
-    OutboundMedia, PictureAnswer, PictureCheck, SessionScope,
+use whatsapp_linked_core::jid::PhoneNumber;
+use whatsapp_linked_core::models::GroupInfo;
+use {
+    whatsapp_linked_core::events::ChatUpdate, whatsapp_linked_core::events::ClaimedSend,
+    whatsapp_linked_core::events::HistoryPage, whatsapp_linked_core::events::InboundEvent,
+    whatsapp_linked_core::events::LookupAnswer, whatsapp_linked_core::events::MediaImport,
+    whatsapp_linked_core::events::MessageAnchor, whatsapp_linked_core::events::OutboundMedia,
+    whatsapp_linked_core::events::PictureAnswer, whatsapp_linked_core::events::PictureCheck,
+    whatsapp_linked_core::events::SessionScope,
 };
-use whatsapp_linked::domain::jid::PhoneNumber;
-use whatsapp_linked::domain::models::GroupInfo;
 
 /// Errors from taking, holding or announcing account locks.
 #[derive(Debug, thiserror::Error)]

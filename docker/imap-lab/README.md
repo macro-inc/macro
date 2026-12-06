@@ -18,14 +18,16 @@ by this lab. Remove the generated directory to issue a new local certificate.
 
 | Listener | Host port | Container port |
 | --- | --- | --- |
-| IMAP implicit TLS | 35993 | 31993 |
-| IMAP STARTTLS | 35143 | 31143 |
-| SMTP implicit TLS | 35465 | 31465 |
-| SMTP STARTTLS | 35587 | 31587 |
-| Mailpit HTTP | 35825 | 8025 |
-| LocalStack KMS | 35456 | 4566 |
+| IMAP implicit TLS | 19993 | 31993 |
+| IMAP STARTTLS | 19143 | 31143 |
+| SMTP implicit TLS | 19465 | 31465 |
+| SMTP STARTTLS | 19587 | 31587 |
+| Mailpit HTTP | 19825 | 8025 |
+| LocalStack KMS | 19456 | 4566 |
 
-All host listeners bind loopback. Set the `IMAP_LAB_*_PORT` Compose variables
+All host listeners bind loopback, below Linux's ephemeral range (32768-60999)
+and clear of the local stack windows (20000-31999), so no outbound connection
+can hold one when Compose binds it. Set the `IMAP_LAB_*_PORT` Compose variables
 and matching check arguments when another lab occupies these ports. SMTP
 submission passes through Dovecot authentication to Mailpit, which captures
 mail without external delivery. The server certificate covers
@@ -63,8 +65,8 @@ and credentials. The setup is safe to rerun against its existing fixture data.
 
 For task-owned SQS and Kafka listeners, start
 `docker compose -p macro-imap-lab -f docker/imap-lab/compose.yaml --profile e2e up -d sqs kafka`.
-Use `EMAIL_E2E_SQS_URL=http://127.0.0.1:37924` and
-`EMAIL_E2E_KAFKA_BROKERS=127.0.0.1:37992` with the Rust email E2E harness.
+Use `EMAIL_E2E_SQS_URL=http://127.0.0.1:16924` and
+`EMAIL_E2E_KAFKA_BROKERS=127.0.0.1:16992` with the Rust email E2E harness.
 Each scenario leases its own database, Redis database and queues.
 
 With an owner-only shell umask, FusionAuth may report that its mounted

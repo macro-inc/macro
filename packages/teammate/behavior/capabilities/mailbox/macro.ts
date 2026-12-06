@@ -145,7 +145,10 @@ export type Arrival = {
    * the agent anyway has none.
    */
   readonly expected: { readonly fromDomain: string } | undefined;
-  /** The server's trace the agent's turn joins; absent for mail found by catching up. */
+  /**
+   * The server's trace the agent's turn joins, from the message's
+   * `mail.received` event; absent for mail a catch-up found on its own.
+   */
   readonly traceparent: string | undefined;
   /**
    * The keys of the links in the mail (`linkKey`), read before the wake, so
@@ -154,16 +157,6 @@ export type Arrival = {
    */
   readonly links?: readonly string[];
 };
-
-/**
- * Opens the agent's own `mail.received` stream: `arrived` for each event,
- * `opened` each time the stream opens (the first time and after each drop).
- * Returns the stop.
- */
-export type MailEvents = (listener: {
-  readonly arrived: (arrival: Arrival) => void;
-  readonly opened: () => void;
-}) => Promise<() => void>;
 
 /** One arrival Macro recorded, by the id of its `mail.received` event. */
 export type Recorded = { readonly eventId: string; readonly arrival: Arrival };
@@ -181,36 +174,8 @@ export type MailArrivals = (
 /** The most arrivals one {@link MailArrivals} call returns. */
 export const arrivalsPage = 50;
 
-const mailEvents = ['mail.received'] as const;
-
 const expectedFrom = (fromDomain: string | undefined): Arrival['expected'] =>
   fromDomain === undefined ? undefined : { fromDomain };
-
-/** The agent's mail events, through the SDK, on a stream of their own. */
-export const sdkMailEvents =
-  ({ macro }: { readonly macro: () => Promise<Macro> }): MailEvents =>
-  async ({ arrived, opened }) => {
-    const connected = await macro();
-    const off = connected.events.on('mail.received', (event) =>
-      arrived({
-        messageId: event.metadata.messageId,
-        receivedAt: event.receivedAt.toISOString(),
-        injectionRisk: event.injectionRisk,
-        expected: expectedFrom(event.expectedFromDomain),
-        traceparent: event.traceparent,
-      })
-    );
-    // Its own stream, with its own filters: a stream's filters are fixed
-    // when it opens, and chat's and calls' were opened for theirs.
-    const stop = await connected.events.listen({
-      filters: [{ events: [...mailEvents] }],
-      onOpen: opened,
-    });
-    return () => {
-      stop();
-      off();
-    };
-  };
 
 /** The agent's recorded arrivals, through the SDK. */
 export const sdkMailArrivals =

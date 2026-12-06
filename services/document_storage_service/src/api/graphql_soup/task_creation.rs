@@ -4,12 +4,12 @@
 use std::sync::Arc;
 
 use complete_graph::{NewGraphqlTask, TaskCreation, TaskCreationError, TaskCreationFuture};
-use documents_hex::domain::models::{CreateTaskRequest, DocumentError, PropertyInput};
-use documents_hex::inbound::axum_router::create_task::{TaskCreateOnce, create_task_once};
-use documents_hex::outbound::pg_task_creation_leases::PgTaskCreationLeases;
-use entity_access::domain::models::MemberTeamRole;
-use entity_access::inbound::axum_extractors::{ExtractorError, user_team_receipt};
-use macro_authorization::MacroUserAuthentication;
+use documents_core::models::{CreateTaskRequest, DocumentError, PropertyInput};
+use documents_inbound::axum_router::create_task::{TaskCreateOnce, create_task_once};
+use documents_outbound::pg_task_creation_leases::PgTaskCreationLeases;
+use entity_access_core::models::MemberTeamRole;
+use entity_access_inbound::axum_extractors::{ExtractorError, user_team_receipt};
+use macro_authorization_core::models::MacroUserAuthentication;
 use model_owner::CreationPrincipal;
 use tracing::Instrument;
 
@@ -84,7 +84,7 @@ impl TaskCreation for DssTaskCreation {
                 pinned_property_definition_ids: task.pinned_property_definition_ids,
                 share_with_team: task
                     .share_with_team
-                    .unwrap_or_else(agent_correlation::context::may_share),
+                    .unwrap_or_else(agent_attribution::context::may_share),
             };
             // The create runs on its own task, so it finishes when the request
             // is dropped (a page reload) and the task does not wait, pending,
@@ -96,7 +96,7 @@ impl TaskCreation for DssTaskCreation {
             let create = async move {
                 create_task_once(&documents, &leases, &principal, team, id, request).await
             };
-            let outcome = match tokio::spawn(agent_correlation::context::capture(
+            let outcome = match tokio::spawn(agent_attribution::context::capture(
                 create.in_current_span(),
             ))
             .await

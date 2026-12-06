@@ -1,0 +1,9 @@
+id: rust-workflows-typed-actions
+snapshots:
+  ? |
+    fn f() -> Step<Use> { Step::new("Checkout").uses("actions", "checkout", "v6") }
+  : labels:
+    - source: Step::new("Checkout").uses("actions", "checkout", "v6")
+      style: primary
+      start: 22
+      end: 77
