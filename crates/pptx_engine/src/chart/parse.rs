@@ -9,9 +9,9 @@ use super::date::TimeUnit;
 use super::model::{
     AxisKind, AxisModel, Blanks, ChartModel, Crosses, DataRef, DataTableModel, GroupModel,
     Grouping, Kind, LabelModel, LabelPos, LabelsModel, LegendModel, LegendPos, MAX_POINTS,
-    MAX_SERIES, MAX_TRENDLINES, ManualLayout, MarkerModel, NumFmt, PointModel, RichPara, RichRun,
-    RichText, SeriesModel, ShapeProps, Side, Symbol, TextProps, TextSpec, Tick, TickLabels,
-    TitleModel, TrendKind, TrendlineModel,
+    MAX_SERIES, MAX_TRENDLINES, ManualLayout, MarkerModel, NumFmt, ParentLabels, PointModel,
+    RichPara, RichRun, RichText, SeriesModel, ShapeProps, Side, Symbol, TextProps, TextSpec, Tick,
+    TickLabels, TitleModel, TrendKind, TrendlineModel,
 };
 use super::style::Palette;
 use crate::model::color::{ColorContext, ColorMap, Rgba};
@@ -662,6 +662,7 @@ impl Cx<'_> {
                 .num(node, "gapDepth")
                 .map_or(150.0, |g| g.clamp(0.0, 500.0) as f32),
             connectors: None,
+            parent_labels: ParentLabels::default(),
         })
     }
 

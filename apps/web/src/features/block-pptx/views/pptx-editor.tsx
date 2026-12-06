@@ -207,6 +207,7 @@ import {
 } from '../primitives/create-pptx-shortcuts';
 import { createPresentationSession } from '../primitives/create-presentation-session';
 import { createRenderQueue } from '../primitives/create-render-queue';
+import { createRightPane } from '../primitives/create-right-pane';
 import { createSlideEditor } from '../primitives/create-slide-editor';
 import { createSmartArt } from '../primitives/create-smart-art';
 import {
@@ -815,7 +816,7 @@ export function PptxEditor() {
     painter.cancel();
     setSorterRaw(false);
     setFind(null);
-    setAnimationPane(false);
+    rightPane.close('animations');
     setPreviewing(false);
     setCellEdit(null);
     setTableRange(null);
@@ -979,6 +980,31 @@ export function PptxEditor() {
   const [guideHover, setGuideHover] = createSignal<
     'horizontal' | 'vertical' | undefined
   >();
+  /** Abandons the stage's pointer gesture (a drag, marquee or guide). */
+  const cancelStageGesture = () => {
+    textBoxStart = null;
+    setTextBoxPreview(null);
+    guides.cancel();
+    tableGesture = null;
+    setBorderGuide(null);
+    editor.cancelDrag();
+  };
+  /**
+   * Zooms by `factor` keeping the slide point under the client point (x, y)
+   * where it is. It reads the slide's own place before and after, so the
+   * canvas margins and the centering at fit don't shift it.
+   */
+  const zoomAt = (factor: number, x: number, y: number) => {
+    const before = scale();
+    if (before <= 0) return;
+    const from = stage.getBoundingClientRect();
+    const slideX = (x - from.left) / before;
+    const slideY = (y - from.top) / before;
+    zoomBy(factor);
+    const to = stage.getBoundingClientRect();
+    stageHost.scrollLeft += to.left + slideX * scale() - x;
+    stageHost.scrollTop += to.top + slideY * scale() - y;
+  };
   const pan = createStagePan({
     host: () => stageHost,
     canHoldSpace: () => {
@@ -986,6 +1012,35 @@ export function PptxEditor() {
       // Only the stage itself: Space elsewhere keeps its page meaning.
       const active = document.activeElement;
       return active === stage || active === stageHost;
+    },
+    touch: {
+      // The slide and the background around it, not the panels over it.
+      ownsTarget: (target) =>
+        target === stageHost ||
+        (target instanceof Element && !!target.closest('[data-stage-canvas]')),
+      stage: () => stage,
+      holdCanvas: () => setMenuTarget({ kind: 'canvas' }),
+      onContent: (e) => {
+        // A handle (or its finger target) is the stage's.
+        if (e.target instanceof SVGElement && e.target.closest('svg'))
+          return true;
+        const slide = session.currentSlide();
+        return !!slide && !!hitTest(slide.shapes, toSlide(e));
+      },
+      zoomed: () =>
+        zoom() !== 'fit' &&
+        (stageHost.scrollWidth > stageHost.clientWidth ||
+          stageHost.scrollHeight > stageHost.clientHeight),
+      zoomAt,
+      fit: () => setZoom('fit'),
+      settle: () => {
+        if (zoom() !== 'fit' && scale() < fitScale()) setZoom('fit');
+      },
+      swipe: (direction) => {
+        const count = session.outline()?.slides.length ?? 0;
+        const to = session.slideIndex() + direction;
+        if (to >= 0 && to < count) editor.goToSlide(to);
+      },
     },
   });
   /** While a handle is dragged, the pointer keeps that handle's cursor. */
@@ -1145,10 +1200,16 @@ export function PptxEditor() {
     setTableRange(null);
     // The second press of a double-click on text starts editing with the
     // word selected while still down, so a drag from it selects by words
-    // instead of moving the shape.
+    // instead of moving the shape. A finger's tap then drag moves the shape,
+    // as on phones and tablets.
     const slide = session.currentSlide();
     const hit =
-      clicks === 2 && !e.shiftKey && !toggle && !readonly() && !editor.editing()
+      clicks === 2 &&
+      e.pointerType !== 'touch' &&
+      !e.shiftKey &&
+      !toggle &&
+      !readonly() &&
+      !editor.editing()
         ? slide && hitTest(slide.shapes, at)
         : undefined;
     if (
@@ -2082,7 +2143,13 @@ export function PptxEditor() {
     },
   };
   session.registerPending(notesTyping.flush);
-  const [pane, setPane] = createSignal<PaneSection | null>(null);
+  /** The one pane right of the slide: Format, Animation, Selection, Comments or Spelling. */
+  const rightPane = createRightPane();
+  const pane = rightPane.format;
+  const setPane = (section: PaneSection | null) =>
+    section === null
+      ? rightPane.close('format')
+      : rightPane.show({ kind: 'format', section });
   const [backgroundDialog, setBackgroundDialog] = createSignal(false);
   /** Opens a Format pane tab, or the Format Background dialog. */
   const openFormatPane = (section?: PaneSection | 'background') => {
@@ -2093,8 +2160,8 @@ export function PptxEditor() {
   // ---- animations -----------------------------------------------------------
 
   const [ribbonTab, setRibbonTab] = createSignal('home');
-  const [animationPane, setAnimationPane] = createSignal(false);
-  const [selectionPane, setSelectionPane] = createSignal(false);
+  const animationPane = () => rightPane.is('animations');
+  const selectionPane = () => rightPane.is('selection');
   // ---- video and audio ------------------------------------------------------
   const mediaUrls = createMediaUrls(engine);
   /** The media shape playing over the stage. */
@@ -2104,14 +2171,7 @@ export function PptxEditor() {
     const shape = editor.selectedShape();
     return shape?.media && !editor.editing() ? shape : undefined;
   };
-  function toggleSelectionPane() {
-    const next = !selectionPane();
-    if (next) {
-      setAnimationPane(false);
-      setPane(null);
-    }
-    setSelectionPane(next);
-  }
+  const toggleSelectionPane = () => rightPane.toggle('selection');
   const [previewing, setPreviewing] = createSignal(false);
   /** The animation picked in the pane, on its slide. */
   const [pickedAnimation, setPickedAnimation] = createSignal<{
@@ -2141,7 +2201,7 @@ export function PptxEditor() {
   };
   const animationEnv = {
     pane: animationPane,
-    togglePane: () => setAnimationPane((v) => !v),
+    togglePane: () => rightPane.toggle('animations'),
     picked,
     pick: (index?: number) => {
       const slide = session.currentSlide();
@@ -2241,21 +2301,12 @@ export function PptxEditor() {
 
   // ---- review: comments and spelling ------------------------------------
 
-  /** Opening the Comments or Spelling pane closes the other task panes. */
-  const makeWayForReview = () => {
-    setPane(null);
-    setAnimationPane(false);
-    setSelectionPane(false);
-  };
   const comments = createComments({
     session,
     editor,
     canEdit: context.canEdit,
     author: () => context.currentUser?.() ?? { name: 'Author' },
-    onShowPane: () => {
-      makeWayForReview();
-      spellingPane.close();
-    },
+    pane: rightPane.slot('comments'),
   });
   const spell = createSpellCheck({
     engine,
@@ -2266,6 +2317,7 @@ export function PptxEditor() {
       context.canEdit() && !sorter() && presenting() === null && !previewing(),
   });
   const spellingPane = createSpellingPane({
+    pane: rightPane.slot('spelling'),
     session,
     spell,
     showWord: async (m) => {
@@ -2286,8 +2338,10 @@ export function PptxEditor() {
     return d && d.slide === session.currentSlide()?.id ? d : undefined;
   };
   const startSpelling = async () => {
+    // A pane opened while the dictionary loads keeps the slot.
+    const before = rightPane.pane();
     try {
-      await spellingPane.start();
+      await spellingPane.start(() => rightPane.pane() === before);
     } catch (error) {
       Telemetry.error(error, { surface: 'pptx-spelling' });
       // The pane opens once the dictionary has loaded.
@@ -2298,8 +2352,6 @@ export function PptxEditor() {
   /** Review ▸ Spelling (F7). */
   const openSpelling = () => {
     if (readonly()) return;
-    makeWayForReview();
-    comments.setPaneOpen(false);
     fireAndForget(startSpelling(), 'pptx-spelling');
   };
   /** The misspelled word right-clicked, for the menu's corrections. */
@@ -3220,7 +3272,7 @@ export function PptxEditor() {
             <div
               ref={stageHost}
               data-testid="pptx-stage-host"
-              class="relative min-h-0 min-w-0 flex-1 overflow-auto bg-inset"
+              class="relative min-h-0 min-w-0 flex-1 touch-none overflow-auto bg-inset"
               style={{ cursor: pan.cursor() }}
               onWheel={(e) => {
                 if (!e.ctrlKey && !e.metaKey) return;
@@ -3253,6 +3305,7 @@ export function PptxEditor() {
                 )}
               </Show>
               <div
+                data-stage-canvas
                 class="flex min-h-full min-w-full items-center justify-center"
                 style={{
                   width:
@@ -3320,14 +3373,7 @@ export function PptxEditor() {
                         onPointerDown={onPointerDown}
                         onPointerMove={onPointerMove}
                         onPointerUp={onPointerUp}
-                        onPointerCancel={() => {
-                          textBoxStart = null;
-                          setTextBoxPreview(null);
-                          guides.cancel();
-                          tableGesture = null;
-                          setBorderGuide(null);
-                          editor.cancelDrag();
-                        }}
+                        onPointerCancel={cancelStageGesture}
                         onDblClick={onDoubleClick}
                         onKeyDown={onStageKeyDown}
                         // Kobalte's trigger does not call onContextMenu; capture runs first.
@@ -3388,6 +3434,7 @@ export function PptxEditor() {
                           }
                           outlines={overlay().outlines}
                           showHandles={!readonly()}
+                          touch={pan.touching()}
                           rotatable={overlay().rotatable}
                           previews={overlay().previews}
                           marquee={overlay().marquee}
@@ -3740,14 +3787,7 @@ export function PptxEditor() {
                 </Show>
               </div>
             </div>
-            <Show
-              when={
-                spellingPane.open() &&
-                !selectionPane() &&
-                !animationPane() &&
-                !pane()
-              }
-            >
+            <Show when={spellingPane.open()}>
               <SpellingPane
                 pane={spellingPane}
                 readonly={readonly()}
@@ -3757,16 +3797,7 @@ export function PptxEditor() {
                 }}
               />
             </Show>
-            <Show
-              when={
-                comments.paneOpen() &&
-                !spellingPane.open() &&
-                !selectionPane() &&
-                !animationPane() &&
-                !pane() &&
-                session.currentSlide()
-              }
-            >
+            <Show when={comments.paneOpen() && session.currentSlide()}>
               {(slide) => (
                 <CommentsPane
                   comments={comments}
@@ -3779,14 +3810,7 @@ export function PptxEditor() {
                 />
               )}
             </Show>
-            <Show
-              when={
-                selectionPane() &&
-                !animationPane() &&
-                !pane() &&
-                session.currentSlide()
-              }
-            >
+            <Show when={selectionPane() && session.currentSlide()}>
               {(slide) => (
                 <SelectionPane
                   slide={slide()}
@@ -3811,13 +3835,13 @@ export function PptxEditor() {
                     )
                   }
                   onClose={() => {
-                    setSelectionPane(false);
+                    rightPane.close('selection');
                     refocus();
                   }}
                 />
               )}
             </Show>
-            <Show when={animationPane() && !pane()}>
+            <Show when={animationPane()}>
               <AnimationPane
                 env={env}
                 onSelectShape={(id) => {
@@ -3831,7 +3855,7 @@ export function PptxEditor() {
                   if (top) editor.select(top.id);
                 }}
                 onClose={() => {
-                  setAnimationPane(false);
+                  rightPane.close('animations');
                   refocus();
                 }}
               />

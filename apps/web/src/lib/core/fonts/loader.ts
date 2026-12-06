@@ -37,6 +37,9 @@ const key = (family: string) => family.trim().toLowerCase();
 
 const WEIGHTS = [100, 200, 300, 400, 500, 600, 700, 800, 900];
 
+/** The style a family's name is previewed in. */
+const REGULAR: FontStyle = { weight: 400, italic: false };
+
 export function createGoogleFonts(options: GoogleFontsOptions) {
   const { source, register } = options;
   const catalog = options.catalog ?? googleFamilies;
@@ -126,10 +129,14 @@ export function createGoogleFonts(options: GoogleFontsOptions) {
 
   /**
    * A CSS family that draws `name` in its own face, for a picker: Google's
-   * few-glyph file for the name, or the installed font.
+   * few-glyph file for `text` (the name itself by default), or the
+   * installed font.
    */
-  const preview = (name: string): Promise<string | undefined> => {
-    const k = key(name);
+  const preview = (
+    name: string,
+    text?: string
+  ): Promise<string | undefined> => {
+    const k = `${key(name)}\u0000${text ?? ''}`;
     let known = previews.get(k);
     if (!known) {
       const load = async (): Promise<string | undefined> => {
@@ -137,12 +144,18 @@ export function createGoogleFonts(options: GoogleFontsOptions) {
           const google = await family(name);
           if (!google || !source)
             return document.fonts.check(`12px "${name}"`) ? name : undefined;
-          const css = await source.stylesheet(
-            googleCssUrl(google, google.family)
-          );
-          const face = parseFontFaces(css)[0];
+          const glyphs = text ?? google.family;
+          const css = await source.stylesheet(googleCssUrl(google, glyphs));
+          // The upright regular: Google may list a family's italics first.
+          const faces = parseFontFaces(css);
+          const face = facesFor(faces, REGULAR, glyphs)[0] ?? faces[0];
           if (!face) return undefined;
-          const cssName = `${options.previewPrefix} ${google.family}`;
+          // One CSS family per glyph set: two subsets under one name would
+          // compete for the same characters.
+          const cssName =
+            text === undefined
+              ? `${options.previewPrefix} ${google.family}`
+              : `${options.previewPrefix} ${google.family} ${text}`;
           const font = new FontFace(cssName, `url(${face.url})`);
           await font.load();
           document.fonts.add(font);
