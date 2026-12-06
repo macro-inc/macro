@@ -2,9 +2,9 @@
 
 Agent teammates: AI team members, each a real Macro account with its own Macro
 computer, workspace repository and mailbox, behind `enable-agent-teammates`.
-Served at `/team_agents` by authentication_service; browser network and proxy
-pool routes run in agent_harness_service. Computer lifecycle is
-`hosted_runtimes`; seats are `teams`. Design:
+Served at `/team_agents` by authentication_service, browser network routes by
+agent_harness_service; admin: `proxy_admin`, `agent_admin`. Computers:
+`hosted_runtimes`; seats: `teams`. Design:
 [agent teammates](../../docs/design/agent-teammates.md); operations:
 [prod runbook](../../docs/runbooks/agent-teammates-prod.md), `tooling/teammates_admin`.
 
@@ -14,8 +14,8 @@ pool routes run in agent_harness_service. Computer lifecycle is
   computer; pre-purchase failures undo newest first, stopping to keep the
   account if keys/repo can't release (account deletion cascades those rows).
   Idempotent on `(team_id, purchase_key)` (409 before purchase).
-- `POST /team_agents` refuses an agent's program (`is_program_run`, 403): it
-  adds a member, mints a key and buys a computer.
+- `POST /team_agents` refuses an agent's program (`is_program_run`, 403);
+  `agent_admin` sends it as owner (internal key + id).
 - The flag is a rollout gate, never authorization. Enrollment checks the
   agent's creator (`agent_credentials::agent_teammates_enabled`), because
   PostHog targeting never matches an agent's own account.
@@ -42,5 +42,6 @@ pool routes run in agent_harness_service. Computer lifecycle is
   a mailbox; the web Mail pane uses `graphql_team_agent_mail`, not REST.
 - People (`domain::people`): owner only (programs, internal callers: 404).
   Records are the agent's pushed files, read live; Macro keeps nothing.
-- `GET /team_agents/me/costs` (`own_costs`) shares `PATCH /team_agents/me` auth
-  (agent's own key, creator's rollout) over `AgentModelCosts`.
+- `GET /team_agents/me/costs` and `/me/owner_time_zone` share `PATCH
+  /team_agents/me` auth (agent's own key, creator's rollout); the zone is
+  calendar_events' `PersonTimeZones`.

@@ -24,6 +24,7 @@ import {
   PdfDocumentContent,
   type PdfDocumentMethods,
 } from './PdfDocument';
+import { PdfSkeleton } from './PdfSkeleton';
 import { PdfSidePanelSections } from './sidepanel/PdfSidePanelSections';
 import { Tabs } from './Tabs';
 
@@ -47,7 +48,11 @@ export default function BlockPdf() {
     createMethodRegistration(blockHandle, methods);
 
   return (
-    <DocumentBlockContainer fileLabel="PDF" offersDownload>
+    <DocumentBlockContainer
+      fileLabel="PDF"
+      offersDownload
+      loadingFallback={<PdfSkeleton />}
+    >
       <PdfDocument
         documentId={documentId}
         documentVersionId={metadata()?.documentVersionId}

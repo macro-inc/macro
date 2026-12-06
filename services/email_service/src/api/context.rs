@@ -49,6 +49,12 @@ pub(crate) type MailboxInitializer =
         PgMailboxInitialization,
         MicrosoftGrantSource,
     >;
+pub(crate) type ImapConnectionSvc = email::domain::mailbox::imap_connection::ImapConnectionService<
+    crate::outbound::imap_connection::PgImapConnections,
+    crate::outbound::imap_connection::ImapConnectionClient,
+    crate::outbound::imap_connection::ImapEnrollment,
+>;
+
 pub(crate) type EmailSvc = EmailServiceImpl<
     EmailPgRepo,
     FrecencyQueryServiceImpl<FrecencyPgStorage>,
@@ -179,8 +185,13 @@ pub(crate) type InvitationSvc = email::domain::invitations::InvitationService<
 
 #[derive(Clone, FromRef)]
 pub(crate) struct ApiContext {
+    pub imap_connections: Arc<ImapConnectionSvc>,
     pub gmail_push: Arc<GmailPushSvc>,
     pub agent_mailboxes: Arc<crate::composition::agent_mailboxes::AgentMailboxSvc>,
+    /// Snapshots of agent mail for channel cards.
+    pub agent_mail_snapshots: Arc<crate::composition::agent_mailboxes::MailSnapshotsSvc>,
+    /// The operator's `mail` commands.
+    pub agent_mail_admin: Arc<crate::composition::agent_mailboxes::MailAdminSvc>,
     /// Mail arriving in agent mailboxes, from the provider's webhook.
     pub agent_mail_arrivals: Arc<crate::composition::agent_mailboxes::MailArrivalsSvc>,
     /// The provider webhook's signing secret.
@@ -266,6 +277,34 @@ impl ApiContext {
     > {
         agent_mailbox::inbound::axum_router::AgentMailboxRouterState {
             service: self.agent_mailboxes.clone(),
+            authorization_state: self.authorization_state.clone(),
+        }
+    }
+
+    /// The agent mail snapshot routes' state.
+    pub(crate) fn agent_mail_snapshot_router_state(
+        &self,
+    ) -> agent_mailbox::inbound::axum_router::MailSnapshotRouterState<
+        crate::composition::agent_mailboxes::MailSnapshotsSvc,
+        AuthorizationService,
+    > {
+        agent_mailbox::inbound::axum_router::MailSnapshotRouterState {
+            snapshots: self.agent_mail_snapshots.clone(),
+            authorization_state: self.authorization_state.clone(),
+        }
+    }
+
+    /// The operator mail route's state: the mail admin and request
+    /// authorization.
+    pub(crate) fn mail_admin_router_state(
+        &self,
+    ) -> agent_mailbox::inbound::admin_router::MailAdminRouterState<
+        Arc<crate::composition::agent_mailboxes::AgentMailboxSvc>,
+        agent_mailbox::outbound::deadsimple::DeadSimple,
+        AuthorizationService,
+    > {
+        agent_mailbox::inbound::admin_router::MailAdminRouterState {
+            admin: self.agent_mail_admin.clone(),
             authorization_state: self.authorization_state.clone(),
         }
     }

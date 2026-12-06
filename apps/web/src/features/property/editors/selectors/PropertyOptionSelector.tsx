@@ -5,11 +5,12 @@ import { useKeyPressed } from '@core/util/useKeyPressed';
 import CircleDashedEmpty from '@icon/system/regular/circle-dashed.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { useSearchInputFocus } from '@property/utils';
 import { ERROR_MESSAGES } from '@property/utils/errorHandling';
 import { Hotkey } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
+import { Spinner } from '@ui/components/Spinner';
 import { cn } from '@ui/utils/classname';
 import type { JSX, ParentComponent } from 'solid-js';
 import {
@@ -345,11 +346,7 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
         <div class="size-3 shrink-0">
           <Show
             when={!isAddingOption()}
-            fallback={
-              <div class="size-3 animate-spin">
-                <LoadingSpinner />
-              </div>
-            }
+            fallback={<Spinner size="sm" decorative class="size-3" />}
           >
             <PlusIcon class="size-3" />
           </Show>
@@ -360,17 +357,7 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
   );
 
   return (
-    <Show
-      when={!props.isLoading}
-      fallback={
-        <div class="flex items-center justify-center py-8">
-          <div class="w-5 h-5 animate-spin">
-            <LoadingSpinner />
-          </div>
-          <span class="ml-2 text-ink-muted">Loading options...</span>
-        </div>
-      }
-    >
+    <Show when={!props.isLoading} fallback={<PropertyOptionRowsSkeleton />}>
       <Show when={!props.error}>
         <div>
           <Show when={showSearchInput()}>
@@ -520,3 +507,21 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
     </Show>
   );
 };
+
+const OPTION_ROW_WIDTHS = [96, 72, 120, 84, 104] as const;
+
+/** A select popover's option rows while its options load. */
+export function PropertyOptionRowsSkeleton() {
+  return (
+    <Skeleton.Root label="Loading options" class="flex flex-col p-1">
+      <For each={OPTION_ROW_WIDTHS}>
+        {(width) => (
+          <span class="flex h-8 items-center gap-2 px-2">
+            <Skeleton.Box radius="sm" class="size-3" />
+            <Skeleton.Line size="sm" width={width} />
+          </span>
+        )}
+      </For>
+    </Skeleton.Root>
+  );
+}

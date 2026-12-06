@@ -1,16 +1,18 @@
-// An agent's credential request in a channel timeline, with no backend: the
-// request's live state and the viewer's vault live in memory. The URL picks
-// the state (`scenario`), what is asked (`need`), how answers go (`answer`)
-// and the theme; the test reads what the card asked of the app from
+// An agent's request in a channel timeline, with no backend: the request's
+// live state and the viewer's vault live in memory. The URL picks the kind
+// (`kind=approval`), the state (`scenario`), what is asked (`need`), how
+// answers go (`answer`) and the theme; the test reads what the card asked of the app from
 // `window.calls`.
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { For, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { AgentRequestsProvider } from '../context/agent-requests-context';
+import type { ApprovalRequestState } from '../core/approval';
 import type {
-  AgentRequestEvent,
+  ApprovalRequestEvent,
   CredentialNeed,
+  CredentialRequestEvent,
   CredentialRequestState,
   VaultPickerItem,
 } from '../core/request';
@@ -20,7 +22,9 @@ import {
   type FakeCalls,
 } from '../tests/fake-context';
 import { AgentRequestCard } from '../views/agent-request-card';
+import { AgentApprovalCard } from '../views/approval-card';
 import { MobileAgentRequestCard } from '../views/mobile/agent-request-card';
+import { MobileAgentApprovalCard } from '../views/mobile/approval-card';
 import '@fontsource-variable/inter';
 import '../../../index.css';
 
@@ -46,7 +50,7 @@ const NAMES: Record<string, string> = {
 };
 
 const need: CredentialNeed = params.get('need') === 'card' ? 'card' : 'login';
-const request: AgentRequestEvent = {
+const request: CredentialRequestEvent = {
   requestId: 'request-1',
   kind: 'credential',
   need,
@@ -135,12 +139,62 @@ const STATES: Record<string, CredentialRequestState> = {
   // Still open on the server; its time ran out an hour ago.
   expired: { ...base, expiresAt: '2026-12-03T14:00:00Z' },
 };
+// `kind=approval`: the agent asks to pay, with a screenshot of the checkout
+// (`screenshot=none` leaves it out).
+const approvalRequest: ApprovalRequestEvent = {
+  requestId: 'approval-1',
+  kind: 'approval',
+  danger: 'payment',
+  screenshot:
+    params.get('screenshot') === 'none'
+      ? null
+      : { fileId: 'checkout-shot', width: 1280, height: 800 },
+  purpose:
+    'The domain renewal is in the cart at $120 for a year. Pay with the company card now?',
+  agentUserId: AGENT,
+  expiresAt: '2026-12-03T16:00:00Z',
+  addressedTo: [OWNER],
+};
+const CHECKOUT = `data:image/svg+xml,${encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="800" viewBox="0 0 1280 800"><rect width="1280" height="800" fill="#f4f4f5"/><rect x="0" y="0" width="1280" height="72" fill="#18181b"/><text x="40" y="46" font-family="sans-serif" font-size="28" fill="#fafafa">Registrar · Checkout</text><rect x="80" y="130" width="720" height="560" rx="16" fill="#ffffff" stroke="#e4e4e7"/><text x="120" y="200" font-family="sans-serif" font-size="32" fill="#18181b">team-domain.example</text><text x="120" y="250" font-family="sans-serif" font-size="24" fill="#52525b">Renewal · 1 year</text><text x="680" y="250" font-family="sans-serif" font-size="28" fill="#18181b" text-anchor="end">$120.00</text><rect x="860" y="130" width="340" height="300" rx="16" fill="#ffffff" stroke="#e4e4e7"/><text x="900" y="200" font-family="sans-serif" font-size="24" fill="#52525b">Total</text><text x="900" y="250" font-family="sans-serif" font-size="40" fill="#18181b">$120.00</text><rect x="900" y="330" width="260" height="64" rx="12" fill="#2563eb"/><text x="1030" y="372" font-family="sans-serif" font-size="24" fill="#ffffff" text-anchor="middle">Pay now</text></svg>'
+)}`;
+const approvalBase: ApprovalRequestState = {
+  requestId: 'approval-1',
+  status: 'open',
+  answeredBy: null,
+  answeredAt: null,
+  expiresAt: approvalRequest.expiresAt,
+  canAnswer: true,
+};
+const APPROVAL_STATES: Record<string, ApprovalRequestState> = {
+  owner: approvalBase,
+  member: { ...approvalBase, canAnswer: false },
+  approved: {
+    ...approvalBase,
+    status: 'approved',
+    answeredBy: OWNER,
+    answeredAt: '2026-12-03T14:20:00Z',
+    canAnswer: false,
+  },
+  declined: {
+    ...approvalBase,
+    status: 'declined',
+    answeredBy: OWNER,
+    answeredAt: '2026-12-03T14:20:00Z',
+    canAnswer: false,
+  },
+  expired: { ...approvalBase, expiresAt: '2026-12-03T14:00:00Z' },
+};
+const approval = params.get('kind') === 'approval';
+
 const answer = params.get('answer');
 const answerAs: FakeAnswer =
   answer === 'review' || answer === 'forbidden' ? answer : 'share';
 
 const { context, calls } = createFakeAgentRequestsContext({
   states: [STATES[scenario] ?? base],
+  approvals: [APPROVAL_STATES[scenario] ?? approvalBase],
+  screenshots: { 'checkout-shot': CHECKOUT },
   items: [...CROWD, ...VAULT],
   answerAs,
   viewer: OWNER,
@@ -180,10 +234,29 @@ function Fixture() {
       >
         <For each={MESSAGES}>{(message) => <Message {...message} />}</For>
         <Show
-          when={touch}
-          fallback={<AgentRequestCard eventId="event-1" request={request} />}
+          when={approval}
+          fallback={
+            <Show
+              when={touch}
+              fallback={
+                <AgentRequestCard eventId="event-1" request={request} />
+              }
+            >
+              <MobileAgentRequestCard eventId="event-1" request={request} />
+            </Show>
+          }
         >
-          <MobileAgentRequestCard eventId="event-1" request={request} />
+          <Show
+            when={touch}
+            fallback={
+              <AgentApprovalCard eventId="event-1" request={approvalRequest} />
+            }
+          >
+            <MobileAgentApprovalCard
+              eventId="event-1"
+              request={approvalRequest}
+            />
+          </Show>
         </Show>
         <Message name="Sam Ortiz" text="Thanks, I’ll keep an eye on it." />
       </main>

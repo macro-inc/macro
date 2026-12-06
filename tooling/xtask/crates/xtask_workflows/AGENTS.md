@@ -44,7 +44,7 @@ derived from them (`checks.lock`, `.github/actionlint.yaml`, the typed bindings 
   `cloud_storage_tests.rs` reuse the jobs of the PR checks `web_app_check_main.rs` and
   `code_check_cloud_storage.rs` over the changes since `main` last passed
   (`scripts/main_tests_base.sh`).
-- `teammate_runtime_release.rs` publishes the catalog from `main`, embedding
-  `scripts/agent_runtime_pack.sh` (shared with `xtask_local/teammate_runtime.rs` —
-  keep free of CI-only state) and `agent_runtime_bundle.sh`.
+- `teammate_runtime_release.rs` builds with `scripts/agent_runtime_pack.sh` (shared with
+  `xtask_local/teammate_runtime.rs`: no CI-only state) and `agent_runtime_bundle.sh`;
+  `teammates_admin runtime publish` versions and writes the release.
   `check_teammate_runtime_version.rs` checks major template contract bumps.
