@@ -95,7 +95,7 @@ function Fixture() {
                             setActiveTab={setTab}
                           >
                             <main class="flex h-screen min-h-0 flex-col bg-page text-ink">
-                              <Suspense>
+                              <Suspense fallback={null}>
                                 <div class="flex min-h-0 flex-1 flex-col">
                                   <Channel
                                     channelId={CHANNEL_ID}

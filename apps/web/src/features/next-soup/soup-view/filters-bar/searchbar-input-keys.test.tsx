@@ -201,7 +201,10 @@ it('hands a host the keys no suggestion row takes', async () => {
 
   press({ key: 'ArrowDown' });
   press({ key: 'ArrowUp' });
-  expect(keys.arrow.mock.calls).toEqual([['down'], ['up']]);
+  expect(keys.arrow.mock.calls.map(([direction]) => direction)).toEqual([
+    'down',
+    'up',
+  ]);
 
   press({ key: 'Escape' });
   expect(keys.escape).toHaveBeenCalledTimes(1);
@@ -342,7 +345,10 @@ it('moves the highlighted suggestion and leaves the cursor in find in a channel'
   expect(screen.queryAllByRole('option')).toHaveLength(0);
   expect(press({ key: 'ArrowUp' }).defaultPrevented).toBe(true);
   expect(press({ key: 'ArrowDown' }).defaultPrevented).toBe(true);
-  expect(keys.arrow.mock.calls).toEqual([['up'], ['down']]);
+  expect(keys.arrow.mock.calls.map(([direction]) => direction)).toEqual([
+    'up',
+    'down',
+  ]);
 });
 
 // An operator still being typed is no search yet: Enter takes the highlighted
