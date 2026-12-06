@@ -4,7 +4,9 @@ use teammate_guest_protocol::runtime::GuestRuntimeOutcome;
 
 use super::*;
 use crate::domain::enrollment::{EnrollmentGeneration, GuestSecret};
-use crate::domain::guest::command::{GuestCommandStore, GuestPresence, Sent, SentCommand};
+use crate::domain::guest::command::{
+    self, GuestCommandStore, GuestPresence, Pruned, RecordedOutcome, Sent, SentCommand,
+};
 use crate::domain::guest::{
     ClaimVerdict, GuestClaim, GuestConnection, GuestConnectionId, GuestCredential,
     GuestCredentialId, GuestStore, HarnessReplica, StoredCredential,
@@ -484,11 +486,11 @@ async fn a_command_is_recorded_by_id_and_keeps_its_first_outcome(pool: PgPool) {
     assert!(!replayed.first);
     assert_eq!(
         guests.outcome(command.id).await.unwrap(),
-        Some(applied.clone())
+        Some(RecordedOutcome::Guest(applied.clone()))
     );
     assert_eq!(
         guests.record_sent(&command).await.unwrap(),
-        Sent::Finished(applied)
+        Sent::Finished(RecordedOutcome::Guest(applied))
     );
     assert!(
         !guests
@@ -524,4 +526,158 @@ async fn a_command_is_recorded_by_id_and_keeps_its_first_outcome(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(first_ack, second_ack);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn retention_deletes_old_finished_commands_but_each_kinds_newest(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgComputerRepo::new(pool.clone());
+    host(&repo, "fixture-host", 31, 7, 3).await;
+    let computer = bought(&repo, 1).await;
+    let other_computer = bought(&repo, 2).await;
+    let old_update = Uuid::from_u128(0x1);
+    let older_update = Uuid::from_u128(0x2);
+    let recent_update = Uuid::from_u128(0x3);
+    let in_flight_status = Uuid::from_u128(0x4);
+    let newest_status = Uuid::from_u128(0x5);
+    let other_computers_update = Uuid::from_u128(0x6);
+    sqlx::query!(
+        r#"
+        INSERT INTO hosted_runtime_guest_command
+            (id, computer_id, capability, deadline_ms, sent_at, outcome, outcome_at)
+        VALUES
+            ($1, $7, 'runtimeUpdate', 60000, $9::timestamptz - interval '9 days', '{}', $9 - interval '9 days'),
+            ($2, $7, 'runtimeUpdate', 60000, $9 - interval '10 days', '{}', $9 - interval '10 days'),
+            ($3, $7, 'runtimeUpdate', 60000, $9 - interval '1 day', '{}', $9 - interval '1 day'),
+            ($4, $7, 'runtimeStatus', 2592000000, $9 - interval '20 days', NULL, NULL),
+            ($5, $7, 'runtimeStatus', 60000, $9 - interval '15 days', '{}', $9 - interval '15 days'),
+            ($6, $8, 'runtimeUpdate', 60000, $9 - interval '30 days', '{}', $9 - interval '30 days')
+        "#,
+        old_update,
+        older_update,
+        recent_update,
+        in_flight_status,
+        newest_status,
+        other_computers_update,
+        computer.id.as_uuid(),
+        other_computer.id.as_uuid(),
+        now(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let guests = PgGuests::new(pool.clone());
+    assert_eq!(
+        command::prune(&guests, now()).await.unwrap(),
+        Pruned {
+            expired: 0,
+            deleted: 2
+        }
+    );
+    // A second round, as another replica's, finds nothing more.
+    assert_eq!(
+        command::prune(&guests, now()).await.unwrap(),
+        Pruned {
+            expired: 0,
+            deleted: 0
+        }
+    );
+
+    let kept = sqlx::query_scalar!("SELECT id FROM hosted_runtime_guest_command ORDER BY id")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        kept,
+        vec![
+            recent_update,
+            in_flight_status,
+            newest_status,
+            other_computers_update
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_command_without_an_outcome_expires_after_its_deadline_and_grace(pool: PgPool) {
+    insert_team(&pool).await;
+    let repo = PgComputerRepo::new(pool.clone());
+    host(&repo, "fixture-host", 31, 7, 3).await;
+    let computer = bought(&repo, 1).await;
+    let overdue = Uuid::from_u128(0x1);
+    let in_grace = Uuid::from_u128(0x2);
+    let before_deadline = Uuid::from_u128(0x3);
+    let finished = Uuid::from_u128(0x4);
+    // A one-minute deadline that passed 29 minutes ago, one that passed 2
+    // minutes ago (inside the 5-minute grace), a 15-minute deadline 10
+    // minutes in, and one past its deadline with the guest's outcome.
+    sqlx::query!(
+        r#"
+        INSERT INTO hosted_runtime_guest_command
+            (id, computer_id, capability, deadline_ms, sent_at, outcome, outcome_at)
+        VALUES
+            ($1, $5, 'runtimeUpdate', 60000, $6::timestamptz - interval '30 minutes', NULL, NULL),
+            ($2, $5, 'runtimeUpdate', 60000, $6 - interval '3 minutes', NULL, NULL),
+            ($3, $5, 'homeRebuild', 900000, $6 - interval '10 minutes', NULL, NULL),
+            ($4, $5, 'runtimeStatus', 60000, $6 - interval '30 minutes', $7, $6 - interval '29 minutes')
+        "#,
+        overdue,
+        in_grace,
+        before_deadline,
+        finished,
+        computer.id.as_uuid(),
+        now(),
+        serde_json::to_value(GuestOutcome::Runtime(RuntimeOutcome::Busy {})).unwrap(),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let guests = PgGuests::new(pool.clone());
+    assert_eq!(
+        command::prune(&guests, now()).await.unwrap(),
+        Pruned {
+            expired: 1,
+            deleted: 0
+        }
+    );
+    assert_eq!(
+        guests.outcome(overdue).await.unwrap(),
+        Some(RecordedOutcome::Expired)
+    );
+    assert_eq!(guests.outcome(in_grace).await.unwrap(), None);
+    assert_eq!(guests.outcome(before_deadline).await.unwrap(), None);
+    assert_eq!(
+        guests.outcome(finished).await.unwrap(),
+        Some(RecordedOutcome::Guest(GuestOutcome::Runtime(
+            RuntimeOutcome::Busy {}
+        )))
+    );
+
+    // The guest's outcome after the expiry is not kept, and a retry finds
+    // the command expired.
+    let late = guests
+        .record_outcome(
+            computer.id,
+            overdue,
+            &GuestOutcome::Runtime(RuntimeOutcome::Busy {}),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(!late.first);
+    assert_eq!(
+        guests
+            .record_sent(&SentCommand {
+                id: overdue,
+                computer_id: computer.id,
+                capability: Capability::RuntimeUpdate,
+                deadline: std::time::Duration::from_secs(60),
+                traceparent: None,
+            })
+            .await
+            .unwrap(),
+        Sent::Finished(RecordedOutcome::Expired)
+    );
 }
