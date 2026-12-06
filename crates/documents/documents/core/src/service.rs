@@ -15,7 +15,7 @@ use permissions_types::share_permission::team_share::{
     authorize_team_share,
 };
 use permissions_types::share_permission::{
-    LinkShare, SharePermissionV2, UpdateSharePermissionRequestV2,
+    LinkShare, LinkShareState, SharePermissionV2, UpdateSharePermissionRequestV2,
 };
 use properties_types::EntityReference;
 use properties_types::api::SetPropertyValue;
@@ -2083,10 +2083,16 @@ impl<
                     .get_owner_team(&owner)
                     .await
                     .map_err(|e| DocumentError::Internal(e.into()))?;
-                SharePermissionV2::new_document_share_permission(
-                    file_type,
-                    owner_team.map(|team| team.default_link_share),
-                )
+                // Unshared tasks must not inherit a team or public link default.
+                // Creation-time grants select their pinned policy scope.
+                if document.sub_type == Some(DocumentSubType::Task) && !document.share_with_team {
+                    SharePermissionV2::from_link_share_state(LinkShareState::Off)
+                } else {
+                    SharePermissionV2::new_document_share_permission(
+                        file_type,
+                        owner_team.map(|team| team.default_link_share),
+                    )
+                }
             }
             InitialLinkShare::Exact(state) => SharePermissionV2::from_link_share_state(state),
         };

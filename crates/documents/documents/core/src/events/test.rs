@@ -355,6 +355,7 @@ mod access {
 
     fn appearance_update() -> DocumentTopicEvent {
         DocumentTopicEvent::Updated(DocumentUpdatedMetadata {
+            is_task: None,
             appearance_change: Some([
                 entity_kind::EntityAppearance::default(),
                 entity_kind::EntityAppearance::default(),
