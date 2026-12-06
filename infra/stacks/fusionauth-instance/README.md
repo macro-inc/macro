@@ -58,11 +58,49 @@ bun update-theme-message.ts dev --apply  # only after authorization
 
 Merging or deploying this stack does **not** apply the copy. Run the updater
 separately for the authorized environment. A JSON Patch `test` prevents a stale
-read from overwriting another message edit; preview again after a conflict.
+read from overwriting another message or template edit; preview again after a conflict.
 For rollback, restore the prior value of this property in the theme editor,
 or remove it if it was previously inherited.
 
+## Hidden magic link
+
+`hide-theme-magic-link.ts` removes "Login with a magic link" from the hosted
+sign-in page by passing `passwordlessEnabled=false` to `alternativeLogins` in
+the theme's OAuth authorize template, as FusionAuth's register page already
+does. That page has nowhere to enter the code our passwordless email sends.
+Keep the application's `passwordlessConfigurationEnabled` on: Macro's email-code
+sign-in calls `/api/passwordless/start`, which FusionAuth refuses (400
+`[disabled]applicationId`) for an application with passwordless disabled.
+
+It shares `theme-api.ts` with the message updater, so it also adds missing keys
+and templates and guards the edit with a JSON Patch `test`. It refuses to edit a
+template that renders the link any other way.
+
+```sh
+bun hide-theme-magic-link.ts dev          # read-only preview (or use prod)
+bun hide-theme-magic-link.ts dev --apply  # only after authorization
+```
+
+For rollback, change `passwordlessEnabled=false` back to
+`passwordlessEnabled=passwordlessEnabled` in the theme editor's OAuth authorize
+template.
+
 Use Biome from `nix develop` to match infrastructure CI.
+
+## Microsoft email verification
+
+The Microsoft reconcile lambda requires a signature-verified ID token with an
+email matching UserInfo when supplied, the email used for account linking. Work and school
+accounts must carry a positive `xms_edov` claim. Consumer accounts may omit it,
+so absence is accepted only when the signed token has Microsoft's exact
+consumer tenant ID and issuer. Explicit false, null, or malformed claim values
+remain rejected, including for consumers. Email suffixes and guest `idp` claims
+do not qualify an account for the exception.
+
+Microsoft's [domain-owner verification policy](https://learn.microsoft.com/en-us/entra/identity-platform/reference-breaking-changes#omission-of-email-claims-with-an-unverified-domain-owner)
+considers MSA email verified; its [consumer discovery document](https://login.microsoftonline.com/consumers/v2.0/.well-known/openid-configuration)
+defines the issuer. FusionAuth [only passes signature-verified ID tokens to the lambda](https://fusionauth.io/docs/lambdas/reconcile/openid-connect-response-reconcile).
+The provider must retain issuer discovery and `emailVerifiedClaim: xms_edov`.
 
 # TODO
 - [ ] configure idps

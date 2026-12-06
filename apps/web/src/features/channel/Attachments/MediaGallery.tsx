@@ -2,7 +2,8 @@ import { MediaGrid } from '@channel/Media/MediaGrid';
 import { MediaViewerDialog } from '@channel/Media/MediaViewerDialog';
 import type { MediaItem } from '@channel/Media/media-items';
 import { createElementSize } from '@solid-primitives/resize-observer';
-import { createEffect, createMemo, createSignal, Show } from 'solid-js';
+import { Skeleton } from '@ui';
+import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { type VirtualizerHandle, VList } from 'virtua/solid';
 import { itemsPerRow, THUMB_GAP, THUMB_SIZE } from './attachment-utils';
 import { AttachmentSection } from './SectionHeader';
@@ -13,6 +14,8 @@ const ROW_SIZE = THUMB_SIZE + THUMB_GAP;
 export function MediaGallery(props: {
   items: MediaItem[];
   hasNextPage: boolean;
+  /** The first page is still loading. */
+  loading?: boolean;
   isFetchingNextPage: boolean;
   onLoadMore: () => void;
 }) {
@@ -65,9 +68,23 @@ export function MediaGallery(props: {
       <Show
         when={hasMedia()}
         fallback={
-          <div class="px-6 py-3 text-sm text-ink-subtle">
-            No photos or videos in this channel yet.
-          </div>
+          <Show
+            when={!props.loading}
+            fallback={
+              <Skeleton.Root
+                label="Loading photos and videos"
+                class="grid grid-cols-4 gap-1 px-6 py-2"
+              >
+                <For each={Array.from({ length: 8 })}>
+                  {() => <Skeleton.Box aspect="1/1" radius="sm" />}
+                </For>
+              </Skeleton.Root>
+            }
+          >
+            <div class="px-6 py-3 text-sm text-ink-subtle">
+              No photos or videos in this channel yet.
+            </div>
+          </Show>
         }
       >
         <div class="flex min-h-0 flex-1 flex-col px-6 py-2">

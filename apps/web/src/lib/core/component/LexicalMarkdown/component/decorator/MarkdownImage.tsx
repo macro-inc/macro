@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { DialogClosesOnNavigation } from '@components/app/mobile/close-on-navigation';
 import { internalDrag } from '@core/directive/internalDragState';
 
@@ -9,7 +10,6 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { displayImageUrl, isImageProxyUrl } from '@core/util/imageProxy';
 import { createNativeImageSrc } from '@core/util/nativeImageSrc';
 import ImageIcon from '@icon/system/regular/image-broken.svg';
-import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import { Dialog } from '@kobalte/core/dialog';
 import { mergeRegister } from '@lexical/utils';
 import {
@@ -19,7 +19,7 @@ import {
 } from '@macro-inc/lexical-core';
 import { calculateEffectiveDimensions } from '@macro-inc/lexical-core/utils/media';
 import { debounce } from '@solid-primitives/scheduled';
-import { cn, Layer } from '@ui';
+import { cn, Layer, Skeleton, Spinner } from '@ui';
 import {
   $createNodeSelection,
   $getNodeByKey,
@@ -61,14 +61,6 @@ const ImageErrors = {
   FALLBACK: 'This image could not be found.',
 } as const;
 type ImageError = keyof typeof ImageErrors;
-
-function Spinner() {
-  return (
-    <div class="animate-spin size-5">
-      <LoadingSpinner class="size-5" />
-    </div>
-  );
-}
 
 export function MarkdownImage(props: ImageDecoratorProps) {
   let imageRef!: HTMLImageElement;
@@ -394,15 +386,18 @@ export function MarkdownImage(props: ImageDecoratorProps) {
               <MediaLoadingPlaceholder kind="image" label={props.alt} />
             }
           >
-            <div class="absolute top-0 left-0 size-full flex flex-col justify-center items-center gap-2 text-ink-extra-muted bg-hover/50">
-              <Spinner />
-            </div>
+            <Skeleton.Root
+              label={t('documentLoading.image')}
+              class="absolute top-0 left-0 size-full"
+            >
+              <Skeleton.Box class="size-full" />
+            </Skeleton.Root>
           </Show>
         </Show>
 
         <Show when={uploading() && state() !== 'error'}>
           <div class="absolute flex gap-2 top-2 left-2 justify-center items-center p-2">
-            <Spinner />
+            <Spinner size="sm" decorative />
             Saving Image...
           </div>
         </Show>

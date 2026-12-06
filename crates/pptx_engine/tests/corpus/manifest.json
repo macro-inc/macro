@@ -1,10 +1,10 @@
 {
   "schema": "pptx_engine corpus manifest v1",
   "totals": {
-    "files": 53,
-    "generated": 35,
+    "files": 55,
+    "generated": 37,
     "wild": 18,
-    "bytes": 15266258
+    "bytes": 15673661
   },
   "files": [
     {
@@ -127,6 +127,30 @@
         "shadow",
         "soft-edge",
         "style-refs"
+      ]
+    },
+    {
+      "path": "generated/embedded-fonts.pptx",
+      "kind": "generated",
+      "sha256": "e869b92dfe572c59e967c560648bd5355947a5b09606c3be7bcbfb8efcc35d07",
+      "bytes": 378681,
+      "slides": 3,
+      "generator": "pptx_engine corpus generator (python-pptx 1.0.2)",
+      "provenance": "Synthetic deck written by scripts/generate_corpus.py; embeds Lobster, Pacifico and Bungee from Google Fonts (SIL Open Font License 1.1, see scripts/corpus_fonts/); the rest has the same license as this repository.",
+      "description": "Three fonts the renderer does not bundle, embedded in p:embeddedFontLst: Lobster as XOR-encrypted Embedded OpenType (what PowerPoint writes), Pacifico as a plain TrueType file (what Google Slides and most generators write), and Bungee with a restricted-license fsType, which must not be used.",
+      "features": [
+        "4:3",
+        "autofit",
+        "embedded-font",
+        "eot",
+        "fonts",
+        "text"
+      ],
+      "curated_features": [
+        "embedded-font",
+        "eot",
+        "fonts",
+        "text"
       ]
     },
     {
@@ -884,6 +908,28 @@
         "text",
         "theme-fonts",
         "underline-styles"
+      ]
+    },
+    {
+      "path": "generated/text-fonts-substitutes.pptx",
+      "kind": "generated",
+      "sha256": "15c79248c8ca21a6b5c46d025a1e90c92f81188c967ac926d93edb074950e6ee",
+      "bytes": 28722,
+      "slides": 1,
+      "generator": "pptx_engine corpus generator (python-pptx 1.0.2)",
+      "provenance": "Synthetic deck written by scripts/generate_corpus.py from code-generated content (no third-party material); same license as this repository.",
+      "description": "Georgia (drawn with Gelasio) and Arial Narrow (Liberation Sans condensed to Arial Narrow's widths) in four styles, and paragraphs wrapping in fixed-width boxes, so line breaks show the widths.",
+      "features": [
+        "4:3",
+        "autofit",
+        "font-substitution",
+        "fonts",
+        "text"
+      ],
+      "curated_features": [
+        "font-substitution",
+        "fonts",
+        "text"
       ]
     },
     {

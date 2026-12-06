@@ -11,6 +11,7 @@ use crate::domain::image_upgrade::{
     ComputerUpgrade, ComputerUpgradeState, ImageFiles, ImageUpgrade, ImageUpgrades,
     NewImageUpgrade, StartUpgradeError, UpgradeId, UpgradeState,
 };
+use crate::domain::lifecycle::Phase;
 
 /// One stored upgrade: the upgrade, its computers, and whether it finished.
 #[derive(Debug, Clone)]
@@ -47,6 +48,23 @@ impl FakeRepo {
 
 impl ImageUpgrades for FakeRepo {
     type Err = FakeError;
+
+    async fn agent_computers(&self) -> Result<Vec<ComputerId>, FakeError> {
+        let agents = self.agents.lock().unwrap();
+        let mut computers: Vec<_> = self
+            .computers
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|computer| {
+                agents.contains_key(&computer.id)
+                    && !matches!(computer.state.phase, Phase::Destroying)
+            })
+            .map(|computer| (computer.created_at, computer.id))
+            .collect();
+        computers.sort_unstable_by_key(|(created_at, id)| (*created_at, id.as_uuid()));
+        Ok(computers.into_iter().map(|(_, id)| id).collect())
+    }
 
     async fn create_upgrade(
         &self,
