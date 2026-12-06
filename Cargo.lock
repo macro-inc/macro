@@ -1436,6 +1436,8 @@ dependencies = [
  "team_agents_outbound",
  "teammate_billing_core",
  "teammate_billing_outbound",
+ "teammate_events_core",
+ "teammate_events_outbound",
  "teammate_guest_protocol",
  "teammate_work_log_core",
  "teammate_work_log_outbound",
@@ -15035,6 +15037,7 @@ dependencies = [
  "computer_types",
  "feature_flags_core",
  "futures",
+ "genai_telemetry",
  "harness_id",
  "hex",
  "macro_user_id",
@@ -15101,6 +15104,7 @@ dependencies = [
  "chrono",
  "firecracker_host_api",
  "futures",
+ "genai_telemetry",
  "harness_id",
  "harnesses_core",
  "harnesses_outbound",
@@ -18224,6 +18228,7 @@ dependencies = [
  "firecracker_host_api",
  "flate2",
  "futures",
+ "genai_telemetry",
  "harness_id",
  "harnesses_core",
  "hex",
@@ -27618,6 +27623,7 @@ dependencies = [
  "entity_access_core",
  "entity_kind",
  "feature_flags_core",
+ "genai_telemetry",
  "harness_id",
  "hosted_runtimes_core",
  "macro_auth",
@@ -27729,6 +27735,42 @@ dependencies = [
  "teams_outbound",
  "tokio",
  "tracing",
+ "workspace-hack",
+]
+
+[[package]]
+name = "teammate_events_core"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "macro_user_id",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "utoipa",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "teammate_events_outbound"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "hosted_runtimes_core",
+ "macro_db_migrator",
+ "macro_user_id",
+ "serde_json",
+ "sqlx",
+ "teammate_events_core",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
  "workspace-hack",
 ]
 
