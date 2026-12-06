@@ -20,6 +20,7 @@ impl ImageSource for Source {
         _: &str,
         _: &[BlipEffect],
         crop: [f32; 4],
+        _: [f32; 4],
         size: (u32, u32),
     ) -> Option<Arc<Raster>> {
         self.fitted = Some((crop, size));

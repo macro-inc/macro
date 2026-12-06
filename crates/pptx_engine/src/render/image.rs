@@ -511,18 +511,25 @@ pub fn prepare(r: &Raster, effects: &[BlipEffect], bordered: bool, halvings: u32
 
 /// The `crop` (x, y, width, height in source pixels) of a picture scaled
 /// down to `w` × `h`: each output pixel the area-weighted mean of the source
-/// pixels it covers (premultiplied, so transparency averages correctly).
-pub fn fit(r: &Raster, crop: [f32; 4], w: u32, h: u32) -> Raster {
+/// pixels it covers inside `within` (the same form; the crop may reach past
+/// it to line up with device pixels), premultiplied so transparency averages
+/// correctly.
+pub fn fit(r: &Raster, crop: [f32; 4], within: [f32; 4], w: u32, h: u32) -> Raster {
     let (sw, sh) = (r.width as usize, r.height as usize);
     let (ow, oh) = (w.max(1) as usize, h.max(1) as usize);
     let [cx, cy, cw, ch] = crop;
     let (kx, ky) = (cw / ow as f32, ch / oh as f32);
     // Source columns each output column covers, with their weights.
-    let spans = |start: f32, k: f32, n: usize, limit: usize| -> Vec<Vec<(usize, f32)>> {
+    // Only source pixels inside `within` (and the image) count.
+    let spans = |start: f32, k: f32, n: usize, (lo, hi): (f32, f32)| -> Vec<Vec<(usize, f32)>> {
         (0..n)
             .map(|i| {
-                let (a, b) = (start + i as f32 * k, start + (i + 1) as f32 * k);
-                let (first, last) = (a.floor().max(0.0) as usize, (b.ceil() as usize).min(limit));
+                let a = (start + i as f32 * k).max(lo);
+                let b = (start + (i + 1) as f32 * k).min(hi);
+                if b <= a {
+                    return Vec::new();
+                }
+                let (first, last) = (a.floor() as usize, b.ceil() as usize);
                 (first..last)
                     .filter_map(|s| {
                         let cover = (b.min(s as f32 + 1.0) - a.max(s as f32)).max(0.0);
@@ -532,8 +539,9 @@ pub fn fit(r: &Raster, crop: [f32; 4], w: u32, h: u32) -> Raster {
             })
             .collect()
     };
-    let columns = spans(cx, kx, ow, sw);
-    let rows = spans(cy, ky, oh, sh);
+    let [wx, wy, ww, wh] = within;
+    let columns = spans(cx, kx, ow, (wx.max(0.0), (wx + ww).min(sw as f32)));
+    let rows = spans(cy, ky, oh, (wy.max(0.0), (wy + wh).min(sh as f32)));
     let mut out = vec![0u8; ow * oh * 4];
     let mut line = vec![0f32; sw * 4];
     for (y, row) in rows.iter().enumerate() {

@@ -154,12 +154,28 @@ fn fitting_averages_the_area_each_output_pixel_covers() {
         height: 1,
         pixels: [px(0), px(90), px(30)].concat(),
     };
-    let f = fit(&r, [0.0, 0.0, 3.0, 1.0], 2, 1);
+    let f = fit(&r, [0.0, 0.0, 3.0, 1.0], [0.0, 0.0, 3.0, 1.0], 2, 1);
     assert_eq!((f.width, f.height), (2, 1));
     // (0 + 90 / 2) / 1.5 = 30; (90 / 2 + 30) / 1.5 = 50.
     assert_eq!(&f.pixels[..4], &[30, 30, 30, 255]);
     assert_eq!(&f.pixels[4..], &[50, 50, 50, 255]);
     // A crop of the middle pixel alone.
-    let one = fit(&r, [1.0, 0.0, 1.0, 1.0], 1, 1);
+    let one = fit(&r, [1.0, 0.0, 1.0, 1.0], [1.0, 0.0, 1.0, 1.0], 1, 1);
     assert_eq!(one.pixels, px(90));
+}
+
+#[test]
+fn fitting_takes_edge_pixels_only_from_inside_the_crop() {
+    let px = |v: u8| [v, v, v, 255];
+    // A crop of the last two pixels, its lattice shifted half a pixel left:
+    // the first output pixel covers half of the excluded first pixel.
+    let r = Raster {
+        width: 3,
+        height: 1,
+        pixels: [px(200), px(40), px(80)].concat(),
+    };
+    let f = fit(&r, [0.5, 0.0, 2.0, 1.0], [1.0, 0.0, 2.0, 1.0], 2, 1);
+    // Only the half of pixel 1 it covers counts, not pixel 0.
+    assert_eq!(&f.pixels[..4], &px(40));
+    assert_eq!(&f.pixels[4..], &[60, 60, 60, 255]);
 }

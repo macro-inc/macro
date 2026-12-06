@@ -33,17 +33,19 @@ pub trait ImageSource {
     }
 
     /// The `crop` of the picture for an image part (x, y, width, height in
-    /// its pixels) scaled down to `w` × `h` (see [`fit`]), then `effects`
-    /// and a transparent border. Implementations may cache it.
+    /// its pixels) scaled down to `w` × `h`, sampling only inside `within`
+    /// (see [`fit`]), then `effects` and a transparent border.
+    /// Implementations may cache it.
     fn fitted(
         &mut self,
         part: &str,
         effects: &[BlipEffect],
         crop: [f32; 4],
+        within: [f32; 4],
         size: (u32, u32),
     ) -> Option<Arc<Raster>> {
         let base = self.raster(part)?;
-        let small = fit(&base, crop, size.0, size.1);
+        let small = fit(&base, crop, within, size.0, size.1);
         Some(Arc::new(prepare(&small, effects, true, 0)))
     }
 
@@ -106,7 +108,9 @@ fn fitted_paint(
         (pw * kx) as f32,
         (ph * ky) as f32,
     ];
-    let image = images.fitted(part, &img.effects, crop, (pw as u32, ph as u32))?;
+    // The edge pixels average only the picture's own crop.
+    let within = [sx0, sy0, sx1 - sx0, sy1 - sy0];
+    let image = images.fitted(part, &img.effects, crop, within, (pw as u32, ph as u32))?;
     // Device pixels back to slide points, past the one-pixel border.
     let transform = Affine::translate(x0 / ppp, y0 / ppp)
         .pre_concat(&Affine::scale(1.0 / ppp, 1.0 / ppp))
