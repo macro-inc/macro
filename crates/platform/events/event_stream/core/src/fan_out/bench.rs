@@ -3,7 +3,7 @@
 //! audience, about 18 times `macro.documents`) and `macro.documents`
 //! (entity audience).
 //!
-//! Run: `cargo nextest run -p event_stream --run-ignored only --no-capture fan_out::bench`.
+//! Run: `cargo nextest run -p event_stream_core --run-ignored only --no-capture fan_out::bench`.
 //!
 //! Access lookups go to an in-memory directory; the report counts them and
 //! models their cost at the production p50 of `get_users_by_entity` for

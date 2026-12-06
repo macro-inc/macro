@@ -38,7 +38,7 @@ answer and use statements are in `outbound/src/postgres.rs`.
 
 ## Checks
 
-- `cargo test -p agent_approvals` (postgres tests need a live database).
+- `cargo test -p agent_approvals_core -p agent_approvals_inbound -p agent_approvals_outbound` (postgres tests need a live database).
 
 ## Gotchas
 
