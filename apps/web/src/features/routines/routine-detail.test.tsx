@@ -1042,7 +1042,9 @@ describe('routine editor triggers', () => {
       throw new Error('Pending data read');
     };
     render(() => <Routine />);
-    expect(screen.getByRole('status', { name: 'Loading routine' })).toBeTruthy();
+    expect(
+      screen.getByRole('status', { name: 'Loading routine' })
+    ).toBeTruthy();
   });
 
   it('renders a load error rather than spinning forever', () => {
