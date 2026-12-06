@@ -11,6 +11,7 @@ paths:
   - "apps/web/src/lib/queries/email/read-state.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql-email-read-state.ts"
   - "apps/web/tests/email-e2e/thread-open.spec.ts"
+  - "docs/agent-guide/email.md"
 severity: user-facing
 source: written
 ---
@@ -37,7 +38,7 @@ The traces for [47511219488](https://github.com/macro-inc/macro/actions/runs/475
 
 ## Prevention
 
-`thread-open.spec.ts` commits the first mark-read write while withholding its response. It checks the initial unread expansion, the folded reopen, and the targeted expansion from a message link.
+`thread-open.spec.ts` commits the first mark-read write while withholding its response and delays the replay through the reopen. It checks the initial unread expansion, the folded reopen, and the targeted expansion from a message link. Both providers passed 20 repeats without retries.
 
 ## Prior art
 
