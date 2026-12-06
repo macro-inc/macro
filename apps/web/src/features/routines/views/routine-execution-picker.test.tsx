@@ -457,15 +457,15 @@ describe('routine execution picker', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 
-  it.each([
-    { rosterLoading: true },
-    { availabilityLoading: true },
-  ])('does not rewrite saved choices or warn while roster status is %j', (status) => {
-    // Still loading: the picker's own rows show it (#14127), with no warning.
-    const { onChange } = mount({ kind: 'agent', agentId: managedId }, status);
-    expect(screen.queryByRole('status')).toBeNull();
-    expect(onChange).not.toHaveBeenCalled();
-  });
+  it.each([{ rosterLoading: true }, { availabilityLoading: true }])(
+    'does not rewrite saved choices or warn while roster status is %j',
+    (status) => {
+      // Still loading: the picker's own rows show it (#14127), with no warning.
+      const { onChange } = mount({ kind: 'agent', agentId: managedId }, status);
+      expect(screen.queryByRole('status')).toBeNull();
+      expect(onChange).not.toHaveBeenCalled();
+    }
+  );
 
   it('says the roster failed without rewriting saved choices', () => {
     const { onChange } = mount(
