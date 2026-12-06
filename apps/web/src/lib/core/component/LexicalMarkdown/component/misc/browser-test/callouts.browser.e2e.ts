@@ -76,6 +76,15 @@ test.describe('callouts', () => {
     await expect(editor).toBeFocused();
     await page.keyboard.press('ControlOrMeta+z');
     await expect(warning).toHaveAttribute('data-tone', 'warning');
+
+    // From the keyboard, Enter on the icon opens the menu without editing.
+    const before = await markdown(page).textContent();
+    await trigger.focus();
+    await page.keyboard.press('Enter');
+    await expect(success).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(success).toBeHidden();
+    await expect(markdown(page)).toHaveText(before ?? '');
     expect(errors).toEqual([]);
   });
 
