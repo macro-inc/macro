@@ -203,6 +203,8 @@ export function createSlideEditor(options: SlideEditorOptions) {
     });
 
   let baseRequest = 0;
+  /** Whether a base render has finished, painted or failed: the editor's first paint. */
+  const [baseSettled, setBaseSettled] = createSignal(false);
   /** Renders the full slide; drops the layers once it lands (no flash). */
   async function renderBase() {
     const s = untrack(slide);
@@ -235,6 +237,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
       // A failed render keeps the previous image; the next change retries.
       setFirstRenderSettled(true);
     }
+    if (request === baseRequest) setBaseSettled(true);
   }
 
   // The slide's pixels change with its version and the stage size.
@@ -1150,6 +1153,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
 
   return {
     images,
+    baseSettled,
     firstRenderSettled,
     selected,
     selectedIds,
