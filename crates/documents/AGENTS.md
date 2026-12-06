@@ -28,11 +28,8 @@ module; features compose non-trivially (`ai_tools` pulls in `outbound`).
   `soft_delete_document`; keep all three in step. New file-version writers take
   `save_document`'s row lock. Link attachments only via
   `link_live_document_email`, whose lock orders the link against the drain.
-- Presentation versions are written only on top of the version they were read
-  from (`save_document_if_latest`): AI edits re-read and re-apply on a
-  conflict, then fail with `PresentationError::Busy` (409), and the editor's
-  `PUT /{id}/presentation/file?expectedVersion=n` answers 409
-  `{latestVersion}` instead of overwriting a newer version.
+- Presentation writes are conditional on the version read
+  (`save_document_if_latest`); a newer version means retry or 409, never overwrite.
 - Wire `DocumentAudience` wherever sharing can change, so `document.updated`
   names users who lost access.
 - Scoped agent sessions can't change sharing (`refuse_sharing`); creating or
