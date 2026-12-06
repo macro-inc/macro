@@ -43,21 +43,18 @@ impl VerificationScopeKey {
 }
 
 /// What one verification counts before any upstream login.
-pub(crate) struct Admission {
+pub struct Admission {
     /// Counted for every attempt: the owner's own window.
-    pub(crate) attempts: Vec<(String, i32)>,
+    pub attempts: Vec<(String, i32)>,
     /// Counted only when a server rejects the login, across owners: each
     /// provider host's window, which refuses verification at its cap.
-    pub(crate) failures: Vec<(String, i32)>,
+    pub failures: Vec<(String, i32)>,
 }
 
 /// Nothing one owner does counts against another owner's attempts, so no one
 /// can lock a user out by trying their username. A host's cap counts rejected
 /// logins only, so ordinary connects never use it up.
-pub(crate) fn admission(
-    input: &VerifyRequest,
-    key: &VerificationScopeKey,
-) -> Result<Admission, Error> {
+pub fn admission(input: &VerifyRequest, key: &VerificationScopeKey) -> Result<Admission, Error> {
     let mut failures = [&input.imap.endpoint, &input.smtp.endpoint]
         .map(|endpoint| {
             (

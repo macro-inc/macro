@@ -13,10 +13,10 @@ mod idle;
 mod interrupted_send;
 mod ownership;
 mod reads;
-pub(crate) mod send_lifetime;
-pub(crate) mod sync_cost;
+pub mod send_lifetime;
+pub mod sync_cost;
 mod verification_admission;
-pub(crate) use fakes::{
+pub use fakes::{
     MemoryRepository, ProviderWorkControl, RecordingNotifier, TestCipher, UncertainTransport,
 };
 
