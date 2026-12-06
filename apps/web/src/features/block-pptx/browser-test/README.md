@@ -75,8 +75,10 @@ Zoom shows the zoom the slide is drawn at under Fit and steps from it.
 `pptx-shortcuts.browser.e2e.ts` presses PowerPoint's shortcuts twice: on a
 desktop, through the app's hotkey root (the fixture mounts it as the app
 does), and on a touch tablet, where the root is off and the editor runs the
-same table itself. The real-world decks (`corpus/wild/`) are in Git LFS: run
-`git lfs pull` if they open as an invalid zip archive. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
+same table itself. `pptx-keytips.browser.e2e.ts` taps Alt and F10 and types
+KeyTips down to a command, a field, and a menu. The real-world decks
+(`corpus/wild/`) are in Git LFS: run `git lfs pull` if they open as an invalid
+zip archive. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
 when the bundled browser is not installed. Failure traces and screenshots stay
 in the ignored `test-results/` folder.
 

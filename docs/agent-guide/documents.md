@@ -1739,6 +1739,20 @@ stay.
 | Start or end of the text (while typing) | Ctrl+Home, Ctrl+End | Cmd+Up, Cmd+Down |
 | Show tabs only | Ctrl+F1 | Ctrl+F1 |
 
+**KeyTips** (Windows and Linux; PowerPoint for Mac has none, and Option is a
+typing key there). Tap Alt or press F10, and each ribbon tab
+shows its letter (`pptx-keytips`, badges `[data-keytip]`): H Home, N Insert,
+G Design, K Transitions, A Animations, S Slide Show, R Review, W View, M Slide
+Master, and J plus a letter for the contextual tabs (JD Shape Format, JP
+Picture Format, JT and JL for tables, JC Chart Design, JS SmartArt Design, JE
+Equation). Typing one opens the tab and shows its commands' letters; a
+command that opens a menu shows the menu's, and a field (font, size) takes
+the keyboard. Common commands keep PowerPoint's letters (Alt, H, 1 is Bold;
+Alt, H, F, S the font size); the rest are given letters from their names,
+never one that starts another (`core/keytips.ts`). Escape clears a partly
+typed letter, then goes up a level; another Alt tap, a click, or any other
+key puts them away. Keys typed while they show never reach the slide.
+
 Not bound, because the browser keeps them: new presentation (Ctrl+N, and
 the Mac's Cmd+Shift+N for a new slide), the font dialog's Ctrl+T, close and
 quit (Ctrl+W, Ctrl+Q), the Mac's view keys (Cmd+1–4), and Ctrl+Tab in a
