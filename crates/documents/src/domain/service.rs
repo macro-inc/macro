@@ -56,8 +56,8 @@ use tracing;
 use uuid::Uuid;
 
 use crate::domain::models::{
-    AGENT_PROPERTY_ID, ASSIGNEES_PROPERTY_ID, InitialLinkShare, NOT_STARTED_STATUS_OPTION_ID, PropertyInput,
-    STATUS_PROPERTY_ID,
+    AGENT_PROPERTY_ID, ASSIGNEES_PROPERTY_ID, InitialLinkShare, NOT_STARTED_STATUS_OPTION_ID,
+    PropertyInput, STATUS_PROPERTY_ID,
 };
 
 use super::branch_name::{build_task_branch_name, user_branch_prefix};

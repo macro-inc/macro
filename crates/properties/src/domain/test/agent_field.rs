@@ -84,11 +84,10 @@ fn task_repo(task_id: Uuid, definition: PropertyDefinition, writes: usize) -> Mo
     repo.expect_get_document_sub_types().returning(move |_| {
         Box::pin(async move { Ok(HashMap::from([(task_id, DocumentSubType::Task)])) })
     });
-    repo.expect_get_property_definition()
-        .returning(move |_| {
-            let definition = definition.clone();
-            Box::pin(async move { Ok(Some(definition)) })
-        });
+    repo.expect_get_property_definition().returning(move |_| {
+        let definition = definition.clone();
+        Box::pin(async move { Ok(Some(definition)) })
+    });
     repo.expect_upsert_entity_property()
         .times(writes)
         .returning(|id, kind, property_id, value| {
@@ -217,7 +216,10 @@ async fn people_teammates_and_other_shapes_are_not_agents() {
             )
             .await;
 
-        assert!(matches!(result, Err(PropertiesErr::Validation(_))), "{result:?}");
+        assert!(
+            matches!(result, Err(PropertiesErr::Validation(_))),
+            "{result:?}"
+        );
         assert!(eligibility.asked().is_empty());
     }
 }
@@ -324,7 +326,9 @@ async fn documents_have_no_agent() {
     repo.expect_upsert_entity_property().times(0);
     let service = service(
         repo,
-        Some(FakeEligibility::answering(AgentEligibilityVerdict::Eligible)),
+        Some(FakeEligibility::answering(
+            AgentEligibilityVerdict::Eligible,
+        )),
     );
 
     let result = service
@@ -335,7 +339,10 @@ async fn documents_have_no_agent() {
         )
         .await;
 
-    assert!(matches!(result, Err(PropertiesErr::Validation(_))), "{result:?}");
+    assert!(
+        matches!(result, Err(PropertiesErr::Validation(_))),
+        "{result:?}"
+    );
 }
 
 #[tokio::test]
@@ -343,8 +350,14 @@ async fn assignees_naming_an_agent_are_refused_with_the_agent_field_named() {
     for on_project in [false, true] {
         let task_id = Uuid::now_v7();
         let service = service(
-            task_repo(task_id, definition(SystemPropertyKey::ASSIGNEES_UUID, true), 0),
-            Some(FakeEligibility::answering(AgentEligibilityVerdict::Eligible)),
+            task_repo(
+                task_id,
+                definition(SystemPropertyKey::ASSIGNEES_UUID, true),
+                0,
+            ),
+            Some(FakeEligibility::answering(
+                AgentEligibilityVerdict::Eligible,
+            )),
         );
         let receipt = if on_project {
             edit_receipt("project", EntityType::Initiative)

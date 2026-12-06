@@ -71,15 +71,17 @@ async fn inheritance_rejects_non_reference_values_without_overwriting_them(
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn an_inherited_agent_fills_only_an_empty_agent(
-    pool: Pool<Postgres>,
-) -> anyhow::Result<()> {
+async fn an_inherited_agent_fills_only_an_empty_agent(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let macro_agent = PropertyValue::EntityRef(vec![EntityReference::new(
         bot_id::MACRO_NEW_BOT_ID.into_storage_id().as_ref(),
         EntityType::User,
     )]);
     // No assignment, a cleared one, and an empty list are all empty.
-    for existing in [None, Some(None), Some(Some(PropertyValue::EntityRef(vec![])))] {
+    for existing in [
+        None,
+        Some(None),
+        Some(Some(PropertyValue::EntityRef(vec![]))),
+    ] {
         let task_id = Uuid::now_v7().to_string();
         if let Some(existing) = existing.clone() {
             upsert_entity_property(
@@ -120,7 +122,10 @@ async fn an_inherited_agent_fills_only_an_empty_agent(
             &[SystemPropertyKey::AGENT_UUID],
         )
         .await?;
-        assert_eq!(stored.get(&SystemPropertyKey::AGENT_UUID), Some(&assignment()));
+        assert_eq!(
+            stored.get(&SystemPropertyKey::AGENT_UUID),
+            Some(&assignment())
+        );
     }
     Ok(())
 }
@@ -168,7 +173,10 @@ async fn an_inherited_agent_yields_to_a_concurrent_assignment(
         &[SystemPropertyKey::AGENT_UUID],
     )
     .await?;
-    assert_eq!(stored.get(&SystemPropertyKey::AGENT_UUID), Some(&assignment()));
+    assert_eq!(
+        stored.get(&SystemPropertyKey::AGENT_UUID),
+        Some(&assignment())
+    );
     Ok(())
 }
 

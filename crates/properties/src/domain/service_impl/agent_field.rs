@@ -16,7 +16,9 @@ use crate::domain::service_impl::PropertiesServiceImpl;
 
 /// Refuse an Assignees value naming an in-app agent: agents work from the
 /// Agent field, which says they start on their own.
-pub(crate) fn reject_agents_in_assignees(value: Option<&PropertyValue>) -> Result<(), PropertiesErr> {
+pub(crate) fn reject_agents_in_assignees(
+    value: Option<&PropertyValue>,
+) -> Result<(), PropertiesErr> {
     let Some(PropertyValue::EntityRef(references)) = value else {
         return Ok(());
     };
@@ -130,4 +132,3 @@ where
         }
     }
 }
-

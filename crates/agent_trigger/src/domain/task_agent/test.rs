@@ -6,10 +6,10 @@ use agent_session::domain::model::AgentSessionId;
 use agent_session::domain::tool_actions::SessionActionResult;
 use chrono::Utc;
 use macro_user_id::user_id::MacroUserIdStr;
+use macro_uuid::Uuid;
 use models_properties::EntityReference;
 use std::pin::Pin;
 use std::sync::Mutex;
-use macro_uuid::Uuid;
 
 fn agent_value(bot: BotId) -> Option<PropertyValue> {
     Some(PropertyValue::EntityRef(vec![EntityReference::new(
@@ -178,7 +178,10 @@ async fn replacing_the_agent_stops_the_old_one_as_its_assigner() {
 
     assert_eq!(
         *harness.stops.lock().unwrap(),
-        [(owner().as_ref().to_owned(), AgentSessionId::TEST_A.as_uuid())]
+        [(
+            owner().as_ref().to_owned(),
+            AgentSessionId::TEST_A.as_uuid()
+        )]
     );
 }
 

@@ -85,15 +85,21 @@ async fn only_running_assignment_sessions_of_other_agents_are_found(pool: PgPool
     // the task's discussion opened: none is stopped.
     assigned_session(&pool, &repo, old, TASK, assigned(TASK), "idle").await;
     assigned_session(&pool, &repo, new, TASK, assigned(TASK), "running").await;
-    assigned_session(&pool, &repo, old, "other-task", assigned("other-task"), "running").await;
+    assigned_session(
+        &pool,
+        &repo,
+        old,
+        "other-task",
+        assigned("other-task"),
+        "running",
+    )
+    .await;
     assigned_session(
         &pool,
         &repo,
         old,
         TASK,
-        TriggerOrigin::Requested {
-            by: user_id(OWNER),
-        },
+        TriggerOrigin::Requested { by: user_id(OWNER) },
         "running",
     )
     .await;

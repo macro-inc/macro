@@ -105,7 +105,12 @@ async fn runnable_system_agents_are_everyones(pool: PgPool) -> anyhow::Result<()
         );
     }
     assert_eq!(
-        verdict(&pool, Some(USER_OWNER), BotId::new_from_uuid(Uuid::now_v7())).await?,
+        verdict(
+            &pool,
+            Some(USER_OWNER),
+            BotId::new_from_uuid(Uuid::now_v7())
+        )
+        .await?,
         AgentEligibilityVerdict::Unavailable
     );
     Ok(())

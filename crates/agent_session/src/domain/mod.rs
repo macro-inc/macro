@@ -3,6 +3,8 @@ pub mod activity;
 #[cfg(feature = "admission")]
 pub mod activity_summary;
 pub mod agent_conversation;
+/// The sessions agents run for the tasks they were assigned.
+pub mod assignment_sessions;
 /// Current authorization for agent session streams.
 pub mod audience;
 pub mod auto_archive;
@@ -18,8 +20,6 @@ pub mod lifecycle;
 pub mod lifecycle_activity;
 /// The session an agent acted from.
 pub mod lineage;
-/// The sessions agents run for the tasks they were assigned.
-pub mod assignment_sessions;
 pub mod model;
 #[cfg(feature = "admission")]
 pub mod name_generation;

@@ -58,8 +58,8 @@ fn inheriting_service(
 ) {
     let events = RecordingEventBroker::default();
     let eligibility = FakeEligibility::answering(verdict);
-    let service = service_with_event_broker(repo, events.clone())
-        .with_agent_eligibility(eligibility.clone());
+    let service =
+        service_with_event_broker(repo, events.clone()).with_agent_eligibility(eligibility.clone());
     (service, events, eligibility)
 }
 
@@ -87,8 +87,7 @@ async fn inheritance_classifies_invalid_values_without_hiding_repository_failure
                     .once()
                     .return_once(|_, _, _, _| Box::pin(async move { Err(error) }));
             }
-            let (service, events, _) =
-                inheriting_service(repo, AgentEligibilityVerdict::Eligible);
+            let (service, events, _) = inheriting_service(repo, AgentEligibilityVerdict::Eligible);
             let result = service
                 .inherit_project_agent(
                     &view_receipt(PROJECT, EntityType::Initiative),
@@ -190,7 +189,10 @@ async fn an_agent_the_mover_may_not_use_is_not_inherited() {
             )
             .await;
 
-        assert!(matches!(result, Err(PropertiesErr::Validation(_))), "{verdict:?}");
+        assert!(
+            matches!(result, Err(PropertiesErr::Validation(_))),
+            "{verdict:?}"
+        );
         assert!(events.events().is_empty());
     }
 }
@@ -222,7 +224,10 @@ async fn inheritance_preserves_a_delegated_bot_actor() {
     );
     let (service, events, eligibility) =
         inheriting_service(repo, AgentEligibilityVerdict::Eligible);
-    service.inherit_project_agent(&project, &task).await.unwrap();
+    service
+        .inherit_project_agent(&project, &task)
+        .await
+        .unwrap();
 
     // A task an agent creates in the project takes its agent too, judged as
     // the person the agent acts for.

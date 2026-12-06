@@ -7,9 +7,8 @@ use uuid::Uuid;
 
 use crate::domain::model::SystemPropertyKey;
 
-const UP: &str = include_str!(
-    "../../../../../macro_db_client/migrations/20261206052338_agent_property.up.sql"
-);
+const UP: &str =
+    include_str!("../../../../../macro_db_client/migrations/20261206052338_agent_property.up.sql");
 
 const TEAM_AGENT: Uuid = Uuid::from_u128(0xa901);
 const PERSONAL_AGENT: Uuid = Uuid::from_u128(0xa902);
