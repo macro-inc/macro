@@ -1251,12 +1251,13 @@ meeting countdown, and flag-gated team sharing. The Settings page places its car
 at Layer depth 2 over the page surface in both themes, including the busy-calendar subpage.
 Its Back action uses the shared circular mobile-header control. Cards use the
 32px radius token and consistent 8px vertical row padding, including account
-connection actions and the Busy calendars drill-in, and every row's label, a
-choice's, Connect another account's and each busy calendar's included, starts
-on one left edge: a row that is one button is a `CalendarSettingsButtonRow`,
-never a button inside a `CalendarSettingsRow`, whose padding would add to the
-button's (`settings-rows.browser.e2e.ts` in the calendar browser suite checks
-the edge). While a persistent prompt
+connection actions and the Busy calendars drill-in, and every row starts on one
+left edge with its first word or icon: a choice's label, Connect another
+account's plus icon, each busy calendar's checkbox. A row that is one button is
+a `CalendarSettingsButtonRow`, never a button inside a `CalendarSettingsRow`,
+whose padding would add to the button's, and its inset follows the root font
+size as the other rows' does (`settings-rows.browser.e2e.ts` in the calendar
+browser suite checks the edge at a 16px and a 24px root). While a persistent prompt
 such as Enable notifications shows, both pages leave room under their last row
 for it, so that row scrolls above the prompt instead of sitting under it.
 

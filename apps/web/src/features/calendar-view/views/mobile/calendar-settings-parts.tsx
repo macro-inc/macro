@@ -52,7 +52,8 @@ export function CalendarSettingsRow(props: {
 
 /**
  * A row that is one button. Its padding and the button's 1px border put its
- * text on the other rows' 16px edge, and its end on theirs.
+ * text on the other rows' `px-4` edge, and its end on theirs, at any root font
+ * size (iOS Dynamic Type sets it).
  */
 export function CalendarSettingsButtonRow(props: ButtonProps) {
   const [local, rest] = splitProps(props, ['class']);
@@ -62,7 +63,10 @@ export function CalendarSettingsButtonRow(props: ButtonProps) {
       size="sheet-row"
       fullWidth
       {...rest}
-      class={cn('whitespace-normal px-[15px] text-left', local.class)}
+      class={cn(
+        'whitespace-normal px-[calc(--spacing(4)-1px)] text-left',
+        local.class
+      )}
     />
   );
 }

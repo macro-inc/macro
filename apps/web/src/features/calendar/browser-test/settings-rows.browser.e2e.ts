@@ -72,29 +72,38 @@ test.use({
 // Class web-cal-settings-row-edge: when this fails, a row of the phone
 // Calendar settings page or its Busy calendars page starts at another left
 // edge than the rest: a choice, a row that is one button, or a calendar.
-test('every row starts on one edge, Busy calendars too', async ({ page }) => {
-  await answerSettings(page);
-  await openFixture(page, '/settings.html?surface=phone');
-  const main = page.locator('main');
-  await expect(
-    main.getByRole('button', { name: 'Share with teammates', exact: true })
-  ).toHaveAccessibleDescription('Busy blocks');
-  await expect(main.getByText('work@example.com')).toBeVisible();
-  await expect(main.getByText('New York')).toBeVisible();
-  await expect(
-    main.getByRole('button', { name: /^Busy calendars/ })
-  ).toContainText('2');
+// iOS Dynamic Type sets the root font size, so the edge holds at a larger one
+// too: a fixed pixel inset beside a rem one splits it there.
+for (const rootFontSize of [16, 24]) {
+  test(`every row starts on one edge, Busy calendars too, at a ${rootFontSize}px root font`, async ({
+    page,
+  }) => {
+    await answerSettings(page);
+    await openFixture(page, '/settings.html?surface=phone');
+    await page.addStyleTag({
+      content: `html { font-size: ${rootFontSize}px; }`,
+    });
+    const main = page.locator('main');
+    await expect(
+      main.getByRole('button', { name: 'Share with teammates', exact: true })
+    ).toHaveAccessibleDescription('Busy blocks');
+    await expect(main.getByText('work@example.com')).toBeVisible();
+    await expect(main.getByText('New York')).toBeVisible();
+    await expect(
+      main.getByRole('button', { name: /^Busy calendars/ })
+    ).toContainText('2');
 
-  const rows = await rowStarts(page);
-  expect(rows.length).toBeGreaterThan(10);
-  const edge = commonStart(rows);
-  expect(rows.filter((row) => row.start !== edge)).toEqual([]);
-  await screenshot(page, 'settings-rows-phone');
+    const rows = await rowStarts(page);
+    expect(rows.length).toBeGreaterThan(10);
+    const edge = commonStart(rows);
+    expect(rows.filter((row) => row.start !== edge)).toEqual([]);
+    await screenshot(page, 'settings-rows-phone');
 
-  await main.getByRole('button', { name: /^Busy calendars/ }).click();
-  await expect(main.getByRole('checkbox', { name: /^Work/ })).toBeChecked();
-  const busy = await rowStarts(page);
-  expect(busy.length).toBeGreaterThan(3);
-  expect(busy.filter((row) => row.start !== edge)).toEqual([]);
-  await screenshot(page, 'settings-rows-phone-busy');
-});
+    await main.getByRole('button', { name: /^Busy calendars/ }).click();
+    await expect(main.getByRole('checkbox', { name: /^Work/ })).toBeChecked();
+    const busy = await rowStarts(page);
+    expect(busy.length).toBeGreaterThan(3);
+    expect(busy.filter((row) => row.start !== edge)).toEqual([]);
+    await screenshot(page, 'settings-rows-phone-busy');
+  });
+}

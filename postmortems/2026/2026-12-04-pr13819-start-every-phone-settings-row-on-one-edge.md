@@ -53,8 +53,10 @@ A dev walk of the phone settings page at 390px.
 
 `settings-rows.browser.e2e.ts` opens the real `MobileCalendarSettingsPage` at
 390px with touch and measures where each card row's first word, icon or
-checkbox starts, on the page and on its Busy calendars page; it fails naming
-any row off the shared edge. It failed on the five rows above before the fix.
+checkbox starts, on the page and on its Busy calendars page, at a 16px and a
+24px root font (iOS Dynamic Type sets the root size); it fails naming any row
+off the shared edge. It failed on the five rows above before the fix, and at
+24px on a fixed `15px` button inset that matched the rows' `px-4` only at 16px.
 The Calendar agent guide says a single-button row is a
 `CalendarSettingsButtonRow`, never a button nested in a `CalendarSettingsRow`.
 
