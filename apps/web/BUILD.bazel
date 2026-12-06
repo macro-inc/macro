@@ -1,0 +1,194 @@
+load("//bazel/js:defs.bzl", "js_check_test", "js_dev_server", "js_run")
+load("//bazel/js:wasm.bzl", "wasm_pack_pkgs")
+load("//bazel/js:web_inputs.bzl", "WEB_INPUT_TARGETS", "web_inputs")
+
+# The web app's tracked sources. The wasm-pack output directories (gitignored,
+# written by `bun run dev:prepare`) are excluded: :wasm builds them. tauri/ is
+# the native shell's Rust and Swift/Kotlin code, which no JS tool here reads.
+filegroup(
+    name = "srcs",
+    srcs = glob(
+        ["**"],
+        exclude = [
+            ".cache/**",
+            "BUILD.bazel",
+            "coverage/**",
+            "dist/**",
+            "playwright-report/**",
+            "tauri/**",
+            "test-results/**",
+            "src/lib/core/*/wasm/**",
+            "src/lib/graphql-cache/wasm/**",
+        ],
+    ),
+)
+
+# The tauri/ files web scripts and their tests read (bazel/js/web_inputs.bzl).
+web_inputs()
+
+# The ten wasm-pack packages, each a target named by its directory
+# (e.g. :src/lib/core/pptx-engine/wasm), keyed by its CI content key.
+wasm_pack_pkgs(name = "wasm")
+
+# Everything apps/web's tools can read outside node_modules.
+filegroup(
+    name = "all_srcs",
+    srcs = [
+        ":srcs",
+        ":wasm",
+        "//:web_root_files",
+        "//packages:srcs",
+        "//services/ai_editing_service:srcs",
+    ] + WEB_INPUT_TARGETS,
+)
+
+# `bun run check` (what `just check full` runs for JS): tsc over apps/web.
+js_run(
+    name = "typecheck",
+    argv = [
+        "{node}",
+        "{work}/node_modules/typescript/bin/tsc",
+        "--noEmit",
+        "--skipLibCheck",
+        "--project",
+        "tsconfig.json",
+    ],
+    cpus = 4,
+    cwd = "apps/web",
+    mnemonic = "JsTypecheck",
+    srcs = [":all_srcs"],
+)
+
+# `bun run test` (every Vitest project in vitest.config.ts) in CI's three
+# shards (web-app-tests.yml), each its own action: the whole suite in one
+# process runs the main Vitest process out of heap (4 GB) on this suite.
+# Workers are capped for a shared machine. Vitest's module cache lives in the
+# Bazel state directory, shared by every worktree as CI shares it across jobs;
+# it is keyed by module content and the transform toolchain (vitest.config.ts).
+#
+# One file is left out: scripts/agent-fold.test.ts runs `just
+# build-agent-fold-wasm` itself, a cargo build of crates/folds/agent_fold on
+# a cache miss, which needs the Rust workspace (not an input here; the Rust
+# side's graph). CI runs that recipe before the tests.
+VITEST_SHARDS = 3
+
+VITEST_EXCLUDE = ["**/scripts/agent-fold.test.ts"]
+
+[
+    js_run(
+        name = "vitest_%d" % shard,
+        argv = [
+            "{node}",
+            "{work}/node_modules/vitest/vitest.mjs",
+            "run",
+            "--fsModuleCache",
+            "--testTimeout=15000",
+            "--maxWorkers=16",
+            "--shard=%d/%d" % (shard, VITEST_SHARDS),
+        ] + ["--exclude=" + pattern for pattern in VITEST_EXCLUDE],
+        cpus = 16,
+        cwd = "apps/web",
+        env = {"VITEST_MODULE_CACHE_DIR": "{state}/vitest-modules"},
+        mnemonic = "JsTest",
+        srcs = [":all_srcs"],
+    )
+    for shard in range(1, VITEST_SHARDS + 1)
+]
+
+filegroup(
+    name = "vitest",
+    srcs = [":vitest_%d" % shard for shard in range(1, VITEST_SHARDS + 1)],
+)
+
+# Biome over the whole of apps/web (format, lint, imports). `just check` and CI
+# run the same command on changed files only; a content-keyed action has no
+# notion of "changed since origin/main", so it checks the whole tree and is
+# cached until any web source changes.
+js_run(
+    name = "biome",
+    argv = [
+        "{node}",
+        "{work}/node_modules/@biomejs/biome/bin/biome",
+        "ci",
+        "--colors=off",
+        "--no-errors-on-unmatched",
+        "--error-on-warnings",
+        "--threads=8",
+        ".",
+    ],
+    cpus = 8,
+    cwd = "apps/web",
+    mnemonic = "JsLint",
+    srcs = [":all_srcs"],
+)
+
+# Type-aware oxlint over the whole of apps/web, errors only (FE-12, FE-13,
+# FE-78); `just check` runs it on changed files.
+js_run(
+    name = "oxlint",
+    argv = [
+        "{node}",
+        "{work}/node_modules/oxlint/bin/oxlint",
+        "--type-aware",
+        "--quiet",
+        "--threads=8",
+    ],
+    cpus = 8,
+    cwd = "apps/web",
+    mnemonic = "JsLint",
+    srcs = [":all_srcs"],
+)
+
+[
+    js_check_test(
+        name = name + "_test",
+        log = ":" + name,
+    )
+    for name in [
+        "biome",
+        "oxlint",
+        "typecheck",
+    ] + ["vitest_%d" % shard for shard in range(1, VITEST_SHARDS + 1)]
+]
+
+# The static bundle the local stack serves headless (xtask_local frontend.rs
+# `static_build_command`, Mode::Local): the same `bun run --bun build` with the
+# same env. The work tree has no .git, so the bundle's commit is "unknown" and
+# dist/semver.txt ends in "+" (both read git); appBuildTime makes every build's
+# bytes differ, so the action is cached but not reproducible.
+js_run(
+    name = "bundle_local_stack",
+    argv = [
+        "{bun}",
+        "run",
+        "--bun",
+        "build",
+    ],
+    cpus = 8,
+    cwd = "apps/web",
+    env = {
+        "MODE": "development",
+        "NODE_ENV": "production",
+        "VITE_AI_EDITING_WORKER_URL": "/ai-editing",
+        "VITE_LOCAL_BACKEND_ORIGIN": "same-origin",
+        "VITE_LOCAL_ONLY": "true",
+        "VITE_LOCAL_SERVERS": "ALL",
+        "VITE_LOCAL_STACK": "true",
+    },
+    mnemonic = "JsBundle",
+    out_dir = "apps/web/dist",
+    srcs = [":all_srcs"],
+)
+
+# `bun run dev:server` (`vite -c vite.config.ts`), with the wasm packages from
+# :wasm instead of `bun run dev:prepare`. PORT and the VITE_* environment pass
+# through: PORT=3003 bazel run //apps/web:dev
+js_dev_server(
+    name = "dev",
+    vite_args = [
+        "-c",
+        "vite.config.ts",
+    ],
+    cwd = "apps/web",
+    wasm = [":wasm"],
+)

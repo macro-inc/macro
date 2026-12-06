@@ -1,0 +1,18 @@
+# Every workspace package under packages/, as one source set: apps/web imports
+# several of them through node_modules links and tsconfig paths, and a coarse
+# set keeps the graph simple. Build output and local caches stay out.
+filegroup(
+    name = "srcs",
+    srcs = glob(
+        ["**"],
+        exclude = [
+            "*/.cache/**",
+            "*/.turbo/**",
+            "*/.wrangler/**",
+            "*/coverage/**",
+            "*/dist/**",
+            "BUILD.bazel",
+        ],
+    ),
+    visibility = ["//visibility:public"],
+)
