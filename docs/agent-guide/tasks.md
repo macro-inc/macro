@@ -20,8 +20,9 @@ Project, and Tags submenus. They use the [shared multiselect dropdown pattern](u
 clicking a row or its checkbox toggles and stays open, Enter adds and closes, and
 Shift/Only selects just one option and stays open. Escape dismisses the menu.
 Assignee uses the team roster, then the outsiders you assigned on this
-device, then agents under **Agents**, and retains selected outsiders. Picking an
-agent there filters on the task's Agent field, not Assignees. Created by
+device, then agents (marked Agent), and retains selected outsiders. Picking an
+agent there filters on the task's Agent field, not Assignees; a person and an
+agent picked together match either. Created by
 loads bounded personal windows only while its submenu or mobile accordion is
 open; search starts a new list and scrolling loads further pages, without losing selections. Me
 is a semantic viewer choice, distinct from the named fixed self option.
@@ -393,8 +394,9 @@ assignees.
   agent row says **Works automatically**, or **Replaces <name>** while another
   agent is set; picking the current agent clears it. Opened from the Agent pill
   or row, it starts at the Agents section. With no agent available, Agents
-  offers **Create an agent**, which opens the agent setup in Agents. Phones use
-  the same menu in the touch sheet.
+  offers **Create an agent**, which opens the agent setup in Agents. On touch
+  devices the task page, the phone project page and the phone task composer
+  show the menu as the touch sheet (People, then Agents; Cancel/Done).
 - **Properties panel:** an Agent row; empty it reads **Assign to agent** and
   opens the same menu.
 - **Project agent:** a task created in or moved into a project gets the
@@ -402,8 +404,11 @@ assignees.
   agent (pill, panel row, or a template that sets one) asks first in a modal
   (a full-width sheet on phones): "<agent> will work on every task created in
   or moved into <project> from now on, using your AI allowance. The N tasks
-  already here won't be assigned." **Add agent** saves it, **Cancel** keeps
-  the project as it was. Clearing a project's agent never asks.
+  already here won't be assigned." The count is read when asking and leaves
+  deleted tasks out. **Add agent** saves it, **Cancel** keeps the project as
+  it was. Clearing a project's agent never asks. A template whose agents the
+  creator may not use still creates the project, and a toast says how many
+  agents were left off.
 - Outside a task or project (a list cell, the property editor modal), the
   Assignees picker lists only people and the Agent picker only agents.
 
