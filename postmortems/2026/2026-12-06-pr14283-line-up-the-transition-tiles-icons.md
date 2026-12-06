@@ -9,7 +9,7 @@ paths:
   - "apps/web/src/features/block-pptx/browser-test/pptx-ribbon-layout.browser.e2e.ts"
   - "apps/web/src/features/block-pptx/components/ribbon/other-tabs.tsx"
   - "postmortems/2026/2026-12-06-pr14283-line-up-the-transition-tiles-icons.md"
-severity: cosmetic
+severity: user-facing
 source: written
 ---
 
