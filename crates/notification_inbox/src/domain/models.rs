@@ -312,6 +312,19 @@ impl UnreadRows {
         self.count_where(|row| row.in_chat)
     }
 
+    /// How many conversations Chat lists as unread: the channels holding a
+    /// row [`Self::chat_counts`] counts. Chat lists a channel once however
+    /// many of its rows are unread, so this, not the row count, is the
+    /// number beside Channels.
+    pub fn chat_conversations(&self) -> u32 {
+        let conversations = self
+            .groups
+            .values()
+            .filter(|rows| rows.iter().any(|row| row.in_chat))
+            .count();
+        u32::try_from(conversations).unwrap_or(u32::MAX)
+    }
+
     fn count_where(&self, counted: impl Fn(&UnreadRow) -> bool) -> HashMap<InboxRowType, u32> {
         let mut counts = HashMap::new();
         for row in self.groups.values().flatten().filter(|row| counted(row)) {

@@ -1,4 +1,4 @@
-//! Email archive through the email domain service.
+//! Email archive and the unread Mail count through the email domain service.
 
 use std::sync::Arc;
 
@@ -9,7 +9,7 @@ use uuid::Uuid;
 
 use crate::domain::ports::FeedMail;
 
-/// Archives threads through [`EmailService`].
+/// Archives and counts threads through [`EmailService`].
 pub struct EmailFeedMail<E> {
     email: Arc<E>,
 }
@@ -25,6 +25,13 @@ impl<E> FeedMail for EmailFeedMail<E>
 where
     E: EmailService,
 {
+    async fn unread_important(&self, user: MacroUserIdStr<'static>) -> Result<u32, Report> {
+        self.email
+            .count_unread_important_threads(user)
+            .await
+            .map_err(|error| rootcause::report!("failed to count unread mail: {error}"))
+    }
+
     async fn set_archived(
         &self,
         user: MacroUserIdStr<'static>,

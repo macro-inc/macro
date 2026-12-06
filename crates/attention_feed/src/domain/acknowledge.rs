@@ -50,6 +50,12 @@ where
         }
     }
 
+    /// How many threads the viewer's Mail view lists as unread Important.
+    /// It reads mail's own state, not notifications.
+    pub async fn unread_mail(&self, viewer: &FeedViewer) -> Result<u32, Report> {
+        self.mail.unread_important(viewer.user.clone()).await
+    }
+
     /// Tell the viewer's open feeds that `keys` may have changed. Best
     /// effort.
     pub async fn signal(&self, user: &MacroUserIdStr<'static>, keys: &[FeedKey]) {

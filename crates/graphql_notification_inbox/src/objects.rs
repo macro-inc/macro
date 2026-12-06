@@ -413,6 +413,35 @@ impl GraphqlNotificationInboxUnreadCount {
     }
 }
 
+/// What the navigation shows as unread beside Notifications, Channels and
+/// Mail. Each number is the row count of the unread list its view shows.
+/// Counting stops soon after 100, so present 100 or more as "99+".
+#[derive(SimpleObject, Clone, Debug, PartialEq, Eq)]
+#[graphql(name = "NavigationUnread")]
+pub struct GraphqlNavigationUnread {
+    /// The inbox's unread rows by kind. Their `count`s add up to the number
+    /// beside Notifications, less any kind the client does not list.
+    inbox: Vec<GraphqlNotificationInboxUnreadCount>,
+    /// The conversations Chat lists as unread: channels with an unseen
+    /// top-level message or a mention of the viewer.
+    channels: i32,
+    /// The threads Mail lists as unread Important, across every inbox the
+    /// viewer reads.
+    mail: i32,
+}
+
+impl GraphqlNavigationUnread {
+    /// The payload for the inbox's unread rows and Mail's count.
+    pub(crate) fn new(inbox: &UnreadRows, mail: u32) -> Self {
+        let to_i32 = |count: u32| i32::try_from(count).unwrap_or(i32::MAX);
+        Self {
+            inbox: GraphqlNotificationInboxUnreadCount::list(inbox),
+            channels: to_i32(inbox.chat_conversations()),
+            mail: to_i32(mail),
+        }
+    }
+}
+
 /// Where a clear of the inbox is in its life. Values may be added; treat one
 /// you do not know as still running.
 #[derive(Enum, Clone, Copy, Debug, PartialEq, Eq)]
