@@ -1,8 +1,11 @@
 import { t } from '@app/lib/i18n';
-import { MarkdownTextarea } from '@core/component/LexicalMarkdown/component/core/MarkdownTextarea';
+import { buildConfig } from '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder';
+import { MarkdownShell } from '@core/component/LexicalMarkdown/builder/MarkdownShell';
+import type { MentionLinkResolver } from '@core/component/LexicalMarkdown/plugins/text-paste/textPastePlugin';
+import { setEditorStateFromHtml } from '@core/component/LexicalMarkdown/utils/setEditorStateFromHtml';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { cn, TextField } from '@ui';
-import type { ComponentProps } from 'solid-js';
+import { CLEAR_HISTORY_COMMAND } from 'lexical';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import {
   calendarDescriptionToEditorHtml,
@@ -10,79 +13,79 @@ import {
 } from '../../../utils/calendar-description';
 import { focusNextComposerControl } from '../../../utils/composer-focus';
 
-export type ComposerDescriptionEditorProps = Pick<
-  ComponentProps<typeof MarkdownTextarea>,
-  'resolveAppLink'
-> & {
+export type ComposerDescriptionEditorProps = {
   initialValue: string;
-  inputRef?: (element: HTMLDivElement) => void;
-  minLines?: number;
-  plain?: boolean;
+  resolveAppLink?: MentionLinkResolver;
   /** Unfilled: the text at rest. It stays editable, so focusing it edits. */
   resting?: boolean;
 };
 
+/**
+ * The description, on the app's markdown editor like the task and project
+ * composers. The provider stores HTML, so the editor loads and exports HTML.
+ */
 export function ComposerDescriptionEditor(
   props: ComposerDescriptionEditorProps
 ) {
   const model = useCalendarComposer();
   let loaded: string | undefined;
   let field: HTMLDivElement | undefined;
-  const editor = () => (
-    <MarkdownTextarea
-      type="calendar"
-      initialHtml={calendarDescriptionToEditorHtml(props.initialValue)}
-      editable={() => !model.fieldIsDisabled('description')}
-      onInitialized={(editor) => (loaded = exportCalendarDescription(editor))}
-      onChange={(_markdown, editor) => {
-        if (!editor) return;
-        const value = exportCalendarDescription(editor);
-        model.controller.setField(
-          'description',
-          value === loaded ? props.initialValue : value
-        );
-      }}
-      resolveAppLink={props.resolveAppLink}
-      placeholder={t('calendar.descriptionPlaceholder')}
-      portalScope="local"
-      // Opening the field continues the text: the caret goes to its end.
-      focusCaret="rootEnd"
-      // A form field: Tab and Shift+Tab move to the next or previous control
-      // instead of indenting, and Escape steps out to the next control
-      // instead of blurring onto the page. On touch, Escape (Android's Back)
-      // only puts the keyboard away.
-      onTab={() => true}
-      onUnclaimedEscape={() =>
-        !isTouchDevice() &&
-        field !== undefined &&
-        focusNextComposerControl(field)
-      }
-      domRef={(element) => {
-        field = element;
-        element.setAttribute('aria-label', t('calendar.description'));
-        props.inputRef?.(element);
-      }}
-      class="min-h-(--composer-description-min-height) [&>[contenteditable]]:min-h-(--composer-description-min-height) w-full bg-transparent text-sm text-ink outline-none"
-    />
-  );
+  const config = buildConfig('calendar')
+    .withAppLinkResolver(props.resolveAppLink)
+    .withMentions()
+    .withEmojis()
+    .withCode()
+    .withHistory()
+    // Opening the field continues the text: the caret goes to its end.
+    .withRestoreFocus('rootEnd')
+    .onChange(() => {
+      const value = exportCalendarDescription(config.lexical);
+      model.controller.setField(
+        'description',
+        value === loaded ? props.initialValue : value
+      );
+    })
+    // A form field: Tab and Shift+Tab move to the next or previous control
+    // instead of indenting.
+    .onTab(() => true)
+    // Escape steps out to the next control instead of blurring onto the
+    // page, once no menu in the editor claims it. On touch, Escape
+    // (Android's Back) only puts the keyboard away.
+    .onEscape(() => {
+      if (config.controls.isInlineMenuOpen() || isTouchDevice()) return false;
+      return field !== undefined && focusNextComposerControl(field);
+    });
   return (
     <TextField.Surface
       data-slot="composer-text-surface"
       data-disabled={model.fieldIsDisabled('description') || undefined}
       class={cn(
-        // The text's paragraphs carry their own 6px margins.
-        props.plain ? 'min-h-9 px-3 py-0' : 'px-3 py-2',
+        // A 36px field like the location's: the editor's first and last blocks
+        // add their 6px to this, so a line sits 8px in.
+        'min-h-9 px-3 py-px',
         props.resting && 'bg-transparent'
       )}
-      style={{
-        '--composer-description-min-height': props.plain
-          ? '1.25rem'
-          : props.minLines
-            ? `${props.minLines * 1.25 + 0.75}rem`
-            : '2.5rem',
-      }}
     >
-      {editor()}
+      <MarkdownShell
+        config={config}
+        disabled={model.fieldIsDisabled('description')}
+        placeholder={t('calendar.descriptionPlaceholder')}
+        ariaLabel={t('calendar.description')}
+        portalScope="local"
+        onConnect={() => {
+          const editor = config.lexical;
+          setEditorStateFromHtml(
+            editor,
+            calendarDescriptionToEditorHtml(props.initialValue)
+          );
+          editor.dispatchCommand(CLEAR_HISTORY_COMMAND, undefined);
+          loaded = exportCalendarDescription(editor);
+        }}
+        refFn={(element) => (field = element)}
+        // Field text, and every block opens and closes on the paragraph's
+        // 6px, so a heading or list never moves the first line or the box.
+        class="min-h-0 w-full overflow-visible text-sm text-ink [&_.md>:first-child]:mt-1.5 [&_.md>:last-child]:mb-1.5"
+      />
     </TextField.Surface>
   );
 }

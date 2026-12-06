@@ -163,7 +163,6 @@ export function ComposerTextRow(props: TextRowProps) {
           }}
         >
           <ComposerDescription
-            plain
             resting={!editing()}
             resolveAppLink={props.resolveAppLink}
           />
