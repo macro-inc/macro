@@ -17,7 +17,7 @@ authentication_service. Design: [agent mailboxes](../../docs/design/agent-mailbo
 - Mail is untrusted: read only ids from the webhook body and read the message
   back; nothing from mail enters an event or a wake text, and
   `arrivals::screen` runs before any model. It never authorizes anything.
-- Mail wakes the computer only through the `mail.received` teammate event
+- The agent hears of mail only from the `mail.received` teammate event
   `PgArrivalOutbox` emits before the row, in its transaction: the head row
   lock orders arrival event ids by commit. The relay only publishes Kafka.
 - Automated mail wakes the agent only from a domain it expects
