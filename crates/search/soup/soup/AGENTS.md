@@ -44,12 +44,6 @@ sessions and excludes legacy chats. Layers: [`core`](core/AGENTS.md), [`inbound`
   cursor encodings.
 - Don't widen `unexpanded` to hydrate; add an `expanded` path.
 - Page size caps at 500, including merged email and CRM-contact legs.
-- A document filter that names email-attachment participants (CRM Files)
-  starts its document arm from the documents it names
-  (`dynamic/document_candidates.rs`): ids plus `document_email_participants`
-  under its domains and addresses. Up to `EACH_CANDIDATE_LIMIT` candidates
-  each check their own grants behind a fence; above it, the arm joins them
-  with the caller's access. The whole filter still runs on every candidate,
-  so the projection is a superset: never read it without the filter's chain
-  recheck. A new write that can link a document to a message or a message to
-  a contact needs a locking trigger on the projection.
+- CRM Files filters start the document arm from the documents they name
+  (`dynamic/document_candidates.rs`). The projection is a superset: keep the
+  filter's recheck, and give any new document-to-message link a locking trigger.

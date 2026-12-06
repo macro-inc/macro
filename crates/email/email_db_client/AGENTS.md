@@ -46,9 +46,5 @@ before treating a helper as a statement-only port.
   they decode (`IN ('GMAIL','OUTLOOK','IMAP')`); an unknown one must not hide or
   fail the user's other inboxes. IMAP reads mailbox facts like Outlook.
 - Lock a message before its attachments in any write that moves or deletes an
-  attachment: a document link locks its attachment's message before its
-  foreign key check (`document_email_participants_lock_linked_message`),
-  adoption locks the local message in its fence and the imported one in
-  `sent_identity::imported_message`, and the purge locks its batch in
-  `links::delete::delete_message_attachments`. Taking an attachment first and
-  then its message deadlocks with them.
+  attachment (participant trigger, adoption, purge); the reverse order
+  deadlocks with them.
