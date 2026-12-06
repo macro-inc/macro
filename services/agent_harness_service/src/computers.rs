@@ -84,6 +84,9 @@ const IMAGE_UPGRADE_TICK: Duration = Duration::from_secs(10);
 /// the images new computers are created from; a missing one takes a build
 /// of about a minute and a half.
 const GOLDENS_TICK: Duration = Duration::from_secs(60);
+/// How often the goldens prune deletes the goldens no family needs and
+/// nothing uses; each golden is several GiB of a host's pool.
+const GOLDEN_PRUNE_TICK: Duration = Duration::from_secs(10 * 60);
 /// Each release channel's rollout starts updates and reads their outcomes
 /// once per pass; an update itself takes minutes.
 const RELEASE_ROLLOUT_TICK: Duration = Duration::from_secs(30);
@@ -547,6 +550,7 @@ enum Pass {
     ImageConvergence,
     RuntimeUpdate,
     Goldens,
+    GoldenPrune,
     ReleaseRollout,
     ClaudeSignIns,
     ClaudeStatus,
@@ -564,6 +568,7 @@ impl Pass {
             Self::ImageUpgrade | Self::RuntimeUpdate => IMAGE_UPGRADE_TICK,
             Self::ImageConvergence => IMAGE_CONVERGENCE_TICK,
             Self::Goldens => GOLDENS_TICK,
+            Self::GoldenPrune => GOLDEN_PRUNE_TICK,
             Self::ReleaseRollout => RELEASE_ROLLOUT_TICK,
             Self::ClaudeSignIns => CLAUDE_SIGN_IN_TICK,
             Self::ClaudeStatus => CLAUDE_STATUS_TICK,
@@ -609,6 +614,7 @@ pub fn spawn_loops<Ingress: notification::domain::service::NotificationIngress>(
         Pass::ImageUpgrade,
         Pass::ImageConvergence,
         Pass::Goldens,
+        Pass::GoldenPrune,
         Pass::RuntimeUpdate,
         Pass::ReleaseRollout,
         Pass::ClaudeSignIns,
@@ -655,6 +661,7 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
                 | Pass::ImageConvergence
                 | Pass::RuntimeUpdate
                 | Pass::Goldens
+                | Pass::GoldenPrune
                 | Pass::ReleaseRollout
                 | Pass::ClaudeSignIns
                 | Pass::ClaudeStatus
@@ -728,6 +735,12 @@ async fn run_pass<Ingress: notification::domain::service::NotificationIngress>(
                     .map_err(anyhow::Error::from),
                 Pass::Goldens => shutdown
                     .run_until_cancelled(operator.ensure_goldens())
+                    .await
+                    .transpose()
+                    .map(|_| ())
+                    .map_err(anyhow::Error::from),
+                Pass::GoldenPrune => shutdown
+                    .run_until_cancelled(operator.prune_goldens(rollouts.images.catalog()))
                     .await
                     .transpose()
                     .map(|_| ())

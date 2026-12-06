@@ -79,6 +79,9 @@ struct FakeFleet {
     /// What `golden` and `build_golden` answer, first to last; the last
     /// repeats, and every golden is ready when it is empty.
     goldens: Mutex<Vec<crate::domain::image_upgrade::GoldenState>>,
+    /// The goldens the host lists; like the host, `delete_golden` keeps one
+    /// with clones or computers and drops the rest.
+    host_goldens: Mutex<Vec<crate::domain::image_upgrade::HostGolden>>,
     /// Images `build_golden` refuses: the host lacks their files.
     missing_images: Mutex<Vec<String>>,
     /// Images whose system disk does not boot.

@@ -141,6 +141,12 @@ not shared across `zfs send`.
   image upgrade retries it), and it cannot stage files, so a host lacking
   the image is logged (`image_missing`) until an image upgrade stages it
   there. Placement does not look at goldens.
+- **Old goldens go**: the goldens prune (every 10 minutes, span
+  `computer.goldens.prune`) deletes, on every Firecracker host, the goldens
+  of images no family needs (not desired, not the release before or any
+  after the desired one, not the open upgrade's) that nothing on the host
+  uses; the host refuses one still cloned or in use. See [Pool full of old
+  goldens](firecracker-computers.md#pool-full-of-old-goldens).
 - **Who moves**: new purchases always restore the newest golden.
   An existing computer keeps its image until an operator's rolling upgrade
   moves it: the image convergence pass, once the image is its family's
