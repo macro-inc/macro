@@ -96,7 +96,7 @@
       # pull the web app into the Rust source hash.
       templateCssFilter =
         path: _type:
-        builtins.match ".*/(crates|services)/[^/]+/templates/.*\\.css$" (toString path) != null;
+        builtins.match ".*/(crates|services)/(.+/)?[^/]+/templates/.*\\.css$" (toString path) != null;
       # Rust local HTTP clients embed only the public proxy CA, never its keys.
       localCaFilter = path: _type: pkgs.lib.hasSuffix "/infra/local/certs/ca.pem" (toString path);
       binFilter = path: _type: builtins.match ".*\\.bin$" path != null;
@@ -191,6 +191,28 @@
           name = "crate-${builtins.replaceStrings [ "/" ] [ "-" ] dir}";
         };
 
+      # A hexagonal family's root (`crates/<group>/<name>`, no manifest of its
+      # own) holds files its layer crates embed, such as the IMAP provider
+      # catalog or the code-mode skill. The closure map lists it beside the
+      # layer crates; this copies it without its `core`/`inbound`/`outbound`/
+      # `cli` directories, which come from their own entries (or stay stubs).
+      isFamilyRoot = dir: !(builtins.pathExists (../. + "/${dir}/Cargo.toml"));
+      familyRootSrc =
+        dir:
+        let
+          root = toString (../. + "/${dir}");
+        in
+        pkgs.lib.cleanSourceWith {
+          src = ../. + "/${dir}";
+          filter =
+            path: type:
+            !(builtins.any (
+              layer: toString path == "${root}/${layer}" || pkgs.lib.hasPrefix "${root}/${layer}/" (toString path)
+            ) [ "core" "inbound" "outbound" "cli" ])
+            && srcFilter path type;
+          name = "family-${builtins.replaceStrings [ "/" ] [ "-" ] dir}";
+        };
+
       # Workspace-root files that crates read across crate boundaries: the
       # .sqlx offline cache (sqlx macros resolve it from the workspace root),
       # shared assets under static_assets/ (include_bytes!-ed from workspace
@@ -232,18 +254,30 @@
               "No '${rootPackage}' entry in .github/workspace-dep-closures.json; "
               + "run `just hakari` from the repository root and commit the result."
             ));
-          overlays = pkgs.lib.concatMapStrings (dir: ''
-            rm -rf "$out/${dir}"
-            cp -rT ${crateDirSrc dir} "$out/${dir}"
-            chmod -R +w "$out/${dir}"
-          '') dirs;
+          # A family root is merged in, not replaced: its layer directories
+          # already hold the stubs (or overlays) of every member.
+          overlays = pkgs.lib.concatMapStrings (
+            dir:
+            if isFamilyRoot dir then
+              ''
+                mkdir -p "$out/${dir}"
+                cp -rT ${familyRootSrc dir} "$out/${dir}"
+                chmod -R +w "$out/${dir}"
+              ''
+            else
+              ''
+                rm -rf "$out/${dir}"
+                cp -rT ${crateDirSrc dir} "$out/${dir}"
+                chmod -R +w "$out/${dir}"
+              ''
+          ) dirs;
         in
         pkgs.runCommand "cloud-storage-src-${pname}" { } ''
           cp -rT ${deployDummySrc} $out
           chmod -R +w $out
           cp -rfT ${rootDepsSrc} $out
           chmod -R +w $out
-          ${pkgs.lib.optionalString (builtins.elem "crates/ai/teammates/agent_git" dirs) ''
+          ${pkgs.lib.optionalString (builtins.elem "crates/ai/teammates/agent_git/core" dirs) ''
             mkdir -p $out/packages
             rm -rf $out/packages/starter-agent
             cp -rT ${starterAgentSrc} $out/packages/starter-agent
@@ -1394,6 +1428,24 @@
               diff -r ${starterAgentSrc} ${src}/packages/starter-agent
               diff -r ${starterAgentSrc} \
                 ${prunedDeploySrc "service-agent-harness-service" "agent_harness_service"}/packages/starter-agent
+              touch $out
+            '';
+        # Files at a family root that layer crates embed must reach the
+        # pruned sources (each line is one embed a deploy compiles).
+        pruned-deploy-src-family-roots =
+          pkgs.runCommand "cloud-storage-pruned-family-roots"
+            { nativeBuildInputs = [ pkgs.diffutils ]; }
+            ''
+              harness=${prunedDeploySrc "service-agent-harness-service" "agent_harness_service"}
+              email=${prunedDeploySrc "service-email-service" "email_service"}
+              for file in \
+                crates/email/imap_engine/catalog/providers.toml \
+                crates/ai/code_mode/agent_code_mode/SKILL.md \
+                crates/ai/sessions/agent_harness/container/ensure_ready.sh; do
+                diff ${src}/$file $harness/$file
+              done
+              diff ${src}/crates/email/imap_engine/catalog/providers.toml \
+                $email/crates/email/imap_engine/catalog/providers.toml
               touch $out
             '';
         fmt = craneLib.cargoFmt {

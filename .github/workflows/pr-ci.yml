@@ -574,6 +574,7 @@ jobs:
               - 'nix-support/**'
               - 'flake.nix'
               - 'flake.lock'
+              - 'packages/starter-agent/**'
               - '.github/workflows/check_deploy_nix_sources.yml'
             tauri_lockfiles:
               - 'apps/web/tauri/**'

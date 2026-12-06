@@ -1,5 +1,7 @@
 //! `check deploy nix sources` — proves the sources the cloud-storage deploy
-//! builds from hold the real code of every vendored `[patch.crates-io]` crate.
+//! builds from hold the real code of every vendored `[patch.crates-io]` crate,
+//! the starter agent `agent_git_core` embeds, and the family-root files layer
+//! crates embed.
 //!
 //! The deploy's Nix derivations, the deps-only ones included, compile from a
 //! stubbed copy of the workspace. A vendored patch left stubbed there breaks
@@ -23,6 +25,7 @@ pub const PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!("nix-support/**"),
     xtask_paths::repo_glob!("flake.nix"),
     xtask_paths::repo_glob!("flake.lock"),
+    xtask_paths::repo_glob!("packages/starter-agent/**"),
     xtask_paths::repo_glob!(".github/workflows/check_deploy_nix_sources.yml"),
 ];
 
@@ -49,6 +52,15 @@ fn check_deploy_nix_sources_job() -> Job {
             Step::new("Check vendored patches in the deploy sources").run(
                 "nix build --no-link -L .#checks.x86_64-linux.pruned-deploy-src-vendored-patches",
             ),
+        )
+        .add_step(
+            Step::new("Check the starter agent in the deploy sources").run(
+                "nix build --no-link -L .#checks.x86_64-linux.pruned-deploy-src-starter-agent",
+            ),
+        )
+        .add_step(
+            Step::new("Check family-root files in the deploy sources")
+                .run("nix build --no-link -L .#checks.x86_64-linux.pruned-deploy-src-family-roots"),
         )
         .add_step(steps::teardown_nix())
 }
