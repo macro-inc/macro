@@ -2,6 +2,7 @@ import { TZDateMini } from '@date-fns/tz';
 import { format } from 'date-fns';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
+import { organizerKeptGuests } from '../../core/composer-guests';
 import { createComposerOptionalFields } from '../../primitives/create-composer-optional-fields';
 import {
   type CreateCalendarEventFormControllerOptions,
@@ -978,5 +979,19 @@ it('does not open a disabled optional editor or discard its saved value', () => 
     expect(fields.remove('location')).toBe(false);
     expect(value()).toBe('Saved location');
     dispose();
+  });
+});
+
+describe('composer guest picker selection', () => {
+  it('never offers the organizer and keeps them when every guest is unchecked', () => {
+    const organizer = guest('host@example.com');
+    const attendee = guest('person@example.com');
+    let saved = [organizer, attendee];
+    const picker = organizerKeptGuests(saved, 'HOST@example.com', (next) => {
+      saved = next;
+    });
+    expect(picker.pickable).toEqual([attendee]);
+    picker.change([]);
+    expect(saved).toEqual([organizer]);
   });
 });

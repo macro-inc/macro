@@ -44,3 +44,22 @@ export function composerGuestAttendee(
       attendee.email.toLowerCase() === guestEmail(guest).toLowerCase()
   );
 }
+
+/**
+ * The guests a picker may toggle, and the change that keeps the organizer:
+ * the organizer is never unchecked or offered there.
+ */
+export function organizerKeptGuests(
+  guests: SelectedEventEditorGuest[],
+  organizerEmail: string | undefined,
+  onChange: (guests: SelectedEventEditorGuest[]) => void
+) {
+  const email = organizerEmail?.toLowerCase();
+  const isOrganizer = (guest: SelectedEventEditorGuest) =>
+    email !== undefined && guest.data.email.toLowerCase() === email;
+  return {
+    pickable: guests.filter((guest) => !isOrganizer(guest)),
+    change: (picked: SelectedEventEditorGuest[]) =>
+      onChange([...guests.filter(isOrganizer), ...picked]),
+  };
+}

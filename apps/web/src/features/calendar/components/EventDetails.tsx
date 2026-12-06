@@ -593,9 +593,9 @@ export function EventDetails(props: {
               <CalendarCallSummary
                 showMark={false}
                 choice={meeting().kind}
-              call={meeting()}
-              start={props.event.start}
-              end={props.event.end}
+                call={meeting()}
+                start={props.event.start}
+                end={props.event.end}
                 accountEmail={props.event.calendar.emailAddress}
               />
             </div>

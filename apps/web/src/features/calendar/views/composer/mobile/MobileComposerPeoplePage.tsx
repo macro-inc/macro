@@ -7,6 +7,7 @@ import {
 import { PhoneMenuPage } from '../../../components/composer/phone-menu/PhoneMenuPage';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { usePhoneComposerMenu } from '../../../context/phone-composer-menu-context';
+import { organizerKeptGuests } from '../../../core/composer-guests';
 
 export function MobileComposerPeoplePage(props: {
   current: () => SelectedEventEditorGuest[];
@@ -20,13 +21,19 @@ export function MobileComposerPeoplePage(props: {
     const email = model.guests.organizer?.email;
     return email ? initialGuestOptions(email, model.guests.options()) : [];
   };
+  const pickable = () =>
+    organizerKeptGuests(
+      props.added(),
+      model.guests.organizer?.email,
+      props.onAddedChange
+    );
   return (
     <PhoneMenuPage title={t('mobile.people')}>
       <EventGuestPicker
         options={model.guests.options}
-        selected={props.added()}
+        selected={pickable().pickable}
         excluded={[...props.current(), ...organizer()]}
-        onChange={props.onAddedChange}
+        onChange={(picked) => pickable().change(picked)}
         onClose={menus.close}
         fillHeight
       />

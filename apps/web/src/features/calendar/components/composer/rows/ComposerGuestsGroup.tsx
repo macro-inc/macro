@@ -5,7 +5,10 @@ import { useTeamAvailabilityQuery } from '@queries/calendar/team-availability';
 import { Dropdown, MenuLayer } from '@ui';
 import { createMemo, createSignal, Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
-import { composerGuestKey } from '../../../core/composer-guests';
+import {
+  composerGuestKey,
+  organizerKeptGuests,
+} from '../../../core/composer-guests';
 import { composerAvailabilityRange } from '../../../primitives/composer-availability-range';
 import { createComposerGuestSelection } from '../../../primitives/create-composer-guest-additions';
 import { EventGuestPicker } from '../EventGuestsEditor';
@@ -32,6 +35,12 @@ export function ComposerGuestsGroup() {
       : [];
     return [...current(), ...organizer];
   };
+  const pickable = () =>
+    organizerKeptGuests(
+      added(),
+      model.guests.organizer?.email,
+      selection.replace
+    );
   const availability = useTeamAvailabilityQuery(
     () => composerAvailabilityRange(model.range, model.timeZone()),
     () => model.guests.options().map(composerGuestKey)
@@ -81,9 +90,9 @@ export function ComposerGuestsGroup() {
             >
               <EventGuestPicker
                 options={model.guests.options}
-                selected={added()}
+                selected={pickable().pickable}
                 excluded={fixed()}
-                onChange={selection.replace}
+                onChange={(picked) => pickable().change(picked)}
                 onClose={close}
                 busy={(id) => busyIds().has(id)}
               />
