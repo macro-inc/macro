@@ -5,6 +5,7 @@
  * its own.
  */
 
+import type { PersistenceStorage } from '@app/lib/persistence';
 import type { RenderTrace } from '@core/pptx-engine/telemetry';
 import type {
   CellRef,
@@ -232,6 +233,12 @@ export interface PptxEditorContext {
    * that don't know omit it; the editor then signs comments "Author".
    */
   currentUser?: Accessor<CommentAuthor>;
+  /**
+   * Remembers whether the ribbon shows its tabs only (PowerPoint's
+   * Ctrl+F1). Hosts without a place to keep it omit it; the choice then
+   * lasts as long as the editor.
+   */
+  ribbonTabsOnly?: PersistenceStorage<boolean>;
 }
 
 /** Who writes a comment: a display name and optional initials. */
