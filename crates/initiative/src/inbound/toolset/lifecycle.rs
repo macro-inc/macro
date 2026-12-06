@@ -14,7 +14,7 @@ use uuid::Uuid;
 #[serde(rename_all = "camelCase")]
 #[schemars(
     title = "CreateInitiative",
-    description = "Create a project for coordinating tasks (called an initiative in the API). Projects have status, priority, assignees, due dates, discussions and activity. Shares with the owner's team by default. This is different from CreateProject, which creates a folder. Use property tools with entity_type='initiative' to set project properties."
+    description = "Create a project for coordinating tasks (called an initiative in the API). Projects have status, priority, assignees, due dates, discussions and activity. Shares with the owner's team by default. This is different from CreateProject, which creates a folder. Use property tools with entity_type='initiative' to set project properties. A project's agent (its Agent property) works on every task later created in or moved into the project whose own Agent is empty: it starts by itself and uses the AI allowance of whoever set it. Tasks already in the project are never touched, neither when the agent is set nor when it is cleared."
 )]
 pub struct CreateInitiative {
     /// Project name, up to 100 graphemes.
@@ -75,7 +75,7 @@ impl<S: InitiativeService, A: EntityAccessService, R: EntityActivityReads>
 #[serde(rename_all = "camelCase")]
 #[schemars(
     title = "UpdateInitiative",
-    description = "Rename a project with edit access, or replace its collaboration member list as the owner. Members control sharing independently of the assignee property. Assigning a user grants collaboration access; removing an assignment retains that access. For status, priority, assignees and due date use SetEntityProperty with entity_type='initiative'."
+    description = "Rename a project with edit access, or replace its collaboration member list as the owner. Members control sharing independently of the assignee property. Assigning a user grants collaboration access; removing an assignment retains that access. For status, priority, assignees, agent and due date use SetEntityProperty with entity_type='initiative'."
 )]
 pub struct UpdateInitiative {
     /// Project identifier.

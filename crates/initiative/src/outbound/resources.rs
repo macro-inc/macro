@@ -316,6 +316,7 @@ where
                 SystemPropertyKey::STATUS_UUID,
                 SystemPropertyKey::PRIORITY_UUID,
                 SystemPropertyKey::ASSIGNEES_UUID,
+                SystemPropertyKey::AGENT_UUID,
                 SystemPropertyKey::DUE_DATE_UUID,
                 SystemPropertyKey::START_DATE_UUID,
             ];
@@ -351,6 +352,13 @@ where
                             ) => {
                                 snapshot.assignees =
                                     refs.into_iter().map(|entity| entity.entity_id).collect()
+                            }
+                            (
+                                Some(SystemPropertyKey::Agent),
+                                Some(PropertyValue::EntityRef(refs)),
+                            ) => {
+                                snapshot.agent =
+                                    refs.into_iter().next().map(|entity| entity.entity_id)
                             }
                             (Some(SystemPropertyKey::DueDate), Some(PropertyValue::Date(date))) => {
                                 snapshot.due_date = Some(date.at())

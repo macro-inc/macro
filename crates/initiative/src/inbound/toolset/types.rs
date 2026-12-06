@@ -89,6 +89,9 @@ pub struct ProjectPropertyValues {
     pub priority: Option<Uuid>,
     /// Assigned users, independent from sharing membership.
     pub assignees: Vec<String>,
+    /// The project's agent (`bot|<uuid>`), which tasks created in or moved
+    /// into the project get when their own Agent is empty.
+    pub agent: Option<String>,
     /// Start timestamp, or unset.
     pub start_date: Option<DateTime<Utc>>,
     /// Due timestamp, or unset.
@@ -103,6 +106,7 @@ impl From<InitiativePropertySnapshot> for ProjectPropertyValues {
             status: value.status,
             priority: value.priority,
             assignees: value.assignees,
+            agent: value.agent,
             start_date: value.start_date,
             due_date: value.due_date,
             completed: value.completed,
