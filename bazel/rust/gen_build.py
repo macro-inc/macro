@@ -69,6 +69,15 @@ CLIPPY_UNRESOLVED = {"notification": {"docs": "aquamarine"}}
 # "all" covers every test target of the package, "integration" its tests/.
 E2E_TESTS = {"email_e2e": "all", "connectors_e2e": "integration"}
 
+# A test target whose sources use #[sqlx::test] is tagged `postgres`: its tests
+# need Postgres at run time, and its test-only queries need it at compile time
+# (no .sqlx entries). .bazelrc filters the tag out unless --config=testdb, and
+# only these targets get TEST_RUSTC_ENV, so the other tests' binaries and cached
+# results are the same with and without the database.
+# Checked against a full run: every test that failed without a database is
+# tagged, and one tagged target didn't need it.
+SQLX_TEST = re.compile(r"\bsqlx::test\b")
+
 # Files a first-party build script reads (cwd = its package dir) that the include
 # scan can't see, as repository paths.
 BUILD_SCRIPT_DATA = {
@@ -523,6 +532,7 @@ def main() -> None:
     escapes = {}
     test_escapes = {}
     runtime_manifest = {}
+    postgres_tests = {}  # key -> (lib_test needs Postgres, integration tests do)
     lib_extra_srcs = {}
     sqlx_files = {}
     # Tracked files only, grouped by their (innermost) member package.
@@ -558,6 +568,10 @@ def main() -> None:
         escapes[pkg.key] = escapes_of(pkg.dir, lib_rs)
         lib_extra_srcs[pkg.key] = sorted(escapes_of(pkg.dir, lib_rs, inside=True))
         runtime_manifest[pkg.key] = reads_manifest_dir_at_runtime(lib_rs)
+        postgres_tests[pkg.key] = (
+            any(SQLX_TEST.search(t) for _, t in lib_rs),
+            any(SQLX_TEST.search(t) for f, t in rs if f.is_relative_to(pkg.dir / "tests")),
+        )
         test_escapes[pkg.key] = escapes_of(pkg.dir, rs) - escapes[pkg.key]
         sqlx_files[pkg.key] = sorted(f".sqlx/{sqlx_root[h]}" for h in hashes)
 
@@ -591,6 +605,7 @@ def main() -> None:
         outputs[f"{pkg.rel}/BUILD.bazel"] = emit_package(
             pkg, pkgs_by_key, by_id, id_of_key, extern_name, feats, edges, in_local,
             escape_labels, escapes, test_escapes, sqlx_files, runtime_manifest, lib_extra_srcs,
+            postgres_tests,
         )
 
     # Exports owned by member packages are appended to their BUILD files.
@@ -671,7 +686,8 @@ def sorted_labels(labels) -> list[str]:
 
 
 def emit_package(pkg, pkgs_by_key, by_id, id_of_key, extern_name, feats, edges, in_local,
-                 escape_labels, escapes, test_escapes, sqlx_files, runtime_manifest, lib_extra_srcs) -> str:
+                 escape_labels, escapes, test_escapes, sqlx_files, runtime_manifest, lib_extra_srcs,
+                 postgres_tests) -> str:
     out = [HEADER]
     loads = set()
     body = []
@@ -860,7 +876,9 @@ def emit_package(pkg, pkgs_by_key, by_id, id_of_key, extern_name, feats, edges, 
     # rust_test with `crate` doesn't inherit the library's crate_features.
     test_features = sorted(feats["test"].get(pkg.key, set()))
     if pkg.has_rlib and not pkg.is_proc_macro and pkg.lib.get("test", True):
-        loads.update({"rust_test", "TEST_PROFILE_ONLY", "TEST_ENV", "TEST_RUSTC_ENV"})
+        loads.update({"rust_test", "TEST_PROFILE_ONLY", "TEST_ENV"})
+        if postgres_tests[pkg.key][0]:
+            loads.add("TEST_RUSTC_ENV")
         body.append(call(
             "rust_test",
             name="lib_test",
@@ -872,8 +890,9 @@ def emit_package(pkg, pkgs_by_key, by_id, id_of_key, extern_name, feats, edges, 
             compile_data=test_compile_data,
             data=test_runfiles,
             env=Raw("TEST_ENV"),
-            rustc_env=Raw("_RUSTC_ENV | TEST_RUSTC_ENV"),
-            tags=["manual", "e2e"] if E2E_TESTS.get(pkg.name) == "all" else None,
+            rustc_env=Raw("_RUSTC_ENV | TEST_RUSTC_ENV" if postgres_tests[pkg.key][0] else "_RUSTC_ENV"),
+            tags=(["manual", "e2e"] if E2E_TESTS.get(pkg.name) == "all" else [])
+            + (["postgres"] if postgres_tests[pkg.key][0] else []) or None,
             target_compatible_with=Raw("TEST_PROFILE_ONLY"),
         ))
     # Cargo sets CARGO_BIN_EXE_<bin> when compiling integration tests and builds
@@ -886,11 +905,13 @@ def emit_package(pkg, pkgs_by_key, by_id, id_of_key, extern_name, feats, edges, 
     test_bins = sorted(b["name"] for b in pkg.bins if b["name"] in named_bins)
     if named_bins - set(test_bins):
         raise SystemExit(f"gen_build: {pkg.name}'s tests name binaries it doesn't have: {sorted(named_bins - set(test_bins))}")
-    test_env = Raw("_RUSTC_ENV | TEST_RUSTC_ENV")
+    test_env = Raw("_RUSTC_ENV | TEST_RUSTC_ENV" if postgres_tests[pkg.key][1] else "_RUSTC_ENV")
     if test_bins:
         test_env = Raw(test_env.text + " | " + starlark({f"CARGO_BIN_EXE_{b}": f"$(rootpath :{b})" for b in test_bins}))
     for t in pkg.tests:
-        loads.update({"rust_test", "TEST_PROFILE_ONLY", "TEST_ENV", "TEST_RUSTC_ENV"})
+        loads.update({"rust_test", "TEST_PROFILE_ONLY", "TEST_ENV"})
+        if postgres_tests[pkg.key][1]:
+            loads.add("TEST_RUSTC_ENV")
         nd = deps_of("test", ["normal", "dev"], False)
         npd = deps_of("test", ["normal", "dev"], True)
         body.append(call(
@@ -912,7 +933,8 @@ def emit_package(pkg, pkgs_by_key, by_id, id_of_key, extern_name, feats, edges, 
             rustc_env=test_env,
             # `test = false`: cargo test skips it unless named (CI names some
             # when their service runs, as the OpenSearch content search tests).
-            tags=["manual", "e2e"] if pkg.name in E2E_TESTS else ["manual"] if not t.get("test", True) else None,
+            tags=(["manual", "e2e"] if pkg.name in E2E_TESTS else ["manual"] if not t.get("test", True) else [])
+            + (["postgres"] if postgres_tests[pkg.key][1] else []) or None,
             target_compatible_with=Raw("TEST_PROFILE_ONLY"),
         ))
 

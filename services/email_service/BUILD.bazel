@@ -2607,6 +2607,9 @@ rust_test(
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV | TEST_RUSTC_ENV,
+    tags = [
+        "postgres",
+    ],
     target_compatible_with = TEST_PROFILE_ONLY,
 )
 
@@ -2759,7 +2762,7 @@ rust_test(
         ":email_service",
     ],
     env = TEST_ENV,
-    rustc_env = _RUSTC_ENV | TEST_RUSTC_ENV | {
+    rustc_env = _RUSTC_ENV | {
         "CARGO_BIN_EXE_email_service": "$(rootpath :email_service)",
     },
     target_compatible_with = TEST_PROFILE_ONLY,
@@ -2914,7 +2917,7 @@ rust_test(
         ":email_service",
     ],
     env = TEST_ENV,
-    rustc_env = _RUSTC_ENV | TEST_RUSTC_ENV | {
+    rustc_env = _RUSTC_ENV | {
         "CARGO_BIN_EXE_email_service": "$(rootpath :email_service)",
     },
     tags = [

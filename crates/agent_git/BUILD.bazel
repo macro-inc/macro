@@ -303,7 +303,7 @@ rust_test(
         "//:files_packages_starter_agent",
     ],
     env = TEST_ENV,
-    rustc_env = _RUSTC_ENV | TEST_RUSTC_ENV,
+    rustc_env = _RUSTC_ENV,
     target_compatible_with = TEST_PROFILE_ONLY,
 )
 
@@ -374,6 +374,9 @@ rust_test(
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV | TEST_RUSTC_ENV,
+    tags = [
+        "postgres",
+    ],
     target_compatible_with = TEST_PROFILE_ONLY,
 )
 
@@ -444,6 +447,9 @@ rust_test(
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV | TEST_RUSTC_ENV,
+    tags = [
+        "postgres",
+    ],
     target_compatible_with = TEST_PROFILE_ONLY,
 )
 
@@ -514,5 +520,8 @@ rust_test(
     ],
     env = TEST_ENV,
     rustc_env = _RUSTC_ENV | TEST_RUSTC_ENV,
+    tags = [
+        "postgres",
+    ],
     target_compatible_with = TEST_PROFILE_ONLY,
 )
