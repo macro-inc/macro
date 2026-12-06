@@ -17,12 +17,14 @@ processing = [
   "dep:kafka_util",
   "dep:macro_event_broker",
   "dep:macro_event_topics",
+  "dep:macro_tower_layers",
   "dep:models_properties",
   "dep:opentelemetry",
   "dep:projects",
   "dep:properties",
   "dep:rand",
   "dep:rdkafka",
+  "dep:reqwest",
   "dep:rootcause",
   "dep:tokio-retry",
   "dep:tracing-opentelemetry",
@@ -30,6 +32,8 @@ processing = [
 service = [
   "dep:documents",
   "dep:macro_event_broker",
+  "dep:macro_tower_layers",
+  "dep:reqwest",
   "macro_db_client",
   "dep:models_properties",
   "dep:properties",
@@ -91,6 +95,7 @@ macro_event_broker = { path = "../../crates/macro_event_broker", default-feature
 ], optional = true }
 macro_event_topics = { path = "../../crates/macro_event_topics", optional = true }
 macro_queues = { path = "../../crates/macro_queues" }
+macro_tower_layers = { path = "../../crates/macro_tower_layers", optional = true }
 macro_middleware = { path = "../../crates/macro_middleware", default-features = false }
 macro_user_id = { path = "../../crates/macro_user_id" }
 mention_utils = { path = "../../crates/mention_utils" }
@@ -118,6 +123,7 @@ properties = { path = "../../crates/properties", default-features = false, featu
 projects = { path = "../../crates/projects", default-features = false, optional = true }
 rand = { workspace = true, optional = true }
 rdkafka = { workspace = true, optional = true }
+reqwest = { workspace = true, optional = true }
 rootcause = { workspace = true, optional = true }
 rust-embed = "8.6.0"
 s3_client = { path = "../../crates/s3_client" }

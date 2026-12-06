@@ -55,6 +55,7 @@ mod guest_commands;
 mod guests;
 pub use guests::PgGuests;
 mod hosts;
+mod image_catalog;
 mod image_upgrades;
 mod moves;
 mod records;
@@ -64,6 +65,7 @@ mod reservations;
 mod rollout;
 mod row;
 mod runtime_updates;
+mod search;
 mod usage;
 use row::{ComputerRow, ReservationRow};
 

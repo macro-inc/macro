@@ -1,5 +1,5 @@
 //! The `computers` area of the teammates control plane (`POST /internal/admin`):
-//! one computer's moves, a move to another host, an operator's retry, a
+//! the computers that match a search, one computer's moves, a move to another host, an operator's retry, a
 //! running agent teammate's environment handed over again, and a wake of an
 //! agent teammate's computer. [`ComputerCommand`] in, [`ComputerOutcome`]
 //! out, run by [`ComputerAdmin::run`] over the computer operator
@@ -22,6 +22,7 @@ use crate::domain::ids::{ComputerId, HostId};
 use crate::domain::models::ComputerStatusKind;
 use crate::domain::moves::{ComputerMove, MoveStage};
 use crate::domain::service::ComputerError;
+use crate::domain::setup::SetupTimeline;
 
 #[cfg(test)]
 mod test;
@@ -58,6 +59,64 @@ impl Teammate {
     }
 }
 
+/// The most computers one `list` returns, and how many it returns unless
+/// asked for fewer.
+pub const MAX_LISTED_COMPUTERS: u8 = 100;
+
+/// Which computers a `list` returns, newest first; every field narrows it.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+pub struct ComputerSearch {
+    /// On this host.
+    #[cfg_attr(feature = "schema", schema(value_type = Option<String>))]
+    #[serde(default)]
+    pub host: Option<HostId>,
+    /// Owned by this team.
+    #[serde(default)]
+    pub team: Option<uuid::Uuid>,
+    /// Running this agent teammate (`macro|<agent email>`).
+    #[serde(default)]
+    pub agent: Option<String>,
+    /// Hibernated (`true`) or awake (`false`).
+    #[serde(default)]
+    pub hibernated: Option<bool>,
+    /// At most this many, up to [`MAX_LISTED_COMPUTERS`] (the default).
+    #[serde(default)]
+    pub limit: Option<u8>,
+}
+
+/// [`ComputerSearch`] as the store runs it: the agent parsed and the limit
+/// bounded.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ComputerQuery {
+    /// On this host.
+    pub host: Option<HostId>,
+    /// Owned by this team.
+    pub team: Option<uuid::Uuid>,
+    /// Running this agent teammate.
+    pub agent: Option<MacroUserIdStr<'static>>,
+    /// Hibernated or awake.
+    pub hibernated: Option<bool>,
+    /// At most this many, 1 to [`MAX_LISTED_COMPUTERS`].
+    pub limit: u8,
+}
+
+impl ComputerSearch {
+    fn query(self) -> Result<ComputerQuery, ComputerAdminError> {
+        Ok(ComputerQuery {
+            host: self.host,
+            team: self.team,
+            agent: self.agent.map(agent).transpose()?,
+            hibernated: self.hibernated,
+            limit: self
+                .limit
+                .unwrap_or(MAX_LISTED_COMPUTERS)
+                .clamp(1, MAX_LISTED_COMPUTERS),
+        })
+    }
+}
+
 /// One `computers` command.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, strum::EnumDiscriminants)]
 #[serde(
@@ -74,6 +133,11 @@ impl Teammate {
 )]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub enum ComputerCommand {
+    /// The computers that match a search, newest first.
+    List {
+        /// Which.
+        search: ComputerSearch,
+    },
     /// One computer: where it is, what it runs and its status.
     Show {
         /// The computer.
@@ -139,6 +203,7 @@ impl ComputerCommand {
                 teammate: Teammate::Agent { .. },
                 ..
             }
+            | Self::List { .. }
             | Self::Wake { .. } => None,
         }
     }
@@ -175,6 +240,11 @@ pub struct ComputerFacts {
     pub hibernated: bool,
     /// When macrod first connected.
     pub enrolled_at: Option<DateTime<Utc>>,
+    /// When it was reserved; `None` for a computer that needs attention,
+    /// whose row is not read past its ids.
+    pub created_at: Option<DateTime<Utc>>,
+    /// Its first setup's milestones, when they were recorded.
+    pub setup: Option<SetupTimeline>,
 }
 
 /// A move as the operator sees it: never its ticket.
@@ -251,6 +321,11 @@ pub enum WakeFound {
 )]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
 pub enum ComputerOutcome {
+    /// The computers found, newest first (`List`).
+    Computers {
+        /// Them.
+        computers: Vec<ComputerFacts>,
+    },
     /// The computer (`Show`).
     Computer {
         /// It.
@@ -307,6 +382,12 @@ impl From<AgentRedelivery> for ComputerOutcome {
 
 /// The computer operator, as the `computers` commands use it.
 pub trait ComputerOperations: AgentRedeliveries {
+    /// The computers `query` matches, newest first, as the operator sees them.
+    fn list(
+        &self,
+        query: &ComputerQuery,
+    ) -> impl Future<Output = Result<Vec<ComputerFacts>, ComputerError>> + Send;
+
     /// `computer` as the operator sees it; `None` when there is none.
     fn show(
         &self,
@@ -338,6 +419,19 @@ pub trait ComputerOperations: AgentRedeliveries {
         &self,
         agent: &MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<WakeFound, ComputerError>> + Send;
+}
+
+/// Which computers match a search, as the store finds them.
+pub trait ComputerSearches: Send + Sync {
+    /// Adapter failure type.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// The ids of the computers `query` matches, newest first, at most its
+    /// limit.
+    fn search(
+        &self,
+        query: &ComputerQuery,
+    ) -> impl Future<Output = Result<Vec<ComputerId>, Self::Err>> + Send;
 }
 
 /// What each computer runs, as its last applied install or update recorded
@@ -425,6 +519,9 @@ impl<Operations: ComputerOperations> ComputerAdmin<Operations> {
             .as_ref()
             .ok_or(ComputerAdminError::NoFleet)?;
         match command {
+            ComputerCommand::List { search } => Ok(ComputerOutcome::Computers {
+                computers: operations.list(&search.query()?).await?,
+            }),
             ComputerCommand::Show { computer } => Ok(ComputerOutcome::Computer {
                 computer: operations
                     .show(computer)

@@ -65,11 +65,19 @@ export interface WasmPptxDocument {
   save: () => Uint8Array;
   /** JSON array of requested font families that are not available. */
   missingFonts: () => string;
-  /** Starts collaborative editing of a file opened from bytes. */
-  enableCollab: (seed: number) => void;
-  /** `EntryChange[]` JSON owed to the shared maps since the last call. */
+  /** JSON array of the Latin font families the text names, most used first. */
+  fontFamilies: () => string;
+  /** The bytes of the embedded font drawn for a family, if the deck has one. */
+  embeddedFontData: (family: string) => Uint8Array | undefined;
+  /** Every character the text uses, each once. */
+  textCharacters: () => string;
+  /** `FontResolution[]` JSON for a JSON array of family names. */
+  fontResolution: (families: string) => string;
+  /** Starts collaborative editing of a file opened from bytes, in `format`. */
+  enableCollab: (seed: number, format?: number) => void;
+  /** `CollabChange[]` JSON owed to the shared maps since the last call. */
   collabChanges: () => string;
-  /** Applies `EntryChange[]` JSON from the shared maps; returns `EditResult` JSON. */
+  /** Applies `CollabChange[]` JSON from the shared maps; returns `EditResult` JSON. */
   applyCollab: (changes: string) => string;
   /** Clipboard payload JSON of shapes (`ids`: JSON array) of slide `index`. */
   copyShapes: (index: number, ids: string) => string;
@@ -87,7 +95,10 @@ interface PptxEngineWasmModule {
     /** Opens the presentation shared `CollabEntries` JSON describe. */
     fromEntries: (entries: string, seed: number) => WasmPptxDocument;
   };
+  /** Registers a TTF/OTF/TTC/WOFF/WOFF2 file; returns the faces added. */
   registerFont: (bytes: Uint8Array) => number;
+  /** JSON array of the families the engine substitutes for `family`. */
+  fontSubstitutes: (family: string) => string;
   /** `PresetPath[]` JSON for a preset at `w`×`h` points, or `null`. */
   presetPaths: (name: string, w: number, h: number) => string;
   /**

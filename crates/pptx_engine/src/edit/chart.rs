@@ -261,9 +261,35 @@ pub(crate) fn editable_plot(doc: &XmlDoc) -> Result<NodeId> {
     Ok(plot)
 }
 
-/// Whether `setChartData` and `setChartType` can rewrite a chart part.
+/// The plot area of a chart whose series' cells the Edit Data grid can bind:
+/// any plot types, any number of plots, every series with cached values.
+pub(crate) fn bindable_area(doc: &XmlDoc) -> Result<NodeId> {
+    let area = plot_area(doc)?;
+    let series = all_series(doc, area);
+    if series.is_empty() {
+        return Err(Error::InvalidEdit("the chart has no series".into()));
+    }
+    for (i, &s) in series.iter().enumerate() {
+        let values = ["val", "yVal"]
+            .iter()
+            .find_map(|tag| doc.child(s, Ns::C, tag))
+            .is_some_and(|v| has_cache(doc, v));
+        if !values {
+            return Err(Error::InvalidEdit(format!(
+                "series {i} of the chart has no cached data"
+            )));
+        }
+    }
+    Ok(area)
+}
+
+/// Whether `setChartData` and `setChartType` can rewrite a chart part: its
+/// type can change, and its data lives in workbook cells or in caches the
+/// rewrite knows.
 pub(crate) fn is_editable(doc: &XmlDoc) -> bool {
-    editable_plot(doc).is_ok()
+    typeable_area(doc).is_ok_and(|area| {
+        chart_cells::data_sheet(doc, area).is_some() || editable_plot(doc).is_ok()
+    })
 }
 
 /// Removes characters XML 1.0 cannot carry.
@@ -442,10 +468,16 @@ pub(crate) fn set_data(
 ) -> Result<()> {
     chart_data::validate(categories, series)?;
     let part = chart_part(pres, slide_part, shape)?;
+    // Any chart type whose data lives in workbook cells; the others only the
+    // types the cache rewrite knows.
     let sheet_name = {
         let doc = pres.xml(&part)?;
-        let plot = editable_plot(doc.as_ref())?;
-        chart_cells::data_sheet(doc.as_ref(), plot)
+        let area = bindable_area(doc.as_ref())?;
+        let name = chart_cells::data_sheet(doc.as_ref(), area);
+        if name.is_none() {
+            editable_plot(doc.as_ref())?;
+        }
+        name
     };
     // A chart whose formulas name its workbook's cells edits those cells in
     // place, and its caches follow them.
@@ -459,10 +491,20 @@ pub(crate) fn set_data(
             ))
         })?;
         let doc = pres.xml_mut(&part)?;
-        let plot = editable_plot(doc)?;
-        chart_cells::rewrite(doc, plot, &mut sheet, name, categories, series)?;
+        let area = bindable_area(doc)?;
+        chart_cells::rewrite(doc, area, &mut sheet, name, categories, series)?;
         pres.pkg.write(&book, sheet.save()?, None);
         return Ok(());
+    }
+    // The chart's own data (one basic plot): no plots to pick, no x values or
+    // sizes to write.
+    if let Some(k) = series
+        .iter()
+        .position(|s| s.plot.is_some_and(|p| p != 0) || s.x.is_some() || s.sizes.is_some())
+    {
+        return Err(Error::InvalidEdit(format!(
+            "series {k} has a plot, x values or bubble sizes, which this chart's own data can't take"
+        )));
     }
     let layout = {
         let doc = pres.xml_mut(&part)?;
@@ -500,8 +542,7 @@ pub(crate) fn set_cells(
     let part = chart_part(pres, slide_part, shape)?;
     let sheet_name = {
         let doc = pres.xml(&part)?;
-        let plot = editable_plot(doc.as_ref())?;
-        chart_cells::data_sheet(doc.as_ref(), plot)
+        chart_cells::data_sheet(doc.as_ref(), bindable_area(doc.as_ref())?)
     }
     .ok_or_else(|| Error::InvalidEdit("the chart's data is not in its workbook's cells".into()))?;
     let book = workbook_part(pres, &part)?
@@ -509,21 +550,22 @@ pub(crate) fn set_cells(
     let bytes = pres.pkg.read(&book)?.into_owned();
     let mut sheet = Sheet::open(&bytes, &sheet_name)?;
     let doc = pres.xml_mut(&part)?;
-    let plot = editable_plot(doc)?;
-    chart_cells::set_cells(doc, plot, &mut sheet, &sheet_name, cells, ranges)?;
+    let area = bindable_area(doc)?;
+    chart_cells::set_cells(doc, area, &mut sheet, &sheet_name, cells, ranges)?;
     pres.pkg.write(&book, sheet.save()?, None);
     Ok(())
 }
 
-/// Where an editable chart's data lives in its embedded workbook (for the
-/// outline), when its formulas name one sheet's rows or columns.
+/// Where a chart's data lives in its embedded workbook (for the outline),
+/// when its formulas name one sheet's rows or columns: any chart type,
+/// combinations included.
 pub(crate) fn data_source(
     pres: &mut Presentation,
     part: &str,
     doc: &XmlDoc,
 ) -> Option<crate::inspect::ChartDataSource> {
-    let plot = editable_plot(doc).ok()?;
-    let (sheet, ranges) = chart_cells::data_ranges(doc, plot)?;
+    let area = bindable_area(doc).ok()?;
+    let (sheet, ranges) = chart_cells::data_ranges(doc, area)?;
     let workbook = workbook_part(pres, part).ok()??;
     Some(crate::inspect::ChartDataSource {
         workbook,
@@ -532,23 +574,104 @@ pub(crate) fn data_source(
     })
 }
 
-/// `setChartType`: rebuilds a chart's plot as another type.
+/// The chart type an edit asks for.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct TypeChoice<'a> {
+    /// Chart type name.
+    pub kind: &'a str,
+    /// Series arrangement.
+    pub grouping: Option<&'a str>,
+    /// The type's variant.
+    pub style: Option<&'a str>,
+}
+
+/// The plot area of a chart whose type can change: every plot of a type
+/// the editor produces, every series with cached values.
+fn typeable_area(doc: &XmlDoc) -> Result<NodeId> {
+    let area = bindable_area(doc)?;
+    for plot in plots(doc, area) {
+        if chart_type::Kind::of_plot(doc, plot).is_none() {
+            return Err(Error::InvalidEdit(format!(
+                "`{}` charts cannot change type",
+                doc.local(plot)
+            )));
+        }
+    }
+    Ok(area)
+}
+
+/// `setChartType`: rebuilds a chart (every plot) as one plot of another type.
 pub(crate) fn set_type(
     pres: &mut Presentation,
     slide_part: &str,
     shape: u32,
-    kind: &str,
-    grouping: Option<&str>,
+    choice: TypeChoice<'_>,
 ) -> Result<()> {
     let part = chart_part(pres, slide_part, shape)?;
-    editable_plot(pres.xml(&part)?.as_ref())?;
+    let (target, sheet_name) = {
+        let doc = pres.xml(&part)?;
+        let doc = doc.as_ref();
+        let area = typeable_area(doc)?;
+        let current = plots(doc, area)
+            .first()
+            .and_then(|&p| child_val(doc, p, "grouping"));
+        let target = Target::new(choice.kind, choice.grouping, choice.style, current)?;
+        (target, chart_cells::data_sheet(doc, area))
+    };
+    // Bubbles without sizes get cells holding 1 next to their data; the
+    // workbook is opened before anything changes.
+    let mut sheet = None;
+    if target.kind == chart_type::Kind::Bubble
+        && let (Some(book), Some(name)) = (workbook_part(pres, &part)?, sheet_name.as_deref())
+    {
+        let bytes = pres.pkg.read(&book)?.into_owned();
+        let opened = Sheet::open(&bytes, name).map_err(|e| {
+            Error::InvalidEdit(format!(
+                "the chart's workbook sheet `{name}` can't be read ({e}), so its bubble sizes can't be added"
+            ))
+        })?;
+        sheet = Some((book, name.to_owned(), opened));
+    }
     let doc = pres.xml_mut(&part)?;
-    let plot = editable_plot(doc)?;
-    let area = plot_area(doc)?;
-    let current = child_val(doc, plot, "grouping");
-    let target = Target::new(kind, grouping, current)?;
-    chart_type::set_plot(doc, area, Some(plot), target)?;
+    let area = typeable_area(doc)?;
+    chart_type::set_chart(doc, area, target)?;
+    if target.kind == chart_type::Kind::Bubble {
+        match sheet {
+            Some((book, name, mut sheet)) => {
+                if chart_cells::add_sizes(doc, area, &mut sheet, &name)? {
+                    pres.pkg.write(&book, sheet.save()?, None);
+                }
+            }
+            None => chart_cells::add_literal_sizes(doc, area)?,
+        }
+    }
     Ok(())
+}
+
+/// `setSeriesChartType`: moves one series into a plot of another type.
+pub(crate) fn set_series_type(
+    pres: &mut Presentation,
+    slide_part: &str,
+    shape: u32,
+    series: u32,
+    choice: TypeChoice<'_>,
+    secondary: Option<bool>,
+) -> Result<()> {
+    let part = chart_part(pres, slide_part, shape)?;
+    typeable_area(pres.xml(&part)?.as_ref())?;
+    let target = Target::new(choice.kind, choice.grouping, None, None)?;
+    let doc = pres.xml_mut(&part)?;
+    let area = typeable_area(doc)?;
+    let index = usize::try_from(series)
+        .map_err(|_| Error::InvalidEdit(format!("there is no series {series}")))?;
+    chart_type::set_series_plot(
+        doc,
+        area,
+        index,
+        target,
+        choice.grouping.is_some(),
+        secondary,
+    )
 }
 
 /// `formatChart`: title, legend, data labels, and series colors.

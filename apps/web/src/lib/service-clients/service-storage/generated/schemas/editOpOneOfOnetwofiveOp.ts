@@ -10,5 +10,5 @@ export type EditOpOneOfOnetwofiveOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfOnetwofiveOp = {
-  setTransition: 'setTransition',
+  pasteSlides: 'pasteSlides',
 } as const;

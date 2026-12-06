@@ -128,6 +128,22 @@ test('Picture Format adjusts corrections, color, and transparency', async ({
     });
 });
 
+test('Escape closes a Picture Format menu and keeps the picture selected', async ({
+  page,
+}) => {
+  await open(page);
+  await selectLogo(page);
+  const trigger = page.getByTestId('pptx-picture-transparency');
+  await trigger.click();
+  await expect(page.getByTestId('pptx-picture-transparency-50')).toBeVisible();
+  // Before focus moves into the menu, Escape still belongs to it.
+  await trigger.focus();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('pptx-picture-transparency-50')).toHaveCount(0);
+  await expect(page.getByTestId('pptx-selection')).toBeVisible();
+  await expect(page.getByTestId('pptx-tab-picture-format')).toBeVisible();
+});
+
 test('crop mode crops with the handles, keeping the image in place', async ({
   page,
 }) => {
@@ -333,6 +349,40 @@ test('Text Effects shadow and glow the selected text', async ({ page }) => {
       })
     )
     .toEqual(['outerBottomRight', 5]);
+});
+
+test('a menu opened while a text effect applies stays open', async ({
+  page,
+}) => {
+  await open(page);
+  const title = await screen(page, 480, 226);
+  await page.mouse.click(title.x, title.y);
+  await page.getByTestId('pptx-tab-shape-format').click();
+  await page.getByTestId('pptx-text-effects').click();
+  await page.getByTestId('pptx-text-effects-shadow').hover();
+  // Pick a shadow and reopen the menu before the change has applied.
+  await page.evaluate(() => {
+    const pick = document.querySelector<HTMLElement>(
+      '[data-testid="pptx-text-effect-shadow-outerBottomRight"]'
+    );
+    pick?.click();
+    document
+      .querySelector<HTMLElement>('[data-testid="pptx-text-effects"]')
+      ?.click();
+  });
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const layout = await window.pptxFixture.engine()?.textLayout(0, 2);
+        return layout?.styles[0]?.runs[0]?.effects?.shadow?.preset;
+      })
+    )
+    .toBe('outerBottomRight');
+  await expect(page.getByTestId('pptx-text-effects')).toHaveAttribute(
+    'aria-expanded',
+    'true'
+  );
+  await expect(page.getByTestId('pptx-text-effects-glow')).toBeVisible();
 });
 
 test('the format pane sets effects and picture adjustments', async ({

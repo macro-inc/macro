@@ -25,7 +25,7 @@ module; features compose non-trivially (`ai_tools` pulls in `outbound`).
   (`domain/docx_live.rs`): `/export` through `DocxLiveCopy`, copies (not of an
   earlier version), `get_document_text` and email PDFs (`live_word_pdf`, via
   the convert service). Flag off, no room, or a room nobody
-  seeded: the upload, as before. Search still indexes the upload's PDF.
+  seeded: the upload, as before. Search reads the room via `live_word_blocks`.
 - `pg_released_attachments.rs` and `import_copies::trash_copy` mirror
   `soft_delete_document`; keep all three in step. New file-version writers take
   `save_document`'s row lock. Link attachments only via
