@@ -92,7 +92,7 @@ export function PhoneGuestsGroup(props: { defaultOpen?: boolean } = {}) {
           </Show>
           {/* No height while no one but the organizer is listed. */}
           <SheetRow class="min-h-0">
-            <ComposerGuestRows selected={model.guests.selected} />
+            <ComposerGuestRows selected={model.guests.selected} sheet />
           </SheetRow>
           <Show when={model.guests.guestListHidden}>
             <p class="px-3 pb-2 text-xs text-ink-muted">

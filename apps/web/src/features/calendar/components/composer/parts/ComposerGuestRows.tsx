@@ -5,6 +5,7 @@ import CheckIcon from '@icon/system/regular/check.svg';
 import QuestionIcon from '@icon/system/regular/question-mark.svg';
 import CloseIcon from '@icon/system/regular/x.svg';
 import { usePeopleBusy } from '@queries/calendar/team-availability';
+import { cn } from '@ui';
 import { createMemo, For, Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import {
@@ -30,6 +31,8 @@ const RESPONSE_LABELS = {
 /** One row per guest; guests are removed by unchecking them in the picker. */
 export function ComposerGuestRows(props: {
   selected: SelectedEventEditorGuest[];
+  /** The phone sheet's 44px rows at its text size. */
+  sheet?: boolean;
 }) {
   const model = useCalendarComposer();
   // The organizer is listed only once someone else is invited.
@@ -78,7 +81,10 @@ export function ComposerGuestRows(props: {
           return (
             <div
               role="listitem"
-              class="flex min-h-8 items-center gap-2 rounded-lg px-1"
+              class={cn(
+                'flex items-center rounded-lg px-1',
+                props.sheet ? 'min-h-11 gap-3' : 'min-h-8 gap-2'
+              )}
             >
               <span class="size-6 shrink-0">
                 <UserIcon
@@ -89,7 +95,9 @@ export function ComposerGuestRows(props: {
                   showTooltip={false}
                 />
               </span>
-              <span class="min-w-0 truncate text-sm">{name()}</span>
+              <span class={cn('min-w-0 truncate', !props.sheet && 'text-sm')}>
+                {name()}
+              </span>
               <BusyIndicator
                 busy={people.busy(composerGuestKey(guest))}
                 reserveSpace
