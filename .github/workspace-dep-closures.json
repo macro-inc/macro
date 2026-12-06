@@ -5375,10 +5375,6 @@
       "crates/macro_tower_layers",
       "crates/workspace-hack"
     ],
-    "connect_platform": [
-      "crates/connect_platform",
-      "crates/workspace-hack"
-    ],
     "connect_registry": [
       "crates/connect_registry",
       "crates/workspace-hack"
@@ -5391,13 +5387,18 @@
       "crates/connect_connections",
       "crates/connect_core",
       "crates/connect_gateway",
-      "crates/connect_platform",
       "crates/connect_registry",
       "crates/connect_server",
       "crates/connect_site",
       "crates/connect_store",
       "crates/connect_vendor_mock",
+      "crates/macro_aws_config",
+      "crates/macro_config",
+      "crates/macro_config_derive",
+      "crates/macro_env",
+      "crates/macro_env_var",
       "crates/macro_tower_layers",
+      "crates/remote_env_var",
       "crates/workspace-hack"
     ],
     "connect_service": [
@@ -5408,13 +5409,19 @@
       "crates/connect_connections",
       "crates/connect_core",
       "crates/connect_gateway",
-      "crates/connect_platform",
       "crates/connect_registry",
       "crates/connect_server",
       "crates/connect_site",
       "crates/connect_store",
       "crates/connect_vendor_mock",
+      "crates/macro_aws_config",
+      "crates/macro_config",
+      "crates/macro_config_derive",
+      "crates/macro_entrypoint",
+      "crates/macro_env",
+      "crates/macro_env_var",
       "crates/macro_tower_layers",
+      "crates/remote_env_var",
       "crates/workspace-hack",
       "services/connect_service"
     ],

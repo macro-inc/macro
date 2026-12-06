@@ -32,5 +32,10 @@ telemetry, and runs `connect_server` or one of its subcommands.
 - Imported once from macro-connect (commit in
   `connect/tooling/import/code/UPSTREAM`), then split into the crates; port
   an upstream change by hand (`connect/docs/monorepo.md`).
-- Config is still Connect's own (`connect_platform` `ConfigLoader`), not
-  `MacroConfig` (CS-14), until the platform move.
+- Telemetry is `macro_entrypoint`, with metrics export off (no collector
+  runs beside Connect). `ENVIRONMENT=dev|prod` (or unset) logs JSON lines to
+  stdout, which CloudWatch metric filters read; `local` logs pretty and exports
+  over OTLP only when `OTEL_EXPORTER_OTLP_ENDPOINT` is set. ECS sets
+  `OTEL_TRACES_SAMPLER=always_off` until a collector sidecar exists.
+- `mint-operator-key`, `mint-totp-secret` and `totp-code` print before any
+  telemetry or config, so scripts read clean stdout.

@@ -16,16 +16,23 @@ connect_client = { path = "../connect_client" }
 connect_connections = { path = "../connect_connections" }
 connect_core = { path = "../connect_core" }
 connect_gateway = { path = "../connect_gateway" }
-connect_platform = { path = "../connect_platform" }
 connect_registry = { path = "../connect_registry" }
 connect_site = { path = "../connect_site" }
 connect_store = { path = "../connect_store" }
 connect_vendor_mock = { path = "../connect_vendor_mock" }
+macro_aws_config = { path = "../macro_aws_config" }
+macro_config = { path = "../macro_config" }
+macro_env_var = { path = "../macro_env_var" }
+macro_tower_layers = { path = "../macro_tower_layers" }
 reqwest = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-tokio = { workspace = true, features = ["io-util", "net", "signal", "sync", "time"] }
+sqlx = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "net", "sync", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tower-http = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
 uuid = { workspace = true }
@@ -41,7 +48,6 @@ html-escape = { workspace = true }
 futures = { workspace = true }
 rand = { workspace = true }
 sha2 = { workspace = true }
-sqlx = { workspace = true }
 connect_vendor_mock = { path = "../connect_vendor_mock" }
 connect_store = { path = "../connect_store", features = ["test-support"] }
 connect_api_connectors = { path = "../connect_api_connectors", features = ["test-support"] }

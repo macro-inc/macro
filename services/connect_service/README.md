@@ -35,19 +35,20 @@ grants in Connect's own Postgres database.
 ## Scope
 
 - Owns: the `connect_api` binary.
-- Not here: registry authoring → `connect_registry`; platform setup →
-  `connect_platform`; everything else → the crates above.
+- Not here: registry authoring → `connect_registry`; everything else → the
+  crates above.
 
 ## Boundaries
 
-- Depends on: `connect_server`, `connect_registry`, `connect_platform`.
+- Depends on: `connect_server`, `connect_registry`, `macro_entrypoint`.
 - Used by: public HTTP clients.
 
 ## Recipes
 
 - Run locally: from the repo root in `nix develop`, `connect/tooling/local.sh up` (`just connect-local up`) starts Postgres 17 from `connect/docker-compose.yml`, the mock vendors and `connect_api`, and prints Connect's URL and a local customer key; then request `<url>v1/catalog`. Set `CONNECT_PORT` to pick the port, `CONNECT_DATABASE_URL` to use a running Postgres instead. See `../../connect/docs/runbooks/bootstrap.md` for the customer creation command.
-- Set `CONNECT_PUBLIC_URL` to the Connect host root. Only live `own_app` entries need `<ID>_CLIENT_ID` and
-  `<ID>_CLIENT_SECRET` at startup. Set `CONNECT_KMS_KEY_ID` for KMS grants, or
+- Set `CONNECT_PUBLIC_URL` to the Connect host root. Only live `own_app` entries need credentials at startup, from
+  `CONNECT_OWN_APP_CREDENTIALS` or their old `<ID>_CLIENT_ID` and
+  `<ID>_CLIENT_SECRET`. Set `CONNECT_KMS_KEY_ID` for KMS grants, or
   `CONNECT_LOCAL_WRAPPING_KEY` to a base64-encoded 32-byte key for local
   development. Startup fails without these values.
 - `create-customer <name> --redirect-origin <origin>` accepts a repeatable
@@ -106,11 +107,11 @@ grants in Connect's own Postgres database.
   each active user once per UTC month: the user of a 2xx gateway request or
   token export, of a new connect session, and of an OAuth callback that
   connects. A metering write that fails is logged and never fails the request.
-- Set `PORT` to change the listener port; set `OTEL_EXPORTER_OTLP_ENDPOINT` to export spans.
+- Set `PORT` to change the listener port; with `ENVIRONMENT=local`, set `OTEL_EXPORTER_OTLP_ENDPOINT` to export spans.
 - Config keys read at startup: `DATABASE_URL`, `CONNECT_PUBLIC_URL`, own-app
   credentials, `CONNECT_KMS_KEY_ID` or `CONNECT_LOCAL_WRAPPING_KEY` (one
   required), `PORT` (default 8080), and the optional
-  `CONNECT_OPERATOR_KEY_HASHES`, `CONNECT_ADMIN_TOTP_SECRET`, `OTEL_*`, and `RUST_LOG` settings. `APP_SECRETS_JSON` is the sole source when present.
+  `CONNECT_OPERATOR_KEY_HASHES`, `CONNECT_ADMIN_TOTP_SECRET`, `OTEL_*`, and `RUST_LOG` settings. `APP_SECRETS_JSON` is the sole source of Connect's keys when present (`crates/connect_server/src/config.rs`, `ConnectEnv`).
 - `/admin` is a read-only page across all customers, routed only when
   `CONNECT_ADMIN_EMAIL_FROM` and `CONNECT_ADMIN_TOTP_SECRET` are both set
   (otherwise 404). Only Connect's operator account, connect@macro.com, signs

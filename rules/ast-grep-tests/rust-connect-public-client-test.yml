@@ -12,6 +12,6 @@ invalid:
   - |
     use connect_registry::App;
   - |
-    pub use connect_platform::Totp;
+    pub use connect_admin::domain::totp::Totp;
   - |
     use ::connect_vendor_mock::MockVendor;

@@ -5698,25 +5698,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "connect_platform"
-version = "0.1.0"
-dependencies = [
- "aws-config",
- "http 1.4.0",
- "opentelemetry",
- "opentelemetry-http",
- "opentelemetry-otlp",
- "opentelemetry_sdk",
- "serde_json",
- "thiserror 2.0.18",
- "tower-http",
- "tracing",
- "tracing-opentelemetry",
- "tracing-subscriber",
- "workspace-hack",
-]
-
-[[package]]
 name = "connect_registry"
 version = "0.1.0"
 dependencies = [
@@ -5747,7 +5728,6 @@ dependencies = [
  "connect_connections",
  "connect_core",
  "connect_gateway",
- "connect_platform",
  "connect_registry",
  "connect_site",
  "connect_store",
@@ -5755,6 +5735,10 @@ dependencies = [
  "futures",
  "html-escape",
  "http-body-util",
+ "macro_aws_config",
+ "macro_config",
+ "macro_env_var",
+ "macro_tower_layers",
  "rand 0.9.4",
  "reqwest 0.13.4",
  "rmcp",
@@ -5763,8 +5747,11 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "sqlx",
+ "thiserror 2.0.18",
  "tokio",
+ "tokio-util",
  "tower 0.5.3",
+ "tower-http",
  "tracing",
  "tracing-subscriber",
  "url",
@@ -5780,12 +5767,12 @@ name = "connect_service"
 version = "0.1.0"
 dependencies = [
  "clap",
- "connect_platform",
  "connect_registry",
  "connect_server",
+ "macro_entrypoint",
  "rootcause",
  "tokio",
- "tracing",
+ "tokio-util",
  "uuid",
  "workspace-hack",
 ]
