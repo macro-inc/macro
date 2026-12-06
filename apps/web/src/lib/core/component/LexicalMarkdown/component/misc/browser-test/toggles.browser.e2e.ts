@@ -5,11 +5,15 @@ const FIXTURE =
 
 const SHOTS = process.env.TOGGLE_SCREENSHOTS;
 
-async function open(page: Page, theme: 'light' | 'dark' = 'light') {
+async function open(
+  page: Page,
+  theme: 'light' | 'dark' = 'light',
+  scenario = ''
+) {
   await page.route(/^https?:\/\/(?!localhost)/, (route) => route.abort());
   const editor = page.getByRole('textbox', { name: 'Document content' });
   await expect(async () => {
-    await page.goto(`${FIXTURE}?theme=${theme}`);
+    await page.goto(`${FIXTURE}?theme=${theme}&scenario=${scenario}`);
     await expect(editor.locator('.md-toggle')).toHaveCount(2, {
       timeout: 30_000,
     });
@@ -182,5 +186,108 @@ test.describe('toggle blocks', () => {
     await page.emulateMedia({ media: 'print' });
     await expect(archived).toBeVisible();
     await expect(closed).toHaveAttribute('data-open', 'false');
+  });
+
+  test('character deletion cannot merge with a closed body', async ({
+    page,
+  }) => {
+    const editor = await open(page);
+    const closed = toggle(editor, 'Previous release');
+    const title = closed.locator('.md-toggle-summary');
+    const following = editor.getByText('Draft title');
+    await moveCaret(page, following, 'Home');
+    await page.keyboard.press('Backspace');
+    await expect(following).toBeVisible();
+    await moveCaret(page, title, 'End');
+    await page.keyboard.press('Delete');
+    await expect(title).toHaveText('Previous release');
+    await expect(
+      closed.getByText('Archived notes.', { exact: true })
+    ).toBeHidden();
+    await closed.getByRole('button', { name: 'Expand toggle' }).click();
+    await expect(
+      closed.getByText('Archived notes.', { exact: true })
+    ).toBeVisible();
+  });
+
+  test('Enter and Space activate the focused chevron without editing its title', async ({
+    page,
+  }) => {
+    const editor = await open(page);
+    const block = toggle(editor, 'Project checklist');
+    const title = block.locator('.md-toggle-summary');
+    await moveCaret(page, title, 'Home');
+    const chevron = block.getByRole('button', { name: 'Collapse toggle' });
+    await chevron.focus();
+    await page.keyboard.press('Enter');
+    await expect(block).toHaveAttribute('data-open', 'false');
+    await expect(title).toHaveText('Project checklist');
+    await page.keyboard.press('Space');
+    await expect(block).toHaveAttribute('data-open', 'true');
+    await expect(title).toHaveText('Project checklist');
+  });
+
+  test('moves a restored caret out of a body closed by a remote update', async ({
+    page,
+  }) => {
+    const editor = await open(page);
+    const block = toggle(editor, 'Project checklist');
+    const paragraph = block.getByText('Review the proposed changes.');
+    await moveCaret(page, paragraph, 'End');
+    await page.getByRole('button', { name: 'Simulate remote close' }).click();
+    await expect(paragraph).toBeHidden();
+    const title = block.locator('.md-toggle-summary');
+    await expect
+      .poll(() =>
+        title.evaluate((element) =>
+          element.contains(window.getSelection()?.anchorNode ?? null)
+        )
+      )
+      .toBe(true);
+    await page.keyboard.type('!');
+    await expect(title).toHaveText('Project checklist!');
+  });
+
+  test('Mod+Enter on a nested heading operates its toggle', async ({
+    page,
+  }) => {
+    const editor = await open(page, 'light', 'nested-heading');
+    const heading = editor.getByRole('heading', { name: 'Inside toggle' });
+    await moveCaret(page, heading, 'End');
+    await page.keyboard.press('ControlOrMeta+Enter');
+    await expect(heading).toBeHidden();
+    await expect(toggle(editor, 'Project checklist')).toHaveAttribute(
+      'data-open',
+      'false'
+    );
+  });
+
+  test('refuses toggle creation inside a table cell', async ({ page }) => {
+    const editor = await open(page, 'light', 'table');
+    const cell = editor.getByRole('columnheader', { name: 'Cell contents' });
+    await moveCaret(page, cell, 'Home');
+    await page.keyboard.type('>> ');
+    await expect(cell).toHaveText('>> Cell contents');
+    await page.getByRole('button', { name: 'Turn into toggle' }).click();
+    await expect(cell).toHaveText('>> Cell contents');
+    await expect(editor.locator('.md-toggle')).toHaveCount(2);
+  });
+
+  test('read-only find reveals a match locally until it is cleared', async ({
+    page,
+  }) => {
+    const editor = await open(page);
+    const closed = toggle(editor, 'Previous release');
+    const archived = closed.getByText('Archived notes.');
+    await page.getByRole('button', { name: 'Toggle read-only' }).click();
+    const originalMarkdown = await page.getByTestId('markdown').textContent();
+    await page.getByRole('button', { name: 'Find archived notes' }).click();
+    await expect(archived).toBeVisible();
+    await expect(closed).toHaveAttribute('data-open', 'false');
+    await expect(page.getByTestId('markdown')).toHaveText(
+      originalMarkdown ?? ''
+    );
+    await page.getByRole('button', { name: 'Clear match' }).click();
+    await expect(archived).toBeHidden();
   });
 });

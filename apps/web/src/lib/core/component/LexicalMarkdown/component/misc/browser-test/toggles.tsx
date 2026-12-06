@@ -9,8 +9,12 @@ import {
   $convertToMarkdownString,
 } from '@lexical/markdown';
 import { HeadingNode, QuoteNode, registerRichText } from '@lexical/rich-text';
+import { TableCellNode, TableNode, TableRowNode } from '@lexical/table';
 import { mergeRegister } from '@lexical/utils';
 import {
+  $isDetailsNode,
+  COLLAB_SELECTION_TAG,
+  COLLABORATION_TAG,
   DetailsNode,
   DetailsSummaryNode,
   EXTERNAL_TRANSFORMERS,
@@ -18,7 +22,15 @@ import {
   ImageNode,
   setDecorator,
 } from '@macro-inc/lexical-core';
-import { createEditor } from 'lexical';
+import {
+  $getNodeByKey,
+  $getRoot,
+  $getSelection,
+  $isRangeSelection,
+  $setSelection,
+  createEditor,
+  SKIP_DOM_SELECTION_TAG,
+} from 'lexical';
 import { createSignal, onCleanup } from 'solid-js';
 import { render } from 'solid-js/web';
 import { markdownShortcutsPlugin } from '../../../plugins/markdown-shortcuts/markdownShortcutsPlugin';
@@ -27,12 +39,14 @@ import {
   NODE_TRANSFORM,
   nodeTransformPlugin,
 } from '../../../plugins/node-transform';
+import { revealToggleForFind } from '../../../plugins/toggle/revealToggleForFind';
 import { togglePlugin } from '../../../plugins/toggle/togglePlugin';
 import { theme } from '../../../theme';
 import { DecoratorRenderer } from '../../core/DecoratorRenderer';
 import { NodeAccessoryRenderer } from '../../core/NodeAccessoryRenderer';
 
-const light = new URLSearchParams(location.search).get('theme') !== 'dark';
+const options = new URLSearchParams(location.search);
+const light = options.get('theme') !== 'dark';
 const appTheme = light ? macroLightTheme : macroDarkTheme;
 for (const [token, value] of Object.entries(appTheme.colorTokens)) {
   document.documentElement.style.setProperty(`--color-${token}`, value);
@@ -62,7 +76,16 @@ Archived notes.
 
 Draft title
 
-Draft body`;
+Draft body${options.get('scenario') === 'table' ? '\n\n| Cell contents | Another cell |\n| --- | --- |\n| Body cell | End cell |' : ''}`;
+
+function scenarioSource(): string {
+  return options.get('scenario') === 'nested-heading'
+    ? SOURCE.replace(
+        'Review the proposed changes.',
+        '## Inside toggle\n\nReview the proposed changes.'
+      )
+    : SOURCE;
+}
 
 setDecorator<ImageDecoratorProps>(ImageNode, (props) => (
   <img src={props.url} alt={props.alt} width="80" height="80" />
@@ -79,6 +102,9 @@ function Fixture() {
       DetailsNode,
       DetailsSummaryNode,
       ImageNode,
+      TableNode,
+      TableRowNode,
+      TableCellNode,
     ],
     theme,
     onError: (error) => {
@@ -94,7 +120,9 @@ function Fixture() {
       editor.hasNodes(transformer.dependencies)
   );
   let unregister = () => {};
+  let clearReveal: (() => void) | undefined;
   onCleanup(() => {
+    clearReveal?.();
     unregister();
     editor.setRootElement(null);
   });
@@ -121,10 +149,47 @@ function Fixture() {
         }),
         editor.registerEditableListener(setEditable)
       );
-      editor.update(() => $convertFromMarkdownString(SOURCE, transformers), {
-        discrete: true,
-      });
+      editor.update(
+        () => $convertFromMarkdownString(scenarioSource(), transformers),
+        {
+          discrete: true,
+        }
+      );
     });
+
+  const simulateRemoteClose = () => {
+    let caretKey: string | undefined;
+    editor.update(
+      () => {
+        const details = $getRoot().getChildAtIndex(1);
+        const selection = $getSelection();
+        if (!$isDetailsNode(details) || !$isRangeSelection(selection)) return;
+        caretKey = selection.anchor.key;
+        $setSelection(null);
+        details.setOpen(false);
+      },
+      { discrete: true, tag: [COLLABORATION_TAG, SKIP_DOM_SELECTION_TAG] }
+    );
+    if (!caretKey) return;
+    const key = caretKey;
+    editor.update(
+      () => {
+        $getNodeByKey(key)?.selectEnd();
+      },
+      { discrete: true, tag: COLLAB_SELECTION_TAG }
+    );
+  };
+
+  const revealArchivedNotes = () => {
+    clearReveal?.();
+    const key = editor.getEditorState().read(() => {
+      const details = $getRoot().getChildAtIndex(2);
+      return $isDetailsNode(details)
+        ? details.getLastDescendant()?.getKey()
+        : undefined;
+    });
+    if (key) clearReveal = revealToggleForFind(editor, key, editable());
+  };
 
   return (
     <main class="bg-page text-ink min-h-dvh px-6 py-6">
@@ -144,6 +209,28 @@ function Fixture() {
             onClick={() => editor.setEditable(!editor.isEditable())}
           >
             Toggle read-only
+          </button>
+          <button
+            type="button"
+            class="rounded border border-edge px-2 py-1"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={simulateRemoteClose}
+          >
+            Simulate remote close
+          </button>
+          <button
+            type="button"
+            class="rounded border border-edge px-2 py-1"
+            onClick={revealArchivedNotes}
+          >
+            Find archived notes
+          </button>
+          <button
+            type="button"
+            class="rounded border border-edge px-2 py-1"
+            onClick={() => clearReveal?.()}
+          >
+            Clear match
           </button>
         </div>
         <div class="relative mt-1.5 text-base">

@@ -32,5 +32,7 @@ The toggle fixture imports collapsible Markdown and exercises the chevron,
 Mod+Enter, Enter in open and closed titles, Backspace, `>> ` and quote
 shortcuts, selection conversion, and undo. It checks a paragraph, list, and
 image collapse together, the read-only caret stays inert, and print reveals
-hidden content. Set `TOGGLE_SCREENSHOTS=<dir>` to save light and dark editor
-screenshots.
+hidden content. It also covers deletion at a closed boundary, keyboard
+activation of the chevron, caret restoration after a simulated remote close,
+table-cell restrictions, and temporary find disclosure in a read-only editor.
+Set `TOGGLE_SCREENSHOTS=<dir>` to save light and dark editor screenshots.
