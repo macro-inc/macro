@@ -13,6 +13,7 @@ pub mod guest;
 pub mod host_admin;
 pub mod ids;
 pub mod image;
+pub mod image_admin;
 pub mod image_upgrade;
 pub mod lifecycle;
 pub mod models;

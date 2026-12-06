@@ -465,6 +465,9 @@ export const storageExcluded = [
   // Suggestions for the web app's assignee picker.
   'getOutsideTeamPeople',
   'getPendingProjectsHandler',
+  // The web app's access-checked thumbnails of AI slide renders; SDK renders
+  // are the caller's static files, read by their id.
+  'getPresentationRender',
   'getProjectsHandler',
   'getRingStatus',
   // Membership-scoped channel rows used by the email Share dialog.

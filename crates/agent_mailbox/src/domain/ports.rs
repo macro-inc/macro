@@ -10,7 +10,8 @@ use crate::domain::models::{
     IndexedMessage, MailMessage, MailboxAddress, MailboxWalk, MessageList, MessagePage,
     OutgoingMessage, ProviderMailbox, ProviderMailboxId, ProviderMessageId, ProvisionAttempt,
     ProvisionFailure, ProvisionedMailbox, QueueEntry, ReceivedMail, ReplyMessage, SendCaps,
-    SendFailure, SendLimits, SendRecord, SendReservation, SentMessage, WakeArrival,
+    SendFailure, SendLimits, SendRecord, SendReservation, SentMessage, UnpublishedMail,
+    WakeArrival,
 };
 use crate::domain::snapshots::{MailSnapshot, MailSnapshotId, StoredSnapshot};
 
@@ -348,7 +349,9 @@ pub trait TeammatesRollout: Send + Sync + 'static {
 }
 
 /// The arrivals outbox: one row per received message, written when a
-/// provider delivery is accepted, and relayed (event, then wake) afterwards.
+/// provider delivery is accepted, with the agent's `mail.received` teammate
+/// event and its computer's wake in the same transaction; the relay
+/// publishes the Kafka event afterwards.
 pub trait ArrivalOutbox: Send + Sync + 'static {
     /// The error type.
     type Err: std::error::Error + Send + Sync + 'static;
@@ -365,45 +368,46 @@ pub trait ArrivalOutbox: Send + Sync + 'static {
         agent: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<Vec<MailExpectation>, Self::Err>> + Send;
 
-    /// Index a received message with its wake, once. False when the webhook
-    /// already recorded it; a message only walked before gets its wake.
+    /// Index a received message once, and for mail that
+    /// [`Disposition::tells_agent`](crate::domain::models::Disposition::tells_agent)
+    /// emit its `mail.received` teammate event, which asks for the agent's
+    /// computer to wake, in the same transaction. False when the webhook
+    /// already recorded it; a message only walked before is recorded now.
     fn record_received(
         &self,
         mail: &ReceivedMail,
         message: &IndexedMessage,
     ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
 
-    /// Take up to `limit` received messages still to relay, holding each
-    /// for `lease` so no other replica relays it meanwhile.
+    /// Take up to `limit` received messages still to publish, holding each
+    /// for `lease` so no other replica publishes it meanwhile.
     fn claim_due(
         &self,
         limit: u16,
         lease: chrono::Duration,
-    ) -> impl Future<Output = Result<Vec<ReceivedMail>, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<Vec<UnpublishedMail>, Self::Err>> + Send;
 
     /// Record that `mail.received` went out for it.
     fn mark_published(
         &self,
-        mail: &ReceivedMail,
+        mail: &UnpublishedMail,
     ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 
-    /// Mark a received message relayed.
-    fn mark_relayed(
-        &self,
-        mail: &ReceivedMail,
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
-
-    /// Put a failed relay off, longer after each failure.
-    fn defer(&self, mail: &ReceivedMail) -> impl Future<Output = Result<(), Self::Err>> + Send;
+    /// Put a failed publish off, longer after each failure.
+    fn defer(&self, mail: &UnpublishedMail) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }
 
-/// Publishes the `mail.received` event to the agent.
+/// Publishes the `mail.received` Kafka event (webhooks, event streams, the
+/// admins' live view).
 pub trait MailEvents: Send + Sync + 'static {
     /// The error type.
     type Err: std::error::Error + Send + Sync + 'static;
 
     /// Publish one received message, under its event id.
-    fn received(&self, mail: &ReceivedMail) -> impl Future<Output = Result<(), Self::Err>> + Send;
+    fn received(
+        &self,
+        mail: &UnpublishedMail,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }
 
 /// Tells live views of an agent's mailbox (its team admins', in the web app)
@@ -414,19 +418,6 @@ pub trait MailChanges: Send + Sync + 'static {
     /// changed or removed. Never fails or delays the change it follows;
     /// an adapter logs what it could not publish.
     fn changed(&self, agent: &MacroUserIdStr<'_>, messages: &[ProviderMessageId]);
-}
-
-/// Wakes an agent teammate's computer if it is hibernated. Never waits for
-/// the agent to connect.
-pub trait AgentWakes: Send + Sync + 'static {
-    /// The error type.
-    type Err: std::error::Error + Send + Sync + 'static;
-
-    /// Wake the agent's computer for received mail.
-    fn wake(
-        &self,
-        agent: &MacroUserIdStr<'_>,
-    ) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }
 
 /// The provider account's mailboxes, for operators.

@@ -7,11 +7,11 @@
 import type { EditOpOneOfOnefivezeroOp } from './editOpOneOfOnefivezeroOp';
 
 /**
- * Hides or shows a shape (hidden shapes are not drawn).
+ * Renames a shape (the name shown in the selection pane).
  */
 export type EditOpOneOfOnefivezero = {
-  /** Hidden. */
-  hidden: boolean;
+  /** New name. */
+  name: string;
   op: EditOpOneOfOnefivezeroOp;
   /**
    * Shape id.

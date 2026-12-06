@@ -9,9 +9,12 @@
 //! - `POST /{document_id}/spreadsheet/read`, `/calculate`, `/edits`, `/ai-edit` —
 //!   read, calculate and edit a native spreadsheet, by operations or instructions
 //! - `POST /create_spreadsheet` — create a native spreadsheet
+//! - `POST /create_presentation` — create an empty PowerPoint deck
 //! - `GET /{document_id}/presentation`, `POST .../presentation/edits`,
-//!   `POST .../presentation/copy`, `PUT .../presentation/file` — read, edit,
-//!   copy, or save (on top of an expected version) a PowerPoint deck
+//!   `POST .../presentation/copy`, `POST .../presentation/render`,
+//!   `GET .../presentation/renders/{file_id}`, `PUT .../presentation/file` —
+//!   read, edit, copy, render, or save (on top of an expected version) a
+//!   PowerPoint deck
 //! - `GET /{document_id}/word`, `POST .../word/edits` — read or edit an uploaded
 //!   Word document's live copy
 //! - `GET /{document_id}/design`, `/photoshop`, `/illustrator` — read a design
@@ -305,7 +308,7 @@ pub struct CanvasRouteDeps {
     /// Records model usage of edits by instructions.
     pub recorder: Arc<dyn ai_usage::UsageRecorder>,
     /// Keeps rendered images as the caller's static files.
-    pub images: Arc<dyn crate::domain::canvas::CanvasImageStore>,
+    pub images: Arc<dyn crate::domain::rendered_images::RenderedImageStore>,
 }
 
 // Manual Clone impl so T, Svc, and Auth don't need to be Clone.
@@ -501,6 +504,14 @@ where
             axum::routing::post(presentation::copy_presentation_handler::<T, Svc, Auth>),
         )
         .route(
+            "/{document_id}/presentation/render",
+            axum::routing::post(presentation::render_presentation_handler::<T, Svc, Auth>),
+        )
+        .route(
+            "/{document_id}/presentation/renders/{file_id}",
+            axum::routing::get(presentation::get_presentation_render_handler::<T, Svc, Auth>),
+        )
+        .route(
             "/{document_id}/presentation/file",
             axum::routing::put(presentation::save_presentation_file_handler::<T, Svc, Auth>).layer(
                 axum::extract::DefaultBodyLimit::max(presentation::MAX_SAVE_BYTES),
@@ -597,6 +608,11 @@ where
     let router = router.route(
         "/create_spreadsheet",
         axum::routing::post(spreadsheet::create_spreadsheet_handler::<T, Svc, Auth>),
+    );
+    #[cfg(feature = "ai_tools")]
+    let router = router.route(
+        "/create_presentation",
+        axum::routing::post(presentation::create_presentation_handler::<T, Svc, Auth>),
     );
 
     router.with_state(state)

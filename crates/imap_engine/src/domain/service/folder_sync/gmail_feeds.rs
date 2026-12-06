@@ -58,13 +58,13 @@ pub(super) fn canonical_folder(
         .clone()
 }
 
-/// User keywords: Gmail's custom labels, else non-system flags.
+/// User keywords: Gmail's custom labels, else the flags a person set.
 pub(super) fn tags(labels: Option<&[String]>, flags: &[String]) -> Vec<String> {
     match labels {
         Some(labels) => sync::gmail_tags(labels),
         None => flags
             .iter()
-            .filter(|flag| !flag.starts_with('\\'))
+            .filter(|flag| is_user_keyword(flag))
             .cloned()
             .collect(),
     }
