@@ -58,6 +58,7 @@ pub async fn process_extract_text_message(
     db: &sqlx::Pool<sqlx::Postgres>,
     s3_client: &s3_client::S3,
     document_storage_bucket: &str,
+    live_word: &crate::outbound::live_word::LiveWordReader,
     search_extractor_message: &SearchExtractorMessage,
 ) -> anyhow::Result<()> {
     raw_document::update_search_with_raw_document(
@@ -65,6 +66,7 @@ pub async fn process_extract_text_message(
         db,
         s3_client,
         document_storage_bucket,
+        live_word,
         search_extractor_message,
     )
     .await
@@ -82,6 +84,7 @@ pub async fn process_extract_sync_message(
     s3_client: &s3_client::S3,
     document_storage_bucket: &str,
     lexical_client: &lexical_client::LexicalClient,
+    live_word: &crate::outbound::live_word::LiveWordReader,
     search_extractor_message: &SearchExtractorMessage,
 ) -> anyhow::Result<()> {
     raw_document::update_search_with_sync_document(
@@ -90,6 +93,7 @@ pub async fn process_extract_sync_message(
         s3_client,
         document_storage_bucket,
         lexical_client,
+        live_word,
         search_extractor_message,
     )
     .await
