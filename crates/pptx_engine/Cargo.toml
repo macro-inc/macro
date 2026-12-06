@@ -32,6 +32,7 @@ required-features = ["cli"]
 [dependencies]
 base64 = { workspace = true }
 clap = { workspace = true, optional = true }
+crc32fast = { workspace = true }
 gif = { workspace = true }
 miniz_oxide = { workspace = true }
 nom = { workspace = true }
@@ -44,7 +45,8 @@ thiserror = { workspace = true }
 tiny-skia = { workspace = true }
 utoipa = { workspace = true, optional = true }
 zune-core = { workspace = true }
-zune-jpeg = { workspace = true }
+# SIMD decoding (runtime-detected on x86; a no-op on wasm).
+zune-jpeg = { workspace = true, features = ["x86", "neon"] }
 
 # The wasm-bindgen shell in `wasm`, which only exists on wasm32. Target-gated
 # rather than behind a feature so a native build never resolves any of it.
