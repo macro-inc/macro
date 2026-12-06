@@ -31,6 +31,7 @@ to `crates/search/search_service` and `services/search_processing_service`.
   and searches past `MAX_TERM_CLAUSES` use the compact form to stay under the
   1,024-clause limit. An excluded term is a `must_not` of exactly the query
   the term would run.
+- Calendar words match titles, people's names and address starts, never domains.
 - Channel `links` use the `pattern` analyzer: keep the 2 KB cap and the `_` →
   U+FF3F rewrite (`channels::link_for_index`). Changing `content_text` needs a
   new index version and a full reindex.

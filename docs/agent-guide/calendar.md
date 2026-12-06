@@ -1049,7 +1049,10 @@ hint while its field is empty; both it and the header search search from the
 first character, as every search does; searches show skeleton rows while loading. Empty results show an illustrated empty state. Result titles show a calendar-color
 swatch when the event is loaded in the visible range, falling back to the
 default calendar color otherwise. A result shows its location after the
-date/time when available. Each result offers at most one rounded Join action:
+date/time when available. Typed words match a title, a guest's or the
+organizer's name, or the start of their address, every word somewhere on the
+event; a result found through a person names them on a line under the time,
+the typed word marked, and a title match adds no line. Each result offers at most one rounded Join action:
 matching occurrence content takes precedence over series metadata. Macro links
 use a neutral button, Google Meet uses a solid blue button in light mode and a
 subtle blue button in dark mode, and other conference links use a neutral button.

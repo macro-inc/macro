@@ -58,6 +58,17 @@ for future imports. Running `create_indices.ts` alone does not clear an existing
 `copy_to` parameter. After applying, verify a body search returns
 `highlight.content` and an imported-author search still finds its message.
 
+## Calendar event people names
+
+`organizer_names` and `attendee_names` (text, standard analyzer) let a typed
+word find a calendar event by who is on it. Add them to a cluster with
+`DRY_RUN=false bun scripts/add_calendar_people_names.ts` and its
+`OPENSEARCH_*` configuration (`INDEX` optionally targets a physical index
+instead of the `calendar_events` alias), then, once search-processing writes
+them, run the calendar events backfill (`POST /internal/backfill/calendar-events`
+on search-processing) so events indexed before get their names.
+`create_indices.ts` creates new indices with them.
+
 ## Email index writes are versioned
 
 Every write of the email index carries its writer's version as an
