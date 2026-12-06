@@ -152,7 +152,7 @@ check	export-datadog-observability.yml	export	export
 check	firecracker-image-rollout.yml	validate	Validate the inputs
 check	firecracker-image-rollout.yml	check-teammate	Check the teammate package
 check	firecracker-image-rollout.yml	build	Build and publish the image
-check	firecracker-image-rollout.yml	roll-out	Roll out (${{ inputs.environment }})
+check	firecracker-image-rollout.yml	roll-out	Roll out (${{ needs.validate.outputs.environment }})
 check	ios-app-store-publish.yml	publish	Release the approved iOS version on the App Store
 check	ios-app-store-release.yml	release	iOS App Store Release
 check	ios-release-drift.yml	drift	iOS Release Drift
@@ -164,6 +164,7 @@ check	main_tests.yml	web-app/path-check	Web App / path-check
 check	main_tests.yml	web-app/test	Web App / Test (${{ matrix.shard }}/3)
 check	main_tests.yml	web-app/functional	Web App / Functional Tests
 check	main_tests.yml	web-app/browser	Web App / Browser Tests
+check	main_tests.yml	web-app/pptx-browser	Web App / Presentation Browser Tests
 check	main_tests.yml	cloud-storage/path-check	Cloud Storage / path-check
 check	main_tests.yml	cloud-storage/test	Cloud Storage / test
 check	main_tests.yml	email-e2e-alert	Tell Macro Alerts
@@ -182,6 +183,7 @@ check	pr-ci.yml	web-app/android-native-check	Web App / Android Native Check
 check	pr-ci.yml	web-app/typescript	Web App / Typecheck
 check	pr-ci.yml	web-app/generated-code	Web App / Generated Code Check
 check	pr-ci.yml	web-app/biome-check	Web App / Biome Check
+check	pr-ci.yml	web-app/test-changed	Web App / Test (changed files)
 check	pr-ci.yml	web-app/ios-native-check	Web App / iOS Native Check
 check	pr-ci.yml	analytics-proxy/test	Analytics Proxy / Test
 check	pr-ci.yml	transcription/test	Transcription agent / Test
@@ -205,6 +207,7 @@ check	pr-ci.yml	sdk/check-package	SDK / SDK Package Check
 check	pr-ci.yml	observability-aws/validate	Observability AWS layer / Render and validate
 check	pr-ci.yml	observability-image/build-image	Observability image / Build observability image
 check	pr-ci.yml	observability-cluster/check-manifests	Observability cluster / Check rendered manifests
+check	pr-ci.yml	macro-box-vm/vm-tests	Macro box VM tests / macro box VM tests
 check	pr-ci.yml	macrod-update/linux	macrod update / macrod update (linux)
 check	pr-ci.yml	macrod-update/macos	macrod update / macrod update (macos)
 check	pr-ci.yml	macrod-update/windows	macrod update / macrod update (windows)
@@ -246,6 +249,7 @@ check	reusable_deploy_service.yml	deploy	Deploy ${{ inputs.service-name }}
 check	reusable_preview_service.yml	preview	preview
 check	sdk-check.yml	check-package	SDK Package Check
 check	teammate-runtime-release.yml	release	Publish the teammate runtime release
+check	test_macro_box_vm.yml	vm-tests	macro box VM tests
 check	test_macrod_update.yml	linux	macrod update (linux)
 check	test_macrod_update.yml	macos	macrod update (macos)
 check	test_macrod_update.yml	windows	macrod update (windows)
@@ -254,9 +258,11 @@ check	web-app-check-main.yml	android-native-check	Android Native Check
 check	web-app-check-main.yml	typescript	Typecheck
 check	web-app-check-main.yml	generated-code	Generated Code Check
 check	web-app-check-main.yml	biome-check	Biome Check
+check	web-app-check-main.yml	test-changed	Test (changed files)
 check	web-app-check-main.yml	ios-native-check	iOS Native Check
 check	web-app-tests.yml	path-check	path-check
 check	web-app-tests.yml	test	Test (${{ matrix.shard }}/3)
 check	web-app-tests.yml	functional	Functional Tests
 check	web-app-tests.yml	browser	Browser Tests
+check	web-app-tests.yml	pptx-browser	Presentation Browser Tests
 check	web_preview.yml	build	Web Preview

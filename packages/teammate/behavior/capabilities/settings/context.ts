@@ -47,7 +47,8 @@ export type VoiceSetting = {
 /**
  * The settings read on a span of its own, which says when `config/behavior.json`
  * wasn't wholly used and which values fell back to their defaults: a bad edit
- * changes what chat, mail and calls do, so each of their traces shows it.
+ * changes what chat, mail, calls and the browser do, so each of their traces
+ * shows it.
  */
 export const tracedBehaviorSettings = (
   ports: BehaviorSettingsPorts,
@@ -64,6 +65,22 @@ export const tracedBehaviorSettings = (
       return read;
     }),
 });
+
+/** The settings of the agent's own checkout, read on their span: every reader of `config/behavior.json` goes through here. */
+export const checkoutBehaviorSettings = (base: {
+  readonly disk: Pick<Disk, 'read' | 'write'>;
+  readonly config: Pick<Base['config'], 'root'>;
+  readonly join: Base['join'];
+  readonly trace: Trace;
+}): BehaviorSettingsPorts =>
+  tracedBehaviorSettings(
+    behaviorSettingsPorts({
+      disk: base.disk,
+      root: base.config.root,
+      join: base.join,
+    }),
+    base.trace
+  );
 
 export type VoiceSettingPorts = {
   /**
@@ -111,14 +128,7 @@ export const checkoutVoice = (base: Base): VoiceSettingPorts =>
 
 export const settingsContext = (base: Base) =>
   behavior<Base>().decorate({
-    behaviorSettings: tracedBehaviorSettings(
-      behaviorSettingsPorts({
-        disk: base.disk,
-        root: base.config.root,
-        join: base.join,
-      }),
-      base.trace
-    ),
+    behaviorSettings: checkoutBehaviorSettings(base),
     voiceSetting: checkoutVoice(base),
   });
 

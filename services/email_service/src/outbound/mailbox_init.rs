@@ -1,7 +1,7 @@
 //! Storage and authentication adapters for the email domain's setup policy.
 
 use authentication_service_client::{AuthServiceClient, error::AuthServiceClientError};
-use email::domain::mailbox::initialization::*;
+use email_core::mailbox::initialization::*;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::{PgConnection, PgPool};
 use uuid::Uuid;
@@ -78,12 +78,33 @@ pub async fn lock_gmail_connection(
                 SELECT
                     1
                 FROM
-                    email_links
+                    email_links l
                 WHERE
-                    lower(email_address) = lower($1)
-                    AND provider <> 'GMAIL') AS "conflict!"
+                    lower(l.email_address) = lower($1)
+                    AND l.provider <> 'GMAIL'
+                    -- Another user's IMAP link is a private claim made with credentials
+                    -- for a server they chose; it neither blocks nor reveals this one.
+                    AND (l.provider <> 'IMAP'
+                        OR l.macro_id = $2
+                        OR EXISTS (
+                            SELECT
+                                1
+                            FROM
+                                macro_user_links u
+                            WHERE
+                                u.link_id = l.id
+                                AND u.primary_macro_id = $2)
+                        OR EXISTS (
+                            SELECT
+                                1
+                            FROM
+                                "User" account
+                            WHERE
+                                account.id = l.macro_id
+                                AND lower(account.email) = lower($1)))) AS "conflict!"
         "#,
         address,
+        actor,
     )
     .fetch_one(&mut *conn)
     .await
@@ -98,7 +119,7 @@ pub async fn lock_gmail_connection(
         EXISTS(SELECT 1 FROM email_links l WHERE l.provider='GMAIL' AND lower(l.email_address)=lower($2)
             AND (l.macro_id=$1 OR EXISTS(SELECT 1 FROM macro_user_links u WHERE u.link_id=l.id AND u.primary_macro_id=$1))) AS "reconnecting!"
     "#,actor,address).fetch_one(&mut *conn).await.map_err(unavailable)?;
-    if !(email::domain::inbox_entitlement::InboxConnectionFacts {
+    if !(email_core::inbox_entitlement::InboxConnectionFacts {
         professional: facts.professional,
         accessible_inboxes: facts.inboxes,
         reconnecting: facts.reconnecting,
@@ -132,12 +153,33 @@ async fn snapshot(
                 SELECT
                     1
                 FROM
-                    email_links
+                    email_links l
                 WHERE
-                    lower(email_address) = lower($1)
-                    AND provider <> 'OUTLOOK') AS "conflict!"
+                    lower(l.email_address) = lower($1)
+                    AND l.provider <> 'OUTLOOK'
+                    -- Another user's IMAP link is a private claim made with credentials
+                    -- for a server they chose; it neither blocks nor reveals this one.
+                    AND (l.provider <> 'IMAP'
+                        OR l.macro_id = $2
+                        OR EXISTS (
+                            SELECT
+                                1
+                            FROM
+                                macro_user_links u
+                            WHERE
+                                u.link_id = l.id
+                                AND u.primary_macro_id = $2)
+                        OR EXISTS (
+                            SELECT
+                                1
+                            FROM
+                                "User" account
+                            WHERE
+                                account.id = l.macro_id
+                                AND lower(account.email) = lower($1)))) AS "conflict!"
         "#,
         grant.email,
+        request.actor.as_ref(),
     )
     .fetch_one(&mut *conn)
     .await
@@ -199,7 +241,7 @@ async fn snapshot(
             WHERE ru."userId"=$1 AND rp."permissionId"='read:professional_features') AS "professional!",
         (SELECT count(*) FROM email_links l WHERE l.macro_id=$1 OR EXISTS(SELECT 1 FROM macro_user_links u WHERE u.link_id=l.id AND u.primary_macro_id=$1)) AS "inboxes!"
         "#,request.actor.as_ref()).fetch_one(&mut *conn).await.map_err(unavailable)?;
-    let entitlement = email::domain::inbox_entitlement::InboxConnectionFacts {
+    let entitlement = email_core::inbox_entitlement::InboxConnectionFacts {
         professional: facts.professional,
         accessible_inboxes: facts.inboxes,
         reconnecting: existing
@@ -399,7 +441,7 @@ impl MailboxInitializationRepository for PgMailboxInitialization {
             RETURNING l.sync_generation,previous.mailbox_unavailable_at IS NOT NULL AS "had_no_mailbox!"
         "#,link_id,grant.id,grant.generation,grant.owner.to_string(),grant.email,restart,current.existing.is_some())
             .fetch_one(&mut *tx).await.map_err(unavailable)?;
-        email::outbound::mailbox_pg::parked_work_recovery::unpark_link_page(&mut tx, link_id, 64)
+        email_outbound::mailbox_pg::parked_work_recovery::unpark_link_page(&mut tx, link_id, 64)
             .await
             .map_err(unavailable)?;
         if link.had_no_mailbox && !restart {
@@ -533,9 +575,9 @@ impl MailboxInitializationRepository for PgMailboxInitialization {
             .execute(&mut *tx).await.map_err(unavailable)?;
         tx.commit().await.map_err(unavailable)?;
         if restart {
-            email::domain::mailbox::progress::log_import_started(link_id, link.sync_generation);
+            email_core::mailbox::progress::log_import_started(link_id, link.sync_generation);
         }
-        email::outbound::mailbox_pg::parked_work_recovery::resume_link(&self.0, link_id).await;
+        email_outbound::mailbox_pg::parked_work_recovery::resume_link(&self.0, link_id).await;
         Ok(link_id)
     }
 }

@@ -4,8 +4,9 @@ import CursorIcon from '@icon/wide-cursor-ide.svg';
 import { useCursorApiKeyStatusQuery } from '@queries/auth/cursor-api-key';
 import { useRunnableHarnessesQuery } from '@queries/harnesses/harnesses';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { tourTarget } from '@ui/components/Tour';
-import { type JSX, Show } from 'solid-js';
+import { For, type JSX, Show } from 'solid-js';
 import { HarnessIcon } from '../integration-ui';
 import { SettingsSurface } from '../primitives';
 
@@ -65,53 +66,78 @@ export function AgentSetupStrips(props: {
   return (
     <section ref={setup} aria-label="Agent setup" class="flex flex-col gap-3">
       <Show
-        when={cursorConnected()}
-        fallback={
+        when={!cursorStatus.isPending && !harnesses.isPending}
+        fallback={<SetupStripsSkeleton />}
+      >
+        <Show
+          when={cursorConnected()}
+          fallback={
+            <SetupStrip
+              icon={<CursorIcon />}
+              title="Connect Cursor"
+              subject="Cursor"
+              description="Use your Cursor subscription to run agents in Macro."
+              action="Connect"
+              onAction={props.onCursor}
+            />
+          }
+        >
           <SetupStrip
             icon={<CursorIcon />}
-            title="Connect Cursor"
+            title="Cursor"
             subject="Cursor"
-            description="Use your Cursor subscription to run agents in Macro."
-            action="Connect"
+            description="Runs on your Cursor plan."
+            status="Connected"
+            action="Manage"
             onAction={props.onCursor}
           />
-        }
-      >
-        <SetupStrip
-          icon={<CursorIcon />}
-          title="Cursor"
-          subject="Cursor"
-          description="Runs on your Cursor plan."
-          status="Connected"
-          action="Manage"
-          onAction={props.onCursor}
-        />
-      </Show>
-      <Show
-        when={paired().length > 0}
-        fallback={
+        </Show>
+        <Show
+          when={paired().length > 0}
+          fallback={
+            <SetupStrip
+              icon={<TerminalIcon />}
+              title="Bring your own agent"
+              subject="your own agent"
+              description="Pair Claude Code, Codex, or another local agent with macrod."
+              action="Set up"
+              onAction={props.onSetUpRuntime}
+            />
+          }
+        >
           <SetupStrip
             icon={<TerminalIcon />}
             title="Bring your own agent"
-            subject="your own agent"
-            description="Pair Claude Code, Codex, or another local agent with macrod."
-            action="Set up"
-            onAction={props.onSetUpRuntime}
+            subject="paired machines"
+            description={paired()
+              .map((harness) => harness.name)
+              .join(', ')}
+            status="Paired"
+            action="Manage"
+            onAction={props.onManageRuntimes}
           />
-        }
-      >
-        <SetupStrip
-          icon={<TerminalIcon />}
-          title="Bring your own agent"
-          subject="paired machines"
-          description={paired()
-            .map((harness) => harness.name)
-            .join(', ')}
-          status="Paired"
-          action="Manage"
-          onAction={props.onManageRuntimes}
-        />
+        </Show>
       </Show>
     </section>
+  );
+}
+
+/** The two setup strips while their connection state loads. */
+function SetupStripsSkeleton() {
+  return (
+    <Skeleton.Root label="Loading agent setup" class="flex flex-col gap-3">
+      <For each={[0, 1]}>
+        {() => (
+          <SettingsSurface class="flex items-center gap-3.5 py-3 pr-4 pl-3.5">
+            <Skeleton.Box radius="md" class="size-8" />
+            <span class="flex min-w-0 flex-1 flex-col">
+              <Skeleton.Line size="sm" width="1/3" />
+              <Skeleton.Line size="xs" width="1/2" />
+            </span>
+            <Skeleton.Box radius="full" class="h-8 w-20" />
+          </SettingsSurface>
+        )}
+      </For>
+    </Skeleton.Root>
   );
 }

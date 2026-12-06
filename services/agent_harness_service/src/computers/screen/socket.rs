@@ -9,18 +9,25 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::extract::ws::{Message, Utf8Bytes, WebSocket};
-use computer_screen::domain::models::{
-    DriveId, EndReason, Lease, Mode, ScreenGrant, SessionId, Surface, TakeOver, Transport,
-};
-use computer_screen::domain::service::ScreenError;
+use computer_screen_core::service::ScreenError;
 use futures::{SinkExt as _, StreamExt as _};
-use hosted_runtimes::domain::ids::ComputerId;
+use hosted_runtimes_core::ids::ComputerId;
 use macro_user_id::user_id::MacroUserIdStr;
-use team_agents::domain::activity::{Activity, ActivityChange, ActivityEvent};
 use tokio::sync::{Notify, broadcast, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
 use tracing::field::Empty;
+use {
+    computer_screen_core::models::DriveId, computer_screen_core::models::EndReason,
+    computer_screen_core::models::Lease, computer_screen_core::models::Mode,
+    computer_screen_core::models::ScreenGrant, computer_screen_core::models::SessionId,
+    computer_screen_core::models::Surface, computer_screen_core::models::TakeOver,
+    computer_screen_core::models::Transport,
+};
+use {
+    team_agents_core::activity::Activity, team_agents_core::activity::ActivityChange,
+    team_agents_core::activity::ActivityEvent,
+};
 
 use super::media::{
     DrivingUntil, FromViewer, MediaContext, MediaEnd, MediaError, MediaRun, ScreenMedia, ToViewer,
@@ -37,7 +44,7 @@ mod test;
 
 /// How often a viewer's access is checked again, and its socket marked as
 /// still open.
-pub const REAUTHORIZE_EVERY: Duration = computer_screen::domain::service::SESSION_TOUCH_EVERY;
+pub const REAUTHORIZE_EVERY: Duration = computer_screen_core::service::SESSION_TOUCH_EVERY;
 /// How often driver input renews the lease at most.
 const RENEW_EVERY: Duration = Duration::from_secs(15);
 /// Frames buffered between media and a slow viewer.
@@ -304,7 +311,7 @@ pub(super) fn session_span(
         otel.status_code = Empty,
     );
     // The socket continues the ticket request's trace.
-    hosted_runtimes::domain::telemetry::attach(&span, traceparent);
+    genai_telemetry::propagation::attach(&span, traceparent);
     tracing::info!(parent: &span, "computer.screen.ticket_redeemed");
     span
 }
@@ -745,7 +752,7 @@ impl Connection {
         );
         // A changed line continues the trace of the report that wrote it,
         // through its relay; a reread stays in the socket's.
-        hosted_runtimes::domain::telemetry::attach(&span, traceparent.as_deref());
+        genai_telemetry::propagation::attach(&span, traceparent.as_deref());
         let shown = self
             .state(sender, lease, surface)
             .instrument(span.clone())

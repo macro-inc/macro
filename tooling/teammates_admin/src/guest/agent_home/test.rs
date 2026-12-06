@@ -230,6 +230,176 @@ fn the_agent_cant_redirect_a_write_through_a_symlink() {
     assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 0);
 }
 
+#[test]
+fn a_symlink_anywhere_on_the_path_is_refused() {
+    let directory = tempfile::tempdir().unwrap();
+    let home = agent_home(directory.path(), FakeHomeManager::default());
+    // `shared`, between the state directory and the marks, swapped for a
+    // symlink to marks that would hold the clipboard: not followed.
+    let elsewhere = directory.path().join("elsewhere");
+    std::fs::create_dir_all(elsewhere.join("clipboard-secrets")).unwrap();
+    std::fs::write(elsewhere.join("clipboard-secrets/100"), "999999999999\n").unwrap();
+    std::os::unix::fs::symlink(&elsewhere, directory.path().join("agent/state/shared")).unwrap();
+    assert_eq!(home.clipboard(), ClipboardOutcome::Failed {});
+
+    // A configured path that climbs out of the home is refused too.
+    let mut climbing = config(directory.path());
+    climbing.state = PathBuf::from("../gate");
+    assert_eq!(
+        AgentHome::new(climbing, Box::new(FakeHomeManager::default())).screen(&take(DRIVE)),
+        ScreenOutcome::Failed {}
+    );
+    assert!(!directory.path().join("gate/screen-drive.json").exists());
+}
+
+#[cfg(target_os = "linux")]
+/// Refuse `openat2` with `ENOSYS` on this thread, as systemd's
+/// `RestrictSUIDSGID` does for the daemon's unit (it can't inspect the
+/// call's flags).
+fn refuse_openat2_on_this_thread() {
+    const OPENAT2: u32 = 437;
+    let filter = [
+        // The syscall's number.
+        libc::sock_filter {
+            code: (libc::BPF_LD | libc::BPF_W | libc::BPF_ABS) as u16,
+            jt: 0,
+            jf: 0,
+            k: 0,
+        },
+        libc::sock_filter {
+            code: (libc::BPF_JMP | libc::BPF_JEQ | libc::BPF_K) as u16,
+            jt: 0,
+            jf: 1,
+            k: OPENAT2,
+        },
+        libc::sock_filter {
+            code: (libc::BPF_RET | libc::BPF_K) as u16,
+            jt: 0,
+            jf: 0,
+            k: libc::SECCOMP_RET_ERRNO | libc::ENOSYS as u32,
+        },
+        libc::sock_filter {
+            code: (libc::BPF_RET | libc::BPF_K) as u16,
+            jt: 0,
+            jf: 0,
+            k: libc::SECCOMP_RET_ALLOW,
+        },
+    ];
+    let program = libc::sock_fprog {
+        len: filter.len() as u16,
+        filter: filter.as_ptr().cast_mut(),
+    };
+    // SAFETY: plain prctl calls; the filter outlives the call, which copies it.
+    unsafe {
+        assert_eq!(libc::prctl(libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0), 0);
+        assert_eq!(
+            libc::prctl(
+                libc::PR_SET_SECCOMP,
+                libc::SECCOMP_MODE_FILTER,
+                &program as *const libc::sock_fprog
+            ),
+            0
+        );
+    }
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn every_command_works_where_the_unit_refuses_openat2() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().to_owned();
+    std::thread::spawn(move || {
+        refuse_openat2_on_this_thread();
+        let unit = FakeHomeManager::default();
+        let home = agent_home(&path, unit.clone());
+        assert_eq!(home.screen(&take(DRIVE)), ScreenOutcome::Taken {});
+        assert_eq!(
+            home.screen(&release(DRIVE, None)),
+            ScreenOutcome::Released {}
+        );
+        marks(&path);
+        assert_eq!(home.clipboard(), ClipboardOutcome::Clear {});
+        let status = write_status(&path, "switch-failed");
+        *unit.writes.lock().unwrap() = Some((status, "active"));
+        assert_eq!(home.rebuild(), HomeOutcome::Rebuilt {});
+    })
+    .join()
+    .unwrap();
+}
+
+/// `state/harness-id` holds the id and a newline, as the captcha's screen
+/// link reads it, and is written again only when the id changes.
+#[test]
+fn the_harness_id_is_written_for_the_agent_once_per_change() {
+    let directory = tempfile::tempdir().unwrap();
+    let home = agent_home(directory.path(), FakeHomeManager::default());
+    let file = directory.path().join("agent/state/harness-id");
+    let identify = |harness_id: u128| ScreenCommand::Identify {
+        harness_id: uuid::Uuid::from_u128(harness_id),
+    };
+
+    assert_eq!(
+        home.screen(&identify(0x0197_0000_0000_7000_8000_0000_0000_0a01)),
+        ScreenOutcome::Identified {}
+    );
+    assert_eq!(read(&file), "01970000-0000-7000-8000-000000000a01\n");
+    assert_eq!(mode(&file), 0o644);
+    let written = std::fs::metadata(&file).unwrap().ino();
+
+    // The same id on the next connect leaves the file alone.
+    assert_eq!(
+        home.screen(&identify(0x0197_0000_0000_7000_8000_0000_0000_0a01)),
+        ScreenOutcome::Identified {}
+    );
+    assert_eq!(std::fs::metadata(&file).unwrap().ino(), written);
+
+    assert_eq!(
+        home.screen(&identify(0x0197_0000_0000_7000_8000_0000_0000_0a02)),
+        ScreenOutcome::Identified {}
+    );
+    assert_eq!(read(&file), "01970000-0000-7000-8000-000000000a02\n");
+    // Nothing staged is left.
+    assert_eq!(
+        std::fs::read_dir(directory.path().join("agent/state"))
+            .unwrap()
+            .count(),
+        1
+    );
+}
+
+#[test]
+fn the_agent_cant_redirect_the_harness_id_through_a_symlink() {
+    let directory = tempfile::tempdir().unwrap();
+    let home = agent_home(directory.path(), FakeHomeManager::default());
+    let state = directory.path().join("agent/state");
+    let elsewhere = directory.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    std::fs::write(elsewhere.join("target"), "untouched\n").unwrap();
+    let identify = ScreenCommand::Identify {
+        harness_id: uuid::Uuid::from_u128(0x0197_0000_0000_7000_8000_0000_0000_0a01),
+    };
+
+    // The file planted as a symlink is replaced, not written through.
+    std::os::unix::fs::symlink(elsewhere.join("target"), state.join("harness-id")).unwrap();
+    assert_eq!(home.screen(&identify), ScreenOutcome::Identified {});
+    assert_eq!(read(elsewhere.join("target")), "untouched\n");
+    assert!(
+        std::fs::symlink_metadata(state.join("harness-id"))
+            .unwrap()
+            .is_file()
+    );
+    assert_eq!(
+        read(state.join("harness-id")),
+        "01970000-0000-7000-8000-000000000a01\n"
+    );
+
+    // A state directory swapped for a symlink is refused.
+    std::fs::remove_dir_all(&state).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &state).unwrap();
+    assert_eq!(home.screen(&identify), ScreenOutcome::Failed {});
+    assert_eq!(std::fs::read_dir(&elsewhere).unwrap().count(), 1);
+}
+
 fn marks(directory: &Path) -> PathBuf {
     let marks = directory.join("agent/state/shared/clipboard-secrets");
     std::fs::create_dir_all(&marks).unwrap();

@@ -423,3 +423,31 @@ test('Merge Shapes: Union, Subtract, and Fragment of overlapping shapes', async 
   expect(near(total, 2 * 200 * 150 - 100 * 75, 3)).toBe(true);
   expect(await page.evaluate(() => window.pptxFixture.errors())).toEqual([]);
 });
+
+test('Edit Points is not offered on placeholders, as in PowerPoint', async ({
+  page,
+}) => {
+  await open(page);
+  // Slide 1's title placeholder.
+  await selectAt(page, 480, 226);
+  await expect(page.getByTestId('pptx-selection')).toBeVisible();
+  const at = await screen(page, 480, 226);
+  await page.mouse.click(at.x, at.y, { button: 'right' });
+  const menu = page.getByRole('menu').first();
+  await expect(menu.getByRole('menuitem', { name: 'Cut' })).toBeVisible();
+  await expect(menu.getByRole('menuitem', { name: 'Edit Points' })).toHaveCount(
+    0
+  );
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await page.getByTestId('pptx-tab-shape-format').click();
+  await page.getByTestId('pptx-edit-shape').click();
+  await expect(page.getByTestId('pptx-edit-points')).toBeDisabled();
+  await page.keyboard.press('Escape');
+
+  // The accent band is a drawn shape: its points can be edited.
+  await selectAt(page, 480, 12);
+  await page.getByTestId('pptx-tab-shape-format').click();
+  await page.getByTestId('pptx-edit-shape').click();
+  await expect(page.getByTestId('pptx-edit-points')).toBeEnabled();
+});

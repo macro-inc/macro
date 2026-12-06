@@ -105,21 +105,18 @@ describe('CodingPreferencesSetting', () => {
     expect(openPullRequests).toHaveProperty('checked', false);
   });
 
-  it('disables both switches when the preferences fail to load', async () => {
+  it('shows placeholders, not unchecked switches, while the preferences are unknown', async () => {
     vi.mocked(agentHarnessServiceClient.getCodingPreferences).mockResolvedValue(
       err([{ code: 'HTTP_ERROR', message: 'boom' }])
     );
     renderSetting();
 
-    const createTasks = await screen.findByRole('switch', {
-      name: 'Create tasks',
-    });
     await waitFor(() =>
       expect(agentHarnessServiceClient.getCodingPreferences).toHaveBeenCalled()
     );
-    expect(createTasks).toHaveProperty('disabled', true);
+    expect(screen.queryByRole('switch', { name: 'Create tasks' })).toBeNull();
     expect(
-      screen.getByRole('switch', { name: 'Open pull requests' })
-    ).toHaveProperty('disabled', true);
+      screen.getAllByRole('status', { name: 'Loading setting' }).length
+    ).toBe(2);
   });
 });

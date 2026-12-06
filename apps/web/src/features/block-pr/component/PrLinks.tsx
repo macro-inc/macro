@@ -1,4 +1,3 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { URL_PARAMS as CHANNEL_URL_PARAMS } from '@block-channel/constants';
 import type { SplitContent } from '@components/app/split-layout/layoutManager';
 import { PopupPreview } from '@core/component/DocumentPreview';
@@ -21,6 +20,7 @@ import GithubIcon from '@phosphor/github-logo.svg';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { PROPERTY_OPTION_IDS } from '@property/constants';
 import { cn, Surface, Tooltip } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { type Component, For, type JSX, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
@@ -464,8 +464,8 @@ export function PrOriginBadge(props: { origin: PrOrigin; onOpen: OpenPrLink }) {
 /** Space-holding placeholder while a row's links load, so pills don't shift. */
 export function PrLinksPending() {
   return (
-    <span aria-hidden="true" class="shrink-0">
-      <ListSkeleton.Bar class="h-6 w-12" />
-    </span>
+    <Skeleton.Root label="Loading links" class="shrink-0">
+      <Skeleton.Box radius="full" class="h-6 w-12" />
+    </Skeleton.Root>
   );
 }

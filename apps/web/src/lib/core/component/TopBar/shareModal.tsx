@@ -24,7 +24,7 @@ export type ShareModalInput = ManagedDialogInput<ShareModalProps>;
 
 function SuspendedShareModal(props: ShareModalProps) {
   return (
-    <Suspense>
+    <Suspense fallback={null}>
       <ShareModal {...props} />
     </Suspense>
   );

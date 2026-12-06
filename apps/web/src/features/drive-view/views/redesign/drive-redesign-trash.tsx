@@ -4,7 +4,6 @@ import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { formatRelativeTimestamp, MultiSelectCheckbox } from '@entity';
 import ArrowCounterClockwiseIcon from '@icon/system/regular/arrow-counter-clockwise.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import {
   currentQueryAccount,
@@ -14,6 +13,7 @@ import { Button, cn, confirmDialog, Tooltip } from '@ui';
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import {
   DriveContentSkeleton,
+  DriveLoadingMoreRows,
   DriveRedesignEmptyState,
 } from '../../components/redesign/drive-empty-state';
 import { driveKindLabel } from '../../components/redesign/kind-label';
@@ -413,16 +413,7 @@ export function DriveRedesignTrash() {
               </For>
 
               <Show when={trash.isLoadingMore()}>
-                <div
-                  role="status"
-                  class="flex items-center justify-center gap-2 py-4 text-xs text-ink-muted"
-                >
-                  <SpinnerIcon
-                    class="size-3.5 animate-spin"
-                    aria-hidden="true"
-                  />
-                  <span>{t('drive.loadingMore')}</span>
-                </div>
+                <DriveLoadingMoreRows />
               </Show>
               <Show when={trash.hasMore() && !trash.isLoadingMore()}>
                 <div class="flex justify-center py-4">

@@ -214,8 +214,7 @@ export function AgentComposer(props: {
     turn() === 'disconnected' &&
     messages().some((message) => message.pending) &&
     !hasPendingStop(messages());
-  // Usage is read again when each reply ends.
-  const usage = createChatUsage({ busy });
+  const usage = createChatUsage();
 
   const pendingPermissions = () =>
     interactions.pending().filter((request) => request.kind === 'permission');

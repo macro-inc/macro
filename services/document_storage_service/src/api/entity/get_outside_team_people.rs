@@ -2,10 +2,8 @@ use std::sync::Arc;
 
 use crate::api::context::{AuthorizationService, EntityAccessService};
 use axum::{Json, extract::State};
-use entity_access::{
-    domain::{models::EditAccessLevel, ports::OutsideTeamPeopleLookup},
-    inbound::axum_extractors::{EntityPermissionExtractor, ExtractorError},
-};
+use entity_access_core::{models::EditAccessLevel, ports::OutsideTeamPeopleLookup};
+use entity_access_inbound::axum_extractors::{EntityPermissionExtractor, ExtractorError};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::Serialize;
 use utoipa::ToSchema;

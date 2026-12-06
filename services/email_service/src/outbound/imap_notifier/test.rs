@@ -1,6 +1,6 @@
 use super::*;
-use email::domain::mailbox::MailboxKey;
-use imap_engine::domain::models::Binding;
+use email_core::mailbox::MailboxKey;
+use imap_engine_core::models::Binding;
 use std::sync::Mutex;
 
 struct Recorded(
@@ -13,7 +13,7 @@ impl ImapNotificationRepository for Recorded {
         mailbox: MailboxKey,
         _: bool,
         revision: Option<i64>,
-        _: Option<models_email::service::link::MailboxIssue>,
+        _: Option<email_types::service::link::MailboxIssue>,
         _: u32,
     ) -> Result<(), MailboxError> {
         self.0.lock().unwrap().push((mailbox, revision));
@@ -25,8 +25,8 @@ fn notification(revision: i64) -> Notification {
     Notification {
         binding: Binding {
             link_id: uuid::Uuid::now_v7(),
-            sync_generation: imap_engine::domain::models::SyncGeneration::new(2),
-            grant_generation: imap_engine::domain::models::GrantGeneration::new(3),
+            sync_generation: imap_engine_core::models::SyncGeneration::new(2),
+            grant_generation: imap_engine_core::models::GrantGeneration::new(3),
         },
         credentials_rejected: false,
         revision: Some(revision),

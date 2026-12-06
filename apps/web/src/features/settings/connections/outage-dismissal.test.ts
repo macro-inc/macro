@@ -64,4 +64,19 @@ describe('useOutageDismissal', () => {
     expect(load({ ...ON, payload: 'second' }).visible()).toBe(true);
     expect(localStorage.getItem(STORAGE_KEY)).toBeNull();
   });
+
+  it('hides every mounted notice when one is dismissed', () => {
+    const first = load(ON);
+    const second = load(ON);
+    first.dismiss();
+    expect(first.visible()).toBe(false);
+    expect(second.visible()).toBe(false);
+  });
+
+  it('follows a dismissal saved in another tab', () => {
+    const page = load(ON);
+    localStorage.setItem(STORAGE_KEY, 'outage');
+    window.dispatchEvent(new StorageEvent('storage', { key: STORAGE_KEY }));
+    expect(page.visible()).toBe(false);
+  });
 });

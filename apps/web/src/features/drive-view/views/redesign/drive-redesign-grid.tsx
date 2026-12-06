@@ -1,5 +1,4 @@
 import { createListController } from '@app/components/list';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import {
   createFolderDropTargets,
   resolveEntityActionViewContext,
@@ -27,13 +26,19 @@ import DotsIcon from '@icon/system/regular/dots-three.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
 import PencilIcon from '@icon/system/regular/pencil-line.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import StarIcon from '@icon/system/regular/star.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import UserIcon from '@icon/system/regular/user.svg';
 import UsersThreeIcon from '@icon/system/regular/users-three.svg';
 import { Key } from '@solid-primitives/keyed';
-import { Button, ComposerSurface, cn, Dropdown, Tooltip } from '@ui';
+import {
+  Button,
+  ComposerSurface,
+  cn,
+  Dropdown,
+  Skeleton,
+  Tooltip,
+} from '@ui';
 import {
   type Accessor,
   createMemo,
@@ -45,7 +50,10 @@ import {
   Show,
   Switch,
 } from 'solid-js';
-import { DriveRedesignEmptyState } from '../../components/redesign/drive-empty-state';
+import {
+  DriveLoadingMoreRows,
+  DriveRedesignEmptyState,
+} from '../../components/redesign/drive-empty-state';
 import { DriveGroupHeader } from '../../components/redesign/drive-group-header';
 import {
   DriveSectionLoadMore,
@@ -563,8 +571,8 @@ function FileGridCard(props: {
 /** Loading placeholders at the file cards' size, in the Files band's columns. */
 function FileCardsSkeleton() {
   return (
-    <ListSkeleton.Root
-      label={t('drive.loadingMore')}
+    <Skeleton.Root
+      label={t('drive.loadingFiles')}
       class="flex size-full min-h-0 flex-col p-4"
     >
       <div class="grid grid-cols-[repeat(auto-fill,minmax(216px,1fr))] gap-2.5">
@@ -574,20 +582,20 @@ function FileCardsSkeleton() {
               as="div"
               class="flex flex-col overflow-hidden rounded-xl"
             >
-              <div class="skeleton-shimmer h-22 w-full bg-skeleton" />
+              <Skeleton.Box radius="sm" class="h-22 w-full rounded-none" />
               <div class="flex flex-col gap-1 px-3 py-2.5">
-                <div class="h-9 pt-0.75">
-                  <ListSkeleton.Bar class="h-3 w-3/4" />
+                <div class="h-9">
+                  <Skeleton.Line width="3/4" class="leading-4.5" />
                 </div>
                 <div class="flex h-4.5 items-center">
-                  <ListSkeleton.Bar class="w-1/2" />
+                  <Skeleton.Line size="xs" width="1/2" />
                 </div>
               </div>
             </ComposerSurface>
           )}
         </For>
       </div>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 
@@ -1181,16 +1189,7 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
               </Show>
 
               <Show when={!display.pagesBySection() && source.isLoadingMore()}>
-                <div
-                  role="status"
-                  class="flex items-center justify-center gap-2 py-5 text-xs text-ink-muted"
-                >
-                  <SpinnerIcon
-                    class="size-3.5 animate-spin"
-                    aria-hidden="true"
-                  />
-                  <span>{t('drive.loadingMore')}</span>
-                </div>
+                <DriveLoadingMoreRows />
               </Show>
               <Show
                 when={

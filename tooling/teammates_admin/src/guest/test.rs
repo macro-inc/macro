@@ -344,6 +344,7 @@ fn the_hello_reports_the_machine() {
                 Capability::HomeRebuild,
                 Capability::ScreenTake,
                 Capability::ScreenRelease,
+                Capability::ScreenIdentify,
                 Capability::ClipboardCheck,
             ]
             .into(),

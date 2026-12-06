@@ -11,7 +11,7 @@ export default {
   activity: 'When something happens',
   schedule: 'On a schedule',
   listLabel: 'Routines',
-  loading: 'Loading routines…',
+  loading: 'Loading routines',
   unavailable: 'Routines are unavailable',
   noMatches: 'No matching routines',
   noRoutines: 'No routines yet',
