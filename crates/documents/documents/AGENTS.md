@@ -1,8 +1,8 @@
 # documents
 
-Document lifecycle and content storage, the AI document tools and their SDK
-routes, and file-type services (Canvas, spreadsheets, presentations, Word,
-Illustrator, Photoshop). Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md), [`cli`](cli/AGENTS.md).
+Document lifecycle/content storage, AI document tools and SDK routes, and
+file-type services (Canvas, spreadsheets, presentations, Word, Illustrator,
+Photoshop). Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md), [`cli`](cli/AGENTS.md).
 
 ## Checks
 
