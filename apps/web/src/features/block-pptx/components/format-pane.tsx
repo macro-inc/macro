@@ -92,8 +92,12 @@ function FillControls(props: {
   color: string | undefined;
   /** Percent, if every target shares it. */
   transparency: number | undefined;
-  /** A gradient's first and last stop and angle, where every target shares them. */
-  gradient: { start?: string; end?: string; angle?: number };
+  /**
+   * A gradient's first and last stop and angle, where every target shares
+   * them; `linear` when every target's gradient is linear, the only kind
+   * these controls can rewrite without changing its shape.
+   */
+  gradient: { linear: boolean; start?: string; end?: string; angle?: number };
   /** Applies one edit; edits sharing `group` (one slider drag) are one undo step. */
   apply: (patch: FillPatch | null, group?: string) => unknown;
   /** Lets commands wait for a transparency drag's queued values. */
@@ -161,7 +165,10 @@ function FillControls(props: {
           }
         />
       </Show>
-      <Show when={props.kind === 'gradient'}>
+      <Show when={props.kind === 'gradient' && !props.gradient.linear}>
+        <p class="text-ink-muted text-xs">Radial gradient</p>
+      </Show>
+      <Show when={props.kind === 'gradient' && props.gradient.linear}>
         <PaneColor
           label="Start color"
           value={props.gradient.start}
@@ -327,6 +334,9 @@ export function FormatPane(props: {
             color={shared(shapes(), (s) => s.fill)}
             transparency={shared(shapes(), (s) => transparencyOf(s.fillAlpha))}
             gradient={{
+              linear: shapes().every(
+                (s) => s.fillGradient?.angle !== undefined
+              ),
               start: shared(shapes(), (s) => s.fillGradient?.colors[0]),
               end: shared(shapes(), (s) => s.fillGradient?.colors.at(-1)),
               angle: shared(shapes(), (s) => s.fillGradient?.angle),
@@ -584,7 +594,7 @@ export function FormatPane(props: {
                 value={inset(index)}
                 min={0}
                 max={500}
-                disabled={ro()}
+                disabled={ro() || !shapes().some((s) => s.body)}
                 onCommit={(v) =>
                   fireAndForget(setInset(index, v), 'pptx-editor')
                 }
@@ -685,6 +695,7 @@ export function FormatPane(props: {
               color={background()?.color}
               transparency={transparencyOf(background()?.alpha)}
               gradient={{
+                linear: background()?.gradient?.angle !== undefined,
                 start: background()?.gradient?.colors[0],
                 end: background()?.gradient?.colors.at(-1),
                 angle: background()?.gradient?.angle,
