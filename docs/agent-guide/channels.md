@@ -53,13 +53,21 @@ calls keep their Join and Decline actions.
 
 Every way of opening a conversation follows one rule
 (`arrivalFocusesComposer` in `features/channel/composer-arrival-focus.ts`):
-a click, Enter or Cmd+K focuses its composer, whether it opens from the Chat
-sidebar, Home, the Notifications list, search, a link or mention, a
-notification, or in a new split. Arrow keys and `j` / `k` preview conversations
-and keep focus in the list. Back/Forward, switching to a view that restores its
-last conversation (the sidebar or a `g` shortcut), and taps leave focus where
-it is, so the on-screen keyboard stays down. A click or Enter on the
-conversation already open focuses its composer again.
+Enter or Cmd+K focuses its composer, whether it opens from the Chat sidebar,
+Home, the Notifications list, search, or in a new split. A click (a row, a link
+or mention, a search result) only shows the conversation and leaves the
+keyboard where it was, so the list's keys keep working: in Notifications `e`
+marks the row done, and Enter on the row then focuses the composer. An Enter
+counts only while the keyboard is the last input, so a click after an earlier
+Enter doesn't focus. Arrow keys and `j` / `k` preview conversations and keep
+focus in the list. Back/Forward, switching to a view that restores its last
+conversation (the sidebar or a `g` shortcut), and taps leave focus where it
+is, so the on-screen keyboard stays down. Enter on the conversation already
+open focuses its composer again. Each list asks for focus from its activation
+`reason` (`'keyboard'`, not `'pointer'`). Sending from New message or a new
+DM's first message opens the conversation as a creation (`referredFrom:
+'launcher'`), so its composer keeps the keyboard. The Agents view's teammate
+DMs are separate: opening one focuses its composer.
 
 Esc steps back out. In the composer, the first Esc moves focus to the message
 list; anything in the composer that answers Esc first still does (mention and
@@ -82,8 +90,9 @@ drafts behave the same way.
 
 To check this, arrow through several conversations (focus stays in the list),
 press Enter (the composer takes focus), press Esc twice (back on the same row),
-then click another conversation and type. Repeat from Home and from the
-Notifications list.
+then click another conversation (focus stays on its row) and press Enter (the
+composer takes focus). Repeat from Home and from the Notifications list, where
+`e` after a click marks the row done.
 
 ## Message links
 
@@ -175,7 +184,8 @@ to the right of Call (an island on touch). While the agent runs, its status
 line follows the Messages / Attachments / Calls tabs on desktop, giving up
 width with an ellipsis as the header narrows (its full text as the tooltip).
 The sidebar shows its face, role and status, then one pane at a time picked from
-**Tasks**, **Computer**, **Mail**, **Access** and **Costs**. For the team's
+**Tasks**, **Computer**, **Costs**, **Mail**, **People** (behind
+`enable-teammate-people`) and **Access**. For the team's
 owners and admins the head edits in place: the face (and the DM header's
 avatar) opens the creator's portrait editor, whose Save stores it as the
 teammate's picture; the name renames it (Enter or leaving the field saves,
@@ -205,7 +215,22 @@ text; Access lists the passwords it holds or asks for,
 with Approve, Deny and Revoke, its account manager row (see Account manager
 requests), and the channels it is in; Costs shows this
 month's actual model usage at API prices, per day, with the part counted
-against the AI allowance on a line under the total.
+against the AI allowance on a line under the total; People, shown only to
+the teammate's owner (its creator while they are on the team, else the team's
+owner; anyone else reads "Only <name>'s owner sees who it knows") and read
+only, lists who the teammate knows with a status (Close … On thin ice),
+sortable by closeness or recency, and a person opens on two tabs:
+**Opinion** (the teammate's own words and its like, trust and respect over 90
+days) and **Interactions** (the notable things the person did, newest first,
+each with what it moved; everyday messages aren't kept, and a private one
+shows its date and kind but not what was said). It reads the records on the
+teammate's computer through agent_harness_service
+(`GET /teammates/{agent}/people`); a sleeping computer is not woken and the
+pane says "<name>'s computer is asleep", an old computer says "<name> needs an
+update to show this", a teammate with no running computer (or a harness that
+doesn't serve the read yet) says who it knows "isn't available yet", and one
+that can't be reached (or a failed read) offers Try again. Its footer reads
+"Only you, as <name>'s owner, see this pane."
 
 A person's first top-level message in a new DM, group chat or named channel
 notifies its registered members as every later message does (an unread dot on
@@ -650,6 +675,16 @@ live state comes from `GET /passwords/teams/{team}/credential-requests/{request}
 - Outcomes: "Shared `<item>` · by `<who>` · `<when>`", "Declined by `<who>`",
   and after the expiry (24 hours) "Expired · ask again". No value ever appears
   on the card, and card fields have no copy control.
+
+An agent about to do something risky asks for approval the same way
+(`kind: approval`): the card reads "Asks for your approval", with a red chip
+for the risk (Payment, Sends money, Deletes data, Can’t be undone, Shares a
+secret, Posts publicly, Accepts terms, Writes to someone outside the team), the question as a quote, and the
+agent's screenshot (`[data-approval-screenshot]`, a fixed-height frame) when
+it sent one. The people the agent asked see **Approve** and **Decline** (on
+touch, side by side); everyone else sees "Waiting for `<who>`". Outcomes:
+"Approved by `<who>` · `<when>`", "Declined by `<who>`", and after the expiry
+(1 hour) "Expired · ask again".
 
 ## Message composer
 

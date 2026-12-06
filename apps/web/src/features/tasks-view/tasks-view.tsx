@@ -46,7 +46,8 @@ import {
   projectScopeForTab,
   projectTabForScope,
 } from './core/task-navigation';
-import { TasksContent, TasksLoading } from './tasks-content';
+import { TasksContent } from './tasks-content';
+import { TaskRowsSkeleton, TasksSkeleton } from './tasks-skeleton';
 import { TasksViewProvider, useTasksView } from './tasks-view-context';
 import { openTaskFromTime, returnToTime, useTasksTimeView } from './time-view';
 import { tasksTour } from './tour';
@@ -209,7 +210,10 @@ function TasksViewRoot() {
         <Show
           when={savedViewReady()}
           fallback={
-            <Show when={unavailable()} fallback={<TasksLoading />}>
+            <Show
+              when={unavailable()}
+              fallback={<TasksSkeleton layout={state.layout} />}
+            >
               <TaskSavedViewFailure />
             </Show>
           }
@@ -327,7 +331,7 @@ function TasksViewRoot() {
               </Show>
             }
           >
-            <Suspense fallback={<TasksLoading />}>
+            <Suspense fallback={<TaskRowsSkeleton />}>
               <SplitRouter.Outlet />
             </Suspense>
           </CollectionPanes>

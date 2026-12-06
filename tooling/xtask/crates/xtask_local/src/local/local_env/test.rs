@@ -162,6 +162,7 @@ fn emits_required_keys() {
         "REPO_STORAGE_ROOT",
         "MAX_REPO_SIZE_BYTES",
         "PUSHES_PER_MINUTE",
+        "TEAMMATES_OPERATOR_KEY",
     ] {
         assert!(
             env.contains_key(key),

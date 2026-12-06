@@ -1,7 +1,7 @@
 import { useInfiniteScrollSentinel } from '@app/lib/primitives/infinite-scroll-sentinel';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { Button } from '@ui';
 import { createSignal, Show } from 'solid-js';
+import { SoupListSkeleton } from './soup-list-skeleton';
 
 /**
  * The end of a group with more items on the server. It requests the next page
@@ -21,19 +21,17 @@ export function SoupGroupContinuation(props: {
   });
 
   return (
-    <div
-      ref={setRow}
-      aria-busy={!props.failed}
-      class="my-1 flex min-h-9 items-center justify-center gap-2 text-sm text-ink-muted"
-    >
+    <div ref={setRow} aria-busy={!props.failed}>
       <Show
         when={props.failed}
-        fallback={<SpinnerIcon class="size-4 animate-spin" />}
+        fallback={<SoupListSkeleton label="Loading more items" count={2} />}
       >
-        <span>Couldn’t load more items.</span>
-        <Button variant="secondary" size="xs" onClick={() => props.onLoad()}>
-          Retry
-        </Button>
+        <div class="my-1 flex min-h-9 items-center justify-center gap-2 text-sm text-ink-muted">
+          <span>Couldn’t load more items.</span>
+          <Button variant="secondary" size="xs" onClick={() => props.onLoad()}>
+            Retry
+          </Button>
+        </div>
       </Show>
     </div>
   );

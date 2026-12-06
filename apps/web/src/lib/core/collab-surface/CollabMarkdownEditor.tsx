@@ -1,4 +1,4 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
+import { t } from '@app/lib/i18n';
 import { CollabProvider } from '@core/component/LexicalMarkdown/collaboration/CollabProvider';
 import {
   getErrorDescription,
@@ -23,6 +23,7 @@ import {
 import { fileFolderDrop } from '@core/directive/fileFolderDrop';
 import { onElementConnect } from '@core/util/onElementConnect';
 import { createPeerIdValidator } from '@macro-inc/lexical-core';
+import { Skeleton } from '@ui/components/Skeleton';
 import type { LexicalEditor } from 'lexical';
 import {
   type Accessor,
@@ -242,10 +243,13 @@ export function CollabMarkdownEditor(props: CollabMarkdownEditorProps) {
           >
             <div class="absolute inset-0 flex flex-col gap-2 pointer-events-none">
               {props.loadingFallback ?? (
-                <>
-                  <ListSkeleton.Bar class="h-3 w-2/3" />
-                  <ListSkeleton.Bar class="h-3 w-1/2" />
-                </>
+                <Skeleton.Root
+                  label={t('common.loading')}
+                  class="flex flex-col gap-2"
+                >
+                  <Skeleton.Box radius="full" class="h-3 w-2/3" />
+                  <Skeleton.Box radius="full" class="h-3 w-1/2" />
+                </Skeleton.Root>
               )}
             </div>
           </Show>

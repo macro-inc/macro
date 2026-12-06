@@ -3,6 +3,13 @@ export default {
   displayOptionsDescription: 'Choose how your email list looks.',
   behavior: 'Behavior',
   markReadOnOpen: 'Mark as read when opened',
+  // Draft reply's settings: which model writes a draft on a click, whether
+  // Focus threads are drafted ahead of time, and which model writes those.
+  draftReplyModel: 'Draft reply model',
+  draftFocusAhead: 'Draft replies to Focus emails ahead of time',
+  aheadDraftModel: 'Ahead-of-time draft model',
+  freeModel: 'Free model',
+  draftSettingsFailed: 'Failed to update draft settings.',
   rowStyle: 'Row style',
   minimalist: 'Minimalist',
   classic: 'Classic',

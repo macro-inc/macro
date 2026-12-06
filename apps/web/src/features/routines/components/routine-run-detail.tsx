@@ -161,7 +161,8 @@ function CreatedRoutines(props: {
  */
 export function RunDetail(props: {
   record: HistoryRecord;
-  title: string;
+  /** Absent while it loads. */
+  title?: string;
   /** The steps of the configuration the run used, when the routine still has it. */
   planned?: StepDraft[];
   /** What started the run, when, and since when; absent for older runs. */

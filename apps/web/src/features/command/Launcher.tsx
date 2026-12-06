@@ -18,6 +18,7 @@ import {
   enableCarouselCreateMenu,
   enableFigViewer,
   enablePsdEditor,
+  enableSlides,
   isFeatureEnabled,
 } from '@core/constant/featureFlags';
 import {
@@ -61,6 +62,7 @@ import {
   ToggleSwitch,
 } from '@ui';
 import { getNormalizedKeyString } from '@ui/components/Hotkey';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
   createMemo,
@@ -362,6 +364,29 @@ export function runCreateAction(
           });
           if ('error' in result) {
             toast.failure(t('create.couldNotCreateCanvas'));
+            return;
+          }
+          return result.documentId ?? undefined;
+        },
+        shouldInsert,
+        openCreated,
+      }).catch(reportCreateBlockError);
+      return;
+    case 'slides':
+      if (!isFeatureEnabled(enableSlides)) return;
+      // A deck is a canvas opened as its slides; the first one is added as
+      // it opens.
+      createBlock({
+        blockName: 'slides',
+        loading: true,
+        createFn: async () => {
+          const result = await createCanvasFile({
+            title: t('create.slidesDefaultName'),
+            projectId: options.projectId,
+            source,
+          });
+          if ('error' in result) {
+            toast.failure(t('create.couldNotCreateDeck'));
             return;
           }
           return result.documentId ?? undefined;
@@ -769,6 +794,29 @@ const createBlocks = (
     },
   },
   {
+    id: 'Deck',
+    get label() {
+      return t('create.slidesLabel');
+    },
+    enabled: () => isFeatureEnabled(enableSlides),
+    icon: getIconConfig('slides').icon,
+    description: () => t('create.slidesDescription'),
+    get launcherHint() {
+      return t('create.slidesHint');
+    },
+    keywords: ['new', 'make', 'add', 'slides', 'presentation', 'deck', 'pitch'],
+    blockName: 'slides',
+    hotkeyToken: TOKENS.create.slides,
+    altHotkeyToken: TOKENS.create.slidesNewSplit,
+    hotkey: 'r',
+    keyDownHandler: () => {
+      createAction('slides', {
+        shouldInsert: pressedKeys().has('shift'),
+      });
+      return true;
+    },
+  },
+  {
     id: 'Photoshop file',
     get label() {
       return t('create.photoshopLabel');
@@ -928,10 +976,12 @@ export function useCreateMenuBlocks(
   const psdFlag = useFeatureFlag(enablePsdEditor);
   const figFlag = useFeatureFlag(enableFigViewer);
   const aiFlag = useFeatureFlag(enableAiEditor);
+  const slidesFlag = useFeatureFlag(enableSlides);
   return createMemo(() => {
     psdFlag();
     figFlag();
     aiFlag();
+    slidesFlag();
     return (source() ?? commands).filter((block) => {
       return block.enabled?.() ?? true;
     });
@@ -1466,6 +1516,25 @@ export const LauncherShell = (
   );
 };
 
+/** The create menu's pane, search row, option list, and preview. */
+function LauncherSkeleton() {
+  return (
+    <div class="elevated-surface create-menu-pane w-200 max-w-[calc(100vw-16px)] touch:mobile-sheet">
+      <Skeleton.Root label="Loading create menu" class="flex flex-col">
+        <div class="flex h-12 items-center border-b border-edge-muted px-4">
+          <Skeleton.Line width={160} />
+        </div>
+        <div class="flex h-80 min-h-0">
+          <Skeleton.List count={8} class="w-64 shrink-0 p-2 touch:w-full" />
+          <div class="min-w-0 flex-1 p-4 touch:hidden">
+            <Skeleton.Box radius="lg" class="size-full" />
+          </div>
+        </div>
+      </Skeleton.Root>
+    </div>
+  );
+}
+
 const DetailsLauncher = lazy(() => import('./DetailsLauncher'));
 const CarouselLauncher = lazy(() => import('./CarouselLauncher'));
 
@@ -1476,7 +1545,7 @@ export const LauncherInner = (props: LauncherInnerProps) => {
   // switch, so a late layout swap doesn't end it either.
   onCleanup(endCreateChord);
   return (
-    <Suspense>
+    <Suspense fallback={<LauncherSkeleton />}>
       <Show
         when={carouselFlag().enabled}
         fallback={<DetailsLauncher {...props} />}

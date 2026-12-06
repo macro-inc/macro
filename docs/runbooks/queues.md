@@ -19,8 +19,7 @@ permanently, so the alert counts new arrivals, not depth.
 
 ## Backlog
 
-The oldest message in a work queue is old, or the email backfill backlog grew
-abnormally.
+The oldest message in a work queue is old.
 
 - Check that the consumer is running (`aws.ecs.service.running`) and not
   crashing (task stop reasons, error logs).
@@ -30,11 +29,33 @@ abnormally.
 - A sudden rise in enqueues (`aws.sqs.number_of_messages_sent`) on the backfill
   queue means many mailboxes started backfilling at once, which also loads
   MacroDB.
-- The link-maintenance queue backs up every morning while the daily sweep
-  purges unused and inactive inboxes; that is expected. Inbox removals people
+- The link-maintenance queue backs up for hours every morning while the daily
+  sweep purges unused and inactive inboxes; that is expected, so it notifies
+  only past six hours. Inbox removals people
   ask for use the refresh queue, a work queue, and should not wait.
 - Levers: scale the consumer if the database has headroom; otherwise throttle
   the producer or pause the backfill until the database recovers.
+
+## Gmail operations
+
+Grafana rule `sqs-gmail-ops-age`: the oldest message in
+`email-service-gmail-ops-queue-prod` or `email-service-gmail-ops-retry-queue-prod`
+has been at least 300 seconds old for five minutes. These queues carry archive,
+read, star and label changes to Gmail, so users see their changes reach Gmail
+late. It notifies, never pages, and resolves once five minutes stay under 120
+seconds.
+
+- Check whether operations are retrying and why: the processing span
+  `inner_process_message` records `queue` (`primary` or `retry`) and
+  `retry_reason` (`turn_wait`, `local_quota`, `provider_rate_limited`,
+  `unavailable`, `credentials_unavailable`).
+- `local_quota` is Macro's own quota refusing before any Gmail call. `provider_rate_limited` is a Gmail 429 or quota error and alone does
+  not tell a per-user limit from a project-wide one; check the error bodies in
+  the operation's logs.
+- Check that the email-service workers are running and not crash-looping (see
+  [Email pub/sub workers](email-pubsub-workers.md)).
+- Levers: fix and deploy the consumer; ask the email owners before changing
+  quotas or purging messages, since each one is a user's change.
 
 ## Kafka consumer lag
 

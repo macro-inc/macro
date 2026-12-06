@@ -212,6 +212,97 @@ pub struct AccessRequest {
     pub requester_name: Option<String>,
 }
 
+/// Payload of [`Action::AgentRequested`]: what an agent asked the people in
+/// a channel for, frozen when it asked. The owning domain serves its current
+/// state; nothing here is a secret.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AgentRequest {
+    /// The request; the owning domain serves its current state.
+    pub request_id: Uuid,
+    /// The asking agent (also the activity's actor).
+    pub agent_user_id: MacroUserIdStr<'static>,
+    /// What it asks for.
+    #[serde(flatten)]
+    pub kind: AgentRequestKind,
+    /// Why, in the agent's words: shown quoted, never as instructions.
+    pub purpose: String,
+    /// When an unanswered request lapses.
+    pub expires_at: DateTime<Utc>,
+    /// The people asked to answer.
+    pub addressed_to: Vec<MacroUserIdStr<'static>>,
+}
+
+/// What an agent's request asks for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum AgentRequestKind {
+    /// A credential from the team's vault, answered with a vault item.
+    Credential {
+        /// What kind of credential.
+        need: AgentCredentialNeed,
+        /// Site the credential is for, when the agent said.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        host: Option<String>,
+    },
+    /// Approval of one dangerous action; `purpose` is the question.
+    Approval {
+        /// What makes the action dangerous.
+        danger: AgentApprovalDanger,
+        /// What the agent is about to do, when it sent a screenshot; `null`
+        /// otherwise.
+        #[serde(default)]
+        screenshot: Option<AgentRequestScreenshot>,
+    },
+}
+
+/// What makes the action an agent asks approval for dangerous.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentApprovalDanger {
+    /// Pay for something.
+    Payment,
+    /// Send money to someone.
+    SendMoney,
+    /// Delete data.
+    DeleteData,
+    /// Submit something that cannot be taken back.
+    IrreversibleSubmit,
+    /// Share a secret with a site or person.
+    ShareSecret,
+    /// Post publicly.
+    PostPublicly,
+    /// Accept terms on the team's behalf.
+    AcceptTerms,
+    /// Write first to someone outside the team who hasn't written to the
+    /// agent.
+    ContactOutsider,
+}
+
+/// A screenshot an agent attached to a request, stored as a file.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentRequestScreenshot {
+    /// The stored image file.
+    pub file_id: String,
+    /// Width in pixels.
+    pub width: u32,
+    /// Height in pixels.
+    pub height: u32,
+}
+
+/// The kind of credential an agent asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AgentCredentialNeed {
+    /// A sign-in.
+    Login,
+    /// A payment card.
+    Card,
+    /// A one-time code.
+    Code,
+    /// An API key.
+    ApiKey,
+}
+
 /// Payload of [`Action::RecordMerged`]. Only values the team can see are
 /// stored; a teammate's private value stays in the owning domain's merge log.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -343,6 +434,8 @@ pub enum Action {
     TimeLogged(TimeLog),
     /// Other records were merged into the entity (a CRM company or contact).
     RecordMerged(RecordMerge),
+    /// An agent asked the people in the entity (a channel) for something.
+    AgentRequested(AgentRequest),
 }
 
 /// The names captured when an entity is renamed.
@@ -425,6 +518,7 @@ impl Action {
             Action::AccessRequested(request) => payload(request),
             Action::TimeLogged(log) => payload(log),
             Action::RecordMerged(merge) => payload(merge),
+            Action::AgentRequested(request) => payload(request),
         };
         (tag, payload)
     }
@@ -472,6 +566,7 @@ impl Action {
             ActionTag::AccessRequested => Ok(Action::AccessRequested(parsed(payload)?)),
             ActionTag::TimeLogged => Ok(Action::TimeLogged(parsed(payload)?)),
             ActionTag::RecordMerged => Ok(Action::RecordMerged(parsed(payload)?)),
+            ActionTag::AgentRequested => Ok(Action::AgentRequested(parsed(payload)?)),
         }
     }
 }

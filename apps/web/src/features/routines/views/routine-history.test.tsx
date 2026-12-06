@@ -941,7 +941,7 @@ describe('runs list', () => {
     render(() => (
       <RoutineHistory {...source} records={records()} isPending={pending()} />
     ));
-    expect(screen.getByRole('status').textContent).toBe('Loading…');
+    expect(screen.getByRole('status', { name: 'Loading runs' })).toBeTruthy();
     setPending(false);
     expect(screen.getByRole('status').textContent).toBe('No runs yet.');
     setRecords(
@@ -990,7 +990,7 @@ describe('runs list', () => {
         records={[TRIAGE, ASK_ONLY]}
       />
     ));
-    expect(row('Loading…')).toBeTruthy();
+    expect(row('Loading run')).toBeTruthy();
     expect(row('Weekly digest')).toBeTruthy();
     // A conversation that's gone leaves the run, without a way to open it.
     setMetadata({ status: 'unavailable' });
@@ -1022,7 +1022,7 @@ describe('runs list', () => {
     ));
     expect(screen.queryByText('Outer loading')).toBeNull();
     expect(screen.getByText('Editor')).toBeTruthy();
-    expect(row('Loading…')).toBeTruthy();
+    expect(row('Loading run')).toBeTruthy();
     expect(row('Weekly digest')).toBeTruthy();
   });
 });

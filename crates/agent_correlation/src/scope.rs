@@ -41,6 +41,10 @@ const SENDS: &[(&str, &str)] = &[
     ("POST", "/email/fusionauth_resend"),
     ("POST", "/email/agent-mailbox/messages"),
     ("POST", "/email/agent-mailbox/messages/{id}/reply"),
+    // Setup authenticates to supplied mail servers; discovery sends the address
+    // to remote autoconfiguration services, even though neither submits mail.
+    ("POST", "/email/links/imap"),
+    ("POST", "/email/links/imap/discover"),
     ("POST", "/calendar/events/create-confirmed"),
     ("POST", "/events"),
     ("PATCH", "/events/{id}"),
@@ -255,6 +259,8 @@ pub const POST_READS: &[(&str, &str)] = &[
     ("POST", "/search"),
     ("POST", "/search/simple"),
     ("POST", "/scheduled-actions/check"),
+    ("POST", "/scheduled-actions/{id}/runs/usage"),
+    ("POST", "/scheduled-actions/usage"),
     ("POST", "/unfurl/bulk"),
     ("POST", "/calendar-events/preview"),
     ("POST", "/call/record/preview"),

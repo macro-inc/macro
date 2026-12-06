@@ -47,8 +47,8 @@ function asRefreshEmailEvent(payload: unknown): RefreshEmailEvent | undefined {
  * `backfill_progress` carries live progress: it refetches soup (throttled,
  * because the backend emits one event per batch of threads) and on `complete`
  * refetches the links list so the inbox's `sync_status` settles out of
- * `SYNCING`, with a toast. The legacy `backfill` event now only signals
- * failure. `photo_synced` refetches the links list so the inbox's derived
+ * `SYNCING`, with a toast. The `backfill` event carries a folder import's
+ * completion, without thread counts, or a legacy job's failure. `photo_synced` refetches the links list so the inbox's derived
  * `photo_url` lands once its self-contact photo finishes uploading.
  * `focus_updated` belongs to the mounted Focus list (see `useEmailFocusQuery`).
  */
@@ -86,9 +86,17 @@ export function handleRefreshEmail(payload: unknown): void {
     return;
   }
 
-  // Backfill failed — settle the links row out of `SYNCING` and surface it.
-  // Progress and completion now arrive as `backfill_progress` instead.
+  // Folder imports (IMAP) have no thread counts, so they send completion
+  // here; legacy jobs also send failure here. Counted jobs report progress
+  // and completion as `backfill_progress` instead.
   if (event.event === 'backfill') {
+    if (event.status === BackfillStatus.complete) {
+      throttledBackfillSoupRefresh();
+      throttledFolderRefresh();
+      clearBackfillProgress(event.link_id);
+      invalidateEmailLinks();
+      return;
+    }
     if (event.status === BackfillStatus.failed) {
       clearBackfillProgress(event.link_id);
       invalidateEmailLinks();
