@@ -9,7 +9,7 @@ PNGs its own way (canvas in the browser, sharp in the teammate).
 ## Gotchas
 
 - The colour and background lists mirror the backend's `PortraitColour` and
-  `PortraitBackground` (`crates/team_agents`); change both.
+  `PortraitBackground` (`crates/ai/teammates/team_agents`); change both.
 - Plain TypeScript source with no dependencies, read as source by both the web
   build and the agent image (`nix/macro-box/_agent-runtime.nix` copies it beside
   `@macro-inc/teammate`, and the teammate runtime release watches it). Keep it

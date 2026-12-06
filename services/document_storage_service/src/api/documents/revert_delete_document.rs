@@ -1,17 +1,20 @@
 use crate::api::context::{AuthorizationService, EntityAccessService};
 use axum::extract::State;
 use axum::{Extension, extract::Path, http::StatusCode, response::IntoResponse};
-use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
+use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
 #[allow(unused_imports)]
 use futures::stream::TryStreamExt;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::document::DocumentBasic;
-use model::response::{
+use permissions_types::share_permission::access_level::OwnerAccessLevel;
+use serde::Deserialize;
+use shared_types::document::DocumentBasic;
+use shared_types::response::{
     GenericErrorResponse, GenericResponse, GenericSuccessResponse, SuccessResponse,
 };
-use models_permissions::share_permission::access_level::OwnerAccessLevel;
-use serde::Deserialize;
 use sqlx::PgPool;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[derive(Deserialize)]
 pub struct Params {

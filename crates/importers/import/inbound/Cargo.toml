@@ -1,0 +1,38 @@
+[package]
+edition = "2024"
+name = "import_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+ai_admission = { workspace = true, features = ["http"] }
+anyhow = { workspace = true }
+axum = { workspace = true }
+import_core = { workspace = true, default-features = false }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }
+import_notion_core = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+
+[dev-dependencies]
+chrono = { workspace = true }
+macro_user_id = { workspace = true }
+model_user = { workspace = true }
+rootcause = { workspace = true }
+tower = { workspace = true, features = ["util"] }
+tracing-subscriber = { workspace = true }
+ai_billing_core = {workspace = true, default-features = false}
+agent_session_core = {workspace = true, default-features = false}
+
+[package.metadata.cargo-shear]
+# Linked only to turn on `ai_admission/http`, which gives `AiAdmissionError` its `IntoResponse`.
+# `tracing-subscriber` is used by the shared `tests/support/span_capture.rs`,
+# which the tests include by path.
+ignored = ["ai_admission", "tracing-subscriber"]
