@@ -1,6 +1,6 @@
 import { t } from '@app/lib/i18n';
 import ExclamationIcon from '@icon/system/regular/exclamation-mark.svg';
-import { Button, cn, HoverCard } from '@ui';
+import { cn, HoverCard } from '@ui';
 import { createMemo, Show } from 'solid-js';
 import { getCalendarCall } from '../core/calendar-call';
 import type { CalendarEvent, CalendarTimeFormat } from '../types';
@@ -9,7 +9,7 @@ import {
   formatCompactCalendarTime,
   formatCompactCalendarTimeRange,
 } from '../utils/time-format';
-import { CallMark, joinCalendarCall } from './call/CalendarCallPresentation';
+import { CallJoinPreview } from './call/CalendarCallPresentation';
 
 interface EventContentProps {
   event: CalendarEvent;
@@ -160,18 +160,10 @@ export function EventContent(props: EventContentProps) {
           triggerTabIndex={-1}
           disabled={props.isSelected}
           content={
-            <Button
-              variant="secondary"
-              size="sm"
-              onPointerDown={(event) => event.stopPropagation()}
-              onClick={(event) => {
-                event.stopPropagation();
-                joinCalendarCall(meeting(), props.event.calendar.emailAddress);
-              }}
-            >
-              <CallMark kind={meeting().kind} />
-              {t('calendar.join')}
-            </Button>
+            <CallJoinPreview
+              call={meeting()}
+              accountEmail={props.event.calendar.emailAddress}
+            />
           }
         >
           {content()}

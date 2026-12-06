@@ -9,14 +9,21 @@
 import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-router/mention-links';
 import type { CalendarAttendee } from '@service-storage/generated/schemas/calendarAttendee';
 import { Layer } from '@ui';
-import { addDays, format, nextWednesday, set } from 'date-fns';
+import { addDays, addMinutes, format, nextWednesday, set } from 'date-fns';
 import { createSignal, For, type JSX } from 'solid-js';
+import {
+  CalendarCallSummary,
+  CallJoinPreview,
+} from '../../components/call/CalendarCallPresentation';
 import { EventComposer } from '../../components/composer/EventComposer';
 import {
   calendarEventToEditorInitialValues,
   defaultEditorInitialValues,
   type EventEditorInitialValues,
 } from '../../components/composer/event-form-model';
+import { ComposerRecurrence } from '../../components/composer/recurrence/ComposerRecurrence';
+import { CustomRecurrencePanel } from '../../components/composer/recurrence/CustomRecurrenceDialog';
+import { useCalendarComposer } from '../../context/calendar-composer-context';
 import { useEventEditor } from '../../hooks/use-event-editor';
 import { createCalendarComposerSetup } from '../../primitives/create-calendar-composer-setup';
 import type { CalendarEvent } from '../../types';
@@ -271,6 +278,85 @@ function Pair(props: {
   );
 }
 
+/** The custom repeat dialog's body in place, in the dialog's surface. */
+function CustomRepeatOpen() {
+  const model = useCalendarComposer();
+  return (
+    <div class="elevated-surface w-120 max-w-full">
+      <CustomRecurrencePanel
+        value={model.controller.customConfig()}
+        start={model.controller.startForRecurrence()}
+        allDay={model.state().allDay}
+        title={<p class="text-lg font-semibold">Custom repeat</p>}
+        onChange={() => {}}
+        onClose={() => {}}
+      />
+    </div>
+  );
+}
+
+const JOIN_CALL = {
+  kind: 'google_meet' as const,
+  url: 'https://meet.google.com/abc-defg-hij',
+};
+
+/**
+ * A saved event's read-only call row, as the details card shows it to its
+ * organizer or a guest: Join is secondary until 10 minutes before the start,
+ * then primary until the end.
+ */
+function JoinPair(props: { viewer: string; accountEmail: string }) {
+  const now = new Date();
+  return (
+    <div class="flex flex-col gap-2">
+      <p class="text-xs text-ink-extra-muted">
+        Join · {props.viewer} · later (left), starting soon or under way (right)
+      </p>
+      <div class="grid grid-cols-2 items-start gap-10">
+        <div class="w-105 min-w-0">
+          <CalendarCallSummary
+            choice={JOIN_CALL.kind}
+            call={JOIN_CALL}
+            start={START.toISOString()}
+            end={set(START, { hours: 11 }).toISOString()}
+            accountEmail={props.accountEmail}
+          />
+        </div>
+        <div class="w-105 min-w-0">
+          <CalendarCallSummary
+            choice={JOIN_CALL.kind}
+            call={JOIN_CALL}
+            start={addMinutes(now, 5).toISOString()}
+            end={addMinutes(now, 65).toISOString()}
+            accountEmail={props.accountEmail}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The grid hover card's compact Join, for a Meet and a Macro call. */
+function JoinPreviewPair() {
+  return (
+    <div class="flex flex-col gap-2">
+      <p class="text-xs text-ink-extra-muted">
+        Join · event hover preview · Google Meet (left), Macro call (right)
+      </p>
+      <div class="grid grid-cols-2 items-start gap-10">
+        <div class="w-105 min-w-0">
+          <CallJoinPreview call={JOIN_CALL} />
+        </div>
+        <div class="w-105 min-w-0">
+          <CallJoinPreview
+            call={{ kind: 'macro', url: 'https://macro.com/meet/debug' }}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** The whole composer from the parts, in the desktop card's surface. */
 function Assembled(props: {
   label: string;
@@ -288,12 +374,12 @@ function Assembled(props: {
       <Layer depth={3}>
         <div class="portal-scope menu-surface flex w-119 flex-col rounded-3xl">
           <EventComposer.Root model={model}>
-            <div class="flex flex-col gap-3 px-6 pt-4 pb-3">
+            <div class="flex flex-col gap-2 px-6 pt-4 pb-3">
               <div class="flex flex-col gap-1">
                 <EventComposer.Title autofocus={false} />
                 <EventComposer.Kind />
               </div>
-              <div class="flex flex-col gap-3">
+              <div class="flex flex-col gap-2">
                 <EventComposer.When />
                 <EventComposer.Description
                   resolveAppLink={props.resolveAppLink}
@@ -345,6 +431,11 @@ export default function CalendarComposerDebug() {
         'all-day multi-day',
       ],
       part: (open) => <EventComposer.When defaultOpen={open} />,
+    },
+    {
+      row: 'Custom repeat',
+      variants: ['empty', 'existing'],
+      part: (open) => (open ? <CustomRepeatOpen /> : <ComposerRecurrence />),
     },
     {
       row: 'Guests',
@@ -407,6 +498,11 @@ export default function CalendarComposerDebug() {
             </section>
           )}
         </For>
+        <section class="flex flex-col gap-6">
+          <JoinPair viewer="organizer" accountEmail="you@example.com" />
+          <JoinPair viewer="guest (read-only)" accountEmail="you@example.com" />
+          <JoinPreviewPair />
+        </section>
         <section class="flex flex-wrap items-start gap-10">
           <Assembled
             label="new event"

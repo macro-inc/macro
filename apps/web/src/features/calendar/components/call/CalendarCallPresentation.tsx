@@ -171,6 +171,27 @@ export function joinCalendarCall(call: CalendarCall, accountEmail?: string) {
   }
 }
 
+/** The grid hover card's compact Join: the call's mark and "Join". */
+export function CallJoinPreview(props: {
+  call: CalendarCall;
+  accountEmail?: string;
+}) {
+  return (
+    <Button
+      variant="secondary"
+      size="sm"
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => {
+        event.stopPropagation();
+        joinCalendarCall(props.call, props.accountEmail);
+      }}
+    >
+      <CallMark kind={props.call.kind} />
+      {t('calendar.join')}
+    </Button>
+  );
+}
+
 export function CalendarCallSummary(props: {
   choice: CalendarCallChoice;
   call?: CalendarCall;
@@ -229,7 +250,7 @@ export function CalendarCallSummary(props: {
     </span>
   );
   return (
-    <div class="flex min-w-0 items-start gap-3">
+    <div class="flex min-w-0 items-start gap-2">
       <Show when={props.showMark !== false}>
         <span class="grid h-9 w-5 shrink-0 place-items-center">
           <CallMark kind={props.choice === 'none' ? undefined : props.choice} />
