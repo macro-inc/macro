@@ -31,4 +31,13 @@ export default {
   altTextPlaceholder: 'Describe the image',
   save: 'Save',
   cancel: 'Cancel',
+  // Comments and reactions on an image.
+  comment: 'Comment',
+  react: 'React',
+  addReaction: 'Add reaction',
+  reactions: 'Reactions',
+  commentCount: {
+    one: '{{count}} comment',
+    other: '{{count}} comments',
+  },
 };

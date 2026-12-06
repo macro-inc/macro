@@ -40,3 +40,13 @@ export function useMarkdownDocument(): MarkdownDocumentContextValue {
   }
   return context;
 }
+
+/**
+ * The document context, or undefined outside a markdown document: editor
+ * pieces shared with other hosts (notes, descriptions) render without it.
+ */
+export function useMaybeMarkdownDocument():
+  | MarkdownDocumentContextValue
+  | undefined {
+  return useContext(MarkdownDocumentContext);
+}

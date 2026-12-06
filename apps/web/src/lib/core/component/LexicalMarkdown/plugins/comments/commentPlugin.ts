@@ -112,6 +112,14 @@ export const COMMENT_ON_BLOCK_COMMAND = createCommand<NodeKey>(
 );
 
 /**
+ * Open the emoji picker for reacting to the block with this key. Handled by
+ * the block's reactions row; returns false when nothing can react to it.
+ */
+export const OPEN_BLOCK_REACTION_PICKER_COMMAND = createCommand<NodeKey>(
+  'OPEN_BLOCK_REACTION_PICKER_COMMAND'
+);
+
+/**
  * Select a block comment by its mark id, or clear it with null. A block
  * comment has no range for the caret to sit in, so it stays selected until
  * the reader clicks in the document or moves the caret into text.
