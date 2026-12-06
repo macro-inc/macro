@@ -322,9 +322,9 @@ export class EmailMessage extends MacroEntity<EmailMessageData> {
   }
 
   /**
-   * Create a forward draft with this message, its attachments, and an optional note.
-   * The quoted message stays under the forwarded-message header, with attachments
-   * as Macro documents. Pass it to `execution.reviews.create({kind: 'email'})`
+   * This message as a forward: a SendEmail draft with the note, the quoted
+   * message under the forwarded-message header, and its attachments as
+   * Macro documents. Pass it to `execution.reviews.create({kind: 'email'})`
    * in a session; in a thread, use {@link forwardConfirmed}.
    *
    * @write
@@ -414,22 +414,16 @@ export class EmailMessage extends MacroEntity<EmailMessageData> {
   /** The Bcc recipients. */
   readonly bcc = this.field('bcc');
 
-  /** Parsed message body. */
+  /** The parsed message body, as the API returns it. */
   readonly body = this.field('body_parsed');
 
-  /** Stored ISO 639-1 language, if known. */
-  readonly detectedLanguage = this.mappedField(
-    'detected_language',
-    (language) => language ?? undefined,
-  );
-
-  /** Provider timestamp. */
+  /** The provider-internal date of the message. */
   readonly sentAt = this.field('internal_date_ts');
 
   /** Labels on this message. */
   readonly labels = this.field('labels');
 
-  /** Owning inbox. */
+  /** The inbox (email link) this message belongs to. */
   readonly link = this.mappedField('link_id', (id) =>
     Link.byId(this.client, id),
   );
@@ -555,8 +549,9 @@ export class EmailMessage extends MacroEntity<EmailMessageData> {
   }
 
   /**
-   * Download the original `message/rfc822` source as an `.eml` file.
-   * Drafts and messages still on their way have no source yet and fail with a 404.
+   * The message's original source, as `.eml` bytes. They are exactly what
+   * Gmail or Outlook holds (`message/rfc822`). Drafts and messages still on
+   * their way have no source yet and fail with a 404.
    *
    * @readonly
    * @mcp-exclude Returns raw bytes only; MCP calls carry JSON.

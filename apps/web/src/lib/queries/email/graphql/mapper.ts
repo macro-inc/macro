@@ -111,7 +111,6 @@ export function mapGraphqlEmailMessage(
     calendar_invitations:
       decodeCalendarInvitations(message.calendarInvitations) ?? [],
     body_text: message.bodyText,
-    detected_language: message.detectedLanguage,
     cc: message.cc.map(mapContact),
     created_at: message.createdAt,
     db_id: message.id,

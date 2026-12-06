@@ -156,7 +156,6 @@ pub async fn get_scheduled_db_messages_by_link_id(
             m.is_sent,
             m.is_draft,
             m.body_text,
-            m.detected_language,
             m.body_html_sanitized,
             m.body_macro,
             m.headers_jsonb,

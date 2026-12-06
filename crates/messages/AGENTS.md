@@ -10,7 +10,6 @@ delivery adapters. Most modules are feature-gated (`ai_tools`, `annotations`,
 ## Checks
 
 - `cargo test -p messages --all-features` (`SQLX_OFFLINE` unset).
-- Persist `detected_language` with the canonical text on posts, content edits, historical imports, and call-root writes; leave short or uncertain text null and never infer language while reading.
 
 ## Gotchas
 

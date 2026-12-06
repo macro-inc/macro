@@ -59,7 +59,6 @@ export function toEmailThread(thread: ApiThread): EmailThread {
       body_macro: message.body_macro,
       body_replyless: message.body_replyless,
       body_text: message.body_text,
-      detected_language: message.detected_language,
       cc: message.cc.map((contact) => ({
         email: contact.email,
         name: contact.name,

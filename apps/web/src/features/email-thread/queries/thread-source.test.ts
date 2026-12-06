@@ -254,15 +254,11 @@ describe('thread query adaptation', () => {
     }));
   it('owns nested message data while preserving missing versus empty HTML', () => {
     const wire = thread([
-      message('one', { body_replyless: '', detected_language: 'fr' }),
-      message('two', { body_replyless: null, detected_language: null }),
+      message('one', { body_replyless: '' }),
+      message('two', { body_replyless: null }),
     ]);
     const projected = toEmailThread(wire);
     expect(projected.messages.map((m) => m.body_replyless)).toEqual(['', null]);
-    expect(projected.messages.map((m) => m.detected_language)).toEqual([
-      'fr',
-      null,
-    ]);
     projected.messages[0].to[0].email = 'changed@example.com';
     expect(wire.messages[0].to[0].email).toBe('viewer@example.com');
   });

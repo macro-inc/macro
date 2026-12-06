@@ -18,8 +18,7 @@ Wrapping an endpoint: the `add-sdk-endpoint` skill and the
   build time, never committed.
 - `CallRecord.sharePermissions()` reads the owner-only saved policy and returns user/channel handles; it does not infer grants from call-record metadata.
 - Human-session-only routes stay in the coverage exclusions.
-- Message `detectedLanguage()` reads stored metadata; unknown is undefined.
-  Display-only translation stays excluded from SDK operation coverage.
+- Display-only translation stays excluded from SDK operation coverage.
 
 ## Checks
 

@@ -83,7 +83,6 @@ fn event() -> MessageEvent {
         triggered_via: None,
         triggered_by: None,
         content: "A private discussion".into(),
-        detected_language: None,
         created_at: Utc::now(),
         updated_at: Utc::now(),
         edited_at: None,

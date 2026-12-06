@@ -90,75 +90,6 @@ pub fn map_service_thread_to_db(
     }
 }
 
-/// Prefer a single valid Content-Language declaration; otherwise inspect the body.
-pub fn detected_language(
-    headers: Option<&serde_json::Value>,
-    text: Option<&str>,
-    html: Option<&str>,
-    macro_body: Option<&str>,
-) -> Option<String> {
-    let mut declared = None;
-    if let Some(headers) = headers.and_then(|value| value.as_array()) {
-        for header in headers {
-            if !header
-                .get("name")
-                .and_then(|value| value.as_str())
-                .is_some_and(|name| name.eq_ignore_ascii_case("Content-Language"))
-            {
-                continue;
-            }
-            let value = header
-                .get("value")
-                .and_then(|value| value.as_str())
-                .unwrap_or("")
-                .trim();
-            let mut subtags = value.split('-');
-            let primary = subtags.next().unwrap_or("");
-            let valid = !value.contains(',')
-                && primary.len() == 2
-                && primary.bytes().all(|byte| byte.is_ascii_alphabetic())
-                && subtags.all(|subtag| {
-                    (2..=8).contains(&subtag.len())
-                        && subtag.bytes().all(|byte| byte.is_ascii_alphanumeric())
-                });
-            if !valid {
-                declared = None;
-                break;
-            }
-            let code = primary.to_ascii_lowercase();
-            if !language_detection::supported_code(&code)
-                || declared.as_ref().is_some_and(|existing| existing != &code)
-            {
-                declared = None;
-                break;
-            }
-            declared = Some(code);
-        }
-    }
-    if declared.is_some() {
-        return declared;
-    }
-
-    // Match the reader's preferred body: Macro Markdown, then HTML, then plain text.
-    // MIME alternatives can disagree, so an unused plain part must not determine
-    // whether the visible body needs translation.
-    if let Some(text) = macro_body.filter(|text| !text.trim().is_empty()) {
-        return language_detection::detect(text);
-    }
-    if let Some(html) = html.filter(|html| !html.trim().is_empty()) {
-        let prefix = html
-            .char_indices()
-            .nth(4096)
-            .map_or(html.len(), |(index, _)| index);
-        let parsed = email_utils::body_parsed::compute_body_parsed_linkless(
-            true,
-            &Some(html[..prefix].to_owned()),
-        )?;
-        return language_detection::detect(&parsed);
-    }
-    language_detection::detect(text?)
-}
-
 pub fn map_service_message_to_db(
     service_msg: &mut message::Message,
     thread_id: Uuid,
@@ -168,13 +99,6 @@ pub fn map_service_message_to_db(
     if let Some(headers) = service_msg.headers_json.as_mut() {
         nul_characters::remove_from_json(headers, "email_messages.headers_jsonb");
     }
-
-    let language = detected_language(
-        service_msg.headers_json.as_ref(),
-        service_msg.body_text.as_deref(),
-        service_msg.body_html_sanitized.as_deref(),
-        service_msg.body_macro.as_deref(),
-    );
 
     db::message::Message {
         id: service_msg.db_id,
@@ -214,7 +138,6 @@ pub fn map_service_message_to_db(
             "email_messages.body_html_sanitized",
         ),
         body_macro: mem::take(&mut service_msg.body_macro),
-        detected_language: language,
         headers_jsonb: service_msg.headers_json.clone(),
         created_at: service_msg.created_at,
         updated_at: service_msg.updated_at,

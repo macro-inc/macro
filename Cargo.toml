@@ -95,7 +95,6 @@ members = [
   "crates/embedding",
   "crates/image_generation",
   "crates/web_search",
-  "crates/language_detection",
   "crates/message_translation",
   "crates/dictation",
   "crates/email_api_client",

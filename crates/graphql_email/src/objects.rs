@@ -44,8 +44,6 @@ pub struct GraphqlMailPreviewMessage {
     subject: Option<String>,
     /// Message snippet, never a body.
     snippet: Option<String>,
-    /// Persisted ISO 639-1 language.
-    detected_language: Option<String>,
     /// Whether this message is a draft.
     is_draft: bool,
     /// Sender email address.
@@ -62,7 +60,6 @@ impl From<email::domain::models::EmailPreview> for GraphqlMailPreviewMessage {
             id: ID(preview.id.to_string()),
             subject: preview.subject,
             snippet: preview.snippet,
-            detected_language: preview.detected_language,
             is_draft: preview.is_draft,
             sender_email: preview.sender_email,
             sender_name: preview.sender_name,
@@ -278,11 +275,6 @@ impl GraphqlSoupEmailMessage {
     /// The parsed message body.
     async fn body_parsed(&self) -> Option<&str> {
         self.parsed().body_parsed.as_deref()
-    }
-
-    /// Persisted ISO 639-1 language of the message body.
-    async fn detected_language(&self) -> Option<&str> {
-        self.parsed().detected_language.as_deref()
     }
 
     /// The plain-text message body.
@@ -686,7 +678,6 @@ mod tests {
             labels: Vec::new(),
             body_parsed: Some("Hello from the edge".to_owned()),
             body_text: Some("Hello from the edge".to_owned()),
-            detected_language: None,
             body_html_sanitized: None,
             body_macro: None,
             body_replyless: Some("Hello from the edge".to_owned()),

@@ -6018,9 +6018,6 @@
             "type": "string",
             "format": "uuid"
           },
-          "detected_language": {
-            "type": ["string", "null"]
-          },
           "draft_generation": {
             "type": "integer",
             "format": "int32",
@@ -9141,9 +9138,6 @@
             "type": "string",
             "format": "uuid"
           },
-          "detected_language": {
-            "type": ["string", "null"]
-          },
           "from": {
             "oneOf": [
               {
@@ -9345,9 +9339,6 @@
           "db_id": {
             "type": "string",
             "format": "uuid"
-          },
-          "detected_language": {
-            "type": ["string", "null"]
           },
           "draft_generation": {
             "type": "integer",

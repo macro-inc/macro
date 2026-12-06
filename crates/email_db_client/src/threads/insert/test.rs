@@ -372,7 +372,6 @@ async fn oversized_provider_values_do_not_block_the_thread_insert(
             bcc: vec![],
             labels: vec![],
             body_text: Some("body".to_string()),
-            detected_language: None,
             body_html_sanitized: None,
             body_macro: None,
             attachments: vec![],

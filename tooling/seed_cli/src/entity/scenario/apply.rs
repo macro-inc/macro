@@ -1083,7 +1083,6 @@ fn build_thread(
         cc: vec![],
         bcc: vec![],
         labels,
-        detected_language: None,
         body_text: Some(body_text.clone()),
         body_html_sanitized: Some(scenario_body_html_sanitized(
             thread_spec.body_html.as_deref(),

@@ -21,14 +21,13 @@ where
 
     let message = sqlx::query!(
         r#"
-        INSERT INTO comms_messages (id, parent_entity_type, parent_entity_id, sender_id, content, thread_id, detected_language)
-        VALUES ($1, 'channel', $2::uuid::text, $3, $4, $5, $6)
+        INSERT INTO comms_messages (id, parent_entity_type, parent_entity_id, sender_id, content, thread_id)
+        VALUES ($1, 'channel', $2::uuid::text, $3, $4, $5)
         RETURNING
             id,
             parent_entity_id::uuid AS "channel_id!",
             sender_id,
             content,
-            detected_language,
             created_at,
             updated_at,
             thread_id,
@@ -39,8 +38,7 @@ where
         options.channel_id,
         options.sender_id,
         options.content,
-        options.thread_id,
-        language_detection::detect(&messages::domain::models::canonical_text(&options.content))
+        options.thread_id
     )
     .try_map(|row| {
         Ok(Message {
@@ -51,7 +49,6 @@ where
                 .map_err(|e| sqlx::Error::Decode(Box::new(e)))?
                 .into_owned(),
             content: row.content,
-            detected_language: row.detected_language,
             created_at: row.created_at,
             updated_at: row.updated_at,
             edited_at: row.edited_at,

@@ -435,8 +435,6 @@ pub struct ApiChannelListMessage {
     pub sender_id: String,
     /// Message content.
     pub content: String,
-    /// Stored ISO 639-1 language, absent for uncertain content.
-    pub detected_language: Option<String>,
     /// Creation timestamp.
     pub created_at: chrono::DateTime<chrono::Utc>,
     /// Update timestamp.
@@ -454,7 +452,6 @@ impl ApiChannelListMessage {
             thread_id: value.thread_id,
             sender_id: value.sender_id,
             content: value.content,
-            detected_language: value.detected_language,
             created_at: value.created_at,
             updated_at: value.updated_at,
             deleted_at: value.deleted_at,

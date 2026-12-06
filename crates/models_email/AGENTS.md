@@ -12,8 +12,6 @@ Gmail API responses. Provider calls and behavior live in `crates/email`,
 
 ## Gotchas
 
-- Keep `detected_language` nullable across storage and service models; unknown
-  includes older rows and ambiguous content.
 - Parsed message responses carry the draft generation captured in the same SQL
   snapshot as their content.
 - Preview wire names include `spam` and `trash`; folder semantics come from the

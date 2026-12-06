@@ -448,7 +448,7 @@ impl PgMailboxSync {
             SELECT m.id,m.provider_id,m.global_id,m.thread_id,m.provider_thread_id,m.replying_to_id,m.link_id,
                 m.provider_history_id,m.internal_date_ts,m.snippet,m.size_estimate,m.subject,m.from_name,
                 m.from_contact_id,m.sent_at,m.has_attachments,m.is_read,m.is_starred,m.is_sent,m.is_draft,
-                m.headers_jsonb,m.created_at,m.updated_at,m.detected_language,
+                m.headers_jsonb,m.created_at,m.updated_at,
                 NULL::text AS body_text,NULL::text AS body_html_sanitized,NULL::text AS body_macro
             FROM email_messages m WHERE m.id = $1 AND m.link_id = $2
         "#,message_id,link_id).fetch_optional(&self.db).await.map_err(db_error)?;

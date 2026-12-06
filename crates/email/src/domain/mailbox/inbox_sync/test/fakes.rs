@@ -162,7 +162,6 @@ pub(super) fn message() -> service::message::SimpleMessage {
         link_id: LINK,
         subject: Some("Subject".into()),
         snippet: None,
-        detected_language: None,
         from_contact_id: None,
         provider_history_id: None,
         internal_date_ts: None,

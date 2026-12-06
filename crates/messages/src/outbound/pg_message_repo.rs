@@ -33,7 +33,6 @@ struct StoredMessage {
     triggered_by_user_id: Option<String>,
     triggered_via: Option<String>,
     content: String,
-    detected_language: Option<String>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
     edited_at: Option<chrono::NaiveDateTime>,
@@ -267,7 +266,6 @@ impl PgMessageRepository {
                     triggered_by: r.triggered_by_user_id,
                     triggered_via: r.triggered_via,
                     content: if deleted { String::new() } else { r.content },
-                    detected_language: if deleted { None } else { r.detected_language },
                     created_at: r.created_at,
                     updated_at: r.updated_at,
                     edited_at: r.edited_at.map(|d| d.and_utc()),
@@ -510,7 +508,7 @@ impl PgMessageRepository {
         .map_err(database_error)?
         .ok_or(MessageError::NotFound)?;
         if delete {
-            sqlx::query!("UPDATE comms_messages SET deleted_at = COALESCE(deleted_at, now()), updated_at = now(), content = '', detected_language = NULL WHERE id = $1 OR thread_id = $1", root_id)
+            sqlx::query!("UPDATE comms_messages SET deleted_at = COALESCE(deleted_at, now()), updated_at = now(), content = '' WHERE id = $1 OR thread_id = $1", root_id)
                 .execute(&mut **tx).await.map_err(database_error)?;
             if matches!(state.anchor, Some(ThreadAnchor::PdfPlaceable { .. })) {
                 sqlx::query!(
@@ -764,7 +762,6 @@ impl MessageRepository for PgMessageRepository {
     }
 
     async fn create(&self, mut command: CreateMessage) -> Result<Message, MessageError> {
-        let detected_language = language_detection::detect(&canonical_text(&command.input.content));
         let mut id = command
             .input
             .id
@@ -830,9 +827,9 @@ impl MessageRepository for PgMessageRepository {
         }
         sqlx::query!(
             r#"INSERT INTO comms_messages(id, parent_entity_type, parent_entity_id, thread_id,
-                    sender_id, triggered_by_user_id, triggered_via, content, detected_language, client_message_id,
+                    sender_id, triggered_by_user_id, triggered_via, content, client_message_id,
                     guest_name, kind)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)"#,
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)"#,
             id,
             command.parent.entity_type(),
             command.parent.entity_id(),
@@ -841,7 +838,6 @@ impl MessageRepository for PgMessageRepository {
             command.triggered_by,
             command.triggered_via,
             command.input.content,
-            detected_language,
             command.canonical_root_id.and(command.input.id),
             command.guest_name,
             match command.kind {
@@ -875,18 +871,16 @@ impl MessageRepository for PgMessageRepository {
         id: Uuid,
         command: EditMessage,
     ) -> Result<Message, MessageError> {
-        let detected_language = language_detection::detect(&canonical_text(&command.content));
         let mut tx = self.pool.begin().await.map_err(database_error)?;
         let actor = Self::lock_message(&mut tx, parent, id).await?;
         // Attachment-only patches keep the message unedited, as the channel writer did.
         sqlx::query!(
             r#"UPDATE comms_messages SET updated_at = now(),
                    edited_at = CASE WHEN content <> $2 THEN now() ELSE edited_at END,
-                   content = $2, detected_language = $3
+                   content = $2
                WHERE id = $1"#,
             id,
-            command.content,
-            detected_language
+            command.content
         )
         .execute(&mut *tx)
         .await
@@ -907,7 +901,7 @@ impl MessageRepository for PgMessageRepository {
     async fn delete(&self, parent: &MessageParent, id: Uuid) -> Result<Message, MessageError> {
         let mut tx = self.pool.begin().await.map_err(database_error)?;
         Self::lock_message(&mut tx, parent, id).await?;
-        sqlx::query!("UPDATE comms_messages SET content = '', detected_language = NULL, deleted_at = now(), updated_at = now() WHERE id = $1", id)
+        sqlx::query!("UPDATE comms_messages SET content = '', deleted_at = now(), updated_at = now() WHERE id = $1", id)
             .execute(&mut *tx).await.map_err(database_error)?;
         let message = Self::require_message_in(&mut tx, parent, id).await?;
         tx.commit().await.map_err(database_error)?;

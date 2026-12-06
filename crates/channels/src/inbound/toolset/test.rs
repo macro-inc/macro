@@ -100,7 +100,6 @@ impl RecordingMessages {
             triggered_via: None,
             triggered_by: self.stored_triggered_by.map(ToOwned::to_owned),
             content: "stored".to_string(),
-            detected_language: None,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
             edited_at: None,
@@ -200,7 +199,6 @@ impl messages::domain::api::MessageCommands for RecordingMessages {
                 .acting_user_id()
                 .map(|user| user.as_ref().to_string()),
             content: input.content.clone(),
-            detected_language: None,
             created_at: chrono::Utc::now(),
             updated_at: chrono::Utc::now(),
             edited_at: None,

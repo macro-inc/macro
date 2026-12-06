@@ -38409,10 +38409,6 @@
             "format": "date-time",
             "description": "Deletion timestamp, if deleted."
           },
-          "detected_language": {
-            "type": ["string", "null"],
-            "description": "Stored ISO 639-1 language, absent for uncertain content."
-          },
           "mentions": {
             "type": "array",
             "items": {
@@ -42959,10 +42955,6 @@
             "type": ["string", "null"],
             "format": "date-time",
             "description": "Deletion timestamp."
-          },
-          "detected_language": {
-            "type": ["string", "null"],
-            "description": "Stored ISO 639-1 language, if known."
           },
           "mentions": {
             "type": "array",
@@ -63008,10 +63000,6 @@
             "format": "date-time",
             "description": "Message tombstone, independent of thread deletion."
           },
-          "detected_language": {
-            "type": ["string", "null"],
-            "description": "Detected ISO 639-1 language, absent for older or ambiguous messages."
-          },
           "edited_at": {
             "type": ["string", "null"],
             "format": "date-time",
@@ -75018,10 +75006,6 @@
             "format": "date-time",
             "description": "Deletion timestamp."
           },
-          "detected_language": {
-            "type": ["string", "null"],
-            "description": "Stored ISO 639-1 language, if known."
-          },
           "edited_at": {
             "type": ["string", "null"],
             "format": "date-time",
@@ -76696,10 +76680,6 @@
             "type": "string",
             "format": "date-time",
             "description": "Creation timestamp."
-          },
-          "detected_language": {
-            "type": ["string", "null"],
-            "description": "Stored ISO 639-1 language, if known."
           },
           "edited_at": {
             "type": ["string", "null"],

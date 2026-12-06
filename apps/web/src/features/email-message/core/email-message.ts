@@ -65,7 +65,6 @@ export interface EmailMessage {
   body_macro?: string | null;
   body_replyless?: string | null;
   body_text?: string | null;
-  detected_language?: string | null;
   cc: EmailContact[];
   created_at: string;
   db_id: string;

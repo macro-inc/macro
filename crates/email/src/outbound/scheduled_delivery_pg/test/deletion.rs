@@ -162,7 +162,6 @@ async fn draft_discard_recomputes_thread_metadata(pool: Pool<Postgres>) -> anyho
         link_id: Uuid::parse_str("00000000-0000-0000-0000-000000000d01")?,
         subject: None,
         snippet: None,
-        detected_language: None,
         from_contact_id: None,
         provider_history_id: None,
         internal_date_ts: None,

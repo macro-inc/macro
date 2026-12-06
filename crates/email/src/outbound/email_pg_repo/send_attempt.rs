@@ -184,7 +184,7 @@ impl EmailSendRepo for EmailPgRepo {
                global_id, link_id, provider_history_id, internal_date_ts, snippet,
                size_estimate, subject, sent_at, has_attachments, is_read, is_starred,
                is_sent, is_draft, body_text, body_html_sanitized, body_macro,
-               headers_jsonb, created_at, updated_at, detected_language
+               headers_jsonb, created_at, updated_at
                FROM email_messages WHERE (id, link_id) IN (SELECT * FROM unnest($1::uuid[], $2::uuid[]))"#,
             message_ids, link_ids,
         ).fetch_all(&self.pool).await.map_err(anyhow::Error::from)?;
@@ -201,7 +201,7 @@ impl EmailSendRepo for EmailPgRepo {
                global_id, link_id, provider_history_id, internal_date_ts, snippet,
                size_estimate, subject, sent_at, has_attachments, is_read, is_starred,
                is_sent, is_draft, body_text, body_html_sanitized, body_macro,
-               headers_jsonb, created_at, updated_at, detected_language
+               headers_jsonb, created_at, updated_at
                FROM email_messages WHERE id = $1 AND link_id = $2"#,
             message_id,
             link_id,
@@ -428,7 +428,7 @@ impl EmailPgRepo {
                 .await
                 .map_err(anyhow::Error::from)?;
                 let message = sqlx::query!(
-                    "SELECT is_sent, headers_jsonb FROM email_messages WHERE id = $1 AND link_id = $2 FOR UPDATE",
+                    "SELECT is_sent FROM email_messages WHERE id = $1 AND link_id = $2 FOR UPDATE",
                     message_id,
                     link
                 )
@@ -447,7 +447,7 @@ impl EmailPgRepo {
                     SendAttemptStatus::Cancelled
                         | SendAttemptStatus::Sent
                         | SendAttemptStatus::DeliveryUnconfirmed
-                ) || message.as_ref().is_some_and(|m| m.is_sent)
+                ) || message.is_some_and(|m| m.is_sent)
                     || schedule.as_ref().is_some_and(|s| {
                         s.sent
                             || (s.delivery_status != "failed"
@@ -469,22 +469,12 @@ impl EmailPgRepo {
                 .execute(&mut *tx)
                 .await
                 .map_err(anyhow::Error::from)?;
-                let restore = sqlx::query!(
-                    "SELECT restore_body_text, restore_body_html, restore_body_macro FROM email_send_attempts WHERE user_id = $1 AND link_id = $2 AND attempt_id = $3",
-                    actor.as_ref(), link, attempt.0,
-                ).fetch_one(&mut *tx).await.map_err(anyhow::Error::from)?;
-                let detected_language = email_db_client::parse::service_to_db::detected_language(
-                    message.as_ref().and_then(|m| m.headers_jsonb.as_ref()),
-                    restore.restore_body_text.as_deref(),
-                    restore.restore_body_html.as_deref(),
-                    restore.restore_body_macro.as_deref(),
-                );
                 sqlx::query!(
                     r#"UPDATE email_messages m SET is_draft = true, draft_generation = m.draft_generation + 1, body_html_sanitized = a.restore_body_html,
-                       body_text = a.restore_body_text, body_macro = a.restore_body_macro, detected_language = $4, updated_at = NOW()
+                       body_text = a.restore_body_text, body_macro = a.restore_body_macro, updated_at = NOW()
                        FROM email_send_attempts a WHERE a.user_id = $1 AND a.link_id = $2 AND a.attempt_id = $3
                        AND m.id = a.message_id AND m.link_id = a.link_id AND NOT m.is_sent"#,
-                    actor.as_ref(), link, attempt.0, detected_language,
+                    actor.as_ref(), link, attempt.0,
                 ).execute(&mut *tx).await.map_err(anyhow::Error::from)?;
                 draft::snapshot_outlook_draft(&mut tx, message_id, link, actor.as_ref())
                     .await

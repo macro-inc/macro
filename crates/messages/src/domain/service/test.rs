@@ -304,7 +304,6 @@ fn fixture() -> Repo {
             triggered_via: None,
             triggered_by: None,
             content: "root".into(),
-            detected_language: None,
             created_at: Utc::now(),
             updated_at: Utc::now(),
             edited_at: None,

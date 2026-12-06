@@ -288,7 +288,6 @@ document.querySelector('#create-draft')!.addEventListener('click', async () => {
       attachmentsDraft: [],
       attachmentsForwarded: [],
       calendarInvitations: [],
-      detectedLanguage: null,
       bodyText: body,
       bodyHtmlSanitized: `<p>${body}</p>`,
       bodyMacro: null,

@@ -376,7 +376,6 @@ fragment SoupItemPreviewFields on GraphqlSoupEntity {
 		channelId
 		senderId
 		content
-		detectedLanguage
 		createdAt
 		updatedAt
 		effectiveUpdatedAt
@@ -561,7 +560,6 @@ fragment SoupChannelMessageFields on GraphqlSoupChannelMessagePreview {
 	threadId
 	senderId
 	content
-	detectedLanguage
 	createdAt
 	updatedAt
 	deletedAt

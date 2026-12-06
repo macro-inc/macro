@@ -31,7 +31,6 @@ const message: EmailThreadMessageFieldsFragment = {
   cc: [],
   bcc: [],
   labels: [{ providerLabelId: 'INBOX', name: 'Inbox' }],
-  detectedLanguage: null,
   bodyText: 'Plain text',
   bodyHtmlSanitized: '<p>HTML</p>',
   bodyMacro: 'Macro',

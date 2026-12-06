@@ -1,6 +1,5 @@
 use channel_sender::ChannelSender;
 use chrono::{DateTime, Utc};
-use mention_utils::parse::{ParsedXmlText, PlainTextFormatter, XmlFormatter};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
@@ -546,8 +545,6 @@ pub struct Message {
     pub triggered_via: Option<String>,
     /// Macro Markdown body.
     pub content: String,
-    /// Detected ISO 639-1 language, absent for older or ambiguous messages.
-    pub detected_language: Option<String>,
     /// Creation time.
     pub created_at: DateTime<Utc>,
     /// Last persisted update.
@@ -562,17 +559,7 @@ pub struct Message {
     pub reactions: Vec<CountedReaction>,
 }
 
-/// Extract visible text from canonical persisted Macro Markdown and mentions.
-pub fn canonical_text(content: &str) -> String {
-    PlainTextFormatter::format_xml_text(ParsedXmlText::parse_lenient(content)).0
-}
-
 impl Message {
-    /// Visible text from the persisted Macro Markdown and mention markup.
-    pub fn plain_text(&self) -> String {
-        canonical_text(&self.content)
-    }
-
     /// Canonical thread identity for roots and replies alike.
     pub fn root_id(&self) -> Uuid {
         self.thread_id.unwrap_or(self.id)

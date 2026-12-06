@@ -533,6 +533,10 @@ pub struct GraphqlEntityMetadata {
         desc = "How this entity reached the current viewer: the most direct of their grants on it."
     )
 )]
+#[expect(
+    clippy::large_enum_variant,
+    reason = "a page holds a few hundred entities, resolved and dropped per request; boxing the channel variant would save little"
+)]
 pub enum GraphqlSoupEntity<E: SoupEntityEdges> {
     /// Document entity.
     Document(GraphqlSoupDocument<E>),
@@ -2567,11 +2571,6 @@ impl GraphqlSoupChannelMessagePreview {
         &self.message.sender_id
     }
 
-    /// Persisted ISO 639-1 language of the message.
-    async fn detected_language(&self) -> Option<&str> {
-        self.message.detected_language.as_deref()
-    }
-
     /// The content.
     async fn content(&self) -> &str {
         &self.message.content
@@ -2849,11 +2848,6 @@ where
     /// Channel messages do not have a separate display name.
     async fn display_name(&self) -> Option<String> {
         None
-    }
-
-    /// Persisted ISO 639-1 language of the message.
-    async fn detected_language(&self) -> Option<&str> {
-        self.0.detected_language.as_deref()
     }
 
     /// The message content.

@@ -7,7 +7,6 @@
 import type { ContactInfo } from './contactInfo';
 import type { LabelInfo } from './labelInfo';
 import type { ParsedMessageBodyParsed } from './parsedMessageBodyParsed';
-import type { ParsedMessageDetectedLanguage } from './parsedMessageDetectedLanguage';
 import type { ParsedMessageFrom } from './parsedMessageFrom';
 import type { ParsedMessageInternalDateTs } from './parsedMessageInternalDateTs';
 import type { ParsedMessageSubject } from './parsedMessageSubject';
@@ -17,7 +16,6 @@ export interface ParsedMessage {
   body_parsed?: ParsedMessageBodyParsed;
   cc: ContactInfo[];
   db_id: string;
-  detected_language?: ParsedMessageDetectedLanguage;
   /** Draft edit generation captured with this message snapshot. */
   draft_generation?: number;
   from?: ParsedMessageFrom;

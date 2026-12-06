@@ -80,7 +80,6 @@ pub struct ParsedMessage {
     pub labels: Vec<LabelInfo>,
     // contains the html of the message parsed into plaintext, with hyperlinks
     pub body_parsed: Option<String>,
-    pub detected_language: Option<String>,
     pub internal_date_ts: Option<DateTime<Utc>>,
 }
 
@@ -99,7 +98,6 @@ pub struct ParsedSearchMessage {
     pub labels: Vec<LabelInfo>,
     // contains the html of the message parsed into plaintext, without hyperlinks
     pub body_parsed_linkless: Option<String>,
-    pub detected_language: Option<String>,
     pub internal_date_ts: Option<DateTime<Utc>>,
     /// In Trash or Junk, or gone at the provider, by the message's mailbox
     /// facts: Gmail labels, Outlook folder state and pending organization
@@ -144,7 +142,6 @@ pub struct Message {
     pub labels: Vec<Label>,
     pub body_text: Option<String>,
     pub body_html_sanitized: Option<String>,
-    pub detected_language: Option<String>,
     pub body_macro: Option<String>,
     pub attachments: Vec<Attachment>,
     /// Uploaded file attachments for the message, if it is a draft
@@ -183,7 +180,6 @@ impl ParsedMessage {
         Self {
             draft_generation,
             body_parsed: get_body_parsed_for_message(&msg),
-            detected_language: msg.inner.detected_language,
             db_id: msg.inner.db_id,
             link_id: msg.inner.link_id,
             thread_db_id: msg.inner.thread_db_id,
@@ -211,7 +207,6 @@ impl From<MessageWithBodyReplyless> for ParsedSearchMessage {
         let reply_to = extract_reply_to(msg.inner.headers_json.as_ref());
         Self {
             body_parsed_linkless: get_body_parsed_linkless_for_message(&msg),
-            detected_language: msg.inner.detected_language,
             db_id: msg.inner.db_id,
             link_id: msg.inner.link_id,
             thread_db_id: msg.inner.thread_db_id,
@@ -339,7 +334,6 @@ pub struct SimpleMessage {
     pub link_id: Uuid,
     pub subject: Option<String>,
     pub snippet: Option<String>,
-    pub detected_language: Option<String>,
     pub from_contact_id: Option<Uuid>,
     pub provider_history_id: Option<String>,
     pub internal_date_ts: Option<DateTime<Utc>>,

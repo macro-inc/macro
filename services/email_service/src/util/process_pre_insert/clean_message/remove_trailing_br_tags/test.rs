@@ -35,7 +35,6 @@ fn message_with_html(html: &str) -> service::message::Message {
         to: vec![],
         cc: vec![],
         bcc: vec![],
-        detected_language: None,
         body_html_sanitized: Some(html.to_string()),
         body_text: None,
         attachments: vec![],

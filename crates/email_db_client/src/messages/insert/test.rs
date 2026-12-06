@@ -63,7 +63,6 @@ fn message_with_oversized_fields(link_id: Uuid, thread_db_id: Uuid) -> message::
         bcc: vec![],
         labels: vec![],
         body_text: Some("body".to_string()),
-        detected_language: None,
         body_html_sanitized: Some("<p>body</p>".to_string()),
         body_macro: None,
         attachments: vec![Attachment {
@@ -229,7 +228,6 @@ impl SyncedMessage<'_> {
                 })
                 .collect(),
             body_text: Some(self.body.to_string()),
-            detected_language: None,
             body_html_sanitized: Some(format!("<p>{}</p>", self.body)),
             body_macro: None,
             attachments: vec![],

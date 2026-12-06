@@ -3282,12 +3282,6 @@ export const guestCallChatPostMessageResponse = zod
       .datetime({})
       .nullish()
       .describe('Message tombstone, independent of thread deletion.'),
-    detected_language: zod
-      .string()
-      .nullish()
-      .describe(
-        'Detected ISO 639-1 language, absent for older or ambiguous messages.'
-      ),
     edited_at: zod.iso
       .datetime({})
       .nullish()
@@ -3481,12 +3475,6 @@ export const guestCallChatPatchMessageResponse = zod
       .datetime({})
       .nullish()
       .describe('Message tombstone, independent of thread deletion.'),
-    detected_language: zod
-      .string()
-      .nullish()
-      .describe(
-        'Detected ISO 639-1 language, absent for older or ambiguous messages.'
-      ),
     edited_at: zod.iso
       .datetime({})
       .nullish()
@@ -3674,12 +3662,6 @@ export const guestCallChatReactMessageResponse = zod
       .datetime({})
       .nullish()
       .describe('Message tombstone, independent of thread deletion.'),
-    detected_language: zod
-      .string()
-      .nullish()
-      .describe(
-        'Detected ISO 639-1 language, absent for older or ambiguous messages.'
-      ),
     edited_at: zod.iso
       .datetime({})
       .nullish()
@@ -3885,12 +3867,6 @@ export const guestCallChatReadThreadResponse = zod
                       .nullish()
                       .describe(
                         'Message tombstone, independent of thread deletion.'
-                      ),
-                    detected_language: zod
-                      .string()
-                      .nullish()
-                      .describe(
-                        'Detected ISO 639-1 language, absent for older or ambiguous messages.'
                       ),
                     edited_at: zod.iso
                       .datetime({})
@@ -4106,12 +4082,6 @@ export const guestCallChatReadThreadResponse = zod
                   .nullish()
                   .describe(
                     'Message tombstone, independent of thread deletion.'
-                  ),
-                detected_language: zod
-                  .string()
-                  .nullish()
-                  .describe(
-                    'Detected ISO 639-1 language, absent for older or ambiguous messages.'
                   ),
                 edited_at: zod.iso
                   .datetime({})
@@ -8076,12 +8046,6 @@ export const getChannelsResponse = zod
                       .datetime({})
                       .nullish()
                       .describe('Deletion timestamp, if deleted.'),
-                    detected_language: zod
-                      .string()
-                      .nullish()
-                      .describe(
-                        'Stored ISO 639-1 language, absent for uncertain content.'
-                      ),
                     mentions: zod
                       .array(zod.string())
                       .describe(
@@ -8113,12 +8077,6 @@ export const getChannelsResponse = zod
                       .datetime({})
                       .nullish()
                       .describe('Deletion timestamp, if deleted.'),
-                    detected_language: zod
-                      .string()
-                      .nullish()
-                      .describe(
-                        'Stored ISO 639-1 language, absent for uncertain content.'
-                      ),
                     mentions: zod
                       .array(zod.string())
                       .describe(
@@ -31033,12 +30991,6 @@ export const commentOnDocumentTextResponse = zod
           .datetime({})
           .nullish()
           .describe('Message tombstone, independent of thread deletion.'),
-        detected_language: zod
-          .string()
-          .nullish()
-          .describe(
-            'Detected ISO 639-1 language, absent for older or ambiguous messages.'
-          ),
         edited_at: zod.iso
           .datetime({})
           .nullish()
@@ -56873,12 +56825,6 @@ export const getItemsSoupResponse = zod
                                 .datetime({})
                                 .nullish()
                                 .describe('Deletion timestamp.'),
-                              detected_language: zod
-                                .string()
-                                .nullish()
-                                .describe(
-                                  'Stored ISO 639-1 language, if known.'
-                                ),
                               mentions: zod
                                 .array(zod.string())
                                 .describe(
@@ -56914,12 +56860,6 @@ export const getItemsSoupResponse = zod
                                 .datetime({})
                                 .nullish()
                                 .describe('Deletion timestamp.'),
-                              detected_language: zod
-                                .string()
-                                .nullish()
-                                .describe(
-                                  'Stored ISO 639-1 language, if known.'
-                                ),
                               mentions: zod
                                 .array(zod.string())
                                 .describe(
@@ -57017,10 +56957,6 @@ export const getItemsSoupResponse = zod
                     .datetime({})
                     .nullish()
                     .describe('Deletion timestamp.'),
-                  detected_language: zod
-                    .string()
-                    .nullish()
-                    .describe('Stored ISO 639-1 language, if known.'),
                   edited_at: zod.iso
                     .datetime({})
                     .nullish()
@@ -57103,12 +57039,6 @@ export const getItemsSoupResponse = zod
                               created_at: zod.iso
                                 .datetime({})
                                 .describe('Creation timestamp.'),
-                              detected_language: zod
-                                .string()
-                                .nullish()
-                                .describe(
-                                  'Stored ISO 639-1 language, if known.'
-                                ),
                               edited_at: zod.iso
                                 .datetime({})
                                 .nullish()
@@ -63049,12 +62979,6 @@ export const postItemsSoupResponse = zod
                                 .datetime({})
                                 .nullish()
                                 .describe('Deletion timestamp.'),
-                              detected_language: zod
-                                .string()
-                                .nullish()
-                                .describe(
-                                  'Stored ISO 639-1 language, if known.'
-                                ),
                               mentions: zod
                                 .array(zod.string())
                                 .describe(
@@ -63090,12 +63014,6 @@ export const postItemsSoupResponse = zod
                                 .datetime({})
                                 .nullish()
                                 .describe('Deletion timestamp.'),
-                              detected_language: zod
-                                .string()
-                                .nullish()
-                                .describe(
-                                  'Stored ISO 639-1 language, if known.'
-                                ),
                               mentions: zod
                                 .array(zod.string())
                                 .describe(
@@ -63193,10 +63111,6 @@ export const postItemsSoupResponse = zod
                     .datetime({})
                     .nullish()
                     .describe('Deletion timestamp.'),
-                  detected_language: zod
-                    .string()
-                    .nullish()
-                    .describe('Stored ISO 639-1 language, if known.'),
                   edited_at: zod.iso
                     .datetime({})
                     .nullish()
@@ -63279,12 +63193,6 @@ export const postItemsSoupResponse = zod
                               created_at: zod.iso
                                 .datetime({})
                                 .describe('Creation timestamp.'),
-                              detected_language: zod
-                                .string()
-                                .nullish()
-                                .describe(
-                                  'Stored ISO 639-1 language, if known.'
-                                ),
                               edited_at: zod.iso
                                 .datetime({})
                                 .nullish()
@@ -68553,12 +68461,6 @@ export const postItemsSoupAstResponse = zod
                                 .datetime({})
                                 .nullish()
                                 .describe('Deletion timestamp.'),
-                              detected_language: zod
-                                .string()
-                                .nullish()
-                                .describe(
-                                  'Stored ISO 639-1 language, if known.'
-                                ),
                               mentions: zod
                                 .array(zod.string())
                                 .describe(
@@ -68594,12 +68496,6 @@ export const postItemsSoupAstResponse = zod
                                 .datetime({})
                                 .nullish()
                                 .describe('Deletion timestamp.'),
-                              detected_language: zod
-                                .string()
-                                .nullish()
-                                .describe(
-                                  'Stored ISO 639-1 language, if known.'
-                                ),
                               mentions: zod
                                 .array(zod.string())
                                 .describe(
@@ -68697,10 +68593,6 @@ export const postItemsSoupAstResponse = zod
                     .datetime({})
                     .nullish()
                     .describe('Deletion timestamp.'),
-                  detected_language: zod
-                    .string()
-                    .nullish()
-                    .describe('Stored ISO 639-1 language, if known.'),
                   edited_at: zod.iso
                     .datetime({})
                     .nullish()
@@ -68783,12 +68675,6 @@ export const postItemsSoupAstResponse = zod
                               created_at: zod.iso
                                 .datetime({})
                                 .describe('Creation timestamp.'),
-                              detected_language: zod
-                                .string()
-                                .nullish()
-                                .describe(
-                                  'Stored ISO 639-1 language, if known.'
-                                ),
                               edited_at: zod.iso
                                 .datetime({})
                                 .nullish()
@@ -74571,12 +74457,6 @@ export const postItemsSoupAstGroupedResponse = zod
                                       .datetime({})
                                       .nullish()
                                       .describe('Deletion timestamp.'),
-                                    detected_language: zod
-                                      .string()
-                                      .nullish()
-                                      .describe(
-                                        'Stored ISO 639-1 language, if known.'
-                                      ),
                                     mentions: zod
                                       .array(zod.string())
                                       .describe(
@@ -74616,12 +74496,6 @@ export const postItemsSoupAstGroupedResponse = zod
                                       .datetime({})
                                       .nullish()
                                       .describe('Deletion timestamp.'),
-                                    detected_language: zod
-                                      .string()
-                                      .nullish()
-                                      .describe(
-                                        'Stored ISO 639-1 language, if known.'
-                                      ),
                                     mentions: zod
                                       .array(zod.string())
                                       .describe(
@@ -74725,10 +74599,6 @@ export const postItemsSoupAstGroupedResponse = zod
                           .datetime({})
                           .nullish()
                           .describe('Deletion timestamp.'),
-                        detected_language: zod
-                          .string()
-                          .nullish()
-                          .describe('Stored ISO 639-1 language, if known.'),
                         edited_at: zod.iso
                           .datetime({})
                           .nullish()
@@ -74819,12 +74689,6 @@ export const postItemsSoupAstGroupedResponse = zod
                                     created_at: zod.iso
                                       .datetime({})
                                       .describe('Creation timestamp.'),
-                                    detected_language: zod
-                                      .string()
-                                      .nullish()
-                                      .describe(
-                                        'Stored ISO 639-1 language, if known.'
-                                      ),
                                     edited_at: zod.iso
                                       .datetime({})
                                       .nullish()
@@ -80061,12 +79925,6 @@ export const postItemsSoupAstGroupedResponse = zod
                                       .datetime({})
                                       .nullish()
                                       .describe('Deletion timestamp.'),
-                                    detected_language: zod
-                                      .string()
-                                      .nullish()
-                                      .describe(
-                                        'Stored ISO 639-1 language, if known.'
-                                      ),
                                     mentions: zod
                                       .array(zod.string())
                                       .describe(
@@ -80106,12 +79964,6 @@ export const postItemsSoupAstGroupedResponse = zod
                                       .datetime({})
                                       .nullish()
                                       .describe('Deletion timestamp.'),
-                                    detected_language: zod
-                                      .string()
-                                      .nullish()
-                                      .describe(
-                                        'Stored ISO 639-1 language, if known.'
-                                      ),
                                     mentions: zod
                                       .array(zod.string())
                                       .describe(
@@ -80215,10 +80067,6 @@ export const postItemsSoupAstGroupedResponse = zod
                           .datetime({})
                           .nullish()
                           .describe('Deletion timestamp.'),
-                        detected_language: zod
-                          .string()
-                          .nullish()
-                          .describe('Stored ISO 639-1 language, if known.'),
                         edited_at: zod.iso
                           .datetime({})
                           .nullish()
@@ -80309,12 +80157,6 @@ export const postItemsSoupAstGroupedResponse = zod
                                     created_at: zod.iso
                                       .datetime({})
                                       .describe('Creation timestamp.'),
-                                    detected_language: zod
-                                      .string()
-                                      .nullish()
-                                      .describe(
-                                        'Stored ISO 639-1 language, if known.'
-                                      ),
                                     edited_at: zod.iso
                                       .datetime({})
                                       .nullish()
@@ -83525,12 +83367,6 @@ export const messageTimelineResponse = zod
               .datetime({})
               .nullish()
               .describe('Message tombstone, independent of thread deletion.'),
-            detected_language: zod
-              .string()
-              .nullish()
-              .describe(
-                'Detected ISO 639-1 language, absent for older or ambiguous messages.'
-              ),
             edited_at: zod.iso
               .datetime({})
               .nullish()
@@ -83923,12 +83759,6 @@ export const messageTimelineResponse = zod
                             .nullish()
                             .describe(
                               'Message tombstone, independent of thread deletion.'
-                            ),
-                          detected_language: zod
-                            .string()
-                            .nullish()
-                            .describe(
-                              'Detected ISO 639-1 language, absent for older or ambiguous messages.'
                             ),
                           edited_at: zod.iso
                             .datetime({})
@@ -84387,12 +84217,6 @@ export const entityMessageCreateResponse = zod
       .datetime({})
       .nullish()
       .describe('Message tombstone, independent of thread deletion.'),
-    detected_language: zod
-      .string()
-      .nullish()
-      .describe(
-        'Detected ISO 639-1 language, absent for older or ambiguous messages.'
-      ),
     edited_at: zod.iso
       .datetime({})
       .nullish()
@@ -84573,12 +84397,6 @@ export const entityMessageGetMessageResponse = zod
       .datetime({})
       .nullish()
       .describe('Message tombstone, independent of thread deletion.'),
-    detected_language: zod
-      .string()
-      .nullish()
-      .describe(
-        'Detected ISO 639-1 language, absent for older or ambiguous messages.'
-      ),
     edited_at: zod.iso
       .datetime({})
       .nullish()
@@ -84763,12 +84581,6 @@ export const entityMessageDeleteMessageResponse = zod
       .datetime({})
       .nullish()
       .describe('Message tombstone, independent of thread deletion.'),
-    detected_language: zod
-      .string()
-      .nullish()
-      .describe(
-        'Detected ISO 639-1 language, absent for older or ambiguous messages.'
-      ),
     edited_at: zod.iso
       .datetime({})
       .nullish()
@@ -85049,12 +84861,6 @@ export const entityMessageEditResponse = zod
       .datetime({})
       .nullish()
       .describe('Message tombstone, independent of thread deletion.'),
-    detected_language: zod
-      .string()
-      .nullish()
-      .describe(
-        'Detected ISO 639-1 language, absent for older or ambiguous messages.'
-      ),
     edited_at: zod.iso
       .datetime({})
       .nullish()
@@ -85243,12 +85049,6 @@ export const entityMessageReactResponse = zod
       .datetime({})
       .nullish()
       .describe('Message tombstone, independent of thread deletion.'),
-    detected_language: zod
-      .string()
-      .nullish()
-      .describe(
-        'Detected ISO 639-1 language, absent for older or ambiguous messages.'
-      ),
     edited_at: zod.iso
       .datetime({})
       .nullish()
@@ -85436,12 +85236,6 @@ export const entityMessageLegacyResponse = zod
       .datetime({})
       .nullish()
       .describe('Message tombstone, independent of thread deletion.'),
-    detected_language: zod
-      .string()
-      .nullish()
-      .describe(
-        'Detected ISO 639-1 language, absent for older or ambiguous messages.'
-      ),
     edited_at: zod.iso
       .datetime({})
       .nullish()
@@ -85641,12 +85435,6 @@ export const entityMessageGetThreadResponse = zod
               .datetime({})
               .nullish()
               .describe('Message tombstone, independent of thread deletion.'),
-            detected_language: zod
-              .string()
-              .nullish()
-              .describe(
-                'Detected ISO 639-1 language, absent for older or ambiguous messages.'
-              ),
             edited_at: zod.iso
               .datetime({})
               .nullish()
@@ -85834,12 +85622,6 @@ export const entityMessageGetThreadResponse = zod
           .datetime({})
           .nullish()
           .describe('Message tombstone, independent of thread deletion.'),
-        detected_language: zod
-          .string()
-          .nullish()
-          .describe(
-            'Detected ISO 639-1 language, absent for older or ambiguous messages.'
-          ),
         edited_at: zod.iso
           .datetime({})
           .nullish()
@@ -86576,12 +86358,6 @@ export const messageTimelineEntriesResponse = zod
                       .describe(
                         'Message tombstone, independent of thread deletion.'
                       ),
-                    detected_language: zod
-                      .string()
-                      .nullish()
-                      .describe(
-                        'Detected ISO 639-1 language, absent for older or ambiguous messages.'
-                      ),
                     edited_at: zod.iso
                       .datetime({})
                       .nullish()
@@ -87005,12 +86781,6 @@ export const messageTimelineEntriesResponse = zod
                                     .describe(
                                       'Message tombstone, independent of thread deletion.'
                                     ),
-                                  detected_language: zod
-                                    .string()
-                                    .nullish()
-                                    .describe(
-                                      'Detected ISO 639-1 language, absent for older or ambiguous messages.'
-                                    ),
                                   edited_at: zod.iso
                                     .datetime({})
                                     .nullish()
@@ -87293,12 +87063,6 @@ export const messageTimelineEntriesResponse = zod
                       .nullish()
                       .describe(
                         'Message tombstone, independent of thread deletion.'
-                      ),
-                    detected_language: zod
-                      .string()
-                      .nullish()
-                      .describe(
-                        'Detected ISO 639-1 language, absent for older or ambiguous messages.'
                       ),
                     edited_at: zod.iso
                       .datetime({})
@@ -87722,12 +87486,6 @@ export const messageTimelineEntriesResponse = zod
                                     .nullish()
                                     .describe(
                                       'Message tombstone, independent of thread deletion.'
-                                    ),
-                                  detected_language: zod
-                                    .string()
-                                    .nullish()
-                                    .describe(
-                                      'Detected ISO 639-1 language, absent for older or ambiguous messages.'
                                     ),
                                   edited_at: zod.iso
                                     .datetime({})

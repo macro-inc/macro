@@ -28,7 +28,6 @@ fn message(id: u128) -> MessageListItem {
             triggered_via: None,
             triggered_by: None,
             content: "hello".into(),
-            detected_language: None,
             created_at: at,
             updated_at: at,
             edited_at: None,

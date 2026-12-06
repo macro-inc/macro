@@ -120,7 +120,7 @@ pub(super) async fn thread_mail_projections_by_ids(
                 CASE WHEN m.is_sent AND NOT facts.in_trash THEN m.internal_date_ts END AS sent_ts,
                 CASE WHEN NOT facts.in_trash AND (m.is_draft OR NOT facts.in_junk) THEN COALESCE(m.internal_date_ts, m.created_at) END AS preview_ts,
                 CASE WHEN NOT facts.in_trash AND (m.is_draft OR NOT facts.in_junk) THEN jsonb_build_object(
-                    'id', m.id, 'subject', m.subject, 'snippet', m.snippet, 'detected_language', m.detected_language, 'is_draft', m.is_draft,
+                    'id', m.id, 'subject', m.subject, 'snippet', m.snippet, 'is_draft', m.is_draft,
                     'sender_email', c.email_address, 'sender_name', COALESCE(m.from_name, c.name), 'sender_photo_url', c.sfs_photo_url
                 ) END AS preview
             FROM email_messages m
@@ -175,31 +175,31 @@ pub(super) async fn thread_mail_projections_by_ids(
                         WHERE cp.user_id = $2 AND cp.left_at IS NULL))
             ) AS "has_thread_share!",
             CASE WHEN am.id IS NOT NULL THEN jsonb_build_object(
-                'id', am.id, 'subject', am.subject, 'snippet', am.snippet, 'detected_language', am.detected_language, 'is_draft', am.is_draft,
+                'id', am.id, 'subject', am.subject, 'snippet', am.snippet, 'is_draft', am.is_draft,
                 'sender_email', ac.email_address, 'sender_name', COALESCE(am.from_name, ac.name), 'sender_photo_url', ac.sfs_photo_url
             ) END AS "all_preview?: Json<EmailPreview>",
             CASE WHEN dm.id IS NOT NULL THEN jsonb_build_object(
-                'id', dm.id, 'subject', dm.subject, 'snippet', dm.snippet, 'detected_language', dm.detected_language, 'is_draft', dm.is_draft,
+                'id', dm.id, 'subject', dm.subject, 'snippet', dm.snippet, 'is_draft', dm.is_draft,
                 'sender_email', dc.email_address, 'sender_name', COALESCE(dm.from_name, dc.name), 'sender_photo_url', dc.sfs_photo_url
             ) END AS "draft_preview?: Json<EmailPreview>",
             CASE WHEN sm.id IS NOT NULL THEN jsonb_build_object(
-                'id', sm.id, 'subject', sm.subject, 'snippet', sm.snippet, 'detected_language', sm.detected_language, 'is_draft', sm.is_draft,
+                'id', sm.id, 'subject', sm.subject, 'snippet', sm.snippet, 'is_draft', sm.is_draft,
                 'sender_email', sc.email_address, 'sender_name', COALESCE(sm.from_name, sc.name), 'sender_photo_url', sc.sfs_photo_url
             ) END AS "sent_preview?: Json<EmailPreview>"
         FROM email_threads t
         LEFT JOIN draft_states ds ON ds.thread_id = t.id
         LEFT JOIN LATERAL (
-            SELECT m.id, m.subject, m.snippet, m.detected_language, m.is_draft, m.from_contact_id, m.from_name
+            SELECT m.id, m.subject, m.snippet, m.is_draft, m.from_contact_id, m.from_name
             FROM email_messages m WHERE m.thread_id = t.id AND EXISTS (SELECT 1 FROM email_message_mailbox_facts mf WHERE mf.id = m.id AND mf.is_present AND NOT mf.in_trash AND NOT mf.in_junk) ORDER BY COALESCE(m.internal_date_ts, m.created_at) DESC, m.id DESC LIMIT 1
         ) am ON TRUE
         LEFT JOIN email_contacts ac ON ac.id = am.from_contact_id
         LEFT JOIN LATERAL (
-            SELECT m.id, m.subject, m.snippet, m.detected_language, m.is_draft, m.from_contact_id, m.from_name
+            SELECT m.id, m.subject, m.snippet, m.is_draft, m.from_contact_id, m.from_name
             FROM email_messages m WHERE m.thread_id = t.id AND m.is_draft AND EXISTS (SELECT 1 FROM email_message_mailbox_facts mf WHERE mf.id = m.id AND mf.is_present AND NOT mf.in_trash) ORDER BY COALESCE(m.internal_date_ts, m.created_at) DESC, m.id DESC LIMIT 1
         ) dm ON TRUE
         LEFT JOIN email_contacts dc ON dc.id = dm.from_contact_id
         LEFT JOIN LATERAL (
-            SELECT m.id, m.subject, m.snippet, m.detected_language, m.is_draft, m.from_contact_id, m.from_name
+            SELECT m.id, m.subject, m.snippet, m.is_draft, m.from_contact_id, m.from_name
             FROM email_messages m WHERE m.thread_id = t.id AND m.is_sent AND EXISTS (SELECT 1 FROM email_message_mailbox_facts mf WHERE mf.id = m.id AND mf.is_present AND NOT mf.in_trash) ORDER BY COALESCE(m.internal_date_ts, m.created_at) DESC, m.id DESC LIMIT 1
         ) sm ON TRUE
         LEFT JOIN email_contacts sc ON sc.id = sm.from_contact_id
@@ -241,7 +241,7 @@ pub(super) async fn messages_by_thread_id_paginated(
             draft_generation, id, provider_id, thread_id, provider_thread_id, replying_to_id,
             global_id, link_id, provider_history_id, internal_date_ts, snippet,
             size_estimate, subject, sent_at, has_attachments, is_read, is_starred,
-            is_sent, is_draft, body_text, detected_language, body_html_sanitized, body_macro,
+            is_sent, is_draft, body_text, body_html_sanitized, body_macro,
             headers_jsonb, created_at, updated_at
         FROM email_messages
         WHERE thread_id = $1
@@ -279,7 +279,7 @@ pub(super) async fn latest_content_message_rows(
             message.subject, message.sent_at, message.has_attachments,
             message.is_read, message.is_starred, message.is_sent,
             message.is_draft, message.body_text, message.body_html_sanitized,
-            message.body_macro, message.detected_language, message.headers_jsonb, message.created_at,
+            message.body_macro, message.headers_jsonb, message.created_at,
             message.updated_at
         FROM UNNEST($1::uuid[]) AS requested(thread_id)
         CROSS JOIN LATERAL (
@@ -288,7 +288,7 @@ pub(super) async fn latest_content_message_rows(
                 global_id, link_id, provider_history_id, internal_date_ts,
                 snippet, size_estimate, subject, sent_at, has_attachments,
                 is_read, is_starred, is_sent, is_draft, body_text,
-                body_html_sanitized, body_macro, detected_language, headers_jsonb, created_at,
+                body_html_sanitized, body_macro, headers_jsonb, created_at,
                 updated_at
             FROM email_messages
             WHERE thread_id = requested.thread_id
@@ -335,7 +335,7 @@ pub(super) async fn cross_inbox_reply_drafts(
                 draft_generation, m.id, provider_id, thread_id, provider_thread_id, replying_to_id,
                 global_id, link_id, provider_history_id, internal_date_ts, snippet,
                 size_estimate, subject, sent_at, has_attachments, is_read, is_starred,
-                is_sent, is_draft, body_text, detected_language, body_html_sanitized, body_macro,
+                is_sent, is_draft, body_text, body_html_sanitized, body_macro,
                 headers_jsonb, created_at, updated_at
             FROM email_messages m
             WHERE m.link_id = inbox.id
