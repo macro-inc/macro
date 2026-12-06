@@ -16439,6 +16439,7 @@ export const ListInitiatives = z.object({
   status: z.union([z.string().uuid(), z.null()]).optional(),
   priority: z.union([z.string().uuid(), z.null()]).optional(),
   assignee: z.union([z.string(), z.null()]).optional(),
+  agent: z.union([z.string(), z.null()]).optional(),
   dueAfter: z
     .union([z.string().datetime({ offset: true }), z.null()])
     .optional(),
@@ -16459,6 +16460,7 @@ export const ProjectListResult = z.object({
         status: z.union([z.string().uuid(), z.null()]).optional(),
         priority: z.union([z.string().uuid(), z.null()]).optional(),
         assignees: z.array(z.string()),
+        agent: z.union([z.string(), z.null()]).optional(),
         startDate: z
           .union([z.string().datetime({ offset: true }), z.null()])
           .optional(),
@@ -21392,6 +21394,7 @@ export const ProjectReadResult = z.object({
     status: z.union([z.string().uuid(), z.null()]).optional(),
     priority: z.union([z.string().uuid(), z.null()]).optional(),
     assignees: z.array(z.string()),
+    agent: z.union([z.string(), z.null()]).optional(),
     startDate: z
       .union([z.string().datetime({ offset: true }), z.null()])
       .optional(),
