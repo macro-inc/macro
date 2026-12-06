@@ -1,0 +1,16 @@
+[package]
+edition = "2024"
+name = "calcom_webhooks_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+axum = { workspace = true }
+calcom_webhooks_core = { workspace = true, default-features = false }
+model_error_response = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+rootcause = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }

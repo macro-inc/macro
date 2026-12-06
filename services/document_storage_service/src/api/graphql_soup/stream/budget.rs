@@ -7,7 +7,6 @@
 //! It guards cost, not access: when Redis cannot answer, the stream runs.
 
 use macro_user_id::user_id::MacroUserIdStr;
-use rate_limit::{RateBudgetPort, RateLimitConfig, RateLimitExceeded, RateLimitKey};
 use rootcause::Report;
 use soup_sync_stream::PageCharge;
 use std::sync::{
@@ -17,6 +16,10 @@ use std::sync::{
 use std::time::Duration;
 use tokio::time::Instant;
 use tracing::{Instrument as _, Span, field::Empty};
+use {
+    rate_limit_core::RateBudgetPort, rate_limit_core::RateLimitConfig,
+    rate_limit_core::RateLimitExceeded, rate_limit_core::RateLimitKey,
+};
 
 /// Stream starts per user per minute. One client's second pass streams back
 /// to back, 15 to 30 s each with a 2 s pause, about 2 to 4 starts a minute;

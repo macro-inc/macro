@@ -15,7 +15,7 @@ alwaysApply: false
 Before writing or changing a query that runs in a service, load the
 `query-writing` skill: it says how to keep a query bounded and index-backed,
 and requires its plan to be measured on a production-size local database
-before the commit. SQL in the on-device cache engine (`crates/client/`, such
+before the commit. SQL in the on-device cache engine (`crates/local_cache/`, such
 as cache-turso's `.sql` files) has no Postgres plan; the `cache-query-review`
 skill measures it instead.
 

@@ -1,7 +1,7 @@
 //! HTTP adapter for the general Jev named-decision use case.
 
 use super::context::{ApiContext, DcsAuthorizationService};
-use ai_billing::inbound::admission::admission_status;
+use ai_billing_inbound::admission::admission_status;
 use axum::{
     Json,
     extract::{State, rejection::JsonRejection},
@@ -9,16 +9,22 @@ use axum::{
     response::IntoResponse,
     routing::{MethodRouter, post},
 };
-use jev::domain::{
-    BatchDecisionRequest, BatchDecisionResponse, DecisionRequest, DecisionResponse, JevError,
-    MAX_BATCH_REQUEST_BYTES, MAX_DECISION_REQUEST_BYTES,
-    batch_decisions::{BATCH_DEADLINE, decide_batch},
-    decisions::DecisionError,
-};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
 use serde::Serialize;
 use tower_http::limit::RequestBodyLimitLayer;
 use utoipa::ToSchema;
+use {
+    jev_classifier_core::BatchDecisionRequest, jev_classifier_core::BatchDecisionResponse,
+    jev_classifier_core::DecisionRequest, jev_classifier_core::DecisionResponse,
+    jev_classifier_core::JevError, jev_classifier_core::MAX_BATCH_REQUEST_BYTES,
+    jev_classifier_core::MAX_DECISION_REQUEST_BYTES,
+    jev_classifier_core::batch_decisions::BATCH_DEADLINE,
+    jev_classifier_core::batch_decisions::decide_batch,
+    jev_classifier_core::decisions::DecisionError,
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[cfg(test)]
 mod test;
