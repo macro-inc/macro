@@ -15570,6 +15570,9 @@ input ReorderSavedViewsInput {
 	ids: [ID!]!
 }
 
+"""
+Snapshot of a planned session replaced by a stopped timer's entry.
+"""
 type ReplacedPlannedSession {
 	"""
 	The id the session had.
