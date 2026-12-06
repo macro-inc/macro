@@ -159,6 +159,7 @@ const RICH_BLOCK_ACTION_IDS = [
   'heading1',
   'heading2',
   'heading3',
+  'heading4',
   'list-check',
   'table',
 ];

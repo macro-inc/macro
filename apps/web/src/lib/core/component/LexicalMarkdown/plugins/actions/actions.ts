@@ -4,6 +4,7 @@ import { globalSplitManager } from '@app/signal/splitLayout';
 import { toast } from '@core/component/Toast/Toast';
 import { TOKENS } from '@core/hotkey/tokens';
 import { trackMention } from '@core/signal/mention';
+import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import CheckSquare from '@icon/system/regular/check-square.svg';
 import CodeBlock from '@icon/system/regular/code-block.svg';
 import DatabaseIcon from '@icon/system/regular/database.svg';
@@ -20,6 +21,7 @@ import ListNumbers from '@icon/system/regular/list-numbers.svg';
 import Minus from '@icon/system/regular/minus.svg';
 import Quote from '@icon/system/regular/quotes.svg';
 import TerminalIcon from '@icon/system/regular/terminal.svg';
+import TextH4 from '@icon/system/regular/text-h-four.svg';
 import TextH1 from '@icon/system/regular/text-h-one.svg';
 import TextH3 from '@icon/system/regular/text-h-three.svg';
 import TextH2 from '@icon/system/regular/text-h-two.svg';
@@ -36,6 +38,7 @@ import {
   AwaitNode,
   CustomCodeNode,
   DatabaseQueryNode,
+  DateMentionNode,
   DocumentCardNode,
   DocumentMentionNode,
   EquationNode,
@@ -45,9 +48,11 @@ import {
 } from '@macro-inc/lexical-core';
 import { Telemetry } from '@macro-inc/observability';
 import GifIcon from '@phosphor/gif.svg';
+import { endOfDay } from 'date-fns';
 import type { LexicalEditor, NodeKey } from 'lexical';
 import { $getNodeByKey, $insertNodes } from 'lexical';
 import { nanoid } from 'nanoid';
+import { openDatePickerOnMount } from '../../component/decorator/date-picker-open';
 import { openDraftQuestionOnMount } from '../../component/decorator/draft-question-open';
 import { INSERT_HORIZONTAL_RULE_COMMAND } from '..';
 import {
@@ -59,7 +64,10 @@ import { TRY_INSERT_GIF_COMMAND } from '../gif';
 import { TRY_INSERT_EQUATION_COMMAND } from '../katex';
 import { TRY_INSERT_LINK_COMMAND } from '../links';
 import { TRY_INSERT_MEDIA_UPLOAD_COMMAND } from '../media';
-import { INSERT_DOCUMENT_MENTION_COMMAND } from '../mentions/mentionsPlugin';
+import {
+  $insertDateMention,
+  INSERT_DOCUMENT_MENTION_COMMAND,
+} from '../mentions/mentionsPlugin';
 import { NODE_TRANSFORM } from '../node-transform';
 import { TRY_INSERT_TABLE_PICKER_COMMAND } from '../tables';
 import { type Action, ActionCategory, type ActionContext } from './types';
@@ -194,6 +202,20 @@ export const ACTIONS: Action[] = [
     shortcut: '###',
     action: (editor: LexicalEditor) => {
       editor.dispatchCommand(NODE_TRANSFORM, 'heading3');
+    },
+    dependencies: [HeadingNode],
+  },
+  {
+    id: 'heading4',
+    get name() {
+      return t('slashMenu.heading4');
+    },
+    keywords: ['h4', 'title', 'small', 'header'],
+    category: ActionCategory.TEXT,
+    icon: TextH4,
+    shortcut: '####',
+    action: (editor: LexicalEditor) => {
+      editor.dispatchCommand(NODE_TRANSFORM, 'heading4');
     },
     dependencies: [HeadingNode],
   },
@@ -401,6 +423,27 @@ export const ACTIONS: Action[] = [
       editor.update($setSelectionToPromptBlock);
     },
     dependencies: [CustomCodeNode],
+  },
+  {
+    id: 'date',
+    get name() {
+      return t('slashMenu.date');
+    },
+    keywords: ['date', 'today', 'day', 'due', 'calendar'],
+    category: ActionCategory.MACRO,
+    icon: CalendarIcon,
+    shortcut: '@today',
+    // The same mention the @ menu's Today inserts, with its picker open.
+    action: (editor: LexicalEditor) => {
+      editor.update(() => {
+        const mention = $insertDateMention({
+          date: endOfDay(new Date()).toISOString(),
+          displayFormat: 'Today',
+        });
+        openDatePickerOnMount(editor, mention.getKey());
+      });
+    },
+    dependencies: [DateMentionNode],
   },
   {
     id: 'table',

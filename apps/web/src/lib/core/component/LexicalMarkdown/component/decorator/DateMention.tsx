@@ -10,7 +10,10 @@ import type { DateMentionDecoratorProps } from '@macro-inc/lexical-core';
 import { $isDateMentionNode } from '@macro-inc/lexical-core';
 import {
   $getNodeByKey,
+  $getSelection,
+  $isRangeSelection,
   COMMAND_PRIORITY_NORMAL,
+  type EditorState,
   KEY_ENTER_COMMAND,
 } from 'lexical';
 import { createMemo, createSignal, Show, useContext } from 'solid-js';
@@ -18,9 +21,20 @@ import { Portal } from 'solid-js/web';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
 import { floatWithElement } from '../../directive/floatWithElement';
 import { autoRegister } from '../../plugins';
+import { takeDatePickerOpen } from './date-picker-open';
 import { MentionTooltip } from './MentionTooltip';
 
 false && floatWithElement;
+
+/** Where a collapsed caret rests, or undefined for any other selection. */
+function caretPosition(state: EditorState): string | undefined {
+  return state.read(() => {
+    const selection = $getSelection();
+    if (!$isRangeSelection(selection) || !selection.isCollapsed()) return;
+    const { key, offset, type } = selection.anchor;
+    return `${type}:${key}:${offset}`;
+  });
+}
 
 export function DateMention(props: DateMentionDecoratorProps) {
   const lexicalWrapper = useContext(LexicalWrapperContext);
@@ -53,8 +67,17 @@ export function DateMention(props: DateMentionDecoratorProps) {
       }
     });
 
+    insertedAt = undefined;
     setDatePickerOpen(false);
   };
+
+  // A date inserted from the slash menu opens its picker. The picker stays up
+  // while the caret rests where the insert left it; typing or moving it closes.
+  let insertedAt: string | undefined;
+  if (editor && takeDatePickerOpen(editor, props.key)) {
+    insertedAt = caretPosition(editor.getEditorState());
+    setDatePickerOpen(true);
+  }
 
   if (editor) {
     autoRegister(
@@ -69,10 +92,11 @@ export function DateMention(props: DateMentionDecoratorProps) {
         },
         COMMAND_PRIORITY_NORMAL
       ),
-      editor.registerUpdateListener(() => {
-        if (!isSelectedAsNode()) {
-          setDatePickerOpen(false);
-        }
+      editor.registerUpdateListener(({ editorState }) => {
+        if (isSelectedAsNode()) return;
+        if (insertedAt && caretPosition(editorState) === insertedAt) return;
+        insertedAt = undefined;
+        setDatePickerOpen(false);
       })
     );
   }
@@ -120,7 +144,10 @@ export function DateMention(props: DateMentionDecoratorProps) {
           <DatePicker
             value={currentDate()}
             onChange={handleDateChange}
-            onClose={() => setDatePickerOpen(false)}
+            onClose={() => {
+              insertedAt = undefined;
+              setDatePickerOpen(false);
+            }}
             anchorRef={mentionRef}
           />
         </Portal>

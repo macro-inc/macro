@@ -74,6 +74,7 @@ const colors: Record<DebugNodeType, string> = {
   heading1: 'text-orange bg-orange/15 border border-orange/30',
   heading2: 'text-yellow bg-yellow/15 border border-yellow/30',
   heading3: 'text-lime bg-lime/15 border border-lime/30',
+  heading4: 'text-green bg-green/15 border border-green/30',
   paragraph: 'text-green bg-green/15 border border-green/30',
   'list-bullet': 'text-teal bg-teal/15 border border-teal/30',
   'list-check': 'text-cyan bg-cyan/15 border border-cyan/30',

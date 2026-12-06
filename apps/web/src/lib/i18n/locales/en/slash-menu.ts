@@ -15,6 +15,7 @@ export default {
   heading1: 'Heading 1',
   heading2: 'Heading 2',
   heading3: 'Heading 3',
+  heading4: 'Heading 4',
   quote: 'Quote',
   code: 'Code',
   divider: 'Divider',
@@ -30,6 +31,8 @@ export default {
   document: 'Document',
   // A block that runs its text as an instruction for an agent.
   prompt: 'Prompt',
+  // Inserts today's date as a mention, with a picker to change it.
+  date: 'Date',
   // Channel messages only.
   poll: 'Poll',
   form: 'Form',

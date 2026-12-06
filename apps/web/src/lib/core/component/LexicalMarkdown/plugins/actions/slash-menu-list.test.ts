@@ -47,6 +47,11 @@ describe('slash menu filter', () => {
   it('has no rows when nothing matches', () => {
     expect(slashMenuList(ACTIONS, 'zzz')).toEqual({ groups: [], items: [] });
   });
+
+  it('matches nothing for separators alone', () => {
+    expect(slashMenuList(ACTIONS, '-')).toEqual({ groups: [], items: [] });
+    expect(slashMenuList(ACTIONS, '.')).toEqual({ groups: [], items: [] });
+  });
 });
 
 describe('slash menu sections', () => {
@@ -90,7 +95,10 @@ describe('slash menu sections', () => {
       icon: () => null,
       action: () => {},
     };
-    const sorted = sortBySection([...ACTIONS, poll]).map((a) => a.id);
-    expect(sorted.indexOf('poll')).toBe(sorted.indexOf('prompt') + 1);
+    const sorted = sortBySection([...ACTIONS, poll]);
+    const macro = sorted.filter((a) => a.category === ActionCategory.MACRO);
+    const pollAt = sorted.indexOf(poll);
+    expect(macro.at(-1)).toBe(poll);
+    expect(sorted[pollAt + 1]?.category).toBe(ActionCategory.DATA);
   });
 });

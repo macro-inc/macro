@@ -137,6 +137,70 @@ test('a filter matches word starts and names each row section', async ({
   await expect(documentEditor(page)).toContainText('/execzzz');
 });
 
+test('Enter runs a row of the query on screen and a new slash starts empty', async ({
+  page,
+}) => {
+  const menu = await openMenu(page);
+  const rows = menu.getByRole('option');
+  await page.keyboard.type('list');
+  await expect(rows.first()).toHaveText(/Bullet List/);
+
+  // Enter right after a non-matching key runs nothing.
+  await page.keyboard.type('zzz');
+  await page.keyboard.press('Enter');
+  const editor = documentEditor(page);
+  await expect(editor).toContainText('/listzzz');
+  await expect(editor.locator('ul')).toHaveCount(0);
+
+  // Back to matches, the first row is selected again.
+  for (const _ of 'zzz') await page.keyboard.press('Backspace');
+  await expect(rows.first()).toHaveAttribute('aria-selected', 'true');
+
+  // Close, erase the slash and its filter, and type a fresh slash.
+  await page.keyboard.press('Escape');
+  for (const _ of '/list') await page.keyboard.press('Backspace');
+  await page.keyboard.type('/');
+  await expect(menu.getByRole('group')).toHaveCount(5);
+});
+
+test('Heading 4 comes from the menu and from its trigger', async ({ page }) => {
+  await openMenu(page);
+  await page.keyboard.type('heading 4');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('From the menu');
+  const editor = documentEditor(page);
+  await expect(editor.locator('h4')).toHaveText('From the menu');
+
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('#### From the trigger');
+  await expect(editor.locator('h4')).toHaveText([
+    'From the menu',
+    'From the trigger',
+  ]);
+});
+
+test('Date inserts today with its picker open', async ({ page }) => {
+  await openMenu(page);
+  await page.keyboard.type('date');
+  await page.keyboard.press('Enter');
+  const editor = documentEditor(page);
+  const chip = editor.locator('[data-date-mention]');
+  await expect(chip).toHaveText('Today');
+  await expect(editor).not.toContainText('/date');
+  // The picker opens on this month.
+  const now = new Date();
+  const month = now.toLocaleString('en-US', { month: 'long' });
+  const picker = page.getByText(`${month} ${now.getFullYear()}`, {
+    exact: true,
+  });
+  await expect(picker).toBeVisible();
+
+  // Typing goes on after the chip and closes the picker.
+  await page.keyboard.type(' is due');
+  await expect(picker).toBeHidden();
+  await expect(editor).toContainText('Today is due');
+});
+
 test('the menu shows eleven rows and opens upward near the bottom', async ({
   page,
 }) => {

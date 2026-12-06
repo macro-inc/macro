@@ -171,6 +171,23 @@ export type ItemMention = {
   groupAlias?: string;
 };
 
+/**
+ * Inserts a date mention at the selection and puts the caret after it, as
+ * `INSERT_DATE_MENTION_COMMAND` does.
+ */
+export function $insertDateMention(payload: DateMentionInfo): DateMentionNode {
+  const mentionNode = $createDateMentionNode(payload);
+  if (payload.mentionUuid) {
+    mentionNode.setMentionUuid(payload.mentionUuid);
+  }
+  $insertNodes([mentionNode]);
+  if ($isRootOrShadowRoot(mentionNode.getParentOrThrow())) {
+    $wrapNodeInElement(mentionNode, $createParagraphNode);
+  }
+  mentionNode.selectEnd();
+  return mentionNode;
+}
+
 function $isMentionNode(
   node: LexicalNode
 ): node is
@@ -626,17 +643,7 @@ function registerMentionsPlugin(
       INSERT_DATE_MENTION_COMMAND,
       (payload) => {
         editor.update(() => {
-          const mentionNode = $createDateMentionNode(payload);
-
-          if (payload.mentionUuid) {
-            mentionNode.setMentionUuid(payload.mentionUuid);
-          }
-
-          $insertNodes([mentionNode]);
-          if ($isRootOrShadowRoot(mentionNode.getParentOrThrow())) {
-            $wrapNodeInElement(mentionNode, $createParagraphNode);
-          }
-          mentionNode.selectEnd();
+          $insertDateMention(payload);
         });
         return true;
       },

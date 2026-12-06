@@ -17,6 +17,8 @@ type OutlineHeading = {
 const HEADING_SCROLL_OFFSET = 80;
 const SECTION_PREVIEW_LENGTH = 240;
 const MIN_OUTLINE_HEADINGS = 3;
+/** Heading 4 and deeper stay out of the outline. */
+const MAX_OUTLINE_LEVEL = 3;
 export const MARKDOWN_OUTLINE_WIDTH = 40;
 export const MARKDOWN_OUTLINE_INSET = 16;
 
@@ -89,10 +91,13 @@ export function useMarkdownOutline(props: {
         const sections: OutlineHeading[] = [];
         for (const node of $getRoot().getChildren()) {
           const text = node.getTextContent().trim();
-          if ($isHeadingNode(node) && text) {
+          const level = $isHeadingNode(node)
+            ? Number(node.getTag().slice(1))
+            : undefined;
+          if (level !== undefined && level <= MAX_OUTLINE_LEVEL && text) {
             sections.push({
               key: node.getKey(),
-              level: Number(node.getTag().slice(1)),
+              level,
               text,
               preview: '',
             });
