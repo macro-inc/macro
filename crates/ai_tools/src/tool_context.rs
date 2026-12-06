@@ -886,6 +886,14 @@ impl TaskPropertiesPort for NoOpTaskProperties {
     ) -> anyhow::Result<()> {
         Ok(())
     }
+    async fn attach_entity_property(
+        &self,
+        _principal: &model_owner::CreationPrincipal,
+        _entity_id: &str,
+        _property_definition_id: uuid::Uuid,
+    ) -> anyhow::Result<()> {
+        Ok(())
+    }
     async fn copy_task_properties(
         &self,
         _from_task_id: &str,
@@ -985,6 +993,23 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
             .set_entity_property(&entity_access_receipt, property_definition_id, value)
             .await
             .map(|_| ())
+            .map_err(Into::into)
+    }
+
+    async fn attach_entity_property(
+        &self,
+        principal: &model_owner::CreationPrincipal,
+        entity_id: &str,
+        property_definition_id: uuid::Uuid,
+    ) -> anyhow::Result<()> {
+        use properties::PropertiesService as _;
+
+        let entity_access_receipt =
+            task_property_edit_receipt(self.entity_access_service.as_ref(), principal, entity_id)
+                .await?;
+        self.properties
+            .attach_entity_property(&entity_access_receipt, property_definition_id)
+            .await
             .map_err(Into::into)
     }
 

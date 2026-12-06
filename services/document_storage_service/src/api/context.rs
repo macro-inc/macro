@@ -461,6 +461,23 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
             .map_err(Into::into)
     }
 
+    async fn attach_entity_property(
+        &self,
+        principal: &model_owner::CreationPrincipal,
+        entity_id: &str,
+        property_definition_id: uuid::Uuid,
+    ) -> anyhow::Result<()> {
+        use properties::PropertiesService as _;
+
+        let entity_access_receipt =
+            task_property_edit_receipt(self.entity_access_service.as_ref(), principal, entity_id)
+                .await?;
+        self.properties
+            .attach_entity_property(&entity_access_receipt, property_definition_id)
+            .await
+            .map_err(Into::into)
+    }
+
     async fn copy_task_properties(
         &self,
         from_task_id: &str,

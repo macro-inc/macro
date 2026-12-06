@@ -74,6 +74,31 @@ async fn inheritance_rejects_non_reference_values_without_overwriting_them(
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn attaching_keeps_a_value_stored_first(pool: Pool<Postgres>) -> anyhow::Result<()> {
+    let task_id = Uuid::now_v7().to_string();
+    let assignees = SystemPropertyKey::ASSIGNEES_UUID;
+    assert!(attach_entity_property_if_absent(&pool, &task_id, EntityType::Task, assignees).await?);
+    assert!(!attach_entity_property_if_absent(&pool, &task_id, EntityType::Task, assignees).await?);
+
+    let other_task = Uuid::now_v7().to_string();
+    upsert_entity_property(
+        &pool,
+        &other_task,
+        EntityType::Task,
+        assignees,
+        Some(assignment()),
+    )
+    .await?;
+    assert!(
+        !attach_entity_property_if_absent(&pool, &other_task, EntityType::Task, assignees).await?
+    );
+    let stored =
+        get_entity_property_values(&pool, &other_task, EntityType::Task, &[assignees]).await?;
+    assert_eq!(stored.get(&assignees), Some(&assignment()));
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_inherited_agent_joins_the_people_already_assigned(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {

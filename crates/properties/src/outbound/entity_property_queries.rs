@@ -284,6 +284,32 @@ pub async fn upsert_entity_property_in_transaction(
     .await
 }
 
+/// Attach a property to an entity with no value, only where the entity lacks
+/// it: a value another writer stored first is kept. Answers whether a row was
+/// added.
+pub async fn attach_entity_property_if_absent(
+    pool: &Pool<Postgres>,
+    entity_id: &str,
+    entity_type: EntityType,
+    property_definition_id: Uuid,
+) -> Result<bool, PropertyQueryError> {
+    let attached = sqlx::query!(
+        r#"
+        INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
+        VALUES ($1, $2, $3, $4, NULL)
+        ON CONFLICT (entity_id, entity_type, property_definition_id) DO NOTHING
+        "#,
+        macro_uuid::generate_uuid_v7(),
+        entity_id,
+        entity_type as EntityType,
+        property_definition_id,
+    )
+    .execute(pool)
+    .await?
+    .rows_affected();
+    Ok(attached > 0)
+}
+
 /// Add `agent` to an Assignees value unless it already holds an agent (a
 /// `bot|` user), under the same locks as replacement writes, so a concurrent
 /// assignment is neither overwritten nor joined by a second agent. `None` when

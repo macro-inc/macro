@@ -291,6 +291,15 @@ pub trait PropertiesRepo: Send + Sync + 'static {
         value: Option<PropertyValue>,
     ) -> impl Future<Output = Result<EntityPropertyMutationSnapshot, Self::Err>> + Send;
 
+    /// Attach a property to an entity without a value, only where the entity
+    /// lacks it. Answers whether it was attached; a stored value is untouched.
+    fn attach_entity_property_if_absent(
+        &self,
+        entity_id: &str,
+        entity_type: EntityType,
+        property_definition_id: Uuid,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
     /// Append `agent` to an Assignees value atomically, preserving the
     /// references already there, unless the value already holds an agent
     /// (a `bot|` user): then nothing is written and the answer is `None`.

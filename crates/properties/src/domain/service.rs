@@ -104,6 +104,16 @@ pub trait PropertiesService: Send + Sync + 'static {
         source: Option<PropertyChangeSource>,
     ) -> impl Future<Output = Result<EntityPropertyWithDefinition, PropertiesErr>> + Send;
 
+    /// Attach a property without a value only where the entity lacks it,
+    /// after the same checks as [`Self::set_entity_property`]. A value
+    /// already stored is kept and nothing is published: no value changes,
+    /// and an update without a value would read as a clear.
+    fn attach_entity_property(
+        &self,
+        access: &EditReceipt,
+        property_definition_id: Uuid,
+    ) -> impl Future<Output = Result<(), PropertiesErr>> + Send;
+
     /// Give a newly added task the project's agent, unless the task already
     /// has an agent: then it keeps its own. Existing assignees and concurrent
     /// edits are preserved, and a project holding several agents (saved before

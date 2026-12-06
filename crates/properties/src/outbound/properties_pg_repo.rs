@@ -445,6 +445,22 @@ impl PropertiesRepo for PropertiesPgRepo {
         .await?)
     }
 
+    #[tracing::instrument(skip(self), err)]
+    async fn attach_entity_property_if_absent(
+        &self,
+        entity_id: &str,
+        entity_type: EntityType,
+        property_definition_id: Uuid,
+    ) -> Result<bool, Self::Err> {
+        Ok(entity_property_queries::attach_entity_property_if_absent(
+            &self.pool,
+            entity_id,
+            entity_type,
+            property_definition_id,
+        )
+        .await?)
+    }
+
     #[tracing::instrument(skip(self, agent), err)]
     async fn add_agent_assignee_unless_assigned(
         &self,
