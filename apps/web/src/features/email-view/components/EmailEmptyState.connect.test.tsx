@@ -13,11 +13,6 @@ import { createSignal, Show } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmailEmptyState } from './EmailEmptyState';
 
-// The IMAP dialog loads lazily and now pulls in the GraphQL cache (to refresh
-// mail accounts); load it during collection so a cold import doesn't eat the
-// find timeouts below.
-await import('@core/email-link/ImapConnectDialog');
-
 const providers = vi.hoisted(() => vi.fn());
 const mail = vi.hoisted(() => ({
   discover: vi.fn(),
@@ -102,6 +97,10 @@ vi.mock('@app/features/home/home-view-context', () => ({
     setFacets: vi.fn(),
   }),
 }));
+
+// The IMAP form loads lazily the first time it opens; loading it cold takes
+// longer than findBy*'s one second, so load it once during collection.
+await import('@core/email-link/ImapConnectDialog');
 
 beforeEach(() => {
   vi.stubGlobal('CSS', { escape: (value: string) => value });

@@ -1,12 +1,16 @@
 # Presentation editor browser fixture
 
 This entry mounts the real `PptxEditor` with the wasm engine in its module
-worker, over decks from `crates/pptx_engine/tests/corpus`. It loads no
+worker, over decks from `crates/engines/pptx/pptx_engine/tests/corpus`. It loads no
 authentication, document storage, or product routes: saves are kept in memory
 and exposed to tests. It verifies the editor and engine integration, not
 storage or permissions.
 
 From `apps/web` (build the engine first with `just ensure-pptx-engine-wasm`):
+it rebuilds when the engine's sources, `Cargo.lock`, toolchain or build flags
+differ from what the wasm was built from, by content (`input-key.txt` beside
+the wasm), and the suite refuses to start against a wasm built from anything
+else (`wasm-check.ts`).
 
 ```sh
 bunx vite --config src/features/block-pptx/browser-test/vite.config.ts

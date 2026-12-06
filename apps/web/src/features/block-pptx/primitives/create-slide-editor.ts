@@ -4,7 +4,8 @@
  *
  * The engine renders; this primitive decides what to ask for. While a shape
  * is dragged or typed into, the stage shows two layers (everything else, and
- * the shape alone) so feedback never waits for a full-slide render.
+ * the shape alone, with the shapes above it on top) so feedback never waits
+ * for a full-slide render.
  */
 
 import type { RenderTrace } from '@core/pptx-engine/telemetry';
@@ -141,10 +142,15 @@ interface TextStep {
 export interface StageImages {
   /** The whole slide. */
   base?: ImageBitmap;
-  /** Everything but the active shape (while dragging or editing). */
+  /**
+   * What is under the active shape (while dragging or editing); everything
+   * but it when `front` is absent.
+   */
   backdrop?: ImageBitmap;
   /** The active shape alone. */
   layer?: ImageBitmap;
+  /** The shapes above the active one, drawn over it so it keeps its place. */
+  front?: ImageBitmap;
   /** Offset of `layer` in points (move drags). */
   layerOffset: Point;
 }
@@ -223,7 +229,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
 
   const replaceImages = (next: Partial<StageImages>) =>
     setImages((current) => {
-      for (const key of ['base', 'backdrop', 'layer'] as const) {
+      for (const key of ['base', 'backdrop', 'layer', 'front'] as const) {
         if (key in next && current[key] && current[key] !== next[key])
           current[key]?.close();
       }
@@ -258,6 +264,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
               base: bitmap,
               backdrop: undefined,
               layer: undefined,
+              front: undefined,
               layerOffset: { x: 0, y: 0 },
             }
       );
@@ -286,25 +293,87 @@ export function createSlideEditor(options: SlideEditorOptions) {
     )
   );
 
+  /**
+   * The active shape's layer, and with `withBackdrop` what goes around it:
+   * the slide under it and, for a top-level shape, the shapes above it, so a
+   * shape low in the stack (a full-slide box) does not cover the rest.
+   */
+  /** Counts full layer renders (with what surrounds the shape). */
+  let layersRequest = 0;
   async function renderLayers(shape: number, withBackdrop: boolean) {
+    const request = withBackdrop ? ++layersRequest : layersRequest;
     const s = untrack(slide);
     const width = untrack(options.renderWidth);
     if (!s || width <= 0) return;
-    const [backdrop, layer] = await Promise.all([
-      withBackdrop
-        ? queue.urgent(() =>
-            engine.renderLayer(s.index, width, 'without', shape, STAGE_RENDER)
-          )
-        : undefined,
+    const at = s.shapes.findIndex((x) => x.id === shape);
+    const renderSpan = engine.renderSpan;
+    const split = withBackdrop && at >= 0 && !!renderSpan;
+    const around = async () => {
+      if (!withBackdrop) return {};
+      if (!split || !renderSpan) {
+        const backdrop = await queue.urgent(() =>
+          engine.renderLayer(s.index, width, 'without', shape, STAGE_RENDER)
+        );
+        return { backdrop, front: undefined };
+      }
+      const above = at < s.shapes.length - 1;
+      const [backdrop, front] = await Promise.all([
+        queue.urgent(() =>
+          renderSpan(s.index, width, 0, at, true, STAGE_RENDER)
+        ),
+        above
+          ? queue.urgent(() =>
+              renderSpan(
+                s.index,
+                width,
+                at + 1,
+                s.shapes.length,
+                false,
+                STAGE_RENDER
+              )
+            )
+          : undefined,
+      ]);
+      return { backdrop, front };
+    };
+    const [images, layer] = await Promise.all([
+      around(),
       queue.urgent(() =>
         engine.renderLayer(s.index, width, 'only', shape, STAGE_RENDER)
       ),
     ]);
-    replaceImages(withBackdrop ? { backdrop, layer } : { layer });
+    // A later full render (a fresher outline) wins over one still in flight.
+    if (withBackdrop && request !== layersRequest) {
+      for (const bitmap of [layer, ...Object.values(images)]) bitmap?.close();
+      return;
+    }
+    replaceImages({ ...images, layer });
   }
 
+  // The split around the edited shape follows the slide's shapes: one added
+  // or reordered by someone else lands in the outline after their change
+  // arrives, so the layers are redrawn once it does.
+  createEffect(
+    on(
+      () =>
+        slide()
+          ?.shapes.map((x) => x.id)
+          .join(','),
+      () => {
+        const edit = untrack(editing);
+        if (edit) fireAndForget(renderLayers(edit.shape, true), 'pptx-editor');
+      },
+      { defer: true }
+    )
+  );
+
   onCleanup(() =>
-    replaceImages({ base: undefined, backdrop: undefined, layer: undefined })
+    replaceImages({
+      base: undefined,
+      backdrop: undefined,
+      layer: undefined,
+      front: undefined,
+    })
   );
 
   // ---- selection ----------------------------------------------------------
@@ -715,7 +784,11 @@ export function createSlideEditor(options: SlideEditorOptions) {
     );
     // Several shapes moved together render with the base image until saved.
     if (d.shape === undefined)
-      replaceImages({ backdrop: undefined, layer: undefined });
+      replaceImages({
+        backdrop: undefined,
+        layer: undefined,
+        front: undefined,
+      });
     await session.apply(ops);
   }
 
@@ -728,6 +801,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
     replaceImages({
       backdrop: undefined,
       layer: undefined,
+      front: undefined,
       layerOffset: { x: 0, y: 0 },
     });
   }

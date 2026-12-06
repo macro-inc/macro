@@ -3,7 +3,8 @@
 //!
 //! The web test suites (Vitest, functional and browser tests) are built here
 //! but are not PR checks: `web_app_tests` runs them for `main_tests` after a
-//! push to `main`, over the changes since `main` last passed.
+//! push to `main`, over the changes since `main` last passed. A pull request
+//! runs only the Vitest files its change can break (`test_changed`).
 
 use gh_workflow::expr::typed::{
     Bool, Expr, Flag, JobHandle, JobOutput, Num, StepHandle, StepOutput, Str, always, cancelled,
@@ -11,7 +12,9 @@ use gh_workflow::expr::typed::{
 };
 use gh_workflow::{Event, Job, Run, Step, Strategy, Use, Workflow, WorkflowCall, ZizmorRule};
 
-use crate::workflows::actions::{ActionsCheckout, DornyPathsFilter};
+use crate::workflows::actions::{
+    ActionsCacheRestore, ActionsCacheSave, ActionsCheckout, DornyPathsFilter,
+};
 use crate::workflows::{runners, steps, vars};
 
 mod android_native_check;
@@ -94,6 +97,7 @@ const TYPESCRIPT: JobHandle<()> = JobHandle::new("typescript", ());
 const GENERATED_CODE: JobHandle<()> = JobHandle::new("generated-code", ());
 const BIOME_CHECK: JobHandle<()> = JobHandle::new("biome-check", ());
 pub(crate) const TEST: JobHandle<()> = JobHandle::new("test", ());
+const TEST_CHANGED: JobHandle<()> = JobHandle::new("test-changed", ());
 pub(crate) const FUNCTIONAL: JobHandle<()> = JobHandle::new("functional", ());
 pub(crate) const BROWSER: JobHandle<()> = JobHandle::new("browser", ());
 pub(crate) const PPTX_BROWSER: JobHandle<()> = JobHandle::new("pptx-browser", ());
@@ -157,6 +161,7 @@ pub fn web_app_check_main() -> Workflow {
         .add_job(TYPESCRIPT, typescript())
         .add_job(GENERATED_CODE, generated_code())
         .add_job(BIOME_CHECK, biome_check())
+        .add_job(TEST_CHANGED, test_changed())
         .add_job(ios_native_check::JOB, ios_native_check::job())
 }
 
@@ -444,7 +449,9 @@ pub(crate) fn test() -> Job {
         .add_step(main_web_sccache())
         .add_step(build_agent_fold_for_tests())
         .add_step(build_natural_time_for_tests())
+        .add_step(restore_vitest_modules())
         .add_step(run_tests())
+        .add_step(save_vitest_modules())
         .add_step(
             steps::upload_artifact(
                 &format!("main-tests-report-web-{}", matrix::<Num>("shard")),
@@ -455,6 +462,43 @@ pub(crate) fn test() -> Job {
             .if_condition(always()),
         )
         .add_step(steps::teardown_nix())
+}
+
+/// The Vitest files a pull request can break: those it changes and those that
+/// import what it changes (`vitest --changed` against `main`). The whole suite
+/// runs only in `Main Tests`, after the merge, so without this a change merged
+/// green while breaking a test it never ran. A change to `package.json` or the
+/// Vitest config runs every file (Vitest's `forceRerunTriggers`).
+fn test_changed() -> Job {
+    gated_web_job("Test (changed files)")
+        .timeout_minutes(30u32)
+        .runs_on(runners::Runner::Mid.with_cache_tag(vars::WEB_TEST_CHANGED_CACHE_TAG))
+        .add_step(checkout("Checkout Repo", true))
+        .add_step(steps::prepare_blobless_checkout())
+        .add_step(steps::mount_web_test_cache_volume())
+        .add_step(steps::setup_nix())
+        .add_step(steps::setup_reqs_web("Setup", false))
+        .add_step(build_agent_fold_for_tests())
+        .add_step(build_natural_time_for_tests())
+        .add_step(run_changed_tests())
+        .add_step(steps::teardown_nix())
+}
+
+/// [`run_tests`] over the files [`test_changed`] picks, with the pull
+/// requests' module cache.
+/// A merge-train batch, or a change to a file most tests import, can select
+/// nearly the whole suite in one unsharded run. Vitest's main process keeps every
+/// file's results, and with passing tests' console output that outgrew Node's
+/// default 4 GB heap; the Mid runner has 32 GB. Passing tests' output is dropped.
+fn run_changed_tests() -> Step<Run> {
+    Step::new("Test changed files")
+        .run("bun run test --changed origin/main --passWithNoTests --silent=passed-only")
+        .add_env(("NODE_OPTIONS", "--max-old-space-size=8192"))
+        .add_env((
+            "VITEST_MODULE_CACHE_DIR",
+            vars::VITEST_MODULE_CACHE_VOLUME_DIR,
+        ))
+        .working_directory(xtask_paths::repo_dir!("apps/web"))
 }
 
 /// The functional suite bundles fixtures that import every wasm package, so this
@@ -618,7 +662,7 @@ fn paths_filter() -> Step<Use> {
 pub(crate) fn paths_filter_against(base: Option<Expr<Str>>) -> Step<Use> {
     let artifact_paths = crate::workflows::web_artifact_paths::yaml_list("  ");
     let static_paths = crate::workflows::web_artifact_paths::yaml_list_without_rust_build("  ");
-    let also_checked = "  - 'services/lexical_service/**'\n  - 'packages/sdk/**'\n  - 'packages/sdk-docs/**'\n  - 'services/ai_editing_service/**'\n  - 'services/mcp_chatgpt_service/**'\n  - 'packages/code-mode-sdk/**'\n  - 'packages/muppet/**'\n  - 'packages/teammate/**'\n  - 'packages/starter-agent/**'\n  - 'tooling/scripts/starter-agent-lock.sh'\n  - 'crates/agent_code_mode/SKILL.md'\n  - '.github/actions/setup-reqs-web/**'\n";
+    let also_checked = "  - 'services/lexical_service/**'\n  - 'packages/sdk/**'\n  - 'packages/sdk-docs/**'\n  - 'services/ai_editing_service/**'\n  - 'services/mcp_chatgpt_service/**'\n  - 'packages/code-mode-sdk/**'\n  - 'packages/muppet/**'\n  - 'packages/teammate/**'\n  - 'packages/starter-agent/**'\n  - 'tooling/scripts/starter-agent-lock.sh'\n  - 'crates/ai/code_mode/agent_code_mode/SKILL.md'\n  - '.github/actions/setup-reqs-web/**'\n";
 
     // `static_should_run` starts Typecheck and Biome, which build no wasm, so
     // the workspace manifests and toolchain are left out of it.
@@ -662,7 +706,7 @@ pub(crate) fn paths_filter_against(base: Option<Expr<Str>>) -> Step<Use> {
 
 /// The `pptx_changed` filter: what the presentation editor browser suite
 /// builds and loads.
-const PPTX_PATHS: &str = "pptx_changed:\n  - 'apps/web/src/features/block-pptx/**'\n  - 'apps/web/src/lib/core/pptx-engine/**'\n  - 'apps/web/src/lib/service-clients/service-sync/**'\n  - 'crates/pptx_engine/**'\n  - 'services/sync_service/**'\n  - 'crates/macro_sync_service_jwt/**'\n  - 'crates/worker-rs-otel/**'\n  - 'packages/collaboration/**'\n  - 'apps/web/justfile'\n  - 'apps/web/scripts/cached-wasm-build.sh'\n  - 'apps/web/scripts/wasm-cache-key.ts'\n  - 'package.json'\n  - 'bun.lock'\n  - 'Cargo.toml'\n  - 'Cargo.lock'\n  - 'rust-toolchain.toml'\n";
+const PPTX_PATHS: &str = "pptx_changed:\n  - 'apps/web/src/features/block-pptx/**'\n  - 'apps/web/src/lib/core/pptx-engine/**'\n  - 'apps/web/src/lib/service-clients/service-sync/**'\n  - 'crates/engines/pptx/pptx_engine/**'\n  - 'crates/engines/pptx/pptx_engine_wasm/**'\n  - 'crates/engines/font_db/**'\n  - 'services/sync_service/**'\n  - 'crates/types/models/macro_sync_service_jwt/**'\n  - 'crates/platform/telemetry/worker_rs_otel/**'\n  - 'packages/collaboration/**'\n  - 'apps/web/justfile'\n  - 'apps/web/scripts/cached-wasm-build.sh'\n  - 'apps/web/scripts/wasm-cache-key.ts'\n  - 'package.json'\n  - 'bun.lock'\n  - 'Cargo.toml'\n  - 'Cargo.lock'\n  - 'rust-toolchain.toml'\n";
 
 /// The `suite_changed` filter: the files that decide how `Main Tests` runs
 /// the web suites.
@@ -793,6 +837,50 @@ fn with_volume_wasm_pkg_cache(step: Step<Run>) -> Step<Run> {
     step.add_env(("WASM_PKG_CACHE_DIR", vars::WASM_PKG_CACHE_DIR))
 }
 
+/// Each shard's Vitest module cache, in the Actions cache, by shard.
+fn vitest_modules_key_prefix() -> String {
+    format!("vitest-modules-{}-", matrix::<Num>("shard"))
+}
+
+/// The cache volume keeps Vitest's module cache only from a job that passes:
+/// Namespace discards what a failed job wrote. So a red `main` kept its cache
+/// cold on every run. The newest copy a failed run saved (`save_vitest_modules`)
+/// is laid over the volume's; entries are named by their content, so a file
+/// both have is the same file.
+fn restore_vitest_modules() -> Step<Use> {
+    ActionsCacheRestore::new(
+        "Restore Vitest module cache",
+        vars::VITEST_MODULE_CACHE_VOLUME_DIR,
+        format!(
+            "{}{}-{}",
+            vitest_modules_key_prefix(),
+            github().run_id(),
+            github().run_attempt()
+        ),
+    )
+    .restore_keys(vitest_modules_key_prefix())
+    .step()
+    .continue_on_error(true)
+}
+
+/// Saves the module cache when the job failed, which the volume then drops; a
+/// passing job's cache stays on the volume, so it adds no Actions cache entry.
+fn save_vitest_modules() -> Step<Use> {
+    ActionsCacheSave::new(
+        "Save Vitest module cache",
+        vars::VITEST_MODULE_CACHE_VOLUME_DIR,
+        format!(
+            "{}{}-{}",
+            vitest_modules_key_prefix(),
+            github().run_id(),
+            github().run_attempt()
+        ),
+    )
+    .step()
+    .if_condition(failure())
+    .continue_on_error(true)
+}
+
 /// `bun run test` enables Vitest's filesystem module cache; the cache volume
 /// keeps it warm across jobs.
 fn run_tests() -> Step<Run> {
@@ -909,7 +997,7 @@ fn build_pptx_browser_test_packages() -> Step<Run> {
 /// checkout leaves as pointer files.
 fn fetch_pptx_corpus_decks() -> Step<Run> {
     Step::new("Fetch real-world pptx decks")
-        .run("git lfs pull --include 'crates/pptx_engine/tests/corpus/wild/*'")
+        .run("git lfs pull --include 'crates/engines/pptx/pptx_engine/tests/corpus/wild/*'")
 }
 
 /// The presentation editor's rendering, editing and collaboration in Chromium.

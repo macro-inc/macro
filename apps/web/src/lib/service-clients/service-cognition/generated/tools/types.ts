@@ -331,9 +331,9 @@ export type CallStatus = 'ATTENDED' | 'MISSED' | 'UNATTENDED';
 /**
  * Timed or all-day span of a calendar event.
  *
- * Deliberately a local mirror of `models_soup::calendar_event::SoupCalendarEventTime`
+ * Deliberately a local mirror of `soup_types::calendar_event::SoupCalendarEventTime`
  * rather than a reuse of it: this module needs both `ToSchema` (OpenAPI) and
- * `JsonSchema` (AI tool schemas), and `models_soup` carries no schemars
+ * `JsonSchema` (AI tool schemas), and `soup_types` carries no schemars
  * dependency. The wire shape is identical and must stay that way, so a
  * client can decode a search row and a soup row with one mapping.
  *
@@ -7948,7 +7948,7 @@ export interface CreateContactResponse {
   name?: string | null;
 }
 /**
- * Create a plaintext document or a native Macro spreadsheet or canvas. For a workbook use fileExtension spreadsheet, empty fileContent, and isTask false; then ReadSpreadsheet and EditSpreadsheet to populate cells, formulas and sheets. For a Canvas use fileExtension canvas, empty fileContent, and isTask false; then ReadCanvas and EditCanvas. Native documents are initialized before returning and work without an open editor. Markdown (md) content uses the same Markdown, citation and mention syntax as chat replies; other file types take raw content with no Markdown or mention tags. Images come from GenerateImage, Word documents from DuplicateItem and EditWordDocument, and decks from EditPresentation, not from this tool.
+ * Create a plaintext document, a native Macro spreadsheet or canvas, or a PowerPoint presentation. For a workbook use fileExtension spreadsheet, empty fileContent, and isTask false; then ReadSpreadsheet and EditSpreadsheet to populate cells, formulas and sheets. For a Canvas use fileExtension canvas, empty fileContent, and isTask false; then ReadCanvas and EditCanvas. For a new deck use fileExtension pptx, empty fileContent, and isTask false: it starts as one empty Title Slide (16:9, Office theme, the standard layouts such as Title and Content, Section Header, Two Content, Title Only and Blank); then ReadPresentation for its ids, EditPresentation to fill the title slide and add slides, and check the slide images EditPresentation returns (or RenderPresentation). Native documents are initialized before returning and work without an open editor. Markdown (md) content uses the same Markdown, citation and mention syntax as chat replies; other file types take raw content with no Markdown or mention tags. Images come from GenerateImage, Word documents from DuplicateItem and EditWordDocument, and new decks based on an existing one from EditPresentation with saveAs, not from this tool.
  */
 export interface CreateDocument {
   /**
@@ -7956,11 +7956,11 @@ export interface CreateDocument {
    */
   documentName: string;
   /**
-   * The string content of a text document. Must be empty for a native spreadsheet or canvas.
+   * The string content of a text document. Must be empty for a native spreadsheet or canvas, or a pptx presentation.
    */
   fileContent: string;
   /**
-   * The extension of a plaintext file, or spreadsheet or canvas for a native collaborative document.
+   * The extension of a plaintext file, spreadsheet or canvas for a native collaborative document, or pptx for a PowerPoint presentation.
    */
   fileExtension: string;
   /**
@@ -10970,7 +10970,7 @@ export interface GetBotWebhooksResponse {
   summary: string;
 }
 /**
- * Fetch one of the team's CRM companies by id, with its domains, contacts and custom property values (with select options). Use ListCompanies to find company ids. To change a custom property call SetEntityProperty with entity_type=company, the company id, and a property_definition_id / option id from this response. A company's deals (stage, owner, revenue) live on its pipeline entries: find them with FindPipelineEntries (recordIds = this company's id) and change them with UpdatePipelineEntries.
+ * Fetch one of the team's CRM companies by id, with its domains, contacts and property values (with select options). Uncopied legacy deal values are read-only and remain private on archived companies until restore. Use ListCompanies to find company ids. To change a custom property call SetEntityProperty with entity_type=company, the company id, and a property_definition_id / option id from this response. A company's deals (stage, owner, revenue) live on its pipeline entries: find them with FindPipelineEntries (recordIds = this company's id) and change them with UpdatePipelineEntries.
  */
 export interface GetCompany {
   /**
@@ -11102,7 +11102,7 @@ export interface CompanyPropertyOption {
   displayValue: string;
 }
 /**
- * Get all properties attached to an entity (document, project, CRM company, etc.). Tasks are targeted as entity_type=document. Returns property definitions with their current values and available options for select-type properties. Select and tag values also come back resolved as human-readable labels in currentValueLabels. Tags are properties with dataType "tag"; only properties whose definitions the user can read (their own, their team's, and system fields) are returned. Use ListTags to see every tag available to the user, and SetEntityProperty with the tag definition id and add_option_ids/remove_option_ids to apply or remove tags. For task documents, system properties (Assignees, Status, Priority, Due Date, etc.) are always present — you can update them directly with SetEntityProperty using well-known IDs without calling this first. Start Date and Project appear only once set. For CRM companies (entity_type=company, entity_id=the company UUID) and contacts (entity_type=contact), this returns the record's custom properties; a company's deals (stage, owner, revenue) live on its pipeline entries (FindPipelineEntries).
+ * Get all properties attached to an entity (document, project, CRM company, etc.). Tasks are targeted as entity_type=document. Returns property definitions with their current values and available options for select-type properties. Select and tag values also come back resolved as human-readable labels in currentValueLabels. Tags are properties with dataType "tag"; only properties whose definitions the user can read (their own, their team's, and system fields) are returned. Use ListTags to see every tag available to the user, and SetEntityProperty with the tag definition id and add_option_ids/remove_option_ids to apply or remove tags. For task documents, system properties (Assignees, Status, Priority, Due Date, etc.) are always present — you can update them directly with SetEntityProperty using well-known IDs without calling this first. Start Date and Project appear only once set. For CRM companies (entity_type=company, entity_id=the company UUID) and contacts (entity_type=contact), this returns custom properties plus any uncopied legacy company deal values, which are read-only. Archived company values are copied only on restore. Copied deals live on pipeline entries (FindPipelineEntries).
  */
 export interface GetEntityProperties {
   /**
@@ -16760,7 +16760,7 @@ export interface SendEmail {
  * A task can belong to one project:
  * - Project (00000001-0000-0000-0000-000000000014): entity, single. Use entity_ref with entity_type='initiative' and the project UUID; send no value field to remove the task from its project. Setting it requires edit access to the task and the project, and the project's agents are assigned to the task.
  *
- * CRM companies (entity_type='company', entity_id=the company UUID) and contacts (entity_type='contact', entity_id=the contact UUID) have no system properties of their own; they take the team's custom properties (a phone number, ...). Any member of the owning team can edit those of visible records; hidden records remain admin/owner-only. A company's deals (stage, owner, revenue) live on its pipeline entries: change them with UpdatePipelineEntries. A person's LinkedIn profile is the contact's own field, not a property.
+ * CRM companies (entity_type='company', entity_id=the company UUID) and contacts (entity_type='contact', entity_id=the contact UUID) take the team's custom properties (a phone number, ...). Uncopied legacy company deal fields may still be returned by reads, but remain frozen; do not try to set them. Any member of the owning team can edit those of visible records; hidden records remain admin/owner-only. A company's deals (stage, owner, revenue) live on its pipeline entries: change them with UpdatePipelineEntries. A person's LinkedIn profile is the contact's own field, not a property.
  *
  * Any entity (task, document, call, ...) can be associated with CRM records through these system properties:
  * - Companies (00000001-0000-0000-0000-00000000000c): entity, multi. Use entity_refs with entity_type='company' and the company UUID.

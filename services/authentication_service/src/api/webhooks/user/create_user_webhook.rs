@@ -11,8 +11,11 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
 use rand::Rng;
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+};
 
 use crate::service::user::agent_signup::AGENT_SIGNUP_DATA_KEY;
 use crate::service::user::create_user::create_user;
@@ -30,19 +33,21 @@ use crate::{
     },
     rate_limit_config::RATE_LIMIT_CONFIG,
 };
-use channels::domain::{
+use channels_core::{
     models::{CreateChannelRequest, CreateChannelType},
     ports::ChannelService,
 };
-use favorites::domain::ports::FavoritesService;
+use entity_kind::EntityType;
+use favorites_core::ports::FavoritesService;
 use fusionauth::error::FusionAuthClientError;
 use macro_user_id::{
     email::{Email, ReadEmailParts},
     user_id::MacroUserIdStr,
 };
-use model::authentication::webhooks::{FusionAuthUserWebhook, User as FusionAuthWebhookUser};
-use model_entity::EntityType;
-use teams::domain::team_repo::TeamService;
+use shared_types::authentication::webhooks::{
+    FusionAuthUserWebhook, User as FusionAuthWebhookUser,
+};
+use teams_core::team_repo::TeamService;
 use tracing::Instrument;
 
 /// Macro team members added to every new user's support channel.

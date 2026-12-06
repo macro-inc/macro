@@ -6,19 +6,16 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const directories: string[] = [];
+
+/** The script checks every package against the committed updater key, read from the repository root. */
+function commitUpdaterKey(directory: string) {
+  mkdirSync(join(directory, 'apps/web/tauri'), { recursive: true });
+  writeFileSync(join(directory, 'apps/web/tauri/desktop-release.json'), JSON.stringify({ publicKey: Buffer.from('test key').toString('base64') }));
+}
 afterEach(() => {
   vi.unstubAllEnvs();
   for (const directory of directories.splice(0)) rmSync(directory, { recursive: true });
 });
-
-const PUBLIC_KEY = Buffer.from('test key').toString('base64');
-
-// The script checks every package against the committed updater key, which it
-// reads from the checkout it runs in.
-function commitUpdaterKey(checkout: string) {
-  mkdirSync(join(checkout, 'apps/web/tauri'), { recursive: true });
-  writeFileSync(join(checkout, 'apps/web/tauri/desktop-release.json'), JSON.stringify({ publicKey: PUBLIC_KEY }));
-}
 
 const FIXTURES = [
   { platforms: 'macOS and Linux', targets: ['darwin-aarch64', 'linux-x86_64'], names: ['Macro-test.app.tar.gz', 'Macro-test.AppImage'] },
@@ -50,7 +47,7 @@ test.each(FIXTURES)('publication retries reuse signatures and reject changed pac
     writeFileSync(join(published, `${name}.sig`), signature);
   }
   for (const target of targets) {
-    writeFileSync(join(artifacts, `${target}.release.json`), JSON.stringify({ publicKey: PUBLIC_KEY }));
+    writeFileSync(join(artifacts, `${target}.release.json`), JSON.stringify({ publicKey: Buffer.from('test key').toString('base64') }));
   }
   const executable = (name: string, body: string) => writeFileSync(join(bin, name), `#!/usr/bin/env bash\nset -euo pipefail\n${body}\n`, { mode: 0o755 });
   executable('curl', `printf '%s' '{"TAURI_SIGNING_PRIVATE_KEY":"test-only-unused-key"}'`);
@@ -111,7 +108,7 @@ test('publication refuses a Windows installer without its release metadata', asy
     writeFileSync(join(artifacts, name), 'package');
   }
   for (const target of ['darwin-aarch64', 'linux-x86_64']) {
-    writeFileSync(join(artifacts, `${target}.release.json`), JSON.stringify({ publicKey: PUBLIC_KEY }));
+    writeFileSync(join(artifacts, `${target}.release.json`), JSON.stringify({ publicKey: Buffer.from('test key').toString('base64') }));
   }
   const executable = (name: string, body: string) => writeFileSync(join(bin, name), `#!/usr/bin/env bash\nset -euo pipefail\n${body}\n`, { mode: 0o755 });
   executable('curl', `printf '%s' '{"TAURI_SIGNING_PRIVATE_KEY":"test-only-unused-key"}'`);

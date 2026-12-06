@@ -8,16 +8,19 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use documents_hex::domain::docx_export::{DocxExport, export_docx};
-use entity_access::inbound::axum_extractors::DocumentAccessExtractor;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::{
+use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
+use model_owner::Owner;
+use shared_types::{
     document::{DocumentBasic, FileType, response::LocationResponseData},
     response::{ErrorResponse, GenericErrorResponse},
 };
-use model_owner::Owner;
+use {documents_core::docx_export::DocxExport, documents_core::docx_export::export_docx};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
-use models_permissions::share_permission::access_level::ViewAccessLevel;
+use permissions_types::share_permission::access_level::ViewAccessLevel;
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 

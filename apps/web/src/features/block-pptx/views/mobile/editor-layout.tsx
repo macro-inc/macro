@@ -12,11 +12,13 @@ import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import ArrowClockwise from '@icon/system/regular/arrow-clockwise.svg';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
 import ChatText from '@icon/system/regular/chat-text.svg';
+import Check from '@icon/system/regular/check.svg';
 import DotsThree from '@icon/system/regular/dots-three.svg';
 import DotsThreeVertical from '@icon/system/regular/dots-three-vertical.svg';
 import DownloadSimple from '@icon/system/regular/download-simple.svg';
 import FloppyDisk from '@icon/system/regular/floppy-disk.svg';
 import ImageSquare from '@icon/system/regular/image-square.svg';
+import PencilSimple from '@icon/system/regular/pencil-simple.svg';
 import Play from '@icon/system/regular/play.svg';
 import Plus from '@icon/system/regular/plus.svg';
 import Presentation from '@icon/system/regular/presentation.svg';
@@ -26,6 +28,7 @@ import WarningIcon from '@icon/system/regular/warning.svg';
 import { Button, Tabs } from '@ui';
 import { type Component, createSignal, For, type JSX, Show } from 'solid-js';
 import type { EditorLayoutProps } from '../../components/editor-layout';
+import { RibbonSheet } from '../../components/ribbon/controls';
 import { RibbonProvider } from '../../components/ribbon/ribbon';
 
 /**
@@ -84,7 +87,7 @@ function Sheet(props: {
 }
 
 /** A ribbon tab's commands in a sheet, with the ribbon's tabs above them. */
-function RibbonSheet(props: {
+function CommandSheet(props: {
   layout: EditorLayoutProps;
   onClose: () => void;
 }) {
@@ -114,13 +117,10 @@ function RibbonSheet(props: {
       </div>
       <MobileDrawer.ScrollBody>
         <RibbonProvider env={props.layout.env}>
-          <div
-            role="toolbar"
-            aria-label={current()?.label}
-            class="flex flex-wrap items-center gap-x-1 gap-y-2 px-2 pb-3"
-          >
+          {/* The ribbon's own tab, laid out as tiles in sections. */}
+          <div role="toolbar" aria-label={current()?.label} class="px-3 pb-3">
             <Show when={current()?.id} keyed>
-              {(_id) => current()?.content()}
+              {(_id) => <RibbonSheet>{current()?.content()}</RibbonSheet>}
             </Show>
           </div>
         </RibbonProvider>
@@ -216,7 +216,27 @@ export function PhoneEditorLayout(props: EditorLayoutProps) {
         onPointerDown={hold}
         onMouseDown={hold}
       >
+        <Show when={props.viewing && props.canEdit}>
+          <Button
+            size="sm"
+            variant="secondary"
+            data-testid="pptx-phone-edit"
+            onClick={() => props.onViewing(false)}
+          >
+            <PencilSimple class="size-4 shrink-0" />
+            Edit
+          </Button>
+        </Show>
         <Show when={!props.readonly}>
+          <Button
+            aria-label="Done editing"
+            size="icon-md"
+            variant="ghost"
+            data-testid="pptx-phone-done"
+            onClick={() => props.onViewing(true)}
+          >
+            <Check class="size-5 shrink-0" />
+          </Button>
           <Button
             aria-label="Undo"
             size="icon-md"
@@ -301,6 +321,10 @@ export function PhoneEditorLayout(props: EditorLayoutProps) {
             size="icon-lg"
             variant="ghost"
             data-testid="pptx-phone-format"
+            // The editor's Escape guard reads these: an Escape before focus
+            // reaches the sheet closes it instead of deselecting.
+            aria-haspopup="dialog"
+            aria-expanded={env.formatPaneOpen()}
             disabled={env.selection().length === 0}
             onClick={() => env.openFormatPane()}
           >
@@ -356,7 +380,7 @@ export function PhoneEditorLayout(props: EditorLayoutProps) {
         </div>
       </Show>
       <Show when={sheet() === 'ribbon'}>
-        <RibbonSheet layout={props} onClose={() => setSheet(null)} />
+        <CommandSheet layout={props} onClose={() => setSheet(null)} />
       </Show>
       <Show when={sheet() === 'file'}>
         <FileSheet layout={props} onClose={() => setSheet(null)} />
@@ -364,3 +388,7 @@ export function PhoneEditorLayout(props: EditorLayoutProps) {
     </>
   );
 }
+
+// A phone opens a deck to view it, as PowerPoint and Google Slides do; Edit
+// turns editing on.
+PhoneEditorLayout.opensToView = true;

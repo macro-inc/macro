@@ -31,21 +31,9 @@ rate_limit = []
 return_passwordless_code = []
 
 [dependencies]
-passwords = { path = "../../crates/passwords" }
-agent_correlation = { path = "../../crates/agent_correlation", features = ["http", "postgres"] }
-crm = { path = "../../crates/crm", default-features = false, features = ["lookup"] }
-agent_api_keys = { path = "../../crates/agent_api_keys" }
-agent_mailbox = { path = "../../crates/agent_mailbox", features = ["outbound", "wire"] }
-ai_billing = { path = "../../crates/ai_billing" }
-ai_usage = { path = "../../crates/ai_usage" }
-initiative = { path = "../../crates/initiative", default-features = false, features = ["postgres"] }
-codex_connection = { path = "../../crates/codex_connection" }
-codex_cloud_agents = { path = "../../crates/codex_cloud_agents" }
-cursor_api_key = { path = "../../crates/cursor_api_key" }
-cursor_cloud_agents = { path = "../../crates/cursor_cloud_agents" }
-aes-gcm = { workspace = true }
-calendar_events = { path = "../../crates/calendar_events", features = ["postgres"] }
-analytics_client = { path = "../../crates/analytics_client" }
+agent_mailbox_outbound = { workspace = true, default-features = false }
+cursor_api_key = { workspace = true }
+analytics_client = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 async-stripe = { workspace = true, default-features = false, features = [
@@ -54,139 +42,89 @@ async-stripe = { workspace = true, default-features = false, features = [
   "runtime-tokio-hyper",
 ] }
 async-stripe-webhook = { version = "1.0.0-alpha.4", default-features = false }
-aws-sdk-kms = { workspace = true }
+macro_kms = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true }
 aws-sdk-sesv2 = { workspace = true }
 aws-sdk-sqs = { workspace = true }
 axum = { workspace = true, features = ["macros"] }
 base64 = { workspace = true }
-bot_id = { path = "../../crates/bot_id" }
-bots = { path = "../../crates/bots", default-features = false, features = ["outbound"] }
-harnesses = { path = "../../crates/harnesses", default-features = false, features = ["outbound"] }
-channels = { path = "../../crates/channels", default-features = false, features = [
-  "outbound",
-] }
+bot_id = { workspace = true }
+channels_outbound = { workspace = true, default-features = true }
 chrono = { workspace = true }
-comms_db_client = { path = "../../crates/comms_db_client" }
-connection_gateway_client = { path = "../../crates/connection_gateway_client" }
-contacts = { path = "../../crates/contacts", default-features = false, features = [
-  "outbound",
-] }
+comms_db_client = { workspace = true }
+connection_gateway_client = { workspace = true }
 cookie = { workspace = true }
-decode_jwt = { path = "../../crates/decode_jwt" }
-document_storage_service_client = { path = "../../crates/document_storage_service_client" }
-models_sfs = { path = "../../crates/models_sfs" }
-static_file_service_client = { path = "../../crates/static_file_service_client" }
-user_api_key = { path = "../../crates/user_api_key", features = ["postgres"] }
-team_agents = { path = "../../crates/team_agents", features = ["inbound", "outbound"] }
-agent_credentials = { path = "../../crates/agent_credentials", features = ["postgres"] }
-agent_git = { path = "../../crates/agent_git", default-features = false, features = ["client"] }
-email = { path = "../../crates/email", features = ["http_client", "outbound"] }
-email_db_client = { path = "../../crates/email_db_client" }
-email_validator = { path = "../../crates/email_validator" }
-entity_access = { path = "../../crates/entity_access" }
-entity_registry = { path = "../../crates/entity_registry/entity_registry", features = [
-  "postgres",
-] }
-foreign_entity = { path = "../../crates/foreign_entity" }
-favorites = { path = "../../crates/favorites", features = ["postgres"] }
-feature_flags = { path = "../../crates/feature_flags" }
-fusionauth = { path = "../../crates/fusionauth" }
+decode_jwt = { workspace = true }
+document_storage_service_client = { workspace = true }
+sfs_types = { workspace = true }
+static_file_service_client = { workspace = true }
+agent_credentials = { workspace = true, features = ["postgres"] }
+email_db_client = { workspace = true }
+email_validator = { workspace = true }
+entity_access_outbound = { workspace = true, default-features = true }
+fusionauth = { workspace = true }
 futures = { workspace = true }
-generic_email_domains = { path = "../../crates/generic_email_domains" }
-gtm_invite = { path = "../../crates/gtm_invite" }
-github = { path = "../../crates/github", default-features = false, features = [
-  "axum",
-  "inbound",
-  "link",
-  "outbound",
-] }
-github_pull_requests = { path = "../../crates/github_pull_requests", default-features = false, features = [
-  "outbound",
-  "service",
-] }
+generic_email_domains = { workspace = true }
 hmac = { workspace = true }
-hosted_runtimes = { path = "../../crates/hosted_runtimes", default-features = false, features = [
-  "inbound",
-  "outbound",
-] }
 http-body-util = { workspace = true }
 jsonwebtoken = { workspace = true }
 lazy-regex = { workspace = true }
-loops_client = { path = "../../crates/loops_client" }
-macro_auth = { path = "../../crates/macro_auth" }
-macro_authorization = { path = "../../crates/macro_authorization", features = [
-  "postgres",
-] }
-macro_aws_config = { path = "../../crates/macro_aws_config" }
-macro_cache_client = { path = "../../crates/macro_cache_client", default-features = false, features = [
+loops_client = { workspace = true }
+macro_auth = { workspace = true }
+macro_aws_config = { workspace = true }
+macro_cache_client = { workspace = true, features = [
   "auth",
   "auth_rate_limit",
   "login_code_rate_limit",
   "mobile_welcome_email_rate_limit",
   "verify_email_rate_limit",
 ] }
-macro_cors = { path = "../../crates/macro_cors" }
-macro_config = { path = "../../crates/macro_config" }
-macro_db_client = { path = "../../crates/macro_db_client", default-features = false, features = [
+macro_cors = { workspace = true }
+macro_config = { workspace = true }
+macro_db_client = { workspace = true, features = [
   "account_merge_request",
   "team",
 ] }
-macro_entrypoint = { path = "../../crates/macro_entrypoint" }
-macro_env = { path = "../../crates/macro_env" }
-macro_event_broker = { path = "../../crates/macro_event_broker" }
-messages = { path = "../../crates/messages", features = ["broker", "delivery", "static_media"] }
-macro_env_var = { path = "../../crates/macro_env_var" }
-macro_queues = { path = "../../crates/macro_queues" }
-macro_middleware = { path = "../../crates/macro_middleware", default-features = false, features = [
+macro_entrypoint = { workspace = true }
+macro_env = { workspace = true }
+macro_env_var = { workspace = true }
+macro_queues = { workspace = true }
+macro_middleware = { workspace = true, features = [
   "tracking",
 ] }
-mention_utils = { path = "../../crates/mention_utils" }
-macro_service_urls = { path = "../../crates/macro_service_urls" }
-macro_tower_layers = { path = "../../crates/macro_tower_layers" }
-macro_user_id = { path = "../../crates/macro_user_id" }
-macro_uuid = { path = "../../crates/macro_uuid" }
+mention_utils = { workspace = true }
+macro_tower_layers = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
 maud = { version = "0.27.0" }
-mobile_welcome_email_db_client = { path = "../../crates/mobile_welcome_email_db_client" }
-models_email = { path = "../../crates/models_email" }
+mobile_welcome_email_db_client = { workspace = true }
+email_types = { workspace = true }
 mockall = { workspace = true }
-model = { path = "../../crates/model" }
-model-entity = { path = "../../crates/model-entity" }
-models_permissions = { path = "../../crates/models_permissions" }
-native_app_service = { path = "../../crates/native_app_service" }
-non_empty = { path = "../../crates/non_empty" }
-notification = { path = "../../crates/notification" }
-onboarding = { path = "../../crates/onboarding" }
+shared_types = { workspace = true, default-features = true }
+entity_kind = { workspace = true }
+permissions_types = { workspace = true }
+non_empty = { workspace = true }
+notification_outbound = { workspace = true, default-features = true }
 rand = { workspace = true }
-rate_limit = { path = "../../crates/rate_limit" }
-user_events = { path = "../../crates/user_events" }
+user_events = { workspace = true }
 redis = { workspace = true }
-referral = { path = "../../crates/referral" }
-remote_env_var = { path = "../../crates/remote_env_var" }
+remote_env_var = { workspace = true }
 reqwest = { workspace = true, features = ["query"] }
-roles_and_permissions = { path = "../../crates/roles_and_permissions" }
 rootcause = { workspace = true }
 rsa = { workspace = true, features = ["getrandom"] }
-secretsmanager_client = { path = "../../crates/secretsmanager_client" }
+secretsmanager_client = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
-serde_utils = { path = "../../crates/serde_utils", features = ["urlencode"] }
-ses_client = { path = "../../crates/ses_client" }
+serde_utils = { workspace = true, features = ["urlencode"] }
+ses_client = { workspace = true }
 sha1 = { workspace = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true }
-sqs_client = { path = "../../crates/sqs_client", default-features = false, features = [
+sqs_client = { workspace = true, features = [
   "email",
   "search",
 ] }
-stripe_inbox = { path = "../../crates/stripe_inbox" }
 strum = { workspace = true }
-system_status = { path = "../../crates/system_status", features = [
-  "connection_gateway",
-  "inbound",
-  "postgres",
-] }
-teams = { path = "../../crates/teams" }
 thiserror = { workspace = true }
 time = { workspace = true }
 tokio = { workspace = true, features = ["signal"] }
@@ -195,23 +133,117 @@ tower = { workspace = true }
 tower-cookies = { version = "0.11.0" }
 tower-http = { workspace = true }
 tracing = { workspace = true }
-upstream_error = { path = "../../crates/upstream_error" }
+upstream_error = { workspace = true, default-features = true }
 url = { workspace = true }
 urlencoding = { workspace = true }
-user_language = { path = "../../crates/user_language", features = ["inbound", "postgres"] }
-user_quota = { path = "../../crates/user_quota" }
+user_quota = { workspace = true }
 utoipa = { workspace = true }
 utoipa-swagger-ui = { workspace = true }
 uuid = { workspace = true }
 zeroize = { workspace = true }
 doppler-config = { workspace = true }
-workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }
-database_env_vars = { path = "../../crates/database_env_vars" }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
+datastore_env_vars = { workspace = true }
+service_urls = { workspace = true }
+team_id = { workspace = true }
+passwords_core = {workspace = true, default-features = false}
+passwords_outbound = {workspace = true, default-features = false}
+agent_attribution = {workspace = true}
+agent_correlation_inbound = {workspace = true, default-features = false}
+agent_correlation_outbound = {workspace = true, default-features = false}
+crm_outbound = {workspace = true, features = ["lookup"], default-features = false}
+agent_api_keys_core = {workspace = true, default-features = false}
+agent_api_keys_outbound = {workspace = true, default-features = false}
+ai_billing_core = {workspace = true, default-features = false}
+ai_billing_inbound = {workspace = true, default-features = false}
+ai_billing_outbound = {workspace = true, default-features = false}
+ai_usage_core = {workspace = true, default-features = false}
+ai_usage_outbound = {workspace = true, default-features = false}
+project_outbound = {workspace = true, features = ["messages", "postgres"], default-features = false}
+codex_connection_core = {workspace = true, default-features = false}
+codex_connection_outbound = {workspace = true, default-features = false}
+calendar_events_core = {workspace = true, default-features = false, features = ["schema"]}
+calendar_events_outbound = { workspace = true, features = ["postgres"] }
+bots_core = {workspace = true,  default-features = false}
+bots_outbound = {workspace = true,  default-features = false}
+harnesses_core = {workspace = true, default-features = false}
+harnesses_outbound = {workspace = true, default-features = false}
+channels_core = {workspace = true, default-features = false}
+contacts_core = {workspace = true}
+contacts_outbound = {workspace = true}
+user_api_key_core = {workspace = true,  default-features = false}
+user_api_key_outbound = {workspace = true, features = ["postgres"], default-features = false}
+team_agents_core = {workspace = true,  default-features = false}
+team_agents_inbound = {workspace = true,  default-features = false}
+team_agents_outbound = {workspace = true,  default-features = false}
+email_core = {workspace = true,  default-features = false}
+email_outbound = {workspace = true, features = ["http_client"], default-features = false}
+entity_access_core = {workspace = true,  default-features = true}
+entity_access_inbound = {workspace = true,  default-features = true}
+entity_registry_core = {workspace = true,  default-features = false}
+entity_registry_outbound = {workspace = true, features = ["postgres"], default-features = false}
+foreign_entity_core = {workspace = true, features = ["service"], default-features = true}
+foreign_entity_outbound = {workspace = true, features = ["service"], default-features = true}
+favorites_core = {workspace = true,  default-features = false}
+favorites_outbound = {workspace = true, features = ["postgres"], default-features = false}
+feature_flags_core = {workspace = true, default-features = false}
+feature_flags_outbound = {workspace = true, default-features = false}
+gtm_invite_core = {workspace = true,  default-features = true}
+gtm_invite_inbound = {workspace = true,  default-features = true}
+gtm_invite_outbound = {workspace = true,  default-features = true}
+github_core = {workspace = true, features = ["link", "schema"], default-features = false}
+github_inbound = {workspace = true, features = ["link"], default-features = false}
+github_outbound = {workspace = true, features = ["link"], default-features = false}
+github_pull_requests_core = {workspace = true, features = ["service"], default-features = false}
+github_pull_requests_outbound = {workspace = true, features = ["service"], default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+macro_authorization_outbound = {workspace = true, features = ["postgres"], default-features = true}
+macro_event_broker_core = {workspace = true, default-features = false}
+macro_event_broker_outbound = {workspace = true,  default-features = true}
+messages_core = {workspace = true, features = ["broker"], default-features = false}
+messages_outbound = {workspace = true, features = ["broker", "delivery", "static_media"], default-features = false}
+native_app_service_core = {workspace = true, default-features = false}
+native_app_service_inbound = {workspace = true, default-features = false}
+native_app_service_outbound = {workspace = true, default-features = false}
+notification_core = {workspace = true, default-features = false}
+onboarding_core = {workspace = true, default-features = false}
+onboarding_outbound = {workspace = true, default-features = false}
+rate_limit_core = {workspace = true, default-features = false}
+referral_core = {workspace = true,  default-features = true}
+referral_inbound = {workspace = true,  default-features = true}
+referral_outbound = {workspace = true,  default-features = true}
+roles_and_permissions_core = {workspace = true,  default-features = true}
+roles_and_permissions_outbound = {workspace = true,  default-features = true}
+stripe_inbox_core = {workspace = true, default-features = false}
+stripe_inbox_inbound = {workspace = true, default-features = false}
+stripe_inbox_outbound = {workspace = true, default-features = false}
+stripe_sdk_types = {workspace = true}
+system_status_core = {workspace = true,  default-features = false}
+system_status_inbound = {workspace = true, default-features = false}
+system_status_outbound = {workspace = true, features = ["connection_gateway", "postgres"], default-features = false}
+teams_core = {workspace = true,  default-features = true}
+teams_inbound = {workspace = true, features = ["ai_tools"], default-features = true}
+teams_outbound = {workspace = true, features = ["ai_billing"], default-features = true}
+user_language_core = {workspace = true, features = ["postgres"], default-features = false}
+user_language_inbound = {workspace = true, features = ["postgres"], default-features = false}
+user_language_outbound = {workspace = true, features = ["postgres"], default-features = false}
+agent_mailbox_core = {workspace = true, features = ["wire"], default-features = false}
+codex_cloud_agents_outbound = {workspace = true, default-features = false}
+cursor_cloud_agents_core = {workspace = true, features = ["postgres"], default-features = true}
+cursor_cloud_agents_outbound = {workspace = true, features = ["postgres"], default-features = true}
+agent_git_outbound = {workspace = true, features = ["client"], default-features = false}
+hosted_runtimes_core = {workspace = true, features = ["schema"], default-features = false}
+hosted_runtimes_inbound = {workspace = true,  default-features = false}
+hosted_runtimes_outbound = {workspace = true,  default-features = false, features = ["fleet"]}
 
 [dev-dependencies]
+macro_kms = { workspace = true, features = ["fake"] }
+aes-gcm = { workspace = true }
+feature_flags_core = { workspace = true, features = ["test-utils"] }
 cool_asserts = "2"
-macro_auth = { path = "../../crates/macro_auth", features = ["testing"] }
-macro_db_migrator = { path = "../../crates/macro_db_migrator" }
+macro_auth = { workspace = true, features = ["testing"] }
+macro_db_migrator = { workspace = true }
 serde_urlencoded = { workspace = true }
 tracing-subscriber = { workspace = true }
 wiremock = { workspace = true }

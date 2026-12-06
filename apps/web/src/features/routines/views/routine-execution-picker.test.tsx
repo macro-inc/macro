@@ -460,19 +460,21 @@ describe('routine execution picker', () => {
   it.each([{ rosterLoading: true }, { availabilityLoading: true }])(
     'does not rewrite saved choices or warn while roster status is %j',
     (status) => {
+      // Still loading: the picker's own rows show it (#14127), with no warning.
       const { onChange } = mount({ kind: 'agent', agentId: managedId }, status);
-      // Still loading isn't wrong yet: the picker's own rows show it.
       expect(screen.queryByRole('status')).toBeNull();
       expect(onChange).not.toHaveBeenCalled();
     }
   );
 
-  it('warns without rewriting saved choices when the roster fails to load', () => {
+  it('says the roster failed without rewriting saved choices', () => {
     const { onChange } = mount(
       { kind: 'agent', agentId: managedId },
       { rosterError: true }
     );
-    expect(screen.getByRole('status')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toContain(
+      'Could not load agents'
+    );
     expect(onChange).not.toHaveBeenCalled();
   });
 
@@ -484,7 +486,7 @@ describe('routine execution picker', () => {
     });
     const prompt = screen.getByRole('textbox', { name: 'Routine prompt' });
     fireEvent.input(prompt, { target: { value: 'Keep writing' } });
-    // A catalog still loading can't show the saved model missing yet.
+    // Discovery in flight is not a warning (#14127).
     expect(screen.queryByRole('status')).toBeNull();
     const trigger = openAgents();
     const agent = screen.getByRole('button', { name: /^Researcher/ });
