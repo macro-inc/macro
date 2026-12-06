@@ -4,8 +4,11 @@ use crate::test_support::fonts;
 #[test]
 fn registers_bundled_families() {
     let db = fonts();
-    assert_eq!(db.len(), 31);
+    // 35 font files plus 4 synthetic Liberation Sans Narrow faces.
+    assert_eq!(db.len(), 39);
     for fam in [
+        "Gelasio",
+        "Liberation Sans Narrow",
         "Carlito",
         "Caladea",
         "Liberation Sans",
@@ -122,4 +125,39 @@ fn arabic_and_hebrew_fall_back_to_a_face_in_the_same_style() {
     // Arabic families map to the matching Noto face.
     let simplified = db.select("Simplified Arabic", false, false).unwrap().face;
     assert_eq!(db.family(simplified), "Noto Naskh Arabic");
+}
+
+#[test]
+fn georgia_uses_gelasio() {
+    let db = fonts();
+    let g = db.select("Georgia", true, true).unwrap();
+    assert_eq!(db.family(g.face), "Gelasio");
+    assert!(!g.synthetic_bold && !g.synthetic_italic);
+}
+
+#[test]
+fn arial_narrow_is_liberation_sans_condensed_to_its_widths() {
+    let db = fonts();
+    let narrow = db.select("Arial Narrow", true, false).unwrap();
+    let wide = db.select("Arial", true, false).unwrap();
+    assert_eq!(db.family(narrow.face), "Liberation Sans Narrow");
+    assert!(!narrow.synthetic_bold, "condensed from the bold face");
+    assert!(db.missing_families().iter().any(|f| f == "Arial Narrow"));
+    // Advances, kerning, and outlines are 0.82 of Arial's; vertical metrics are Arial's.
+    let n = db.shape_chars(narrow.face, &['W', 'a']);
+    let w = db.shape_chars(wide.face, &['W', 'a']);
+    assert_eq!(n[0].0, w[0].0);
+    assert!((n[0].1 - 0.82 * w[0].1).abs() < 1e-5, "{n:?} {w:?}");
+    let g = n[0].0.unwrap();
+    assert!((db.advance(narrow.face, g) - 0.82 * db.advance(wide.face, g)).abs() < 1e-5);
+    assert_eq!(db.metrics(narrow.face), db.metrics(wide.face));
+    let (l, r) = (
+        db.glyph(wide.face, 'A').unwrap(),
+        db.glyph(wide.face, 'V').unwrap(),
+    );
+    assert!((db.kerning(narrow.face, l, r) - 0.82 * db.kerning(wide.face, l, r)).abs() < 1e-6);
+    let bounds = |id| db.outline(id, g).unwrap().bounds().unwrap();
+    let (nb, wb) = (bounds(narrow.face), bounds(wide.face));
+    assert!((nb.w - 0.82 * wb.w).abs() < 1e-4, "{nb:?} {wb:?}");
+    assert!((nb.h - wb.h).abs() < 1e-5);
 }

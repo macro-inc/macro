@@ -1,5 +1,9 @@
 import { expect, type Page, test } from '@playwright/test';
-import { collaboratorUrl, startSyncServer } from './sync-server';
+import {
+  collaboratorUrl,
+  startFileStore,
+  startSyncServer,
+} from './sync-server';
 
 const DECK = 'generated/kitchen-sink-financial.pptx';
 // Slide 1 of the kitchen-sink deck (ids and positions in points).
@@ -7,30 +11,41 @@ const TITLE = { shape: 2, x: 72, y: 168, w: 816, h: 116 };
 const SUBTITLE = { shape: 3, x: 144, y: 306, w: 672, h: 138 };
 
 let sync: Awaited<ReturnType<typeof startSyncServer>>;
+let files: Awaited<ReturnType<typeof startFileStore>>;
 
 test.beforeAll(async () => {
   sync = await startSyncServer();
+  files = await startFileStore(DECK);
 });
 
 test.afterAll(async () => {
   await sync?.server.dispose();
+  await files?.close();
 });
 
 let documentCount = 0;
 const newDocument = () => `deck-${Date.now().toString(36)}-${documentCount++}`;
 
-/** Opens `user`'s editor on `documentId` (each user on their own origin). */
-async function join(page: Page, documentId: string, user: string) {
+/**
+ * Opens `user`'s editor on `documentId` (each user on their own origin);
+ * `stored` versions the file and autosaves to it.
+ */
+async function join(
+  page: Page,
+  documentId: string,
+  user: string,
+  stored = false
+) {
   const origin = `http://${user}.localhost:3018`;
-  await page.goto(
-    collaboratorUrl(
-      origin,
-      sync.url,
-      documentId,
-      `macro|${user}@example.com`,
-      DECK
-    )
+  const url = collaboratorUrl(
+    origin,
+    sync.url,
+    documentId,
+    `macro|${user}@example.com`,
+    DECK,
+    stored ? files.url : undefined
   );
+  await page.goto(stored ? `${url}&autosave=200` : url);
   await expect(page.getByTestId('pptx-editor')).toBeVisible({
     timeout: 60_000,
   });
@@ -244,4 +259,83 @@ test('someone joining later opens the shared edits', async ({ browser }) => {
   await expect
     .poll(() => shapeText(carol, 0, TITLE.shape))
     .toBe('Q3 FY2024 Earnings Review v2');
+});
+
+/** Text of a shape on the first slide of the latest stored version. */
+async function storedText(page: Page, shape: number) {
+  return page.evaluate(async (shape) => {
+    const deck = await window.pptxFixture.collab?.storedOutline();
+    return deck?.slides[0]?.shapes
+      .find((s) => s.id === shape)
+      ?.paragraphs?.map((p) => p.text)
+      .join('\n');
+  }, shape);
+}
+
+/** Sets the title as an agent's edit does: a stored version nobody is told about. */
+function agentEdit(page: Page, text: string) {
+  return page.evaluate(
+    ({ shape, text }) =>
+      window.pptxFixture.externalEdit([
+        { op: 'setText', slide: 256, shape, text },
+      ]),
+    { shape: TITLE.shape, text }
+  );
+}
+
+async function newPage(browser: import('@playwright/test').Browser) {
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 800 },
+  });
+  return context.newPage();
+}
+
+test('an agent’s edit stored while nobody has the deck open is kept', async ({
+  browser,
+}) => {
+  const documentId = newDocument();
+  const alice = await newPage(browser);
+  await join(alice, documentId, 'alice', true);
+  await typeInto(alice, SUBTITLE, ' (Alice)');
+  await expect
+    .poll(() => alice.evaluate(() => window.pptxFixture.saves()))
+    .toBe(1);
+  // The agent edits the stored file; then everyone leaves.
+  await agentEdit(alice, 'Agent title');
+  await alice.context().close();
+
+  const bob = await newPage(browser);
+  await join(bob, documentId, 'bob', true);
+  await expect.poll(() => shapeText(bob, 0, TITLE.shape)).toBe('Agent title');
+  expect(await shapeText(bob, 0, SUBTITLE.shape)).toMatch(/ \(Alice\)$/);
+
+  // Bob's save keeps the agent's edit.
+  await typeInto(bob, SUBTITLE, ' (Bob)');
+  await expect
+    .poll(() => storedText(bob, SUBTITLE.shape))
+    .toMatch(/ \(Alice\) \(Bob\)$/);
+  expect(await storedText(bob, TITLE.shape)).toBe('Agent title');
+});
+
+test('an open editor never saves over an agent’s edit it was not told about', async ({
+  browser,
+}) => {
+  const documentId = newDocument();
+  const alice = await newPage(browser);
+  await join(alice, documentId, 'alice', true);
+  await typeInto(alice, SUBTITLE, ' (one)');
+  await expect
+    .poll(() => alice.evaluate(() => window.pptxFixture.saves()))
+    .toBe(1);
+
+  await agentEdit(alice, 'Agent title');
+  // Alice's next save is refused, brings the agent's version in, and saves
+  // on top of it.
+  await typeInto(alice, SUBTITLE, ' (two)');
+  await expect
+    .poll(() => storedText(alice, SUBTITLE.shape))
+    .toMatch(/ \(one\) \(two\)$/);
+  expect(await storedText(alice, TITLE.shape)).toBe('Agent title');
+  await expect.poll(() => shapeText(alice, 0, TITLE.shape)).toBe('Agent title');
+  expect(await alice.evaluate(() => window.pptxFixture.errors())).toEqual([]);
 });

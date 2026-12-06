@@ -361,6 +361,7 @@ use email_policy::EmailPolicySchemas;
         documents_hex::inbound::axum_router::presentation::read_presentation_handler,
         documents_hex::inbound::axum_router::presentation::edit_presentation_handler,
         documents_hex::inbound::axum_router::presentation::copy_presentation_handler,
+        documents_hex::inbound::axum_router::presentation::save_presentation_file_handler,
         documents_hex::inbound::axum_router::word_document::read_word_document_handler,
         documents_hex::inbound::axum_router::word_document::edit_word_document_handler,
         documents_hex::inbound::axum_router::design_files::read_design_handler,

@@ -135,12 +135,11 @@ test('turns a text box vertical, types into it, and moves through it', async ({
   // The Format pane shows the direction; Stacked stands the letters up.
   await page.getByTestId('pptx-text-direction').click();
   await page.getByTestId('pptx-text-direction-more').click();
-  await expect(page.getByTestId('pptx-pane-text-direction')).toHaveValue(
-    'vert'
+  await expect(page.getByTestId('pptx-pane-text-direction')).toHaveText(
+    'Rotate all text 90°'
   );
-  await page
-    .getByTestId('pptx-pane-text-direction')
-    .selectOption('wordArtVert');
+  await page.getByTestId('pptx-pane-text-direction').click();
+  await page.getByRole('option', { name: 'Stacked', exact: true }).click();
   await expect
     .poll(
       async () =>
@@ -354,7 +353,7 @@ test('a dragged shape snaps to a guide unless Alt is held', async ({
   );
   if (!moved) throw new Error('No text box.');
   const from = { x: moved.x + moved.w / 2, y: moved.y + moved.h / 2 };
-  await drag(page, from, { x: from.x + 3, y: from.y }, ['Alt']);
+  await drag(page, from, { x: from.x + 6, y: from.y }, ['Alt']);
   await expect
     .poll(async () => {
       const s = (await outline(page)).slides[0].shapes.find(
@@ -362,5 +361,5 @@ test('a dragged shape snaps to a guide unless Alt is held', async ({
       );
       return s && Math.round(s.x);
     })
-    .toBe(363);
+    .toBe(366);
 });

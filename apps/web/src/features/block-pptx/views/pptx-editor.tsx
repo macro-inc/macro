@@ -78,7 +78,7 @@ import { MenuContent, MenuSub, NoIcon } from '../components/menu';
 import { NotesPanel } from '../components/notes-panel';
 import { Collaborators, PeerSelections } from '../components/peer-presence';
 import { PlaceholderOutlines } from '../components/placeholder-outlines';
-import { PptxStageSkeleton } from '../components/pptx-skeleton';
+import { PptxSkeleton } from '../components/pptx-skeleton';
 import { PresenterView } from '../components/presenter-view';
 import { PrintDialog } from '../components/print-dialog';
 import { RenameLayoutDialog } from '../components/rename-layout-dialog';
@@ -131,6 +131,7 @@ import {
   selectionQuads,
 } from '../core/caret';
 import { afterMove, type ClickRun, nextClick } from '../core/click-count';
+import { ROTATE_CURSOR, resizeCursor } from '../core/cursors';
 import {
   equationAt,
   equationOfSelection,
@@ -255,6 +256,7 @@ export function PptxEditor() {
   const session = createPresentationSession({
     engine,
     persist: context.persist,
+    storedVersion: context.storedVersion,
     canEdit: context.canEdit,
     notifyError: context.notifyError,
     notifyInfo: context.notifyInfo,
@@ -364,6 +366,18 @@ export function PptxEditor() {
     if (!outline) return true;
     return outline.slides.length > 0 && !editor.firstRenderSettled();
   });
+  /**
+   * Latches once the first slide has painted (or failed to), the deck failed
+   * to open, or it has no slides; the skeleton covers the editor until then.
+   */
+  const painted = createMemo<boolean>(
+    (done) =>
+      done ||
+      editor.baseSettled() ||
+      !!loadError() ||
+      session.outline()?.slides.length === 0,
+    false
+  );
 
   // ---- tables ----------------------------------------------------------------
 
@@ -853,6 +867,15 @@ export function PptxEditor() {
   const [guideHover, setGuideHover] = createSignal<
     'horizontal' | 'vertical' | undefined
   >();
+  /** While a handle is dragged, the pointer keeps that handle's cursor. */
+  const handleDragCursor = () => {
+    const drag = editor.drag();
+    if (drag?.kind === 'rotate') return ROTATE_CURSOR;
+    if (drag?.kind === 'resize' && drag.handle)
+      return resizeCursor(drag.handle, drag.origin.rotation);
+    return undefined;
+  };
+
   const guideCursor = () => {
     const orient = guides.drag()?.orient ?? guideHover();
     return orient === 'vertical'
@@ -2616,14 +2639,22 @@ export function PptxEditor() {
   return (
     <div
       ref={root}
-      class="flex size-full min-h-0 flex-col bg-page"
+      class="relative flex size-full min-h-0 flex-col bg-page"
       data-testid="pptx-editor"
     >
+      <Show when={!painted()}>
+        <div class="absolute inset-0 z-30 bg-page" data-testid="pptx-loading">
+          <PptxSkeleton
+            aspect={session.outline() ? slideH() / slideW() : undefined}
+          />
+        </div>
+      </Show>
       <Ribbon
         env={env}
         tabs={tabs()}
         active={ribbonTab()}
         keepFocus={!!editor.editing()}
+        tabsOnlyStorage={context.ribbonTabsOnly}
         onTabChange={setRibbonTab}
         controller={(set) => {
           showRibbonTab = set;
@@ -2803,15 +2834,13 @@ export function PptxEditor() {
                 <Show
                   when={session.outline() && scale() > 0}
                   fallback={
-                    <div data-testid="pptx-loading">
-                      <Show when={loadError()} fallback={<PptxStageSkeleton />}>
-                        {(error) => (
-                          <span class="text-ink-muted text-sm">
-                            This presentation could not be opened: {error()}
-                          </span>
-                        )}
-                      </Show>
-                    </div>
+                    <Show when={loadError()}>
+                      {(error) => (
+                        <span class="text-ink-muted text-sm">
+                          This presentation could not be opened: {error()}
+                        </span>
+                      )}
+                    </Show>
                   }
                 >
                   <SlideStage
@@ -2841,7 +2870,7 @@ export function PptxEditor() {
                         style={{
                           cursor: painter.active()
                             ? PAINT_CURSOR
-                            : guideCursor(),
+                            : (handleDragCursor() ?? guideCursor()),
                         }}
                         data-format-painter={painter.active() || undefined}
                         onPointerDown={onPointerDown}

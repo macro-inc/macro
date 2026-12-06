@@ -16,7 +16,6 @@ import DotsThree from '@icon/system/regular/dots-three.svg';
 import PaperPlaneRight from '@icon/system/regular/paper-plane-right.svg';
 import PencilSimple from '@icon/system/regular/pencil-simple.svg';
 import Trash from '@icon/system/regular/trash.svg';
-import X from '@icon/system/regular/x.svg';
 import { Popover } from '@kobalte/core/popover';
 import { Button } from '@ui/components/Button';
 import {
@@ -31,6 +30,7 @@ import {
 } from 'solid-js';
 import { authorHue, initialsOf, relativeTime } from '../core/comments';
 import type { CommentsState } from '../primitives/create-comments';
+import { PaneShell } from './pane-controls';
 import { PopoverItem } from './ribbon/controls';
 
 /** An author's colored circle with their initials. */
@@ -426,13 +426,11 @@ export function CommentsPane(props: {
   };
 
   return (
-    <aside
-      class="flex w-72 shrink-0 flex-col border-edge-muted border-l bg-panel"
-      data-testid="pptx-comments-pane"
-      aria-label="Comments"
-    >
-      <div class="flex h-9 items-center gap-1 border-edge-muted border-b px-3">
-        <span class="flex-1 font-semibold text-ink text-sm">Comments</span>
+    <PaneShell
+      title="Comments"
+      testId="pptx-comments-pane"
+      onClose={props.onClose}
+      actions={
         <Show when={!props.readonly}>
           <Button
             aria-label="New comment"
@@ -446,16 +444,8 @@ export function CommentsPane(props: {
             New
           </Button>
         </Show>
-        <Button
-          aria-label="Close"
-          tooltip="Close"
-          size="icon-sm"
-          variant="ghost"
-          onClick={props.onClose}
-        >
-          <X class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-        </Button>
-      </div>
+      }
+    >
       <div
         ref={list}
         class="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2"
@@ -501,6 +491,6 @@ export function CommentsPane(props: {
           </div>
         </Show>
       </div>
-    </aside>
+    </PaneShell>
   );
 }
