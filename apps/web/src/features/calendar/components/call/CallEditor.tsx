@@ -80,6 +80,7 @@ export function DesktopCallEditor(props: CallEditorProps & { wide?: boolean }) {
         <CalendarCallSummary
           choice={props.value}
           call={editor.call()}
+          available={editor.available()}
           editable
           disabled={props.disabled}
           trigger={(content, label) => (
@@ -143,6 +144,7 @@ export function MobileCallEditor(props: CallEditorProps) {
         <CalendarCallSummary
           choice={props.value}
           call={editor.call()}
+          available={editor.available()}
           editable
           showMark={false}
           disabled={props.disabled}

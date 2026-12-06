@@ -1,4 +1,4 @@
-import { t } from '@app/lib/i18n';
+import { formatLocale, t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
 import { writeClipboardData } from '@core/util/dataTransfer';
 import { openExternalUrl } from '@core/util/url';
@@ -43,6 +43,8 @@ export function CallChoiceLines(props: {
   call?: CalendarCall;
   /** The name line for "none": "Add meeting link" on the row. */
   noneLabel: string;
+  /** The calls this event can have: on the row, under "Add meeting link". */
+  available?: readonly CalendarCallKind[];
 }) {
   const actual = () =>
     props.call?.kind === props.choice ? props.call : undefined;
@@ -50,26 +52,54 @@ export function CallChoiceLines(props: {
     props.choice === 'none'
       ? undefined
       : (actual()?.url.replace(/^https?:\/\//, '') ?? STUBS[props.choice]);
+  const availableNames = () =>
+    props.available?.length
+      ? new Intl.ListFormat(formatLocale(), {
+          type: 'unit',
+          style: 'short',
+        }).format(props.available.map(callName))
+      : undefined;
   return (
-    <span class="block min-w-0 flex-1 text-left">
-      <span
-        class="block truncate"
-        classList={{ 'text-ink-extra-muted': props.choice === 'none' }}
-      >
-        {props.choice === 'none' ? props.noneLabel : callName(props.choice)}
+    <Show
+      when={props.choice !== 'none' || availableNames()}
+      fallback={
+        // One line, centred where two-line choices put their two.
+        <span class="flex min-h-9 min-w-0 flex-1 items-center text-left">
+          <span class="block truncate text-ink-extra-muted">
+            {props.noneLabel}
+          </span>
+        </span>
+      }
+    >
+      <span class="block min-w-0 flex-1 text-left">
+        <span
+          class="block truncate"
+          classList={{ 'text-ink-extra-muted': props.choice === 'none' }}
+        >
+          {props.choice === 'none' ? props.noneLabel : callName(props.choice)}
+        </span>
+        <Show
+          when={props.choice !== 'none'}
+          fallback={
+            <span class="block truncate text-xs text-ink-muted">
+              {availableNames()}
+            </span>
+          }
+        >
+          <span
+            class="block truncate text-xs"
+            classList={{
+              'text-ink-extra-muted': !actual(),
+              'text-ink-muted': !!actual(),
+            }}
+            // A stub only hints at the link to come: screen readers skip it.
+            aria-hidden={actual() ? undefined : 'true'}
+          >
+            {detail()}
+          </span>
+        </Show>
       </span>
-      <span
-        class="block truncate text-xs"
-        classList={{
-          'text-ink-extra-muted': !actual(),
-          'text-ink-muted': !!actual(),
-        }}
-        // A stub only hints at the link to come: screen readers skip it.
-        aria-hidden={actual() ? undefined : 'true'}
-      >
-        {detail() ?? '\u00a0'}
-      </span>
-    </span>
+    </Show>
   );
 }
 
@@ -119,6 +149,8 @@ export function joinCalendarCall(call: CalendarCall, accountEmail?: string) {
 export function CalendarCallSummary(props: {
   choice: CalendarCallChoice;
   call?: CalendarCall;
+  /** The calls an editable row offers, listed while it has none. */
+  available?: readonly CalendarCallKind[];
   editable?: boolean;
   /** Off where the surrounding layout draws the mark in its own column. */
   showMark?: boolean;
@@ -164,6 +196,7 @@ export function CalendarCallSummary(props: {
         choice={props.choice}
         call={props.call}
         noneLabel={t('calendar.addMeetingLink')}
+        available={props.available}
       />
     </span>
   );

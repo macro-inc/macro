@@ -156,8 +156,9 @@ async function turnOffTeams(page: Page, device: 'desktop' | 'phone') {
   // Outlook keeps the meeting or drops it with a replacement; no other link.
   // The desktop lists the choices in a menu, the phone as buttons in its sheet.
   if (device === 'desktop') {
+    // A call shows its link under its name; "No meeting link" is one line.
     await expect(page.getByRole('menuitemradio')).toHaveText([
-      'Microsoft Teams',
+      /^Microsoft Teams/,
       'No meeting link',
     ]);
     await page.getByRole('menuitemradio', { name: 'No meeting link' }).click();
@@ -170,7 +171,8 @@ async function turnOffTeams(page: Page, device: 'desktop' | 'phone') {
     ).toHaveCount(0);
     await composer.getByRole('button', { name: 'No meeting link' }).click();
   }
-  await expect(meeting).toContainText('No meeting link');
+  // With no call, the row offers one and names the calls it can add.
+  await expect(meeting).toContainText('Add meeting link');
   return composer;
 }
 
