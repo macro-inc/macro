@@ -82,6 +82,13 @@ export function createDraftAutosave<Snapshot, Result>(options: {
     if (options.paused() || (!pending && !failed)) return;
     void save().catch((error) => options.onError?.(error));
   };
+  // Sends an edit the debounce still holds, or one whose local write
+  // failed, at once: a composer about to close sends it while its editor is
+  // still mounted rather than leaving it to the unmount.
+  const flushPending = () => {
+    if (options.paused() || (!pending && !failed)) return;
+    void save().catch((error) => options.onError?.(error));
+  };
   document.addEventListener('visibilitychange', flushOnVisibilityChange);
   onCleanup(() => {
     document.removeEventListener('visibilitychange', flushOnVisibilityChange);
@@ -106,6 +113,7 @@ export function createDraftAutosave<Snapshot, Result>(options: {
     cancel,
     settled: () => queue,
     flushLocal,
+    flushPending,
     localSaveState,
     schedule() {
       if (options.paused()) return;

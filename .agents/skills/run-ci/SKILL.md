@@ -40,6 +40,9 @@ releases fail on a Projects (classic) error before adding the label.
 
 - Before requesting another run, remove `run-ci` if it remains on the PR, then
   add it again. The new run cancels any run still going for the same PR.
+- A request on a head that already passed keeps the pass and runs nothing
+  (`Passed on <sha>; add run-ci again to rerun`); add the label again to force
+  a run. Merge train (`train/`) branches and re-runs of a run always run.
 - Draft PRs run too.
 - Keep native stack members based on their parent branches and add `run-ci` to
   each member. Verify each exact head with `gh pr checks --watch`; GitHub rejects
@@ -78,6 +81,7 @@ To read the state once, look at the `CI gate` row of `gh pr checks <pr>`:
 | pending, `Not run on this commit. Run: ...` | No run on this head | Add the label |
 | pending, `Running on <sha>` | A run is going | Wait |
 | pass, `Passed on <sha>` | Every check passed or was path-skipped | Done |
+| pass, `Passed on <sha>; add run-ci again to rerun` | A repeat request on a passed head; nothing ran | Done, or add the label again to force a run |
 | fail, `Failed: <jobs>` | Those called workflows failed | Open the linked run, fix, push, run again |
 | fail, `The PR moved on ...` or `The merge commit did not include ...` | Labelled too soon after a push | Add the label again |
 | fail, `PR CI can't start: ...` | The PR conflicts with `main`, or was last pushed before `PR CI` existed | Merge `main` in, push, add the label again |

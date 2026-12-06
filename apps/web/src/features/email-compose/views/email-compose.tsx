@@ -1,4 +1,3 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { reloadApp } from '@app/observability/reload';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
 import {
@@ -13,6 +12,7 @@ import { EmailPermissionsBanner } from '@core/component/EmailPermissionsBanner';
 import { WrapUnlessMobile } from '@core/mobile/WrapUnlessMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { ComposerSurface } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createResource, createSignal, type JSX, Show } from 'solid-js';
 import { MessageOperationRecovery } from '../../email-message/views/message-operation-recovery';
 import { DraftBackMenu } from '../components/draft-back-menu';
@@ -489,31 +489,31 @@ function PendingCompose(props: {
  */
 function ComposeDraftSkeleton() {
   return (
-    <ListSkeleton.Root label="Loading draft">
+    <Skeleton.Root label="Loading draft">
       <div class="flex flex-col gap-6">
         <div class="flex flex-col">
           <div class="flex flex-col touch:gap-2">
             <div class="flex items-center border-b border-edge-muted py-3 touch:py-1">
               <div class="flex h-7 items-center touch:h-9">
-                <ListSkeleton.Bar class="h-6 w-40 touch:h-2.5" />
+                <Skeleton.Box radius="full" class="h-6 w-40 touch:h-2.5" />
               </div>
             </div>
             <div class="flex items-center border-b border-edge-muted py-3 touch:py-1">
               <div class="flex h-8 items-center touch:h-9">
-                <ListSkeleton.Bar class="w-48" />
+                <Skeleton.Line width={192} />
               </div>
             </div>
           </div>
           <div class="flex items-center border-b border-edge-muted py-3 touch:py-2">
             <div class="flex h-6 items-center touch:h-7">
-              <ListSkeleton.Bar class="w-56" />
+              <Skeleton.Line width={224} />
             </div>
           </div>
         </div>
         <div class="flex h-6 items-center">
-          <ListSkeleton.Bar class="w-2/3" />
+          <Skeleton.Line width="2/3" />
         </div>
       </div>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }

@@ -53,7 +53,6 @@ vi.mock('@core/component/AccessErrorViews/NotFound', () => ({
 vi.mock('@core/component/AccessErrorViews/Gone', () => ({
   default: () => null,
 }));
-vi.mock('@core/component/LoadingBlock', () => ({ LoadingBlock: () => null }));
 let notifyAccess: ((level: AccessLevel | null) => void) | undefined;
 vi.mock('@app/features/access-requests/access-requests', () => ({
   useSharedAccessUpdates: (

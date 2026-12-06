@@ -75,6 +75,10 @@ const start: readonly Recorded[] = [
     where: 'the password field',
     result: password,
   },
+  {
+    call: 'mailbox.expect',
+    expected: { fromDomain: 'linear.app', until: '2026-12-01T12:30:00.000Z' },
+  },
 ];
 const submit = {
   goal: 'Submit the sign-in form; stop when you are signed in, or when it asks for a code.',

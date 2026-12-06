@@ -3,7 +3,7 @@ import { ScopedPortal } from '@core/component/ScopedPortal';
 import { parseLocalDate } from '@core/util/local-date';
 import ArrowIcon from '@icon/system/regular/arrow-right.svg';
 import { Popover } from '@kobalte/core/popover';
-import { ToggleSwitch } from '@ui';
+import { MenuLayer, ToggleSwitch } from '@ui';
 import { Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { closeMenuWithoutCreatingEvent } from '../../../utils/open-event-outside-press';
@@ -36,27 +36,29 @@ function DatePicker(props: { endpoint: 'start' | 'end' }) {
       </div>
       <Show when={when.state.active === key()}>
         <ScopedPortal scope="local">
-          <Popover.Content
-            class="menu-surface z-action-menu rounded-xl p-2 outline-none"
-            onOpenAutoFocus={(event) => event.preventDefault()}
-            onPointerDownOutside={closeMenuWithoutCreatingEvent}
-          >
-            <Popover.Title class="sr-only">
-              {t('common.chooseDateRange')}
-            </Popover.Title>
-            <WhenMonth
-              weekStartsOn={preferences.weekStartsOn}
-              size="desktop"
-              value={
-                parseLocalDate(model.state()[props.endpoint].slice(0, 10)) ??
-                new Date()
-              }
-              onChange={(date) => {
-                when.chooseDate(props.endpoint, date);
-                when.close(key());
-              }}
-            />
-          </Popover.Content>
+          <MenuLayer>
+            <Popover.Content
+              class="menu-surface z-action-menu rounded-xl p-2 outline-none"
+              onOpenAutoFocus={(event) => event.preventDefault()}
+              onPointerDownOutside={closeMenuWithoutCreatingEvent}
+            >
+              <Popover.Title class="sr-only">
+                {t('common.chooseDateRange')}
+              </Popover.Title>
+              <WhenMonth
+                weekStartsOn={preferences.weekStartsOn}
+                size="desktop"
+                value={
+                  parseLocalDate(model.state()[props.endpoint].slice(0, 10)) ??
+                  new Date()
+                }
+                onChange={(date) => {
+                  when.chooseDate(props.endpoint, date);
+                  when.close(key());
+                }}
+              />
+            </Popover.Content>
+          </MenuLayer>
         </ScopedPortal>
       </Show>
     </Popover>

@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { UserIcon } from '@core/component/UserIcon';
+import { staticFileSizedEndpoint } from '@core/constant/servers';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -12,6 +13,7 @@ import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import { useQuery, useQueryClient } from '@tanstack/solid-query';
 import { err, ok, type Result } from 'neverthrow';
 import { createMemo, onCleanup, Show } from 'solid-js';
+import { match } from 'ts-pattern';
 import { createPasswordSource } from '../passwords/queries/source';
 import { readVaultList } from '../passwords/queries/vault-metadata';
 import {
@@ -20,18 +22,24 @@ import {
   type Read,
   type RequestFailure,
 } from './context/agent-requests-context';
-import type { AgentRequestEvent, CredentialRequestState } from './core/request';
+import type { AgentRequestEvent } from './core/request';
 import {
-  agentRequestKeys,
+  approvalRequestQueryOptions,
+  createApprovalRequestClient,
+} from './queries/approval-requests';
+import {
   createCredentialRequestClient,
   credentialRequestQueryOptions,
 } from './queries/credential-requests';
+import { agentRequestKeys } from './queries/keys';
 import {
   createItemNameQuery,
   createPickerItemsQuery,
 } from './queries/vault-items';
 import { AgentRequestCard } from './views/agent-request-card';
+import { AgentApprovalCard } from './views/approval-card';
 import { MobileAgentRequestCard } from './views/mobile/agent-request-card';
+import { MobileAgentApprovalCard } from './views/mobile/approval-card';
 
 function displayName(userId: string): string {
   return (
@@ -90,22 +98,24 @@ function createAppAgentRequestsContext(
   };
   const requests = createCredentialRequestClient(scope.teamId, source);
   const vault = createPasswordSource(scope.teamId, source);
-  const stateKey = (requestId: string) =>
-    agentRequestKeys.state(scope.key, requestId).queryKey;
+  const approvals = createApprovalRequestClient(source);
   // The answer's state replaces the card's; a request someone settled
   // meanwhile is read again, so the card shows how.
-  const settle = (
-    requestId: string,
-    result: Result<CredentialRequestState, RequestFailure>
+  const settle = <State,>(
+    key: readonly unknown[],
+    result: Result<State, RequestFailure>
   ) => {
-    if (result.isOk())
-      queryClient.setQueryData(stateKey(requestId), result.value);
+    if (result.isOk()) queryClient.setQueryData(key, result.value);
     else if (result.error === 'conflict')
       fireAndForget(
-        queryClient.invalidateQueries({ queryKey: stateKey(requestId) }),
+        queryClient.invalidateQueries({ queryKey: key }),
         'agent-requests.reread'
       );
   };
+  const stateKey = (requestId: string) =>
+    agentRequestKeys.state(scope.key, requestId).queryKey;
+  const approvalKey = (requestId: string) =>
+    agentRequestKeys.approval(scope.key, requestId).queryKey;
   return {
     createRequestState(requestId) {
       const query = useQuery(() =>
@@ -120,14 +130,31 @@ function createAppAgentRequestsContext(
       createItemNameQuery(getGraphqlSoupClient(), scope.teamId, itemId),
     async answer(requestId, itemId) {
       const result = await requests.answer(requestId, itemId);
-      settle(requestId, result);
+      settle(stateKey(requestId), result);
       return result;
     },
     async decline(requestId) {
       const result = await requests.decline(requestId);
-      settle(requestId, result);
+      settle(stateKey(requestId), result);
       return result;
     },
+    createApprovalState(requestId) {
+      const query = useQuery(() =>
+        approvalRequestQueryOptions(scope.key, approvals, requestId())
+      );
+      return () => read(query);
+    },
+    async approve(requestId) {
+      const result = await approvals.approve(requestId);
+      settle(approvalKey(requestId), result);
+      return result;
+    },
+    async declineApproval(requestId) {
+      const result = await approvals.decline(requestId);
+      settle(approvalKey(requestId), result);
+      return result;
+    },
+    screenshotUrl: (fileId) => staticFileSizedEndpoint(fileId, 'medium'),
     async createItem(draft, operationId) {
       const saved = await vault.save(undefined, undefined, draft, operationId);
       if (saved.isErr()) return err('failed' as const);
@@ -166,6 +193,10 @@ function createWaitingContext(): AgentRequestsContext {
     createRequestState: () => loading,
     createPickerItems: () => loading,
     createItemName: () => () => undefined,
+    createApprovalState: () => loading,
+    approve: async () => err('failed'),
+    declineApproval: async () => err('failed'),
+    screenshotUrl: (fileId) => staticFileSizedEndpoint(fileId, 'medium'),
     answer: async () => err('failed'),
     decline: async () => err('failed'),
     createItem: async () => err('failed'),
@@ -178,25 +209,45 @@ function createWaitingContext(): AgentRequestsContext {
   };
 }
 
+/** The card for the request's kind; a new kind fails to compile until it has one. */
 function RequestCardEntry(props: {
   eventId: string;
   request: AgentRequestEvent;
 }) {
   return (
-    <Show
-      when={isTouchDevice()}
-      fallback={
-        <AgentRequestCard eventId={props.eventId} request={props.request} />
-      }
-    >
-      <MobileAgentRequestCard eventId={props.eventId} request={props.request} />
-    </Show>
+    <>
+      {match(props.request)
+        .with({ kind: 'credential' }, (request) => (
+          <Show
+            when={isTouchDevice()}
+            fallback={
+              <AgentRequestCard eventId={props.eventId} request={request} />
+            }
+          >
+            <MobileAgentRequestCard eventId={props.eventId} request={request} />
+          </Show>
+        ))
+        .with({ kind: 'approval' }, (request) => (
+          <Show
+            when={isTouchDevice()}
+            fallback={
+              <AgentApprovalCard eventId={props.eventId} request={request} />
+            }
+          >
+            <MobileAgentApprovalCard
+              eventId={props.eventId}
+              request={request}
+            />
+          </Show>
+        ))
+        .exhaustive()}
+    </>
   );
 }
 
 /**
- * An agent's request in a channel timeline, answered from the viewer's team
- * vault.
+ * An agent's request in a channel timeline: a credential answered from the
+ * viewer's team vault, or an action to approve or decline.
  */
 export function AgentRequestActivity(props: {
   eventId: string;

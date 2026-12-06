@@ -161,7 +161,8 @@ export async function startFormInMessage(editor: LexicalEditor) {
     stop();
     unregister();
   });
-  toast.success('Add a question and the form joins your message.');
+  // What to do next, not a confirmation.
+  toast.alert('Add a question and the form joins your message.');
   globalSplitManager()?.openWithSplit(
     { type: 'form', id },
     { preferNewSplit: true, activate: true, referredFrom: null }

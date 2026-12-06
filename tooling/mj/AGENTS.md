@@ -1,21 +1,16 @@
 # mj
 
-## What it is
-
-Step 1 of the build cluster: every heavy `just` recipe runs its heavy command as
-`mj --name <key> -- <command>`. mj runs it locally, exactly as before (same
-output, exit code and signals), records wall time, CPU, peak memory, IO,
-pressure, kache hits and outcome, and sends one span plus OTLP metrics to the
-devbox collector, which feeds the Grafana "Builds" dashboard
-(`docker/lgtm/dashboards/builds.json`). Step 2 sends the same command to a
-cluster instead: a second `run::Executor` beside `LocalExecutor`.
+Heavy `just` recipes use `mj --name <key> -- <command>`. The local executor
+preserves output, exit codes and signals. It sends wall time, CPU, peak memory,
+IO, pressure, kache hits and outcome as a span and OTLP metrics to the devbox
+collector for the Builds dashboard (`docker/lgtm/dashboards/builds.json`).
+A future cluster executor will implement `run::Executor` beside `LocalExecutor`.
 
 ## How it works
 
-1. Outermost run, Linux with a user systemd: mj re-runs itself under
-   `systemd-run --user --scope --unit mj-<key>-<id>` (no limits) and passes the
-   inner mj's exit code on (`src/scope.rs`). Elsewhere (CI, macOS) it runs the
-   command as a plain child.
+1. On Linux with user systemd, the outer run uses an unlimited
+   `systemd-run --user --scope --unit mj-<key>-<id>` (`src/scope.rs`).
+   Elsewhere it spawns a plain child.
 2. The run spawns the command with `TRACEPARENT` (its span) and `MJ_ACTIVE`, so
    an mj inside it is `nested`: a child span, no scope, no metrics.
 3. After exit it reads the scope's cgroup files (or `getrusage`) and exports
@@ -38,18 +33,15 @@ cluster instead: a second `run::Executor` beside `LocalExecutor`.
 
 ## Checks
 
-- `cargo test` in `tooling/mj` (own workspace and lockfile), or
-  `nix build .#checks.x86_64-linux.mj`.
-- Point a run at a local collector:
-  `OVERRIDE_MJ_COLLECTOR_URL=http://localhost:4318 mj --name x -- true`.
+- Run `cargo test` in `tooling/mj` or `nix build .#checks.x86_64-linux.mj`.
+- Local collector check: `OVERRIDE_MJ_COLLECTOR_URL=http://localhost:4318 mj --name x -- true`.
 
 ## Gotchas
 
 - Metrics are OTLP delta temporality; Prometheus stores them only with
   `--enable-feature=otlp-native-delta-ingestion` (the `lgtm` compose service sets
   it). Query with `sum_over_time`, not `rate`/`increase`.
-- The dev shell builds mj from `nix/cloud-storage.nix` (`mj`), so recipes need
-  `nix develop`, as CI has.
+- Use `nix develop` for recipes. The shell provides `mj` via `nix/cloud-storage.nix`.
 - After a failed export mj skips exporting for 5 minutes (`~/.local/state/mj`)
   and counts drops; the next export that gets through reports them.
 - kache counts are the compiles whose workspace root is in the run's

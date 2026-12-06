@@ -144,7 +144,7 @@ type MentionsMenuProps = {
 
 export function MentionsMenu(props: MentionsMenuProps) {
   return (
-    <Suspense>
+    <Suspense fallback={null}>
       <MentionsMenuInner {...props} />
     </Suspense>
   );

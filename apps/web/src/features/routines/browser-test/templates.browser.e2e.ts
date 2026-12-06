@@ -112,6 +112,25 @@ for (const device of DEVICES) {
       ]);
     });
 
+    test('an item picked in the trigger fills the open instructions', async ({
+      page,
+    }) => {
+      // A single agent's instructions are open from the start.
+      await page.goto(`${FIXTURE}?steps=agent`, { waitUntil: 'networkidle' });
+      const steps = page.getByRole('region', { name: 'Steps' });
+      await expect(
+        steps.locator('[data-missing-field="missing-1"]')
+      ).toBeVisible();
+      const trigger = page.getByRole('region', { name: 'Trigger' });
+      await trigger.getByRole('button', { name: /^Which channels/ }).click();
+      await page.getByRole('button', { name: 'growth-weekly' }).click();
+      // The open editor shows the channel now, without a reload.
+      await expect(
+        page.locator('[data-missing-field="missing-1"]')
+      ).toHaveCount(0);
+      await expect(steps.getByText('growth-weekly')).toBeVisible();
+    });
+
     test('an agent the viewer can’t run is required until they pick one', async ({
       page,
     }) => {

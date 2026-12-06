@@ -1,6 +1,4 @@
 import { openBulkEditModal } from '@app/features/entity/bulk-edit/BulkEditEntityModal';
-import { t } from '@app/lib/i18n';
-import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { canEditChannelIdentity, type EntityData } from '@entity/types/entity';
 import { isSessionArchived } from '@service-agent-harness/session-archive';
@@ -35,17 +33,8 @@ export const makeRenameAction = (options: MakeRenameOptions) => {
   };
 
   const execute = async (entities: EntityData[]) => {
-    openBulkEditModal({
-      view: 'rename',
-      entities,
-      onFinish: () => {
-        toast.success(
-          entities.length > 1
-            ? t('entityActions.toastRenamedCount', { count: entities.length })
-            : t('entityActions.toastRenamed')
-        );
-      },
-    });
+    // The new name shows where it was typed.
+    openBulkEditModal({ view: 'rename', entities });
   };
 
   const executeWithSoup = async (
@@ -58,11 +47,6 @@ export const makeRenameAction = (options: MakeRenameOptions) => {
       view: 'rename',
       entities,
       onFinish: () => {
-        toast.success(
-          entities.length > 1
-            ? t('entityActions.toastRenamedCount', { count: entities.length })
-            : t('entityActions.toastRenamed')
-        );
         if (firstEntity) {
           soup.focus.set(firstEntity.id);
         }

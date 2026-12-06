@@ -91,7 +91,10 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   snapshot (masked before it is cut or written to `snapshots/`), text, titles, URLs, a dialog, the
   events and what `withPage` returns. Only the words are masked, never the page, so a ref still
   acts on the real element. The `browser.step` and `browser.with_page` spans count them
-  (`browser.secrets_masked`). Screenshots aren't masked: an image of a token is a known gap.
+  (`browser.secrets_masked`). A screenshot blacks out secret fields (`shot.ts`) but not secret
+  words: an image of a token is a known gap. A whole-screen capture masks the secret fields of
+  every frame of every open tab, since the display may show any of them, and refuses when one
+  can't be masked; other programs' windows on the display are not masked.
 - **A secret never passes through the agent:** `copySecret` puts it on the display's clipboard,
   `pasteInto` focuses the field and sends Chromium's `paste` editing command, which reads that
   clipboard. Typing a password with `fill` is what the docs tell it never to do. While the secret
@@ -110,7 +113,8 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   carry tokens, or who took over.
 - **On a call, a share shows this browser** (the calls area's `share_screen`, which opens its page
   with muppet's `withTab` outside the session): what it is signed in to is visible to everyone on
-  the call. Passwords are pasted, never shown.
+  the call. Passwords are pasted, never shown, and the share refuses or stops on a page its policy
+  blocks (mail, passwords, billing, login and key pages, private hosts).
 - **Searches don't go through a search engine's page.** `searchWeb` asks Macro's search service
   (`macro.web.search`, cognition's `POST /web/search`, Tavily) as the agent's own account and
   returns title, URL and snippet per result; its `browser.search_web` span has the result count,
@@ -127,7 +131,7 @@ what the agent signs in to. DevTools at `MUPPET_BROWSER_CDP_URL` (the image sets
   (CLICK, TYPE_TEXT, SELECT, SCROLL_UP/DOWN, WAIT, DONE, BLOCKED) and, speculatively, one per
   candidate of each targeted operation (capped at 48 clicks, 16 fields, 24 select options; a long
   option label is cut so its question stays within Jev's 500 characters), all in
-  one `POST /decisions/batch` (cognition, `jev::domain::batch_decisions`: requests of 32 in
+  one `POST /decisions/batch` (cognition, `jev_classifier_core::batch_decisions`: requests of 32 in
   parallel under one 8 s deadline, admitted and metered per request) through
   `macro.ai.decideInBatches`, as the agent's own account. A head picks its highest probability.
   A pick at 0.6 or more is taken whatever its lead (Jev answers each question on its own, so

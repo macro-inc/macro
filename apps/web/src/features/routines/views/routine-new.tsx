@@ -75,16 +75,19 @@ export function RoutineNewView(props: {
   // In a draft from a template, an item picked in one place fills every other
   // place the author's same item was. Filling a placeholder in the
   // instructions remounts the step editors, which read their text only when
-  // they mount.
+  // they mount. The remount waits until the draft holds the filled text:
+  // bumped any earlier, the editors would mount again on the old one.
   const [version, setVersion] = createSignal(0);
-  const change = (update: (current: ScheduleDraft) => ScheduleDraft) =>
+  const change = (update: (current: ScheduleDraft) => ScheduleDraft) => {
+    let filled = false;
     changeDraft((current) => {
       const edited = update(current);
       const shared = withPickedItemsShared(current, edited, new Date());
-      if (routineTexts(shared).join() !== routineTexts(edited).join())
-        setVersion((value) => value + 1);
+      filled = routineTexts(shared).join() !== routineTexts(edited).join();
       return shared;
     });
+    if (filled) setVersion((value) => value + 1);
+  };
   // A draft opened from a shared template: the values it still needs before
   // it can be created. Everything else it filled in is taken as it is.
   const review = () => templateReview(draft(), new Date());

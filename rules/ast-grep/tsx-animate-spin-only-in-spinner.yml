@@ -1,0 +1,23 @@
+id: tsx-animate-spin-only-in-spinner
+language: tsx
+severity: error
+message: Spin only inside `@ui` `Spinner`; use `Spinner` or `Button loading` for actions and `Skeleton` for content.
+note: |-
+  Rule FE-68 in .agents/rules/web/design-system.md. One spinner keeps one
+  size, track, and reduced-motion behavior.
+files:
+  - apps/web/src/**
+ignores:
+  - apps/web/src/components/ui/components/Spinner.tsx
+  - apps/web/src/**/*.test.tsx
+  - apps/web/src/**/*.docs.tsx
+  - apps/web/src/**/browser-test/**
+  # Sync and refresh indicators, which rotate with the pull or show a running sync.
+  - apps/web/src/components/app/mobile/PullToRefresh.tsx
+  - apps/web/src/features/settings/Email.tsx
+  # Progress and live-status shapes, not spinners: the indeterminate ProgressPill and a pending check's conic ring.
+  - apps/web/src/components/ui/components/ProgressPill.tsx
+  - apps/web/src/features/entity/composed/list-entity/foreign.tsx
+rule:
+  kind: string_fragment
+  regex: (^|\s)([\w-]+:)*animate-spin(\s|$)

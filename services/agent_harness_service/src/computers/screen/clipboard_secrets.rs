@@ -1,38 +1,32 @@
 //! Whether a vault secret is on an agent computer's clipboard: the guest
 //! marks it, the relay drops the clipboard meanwhile. The teammate's secrets
 //! capability (`packages/teammate/behavior/capabilities/secrets/clipboard.ts`)
-//! writes a mark under [`MARKS_DIRECTORY`] (the agent's `$HOME` is
-//! `/home/macro/agent`) before a copied secret goes on the clipboard, holding
-//! when its time is up in Unix seconds (the 20 s limit plus a margin for late
-//! checks, whatever the value's own hold). A mark counts until
-//! then by the guest's clock, however soon the value went (the VNC server
-//! reads a new clipboard at once, which can be its one paste) and whether or
-//! not its shell still runs (it is frozen while a person drives). A mark that
-//! isn't a number counts.
+//! writes a mark under the agent's `state/shared/clipboard-secrets` before a
+//! copied secret goes on the clipboard, holding when its time is up in Unix
+//! seconds (the 20 s limit plus a margin for late checks, whatever the
+//! value's own hold). The guest daemon answers `clipboard.check` from those
+//! marks (`tooling/teammates_admin/src/guest/agent_home/clipboard.rs`): a mark
+//! counts until then by the guest's clock, however soon the value went (the
+//! VNC server reads a new clipboard at once, which can be its one paste) and
+//! whether or not its shell still runs (it is frozen while a person drives).
+//! A mark that isn't a number counts.
 
 use std::future::Future;
 use std::pin::Pin;
-use std::sync::Arc;
 use std::time::Duration;
 
-use hosted_runtimes::domain::ids::ComputerId;
-use hosted_runtimes::domain::ports::GUEST_USER;
-use tokio::io::AsyncReadExt as _;
-
-use super::tunnel::{GuestExec, TunnelError};
+use hosted_runtimes_core::guest::command::{GuestCommands as _, SharedGuestCommands};
+use hosted_runtimes_core::ids::ComputerId;
+use teammate_guest_protocol::command::{
+    ClipboardCommand, ClipboardOutcome, GuestCommand, GuestOutcome,
+};
+use teammate_guest_protocol::frame::Envelope;
 
 #[cfg(test)]
 mod test;
 
-/// Where the guest marks a secret on its clipboard, under the agent's home.
-const MARKS_DIRECTORY: &str = "agent/state/shared/clipboard-secrets";
-/// Prints `held` while a mark in `$1` holds a time still to come, or isn't
-/// a time of up to 12 digits, or the clock can't be read; else `clear`.
-const CHECK_SCRIPT: &str = r#"now=$(date +%s) && [ -n "$now" ] || { echo held; exit 0; }; for mark in "$1"/*; do [ -f "$mark" ] || continue; ends=$(head -c 32 "$mark" | tr -d '[:space:]'); case $ends in ''|*[!0-9]*|?????????????*) echo held; exit 0;; esac; [ "$ends" -gt "$now" ] && { echo held; exit 0; }; done; echo clear"#;
 /// How long the check may take; the clipboard waits that long at most.
-const CHECK_TIMEOUT: Duration = Duration::from_secs(3);
-/// The most the check says.
-const MAX_ANSWER_BYTES: u64 = 16;
+const CHECK_DEADLINE: Duration = Duration::from_secs(3);
 
 /// What the guest's clipboard holds, as far as the relay may tell.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
@@ -56,15 +50,15 @@ pub trait ClipboardSecrets: Send + Sync + 'static {
     ) -> Pin<Box<dyn Future<Output = ClipboardState> + Send + '_>>;
 }
 
-/// The guest's marks, read over the fleet's exec as `macro`.
+/// The guest's marks, through its daemon's `clipboard.check`.
 pub struct GuestClipboardSecrets {
-    exec: Arc<dyn GuestExec>,
+    commands: SharedGuestCommands,
 }
 
 impl GuestClipboardSecrets {
-    /// Ask guests through `exec`.
-    pub fn new(exec: Arc<dyn GuestExec>) -> Self {
-        Self { exec }
+    /// Ask guests through `commands`.
+    pub fn new(commands: SharedGuestCommands) -> Self {
+        Self { commands }
     }
 }
 
@@ -73,46 +67,31 @@ impl ClipboardSecrets for GuestClipboardSecrets {
         &self,
         computer: ComputerId,
     ) -> Pin<Box<dyn Future<Output = ClipboardState> + Send + '_>> {
-        Box::pin(check(self.exec.as_ref(), computer))
+        Box::pin(check(&self.commands, computer))
     }
 }
 
-async fn check(exec: &dyn GuestExec, computer: ComputerId) -> ClipboardState {
-    let marks = format!("{}/{MARKS_DIRECTORY}", GUEST_USER.home);
-    let argv = ["sh", "-c", CHECK_SCRIPT, "sh", marks.as_str()];
-    let asked = tokio::time::timeout(CHECK_TIMEOUT, async {
-        let mut process = exec
-            .exec(computer, &argv)
-            .await
-            .map_err(|error: TunnelError| error.to_string())?;
-        drop(process.stdin);
-        let mut answer = String::new();
-        (&mut process.stdout)
-            .take(MAX_ANSWER_BYTES)
-            .read_to_string(&mut answer)
-            .await
-            .map_err(|error| error.to_string())?;
-        drop(process.stdout);
-        let code = process.exit.await?;
-        Ok::<_, String>((code, answer))
-    })
-    .await;
-    match asked {
-        Ok(Ok((0, answer))) => match answer.trim() {
-            "clear" => ClipboardState::Clear,
-            "held" => ClipboardState::Secret,
-            _ => ClipboardState::Unknown,
-        },
-        Ok(Ok((code, _))) => {
-            tracing::warn!(code, "checking the guest's clipboard failed");
+async fn check(commands: &SharedGuestCommands, computer: ComputerId) -> ClipboardState {
+    let envelope = Envelope {
+        id: uuid::Uuid::now_v7(),
+        traceparent: None,
+        deadline_ms: u64::try_from(CHECK_DEADLINE.as_millis()).unwrap_or(u64::MAX),
+        command: GuestCommand::Clipboard(ClipboardCommand::Check {}),
+    };
+    let (progress, _) = tokio::sync::mpsc::unbounded_channel();
+    match commands.send(computer, envelope, progress).await {
+        Ok(GuestOutcome::Clipboard(ClipboardOutcome::Clear {})) => ClipboardState::Clear,
+        Ok(GuestOutcome::Clipboard(ClipboardOutcome::Secret {})) => ClipboardState::Secret,
+        Ok(GuestOutcome::Clipboard(ClipboardOutcome::Failed {})) => {
+            tracing::warn!("the guest could not read its clipboard's marks");
             ClipboardState::Unknown
         }
-        Ok(Err(error)) => {
-            tracing::warn!(error = %error, "checking the guest's clipboard failed");
+        Ok(_) => {
+            tracing::warn!("the guest answered a clipboard check with another area's outcome");
             ClipboardState::Unknown
         }
-        Err(_) => {
-            tracing::warn!("checking the guest's clipboard timed out");
+        Err(error) => {
+            tracing::warn!(error = ?error, "checking the guest's clipboard failed");
             ClipboardState::Unknown
         }
     }

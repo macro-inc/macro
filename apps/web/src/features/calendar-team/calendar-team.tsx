@@ -8,6 +8,7 @@ import {
   useTeamCalendarSharingQuery,
 } from '@queries/calendar/team';
 import type { CalendarTeamIdentity } from '@queries/calendar/team-keys';
+import { Skeleton } from '@ui';
 import { type Accessor, Show, Suspense } from 'solid-js';
 import { useCalendarTeamSharingFlag } from '../calendar/hooks/use-calendar-ui-flag';
 import { TeamSharingSettings } from './components/team-sharing-settings';
@@ -82,9 +83,13 @@ export function CalendarTeamSettings() {
     <Show when={enabled()}>
       <Suspense
         fallback={
-          <p class="px-6 text-sm text-ink-muted">
-            {t('calendar.loadingTeamSharing')}
-          </p>
+          <Skeleton.Root
+            label={t('calendar.loadingTeamSharing')}
+            class="flex flex-col gap-2 px-6"
+          >
+            <Skeleton.Box radius="lg" class="h-14 w-full" />
+            <Skeleton.Box radius="lg" class="h-14 w-full" />
+          </Skeleton.Root>
         }
       >
         <CalendarTeamSettingsContent />

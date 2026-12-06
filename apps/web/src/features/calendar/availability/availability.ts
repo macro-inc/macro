@@ -4,10 +4,10 @@
  * is computed in the viewer's local timezone.
  */
 
+import { formatClockTime } from '@app/components/date-time-range/clock-format';
 import { t } from '@app/lib/i18n';
 import type { CalendarOccurrenceItem } from '@service-storage/generated/schemas/calendarOccurrenceItem';
 import type { CalendarTimeFormat } from '../types';
-import { formatCalendarTime } from '../utils/time-format';
 import { rangeTimeZoneLabel } from './zone-label';
 
 /** Supported share ranges, in menu order. */
@@ -311,7 +311,7 @@ export function formatAvailabilityText(
     const slots = day.slots
       .map(
         (slot) =>
-          `${formatCalendarTime(slot.start, timeFormat)} – ${formatCalendarTime(slot.end, timeFormat)}`
+          `${formatClockTime(slot.start, timeFormat)} – ${formatClockTime(slot.end, timeFormat)}`
       )
       .join(', ');
     return `${dayLabelFormatter.format(day.date)}: ${slots}`;

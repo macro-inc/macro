@@ -376,6 +376,7 @@ export function createDraftPersistence(options: {
     async save(input: {
       draft: EmailDraft;
       inboxId?: string;
+      waitForCommit?: boolean;
     }): Promise<DraftSaveResult | undefined> {
       // Latched: the content stays in the editor, but a rejected save must
       // never replay on its own — a doomed save would block the queue.
@@ -397,6 +398,7 @@ export function createDraftPersistence(options: {
               ? { draftId: identity.draftId, threadId: identity.threadId }
               : undefined,
           inboxId: input.inboxId,
+          waitForCommit: input.waitForCommit,
         });
       } catch (error) {
         recordRejection(error, epoch);

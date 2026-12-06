@@ -28,3 +28,15 @@ fn a_rate_limit_says_when_to_retry_in_whole_seconds() {
         AttachmentApiError(AttachmentError::RateLimited { retry_after: None }).into_response();
     assert_eq!(unknown.headers()[RETRY_AFTER], "1");
 }
+
+#[tokio::test]
+async fn content_limits_are_coded_413_without_a_retry_hint() {
+    let response = AttachmentApiError(AttachmentError::ContentTooLarge).into_response();
+    assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
+    assert!(response.headers().get(RETRY_AFTER).is_none());
+    let bytes = axum::body::to_bytes(response.into_body(), 4096)
+        .await
+        .unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(body["code"], "message_too_large");
+}

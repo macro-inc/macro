@@ -773,6 +773,10 @@ export type DenyReason = 'allowance_exhausted' | 'free_allowance_exhausted' | 'o
 export type EmailConnectionProviders = {
     gmail: boolean;
     /**
+     * Whether the user may connect a mailbox with IMAP and SMTP.
+     */
+    imap: boolean;
+    /**
      * Whether this user may start a new Outlook connection: the deployment
      * switch and their `enable-outlook` flag.
      */
@@ -939,7 +943,7 @@ export type ErrorResponse = {
  * Why a computer gave up, in terms the team may see. The full error
  * stays in the logs and the operator page.
  */
-export type Failure = 'create' | 'power' | 'kept_crashing' | 'host_lost' | 'setup_exhausted' | 'agent_not_started' | 'agent_unsupported';
+export type Failure = 'create' | 'power' | 'kept_crashing' | 'host_lost' | 'setup_exhausted' | 'agent_not_started';
 
 export type GenerateEmailLinkRequest = {
     /**
@@ -1699,6 +1703,14 @@ export type MergeGithubPullRequestResponse = GithubAsyncMergeResult & {
     pullRequest?: null | EnrichedGithubPullRequest;
 };
 
+/**
+ * The owner's time zone, as the agent reads it: calendar settings' answer
+ * without the owner's own prompt switch.
+ */
+export type OwnerTimeZone = {
+    timeZone?: null | ResolvedTimeZone;
+};
+
 export type PasswordRequest = {
     /**
      * The email to login with
@@ -2032,11 +2044,11 @@ export type PurchaseBody = {
 };
 
 /**
- * Why a purchase was refused, as a stable code the buy and add-agent dialogs
- * show their own way. One vocabulary for `/team/computers` and
- * `/team_agents`.
+ * Why a computer's purchase or release was refused, as a stable code the
+ * buy, add-agent and remove-agent paths handle their own way. One
+ * vocabulary for `/team/computers` and `/team_agents`.
  */
-export type PurchaseRefusalCode = 'team_on_trial' | 'no_room' | 'invite_in_progress';
+export type PurchaseRefusalCode = 'team_on_trial' | 'no_room' | 'invite_in_progress' | 'computer_busy';
 
 /**
  * Where a purchase stands when its request returns.
@@ -2159,6 +2171,20 @@ export type ResendFusionauthVerifyUserEmailRequest = {
      * The email address to resend the verification email to
      */
     email: string;
+};
+
+/**
+ * The one answer to "what is this person's time zone", for every reader.
+ */
+export type ResolvedTimeZone = {
+    /**
+     * Where it came from.
+     */
+    source: TimeZoneSource;
+    /**
+     * The IANA zone.
+     */
+    timeZone: string;
 };
 
 /**
@@ -2546,10 +2572,22 @@ export type Team = {
      * bookkeeping (no seat counts, no subscription backfill, no paying check).
      */
     enterprise: boolean;
+    /**
+     * The team identifier.
+     */
     id: string;
     language?: null | Language;
+    /**
+     * The team display name.
+     */
     name: string;
+    /**
+     * The team owner.
+     */
     owner_id: string;
+    /**
+     * The team slug.
+     */
     slug: string;
 };
 
@@ -2626,6 +2664,25 @@ export type TeamAgentActivity = {
  * Whether the agent is at work or waiting.
  */
 export type TeamAgentActivityKind = 'working' | 'idle';
+
+/**
+ * A changed line, pushed to the people viewing one of the agent's 1:1
+ * direct messages: realtime message `team_agent_activity`.
+ */
+export type TeamAgentActivityPush = {
+    /**
+     * The new line.
+     */
+    activity: TeamAgentActivity;
+    /**
+     * The direct message.
+     */
+    channel_id: string;
+    /**
+     * The agent (its user id, the team agent's id).
+     */
+    team_agent_id: string;
+};
 
 /**
  * One UTC day of an agent's costs.
@@ -2899,6 +2956,21 @@ export type TeamAgentSpend = {
 export type TeamAgentStatus = 'provisioning' | 'starting' | 'running' | 'paused' | 'unhealthy' | 'failed' | 'released';
 
 /**
+ * Pushed to the people viewing one of the agent's 1:1 direct messages:
+ * realtime message `team_agent_tasks_changed`.
+ */
+export type TeamAgentTasksChangedPush = {
+    /**
+     * The direct message.
+     */
+    channel_id: string;
+    /**
+     * The agent (its user id, the team agent's id).
+     */
+    team_agent_id: string;
+};
+
+/**
  * A team's agents.
  */
 export type TeamAgents = {
@@ -3056,6 +3128,11 @@ export type TeamWithMembers = {
      */
     team: Team;
 };
+
+/**
+ * Where a person's time zone came from.
+ */
+export type TimeZoneSource = 'setting' | 'primaryCalendar';
 
 /**
  * Response for the toggle auto-join domain endpoint.
@@ -5895,6 +5972,28 @@ export type ReportTeamAgentOnlineResponses = {
 };
 
 export type ReportTeamAgentOnlineResponse = ReportTeamAgentOnlineResponses[keyof ReportTeamAgentOnlineResponses];
+
+export type GetTeamAgentOwnerTimeZoneData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/team_agents/me/owner_time_zone';
+};
+
+export type GetTeamAgentOwnerTimeZoneErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetTeamAgentOwnerTimeZoneError = GetTeamAgentOwnerTimeZoneErrors[keyof GetTeamAgentOwnerTimeZoneErrors];
+
+export type GetTeamAgentOwnerTimeZoneResponses = {
+    200: OwnerTimeZone;
+};
+
+export type GetTeamAgentOwnerTimeZoneResponse = GetTeamAgentOwnerTimeZoneResponses[keyof GetTeamAgentOwnerTimeZoneResponses];
 
 export type DeleteTeamAgentData = {
     body?: never;

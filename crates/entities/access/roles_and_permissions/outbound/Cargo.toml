@@ -1,0 +1,16 @@
+[package]
+edition = "2024"
+name = "roles_and_permissions_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+macro_user_id = { workspace = true }
+roles_and_permissions_core = { workspace = true, default-features = false  }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+anyhow = { workspace = true }
+macro_db_migrator = { workspace = true }

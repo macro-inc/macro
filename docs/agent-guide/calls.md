@@ -283,9 +283,12 @@ that backfill without duplicating calls. A meeting without a transcript is
 dated by its calendar event, else by when its note was created. Imported calls appear
 in `All` and `Attended`, never in a channel's `Calls` tab, and open in the
 normal call detail with title, summary, attendees
-(shown as guests), and transcript but no recording. Rename and delete do not
-apply to imported calls yet. Webhooks require a public HTTPS cognition callback origin (`CognitionPublicUrl`);
-on a laptop stack, expose the webhook path with a tunnel such as Tailscale Funnel.
+(shown as guests), and transcript but no recording. Their importer can share
+them with the team (Share → Team access, or the Details card) like a channel
+call; a shared import then appears in teammates' call lists, as does one shared
+with a channel they are in. Rename and delete do not apply to imported calls
+yet. Webhooks require a public HTTPS cognition callback origin
+(`CognitionPublicUrl`); on a laptop stack, expose the webhook path with a tunnel such as Tailscale Funnel.
 
 A channel's `Calls` tab lists that channel's recordings with the same rows, filtered
 by the channel id. Its search field matches call names and transcripts in that
@@ -943,7 +946,7 @@ recorded stretch (the first stop stores the stretch from the call's start as
 part 0 in `call_recording_parts`), so anything after is refused: a recorder
 attached later is stopped, and transcript segments said outside a recorded
 stretch are dropped. It answers once the stop is stored and everyone was told
-(`RecordingChange::stop` in `crates/call/src/domain/service/recording.rs`),
+(`RecordingChange::stop` in `crates/comms/call/core/src/service/recording.rs`),
 while its egress stops and the transcription agent's LiveKit dispatch is
 cancelled and the agent disconnected alongside, on a task of its own. Those
 media steps retry 5 times over about 8 s; a recorder still running after that
@@ -1128,6 +1131,15 @@ access on retry, and leaving while a prompt is pending. Confirm setup and join
 share the setup ID and that media failures remain visible when join succeeds.
 
 ### Sharing a call
+
+The owner's saved-call **Share** menu lists channel grants and the saved link
+scope on desktop and phones. Remove a channel in **People** to revoke that
+channel's access; other channel grants and link access still apply. Deleting a
+message that shared the call does not revoke its channel grant. A failed policy
+read shows **Retry**, never an empty roster or **Just me** as a privacy claim.
+If a background refresh fails after a successful read, the last loaded settings
+stay visible with a warning and **Retry**.
+
 
 With quick calls enabled, channel calls use the same **Copy Meeting Url** button
 as instant and scheduled calls. Clicking it creates the share link and copies it;

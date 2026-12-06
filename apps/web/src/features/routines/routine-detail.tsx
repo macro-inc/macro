@@ -46,7 +46,7 @@ import { RoutineTriggers } from './routine-triggers';
 import { MobileRoutineEditorHeader } from './views/mobile/routine-editor-header';
 import { RoutineDetailView } from './views/routine-detail';
 
-/** The built-in skill for composing routines (crates/system_skills). */
+/** The built-in skill for composing routines (crates/ai/code_mode/system_skills). */
 const COMPOSE_ROUTINES_SKILL = 'Compose Routines';
 
 export function Routine() {
@@ -95,7 +95,6 @@ export function RoutineDetail(props: {
       toast.success('Duplicated');
       open(id);
     },
-    onKept: () => toast.success(t('subRoutines.kept')),
   });
   const remove = () => {
     const entity = source.entity();
@@ -109,10 +108,7 @@ export function RoutineDetail(props: {
         created > 0
           ? t('subRoutines.deleteNote', { count: created })
           : undefined,
-      onFinish: () => {
-        toast.success('Deleted');
-        back();
-      },
+      onFinish: back,
       onError: () => toast.failure('Failed to delete'),
     });
   };

@@ -29,12 +29,14 @@ Every chunk goes, as it arrives, to three places:
 ones): one session at a time; wakes for what it listens for, the agent's
 name said as a word, and the end; at most 5 wakes besides the end, the same
 reason at most every 30 s; ended by `stopListening`, `until`, or the
-10-minute limit; a capture that dies ends it as `failed`. The agent's
+10-minute limit; a capture that dies ends it as `failed`. A speech socket
+that fails marks the result's `transcription` `failed`, and the end's wake
+says so (`transcription-failed.md`) instead of "(no speech)". The agent's
 process serves `/local/listening/{start,stop,now}` on its relay so a
 script's `startListening` reaches the one session (`bridge.ts`).
 
 Each session is one `listening.session` span (ended reason, audio seconds,
-windows judged, transcript lines, wakes) with a GenAI `chat` span per
+windows judged, transcript lines, `listening.transcription`, wakes) with a GenAI `chat` span per
 window (tokens), and the gateway's own spans and usage rows bill it.
 `state/run/listening/now.json` is the session listening now. The indicator
 is the status line's: a session starting or ending kicks the status

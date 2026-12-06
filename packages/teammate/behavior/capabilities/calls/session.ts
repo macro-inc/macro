@@ -204,6 +204,7 @@ export const replyStream = <Flush>({
   working = () => undefined,
   now = () => 0,
   spoke = () => undefined,
+  finished = () => undefined,
 }: {
   readonly replies: AsyncIterable<string | ToolStart>;
   readonly turn: number;
@@ -216,12 +217,19 @@ export const replyStream = <Flush>({
   readonly now?: () => number;
   /** What the agent said in this turn, once it ends or is cut off. */
   readonly spoke?: (text: string) => void;
+  /**
+   * The whole reply, once the brain has finished it and before it has all
+   * played: never for one cut off. `done`: the reply hangs up, its words the
+   * goodbye.
+   */
+  readonly finished?: (text: string, done: boolean) => void;
 }): ReadableStream<string | Flush> => {
   const source = replies[Symbol.asyncIterator]();
   let spoken = '';
   let held = '';
   let open = true;
   let flushed = false;
+  let hangsUp = false;
   const done = () => {
     open = false;
     working(null);
@@ -245,17 +253,20 @@ export const replyStream = <Flush>({
           if (held !== '') controller.enqueue(held);
           spoken += held;
           done();
+          finished(spoken.trim(), hangsUp);
           controller.close();
           return;
         }
         if (typeof read.value !== 'string') {
+          const hangUp = /hang_up$/.test(read.value.tool);
+          if (hangUp) hangsUp = true;
           if (flushed) continue;
           flushed = true;
           if (held !== '') controller.enqueue(held);
           spoken += held;
           held = '';
           controller.enqueue(flush);
-          if (!/hang_up$/.test(read.value.tool)) {
+          if (!hangUp) {
             working(now());
             controller.enqueue('');
           }
@@ -328,6 +339,7 @@ export const agentTurns = <Frame extends Paced, Flush>({
   clip = () => [],
   agent = () => false,
   flush,
+  composed = () => undefined,
 }: {
   readonly brain: Brain;
   readonly speakers: Speakers;
@@ -343,6 +355,8 @@ export const agentTurns = <Frame extends Paced, Flush>({
   /** Whether someone on the call is another AI agent. */
   readonly agent?: (who: string) => boolean;
   readonly flush: Flush;
+  /** A reply's whole text, as soon as the brain has finished it, while it still plays, and whether it hangs up. */
+  readonly composed?: (text: string, done: boolean) => void;
 }): Turns<Frame, Flush> => {
   let turn = 0;
   const known = new Set<string>();
@@ -441,6 +455,7 @@ export const agentTurns = <Frame extends Paced, Flush>({
         },
         now: time.now,
         spoke: addressed.said,
+        finished: composed,
       });
     },
     speak: (text, tts, userTalking) => {

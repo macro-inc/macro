@@ -159,12 +159,12 @@ folder's import round ends. Its enumerate spans read `@outlook.stream_kind:mail_
   (`round_started_at`); a round that began before that column existed is
   covered only from that page, until a resync or re-import restarts it.
 - Turn it off in PostHog: the workers read it every minute
-  (`outlook.feature_flag.refresh` spans with
+  (`feature_flag.refresh` spans with
   `@feature_flag.key:enable-outlook-import-live-pass`), stop claiming live
   passes and start new import rounds unordered. Open passes are deleted as
   their rounds end; nothing needs cleaning up. A worker that cannot read the
-  flag treats it as off and logs "could not read the outlook import live pass
-  flag".
+  flag treats it as off and emits a warning with the `feature_flag.key`
+  field identifying the failed evaluation.
 
 ## Reading notified messages
 
@@ -180,7 +180,7 @@ message read. Folder polls stay as the fallback for missed notifications.
   person property `environment = dev`; widen it to production after a dev
   round trip (send the Outlook test inbox mail, see it in the app within
   seconds). Turn it off in PostHog; the API reads it every minute
-  (`outlook.feature_flag.refresh` spans), and rows already queued are read as
+  (`feature_flag.refresh` spans), and rows already queued are read as
   usual.
 - Nothing is queued for a mailbox whose folders are still importing, or that
   already has 50 live messages due; its folder pages list the rest.
@@ -226,7 +226,7 @@ to a day, or a bug.
 Graph itself throttled more than 2% (warning) or 10% (critical) of the
 Outlook requests that reached it in 15 minutes. The ratio adds 100 requests to
 the denominator, so a quiet quarter hour needs a few more 429s to alert. The
-Redis gate (`crates/email_api_client/src/outbound/microsoft_gate.rs`)
+Redis gate (`crates/email/email_api_client/outbound/src/microsoft_gate.rs`)
 holds every mailbox below Graph's published limits for all Microsoft mail and
 calendar callers together, and a Graph 429 cools the mailbox down, so Graph
 should not throttle. An import reads within a smaller share of those limits

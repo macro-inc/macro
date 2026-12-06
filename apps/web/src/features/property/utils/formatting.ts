@@ -1,4 +1,4 @@
-import { formatCompactCalendarTime } from '@app/features/calendar/utils/time-format';
+import { formatClockTime } from '@app/components/date-time-range/clock-format';
 import { getPropertyOptionLabel } from '@entity/utils/task-properties';
 import { NUMBER_DECIMAL_PLACES } from '../constants';
 import type { DateRangeValue, Property, PropertyOptionValue } from '../types';
@@ -58,10 +58,9 @@ export function formatDateValue(
     day: 'numeric',
     ...(value.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
   }).format(value);
-  const time = formatCompactCalendarTime(
-    value,
-    clockIs12Hour() ? '12-hour' : '24-hour'
-  );
+  const time = formatClockTime(value, clockIs12Hour() ? '12-hour' : '24-hour', {
+    compact: true,
+  });
   return `${day}, ${time}`;
 }
 

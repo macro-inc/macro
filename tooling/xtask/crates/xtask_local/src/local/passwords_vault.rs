@@ -122,7 +122,11 @@ fn copy_bootstrap_credentials(instance: &Instance) -> Result<PathBuf> {
 
 /// Stdout of `command` in the instance's `service` container. Stderr is
 /// dropped: it never carries what we need and must not reach the terminal.
-fn container_output(instance: &Instance, service: &str, command: &[&str]) -> Result<String> {
+pub(super) fn container_output(
+    instance: &Instance,
+    service: &str,
+    command: &[&str],
+) -> Result<String> {
     let container = format!("{}-{service}-1", instance.project_name());
     let output = Command::new("docker")
         .arg("exec")

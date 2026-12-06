@@ -3,13 +3,16 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use email::domain::mailbox::contacts::list::InboxContactsError;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::ErrorResponse;
-use models_email::email::service::address::ContactInfoWithInteraction;
+use email_core::mailbox::contacts::list::InboxContactsError;
+use email_types::email::service::address::ContactInfoWithInteraction;
+use shared_types::response::ErrorResponse;
 use sqlx::types::Uuid;
 use std::collections::HashMap;
 use utoipa::ToSchema;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 // The response returned from the list links endpoint
 #[derive(Debug, serde::Serialize, serde::Deserialize, ToSchema)]

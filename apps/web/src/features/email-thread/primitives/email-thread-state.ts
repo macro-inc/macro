@@ -178,7 +178,8 @@ export type EmailThreadState = {
 
 export function createEmailThreadState(
   threadContext: EmailThreadContext,
-  host: EmailThreadHost = {}
+  host: EmailThreadHost = {},
+  keptDrafts?: Accessor<readonly string[]>
 ): EmailThreadState {
   const threadSnapshot = createThreadSnapshot(threadContext.source);
   const selected = createMemo(() => {
@@ -419,7 +420,7 @@ export function createEmailThreadState(
       : navigationTarget().messageId;
   const hasHandledTarget = () => handledTarget() === navigationTarget();
 
-  const threadDrafts = createThreadDrafts(selected);
+  const threadDrafts = createThreadDrafts(selected, keptDrafts);
   // A reply to a sent message answers the server's id, even while the thread
   // still shows that message under the id it was sent under. It belongs to
   // the card that copy stands in for, as an open reply does.

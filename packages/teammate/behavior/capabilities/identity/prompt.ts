@@ -80,6 +80,32 @@ export const helloScript = ({ script, chat }: HelloScript): string =>
     '}',
   ].join('\n');
 
+/** A string literal a model would write: quoted, or a template with no substitution. */
+const stringLiteral =
+  /^(?:"(?:[^"\\\n\r]|\\.)*"|'(?:[^'\\\n\r]|\\.)*'|`(?:[^`\\$]|\\.|\$(?!\{))*`)$/s;
+
+/**
+ * Whether `source` is the hello's script (`helloScript`) with its
+ * placeholder replaced by one string literal and nothing else: a script
+ * whose type-check is already done (a test checks it), so the first wake's
+ * hello never waits on a cold checker.
+ */
+export const isHelloScript = (
+  source: string,
+  hello: HelloScript = packagedHello
+): boolean => {
+  const [before, after, ...more] = helloScript(hello).split(helloPlaceholder);
+  if (before === undefined || after === undefined || more.length > 0)
+    return false;
+  const trimmed = source.trim();
+  if (!trimmed.startsWith(before) || !trimmed.endsWith(after.trimEnd()))
+    return false;
+  const words = trimmed
+    .slice(before.length, trimmed.length - after.trimEnd().length)
+    .trim();
+  return stringLiteral.test(words);
+};
+
 /**
  * What the agent is asked on the first wake of its life: to say hello, and,
  * when its owner described it when they invited it (`described`), to say it in

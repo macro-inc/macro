@@ -1,29 +1,25 @@
 /**
  * People: what the agent can do with its relationships. How it works is DESIGN.md,
- * next to this file. Everything here stays on this machine: nothing these
+ * next to this file. Everything here is the agent's own: nothing these
  * return goes in notes, tasks, issues, PRs, commits, or Macro docs.
  */
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
+import { parseUserId } from '../../context/user-id.ts';
+import type { Said } from './appraise.ts';
 import { card } from './card.ts';
 import type { PeopleContext } from './context.ts';
 import { forgotten, forgottenReply, remembered } from './memory.ts';
 import { feel, isPerson } from './rules.ts';
-import { CallEvent, callSaid, worthAppraising } from './transcript.ts';
+import { CallEvent, callSaid } from './transcript.ts';
 
 /**
  * The message that asked: Macro's record of it says who its author is.
  * `channelId` and `messageId` are the asking message's own.
  */
 type Asking = { readonly channelId: string; readonly messageId: string };
-
-/** Only a Macro id names a person here. */
-const macroId = (id: string): string => {
-  if (!id.startsWith('macro|')) throw new Error('id: must start with "macro|"');
-  return id;
-};
 
 /**
  * How you feel about someone you're about to deal with, in words, by their
@@ -41,7 +37,7 @@ export const personCard = async (
   { keeping: { store, who }, clock }: Pick<PeopleContext, 'keeping' | 'clock'>,
   { id, private: alone }: { readonly id: string; readonly private?: boolean }
 ): Promise<string> => {
-  const person = await store.load(macroId(id));
+  const person = await store.load(parseUserId(id, 'id'));
   return person === undefined
     ? "You don't know them yet."
     : card(person, alone === true ? 'private' : 'shared', clock.now(), who);
@@ -80,12 +76,16 @@ export const whatIRemember = async (
  * conversation history.
  */
 export const forgetPerson = async (
-  { keeping: { store, who, authorOf } }: Pick<PeopleContext, 'keeping'>,
+  {
+    keeping: { store, who, authorOf },
+    clock,
+  }: Pick<PeopleContext, 'keeping' | 'clock'>,
   { channelId, messageId }: Asking
 ): Promise<string> => {
   const author = await authorOf(channelId, messageId);
   if (!isPerson(author.id, who)) throw new Error('not a person');
-  await store.update(author.id, '', forgotten);
+  const at = isoText(clock.now());
+  await store.update(author.id, '', (person) => forgotten(person, at));
   return forgottenReply;
 };
 
@@ -99,7 +99,7 @@ export const purgePerson = async (
   { keeping: { store } }: Pick<PeopleContext, 'keeping'>,
   { id }: { readonly id: string }
 ): Promise<'removed'> => {
-  await store.remove(macroId(id));
+  await store.remove(parseUserId(id, 'id'));
   return 'removed';
 };
 
@@ -116,30 +116,33 @@ export const peopleReport = async (
   { keeping: { store }, clock }: Pick<PeopleContext, 'keeping' | 'clock'>,
   { id }: { readonly id: string }
 ) => {
-  const person = await store.load(macroId(id));
+  const person = await store.load(parseUserId(id, 'id'));
   return person === undefined
     ? null
     : { feeling: feel(person.events, clock.now()), person };
 };
 
+/** What was said on a call is recorded as the call's. */
+const onCall = (said: Said): Said => ({ ...said, via: 'call' });
+
 /** A call's event log is written by the call's own process: what it holds is parsed, not assumed. */
 const CallEvents = z.array(CallEvent);
 
 /**
- * Record what a 1:1 call showed about the person on it, once you've left the
+ * Record what a call showed about the people on it, once you've left the
  * call.
  *
  * `events` is the call's event log: `turn.heard` lines with `who` (a Macro
- * id) and `text`, and `brain.text` lines with what you said. Only a call with
- * one other voice is appraised: on a group call the room guesses who spoke,
- * and a wrong name on a memory is worse than none. `channelId`, the channel
- * a channel's call was in, is accepted and not needed. It makes one model
- * call and can take a minute: start it and don't wait on it.
- * `callId` mustn't be empty.
+ * id) and `text`, and `brain.text` lines with what you said. Everyone heard
+ * gets an entry, a group call included; on a group call only the lines each
+ * person's own listener heard are read. Only a call with one other voice is
+ * private. `channelId` is the channel a
+ * channel's call was in. It makes model calls and can take a minute or two:
+ * start it and don't wait on it. `callId` mustn't be empty.
  */
 export const appraiseCall = async (
   {
-    keeping: { who, appraise },
+    keeping: { who, observe },
     clock,
   }: Pick<PeopleContext, 'keeping' | 'clock'>,
   input: {
@@ -149,19 +152,23 @@ export const appraiseCall = async (
     readonly events: readonly Readonly<Record<string, unknown>>[];
   }
 ) => {
-  const { callId } = input;
+  const { callId, channelId } = input;
   if (callId === '') throw new Error('callId: empty');
   const events = CallEvents.parse(input.events);
   const said = callSaid(events, callId, isoText(clock.now()), who);
-  return said !== undefined && worthAppraising(said.messages)
-    ? appraise(said.messages, said.context)
-    : [];
+  if (said === undefined) return [];
+  return observe({
+    where: channelId ?? callId,
+    messages: said.messages.map(onCall),
+    context: said.context,
+    present: said.present,
+  });
 };
 
 export const peopleModule = module({
   name: 'people',
   summary:
-    'Your relationships: how you feel about someone, what you remember of them, and forgetting it. All of it stays on this machine.',
+    'Your relationships: how you feel about someone, what you remember of them, and forgetting it. All of it is yours alone.',
   file: import.meta.path,
   functions: {
     personCard,
