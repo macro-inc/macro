@@ -182,11 +182,6 @@ export type FindJumpState =
       readonly hit: ListFindHit;
       /** Pages loaded for this jump so far. */
       readonly pages: number;
-      /**
-       * The step came hard on the one before (a held key): load the list
-       * toward it only if stepping pauses here.
-       */
-      readonly settle: boolean;
     }
   | {
       readonly t: 'extending';
@@ -196,7 +191,7 @@ export type FindJumpState =
     };
 
 export type FindJumpEvent =
-  | { readonly t: 'jump'; readonly hit: ListFindHit; readonly settle: boolean }
+  | { readonly t: 'jump'; readonly hit: ListFindHit }
   /** Enter passed the last loaded match: look in the pages below. */
   | { readonly t: 'extend'; readonly from: number }
   /** A page loaded; look for the row again. */
@@ -212,9 +207,7 @@ const onJumpOrExtend = (
   event: FindJumpEvent
 ): { state: FindJumpState } | undefined => {
   if (event.t === 'jump') {
-    return {
-      state: { t: 'seeking', hit: event.hit, pages: 0, settle: event.settle },
-    };
+    return { state: { t: 'seeking', hit: event.hit, pages: 0 } };
   }
   if (event.t === 'extend') {
     return {
@@ -243,8 +236,7 @@ export const FIND_JUMP_MACHINE: MachineDef<FindJumpState, FindJumpEvent> = {
   },
   extending: {
     on: (state, event) => {
-      // At most one step waits for the next page: more steps while it loads
-      // (a held Enter's repeats) are dropped, so its arrival moves one match.
+      // One step waits for the next page; the controller drops any other.
       if (event.t === 'extend' && event.from === state.from) return undefined;
       if (event.t === 'paged') {
         const next = nextPage(state);

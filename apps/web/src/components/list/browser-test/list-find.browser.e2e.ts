@@ -38,6 +38,7 @@ declare global {
       rowCount: () => number;
       scrollTop: () => number;
       count: () => number;
+      active: () => { index: number; key?: string; shown: boolean };
       insertRow: (title: string) => void;
       forget: () => void;
       reset: () => void;
@@ -222,57 +223,63 @@ test('S6 stepping through 500 matches reads a page per hundred, ahead of the ste
   expect(completed).toBeGreaterThanOrEqual(Math.ceil(500 / 100));
   expect(completed).toBeLessThanOrEqual(Math.ceil(500 / 100) + 1);
   expect(Math.max(...waits)).toBeLessThanOrEqual(300);
-  // Steps come faster than they settle: the list loads toward a match only
-  // where stepping pauses, not at each of the 500.
+  // Each step waits for its match's rows, so a far-row load starts only for
+  // a match below the rows loaded so far, not at each of the 500.
   expect(result.gapLoadsStarted).toBeLessThanOrEqual(10);
 });
 
-test('holding Enter never runs ahead of the pages', async ({ page }) => {
-  // Pages of matches take 300 ms; repeats come every 25 ms, as a held key's
-  // do, from the first match to well past the first page's 100.
+test('holding Enter never names a match that is not on screen', async ({
+  page,
+}) => {
+  // Far rows and pages of matches both take 300 ms; the held key repeats
+  // every 25-30 ms. "beacon" rows are 33 apart, so the steps run through
+  // loaded rows, wait for gap pages of rows below them, and wait at the end
+  // of the first page of 100 matches for the next.
   await open(page, '?latency=300');
   await openFind(page);
-  await typeTerm(page, 'delta');
+  await typeTerm(page, 'beacon');
   await expect(count(page)).toHaveText('100+ matches', { timeout: 5000 });
-  for (let repeat = 0; repeat < 160; repeat += 1) {
-    await page.keyboard.press('Enter');
-    await page.waitForTimeout(25);
+  const samples: { index: number; key?: string; shown: boolean }[] = [];
+  for (let repeat = 0; repeat < 200; repeat += 1) {
+    await page.keyboard.down('Enter');
+    // The frame after the repeat: what the person sees.
+    samples.push(
+      await page.evaluate(async () => {
+        await new Promise((resolve) => requestAnimationFrame(resolve));
+        return window.__find.active();
+      })
+    );
+    await page.waitForTimeout(20);
   }
-  const releasedAt = await page.evaluate(() => performance.now());
+  await page.keyboard.up('Enter');
+  const released = await page.evaluate(() => window.__find.active());
   await page.waitForTimeout(1500);
+  const after = await page.evaluate(() => window.__find.active());
   const result = await counters(page);
-  // The active match after each move: a recount that lands on the same
-  // match (rows appending under it) is no move.
-  const steps = result.active
-    .filter((entry) => entry.index > 0)
-    .filter((entry, i, all) => i === 0 || entry.index !== all[i - 1]?.index);
-  const jumps = steps.slice(1).map((entry, i) => ({
-    by: entry.index - (steps[i]?.index ?? 0),
-    at: entry.at,
-  }));
-  const afterRelease = jumps.filter((jump) => jump.at > releasedAt);
+
+  // Every change of the active match, as the controller made it.
+  const changes = result.active
+    .map((entry) => entry.index)
+    .filter((index, i, all) => index > 0 && index !== all[i - 1]);
+  const moves = changes.slice(1).map((index, i) => index - (changes[i] ?? 0));
+  const hidden = samples.filter((sample) => sample.index > 0 && !sample.shown);
   metric('hold-enter', {
-    repeats: 160,
-    reached: steps.at(-1)?.index,
-    largest_jump: Math.max(...jumps.map((jump) => jump.by)),
-    moves_after_release: afterRelease.length,
-    far_loads_at_once: result.gapLoadsMax,
+    repeats: 200,
+    reached: released.index,
+    moves: changes.length,
+    largest_move: Math.max(...moves),
+    samples_naming_a_match_off_screen: hidden.length,
+    moved_after_keyup: after.index !== released.index,
     far_loads_started: result.gapLoadsStarted,
-    waited_at_page_boundary_ms: Math.round(
-      (steps.find((entry) => entry.index === 101)?.at ?? 0) -
-        (steps.find((entry) => entry.index === 100)?.at ?? 0)
-    ),
+    far_loads_at_once: result.gapLoadsMax,
     page_requests: result.findRequests.filter((r) => r.completed).length,
   });
-  // Every move is one match on, or the wrap back to the first; a page that
-  // lands moves one match, and after release at most the one waiting step.
-  expect(jumps.every((jump) => jump.by === 1 || jump.by < 0)).toBe(true);
-  expect(afterRelease.every((jump) => jump.by === 1)).toBe(true);
-  expect(afterRelease.length).toBeLessThanOrEqual(1);
-  // Only the latest target's far-row load runs, and one starts per pause
-  // (the wait at the page boundary, the release), not one per repeat.
+  // After every repeat the count names the match on screen, and each move is
+  // one match on.
+  expect(hidden).toEqual([]);
+  expect(moves.every((move) => move === 1)).toBe(true);
+  expect(after).toEqual(released);
   expect(result.gapLoadsMax).toBe(1);
-  expect(result.gapLoadsStarted).toBeLessThanOrEqual(4);
 });
 
 test('S7 stepping back from the first match wraps to the last known one', async ({

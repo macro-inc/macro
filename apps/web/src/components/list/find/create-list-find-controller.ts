@@ -42,12 +42,6 @@ const NEXT_PAGE: ListFindHit = { key: '' };
 const READ_DELAY_MS = 120;
 
 /**
- * Steps closer together than this are a held key (or fast presses): the list
- * loads toward a match below its rows only where stepping pauses.
- */
-const STEP_SETTLE_MS = 120;
-
-/**
  * How close to the end of the known matches a step asks for the next page,
  * so the page has usually landed by the time the steps reach it.
  */
@@ -120,7 +114,14 @@ export type CreateListFindControllerOptions<TRow> = {
 /** A jump that is loading list pages to reach its match. */
 export type ListFindProgress = { rows?: number; pages: number };
 
+/** A step's key event: a held key's repeat waits for nothing. */
+export type ListFindStep = { repeat?: boolean };
+
 export type ListFindController = FindBarController & {
+  next: (step?: ListFindStep) => void;
+  previous: (step?: ListFindStep) => void;
+  /** The match on screen the count names, once a step has shown one. */
+  activeKey: Accessor<string | undefined>;
   /** Every match known so far. */
   matchCount: Accessor<number>;
   /** More matches follow the known ones ("3 of 50+"). */
@@ -332,9 +333,9 @@ export function createListFindController<TRow>(
     readMachine.dispatch({ t: 'more' });
   };
 
-  // The list's gap pages toward a far match. Only the latest jump's load
-  // runs: a jump to another match (rapid stepping) cancels the one before,
-  // keeping the rows it already brought.
+  // The list's gap pages toward a far match, one reveal's at a time. A jump
+  // to another match (a wrap, a new term) cancels the one before, keeping
+  // the rows it already brought; Escape stops it.
   let through:
     | { hit: ListFindHit; promise: Promise<void>; abort: AbortController }
     | undefined;
@@ -391,17 +392,8 @@ export function createListFindController<TRow>(
         });
         let live = true;
         let loading = false;
-        // A step in a fast run waits to see whether stepping pauses here
-        // before it loads anything; a lone step loads at once.
-        const [settled, setSettled] = createSignal(
-          !state.settle || state.pages > 0
-        );
-        const timer = settled()
-          ? undefined
-          : setTimeout(() => setSettled(true), STEP_SETTLE_MS);
         onCleanup(() => {
           live = false;
-          clearTimeout(timer);
           cancelLoadThrough(state.hit);
           span.end();
         });
@@ -415,17 +407,23 @@ export function createListFindController<TRow>(
         };
 
         // Reveal the row once it is loaded; until then load the list down
-        // to it, through its gap pages or one ordinary page at a time.
+        // to it, through its gap pages or one ordinary page at a time. The
+        // match becomes the active one only once it is on screen, so the
+        // count never names a match the list doesn't show.
         createEffect(() => {
           const index = rowIndexByKey().get(state.hit.key);
           if (index !== undefined) {
             untrack(() => options.scrollToIndex(index));
+            setActiveKey(state.hit.key);
             span.setAttr('find.revealed', true);
             dispatch({ t: 'done' });
             return;
           }
-          if (loading || !settled()) return;
+          if (loading) return;
           if (!untrack(() => options.paging?.hasMore(state.hit))) {
+            // A match the list can't bring (gone since it was read): step
+            // past it rather than stall on it.
+            setActiveKey(state.hit.key);
             span.setAttr('find.revealed', false);
             dispatch({ t: 'done' });
             return;
@@ -450,21 +448,6 @@ export function createListFindController<TRow>(
           await options.paging?.loadMore(NEXT_PAGE);
           if (live) dispatch({ t: 'paged' });
         };
-
-        // Stepping waits here for the next page: load the list down to the
-        // match it waits on, which a fast run of steps left unloaded.
-        const waitingOn = untrack(() => matches()[state.from - 1]);
-        const loadAhead = options.paging?.loadThrough;
-        if (
-          loadAhead &&
-          waitingOn &&
-          untrack(() => !rowIndexByKey().has(waitingOn.key))
-        ) {
-          fireAndForget(
-            loadThrough(loadAhead, waitingOn),
-            'list-find.load-through'
-          );
-        }
 
         createEffect(() => {
           const found = matches();
@@ -508,19 +491,22 @@ export function createListFindController<TRow>(
     return Math.max(0, index);
   };
 
-  let lastJumpAt = Number.NEGATIVE_INFINITY;
+  // Reveals a match; it becomes active once it is on screen.
   const jumpTo = (index: number) => {
     const hit = matches()[index];
     if (!hit) return;
-    const now = performance.now();
-    const settle = now - lastJumpAt < STEP_SETTLE_MS;
-    lastJumpAt = now;
-    setActiveKey(hit.key);
-    jumpMachine.dispatch({ t: 'jump', hit, settle });
+    jumpMachine.dispatch({ t: 'jump', hit });
     prefetchFrom(index);
   };
 
-  const next = () => {
+  // A step is taken only when the last one is on screen: while a reveal (its
+  // rows loading) or a page of matches is in flight, a step (a held key's
+  // repeat) is dropped, never queued. A held key so moves as fast as the
+  // list can show matches, and nothing moves after it is released.
+  const stepping = () => jumpMachine.state().t !== 'idle';
+
+  const next = (step: ListFindStep = {}) => {
+    if (stepping()) return;
     const count = matches().length;
     const current = activeIndex();
     const target = current === 0 ? firstJumpIndex() : current;
@@ -528,10 +514,13 @@ export function createListFindController<TRow>(
       jumpTo(target);
       return;
     }
-    // Past the last known match: more may come from the read or the list.
+    // Past the last known match: this step waits for the next page (or the
+    // list's next rows) and moves when it lands; a held key's repeat waits
+    // for nothing and is dropped while a page is in flight.
     const read = readMachine.state();
-    const pending = read.t === 'reading' || read.t === 'paging';
-    if (pending || hasMoreMatches()) {
+    const loading = read.t === 'reading' || read.t === 'paging';
+    if (loading && step.repeat) return;
+    if (loading || hasMoreMatches()) {
       jumpMachine.dispatch({ t: 'extend', from: count });
       return;
     }
@@ -541,6 +530,7 @@ export function createListFindController<TRow>(
   // The list's matches start at its top, so stepping back pages nothing: it
   // wraps to the last match known.
   const previous = () => {
+    if (stepping()) return;
     const count = matches().length;
     if (count === 0) return;
     const current = activeIndex();
@@ -609,6 +599,7 @@ export function createListFindController<TRow>(
     setQuery,
     submittedQuery: () => query().trim(),
     activeIndex,
+    activeKey,
     // Typing applies at once; Enter always steps.
     hasUnsubmittedChanges: () => false,
     isPending: () => readMachine.state().t === 'reading',
@@ -617,7 +608,7 @@ export function createListFindController<TRow>(
     canPrevious: () => matches().length > 0,
     open,
     close,
-    submit: next,
+    submit: () => next(),
     next,
     previous,
     setInputEl: (el) => setInputEl(el),

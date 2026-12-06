@@ -26,7 +26,7 @@ export function ListFindBar(props: {
         props.class
       )}
     >
-      <ListFindField listName={props.listName} />
+      <ListFindField controller={props.controller} listName={props.listName} />
       <ListFindCount controller={props.controller} />
       <FindBar.PreviousButton />
       <FindBar.NextButton />
@@ -53,7 +53,10 @@ export function ListFindBar(props: {
  * one, Cmd+G and Cmd+Shift+G too while it has focus (Cmd+G is "group" in a
  * canvas, so it steps only here), and Escape closes the bar.
  */
-function ListFindField(props: { listName: string }) {
+function ListFindField(props: {
+  controller: ListFindController;
+  listName: string;
+}) {
   const { controller, keys } = useFindBarField();
   let input: HTMLInputElement | undefined;
 
@@ -79,8 +82,9 @@ function ListFindField(props: { listName: string }) {
     if (step) {
       event.preventDefault();
       event.stopPropagation();
-      if (event.shiftKey) controller.previous();
-      else controller.next();
+      const step = { repeat: event.repeat };
+      if (event.shiftKey) props.controller.previous(step);
+      else props.controller.next(step);
     }
   };
 

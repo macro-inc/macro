@@ -245,6 +245,20 @@ function Fixture() {
       rowCount: () => rows().length,
       scrollTop: () => viewport()?.scrollTop ?? 0,
       count: () => find.matchCount(),
+      // The active match, and whether its row is in the list's viewport.
+      active: () => {
+        const key = find.activeKey();
+        const index = find.activeIndex();
+        const scroller = viewport();
+        const row = key
+          ? scroller?.querySelector(`[data-list-find-key="${key}"]`)
+          : null;
+        if (!key || !row || !scroller) return { index, key, shown: false };
+        const box = row.getBoundingClientRect();
+        const view = scroller.getBoundingClientRect();
+        const shown = box.bottom > view.top && box.top < view.bottom;
+        return { index, key, shown };
+      },
       // A realtime row written at the top of the list while it is open.
       insertRow: (title: string) => {
         inserted += 1;

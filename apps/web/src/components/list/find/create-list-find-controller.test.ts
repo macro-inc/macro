@@ -203,9 +203,12 @@ describe('createListFindController', () => {
     harness.dispose();
   });
 
-  it('waits at the end of the known matches for the page in flight, then wraps once paging ends', async () => {
+  it('drops a step taken while the next page loads, then steps on from where it was', async () => {
     const plan = createFakePager([['b', 'c'], ['d']], { hold: true });
-    const harness = createHarness({ rows: ROWS, pagers: { plan: plan.pager } });
+    const harness = createHarness({
+      rows: [...ROWS, { id: 'd', title: 'Other' }],
+      pagers: { plan: plan.pager },
+    });
     harness.find.open();
     harness.find.setQuery('plan');
     await vi.advanceTimersByTimeAsync(500);
@@ -216,11 +219,14 @@ describe('createListFindController', () => {
     harness.find.next();
     expect(harness.find.activeIndex()).toBe(2);
     expect(plan.reads()).toBe(2);
-    // Past the last known match while the next page is in flight.
-    harness.find.next();
+    // A held key's repeat past the last known match while the next page is
+    // in flight: dropped, so the page's arrival moves nothing.
+    harness.find.next({ repeat: true });
     expect(harness.find.activeIndex()).toBe(2);
     plan.release();
     await vi.advanceTimersByTimeAsync(0);
+    expect(harness.find.activeIndex()).toBe(2);
+    harness.find.next();
     expect(harness.find.activeIndex()).toBe(3);
 
     // Exhausted: Enter wraps and reads nothing more.
@@ -230,63 +236,113 @@ describe('createListFindController', () => {
     harness.dispose();
   });
 
-  it('a held Enter waits for the page with one step, then moves one match', async () => {
-    const pages = [
-      Array.from({ length: 10 }, (_, i) => `p1-${i}`),
-      Array.from({ length: 10 }, (_, i) => `p2-${i}`),
-    ];
-    const plan = createFakePager(pages, { hold: true });
-    const harness = createHarness({ rows: ROWS, pagers: { plan: plan.pager } });
-    harness.find.open();
-    harness.find.setQuery('plan');
-    await vi.advanceTimersByTimeAsync(500);
-    plan.release();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(harness.find.matchCount()).toBe(12);
-
-    // Key repeats faster than the page: step to the end, then keep going.
-    for (let repeat = 0; repeat < 30; repeat += 1) harness.find.next();
-    expect(harness.find.activeIndex()).toBe(12);
-    expect(plan.reads()).toBe(2);
-
-    // The page lands: exactly one match on, and nothing more after release.
-    plan.release();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(harness.find.activeIndex()).toBe(13);
-    await vi.advanceTimersByTimeAsync(1000);
-    expect(harness.find.activeIndex()).toBe(13);
-
-    // Held repeats go on from there.
-    harness.find.next();
-    expect(harness.find.activeIndex()).toBe(14);
-    harness.dispose();
-  });
-
-  it('jumps to a match below the loaded rows by paging the list down to it', async () => {
-    const plan = createFakePager([['b', 'c', 'd']]);
+  it('a single press past the last known match moves when the page lands', async () => {
+    const plan = createFakePager([['b', 'c'], ['d']], { hold: true });
     const harness = createHarness({
-      rows: ROWS,
-      hasMore: () => true,
+      rows: [...ROWS, { id: 'd', title: 'Other' }],
       pagers: { plan: plan.pager },
     });
     harness.find.open();
     harness.find.setQuery('plan');
     await vi.advanceTimersByTimeAsync(500);
+    plan.release();
+    await vi.advanceTimersByTimeAsync(0);
+    harness.find.next();
+    harness.find.next();
+    harness.find.next();
+    expect(harness.find.activeIndex()).toBe(2);
+    plan.release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(harness.find.activeIndex()).toBe(3);
+    harness.dispose();
+  });
+
+  it('a held Enter moves only as fast as matches show, and nothing moves after it', async () => {
+    // The server's matches, the loaded b and c among them.
+    const pages = [
+      ['b', 'c', ...Array.from({ length: 8 }, (_, i) => `p1-${i}`)],
+      Array.from({ length: 10 }, (_, i) => `p2-${i}`),
+    ];
+    const plan = createFakePager(pages, { hold: true });
+    const shown = pages
+      .flat()
+      .filter((id) => id !== 'b' && id !== 'c')
+      .map((id) => ({ id, title: 'Other' }));
+    const harness = createHarness({
+      rows: [...ROWS, ...shown],
+      pagers: { plan: plan.pager },
+    });
+    harness.find.open();
+    harness.find.setQuery('plan');
+    await vi.advanceTimersByTimeAsync(500);
+    plan.release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(harness.find.matchCount()).toBe(10);
+
+    // Repeats faster than the page: each loaded match shows at once; at the
+    // end of the known ones the repeats are dropped while the page loads.
+    harness.find.next();
+    for (let repeat = 0; repeat < 29; repeat += 1) {
+      harness.find.next({ repeat: true });
+    }
+    expect(harness.find.activeIndex()).toBe(10);
+    expect(plan.reads()).toBe(2);
+
+    // The page landing moves nothing, nor does the release.
+    plan.release();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(harness.find.activeIndex()).toBe(10);
+
+    // A repeat after it lands moves one match.
+    harness.find.next({ repeat: true });
+    expect(harness.find.activeIndex()).toBe(11);
+    harness.dispose();
+  });
+
+  it('a match below the loaded rows becomes active only once it shows, and steps wait for it', async () => {
+    const plan = createFakePager([['b', 'c', 'd', 'e']]);
+    let land: () => void = () => {};
+    const harness = createHarness({
+      rows: [...ROWS, { id: 'e', title: 'Other' }],
+      hasMore: () => true,
+      pagers: { plan: plan.pager },
+    });
+    harness.list.loadMore.mockImplementation(
+      () =>
+        new Promise<void>((resolve) => {
+          land = () => {
+            harness.list.setRows([
+              ...ROWS,
+              { id: 'd', title: 'Plan B' },
+              { id: 'e', title: 'Other' },
+            ]);
+            resolve();
+          };
+        })
+    );
+    harness.find.open();
+    harness.find.setQuery('plan');
+    await vi.advanceTimersByTimeAsync(500);
 
     harness.find.next();
-    expect(harness.list.scrollToIndex).toHaveBeenLastCalledWith(2);
-    // Fast steps load nothing on the way; the list loads toward the match
-    // where stepping pauses, one page that brings it.
-    harness.list.loadMore.mockImplementation(async () => {
-      harness.list.setRows([...ROWS, { id: 'd', title: 'Plan B' }]);
-    });
     harness.find.next();
+    expect(harness.find.activeIndex()).toBe(2);
+    // d is below the loaded rows: its page loads, and the count stays on c.
     harness.find.next();
-    expect(harness.list.loadMore).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(150);
-    expect(harness.list.loadMore).toHaveBeenCalledTimes(1);
     expect(harness.list.loadMore).toHaveBeenCalledWith({ key: 'd' });
+    expect(harness.find.activeIndex()).toBe(2);
+    expect(harness.find.progress()).toBeUndefined();
+    // Repeats while it loads are dropped.
+    harness.find.next();
+    harness.find.next();
+    expect(harness.list.loadMore).toHaveBeenCalledTimes(1);
+
+    land();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(harness.find.activeIndex()).toBe(3);
     expect(harness.list.scrollToIndex).toHaveBeenLastCalledWith(4);
+    harness.find.next();
+    expect(harness.find.activeIndex()).toBe(4);
     expect(harness.list.refresh).not.toHaveBeenCalled();
     harness.dispose();
   });
