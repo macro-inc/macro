@@ -673,6 +673,7 @@ export function createEmailComposeContext(): EmailComposeContext {
         attachments,
         inboxId,
         draftGeneration,
+        onRegistered,
       }) =>
         forward.mutateAsync({
           draftID: draftId,
@@ -680,12 +681,15 @@ export function createEmailComposeContext(): EmailComposeContext {
           attachments: attachments.map(({ attachmentId }) => ({
             attachmentID: attachmentId,
           })),
-          onRegistered: (attachmentId) =>
-            recordForwardedAttachmentRegistration(
-              draftId,
-              draftGeneration ?? 0,
-              attachmentId
-            ),
+          async onRegistered(attachmentId) {
+            if (draftQueueActive())
+              await recordForwardedAttachmentRegistration(
+                draftId,
+                draftGeneration ?? 0,
+                attachmentId
+              );
+            onRegistered?.(attachmentId);
+          },
           linkId: headerId(inboxId),
         }),
       removeAttachment: async ({

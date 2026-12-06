@@ -214,6 +214,7 @@ export interface EmailAttachmentStorage {
     draftId: string;
     attachments: { attachmentId: string }[];
     inboxId?: string;
+    onRegistered?: (attachmentId: string) => void;
   }): Promise<void>;
   removeAttachment(input: EmailAttachmentChange): Promise<void>;
   removeForwardedAttachment(

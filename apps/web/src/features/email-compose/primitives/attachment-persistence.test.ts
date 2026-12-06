@@ -162,6 +162,33 @@ describe('draft attachment persistence', () => {
     expect(state.form.attachments.list()).toEqual([]);
   });
 
+  it('retries only the unregistered files after partial success', async () => {
+    const state = setup(async () => {}, true);
+    const first = {
+      type: 'forwarded' as const,
+      attachmentId: 'first',
+      registrationPending: true,
+      fileName: 'first.txt',
+      mimeType: 'text/plain',
+      fileSize: 1,
+    };
+    state.form.attachments.add(first);
+    state.form.attachments.add({ ...first, attachmentId: 'second' });
+    state.services.addForwardedAttachments.mockImplementationOnce(
+      async ({ onRegistered }) => {
+        onRegistered?.(first.attachmentId);
+        throw new Error('Second file failed');
+      }
+    );
+    await expect(state.persistence.upload('draft')).rejects.toThrow(
+      'Second file failed'
+    );
+    await state.persistence.upload('draft');
+    expect(state.services.addForwardedAttachments).toHaveBeenLastCalledWith(
+      expect.objectContaining({ attachments: [{ attachmentId: 'second' }] })
+    );
+  });
+
   it('requires a replacement draft to register its forwarded attachments', async () => {
     const state = setup(async () => {}, true);
     state.form.attachments.add({

@@ -76,7 +76,7 @@ export function createAttachmentPersistence(options: {
   const registerForwarded = async (
     draft: Omit<
       Parameters<EmailAttachmentStorage['addForwardedAttachments']>[0],
-      'attachments'
+      'attachments' | 'onRegistered'
     >,
     stillCurrent: () => boolean
   ) => {
@@ -99,6 +99,12 @@ export function createAttachmentPersistence(options: {
         await options.services.addForwardedAttachments({
           ...draft,
           attachments,
+          onRegistered: (attachmentId) => {
+            if (stillCurrent())
+              options.attachments.markForwardedRegistered(
+                new Set([attachmentId])
+              );
+          },
         });
         if (!stillCurrent()) return;
         options.attachments.markForwardedRegistered(

@@ -94,7 +94,11 @@ it('retains forwarded registration only for the draft generation that registered
   };
   const save = (generation: number) =>
     runtime.saveLocalDraft({
-      draft: { db_id: 'server', draft_generation: generation },
+      draft: {
+        db_id: 'server',
+        draft_generation: generation,
+        subject: 'Draft',
+      },
       attachments: [pending],
     });
   await save(1);

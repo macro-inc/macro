@@ -1,8 +1,8 @@
+import { draftFormAttachments } from '@app/features/email-compose/core/draft-form-attachments';
 import type {
   DraftAttempt,
   LocalDraft,
 } from '@app/features/email-compose/core/local-draft';
-import { draftFormAttachments } from '@app/features/email-compose/primitives/email-form-state';
 import { crmSnapshotAuthorization } from '@app/lib/urql-solid/authorization';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -53,7 +53,7 @@ import {
   watchLocalEmailSends,
 } from './local-drafts';
 import { emailSendDelivering, isEmailSendIntent } from './send-intent';
-import { fetchAndCacheThread } from './thread';
+import { fetchAndCacheThread, fetchFreshEmailThread } from './thread';
 
 export {
   assertEmailDraftQueueAvailable,
@@ -116,15 +116,45 @@ export async function readEmailDraft(
   ) {
     // The save can settle before the forwarded attachment POSTs. Restore the
     // working copy's intended files when the cached draft lacks them.
-    const pendingForwarded = registeredForwarded
-      ? local?.attachments
-          .filter((file) => file.type === 'forwarded')
-          .filter(
-            (file) =>
-              file.registrationPending === true &&
-              !registeredForwarded.has(file.attachmentId)
+    let attachments;
+    if (local && serverDraft && registeredForwarded) {
+      const missing = local.attachments
+        .filter((file) => file.type === 'forwarded')
+        .filter((file) => !registeredForwarded.has(file.attachmentId));
+      const hasReceipt = missing.some(
+        (file) => file.registrationPending === false
+      );
+      // The cache may predate a receipt or show a removal by another device.
+      const fresh = hasReceipt
+        ? await fetchFreshEmailThread(
+            serverDraft.thread_db_id,
+            serverDraft.db_id
           )
-      : undefined;
+            .then((thread) =>
+              thread.messages.find(
+                (message) => message.db_id === serverDraft.db_id
+              )
+            )
+            .catch(() => undefined)
+        : undefined;
+      if (missing.length) {
+        const saved = draftFormAttachments(fresh ?? serverDraft);
+        const savedIds = new Set(saved.map((file) => file.attachmentId));
+        const sameDraft =
+          !fresh ||
+          (fresh.is_draft &&
+            fresh.draft_generation === serverDraft.draft_generation);
+        const recoverable = sameDraft
+          ? missing.filter(
+              (file) =>
+                !savedIds.has(file.attachmentId) &&
+                (file.registrationPending === true ||
+                  (!fresh && file.registrationPending === false))
+            )
+          : [];
+        attachments = [...saved, ...recoverable];
+      }
+    }
     return {
       draft: serverDraft,
       persistence: selected.identity?.pending
@@ -132,14 +162,7 @@ export async function readEmailDraft(
         : ('committed' as const),
       mutationUuid: local?.key ?? selected.identity?.mutationUuid ?? undefined,
       local: selected.record.isDraft ? local : undefined,
-      ...(pendingForwarded?.length
-        ? {
-            attachments: [
-              ...draftFormAttachments(serverDraft),
-              ...pendingForwarded,
-            ],
-          }
-        : {}),
+      ...(attachments ? { attachments } : {}),
     };
   }
   const discarding = local?.status === 'deleting';

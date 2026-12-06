@@ -8,6 +8,7 @@ crates:
 paths:
   - "apps/web/src/features/email-compose/compose-adapter.ts"
   - "apps/web/src/features/email-compose/context/compose-capabilities.ts"
+  - "apps/web/src/features/email-compose/core/draft-form-attachments.ts"
   - "apps/web/src/features/email-compose/core/local-draft.ts"
   - "apps/web/src/features/email-compose/primitives/attachment-persistence.test.ts"
   - "apps/web/src/features/email-compose/primitives/attachment-persistence.ts"

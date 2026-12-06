@@ -32,6 +32,7 @@ import {
 import type { EmailSendIntent } from './send-intent';
 
 const mocks = vi.hoisted(() => ({
+  fetchFreshEmailThread: vi.fn(),
   readRecordsByKeys: vi.fn(),
   onCacheChanged: vi.fn(),
   onMutationSettled: vi.fn(),
@@ -63,7 +64,10 @@ vi.mock('../client', () => ({ queryClient: { invalidateQueries: vi.fn() } }));
 vi.mock('../soup/cache', () => ({
   invalidateAllSoup: vi.fn(),
 }));
-vi.mock('./thread', () => ({ fetchAndCacheThread: vi.fn() }));
+vi.mock('./thread', () => ({
+  fetchAndCacheThread: vi.fn(),
+  fetchFreshEmailThread: mocks.fetchFreshEmailThread,
+}));
 
 import {
   deleteEmailDraftQueued,
@@ -77,6 +81,7 @@ import {
   executeGraphqlSaveEmailDraft,
   type GraphqlSaveEmailDraftArgs,
 } from './graphql/draft';
+import { mapGraphqlEmailMessage } from './graphql/mapper';
 import { fetchAndCacheThread } from './thread';
 
 const handle = '01991e2a-3111-7000-8000-000000000001';
@@ -521,6 +526,8 @@ it('restores forwarded files when only the body save has settled', async () => {
   ];
   vi.mocked(readLocalDraft).mockResolvedValue(local);
   mocks.readRecordsByKeys.mockResolvedValue(cached);
+  const fresh = mapGraphqlEmailMessage(cached.records[0].record);
+  mocks.fetchFreshEmailThread.mockResolvedValue({ messages: [fresh] });
 
   const reopened = await readEmailDraft(serverId);
   expect(reopened?.draft?.db_id).toBe(serverId);
@@ -529,6 +536,16 @@ it('restores forwarded files when only the body save has settled', async () => {
       attachmentId: 'server-file',
       fileName: 'server.txt',
     }),
+    pending,
+  ]);
+
+  fresh.attachments_forwarded.push({
+    ...fresh.attachments_forwarded[0],
+    attachment_id: 'already-removed',
+  });
+  expect((await readEmailDraft(serverId))?.attachments).toEqual([
+    expect.objectContaining({ attachmentId: 'server-file' }),
+    expect.objectContaining({ attachmentId: 'already-removed' }),
     pending,
   ]);
 });

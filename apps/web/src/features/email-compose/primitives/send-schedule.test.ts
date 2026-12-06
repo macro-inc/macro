@@ -1308,6 +1308,7 @@ describe('send and schedule ordering', () => {
         draftId: 'draft',
         inboxId: 'inbox',
         attachments: [{ attachmentId: 'source-file' }],
+        onRegistered: expect.any(Function),
       });
     } finally {
       state.dispose();
