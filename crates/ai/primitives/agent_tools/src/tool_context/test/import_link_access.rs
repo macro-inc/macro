@@ -757,7 +757,7 @@ async fn an_imported_task_keeps_user_emails_out_of_traces(pool: PgPool) -> anyho
     let subscriber = tracing_subscriber::fmt()
         .with_writer(captured.clone())
         .with_env_filter(tracing_subscriber::EnvFilter::new(
-            "info,ai_tools=debug,import=debug,documents=debug,properties=debug,entity_access_db_utils=debug,model=debug",
+            "info,agent_tools=debug,import=debug,documents=debug,properties=debug,entity_access_db_utils=debug,shared_types=debug",
         ))
         .with_span_events(tracing_subscriber::fmt::format::FmtSpan::NEW)
         .with_ansi(false)
