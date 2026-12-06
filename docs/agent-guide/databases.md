@@ -9,9 +9,12 @@ match its name, including databases with no view history.
 
 Creating from Home immediately shows the table selector with its **+** menu, **Database
 actions**, and **AI** in the top bar; no reload is needed to use them.
-`/database` immediately shows **Creating database…** at the insertion point while
-the creation module loads. Moving the caret keeps that insertion anchored; removing
-it before the module loads cancels creation.
+In a document, `/database` opens a picker over a local placeholder instead of
+creating at once (see [Databases in documents](documents.md#databases-in-documents)).
+Where no picker is mounted, such as message composers, `/database` immediately
+shows **Creating database…** at the insertion point while the creation module
+loads. Moving the caret keeps that insertion anchored; removing it before the
+module loads cancels creation.
 A successful create opens its new editor while database discovery refreshes in
 the background; a slow discovery refresh must not delay the new database card.
 Databases open at
@@ -939,7 +942,8 @@ runs, and preserve existing local data.
 
 ### Embedded database editors
 
-In a document, `/database` creates a database and inserts its expanded editor.
+In a document, `/database` picks an existing database or creates one, then
+inserts its expanded editor.
 Selecting an existing database from `@` inserts a compact chip. Its expand icon
 opens the editor. **Collapse** returns it to a small mention. Cell and schema
 edits use the same database grid and authorization as the standalone app. The

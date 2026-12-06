@@ -1,5 +1,12 @@
 import type { LexicalEditor } from 'lexical';
-import { createSignal, onCleanup, onMount, Show } from 'solid-js';
+import {
+  createEffect,
+  createSignal,
+  on,
+  onCleanup,
+  onMount,
+  Show,
+} from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { MarkdownStackingContext } from '../../constants';
 import {
@@ -72,6 +79,9 @@ export function PendingEmbedPlaceholder(props: {
       marked?.setAttribute(PENDING_EMBED_ATTRIBUTE, placement);
     measure();
   };
+
+  // A newer pick can reuse this placeholder for another block.
+  createEffect(on(() => props.anchor, sync, { defer: true }));
 
   onMount(() => {
     sync();

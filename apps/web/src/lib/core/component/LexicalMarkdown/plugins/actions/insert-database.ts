@@ -60,8 +60,12 @@ export async function embedDatabase(
     context?: ActionContext;
     /** For a database created here: the card takes focus when it mounts. */
     mountFocus?: DatabaseMountFocus;
+    /** False once a newer pick replaced this one: nothing is written then. */
+    isWanted?: () => boolean;
   }
 ): Promise<NodeKey | undefined> {
+  const isWanted = params.isWanted ?? (() => true);
+  if (!isWanted()) return;
   const mentionUuid = await trackDatabaseMention(
     params.context,
     params.databaseId
@@ -69,7 +73,7 @@ export async function embedDatabase(
   let cardKey: NodeKey | undefined;
   editor.update(
     () => {
-      if (!editor.isEditable()) return;
+      if (!editor.isEditable() || !isWanted()) return;
       if (!$restorePendingEmbedSelection(params.anchor)) return;
       const mention = $createDocumentMentionNode({
         documentId: params.databaseId,

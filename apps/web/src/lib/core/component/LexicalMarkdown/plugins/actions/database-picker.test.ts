@@ -1,13 +1,16 @@
+import { createEmptyHistoryState, registerHistory } from '@lexical/history';
 import { registerRichText } from '@lexical/rich-text';
 import {
   $createDocumentCardNode,
   $isDocumentCardNode,
+  COLLABORATION_TAG,
   SupportedNodeTypes,
 } from '@macro-inc/lexical-core';
 import {
   $createParagraphNode,
   $createTextNode,
   $getRoot,
+  CAN_UNDO_COMMAND,
   createEditor,
   type LexicalEditor,
   REDO_COMMAND,
@@ -103,13 +106,13 @@ function addCard(editor: LexicalEditor, databaseId: string) {
   );
 }
 
-function removeCards(editor: LexicalEditor) {
+function removeCards(editor: LexicalEditor, tag?: string) {
   editor.update(
     () => {
       for (const card of $getRoot().getChildren().filter($isDocumentCardNode))
         card.remove();
     },
-    { discrete: true }
+    { discrete: true, tag }
   );
 }
 
@@ -144,9 +147,19 @@ describe('the database picker command', () => {
 });
 
 describe('trashing a created database on undo', () => {
-  function tracked() {
+  function tracked(history: 'lexical' | 'collaborative' = 'lexical') {
     let time = 0;
     const editor = documentEditor();
+    // History starts from the document as loaded, so the first edit can be undone.
+    if (history === 'lexical')
+      registerHistory(
+        editor,
+        {
+          ...createEmptyHistoryState(),
+          current: { editor, editorState: editor.getEditorState() },
+        },
+        0
+      );
     const trash = vi.fn();
     const restore = vi.fn();
     const created = registerCreatedDatabaseUndo(editor, {
@@ -165,25 +178,73 @@ describe('trashing a created database on undo', () => {
     };
   }
 
-  it('trashes when Undo removes the embed and restores when Redo returns it', () => {
+  it('trashes when Undo removes the embed and restores when Redo returns it', async () => {
     const { editor, trash, restore, created } = tracked();
     addCard(editor, 'db-1');
     created.add('db-1');
     editor.dispatchCommand(UNDO_COMMAND, undefined);
-    removeCards(editor);
+    expect(
+      editor.read(() => $getRoot().getChildren().filter($isDocumentCardNode))
+    ).toHaveLength(0);
     expect(trash).toHaveBeenCalledExactlyOnceWith('db-1');
     editor.dispatchCommand(REDO_COMMAND, undefined);
-    addCard(editor, 'db-1');
+    // Redo commits on the next microtask.
+    await Promise.resolve();
     expect(restore).toHaveBeenCalledExactlyOnceWith('db-1');
   });
 
-  it('leaves the database alone when the embed is deleted without Undo', () => {
-    const { editor, trash, created, advance } = tracked();
+  it('trashes when a collaborative Undo removes the embed in its next update', () => {
+    const { editor, trash, created } = tracked('collaborative');
     addCard(editor, 'db-1');
     created.add('db-1');
+    editor.dispatchCommand(CAN_UNDO_COMMAND, true);
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    removeCards(editor, COLLABORATION_TAG);
+    expect(trash).toHaveBeenCalledExactlyOnceWith('db-1');
+  });
+
+  it('leaves the database alone when the embed is deleted without Undo', () => {
+    const { editor, trash, created } = tracked();
+    addCard(editor, 'db-1');
+    created.add('db-1');
+    removeCards(editor);
+    expect(trash).not.toHaveBeenCalled();
+  });
+
+  it('ignores a collaborator removing the embed after an Undo of something else', async () => {
+    const { editor, trash, created } = tracked();
+    addCard(editor, 'db-1');
+    created.add('db-1');
+    editor.update(
+      () =>
+        $getRoot().append($createParagraphNode().append($createTextNode('x'))),
+      { discrete: true }
+    );
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    // The Undo commits on the next microtask; the collaborator's update comes later.
+    await Promise.resolve();
+    removeCards(editor, COLLABORATION_TAG);
+    expect(trash).not.toHaveBeenCalled();
+  });
+
+  it('ignores a collaborator removing the embed after an Undo with nothing to undo', () => {
+    const { editor, trash, created } = tracked('collaborative');
+    addCard(editor, 'db-1');
+    created.add('db-1');
+    editor.dispatchCommand(CAN_UNDO_COMMAND, false);
+    editor.dispatchCommand(UNDO_COMMAND, undefined);
+    removeCards(editor, COLLABORATION_TAG);
+    expect(trash).not.toHaveBeenCalled();
+  });
+
+  it('ignores a step whose update never arrived in time', () => {
+    const { editor, trash, created, advance } = tracked('collaborative');
+    addCard(editor, 'db-1');
+    created.add('db-1');
+    editor.dispatchCommand(CAN_UNDO_COMMAND, true);
     editor.dispatchCommand(UNDO_COMMAND, undefined);
     advance(5000);
-    removeCards(editor);
+    removeCards(editor, COLLABORATION_TAG);
     expect(trash).not.toHaveBeenCalled();
   });
 
@@ -191,17 +252,6 @@ describe('trashing a created database on undo', () => {
     const { editor, trash } = tracked();
     addCard(editor, 'existing');
     editor.dispatchCommand(UNDO_COMMAND, undefined);
-    removeCards(editor);
-    expect(trash).not.toHaveBeenCalled();
-  });
-
-  it('ignores a card that changes after a no-op Undo', () => {
-    const { editor, trash, created } = tracked();
-    addCard(editor, 'db-1');
-    created.add('db-1');
-    removeCards(editor);
-    editor.dispatchCommand(UNDO_COMMAND, undefined);
-    addCard(editor, 'other');
     expect(trash).not.toHaveBeenCalled();
   });
 
@@ -211,12 +261,6 @@ describe('trashing a created database on undo', () => {
     addCard(editor, 'db-1');
     created.add('db-1');
     editor.dispatchCommand(UNDO_COMMAND, undefined);
-    editor.update(
-      () => {
-        $getRoot().getChildren().find($isDocumentCardNode)?.remove();
-      },
-      { discrete: true }
-    );
     expect(trash).not.toHaveBeenCalled();
   });
 });

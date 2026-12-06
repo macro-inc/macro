@@ -23,8 +23,8 @@ export type PendingEmbedAnchor = {
   blockKey: NodeKey;
   /** The caret when the command ran, to insert at or return to. */
   point: { key: NodeKey; offset: number; type: 'text' | 'element' };
-  /** The caret node's text then: an edit since, by anyone, moves the offset. */
-  text: string;
+  /** The caret's surroundings then: an edit since, by anyone, moves the offset. */
+  shape: string;
 };
 
 /** DOM-only marker on the anchor block; Lexical never reads or saves it. */
@@ -46,6 +46,20 @@ function $blockOf(key: NodeKey): ElementNode | null {
   return $isElementNode(block) ? block : null;
 }
 
+/**
+ * What the point's offset counts: a text node's characters, or an element's
+ * children (each by key and text, since a reformat keeps keys but moves text).
+ */
+function $pointShape(point: PendingEmbedAnchor['point']): string | undefined {
+  const node = $getNodeByKey(point.key);
+  if (!node?.isAttached()) return;
+  if (point.type === 'text' || !$isElementNode(node))
+    return node.getTextContent();
+  return JSON.stringify(
+    node.getChildren().map((child) => [child.getKey(), child.getTextContent()])
+  );
+}
+
 /** The caret's block and position, when the caret is a collapsed range. */
 export function $capturePendingEmbedAnchor(): PendingEmbedAnchor | null {
   const selection = $getSelection();
@@ -53,11 +67,8 @@ export function $capturePendingEmbedAnchor(): PendingEmbedAnchor | null {
   const { key, offset, type } = selection.anchor;
   const block = $blockOf(key);
   if (!block) return null;
-  return {
-    blockKey: block.getKey(),
-    point: { key, offset, type },
-    text: selection.anchor.getNode().getTextContent(),
-  };
+  const point = { key, offset, type };
+  return { blockKey: block.getKey(), point, shape: $pointShape(point) ?? '' };
 }
 
 /** Where the placeholder goes, or undefined once its block is gone. */
@@ -71,8 +82,8 @@ export function $pendingEmbedPlacement(
 
 /**
  * Puts the caret back where the command ran, or at the end of its block when
- * that text has since changed, here or by a collaborator. False when the
- * block is gone.
+ * what the offset counts has since changed, here or by a collaborator. False
+ * when the block is gone.
  */
 export function $restorePendingEmbedSelection(
   anchor: PendingEmbedAnchor
@@ -80,8 +91,7 @@ export function $restorePendingEmbedSelection(
   const block = $getNodeByKey(anchor.blockKey);
   if (!$isElementNode(block) || !block.isAttached()) return false;
   const { key, offset, type } = anchor.point;
-  const node = $getNodeByKey(key);
-  if (node?.isAttached() && node.getTextContent() === anchor.text) {
+  if ($pointShape(anchor.point) === anchor.shape) {
     const selection = $createRangeSelection();
     selection.anchor.set(key, offset, type);
     selection.focus.set(key, offset, type);

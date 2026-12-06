@@ -86,7 +86,7 @@ export type DatabaseRecordsActions = {
   createRecord: () => Promise<boolean>;
   /** Saves a record with its values set; resolves whether it was saved. */
   createRow: (creation: RecordCreation) => Promise<boolean>;
-  focusFirstCell: () => Promise<void>;
+  focusFirstCell: (canFocus?: () => boolean) => Promise<void>;
   focusColumn: (columnId: string) => boolean;
   openRecord: (rowId: string) => void;
   pending: Accessor<boolean>;

@@ -423,11 +423,26 @@ static renderer's `StaticPromptBlock`.
 ## Databases in documents
 
 Opening the slash menu with `/` lists Normal Text, headings, and the other
-Markdown options before Query and Database. Typing `/database` selects
-**Database**: it creates an Untitled database with its first table and Name
-column, then inserts its live editor at the command's position. Rename the
-database in the embedded header. A failed create clears its pending placeholder;
-removing the placeholder while creation runs does not insert elsewhere.
+Markdown options before Query and Database. In a document (and other
+collaborative markdown surfaces), typing `/database` selects **Database** and
+shows a dashed placeholder at the command's position with a picker: a search
+field, **New empty database**, then existing databases, newest first, five at a
+time with **Show more**. Nothing is written to the document or the drive until
+a row is confirmed, so collaborators and version history never see the
+placeholder. Esc, or moving focus out of the picker, removes it; Esc returns
+the caret to where the command ran. Deleting the placeholder's block, here or
+by a collaborator, ends the pick.
+
+Choosing an existing database embeds it without creating anything. Choosing
+**New empty database** creates an Untitled database and focuses its empty name
+field: typing saves the name, Enter or ArrowDown moves to the first cell, Esc
+returns the caret to the document below the card. When the search has no match,
+the create row uses the typed name and focus goes to the first cell instead.
+Undo right after creating removes the card and moves the new database to the
+trash; Redo restores both. Deleting the card any other way keeps the database.
+A failed create or embed removes the placeholder and shows a toast; a database
+created for a block that was deleted meanwhile is moved to the trash. Message
+composers and the New document composer still create immediately.
 
 Selecting a database from `@` inserts a compact mention. Use its **Expand database**
 icon to open the inline editor. Databases created with `/database` start expanded.

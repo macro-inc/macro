@@ -212,6 +212,7 @@ export function FloatingDatabasePicker(props: { canEdit?: Accessor<boolean> }) {
     return Telemetry.span('markdown.database_picker.embed', async (span) => {
       span.setAttr('database.id', row.id);
       span.setAttr('database.created', false);
+      span.setAttr('document.id', current.context?.sourceDocumentId ?? '');
       const embedded = await span.run(() =>
         fromPromise(
           embedDatabase(lexical, {
@@ -219,6 +220,7 @@ export function FloatingDatabasePicker(props: { canEdit?: Accessor<boolean> }) {
             databaseId: row.id,
             name: row.name,
             context: current.context,
+            isWanted: () => isCurrent(saving),
           }),
           (error) => error
         )
@@ -247,9 +249,16 @@ export function FloatingDatabasePicker(props: { canEdit?: Accessor<boolean> }) {
     setPending(saving);
     return Telemetry.span('markdown.database_picker.embed', async (span) => {
       span.setAttr('database.created', true);
+      span.setAttr('document.id', current.context?.sourceDocumentId ?? '');
       const result = await span.span(
         'markdown.database_picker.create',
-        async () => await createDatabase({ name, source: 'slash-menu' })
+        async () =>
+          // A rejected request must still end the pick, like a refused one.
+          await fromPromise(
+            (async () =>
+              await createDatabase({ name, source: 'slash-menu' }))(),
+            (error): unknown => error
+          ).andThen((created) => created)
       );
       if (result.isErr()) {
         span.setAttr('error', 'create_failed');
@@ -267,6 +276,7 @@ export function FloatingDatabasePicker(props: { canEdit?: Accessor<boolean> }) {
             name,
             context: current.context,
             mountFocus: typedName ? 'firstCell' : 'title',
+            isWanted: () => isCurrent(saving),
           }),
           (error) => error
         )
@@ -445,7 +455,7 @@ function DatabasePickerPanel(props: {
     <ScopedPortal scope="local">
       <MenuLayer>
         <div
-          class="menu-surface z-action-menu flex max-h-[360px] w-[340px] max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-1.5 cursor-default select-none"
+          class="menu-surface z-action-menu flex max-h-[360px] w-max min-w-[340px] max-w-[min(480px,calc(100vw-1rem))] flex-col overflow-hidden p-1.5 cursor-default select-none"
           use:floatWithElement={{
             element: () => props.anchor,
             spacing: 8,

@@ -1,7 +1,9 @@
 import { EntityIcon } from '@core/component/EntityIcon';
 import { openDocument } from '@core/component/LexicalMarkdown/component/core/BlockLink';
+import { LexicalWrapperContext } from '@core/component/LexicalMarkdown/context/LexicalWrapperContext';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { createLatestValueSender } from '@core/util/latestValueSender';
 import { isFocusUnclaimed } from '@core/util/unclaimedFocus';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
@@ -14,12 +16,14 @@ import { useDatabaseTableChangedSync } from '@queries/storage/databases-sync';
 import type { DatabaseView } from '@service-storage/generated/schemas/databaseView';
 import { getEntityGraphqlClient } from '@service-storage/graphql-soup';
 import { Button, Card, Tooltip } from '@ui';
+import { $getSelection } from 'lexical';
 import {
   createEffect,
   createMemo,
   createSignal,
   onCleanup,
   Show,
+  useContext,
 } from 'solid-js';
 import { match } from 'ts-pattern';
 import { DatabaseEditorToolbar } from '../database/components/database-editor-toolbar';
@@ -64,24 +68,38 @@ export function DocumentDatabase(props: {
     props.mountFocus === 'firstCell'
   );
   let card: HTMLDivElement | undefined;
+  const editor = useContext(LexicalWrapperContext)?.editor;
+  // Only take focus nobody else has. Inserting the card clears the editor's
+  // selection, but its root keeps DOM focus: that still counts as free.
+  const canTakeFocus = () =>
+    isFocusUnclaimed(card) ||
+    (!!editor &&
+      editor.getRootElement() === document.activeElement &&
+      editor.getEditorState().read(() => $getSelection() === null));
   // The grid hands over its actions once it mounts, after the title focus.
   // By then the person may be elsewhere: only take focus nobody else has.
   createEffect(() => {
     const actions = recordActions();
     if (!wantsFirstCell() || !actions) return;
     setWantsFirstCell(false);
-    if (isFocusUnclaimed(card))
-      fireAndForget(actions.focusFirstCell(), 'database-view');
+    if (canTakeFocus())
+      fireAndForget(actions.focusFirstCell(canTakeFocus), 'database-view');
   });
-  /** Saves `next` as the name; answers whether it was saved. */
+  // Both title controls save through one queue, so a slow draft save can
+  // never land after a rename made in the title that replaced it.
+  const names = createLatestValueSender<string>({
+    surface: 'database-view',
+    send: (next) =>
+      renameDatabase(getEntityGraphqlClient(), databaseId, next).match(
+        () => true,
+        (failure) => {
+          toast.failure(databaseEntityMessage(failure, 'rename'));
+          return false;
+        }
+      ),
+  });
   const rename = (next: string) =>
-    renameDatabase(getEntityGraphqlClient(), databaseId, next).match(
-      () => true,
-      (failure) => {
-        toast.failure(databaseEntityMessage(failure, 'rename'));
-        return false;
-      }
-    );
+    fireAndForget(names.send(next), 'database-view');
   const exitDraft = (exit: DraftTitleExit) => {
     setDrafting(false);
     match(exit)
@@ -209,16 +227,14 @@ export function DocumentDatabase(props: {
               <DatabaseTitle
                 name={name()}
                 canEdit={canEdit() && !props.collapsed}
-                onRename={(next) =>
-                  fireAndForget(rename(next), 'database-view')
-                }
+                onRename={rename}
               />
             }
           >
             <DatabaseDraftTitle
               onRename={rename}
               onExit={exitDraft}
-              canTakeFocus={() => isFocusUnclaimed(card)}
+              canTakeFocus={canTakeFocus}
             />
           </Show>
         </div>

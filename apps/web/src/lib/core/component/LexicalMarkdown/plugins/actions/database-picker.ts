@@ -1,10 +1,19 @@
+import { createLatestValueSender } from '@core/util/latestValueSender';
 import { mergeRegister } from '@lexical/utils';
-import { $isDocumentCardNode, DocumentCardNode } from '@macro-inc/lexical-core';
+import {
+  $isDocumentCardNode,
+  COLLABORATION_TAG,
+  DocumentCardNode,
+} from '@macro-inc/lexical-core';
 import {
   $getNodeByKey,
+  CAN_REDO_COMMAND,
+  CAN_UNDO_COMMAND,
   COMMAND_PRIORITY_CRITICAL,
   COMMAND_PRIORITY_NORMAL,
   createCommand,
+  type EditorState,
+  HISTORIC_TAG,
   type LexicalCommand,
   type LexicalEditor,
   type NodeKey,
@@ -84,20 +93,32 @@ export function databasePickerRows(
   return rows;
 }
 
-/** How long after Undo or Redo a card's removal or return counts as that step. */
+/** How long an applied Undo or Redo may take to reach the editor. */
 const HISTORY_STEP_WINDOW_MS = 1000;
 
 type HistoryStep = { kind: 'undo' | 'redo'; at: number };
+
+/** Whether `next` holds any node `prev` does not: an update that wrote nothing keeps every node. */
+function changedNodes(prev: EditorState, next: EditorState) {
+  if (prev._nodeMap.size !== next._nodeMap.size) return true;
+  for (const [key, node] of next._nodeMap)
+    if (prev._nodeMap.get(key) !== node) return true;
+  return false;
+}
+
+/** Tags of the update that applies an Undo or Redo, local or collaborative. */
+const $isHistoryUpdate = (tags: ReadonlySet<string>) =>
+  tags.has(HISTORIC_TAG) || tags.has(COLLABORATION_TAG);
 
 /**
  * Moves a database this editor created to the trash when Undo removes its
  * embed, and takes it back out when Redo restores the embed. Deleting the
  * embed any other way leaves the database alone.
  *
- * Collaborative documents undo through their CRDT, whose updates carry no
- * history tag, so a step is recognised by the Undo or Redo command that ran
- * just before the cards changed. Only the cards a change removed or added
- * count: a later unrelated change in the window trashes nothing.
+ * A step counts only when the history had something to undo or redo, and only
+ * for the first history update after it: Lexical history tags that update
+ * `historic`, a collaborative document applies it as its next CRDT update.
+ * Only the cards that update removed or added count.
  */
 export function registerCreatedDatabaseUndo(
   editor: LexicalEditor,
@@ -112,9 +133,12 @@ export function registerCreatedDatabaseUndo(
   const trashed = new Set<string>();
   const cards = new Map<NodeKey, string>();
   let step: HistoryStep | undefined;
+  let canUndo = false;
+  let canRedo = false;
 
   const markStep = (kind: HistoryStep['kind']) => {
-    step = { kind, at: now() };
+    const possible = kind === 'undo' ? canUndo : canRedo;
+    step = possible ? { kind, at: now() } : undefined;
     return false;
   };
 
@@ -148,9 +172,25 @@ export function registerCreatedDatabaseUndo(
       () => markStep('redo'),
       COMMAND_PRIORITY_CRITICAL
     ),
+    editor.registerCommand(
+      CAN_UNDO_COMMAND,
+      (payload) => {
+        canUndo = payload;
+        return false;
+      },
+      COMMAND_PRIORITY_CRITICAL
+    ),
+    editor.registerCommand(
+      CAN_REDO_COMMAND,
+      (payload) => {
+        canRedo = payload;
+        return false;
+      },
+      COMMAND_PRIORITY_CRITICAL
+    ),
     editor.registerMutationListener(
       DocumentCardNode,
-      (mutations) => {
+      (mutations, { updateTags }) => {
         const removed = new Set<string>();
         const added = new Set<string>();
         editor.getEditorState().read(() => {
@@ -174,10 +214,18 @@ export function registerCreatedDatabaseUndo(
             }
           }
         });
-        settle(removed, added);
+        if ($isHistoryUpdate(updateTags)) settle(removed, added);
       },
       { skipInitialization: false }
-    )
+    ),
+    // Mutation listeners run before update listeners: the step's own update
+    // has settled by now, and nothing after it belongs to the step. Lexical
+    // history first commits an unchanged update carrying its tag, so only an
+    // update that changed nodes ends the step.
+    editor.registerUpdateListener(({ tags, editorState, prevEditorState }) => {
+      if (!step || !$isHistoryUpdate(tags)) return;
+      if (changedNodes(prevEditorState, editorState)) step = undefined;
+    })
   );
 
   return {
@@ -199,32 +247,27 @@ export function createDatabaseTrashReconciler(effects: {
   trash: (databaseId: string) => Promise<boolean>;
   restore: (databaseId: string) => Promise<boolean>;
 }) {
-  const wanted = new Map<string, DatabaseTrashState>();
-  const applied = new Map<string, DatabaseTrashState>();
-  const running = new Set<string>();
-
-  const converge = async (databaseId: string): Promise<void> => {
-    const want = wanted.get(databaseId) ?? 'live';
-    if (want === (applied.get(databaseId) ?? 'live')) return;
-    const done =
-      want === 'trashed'
-        ? await effects.trash(databaseId)
-        : await effects.restore(databaseId);
-    if (!done) return;
-    applied.set(databaseId, want);
-    await converge(databaseId);
+  const senders = new Map<
+    string,
+    ReturnType<typeof createLatestValueSender<DatabaseTrashState>>
+  >();
+  const senderFor = (databaseId: string) => {
+    const known = senders.get(databaseId);
+    if (known) return known;
+    const sender = createLatestValueSender<DatabaseTrashState>({
+      initial: 'live',
+      same: (applied, next) => applied === next,
+      surface: 'database-picker',
+      send: (state) =>
+        state === 'trashed'
+          ? effects.trash(databaseId)
+          : effects.restore(databaseId),
+    });
+    senders.set(databaseId, sender);
+    return sender;
   };
-
   return {
-    set: async (databaseId: string, state: DatabaseTrashState) => {
-      wanted.set(databaseId, state);
-      if (running.has(databaseId)) return;
-      running.add(databaseId);
-      try {
-        await converge(databaseId);
-      } finally {
-        running.delete(databaseId);
-      }
-    },
+    set: (databaseId: string, state: DatabaseTrashState) =>
+      senderFor(databaseId).send(state),
   };
 }

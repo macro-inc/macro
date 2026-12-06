@@ -14,6 +14,7 @@ import {
   $isTextNode,
   $nodesOfType,
   createEditor,
+  type ParagraphNode,
 } from 'lexical';
 import { err, ok, type Result } from 'neverthrow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -322,6 +323,64 @@ describe('embedding a chosen database at a pending embed', () => {
       expect(children[0]?.getTextContent()).toBe('Well. Before. After.');
       expect($isDocumentCardNode(children[1])).toBe(true);
     });
+  });
+
+  it('embeds after the block once the children an element offset counts changed', async () => {
+    const editor = documentEditor();
+    let anchor!: PendingEmbedAnchor;
+    editor.update(
+      () => {
+        const bold = $createTextNode('ab').toggleFormat('bold');
+        const plain = $createTextNode('cd');
+        const paragraph = $createParagraphNode().append(bold, plain);
+        $getRoot().clear().append(paragraph);
+        paragraph.select(1, 1);
+        const captured = $capturePendingEmbedAnchor();
+        if (!captured) throw new Error('No anchor');
+        anchor = captured;
+      },
+      { discrete: true }
+    );
+    expect(anchor.point.type).toBe('element');
+    // A collaborator moves the bold boundary: same text, same keys, new split.
+    editor.update(
+      () => {
+        const [bold, plain] = $getRoot()
+          .getFirstChildOrThrow<ParagraphNode>()
+          .getChildren();
+        if (!$isTextNode(bold) || !$isTextNode(plain))
+          throw new Error('Missing text');
+        bold.setTextContent('a');
+        plain.setTextContent('bcd');
+      },
+      { discrete: true }
+    );
+    await embedDatabase(editor, {
+      anchor,
+      databaseId: 'existing',
+      name: 'Roadmap',
+    });
+    editor.read(() => {
+      const children = $getRoot().getChildren();
+      expect(children[0]?.getTextContent()).toBe('abcd');
+      expect($isDocumentCardNode(children[1])).toBe(true);
+    });
+  });
+
+  it('writes nothing once a newer pick replaced this one', async () => {
+    const { editor, anchor } = anchored();
+    const key = await embedDatabase(editor, {
+      anchor,
+      databaseId: 'existing',
+      name: 'Roadmap',
+      context: { sourceDocumentId: 'doc-1' },
+      isWanted: () => false,
+    });
+    expect(key).toBeUndefined();
+    expect(editor.read(() => $getRoot().getTextContent())).toBe(
+      'Before. After.'
+    );
+    expect(mocks.track).not.toHaveBeenCalled();
   });
 
   it('writes nothing and releases the mention once the block is gone', async () => {
