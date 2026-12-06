@@ -95,7 +95,10 @@ impl ToolCallSpan {
             Ok(Ok(output)) => {
                 if self.policy.capture {
                     match serde_json::to_value(output) {
-                        Ok(value) => self.record_result(&value),
+                        Ok(mut value) => {
+                            crate::transient_media::strip_transient_images(&mut value);
+                            self.record_result(&value)
+                        }
                         Err(error) => tracing::debug!(
                             error = ?error,
                             tool_name = %self.tool_name,

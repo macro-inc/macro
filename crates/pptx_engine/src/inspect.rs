@@ -14,7 +14,8 @@ use crate::model::shape::{
 use crate::model::table::{Table, deck_table_styles, table_style_name};
 use crate::model::table_style::{builtin_style, builtin_styles};
 use crate::model::text::{
-    Align, Anchor, BulletKind, Link, Paragraph, RunKind, RunProps, Strike, Underline, read_link,
+    Align, Anchor, BulletKind, Link, Paragraph, RunKind, RunProps, Strike, TextBody, Underline,
+    read_link,
 };
 use crate::opc::rel_type;
 use crate::path::Affine;
@@ -59,7 +60,9 @@ pub use equations::{EquationLayout, EquationOutline};
 
 mod equations;
 
-pub use format::{BackgroundOutline, BodyOutline, GradientOutline, LineOutline};
+pub use format::{
+    BackgroundOutline, BodyOutline, GradientOutline, LineOutline, ParagraphFormatOutline,
+};
 
 mod format;
 
@@ -100,6 +103,10 @@ pub struct ParagraphOutline {
     /// The paragraph's equations, in order.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub equations: Vec<EquationOutline>,
+    /// The paragraph's effective alignment, indents and spacing, inherited
+    /// or not (shapes whose text the model resolves).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub format: Option<ParagraphFormatOutline>,
 }
 
 /// A table's cell text and grid.
@@ -603,9 +610,14 @@ pub fn dom_paragraph_text(doc: &XmlDoc, p: NodeId) -> String {
         .collect()
 }
 
-fn paragraphs_of(doc: &XmlDoc, body: NodeId) -> Vec<ParagraphOutline> {
+/// `resolved` is the shape's text as the model resolves it, which gives each
+/// paragraph its effective format.
+fn paragraphs_of(doc: &XmlDoc, body: NodeId, resolved: Option<&TextBody>) -> Vec<ParagraphOutline> {
     doc.children_named(body, Ns::A, "p")
         .map(|p| ParagraphOutline {
+            format: resolved
+                .and_then(|t| t.paragraphs.iter().find(|r| r.node == p))
+                .map(|r| format::paragraph_format(&r.props)),
             equations: equations::paragraph_equations(doc, p),
             text: dom_paragraph_text(doc, p),
             level: doc
@@ -844,7 +856,9 @@ fn shape_outline(s: &Shape, groups: &[GroupSpace], media: &Media) -> ShapeOutlin
             .map(|t| t.body.vert)
             .filter(|v| v.is_vertical())
             .map(|v| v.as_str()),
-        paragraphs: tx_body.map(|b| paragraphs_of(doc, b)).unwrap_or_default(),
+        paragraphs: tx_body
+            .map(|b| paragraphs_of(doc, b, s.text.as_ref()))
+            .unwrap_or_default(),
         table,
         chart,
         picture,

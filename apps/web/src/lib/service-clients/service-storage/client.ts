@@ -1869,6 +1869,17 @@ export const storageServiceClient = {
     return result;
   },
 
+  /** A PNG an AI tool rendered from this deck, read with the viewer's access. */
+  async getPresentationRender(args: {
+    documentId: string;
+    fileId: string;
+  }): Promise<Result<Uint8Array, ResultError<FetchWithTokenErrorCode>[]>> {
+    return dssFetch<Uint8Array>(
+      `/documents/${encodeURIComponent(args.documentId)}/presentation/renders/${encodeURIComponent(args.fileId)}`,
+      { method: 'GET' }
+    );
+  },
+
   async fetchCachedSnapshot(
     documentId: string
   ): Promise<Result<Uint8Array, ResultError<FetchWithTokenErrorCode>[]>> {
