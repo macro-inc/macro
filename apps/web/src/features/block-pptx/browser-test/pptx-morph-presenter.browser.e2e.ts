@@ -118,6 +118,57 @@ test('Morph glides objects shared by two slides in the show', async ({
   await page.keyboard.press('Escape');
 });
 
+test('Next pressed while the first slide draws still plays Morph', async ({
+  page,
+}) => {
+  await open(page);
+  const first = (await outline(page)).slides[0];
+  await page.evaluate(
+    (slide) =>
+      window.pptxFixture.externalEdit([{ op: 'duplicateSlide', slide }]),
+    first.id
+  );
+  await expect(page.getByTestId('pptx-thumbnail')).toHaveCount(9);
+  await page.getByTestId('pptx-thumbnail').nth(1).click();
+  await page.getByTestId('pptx-tab-transitions').click();
+  await page.getByTestId('pptx-transition-morph').click();
+  const duration = page.getByTestId('pptx-transition-duration');
+  await duration.fill('4');
+  await duration.press('Enter');
+  await expect
+    .poll(async () => (await outline(page)).slides[1].transition)
+    .toMatchObject({ kind: 'morph', durationMs: 4000 });
+  await page.getByTestId('pptx-thumbnail').first().click();
+  // Hold every slide render until the test lets it go.
+  await page.evaluate(() => {
+    const engine = window.pptxFixture.engine();
+    if (!engine) throw new Error('No presentation is open.');
+    const render = engine.render.bind(engine);
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    Object.assign(window, { releaseRenders: release });
+    engine.render = async (...args) => {
+      await gate;
+      return render(...args);
+    };
+  });
+
+  await page.getByTestId('pptx-tab-slideshow').click();
+  await page.getByTestId('pptx-present-start').click();
+  await expect(page.getByTestId('pptx-slideshow-counter')).toHaveText('1 / 9');
+  // Next before slide 1 is on screen waits for it, then morphs into slide 2.
+  await page.keyboard.press('ArrowRight');
+  await expect(page.getByTestId('pptx-slideshow-counter')).toHaveText('1 / 9');
+  await page.evaluate(() =>
+    (window as unknown as { releaseRenders: () => void }).releaseRenders()
+  );
+  await expect(page.getByTestId('pptx-morph')).toBeVisible();
+  await expect(page.getByTestId('pptx-slideshow-counter')).toHaveText('2 / 9');
+  await page.keyboard.press('Escape');
+});
+
 test('Morph by Words carries each word to its new place', async ({ page }) => {
   await open(page);
   const first = (await outline(page)).slides[0];

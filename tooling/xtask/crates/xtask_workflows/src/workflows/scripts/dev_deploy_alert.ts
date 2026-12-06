@@ -1,5 +1,5 @@
-// Tells the Macro Alerts channel when Dev stops deploying, and when it
-// deploys again. `Dev Deploy Alert` runs it when a `Deploy on Push` run ends,
+// Tells the Macro Alerts channel when Dev stops deploying, and notes in the
+// job summary when it deploys again. `Dev Deploy Alert` runs it when a `Deploy on Push` run ends,
 // and every quarter of an hour.
 //
 // Every push to `main` starts a `Deploy on Push` run. The runs wait for each
@@ -36,8 +36,11 @@
 // but has deployed nothing either.
 //
 // The script posts only when that differs from what the channel was last told:
-// failing while the channel shows Dev deploying posts the failure, and
-// deploying while it shows Dev failing posts that it deploys again. The job
+// failing while the channel shows Dev deploying posts the failure. Deploying
+// while it shows Dev failing posts nothing: the recovery goes to the job
+// summary, the channel is then recorded as showing Dev deploying, and the
+// failure post links the deploy runs, since the channel webhook can neither
+// edit nor thread a post. The job
 // records what the channel shows in its last step, "Macro Alerts shows Dev
 // failing" or "Macro Alerts shows Dev deploying", which runs only once a post
 // succeeded or none was needed, so a run of the workflow succeeds only once it
@@ -544,6 +547,9 @@ export function failureMessage(health: Health, context: Context): string {
       ? `Dev last deployed ${code(short(deployed.head_sha))} ${duration(sinceMinutes(deployed.updated_at, context.now))} ago${head && head !== deployed.head_sha ? ` · [changes since](${context.repoUrl}/compare/${deployed.head_sha}...${head})` : ''}`
       : 'No run of the last ones listed deployed Dev.',
   );
+  lines.push(
+    `No message follows when Dev deploys again: [the deploy runs on ${BRANCH}](${context.repoUrl}/actions/workflows/${context.workflow}?query=${encodeURIComponent(`branch:${BRANCH}`)}) show the current status.`,
+  );
   const run = runOf(first);
   lines.push(
     `${run ? `[Run](${run.html_url})` : `[Runs](${context.repoUrl}/actions/workflows/${context.workflow})`} · [What to do](${context.repoUrl}/blob/main/${WHAT_TO_DO})`,
@@ -640,6 +646,13 @@ async function findUndeployed(repo: string, runs: Run[], deployed: Run | null): 
   return { ...older, headHasRun: false };
 }
 
+/** A message as a Markdown quote, for the job summary. */
+const quote = (message: string) =>
+  message
+    .split('\n')
+    .map((line) => `> ${line}`)
+    .join('\n');
+
 export async function main() {
   const repo = env('GITHUB_REPOSITORY');
   const workflow = env('DEV_DEPLOY_WORKFLOW');
@@ -711,19 +724,20 @@ export async function main() {
   if (decision.post === null) {
     summary = `Nothing posted to Macro Alerts: ${decision.why}.`;
     outputs.push('post=false');
+  } else if (decision.post === 'recovery') {
+    // The channel keeps one message per failure; the recovery stays here. It
+    // follows a deploy, the newest success the query found or one the list
+    // found after it, whose deploy before is that query's.
+    const message = deployed
+      ? recoveryMessage(deployed, deployed.id === queried?.id ? previous : queried, context)
+      : 'Dev deploys again.';
+    summary = `Nothing posted to Macro Alerts, which is told of failures only:\n\n${quote(message)}`;
+    outputs.push('post=false');
   } else {
-    // A recovery follows a deploy, the newest success the query found or one
-    // the list found after it, whose deploy before is that query's.
-    const message =
-      decision.post === 'recovery' && deployed
-        ? recoveryMessage(deployed, deployed.id === queried?.id ? previous : queried, context)
-        : failureMessage(health, context);
+    const message = failureMessage(health, context);
     writeFileSync(env('DEV_DEPLOY_ALERT_MESSAGE'), message);
     outputs.push('post=true');
-    summary = `Posting to Macro Alerts:\n\n${message
-      .split('\n')
-      .map((line) => `> ${line}`)
-      .join('\n')}`;
+    summary = `Posting to Macro Alerts:\n\n${quote(message)}`;
   }
   appendFileSync(env('GITHUB_OUTPUT'), `${outputs.join('\n')}\n`);
   console.log(summary);

@@ -29,7 +29,7 @@ export const makeHideCompanyAction = (options: MakeHideCompanyOptions) => {
         title: entity.hidden ? 'Restore company?' : 'Archive company?',
         confirmLabel: entity.hidden ? 'Restore' : 'Archive',
         body: entity.hidden
-          ? 'Restore this company for your team and all of its people, including people archived individually. Email syncing stays off until enabled separately.'
+          ? 'Restore this company for your team and all of its people, including people archived individually. Email syncing resumes unless a company domain is blocked for the team.'
           : 'Archive this company and all of its people for your team. Records and history are kept and can be restored later. Team email syncing will be turned off.',
       });
       if (!confirmed || !options.canManage()) return;

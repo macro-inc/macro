@@ -5,6 +5,7 @@
 //! metric-compatible replacements, so line breaks match the original layout.
 
 pub mod arabic;
+pub mod embedding;
 mod symbols;
 
 use crate::path::{Path, Point};
@@ -17,6 +18,7 @@ use skrifa::raw::types::Tag;
 use skrifa::raw::{FileRef, FontRef, Offset, TableProvider};
 use skrifa::{GlyphId, MetadataProvider};
 use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 pub use symbols::{SymbolFont, remap_symbol};
 
@@ -49,6 +51,7 @@ pub struct FaceMetrics {
     pub cap_height: f32,
 }
 
+#[derive(Clone)]
 struct FaceData {
     data: Arc<Vec<u8>>,
     index: u32,
@@ -57,6 +60,9 @@ struct FaceData {
     bold: bool,
     italic: bool,
     metrics: FaceMetrics,
+    /// Embedded in the document a [`FontDb::with_document_faces`] database
+    /// serves: preferred over any other face of its family.
+    document: bool,
 }
 
 /// The result of matching a requested font.
@@ -74,8 +80,12 @@ pub struct FontChoice {
 type OutlineCache = HashMap<(u32, u16), Option<Arc<Path>>>;
 
 /// A set of registered faces plus glyph caches.
-#[derive(Default)]
 pub struct FontDb {
+    /// Unique per database, so a document's cached overlay knows which
+    /// base it was built from.
+    id: u64,
+    /// Whether this database is a document's overlay of another.
+    document_layer: bool,
     faces: Vec<FaceData>,
     outlines: Mutex<OutlineCache>,
     kerning: Mutex<HashMap<(u32, u16, u16), f32>>,
@@ -169,11 +179,20 @@ const GLYPH_FALLBACKS: &[&str] = &[
     "Liberation Serif",
 ];
 
+/// Whether face 0 of a font file has the tables every face needs.
+pub(crate) fn has_usable_face(data: &[u8]) -> bool {
+    parse_face(data, 0).is_some()
+}
+
 /// Parses face `index` of a font file, requiring the tables every face needs.
 fn parse_face(data: &[u8], index: u32) -> Option<FontRef<'_>> {
     let font = FontRef::from_index(data, index).ok()?;
     let upem = font.head().ok()?.units_per_em();
-    (font.hhea().is_ok() && font.maxp().is_ok() && (16..=16384).contains(&upem)).then_some(font)
+    (font.hhea().is_ok()
+        && font.maxp().is_ok()
+        && font.hmtx().is_ok()
+        && (16..=16384).contains(&upem))
+    .then_some(font)
 }
 
 fn units_per_em(font: &FontRef<'_>) -> f32 {
@@ -398,10 +417,80 @@ fn glyph_advance(font: &FontRef<'_>, glyph: u16) -> Option<u16> {
     font.hmtx().ok()?.advance(GlyphId::new(u32::from(glyph)))
 }
 
+/// Source of [`FontDb`] ids.
+static NEXT_DB_ID: AtomicU64 = AtomicU64::new(1);
+
+impl Default for FontDb {
+    fn default() -> Self {
+        Self {
+            id: NEXT_DB_ID.fetch_add(1, Ordering::Relaxed),
+            document_layer: false,
+            faces: Vec::new(),
+            outlines: Mutex::default(),
+            kerning: Mutex::default(),
+            missing: Mutex::default(),
+        }
+    }
+}
+
+/// A font embedded in a document, unwrapped to OpenType, for the face it
+/// provides.
+#[derive(Clone, Debug)]
+pub struct DocumentFace {
+    /// The family the document names it by.
+    pub family: String,
+    /// The style slot the document puts it in.
+    pub bold: bool,
+    /// The style slot the document puts it in.
+    pub italic: bool,
+    /// The OpenType bytes.
+    pub data: Arc<Vec<u8>>,
+}
+
 impl FontDb {
     /// An empty database.
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Identifies this database's current face set: its id and face count
+    /// (faces are only ever added).
+    pub fn revision(&self) -> (u64, usize) {
+        (self.id, self.faces.len())
+    }
+
+    /// Whether this database is a document's overlay (see
+    /// [`Self::with_document_faces`]).
+    pub fn is_document_layer(&self) -> bool {
+        self.document_layer
+    }
+
+    /// A database with this one's faces plus a document's embedded faces,
+    /// which win over every other face of their family. The font files
+    /// are shared, not copied; glyph caches start empty.
+    pub fn with_document_faces(&self, faces: &[DocumentFace]) -> FontDb {
+        let mut db = FontDb {
+            document_layer: true,
+            faces: self.faces.clone(),
+            ..FontDb::default()
+        };
+        for face in faces {
+            let Some(parsed) = parse_face(&face.data, 0) else {
+                continue;
+            };
+            let entry = FaceData {
+                family_lower: face.family.to_lowercase(),
+                family: face.family.clone(),
+                bold: face.bold,
+                italic: face.italic,
+                metrics: read_metrics(&parsed),
+                data: Arc::clone(&face.data),
+                index: 0,
+                document: true,
+            };
+            db.faces.push(entry);
+        }
+        db
     }
 
     /// The process-wide database with the bundled fonts (native builds).
@@ -440,6 +529,7 @@ impl FontDb {
                 metrics: read_metrics(&face),
                 data: Arc::clone(&data),
                 index,
+                document: false,
             };
             let id = FaceId(self.faces.len() as u32);
             self.faces.push(entry);
@@ -487,6 +577,13 @@ impl FontDb {
         self.missing.lock().map(|m| m.clone()).unwrap_or_default()
     }
 
+    /// Records families as missing (carried over from an earlier database).
+    pub(crate) fn note_missing_all(&self, families: &[String]) {
+        for family in families {
+            self.note_missing(family);
+        }
+    }
+
     fn note_missing(&self, family: &str) {
         if let Ok(mut m) = self.missing.lock()
             && !m.iter().any(|x| x.eq_ignore_ascii_case(family))
@@ -501,7 +598,10 @@ impl FontDb {
             if f.family_lower != family_lower {
                 continue;
             }
-            let score = u32::from(f.bold != bold) * 2 + u32::from(f.italic != italic);
+            // A document's own face beats any style match from elsewhere.
+            let score = u32::from(!f.document) * 4
+                + u32::from(f.bold != bold) * 2
+                + u32::from(f.italic != italic);
             if best.is_none_or(|(s, _, _)| score < s) {
                 best = Some((score, FaceId(i as u32), f));
             }

@@ -335,7 +335,15 @@ export async function openCollaborativePresentation(
   }
 
   const entries: CollabEntries = readEntries(doc);
-  await openPresentationEntries(key, entries, peerSeed());
+  try {
+    await openPresentationEntries(key, entries, peerSeed());
+  } catch (error) {
+    // Nothing was opened: stop listening (a refused layout, say).
+    closed = true;
+    unsubscribe();
+    undo.free();
+    throw error;
+  }
   // An AI edit made while nobody had the deck open is in the stored file
   // only: bring it in before anyone edits (and saves) without it.
   await serial(() => catchUp(options.stored)).catch((error: unknown) => {

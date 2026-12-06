@@ -97,8 +97,9 @@ pub(crate) fn compose(
         _ => s
             .val
             .as_ref()
-            .and_then(|v| v.format.clone())
-            .unwrap_or_else(|| "General".into()),
+            .and_then(|v| v.format_at(i))
+            .unwrap_or("General")
+            .to_owned(),
     };
     let series = || {
         s.name

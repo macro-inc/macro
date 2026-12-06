@@ -89,4 +89,7 @@ pub enum HarnessError {
     /// A bot's persisted agent runtime configuration could not be loaded.
     #[error("failed to resolve agent runtime configuration: {0}")]
     RuntimeDirectory(rootcause::Report),
+    /// A session or agent row's harness slug names no runtime.
+    #[error(transparent)]
+    InvalidHarnessSlug(#[from] harness_id::HarnessSlugParseError),
 }
