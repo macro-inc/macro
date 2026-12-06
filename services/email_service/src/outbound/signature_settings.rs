@@ -1,13 +1,15 @@
 //! Persistence, shared image rehosting, and Gmail alias reads for signature settings.
 
-use email::domain::signature_settings::{
-    SettingsWriter, SignatureAlias, SignatureImages, SignatureProvider,
-};
-use email_api_client::domain::models::{AccessToken, EmailApiError, TokenFreshness};
-use models_email::service::settings::{Settings, SettingsPatch};
+use email_api_client_core::models::{AccessToken, EmailApiError, TokenFreshness};
+use email_types::service::settings::{Settings, SettingsPatch};
 use static_file_service_client::StaticFileServiceClient;
 use std::sync::Arc;
 use uuid::Uuid;
+use {
+    email_core::signature_settings::SettingsWriter, email_core::signature_settings::SignatureAlias,
+    email_core::signature_settings::SignatureImages,
+    email_core::signature_settings::SignatureProvider,
+};
 
 mod gmail_images;
 
@@ -34,7 +36,7 @@ impl SignatureImages for SignatureImageRehoster {
     async fn rehost(
         &self,
         html: &str,
-        images: &impl email::domain::signature_settings::gmail_images::SignatureImageSource,
+        images: &impl email_core::signature_settings::gmail_images::SignatureImageSource,
     ) -> Result<(String, usize), Self::Err> {
         Ok(
             crate::util::process_pre_insert::sfs_map::rehost_html_images(
@@ -56,7 +58,7 @@ pub struct GmailSignatures {
 impl SignatureProvider for GmailSignatures {
     fn image_reader(
         &self,
-    ) -> impl email::domain::signature_settings::gmail_images::SignatureImageReader + '_ {
+    ) -> impl email_core::signature_settings::gmail_images::SignatureImageReader + '_ {
         gmail_images::GmailImageReader::new(&self.email_api)
     }
 
@@ -87,7 +89,7 @@ impl SignatureProvider for GmailSignatures {
 }
 
 struct ImageSource<'a, S>(&'a S);
-impl<S: email::domain::signature_settings::gmail_images::SignatureImageSource>
+impl<S: email_core::signature_settings::gmail_images::SignatureImageSource>
     crate::util::process_pre_insert::sfs_map::ImageSource for ImageSource<'_, S>
 {
     async fn fetch(&self, url: &str) -> anyhow::Result<Option<bytes::Bytes>> {

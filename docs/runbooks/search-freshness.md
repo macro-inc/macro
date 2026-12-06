@@ -245,7 +245,7 @@ gone by the time the alert arrives.
   cause is a prefix query that expands only the first few hundred words of a
   shard starting with the prefix, before permission filtering, as
   `match_phrase_prefix` with `max_expansions` 256 did; the probe's word sorts
-  after them. Check how `crates/opensearch_client/src/search/query.rs`
+  after them. Check how `crates/clients/vendors/opensearch_client/src/search/query.rs`
   (`child_content_query`) builds content prefixes, and what deployed last.
 - To reproduce, as any user: create a private document whose body is one word
   `conzz` plus random letters, wait until an exact search finds that word,

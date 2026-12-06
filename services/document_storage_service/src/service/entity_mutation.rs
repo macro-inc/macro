@@ -1,7 +1,7 @@
 //! Document-storage router for the unified entity mutation domain port.
 //!
 //! This service is deliberately thin: each domain crate implements the
-//! capability traits in [`entity_mutation::capability`] and owns its own
+//! capability traits in [`entity_mutation_core::capability`] and owns its own
 //! mapping onto its service methods, preconditions, and errors. The router
 //! resolves access receipts (typed per capability by each impl's associated
 //! `Receipt`), enforces the batch contract (ordering, bounded concurrency,
@@ -19,35 +19,34 @@
 
 use std::{future::Future, sync::Arc};
 
-use call::domain::ports::CallService;
-use channels::domain::ports::ChannelService;
-use chat::domain::ports::ChatService;
-use databases::domain::ports::DatabasesService;
-use documents_hex::domain::ports::DocumentService;
-use email::domain::ports::EmailService;
-use entity_access::domain::{
-    models::{
-        AccessError, EditAccessLevel, EntityAccessReceipt, OwnerAccessLevel, RequiredPermission,
-    },
-    ports::EntityAccessService,
-};
-use entity_mutation::{
+use ai_chat_core::ports::ChatService;
+use call_core::ports::CallService;
+use channels_core::ports::ChannelService;
+use databases_core::ports::DatabasesService;
+use documents_core::ports::DocumentService;
+use email_core::ports::EmailService;
+use entity_kind::{Entity, EntityAppearance, EntityType};
+use entity_mutation_core::{
     DeleteEntityPermanently, DuplicateEntity, DuplicateEntityRequest, EntityMutationActor,
     EntityMutationEffect, EntityMutationErrorCode, EntityMutationService, EntityMutationSuccess,
     MoveEntity, MoveEntityRequest, MutateEntitiesResult, RenameEntity, RenameEntityRequest,
     RestoreEntity, TrashEntity, UpdateEntitySharePolicy, UpdateEntitySharePolicyRequest,
     capability::MoveEntityRequest as CapabilityMoveEntityRequest,
 };
-use entity_registry::PurgeOwnedEntity;
+use entity_registry_core::PurgeOwnedEntity;
 use futures::{StreamExt, stream};
-use initiative::domain::{models::InitiativeError, ports::InitiativeService};
 use macro_user_id::user_id::MacroUserIdStr;
-use model_entity::{Entity, EntityAppearance, EntityType};
-use models_permissions::share_permission::{
+use permissions_types::share_permission::{
     UpdateSharePermissionRequestV2, access_level::AccessLevel,
 };
-use projects_hex::domain::{duplicate::ProjectDuplicator, ports::ProjectService};
 use tracing::Instrument;
+use {
+    entity_access_core::models::AccessError, entity_access_core::models::EditAccessLevel,
+    entity_access_core::models::EntityAccessReceipt, entity_access_core::models::OwnerAccessLevel,
+    entity_access_core::models::RequiredPermission, entity_access_core::ports::EntityAccessService,
+};
+use {folder_core::duplicate::ProjectDuplicator, folder_core::ports::ProjectService};
+use {project_core::models::InitiativeError, project_core::ports::InitiativeService};
 
 use project_contents::DssProjectContents;
 
@@ -84,7 +83,7 @@ pub struct ThreadChannelShare {
     /// The channel's configured name, if it has one.
     pub channel_name: Option<String>,
     /// Whether the share is with a conversation or a group.
-    pub channel_type: channels::domain::models::ChannelType,
+    pub channel_type: channels_core::models::ChannelType,
 }
 
 /// Document and email-thread mutations still orchestrated directly against
@@ -213,7 +212,7 @@ async fn run_on_own_task<F>(work: F) -> Result<Vec<EntityMutationEffect>, Entity
 where
     F: Future<Output = Result<Vec<EntityMutationEffect>, EntityMutationErrorCode>> + Send + 'static,
 {
-    tokio::spawn(agent_correlation::context::capture(work.in_current_span()))
+    tokio::spawn(agent_attribution::context::capture(work.in_current_span()))
         .await
         .map_err(|error| EntityMutationErrorCode::internal(rootcause::report!(error)))?
 }
@@ -666,7 +665,7 @@ where
         requested: &Entity<'static>,
         policy: UpdateSharePermissionRequestV2,
     ) -> Result<Vec<EntityMutationEffect>, EntityMutationErrorCode> {
-        self.receipt::<entity_access::domain::models::OwnerAccessLevel>(actor, requested)
+        self.receipt::<entity_access_core::models::OwnerAccessLevel>(actor, requested)
             .await?;
         let affected = self
             .lifecycle
@@ -762,7 +761,7 @@ where
         actor: &EntityMutationActor,
         requested: &Entity<'static>,
     ) -> Result<Vec<EntityMutationEffect>, EntityMutationErrorCode> {
-        self.receipt::<entity_access::domain::models::OwnerAccessLevel>(actor, requested)
+        self.receipt::<entity_access_core::models::OwnerAccessLevel>(actor, requested)
             .await?;
         let affected = self
             .lifecycle
@@ -820,7 +819,7 @@ where
         actor: &EntityMutationActor,
         requested: &Entity<'static>,
     ) -> Result<Vec<EntityMutationEffect>, EntityMutationErrorCode> {
-        self.receipt::<entity_access::domain::models::OwnerAccessLevel>(actor, requested)
+        self.receipt::<entity_access_core::models::OwnerAccessLevel>(actor, requested)
             .await?;
         let affected = self
             .lifecycle

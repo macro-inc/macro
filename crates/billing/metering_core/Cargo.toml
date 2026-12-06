@@ -1,0 +1,17 @@
+[package]
+edition = "2024"
+name = "metering_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+ai_billing_core = { workspace = true }
+ai_usage_core = { workspace = true }
+chrono = { workspace = true }
+macro_user_id = { workspace = true }
+strum = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+
+[dev-dependencies]
+proptest = { workspace = true }

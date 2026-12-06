@@ -1,0 +1,373 @@
+use super::fakes::OrganizationWorkControl;
+use super::*;
+use crate::inbound_ports::{ImapCommands, ImapMailbox};
+
+struct ReadFixture {
+    engine: Engine,
+    repository: Arc<MemoryRepository>,
+    control: Arc<ProviderWorkControl>,
+    observed: tokio::sync::mpsc::UnboundedReceiver<Uuid>,
+    binding: Binding,
+    message_id: MessageId,
+}
+fn read_fixture(
+    source: Vec<u8>,
+    failures: BTreeMap<u32, Error>,
+    organization: Option<Arc<OrganizationWorkControl>>,
+) -> ReadFixture {
+    let state = super::sync_cost::indexed_inbox(b"Message-ID: <ingestion@example.net>\r\n\r\n", 64);
+    let message_id = state.messages.keys().next().unwrap().clone();
+    let repository = Arc::new(MemoryRepository {
+        fingerprint_calls: Default::default(),
+        fingerprint_failure: Default::default(),
+        revision: Default::default(),
+        scoped_acquire_errors: Default::default(),
+        state: std::sync::Mutex::new(state),
+        saved_unknown: AtomicBool::new(false),
+        unreadable: Default::default(),
+        largest_range: Default::default(),
+        stale: Default::default(),
+        fenced_health_saves: Default::default(),
+        admissions: Default::default(),
+        verification_failures: Default::default(),
+        command_leases: None,
+        owner_available: AtomicBool::new(true),
+        owner_claims: std::sync::atomic::AtomicU32::new(0),
+        owner_gate: std::sync::Mutex::new(None),
+        owner_errors: std::sync::atomic::AtomicU32::new(0),
+        renewal: Default::default(),
+        releases: std::sync::atomic::AtomicU32::new(0),
+        acquire_gate: None,
+        fail_projected_saves: Default::default(),
+    });
+    let (started, observed) = tokio::sync::mpsc::unbounded_channel();
+    let control = Arc::new(ProviderWorkControl {
+        idle: None,
+        failures,
+        organization,
+        source: Some(source),
+        started,
+        released: tokio::sync::Semaphore::new(0),
+    });
+    let transport = Arc::new(UncertainTransport {
+        repository: repository.clone(),
+        submissions: std::sync::atomic::AtomicU32::new(0),
+        deadline: AtomicBool::new(false),
+        sent_found: std::sync::Mutex::new(std::collections::BTreeSet::new()),
+        submission_deadline: std::sync::Mutex::new(None),
+        submit_control: None,
+        refusal: None,
+        provider_work: Some(control.clone()),
+        terminators: Default::default(),
+        accept: Default::default(),
+        body_control: None,
+        append: Default::default(),
+    });
+    let engine = Engine::new_for_test(
+        crate::service::VerificationScopeKey::derive("synthetic-test-auth-key").unwrap(),
+        repository.clone(),
+        Arc::new(TestCipher),
+        transport,
+        tokio_util::task::TaskTracker::new(),
+        tokio_util::sync::CancellationToken::new(),
+    );
+    let binding = Binding {
+        link_id: Uuid::now_v7(),
+        sync_generation: SyncGeneration::new(1),
+        grant_generation: GrantGeneration::new(1),
+    };
+    ReadFixture {
+        engine,
+        repository,
+        control,
+        observed,
+        binding,
+        message_id,
+    }
+}
+
+#[tokio::test]
+async fn remote_message_results_recheck_access_after_io() {
+    for (lost_owner, needs_reauth) in [(false, false), (true, false), (false, true)] {
+        let ReadFixture {
+            engine,
+            repository,
+            control,
+            mut observed,
+            binding,
+            message_id,
+        } = read_fixture(
+            b"Message-ID: <ingestion@example.net>\r\nSubject: Synthetic\r\n\r\nTest body".to_vec(),
+            BTreeMap::new(),
+            None,
+        );
+        let typed_id = message_id.clone();
+        let mut reading = Box::pin(engine.message(binding, OperationClass::Interactive, &typed_id));
+        assert!(futures::poll!(reading.as_mut()).is_pending());
+        assert_eq!(observed.try_recv().unwrap(), binding.link_id);
+        repository
+            .owner_available
+            .store(!lost_owner, Ordering::Release);
+        repository.state.lock().unwrap().needs_reauth = needs_reauth;
+        control.released.add_permits(1);
+        let result = reading.await;
+        if lost_owner {
+            assert!(matches!(result, Err(Error::Conflict)));
+        } else if needs_reauth {
+            assert!(matches!(result, Err(Error::CredentialsRejected)));
+        } else {
+            let message: Message = result.unwrap().unwrap();
+            assert!(message.source_complete);
+            assert!(
+                String::from_utf8(STANDARD.decode(message.mime_base64).unwrap())
+                    .unwrap()
+                    .contains("Test body")
+            );
+        }
+        assert_eq!(repository.releases.load(Ordering::Relaxed), 0);
+    }
+}
+
+#[tokio::test]
+async fn oversized_sources_are_not_fetched_or_retried_when_the_size_is_known() {
+    let ReadFixture {
+        engine,
+        repository,
+        control,
+        mut observed,
+        binding,
+        message_id,
+    } = read_fixture(vec![b'x'; 26 * 1024 * 1024], BTreeMap::new(), None);
+    repository
+        .state
+        .lock()
+        .unwrap()
+        .messages
+        .get_mut(&message_id)
+        .unwrap()
+        .size = 26 * 1024 * 1024;
+    control.released.add_permits(2);
+    let result = engine
+        .message(binding, OperationClass::Interactive, &message_id.clone())
+        .await;
+    assert!(matches!(result, Err(Error::MessageTooLarge)));
+    assert!(
+        observed.try_recv().is_err(),
+        "known oversized content must not be downloaded"
+    );
+}
+
+#[tokio::test]
+async fn recent_inbox_defers_one_busy_body_without_restarting_the_batch() {
+    let ReadFixture {
+        engine,
+        repository,
+        control,
+        mut observed,
+        binding,
+        message_id,
+    } = read_fixture(
+        b"Message-ID: <synthetic@example.net>\r\n\r\nTest body".to_vec(),
+        BTreeMap::from([(2, Error::AccountBusy)]),
+        None,
+    );
+    {
+        let mut state = repository.state.lock().unwrap();
+        let original = state.messages.get(&message_id).unwrap().clone();
+        let location = state.locations.first().unwrap().clone();
+        for uid in [2, 3] {
+            let id = format!("m:{uid}");
+            state.messages.insert(
+                MessageId::from(id.as_str()),
+                Message {
+                    id: MessageId::from(id.as_str()),
+                    received_at: original.received_at - Duration::seconds(i64::from(uid)),
+                    ..original.clone()
+                },
+            );
+            state.locations.push(Location {
+                uid: Uid::new(uid),
+                message_id: MessageId::from(id.as_str()),
+                ..location.clone()
+            });
+        }
+    }
+    control.released.add_permits(8);
+    let messages: Vec<Message> = engine
+        .recent_inbox(binding, OperationClass::Interactive, 3)
+        .await
+        .unwrap();
+    assert_eq!(
+        messages
+            .iter()
+            .map(|message| message.id.as_str())
+            .collect::<Vec<_>>(),
+        vec![message_id.as_str(), "m:3"]
+    );
+    assert!(messages.iter().all(|message| message.source_complete));
+    assert_eq!(std::iter::from_fn(|| observed.try_recv().ok()).count(), 4);
+}
+
+#[tokio::test]
+async fn recent_inbox_stops_before_fetching_a_body_past_its_response_budget() {
+    let ReadFixture {
+        engine,
+        repository,
+        control,
+        mut observed,
+        binding,
+        message_id,
+    } = read_fixture(vec![b'x'; 14 * 1024 * 1024], BTreeMap::new(), None);
+    {
+        let mut state = repository.state.lock().unwrap();
+        let newest = state.messages.get_mut(&message_id).unwrap();
+        newest.size = 14 * 1024 * 1024;
+        let older = Message {
+            id: "m:2".into(),
+            received_at: newest.received_at - Duration::seconds(1),
+            ..newest.clone()
+        };
+        state.messages.insert(older.id.clone(), older);
+        let location = Location {
+            uid: Uid::new(2),
+            message_id: "m:2".into(),
+            ..state.locations[0].clone()
+        };
+        state.locations.push(location);
+    }
+    control.released.add_permits(2);
+
+    let messages: Vec<Message> = engine
+        .recent_inbox(binding, OperationClass::Interactive, 2)
+        .await
+        .unwrap();
+    assert_eq!(messages.len(), 1);
+    assert_eq!(messages[0].id, message_id);
+    assert_eq!(observed.try_recv().unwrap(), binding.link_id);
+    assert!(observed.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn a_busy_followup_after_a_provider_write_never_replays_the_action() {
+    let organization = Arc::new(OrganizationWorkControl {
+        reads: std::sync::atomic::AtomicU32::new(0),
+        writes: std::sync::atomic::AtomicU32::new(0),
+        seen: AtomicBool::new(false),
+        busy_after_write: AtomicBool::new(true),
+    });
+    let ReadFixture {
+        engine,
+        binding,
+        message_id,
+        ..
+    } = read_fixture(Vec::new(), BTreeMap::new(), Some(organization.clone()));
+    let result = engine
+        .apply(
+            binding,
+            OperationClass::Interactive,
+            &message_id.clone(),
+            ActionRequest {
+                action: email_api_client_core::models::MessageAction::SetRead(true),
+                expected_version: None,
+            },
+        )
+        .await;
+    assert!(matches!(result, Err(Error::ConnectionUnavailable)));
+    assert_eq!(organization.writes.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn an_underreported_oversized_source_is_fetched_once_and_never_retried() {
+    let ReadFixture {
+        engine,
+        control,
+        mut observed,
+        binding,
+        message_id,
+        ..
+    } = read_fixture(vec![b'x'; 26 * 1024 * 1024], BTreeMap::new(), None);
+    control.released.add_permits(2);
+    let result = engine
+        .message(binding, OperationClass::Interactive, &message_id.clone())
+        .await;
+    assert!(matches!(result, Err(Error::MessageTooLarge)));
+    assert_eq!(observed.try_recv().unwrap(), binding.link_id);
+    assert!(observed.try_recv().is_err());
+}
+
+#[tokio::test]
+async fn an_all_busy_recent_batch_retries_only_deferred_items_and_reports_busy() {
+    let ReadFixture {
+        engine,
+        control,
+        mut observed,
+        binding,
+        ..
+    } = read_fixture(
+        b"Message-ID: <synthetic@example.net>\r\n\r\nTest body".to_vec(),
+        BTreeMap::from([(1, Error::AccountBusy)]),
+        None,
+    );
+    control.released.add_permits(2);
+    let result = engine
+        .recent_inbox(binding, OperationClass::Interactive, 3)
+        .await;
+    assert!(matches!(result, Err(Error::AccountBusy)));
+    assert_eq!(std::iter::from_fn(|| observed.try_recv().ok()).count(), 2);
+}
+
+#[tokio::test]
+async fn organization_reads_live_version_before_a_conditional_write() {
+    let organization = Arc::new(OrganizationWorkControl {
+        reads: std::sync::atomic::AtomicU32::new(0),
+        writes: std::sync::atomic::AtomicU32::new(0),
+        seen: AtomicBool::new(true),
+        busy_after_write: AtomicBool::new(false),
+    });
+    let ReadFixture {
+        engine,
+        repository,
+        binding,
+        message_id,
+        ..
+    } = read_fixture(
+        b"Message-ID: <synthetic@example.net>\r\n\r\nTest body".to_vec(),
+        BTreeMap::new(),
+        Some(organization.clone()),
+    );
+    let stale = repository.state.lock().unwrap().messages[&message_id].clone();
+    assert!(!stale.flags.iter().any(|flag| flag == "\\Seen"));
+    let cached: Option<Message> = engine
+        .organization(binding, OperationClass::Interactive, &message_id.clone())
+        .await
+        .unwrap();
+    assert_eq!(cached.unwrap().version, stale.version);
+    assert_eq!(organization.reads.load(Ordering::SeqCst), 0);
+    let current: Option<Message> = engine
+        .live_organization(binding, OperationClass::Interactive, &message_id.clone())
+        .await
+        .unwrap();
+    let current = current.unwrap();
+    assert!(current.flags.iter().any(|flag| flag == "\\Seen"));
+    assert_ne!(current.version, stale.version);
+    assert_eq!(organization.reads.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        serde_json::to_value(&repository.state.lock().unwrap().messages[&message_id]).unwrap(),
+        serde_json::to_value(&stale).unwrap(),
+        "fresh organization reads must not publish an unfenced snapshot"
+    );
+    engine
+        .apply(
+            binding,
+            OperationClass::Interactive,
+            &message_id.clone(),
+            ActionRequest {
+                action: MessageAction::SetRead(false),
+                expected_version: Some(current.version),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(organization.writes.load(Ordering::SeqCst), 1);
+    assert!(!organization.seen.load(Ordering::SeqCst));
+}

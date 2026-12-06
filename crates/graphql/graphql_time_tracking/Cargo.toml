@@ -1,0 +1,25 @@
+[package]
+name = "graphql_time_tracking"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+async-graphql = { workspace = true, features = ["dataloader"] }
+chrono = { workspace = true }
+futures = { workspace = true }
+graphql_common = { workspace = true }
+graphql_soup = { workspace = true }
+macro_user_id = { workspace = true }
+entity_kind = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+entity_access_core = {workspace = true,  default-features = false}
+time_tracking_core = {workspace = true, default-features = false}
+
+[dev-dependencies]
+graphql_permission = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt"] }
