@@ -324,13 +324,14 @@ fn corpus_text_bodies_round_trip_through_rich_text() {
             }
             pkg.write(name, doc.to_bytes(), None);
         }
-        let (Ok(mut before), Ok(after)) = (
-            Presentation::open(bytes),
-            pkg.save().map(Presentation::open),
-        ) else {
+        let Ok(mut before) = Presentation::open(bytes) else {
             continue;
         };
-        let Ok(mut after) = after else {
+        let Ok(saved) = pkg.save() else {
+            failures.push(format!("{}: rewritten deck does not save", deck.key));
+            continue;
+        };
+        let Ok(mut after) = Presentation::open(saved) else {
             failures.push(format!("{}: rewritten deck does not open", deck.key));
             continue;
         };
