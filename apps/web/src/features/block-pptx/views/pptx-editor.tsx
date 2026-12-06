@@ -1570,7 +1570,7 @@ export function PptxEditor() {
     equation: () => takeEdit(startEquation),
     formatPane: () =>
       editor.selection().length > 0 && take(() => setPane('shape')),
-    formatBackground: () => take(() => setPane('background')),
+    formatBackground: () => take(() => setBackgroundDialog(true)),
     // The slide rail selects all slides itself.
     selectAll: () =>
       !railFocused() &&
