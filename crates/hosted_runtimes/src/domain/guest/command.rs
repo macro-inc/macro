@@ -26,7 +26,6 @@ use uuid::Uuid;
 
 use crate::domain::guest::{GuestConnectionId, HarnessReplica};
 use crate::domain::ids::ComputerId;
-use crate::domain::telemetry;
 
 #[cfg(test)]
 mod test;
@@ -377,7 +376,7 @@ impl<Store: GuestCommandStore, Bus: GuestCommandBus> GuestCommandService<Store, 
         let Some(recorded) = recorded else {
             return Ok(());
         };
-        telemetry::attach(&span, recorded.traceparent.as_deref());
+        genai_telemetry::propagation::attach(&span, recorded.traceparent.as_deref());
         async {
             // A waiter that misses a step still gets the outcome.
             self.bus
@@ -423,7 +422,7 @@ impl<Store: GuestCommandStore, Bus: GuestCommandBus> GuestCommandService<Store, 
             span.in_scope(|| tracing::warn!("a guest reported an outcome for no known command"));
             return Ok(());
         };
-        telemetry::attach(&span, recorded.traceparent.as_deref());
+        genai_telemetry::propagation::attach(&span, recorded.traceparent.as_deref());
         if !recorded.first {
             // A waiter reads the row whenever it subscribes, so only the
             // first outcome is published.
@@ -479,7 +478,7 @@ impl<Store: GuestCommandStore, Bus: GuestCommandBus> GuestCommandService<Store, 
 
         let deadline = Duration::from_millis(envelope.deadline_ms);
         let wait_until = tokio::time::Instant::now() + deadline;
-        envelope.traceparent = telemetry::traceparent();
+        envelope.traceparent = genai_telemetry::propagation::traceparent();
         let sent = self
             .store
             .record_sent(&SentCommand {

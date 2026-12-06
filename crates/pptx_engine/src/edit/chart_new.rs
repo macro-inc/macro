@@ -10,7 +10,7 @@ use super::chart_format;
 use super::chart_type::{self, Target};
 use super::chart_workbook::{self, SheetData};
 use super::ops::ChartSeriesData;
-use crate::error::Result;
+use crate::error::{Error, Result};
 use crate::model::presentation::Presentation;
 use crate::opc::{Relationships, rel_type};
 use crate::units::pt_to_emu;
@@ -48,7 +48,7 @@ fn chart_xml(spec: &NewChart<'_>, target: Target, book_rid: &str) -> Result<Vec<
     if !target.kind.varies_colors()
         && let Some(&first) = chart::plot_series(&doc, plot).first()
     {
-        set_series_color(&mut doc, first, "accent1", target.kind.is_line())?;
+        set_series_color(&mut doc, first, "accent1", target.colors_line())?;
     }
     chart_data::rewrite(&mut doc, plot, spec.categories, spec.series)?;
     let element = chart::chart_element(&doc)?;
@@ -67,7 +67,13 @@ pub(crate) fn create(
     [x, y, w, h]: [f32; 4],
 ) -> Result<String> {
     chart_data::validate(spec.categories, spec.series)?;
-    let target = Target::new(spec.kind, spec.grouping, None)?;
+    let target = Target::new(spec.kind, spec.grouping, None, None)?;
+    if !target.kind.is_basic() {
+        return Err(Error::InvalidEdit(format!(
+            "new charts can be bar, column, line, pie, doughnut, or area charts; make one and change it to `{}` with setChartType",
+            spec.kind
+        )));
+    }
     let chart_name = pres.pkg.unique_part_name("/ppt/charts/chart", ".xml");
     let book_name = pres
         .pkg

@@ -635,7 +635,7 @@ async fn serve<Store: GuestStore, CommandStore: GuestCommandStore, Bus: GuestCom
     .instrument(connect.clone())
     .await;
     // The connect span ends with the admission; the disconnect joins its trace.
-    let connect_context = connect.in_scope(hosted_runtimes::domain::telemetry::traceparent);
+    let connect_context = connect.in_scope(genai_telemetry::propagation::traceparent);
     drop(connect);
     let Some((connection, control)) = admitted else {
         return;
@@ -657,7 +657,7 @@ async fn serve<Store: GuestStore, CommandStore: GuestCommandStore, Bus: GuestCom
         reason,
         connected_for_ms = u64::try_from(connected_at.elapsed().as_millis()).unwrap_or(u64::MAX),
     );
-    hosted_runtimes::domain::telemetry::attach(&disconnect, connect_context.as_deref());
+    genai_telemetry::propagation::attach(&disconnect, connect_context.as_deref());
     async {
         routes.sockets.release(identity.computer_id, connection);
         match routes
@@ -824,7 +824,7 @@ pub(crate) async fn forward_command<CommandStore: GuestCommandStore, Bus: GuestC
         command_id = %id,
         queued = tracing::field::Empty,
     );
-    hosted_runtimes::domain::telemetry::attach(&span, request.envelope.traceparent.as_deref());
+    genai_telemetry::propagation::attach(&span, request.envelope.traceparent.as_deref());
     async {
         let queued = sockets.send(
             request.guest_computer_id,

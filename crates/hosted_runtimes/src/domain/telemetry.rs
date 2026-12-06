@@ -1,4 +1,5 @@
 //! Context carried by durable computer work, independent of its transport.
+use genai_telemetry::propagation::attach;
 use opentelemetry::trace::{Span as _, SpanKind, TraceContextExt, Tracer};
 use opentelemetry::{Context, KeyValue, global};
 use std::{collections::HashMap, future::Future};
@@ -30,29 +31,6 @@ pub(crate) async fn invite_purchase_phase<T, E>(
         span.record("otel.status_code", "ERROR");
     }
     result
-}
-
-/// Current W3C context, absent when no tracing provider is enabled.
-pub fn traceparent() -> Option<String> {
-    let mut carrier = HashMap::new();
-    global::get_text_map_propagator(|propagator| {
-        propagator.inject_context(&tracing::Span::current().context(), &mut carrier)
-    });
-    carrier.remove("traceparent")
-}
-
-/// Attach durable context before entering a new span; already-running callbacks link instead.
-pub fn attach(span: &tracing::Span, traceparent: Option<&str>) {
-    let Some(traceparent) = traceparent else {
-        return;
-    };
-    let Some(parent) = remote_parent(traceparent) else {
-        return;
-    };
-    let origin = parent.span().span_context().clone();
-    if span.set_parent(parent).is_err() {
-        span.add_link(origin);
-    }
 }
 
 fn remote_parent(traceparent: &str) -> Option<Context> {

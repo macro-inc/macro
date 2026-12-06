@@ -1,3 +1,4 @@
+import type { LoggedEvent } from '../../../generated/agent-harness/types.gen';
 import type {
   PortraitBackground,
   PortraitColour,
@@ -358,5 +359,44 @@ export class MeNamespace {
       }),
     );
     return recorded.recorded;
+  }
+
+  /**
+   * Called only by an agent teammate's own runtime. Reads the server events
+   * that wake it (a message, mail, a person taking control of its computer,
+   * restored AI credits), oldest first, at most 100: those after `after`, or
+   * after its last {@link ackTeammateEvents} when `after` is undefined. With
+   * nothing new it waits up to `waitSeconds` (at most 30) for one, so a
+   * runtime can long-poll. Events carry ids, never content; dedupe
+   * redelivered ones by `id`.
+   *
+   * @readonly
+   * @mcp-exclude Called only by an agent teammate's own runtime, to pull its events.
+   */
+  async teammateEvents(
+    options: { after?: number; waitSeconds?: number } = {},
+  ): Promise<LoggedEvent[]> {
+    const page = unwrap(
+      await this.client.agentHarness.listTeammateEvents({
+        query: { after: options.after, wait: options.waitSeconds },
+      }),
+    );
+    return page.events;
+  }
+
+  /**
+   * Called only by an agent teammate's own runtime. Says every server event
+   * up to `seq` is handled, so it is not delivered again; an older ack never
+   * moves the cursor back. Returns the acknowledged seq.
+   *
+   * @write
+   * @idempotent
+   * @mcp-exclude Called only by an agent teammate's own runtime, to ack its events.
+   */
+  async ackTeammateEvents(seq: number): Promise<number> {
+    const acked = unwrap(
+      await this.client.agentHarness.ackTeammateEvents({ body: { seq } }),
+    );
+    return acked.ackedSeq;
   }
 }

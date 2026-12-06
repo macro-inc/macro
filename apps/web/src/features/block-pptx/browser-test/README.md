@@ -75,6 +75,10 @@ buttons, icons, then one button that opens the group), and Show tabs only
 (Ctrl+F1) opens the body over the slide. The same file checks that View ▸
 Zoom shows the zoom the slide is drawn at under Fit and steps from it.
 `pptx-ribbon-menus.browser.e2e.ts` opens every ribbon dropdown.
+`pptx-dialog-close.browser.e2e.ts` closes a dialog in the task that opened
+it: a presentation dialog, and the fixture's `openAnimatedDialog`, which
+plays the shared desktop open animation the editor's own dialogs skip. Either
+must be gone at once, the page taking the next click.
 `pptx-shortcuts.browser.e2e.ts` presses PowerPoint's shortcuts twice: on a
 desktop, through the app's hotkey root (the fixture mounts it as the app
 does), and on a touch tablet, where the root is off and the editor runs the
