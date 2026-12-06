@@ -25,10 +25,13 @@ and sorting.
   entity; empty ids return nothing, never the whole catalog.
 - `src/outbound/record_merge.rs` moves a merged CRM record's values inside the
   merging domain's transaction, locking rows in key order.
-- CRM records use `entity_access` CRM rules. Stage, Owner, Revenue
-  (`COMPANY_DEAL_FIELD_UUIDS`) and team single-select `"Deal Stage"` are refused
-  on writes (`reject_company_deal_field`, internal callers too) and omitted from
-  reads until cleanup.
+- CRM records use `entity_access` CRM rules. Legacy deal writes stay frozen
+  only on Company targets (`reject_company_deal_field`, internal callers too);
+  same-name task/contact fields retain normal single-select write behavior.
+  Hide Company values only
+  when their current snapshot matches `crm_company_deal_copies`; preserve
+  uncopied/archived values and every non-company value. Company definition
+  listings use recorded retired ids, never the name "Deal Stage" alone.
 - A user or team definition can't take a built-in name: `ReservedName` (409)
   mirrors the `check_property_name_not_system` trigger, which would be a 500.
 - Time logged is written only by `crates/time_tracking`; every value mutator,

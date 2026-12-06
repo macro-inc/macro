@@ -237,7 +237,7 @@ fn lab_transport() -> ProtocolTransport {
         Connector::new(LocalEndpoints {
             addresses: BTreeMap::from([(
                 "maillab.example.net:993".into(),
-                "127.0.0.1:35993".into(),
+                "127.0.0.1:19993".into(),
             )]),
             trust_root_pem: Some(ca),
         })

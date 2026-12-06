@@ -6,8 +6,16 @@
 
 use std::collections::HashMap;
 
+use agent_client_protocol::schema::v1::{
+    ContentBlock, McpServer, NewSessionRequest, NewSessionResponse, PromptRequest, RequestId,
+    Response as RpcResponse, TextContent,
+};
+use agent_client_protocol::{JsonRpcMessage as _, RawJsonRpcMessage, RawJsonRpcParams};
 use agent_session::domain::model::MACRO_PERMISSION_POLICY_META_KEY;
+use agent_session::domain::session::PermissionPolicy;
 use serde_json::Value;
+
+use crate::acp_line::{self, ToAgent};
 
 #[cfg(test)]
 mod test;
@@ -29,7 +37,7 @@ pub(crate) struct SessionFacts {
 #[derive(Debug, Default)]
 pub(crate) struct SelfKnowledge {
     /// `session/new` requests awaiting their answer, by request id.
-    opening: HashMap<String, SessionFacts>,
+    opening: HashMap<RequestId, SessionFacts>,
     /// Sessions created but not yet prompted, by ACP session id.
     unprompted: HashMap<String, SessionFacts>,
 }
@@ -37,32 +45,39 @@ pub(crate) struct SelfKnowledge {
 impl SelfKnowledge {
     /// Observe a message on its way to the agent, prefixing the runtime
     /// section to a new session's first prompt.
-    pub(crate) fn outbound(&mut self, message: &mut Value) {
-        match message.get("method").and_then(Value::as_str) {
-            Some("session/new") => {
-                let id = message
-                    .get("id")
-                    .filter(|id| !id.is_null())
-                    .map(Value::to_string);
-                if let (Some(id), Some(params)) = (id, message.get("params")) {
-                    self.opening.insert(id, session_facts(params));
-                }
+    pub(crate) fn outbound(&mut self, message: &mut RawJsonRpcMessage) {
+        let RawJsonRpcMessage::Request(rpc) = message else {
+            return;
+        };
+        if !NewSessionRequest::matches_method(&rpc.method)
+            && !PromptRequest::matches_method(&rpc.method)
+        {
+            return;
+        }
+        match ToAgent::read(message.clone()) {
+            ToAgent::NewSession {
+                id,
+                request: Some(request),
+            } => {
+                self.opening.insert(id, session_facts(&request));
             }
-            Some("session/prompt") => {
-                let Some(params) = message.get_mut("params") else {
+            ToAgent::Prompt {
+                request: Some(request),
+                ..
+            } => {
+                let Some(facts) = self.unprompted.remove(&request.session_id.to_string()) else {
                     return;
                 };
-                let Some(facts) = params
-                    .get("sessionId")
-                    .and_then(Value::as_str)
-                    .and_then(|session| self.unprompted.remove(session))
-                else {
+                let RawJsonRpcMessage::Request(rpc) = message else {
                     return;
                 };
-                if let Some(Value::Array(prompt)) = params.get_mut("prompt") {
+                if let Some(RawJsonRpcParams::Object(params)) = &mut rpc.params
+                    && let Some(Value::Array(prompt)) = params.get_mut("prompt")
+                {
+                    let section = ContentBlock::Text(TextContent::new(render(&facts)));
                     prompt.insert(
                         0,
-                        serde_json::json!({"type": "text", "text": render(&facts)}),
+                        serde_json::to_value(section).expect("a text block is JSON"),
                     );
                 }
             }
@@ -72,46 +87,42 @@ impl SelfKnowledge {
 
     /// Observe a message from the agent, learning which session a
     /// `session/new` answer created.
-    pub(crate) fn inbound(&mut self, message: &Value) {
-        if message.get("method").is_some() {
-            return;
-        }
-        let Some(id) = message
-            .get("id")
-            .filter(|id| !id.is_null())
-            .map(Value::to_string)
-        else {
+    pub(crate) fn inbound(&mut self, message: &RawJsonRpcMessage) {
+        let RawJsonRpcMessage::Response(response) = message else {
             return;
         };
-        let Some(facts) = self.opening.remove(&id) else {
+        let (RpcResponse::Result { id, .. } | RpcResponse::Error { id, .. }) = response;
+        let Some(facts) = self.opening.remove(id) else {
             return;
         };
-        if let Some(session) = message.pointer("/result/sessionId").and_then(Value::as_str) {
-            self.unprompted.insert(session.to_owned(), facts);
+        if let RpcResponse::Result { result, .. } = response
+            && let Some(opened) = acp_line::result::<NewSessionResponse>("session/new", result)
+        {
+            self.unprompted.insert(opened.session_id.to_string(), facts);
         }
     }
 }
 
-fn session_facts(params: &Value) -> SessionFacts {
+fn session_facts(request: &NewSessionRequest) -> SessionFacts {
+    let auto_accept: &'static str = PermissionPolicy::AutoAccept.into();
     SessionFacts {
-        workspace: params
-            .get("cwd")
-            .and_then(Value::as_str)
-            .unwrap_or_default()
-            .to_owned(),
-        mcp_servers: params
-            .get("mcpServers")
-            .and_then(Value::as_array)
-            .into_iter()
-            .flatten()
-            .filter_map(|server| server.get("name").and_then(Value::as_str))
-            .map(str::to_owned)
+        workspace: request.cwd.display().to_string(),
+        mcp_servers: request
+            .mcp_servers
+            .iter()
+            .filter_map(|server| match server {
+                McpServer::Http(server) => Some(server.name.clone()),
+                McpServer::Sse(server) => Some(server.name.clone()),
+                McpServer::Stdio(server) => Some(server.name.clone()),
+                _ => None,
+            })
             .collect(),
-        permission_bypass: params
-            .pointer("/_meta")
+        permission_bypass: request
+            .meta
+            .as_ref()
             .and_then(|meta| meta.get(MACRO_PERMISSION_POLICY_META_KEY))
             .and_then(Value::as_str)
-            == Some("autoAccept"),
+            == Some(auto_accept),
     }
 }
 

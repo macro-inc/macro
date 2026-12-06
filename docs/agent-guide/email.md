@@ -79,9 +79,10 @@ keeps what opening did. The `new-mail` browser fixture
 visible area, and mail unread at open.
 
 Marking an unread thread read also brings back its messages' read flags
-(`markEmailThreadSeen` with `unread`), read from the primary after the write,
-so a thread read on an earlier visit opens folded instead of expanding its
-cached copies of mail that was unread then. To check on a local stack, open a long
+from the primary after the write. The open detail queues the read flags for
+the unread cards it already showed, so opening the thread again can fold
+earlier messages even while the mark's response is in flight. The first
+detail keeps its opening layout. To check on a local stack, open a long
 thread, scroll into its newest message, and deliver a reply into it through the
 Gmail or Outlook emulator (`POST /_emulator/mailboxes/{email}/messages` with
 `in_reply_to`): the new card appears below and nothing above it moves. Deliver
@@ -2021,7 +2022,10 @@ The primary inbox must remain selected even if it is not first in the catalog.
 Repeat with that refresh unanswered, then switch accounts: the previous viewer's
 inboxes must no longer be available.
 Test this with a previously saved draft as well as a new one: a queued edit must
-block Send and scheduling until a save commits. Reopening a cached draft while
+block REST scheduling until a save commits. With an earlier mail change in
+flight, click Schedule send once. The composer stays pending until its save
+commits, then confirms the schedule. When synchronization is blocked, it keeps
+the chosen time so the user can submit again. Reopening a cached draft while
 offline must retain its uploaded attachments and confirmed scheduled time.
 Open a reply draft while its durable identity read is still pending: REST lifecycle
 reads and attachment actions must wait for confirmation. Editing keeps the seed ID

@@ -15,9 +15,12 @@ conflicts with `main` or was last pushed before `PR CI` existed: merge `main`
 in, push, and add the label again.
 
 `PR CI` runs the static, verification and code generation checks: lint,
-types, clippy, ast-grep rules, generated code, migrations and schemas. It
-runs none of the web app, workspace Rust, functional or browser suites;
-[Main tests](#main-tests) run them after the merge. Typecheck still runs a
+types, clippy, ast-grep rules, generated code, migrations and schemas. Of the
+web app's Vitest suite it runs only the files a change can break: those it
+changes and those importing what it changes (`Test (changed files)`, `vitest
+--changed` against `main`). It runs none of the workspace Rust, functional or
+browser suites, nor the whole Vitest suite; [Main tests](#main-tests) run them
+after the merge. Typecheck still runs a
 few small package tests beside their type checks (such as the SDK docs and
 the Lexical Service endpoints) and the CAPTCHA vision lab's `check:gate`.
 Run the tests your change affects before you ask for CI.
@@ -76,7 +79,9 @@ On `main` the suites use caches no pull request job writes, so a pull
 request cannot leave files there that `main`'s verdict reads: runner volumes
 and remote sccaches of their own (`main-tests` and `main-tests-web`),
 code-mode assets built on that volume, and a nextest package selector built
-from the tested tree. They skip the Nix seed and wasm package HTTP cache.
+from the tested tree. Namespace keeps only what a passing job writes to a
+volume, so a failing Vitest shard also saves its module cache to the Actions
+cache, and every shard restores the newest such copy over the volume's. They skip the Nix seed and wasm package HTTP cache.
 Only a run of `main` itself uses them: the base job compares the ref
 case-sensitively, since an expression's `==` would also match a branch
 named `Main`. This keeps pull request builds out by name, not by

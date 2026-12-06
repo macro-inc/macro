@@ -66,6 +66,22 @@ fn regroup_entity_properties(
 impl PropertiesRepo for PropertiesPgRepo {
     type Err = anyhow::Error;
 
+    #[tracing::instrument(skip_all, err)]
+    async fn copied_company_deal_properties(
+        &self,
+        companies: &[Uuid],
+    ) -> Result<Vec<(Uuid, Uuid)>, Self::Err> {
+        super::company_deal_copies::copied_properties(&self.pool, companies).await
+    }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn retired_company_deal_definitions(
+        &self,
+        definitions: &[Uuid],
+    ) -> Result<Vec<Uuid>, Self::Err> {
+        super::company_deal_copies::retired_definitions(&self.pool, definitions).await
+    }
+
     #[tracing::instrument(skip(self))]
     async fn get_property_definition(
         &self,

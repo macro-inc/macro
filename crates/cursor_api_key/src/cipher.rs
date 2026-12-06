@@ -21,25 +21,27 @@
 //!   process-wide AES key and no additional authenticated data, so its
 //!   ciphertexts are interchangeable between rows.
 //!
-//! The [`KmsCiphertexts`] seam exists so the cipher's own rules — context
-//! construction, identity normalization, version checking — are testable
-//! without an AWS account.
+//! The cipher is [`macro_kms::DirectCipher`]; this module owns the key's
+//! shape, the owner's normalization, and the encryption context.
 
 #[cfg(test)]
 mod test;
 
-use std::collections::HashMap;
-
-use aws_sdk_kms::primitives::Blob;
+use macro_kms::{
+    CipherError, ContextKey, DirectCipher, EncryptionContext, Kms, KmsKeyId, Plaintext, Purpose,
+    SchemeVersion, SealedDirect,
+};
 use zeroize::Zeroizing;
-
-/// The encryption scheme this crate writes. Stored on every row so that adding
-/// a second scheme is additive rather than a migration.
-pub const ENCRYPTION_VERSION: i16 = 1;
 
 /// Names the purpose in the encryption context, so a ciphertext from another
 /// feature cannot be decrypted as a Cursor key even under the same KMS key.
-const ENCRYPTION_PURPOSE: &str = "cursor-api-key";
+const CURSOR_API_KEY: Purpose = Purpose::new("cursor-api-key");
+
+/// The scheme this crate writes, stored on every row so that adding a second
+/// scheme is additive rather than a migration.
+const VERSION: SchemeVersion = SchemeVersion::new(1);
+
+const USER_ID: ContextKey = ContextKey::new("user-id");
 
 /// The prefixes a Cursor API key carries. Cursor now mints `grok_` keys, and
 /// the `crsr_` keys minted before that still authenticate.
@@ -103,266 +105,92 @@ impl std::fmt::Debug for CursorApiKey {
 #[error("value does not look like a Cursor API key")]
 pub struct MalformedCursorApiKey;
 
-/// An encrypted key, ready to persist.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct EncryptedCursorApiKey {
-    /// The KMS ciphertext blob.
-    pub key_ciphertext: Vec<u8>,
-    /// The scheme that produced the ciphertext.
-    pub encryption_version: i16,
-    /// The KMS key that encrypted it.
-    pub kms_key_id: String,
-}
-
-/// Encrypts and decrypts a user's Cursor API key.
-#[async_trait::async_trait]
-pub trait CursorApiKeyCipher: Send + Sync {
-    /// Encrypt `key` so that only `macro_user_id` can decrypt it.
-    async fn encrypt(
-        &self,
-        macro_user_id: &str,
-        key: CursorApiKey,
-    ) -> Result<EncryptedCursorApiKey, CursorApiKeyCipherError>;
-
-    /// Decrypt a key belonging to `macro_user_id`.
-    async fn decrypt(
-        &self,
-        macro_user_id: &str,
-        encrypted: &EncryptedCursorApiKey,
-    ) -> Result<CursorApiKey, CursorApiKeyCipherError>;
-}
-
-/// The KMS operations this cipher needs, as a seam tests can stand in for.
-#[async_trait::async_trait]
-pub trait KmsCiphertexts: Send + Sync {
-    /// Encrypt `plaintext` under the configured key and `encryption_context`,
-    /// returning the ciphertext blob and the key that produced it.
-    async fn encrypt(
-        &self,
-        encryption_context: HashMap<String, String>,
-        plaintext: &[u8],
-    ) -> Result<(Vec<u8>, String), KmsCiphertextsError>;
-
-    /// Decrypt `ciphertext`, which KMS refuses unless `encryption_context`
-    /// matches what it was encrypted with.
-    async fn decrypt(
-        &self,
-        kms_key_id: &str,
-        ciphertext: &[u8],
-        encryption_context: HashMap<String, String>,
-    ) -> Result<Zeroizing<Vec<u8>>, KmsCiphertextsError>;
-}
-
-/// A KMS operation failed.
-///
-/// Deliberately opaque: the AWS error can distinguish "wrong encryption
-/// context" from "no permission", and a caller that can tell those apart can
-/// probe. The detail belongs in CloudTrail, not in our response.
-#[derive(Debug, thiserror::Error)]
-#[error("cursor api key kms operation failed")]
-pub struct KmsCiphertextsError;
-
 /// Why a key could not be encrypted or decrypted.
 ///
-/// Opaque for the same reason [`KmsCiphertextsError`] is; the variants
-/// distinguish only what a caller can act on.
+/// Opaque: the variants distinguish only what a caller can act on, never
+/// whether KMS refused the context or was unreachable.
 #[derive(Debug, thiserror::Error)]
 pub enum CursorApiKeyCipherError {
-    /// The KMS call failed, including because the encryption context did not
-    /// match — which is what a row moved between users looks like.
-    #[error("cursor api key kms operation failed")]
-    Kms(#[from] KmsCiphertextsError),
+    /// KMS failed or refused, including because the encryption context did
+    /// not match (a row moved between users), or the row's scheme is unknown.
+    #[error("cursor api key cipher failed")]
+    Cipher(#[from] CipherError),
     /// The user id cannot be part of an encryption context.
     #[error("cursor api key owner is malformed")]
     MalformedOwner,
     /// The decrypted bytes are not a Cursor API key.
     #[error("cursor api key plaintext is malformed")]
     MalformedPlaintext,
-    /// The row was written by a scheme this build does not know.
-    #[error("cursor api key uses unsupported encryption version {0}")]
-    UnsupportedVersion(i16),
 }
 
-/// The direct-KMS cipher.
+/// Encrypts and decrypts a user's Cursor API key with direct KMS calls.
 #[derive(Clone)]
-pub struct KmsCursorApiKeyCipher<Kms> {
-    kms: Kms,
+pub struct CursorApiKeyCipher<K> {
+    cipher: DirectCipher<K>,
 }
 
-impl<Kms> KmsCursorApiKeyCipher<Kms> {
-    /// Wrap the KMS operations this cipher runs on.
-    pub fn new(kms: Kms) -> Self {
-        Self { kms }
+impl<K> CursorApiKeyCipher<K> {
+    /// Encrypts under `key` and decrypts: the authentication service, which
+    /// registers keys.
+    ///
+    /// `key` must be separate from the one protecting Microsoft refresh
+    /// tokens. The argument is IAM rather than rotation: sharing it would
+    /// grant whatever decrypts Cursor keys (the agent harness, which runs
+    /// agent code) decrypt permission on everyone's mailbox credentials.
+    pub fn writer(kms: K, key: KmsKeyId) -> Self {
+        Self {
+            cipher: DirectCipher::writer(kms, key),
+        }
+    }
+
+    /// Decrypts only, with the key each row recorded: the agent harness,
+    /// which reads users' keys to run their sessions and never writes one.
+    pub fn reader(kms: K) -> Self {
+        Self {
+            cipher: DirectCipher::reader(kms),
+        }
     }
 }
 
-#[async_trait::async_trait]
-impl<Kms> CursorApiKeyCipher for KmsCursorApiKeyCipher<Kms>
-where
-    Kms: KmsCiphertexts,
-{
-    async fn encrypt(
+impl<K: Kms> CursorApiKeyCipher<K> {
+    /// Encrypt `key` so that only `macro_user_id` can decrypt it.
+    pub async fn encrypt(
         &self,
         macro_user_id: &str,
         key: CursorApiKey,
-    ) -> Result<EncryptedCursorApiKey, CursorApiKeyCipherError> {
-        let owner = KeyOwner::new(macro_user_id)?;
-        let (key_ciphertext, kms_key_id) = self
-            .kms
-            .encrypt(owner.encryption_context(), key.expose().as_bytes())
-            .await?;
-        Ok(EncryptedCursorApiKey {
-            key_ciphertext,
-            encryption_version: ENCRYPTION_VERSION,
-            kms_key_id,
-        })
+    ) -> Result<SealedDirect, CursorApiKeyCipherError> {
+        let context = context(macro_user_id)?;
+        let plaintext = Plaintext::new(key.expose().as_bytes().to_vec());
+        Ok(self.cipher.seal(&context, &plaintext).await?)
     }
 
-    async fn decrypt(
+    /// Decrypt a key belonging to `macro_user_id`. A row from an unknown
+    /// scheme is refused without a KMS call.
+    pub async fn decrypt(
         &self,
         macro_user_id: &str,
-        encrypted: &EncryptedCursorApiKey,
+        sealed: &SealedDirect,
     ) -> Result<CursorApiKey, CursorApiKeyCipherError> {
-        // Checked before the KMS call: a version this build cannot read is our
-        // bug to report, not a request worth spending a KMS quota on.
-        if encrypted.encryption_version != ENCRYPTION_VERSION {
-            return Err(CursorApiKeyCipherError::UnsupportedVersion(
-                encrypted.encryption_version,
-            ));
-        }
-        let owner = KeyOwner::new(macro_user_id)?;
+        let context = context(macro_user_id)?;
         let plaintext = self
-            .kms
-            .decrypt(
-                &encrypted.kms_key_id,
-                &encrypted.key_ciphertext,
-                owner.encryption_context(),
-            )
-            .await?;
-        let plaintext = std::str::from_utf8(&plaintext)
+            .cipher
+            .open(&context, sealed)
+            .await?
+            .into_secret_string()
             .map_err(|_| CursorApiKeyCipherError::MalformedPlaintext)?;
-        CursorApiKey::parse(plaintext).map_err(|_| CursorApiKeyCipherError::MalformedPlaintext)
+        CursorApiKey::parse(plaintext.expose())
+            .map_err(|_| CursorApiKeyCipherError::MalformedPlaintext)
     }
 }
 
-/// The identity a ciphertext is bound to.
+/// The one place a key's encryption context is built, so it cannot be built
+/// two slightly different ways: a context that differs by whitespace is a row
+/// nothing can ever decrypt again. Hence the trim, on every write and read.
 ///
-/// One type with one constructor, so the encryption context cannot be built two
-/// slightly different ways in two places — a context that differs by whitespace
-/// or case is a row nothing can ever decrypt again.
-struct KeyOwner {
-    macro_user_id: String,
-}
-
-impl KeyOwner {
-    fn new(macro_user_id: &str) -> Result<Self, CursorApiKeyCipherError> {
-        let macro_user_id = macro_user_id.trim().to_owned();
-        if macro_user_id.is_empty() || macro_user_id.contains('\0') {
-            return Err(CursorApiKeyCipherError::MalformedOwner);
-        }
-        Ok(Self { macro_user_id })
-    }
-
-    /// The context KMS requires to match on decrypt.
-    ///
-    /// Bound to the Macro user only. Deliberately not to any Cursor-side
-    /// identity: that changes when a user swaps Cursor accounts, and a row
-    /// bound to it would become permanently unreadable.
-    fn encryption_context(&self) -> HashMap<String, String> {
-        HashMap::from([
-            ("macro:purpose".to_owned(), ENCRYPTION_PURPOSE.to_owned()),
-            (
-                "macro:encryption-version".to_owned(),
-                ENCRYPTION_VERSION.to_string(),
-            ),
-            ("macro:user-id".to_owned(), self.macro_user_id.clone()),
-        ])
-    }
-}
-
-/// [`KmsCiphertexts`] over a real AWS KMS client.
-#[derive(Clone)]
-pub struct AwsKmsCiphertexts {
-    client: aws_sdk_kms::Client,
-    /// The key to encrypt under. `None` for a reader: decryption names the key
-    /// the row recorded, so a service that only ever decrypts has no key id to
-    /// configure and should not be made to invent one.
-    kms_key_id: Option<String>,
-}
-
-impl AwsKmsCiphertexts {
-    /// Encrypt under `kms_key_id`, and decrypt.
-    ///
-    /// This must be a key separate from the one protecting Microsoft refresh
-    /// tokens. The argument is IAM rather than rotation: sharing it would grant
-    /// whatever decrypts Cursor keys — the agent harness, which runs agent code
-    /// — decrypt permission on everyone's mailbox credentials.
-    pub fn new(client: aws_sdk_kms::Client, kms_key_id: String) -> Self {
-        Self {
-            client,
-            kms_key_id: Some(kms_key_id),
-        }
-    }
-
-    /// Decrypt only.
-    ///
-    /// For the agent harness, which reads users' keys to run their sessions and
-    /// never writes one. Registering keys is the authentication service's job,
-    /// so a harness that could encrypt would only be a harness whose IAM role
-    /// grants more than it uses.
-    pub fn decrypting(client: aws_sdk_kms::Client) -> Self {
-        Self {
-            client,
-            kms_key_id: None,
-        }
-    }
-}
-
-#[async_trait::async_trait]
-impl KmsCiphertexts for AwsKmsCiphertexts {
-    async fn encrypt(
-        &self,
-        encryption_context: HashMap<String, String>,
-        plaintext: &[u8],
-    ) -> Result<(Vec<u8>, String), KmsCiphertextsError> {
-        // A decrypt-only cipher asked to encrypt is a wiring mistake, not a
-        // runtime condition: fail rather than pick a key.
-        let kms_key_id = self.kms_key_id.as_ref().ok_or(KmsCiphertextsError)?;
-        let response = self
-            .client
-            .encrypt()
-            .key_id(kms_key_id)
-            .plaintext(Blob::new(plaintext))
-            .set_encryption_context(Some(encryption_context))
-            .send()
-            .await
-            .map_err(|_| KmsCiphertextsError)?;
-        let ciphertext = response.ciphertext_blob.ok_or(KmsCiphertextsError)?;
-        // The response's key id is the fully qualified ARN even when the
-        // request used an alias, which is what a row should record.
-        let kms_key_id = response.key_id.unwrap_or_else(|| kms_key_id.clone());
-        Ok((ciphertext.into_inner(), kms_key_id))
-    }
-
-    async fn decrypt(
-        &self,
-        kms_key_id: &str,
-        ciphertext: &[u8],
-        encryption_context: HashMap<String, String>,
-    ) -> Result<Zeroizing<Vec<u8>>, KmsCiphertextsError> {
-        let response = self
-            .client
-            .decrypt()
-            // Named explicitly rather than left to the ciphertext's own
-            // metadata, so a blob encrypted under some other key cannot be
-            // decrypted here just because we happen to have access to it.
-            .key_id(kms_key_id)
-            .ciphertext_blob(Blob::new(ciphertext))
-            .set_encryption_context(Some(encryption_context))
-            .send()
-            .await
-            .map_err(|_| KmsCiphertextsError)?;
-        let plaintext = response.plaintext.ok_or(KmsCiphertextsError)?;
-        Ok(Zeroizing::new(plaintext.into_inner()))
-    }
+/// Bound to the Macro user only. Deliberately not to any Cursor-side identity:
+/// that changes when a user swaps Cursor accounts, and a row bound to it would
+/// become permanently unreadable.
+fn context(macro_user_id: &str) -> Result<EncryptionContext, CursorApiKeyCipherError> {
+    EncryptionContext::new(CURSOR_API_KEY, VERSION, &[(USER_ID, macro_user_id.trim())])
+        .map_err(|_| CursorApiKeyCipherError::MalformedOwner)
 }
