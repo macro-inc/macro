@@ -1,0 +1,93 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- What each of an owner's routines spent since a time, the routines each\n-- created included (the routines list). Stamped rows, sub-routines and runs\n-- are read as in routine_usage.sql, per routine and newest first, up to a\n-- budget each: the routine and its sub-routines still to run share its run\n-- budget evenly. Rows in its runs' sessions are read up to the call budget\n-- per routine, and the unstamped ones are its Ask AI turns. A routine that\n-- ran out of a budget, or has more sub-routines than one read covers, is\n-- marked partial: its totals are a lower bound. A routine with nothing read is left out unless it is\n-- partial.\n-- $1 owner, $2 routine ids, $3 since, $4..$7 fallback token prices,\n-- $8 stamped call budget, $9 run budget, $10 finished one-time\n-- sub-routines read, each per routine, $11 most sub-routines still to run,\n-- $12 runs read per finished one-time sub-routine.\nWITH asked AS MATERIALIZED (\n    -- Each asked id by primary key, then its owner checked; OFFSET 0 keeps\n    -- the planner from walking every routine of the owner to find them.\n    SELECT a.id\n    FROM (SELECT DISTINCT unnest($2::uuid[]) AS id) AS ids\n    CROSS JOIN LATERAL (\n        SELECT a.id, a.owner\n        FROM scheduled_action AS a\n        WHERE a.id = ids.id\n        OFFSET 0\n    ) AS a\n    WHERE a.owner = $1\n), children AS MATERIALIZED (\n    SELECT asked.id AS routine_id, c.id, c.finished\n    FROM asked\n    CROSS JOIN LATERAL (\n        (\n            SELECT child.id, FALSE AS finished\n            FROM scheduled_action AS child\n            WHERE child.parent_id = asked.id AND child.parent_id IS NOT NULL\n              AND NOT (child.trigger_type = 'once' AND child.next_run_at IS NULL)\n            LIMIT $11::bigint + 1\n        )\n        UNION ALL\n        (\n            SELECT child.id, TRUE\n            FROM scheduled_action AS child\n            WHERE child.parent_id = asked.id\n              AND child.trigger_type = 'once' AND child.next_run_at IS NULL\n            ORDER BY child.created_by_run_id DESC\n            LIMIT $10 + 1\n        )\n    ) AS c\n), counts AS MATERIALIZED (\n    SELECT routine_id,\n           COUNT(*) FILTER (WHERE NOT finished) AS active,\n           COUNT(*) FILTER (WHERE finished) AS finished\n    FROM children\n    GROUP BY routine_id\n), members AS MATERIALIZED (\n    -- A share is the run budget over the routine and its sub-routines still\n    -- to run, rounded up.\n    SELECT m.routine_id, m.id, m.finished,\n           CASE\n               WHEN m.finished THEN $12::int\n               ELSE (($9::int + COALESCE(counts.active, 0))\n                   / (1 + COALESCE(counts.active, 0)))::int\n           END AS share\n    FROM (\n        SELECT asked.id AS routine_id, asked.id, FALSE AS finished\n        FROM asked\n        UNION ALL\n        SELECT children.routine_id, children.id, children.finished\n        FROM children\n    ) AS m\n    LEFT JOIN counts ON counts.routine_id = m.routine_id\n), stamped AS MATERIALIZED (\n    SELECT asked.id AS routine_id, s.*\n    FROM asked\n    CROSS JOIN LATERAL (\n        SELECT s.*\n        FROM (\n            (\n                SELECT u.created_at, u.count_usage, u.agent_api_key_id, u.total,\n                       u.input_tokens, u.output_tokens,\n                       u.cache_read_input_tokens, u.cache_write_input_tokens\n                FROM ai_usage AS u\n                WHERE u.routine_root_id = asked.id AND u.created_at >= $3\n                ORDER BY u.created_at DESC\n                LIMIT $8 + 1\n            )\n            UNION ALL\n            (\n                SELECT u.created_at, u.count_usage, u.agent_api_key_id, u.total,\n                       u.input_tokens, u.output_tokens,\n                       u.cache_read_input_tokens, u.cache_write_input_tokens\n                FROM ai_usage AS u\n                WHERE u.routine_id = asked.id AND u.routine_root_id <> u.routine_id\n                  AND u.created_at >= $3\n                ORDER BY u.created_at DESC\n                LIMIT $8 + 1\n            )\n        ) AS s\n        ORDER BY s.created_at DESC\n        LIMIT $8 + 1\n    ) AS s\n), runs AS MATERIALIZED (\n    SELECT m.routine_id, m.id AS member, m.share, r.id, r.end_time\n    FROM members AS m\n    CROSS JOIN LATERAL (\n        SELECT r.id, r.end_time\n        FROM action_execution_record AS r\n        WHERE r.action_id = m.id AND r.start_time >= $3 - interval '1 hour'\n        ORDER BY r.start_time DESC\n        LIMIT m.share + 1\n    ) AS r\n), run_lists AS MATERIALIZED (\n    -- Each routine's runs, gathered in one pass over the runs read.\n    SELECT routine_id, array_agg(id) AS ids, array_agg(end_time) AS ends\n    FROM runs\n    GROUP BY routine_id\n), turns AS MATERIALIZED (\n    SELECT run_lists.routine_id, turn.*\n    FROM run_lists\n    CROSS JOIN LATERAL (\n        -- One range of the session index per run, its rows up to 30 seconds\n        -- after it ended, stopping at the call budget (any overflow makes\n        -- the routine partial, so the order runs are read in doesn't\n        -- matter). Stamped rows count toward the budget, so a session full\n        -- of them can't make the read unbounded. The bounds are written on\n        -- (session, time) so only the session index can serve them, whatever\n        -- the statistics.\n        SELECT turn.*\n        FROM unnest(run_lists.ids, run_lists.ends) AS r(id, end_time)\n        CROSS JOIN LATERAL (\n            SELECT u.routine_root_id IS NULL AS unstamped,\n                   u.count_usage, u.agent_api_key_id IS NOT NULL AS own_key,\n                   u.total IS NULL AS unpriced,\n                   COALESCE(u.total::float8,\n                       u.input_tokens::float8 / 1000000.0 * $4\n                       + u.output_tokens::float8 / 1000000.0 * $5\n                       + u.cache_read_input_tokens::float8 / 1000000.0 * $6\n                       + u.cache_write_input_tokens::float8 / 1000000.0 * $7) AS usd,\n                   u.input_tokens, u.output_tokens,\n                   u.cache_read_input_tokens, u.cache_write_input_tokens\n            FROM ai_usage AS u\n            WHERE u.agent_session_id = r.id\n              AND (u.agent_session_id, u.created_at) >= (r.id, $3)\n              AND (u.agent_session_id, u.created_at)\n                  <= (r.id, r.end_time + interval '30 seconds')\n            ORDER BY u.created_at DESC\n            LIMIT $8 + 1\n        ) AS turn\n        LIMIT $8 + 1\n    ) AS turn\n), calls AS (\n    SELECT routine_id, FALSE AS turn, count_usage,\n           agent_api_key_id IS NOT NULL AS own_key, total IS NULL AS unpriced,\n           COALESCE(total::float8,\n               input_tokens::float8 / 1000000.0 * $4\n               + output_tokens::float8 / 1000000.0 * $5\n               + cache_read_input_tokens::float8 / 1000000.0 * $6\n               + cache_write_input_tokens::float8 / 1000000.0 * $7) AS usd,\n           input_tokens, output_tokens, cache_read_input_tokens, cache_write_input_tokens\n    FROM stamped\n    UNION ALL\n    SELECT routine_id, TRUE, count_usage, own_key, unpriced, usd,\n           input_tokens, output_tokens, cache_read_input_tokens, cache_write_input_tokens\n    FROM turns\n    WHERE unstamped\n), sums AS (\n    SELECT routine_id,\n           COUNT(*) FILTER (WHERE NOT turn) AS stamped_calls,\n           COUNT(*) AS calls, SUM(usd) AS usd,\n           SUM(usd) FILTER (WHERE count_usage) AS counted_usd,\n           SUM(usd) FILTER (WHERE own_key) AS own_key_usd,\n           COUNT(*) FILTER (WHERE unpriced) AS unpriced_calls,\n           SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens,\n           SUM(cache_read_input_tokens) AS cache_read_tokens,\n           SUM(cache_write_input_tokens) AS cache_write_tokens\n    FROM calls\n    GROUP BY routine_id\n), ran_out AS (\n    SELECT DISTINCT routine_id\n    FROM (\n        SELECT routine_id\n        FROM runs\n        GROUP BY routine_id, member, share\n        HAVING COUNT(*) > share\n        UNION ALL\n        SELECT routine_id\n        FROM counts\n        WHERE active > $11::bigint OR finished > $10\n        UNION ALL\n        SELECT routine_id\n        FROM turns\n        GROUP BY routine_id\n        HAVING COUNT(*) > $8\n    ) AS over\n)\nSELECT asked.id AS \"routine_id!\",\n       (COALESCE(sums.stamped_calls, 0) > $8\n        OR ran_out.routine_id IS NOT NULL) AS \"partial!\",\n       COALESCE(sums.calls, 0) AS \"calls!\",\n       ROUND(COALESCE(sums.usd, 0) * 1000000)::bigint AS \"cost_micros!\",\n       ROUND(COALESCE(sums.counted_usd, 0) * 1000000)::bigint AS \"counted_cost_micros!\",\n       ROUND(COALESCE(sums.own_key_usd, 0) * 1000000)::bigint AS \"own_key_cost_micros!\",\n       COALESCE(sums.unpriced_calls, 0) AS \"unpriced_calls!\",\n       COALESCE(sums.input_tokens, 0)::bigint AS \"input_tokens!\",\n       COALESCE(sums.output_tokens, 0)::bigint AS \"output_tokens!\",\n       COALESCE(sums.cache_read_tokens, 0)::bigint AS \"cache_read_tokens!\",\n       COALESCE(sums.cache_write_tokens, 0)::bigint AS \"cache_write_tokens!\"\nFROM asked\nLEFT JOIN sums ON sums.routine_id = asked.id\nLEFT JOIN ran_out ON ran_out.routine_id = asked.id\nWHERE sums.routine_id IS NOT NULL OR ran_out.routine_id IS NOT NULL\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "routine_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "partial!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "calls!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "cost_micros!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "counted_cost_micros!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "own_key_cost_micros!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "unpriced_calls!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 7,
+        "name": "input_tokens!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 8,
+        "name": "output_tokens!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 9,
+        "name": "cache_read_tokens!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 10,
+        "name": "cache_write_tokens!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "UuidArray",
+        "Timestamptz",
+        "Float8",
+        "Float8",
+        "Float8",
+        "Float8",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      true,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "0f11229f41ae79a333580b5f8e765dc0b17d1b40bd26d1baad2e67f8b99b031e"
+}

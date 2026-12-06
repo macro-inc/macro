@@ -4,17 +4,18 @@ title: "fix(macrod): find a harness that runs under another name in the panel"
 date: 2026-12-04
 area: "macrod"
 crates:
-  - "coding_agent_worker"
+  - "macrod"
 paths:
-  - "crates/coding_agent_worker/src/tui/process.rs"
-  - "crates/coding_agent_worker/src/tui/process/test.rs"
+  - "crates/ai/teammates/macrod/src/tui/platform.rs"
+  - "crates/ai/teammates/macrod/src/tui/process.rs"
+  - "crates/ai/teammates/macrod/src/tui/process/test.rs"
 severity: user-facing
 source: written
 ---
 
 # fix(macrod): find a harness that runs under another name in the panel
 
-[#13658](https://github.com/macro-inc/macro/pull/13658), merged YYYY-MM-DD.
+[#13658](https://github.com/macro-inc/macro/pull/13658).
 
 ## Symptom
 

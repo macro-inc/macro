@@ -47,9 +47,7 @@ export function useSendReferralInvitesMutation() {
     onSuccess: ({ sent, failed }: ReferralInvitesResult) => {
       if (sent.length > 0) {
         toast.success(
-          sent.length === 1
-            ? 'Invite sent successfully'
-            : `${sent.length} invites sent successfully`
+          sent.length === 1 ? 'Invite sent' : `${sent.length} invites sent`
         );
       }
       if (failed.length > 0) {

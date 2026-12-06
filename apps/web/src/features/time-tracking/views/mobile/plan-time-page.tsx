@@ -69,6 +69,9 @@ export function PlanTimePage(props: {
     setFollowsText(false);
   };
   const picked = () => {
+    // A line that reads as nothing leaves the fields at what it read as a
+    // keystroke earlier: Plan waits until it reads again or a field changes.
+    if (followsText() && choices().reason) return undefined;
     const parsed = parseLength(length());
     if (parsed.kind !== 'length' || !day() || !start()) return undefined;
     return pickedPlanSpan(day(), start(), parsed.minutes, new Date());

@@ -5,10 +5,12 @@ import { Popover } from '@kobalte/core/popover';
 import type { TimeEntryFieldsFragment } from '@service-storage/graphql/generated/graphql';
 import { Dropdown } from '@ui';
 import {
+  createEffect,
   createMemo,
   createSignal,
   type JSX,
   Match,
+  onCleanup,
   Show,
   Switch,
 } from 'solid-js';
@@ -82,6 +84,59 @@ export function TaskTimeDesktop(props: TaskTimeViewProps): JSX.Element {
   );
   const planned = () => (props.planning ? planning.sessions() : []);
   let anchor: HTMLButtonElement | undefined;
+  // The panel keeps the place it opened at while it is open. What the pill
+  // shows changes with each plan and entry, and a narrower or wider pill can
+  // rewrap the property row, carrying a panel that follows it away from the
+  // pointer. The place is held relative to the row, so it scrolls with it.
+  // A row that changes width (a resized window, a toggled sidebar) rewraps
+  // every property and leaves no such place, so the pill's place is taken
+  // again.
+  let held:
+    | { x: number; y: number; width: number; height: number; row: number }
+    | undefined;
+  const hold = () => {
+    const row = anchor?.parentElement;
+    if (!anchor || !row) return undefined;
+    const pill = anchor.getBoundingClientRect();
+    const at = row.getBoundingClientRect();
+    return {
+      x: pill.x - at.x,
+      y: pill.y - at.y,
+      width: pill.width,
+      height: pill.height,
+      row: at.width,
+    };
+  };
+  const resized = (width: number) =>
+    held !== undefined && Math.abs(width - held.row) > 0.5;
+  const openPanel = (next: boolean) => {
+    held = next ? hold() : undefined;
+    setOpen(next);
+  };
+  // A row can change width without moving the pill, which places nothing
+  // again; its place is taken then, before a later rewrap reads as a resize.
+  createEffect(() => {
+    const row = open() ? anchor?.parentElement : undefined;
+    if (!row) return;
+    const observer = new ResizeObserver(() => {
+      if (resized(row.getBoundingClientRect().width)) held = hold();
+    });
+    observer.observe(row);
+    onCleanup(() => observer.disconnect());
+  });
+  const heldRect = (pill?: HTMLElement) => {
+    const row = pill?.parentElement;
+    if (!held || !row) return undefined;
+    const at = row.getBoundingClientRect();
+    if (resized(at.width)) held = hold();
+    if (!held) return undefined;
+    return {
+      x: at.x + held.x,
+      y: at.y + held.y,
+      width: held.width,
+      height: held.height,
+    };
+  };
 
   const log = (values: TimeEntryValues) =>
     reportWrite(time.log(values), t('timeTracking.saveFailed'));
@@ -127,13 +182,14 @@ export function TaskTimeDesktop(props: TaskTimeViewProps): JSX.Element {
         onClick={() => {
           setMode({ kind: 'list' });
           setOpened(true);
-          setOpen(true);
+          openPanel(true);
         }}
       />
       <Popover
         open={open()}
-        onOpenChange={setOpen}
+        onOpenChange={openPanel}
         anchorRef={() => anchor}
+        getAnchorRect={heldRect}
         placement="bottom-start"
         gutter={6}
         fitViewport

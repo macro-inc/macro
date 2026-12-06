@@ -23,6 +23,9 @@ import {
   windows,
 } from './config.ts';
 import type { SoundReport, SoundsQuestion } from './sounds.ts';
+import transcriptionFailedText from './transcription-failed.md' with {
+  type: 'text',
+};
 import addressedText from './wake-addressed.md' with { type: 'text' };
 import endedText from './wake-ended.md' with { type: 'text' };
 import heardText from './wake-heard.md' with { type: 'text' };
@@ -72,12 +75,11 @@ export type ListeningPorts = {
   readonly hear: () => Promise<Hearing>;
   readonly sounds: (question: SoundsQuestion) => Promise<SoundReport>;
   readonly record: (session: string) => Recording;
-  /** Resolves after `ms`: the session's limit. */
-  readonly after: (ms: number) => Promise<void>;
   /** The session listening now, for the indicator; undefined clears it. */
   readonly showNow: (now: Now | undefined) => Promise<void>;
   /** Keeps a finished session's result beside its recording. */
   readonly keep: (result: Result) => Promise<void>;
+  /** `sleep` times the session's limit. */
   readonly clock: Clock;
   readonly trace: Trace;
   readonly log: (entry: ListeningLogEntry) => void;
@@ -96,6 +98,9 @@ export const saysName = (text: string, name: string): boolean => {
     'iu'
   ).test(text);
 };
+
+/** Seconds to a tenth: what a result's times are kept to. */
+const tenths = (seconds: number): number => Math.round(seconds * 10) / 10;
 
 const cut = (text: string): string =>
   text.length > wakeChars ? `${text.slice(0, wakeChars)}… (cut)` : text;
@@ -138,11 +143,13 @@ export const listening = (ports: ListeningPorts) => {
     };
     const result: Omit<Result, 'ended' | 'endedBecause' | 'recording'> & {
       wakes: number;
+      transcription: Result['transcription'];
     } = {
       id,
       purpose: start.purpose,
       since: since.toString(),
       transcript: [],
+      transcription: 'ok',
       sounds: [],
       music: [],
       heard: [],
@@ -238,7 +245,7 @@ export const listening = (ports: ListeningPorts) => {
     const transcribe = async (opened: Hearing): Promise<void> => {
       for await (const { text, start: at } of opened.heard) {
         if (text.trim() === '') continue;
-        result.transcript.push({ at, text });
+        result.transcript.push({ at: tenths(at), text });
         if (saysName(text, ports.name)) {
           const around = result.transcript
             .slice(-3)
@@ -258,6 +265,7 @@ export const listening = (ports: ListeningPorts) => {
       }
     };
     const transcribing = hearing.then(transcribe).catch((error: unknown) => {
+      result.transcription = 'failed';
       ports.log({
         op: 'session',
         session: id,
@@ -276,7 +284,7 @@ export const listening = (ports: ListeningPorts) => {
         opened?.send(chunk);
         audioBytes += chunk.byteLength;
         for (const window of cutWindow(chunk))
-          offer(window, seconds() - windows.windowSeconds);
+          offer(window, tenths(seconds() - windows.windowSeconds));
       }
     };
 
@@ -304,12 +312,14 @@ export const listening = (ports: ListeningPorts) => {
         span.set('listening.audio_seconds', Math.round(seconds()));
         span.set('listening.windows_judged', windowsJudged);
         span.set('listening.transcript_lines', ended.transcript.length);
+        span.set('listening.transcription', ended.transcription);
         span.set('listening.wakes', ended.wakes);
         ports.log({
           op: 'session',
           session: id,
           outcome: 'ended',
           reason,
+          transcription: ended.transcription,
           seconds: Math.round(seconds()),
           windows: windowsJudged,
           wakes: ended.wakes,
@@ -325,8 +335,15 @@ export const listening = (ports: ListeningPorts) => {
               transcript: cut(
                 ended.transcript
                   .map((line) => `[${clockTime(line.at)}] ${line.text}`)
-                  .join('\n') || '(no speech)'
+                  .join('\n') ||
+                  (ended.transcription === 'failed'
+                    ? '(nothing transcribed)'
+                    : '(no speech)')
               ),
+              transcriptionNote:
+                ended.transcription === 'failed'
+                  ? transcriptionFailedText.trim()
+                  : '',
               sounds: distinct(ended.sounds.map(({ sound }) => sound)),
               music: distinct(ended.music.map(({ music }) => music)),
               heard: distinct(ended.heard.map(({ what }) => what)),
@@ -345,8 +362,8 @@ export const listening = (ports: ListeningPorts) => {
       ending === undefined ? stop('failed') : ending
     );
     const limit = start.until === undefined ? 'limit' : 'until';
-    ports
-      .after(endsAt.since(since).total('milliseconds'))
+    ports.clock
+      .sleep(endsAt.since(since).total('milliseconds'))
       .then(() => stop(limit))
       .catch(() => undefined);
     return { now, stop, done };

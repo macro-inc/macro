@@ -9,18 +9,12 @@ import type { DeckOutline, LinkRegion } from '@core/pptx-engine/types';
 import CaretLeft from '@icon/system/regular/caret-left.svg';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import X from '@icon/system/regular/x.svg';
-import {
-  createResource,
-  createSignal,
-  For,
-  onCleanup,
-  onMount,
-  Show,
-} from 'solid-js';
+import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import type { PresentationEngine } from '../context/pptx-editor-context';
 import { linkLabel, regionAt } from '../core/links';
 import { mediaShapes } from '../core/media';
 import { createMediaUrls } from '../primitives/create-media-urls';
+import { createSettledResource } from '../primitives/create-settled-resource';
 import { createShow } from '../primitives/create-show';
 import { MediaPlayer } from './media-player';
 import { ShowCanvas } from './show-canvas';
@@ -51,9 +45,10 @@ export function SlideShow(props: {
   });
 
   // Links: a hand and the ScreenTip over them; a click follows one.
-  const [regions] = createResource(
+  const [regions] = createSettledResource(
     () => (props.engine.linkRegions ? show.index() : undefined),
-    async (index) => (await props.engine.linkRegions?.(index)) ?? []
+    async (index) => (await props.engine.linkRegions?.(index)) ?? [],
+    'pptx-slideshow'
   );
   const [overMedia, setOverMedia] = createSignal(false);
   const [hover, setHover] = createSignal<{
@@ -79,7 +74,7 @@ export function SlideShow(props: {
   const showing = () => !show.ended() && show.screen() === 'slide';
   /** The link under a pointer event. */
   const regionAtEvent = (e: MouseEvent) => {
-    const list = regions.latest;
+    const list = regions();
     if (!list?.length || !showing()) return;
     const p = slidePoint(e);
     return regionAt(list, p.x, p.y);
@@ -118,10 +113,44 @@ export function SlideShow(props: {
     if (e.key === 's' || e.key === 'S') setNotes((v) => !v);
   };
 
+  // ---- touch: a swipe turns the slide and a tap shows or hides the
+  // controls, as Google Slides and PowerPoint do on phones and tablets.
+  let press: { x: number; y: number } | null = null;
+  /** The click that follows a touch already handled as a swipe or a tap. */
+  let swallowClick = false;
+  const onTouchPointerDown = (e: PointerEvent) => {
+    if (e.pointerType !== 'touch' || !e.isPrimary) return;
+    press = { x: e.clientX, y: e.clientY };
+  };
+  const onTouchPointerUp = (e: PointerEvent) => {
+    if (e.pointerType !== 'touch' || !press) return;
+    const dx = e.clientX - press.x;
+    const dy = e.clientY - press.y;
+    press = null;
+    const target = e.target as HTMLElement;
+    if (target.closest('button') || target.closest('[data-media-player]'))
+      return;
+    if (Math.abs(dx) >= 50 && Math.abs(dx) > 1.5 * Math.abs(dy)) {
+      swallowClick = true;
+      show.go(dx < 0 ? 1 : -1);
+      return;
+    }
+    // A tap on a link or a clip still follows or plays it.
+    if (Math.hypot(dx, dy) < 10 && !regionAtEvent(e) && !mediaAtEvent(e)) {
+      swallowClick = true;
+      if (chrome()) hideChrome();
+      else showChrome();
+    }
+  };
+
   const showChrome = () => {
     setChrome(true);
     clearTimeout(chromeTimer);
     chromeTimer = setTimeout(() => setChrome(false), 2500);
+  };
+  const hideChrome = () => {
+    clearTimeout(chromeTimer);
+    setChrome(false);
   };
 
   onMount(() => {
@@ -130,8 +159,10 @@ export function SlideShow(props: {
     const onResize = () =>
       setSize({ w: window.innerWidth, h: window.innerHeight });
     const onFullscreen = () => {
-      // Leaving full screen with the browser's own Esc ends the show.
-      if (!document.fullscreenElement) show.exit();
+      // Leaving full screen with the browser's own Esc ends the show. The
+      // browser also leaves it when the show leaves the document, which is
+      // no request to end it.
+      if (!document.fullscreenElement && root.isConnected) show.exit();
     };
     window.addEventListener('resize', onResize);
     document.addEventListener('fullscreenchange', onFullscreen);
@@ -150,17 +181,27 @@ export function SlideShow(props: {
       role="dialog"
       aria-label="Slide show"
       data-testid="pptx-slideshow"
-      class="fixed inset-0 z-modal flex items-center justify-center bg-[black] outline-none"
+      class="fixed inset-0 z-modal flex touch-none items-center justify-center bg-[black] outline-none"
       classList={{ 'cursor-none': !chrome() && !hover() && !overMedia() }}
       style={{ cursor: hover() || overMedia() ? 'pointer' : undefined }}
       onKeyDown={onKeyDown}
       onPointerMove={(e) => {
-        showChrome();
+        // A finger shows the controls by a tap, not by moving.
+        if (e.pointerType !== 'touch') showChrome();
         const region = regionAtEvent(e);
         setHover(region ? { region, x: e.clientX, y: e.clientY } : undefined);
         setOverMedia(!region && !!mediaAtEvent(e));
       }}
+      onPointerDown={onTouchPointerDown}
+      onPointerUp={onTouchPointerUp}
+      onPointerCancel={() => {
+        press = null;
+      }}
       onClick={(e) => {
+        if (swallowClick) {
+          swallowClick = false;
+          return;
+        }
         const target = e.target as HTMLElement;
         if (target.closest('button') || target.closest('[data-media-player]'))
           return;
@@ -235,9 +276,28 @@ export function SlideShow(props: {
           {show.slide()?.notes}
         </div>
       </Show>
+      {/* The controls sit over the slide's left edge, under the slide when the
+          band below it fits them and on its bottom edge otherwise, so they
+          never straddle the slide and the black around it; the opaque fill
+          and light ring read on both. */}
       <div
-        class="absolute bottom-4 left-4 flex items-center gap-1 rounded-full bg-[black]/60 px-2 py-1 text-[white] text-xs transition-opacity"
+        class="absolute flex items-center gap-1 rounded-full bg-[#1f1f1f]/90 px-2 py-1 text-[white] text-xs shadow-lg ring-1 ring-[white]/25 transition-opacity"
         classList={{ 'opacity-0': !chrome(), 'opacity-100': chrome() }}
+        style={(() => {
+          const f = frame();
+          const below = size().h - f.y - props.deck.height * f.scale;
+          const left = `${Math.max(f.x, 0) + 16}px`;
+          return below >= 64
+            ? { left, top: `${size().h - below + 16}px` }
+            : {
+                left,
+                bottom: `calc(${below + 16}px + env(safe-area-inset-bottom))`,
+              };
+        })()}
+        data-testid="pptx-slideshow-controls"
+        data-shown={chrome() || undefined}
+        // Using the controls keeps them up.
+        onPointerDown={showChrome}
       >
         <button
           type="button"

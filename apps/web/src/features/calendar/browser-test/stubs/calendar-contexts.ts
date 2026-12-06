@@ -50,11 +50,18 @@ const teamCards = createRoot(() =>
 export function useCalendarPager() {
   return { gotoDate: () => {}, activeDateInfo: () => undefined };
 }
+// What a page adds to the navigation context, such as the range it shows.
+let pageNavigation: Record<string, unknown> = {};
+export function provideCalendarNavigation(navigation: Record<string, unknown>) {
+  pageNavigation = navigation;
+}
 export function useCalendarNavigation() {
   return {
     gotoDate: () => {},
     periodView: () => 'timeGridWeek',
     changeView: () => {},
+    visibleRange: () => undefined,
+    ...pageNavigation,
   };
 }
 // What a page that mounts a whole sidebar adds to the view context, such as

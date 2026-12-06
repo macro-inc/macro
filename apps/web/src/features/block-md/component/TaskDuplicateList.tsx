@@ -3,6 +3,7 @@ import {
   soupInputFromQuery,
 } from '@app/features/next-soup/filters/filter-store';
 import { TaskListEntity } from '@app/features/next-soup/soup-view/views/tasks/TaskListEntity';
+import { t } from '@app/lib/i18n';
 import { ListLayoutProvider } from '@entity';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import CopyIcon from '@icon/system/regular/copy.svg';
@@ -12,7 +13,7 @@ import { useTaskSimilaritySearchQuery } from '@queries/storage/task-duplicates';
 import type { TaskSimilarityResult } from '@service-storage/client';
 import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import { debounce } from '@solid-primitives/scheduled';
-import { cn } from '@ui';
+import { cn, Skeleton } from '@ui';
 import {
   type Accessor,
   createEffect,
@@ -174,7 +175,15 @@ export function SimilarTasksSection(props: {
   });
 
   return (
-    <Suspense>
+    <Suspense
+      fallback={
+        <Skeleton.List
+          label={t('documentLoading.similarTasks')}
+          variant="entity"
+          count={2}
+        />
+      }
+    >
       <SimilarTasksInner debounced={debounced} onOpenTask={props.onOpenTask} />
     </Suspense>
   );

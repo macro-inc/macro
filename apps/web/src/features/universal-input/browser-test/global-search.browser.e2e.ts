@@ -300,6 +300,38 @@ test('the arrows and Enter in Search for take its suggestion rows before the res
   await expect(query).toBeFocused();
 });
 
+test('ArrowUp in Search for with no row highlighted takes the last row, not the results', async ({
+  page,
+}) => {
+  const dialog = await compose(page, 'search all my documents about Scope');
+  const results = dialog.getByRole('listbox', {
+    name: 'Search results',
+    exact: true,
+  });
+  await expect(results).toContainText('Scope guide');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await query.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' type:');
+  const rows = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  await expect(rows.getByRole('option').first()).toBeVisible();
+  await expect(rows.getByRole('option', { selected: true })).toHaveCount(0);
+  const last = await rows.getByRole('option').last().textContent();
+
+  await page.keyboard.press('ArrowUp');
+  await expect(rows.getByRole('option', { selected: true })).toHaveText(
+    last ?? ''
+  );
+  await expect(results.getByRole('option', { selected: true })).toHaveCount(0);
+  await expect(query).toBeFocused();
+});
+
 test('Cmd+K lists names from the search service while the cache is not answering', async ({
   page,
 }) => {
@@ -415,6 +447,43 @@ test('a short Command K keeps every Search for suggestion it highlights in view'
     });
 });
 
+test('a very short Command K scrolls to a Search for suggestion its card cuts off', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1000, height: 320 });
+  const dialog = await compose(page, 'search all my documents about Scope');
+  await expect(
+    dialog.getByRole('listbox', { name: 'Search results', exact: true })
+  ).toContainText('Scope guide');
+  const query = dialog.getByRole('textbox', {
+    name: 'Search for',
+    exact: true,
+  });
+  await query.click();
+  await page.keyboard.press('End');
+  // Three rows fit the list's least room, so the list itself never scrolls.
+  await page.keyboard.type(' type:m');
+  const rows = page.getByRole('listbox', {
+    name: 'Search operators',
+    exact: true,
+  });
+  await expect(rows.getByRole('option')).toHaveCount(3);
+  expect(
+    await rows.evaluate((list) => list.scrollHeight <= list.clientHeight)
+  ).toBe(true);
+  const highlighted = rows.getByRole('option', { selected: true });
+  for (let press = 0; press < 3; press++) {
+    await page.keyboard.press('ArrowUp');
+    await expect.poll(() => shownWhole(highlighted)).toBe(true);
+  }
+  await expect(query).toBeFocused();
+  const dir = process.env.GLOBAL_SEARCH_SCREENSHOT_DIR;
+  if (dir)
+    await page.screenshot({
+      path: `${dir}/very-short-command-k-suggestions-${test.info().project.name}.png`,
+    });
+});
+
 test('Search for offers no sender the search already names', async ({
   page,
 }) => {
@@ -523,6 +592,69 @@ test('the shared global Search input pastes formatted text as plain words', asyn
   await expect(page.getByTestId('standalone-query')).toHaveText(
     'frogs zzqx birds'
   );
+});
+
+test('names the clear key in the Clear tooltip on a Mac, where it clears the search', async ({
+  page,
+}) => {
+  // The app reads the platform as it loads.
+  await page.addInitScript(() =>
+    Object.defineProperty(Navigator.prototype, 'platform', {
+      get: () => 'MacIntel',
+    })
+  );
+  await page.goto('/?searchbar&clear-key');
+  const input = page.getByRole('textbox', {
+    name: 'Standalone search',
+    exact: true,
+  });
+  await input.click();
+  await page.keyboard.type('budget forecast');
+  const clear = page.getByRole('button', { name: 'Clear search' });
+  await clear.hover();
+  await expect(page.getByRole('tooltip')).toHaveText('Clear⌘⌫');
+
+  await page.mouse.move(0, 0);
+  await expect(page.getByRole('tooltip')).toBeHidden();
+  await page.keyboard.press('Tab');
+  await expect(clear).toBeFocused();
+  await expect(page.getByRole('tooltip')).toHaveText('Clear⌘⌫');
+
+  // From the start of the line, where the editor's own Cmd+Backspace
+  // deletes nothing, only the field's clear key empties it.
+  await input.click();
+  await page.keyboard.press('Home');
+  await page.keyboard.press('Meta+Backspace');
+  await expect(page.getByTestId('standalone-query')).toHaveText('');
+});
+
+test('shows Clear alone where the search has no clear key', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(Navigator.prototype, 'platform', {
+      get: () => 'Linux x86_64',
+    });
+    Object.defineProperty(Navigator.prototype, 'userAgent', {
+      get: () =>
+        'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0.0.0 Safari/537.36',
+    });
+  });
+  await page.goto('/?searchbar&clear-key');
+  const input = page.getByRole('textbox', {
+    name: 'Standalone search',
+    exact: true,
+  });
+  await input.click();
+  await page.keyboard.type('budget forecast');
+  await page.getByRole('button', { name: 'Clear search' }).hover();
+  await expect(page.getByRole('tooltip')).toHaveText('Clear');
+
+  // Ctrl+Backspace deletes a word, as in any field.
+  await input.click();
+  await page.keyboard.press('End');
+  await page.keyboard.press('Control+Backspace');
+  await expect(page.getByTestId('standalone-query')).toHaveText('budget');
 });
 
 test('keeps typing in Search for in place while a sender is unresolved', async ({

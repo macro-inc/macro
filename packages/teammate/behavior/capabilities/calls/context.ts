@@ -19,7 +19,7 @@ import { ledgerPorts } from './context/ledgers.ts';
 import { cliPath, running, signal, startJoin } from './context/processes.ts';
 import { connectRoom, publishScreen } from './context/rooms.ts';
 import { shareContext } from './context/share.ts';
-import { type VoiceNeeds, voicePorts } from './context/voice.ts';
+import { finishedCalls, type VoiceNeeds, voicePorts } from './context/voice.ts';
 import { idList, ledger } from './ledger.ts';
 import { sdkCalls } from './macro.ts';
 import { askerLine, openingLine, pendingPlaced } from './place.ts';
@@ -44,11 +44,13 @@ export type CallsNeeds = {
   }) => Promise<unknown>;
   /** The jobs a call starts: read, steered and stopped from the call. */
   readonly jobs: VoiceNeeds['jobs'];
+  /** Its voices, and changing its own (the profile area's). */
+  readonly voices: VoiceNeeds['voices'];
 };
 
 export const callsContext = (
   base: Base,
-  { chat, work, people, side, sessions, workNote, jobs }: CallsNeeds
+  { chat, work, people, side, sessions, workNote, jobs, voices }: CallsNeeds
 ) => {
   const { disk, clock, shell, config, join } = base;
   const paths = callsPaths(base);
@@ -116,6 +118,7 @@ export const callsContext = (
       weigh: ledgers.weigh,
       topic: ledgers.callTopic,
       hangUp: ledgers.hungUp.add,
+      finished: finishedCalls(base),
       // Every decision with its reason, where `callReport`'s reader and a person can find it.
       log: (entry) =>
         disk
@@ -144,6 +147,7 @@ export const callsContext = (
     behavior: { read: disk.read, root: config.root },
     work,
     jobs,
+    voices,
     people,
     sessions,
   });

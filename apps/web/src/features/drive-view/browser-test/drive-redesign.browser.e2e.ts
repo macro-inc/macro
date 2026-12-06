@@ -371,7 +371,7 @@ test('desktop sidebar subfolders show one row while they save, with the add butt
   await expect(tree.getByText('Interviews', { exact: true })).toHaveCount(1);
   // With the folder search open, a new folder whose name doesn't match stays
   // listed while it saves: its row stands in for the field it replaced.
-  await page.getByRole('button', { name: 'Search Drive' }).first().click();
+  await page.getByRole('button', { name: 'Search folders' }).click();
   await page.getByRole('searchbox', { name: 'Folders' }).fill('Prod');
   await page
     .getByRole('button', { name: 'New folder', exact: true })

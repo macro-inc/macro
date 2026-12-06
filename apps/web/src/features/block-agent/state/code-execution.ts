@@ -5,26 +5,46 @@ import { ExecutionReceipt } from '@service-cognition/generated/tools/schemas';
 export const isExecutionId = (value: string) =>
   /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(value);
 
-/** The program and, when the agent chose one, the requested execution ID. */
+/**
+ * The program a call sent and, when the agent chose one, the requested
+ * execution ID. A call that revised an earlier program sent only edits, so it
+ * has no `source`.
+ */
 export function codeExecutionInput(part: MessagePart) {
   const input =
     part.kind === 'tool_use' && 'input' in part.detail
       ? part.detail.input
       : undefined;
-  if (
-    !input ||
-    typeof input !== 'object' ||
-    !('source' in input) ||
-    typeof input.source !== 'string'
-  )
-    return;
+  if (!input || typeof input !== 'object') return;
+  const source =
+    'source' in input && typeof input.source === 'string'
+      ? input.source
+      : undefined;
+  const revises =
+    'revise' in input &&
+    typeof input.revise === 'object' &&
+    input.revise !== null;
+  if (source === undefined && !revises) return;
   const requested =
     'execution_id' in input &&
     typeof input.execution_id === 'string' &&
     isExecutionId(input.execution_id)
       ? input.execution_id
       : undefined;
-  return { executionId: requested, source: input.source };
+  return { executionId: requested, source };
+}
+
+/**
+ * Whether a saved record is this call's. A call that sent its program must
+ * match it, so a rejected duplicate ID never shows another program's results.
+ * A revising call sent only edits, so its record counts only under the ID the
+ * server's receipt reported.
+ */
+export function isCallRecord(part: MessagePart, recordSource: string) {
+  const input = codeExecutionInput(part);
+  if (!input) return false;
+  if (input.source !== undefined) return recordSource === input.source;
+  return codeExecutionReceipt(part) !== undefined;
 }
 
 /** The tool's receipt, once the server has replied. */

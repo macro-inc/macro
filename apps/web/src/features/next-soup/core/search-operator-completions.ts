@@ -24,7 +24,7 @@ import {
   type SearchOperatorType,
   searchOperatorTypeNamed,
   searchOperatorTypeNames,
-  splitSearchTerms,
+  splitOperatorTerms,
 } from './search-operators';
 
 /**
@@ -278,7 +278,7 @@ function textBeforeToken(text: string): string {
 /** The `type:` operators written before the token being typed. */
 function typeGroupsBefore(text: string) {
   return readSearchOperators(
-    splitSearchTerms(textBeforeToken(text))
+    splitOperatorTerms(textBeforeToken(text))
   ).groups.filter((group) => group.name === 'type');
 }
 
@@ -296,7 +296,7 @@ function operatorTerm(term: string): string | undefined {
  */
 function operatorTermsBefore(text: string): ReadonlySet<string> {
   return new Set(
-    splitSearchTerms(textBeforeToken(text)).flatMap((term) => {
+    splitOperatorTerms(textBeforeToken(text)).flatMap((term) => {
       const read = operatorTerm(term);
       return read ? [read] : [];
     })

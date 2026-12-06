@@ -1,9 +1,9 @@
 //! Maps document lifecycle events to search-index actions and processes them.
 
-use documents::domain::events::{DocumentMacroEvent, DocumentTopicEvent};
-use macro_event_broker::MacroEvent as _;
-use model::document::FileType;
+use macro_event_broker_core::MacroEvent as _;
+use shared_types::document::FileType;
 use sqs_client::search::document::SearchExtractorMessage;
+use {documents_core::events::DocumentMacroEvent, documents_core::events::DocumentTopicEvent};
 
 use super::{Attempted, Attempts, Handled, KafkaProcessingContext};
 use crate::process::document::{
@@ -162,6 +162,7 @@ async fn process_document_index_action(
                 &context.db,
                 context.s3_client.as_ref(),
                 &context.document_storage_bucket,
+                context.live_word.as_ref(),
                 &message,
             )
             .await
@@ -177,6 +178,7 @@ async fn process_document_index_action(
                 context.s3_client.as_ref(),
                 &context.document_storage_bucket,
                 context.lexical_client.as_ref(),
+                context.live_word.as_ref(),
                 &message,
             )
             .await

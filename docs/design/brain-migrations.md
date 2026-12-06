@@ -1,6 +1,6 @@
 # Brain migrations
 
-A teammate's brain is its own git repository (`crates/agent_git`, seeded from
+A teammate's brain is its own git repository (`crates/ai/teammates/agent_git`, seeded from
 `packages/starter-agent`). The template only shapes new brains; existing ones
 keep whatever they were born with plus what the agent changed itself. A brain
 migration is a numbered change the teammate runtime suggests to its own
@@ -47,7 +47,15 @@ Your screen settings name their size `size`; the runtime now calls it
 ```
 
 - `owner_message` is the message the agent sends its owner, or adapts; the
-  agent also tells the owner whether it is `reversible`.
+  agent also tells the owner whether it is `reversible`. When the agent
+  decides one itself (`ask_owner: false`, applied or declined with no
+  `decidedBy`), the runtime DMs the owner instead: the `owner_message` of
+  one that changed the brain, or the reason for a decline. Answers go into
+  an outbox under the agent's run state, so one made by `bin/agent` in the
+  wake's shell counts too; the agent's process sends them as one DM when the
+  migrations wake ends and at each migrations check
+  (`capabilities/migrations/tell.ts`). Write it so it reads as done, for
+  that case.
 - `main.ts` exports `apply(repo: string): Promise<boolean>` (whether it
   changed anything). It must be idempotent, change only paths in `touches`,
   and import only `node:` modules and files in its own folder.
@@ -96,8 +104,10 @@ A migration in the runtime with no record in the brain is pending.
         brain, runs main.ts, commits "migration 02: <title>" (trailer
         Macro-Migration: 2), records applied, or adapted when the brain's
         main.ts differs from the runtime's; a throw or a change outside
-        touches is undone and recorded failed; refused while the agent
-        has uncommitted changes in touches (its own to commit first)
+        touches is undone and recorded failed; while the agent has
+        uncommitted changes in touches it doesn't run and answers
+        refused: uncommitted-changes with the files (its own to commit
+        first; nothing is recorded)
      bin/agent stageMigration {number}       copies it without running, to
                                              edit main.ts first (adapt)
      bin/agent declineMigration {number, reason}
@@ -124,7 +134,7 @@ answered.
 
 ## CLI
 
-`brain-migrations` (`crates/agent_git`, `--features cli`, internal key, one
+`brain-migrations` (`crates/ai/teammates/agent_git`, `--features cli`, internal key, one
 environment), read only:
 
 - `status <agent>`: one teammate's answers.
@@ -162,5 +172,10 @@ migrations itself.
 - `applyMigration` runs `main.ts` in a child process with the brain as its
   working directory and a timeout; the brain is the agent's own, and the agent
   already has a shell there.
+- An answer commits outside `state/` (the change, the record), so where the
+  agent is supervised it restarts onto it once nothing runs, as onto a
+  landing (`restartPending`; `agent.migration.restart_pending`). Until then
+  it runs the behavior it booted with, and the guest's runtime updater
+  refuses while that differs from HEAD.
 - One `agent.migration` span per wake and one `agent_git.migration.index`
   span per index pass (brain, counts).

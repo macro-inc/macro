@@ -112,6 +112,8 @@ afterEach(() => {
 
 vi.mock('@solid-primitives/resize-observer', () => ({
   createResizeObserver: () => {},
+  // The New button's label measure (ViewCreateButton): unmeasured, as before mount.
+  createElementSize: () => ({ width: null, height: null }),
 }));
 const splitPanel = vi.hoisted(() => ({
   splitHotkeyScope: 'test',
@@ -1086,7 +1088,7 @@ describe('Agents sidebar keyboard list', () => {
     expect(search()).toBe('fix');
 
     press(list(), 'Escape');
-    expect(search()).toBe('');
+    expect(search()).toBe('fix');
   });
 
   it('walks the rows with j, k and the arrows, and opens the focused one with Enter', async () => {

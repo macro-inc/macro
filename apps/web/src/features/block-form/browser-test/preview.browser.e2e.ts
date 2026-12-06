@@ -81,7 +81,8 @@ test.describe('on a phone', () => {
   test("a booking step's times, fields and buttons fit a finger", async ({
     page,
   }) => {
-    await page.setViewportSize({ width: 390, height: 1600 });
+    // The narrowest common phone: the days have the least room there.
+    await page.setViewportSize({ width: 360, height: 1600 });
     await page.goto(fixture);
     await answerName(page);
     await page.getByRole('button', { name: 'Continue to booking' }).click();
@@ -103,6 +104,15 @@ test.describe('on a phone', () => {
           `${control}`
         ).toBeGreaterThanOrEqual(44);
     }
+    const days = page.locator(
+      '[role="gridcell"]:not([disabled]):not([aria-disabled="true"])'
+    );
+    await expect(days.first()).toBeVisible();
+    for (const day of await days.all()) {
+      const box = await day.boundingBox();
+      expect(box?.width, 'day width').toBeGreaterThanOrEqual(44);
+      expect(box?.height, 'day height').toBeGreaterThanOrEqual(44);
+    }
     await capture(page, 'booking-step-times-phone');
 
     await page.getByRole('button', { name: /^2:00\sPM$/ }).click();
@@ -110,6 +120,7 @@ test.describe('on a phone', () => {
       page.getByRole('button', { name: /Choose another time/ }),
       page.getByLabel('Email address'),
       page.getByRole('button', { name: 'Booking is off in preview' }),
+      page.getByRole('button', { name: 'Start over' }),
     ]) {
       await expect(control).toBeVisible();
       expect(
@@ -118,6 +129,16 @@ test.describe('on a phone', () => {
       ).toBeGreaterThanOrEqual(44);
     }
     await capture(page, 'booking-step-details-phone');
+  });
+
+  test("Preview complete's Start over fits a finger", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 844 });
+    await page.goto(`${fixture}?form=plain`);
+    await answerName(page);
+    await page.getByRole('button', { name: 'Submit' }).click();
+    const startOver = page.getByRole('button', { name: 'Start over' });
+    await expect(startOver).toBeVisible();
+    expect((await startOver.boundingBox())?.height).toBeGreaterThanOrEqual(44);
   });
 });
 
@@ -140,7 +161,37 @@ test("a refused booking on a form's booking step gives the keyboard back to its 
   const email = page.getByLabel('Email address');
   await email.fill('ada@example.com');
   await email.press('Enter');
-  await expect(page.getByRole('alert')).toBeVisible();
+  await expect(page.getByRole('alert')).toHaveText(/Check your details/);
   await expect(email).toBeFocused();
   await capture(page, 'booking-step-refused-focus-desktop');
+});
+
+test("a time taken first on a form's booking step goes back to its times", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1280, height: 820 });
+  await page.goto(`${fixture}?form=taken`);
+  await answerName(page);
+  await page
+    .getByRole('button', { name: /^(Submit|Continue to booking)$/ })
+    .click();
+  await page.getByRole('button', { name: 'Next month' }).click();
+  await page.getByLabel(/\b15, \d{4}$/).click();
+  await page.getByRole('button', { name: /^2:00\sPM$/ }).click();
+  await page.getByLabel(/^Name/).fill('Ada Lovelace');
+  const email = page.getByLabel('Email address');
+  await email.fill('ada@example.com');
+  await email.press('Enter');
+
+  const alert = page.getByRole('alert');
+  await expect(alert).toHaveText(
+    'That time is no longer available. Choose another time.'
+  );
+  await expect(alert).toBeFocused();
+  await expect(page.getByRole('button', { name: /^2:00\sPM$/ })).toHaveCount(0);
+  await capture(page, 'booking-step-time-taken-desktop');
+  await page.getByRole('button', { name: /^3:00\sPM$/ }).click();
+  await expect(alert).toHaveCount(0);
+  await expect(page.getByLabel(/^Name/)).toHaveValue('Ada Lovelace');
+  await expect(email).toHaveValue('ada@example.com');
 });

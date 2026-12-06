@@ -40,7 +40,6 @@ import {
   makeMoveToProjectAction,
   makeMuteAction,
   makeRenameAction,
-  makeSetCompanyPropertyAction,
   makeShareAction,
 } from './index';
 import { makeBlockSenderAction } from './make-block-sender-action';
@@ -137,7 +136,6 @@ export const useEntityActionHotkeys = (
     notificationSource: () => notificationSource,
   });
 
-  const setCompanyPropertyAction = makeSetCompanyPropertyAction();
   const addTagAction = makeAddTagAction();
 
   const getEntitiesForAction = (): EntityData[] => {
@@ -908,57 +906,6 @@ export const useEntityActionHotkeys = (
     },
     scopeId,
   }).withGroup(group);
-
-  // Set stage / owner / revenue for CRM companies (command menu only, no
-  // keybindings) — company counterpart of the task property commands above.
-  const companyPropertyCommands = [
-    {
-      token: TOKENS.entity.action.stage,
-      field: 'stage',
-      labelKey: 'entityActions.setStage',
-    },
-    {
-      token: TOKENS.entity.action.owner,
-      field: 'owner',
-      labelKey: 'entityActions.setOwner',
-    },
-    {
-      token: TOKENS.entity.action.revenue,
-      field: 'revenue',
-      labelKey: 'entityActions.setRevenue',
-    },
-  ] as const;
-  for (const { token, field, labelKey } of companyPropertyCommands) {
-    registerHotkey({
-      hotkeyToken: token,
-      tags: [HotkeyTags.SelectionModification],
-      displayPriority: 10,
-      description: () => t(labelKey),
-      keyDownHandler: () => {
-        const entities = getEntitiesForAction();
-        if (entities.length === 0) return false;
-        if (
-          !entities.every((entity) =>
-            setCompanyPropertyAction.canExecute(entity, field)
-          )
-        )
-          return false;
-        setCompanyPropertyAction.execute(entities, field);
-        return true;
-      },
-      condition: () => {
-        if (condition && !condition()) return false;
-        const entities = getEntitiesForAction();
-        return (
-          entities.length > 0 &&
-          entities.every((entity) =>
-            setCompanyPropertyAction.canExecute(entity, field)
-          )
-        );
-      },
-      scopeId,
-    }).withGroup(group);
-  }
 
   onCleanup(() => group.dispose());
 

@@ -15,6 +15,7 @@ import {
 } from '@earendil-works/pi-coding-agent';
 import type { OpenSession } from '../agent/pi/index.ts';
 import { providers, relayPath } from '../agent/pi/models.ts';
+import { currentTimeHook, type Now } from '../agent/pi/time.ts';
 import type { Relayed } from './index.ts';
 
 /** Pi's retries of a provider's 5xx or hold (`Retry-After`), before the wake fails. */
@@ -49,17 +50,20 @@ export const relayedRuntime = async (relay: Relayed): Promise<ModelRuntime> => {
 /**
  * Opens Pi sessions on `runtime`. `agentDirectory` is Pi's own directory,
  * kept empty: Pi looks in it for resources and finds none. The only skills
- * a session has are the directories in `skills`.
+ * a session has are the directories in `skills`. Every session's system
+ * prompt says what time it is (`time`), as each prompt starts.
  */
 export const piSessions = ({
   runtime,
   agentDirectory,
   skills,
+  time,
 }: {
   readonly runtime: () => Promise<ModelRuntime>;
   readonly agentDirectory: string;
   /** Directories of skills (`<name>/SKILL.md`), listed in each session's system prompt; each must exist. */
   readonly skills: readonly string[];
+  readonly time: Now;
 }): OpenSession => {
   let made: Promise<ModelRuntime> | undefined;
   return async ({
@@ -103,7 +107,10 @@ export const piSessions = ({
       noContextFiles: true,
       systemPrompt,
       appendSystemPrompt: [],
-      extensionFactories: [{ name: 'macro-wake', factory: hooks }],
+      extensionFactories: [
+        { name: 'macro-wake', factory: hooks },
+        { name: 'macro-time', factory: currentTimeHook(time) },
+      ],
     });
     await resourceLoader.reload();
     const { session } = await createAgentSession({

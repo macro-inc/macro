@@ -8,7 +8,14 @@ import { staticChannelDirectory } from '@queries/channel/directory';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import type { storageServiceClient as Storage } from '@service-storage/client';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { createSignal, type ParentProps, Show, Suspense } from 'solid-js';
+import {
+  createSignal,
+  Match,
+  type ParentProps,
+  Show,
+  Suspense,
+  Switch,
+} from 'solid-js';
 import { render } from 'solid-js/web';
 import { match } from 'ts-pattern';
 // The fixture aliases `@core/context/user` to its picker stub; the company
@@ -26,9 +33,16 @@ import {
 import { useCompanyQuery } from '../../queries/companies';
 import { useContactQuery } from '../../queries/contacts';
 import { CompanyContactsSection } from '../../views/company-contacts-section';
+import { CompanyEmailsSection } from '../../views/company-emails-section';
 import { CompanyHeader } from '../../views/company-header';
 import { CompanySharingSection } from '../../views/company-sharing-section';
+import { ContactEmailsSection } from '../../views/contact-emails-section';
 import { ContactHeader } from '../../views/contact-header';
+import { ContactVisibilityButton } from '../../views/contact-visibility-button';
+import {
+  CompanyRecentEmails,
+  ContactRecentEmails,
+} from '../../views/recent-emails';
 import { RecordReferencesSection } from '../../views/record-associations';
 import { RecordDetailsSection } from '../../views/record-details-section';
 import { RecordHeaderActions } from '../../views/record-header-actions';
@@ -90,76 +104,112 @@ function Fixture() {
   }
   return (
     <main class="flex h-dvh min-w-0 flex-col bg-panel text-ink">
-      <SidePanel.Root floating defaultOpen={false}>
-        <header class="flex min-h-12 min-w-0 shrink-0 items-center gap-2 px-3 mobile:flex-wrap">
-          <span class="min-w-0 truncate text-sm">
-            {kind === 'company' ? 'Companies' : 'People'}
-          </span>
-          <RecordTabs
-            sections={kind === 'company' ? COMPANY_SECTIONS : CONTACT_SECTIONS}
-            value={section()}
-            onChange={setSection}
-          />
-          <RecordHeaderActions record={record} />
-        </header>
-        <div class="min-h-0 flex-1">
-          <Layout headerToggle={false}>
-            <Suspense fallback={<p>Loading record</p>}>
-              <Show
-                when={section() === 'team'}
-                fallback={
-                  <RecordOverview>
+      {/* `otherSplit` opens the same person's details control in a split of
+          its own, before this one, as two splits showing one record do. */}
+      <Show when={params.has('otherSplit')}>
+        <section data-split-id="other" tabindex={-1} aria-label="Other split">
+          <ContactVisibilityButton labelled contactId={record.id} />
+        </section>
+      </Show>
+      <div
+        data-split-id="fixture"
+        tabindex={-1}
+        class="flex min-h-0 flex-1 flex-col outline-none"
+      >
+        <SidePanel.Root floating defaultOpen={false}>
+          <header class="flex min-h-12 min-w-0 shrink-0 items-center gap-2 px-3 mobile:flex-wrap">
+            <span class="min-w-0 truncate text-sm">
+              {kind === 'company' ? 'Companies' : 'People'}
+            </span>
+            <RecordTabs
+              sections={
+                kind === 'company' ? COMPANY_SECTIONS : CONTACT_SECTIONS
+              }
+              value={section()}
+              onChange={setSection}
+            />
+            <RecordHeaderActions record={record} />
+          </header>
+          <div class="min-h-0 flex-1">
+            <Layout headerToggle={false}>
+              <Suspense fallback={<p>Loading record</p>}>
+                <Switch
+                  fallback={
+                    <RecordOverview>
+                      <Show
+                        when={kind === 'company'}
+                        fallback={
+                          <>
+                            <ContactHeader contact={contact.data} />
+                            <ContactRecentEmails
+                              contact={contact.data}
+                              onViewAll={() => setSection('emails')}
+                            />
+                          </>
+                        }
+                      >
+                        <CompanyHeader company={source.company()} />
+                        <CompanyRecentEmails
+                          company={source.company()}
+                          onViewAll={() => setSection('emails')}
+                        />
+                      </Show>
+                    </RecordOverview>
+                  }
+                >
+                  <Match when={section() === 'team'}>
+                    <CompanyContactsSection company={source.company()} />
+                  </Match>
+                  <Match when={section() === 'emails'}>
                     <Show
                       when={kind === 'company'}
-                      fallback={<ContactHeader contact={contact.data} />}
+                      fallback={<ContactEmailsSection contact={contact.data} />}
                     >
-                      <CompanyHeader company={source.company()} />
+                      <CompanyEmailsSection company={source.company()} />
                     </Show>
-                  </RecordOverview>
-                }
-              >
-                <CompanyContactsSection company={source.company()} />
-              </Show>
-              <RecordDetailsSection
-                company={kind === 'company' ? source.company() : undefined}
-                contact={kind === 'contact' ? contact.data : undefined}
-              />
-              <SidePanel.Section
-                id="properties"
-                title="Properties"
-                order={RECORD_PANEL_ORDER.properties}
-                defaultOpen
-              >
-                <SidePanel.Grid class="auto-rows-[minmax(1.75rem,auto)] gap-y-1">
-                  <SidePanel.Row label="Phone">+1 555 0100</SidePanel.Row>
-                </SidePanel.Grid>
-              </SidePanel.Section>
-              <SidePanel.Section
-                id="references"
-                title="References"
-                order={RECORD_PANEL_ORDER.references}
-              >
-                <RecordReferencesSection
-                  scope={
-                    kind === 'company'
-                      ? { type: 'company', id: record.id, domains: [] }
-                      : { type: 'contact', id: record.id, emails: [] }
-                  }
+                  </Match>
+                </Switch>
+                <RecordDetailsSection
+                  company={kind === 'company' ? source.company() : undefined}
+                  contact={kind === 'contact' ? contact.data : undefined}
                 />
-              </SidePanel.Section>
-              <Show when={kind === 'company'}>
                 <SidePanel.Section
-                  id="sharing"
-                  title="Email sharing"
-                  order={RECORD_PANEL_ORDER.sharing}
+                  id="properties"
+                  title="Properties"
+                  order={RECORD_PANEL_ORDER.properties}
+                  defaultOpen
                 >
-                  <CompanySharingSection company={source.company()} />
+                  <SidePanel.Grid class="auto-rows-[minmax(1.75rem,auto)] gap-y-1">
+                    <SidePanel.Row label="Phone">+1 555 0100</SidePanel.Row>
+                  </SidePanel.Grid>
                 </SidePanel.Section>
-              </Show>
-            </Suspense>
-          </Layout>
-        </div>
-      </SidePanel.Root>
+                <SidePanel.Section
+                  id="references"
+                  title="References"
+                  order={RECORD_PANEL_ORDER.references}
+                >
+                  <RecordReferencesSection
+                    scope={
+                      kind === 'company'
+                        ? { type: 'company', id: record.id, domains: [] }
+                        : { type: 'contact', id: record.id, emails: [] }
+                    }
+                  />
+                </SidePanel.Section>
+                <Show when={kind === 'company'}>
+                  <SidePanel.Section
+                    id="sharing"
+                    title="Email sharing"
+                    order={RECORD_PANEL_ORDER.sharing}
+                  >
+                    <CompanySharingSection company={source.company()} />
+                  </SidePanel.Section>
+                </Show>
+              </Suspense>
+            </Layout>
+          </div>
+        </SidePanel.Root>
+      </div>
       <output class="sr-only" aria-live="polite">
         {message()}
       </output>

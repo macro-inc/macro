@@ -30,7 +30,7 @@ export type MonthWeek = {
 const itemTitle = (item: MonthItem) =>
   item.title ||
   (isTaskDayItem(item)
-    ? t('calendar.untitledTask')
+    ? t('calendar.agendaUntitledTask')
     : t('calendar.agendaUntitled'));
 
 export function MonthGrid(props: {

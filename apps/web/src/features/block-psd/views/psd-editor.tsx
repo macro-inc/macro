@@ -49,6 +49,7 @@ import {
   PeerAvatars,
   PeerCursors,
 } from '../components/peer-presence';
+import { PsdCanvasSkeleton } from '../components/psd-skeleton';
 import { Toolbar } from '../components/toolbar';
 import { usePsdEditorContext } from '../context/psd-editor-context';
 import { shareSelection, storesFile } from '../core/presence';
@@ -159,7 +160,7 @@ export function PsdEditor() {
     fileName: context.fileName,
     download: context.download,
     notifyError: context.notifyError,
-    notifyInfo: context.notifyInfo,
+    notifyHint: context.notifyHint,
     onDialogClosed: () => root.focus({ preventScroll: true }),
   });
   let root!: HTMLDivElement;
@@ -633,9 +634,7 @@ export function PsdEditor() {
               )}
             </Show>
             <Show when={!editor.ready()}>
-              <div class="pointer-events-none absolute inset-0 flex items-center justify-center text-ink-muted text-sm">
-                Opening…
-              </div>
+              <PsdCanvasSkeleton />
             </Show>
             <div
               class="pointer-events-none absolute bottom-2 left-2 rounded-md bg-menu/90 px-2 py-0.5 text-[11px] text-ink-muted tabular-nums shadow-sm"

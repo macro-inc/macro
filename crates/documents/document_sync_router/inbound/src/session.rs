@@ -1,0 +1,161 @@
+//! Per-WebSocket sync routing. No shared subscription or cross-replica relay.
+
+use anyhow::{Context, Result};
+use document_sync_router_core::{
+    models::{ConnectionId, EdgeEvent, Event},
+    ports::{DownstreamDialer, EdgeSink},
+    router::Router,
+};
+use std::sync::Arc;
+use tokio::sync::mpsc;
+use tokio_util::{
+    sync::{CancellationToken, DropGuard},
+    task::{TaskTracker, task_tracker::TaskTrackerToken},
+};
+use tracing::Instrument;
+
+#[cfg(test)]
+mod test;
+
+const ROUTER_QUEUE_CAPACITY: usize = 8;
+
+/// Routing resources owned by one authenticated client WebSocket.
+pub struct SyncSession {
+    _active: TaskTrackerToken,
+    connection: ConnectionId,
+    events: mpsc::Sender<Event>,
+    cancel: CancellationToken,
+    tasks: TaskTracker,
+    _cancel_on_drop: DropGuard,
+}
+
+impl SyncSession {
+    /// Start a router that can deliver only to this socket's bounded queue.
+    fn new<Dialer: DownstreamDialer>(
+        connection_id: String,
+        sender: mpsc::Sender<Vec<u8>>,
+        parent: &SyncSessionFactory<Dialer>,
+    ) -> Self {
+        let connection = ConnectionId(connection_id);
+        let cancel = parent.cancel.child_token();
+        let tasks = TaskTracker::new();
+        let (events, receiver) = mpsc::channel(ROUTER_QUEUE_CAPACITY);
+        let sink = Arc::new(SocketSink {
+            connection: connection.clone(),
+            sender,
+            cancel: cancel.clone(),
+        });
+        let downstreams = parent.dialer.factory(
+            Arc::clone(&sink),
+            events.clone(),
+            cancel.clone(),
+            tasks.clone(),
+        );
+        let router = Router::new(sink, downstreams);
+        tasks.spawn(router.run(receiver, cancel.clone()).in_current_span());
+        Self {
+            _active: parent.active.token(),
+            connection,
+            events,
+            _cancel_on_drop: cancel.clone().drop_guard(),
+            cancel,
+            tasks,
+        }
+    }
+
+    /// Apply backpressure only to this connection, preserving binary frame order.
+    pub async fn frame(&self, payload: Vec<u8>) -> Result<()> {
+        anyhow::ensure!(payload.len() <= MAX_FRAME_BYTES, "sync frame too large");
+        self.events
+            .send(Event::Edge(EdgeEvent::Frame {
+                conn: self.connection.clone(),
+                payload,
+            }))
+            .await
+            .context("sync router stopped")
+    }
+
+    /// Stop the socket if routing fails or its outbound queue stops draining.
+    pub async fn closed(&self) {
+        tokio::select! {
+            _ = self.cancel.cancelled() => {},
+            _ = self.events.closed() => {},
+        }
+    }
+
+    /// Cancel dialing and established downstreams, then join every routing task.
+    pub async fn shutdown(self) {
+        self.cancel.cancel();
+        self.tasks.close();
+        self.tasks.wait().await;
+    }
+}
+
+struct SocketSink {
+    connection: ConnectionId,
+    sender: mpsc::Sender<Vec<u8>>,
+    cancel: CancellationToken,
+}
+
+impl EdgeSink for SocketSink {
+    type Err = anyhow::Error;
+
+    #[tracing::instrument(skip_all, fields(connection.id = %conn.0), err)]
+    async fn deliver(&self, conn: &ConnectionId, frame: Vec<u8>) -> Result<()> {
+        anyhow::ensure!(
+            conn == &self.connection,
+            "sync frame targets another connection"
+        );
+        if frame.len() > MAX_FRAME_BYTES {
+            self.cancel.cancel();
+            anyhow::bail!("sync response too large");
+        }
+        if self.sender.try_send(frame).is_err() {
+            // Dropping a chunk corrupts framing. Close this socket so its virtual
+            // sockets reconnect and resync instead of losing a partial message.
+            self.cancel.cancel();
+            anyhow::bail!("sync client outbound queue is full or closed");
+        }
+        Ok(())
+    }
+}
+
+pub use document_sync_router_core::models::MAX_FRAME_BYTES;
+/// The bounded client queue also caps queued response bytes at eight MiB.
+pub const CLIENT_QUEUE_CAPACITY: usize = 8;
+
+/// Composition root shared by the host's sockets, including process shutdown.
+#[derive(Clone)]
+pub struct SyncSessionFactory<Dialer> {
+    dialer: Dialer,
+    cancel: CancellationToken,
+    active: TaskTracker,
+}
+
+impl<Dialer: DownstreamDialer> SyncSessionFactory<Dialer> {
+    /// Sockets opened here dial their documents through `dialer`.
+    pub fn new(dialer: Dialer) -> Self {
+        Self {
+            dialer,
+            cancel: CancellationToken::new(),
+            active: TaskTracker::new(),
+        }
+    }
+
+    /// Each socket gets independent routes, cancellation, and bounded queues.
+    pub fn open(&self, connection_id: String, sender: mpsc::Sender<Vec<u8>>) -> SyncSession {
+        SyncSession::new(connection_id, sender, self)
+    }
+
+    /// Begin draining while the HTTP host stops accepting new connections.
+    pub fn cancel(&self) {
+        self.cancel.cancel();
+        self.active.close();
+    }
+
+    /// Drain every upgraded socket and downstream before the host exits.
+    pub async fn shutdown(&self) {
+        self.cancel();
+        self.active.wait().await;
+    }
+}

@@ -24,7 +24,6 @@ import {
   CalendarEventIdentityFragmentDoc,
   type CalendarMutationPayloadFieldsFragment,
   type CalendarOccurrenceItemFieldsFragment,
-  CalendarsDocument,
   CreateCalendarEventDocument,
   type CreateCalendarEventMutation,
   DeleteCalendarEventDocument,
@@ -56,6 +55,7 @@ import { match } from 'ts-pattern';
 import { v4 as uuidv4, v5 as uuidv5 } from 'uuid';
 import type {
   CreateCalendarEventArgs,
+  CreateCalendarEventRequest,
   DeleteCalendarEventArgs,
   InviteCalendarEventGuestsArgs,
   RsvpCalendarEventArgs,
@@ -136,8 +136,32 @@ export type CalendarDeleteOutcome =
       answer: Promise<QueuedCalendarDeleteAnswer>;
     };
 
-type CalendarDeleteHost = CalendarMutationHost &
-  Pick<CacheHost, 'onMutationSettled' | 'onCacheGenerationChanged'>;
+type QueueAnswerHost = Pick<
+  CacheHost,
+  'onMutationSettled' | 'onCacheGenerationChanged'
+>;
+
+type CalendarDeleteHost = CalendarMutationHost & QueueAnswerHost;
+
+/** Where a create reads where it landed, and hears a queued one's answer. */
+type CalendarCreateHost = Pick<CacheHost, 'readRecordsByKeys'> &
+  Partial<QueueAnswerHost>;
+
+/** A create the queue holds carries the server's later answer. */
+export type CalendarCreateResult = {
+  outcome: CalendarMutationOutcome;
+  event?: CalendarEvent;
+  answer?: Promise<QueuedCalendarAnswer>;
+};
+
+function tellsSettlements(
+  host: CalendarCreateHost | undefined
+): host is CalendarCreateHost & QueueAnswerHost {
+  return (
+    host?.onMutationSettled !== undefined &&
+    host.onCacheGenerationChanged !== undefined
+  );
+}
 
 const SERVER_ERROR_CODES = new Set<string>(
   Object.values(CalendarMutationErrorCode)
@@ -393,7 +417,7 @@ function landCreate(
  * locally would reach the server with an id it never issued; one opened
  * before its create landed goes to the id the server gave it.
  */
-function withServerEventId<T extends { eventId: string }>(args: T): T {
+export function withServerEventId<T extends { eventId: string }>(args: T): T {
   if (pendingCreates.has(args.eventId)) {
     // The cache may have been too busy to tell where it landed.
     readUnread(args.eventId);
@@ -596,7 +620,7 @@ function answerOf(settlement: MutationSettlement): QueuedCalendarAnswer {
  * before the write is sent: a fast replay can settle before the call returns.
  * An answer that lands after the account changed is not this person's.
  */
-function observeQueuedAnswer(host: CalendarDeleteHost, uuid: string) {
+function observeQueuedAnswer(host: QueueAnswerHost, uuid: string) {
   const session = queryAccountSession();
   let finish!: (answer: QueuedCalendarAnswer) => void;
   const answer = new Promise<QueuedCalendarAnswer>((resolve) => {
@@ -1061,82 +1085,36 @@ interface TargetCalendar {
 }
 
 /**
- * The calendar a new event lands on, as the server picks it. A calendar the
- * caller already holds needs no read: the cache answers the list only after
- * every read queued before it, which can take seconds.
+ * The calendar `calendarId` names, when the caller already holds it. Without
+ * it a new event's local copy carries only the calendar id it was given: the
+ * page colours it once the calendar list names that calendar, and the
+ * server's copy fills in the rest. Reading the list first would hold the
+ * create behind every cache read queued before it, which can take seconds.
  */
-async function targetCalendar(
-  client: Client,
-  {
-    calendarId,
-    calendar,
-  }: Pick<CreateCalendarEventArgs, 'calendarId' | 'calendar'>
-): Promise<TargetCalendar | undefined> {
-  if (calendar && calendar.id === calendarId) {
-    return {
-      id: calendar.id,
-      linkId: calendar.emailLinkId,
-      emailAddress: calendar.emailAddress,
-      guestPolicy: calendar.capabilities.guestPolicy,
-    };
-  }
-  const result = await client
-    .query(CalendarsDocument, {}, { requestPolicy: 'cache-only' })
-    .toPromise();
-  const calendars = result.data?.user.calendars ?? [];
-  const listed = calendarId
-    ? calendars.find((candidate) => candidate.id === calendarId)
-    : calendars.find(
-        (candidate) => candidate.isPrimary && candidate.isWritable
-      );
-  return (
-    listed && {
-      id: listed.id,
-      linkId: listed.linkId,
-      emailAddress: listed.emailAddress,
-      guestPolicy: listed.capabilities.guestPolicy,
-    }
-  );
+function knownTargetCalendar({
+  calendarId,
+  calendar,
+}: Pick<CreateCalendarEventArgs, 'calendarId' | 'calendar'>):
+  | TargetCalendar
+  | undefined {
+  if (!calendar || calendar.id !== calendarId) return undefined;
+  return {
+    id: calendar.id,
+    linkId: calendar.emailLinkId,
+    emailAddress: calendar.emailAddress,
+    guestPolicy: calendar.capabilities.guestPolicy,
+  };
 }
 
 /**
- * Creates an event through the durable queue. The event shows at once under
- * a client id that is also the request's idempotency key, so a replay after
- * a lost response cannot create it twice. `onAccepted` receives that local
- * event once the queue holds the create, before the server answers.
- * A confirmed create may omit `event` when response retirement leaves its
- * canonical identity temporarily unavailable; callers close and refresh.
+ * A new event and its first occurrence as the calendar shows them under the
+ * local id `clientId` until the server's copy replaces them.
  */
-export async function executeGraphqlCreate(
-  args: CreateCalendarEventArgs,
-  client: Client = getGraphqlSoupClient(),
-  host?: Pick<CacheHost, 'readRecordsByKeys'>
-): Promise<{ outcome: CalendarMutationOutcome; event?: CalendarEvent }> {
-  const clientId = args.idempotencyKey ?? uuidv4();
-  answeringCreates.add(clientId);
-  try {
-    return await createThroughQueue(
-      { ...args, idempotencyKey: clientId },
-      client,
-      host
-    );
-  } finally {
-    answeringCreates.delete(clientId);
-    // It settled while its call was out, and the call answered nothing more.
-    readUnread(clientId);
-  }
-}
-
-async function createThroughQueue(
-  { onAccepted, calendar: knownCalendar, ...args }: CreateCalendarEventArgs,
-  client: Client,
-  host: Pick<CacheHost, 'readRecordsByKeys'> | undefined
-): Promise<{ outcome: CalendarMutationOutcome; event?: CalendarEvent }> {
-  const clientId = args.idempotencyKey ?? uuidv4();
-  const calendar = await targetCalendar(client, {
-    calendarId: args.calendarId ?? undefined,
-    calendar: knownCalendar,
-  });
+function localCreateRecords(
+  args: CreateCalendarEventRequest,
+  clientId: string,
+  calendar: TargetCalendar | undefined
+) {
   const now = new Date().toISOString();
   const time = graphqlTimeRecord(args.time);
   const reminders = args.reminders
@@ -1240,6 +1218,80 @@ async function createThroughQueue(
     overrideAttendees: null,
     event,
   };
+  return { event, occurrence, reminders, visibility, transparency };
+}
+
+/**
+ * Starts a create sent over REST, which has no local id of its own: the
+ * event and its first occurrence under a local id, built as a queued
+ * create's are, which counts as still being created until `land` gives it
+ * the provider's id or `fail` forgets it.
+ */
+export function startRestCreate(args: CreateCalendarEventArgs) {
+  const calendar = knownTargetCalendar({
+    calendarId: args.calendarId ?? undefined,
+    calendar: args.calendar,
+  });
+  const localId = uuidv4();
+  const { event, occurrence } = localCreateRecords(args, localId, calendar);
+  pendingCreates.add(localId);
+  return {
+    event: mapCalendarEvent(event),
+    occurrence: mapCalendarOccurrence(occurrence),
+    land: (serverId: string) => landCreate(localId, serverId),
+    fail: () => forgetCreate(localId),
+  };
+}
+
+/**
+ * Creates an event through the durable queue. The event shows at once under
+ * a client id that is also the request's idempotency key, so a replay after
+ * a lost response cannot create it twice. `onAccepted` receives that local
+ * event once the queue holds the create, before the server answers.
+ * A confirmed create may omit `event` when response retirement leaves its
+ * canonical identity temporarily unavailable; callers close and refresh.
+ */
+export async function executeGraphqlCreate(
+  args: CreateCalendarEventArgs,
+  client: Client = getGraphqlSoupClient(),
+  host?: CalendarCreateHost
+): Promise<CalendarCreateResult> {
+  const clientId = args.idempotencyKey ?? uuidv4();
+  answeringCreates.add(clientId);
+  try {
+    return await createThroughQueue(
+      { ...args, idempotencyKey: clientId },
+      client,
+      host
+    );
+  } finally {
+    answeringCreates.delete(clientId);
+    // It settled while its call was out, and the call answered nothing more.
+    readUnread(clientId);
+  }
+}
+
+async function createThroughQueue(
+  {
+    onAccepted,
+    onRefused: _refused,
+    calendar: knownCalendar,
+    ...args
+  }: CreateCalendarEventArgs,
+  client: Client,
+  host: CalendarCreateHost | undefined
+): Promise<CalendarCreateResult> {
+  const clientId = args.idempotencyKey ?? uuidv4();
+  const calendar = knownTargetCalendar({
+    calendarId: args.calendarId ?? undefined,
+    calendar: knownCalendar,
+  });
+  const { event, occurrence, reminders, visibility, transparency } =
+    localCreateRecords(args, clientId, calendar);
+  const cache = host ?? getGraphqlSoupCacheHost();
+  const queued = tellsSettlements(cache)
+    ? observeQueuedAnswer(cache, clientId)
+    : undefined;
   const result = await executeOptimisticMutation(
     client,
     CreateCalendarEventDocument,
@@ -1306,7 +1358,10 @@ async function createThroughQueue(
       // arrives before this call returns always clears it.
       onEnqueued: () => {
         pendingCreates.add(clientId);
-        onAccepted?.(mapCalendarEvent(event));
+        onAccepted?.(
+          mapCalendarEvent(event),
+          mapCalendarOccurrence(occurrence)
+        );
       },
       identityBindings: [
         {
@@ -1324,16 +1379,21 @@ async function createThroughQueue(
   try {
     outcome = await settleCreate(result);
   } catch (error) {
+    queued?.stop();
     forgetCreate(clientId);
     throw error;
   }
   if (outcome.kind === 'queued') {
-    return { outcome, event: mapCalendarEvent(event) };
+    return {
+      outcome,
+      event: mapCalendarEvent(event),
+      ...(queued ? { answer: queued.answer } : {}),
+    };
   }
+  queued?.stop();
   if (!outcome.payload?.event) {
     // Settlement preserves the local-to-server alias even when its response
     // content is retired. Navigation and later edits must use that server ID.
-    const cache = host ?? getGraphqlSoupCacheHost();
     // It lands once a host that serves tells its server id.
     const unread = () => {
       if (pendingCreates.has(clientId)) unreadCreates.add(clientId);
@@ -1357,7 +1417,7 @@ async function createThroughQueue(
   landCreate(
     clientId,
     outcome.payload.event.id,
-    answered.find((item) => item.occurrenceKey === occurrenceKey) ??
+    answered.find((item) => item.occurrenceKey === occurrence.occurrenceKey) ??
       (answered.length === 1 ? answered[0] : undefined)
   );
   return {

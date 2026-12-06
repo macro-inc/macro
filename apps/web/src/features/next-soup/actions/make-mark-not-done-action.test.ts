@@ -160,7 +160,7 @@ describe('makeMarkNotDoneAction', () => {
       });
       expect(mocks.alert).toHaveBeenCalledWith(
         'Marked 1 of 2 items as not done. 1 could not be restored.',
-        expect.objectContaining({ hideOnMobile: false })
+        expect.objectContaining({ stack: true })
       );
       expect(mocks.failure).not.toHaveBeenCalled();
     }

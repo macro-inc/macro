@@ -163,6 +163,116 @@ test.describe('desktop pill and panel', () => {
     ]);
   });
 
+  test('the open panel stays where it opened when the pill rewraps its row', async ({
+    page,
+  }) => {
+    const top = async () => (await pill(page).boundingBox())?.y ?? 0;
+    const stays = async (panel: Locator, change: () => Promise<void>) => {
+      const pillAt = await top();
+      const where = await panel.boundingBox();
+      await change();
+      await expect.poll(top).not.toBeCloseTo(pillAt, 0);
+      // The panel is placed a frame after its anchor moves.
+      await page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve))
+          )
+      );
+      const after = await panel.boundingBox();
+      expect(after?.x).toBeCloseTo(where?.x ?? 0, 0);
+      expect(after?.y).toBeCloseTo(where?.y ?? 0, 0);
+    };
+
+    // The pill with its next session is too wide to sit beside the status.
+    await open(page, 'surface=desktop&planning=1&row');
+    let panel = await openPanel(page);
+    await stays(panel, async () => {
+      await panel
+        .getByRole('button', { name: 'Planned session actions' })
+        .nth(1)
+        .click();
+      await page.getByRole('menuitem', { name: 'Remove' }).click();
+      await expect(pill(page)).toHaveAccessibleName('Time logged: 1h 10m');
+    });
+    await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
+
+    panel = await openPanel(page);
+    await stays(panel, async () => {
+      await panel
+        .getByRole('textbox', { name: 'Length to log or time to plan' })
+        .fill('tue 2pm 1h');
+      await page.keyboard.press('Enter');
+      await expect(pill(page)).toHaveAccessibleName(/Next planned: Tue 2\sPM$/);
+    });
+  });
+
+  test('the open panel moves with the pill when its row changes width', async ({
+    page,
+  }) => {
+    await open(page, 'surface=desktop&planning=1&row');
+    const panel = await openPanel(page);
+    const offset = async () => {
+      const [from, to] = await Promise.all([
+        pill(page).boundingBox(),
+        panel.boundingBox(),
+      ]);
+      return [(to?.x ?? 0) - (from?.x ?? 0), (to?.y ?? 0) - (from?.y ?? 0)];
+    };
+    const [x, y] = await offset();
+    const pillAt = (await pill(page).boundingBox())?.y ?? 0;
+
+    // A wider row, as a wider window or a closed sidebar leaves it, gives the
+    // pill room beside the status.
+    await pill(page).evaluate((element) => {
+      if (element.parentElement) element.parentElement.style.width = '40rem';
+    });
+    await expect
+      .poll(async () => (await pill(page).boundingBox())?.y ?? 0)
+      .not.toBeCloseTo(pillAt, 0);
+    await expect.poll(async () => (await offset())[0]).toBeCloseTo(x, 0);
+    await expect.poll(async () => (await offset())[1]).toBeCloseTo(y, 0);
+  });
+
+  test('the open panel stays where it opened when its row changes width and the pill stays, then rewraps', async ({
+    page,
+  }) => {
+    await open(page, 'surface=desktop&planning=1&row');
+    const panel = await openPanel(page);
+    const where = await panel.boundingBox();
+    const pillAt = (await pill(page).boundingBox())?.y ?? 0;
+    const frames = () =>
+      page.evaluate(
+        () =>
+          new Promise((resolve) =>
+            requestAnimationFrame(() => requestAnimationFrame(resolve))
+          )
+      );
+
+    // A little wider, still too narrow for the pill with its next session
+    // beside the status: nothing moves, so nothing places the panel again.
+    await pill(page).evaluate((element) => {
+      if (element.parentElement) element.parentElement.style.width = '17rem';
+    });
+    await frames();
+    expect((await pill(page).boundingBox())?.y).toBeCloseTo(pillAt, 0);
+
+    await panel
+      .getByRole('button', { name: 'Planned session actions' })
+      .nth(1)
+      .click();
+    await page.getByRole('menuitem', { name: 'Remove' }).click();
+    await expect(pill(page)).toHaveAccessibleName('Time logged: 1h 10m');
+    await expect
+      .poll(async () => (await pill(page).boundingBox())?.y ?? 0)
+      .not.toBeCloseTo(pillAt, 0);
+    await frames();
+    const after = await panel.boundingBox();
+    expect(after?.x).toBeCloseTo(where?.x ?? 0, 0);
+    expect(after?.y).toBeCloseTo(where?.y ?? 0, 0);
+  });
+
   test("a viewer who can't edit the task removes a planned session but can't log it", async ({
     page,
   }) => {
@@ -389,6 +499,32 @@ test.describe('phone Time sheet', () => {
         kind: 'plan',
         startsAt: '2026-11-05T14:30:00.000Z',
         endsAt: '2026-11-05T15:15:00.000Z',
+      },
+    ]);
+  });
+
+  test('a refused typed time leaves Plan off until a field is changed', async ({
+    page,
+  }) => {
+    const sheet = await openSheet(page, 'planning=1');
+    await sheet.getByRole('button', { name: 'Plan time…' }).click();
+    const plan = sheet.getByRole('button', { name: 'Plan', exact: true });
+
+    // "today 2" reads as 2pm on the way to a time that has passed.
+    await sheet
+      .getByRole('textbox', { name: 'When to work on it' })
+      .pressSequentially('today 2-3am');
+    await expect(sheet.getByText('That time has passed')).toBeVisible();
+    await expect(plan).toBeDisabled();
+
+    await sheet.getByLabel('Start').fill('15:00');
+    await sheet.getByLabel('Length').fill('1h');
+    await plan.click();
+    expect(await writes(page)).toEqual([
+      {
+        kind: 'plan',
+        startsAt: '2026-11-04T20:00:00.000Z',
+        endsAt: '2026-11-04T21:00:00.000Z',
       },
     ]);
   });

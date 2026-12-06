@@ -4,14 +4,18 @@ import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
 import { createConnectAction } from '@core/connectors/connect-action';
 import { ENABLE_EMAIL } from '@core/constant/featureFlags';
 import { useEmailLinks } from '@core/email-link';
-import { OutlookBetaBadge } from '@core/email-link/OutlookBetaBadge';
+import { BetaBadge } from '@core/email-link/BetaBadge';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
 import ClaudeIcon from '@icon/claude-color.svg';
 import GmailIcon from '@icon/gmail-color.svg';
 import OutlookIcon from '@icon/outlook-color.svg';
 import DesktopIcon from '@icon/system/regular/desktop.svg';
-import { useOutlookAvailable } from '@queries/auth/outlook-link';
+import EnvelopeIcon from '@icon/system/regular/envelope.svg?component-solid';
+import {
+  useImapAvailable,
+  useOutlookAvailable,
+} from '@queries/auth/outlook-link';
 import {
   GITHUB_CONNECTOR_KEY,
   useRemoveConnectorMutation,
@@ -69,28 +73,53 @@ function agentToolStatus(
   );
 }
 
+const CONNECT_LABELS: Record<EmailLink['provider'], string> = {
+  GMAIL: 'Connect a Google Workspace account',
+  OUTLOOK: 'Connect an Outlook account',
+  IMAP: 'Connect an IMAP inbox',
+};
+
 function emailItem(
   provider: EmailLink['provider'],
   links: Accessor<EmailLink[]>,
   actions: IntegrationItem['Actions']
 ): IntegrationItem {
-  const outlook = provider === 'OUTLOOK';
+  const details = {
+    GMAIL: {
+      id: 'gmail',
+      name: 'Gmail',
+      icon: <GmailIcon />,
+      description:
+        'Sync Gmail or Google Workspace inboxes into Email and Calendar.',
+    },
+    OUTLOOK: {
+      id: 'outlook',
+      name: 'Outlook',
+      icon: <OutlookIcon />,
+      description:
+        'Sync Outlook.com or Microsoft 365 inboxes into Email and Calendar.',
+    },
+    IMAP: {
+      id: 'imap',
+      name: 'IMAP / SMTP',
+      icon: <EnvelopeIcon />,
+      description: 'Read and send email through your existing mail server.',
+    },
+  }[provider];
   return {
-    id: outlook ? 'outlook' : 'gmail',
-    name: outlook ? 'Outlook' : 'Gmail',
-    badge: outlook ? <OutlookBetaBadge /> : undefined,
+    id: details.id,
+    name: details.name,
+    badge: provider === 'GMAIL' ? undefined : <BetaBadge />,
     kind: 'native',
-    icon: outlook ? <OutlookIcon /> : <GmailIcon />,
+    icon: details.icon,
     get description() {
       if (links().length > 0)
         return links()
           .map((link) => link.email_address)
           .join(', ');
-      return outlook
-        ? 'Sync Outlook.com or Microsoft 365 inboxes into Email and Calendar.'
-        : 'Sync Gmail or Google Workspace inboxes into Email and Calendar.';
+      return details.description;
     },
-    categories: ['Email', 'Calendar'],
+    categories: provider === 'IMAP' ? ['Email'] : ['Email', 'Calendar'],
     get status() {
       if (
         links().some(
@@ -120,23 +149,22 @@ export function useEmailItems(
   const { query } = useEmailLinks();
   const connectInbox = useConnectInbox();
   const outlookOffered = useOutlookAvailable();
+  const imapOffered = useImapAvailable();
   const links = () => (query.isSuccess ? query.data.links : []);
   const linksFor = (provider: EmailLink['provider']) =>
-    links().filter((link) =>
-      provider === 'OUTLOOK'
-        ? link.provider === 'OUTLOOK'
-        : link.provider !== 'OUTLOOK'
-    );
+    links().filter((link) => link.provider === provider);
   const actionsFor = (provider: EmailLink['provider']) => () => (
     <>
-      <Show when={provider !== 'OUTLOOK' || outlookOffered()}>
+      <Show
+        when={
+          provider === 'GMAIL' ||
+          (provider === 'OUTLOOK' && outlookOffered()) ||
+          (provider === 'IMAP' && imapOffered())
+        }
+      >
         <ConnectAction
           label={linksFor(provider).length > 0 ? 'Add account' : 'Connect'}
-          ariaLabel={
-            provider === 'OUTLOOK'
-              ? 'Connect an Outlook account'
-              : 'Connect a Google Workspace account'
-          }
+          ariaLabel={CONNECT_LABELS[provider]}
           onClick={() => connectInbox(provider)}
         />
       </Show>
@@ -160,10 +188,13 @@ export function useEmailItems(
     () => linksFor('OUTLOOK'),
     actionsFor('OUTLOOK')
   );
-  return () =>
-    outlookOffered() || linksFor('OUTLOOK').length > 0
-      ? [gmail, outlook]
-      : [gmail];
+  const imap = emailItem('IMAP', () => linksFor('IMAP'), actionsFor('IMAP'));
+  return () => {
+    const items = [gmail];
+    if (outlookOffered() || linksFor('OUTLOOK').length) items.push(outlook);
+    if (imapOffered() || linksFor('IMAP').length) items.push(imap);
+    return items;
+  };
 }
 
 /**
@@ -189,10 +220,7 @@ export function useGithubItem(
   const disconnect = () =>
     remove.mutate(
       { key: GITHUB_CONNECTOR_KEY },
-      {
-        onSuccess: () => toast.success('Disconnected GitHub from Macro'),
-        onError: () => toast.failure('Failed to disconnect GitHub'),
-      }
+      { onError: () => toast.failure('Failed to disconnect GitHub') }
     );
 
   function Actions() {

@@ -13,7 +13,6 @@ import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import EmptyStateNoSearchMatchGraphic from '@design/empty-state-no-search-match.svg';
 import type { ChannelEntity } from '@entity';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { Button, EmptyStatePanel } from '@ui';
@@ -38,6 +37,7 @@ import { ChannelPin, ChannelPinGrid } from './ChannelPins';
 import { ChannelsEmptyState } from './ChannelsEmptyState';
 import { ChannelLiveCallBadge } from './rail/ChannelLiveCallBadge';
 import { IncomingCallActions } from './rail/ChannelRailItems';
+import { RailListSkeleton } from './rail/ChannelsRailSection';
 import { useChannelCalls } from './rail/hooks/useChannelCalls';
 import { useChannelRailActivity } from './rail/hooks/useChannelRailActivity';
 
@@ -243,13 +243,11 @@ export function ChannelsMobileView(props: {
           visibleChannels().length === 0
         }
       >
-        <div class="grid min-h-32 place-items-center text-ink-muted">
-          <SpinnerIcon
-            aria-hidden={false}
-            aria-label="Loading conversations"
-            class="size-5 animate-spin"
-          />
-        </div>
+        <RailListSkeleton
+          variant="channel"
+          label="Loading conversations"
+          count={8}
+        />
       </Match>
       <Match
         when={
@@ -356,13 +354,7 @@ export function ChannelsMobileView(props: {
           )}
         </Show>
         <Show when={props.source.isLoadingMore()}>
-          <div class="flex h-12 items-center justify-center text-ink-muted">
-            <SpinnerIcon
-              aria-hidden={false}
-              aria-label="Loading more conversations"
-              class="size-4 animate-spin"
-            />
-          </div>
+          <RailListSkeleton variant="channel" />
         </Show>
         <Show
           when={

@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { PasswordItem } from '../../passwords/core/types';
 import {
   canWidenToAllSites,
   newItemDraft,
   pickerItems,
+  pickerQuery,
   requestCardState,
+  type VaultPickerItem,
 } from './request';
 
 const EXPIRES = '2026-12-04T12:00:00Z';
@@ -88,27 +89,16 @@ describe('requestCardState', () => {
 
 const item = (
   id: string,
-  kind: PasswordItem['kind'],
+  kind: VaultPickerItem['kind'],
   url: string | null
-): PasswordItem => ({
+): VaultPickerItem => ({
   id,
-  teamId: 'team-1',
   name: id,
   kind,
   url,
-  folderId: null,
   favorite: false,
-  version: 1,
-  hasTotp: false,
-  shared: false,
-  shareCount: 0,
-  sharedWithTeam: true,
-  canManage: true,
-  canEdit: true,
-  credentialUse: null,
-  createdAt: '2026-01-01T00:00:00Z',
-  updatedAt: '2026-01-01T00:00:00Z',
-  lastUsedAt: null,
+  creatorId: 'macro|owner@example.com',
+  canGrantToAgent: true,
 });
 
 const VAULT = [
@@ -125,19 +115,21 @@ describe('pickerItems', () => {
   it('offers logins for the asked site and its subdomains only', () => {
     expect(
       pickerItems(VAULT, 'login', 'github.com', false).map((each) => each.id)
-    ).toEqual(['gist-login', 'github-login']);
+    ).toEqual(['github-login', 'gist-login']);
   });
 
   it('widens to every login when asked, still never other kinds', () => {
     expect(
       pickerItems(VAULT, 'login', 'github.com', true).map((each) => each.id)
     ).toEqual([
-      'gist-login',
       'github-login',
+      'gist-login',
       'gitlab-login',
       'login-without-site',
     ]);
-    expect(canWidenToAllSites(VAULT, 'login', 'github.com')).toBe(true);
+    expect(
+      canWidenToAllSites({ items: VAULT, more: false }, 'login', 'github.com')
+    ).toBe(true);
   });
 
   it('matches API keys by their endpoint host', () => {
@@ -155,7 +147,72 @@ describe('pickerItems', () => {
     expect(
       pickerItems(VAULT, 'code', 'github.com', false).map((each) => each.id)
     ).toEqual(['github-codes']);
-    expect(canWidenToAllSites(VAULT, 'card', 'shop.example.com')).toBe(false);
+    expect(
+      canWidenToAllSites(
+        { items: VAULT, more: true },
+        'card',
+        'shop.example.com'
+      )
+    ).toBe(false);
+  });
+});
+
+describe('canWidenToAllSites', () => {
+  const sameSite = [
+    item('github-login', 'login', 'https://github.com'),
+    item('gist-login', 'login', 'https://gist.github.com'),
+  ];
+
+  it('offers other sites past a full page that is all the site', () => {
+    expect(
+      canWidenToAllSites({ items: sameSite, more: true }, 'login', 'github.com')
+    ).toBe(true);
+  });
+
+  it('hides the choice when the whole vault is the site', () => {
+    expect(
+      canWidenToAllSites(
+        { items: sameSite, more: false },
+        'login',
+        'github.com'
+      )
+    ).toBe(false);
+  });
+});
+
+describe('pickerQuery', () => {
+  const agentUserId = 'macro|agent@example.com';
+
+  it('ranks a login by its site until the viewer types', () => {
+    const request = {
+      need: 'login',
+      host: 'www.GitHub.com',
+      agentUserId,
+    } as const;
+    expect(pickerQuery(request, '', false)).toEqual({
+      kind: 'login',
+      agentId: agentUserId,
+      search: 'github.com',
+    });
+    expect(pickerQuery(request, '  deploy ', false)).toMatchObject({
+      search: 'deploy',
+    });
+  });
+
+  it('lists every site by name once widened', () => {
+    expect(
+      pickerQuery({ need: 'login', host: 'github.com', agentUserId }, '', true)
+    ).toMatchObject({ search: '' });
+  });
+
+  it('never ranks a card by the site it is for', () => {
+    expect(
+      pickerQuery(
+        { need: 'card', host: 'shop.example.com', agentUserId },
+        '',
+        false
+      )
+    ).toEqual({ kind: 'card', agentId: agentUserId, search: '' });
   });
 });
 

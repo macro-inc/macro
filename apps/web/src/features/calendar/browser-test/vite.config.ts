@@ -5,6 +5,7 @@ import solid from 'vite-plugin-solid';
 import solidSvg from 'vite-plugin-solid-svg';
 import wasm from 'vite-plugin-wasm';
 import tsconfigPaths from 'vite-tsconfig-paths';
+import { sandboxedFrameBundle } from '../../../../scripts/sandboxed-frame-bundle.ts';
 import { shellStubs } from './stub-plugin';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
@@ -52,15 +53,8 @@ const STUBS: Record<string, string> = {
 // Sidebar sections these pages never mount: each listed export renders
 // nothing, and the module's other exports are inert placeholders.
 const EMPTY_COMPONENTS: Record<string, string[]> = {
-  // The composer's rich description editor.
-  [source(
-    'lib/core/component/LexicalMarkdown/component/core/MarkdownTextarea.tsx'
-  )]: ['MarkdownTextarea'],
   [source('features/calendar/availability/CopyAvailabilityButton.tsx')]: [
     'CopyAvailabilityButton',
-  ],
-  [source('features/calendar/components/CalendarSettingsDropdown.tsx')]: [
-    'CalendarSettingsDropdown',
   ],
   [source('features/routine-suggestions/routine-suggestions.tsx')]: [
     'SidebarRoutineSuggestions',
@@ -101,6 +95,7 @@ export default defineConfig({
     }),
     tailwindcss(),
     wasm(),
+    sandboxedFrameBundle({ root: webDirectory, minify: false }),
     solid(),
     solidSvg({ defaultAsComponent: true }),
     tsconfigPaths({ projects: [`${webDirectory}tsconfig.json`] }),
@@ -118,8 +113,13 @@ export default defineConfig({
       'colors.html',
       'menus.html',
       'booking-links.html',
+      'tasks-list.html',
       'sessions.html',
       'draft.html',
+      'agenda.html',
+      'setup.html',
+      'busy-calendars.html',
+      'settings.html',
     ],
     esbuildOptions: { target: 'esnext' },
   },

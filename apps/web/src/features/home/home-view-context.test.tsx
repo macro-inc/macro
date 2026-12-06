@@ -46,7 +46,6 @@ vi.mock('@components/app/split-layout/layoutUtils', () => ({
   useSplitPanelOrThrow: () => ({ handle: { id: 'home-panel' } }),
 }));
 vi.mock('@core/context/user', () => ({ useUserId: () => () => 'user' }));
-vi.mock('@core/mobile/inputModality', () => ({ isModality: () => false }));
 vi.mock('./home-calendar-preview', () => ({
   useHomeCalendarPreview: () => ({
     calendarOpen: () => false,

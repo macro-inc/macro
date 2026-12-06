@@ -4,8 +4,8 @@ import {
   type CalendarNavigationContext,
   CalendarNavigationProvider,
 } from '@app/features/calendar/context/calendar-navigation-context';
-import { CALENDAR_PERIODS } from '@app/features/calendar/core/periods';
 import type { CalendarPeriodView } from '@app/features/calendar/types';
+import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { addDays, addMonths, addWeeks } from 'date-fns';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
@@ -24,16 +24,17 @@ document.documentElement.dataset.themeLight = 'true';
 // `?search=off` drops the search lane; `window.calendarHeader` changes them
 // in place. The loading skeleton is drawn below the header at the same width.
 const params = new URLSearchParams(location.search);
-const initialView: CalendarPeriodView =
-  CALENDAR_PERIODS.find((period) => period === params.get('view')) ??
-  'dayGridMonth';
 const monthDate = (month: string) => new Date(`${month}-15T12:00:00`);
 
 const [width, setWidth] = createSignal(Number(params.get('width') ?? 1120));
 const [date, setDate] = createSignal(
   monthDate(params.get('month') ?? '2026-09')
 );
-const [view, setView] = createSignal(initialView);
+const { view, setView } = HEADER_FIXTURE;
+// Search's people filters read the viewer's teammates; nothing answers them.
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false } },
+});
 const step = (from: Date, direction: 1 | -1) => {
   const period = view();
   if (period === 'dayGridMonth') return addMonths(from, direction);
@@ -85,9 +86,11 @@ if (root)
           class="flex flex-col rounded-xl bg-surface"
           style={{ width: `${width()}px` }}
         >
-          <CalendarNavigationProvider value={navigation}>
-            <Header presentation="workspace" />
-          </CalendarNavigationProvider>
+          <QueryClientProvider client={queryClient}>
+            <CalendarNavigationProvider value={navigation}>
+              <Header presentation="workspace" />
+            </CalendarNavigationProvider>
+          </QueryClientProvider>
           <div data-fixture-grid class="h-24 border-edge-muted border-t" />
         </div>
         <div

@@ -1,4 +1,5 @@
 import type { PropertyInput } from '../../../generated/storage/types.gen';
+import { documentCard, type MentionPart, wrapXml } from '../../mentions';
 import { MacroError, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { rejectUnknownOptions } from '../../utils/options';
@@ -404,7 +405,8 @@ export class Task extends Document {
    * Set aside time to work on this task later, as yourself: a planned session
    * from `start` to `end` (1 minute to 24 hours), private to you. It is not
    * logged time and never changes the task's Start or Due date. Needs edit
-   * access.
+   * access. `remove()` on the session it returns undoes the plan, and
+   * `plannedSessions()` finds it later.
    *
    * @example
    * // 2-4 pm on December 4 for a user in New York (UTC-5 that day).
@@ -447,6 +449,38 @@ export class Task extends Document {
     make: (client, hit) =>
       new Task(client, hit.document_id).withListed(searchHitDetail(hit)),
   });
+
+  /**
+   * An inline chip linking to this task.
+   *
+   * @readonly
+   */
+  override toMention(): MentionPart {
+    return {
+      tag: wrapXml('m-document-mention', {
+        documentId: this.id,
+        documentName:
+          this.detail.peek()?.documentName ??
+          this.detail.listedField('documentName') ??
+          '',
+        blockName: 'task',
+        blockParams: {},
+      }),
+      mention: { entity_type: 'document', entity_id: this.id },
+    };
+  }
+
+  /**
+   * A card for this task: its status, assignees and due date.
+   *
+   * @readonly
+   */
+  toCard(): MentionPart {
+    return documentCard(
+      { documentId: this.id, documentName: '', blockName: 'task' },
+      { entity_type: 'document', entity_id: this.id },
+    );
+  }
 }
 
 const CALENDAR_DAY = /^\d{4}-\d{2}-\d{2}$/;

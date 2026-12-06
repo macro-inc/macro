@@ -32,7 +32,21 @@ query PlannedSessions($input: PlannedSessionsInput!) {
   }
 }
 
-query TaskPlannedSessions($taskId: ID!) {
+query TaskPlannedSessions($taskId: ID!, $from: String!) {
+  user {
+    id
+    taskPlannedSessions(taskId: $taskId, limit: 50, from: $from) {
+      sessions {
+        ...PlannedSessionFields
+      }
+      nextCursor
+    }
+  }
+}
+
+# For a server from before `from`, which refuses a document passing it: the
+# task's first 50 sessions from any day.
+query TaskPlannedSessionsWithoutFrom($taskId: ID!) {
   user {
     id
     taskPlannedSessions(taskId: $taskId, limit: 50) {
@@ -76,7 +90,20 @@ query PlannedSessionsCacheWrite($input: PlannedSessionsInput!) {
   }
 }
 
-query TaskPlannedSessionsCacheWrite($taskId: ID!) {
+query TaskPlannedSessionsCacheWrite($taskId: ID!, $from: String!) {
+  user {
+    id
+    taskPlannedSessions(taskId: $taskId, limit: 50, from: $from) {
+      sessions {
+        __typename
+        id
+      }
+      nextCursor
+    }
+  }
+}
+
+query TaskPlannedSessionsWithoutFromCacheWrite($taskId: ID!) {
   user {
     id
     taskPlannedSessions(taskId: $taskId, limit: 50) {

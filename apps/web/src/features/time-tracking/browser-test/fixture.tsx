@@ -5,7 +5,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { ImperativeDialogHost } from '@ui';
 import type { Client } from '@urql/core';
 import { err, ok } from 'neverthrow';
-import { createSignal, type JSX, Match, Switch } from 'solid-js';
+import { createSignal, type JSX, Match, Show, Switch } from 'solid-js';
 import { render } from 'solid-js/web';
 import { macroDarkTheme } from '../../theme/themes/macro-dark';
 import { macroLightTheme } from '../../theme/themes/macro-light';
@@ -30,6 +30,9 @@ const minutes = Number(params.get('minutes') ?? 70);
 const refuse = params.has('refuse');
 // `?viewer` shows the task to someone who can't edit it.
 const canEdit = !params.has('viewer');
+// `?row` puts the desktop pill after another property in a narrow wrapping
+// row, as a task's property row does, so a change in its width rewraps it.
+const row = params.has('row');
 const theme = light ? macroLightTheme : macroDarkTheme;
 for (const [token, value] of Object.entries(theme.colorTokens)) {
   document.documentElement.style.setProperty(`--color-${token}`, value);
@@ -136,7 +139,13 @@ function Surface(): JSX.Element {
       }
     >
       <Match when={surface === 'desktop'}>
-        <div class="p-6">
+        <div
+          class="p-6"
+          classList={{ 'flex w-64 flex-wrap items-center gap-2': row }}
+        >
+          <Show when={row}>
+            <span class="w-28 text-sm">Not started</span>
+          </Show>
           <TaskTimeDesktop
             taskId="task-1"
             minutes={minutes}

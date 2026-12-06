@@ -1,3 +1,4 @@
+import { Skeleton } from '@ui';
 import { createEffect, createMemo, For, on, onCleanup, Show } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { Portal } from 'solid-js/web';
@@ -217,22 +218,26 @@ function EventSkeleton(props: { placement: SkeletonPlacement }) {
       <Show
         when={isTextRow()}
         fallback={
-          <div class="flex size-full flex-col justify-center gap-1.5 rounded-md bg-skeleton px-1.5 py-1">
-            <div
-              class="h-2 shrink-0 rounded-sm bg-skeleton"
+          <div class="flex size-full flex-col justify-center gap-1.5 rounded-md border border-edge-muted px-1.5 py-1">
+            <span
+              class="flex h-2 shrink-0"
               style={{ width: `${props.placement.titleWidth}%` }}
-            />
+            >
+              <Skeleton.Box radius="sm" class="size-full" />
+            </span>
             <Show when={showDetailLine()}>
-              <div class="h-1.5 w-1/2 shrink-0 rounded-sm bg-skeleton" />
+              <Skeleton.Box radius="sm" class="h-1.5 w-1/2" />
             </Show>
           </div>
         }
       >
         <div class="flex size-full items-center px-1.5">
-          <div
-            class="h-2 min-w-0 rounded-sm bg-skeleton/70"
+          <span
+            class="flex h-2 min-w-0"
             style={{ width: `${props.placement.titleWidth}%` }}
-          />
+          >
+            <Skeleton.Box radius="sm" class="size-full" />
+          </span>
         </div>
       </Show>
     </div>
@@ -364,26 +369,32 @@ export function CalendarLoadingSkeleton(props: {
     )
   );
 
+  // One live region for the whole grid; the placeholders are portaled into
+  // the calendar's cells.
   return (
-    <For each={targets}>
-      {(target) => (
-        <Portal mount={target.element}>
-          <div
-            aria-hidden="true"
-            data-calendar-loading-skeleton={target.kind}
-            data-state={transition.phase()}
-            class="pointer-events-none absolute inset-0 z-1 overflow-hidden transition-opacity duration-180 motion-reduce:transition-none"
-            classList={{
-              'opacity-0': transition.phase() === 'leaving',
-              'opacity-100': transition.phase() === 'visible',
-            }}
-          >
-            <For each={target.placements}>
-              {(placement) => <EventSkeleton placement={placement} />}
-            </For>
-          </div>
-        </Portal>
-      )}
-    </For>
+    <Show when={targets.length > 0}>
+      <Skeleton.Root label="Loading events" delay={0} class="sr-only">
+        <For each={targets}>
+          {(target) => (
+            <Portal mount={target.element}>
+              <div
+                aria-hidden="true"
+                data-calendar-loading-skeleton={target.kind}
+                data-state={transition.phase()}
+                class="pointer-events-none absolute inset-0 z-1 overflow-hidden transition-opacity duration-180 motion-reduce:transition-none"
+                classList={{
+                  'opacity-0': transition.phase() === 'leaving',
+                  'opacity-100': transition.phase() === 'visible',
+                }}
+              >
+                <For each={target.placements}>
+                  {(placement) => <EventSkeleton placement={placement} />}
+                </For>
+              </div>
+            </Portal>
+          )}
+        </For>
+      </Skeleton.Root>
+    </Show>
   );
 }

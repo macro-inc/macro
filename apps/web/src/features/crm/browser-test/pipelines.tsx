@@ -153,6 +153,7 @@ function Fixture() {
     pipelines,
     loading: () => false,
     error: () => false,
+    readAt: () => 1,
     refresh: async () => {},
     create: async (input) => {
       setCalls((count) => count + 1);

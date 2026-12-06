@@ -56,7 +56,7 @@ export function useCheckoutCompletionListener() {
       ([success, cancel]) => {
         if (success === 'true' && !handledSuccess) {
           handledSuccess = true;
-          toast.success('Your plan has been activated!');
+          toast.success('Your plan has been activated');
           analytics.track('subscription_success', { type: searchParams.type });
           fireAndForget(refreshLicense(), 'paywall');
         }

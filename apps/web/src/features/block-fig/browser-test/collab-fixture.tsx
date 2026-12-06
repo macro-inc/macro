@@ -166,6 +166,7 @@ function Person(props: {
             download: () => {},
             notifyError: (m) => setFailure(m),
             notifyInfo: () => {},
+            notifyHint: () => {},
             canEdit: editable,
             save: async (bytes) => {
               props.server.store(bytes);

@@ -44,11 +44,11 @@ export function ViewSidebarToggle(props: {
   const label = () =>
     ws?.aside.isSheet()
       ? props.action === 'expand'
-        ? 'Show sidebar'
-        : 'Hide sidebar'
+        ? t('nav.showSidebar')
+        : t('nav.hideSidebar')
       : props.action === 'expand'
-        ? 'Show navigation'
-        : 'Hide navigation';
+        ? t('nav.showNavigation')
+        : t('nav.hideNavigation');
   // A touch sheet or overlay closes from its backdrop; it shows no Hide.
   const dismissesFromBackdrop = () =>
     ws?.aside.isSheet() || (isTouchDevice() && ws?.aside.isOverlay());
@@ -121,8 +121,8 @@ function ViewListBackButton(props: {
   return (
     <HeaderIsland class="px-1">
       <Button
-        aria-label={t('common.back')}
-        tooltip={t('common.back')}
+        aria-label={t('nav.backToList')}
+        tooltip={t('nav.backToList')}
         variant="ghost"
         size={props.size ?? 'icon-xs'}
         class="shrink-0"

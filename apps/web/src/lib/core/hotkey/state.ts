@@ -93,3 +93,9 @@ export const [activeScopeBranch, setActiveScopeBranch] = createSignal<
 export const [hotkeyTokenMap, setHotkeyTokenMap] = createSignal<
   Map<HotkeyToken, HotkeyCommand[]>
 >(new Map());
+
+/**
+ * Whether a hotkey root is listening. None is on touch devices, where a
+ * surface that keeps its keys for a hardware keyboard dispatches them itself.
+ */
+export const [hotkeyRootActive, setHotkeyRootActive] = createSignal(false);

@@ -7,8 +7,8 @@
 # every counter goes out each minute, 0 when idle. An input can read another
 # namespace instead, with its own `namespace` and `dimensions` (a function of
 # the environment): the lag check reads MSK's. Each check becomes a
-# critical and a warning rule (`<uid>-crit`, `<uid>-warn`) in the "Email Focus"
-# group and one panel. The rules notify through GoAlert and never page: they
+# critical and a warning rule (`<uid>-crit`, `<uid>-warn`; a check without
+# `warning` only the critical one) in the "Email Focus" group and one panel. The rules notify through GoAlert and never page: they
 # tell whoever runs the rollout to hold the next step. There are no Datadog
 # copies; Grafana is where the rollout is watched.
 #
@@ -235,7 +235,7 @@ let
         }
       ];
       value = "$failures";
-      description = "{{ humanize $values.B.Value }} sweeps failed in the last 2 hours. The go/stop number is none.";
+      description = "{{ humanize $values.B.Value }} sweeps failed or left out an inbox they couldn't read in the last 2 hours. The go/stop number is 0: no failed sweeps and no left-out inboxes.";
     }
     {
       panelId = 7;
@@ -292,10 +292,31 @@ let
         }
       ];
       value = "$starts";
-      # Starts are published every minute, so none for 30 minutes is a worker
-      # that stopped publishing.
+      # No data is the heartbeat check's (below): here it rendered as
+      # "started NaN times".
+      description = "The worker started {{ humanize $values.B.Value }} times in 30 minutes: a crash loop. A deploy starts it once or twice.";
+    }
+    {
+      panelId = 11;
+      uid = "email-focus-heartbeat";
+      title = "Email Focus worker not publishing";
+      unit = "short";
+      window = 1800;
+      firesWhen = "below";
+      # Critical only: a worker either publishes or it doesn't.
+      critical = 1;
+      inputs = [
+        {
+          id = "published";
+          metricName = "WorkerStarts";
+          statistic = "SampleCount";
+        }
+      ];
+      value = "$published";
+      # Every counter goes out each minute, 0 when idle, so no samples for 30
+      # minutes is a worker that stopped publishing.
       noData = "Alerting";
-      description = "The worker started {{ humanize $values.B.Value }} times in 30 minutes: a crash loop. A deploy starts it once or twice. With no value, the worker has published nothing for 30 minutes: it is down or stuck.";
+      description = "No Email Focus metrics received for 30 minutes: the worker is down, stuck, or can't reach CloudWatch. Check the email-focus-worker ECS service's tasks and stopped-task reasons, then the worker's last logs for its metrics publisher.";
     }
     {
       panelId = 10;

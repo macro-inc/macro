@@ -4,7 +4,7 @@ import {
   personNamesOf,
   type SearchOperatorScope,
   searchQueryParts,
-  splitSearchTerms,
+  splitOperatorTerms,
   withOrsBetween,
 } from '@app/features/next-soup/core/search-operators';
 import { startsWordsOf } from '@core/util/name-match-score';
@@ -145,7 +145,7 @@ export function readChannelFindQuery(
     if (senders.length === 0) return NOTHING;
   }
   // Two words or more are found as one phrase, `OR` and all (`more or less`).
-  const words = withOrsBetween(splitSearchTerms(text), read.terms).join(' ');
+  const words = withOrsBetween(splitOperatorTerms(text), read.terms).join(' ');
   if (!words && !senders) return NOTHING;
   return { kind: 'search', words, senderIds: [...new Set(senders ?? [])] };
 }

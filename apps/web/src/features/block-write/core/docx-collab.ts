@@ -5,8 +5,8 @@ import type {
   RemoteChange,
   Selection,
 } from '@core/docx-engine/types';
+import { TextDrift } from '@macro-inc/collaboration/office/text-drift';
 import { type LoroDoc, type LoroEventBatch, UndoManager } from 'loro-crdt';
-import { transform } from './delta';
 import {
   collectTouched,
   configureDocxText,
@@ -71,14 +71,8 @@ export class DocxCollab {
   private chain: Promise<unknown> = Promise.resolve();
   /** Remote changes the engine has not seen yet. */
   private pending: Touched = emptyTouched();
-  /** Remote changes seen while a local edit is in flight. */
-  private inflight: Touched | null = null;
-  /**
-   * Per paragraph, the text changes that take the engine's copy to the
-   * shared one (in the engine's coordinates), so carets follow them
-   * exactly instead of being guessed from the texts.
-   */
-  private drift = new Map<string, DeltaOp[][]>();
+  /** Paragraph text changes the engine's copy hasn't caught up with. */
+  private readonly drift = new TextDrift();
   private flushing = false;
   private restored: Selection | undefined;
   private readonly undoManager: UndoManager | undefined;
@@ -136,26 +130,8 @@ export class DocxCollab {
     const touched = emptyTouched();
     collectTouched(batch.events, touched);
     merge(this.pending, touched);
-    if (this.inflight) {
-      // Where these land relative to the engine's copy is known once the
-      // local edit is done (see `apply`).
-      merge(this.inflight, touched);
-      for (const [id, list] of touched.text)
-        this.inflight.text.set(id, [
-          ...(this.inflight.text.get(id) ?? []),
-          ...list,
-        ]);
-    } else {
-      for (const [id, list] of touched.text)
-        for (const delta of list) this.addDrift(id, delta);
-    }
+    this.drift.remote(touched.text);
     this.flushSoon();
-  }
-
-  private addDrift(id: string, delta: DeltaOp[]) {
-    const list = this.drift.get(id) ?? [];
-    list.push(delta);
-    this.drift.set(id, list);
   }
 
   /** Runs operations in the engine and publishes their changes. */
@@ -167,32 +143,24 @@ export class DocxCollab {
       // until changes are caught as in flight.
       do await this.flushPending();
       while (this.pending.blocks.size || this.pending.entries.size);
-      this.inflight = emptyTouched();
+      this.drift.begin();
       let result: EditResult | null;
-      let seen: Touched;
       try {
         result = await this.engine.apply(ops, group);
       } catch (error) {
-        // The engine's copy is as it was: the changes apply to it as made.
-        for (const [id, list] of this.inflight?.text ?? [])
-          for (const delta of list) this.addDrift(id, delta);
-        this.inflight = null;
+        this.drift.abort();
         throw error;
       }
-      seen = this.inflight ?? emptyTouched();
-      this.inflight = null;
+      const seen = this.drift.finish();
       const local = new Map<string, DeltaOp[]>();
       if (result?.changes.length) {
         writeChanges(this.doc, result.changes, (id, delta) => {
           local.set(id, delta);
-          const remote = seen.text.get(id);
+          const remote = seen.get(id);
           if (!remote?.length) return delta;
-          // The engine's copy of this paragraph missed those changes. Where
-          // both inserted at one spot this person's text goes first, right
-          // after what they typed before, so each person's typing stays in
-          // one piece.
+          // The engine's copy of this paragraph missed those changes.
           this.pending.blocks.add(id);
-          return remote.reduce((l, r) => transform(r, l, true), delta);
+          return TextDrift.rebase(delta, remote);
         });
         // Typing (or deleting) merges into one undo step while it goes on;
         // every other edit is a step of its own.
@@ -202,16 +170,7 @@ export class DocxCollab {
         this.lastGroup = group;
         this.doc.commit({ origin: DOCX_ORIGINS.local });
       }
-      // Remote changes made during the edit, as the engine (which has the
-      // local edit) must apply them: past the local change, and after it
-      // where both inserted at one spot, as the shared text has them.
-      for (const [id, remote] of seen.text) {
-        let mine = local.get(id) ?? [];
-        for (const r of remote) {
-          this.addDrift(id, transform(mine, r));
-          mine = transform(r, mine, true);
-        }
-      }
+      this.drift.settle(seen, local);
       return result;
     });
     void run.then(
@@ -240,8 +199,7 @@ export class DocxCollab {
   private async flushPending() {
     const touched = this.pending;
     this.pending = emptyTouched();
-    const drift = this.drift;
-    this.drift = new Map();
+    const drift = this.drift.take();
     const changes = remoteChanges(this.doc, touched).map((change) => {
       if (change.t !== 'block') return change;
       const deltas = drift.get(change.block.id);

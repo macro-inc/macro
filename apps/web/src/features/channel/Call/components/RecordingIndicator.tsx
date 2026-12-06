@@ -5,7 +5,7 @@ import type { CallRecordingStatus } from '../primitives/create-call-recording';
 import { type RecordedStatus, RecordingStatusLabel } from './RecordingStatus';
 
 /** How long "Recording resumed" shows before it reads "Recording" again. */
-const RECORDING_RESUMED_MS = 4000;
+export const RECORDING_RESUMED_MS = 4000;
 
 /**
  * Says whether a recorded call is being recorded, for as long as the call

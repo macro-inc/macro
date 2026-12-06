@@ -50,6 +50,33 @@ function CountsDemo() {
 }
 // #endregion
 
+// #region demo:label-priority
+function LabelPriorityDemo() {
+  const [value, setValue] = createSignal<'overview' | 'changes'>('overview');
+  return (
+    <div class="w-full max-w-sm resize-x overflow-auto">
+      <Tabs
+        aria-label="Pull request sections"
+        touch="pill"
+        size="lg"
+        fullWidth
+        options={[
+          { value: 'overview', label: 'Overview' },
+          {
+            value: 'changes',
+            label: 'Changes',
+            prioritizeLabel: true,
+            accessory: <span class="tabular-nums">+1234 −567</span>,
+          },
+        ]}
+        value={value()}
+        onChange={setValue}
+      />
+    </div>
+  );
+}
+// #endregion
+
 // #region demo:icon-only
 function IconOnlyDemo() {
   const [value, setValue] = createSignal<'messages' | 'files' | 'people'>(
@@ -210,6 +237,42 @@ function FilledChoicesDemo() {
   );
 }
 // #endregion
+// #region demo:touch-grouped
+function TouchGroupedDemo() {
+  const [value, setValue] = createSignal<'overview' | 'changes'>('overview');
+  return (
+    <Tabs
+      aria-label="Pull request sections"
+      touch="grouped"
+      options={[
+        { value: 'overview', label: 'Overview' },
+        { value: 'changes', label: 'Changes' },
+      ]}
+      value={value()}
+      onChange={setValue}
+    />
+  );
+}
+// #endregion
+
+// #region demo:ink
+function InkDemo() {
+  const [value, setValue] = createSignal<'de' | 'en'>('de');
+  return (
+    <Tabs
+      aria-label="Language"
+      variant="ink"
+      size="sm"
+      options={[
+        { value: 'de', label: 'Deutsch' },
+        { value: 'en', label: 'English' },
+      ]}
+      value={value()}
+      onChange={setValue}
+    />
+  );
+}
+// #endregion
 export default defineDoc({
   name: 'Tabs',
   category: 'Navigation',
@@ -242,10 +305,31 @@ export default defineDoc({
       render: FilledChoicesDemo,
     },
     {
+      id: 'touch-grouped',
+      title: 'Grouped on touch',
+      description:
+        '`touch="grouped"` keeps the desktop grouped frame on touch. The frame omits its inset padding so 32px items form a 34px bordered track; the default touch sliding pill stays unchanged.',
+      render: TouchGroupedDemo,
+    },
+    {
+      id: 'ink',
+      title: 'Ink switch',
+      description:
+        'A two-way switch on a page without the app’s chrome, such as a booking page’s language: one frame whose selected option is filled with ink, the same on touch, where options are 44px tall.',
+      render: InkDemo,
+    },
+    {
       id: 'counts',
       title: 'Counts',
       description: 'Counts follow the label in muted figures.',
       render: CountsDemo,
+    },
+    {
+      id: 'label-priority',
+      title: 'Label before metadata',
+      description:
+        'Resize the frame: prioritizeLabel keeps the full label and clips the entire accessory when its intrinsic width no longer fits. The counts remain in the accessible name. Width and text-size changes need no JavaScript measurement.',
+      render: LabelPriorityDemo,
     },
     {
       id: 'icon-only',

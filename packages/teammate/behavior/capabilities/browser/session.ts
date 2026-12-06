@@ -13,13 +13,16 @@ import {
   type Browser,
   type BrowserContext,
   type Dialog,
+  type ElementHandle,
   errors,
   type Locator,
   type Page,
   chromium as playwright,
 } from 'playwright-core';
+import { match } from 'ts-pattern';
 import { z } from 'zod';
 import { maskSecrets } from '../../redaction/index.ts';
+import { navigatedAway } from '../captcha/isolated.ts';
 import {
   type AriaRole,
   type FastAct,
@@ -35,6 +38,16 @@ import {
   type Target,
   wrapped,
 } from './browse.ts';
+import {
+  type Activation,
+  type Clearance,
+  type Control,
+  ControlSchema,
+  type Danger,
+  DangerousAction,
+  dangerOf,
+  verdictOf,
+} from './danger.ts';
 import type { BrowserEvent } from './events.ts';
 import {
   type FieldKind,
@@ -44,6 +57,7 @@ import {
 } from './fast/observe.ts';
 import { readWithin, writeWithin } from './files.ts';
 import {
+  cardFields,
   maskColor,
   maskStyle,
   pngSize,
@@ -88,7 +102,18 @@ export type SessionPorts = {
   readonly places?: Places;
   /** A PNG of the whole screen, as the display shows it now. */
   readonly captureScreen: () => Promise<Uint8Array>;
+  /** The milliseconds between keys when typing key by key: the agent's `typingKeyDelayMs` setting, read at each typing. */
+  readonly keyDelayMs: () => Promise<number>;
+  /**
+   * Uses up an approval people gave (`confirmWithPeople`) for one action of
+   * `danger`: true only when it was approved for that danger, unexpired and
+   * unused. Absent, no approval is usable, so every dangerous step refuses.
+   */
+  readonly useApproval?: (approval: string, danger: Danger) => Promise<boolean>;
 };
+
+/** A code split over one box per character moves focus on each key: never type it faster than this. */
+const splitCodeKeyDelayMs = 40;
 
 /** An error for a browser that never answered: the step didn't reach it. */
 const unreachable = (error: unknown): Error =>
@@ -133,13 +158,7 @@ const unlessTimedOut = (error: unknown): void => {
 
 /** A navigation the action started destroys the page's scripts mid-wait: the page has moved on, which is settled enough. */
 const unlessNavigated = (error: unknown): void => {
-  if (
-    !(
-      error instanceof Error &&
-      /context was destroyed|navigat/i.test(error.message)
-    )
-  )
-    throw error;
+  if (!navigatedAway(error)) throw error;
 };
 
 /** What a snapshot shows in place of a hidden value: the code the fast loop typed. */
@@ -186,6 +205,96 @@ const markSecret = (field: Locator): Promise<void> =>
     { timeout: actionTimeoutMs }
   );
 
+/** As much of an element as `controlOf` reads in the page. */
+type PageControl = {
+  readonly tagName: string;
+  readonly getAttribute: (name: string) => string | null;
+  readonly innerText?: string;
+  readonly value?: unknown;
+  readonly form?: PageForm | null;
+  readonly labels?: ArrayLike<{ readonly innerText: string }> | null;
+  readonly closest: (selector: string) => PageForm | null;
+  readonly ownerDocument: PageForm;
+};
+
+/** A form, or the document outside one. */
+type PageForm = {
+  readonly querySelector: (selector: string) => PageControl | null;
+};
+
+/** What a step would activate, read from the page (`danger.ts`). */
+const controlOf = async (
+  field: Locator,
+  activation: Activation
+): Promise<Control> =>
+  ControlSchema.parse(
+    await field.evaluate(
+      (element: PageControl, { card, enter }) => {
+        const clean = (text: string) =>
+          text.replace(/\s+/g, ' ').trim().slice(0, 200);
+        const said = (node: PageControl) =>
+          clean(
+            node.getAttribute('aria-label') ??
+              (node.tagName === 'INPUT' && typeof node.value === 'string'
+                ? node.value
+                : (node.innerText ?? ''))
+          ) || clean(node.getAttribute('title') ?? '');
+        const tag = element.tagName.toLowerCase();
+        const type = (element.getAttribute('type') ?? '').toLowerCase();
+        const form = element.form ?? element.closest('form');
+        const submitButton =
+          (tag === 'button' && (type === '' || type === 'submit')) ||
+          (tag === 'input' && (type === 'submit' || type === 'image'));
+        // Enter in a form's field submits it, as its submit button would.
+        const submitter =
+          enter && !submitButton && form !== null
+            ? form.querySelector(
+                'button:not([type]), button[type="submit" i], input[type="submit" i], input[type="image" i]'
+              )
+            : null;
+        const label = element.labels?.[0]?.innerText;
+        const name =
+          submitter !== null
+            ? said(submitter)
+            : (label === undefined ? '' : clean(label)) || said(element);
+        return {
+          tag,
+          type,
+          name,
+          submits:
+            form !== null &&
+            (submitButton ||
+              (enter && (submitter !== null || tag === 'input'))),
+          cardForm:
+            (form ?? element.ownerDocument).querySelector(card) !== null,
+        };
+      },
+      { card: cardFields.join(', '), enter: activation === 'enter' },
+      { timeout: actionTimeoutMs }
+    )
+  );
+
+/** A page's host name, without its port, for a mandate's site. */
+const hostnameOf = (url: string): string => {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+};
+
+/** `seen`, with the dangerous control the step was let activate, for its span. */
+const withCleared = (cleared: Seen['cleared'], seen: Seen): Seen =>
+  cleared === undefined ? seen : { ...seen, cleared };
+
+/** Keys that activate the focused control. */
+const activatingKeys: Readonly<Record<string, Activation>> = {
+  Enter: 'enter',
+  NumpadEnter: 'enter',
+  ' ': 'click',
+  Space: 'click',
+};
+
 /** Elements whose value is their `value`, not their text. */
 const formFields: readonly string[] = ['input', 'textarea', 'select'];
 
@@ -197,6 +306,8 @@ export const browserSession = ({
   join,
   places,
   captureScreen,
+  keyDelayMs,
+  useApproval,
 }: SessionPorts) => {
   let live: Promise<Live> | undefined;
 
@@ -500,6 +611,52 @@ export const browserSession = ({
     );
   };
 
+  /**
+   * Lets a dangerous control by only with the step's clearance (`danger.ts`):
+   * a mandate that covers it here, or an approval used up for it now.
+   * Otherwise refuses, before anything is activated.
+   */
+  const clear = async (
+    live: Live,
+    danger: Danger | undefined,
+    clearance: Clearance
+  ): Promise<Seen['cleared']> => {
+    const verdict = verdictOf(danger, clearance, hostnameOf(live.page.url()));
+    return match(verdict)
+      .with({ kind: 'safe' }, () => undefined)
+      .with({ kind: 'mandated' }, ({ danger: mandated }) => ({
+        danger: mandated,
+        by: 'mandated' as const,
+      }))
+      .with({ kind: 'needs_approval' }, async ({ danger: asked, approval }) => {
+        const used =
+          useApproval === undefined
+            ? false
+            : await useApproval(approval, asked);
+        if (!used) throw new DangerousAction(asked, 'approval_unusable');
+        return { danger: asked, by: 'approved' as const };
+      })
+      .with({ kind: 'refused' }, ({ danger: refused }) => {
+        throw new DangerousAction(refused);
+      })
+      .exhaustive();
+  };
+
+  /** Reads the control a step would activate and clears it (`clear`). */
+  const guard = async (
+    live: Live,
+    field: Locator,
+    activation: Activation,
+    clearance: Clearance
+  ): Promise<Seen['cleared']> => {
+    const control = await controlOf(field, activation).catch(
+      async (error: unknown) => {
+        throw await failed(live, error);
+      }
+    );
+    return clear(live, dangerOf(control, activation), clearance);
+  };
+
   const refuseWhileDialog = async (live: Live) => {
     if (await stillOpen(live))
       throw new Error(
@@ -701,7 +858,12 @@ export const browserSession = ({
    * something else; Playwright's own checks refuse a hidden, disabled or
    * covered one. Then the next observation.
    */
-  const fastAct = async (live: Live, act: FastAct): Promise<Seen> => {
+  const fastAct = async (
+    live: Live,
+    act: FastAct,
+    clearance: Clearance
+  ): Promise<Seen> => {
+    let typed: number | undefined;
     await refuseWhileDialog(live);
     const page = live.page;
     if (act.expect !== undefined && page.url() !== act.expect.url)
@@ -721,6 +883,10 @@ export const browserSession = ({
       if (same === 0)
         throw new Error(`${staleMark} the element changed since the decision`);
     }
+    const cleared =
+      act.operation === 'CLICK' && node !== undefined
+        ? await guard(live, node, 'click', clearance)
+        : undefined;
     const opens = dialogOpens(live);
     const run = async (): Promise<void> => {
       const target = () => {
@@ -740,8 +906,9 @@ export const browserSession = ({
           // A code split over one box per character moves focus on each key.
           if (act.keys === true) {
             await target().click({ timeout: fastActionMs });
+            typed = Math.max(await keyDelayMs(), splitCodeKeyDelayMs);
             return target().pressSequentially(given(act.text, 'text'), {
-              delay: 40,
+              delay: typed,
               timeout: fastActionMs * 4,
             });
           }
@@ -774,19 +941,72 @@ export const browserSession = ({
       throw await failed(live, error);
     }
     opens.done();
-    if (live.dialog !== undefined) return seen(live, {}, { snapshot: false });
+    const keys = typed === undefined ? {} : { keyDelayMs: typed };
+    if (live.dialog !== undefined)
+      return withCleared(cleared, await seen(live, keys, { snapshot: false }));
     await settleQuickly(
       live.page,
       act.operation === 'TYPE_TEXT' && act.expect?.role === 'combobox'
     );
-    return seen(live, { observed: await observed(live) }, { snapshot: false });
+    return withCleared(
+      cleared,
+      await seen(
+        live,
+        { ...keys, observed: await observed(live) },
+        { snapshot: false }
+      )
+    );
   };
 
   /**
-   * A PNG of what a screenshot step asks for, with every secret field on the
-   * current tab blacked out (`shot.ts`), and how many there were. The screen
-   * is read from the display, so for it the page itself is masked by a style
-   * while the frame is taken, then the style is taken away.
+   * Puts the mask style on every frame of every open tab, since the display
+   * may show any of them, not only the current one: returns how many secret
+   * fields they hold and how to take the styles off. A frame that can't be
+   * masked refuses the capture, so nothing is taken unmasked.
+   */
+  const maskEveryTab = async (
+    live: Live
+  ): Promise<{
+    readonly masked: number;
+    readonly unmask: () => Promise<void>;
+  }> => {
+    const frames = live.browser
+      .contexts()
+      .flatMap((context) => context.pages())
+      .flatMap((page) => page.frames());
+    const styles: ElementHandle[] = [];
+    const unmask = async (): Promise<void> => {
+      await Promise.all(
+        styles.map((style) =>
+          style
+            .evaluate((element: { readonly remove: () => void }) =>
+              element.remove()
+            )
+            .catch(() => undefined)
+        )
+      );
+    };
+    let masked = 0;
+    try {
+      for (const frame of frames) {
+        styles.push(await frame.addStyleTag({ content: maskStyle }));
+        masked += await frame.locator(secretSelector).count();
+      }
+    } catch (error) {
+      await unmask();
+      throw new Error(
+        `screen: a tab that may be on the screen could not be masked, so nothing was captured (${error instanceof Error ? error.message : String(error)}); take a screenshot of the page instead`
+      );
+    }
+    return { masked, unmask };
+  };
+
+  /**
+   * A PNG of what a screenshot step asks for, with every secret field
+   * blacked out (`shot.ts`), and how many there were: on the current tab,
+   * or for the screen, on every open tab. The screen is read from the
+   * display, so for it the pages themselves are masked by a style while the
+   * frame is taken, then the style is taken away.
    */
   const shoot = async (
     live: Live,
@@ -824,15 +1044,11 @@ export const browserSession = ({
         masked,
       };
     }
-    const style = await page.addStyleTag({ content: maskStyle });
+    const everyTab = await maskEveryTab(live);
     try {
-      return { bytes: await captureScreen(), masked };
+      return { bytes: await captureScreen(), masked: everyTab.masked };
     } finally {
-      await style
-        .evaluate((element: { readonly remove: () => void }) =>
-          element.remove()
-        )
-        .catch(() => undefined);
+      await everyTab.unmask();
     }
   };
 
@@ -844,30 +1060,46 @@ export const browserSession = ({
         );
       case 'snapshot':
         return seen(live, {}, { hidden: action.hidden ?? [] });
-      case 'click':
-        return act(live, (page) =>
-          action.double === true
-            ? locate(page, action.target).dblclick({ timeout: actionTimeoutMs })
-            : locate(page, action.target).click({ timeout: actionTimeoutMs })
+      case 'click': {
+        await refuseWhileDialog(live);
+        const cleared = await guard(
+          live,
+          locate(live.page, action.target),
+          'click',
+          action
         );
+        return withCleared(
+          cleared,
+          await act(live, (page) =>
+            action.double === true
+              ? locate(page, action.target).dblclick({
+                  timeout: actionTimeoutMs,
+                })
+              : locate(page, action.target).click({ timeout: actionTimeoutMs })
+          )
+        );
+      }
       case 'fill':
         return act(live, (page) =>
           locate(page, action.target).fill(action.text, {
             timeout: actionTimeoutMs,
           })
         );
-      case 'type':
+      case 'type': {
+        const delay = await keyDelayMs();
         // Like fill, it replaces what the field held.
-        return act(live, async (page) => {
+        const typed = await act(live, async (page) => {
           const field = locate(page, action.target);
           // Select what it holds and delete it: unlike fill, this works on any focusable widget.
           await field.press('ControlOrMeta+a', { timeout: actionTimeoutMs });
           await field.press('Delete', { timeout: actionTimeoutMs });
           await field.pressSequentially(action.text, {
-            delay: 30,
+            delay,
             timeout: actionTimeoutMs,
           });
         });
+        return { ...typed, keyDelayMs: delay };
+      }
       case 'paste':
         return act(live, (page) => paste(page, locate(page, action.target)));
       case 'select':
@@ -876,22 +1108,45 @@ export const browserSession = ({
             timeout: actionTimeoutMs,
           })
         );
-      case 'check':
-        return act(live, (page) =>
-          locate(page, action.target).setChecked(action.checked, {
-            timeout: actionTimeoutMs,
-          })
+      case 'check': {
+        await refuseWhileDialog(live);
+        const cleared = action.checked
+          ? await guard(live, locate(live.page, action.target), 'check', action)
+          : undefined;
+        return withCleared(
+          cleared,
+          await act(live, (page) =>
+            locate(page, action.target).setChecked(action.checked, {
+              timeout: actionTimeoutMs,
+            })
+          )
         );
+      }
       case 'hover':
         return act(live, (page) =>
           locate(page, action.target).hover({ timeout: actionTimeoutMs })
         );
       case 'press': {
         const { key, target } = action;
-        return act(live, (page) =>
-          target === undefined
-            ? page.keyboard.press(key)
-            : locate(page, target).press(key, { timeout: actionTimeoutMs })
+        const activation = activatingKeys[key];
+        let cleared: Seen['cleared'];
+        if (activation !== undefined) {
+          await refuseWhileDialog(live);
+          const focused =
+            target === undefined
+              ? live.page.locator('*:focus').first()
+              : locate(live.page, target);
+          // Nothing focused: the key goes to the page itself.
+          if (target !== undefined || (await focused.count()) > 0)
+            cleared = await guard(live, focused, activation, action);
+        }
+        return withCleared(
+          cleared,
+          await act(live, (page) =>
+            target === undefined
+              ? page.keyboard.press(key)
+              : locate(page, target).press(key, { timeout: actionTimeoutMs })
+          )
         );
       }
       case 'upload':
@@ -981,13 +1236,24 @@ export const browserSession = ({
           { snapshot: false }
         );
       case 'act':
-        return fastAct(live, action.act);
+        return fastAct(live, action.act, action);
       case 'page': {
         const page = live.page;
-        return seen(
+        // A script's raw page passes no guard: a page that takes payment needs an approval for it.
+        const takesPayment =
+          (await page.locator(cardFields.join(', ')).count()) > 0;
+        const cleared = await clear(
           live,
-          { attach: { endpoint, targetId: await targetOf(page) } },
-          { snapshot: false, from: page }
+          takesPayment ? 'payment' : undefined,
+          action
+        );
+        return withCleared(
+          cleared,
+          await seen(
+            live,
+            { attach: { endpoint, targetId: await targetOf(page) } },
+            { snapshot: false, from: page }
+          )
         );
       }
     }

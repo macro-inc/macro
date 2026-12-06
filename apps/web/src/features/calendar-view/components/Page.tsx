@@ -1,3 +1,4 @@
+import type { CalendarGridTaskDrops } from '@app/features/calendar/components/CalendarGrid';
 import {
   CalendarPageRenderer,
   type CalendarPageRenderHandle,
@@ -34,7 +35,7 @@ import {
   clipCalendarDisplayRange,
   isCalendarRangeSupported,
 } from '@app/features/calendar/utils/calendar-supported-range';
-import { GUEST_EDITS_RESTRICTED } from '@app/features/calendar/utils/event-guest-editing';
+import { guestEditsRestrictedMessage } from '@app/features/calendar/utils/event-guest-editing';
 import {
   type CalendarEventTimeChange,
   calendarEventTimeFromFullCalendar,
@@ -88,6 +89,7 @@ import {
   type CalendarSessionsHandle,
 } from '../views/calendar-sessions';
 import { PhoneMonthBars } from '../views/mobile/month-bars';
+import { CalendarTaskDrops } from '../views/task-drops';
 import { CalendarLoadingSkeleton } from './CalendarLoadingSkeleton';
 
 interface CalendarScrollTarget {
@@ -345,6 +347,7 @@ export function Page(props: {
   });
   const sessionsEnabled = useCalendarSessionsFlag();
   const [sessions, setSessions] = createSignal<CalendarSessionsHandle>();
+  const [taskDrops, setTaskDrops] = createSignal<CalendarGridTaskDrops>();
   const visibleEvents = createMemo(() =>
     mergeCalendarOverlays(data.visibleEvents(), teamOoo.events())
   );
@@ -482,7 +485,7 @@ export function Page(props: {
         onError: (error) => {
           change.revert();
           if (isGuestEditRefused(error)) {
-            toast.failure(GUEST_EDITS_RESTRICTED);
+            toast.failure(guestEditsRestrictedMessage());
             return;
           }
           toast.failure('Failed to update event', {
@@ -509,6 +512,9 @@ export function Page(props: {
     taskDues: taskFlags.grid,
     get taskSessions() {
       return sessions()?.binding;
+    },
+    get taskDrops() {
+      return taskDrops();
     },
     get settings() {
       return {
@@ -621,6 +627,14 @@ export function Page(props: {
             onHandle={setSessions}
           />
         </TimeTrackingProvider>
+        {/* Only the Tasks list on desktop drags a task onto the page in view. */}
+        <Show when={!isMobile() && isActive()}>
+          <CalendarTaskDrops
+            timeFormat={calendarView.displaySettings.timeFormat}
+            returnFocus={() => pager.activePage()?.element()}
+            onHandle={setTaskDrops}
+          />
+        </Show>
       </Show>
       <CalendarPageHost
         id={props.id}

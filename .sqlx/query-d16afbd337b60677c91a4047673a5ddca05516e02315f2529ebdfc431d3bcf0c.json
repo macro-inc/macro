@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT computer.id\n                FROM hosted_runtime computer\n                JOIN hosted_runtime_host host ON host.id = computer.host_id\n                WHERE host.endpoint IS NOT NULL\n                  AND computer.image IS NOT NULL\n                  AND computer.image <> $2\n                  AND (computer.state->'phase'->>'phase') = 'running'\n                  AND computer.hibernated_at IS NULL\n                  AND (computer.agent_user_id IS NOT NULL) = $1\n                  AND NOT EXISTS (\n                      SELECT 1 FROM image_upgrade_computer attempt\n                      WHERE attempt.computer_id = computer.id\n                        AND attempt.new_image = $2\n                        AND attempt.state IN ('failed', 'rolled_back', 'rollback_failed')\n                        AND attempt.updated_at > $3\n                  )\n                ORDER BY computer.created_at, computer.id\n                LIMIT $4\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Bool",
+        "Text",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "d16afbd337b60677c91a4047673a5ddca05516e02315f2529ebdfc431d3bcf0c"
+}

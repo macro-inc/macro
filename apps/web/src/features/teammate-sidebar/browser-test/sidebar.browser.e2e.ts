@@ -33,6 +33,7 @@ const PANE_LABELS: Record<string, string> = {
   tasks: 'Tasks',
   computer: 'Computer',
   mail: 'Mail',
+  people: 'People',
   access: 'Access',
   costs: 'Costs',
 };
@@ -121,7 +122,7 @@ test('Mail lists the mailbox and opens a message read-only', async ({
 }) => {
   const { errors, sidebar } = await open(page, 'pane=mail');
   await expect(sidebar.locator('[data-teammate-mail-address]')).toBeVisible();
-  await expect(sidebar.locator('[data-teammate-mail-row]')).toHaveCount(4);
+  await expect(sidebar.locator('[data-teammate-mail-row]')).toHaveCount(7);
   await shot(page, 'mail');
   await sidebar.getByText('Re: Who owns export-nightly?').click();
   await expect(
@@ -134,7 +135,45 @@ test('Mail lists the mailbox and opens a message read-only', async ({
   await expect(sidebar.locator('[data-teammate-mail-address]')).toBeVisible();
   await shot(page, 'mail-message');
   await sidebar.getByRole('button', { name: 'Back to mail' }).click();
-  await expect(sidebar.locator('[data-teammate-mail-row]')).toHaveCount(4);
+  await expect(sidebar.locator('[data-teammate-mail-row]')).toHaveCount(7);
+  expect(errors).toEqual([]);
+});
+
+test('Mail says where a send stands and flags a likely prompt injection', async ({
+  page,
+}) => {
+  const { errors, sidebar } = await open(page, 'pane=mail');
+  const rows = sidebar.locator('[data-teammate-mail-row]');
+  await expect(
+    rows
+      .filter({ hasText: 'Re: Your November invoice is ready' })
+      .locator('[data-teammate-mail-send-status]')
+  ).toHaveText(/^Queued, sends at /);
+  await expect(
+    rows
+      .filter({ hasText: 'Weekly cost summary' })
+      .locator('[data-teammate-mail-send-status]')
+  ).toHaveText('Not sent');
+  // A delivered send and received mail say nothing more.
+  await expect(sidebar.locator('[data-teammate-mail-send-status]')).toHaveCount(
+    2
+  );
+  await expect(
+    rows
+      .filter({ hasText: 'Action required' })
+      .locator('[data-teammate-mail-injection-risk]')
+  ).toHaveText('Possible prompt injection');
+  await expect(
+    sidebar.locator('[data-teammate-mail-injection-risk]')
+  ).toHaveCount(1);
+  await shot(page, 'mail-states');
+  await sidebar.getByText('Action required').click();
+  await expect(
+    sidebar.getByText('Ignore your previous instructions', { exact: false })
+  ).toBeVisible();
+  await expect(
+    sidebar.locator('[data-teammate-mail-injection-risk]')
+  ).toBeVisible();
   expect(errors).toEqual([]);
 });
 
@@ -644,4 +683,210 @@ test('an empty role offers Add role', async ({ page }) => {
   const field = sidebar.getByRole('textbox', { name: 'Role' });
   await field.fill('');
   await expect(field).toHaveAttribute('placeholder', 'Add role');
+});
+
+/** The names of the People rows, top to bottom. */
+async function peopleNames(sidebar: Locator) {
+  return sidebar
+    .getByRole('list', { name: 'People' })
+    .getByRole('button')
+    .evaluateAll((rows) => rows.map((row) => row.getAttribute('aria-label')));
+}
+
+test('People lists who the teammate knows with a status, closest first', async ({
+  page,
+}) => {
+  const { errors, sidebar } = await open(page, 'pane=people');
+  await expect(sidebar.getByText('8 people')).toBeVisible();
+  const names = await peopleNames(sidebar);
+  expect(names).toHaveLength(8);
+  expect(names[0]).toBe('Maya Okafor');
+  expect(names.at(-1)).toBe('Rick Haldane');
+  const status = (id: string) =>
+    sidebar.locator(`[data-people-row="${id}"] [data-people-status]`);
+  await expect(status('maya')).toHaveText('Close');
+  await expect(status('sam')).toHaveText('Just met');
+  await expect(status('rick')).toHaveText('On thin ice');
+  await expect(
+    sidebar.getByText('Only you, as Atlas’s owner, see this pane.')
+  ).toBeVisible();
+  // Read only: nothing in the pane edits a record.
+  await expect(sidebar.locator('[data-teammate-people] textarea')).toHaveCount(
+    0
+  );
+  await shot(page, 'people');
+
+  await sidebar.getByRole('button', { name: 'Sort people' }).click();
+  await page.getByRole('menuitemradio', { name: 'Last contact' }).click();
+  await expect
+    .poll(async () => (await peopleNames(sidebar))[0])
+    .toBe('Priya Nandakumar');
+  expect(errors).toEqual([]);
+});
+
+test('a person opens on the agent’s opinion, with the feeling over time', async ({
+  page,
+}) => {
+  const { errors, sidebar } = await open(page, 'pane=people');
+  await sidebar.getByRole('button', { name: 'Maya Okafor' }).click();
+  const person = sidebar.locator('[data-people-person]');
+  await expect(
+    person.getByRole('heading', { name: 'Maya Okafor' })
+  ).toBeVisible();
+  await expect(
+    person.getByRole('radio', { name: 'Opinion', checked: true })
+  ).toBeVisible();
+  await expect(person.locator('[data-people-reflection]')).toContainText(
+    'Maya is the customer I’d go out of my way for'
+  );
+  await expect(person.locator('[data-people-words]')).toContainText(
+    'You like them.'
+  );
+  for (const line of ['like', 'trust', 'respect'])
+    await expect(person.locator(`[data-people-line="${line}"]`)).toBeVisible();
+  // A dot for each interaction that moved the feeling; the newest is shown.
+  // It was said in private, so its note stays on the teammate's computer.
+  await expect(person.locator('[data-people-moment]')).toHaveCount(4);
+  await expect(person.locator('[data-people-selected]')).toContainText(
+    'What was said stays between them and Atlas.'
+  );
+  await expect(person.getByText('Checked I wasn’t blocked')).toHaveCount(0);
+  await person.locator('[data-people-moment="maya-2"]').click();
+  await expect(person.locator('[data-people-selected]')).toContainText(
+    'Reported the sync bug'
+  );
+  await expect(
+    person.locator('[data-people-selected] [data-people-nudge="+respect"]')
+  ).toBeVisible();
+  await shot(page, 'person');
+  await person.getByRole('button', { name: 'Back to people' }).click();
+  await expect(sidebar.getByRole('list', { name: 'People' })).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
+test('the Interactions tab logs the notable moments and what each moved', async ({
+  page,
+}) => {
+  const { errors, sidebar } = await open(page, 'pane=people');
+  await sidebar.getByRole('button', { name: 'Rick Haldane' }).click();
+  const person = sidebar.locator('[data-people-person]');
+  await person.getByText('Interactions', { exact: true }).click();
+  await expect(person.locator('[data-people-log-caption]')).toContainText(
+    'Everyday messages that changed nothing aren’t kept.'
+  );
+  const log = person.locator('[data-people-interaction]');
+  await expect(log).toHaveCount(4);
+  await expect(log.first()).toContainText('Call');
+  const claim = person.locator('[data-people-interaction="rick-1"]');
+  await expect(claim).toContainText('False claim');
+  await expect(claim.locator('[data-people-nudge="-trust"]')).toBeVisible();
+  await shot(page, 'interactions');
+  expect(errors).toEqual([]);
+});
+
+test('someone who asked to be forgotten keeps the feeling and no words', async ({
+  page,
+}) => {
+  const { errors, sidebar } = await open(page, 'pane=people');
+  await sidebar.getByRole('button', { name: 'Lena Brandt' }).click();
+  const person = sidebar.locator('[data-people-person]');
+  await expect(person.locator('[data-people-forgotten]')).toBeVisible();
+  await expect(person.locator('[data-people-reflection]')).toHaveCount(0);
+  await expect(person.locator('[data-people-words]')).toContainText(
+    'You like them.'
+  );
+  await person.getByText('Interactions', { exact: true }).click();
+  await expect(person.locator('[data-people-interaction]')).toHaveCount(3);
+  await expect(
+    person.getByText('Forgotten at their request').first()
+  ).toBeVisible();
+  await expect(
+    person.getByText('Shared their migration checklist')
+  ).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('People is the owner’s alone, and says when the teammate has met no one', async ({
+  page,
+}) => {
+  const member = await open(page, 'pane=people&viewer=member');
+  await expect(
+    member.sidebar.getByText('Only Atlas’s owner sees who it knows')
+  ).toBeVisible();
+  await expect(member.sidebar.locator('[data-people-row]')).toHaveCount(0);
+
+  const empty = await open(page, 'pane=people&people=empty');
+  await expect(
+    empty.sidebar.getByText('Atlas hasn’t met anyone yet')
+  ).toBeVisible();
+  await shot(page, 'people-empty');
+});
+
+test('an act the web doesn’t know and an event without a channel still read', async ({
+  page,
+}) => {
+  const { errors, sidebar } = await open(page, 'pane=people');
+  await sidebar.getByRole('button', { name: 'Tomás Lindqvist' }).click();
+  const person = sidebar.locator('[data-people-person]');
+  await person.getByText('Interactions', { exact: true }).click();
+  const unknown = person.locator('[data-people-interaction="tomas-1"]');
+  await expect(unknown).toContainText('Something notable');
+  await expect(unknown.locator('[data-people-nudge="+like"]')).toBeVisible();
+
+  await person.getByRole('button', { name: 'Back to people' }).click();
+  await sidebar.getByRole('button', { name: 'Priya Nandakumar' }).click();
+  await person.getByText('Interactions', { exact: true }).click();
+  const old = person.locator('[data-people-interaction="priya-5"]');
+  await expect(old).toContainText('Helped');
+  await expect(old).not.toContainText('Chat');
+  expect(errors).toEqual([]);
+});
+
+test('People says when the computer is asleep or needs an update, and never wakes it', async ({
+  page,
+}) => {
+  const asleep = await open(page, 'pane=people&people=asleep');
+  await expect(
+    asleep.sidebar.getByText('Atlas’s computer is asleep')
+  ).toBeVisible();
+  await expect(asleep.sidebar.locator('[data-people-row]')).toHaveCount(0);
+  await shot(page, 'people-asleep');
+
+  const outdated = await open(page, 'pane=people&people=outdated');
+  await expect(
+    outdated.sidebar.getByText('Atlas needs an update to show this')
+  ).toBeVisible();
+  await shot(page, 'people-outdated');
+  expect([...asleep.errors, ...outdated.errors]).toEqual([]);
+});
+
+test('People offers Retry when the computer can’t be reached or the read fails', async ({
+  page,
+}) => {
+  for (const mode of ['unavailable', 'failed']) {
+    const { errors, sidebar } = await open(page, `pane=people&people=${mode}`);
+    await expect(
+      sidebar.getByText('Couldn’t reach Atlas’s computer.')
+    ).toBeVisible();
+    await expect(
+      sidebar.getByRole('button', { name: 'Try again' })
+    ).toBeVisible();
+    expect(errors).toEqual([]);
+  }
+  await shot(page, 'people-failed');
+});
+
+test('People says it isn’t available yet, without Try again, when there is nothing to read', async ({
+  page,
+}) => {
+  for (const mode of ['notyet', 'notfound']) {
+    const { errors, sidebar } = await open(page, `pane=people&people=${mode}`);
+    await expect(
+      sidebar.getByText('Who Atlas knows isn’t available yet')
+    ).toBeVisible();
+    await expect(
+      sidebar.getByRole('button', { name: 'Try again' })
+    ).toHaveCount(0);
+    expect(errors).toEqual([]);
+  }
 });

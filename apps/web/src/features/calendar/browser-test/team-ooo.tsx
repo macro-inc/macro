@@ -6,7 +6,9 @@ import { handleRefreshCalendar } from '@queries/calendar/sync';
 import { calendarTeamKeys } from '@queries/calendar/team-keys';
 import { queryClient } from '@queries/client';
 import { QueryClientProvider } from '@tanstack/solid-query';
+import { Show } from 'solid-js';
 import { render } from 'solid-js/web';
+import { TeamEventDetails } from '../../calendar-team/components/team-event-details';
 import { TeamOooUpcomingList } from '../../calendar-view/components/CalendarSidebar';
 import { useCalendarView } from '../components/CalendarViewContext';
 import type { CalendarEvent } from '../types';
@@ -102,6 +104,26 @@ function OpenDetails() {
   );
 }
 
+/** A teammate's card, as the details panel shows it for a time-off row. */
+function TeammateCard() {
+  const calendarView = useCalendarView();
+  const teammate = () => {
+    const event = calendarView.selectedEvent();
+    return event?.teamProjection ? event : undefined;
+  };
+  return (
+    <Show when={teammate()}>
+      {(event) => (
+        <TeamEventDetails
+          event={event()}
+          timeFormat="12-hour"
+          onOpenLink={() => {}}
+        />
+      )}
+    </Show>
+  );
+}
+
 /** The calendar sidebar's team out-of-office list over the real queries. */
 function Fixture() {
   return (
@@ -111,6 +133,7 @@ function Fixture() {
         <TeamOooUpcomingList />
         <MyMeeting />
         <OpenDetails />
+        <TeammateCard />
       </main>
     </QueryClientProvider>
   );

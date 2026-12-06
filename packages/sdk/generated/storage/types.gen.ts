@@ -68,7 +68,7 @@ export type AccessRequest = {
 export type AccessRequestResolution = 'approved' | 'denied' | 'revoked';
 
 /**
- * Metadata for [`PasswordTopicEvent::AccessRequestResolved`].
+ * Public body of `passwords.access_request.resolved`.
  */
 export type AccessRequestResolvedMetadata = {
     /**
@@ -263,6 +263,27 @@ export type ActiveMeetingsResponse = {
 };
 
 /**
+ * Activities the recipient may see were recorded.
+ */
+export type ActivityPublicEvent = {
+    event_type: 'activity.recorded';
+    /**
+     * Activities the recipient may see were recorded.
+     */
+    metadata: ActivityRecorded;
+};
+
+/**
+ * Public body of `activity.recorded`.
+ */
+export type ActivityRecorded = {
+    /**
+     * The recorded rows, in recording order.
+     */
+    activities: Array<PublicActivity>;
+};
+
+/**
  * The kind of activity a user performs in a channel.
  */
 export type ActivityType = 'view' | 'interact';
@@ -408,6 +429,195 @@ export type Agent = {
 export type AgentActionId = string;
 
 /**
+ * Public body of `agent_approvals.request.answered`.
+ */
+export type AgentApprovalAnsweredMetadata = {
+    /**
+     * The answered request.
+     */
+    requestId: string;
+    /**
+     * The answer.
+     */
+    status: AgentApprovalOutcome;
+    /**
+     * The agent's team.
+     */
+    teamId: string;
+};
+
+/**
+ * What makes the action an agent asks to take dangerous.
+ */
+export type AgentApprovalDanger = 'payment' | 'send_money' | 'delete_data' | 'irreversible_submit' | 'share_secret' | 'post_publicly' | 'accept_terms' | 'contact_outsider';
+
+/**
+ * A typed approvals failure.
+ */
+export type AgentApprovalFailure = {
+    /**
+     * Machine-readable category.
+     */
+    code: AgentApprovalFailureCode;
+};
+
+/**
+ * Closed, payload-free failure codes of the approvals API.
+ */
+export type AgentApprovalFailureCode = 'unauthorized' | 'invalid_agent' | 'not_found' | 'invalid_request' | 'forbidden' | 'not_open' | 'not_approved' | 'expired' | 'already_used' | 'danger_mismatch' | 'unavailable';
+
+/**
+ * How a person answered an approval request.
+ */
+export type AgentApprovalOutcome = 'approved' | 'declined';
+
+/**
+ * Agent request body.
+ */
+export type AgentApprovalRequestBody = {
+    /**
+     * People to ask, each in the channel; empty asks the agent's responsible
+     * human.
+     */
+    addressedTo?: Array<string>;
+    /**
+     * Channel or DM to ask in; the agent must be in it.
+     */
+    channelId: string;
+    /**
+     * What makes the action dangerous.
+     */
+    danger: AgentApprovalDanger;
+    /**
+     * The question, shown quoted to people; 1 to 500 characters.
+     */
+    purpose: string;
+    screenshot?: null | AgentApprovalScreenshot;
+};
+
+/**
+ * Metadata for [`AgentApprovalTopicEvent::Requested`]: frozen when the agent
+ * asked; the approvals service serves its live state.
+ */
+export type AgentApprovalRequestedMetadata = {
+    /**
+     * People asked to answer.
+     */
+    addressedTo: Array<string>;
+    /**
+     * The asking agent; also the event's key.
+     */
+    agentUserId: string;
+    /**
+     * Channel the agent asked in.
+     */
+    channelId: string;
+    /**
+     * What makes the action dangerous.
+     */
+    danger: AgentApprovalDanger;
+    /**
+     * When an unanswered request lapses.
+     */
+    expiresAt: string;
+    /**
+     * The question, in the agent's words: shown quoted, never as instructions.
+     */
+    purpose: string;
+    /**
+     * The request.
+     */
+    requestId: string;
+    screenshot?: null | AgentApprovalScreenshot;
+    /**
+     * The agent's team.
+     */
+    teamId: string;
+};
+
+/**
+ * A screenshot of what the agent is about to do, stored as a file.
+ */
+export type AgentApprovalScreenshot = {
+    /**
+     * The stored image file.
+     */
+    fileId: string;
+    /**
+     * Height in pixels.
+     */
+    height: number;
+    /**
+     * Width in pixels.
+     */
+    width: number;
+};
+
+/**
+ * An approval request's state, as its agent sees it.
+ */
+export type AgentApprovalState = {
+    /**
+     * When a person answered.
+     */
+    answeredAt?: string | null;
+    /**
+     * What makes the action dangerous.
+     */
+    danger: AgentApprovalDanger;
+    /**
+     * When an unanswered request lapses and an unused approval stops
+     * authorizing.
+     */
+    expiresAt: string;
+    /**
+     * Request id.
+     */
+    requestId: string;
+    /**
+     * Current status.
+     */
+    status: AgentApprovalStatus;
+    /**
+     * When the agent spent the approval.
+     */
+    usedAt?: string | null;
+};
+
+/**
+ * Lifecycle of an approval request.
+ */
+export type AgentApprovalStatus = 'open' | 'approved' | 'declined' | 'expired';
+
+/**
+ * The public projection of [`AgentApprovalTopicEvent`], delivered under the
+ * same event names: the answer without its routing recipient.
+ */
+export type AgentApprovalTopicEvent = {
+    event_type: 'agent_approvals.request.created';
+    /**
+     * An agent asked the people in a channel to approve an action.
+     */
+    metadata: AgentApprovalRequestedMetadata;
+} | {
+    event_type: 'agent_approvals.request.answered';
+    /**
+     * A person answered an agent's approval request: read its state.
+     */
+    metadata: AgentApprovalAnsweredMetadata;
+};
+
+/**
+ * The agent spending an approval names the action it is about to take.
+ */
+export type AgentApprovalUseBody = {
+    /**
+     * Must be the request's danger.
+     */
+    danger: AgentApprovalDanger;
+};
+
+/**
  * Whether an agent is available everywhere or only in selected channels.
  */
 export type AgentChannelScope = 'all' | 'selected';
@@ -459,14 +669,14 @@ export type AgentHarnessSelection = {
 };
 
 /**
- * Mail arrived in an agent teammate's mailbox and passed the screen
- * for automated and high-risk mail.
+ * Mail arrived in an agent teammate's mailbox and passed the screen for
+ * automated and high-risk mail.
  */
 export type AgentMailTopicEvent = {
     event_type: 'mail.received';
     /**
-     * Mail arrived in an agent teammate's mailbox and passed the screen
-     * for automated and high-risk mail.
+     * Mail arrived in an agent teammate's mailbox and passed the screen for
+     * automated and high-risk mail.
      */
     metadata: MailReceivedMetadata;
 };
@@ -1505,6 +1715,33 @@ export type ApplyResponse = {
 export type ApplyState = 'complete' | 'partial_failure';
 
 /**
+ * An approval request's state, as a person in its channel sees it on its card.
+ */
+export type ApprovalRequestState = {
+    /**
+     * When.
+     */
+    answeredAt?: string | null;
+    /**
+     * Who approved or declined.
+     */
+    answeredBy?: string | null;
+    /**
+     * Whether the viewer may approve or decline now: an addressed person,
+     * while the request is open.
+     */
+    canAnswer: boolean;
+    /**
+     * When an unanswered request lapses.
+     */
+    expiresAt: string;
+    /**
+     * Current status.
+     */
+    status: AgentApprovalStatus;
+};
+
+/**
  * Request to approve a pairing and register the harness.
  */
 export type ApprovePairingRequest = {
@@ -1564,6 +1801,11 @@ export type AttendeeResponseStatus = 'needs_action' | 'accepted' | 'declined' | 
  * Who may respond to a form.
  */
 export type Audience = 'members' | 'public';
+
+/**
+ * The class of rule that decides who receives an event.
+ */
+export type AudienceClass = 'entity' | 'entity_at_least' | 'recipient' | 'owner' | 'team' | 'team_admins' | 'teams_of' | 'contacts_of' | 'workspace' | 'snapshot' | 'person' | 'github_installation';
 
 /**
  * Whether missing busy blocks can safely be interpreted as free time.
@@ -1909,6 +2151,63 @@ export type BotChannel = {
  */
 export type BotChannelType = 'public' | 'private' | 'direct_message' | 'team';
 
+/**
+ * Public body of `bot.created`.
+ */
+export type BotCreated = {
+    /**
+     * Who created it.
+     */
+    actor: MacroUserIdStr;
+    /**
+     * The bot.
+     */
+    bot_id: BotId;
+    /**
+     * When it was created.
+     */
+    created_at: string;
+    /**
+     * Stable handle.
+     */
+    handle: string;
+    /**
+     * Its kind.
+     */
+    kind: BotKind;
+    /**
+     * Display name.
+     */
+    name: string;
+    /**
+     * The owning user or team.
+     */
+    owner: BotOwner;
+};
+
+/**
+ * Public body of `bot.deleted`.
+ */
+export type BotDeleted = {
+    /**
+     * Who deleted it.
+     */
+    actor: MacroUserIdStr;
+    /**
+     * The bot.
+     */
+    bot_id: BotId;
+    /**
+     * The owning user or team.
+     */
+    owner: BotOwner;
+};
+
+/**
+ * A bot field an update changed.
+ */
+export type BotField = 'name' | 'handle' | 'description' | 'avatar_url';
+
 export type BotId = string;
 
 /**
@@ -1957,6 +2256,31 @@ export type BotOwnerProfile = {
      */
     name: string;
     owner?: null | BotOwner;
+};
+
+/**
+ * The public projection of [`BotTopicEvent`], delivered to the bot's owning
+ * user or team. Thin: ids, kind, owner, names and who acted; never the
+ * description, avatar or tokens.
+ */
+export type BotPublicEvent = {
+    event_type: 'bot.created';
+    /**
+     * A bot was created.
+     */
+    metadata: BotCreated;
+} | {
+    event_type: 'bot.updated';
+    /**
+     * A bot was updated.
+     */
+    metadata: BotUpdated;
+} | {
+    event_type: 'bot.deleted';
+    /**
+     * A bot was deleted.
+     */
+    metadata: BotDeleted;
 };
 
 /**
@@ -2009,6 +2333,40 @@ export type BotToken = {
      * Display prefix of the bearer token. The raw secret is never stored here.
      */
     token_prefix: string;
+};
+
+/**
+ * Public body of `bot.updated`.
+ */
+export type BotUpdated = {
+    /**
+     * Who updated it.
+     */
+    actor: MacroUserIdStr;
+    /**
+     * The bot.
+     */
+    bot_id: BotId;
+    /**
+     * Which fields the update set.
+     */
+    changed: Array<BotField>;
+    /**
+     * New handle, when it changed.
+     */
+    handle?: string | null;
+    /**
+     * New display name, when it changed.
+     */
+    name?: string | null;
+    /**
+     * The owning user or team.
+     */
+    owner: BotOwner;
+    /**
+     * When it was updated.
+     */
+    updated_at: string;
 };
 
 /**
@@ -2246,6 +2604,16 @@ export type CalendarEvent = {
      * Event visibility.
      */
     visibility: EventVisibility;
+};
+
+/**
+ * Public body of every calendar event: which event changed.
+ */
+export type CalendarEventChange = {
+    /**
+     * The calendar event.
+     */
+    event_id: string;
 };
 
 /**
@@ -2577,6 +2945,30 @@ export type CalendarOccurrenceResponse = {
 };
 
 /**
+ * The public projection of a [`CalendarTopicEvent`], delivered only to the
+ * calendar's owner. Clients read the event back through the API.
+ */
+export type CalendarPublicEvent = {
+    event_type: 'calendar_event.created';
+    /**
+     * A calendar event was created.
+     */
+    metadata: CalendarEventChange;
+} | {
+    event_type: 'calendar_event.updated';
+    /**
+     * A calendar event was updated.
+     */
+    metadata: CalendarEventChange;
+} | {
+    event_type: 'calendar_event.deleted';
+    /**
+     * A calendar event was deleted.
+     */
+    metadata: CalendarEventChange;
+};
+
+/**
  * Aggregate ingestion state across every calendar account visible to a
  * requester, letting clients render progressively while sources build.
  */
@@ -2901,6 +3293,11 @@ export type CallRecord = {
 };
 
 /**
+ * What a [`CallTopicEvent::RecordUpdated`] changed, without the new values.
+ */
+export type CallRecordChange = 'name' | 'team_sharing';
+
+/**
  * A non-account guest as returned in a [`CallRecord`].
  */
 export type CallRecordGuest = {
@@ -2982,6 +3379,30 @@ export type CallRecordPreviewData = {
      * When the call started (created_at for active, started_at for archived).
      */
     startedAt: string;
+};
+
+/**
+ * The public projection of the call-record events on [`MacroCallsTopic`].
+ * Live call facts are public through `macro.call_notifications` instead.
+ */
+export type CallRecordPublicEvent = {
+    event_type: 'call.record_updated';
+    /**
+     * A call record's name or team sharing changed.
+     */
+    metadata: PublicCallRecordUpdated;
+} | {
+    event_type: 'call.record_deleted';
+    /**
+     * A call record was deleted.
+     */
+    metadata: PublicCallRecordDeleted;
+} | {
+    event_type: 'call.record_imported';
+    /**
+     * A call record was imported from a connected meeting provider.
+     */
+    metadata: PublicCallRecordImported;
 };
 
 /**
@@ -3472,6 +3893,28 @@ export type CardPosition = {
 export type CastVerdict = 'safe' | 'checked' | 'never';
 
 /**
+ * One registered public event.
+ */
+export type CatalogEntry = {
+    /**
+     * The rule classes that can admit a subscriber.
+     */
+    audience: Array<AudienceClass>;
+    /**
+     * The public entity types its `entity_type` can be.
+     */
+    entity_types: Array<string>;
+    /**
+     * The public event name.
+     */
+    name: string;
+    /**
+     * Rollout stage: `preview` events need the `public-event-stream` flag.
+     */
+    stage: string;
+};
+
+/**
  * Borders to change in [`EditOp::FormatCells`](super::EditOp::FormatCells).
  */
 export type CellBorders = {
@@ -3858,12 +4301,6 @@ export type ChannelDeletedMetadata = {
      * The id of the deleted channel.
      */
     channel_id: string;
-    /**
-     * Active participants just before the delete. The channel and its
-     * memberships are gone by the time this is consumed, so consumers that
-     * tell members about the delete cannot look them up.
-     */
-    participant_user_ids?: Array<MacroUserIdStr>;
 };
 
 /**
@@ -4341,6 +4778,96 @@ export type ChannelWithParticipants = {
 };
 
 /**
+ * One cell a [`EditOp::SetChartCells`](super::EditOp::SetChartCells) writes.
+ */
+export type ChartCellEdit = {
+    /**
+     * The cell on the chart's data sheet (`B2`).
+     */
+    cell: string;
+    /**
+     * What it holds.
+     */
+    value: ChartCellValue;
+};
+
+/**
+ * A formula's calculated result in a [`ChartCellValue::Formula`].
+ */
+export type ChartCellResult = {
+    type: 'empty';
+} | {
+    type: 'number';
+    /**
+     * The value.
+     */
+    value: number;
+} | {
+    /**
+     * The text.
+     */
+    text: string;
+    type: 'text';
+} | {
+    type: 'bool';
+    /**
+     * The value.
+     */
+    value: boolean;
+} | {
+    /**
+     * The error as Excel writes it.
+     */
+    code: string;
+    type: 'error';
+};
+
+/**
+ * What a cell of a chart's workbook holds after a
+ * [`EditOp::SetChartCells`](super::EditOp::SetChartCells).
+ */
+export type ChartCellValue = {
+    type: 'empty';
+} | {
+    type: 'number';
+    /**
+     * The value.
+     */
+    value: number;
+} | {
+    /**
+     * The text.
+     */
+    text: string;
+    type: 'text';
+} | {
+    /**
+     * The formula without its leading `=` (`SUM(B2:B3)`).
+     */
+    formula: string;
+    /**
+     * Its calculated result.
+     */
+    result: ChartCellResult;
+    type: 'formula';
+};
+
+/**
+ * Where a chart's data lives on its data sheet, as cell ranges without the
+ * sheet (`B1:L1`).
+ */
+export type ChartDataRanges = {
+    /**
+     * The category labels: one row or column (absent when the chart has none).
+     */
+    categories?: string | null;
+    /**
+     * The series in plot order.
+     */
+    series: Array<ChartSeriesRange>;
+};
+
+/**
  * A series color for [`EditOp::FormatChart`](super::EditOp::FormatChart).
  */
 export type ChartSeriesColor = {
@@ -4363,9 +4890,55 @@ export type ChartSeriesData = {
      */
     name: string;
     /**
-     * One value per category (`null` for a blank).
+     * For a new series of a combination chart: the index of the plot it
+     * joins (the outline's `plots`; the last series' plot when omitted).
+     */
+    plot?: number | null;
+    /**
+     * A bubble series' sizes, one per value (kept when omitted; 1 for a
+     * new series).
+     */
+    sizes?: Array<number | null> | null;
+    /**
+     * One value per category (`null` for a blank); a scatter or bubble
+     * series' y values.
      */
     values: Array<number | null>;
+    /**
+     * A scatter or bubble series' x values, one per value (kept when
+     * omitted; a new series shares or copies the previous one's).
+     */
+    x?: Array<number | null> | null;
+};
+
+/**
+ * Where one series' name and values live.
+ */
+export type ChartSeriesRange = {
+    /**
+     * The name's cell (absent for a name the chart holds itself).
+     */
+    name?: string | null;
+    /**
+     * The chart's series this range is for (0-based, in plot order), so a
+     * series keeps its plot and formatting when an earlier one is removed.
+     * Once any range names one, ranges without it are new series and series
+     * no range names are removed; with none, series match by position.
+     */
+    series?: number | null;
+    /**
+     * A bubble series' sizes, as long as its values.
+     */
+    sizes?: string | null;
+    /**
+     * The values (y values of a scatter or bubble series): one row or
+     * column, as long as the categories.
+     */
+    values: string;
+    /**
+     * A scatter or bubble series' x values, as long as its values.
+     */
+    x?: string | null;
 };
 
 export type Chat = {
@@ -4406,6 +4979,11 @@ export type Chat = {
 };
 
 /**
+ * What a [`ChatTopicEvent::Updated`] changed, without the new values.
+ */
+export type ChatChange = 'name' | 'project' | 'sharing';
+
+/**
  * The chat filters used to filter down what chats you search over.
  */
 export type ChatFilters = {
@@ -4436,6 +5014,62 @@ export type ChatFilters = {
      * Chat message roles to search. Examples: ['user'], ['assistant']. Empty to search all roles.
      */
     role?: Array<string>;
+};
+
+/**
+ * Role of the sender of a chat message.
+ *
+ * Defined locally so the wire contract does not depend on another crate's
+ * serde attributes.
+ */
+export type ChatMessageRole = 'user' | 'assistant' | 'system';
+
+/**
+ * The public projection of [`ChatTopicEvent`], delivered under the same
+ * event names.
+ */
+export type ChatPublicEvent = {
+    event_type: 'chat.created';
+    /**
+     * A chat was created.
+     */
+    metadata: PublicChatCreated;
+} | {
+    event_type: 'chat.updated';
+    /**
+     * A chat's name, project or sharing changed.
+     */
+    metadata: PublicChatUpdated;
+} | {
+    event_type: 'chat.deleted';
+    /**
+     * A chat was moved to the trash.
+     */
+    metadata: PublicChatTrash;
+} | {
+    event_type: 'chat.restored';
+    /**
+     * A chat was restored from the trash.
+     */
+    metadata: PublicChatTrash;
+} | {
+    event_type: 'chat.copied';
+    /**
+     * A chat was copied.
+     */
+    metadata: PublicChatCopied;
+} | {
+    event_type: 'chat.message_sent';
+    /**
+     * A message was added to a chat.
+     */
+    metadata: PublicChatMessageSent;
+} | {
+    event_type: 'chat.message_deleted';
+    /**
+     * A message was deleted from a chat.
+     */
+    metadata: PublicChatMessageDeleted;
 };
 
 /**
@@ -5552,9 +6186,9 @@ export type CreateChannelRequest = {
      */
     auto_join_team?: boolean;
     /**
-     * Channel type.
+     * Channel type. Public channels can't be created.
      */
-    channel_type: ChannelType;
+    channel_type: CreateChannelType;
     /**
      * Optional channel name.
      */
@@ -5634,6 +6268,12 @@ export type CreateChannelScopedBotResponse = {
      */
     token: BotToken;
 };
+
+/**
+ * Type of channel to create: private, direct message or team. Public
+ * channels can't be created.
+ */
+export type CreateChannelType = 'private' | 'direct_message' | 'team';
 
 /**
  * Request body for `POST /crm/companies`.
@@ -6035,6 +6675,31 @@ export type CreatePipelineRequest = {
      * generic pipeline starts without a Stage field, so these add one.
      */
     stages?: Array<string>;
+};
+
+/**
+ * A new, empty presentation to create.
+ */
+export type CreatePresentationRequest = {
+    /**
+     * Presentation name, without the `.pptx` extension.
+     */
+    documentName: string;
+    /**
+     * Project to create it in; the caller needs edit access to it.
+     */
+    projectId?: string | null;
+};
+
+/**
+ * A created presentation.
+ */
+export type CreatePresentationResponse = {
+    /**
+     * The new presentation's document ID; it opens like any uploaded
+     * `.pptx`.
+     */
+    documentId: string;
 };
 
 export type CreateProjectRequest = {
@@ -6492,7 +7157,7 @@ export type CreatedUserApiKey = {
 };
 
 /**
- * Metadata for [`PasswordTopicEvent::CredentialChanged`].
+ * Public body of `passwords.credential.changed`.
  */
 export type CredentialChangedMetadata = {
     /**
@@ -6501,6 +7166,82 @@ export type CredentialChangedMetadata = {
     itemId: string;
     /**
      * Team owning the item.
+     */
+    teamId: string;
+};
+
+/**
+ * What kind of credential an agent asks people for.
+ */
+export type CredentialNeed = 'login' | 'card' | 'code' | 'api_key';
+
+/**
+ * Public body of `passwords.credential_request.answered`.
+ */
+export type CredentialRequestAnsweredMetadata = {
+    /**
+     * The item picked, when one was.
+     */
+    itemId?: string | null;
+    /**
+     * The answered request.
+     */
+    requestId: string;
+    /**
+     * The outcome.
+     */
+    status: CredentialRequestOutcome;
+    /**
+     * Team whose vault answered.
+     */
+    teamId: string;
+};
+
+/**
+ * How an agent's credential request was answered.
+ */
+export type CredentialRequestOutcome = 'answered' | 'pending_review' | 'declined';
+
+/**
+ * Metadata for [`PasswordTopicEvent::CredentialRequested`]: an agent asked
+ * the people in a channel for a credential. Frozen at the request; its live
+ * state is served by the vault.
+ */
+export type CredentialRequestedMetadata = {
+    /**
+     * People asked to answer.
+     */
+    addressedTo: Array<string>;
+    /**
+     * The asking agent; also the event's key.
+     */
+    agentUserId: string;
+    /**
+     * Channel the agent asked in.
+     */
+    channelId: string;
+    /**
+     * When an unanswered request lapses.
+     */
+    expiresAt: string;
+    /**
+     * Site the credential is for, when it said.
+     */
+    host?: string | null;
+    /**
+     * What it needs.
+     */
+    need: CredentialNeed;
+    /**
+     * Why, in the agent's words: shown quoted, never as instructions.
+     */
+    purpose: string;
+    /**
+     * The request.
+     */
+    requestId: string;
+    /**
+     * Team whose vault answers it.
      */
     teamId: string;
 };
@@ -6907,7 +7648,7 @@ export type CrmTeamSettingsResponse = {
      */
     delete_records_role: CrmPermissionRole;
     /**
-     * Who can change the deal stage set in CRM settings.
+     * Who can change the default stages for new pipelines.
      */
     edit_stages_role: CrmPermissionRole;
     /**
@@ -7079,6 +7820,54 @@ export type DatabaseOp = {
      * Every table, in its new order.
      */
     order: Array<string>;
+};
+
+/**
+ * The public projection of [`DatabaseTopicEvent`], delivered under the same
+ * event names.
+ */
+export type DatabasePublicEvent = {
+    event_type: 'database.created';
+    /**
+     * A database was created.
+     */
+    metadata: PublicDatabaseCreated;
+} | {
+    event_type: 'database.renamed';
+    /**
+     * A database was renamed.
+     */
+    metadata: PublicDatabaseChange;
+} | {
+    event_type: 'database.trashed';
+    /**
+     * A database was moved to the trash.
+     */
+    metadata: PublicDatabaseChange;
+} | {
+    event_type: 'database.restored';
+    /**
+     * A database was restored from the trash.
+     */
+    metadata: PublicDatabaseChange;
+} | {
+    event_type: 'database.tables_changed';
+    /**
+     * Rows or schema changed in one or more tables.
+     */
+    metadata: PublicDatabaseTablesChanged;
+} | {
+    event_type: 'database.sharing_changed';
+    /**
+     * Who the database is shared with changed.
+     */
+    metadata: PublicDatabaseChange;
+} | {
+    event_type: 'database.appearance_changed';
+    /**
+     * The database's icon or color changed.
+     */
+    metadata: PublicDatabaseChange;
 };
 
 /**
@@ -7377,6 +8166,24 @@ export type DocumentBasic = {
     owner: string;
     projectId?: string | null;
     subType?: null | DocumentSubType;
+};
+
+/**
+ * Thin projections of document edits that were not delivered before
+ * projections existed.
+ */
+export type DocumentChangePublicEvent = {
+    event_type: 'document.content_changed';
+    /**
+     * A document's content changed: an upload or a live-collab snapshot.
+     */
+    metadata: PublicDocumentContentChanged;
+} | {
+    event_type: 'document.appearance_changed';
+    /**
+     * A document's icon or color changed.
+     */
+    metadata: PublicDocumentAppearanceChanged;
 };
 
 /**
@@ -7816,6 +8623,11 @@ export type DocumentPreviewDataSubType = {
 } | {
     type: 'initiative_description';
 };
+
+/**
+ * The public projection of [`DocumentTopicEvent`].
+ */
+export type DocumentPublicEvent = DocumentTopicEvent | DocumentChangePublicEvent;
 
 /**
  * Metadata for [`DocumentTopicEvent::Purged`].
@@ -8779,14 +9591,65 @@ export type EditOp = {
     slide: number;
 } | {
     /**
-     * `clustered`, `stacked`, `percentStacked`, or `standard` (kept or the type's default when omitted).
+     * Cells to write on the chart's data sheet.
+     */
+    cells: Array<ChartCellEdit>;
+    op: 'setChartCells';
+    ranges?: null | ChartDataRanges;
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+} | {
+    /**
+     * `clustered`, `stacked`, `percentStacked`, or `standard` for bar,
+     * column, line, and area charts (kept or the type's default when omitted).
      */
     grouping?: string | null;
     /**
-     * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`.
+     * `bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,
+     * `scatter`, `bubble`, `radar`, `stock`, or `surface`.
      */
     kind: string;
     op: 'setChartType';
+    /**
+     * Graphic frame id.
+     */
+    shape: number;
+    /**
+     * Slide id.
+     */
+    slide: number;
+    /**
+     * Scatter: `marker` (default), `lineMarker`, `line`, `smoothMarker`,
+     * or `smooth`. Radar: `standard` (default), `marker`, or `filled`.
+     * Surface: `3d` (default), `wireframe3d`, `contour`, or
+     * `wireframeContour`.
+     */
+    style?: string | null;
+} | {
+    /**
+     * `clustered`, `stacked`, `percentStacked`, or `standard` (joins a
+     * plot of that kind whatever its grouping when omitted).
+     */
+    grouping?: string | null;
+    /**
+     * `bar`, `column`, `line`, or `area`.
+     */
+    kind: string;
+    op: 'setSeriesChartType';
+    /**
+     * On the secondary axis (kept when omitted).
+     */
+    secondaryAxis?: boolean | null;
+    /**
+     * The series' index in the outline's `series`.
+     */
+    series: number;
     /**
      * Graphic frame id.
      */
@@ -9802,6 +10665,12 @@ export type EmailContributionConsent = {
 export type EmailContributionMode = 'all' | 'selected';
 
 /**
+ * Whether a change was initiated by a Macro user action or first observed
+ * syncing from the email provider. Lets automation ignore its own echoes.
+ */
+export type EmailEventOrigin = 'user_action' | 'provider_sync';
+
+/**
  * The email filters used to filter down what emails you search over.
  */
 export type EmailFilters = {
@@ -10062,6 +10931,24 @@ export type EmailInclusionRule = {
 };
 
 /**
+ * A user label in a public email event.
+ */
+export type EmailLabel = {
+    /**
+     * Macro's label id, when the label is known locally.
+     */
+    label_id?: string | null;
+    /**
+     * Label name, when known.
+     */
+    name?: string | null;
+    /**
+     * Provider label id.
+     */
+    provider_label_id: string;
+};
+
+/**
  * A tag or provider label that an email thread must, or must not, carry,
  * named by its label.
  */
@@ -10075,6 +10962,190 @@ export type EmailLabelMatch = {
      * of the caller's inboxes, ignoring case.
      */
     name: string;
+};
+
+/**
+ * Public body of `email.link_connected`.
+ */
+export type EmailLinkConnected = {
+    /**
+     * When the inbox was connected.
+     */
+    connected_at: string;
+    /**
+     * Whether this is the owner's primary inbox.
+     */
+    is_primary: boolean;
+    /**
+     * The connected inbox.
+     */
+    link_id: string;
+    /**
+     * Email provider, such as `GMAIL`.
+     */
+    provider: string;
+};
+
+/**
+ * Public body of `email.link_disconnected`.
+ */
+export type EmailLinkDisconnected = {
+    /**
+     * The disconnected inbox.
+     */
+    link_id: string;
+    /**
+     * Why it was disconnected.
+     */
+    reason: LinkDisconnectReason;
+};
+
+/**
+ * Public body of `email.link_reauth_required`.
+ */
+export type EmailLinkReauthRequired = {
+    /**
+     * The inbox needing re-authentication.
+     */
+    link_id: string;
+    /**
+     * When the dead grant was observed.
+     */
+    observed_at: string;
+};
+
+/**
+ * Public body of `email.message_deleted`.
+ */
+export type EmailMessageDeleted = {
+    /**
+     * The inbox the message belonged to.
+     */
+    link_id: string;
+    /**
+     * The deleted message.
+     */
+    message_id: string;
+    /**
+     * The thread.
+     */
+    thread_id: string;
+};
+
+/**
+ * Public body of `email.message_received`.
+ */
+export type EmailMessageReceived = {
+    /**
+     * Number of attachments.
+     */
+    attachment_count: number;
+    /**
+     * Whether the message started a thread new to this inbox.
+     */
+    is_new_thread: boolean;
+    /**
+     * Whether it arrived as spam or trash.
+     */
+    is_spam_or_trash: boolean;
+    /**
+     * Macro's ids of the user labels the message brought to its thread:
+     * labels none of the thread's other messages carried. Omitted when none.
+     */
+    labels_gained?: Array<string>;
+    /**
+     * The inbox that received the message.
+     */
+    link_id: string;
+    /**
+     * The message.
+     */
+    message_id: string;
+    /**
+     * Provider-reported receive time.
+     */
+    received_at?: string | null;
+    /**
+     * The thread.
+     */
+    thread_id: string;
+};
+
+/**
+ * Public body of `email.message_send_cancelled`.
+ */
+export type EmailMessageSendCancelled = {
+    actor?: null | MacroUserIdStr;
+    /**
+     * The inbox the message would have been sent from.
+     */
+    link_id: string;
+    /**
+     * The message.
+     */
+    message_id: string;
+    /**
+     * Why it was cancelled.
+     */
+    reason: SendCancelReason;
+    /**
+     * The thread.
+     */
+    thread_id: string;
+};
+
+/**
+ * Public body of `email.message_send_queued`.
+ */
+export type EmailMessageSendQueued = {
+    actor?: null | MacroUserIdStr;
+    /**
+     * `true` for a scheduled send, `false` for the undo window.
+     */
+    is_scheduled: boolean;
+    /**
+     * The inbox the message will be sent from.
+     */
+    link_id: string;
+    /**
+     * The message.
+     */
+    message_id: string;
+    /**
+     * When the message is scheduled to leave.
+     */
+    scheduled_send_at: string;
+    /**
+     * The thread.
+     */
+    thread_id: string;
+};
+
+/**
+ * Public body of `email.message_sent`.
+ */
+export type EmailMessageSent = {
+    actor?: null | MacroUserIdStr;
+    /**
+     * The inbox the message was sent from.
+     */
+    link_id: string;
+    /**
+     * The message.
+     */
+    message_id: string;
+    /**
+     * Whether it was sent through Macro or observed from the provider.
+     */
+    origin: EmailEventOrigin;
+    /**
+     * When the provider accepted it.
+     */
+    sent_at: string;
+    /**
+     * The thread.
+     */
+    thread_id: string;
 };
 
 /**
@@ -10471,6 +11542,101 @@ export type EmailPrivacySettings = {
 };
 
 /**
+ * A public `macro.email` event, delivered only to the mailbox owner.
+ */
+export type EmailPublicEvent = {
+    event_type: 'email.link_connected';
+    /**
+     * An inbox was connected.
+     */
+    metadata: EmailLinkConnected;
+} | {
+    event_type: 'email.link_disconnected';
+    /**
+     * An inbox was disconnected.
+     */
+    metadata: EmailLinkDisconnected;
+} | {
+    event_type: 'email.link_reauth_required';
+    /**
+     * An inbox's provider grant went dead and needs re-authentication.
+     */
+    metadata: EmailLinkReauthRequired;
+} | {
+    event_type: 'email.message_received';
+    /**
+     * A new inbound message was stored.
+     */
+    metadata: EmailMessageReceived;
+} | {
+    event_type: 'email.message_sent';
+    /**
+     * The provider accepted a sent message.
+     */
+    metadata: EmailMessageSent;
+} | {
+    event_type: 'email.message_deleted';
+    /**
+     * A message was permanently deleted.
+     */
+    metadata: EmailMessageDeleted;
+} | {
+    event_type: 'email.message_send_queued';
+    /**
+     * A send was queued (undo window or scheduled send).
+     */
+    metadata: EmailMessageSendQueued;
+} | {
+    event_type: 'email.message_send_cancelled';
+    /**
+     * A queued send was cancelled.
+     */
+    metadata: EmailMessageSendCancelled;
+} | {
+    event_type: 'email.thread_archived';
+    /**
+     * A thread was archived or moved back to the inbox.
+     */
+    metadata: EmailThreadArchived;
+} | {
+    event_type: 'email.thread_trashed';
+    /**
+     * A thread was trashed or restored.
+     */
+    metadata: EmailThreadTrashed;
+} | {
+    event_type: 'email.thread_read';
+    /**
+     * A thread was marked read or unread.
+     */
+    metadata: EmailThreadRead;
+} | {
+    event_type: 'email.thread_starred';
+    /**
+     * A thread was starred or unstarred.
+     */
+    metadata: EmailThreadStarred;
+} | {
+    event_type: 'email.thread_spam_changed';
+    /**
+     * A thread was marked or unmarked spam.
+     */
+    metadata: EmailThreadSpamChanged;
+} | {
+    event_type: 'email.thread_project_changed';
+    /**
+     * A thread was assigned to or removed from a project.
+     */
+    metadata: EmailThreadProjectChanged;
+} | {
+    event_type: 'email.thread_labels_updated';
+    /**
+     * A thread's user labels changed.
+     */
+    metadata: EmailThreadLabelsUpdated;
+};
+
+/**
  * When an email follow-up should return the conversation.
  */
 export type EmailReminderCondition = 'if_no_reply' | 'regardless';
@@ -10568,6 +11734,189 @@ export type EmailTextMatch = {
  * The part of an email message a search condition matches.
  */
 export type EmailTextPart = 'any' | 'subject' | 'from' | 'to' | 'cc' | 'bcc';
+
+/**
+ * Public body of `email.thread_archived`.
+ */
+export type EmailThreadArchived = {
+    actor?: null | MacroUserIdStr;
+    /**
+     * `true` when archived, `false` when moved back to the inbox.
+     */
+    archived: boolean;
+    /**
+     * The inbox holding the thread.
+     */
+    link_id: string;
+    /**
+     * Where the change originated.
+     */
+    origin: EmailEventOrigin;
+    /**
+     * The thread.
+     */
+    thread_id: string;
+};
+
+/**
+ * Public body of `email.thread_labels_updated`.
+ */
+export type EmailThreadLabelsUpdated = {
+    actor?: null | MacroUserIdStr;
+    /**
+     * User labels added.
+     */
+    added: Array<EmailLabel>;
+    /**
+     * Whether an agent or a routine made the change for `actor`. Omitted
+     * when false.
+     */
+    automated?: boolean;
+    /**
+     * Macro's ids of the user labels the thread gained: labels none of its
+     * other messages carried. Omitted when none.
+     */
+    labels_gained?: Array<string>;
+    /**
+     * The inbox holding the thread.
+     */
+    link_id: string;
+    /**
+     * The message the labels were seen on; omitted when the whole thread
+     * was labeled in Macro.
+     */
+    message_id?: string | null;
+    /**
+     * Where the change originated.
+     */
+    origin: EmailEventOrigin;
+    /**
+     * User labels removed.
+     */
+    removed: Array<EmailLabel>;
+    /**
+     * The thread.
+     */
+    thread_id: string;
+};
+
+/**
+ * Public body of `email.thread_project_changed`.
+ */
+export type EmailThreadProjectChanged = {
+    /**
+     * Who changed the project.
+     */
+    actor: MacroUserIdStr;
+    /**
+     * The inbox holding the thread.
+     */
+    link_id: string;
+    /**
+     * Project before the change, when any.
+     */
+    previous_project_id?: string | null;
+    /**
+     * Project after the change; absent when removed from its project.
+     */
+    project_id?: string | null;
+    /**
+     * The thread.
+     */
+    thread_id: string;
+};
+
+/**
+ * Public body of `email.thread_read`.
+ */
+export type EmailThreadRead = {
+    actor?: null | MacroUserIdStr;
+    /**
+     * `true` when read, `false` when unread.
+     */
+    is_read: boolean;
+    /**
+     * The inbox holding the thread.
+     */
+    link_id: string;
+    /**
+     * Where the change originated.
+     */
+    origin: EmailEventOrigin;
+    /**
+     * The thread.
+     */
+    thread_id: string;
+};
+
+/**
+ * Public body of `email.thread_spam_changed`.
+ */
+export type EmailThreadSpamChanged = {
+    actor?: null | MacroUserIdStr;
+    /**
+     * The inbox holding the thread.
+     */
+    link_id: string;
+    /**
+     * Where the change originated.
+     */
+    origin: EmailEventOrigin;
+    /**
+     * `true` when marked spam, `false` when unmarked.
+     */
+    spam: boolean;
+    /**
+     * The thread.
+     */
+    thread_id: string;
+};
+
+/**
+ * Public body of `email.thread_starred`.
+ */
+export type EmailThreadStarred = {
+    actor?: null | MacroUserIdStr;
+    /**
+     * The inbox holding the thread.
+     */
+    link_id: string;
+    /**
+     * Where the change originated.
+     */
+    origin: EmailEventOrigin;
+    /**
+     * `true` when starred, `false` when unstarred.
+     */
+    starred: boolean;
+    /**
+     * The thread.
+     */
+    thread_id: string;
+};
+
+/**
+ * Public body of `email.thread_trashed`.
+ */
+export type EmailThreadTrashed = {
+    actor?: null | MacroUserIdStr;
+    /**
+     * The inbox holding the thread.
+     */
+    link_id: string;
+    /**
+     * Where the change originated.
+     */
+    origin: EmailEventOrigin;
+    /**
+     * The thread.
+     */
+    thread_id: string;
+    /**
+     * `true` when trashed, `false` when restored.
+     */
+    trashed: boolean;
+};
 
 /**
  * Empty response is required due to custom fetch forcing `response.json()`
@@ -10870,6 +12219,17 @@ export type ErrorResponse = {
      * Message to explain failure
      */
     message: string;
+};
+
+/**
+ * The public events visible to a credential.
+ */
+export type EventCatalog = {
+    /**
+     * Every event this credential can receive, with its entity types, rule
+     * classes and rollout stage.
+     */
+    events: Array<CatalogEntry>;
 };
 
 /**
@@ -12526,6 +13886,54 @@ export type FormLayout = {
 };
 
 /**
+ * The public projection of [`FormTopicEvent`], delivered under the same
+ * event names.
+ */
+export type FormPublicEvent = {
+    event_type: 'form.created';
+    /**
+     * A form was created.
+     */
+    metadata: PublicFormCreated;
+} | {
+    event_type: 'form.renamed';
+    /**
+     * A form was renamed.
+     */
+    metadata: PublicFormChange;
+} | {
+    event_type: 'form.trashed';
+    /**
+     * A form was moved to the trash.
+     */
+    metadata: PublicFormChange;
+} | {
+    event_type: 'form.restored';
+    /**
+     * A trashed form was restored.
+     */
+    metadata: PublicFormChange;
+} | {
+    event_type: 'form.sharing_changed';
+    /**
+     * Who the form is shared with changed.
+     */
+    metadata: PublicFormChange;
+} | {
+    event_type: 'form.response_submitted';
+    /**
+     * Someone responded; delivered to the form's editors only.
+     */
+    metadata: PublicFormResponseSubmitted;
+} | {
+    event_type: 'form.appearance_changed';
+    /**
+     * The form's icon or color changed.
+     */
+    metadata: PublicFormChange;
+};
+
+/**
  * An editor's saved draft is not yet the version respondents can use.
  */
 export type FormPublicationProblem = {
@@ -13504,6 +14912,17 @@ export type GithubPullRequestLabel = {
 };
 
 /**
+ * Stored pull request metadata changed.
+ */
+export type GithubPullRequestPublicEvent = {
+    event_type: 'github_pull_request.updated';
+    /**
+     * Stored pull request metadata changed.
+     */
+    metadata: PublicGithubPullRequestUpdated;
+};
+
+/**
  * A reviewer's latest submitted review on a pull request.
  */
 export type GithubPullRequestReview = {
@@ -13628,6 +15047,46 @@ export type GithubUserFacet = {
      * The user's most recently synced GitHub login, when known.
      */
     login?: string | null;
+};
+
+/**
+ * Public body of `github_webhook.received`.
+ */
+export type GithubWebhookDelivery = {
+    /**
+     * The payload's `action`, such as `completed`; absent for events like `push`.
+     */
+    action?: string | null;
+    /**
+     * The `X-GitHub-Event` header, such as `workflow_run`.
+     */
+    event: string;
+    repository?: null | GithubWebhookDeliveryRepository;
+};
+
+/**
+ * A repository in a public GitHub delivery.
+ */
+export type GithubWebhookDeliveryRepository = {
+    /**
+     * `owner/name` at the time of the delivery.
+     */
+    full_name: string;
+    /**
+     * GitHub's numeric repository id.
+     */
+    id: number;
+};
+
+/**
+ * Macro's GitHub App received and verified a delivery.
+ */
+export type GithubWebhookPublicEvent = {
+    event_type: 'github_webhook.received';
+    /**
+     * Macro's GitHub App received and verified a delivery.
+     */
+    metadata: GithubWebhookDelivery;
 };
 
 /**
@@ -14592,6 +16051,36 @@ export type InitiativePropertySnapshot = {
 };
 
 /**
+ * The public projection of [`InitiativeTopicEvent`], delivered under the
+ * same event names.
+ */
+export type InitiativePublicEvent = {
+    event_type: 'initiative.created';
+    /**
+     * An initiative was created.
+     */
+    metadata: PublicInitiativeChange;
+} | {
+    event_type: 'initiative.updated';
+    /**
+     * An initiative's name, sharing or collaborators changed.
+     */
+    metadata: PublicInitiativeChange;
+} | {
+    event_type: 'initiative.appearance_changed';
+    /**
+     * An initiative's icon or color changed.
+     */
+    metadata: PublicInitiativeChange;
+} | {
+    event_type: 'initiative.purged';
+    /**
+     * An initiative was permanently deleted.
+     */
+    metadata: PublicInitiativePurged;
+};
+
+/**
  * Supported collection ordering. Every ordering uses id as its final tie breaker.
  */
 export type InitiativeSort = 'updated' | 'name' | 'due';
@@ -14866,6 +16355,11 @@ export type LinePatch = {
      */
     width?: number | null;
 };
+
+/**
+ * Why an email link (connected inbox) was disconnected.
+ */
+export type LinkDisconnectReason = 'unused' | 'inactive' | 'manually_disabled' | 'user_deleted' | 'access_revoked';
 
 /**
  * Defines who can access an item through its share link.
@@ -15190,9 +16684,14 @@ export type LoggedTime = {
 export type MacroUserIdStr = string;
 
 /**
- * Metadata for [`AgentMailTopicEvent::Received`].
+ * Public body of `mail.received`.
  */
 export type MailReceivedMetadata = {
+    /**
+     * The domain the agent said it expects mail from, when only that let
+     * this automated mail wake it; absent otherwise.
+     */
+    expectedFromDomain?: string | null;
     /**
      * The provider's prompt-injection verdict.
      */
@@ -15323,6 +16822,24 @@ export type MeetingsResponse = {
      * Persistent meeting invitations, most recently created first.
      */
     meetings: Array<Meeting>;
+};
+
+/**
+ * The public projection of [`MentionTopicEvent`], delivered to the explicit
+ * accessors of the entity the mention appears in.
+ */
+export type MentionPublicEvent = {
+    event_type: 'mention.created';
+    /**
+     * A mention was added to an entity, such as a document.
+     */
+    metadata: PublicMention;
+} | {
+    event_type: 'mention.deleted';
+    /**
+     * A mention was removed from an entity.
+     */
+    metadata: PublicMention;
 };
 
 /**
@@ -16138,6 +17655,75 @@ export type MessagePostedMetadata = {
 };
 
 /**
+ * A reaction added to a message. Re-adding a reaction the user already has
+ * changes nothing and publishes nothing.
+ */
+export type MessageReactionAddedMetadata = {
+    /**
+     * User or bot that reacted.
+     */
+    actor: ChannelSender;
+    /**
+     * When the reaction was published, just after it committed.
+     */
+    added_at: string;
+    /**
+     * Emoji as the reactor sent it.
+     */
+    emoji: string;
+    /**
+     * Message the reaction was added to.
+     */
+    message_id: string;
+    /**
+     * Entity that owns the message.
+     */
+    parent: MessageParent;
+    /**
+     * Stable identity of the conversation.
+     */
+    root_id: string;
+    /**
+     * Root identifier for a reply; absent for a root.
+     */
+    thread_id?: string | null;
+};
+
+/**
+ * A reaction removed from a message by the user who added it.
+ */
+export type MessageReactionRemovedMetadata = {
+    /**
+     * User or bot whose reaction was removed.
+     */
+    actor: ChannelSender;
+    /**
+     * Emoji as the reactor sent it.
+     */
+    emoji: string;
+    /**
+     * Message the reaction was removed from.
+     */
+    message_id: string;
+    /**
+     * Entity that owns the message.
+     */
+    parent: MessageParent;
+    /**
+     * When the removal was published, just after it committed.
+     */
+    removed_at: string;
+    /**
+     * Stable identity of the conversation.
+     */
+    root_id: string;
+    /**
+     * Root identifier for a reply; absent for a root.
+     */
+    thread_id?: string | null;
+};
+
+/**
  * A discussion with its root and ordered replies, including root tombstones.
  */
 export type MessageThread = {
@@ -16254,7 +17840,7 @@ export type MessageTimelineQuery = {
 
 /**
  * Lifecycle events for the common message service, one per committed fact.
- * Reactions and typing never reach the topic.
+ * Typing never reaches the topic.
  */
 export type MessageTopicEvent = {
     event_type: 'message.posted';
@@ -16292,6 +17878,18 @@ export type MessageTopicEvent = {
      * Attachments were removed from a message.
      */
     metadata: MessageAttachmentRemovedMetadata;
+} | {
+    event_type: 'message.reaction_added';
+    /**
+     * A user or bot added a reaction to a message.
+     */
+    metadata: MessageReactionAddedMetadata;
+} | {
+    event_type: 'message.reaction_removed';
+    /**
+     * A user or bot removed their reaction from a message.
+     */
+    metadata: MessageReactionRemovedMetadata;
 };
 
 /**
@@ -16623,8 +18221,8 @@ export type NewShape = {
      * Process), `chevron1` (Basic Chevron Process), `cycle2` (Basic
      * Cycle), `radial1` (Basic Radial: the first item is the center,
      * level-2 items around it), `hierarchy1` (Hierarchy), `orgChart1`
-     * (Organization Chart), `venn1` (Basic Venn), or `pyramid1` (Basic
-     * Pyramid).
+     * (Organization Chart), `hierarchy4` (Table Hierarchy), `venn1`
+     * (Basic Venn), or `pyramid1` (Basic Pyramid).
      */
     layout: string;
     /**
@@ -16744,6 +18342,58 @@ export type NewView = {
 };
 
 /**
+ * One notification's change in `notification.updated`.
+ */
+export type NotificationChange = {
+    change: 'updated';
+    /**
+     * The notification.
+     */
+    notification_id: string;
+    /**
+     * Its state after the change.
+     */
+    state: NotificationState;
+    /**
+     * When it was seen, if it has been.
+     */
+    viewed_at?: string | null;
+} | {
+    change: 'deleted';
+    /**
+     * The notification.
+     */
+    notification_id: string;
+};
+
+/**
+ * Public body of `notification.created`.
+ */
+export type NotificationCreated = {
+    /**
+     * When it was created.
+     */
+    created_at: string;
+    /**
+     * The entity the notification is about.
+     */
+    entity_id: string;
+    /**
+     * Type of the entity the notification is about.
+     */
+    entity_type: EntityType;
+    /**
+     * The notification kind, such as `channel_mention`.
+     */
+    kind: string;
+    /**
+     * The notification.
+     */
+    notification_id: string;
+    sender_id?: null | MacroUserIdStr;
+};
+
+/**
  * Notification-level filters that apply to an entity type.
  */
 export type NotificationFilters = {
@@ -16755,9 +18405,38 @@ export type NotificationFilters = {
 };
 
 /**
+ * The public projection of [`NotificationTopicEvent`]. Each event goes only
+ * to the users it addresses; the body is what they all share, never the
+ * notification's content (read it back through the notification API).
+ */
+export type NotificationPublicEvent = {
+    event_type: 'notification.created';
+    /**
+     * A notification was delivered to the recipient.
+     */
+    metadata: NotificationCreated;
+} | {
+    event_type: 'notification.updated';
+    /**
+     * The recipient's notifications changed state or were deleted.
+     */
+    metadata: NotificationUpdated;
+};
+
+/**
  * The mutually exclusive lifecycle states of a user's notification.
  */
 export type NotificationState = 'unseen' | 'seen' | 'done';
+
+/**
+ * Public body of `notification.updated`.
+ */
+export type NotificationUpdated = {
+    /**
+     * What changed, per notification.
+     */
+    changes: Array<NotificationChange>;
+};
 
 /**
  * How a number cell compares to a number.
@@ -16980,6 +18659,16 @@ export type OtherCompanyPerson = {
      * Contact name, when it has one.
      */
     name?: string | null;
+};
+
+/**
+ * The people outside the caller's team who can open an entity.
+ */
+export type OutsideTeamPeopleResponse = {
+    /**
+     * Their user ids, the people it is shared with by name first.
+     */
+    user_ids: Array<MacroUserIdStr>;
 };
 
 /**
@@ -17239,6 +18928,53 @@ export type PasswordAgentCredentialFetch = {
 };
 
 /**
+ * Agent request body.
+ */
+export type PasswordAgentCredentialRequestBody = {
+    /**
+     * People to ask, each in the channel; default the agent's responsible
+     * human. The announcement mentions them; it does not limit who may
+     * answer: any participant who may manage an item can.
+     */
+    addressedTo?: Array<string> | null;
+    /**
+     * Channel or DM to ask in; the agent must be in it.
+     */
+    channelId: string;
+    /**
+     * Site the credential is for, when known; at most 253 characters.
+     */
+    host?: string | null;
+    /**
+     * What it needs.
+     */
+    need: PasswordCredentialNeed;
+    /**
+     * Why, shown quoted to people; 1 to 500 characters.
+     */
+    purpose: string;
+};
+
+/**
+ * A credential request's state, as its agent sees it.
+ */
+export type PasswordAgentCredentialRequestState = {
+    /**
+     * When an unanswered request lapses.
+     */
+    expiresAt: string;
+    item?: null | PasswordCredentialRequestItem;
+    /**
+     * Request id.
+     */
+    requestId: string;
+    /**
+     * Current status.
+     */
+    status: PasswordCredentialRequestStatus;
+};
+
+/**
  * One-field disclosure request.
  */
 export type PasswordAgentDiscloseRequest = {
@@ -17361,6 +19097,11 @@ export type PasswordAgentPatchItem = {
  * Accepted disclosure intent: copy to the clipboard, or put in one request header the agent's own process sends. Typing is a later additive value.
  */
 export type PasswordAgentPurpose = 'copy' | 'request_header';
+
+/**
+ * Request kinds a card can show; credentials only for now.
+ */
+export type PasswordAgentRequestKind = 'credential';
 
 /**
  * Wire request status.
@@ -17554,6 +19295,16 @@ export type PasswordAgentWriteResult = {
 };
 
 /**
+ * A person's answer.
+ */
+export type PasswordAnswerCredentialRequest = {
+    /**
+     * A live item of the request's team.
+     */
+    itemId: PasswordItemId;
+};
+
+/**
  * New folder, at the top level or inside another folder of the team.
  */
 export type PasswordCreateFolderBody = {
@@ -17579,6 +19330,95 @@ export type PasswordCredentialHeader = string;
  * Checked when it is built or deserialized.
  */
 export type PasswordCredentialHost = string;
+
+/**
+ * What kind of credential an agent asks for.
+ */
+export type PasswordCredentialNeed = 'login' | 'card' | 'code' | 'api_key';
+
+/**
+ * The item an answer names, as the agent sees it.
+ */
+export type PasswordCredentialRequestItem = {
+    /**
+     * Item id.
+     */
+    itemId: PasswordItemId;
+    /**
+     * Stored kind.
+     */
+    kind: PasswordItemKind;
+    /**
+     * Team of the item.
+     */
+    teamId: PasswordTeamId;
+    /**
+     * Committed version.
+     */
+    version: number;
+};
+
+/**
+ * Lifecycle of a credential request.
+ */
+export type PasswordCredentialRequestStatus = 'open' | 'answered' | 'pending_review' | 'declined' | 'expired';
+
+/**
+ * A credential request as a team member sees it on its card.
+ */
+export type PasswordCredentialRequestView = {
+    /**
+     * The asking agent.
+     */
+    agentUserId: string;
+    /**
+     * When.
+     */
+    answeredAt?: string | null;
+    /**
+     * Who answered or declined.
+     */
+    answeredBy?: string | null;
+    /**
+     * Whether the viewer could answer it now: it is open, and they administer
+     * the team, are the agent's responsible human, or created an item to
+     * answer with.
+     */
+    canAnswer: boolean;
+    /**
+     * Channel it was asked in.
+     */
+    channelId: string;
+    /**
+     * When an unanswered request lapses.
+     */
+    expiresAt: string;
+    /**
+     * Site, in the agent's words; untrusted.
+     */
+    host?: string | null;
+    itemId?: null | PasswordItemId;
+    /**
+     * Always `credential`.
+     */
+    kind: PasswordAgentRequestKind;
+    /**
+     * What the agent needs.
+     */
+    need: PasswordCredentialNeed;
+    /**
+     * Why, in the agent's words; untrusted, show quoted.
+     */
+    purpose: string;
+    /**
+     * Request id.
+     */
+    requestId: string;
+    /**
+     * Current status.
+     */
+    status: PasswordCredentialRequestStatus;
+};
 
 /**
  * How the runtime injects the value into an outbound request.
@@ -18064,7 +19904,9 @@ export type PasswordShareBody = {
 export type PasswordTeamId = string;
 
 /**
- * Events that can be published to [`MacroPasswordsTopic`].
+ * The public projection of [`PasswordTopicEvent`], delivered under the same
+ * event names: the metadata without its routing recipient. Published under
+ * the topic's schema names, which the public API already uses.
  */
 export type PasswordTopicEvent = {
     event_type: 'passwords.access_request.resolved';
@@ -18076,9 +19918,21 @@ export type PasswordTopicEvent = {
     event_type: 'passwords.credential.changed';
     /**
      * An item the agent may use as a credential changed, or the agent's
-     * access to it ended: drop any cached value and fetch again when needed.
+     * access to it ended.
      */
     metadata: CredentialChangedMetadata;
+} | {
+    event_type: 'passwords.credential_request.created';
+    /**
+     * An agent asked the people in a channel for a credential.
+     */
+    metadata: CredentialRequestedMetadata;
+} | {
+    event_type: 'passwords.credential_request.answered';
+    /**
+     * A person answered an agent's credential request: read its state.
+     */
+    metadata: CredentialRequestAnsweredMetadata;
 };
 
 /**
@@ -19255,6 +21109,84 @@ export type PresentationEditRequest = {
     operations: Array<EditOp>;
 };
 
+/**
+ * The bytes of a stored PNG render.
+ */
+export type PresentationRenderPng = Blob | File;
+
+/**
+ * Which slides to render.
+ */
+export type PresentationRenderRequest = {
+    /**
+     * 1-based slide numbers to render, at most 8 shown; omit for the first 8.
+     */
+    slides?: Array<SlideNumber> | null;
+};
+
+/**
+ * Slides rendered as at most two PNGs, kept as the caller's files.
+ */
+export type PresentationRendered = {
+    /**
+     * The images, in slide order.
+     */
+    images: Array<PresentationSlideImage>;
+    /**
+     * Slides asked for but not rendered, over the limit of 8.
+     */
+    omitted: Array<number>;
+    /**
+     * Slides in the deck.
+     */
+    slideCount: number;
+};
+
+/**
+ * A save refused because the deck was saved by someone else after the
+ * expected version; bring their changes in and save again.
+ */
+export type PresentationSaveConflict = {
+    /**
+     * The latest version's id.
+     */
+    latestVersion: number;
+};
+
+/**
+ * The version a save was stored as.
+ */
+export type PresentationSaved = {
+    /**
+     * The new version's id.
+     */
+    version: number;
+};
+
+/**
+ * A stored PNG of one or more slides.
+ */
+export type PresentationSlideImage = {
+    /**
+     * Static file id of the PNG; read it through
+     * `GET /documents/{document_id}/presentation/renders/{file_id}`.
+     */
+    fileId: string;
+    /**
+     * Height in pixels.
+     */
+    height: number;
+    /**
+     * 1-based slides it shows, left to right, top to bottom, in a grid of
+     * two columns when there are several.
+     */
+    slides: Array<number>;
+    /**
+     * Width in pixels.
+     */
+    width: number;
+};
+
 export type PresignedUrl = {
     /**
      * The presigned url used to upload the sha
@@ -19293,6 +21225,11 @@ export type Project = {
      */
     userId: string;
 };
+
+/**
+ * What a [`ProjectTopicEvent::Updated`] changed, without the new values.
+ */
+export type ProjectChange = 'name' | 'parent' | 'sharing';
 
 /**
  * Identifiers affected by a recursive project soft deletion.
@@ -19361,6 +21298,48 @@ export type ProjectPreviewData = {
     owner: string;
     path: Array<string>;
     updatedAt?: string | null;
+};
+
+/**
+ * The public projection of [`ProjectTopicEvent`], delivered under the same
+ * event names.
+ */
+export type ProjectPublicEvent = {
+    event_type: 'project.created';
+    /**
+     * A project was created.
+     */
+    metadata: PublicProjectCreated;
+} | {
+    event_type: 'project.updated';
+    /**
+     * A project's name, parent or sharing changed.
+     */
+    metadata: PublicProjectUpdated;
+} | {
+    event_type: 'project.deleted';
+    /**
+     * A project tree was moved to the trash.
+     */
+    metadata: PublicProjectTree;
+} | {
+    event_type: 'project.restored';
+    /**
+     * A project tree was restored from the trash.
+     */
+    metadata: PublicProjectTree;
+} | {
+    event_type: 'project.permanently_deleted';
+    /**
+     * A project tree was permanently deleted.
+     */
+    metadata: PublicProjectTree;
+} | {
+    event_type: 'project.uploaded';
+    /**
+     * An uploaded project tree was made live.
+     */
+    metadata: PublicProjectTree;
 };
 
 /**
@@ -19632,6 +21611,55 @@ export type PropertyOwner = {
 };
 
 /**
+ * The public projection of
+ * [`PropertyTopicEvent`](super::PropertyTopicEvent), delivered under the
+ * same event names.
+ */
+export type PropertyPublicEvent = {
+    event_type: 'entity_property.updated';
+    /**
+     * A property value on an entity was set or changed.
+     */
+    metadata: PublicEntityPropertyUpdated;
+} | {
+    event_type: 'entity_properties.cleared';
+    /**
+     * Every property value on an entity was removed.
+     */
+    metadata: PublicEntityPropertiesCleared;
+} | {
+    event_type: 'property.created';
+    /**
+     * A property definition was created.
+     */
+    metadata: PublicPropertyCreated;
+} | {
+    event_type: 'property.deleted';
+    /**
+     * A property definition was deleted.
+     */
+    metadata: PublicPropertyDeleted;
+} | {
+    event_type: 'property_option.created';
+    /**
+     * An option was added to a property definition.
+     */
+    metadata: PublicPropertyOption;
+} | {
+    event_type: 'property_option.updated';
+    /**
+     * A property option changed.
+     */
+    metadata: PublicPropertyOption;
+} | {
+    event_type: 'property_option.deleted';
+    /**
+     * A property option was deleted.
+     */
+    metadata: PublicPropertyOptionDeleted;
+};
+
+/**
  * Property value (service representation).
  *
  * Represents the actual value stored for an entity property.
@@ -19700,6 +21728,670 @@ export type PropertyValue = {
      * Multi-select: {"type": "Link", "value": ["https://example.com", "https://other.com"]} (length 0+)
      */
     value: Array<string>;
+};
+
+/**
+ * One recorded activity: who did what to which entity, without the action's
+ * payload (read it back through the activity API).
+ */
+export type PublicActivity = {
+    /**
+     * The action tag, such as `created`.
+     */
+    action: string;
+    /**
+     * Who acted, as a principal string (`macro|…` or `bot|…`).
+     */
+    actor_id: string;
+    /**
+     * The entity acted on.
+     */
+    entity_id: string;
+    /**
+     * The kind of entity acted on.
+     */
+    entity_type: EntityType;
+    /**
+     * The activity id.
+     */
+    id: string;
+    /**
+     * When it happened.
+     */
+    occurred_at: string;
+    /**
+     * Whose activity this is, as a principal string.
+     */
+    subject_id: string;
+};
+
+/**
+ * Public payload of `call.record_deleted`.
+ */
+export type PublicCallRecordDeleted = {
+    /**
+     * The user who deleted it, if any.
+     */
+    actor_user_id?: string | null;
+    /**
+     * The deleted call record.
+     */
+    call_id: string;
+    /**
+     * The channel that contained it.
+     */
+    channel_id: string;
+};
+
+/**
+ * Public payload of `call.record_imported`.
+ */
+export type PublicCallRecordImported = {
+    /**
+     * The created or refreshed call record.
+     */
+    call_id: string;
+};
+
+/**
+ * Public payload of `call.record_updated`.
+ */
+export type PublicCallRecordUpdated = {
+    /**
+     * The user who updated it, if any.
+     */
+    actor_user_id?: string | null;
+    /**
+     * The call record.
+     */
+    call_id: string;
+    /**
+     * What changed; read the record for the new values.
+     */
+    changes: Array<CallRecordChange>;
+    /**
+     * The channel containing it, if any.
+     */
+    channel_id?: string | null;
+};
+
+/**
+ * Public payload of `chat.copied`.
+ */
+export type PublicChatCopied = {
+    /**
+     * The new chat.
+     */
+    chat_id: string;
+    /**
+     * The chat it was copied from.
+     */
+    source_chat_id: string;
+};
+
+/**
+ * Public payload of `chat.created`.
+ */
+export type PublicChatCreated = {
+    /**
+     * The created chat.
+     */
+    chat_id: string;
+    /**
+     * The project it was created in, when any.
+     */
+    project_id?: string | null;
+};
+
+/**
+ * Public payload of `chat.message_deleted`.
+ */
+export type PublicChatMessageDeleted = {
+    /**
+     * The chat the message was in.
+     */
+    chat_id: string;
+    /**
+     * The deleted message.
+     */
+    message_id: string;
+};
+
+/**
+ * Public payload of `chat.message_sent`: no content, model or attachments.
+ */
+export type PublicChatMessageSent = {
+    /**
+     * The user who sent it, for user messages.
+     */
+    actor_user_id?: string | null;
+    /**
+     * The chat the message is in.
+     */
+    chat_id: string;
+    /**
+     * The new message.
+     */
+    message_id: string;
+    /**
+     * Who the message is from.
+     */
+    role: ChatMessageRole;
+};
+
+/**
+ * Public payload of `chat.deleted` and `chat.restored`.
+ */
+export type PublicChatTrash = {
+    /**
+     * The user who acted, if any.
+     */
+    actor_user_id?: string | null;
+    /**
+     * The chat moved to or out of the trash.
+     */
+    chat_id: string;
+};
+
+/**
+ * Public payload of `chat.updated`.
+ */
+export type PublicChatUpdated = {
+    /**
+     * The user who updated it.
+     */
+    actor_user_id: string;
+    /**
+     * What changed; read the chat for the new values.
+     */
+    changes: Array<ChatChange>;
+    /**
+     * The updated chat.
+     */
+    chat_id: string;
+};
+
+/**
+ * Public payload of most `database.*` events: which database changed, who
+ * did it and nothing else. Read the database for its new state.
+ */
+export type PublicDatabaseChange = {
+    /**
+     * Who acted, when attributable.
+     */
+    actor?: string | null;
+    /**
+     * The database.
+     */
+    database_id: string;
+    /**
+     * The user the actor acted for, when different from the actor.
+     */
+    on_behalf_of?: string | null;
+};
+
+/**
+ * Public payload of `database.created`.
+ */
+export type PublicDatabaseCreated = PublicDatabaseChange & {
+    /**
+     * Creation time reported by the repository.
+     */
+    created_at: string;
+};
+
+/**
+ * Public payload of `database.tables_changed`.
+ */
+export type PublicDatabaseTablesChanged = PublicDatabaseChange & {
+    /**
+     * Every table the write touched; read them for their rows.
+     */
+    tables: Array<PublicTableVersion>;
+};
+
+/**
+ * Public payload of `document.appearance_changed`: the icon or color
+ * changed. Read the document for the new appearance.
+ */
+export type PublicDocumentAppearanceChanged = {
+    /**
+     * Who changed it, when attributable.
+     */
+    actor?: string | null;
+    /**
+     * The document.
+     */
+    document_id: string;
+    on_behalf_of?: null | MacroUserIdStr;
+};
+
+/**
+ * Public payload of `document.content_changed`: new bytes were stored or a
+ * live document's content moved. Read the document for the content.
+ */
+export type PublicDocumentContentChanged = {
+    /**
+     * The document.
+     */
+    document_id: string;
+    /**
+     * The version written, when the write was versioned.
+     */
+    document_version_id?: string | null;
+    /**
+     * Who edited since the previous notification; empty when unknown, as
+     * for uploads.
+     */
+    editors: Array<PublicDocumentEditor>;
+};
+
+/**
+ * An editor of a document content change.
+ */
+export type PublicDocumentEditor = {
+    /**
+     * User or bot that edited.
+     */
+    actor: string;
+    on_behalf_of?: null | MacroUserIdStr;
+};
+
+/**
+ * Public payload of `entity_properties.cleared`.
+ */
+export type PublicEntityPropertiesCleared = {
+    /**
+     * Who cleared them, when attributable.
+     */
+    actor?: string | null;
+    /**
+     * The entity whose properties were cleared.
+     */
+    entity_id: string;
+    /**
+     * Type of the entity whose properties were cleared.
+     */
+    entity_type: EntityType;
+    /**
+     * The user the actor acted for, when different from the actor.
+     */
+    on_behalf_of?: string | null;
+};
+
+/**
+ * Public payload of `entity_property.updated`: which property of which
+ * entity changed, by whom, from what to what. Property values are small
+ * structured data that whoever can see the entity can read.
+ */
+export type PublicEntityPropertyUpdated = {
+    /**
+     * Who changed it, when attributable.
+     */
+    actor?: string | null;
+    /**
+     * The entity carrying the property.
+     */
+    entity_id: string;
+    /**
+     * The entity-property row.
+     */
+    entity_property_id: string;
+    /**
+     * Type of the entity carrying the property.
+     */
+    entity_type: EntityType;
+    /**
+     * The user the actor acted for, when different from the actor.
+     */
+    on_behalf_of?: string | null;
+    previous_value?: null | PropertyValue;
+    /**
+     * The property definition whose value changed.
+     */
+    property_definition_id: string;
+    /**
+     * When the value changed.
+     */
+    updated_at: string;
+    value?: null | PropertyValue;
+};
+
+/**
+ * Public payload of most `form.*` events: which form changed and who did
+ * it. Read the form for its new state.
+ */
+export type PublicFormChange = {
+    /**
+     * Who acted, when attributable.
+     */
+    actor?: string | null;
+    /**
+     * The form.
+     */
+    form_id: string;
+    /**
+     * The user the actor acted for, when different from the actor.
+     */
+    on_behalf_of?: string | null;
+};
+
+/**
+ * Public payload of `form.created`.
+ */
+export type PublicFormCreated = PublicFormChange & {
+    /**
+     * When it was created.
+     */
+    created_at: string;
+    /**
+     * The database holding its responses.
+     */
+    database_id: string;
+};
+
+/**
+ * Public payload of `form.response_submitted`: where the response is, not
+ * what it says or who gave it.
+ */
+export type PublicFormResponseSubmitted = {
+    /**
+     * The form.
+     */
+    form_id: string;
+    /**
+     * The ledger entry.
+     */
+    response_id: string;
+    /**
+     * The row holding the answers, when one was written.
+     */
+    row_id?: string | null;
+    /**
+     * When it was submitted.
+     */
+    submitted_at: string;
+};
+
+/**
+ * Public payload of `github_pull_request.updated`: which pull request
+ * changed. Its Macro records belong to different owners, so their ids stay
+ * out; read the pull request by key for the new state.
+ */
+export type PublicGithubPullRequestUpdated = {
+    /**
+     * The pull request's lowercased `owner/repo/pull/number` key.
+     */
+    github_key: string;
+};
+
+/**
+ * Public payload of `initiative.created`, `initiative.updated` and
+ * `initiative.appearance_changed`: which initiative changed, who did it and
+ * when. Read the initiative for its new state.
+ */
+export type PublicInitiativeChange = {
+    /**
+     * Principal that made the change, when attributable.
+     */
+    actor?: string | null;
+    /**
+     * Initiative that changed.
+     */
+    initiative_id: string;
+    /**
+     * Time of the committed change.
+     */
+    occurred_at: string;
+    /**
+     * User the actor acted for, when any.
+     */
+    on_behalf_of?: string | null;
+};
+
+/**
+ * Public payload of `initiative.purged`.
+ */
+export type PublicInitiativePurged = {
+    /**
+     * The permanently deleted initiative.
+     */
+    initiative_id: string;
+};
+
+/**
+ * Public body of a mention event: where the mention is and what it names.
+ */
+export type PublicMention = {
+    /**
+     * The mentioned entity.
+     */
+    mentioned_id: string;
+    /**
+     * Kind of the mentioned entity, such as `user` or `document`.
+     */
+    mentioned_kind: string;
+    /**
+     * The entity the mention appears in.
+     */
+    source_id: string;
+    /**
+     * Type of the entity the mention appears in.
+     */
+    source_type: EntityType;
+};
+
+/**
+ * Public payload of `project.created`.
+ */
+export type PublicProjectCreated = {
+    /**
+     * Creation time reported by the repository.
+     */
+    created_at?: string | null;
+    /**
+     * Its parent project, when it has one.
+     */
+    parent_project_id?: string | null;
+    /**
+     * The created project.
+     */
+    project_id: string;
+};
+
+/**
+ * Public payload of `project.deleted`, `project.restored`,
+ * `project.permanently_deleted` and `project.uploaded`: the root project of
+ * the tree. Child ids are left out; each child is read, or emits, on its own.
+ */
+export type PublicProjectTree = {
+    /**
+     * The authenticated user who acted, if any.
+     */
+    actor_user_id?: string | null;
+    /**
+     * The root project's parent, when it has one.
+     */
+    parent_project_id?: string | null;
+    /**
+     * The root project of the affected tree.
+     */
+    project_id: string;
+};
+
+/**
+ * Public payload of `project.updated`.
+ */
+export type PublicProjectUpdated = {
+    /**
+     * The authenticated user who updated it, if any.
+     */
+    actor_user_id?: string | null;
+    /**
+     * What changed; read the project for the new values.
+     */
+    changes: Array<ProjectChange>;
+    /**
+     * The updated project.
+     */
+    project_id: string;
+};
+
+/**
+ * Public payload of `property.created`.
+ */
+export type PublicPropertyCreated = {
+    /**
+     * Who created it, absent for a system operation.
+     */
+    actor?: string | null;
+    /**
+     * When it was created.
+     */
+    created_at: string;
+    /**
+     * Accepted data type.
+     */
+    data_type: DataType;
+    /**
+     * Display name.
+     */
+    display_name: string;
+    /**
+     * Whether it accepts several values.
+     */
+    is_multi_select: boolean;
+    /**
+     * The user, team or database that owns it.
+     */
+    owner: PropertyOwner;
+    /**
+     * The property definition.
+     */
+    property_definition_id: string;
+};
+
+/**
+ * Public payload of `property.deleted`.
+ */
+export type PublicPropertyDeleted = {
+    /**
+     * Who deleted it, absent for a system operation.
+     */
+    actor?: string | null;
+    /**
+     * Data type at deletion.
+     */
+    data_type: DataType;
+    /**
+     * Display name at deletion.
+     */
+    display_name: string;
+    /**
+     * The user, team or database that owned it.
+     */
+    owner: PropertyOwner;
+    /**
+     * The deleted property definition.
+     */
+    property_definition_id: string;
+};
+
+/**
+ * Public payload of `property_option.created` and `property_option.updated`:
+ * the option as it now is.
+ */
+export type PublicPropertyOption = {
+    /**
+     * Who changed it, absent for a system operation.
+     */
+    actor?: string | null;
+    /**
+     * Display color, when set.
+     */
+    color?: string | null;
+    /**
+     * Ordering position.
+     */
+    display_order: number;
+    /**
+     * The option.
+     */
+    option_id: string;
+    /**
+     * Its property definition.
+     */
+    property_definition_id: string;
+    /**
+     * The selectable value.
+     */
+    value: PropertyOptionValue;
+};
+
+/**
+ * Public payload of `property_option.deleted`.
+ */
+export type PublicPropertyOptionDeleted = {
+    /**
+     * Who deleted it, absent for a system operation.
+     */
+    actor?: string | null;
+    /**
+     * The deleted option.
+     */
+    option_id: string;
+    /**
+     * Its property definition.
+     */
+    property_definition_id: string;
+};
+
+/**
+ * One table a write touched and the version it moved to.
+ */
+export type PublicTableVersion = {
+    /**
+     * The table written.
+     */
+    table_id: string;
+    /**
+     * Its version after the write.
+     */
+    version: number;
+};
+
+/**
+ * Public body of a time entry event.
+ */
+export type PublicTimeEntryChange = {
+    /**
+     * The entry's day; for a deletion, the day it had.
+     */
+    entry_date: string;
+    /**
+     * The entry.
+     */
+    entry_id: string;
+    /**
+     * The entry's length in minutes; for a deletion, the length it had.
+     */
+    minutes: number;
+    /**
+     * How the entry was made.
+     */
+    source: TimeEntrySource;
+    /**
+     * The task (a document) the entry is on.
+     */
+    task_id: string;
+    /**
+     * The task's Time logged after the change, in minutes.
+     */
+    total_minutes: number;
+    /**
+     * Who logged the entry.
+     */
+    user_id: string;
 };
 
 /**
@@ -20187,6 +22879,25 @@ export type ReplaceCrmStagesRequest = {
      * Stages first to last.
      */
     stages: Array<CrmStageInput>;
+};
+
+/**
+ * A planned session a stopped timer's entry replaced, as it stood: what
+ * Undo on that switch sends back to plan it again.
+ */
+export type ReplacedSession = {
+    /**
+     * When it was planned to end.
+     */
+    endsAt: string;
+    /**
+     * The session's id.
+     */
+    id: string;
+    /**
+     * When it was planned to start.
+     */
+    startsAt: string;
 };
 
 /**
@@ -20931,6 +23642,11 @@ export type SectionCount = {
 };
 
 /**
+ * Why a queued send was cancelled before reaching the provider.
+ */
+export type SendCancelReason = 'undo' | 'thread_trashed';
+
+/**
  * The session was deleted.
  */
 export type SessionDeletedMetadata = {
@@ -21069,9 +23785,9 @@ export type SetCompanyHiddenRequest = {
      * soft-hides every contact under it (`crm_contacts.hidden = true`).
      * Contact rows and `crm_contact_sources` are preserved across the
      * cycle, so un-hide is a true reverse. Setting to `false`
-     * un-hides the company and soft-restores its contacts;
-     * `email_sync` is left untouched and the team must re-enable it
-     * explicitly.
+     * un-hides the company and soft-restores its contacts. Email sync resumes
+     * unless a company domain is team-blocked, and consent-aware history
+     * backfill is queued in the same transaction.
      */
     hidden: boolean;
 };
@@ -21496,6 +24212,11 @@ export type SlackTimestamp = string;
 export type SlackUserId = string;
 
 /**
+ * A 1-based slide number.
+ */
+export type SlideNumber = number;
+
+/**
  * How slide content follows a new slide size
  * ([`EditOp::SetSlideSize`](super::EditOp::SetSlideSize)).
  */
@@ -21571,8 +24292,8 @@ export type SmartArtEdit = {
      * List), `hList1` (Horizontal Bullet List), `process1` (Basic
      * Process), `chevron1` (Basic Chevron Process), `cycle2` (Basic
      * Cycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),
-     * `orgChart1` (Organization Chart), `venn1` (Basic Venn), or
-     * `pyramid1` (Basic Pyramid); a full id
+     * `orgChart1` (Organization Chart), `hierarchy4` (Table Hierarchy),
+     * `venn1` (Basic Venn), or `pyramid1` (Basic Pyramid); a full id
      * (`urn:microsoft.com/office/officeart/2005/8/layout/process1`) or
      * the display name also works.
      */
@@ -24223,6 +26944,7 @@ export type StartTimerRequest = {
      * timer saves replaces it.
      */
     plannedSessionId?: string | null;
+    restoreSession?: null | ReplacedSession;
     /**
      * An earlier start within the last 24 hours; only Undo on a switch sends it.
      */
@@ -24242,11 +26964,7 @@ export type StartTimerRequest = {
  */
 export type StartedTimer = {
     stopped?: null | LoggedTime;
-    /**
-     * The planned session that saved entry replaced, when the previous timer
-     * was started from one.
-     */
-    stoppedReplacedSessionId?: string | null;
+    stoppedReplacedSession?: null | ReplacedSession;
     /**
      * The timer now running.
      */
@@ -24995,6 +27713,24 @@ export type TaskTimeTotal = {
 };
 
 /**
+ * Public body of `team.auto_join_domain_toggled`.
+ */
+export type TeamAutoJoinDomainToggled = {
+    /**
+     * Who changed it.
+     */
+    actor: MacroUserIdStr;
+    /**
+     * The enabled domain; absent when disabled.
+     */
+    auto_join_domain?: string | null;
+    /**
+     * The team.
+     */
+    team_id: string;
+};
+
+/**
  * Availability for exactly the members selected by the domain service.
  */
 export type TeamAvailability = {
@@ -25170,6 +27906,87 @@ export type TeamCalendarPage = {
 export type TeamCalendarSharing = 'all' | 'busy_only' | 'none';
 
 /**
+ * Public body of `team.created`.
+ */
+export type TeamCreated = {
+    /**
+     * Display name.
+     */
+    name: string;
+    /**
+     * The owning user.
+     */
+    owner: MacroUserIdStr;
+    /**
+     * Stable slug.
+     */
+    slug: string;
+    /**
+     * The team.
+     */
+    team_id: string;
+};
+
+/**
+ * Public body of `team.deleted`: the team id only.
+ */
+export type TeamDeleted = {
+    /**
+     * The deleted team.
+     */
+    team_id: string;
+};
+
+/**
+ * Public body of `team.invite_created`.
+ */
+export type TeamInviteCreated = {
+    /**
+     * The invited email address.
+     */
+    email: string;
+    /**
+     * The invite.
+     */
+    invite_id: string;
+    /**
+     * Who sent the invite.
+     */
+    invited_by: MacroUserIdStr;
+    /**
+     * The team.
+     */
+    team_id: string;
+};
+
+/**
+ * Public body of `team.invite_rejected` and `team.invite_revoked`.
+ */
+export type TeamInviteResolved = {
+    /**
+     * The invitee who rejected it, or the admin who revoked it.
+     */
+    actor: MacroUserIdStr;
+    /**
+     * The invited email address.
+     */
+    email: string;
+    /**
+     * The invite.
+     */
+    invite_id: string;
+    /**
+     * The team.
+     */
+    team_id: string;
+};
+
+/**
+ * How a member joined, without who invited them.
+ */
+export type TeamJoinKind = 'invite_accepted' | 'domain_auto_join' | 'invite_link' | 'team_agent';
+
+/**
  * Busy time and confidence for one explicitly included person.
  */
 export type TeamMemberAvailability = {
@@ -25189,6 +28006,73 @@ export type TeamMemberAvailability = {
      * Macro identifier of the included person.
      */
     userId: string;
+};
+
+/**
+ * Public body of `team.member_joined`.
+ */
+export type TeamMemberJoined = {
+    /**
+     * How they joined.
+     */
+    join_method: TeamJoinKind;
+    /**
+     * The new member.
+     */
+    member_id: MacroUserIdStr;
+    /**
+     * Their role.
+     */
+    role: TeamRole;
+    /**
+     * The team.
+     */
+    team_id: string;
+};
+
+/**
+ * Public body of `team.member_removed`.
+ */
+export type TeamMemberRemoved = {
+    /**
+     * The removed member.
+     */
+    member_id: MacroUserIdStr;
+    /**
+     * Who removed them (themselves when they left).
+     */
+    removed_by: MacroUserIdStr;
+    /**
+     * Their role before removal.
+     */
+    role: TeamRole;
+    /**
+     * The team.
+     */
+    team_id: string;
+};
+
+/**
+ * Public body of `team.member_role_changed`.
+ */
+export type TeamMemberRoleChanged = {
+    /**
+     * Who changed the role.
+     */
+    actor: MacroUserIdStr;
+    /**
+     * The member whose role changed.
+     */
+    member_id: MacroUserIdStr;
+    previous_role?: null | TeamRole;
+    /**
+     * New role.
+     */
+    role: TeamRole;
+    /**
+     * The team.
+     */
+    team_id: string;
 };
 
 /**
@@ -25231,11 +28115,98 @@ export type TeamOutOfOfficeResponse = {
 };
 
 /**
+ * A public `macro.teams` event.
+ */
+export type TeamPublicEvent = {
+    event_type: 'team.created';
+    /**
+     * A team was created.
+     */
+    metadata: TeamCreated;
+} | {
+    event_type: 'team.updated';
+    /**
+     * A team's name or slug changed.
+     */
+    metadata: TeamUpdated;
+} | {
+    event_type: 'team.deleted';
+    /**
+     * A team was deleted.
+     */
+    metadata: TeamDeleted;
+} | {
+    event_type: 'team.invite_created';
+    /**
+     * An invitation was created. Admins only.
+     */
+    metadata: TeamInviteCreated;
+} | {
+    event_type: 'team.invite_rejected';
+    /**
+     * An invitation was rejected. Admins only.
+     */
+    metadata: TeamInviteResolved;
+} | {
+    event_type: 'team.invite_revoked';
+    /**
+     * An invitation was revoked. Admins only.
+     */
+    metadata: TeamInviteResolved;
+} | {
+    event_type: 'team.member_joined';
+    /**
+     * A user joined the team.
+     */
+    metadata: TeamMemberJoined;
+} | {
+    event_type: 'team.member_removed';
+    /**
+     * A member was removed or left.
+     */
+    metadata: TeamMemberRemoved;
+} | {
+    event_type: 'team.member_role_changed';
+    /**
+     * A member's role changed.
+     */
+    metadata: TeamMemberRoleChanged;
+} | {
+    event_type: 'team.auto_join_domain_toggled';
+    /**
+     * The automatic-join domain changed. Admins only.
+     */
+    metadata: TeamAutoJoinDomainToggled;
+};
+
+/**
  * The role a user has within a team.
  *
  * Ordered least to most privileged so comparisons reflect access strength.
  */
 export type TeamRole = 'member' | 'admin' | 'owner';
+
+/**
+ * Public body of `team.updated`.
+ */
+export type TeamUpdated = {
+    /**
+     * Who updated it.
+     */
+    actor: MacroUserIdStr;
+    /**
+     * New display name, when it changed.
+     */
+    name?: string | null;
+    /**
+     * New slug, when it changed.
+     */
+    slug?: string | null;
+    /**
+     * The team.
+     */
+    team_id: string;
+};
 
 /**
  * A calendar-day offset, or an explicitly retained fixed date.
@@ -25548,6 +28519,30 @@ export type TimeEntryPage = {
      * The task's Time logged, in minutes.
      */
     totalMinutes: number;
+};
+
+/**
+ * The public projection of [`TimeEntryTopicEvent`]: the entry's change
+ * and its task's Time logged, never a note.
+ */
+export type TimeEntryPublicEvent = {
+    event_type: 'time_entry.logged';
+    /**
+     * An entry was logged, typed or by a stopped timer.
+     */
+    metadata: PublicTimeEntryChange;
+} | {
+    event_type: 'time_entry.updated';
+    /**
+     * An entry's day, length or span changed.
+     */
+    metadata: PublicTimeEntryChange;
+} | {
+    event_type: 'time_entry.deleted';
+    /**
+     * An entry was deleted.
+     */
+    metadata: PublicTimeEntryChange;
 };
 
 /**
@@ -26676,11 +29671,20 @@ export type ValidateWebhookResponse = {
 
 export type Vec = Array<{
     /**
-     * Event names matched by this filter.
+     * Entity types matched by this filter, such as `document` or `channel`.
+     * When absent, the filter matches every entity type.
+     */
+    entity_types?: Array<string> | null;
+    /**
+     * Event names matched by this filter: exact names, a family wildcard
+     * such as `document.*`, or `*` for every event. Live streams honour `*`
+     * for every caller; family wildcards, and any wildcard on a webhook,
+     * require the `public-event-stream` feature.
      */
     events: Array<string>;
     /**
-     * Entity ids matched by this filter. When absent, the filter matches all entity ids.
+     * Entity ids matched by this filter. When absent, the filter matches all
+     * entity ids.
      */
     ids?: Array<string> | null;
 }>;
@@ -27057,34 +30061,42 @@ export type Webhook = {
 };
 
 /**
- * Any entity event deliverable to a webhook endpoint.
- *
- * Serialized bodies carry an `event_type` tag naming the event (for example
- * `document.created` or `message.posted`) and a `metadata` object
- * with the event payload. Endpoint validation additionally sends a
- * `WebhookValidationTestEvent`, which is not part of this union.
+ * Any public event deliverable by webhook or stream, as its payload
+ * (`event_type` and `metadata`); delivered inside the broker
+ * envelope. Endpoint validation additionally sends a
+ * `WebhookValidationTestEvent`, which is not part of this union, and
+ * `webhook.*` and `agent_trigger.*` are delivered outside it.
  */
-export type WebhookEvent = DocumentTopicEvent | ChannelTopicEvent | CallNotificationEvent | MessageTopicEvent | AgentSessionLifecycleEvent | UserTopicEvent | PasswordTopicEvent | AgentMailTopicEvent;
+export type WebhookEvent = DocumentPublicEvent | ChannelTopicEvent | CallNotificationEvent | MessageTopicEvent | AgentSessionLifecycleEvent | UserTopicEvent | PasswordTopicEvent | AgentMailTopicEvent | AgentApprovalTopicEvent | ProjectPublicEvent | ChatPublicEvent | DatabasePublicEvent | FormPublicEvent | InitiativePublicEvent | PropertyPublicEvent | CallRecordPublicEvent | GithubPullRequestPublicEvent | EmailPublicEvent | CalendarPublicEvent | ActivityPublicEvent | NotificationPublicEvent | MentionPublicEvent | TeamPublicEvent | BotPublicEvent | TimeEntryPublicEvent | GithubWebhookPublicEvent;
 
 /**
- * Event and optional entity-id constraints used to match webhook deliveries.
+ * Event and optional entity constraints that select deliveries. Every
+ * present constraint must accept an event for the filter to.
  */
 export type WebhookFilter = {
     /**
-     * Event names matched by this filter.
+     * Entity types matched by this filter, such as `document` or `channel`.
+     * When absent, the filter matches every entity type.
+     */
+    entity_types?: Array<string> | null;
+    /**
+     * Event names matched by this filter: exact names, a family wildcard
+     * such as `document.*`, or `*` for every event. Live streams honour `*`
+     * for every caller; family wildcards, and any wildcard on a webhook,
+     * require the `public-event-stream` feature.
      */
     events: Array<string>;
     /**
-     * Entity ids matched by this filter. When absent, the filter matches all entity ids.
+     * Entity ids matched by this filter. When absent, the filter matches all
+     * entity ids.
      */
     ids?: Array<string> | null;
 };
 
 /**
- * Scope that owns a newly-created webhook.
- *
- * Clients serialize this, so both derives are used. `Display`/`FromStr`
- * spell the same names as serde, for query strings and config values.
+ * Personal or team workspace whose webhook lifecycle events a stream
+ * delivers. Clients serialize this, so both derives are used. `Display` and
+ * `FromStr` spell the same names as serde.
  */
 export type WebhookScope = 'user' | 'team';
 
@@ -27736,6 +30748,186 @@ export type ClaimAccountManagerTokenResponses = {
 };
 
 export type ClaimAccountManagerTokenResponse = ClaimAccountManagerTokenResponses[keyof ClaimAccountManagerTokenResponses];
+
+export type AgentApprovalsAgentRequestData = {
+    body: AgentApprovalRequestBody;
+    path?: never;
+    query?: never;
+    url: '/agent-approvals/agent/requests';
+};
+
+export type AgentApprovalsAgentRequestErrors = {
+    /**
+     * `invalid_request`, also when someone asked is not in the channel
+     */
+    400: AgentApprovalFailure;
+    401: AgentApprovalFailure;
+    /**
+     * `invalid_agent`
+     */
+    403: AgentApprovalFailure;
+    /**
+     * `not_found` when the agent is not in the channel
+     */
+    404: AgentApprovalFailure;
+    503: AgentApprovalFailure;
+};
+
+export type AgentApprovalsAgentRequestError = AgentApprovalsAgentRequestErrors[keyof AgentApprovalsAgentRequestErrors];
+
+export type AgentApprovalsAgentRequestResponses = {
+    /**
+     * The open request for the same channel, danger and purpose
+     */
+    200: AgentApprovalState;
+    201: AgentApprovalState;
+};
+
+export type AgentApprovalsAgentRequestResponse = AgentApprovalsAgentRequestResponses[keyof AgentApprovalsAgentRequestResponses];
+
+export type AgentApprovalsAgentGetData = {
+    body?: never;
+    path: {
+        request: string;
+    };
+    query?: never;
+    url: '/agent-approvals/agent/requests/{request}';
+};
+
+export type AgentApprovalsAgentGetErrors = {
+    401: AgentApprovalFailure;
+    403: AgentApprovalFailure;
+    404: AgentApprovalFailure;
+    503: AgentApprovalFailure;
+};
+
+export type AgentApprovalsAgentGetError = AgentApprovalsAgentGetErrors[keyof AgentApprovalsAgentGetErrors];
+
+export type AgentApprovalsAgentGetResponses = {
+    200: AgentApprovalState;
+};
+
+export type AgentApprovalsAgentGetResponse = AgentApprovalsAgentGetResponses[keyof AgentApprovalsAgentGetResponses];
+
+export type AgentApprovalsAgentUseData = {
+    body: AgentApprovalUseBody;
+    path: {
+        request: string;
+    };
+    query?: never;
+    url: '/agent-approvals/agent/requests/{request}/use';
+};
+
+export type AgentApprovalsAgentUseErrors = {
+    400: AgentApprovalFailure;
+    401: AgentApprovalFailure;
+    403: AgentApprovalFailure;
+    404: AgentApprovalFailure;
+    /**
+     * `not_approved`, `expired`, `already_used` or `danger_mismatch`: do not act
+     */
+    409: AgentApprovalFailure;
+    503: AgentApprovalFailure;
+};
+
+export type AgentApprovalsAgentUseError = AgentApprovalsAgentUseErrors[keyof AgentApprovalsAgentUseErrors];
+
+export type AgentApprovalsAgentUseResponses = {
+    /**
+     * Spent: the agent may take the approved action now, once
+     */
+    200: AgentApprovalState;
+};
+
+export type AgentApprovalsAgentUseResponse = AgentApprovalsAgentUseResponses[keyof AgentApprovalsAgentUseResponses];
+
+export type AgentApprovalsStateData = {
+    body?: never;
+    path: {
+        request: string;
+    };
+    query?: never;
+    url: '/agent-requests/approvals/{request}';
+};
+
+export type AgentApprovalsStateErrors = {
+    401: AgentApprovalFailure;
+    /**
+     * Also when the viewer is not in the request's channel
+     */
+    404: AgentApprovalFailure;
+    503: AgentApprovalFailure;
+};
+
+export type AgentApprovalsStateError = AgentApprovalsStateErrors[keyof AgentApprovalsStateErrors];
+
+export type AgentApprovalsStateResponses = {
+    200: ApprovalRequestState;
+};
+
+export type AgentApprovalsStateResponse = AgentApprovalsStateResponses[keyof AgentApprovalsStateResponses];
+
+export type AgentApprovalsApproveData = {
+    body?: never;
+    path: {
+        request: string;
+    };
+    query?: never;
+    url: '/agent-requests/approvals/{request}/approve';
+};
+
+export type AgentApprovalsApproveErrors = {
+    401: AgentApprovalFailure;
+    /**
+     * `forbidden` when the caller is not one of the people asked
+     */
+    403: AgentApprovalFailure;
+    404: AgentApprovalFailure;
+    /**
+     * `not_open` when it was declined or expired
+     */
+    409: AgentApprovalFailure;
+    503: AgentApprovalFailure;
+};
+
+export type AgentApprovalsApproveError = AgentApprovalsApproveErrors[keyof AgentApprovalsApproveErrors];
+
+export type AgentApprovalsApproveResponses = {
+    200: ApprovalRequestState;
+};
+
+export type AgentApprovalsApproveResponse = AgentApprovalsApproveResponses[keyof AgentApprovalsApproveResponses];
+
+export type AgentApprovalsDeclineData = {
+    body?: never;
+    path: {
+        request: string;
+    };
+    query?: never;
+    url: '/agent-requests/approvals/{request}/decline';
+};
+
+export type AgentApprovalsDeclineErrors = {
+    401: AgentApprovalFailure;
+    /**
+     * `forbidden` when the caller is not one of the people asked
+     */
+    403: AgentApprovalFailure;
+    404: AgentApprovalFailure;
+    /**
+     * `not_open` when it was approved or expired
+     */
+    409: AgentApprovalFailure;
+    503: AgentApprovalFailure;
+};
+
+export type AgentApprovalsDeclineError = AgentApprovalsDeclineErrors[keyof AgentApprovalsDeclineErrors];
+
+export type AgentApprovalsDeclineResponses = {
+    200: ApprovalRequestState;
+};
+
+export type AgentApprovalsDeclineResponse = AgentApprovalsDeclineResponses[keyof AgentApprovalsDeclineResponses];
 
 export type ListAgentsData = {
     body?: never;
@@ -29307,6 +32499,33 @@ export type GetCallParticipantsResponses = {
 
 export type GetCallParticipantsResponse = GetCallParticipantsResponses[keyof GetCallParticipantsResponses];
 
+export type GetCallSharePermissionsData = {
+    body?: never;
+    path: {
+        /**
+         * Call ID
+         */
+        call_id: string;
+    };
+    query?: never;
+    url: '/call/record/{call_id}/permissions';
+};
+
+export type GetCallSharePermissionsErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetCallSharePermissionsError = GetCallSharePermissionsErrors[keyof GetCallSharePermissionsErrors];
+
+export type GetCallSharePermissionsResponses = {
+    200: SharePermissionV2;
+};
+
+export type GetCallSharePermissionsResponse = GetCallSharePermissionsResponses[keyof GetCallSharePermissionsResponses];
+
 export type GetCallRecordingData = {
     body?: never;
     path: {
@@ -30129,6 +33348,10 @@ export type CreateChannelErrors = {
     400: ErrorResponse;
     401: ErrorResponse;
     404: ErrorResponse;
+    /**
+     * The body is invalid, including a `channel_type` that can't be created such as `public`.
+     */
+    422: unknown;
     500: ErrorResponse;
 };
 
@@ -33946,6 +37169,41 @@ export type CreateMarkdownHandlerResponses = {
 
 export type CreateMarkdownHandlerResponse = CreateMarkdownHandlerResponses[keyof CreateMarkdownHandlerResponses];
 
+export type CreatePresentationData = {
+    body: CreatePresentationRequest;
+    path?: never;
+    query?: never;
+    url: '/documents/create_presentation';
+};
+
+export type CreatePresentationErrors = {
+    /**
+     * An empty name
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: ErrorResponse;
+    /**
+     * Project edit access denied, or the caller cannot create documents
+     */
+    403: unknown;
+    /**
+     * Document name exceeds the maximum length
+     */
+    422: unknown;
+    500: ErrorResponse;
+};
+
+export type CreatePresentationError = CreatePresentationErrors[keyof CreatePresentationErrors];
+
+export type CreatePresentationResponses = {
+    200: CreatePresentationResponse;
+};
+
+export type CreatePresentationResponse2 = CreatePresentationResponses[keyof CreatePresentationResponses];
+
 export type CreateSkillHandlerData = {
     body: CreateSkillRequest;
     path?: never;
@@ -34206,6 +37464,10 @@ export type PresaveDocumentHandlerData = {
 export type PresaveDocumentHandlerErrors = {
     401: GenericErrorResponse;
     404: GenericErrorResponse;
+    /**
+     * New parts for a Word document edited in Macro: change it through the Word document tools.
+     */
+    409: GenericErrorResponse;
     500: GenericErrorResponse;
 };
 
@@ -34485,6 +37747,10 @@ export type SaveDocumentHandlerData = {
 export type SaveDocumentHandlerErrors = {
     401: GenericErrorResponse;
     404: GenericErrorResponse;
+    /**
+     * New parts for a Word document edited in Macro: change it through the Word document tools.
+     */
+    409: GenericErrorResponse;
     500: GenericErrorResponse;
 };
 
@@ -34958,9 +38224,13 @@ export type ExportDocumentErrors = {
     401: GenericErrorResponse;
     404: GenericErrorResponse;
     /**
-     * DOCX upload is still processing; retry the export.
+     * DOCX upload is still processing, or its live export is waiting to be built; retry the export.
      */
     409: ErrorResponse;
+    /**
+     * The Word document is too large to export.
+     */
+    413: ErrorResponse;
     500: GenericErrorResponse;
 };
 
@@ -35385,6 +38655,10 @@ export type EditPresentationErrors = {
      * Document not found
      */
     404: unknown;
+    /**
+     * Others kept saving the deck while the edit was being saved; nothing was saved, retry
+     */
+    409: ErrorResponse;
     500: ErrorResponse;
 };
 
@@ -35395,6 +38669,146 @@ export type EditPresentationResponses = {
 };
 
 export type EditPresentationResponse = EditPresentationResponses[keyof EditPresentationResponses];
+
+export type SavePresentationFileData = {
+    /**
+     * The whole .pptx, at most 100 MiB.
+     */
+    body: Blob | File;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query: {
+        /**
+         * The document version the saved deck was based on: the one the editor
+         * opened, or its last save.
+         */
+        expectedVersion: number;
+    };
+    url: '/documents/{document_id}/presentation/file';
+};
+
+export type SavePresentationFileErrors = {
+    /**
+     * Not a PowerPoint presentation, or an empty body
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document edit access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    /**
+     * Saved by someone else after the expected version; nothing was stored
+     */
+    409: PresentationSaveConflict;
+    /**
+     * Larger than 100 MiB
+     */
+    413: unknown;
+    500: ErrorResponse;
+};
+
+export type SavePresentationFileError = SavePresentationFileErrors[keyof SavePresentationFileErrors];
+
+export type SavePresentationFileResponses = {
+    200: PresentationSaved;
+};
+
+export type SavePresentationFileResponse = SavePresentationFileResponses[keyof SavePresentationFileResponses];
+
+export type RenderPresentationData = {
+    body: PresentationRenderRequest;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/presentation/render';
+};
+
+export type RenderPresentationErrors = {
+    /**
+     * Not a readable PowerPoint presentation, or a slide outside the deck
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: unknown;
+    500: ErrorResponse;
+};
+
+export type RenderPresentationError = RenderPresentationErrors[keyof RenderPresentationErrors];
+
+export type RenderPresentationResponses = {
+    200: PresentationRendered;
+};
+
+export type RenderPresentationResponse = RenderPresentationResponses[keyof RenderPresentationResponses];
+
+export type GetPresentationRenderData = {
+    body?: never;
+    path: {
+        /**
+         * Document identity
+         */
+        document_id: string;
+        /**
+         * Static file id of the render
+         */
+        file_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/presentation/renders/{file_id}';
+};
+
+export type GetPresentationRenderErrors = {
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document access denied
+     */
+    403: unknown;
+    /**
+     * No such document, or no render of it with this id
+     */
+    404: unknown;
+    500: ErrorResponse;
+};
+
+export type GetPresentationRenderError = GetPresentationRenderErrors[keyof GetPresentationRenderErrors];
+
+export type GetPresentationRenderResponses = {
+    /**
+     * The PNG
+     */
+    200: PresentationRenderPng;
+};
+
+export type GetPresentationRenderResponse = GetPresentationRenderResponses[keyof GetPresentationRenderResponses];
 
 export type GetDocumentProcessingResultData = {
     body?: never;
@@ -36209,6 +39623,43 @@ export type AccessRequestsSetDirectResponses = {
     200: unknown;
 };
 
+export type GetOutsideTeamPeopleData = {
+    body?: never;
+    path: {
+        /**
+         * Entity type (document or initiative)
+         */
+        entity_type: string;
+        /**
+         * Entity ID
+         */
+        entity_id: string;
+    };
+    query?: never;
+    url: '/entity/{entity_type}/{entity_id}/outside_team_people';
+};
+
+export type GetOutsideTeamPeopleErrors = {
+    /**
+     * Not a document or project
+     */
+    400: unknown;
+    /**
+     * The caller cannot edit the entity
+     */
+    401: unknown;
+    /**
+     * Entity not found
+     */
+    404: unknown;
+};
+
+export type GetOutsideTeamPeopleResponses = {
+    200: OutsideTeamPeopleResponse;
+};
+
+export type GetOutsideTeamPeopleResponse = GetOutsideTeamPeopleResponses[keyof GetOutsideTeamPeopleResponses];
+
 export type GetEntityPermissionData = {
     body?: never;
     path: {
@@ -36245,6 +39696,90 @@ export type GetEntityPermissionResponses = {
 };
 
 export type GetEntityPermissionResponse = GetEntityPermissionResponses[keyof GetEntityPermissionResponses];
+
+export type EventCatalogData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/events/catalog';
+};
+
+export type EventCatalogErrors = {
+    /**
+     * No acting user
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * The catalog is not enabled for this user
+     */
+    404: ErrorResponse;
+};
+
+export type EventCatalogError = EventCatalogErrors[keyof EventCatalogErrors];
+
+export type EventCatalogResponses = {
+    /**
+     * The events this credential can receive
+     */
+    200: EventCatalog;
+};
+
+export type EventCatalogResponse = EventCatalogResponses[keyof EventCatalogResponses];
+
+export type StreamEventsData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Personal or team workspace whose webhook lifecycle events are delivered.
+         */
+        scope: WebhookScope;
+        /**
+         * URL-encoded JSON array of filters, identical to the persisted webhook
+         * `filters` field.
+         */
+        filters?: string;
+    };
+    url: '/events/stream';
+};
+
+export type StreamEventsErrors = {
+    /**
+     * Bad request
+     */
+    400: ErrorResponse;
+    /**
+     * No acting user
+     */
+    401: ErrorResponse;
+    /**
+     * Forbidden
+     */
+    403: ErrorResponse;
+    /**
+     * Too many concurrent streams for this credential
+     */
+    429: ErrorResponse;
+    /**
+     * Internal server error
+     */
+    500: ErrorResponse;
+};
+
+export type StreamEventsError = StreamEventsErrors[keyof StreamEventsErrors];
+
+export type StreamEventsResponses = {
+    /**
+     * Server-Sent Events stream of matching public events, ending with a `lagged` or `revoked` control event when the server closes it
+     */
+    200: string;
+};
+
+export type StreamEventsResponse = StreamEventsResponses[keyof StreamEventsResponses];
 
 export type ExternalChatsData = {
     body?: never;
@@ -38329,6 +41864,81 @@ export type EntityMessageTypingResponses = {
 
 export type EntityMessageTypingResponse = EntityMessageTypingResponses[keyof EntityMessageTypingResponses];
 
+export type PasswordsAgentRequestCredentialData = {
+    body: PasswordAgentCredentialRequestBody;
+    headers: {
+        /**
+         * Wake UUIDv7
+         */
+        'X-Macro-Agent-Session-Id': string;
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+    };
+    query?: never;
+    url: '/passwords/agent/teams/{team}/credential-requests';
+};
+
+export type PasswordsAgentRequestCredentialErrors = {
+    400: PasswordAgentFailure;
+    401: PasswordAgentFailure;
+    403: PasswordAgentFailure;
+    /**
+     * `not_found`, also when the agent is not in the channel
+     */
+    404: PasswordAgentFailure;
+    429: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsAgentRequestCredentialError = PasswordsAgentRequestCredentialErrors[keyof PasswordsAgentRequestCredentialErrors];
+
+export type PasswordsAgentRequestCredentialResponses = {
+    /**
+     * The open request for the same channel, need and host
+     */
+    200: PasswordAgentCredentialRequestState;
+    201: PasswordAgentCredentialRequestState;
+};
+
+export type PasswordsAgentRequestCredentialResponse = PasswordsAgentRequestCredentialResponses[keyof PasswordsAgentRequestCredentialResponses];
+
+export type PasswordsAgentCredentialRequestData = {
+    body?: never;
+    headers: {
+        /**
+         * Wake UUIDv7
+         */
+        'X-Macro-Agent-Session-Id': string;
+    };
+    path: {
+        team: string;
+        request: string;
+    };
+    query?: never;
+    url: '/passwords/agent/teams/{team}/credential-requests/{request}';
+};
+
+export type PasswordsAgentCredentialRequestErrors = {
+    400: PasswordAgentFailure;
+    401: PasswordAgentFailure;
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsAgentCredentialRequestError = PasswordsAgentCredentialRequestErrors[keyof PasswordsAgentCredentialRequestErrors];
+
+export type PasswordsAgentCredentialRequestResponses = {
+    200: PasswordAgentCredentialRequestState;
+};
+
+export type PasswordsAgentCredentialRequestResponse = PasswordsAgentCredentialRequestResponses[keyof PasswordsAgentCredentialRequestResponses];
+
 export type PasswordsAgentSearchData = {
     body?: never;
     headers: {
@@ -38763,6 +42373,100 @@ export type PasswordsAgentAccessRequestsResponses = {
 };
 
 export type PasswordsAgentAccessRequestsResponse = PasswordsAgentAccessRequestsResponses[keyof PasswordsAgentAccessRequestsResponses];
+
+export type PasswordsCredentialRequestData = {
+    body?: never;
+    path: {
+        team: string;
+        request: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/credential-requests/{request}';
+};
+
+export type PasswordsCredentialRequestErrors = {
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsCredentialRequestError = PasswordsCredentialRequestErrors[keyof PasswordsCredentialRequestErrors];
+
+export type PasswordsCredentialRequestResponses = {
+    200: PasswordCredentialRequestView;
+};
+
+export type PasswordsCredentialRequestResponse = PasswordsCredentialRequestResponses[keyof PasswordsCredentialRequestResponses];
+
+export type PasswordsAnswerCredentialRequestData = {
+    body: PasswordAnswerCredentialRequest;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        request: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/credential-requests/{request}/answer';
+};
+
+export type PasswordsAnswerCredentialRequestErrors = {
+    400: PasswordAgentFailure;
+    /**
+     * `forbidden` when the caller may neither manage the item nor answer for the agent; `invalid_agent` when the agent is no longer admitted
+     */
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    /**
+     * `version_conflict` when the request is no longer open or was answered with another item
+     */
+    409: PasswordAgentFailure;
+    429: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsAnswerCredentialRequestError = PasswordsAnswerCredentialRequestErrors[keyof PasswordsAnswerCredentialRequestErrors];
+
+export type PasswordsAnswerCredentialRequestResponses = {
+    200: PasswordCredentialRequestView;
+};
+
+export type PasswordsAnswerCredentialRequestResponse = PasswordsAnswerCredentialRequestResponses[keyof PasswordsAnswerCredentialRequestResponses];
+
+export type PasswordsDeclineCredentialRequestData = {
+    body?: never;
+    headers: {
+        /**
+         * Required CSRF header; send 1
+         */
+        'X-Macro-Passwords': string;
+    };
+    path: {
+        team: string;
+        request: string;
+    };
+    query?: never;
+    url: '/passwords/teams/{team}/credential-requests/{request}/decline';
+};
+
+export type PasswordsDeclineCredentialRequestErrors = {
+    403: PasswordAgentFailure;
+    404: PasswordAgentFailure;
+    409: PasswordAgentFailure;
+    503: PasswordAgentFailure;
+};
+
+export type PasswordsDeclineCredentialRequestError = PasswordsDeclineCredentialRequestErrors[keyof PasswordsDeclineCredentialRequestErrors];
+
+export type PasswordsDeclineCredentialRequestResponses = {
+    200: PasswordCredentialRequestView;
+};
+
+export type PasswordsDeclineCredentialRequestResponse = PasswordsDeclineCredentialRequestResponses[keyof PasswordsDeclineCredentialRequestResponses];
 
 export type PasswordsFoldersData = {
     body?: never;
@@ -41849,7 +45553,7 @@ export type EditProjectV2Responses = {
 
 export type EditProjectV2Response = EditProjectV2Responses[keyof EditProjectV2Responses];
 
-export type StreamEventsData = {
+export type StreamEventsAliasData = {
     body?: never;
     path?: never;
     query: {
@@ -41858,39 +45562,47 @@ export type StreamEventsData = {
          */
         scope: WebhookScope;
         /**
-         * URL-encoded JSON array of webhook filters, identical to the persisted
-         * webhook `filters` field.
+         * URL-encoded JSON array of filters, identical to the persisted webhook
+         * `filters` field.
          */
         filters?: string;
     };
     url: '/webhook/events/stream';
 };
 
-export type StreamEventsErrors = {
+export type StreamEventsAliasErrors = {
     /**
      * Bad request
      */
     400: ErrorResponse;
     /**
+     * No acting user
+     */
+    401: ErrorResponse;
+    /**
      * Forbidden
      */
     403: ErrorResponse;
+    /**
+     * Too many concurrent streams
+     */
+    429: ErrorResponse;
     /**
      * Internal server error
      */
     500: ErrorResponse;
 };
 
-export type StreamEventsError = StreamEventsErrors[keyof StreamEventsErrors];
+export type StreamEventsAliasError = StreamEventsAliasErrors[keyof StreamEventsAliasErrors];
 
-export type StreamEventsResponses = {
+export type StreamEventsAliasResponses = {
     /**
-     * Server-Sent Events stream of matching broker events
+     * Server-Sent Events stream; see `/events/stream`
      */
     200: string;
 };
 
-export type StreamEventsResponse = StreamEventsResponses[keyof StreamEventsResponses];
+export type StreamEventsAliasResponse = StreamEventsAliasResponses[keyof StreamEventsAliasResponses];
 
 export type ListWebhooksData = {
     body?: never;
