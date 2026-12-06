@@ -8,6 +8,10 @@ import type { Result } from 'neverthrow';
 import { createSignal } from 'solid-js';
 import { onEnd, pipe, subscribe } from 'wonka';
 import {
+  invalidateAiBillingSummary,
+  setAiBillingSummary,
+} from '../../queries/auth/ai-billing';
+import {
   channelNotificationRefresh,
   disposeChannelNotificationRefresh,
 } from '../../queries/channel/notification-refresh';
@@ -25,12 +29,18 @@ import { createHiddenDeferral } from '../../queries/visible-refresh';
 import {
   ActivityUpdatesDocument,
   type ActivityUpdatesSubscription,
+  AiUsageUpdatesDocument,
+  type AiUsageUpdatesSubscription,
   NotificationUpdatesDocument,
   type NotificationUpdatesSubscription,
   SoupUpdatesDocument,
   type SoupUpdatesSubscription,
 } from './graphql/generated/graphql';
 import { createActivityUpdatesHandler } from './graphql-activity-updates';
+import {
+  type AiUsageSummaryCache,
+  createAiUsageUpdatesHandler,
+} from './graphql-ai-usage-updates';
 import { createChannelListUpdatesHandler } from './graphql-channel-list-updates';
 
 const SOUP_GRAPHQL_WEBSOCKET_PATH = '/items/soup/graphql/ws';
@@ -363,11 +373,25 @@ const LIVE_UPDATE_SUBSCRIPTIONS: readonly {
     document: NotificationUpdatesDocument,
     errorMessage: 'GraphQL notification updates subscription error',
   },
+  {
+    document: AiUsageUpdatesDocument,
+    errorMessage: 'GraphQL AI usage updates subscription error',
+  },
 ] as const;
+
+/** The AI usage meter's summary, in this page's query cache. */
+const AI_USAGE_SUMMARY: AiUsageSummaryCache = {
+  apply: setAiBillingSummary,
+  resync: invalidateAiBillingSummary,
+};
 
 /** Owns the realtime subscriptions served by the Soup GraphQL websocket. */
 export function createGraphqlSoupSubscriptionsLifecycle(
-  options: { suspendOnPagehide?: boolean } = {}
+  options: {
+    suspendOnPagehide?: boolean;
+    /** Where pushed AI usage goes; the page's summary query by default. */
+    aiUsage?: AiUsageSummaryCache;
+  } = {}
 ): {
   replace(
     client?: Pick<Client, 'subscription' | 'query'>,
@@ -392,6 +416,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
   let suspended = false;
   let unsubscribes: Array<() => void> = [];
   let activity: ReturnType<typeof createActivityUpdatesHandler> | undefined;
+  let aiUsage: ReturnType<typeof createAiUsageUpdatesHandler> | undefined;
   let channels: ReturnType<typeof createChannelListUpdatesHandler> | undefined;
   let channelStream: ChannelStream | undefined;
   let stopWatchingChannelFlags: (() => void) | undefined;
@@ -511,6 +536,8 @@ export function createGraphqlSoupSubscriptionsLifecycle(
     unsubscribes = [];
     activity?.dispose();
     activity = undefined;
+    aiUsage?.dispose();
+    aiUsage = undefined;
     channels?.dispose();
     channels = undefined;
     stopWatchingChannelFlags?.();
@@ -571,11 +598,18 @@ export function createGraphqlSoupSubscriptionsLifecycle(
       unsubscribeAll();
       if (!client || suspended) return;
       activity = createActivityUpdatesHandler(client);
+      aiUsage = createAiUsageUpdatesHandler(
+        options.aiUsage ?? AI_USAGE_SUMMARY
+      );
       // Ending the last set dropped a refresh that was not due yet, and missed
       // what is pushed before this one starts.
-      if (resubscribed) activity.reconnect();
+      if (resubscribed) {
+        activity.reconnect();
+        aiUsage.reconnect();
+      }
       channels = createChannelListUpdatesHandler(client, host);
       const activityHandler = activity;
+      const aiUsageHandler = aiUsage;
       const channelHandler = channels;
       if (host && !host.disabled) followChannelChanges(client, host);
 
@@ -631,6 +665,11 @@ export function createGraphqlSoupSubscriptionsLifecycle(
             if (document === ActivityUpdatesDocument) {
               activityHandler.onResult(
                 result as OperationResult<ActivityUpdatesSubscription>
+              );
+            }
+            if (document === AiUsageUpdatesDocument) {
+              aiUsageHandler.onResult(
+                result as OperationResult<AiUsageUpdatesSubscription>
               );
             }
             if (document === SoupUpdatesDocument && result.data != null) {
@@ -705,6 +744,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
     connected: () => {
       signaledFailure = false;
       activity?.reconnect();
+      aiUsage?.reconnect();
       channels?.reconnect();
       markLive();
     },

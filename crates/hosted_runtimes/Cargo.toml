@@ -63,6 +63,7 @@ entity_access = { path = "../entity_access", optional = true, default-features =
 feature_flags = { path = "../feature_flags" }
 firecracker_host_api = { path = "../firecracker_host_api", optional = true, features = ["client"] }
 futures = { workspace = true }
+genai_telemetry = { path = "../genai_telemetry" }
 harness_id = { path = "../harness_id" }
 hex = { workspace = true }
 harnesses = { path = "../harnesses", optional = true, default-features = false, features = ["outbound"] }

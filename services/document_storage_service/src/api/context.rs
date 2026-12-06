@@ -1091,6 +1091,7 @@ pub(crate) struct ApiContext {
     pub agent_session_log_subscriptions: complete_graph::AgentSessionLogSubscriptions,
     pub agent_session_activity_subscriptions: complete_graph::AgentSessionActivitySubscriptions,
     pub channel_timeline_subscriptions: graphql_channel::ChannelTimelineSubscriptions,
+    pub ai_usage_subscriptions: graphql_ai_usage::AiUsageSubscriptions,
     pub graphql_notification_reader: Arc<ai_tools::ToolNotificationService>,
     pub graphql_notification_writer: Arc<GraphqlNotificationWriter>,
     pub activity_reader: DssActivityReader,

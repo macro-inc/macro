@@ -29,7 +29,8 @@ Run from `apps/web` unless noted (`bun` is the package manager and runner):
 - **Browser suites (repo root):** `just test-functional` (built bundle),
   `just test-email-rendering`, `just email-e2e-browser`,
   `just test-channels-e2e <instance>`, `just test-database-browser`.
-  Run `just test-calendar-details-browser` from `apps/web`. Feature suites:
+  Run `just test-calendar-details-browser` and `just test-pptx-browser` in
+  `apps/web`. Feature suites:
   `src/features/<name>/browser-test/playwright.config.ts`.
 - **Nix hashes:** Refresh `nix-support/node_modules-hashes.json` (Linux and
   Darwin) when manifests, `bun.lock`, or patches change.
@@ -43,7 +44,7 @@ Run from `apps/web` unless noted (`bun` is the package manager and runner):
 | `src/routes/` | Route table and agent-open route declarations (`src/routes/AGENTS.md`). |
 | `src/lib/` | Queries (`queries/`), service clients (`service-clients/`), auth (`core/auth/`), GraphQL cache (`graphql-cache/`), native IPC (`tauri/`). |
 | `tauri/` | Tauri core (`src-tauri/`), macOS CEF (`desktop-cef/`), native plugins (`tauri/AGENTS.md`). |
-| `docs/` | Deep guides (`ios-releases.md`, `ios-webkit-gotchas.md`, `playwright-debugging.md`, `graphql-normalized-cache-plan.md`, `channel-local-sync.md`). |
+| `docs/` | Deep guides (`ios-releases.md`, `ios-webkit-gotchas.md`, `playwright-debugging.md`, `graphql-normalized-cache-plan.md`). |
 
 ## Cross-cutting gotchas
 

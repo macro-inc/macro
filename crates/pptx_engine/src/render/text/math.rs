@@ -69,6 +69,8 @@ pub(super) fn math_item(
         upright: false,
         glyph_w: bx.width,
         math: Some(Arc::new(bx)),
+        parts: None,
+        level: 0,
     }
 }
 

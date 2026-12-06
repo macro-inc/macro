@@ -30,6 +30,14 @@ pub struct ImapConnectRequest {
     pub smtp: Login,
     /// Endpoints the user explicitly approved before credentials leave Macro.
     pub confirmed_hosts: Vec<String>,
+    /// Name for the From header of outgoing mail. Absent or blank leaves a
+    /// reconnected link's saved name as it is.
+    #[serde(
+        default,
+        deserialize_with = "crate::domain::models::sender_name::deserialize_optional"
+    )]
+    #[cfg_attr(feature = "axum", schema(value_type = Option<String>))]
+    pub display_name: Option<crate::domain::models::SenderDisplayName>,
 }
 
 /// Discovery for a typed address; it is never stored.

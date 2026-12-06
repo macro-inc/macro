@@ -28,26 +28,30 @@ fn image_names_take_versioned_names_and_docker_tags_only() {
     }
 }
 
-#[test]
-fn an_agent_computer_gets_the_agent_image_and_any_other_the_regular_one() {
+#[tokio::test]
+async fn an_agent_computer_gets_the_agent_image_and_any_other_the_regular_one() {
     let images = GuestImages {
         regular: GuestImage::try_new("macro-box/2026-11-10").unwrap(),
         agent: GuestImage::try_new("macro-box-agent/2026-11-10").unwrap(),
     };
-    let computer_id = crate::domain::ids::ComputerId::new_from_uuid(uuid::Uuid::from_u128(1));
 
     assert_eq!(
         images
-            .for_enrollment(&crate::domain::fakes::enrollment(computer_id, true))
+            .image_for(ComputerRole::Agent)
+            .await
+            .unwrap()
             .as_str(),
         "macro-box-agent/2026-11-10"
     );
     assert_eq!(
         images
-            .for_enrollment(&crate::domain::fakes::enrollment(computer_id, false))
+            .image_for(ComputerRole::Person)
+            .await
+            .unwrap()
             .as_str(),
         "macro-box/2026-11-10"
     );
+    assert_eq!(images.every().await.unwrap().len(), 2);
 }
 
 #[test]

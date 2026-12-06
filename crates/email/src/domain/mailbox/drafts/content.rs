@@ -20,11 +20,13 @@ pub struct ReplyContext {
     pub thread_id: Uuid,
     pub provider_id: Option<String>,
 }
+/// The inbox's address and, for IMAP, the name its owner chose for From.
+pub struct DraftSender {
+    pub email: String,
+    pub name: Option<crate::domain::models::SenderDisplayName>,
+}
 pub trait DraftContentRepository: AttachmentReadRepository {
-    fn sender_address(
-        &self,
-        link: Uuid,
-    ) -> impl Future<Output = Result<String, MailboxError>> + Send;
+    fn sender(&self, link: Uuid) -> impl Future<Output = Result<DraftSender, MailboxError>> + Send;
     fn reply_context(
         &self,
         id: Uuid,
@@ -153,10 +155,7 @@ where
 {
     async fn prepare_draft(&self, lease: &DraftLease) -> Result<PreparedDraft, MailboxError> {
         let input = &lease.input;
-        let from = self
-            .repository
-            .sender_address(lease.mailbox.link_id)
-            .await?;
+        let from = self.repository.sender(lease.mailbox.link_id).await?;
         let parent = if let Some(id) = input.replying_to_id.filter(|_| !lease.delete_requested) {
             let parent = self
                 .repository
@@ -209,8 +208,10 @@ where
                 send_time: input.send_time,
             },
             from: ContactInfo {
-                email: from,
-                name: None,
+                email: from.email,
+                name: from
+                    .name
+                    .map(crate::domain::models::SenderDisplayName::into_string),
                 photo_url: None,
             },
             parent_message_id,

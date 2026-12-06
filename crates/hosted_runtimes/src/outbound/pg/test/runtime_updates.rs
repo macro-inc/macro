@@ -1,7 +1,8 @@
 use super::*;
 use crate::domain::runtime_update::{
     RuntimeBundle, RuntimeRefusal, RuntimeUpdateAbandoned, RuntimeUpdateDowntime,
-    RuntimeUpdateOutcome, RuntimeUpdateProgress, RuntimeUpdateResult, RuntimeUpdates,
+    RuntimeUpdateHoldCleared, RuntimeUpdateOutcome, RuntimeUpdateProgress, RuntimeUpdateResult,
+    RuntimeUpdates,
 };
 
 /// A running agent computer on a Firecracker host, one with a connection.
@@ -2049,6 +2050,85 @@ async fn an_update_its_guest_started_or_that_ended_is_not_abandoned(pool: PgPool
     assert_eq!(
         repo.abandon_runtime_update(Uuid::now_v7()).await.unwrap(),
         RuntimeUpdateAbandoned::NotFound
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn only_a_needs_operator_update_has_a_hold_to_clear_and_clearing_it_frees_its_computer(
+    pool: PgPool,
+) {
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let id = repo
+        .request_runtime_update(computer, &bundle(&"c".repeat(40)), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    let cleared_at = || async {
+        sqlx::query_scalar!(
+            "SELECT cleared_at FROM agent_runtime_update WHERE id = $1",
+            id
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+
+    // Pending: nothing to clear.
+    assert_eq!(
+        repo.clear_runtime_update_hold(id).await.unwrap(),
+        RuntimeUpdateHoldCleared::NotHeld(None)
+    );
+    settle(
+        &repo,
+        microvm,
+        computer,
+        RuntimeUpdateOutcome::NeedsOperator,
+    )
+    .await;
+    assert!(cleared_at().await.is_none());
+
+    assert_eq!(
+        repo.clear_runtime_update_hold(id).await.unwrap(),
+        RuntimeUpdateHoldCleared::Cleared
+    );
+    let first = cleared_at().await;
+    assert!(first.is_some());
+    // Again: still cleared, at the first time.
+    assert_eq!(
+        repo.clear_runtime_update_hold(id).await.unwrap(),
+        RuntimeUpdateHoldCleared::Cleared
+    );
+    assert_eq!(cleared_at().await, first);
+    // Cleared, it no longer holds its computer: a new update can be asked.
+    assert!(
+        repo.request_runtime_update(computer, &bundle(&"d".repeat(40)), &[microvm])
+            .await
+            .unwrap()
+            .is_some()
+    );
+    assert_eq!(
+        repo.clear_runtime_update_hold(Uuid::now_v7())
+            .await
+            .unwrap(),
+        RuntimeUpdateHoldCleared::NotFound
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_update_that_ended_another_way_has_no_hold_to_clear(pool: PgPool) {
+    let repo = PgComputerRepo::new(pool.clone());
+    let (computer, microvm) = running_agent_computer(&pool, &repo).await;
+    let id = repo
+        .request_runtime_update(computer, &bundle(&"c".repeat(40)), &[microvm])
+        .await
+        .unwrap()
+        .unwrap();
+    settle(&repo, microvm, computer, RuntimeUpdateOutcome::Applied).await;
+
+    assert_eq!(
+        repo.clear_runtime_update_hold(id).await.unwrap(),
+        RuntimeUpdateHoldCleared::NotHeld(Some(RuntimeUpdateOutcome::Applied))
     );
 }
 

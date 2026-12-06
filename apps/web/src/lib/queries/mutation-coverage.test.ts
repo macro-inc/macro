@@ -147,6 +147,16 @@ const policies = {
   DeleteChannelMessage:
     'custom: deleted message, and the root whose thread loses the reply',
   ReactToChannelMessage: 'custom: the message’s reactions after the toggle',
+  StartTimerWithoutSession:
+    'authoritative: StartTimer resent without the replaced session it refused; the server clock starts it',
+  StopTimerWithoutSession:
+    'authoritative: StopTimer resent without the replaced session it refused; the server clock decides the length',
+  PlanTime: 'custom: client-minted session id in the planned session lists',
+  UpdatePlannedSession:
+    "custom: the session's new span in the planned session lists",
+  DeletePlannedSession: 'custom: the session leaves the planned session lists',
+  LogPlannedSession:
+    "custom: an entry under the session's id, its logged look, and Time logged on the task",
 } satisfies Record<
   string,
   | 'resolver'

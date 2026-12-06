@@ -1,10 +1,10 @@
 /**
  * Where the font picker's list comes from, and how it is laid out.
  *
- * `PptxFontSource` is the contract the shared font catalog (Google Fonts plus
- * the deck's embedded fonts, MACRO-7992) implements; until it lands, the
- * editor uses a source over `COMMON_FONTS`. Theme fonts are not the source's:
- * they come from the deck's outline.
+ * `PptxFontSource` is the contract `createPptxFontSource` implements over
+ * the engine's fonts (the deck's embedded fonts included) and the shared
+ * Google Fonts catalog. Theme fonts are not the source's: they come from the
+ * deck's outline.
  */
 
 import type { Accessor } from 'solid-js';
@@ -43,6 +43,12 @@ export interface PptxFontSource {
   search(query: string): FontEntry[];
   /** Resolves once `family` can be measured and drawn. */
   ensure(family: string): Promise<void>;
+  /**
+   * A CSS family that draws `family`'s name as the deck would (in its own
+   * face, or the one drawn instead), loaded on demand; absent, or resolving
+   * to undefined, when there is none to show.
+   */
+  preview?(family: string): Promise<string | undefined>;
 }
 
 /** Fonts every deck can use; the engine substitutes metric-compatible faces. */
