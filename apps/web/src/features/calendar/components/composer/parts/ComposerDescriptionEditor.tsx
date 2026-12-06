@@ -73,8 +73,12 @@ export function ComposerDescriptionEditor(
       data-disabled={model.fieldIsDisabled('description') || undefined}
       // A press on the icon or the field's edge edits too, as on the
       // row's other controls.
+      // Only presses on the field's own box: its menus portal elsewhere but
+      // still bubble here through Solid, and keep their own focus.
       onMouseDown={(event) => {
-        if (!field || field.contains(event.target as Node)) return;
+        const target = event.target as Node;
+        if (!field || field.contains(target)) return;
+        if (!event.currentTarget.contains(target)) return;
         if (model.fieldIsDisabled('description')) return;
         event.preventDefault();
         config.lexical.focus();

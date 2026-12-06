@@ -328,7 +328,7 @@ function JoinPair(props: { viewer: string; accountEmail: string }) {
         Join · {props.viewer} · later (left), starting soon or under way (right)
       </p>
       <div class="grid grid-cols-2 items-start gap-10">
-        <div class="w-105 min-w-0">
+        <div class="w-105 min-w-0 pl-3">
           <CalendarCallSummary
             choice={JOIN_CALL.kind}
             call={JOIN_CALL}
@@ -337,7 +337,7 @@ function JoinPair(props: { viewer: string; accountEmail: string }) {
             accountEmail={props.accountEmail}
           />
         </div>
-        <div class="w-105 min-w-0">
+        <div class="w-105 min-w-0 pl-3">
           <CalendarCallSummary
             choice={JOIN_CALL.kind}
             call={JOIN_CALL}

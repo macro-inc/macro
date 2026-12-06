@@ -51,22 +51,34 @@ function MobileComposerFields(props: ParentProps<MobileComposerProps>) {
     props.scrollElement,
     title
   );
-  // The description wraps: its icon sits on the first line's 44px.
+  // The description wraps: its icon sits on the first line's 44px. A tap on
+  // the row's icon or edge edits it too, so the whole row answers.
   const description = () => (
-    <SheetRow
-      icon={
-        <span class="flex h-11 items-center">
-          <TextIcon class="size-4" />
-        </span>
-      }
-      class="items-start"
+    <div
+      onClick={(event) => {
+        const target = event.target as Element;
+        if (!event.currentTarget.contains(target)) return;
+        if (target.closest('[contenteditable]')) return;
+        event.currentTarget
+          .querySelector<HTMLElement>('[contenteditable="true"]')
+          ?.focus();
+      }}
     >
-      <ComposerTextRow
-        field="description"
-        sheet
-        resolveAppLink={props.resolveAppLink}
-      />
-    </SheetRow>
+      <SheetRow
+        icon={
+          <span class="flex h-11 items-center">
+            <TextIcon class="size-4" />
+          </span>
+        }
+        class="items-start"
+      >
+        <ComposerTextRow
+          field="description"
+          sheet
+          resolveAppLink={props.resolveAppLink}
+        />
+      </SheetRow>
+    </div>
   );
   const footer = () => (
     <SheetFooter

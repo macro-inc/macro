@@ -39,6 +39,8 @@ type CallEditorProps = {
    * or join, or nothing when it has none.
    */
   readOnly?: boolean;
+  /** A read-only call's event span and account, for Join. */
+  join?: { start?: string; end?: string; accountEmail?: string };
 };
 
 function createCallChoices(props: CallEditorProps) {
@@ -105,7 +107,13 @@ export function DesktopCallEditor(props: CallEditorProps & { wide?: boolean }) {
       when={!props.readOnly}
       fallback={
         <Show when={props.value !== 'none'}>
-          <CalendarCallSummary choice={props.value} call={editor.call()} />
+          <CalendarCallSummary
+            choice={props.value}
+            call={editor.call()}
+            start={props.join?.start}
+            end={props.join?.end}
+            accountEmail={props.join?.accountEmail}
+          />
         </Show>
       }
     >
@@ -206,6 +214,9 @@ export function MobileCallEditor(props: CallEditorProps) {
           <CalendarCallSummary
             choice={props.value}
             call={editor.call()}
+            start={props.join?.start}
+            end={props.join?.end}
+            accountEmail={props.join?.accountEmail}
             showMark={false}
             trigger={(content, label) => (
               <Button
@@ -216,7 +227,7 @@ export function MobileCallEditor(props: CallEditorProps) {
                 aria-label={label()}
                 onClick={() => {
                   const call = editor.call();
-                  if (call) joinCalendarCall(call);
+                  if (call) joinCalendarCall(call, props.join?.accountEmail);
                 }}
               >
                 <PhoneCallMark kind={props.value} />

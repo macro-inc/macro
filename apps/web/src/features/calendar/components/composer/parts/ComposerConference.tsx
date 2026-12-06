@@ -8,7 +8,12 @@ export interface ComposerConferenceProps {
   hasChoice?: boolean;
   original: CalendarCallChoice;
   keepOrRemoveOnly?: boolean;
-  existing?: { url: string };
+  existing?: {
+    url: string;
+    start?: string;
+    end?: string;
+    accountEmail?: string;
+  };
   onChange: (value: CalendarCallChoice) => void;
   disabled?: boolean;
   wide?: boolean;
@@ -35,6 +40,7 @@ export function ComposerConference(props: ComposerConferenceProps) {
       wide={props.wide}
       defaultOpen={props.defaultOpen}
       readOnly={props.readOnly}
+      join={props.existing}
     />
   );
 }

@@ -102,6 +102,9 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
         if (!event) return undefined;
         return {
           url: calendarMacroCallUrl(event) ?? event.conferenceUrl ?? '',
+          start: event.start,
+          end: event.end,
+          accountEmail: event.calendar.emailAddress,
         };
       },
       get isEdit() {

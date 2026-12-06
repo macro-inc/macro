@@ -25,6 +25,11 @@ export interface CalendarComposerOptions {
   /** Original saved link, never a draft link generated before save. */
   existingConference?: {
     url: string;
+    /** The saved event's span, so Join stands out as it starts. */
+    start?: string;
+    end?: string;
+    /** The calendar's account, which Join signs in as. */
+    accountEmail?: string;
   };
   disabled?: boolean;
   isEdit?: boolean;

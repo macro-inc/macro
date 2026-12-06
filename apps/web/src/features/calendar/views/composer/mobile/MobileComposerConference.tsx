@@ -22,6 +22,7 @@ export function MobileComposerConference() {
         hasChoice={model.controller.conferenceHasChoice()}
         existing={existing()}
         readOnly={!model.conferenceEditable()}
+        join={model.existingConference()}
         disabled={model.fieldIsDisabled('conference')}
         onChange={(choice) => model.controller.setField('conference', choice)}
       />

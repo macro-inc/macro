@@ -243,6 +243,14 @@ function LocationField(
       fallback={<SheetRow icon={props.icon}>{props.children}</SheetRow>}
     >
       <TextField.Surface
+        // A press on the icon or the box's edge keeps the caret in the field.
+        onMouseDown={(event) => {
+          const input = event.currentTarget.querySelector('input');
+          if (!input || event.target === input) return;
+          if (!event.currentTarget.contains(event.target as Node)) return;
+          event.preventDefault();
+          input.focus();
+        }}
         class={cn(
           'flex h-9 min-h-0 items-center gap-2 px-3 py-0 keyboard:has-focus-visible:border-transparent not-touch:has-enabled:hover:overlay-button-tertiary-hover',
           icon && '-ml-3 w-[calc(100%+--spacing(3))]'
