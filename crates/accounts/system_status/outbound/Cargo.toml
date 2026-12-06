@@ -1,0 +1,25 @@
+[package]
+edition = "2024"
+name = "system_status_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+postgres = ["dep:sqlx"]
+connection_gateway = ["dep:connection_gateway_client", "dep:serde_json"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+chrono = { workspace = true, features = ["serde"] }
+connection_gateway_client = { workspace = true, optional = true }
+macro_user_id = { workspace = true }
+serde_json = { workspace = true, optional = true }
+sqlx = { workspace = true, optional = true }
+system_status_core = { workspace = true, default-features = false  }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true, features = ["serde", "v7"] }
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }
+serde_json = { workspace = true }

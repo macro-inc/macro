@@ -82,6 +82,8 @@ import type { CreateEntityMentionRequest } from './generated/schemas/createEntit
 import type { CreateEntityMentionResponse } from './generated/schemas/createEntityMentionResponse';
 import type { CreateMarkdownDocumentRequest } from './generated/schemas/createMarkdownDocumentRequest';
 import type { CreateMarkdownHandler200 } from './generated/schemas/createMarkdownHandler200';
+import type { CreatePresentationRequest } from './generated/schemas/createPresentationRequest';
+import type { CreatePresentationResponse } from './generated/schemas/createPresentationResponse';
 import type { CreateProjectResponse } from './generated/schemas/createProjectResponse';
 import type { CreateSkillHandler200 } from './generated/schemas/createSkillHandler200';
 import type { CreateSkillRequest } from './generated/schemas/createSkillRequest';
@@ -1563,6 +1565,13 @@ export const storageServiceClient = {
     });
   },
 
+  async createPresentation(request: CreatePresentationRequest) {
+    return await dssFetch<CreatePresentationResponse>(
+      '/documents/create_presentation',
+      { method: 'POST', body: JSON.stringify(request) }
+    );
+  },
+
   async createSpreadsheetDocument(request: {
     documentName: string;
     projectId?: string;
@@ -1867,6 +1876,17 @@ export const storageServiceClient = {
       return err(result.error);
     }
     return result;
+  },
+
+  /** A PNG an AI tool rendered from this deck, read with the viewer's access. */
+  async getPresentationRender(args: {
+    documentId: string;
+    fileId: string;
+  }): Promise<Result<Uint8Array, ResultError<FetchWithTokenErrorCode>[]>> {
+    return dssFetch<Uint8Array>(
+      `/documents/${encodeURIComponent(args.documentId)}/presentation/renders/${encodeURIComponent(args.fileId)}`,
+      { method: 'GET' }
+    );
   },
 
   async fetchCachedSnapshot(

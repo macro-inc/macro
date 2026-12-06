@@ -1,11 +1,11 @@
 id: rust-agent-session-funding-admits
 language: rust
 severity: error
-message: Admit agent session work through agent_api_keys::domain::SessionFunding, never by asking billing for AiFeature::AgentSession yourself.
+message: Admit agent session work through agent_api_keys_core::SessionFunding, never by asking billing for AiFeature::AgentSession yourself.
 note: |-
   Whether an agent session's work runs on the agent's own key or on the
   owner's Macro allowance is decided once, by `SessionFunding`
-  (`crates/agent_api_keys/src/domain/funding.rs`): `admit` when the harness
+  (`crates/ai/teammates/agent_api_keys/core/src/funding.rs`): `admit` when the harness
   opens a session or accepts a turn, `fund_turn` before the in-memory runtime
   runs one. A second caller of `AiAdmissionService::admit` with a session
   feature is a second answer, which is how opening a session refused agents
@@ -15,7 +15,7 @@ note: |-
   domain and `agent_inmem`, `rust-agent-session-runtimes-hold-no-admission`
   refuses the admission service itself. Tests are exempt.
 ignores:
-  - crates/agent_api_keys/src/domain/funding.rs
+  - crates/ai/teammates/agent_api_keys/core/src/funding.rs
   - services/agent_harness_service/src/anthropic_gateway.rs
   - services/agent_harness_service/src/anthropic_gateway/brain.rs
   - services/agent_harness_service/src/speech_gateway/voices.rs

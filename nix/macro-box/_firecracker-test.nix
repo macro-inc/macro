@@ -34,6 +34,7 @@ let
       name = "Agent computer";
       role = "agent";
       deployment = {
+        environment = "local";
         agent_harness_url = "http://127.0.0.1:41009/agent-harness/";
         document_storage_url = "http://127.0.0.1:41009/dss";
         app_url = "http://127.0.0.1:41009";

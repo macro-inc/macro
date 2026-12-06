@@ -1,8 +1,10 @@
+import { t } from '@app/lib/i18n';
 import { ItemPreview } from '@core/component/ItemPreview';
 import ChatCircleDots from '@icon/system/regular/chat-circle-dots.svg';
 import PencilSimple from '@icon/system/regular/pencil-simple.svg';
 import Smiley from '@icon/system/regular/smiley.svg';
 import Trash from '@icon/system/regular/trash.svg';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, Show, Suspense } from 'solid-js';
 import { BaseTool } from './BaseTool';
 import { Tool } from './Tool';
@@ -10,7 +12,7 @@ import { createToolRenderer } from './ToolRenderer';
 
 function ChannelPreview(props: { channelId: string }) {
   return (
-    <Suspense>
+    <Suspense fallback={<Skeleton.Chip label={t('documentLoading.preview')} />}>
       <ItemPreview
         class="inline-flex align-middle ring-0"
         id={props.channelId}

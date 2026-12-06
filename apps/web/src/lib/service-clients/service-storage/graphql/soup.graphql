@@ -1000,6 +1000,7 @@ fragment MailAccountFields on GraphqlEmailLink {
   isPrimary
   needsReauth
   draftIsSignal
+  senderName
   settings { signature signatureOnRepliesForwards }
 }
 

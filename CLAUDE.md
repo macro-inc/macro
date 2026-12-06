@@ -16,12 +16,16 @@ frontend). `AGENTS.md` symlinks to `CLAUDE.md`; edit `CLAUDE.md` only.
 | Path | Contents |
 | --- | --- |
 | `apps/web/` | Web & Tauri app ([web guide](apps/web/AGENTS.md)). Other apps/packages live under `apps/`, `packages/`. |
-| `services/`, `crates/` | Deployable services/workers (`Cargo.toml` package names) and reusable backend libraries; MacroDB migrations in `crates/macro_db_client/migrations/`. |
+| `services/`, `crates/` | Deployable services/workers (`Cargo.toml` package names) and reusable backend libraries grouped by feature (`crates/<group>/<crate>`, [index](crates/AGENTS.md)); MacroDB migrations in `crates/macro_db/macro_db_client/migrations/`. |
 | `packages/{muppet,teammate,starter-agent}/` | Hosted agent teammate runtime (`docs/design/agent-teammates.md`). |
 | `infra/`, `tooling/` | Pulumi/local infra and dev scripts / imported `just` recipes. |
 | `checks/`, `rules/ast-grep/` | Python repo checks and ast-grep code rules run by `just check` and CI. |
 | `.agents/{rules,skills,agents,templates}/` | Path-scoped rules, task skills, subagents (`auditor`, `browser-verifier`, `db-reviewer`, `prior-art`), and doc templates. |
 | `postmortems/`, `docs/` | Bug-fix postmortems ([format](postmortems/README.md)) and guides/architecture/runbooks ([index](docs/README.md)). |
+
+Hexagonal families live at `crates/<group>[/<subgroup>]/<name>/{core,inbound,outbound,cli}`:
+depend on the layer packages; guidance and shared assets stay at the family
+root. `python3 checks/run.py` verifies placement and boundaries.
 
 ## Read when relevant
 

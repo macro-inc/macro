@@ -8,16 +8,15 @@ import type {
   ShapeOutline,
   SmartArtNodeOutline,
 } from '@core/pptx-engine/types';
-import { fireAndForget } from '@core/util/fireAndForget';
 import CaretLeft from '@icon/system/regular/caret-left.svg';
 import CaretRight from '@icon/system/regular/caret-right.svg';
+import { Telemetry } from '@macro-inc/observability';
 import { createSignal, For, onCleanup, Show } from 'solid-js';
 import { nodeBox, PROMPT } from '../../core/smartart';
+import { createLatestSender } from '../../primitives/create-latest-sender';
 import type { SmartArtState } from '../../primitives/create-smart-art';
 import { SmartArtTextPane } from './text-pane';
 
-/** How long typing pauses before the text reaches the graphic. */
-const TYPING_DELAY = 150;
 /** The Text Pane's width in CSS pixels (see `SmartArtTextPane`). */
 const PANE_WIDTH = 240;
 
@@ -74,14 +73,18 @@ function NodeEditor(props: {
   // Text goes to this graphic even if it is deselected first.
   const at = s().target();
   const node = props.node.id;
-  let timer: ReturnType<typeof setTimeout> | undefined;
   let sent = props.node.text;
+  // Each keystroke goes out at once; while one is applying, the latest waits.
+  const sender = createLatestSender(
+    (text: string) => s().setText(node, text, at),
+    (error) => Telemetry.error(error, { surface: 'pptx-editor' })
+  );
+  onCleanup(s().registerPending(() => sender.flush()));
   const commit = () => {
-    clearTimeout(timer);
     const text = value();
     if (text === sent) return;
     sent = text;
-    fireAndForget(s().setText(node, text, at), 'pptx-editor');
+    sender.push(text);
   };
   onCleanup(commit);
   if (seed !== undefined) queueMicrotask(commit);
@@ -118,8 +121,7 @@ function NodeEditor(props: {
       onContextMenu={(e) => e.stopPropagation()}
       onInput={(e) => {
         setValue(e.currentTarget.value);
-        clearTimeout(timer);
-        timer = setTimeout(commit, TYPING_DELAY);
+        commit();
       }}
       onKeyDown={(e) => {
         e.stopPropagation();

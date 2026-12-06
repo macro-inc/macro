@@ -141,11 +141,14 @@ export function createPresentationCollabSession(
   let disposed = false;
   let started = false;
 
+  // Edits go to the sync service as they are made; the local log is for
+  // replay after a reload, not a step before peers see them.
   const wal = new WALSyncer(
     walStore,
     (updates) =>
       connection()?.source.pushUpdate(updates) ?? Promise.resolve(false),
-    options.documentId
+    options.documentId,
+    { sendBeforeStored: true }
   );
 
   const awareness = createAwareness<

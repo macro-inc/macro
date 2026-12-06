@@ -1,8 +1,8 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
 import type { ComputerStatus, ComputerUsage } from '@service-auth/computers';
 import type { Harness as RegisteredHarness } from '@service-storage/client';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { type JSX, Show } from 'solid-js';
 import { MachineRow } from '../../components/connected-runtimes-section';
 import { StatusDot } from '../../integration-ui';
@@ -74,8 +74,12 @@ function ComputerSubtitle(props: {
       {[computerSpecs(props.computer), state()].filter(Boolean).join(' · ')}
       <Show when={!state() && props.claude.kind === 'loading'}>
         {' · '}
-        <ListSkeleton.Bar class="inline-block h-2.5 w-28 rounded-full align-middle" />
-        <span class="sr-only">{t('common.loading')}</span>
+        <Skeleton.Root
+          label={t('common.loading')}
+          class="inline-flex align-middle"
+        >
+          <Skeleton.Line size="xs" width={112} />
+        </Skeleton.Root>
       </Show>
     </span>
   );

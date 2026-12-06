@@ -1,6 +1,7 @@
 import 'temporal-polyfill/global';
 import { expect, test } from 'bun:test';
 import { aboutSection } from '../../capabilities/about/prompt.ts';
+import { dangers } from '../../capabilities/browser/danger.ts';
 import { textInstructions } from '../../capabilities/browser/fast/text.ts';
 import { weighPrompt } from '../../capabilities/calls/asks.ts';
 import {
@@ -51,6 +52,7 @@ import {
 import { diagnosisRequest } from '../../capabilities/telemetry/diagnosis.ts';
 import { ourMessage } from '../../capabilities/telemetry/failures.ts';
 import { settingsSection } from '../../context/settings.ts';
+import owner from '../charter/owner.md' with { type: 'text' };
 import { charter } from '../charter.ts';
 import { currentTime } from '../current-time.ts';
 import { fill } from '../fill.ts';
@@ -519,6 +521,13 @@ test('charter', () => {
         '## Standing instructions\n\n- 2026-11-30: write {{this}} as is.\n',
     })
   ).toContain('{{this}}');
+});
+
+test("the owner's approvals are one list, one bullet per typed danger", () => {
+  const named = [...owner.matchAll(/\(`([a-z_]+)`\)[;.]\n/g)].map(
+    ([, danger]) => danger
+  );
+  expect(named).toEqual([...dangers]);
 });
 
 test('the charter is the base, then the principles, then the standing instructions', () => {

@@ -19,7 +19,7 @@ Debug page: `/props-debug` (LOCAL_ONLY).
 settles and the source emits a newer property, and drops it if the save fails.
 The entity editor also passes the names its picker showed, and `Property.Text`
 and `ProjectLinkPill` show them while the picked entity's own read loads, so a
-pick never reads "Loading…". This holds only while the Root stays mounted: key rows by
+pick never shows a loading line. This holds only while the Root stays mounted: key rows by
 definition ID, not property ID or object identity, so a property's first save
 (which assigns its ID) and later emissions keep the same Root. Pass its
 children as a function (`{(property) => ...}`) and render from that
@@ -140,7 +140,7 @@ holds until its properties are read. A property that holds several values
 (select, entity or Link) lists nothing and changes nothing until then: a save
 sends the whole value, so a pick would drop the values it hasn't read. A
 property that holds one value is replaced either way and stays editable.
-`SavedValueStatus` shows "Loading …" or, when the read fails, "Couldn't load
+`SavedValueStatus` shows skeleton rows or, when the read fails, "Couldn't load
 this item's …" in place of the rows. Tag assignment waits only while the tags
 load, since unread tags would all look unapplied; a failed read still allows
 tagging, as its saves are additions and removals the server merges. An

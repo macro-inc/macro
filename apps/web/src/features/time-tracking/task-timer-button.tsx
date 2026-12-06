@@ -9,7 +9,7 @@ export function TaskTimerButton(props: { taskId: string }): JSX.Element {
   const flag = useFeatureFlag(enableTimeTracking);
   return (
     <Show when={flag().enabled}>
-      <Suspense>
+      <Suspense fallback={null}>
         <TimeTrackingProvider>
           <TaskTimerButtonView taskId={props.taskId} />
         </TimeTrackingProvider>
