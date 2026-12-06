@@ -1,11 +1,13 @@
 ---
-pr: 0
+pr: 14267
 title: "fix(email): order forwarded attachment registration and removal"
 date: 2026-12-06
 area: "email"
 crates:
   - "web"
 paths:
+  - "apps/web/src/features/email-compose/primitives/compose-persistence.test.ts"
+  - "apps/web/src/lib/queries/email/send-draft-lifecycle.test.ts"
   - "apps/web/src/features/email-compose/compose-adapter.ts"
   - "apps/web/src/features/email-compose/context/compose-capabilities.ts"
   - "apps/web/src/features/email-compose/core/draft-form-attachments.ts"
@@ -29,7 +31,7 @@ paths:
   - "apps/web/src/lib/queries/email/thread-fresh.test.ts"
   - "apps/web/src/lib/queries/email/thread.ts"
   - "apps/web/tests/email-e2e/attachment-draft.spec.ts"
-  - "postmortems/2026/2026-12-06-forwarded-attachment-writes.md"
+  - "postmortems/2026/2026-12-06-pr14267-forwarded-attachment-writes.md"
 severity: user-facing
 source: written
 ---
