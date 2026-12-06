@@ -210,12 +210,26 @@ export async function openCollaborativePresentation(
   options: CollaborativeEngineOptions
 ): Promise<PresentationEngine> {
   const key = newKey();
+  // Each undo step carries an id from when it is made, kept as it moves
+  // between the undo and redo stacks (a pop is followed by its push).
+  let nextStep = 1;
+  let poppedStep: number | undefined;
   const undo = new UndoManager(doc, {
     mergeInterval: 0,
     maxUndoSteps: 200,
     // Versions stored elsewhere (an agent's edit) are no one's undo step.
     excludeOriginPrefixes: [FILE_VERSION_ORIGIN, IMPORT_ORIGIN],
+    onPush: () => {
+      const value = poppedStep ?? nextStep++;
+      poppedStep = undefined;
+      return { value, cursors: [] };
+    },
+    onPop: (_isUndo, { value }) => {
+      poppedStep = typeof value === 'number' ? value : undefined;
+    },
   });
+  const stepOf = (value: unknown) =>
+    typeof value === 'number' ? value : undefined;
   const remoteListeners = new Set<
     (result: EditResult, history: HistoryState) => void
   >();
@@ -229,6 +243,8 @@ export async function openCollaborativePresentation(
   const history = (): HistoryState => ({
     canUndo: undo.canUndo(),
     canRedo: undo.canRedo(),
+    undoStep: stepOf(undo.topUndoValue()),
+    redoStep: stepOf(undo.topRedoValue()),
   });
 
   const notify = (result: EditResult) => {
@@ -309,6 +325,8 @@ export async function openCollaborativePresentation(
         else undo.redo();
       } finally {
         capturing = false;
+        // A step that undid nothing pops without a push; its id is not reused.
+        poppedStep = undefined;
       }
       const result = await flushPending();
       return { result, history: history() };

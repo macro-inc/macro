@@ -1008,11 +1008,34 @@ export function PptxEditor() {
     }
     tableGesture = null;
     setTableRange(null);
-    // A click on a selected SmartArt graphic picks the node under it.
-    if (!e.shiftKey && !toggle) {
-      const slide = session.currentSlide();
-      smartArt.pointerDown(slide ? hitTest(slide.shapes, at) : undefined, at);
+    // The second press of a double-click on text starts editing with the
+    // word selected while still down, so a drag from it selects by words
+    // instead of moving the shape.
+    const slide = session.currentSlide();
+    const hit =
+      clicks === 2 && !e.shiftKey && !toggle && !readonly() && !editor.editing()
+        ? slide && hitTest(slide.shapes, at)
+        : undefined;
+    if (
+      hit?.textEditable &&
+      hit.kind !== 'chart' &&
+      hit.kind !== 'table' &&
+      !hit.smartArt
+    ) {
+      e.preventDefault();
+      fireAndForget(
+        (async () => {
+          await editor.startEditing(hit.id, at, undefined, 'word', true);
+          pickEquationAt(at);
+        })(),
+        'pptx-editor'
+      );
+      focusInput();
+      return;
     }
+    // A click on a selected SmartArt graphic picks the node under it.
+    if (!e.shiftKey && !toggle)
+      smartArt.pointerDown(slide ? hitTest(slide.shapes, at) : undefined, at);
     editor.pointerDown(at, { shift: e.shiftKey, toggle, clicks });
     if (editor.editing()) {
       e.preventDefault();
@@ -1239,14 +1262,25 @@ export function PptxEditor() {
 
   const isMod = (e: KeyboardEvent) => e.metaKey || e.ctrlKey;
 
-  const undo = async () => {
+  // Undo while editing text stays in the text when the step only changed
+  // that text, as in PowerPoint; any other step ends editing first. Steps
+  // run one after another, so a quick second Ctrl+Z sees what the first did.
+  let lastStep: Promise<unknown> = Promise.resolve();
+  const step = async (redoing: boolean) => {
+    if (editor.editing() && (await editor.undoText(redoing))) {
+      focusInput();
+      return;
+    }
     if (editor.editing()) editor.stopEditing();
-    await session.undo();
+    await (redoing ? session.redo() : session.undo());
   };
-  const redo = async () => {
-    if (editor.editing()) editor.stopEditing();
-    await session.redo();
+  const queueStep = (redoing: boolean) => {
+    const next = lastStep.then(() => step(redoing));
+    lastStep = next.catch(() => {});
+    return next;
   };
+  const undo = () => queueStep(false);
+  const redo = () => queueStep(true);
 
   /** Shortcuts shared by the stage and the text being edited. */
   const sharedShortcut = (e: KeyboardEvent): boolean => {
