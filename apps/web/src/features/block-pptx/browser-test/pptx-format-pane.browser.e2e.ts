@@ -161,7 +161,7 @@ test('the Format pane tabs stay on one row for pictures', async ({ page }) => {
   expect(frame?.height).toBeLessThan(40);
 });
 
-test('Format background shows the layout background the slide follows', async ({
+test('Format background is a dialog showing the layout background the slide follows', async ({
   page,
 }) => {
   await open(page);
@@ -170,18 +170,69 @@ test('Format background shows the layout background the slide follows', async ({
   const empty = await screen(page, 480, 480);
   await page.mouse.click(empty.x, empty.y, { button: 'right' });
   await page.getByRole('menuitem', { name: 'Format background…' }).click();
-  const follow = page.getByTestId('pptx-background-reset');
+  const dialog = page.getByTestId('pptx-background-dialog');
+  await expect(dialog).toBeVisible();
+  const follow = dialog.getByTestId('pptx-background-reset');
   await expect(follow.getByRole('checkbox')).toBeChecked();
   await expect(
-    pane(page).getByRole('radio', {
+    dialog.getByRole('radio', {
       name: before?.kind === 'gradient' ? 'Gradient' : 'Solid',
       exact: true,
     })
   ).toBeChecked();
 
-  await choose(page, 'Gradient');
+  await dialog
+    .getByRole('radio', { name: 'Gradient', exact: true })
+    .locator('..')
+    .click();
   await expect
     .poll(async () => (await outline(page)).slides[0].background)
     .toMatchObject({ kind: 'gradient', own: true });
   await expect(follow.getByRole('checkbox')).not.toBeChecked();
+
+  // Follow the layout's background again, then close with Done.
+  await follow.getByText("Follow the layout's background").click();
+  await expect
+    .poll(async () => (await outline(page)).slides[0].background?.own)
+    .toBe(false);
+  await dialog.getByTestId('pptx-background-done').click();
+  await expect(dialog).toBeHidden();
+});
+
+test.describe('on a phone', () => {
+  test.use({
+    viewport: { width: 393, height: 852 },
+    isMobile: true,
+    hasTouch: true,
+  });
+
+  test('a color picked in the pane sheet applies and keeps the sheet open', async ({
+    page,
+  }) => {
+    await page.goto(
+      `/?deck=${encodeURIComponent(KITCHEN_SINK)}&autosave=0&phone`
+    );
+    await expect(page.getByTestId('pptx-thumbnail').first()).toBeVisible();
+    await formatTitle(page);
+    await choose(page, 'Solid');
+    await expect.poll(async () => (await title(page))?.fillKind).toBe('solid');
+    const before = (await title(page))?.fill;
+    await page.getByTestId('pptx-pane-fill-color').tap();
+    const swatches = page.locator(
+      '[data-popper-positioner] button[aria-label]'
+    );
+    await expect(swatches.first()).toBeVisible();
+    // A swatch other than the current color.
+    const count = await swatches.count();
+    let picked = false;
+    for (let i = count - 1; i >= 0 && !picked; i--) {
+      const swatch = swatches.nth(i);
+      const label = await swatch.getAttribute('aria-label');
+      if (!label || label === 'No color') continue;
+      await swatch.tap();
+      picked = true;
+    }
+    await expect.poll(async () => (await title(page))?.fill).not.toBe(before);
+    await expect(pane(page)).toBeVisible();
+  });
 });

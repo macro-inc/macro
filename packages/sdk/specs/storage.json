@@ -43474,9 +43474,23 @@
             "type": ["string", "null"],
             "description": "The name's cell (absent for a name the chart holds itself)."
           },
+          "series": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "The chart's series this range is for (0-based, in plot order), so a\nseries keeps its plot and formatting when an earlier one is removed.\nOnce any range names one, ranges without it are new series and series\nno range names are removed; with none, series match by position.",
+            "minimum": 0
+          },
+          "sizes": {
+            "type": ["string", "null"],
+            "description": "A bubble series' sizes, as long as its values."
+          },
           "values": {
             "type": "string",
-            "description": "The values: one row or column, as long as the categories."
+            "description": "The values (y values of a scatter or bubble series): one row or\ncolumn, as long as the categories."
+          },
+          "x": {
+            "type": ["string", "null"],
+            "description": "A scatter or bubble series' x values, as long as its values."
           }
         },
         "additionalProperties": false
