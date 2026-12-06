@@ -7,6 +7,7 @@ use crate::domain::model::{PropertyRow, SystemPropertyKey};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{Pool, Postgres};
 
+mod agent_migration;
 mod start_date_migration;
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
