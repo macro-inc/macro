@@ -4,6 +4,10 @@
  * ribbon. What each control does comes from `RibbonEnv`.
  */
 
+import {
+  makePersistedState,
+  type PersistenceStorage,
+} from '@app/lib/persistence';
 import type {
   DeckOutline,
   PresetPath,
@@ -11,6 +15,9 @@ import type {
   SlideOutline,
 } from '@core/pptx-engine/types';
 import { createLabelCollapse } from '@core/signal/create-label-collapse';
+import CaretDown from '@icon/system/regular/caret-down.svg';
+import CaretUp from '@icon/system/regular/caret-up.svg';
+import { Button } from '@ui/components/Button';
 import {
   createContext,
   createEffect,
@@ -29,7 +36,11 @@ import type { DeckSetup } from '../../primitives/create-deck-setup';
 import type { EditorCommands } from '../../primitives/create-editor-commands';
 import type { EquationEditor } from '../../primitives/create-equation-editor';
 import type { ViewOptionsState } from '../../primitives/create-view-options';
-import { type RibbonLayout, RibbonLayoutContext } from './controls';
+import {
+  type RibbonLayout,
+  RibbonLayoutContext,
+  type RibbonLevel,
+} from './controls';
 import type { ReviewEnv } from './review-tab';
 import type { ShapeGeometryCommands } from './shape-geometry-menus';
 
@@ -157,19 +168,23 @@ function byPosition(a: RibbonGroupEntry, b: RibbonGroupEntry): number {
     : 1;
 }
 
+/** A group's steps down, in order: small buttons, icons only, folded. */
+const STEPS = ['small', 'icons', 'folded'] as const;
+
 function createRibbonFit(refocus: () => void) {
   const [row, setRow] = createSignal<HTMLDivElement>();
   const [groups, setGroups] = createSignal<readonly RibbonGroupEntry[]>([]);
   let next = 0;
-  // Read when measuring, after the groups have their elements.
-  const rightmostFirst = () =>
+  // Read when measuring, after the groups have their elements. As in
+  // PowerPoint, the rightmost group steps all the way down (small buttons,
+  // icons, folded into one button) before the next one gives anything up,
+  // so the commands on the left keep their size longest.
+  const steps = () =>
     [...groups()]
       .sort(byPosition)
       .reverse()
-      .map((group) => group.id);
-  const collapsed = createLabelCollapse(row, rightmostFirst, {
-    watchContent: true,
-  });
+      .flatMap((group) => STEPS.map((step) => `${group.id}|${step}`));
+  const collapsed = createLabelCollapse(row, steps, { watchContent: true });
   const layout: RibbonLayout = {
     refocus,
     register(label, element) {
@@ -178,7 +193,12 @@ function createRibbonFit(refocus: () => void) {
       onCleanup(() => setGroups((all) => all.filter((g) => g !== group)));
       return group.id;
     },
-    collapsed,
+    level: (id) =>
+      STEPS.reduce<RibbonLevel>(
+        (level, step) =>
+          collapsed(`${id}|${step}`) ? ((level + 1) as RibbonLevel) : level,
+        0
+      ),
   };
   return { setRow, layout };
 }
@@ -199,12 +219,58 @@ export function Ribbon(props: {
   active?: string;
   /** Receives a function that switches tabs (to show a contextual tab). */
   controller?: (setActive: (id: string) => void) => void;
+  /** Where the Show tabs only choice is kept between visits. */
+  tabsOnlyStorage?: PersistenceStorage<boolean>;
 }) {
   const [active, setActiveRaw] = createSignal('home');
+  // PowerPoint's "Show tabs only": the body opens over the slide while a tab
+  // is clicked, and closes after a command or a click elsewhere.
+  const [tabsOnly, setTabsOnly] = makePersistedState(createSignal(false), {
+    storages: props.tabsOnlyStorage ? [props.tabsOnlyStorage] : [],
+  });
+  const [peek, setPeek] = createSignal(false);
+  const toggleTabsOnly = () => {
+    setPeek(false);
+    setTabsOnly((on) => !on);
+  };
+  const onKeyDown = (event: KeyboardEvent) => {
+    // Only for the editor that has the keyboard (or none has it).
+    const active = document.activeElement;
+    const editor = root?.parentElement;
+    if (active && active !== document.body && !editor?.contains(active)) return;
+    if (event.key === 'F1' && (event.ctrlKey || event.metaKey)) {
+      event.preventDefault();
+      toggleTabsOnly();
+    }
+  };
+  let root: HTMLDivElement | undefined;
+  const onPointerDown = (event: PointerEvent) => {
+    if (!peek()) return;
+    const target = event.target;
+    // Menus are portaled: a click in one belongs to the ribbon.
+    if (
+      target instanceof Node &&
+      (root?.contains(target) ||
+        (target instanceof Element && target.closest('[data-ribbon-menu]')))
+    )
+      return;
+    setPeek(false);
+  };
+  document.addEventListener('keydown', onKeyDown);
+  document.addEventListener('pointerdown', onPointerDown);
+  onCleanup(() => {
+    document.removeEventListener('keydown', onKeyDown);
+    document.removeEventListener('pointerdown', onPointerDown);
+  });
   const [tablist, setTablist] = createSignal<HTMLDivElement>();
   const setActive = (id: string) => {
     setActiveRaw(id);
     props.onTabChange?.(id);
+  };
+  const chooseTab = (id: string) => {
+    // With tabs only, clicking the open tab again closes it.
+    if (tabsOnly()) setPeek((open) => !(open && current()?.id === id));
+    setActive(id);
   };
   props.controller?.(setActive);
   const current = () =>
@@ -245,8 +311,10 @@ export function Ribbon(props: {
   return (
     <RibbonContext.Provider value={props.env}>
       <div
-        class="flex shrink-0 flex-col border-edge-muted border-b bg-panel"
+        ref={root}
+        class="relative flex shrink-0 flex-col border-edge-muted border-b bg-panel"
         data-testid="pptx-toolbar"
+        data-tabs-only={tabsOnly()}
         data-pptx-region="ribbon"
         onPointerDown={holdFocus}
         onMouseDown={holdFocus}
@@ -274,7 +342,7 @@ export function Ribbon(props: {
                       current()?.id !== tab.id && !tab.contextual,
                     'text-accent': !!tab.contextual,
                   }}
-                  onClick={() => setActive(tab.id)}
+                  onClick={() => chooseTab(tab.id)}
                 >
                   {tab.label}
                   <Show when={current()?.id === tab.id}>
@@ -286,13 +354,42 @@ export function Ribbon(props: {
           </div>
           <div class="min-w-0 flex-1" />
           <div class="flex shrink-0 items-center">{props.end}</div>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            class="size-6"
+            aria-label={tabsOnly() ? 'Always show ribbon' : 'Show tabs only'}
+            tooltip={{
+              content: tabsOnly() ? 'Always show ribbon' : 'Show tabs only',
+              shortcut: 'Ctrl+F1',
+            }}
+            data-testid="pptx-ribbon-tabs-only"
+            onClick={toggleTabsOnly}
+          >
+            <Show when={tabsOnly()} fallback={<CaretUp class="size-3.5" />}>
+              <CaretDown class="size-3.5" />
+            </Show>
+          </Button>
         </div>
         <div
           ref={setRow}
           role="toolbar"
           aria-label={current()?.label}
           data-testid="pptx-ribbon-row"
-          class="flex h-10 items-center overflow-x-auto overflow-y-hidden px-1.5 [scrollbar-width:thin]"
+          hidden={tabsOnly() && !peek()}
+          class="flex h-[6.25rem] items-stretch overflow-x-auto overflow-y-hidden py-1 pr-8 pl-1.5 [scrollbar-width:thin]"
+          classList={{
+            'absolute inset-x-0 top-full z-20 border-edge-muted border-b bg-panel shadow-lg':
+              tabsOnly() && peek(),
+          }}
+          onClick={(event) => {
+            // A command run from the opened body closes it, as in PowerPoint;
+            // a menu or field keeps it open until it is done.
+            if (!tabsOnly() || !(event.target instanceof Element)) return;
+            const control = event.target.closest('button');
+            if (control && !control.hasAttribute('aria-expanded'))
+              setPeek(false);
+          }}
         >
           <RibbonLayoutContext.Provider value={layout}>
             {/* Keyed by id: tab lists rebuilt for a new selection must not

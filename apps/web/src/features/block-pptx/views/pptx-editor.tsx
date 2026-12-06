@@ -256,6 +256,7 @@ export function PptxEditor() {
   const session = createPresentationSession({
     engine,
     persist: context.persist,
+    storedVersion: context.storedVersion,
     canEdit: context.canEdit,
     notifyError: context.notifyError,
     notifyInfo: context.notifyInfo,
@@ -2619,6 +2620,7 @@ export function PptxEditor() {
         tabs={tabs()}
         active={ribbonTab()}
         keepFocus={!!editor.editing()}
+        tabsOnlyStorage={context.ribbonTabsOnly}
         onTabChange={setRibbonTab}
         controller={(set) => {
           showRibbonTab = set;
