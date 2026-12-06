@@ -1,0 +1,33 @@
+apps/web/src/lib/i18n/locales/en.ts
+  s_4ab79a8a8ed333::t_0fb6f04e969583 92
+  s_4ab79a8a8ed333::t_fe65bb5b9d5b7f 2
+apps/web/src/features/property/agent-assignee/AgentGlyph.tsx
+  s_4ab79a8a8ed333::t_2a53c38f8e9a83 1-39
+apps/web/src/features/property/agent-assignee/agent-assignee.test.ts
+  s_4ab79a8a8ed333::t_1e8a14ee5beb86 57-60
+  s_4ab79a8a8ed333::t_d9dd7d4ffb8cd0 1-10,12-56,61-67,72-133
+  s_4ab79a8a8ed333::t_b417b21d42e8dc 11,68-71
+apps/web/src/features/property/agent-assignee/agent-assignee.ts
+  s_4ab79a8a8ed333::t_fcddf01377d227 1-45,52-132
+  s_4ab79a8a8ed333::t_b417b21d42e8dc 46-51
+apps/web/src/lib/i18n/locales/en/agent-assignee.ts
+  s_4ab79a8a8ed333::t_36299260ac7a1b 7
+  s_4ab79a8a8ed333::t_fe65bb5b9d5b7f 1-6,8-15,17-21
+  s_4ab79a8a8ed333::t_0fb6f04e969583 16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b0161ead01c9154c9002f25c92c8e8b5e3325d7f",
+  "prompts": {},
+  "sessions": {
+    "s_4ab79a8a8ed333": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f09acfa5-22ad-47ba-8d41-65ee253feed2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
