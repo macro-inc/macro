@@ -387,9 +387,11 @@ fn registering_creates_the_entry_and_a_renewal_writes_only_into_one_that_exists(
 /// What DynamoDB answers a write whose condition fails.
 const CONDITION_FAILED: &str = r#"{"__type":"com.amazonaws.dynamodb.v20120810#ConditionalCheckFailedException","message":"The conditional request failed"}"#;
 
-/// Records a heartbeat through a registry whose DynamoDB answers every
-/// request with `status` and `body`, as the service's JSON protocol does,
-/// without retries.
+/// Records a heartbeat through a registry whose DynamoDB answers with
+/// `status` and `body`, as the service's JSON protocol does, without
+/// retries. The double answers only the conditional renewal of this
+/// gateway's entry and expects exactly one, so the replies are the
+/// renewal's.
 ///
 /// These adapter tests run in real time, as the workspace's other SDK tests
 /// against `wiremock` do: the SDK and the double talk over a real socket,
@@ -398,10 +400,23 @@ const CONDITION_FAILED: &str = r#"{"__type":"com.amazonaws.dynamodb.v20120810#Co
 async fn renew_against(status: u16, body: &'static str) -> Result<Recorded> {
     let server = wiremock::MockServer::start().await;
     wiremock::Mock::given(wiremock::matchers::method("POST"))
+        .and(wiremock::matchers::header(
+            "x-amz-target",
+            "DynamoDB_20120810.UpdateItem",
+        ))
+        .and(wiremock::matchers::body_partial_json(serde_json::json!({
+            "TableName": "connections",
+            "Key": {
+                "PK": { "S": GATEWAY_REGISTRY_PK },
+                "SK": { "S": "gateway-a" },
+            },
+            "ConditionExpression": "attribute_exists(#sk)",
+        })))
         .respond_with(
             wiremock::ResponseTemplate::new(status)
                 .set_body_raw(body, "application/x-amz-json-1.0"),
         )
+        .expect(1)
         .mount(&server)
         .await;
     let config = aws_sdk_dynamodb::Config::builder()
