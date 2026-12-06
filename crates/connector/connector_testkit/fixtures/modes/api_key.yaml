@@ -1,0 +1,15 @@
+# An API key typed into a form and proven by identify, SendGrid-like.
+id: api_key
+name: API key
+connect:
+  kind: form
+  credential: key
+  fields:
+    - { name: api_key, label: API key, secret: true }
+api:
+  hosts: [api.sendgrid.com]
+  auth: { kind: bearer }
+identify:
+  request: GET /v3/user/profile
+  account_id: /username
+  label: /first_name

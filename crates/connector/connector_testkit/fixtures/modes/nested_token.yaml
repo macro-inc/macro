@@ -1,0 +1,25 @@
+# Nested token and 200 ok:false, Slack-like: the user token at
+# authed_user.access_token, the team ID from the token response, the
+# slack_ok_false classifier, auth.revoke.
+id: nested_token
+name: Nested token
+connect:
+  kind: oauth2_code
+  authorize_url: https://slack.com/oauth/v2/authorize
+  token_url: https://slack.com/api/oauth.v2.access
+  revoke_url: https://slack.com/api/auth.revoke
+  params:
+    user_scope: "search:read,channels:history"
+  token_path: authed_user.access_token
+  token_config:
+    team_id: /team/id
+api:
+  hosts: [slack.com]
+  base_path: /api
+  auth: { kind: bearer }
+identify:
+  request: GET /auth.test
+  account_id: /user_id
+  label: /team
+hooks:
+  classify: slack_ok_false

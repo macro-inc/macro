@@ -1,0 +1,18 @@
+# A username and password typed into a form and sent as HTTP Basic,
+# Twilio-like.
+id: basic
+name: Basic
+connect:
+  kind: form
+  credential: basic
+  fields:
+    - { name: username, label: Account SID }
+    - { name: password, label: Auth token, secret: true }
+api:
+  hosts: [api.twilio.com]
+  base_path: /2010-04-01
+  auth: { kind: basic }
+identify:
+  request: GET /Accounts.json
+  account_id: /accounts/0/sid
+  label: /accounts/0/friendly_name

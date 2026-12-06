@@ -12,9 +12,12 @@ bytes = { workspace = true }
 connector_core = { workspace = true }
 futures = { workspace = true }
 http = { workspace = true }
+http-body = { workspace = true }
 http-body-util = { workspace = true }
 macro_user_id = { workspace = true }
 rand = { workspace = true }
+regex = { workspace = true }
+rsa = { workspace = true }
 serde_json = { workspace = true }
 serde_yaml = { workspace = true }
 sha2 = { workspace = true }
