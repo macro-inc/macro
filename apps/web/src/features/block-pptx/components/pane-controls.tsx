@@ -13,6 +13,7 @@ import { Telemetry } from '@macro-inc/observability';
 import { Button, Checkbox, Slider, Tabs } from '@ui';
 import { Select, selectTriggerClasses } from '@ui/components/Select';
 import {
+  type Accessor,
   type Component,
   children,
   createContext,
@@ -77,8 +78,9 @@ export function SidePaneFrame(props: PaneFrameProps) {
  * How right-side panes are framed: docked beside the slide, or (on phones,
  * chosen by the block's entry) a bottom sheet.
  */
-export const PaneFrameContext =
-  createContext<Component<PaneFrameProps>>(SidePaneFrame);
+export const PaneFrameContext = createContext<
+  Accessor<Component<PaneFrameProps>>
+>(() => SidePaneFrame);
 
 /** A right-side pane: title, close button, optional tabs, scrolling body. */
 export function PaneShell(props: PaneFrameProps) {
@@ -87,7 +89,7 @@ export function PaneShell(props: PaneFrameProps) {
   const actions = children(() => props.actions);
   return (
     <Dynamic
-      component={frame}
+      component={frame()}
       title={props.title}
       testId={props.testId}
       onClose={props.onClose}

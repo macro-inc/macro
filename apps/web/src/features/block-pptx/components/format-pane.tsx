@@ -25,6 +25,7 @@ import { boxOf } from '../core/geometry';
 import type { PaneSection } from '../core/panes';
 import { unionBounds } from '../core/selection';
 import { directionChoices } from '../core/text-direction';
+import { ApplyBackgroundToAll, BackgroundFields } from './background-dialog';
 import { EffectsPaneSections, PicturePaneSections } from './effects-pane';
 import { FillControls } from './fill-controls';
 import {
@@ -168,26 +169,36 @@ export function FormatPane(props: {
     }))
   );
   const title = () =>
-    props.section === 'text'
-      ? 'Format text'
-      : pictures()
-        ? 'Format picture'
-        : 'Format shape';
+    shapes().length === 0
+      ? 'Format background'
+      : props.section === 'text'
+        ? 'Format text'
+        : pictures()
+          ? 'Format picture'
+          : 'Format shape';
   return (
     <PaneShell
       title={title()}
       testId="pptx-format-pane"
       onClose={props.onClose}
       tabs={
-        <FormatTabs
-          section={props.section}
-          pictures={anyPicture()}
-          onSection={props.onSection}
-        />
+        <Show when={shapes().length > 0}>
+          <FormatTabs
+            section={props.section}
+            pictures={anyPicture()}
+            onSection={props.onSection}
+          />
+        </Show>
       }
     >
+      {/* Nothing selected: the slide's background, as in PowerPoint. */}
       <Show when={shapes().length === 0}>
-        <p class="p-4 text-ink-muted text-xs">Select a shape to format it.</p>
+        <PaneGroup title="Fill" testId="pptx-pane-background">
+          <BackgroundFields env={env} />
+          <div class="flex justify-end pt-1">
+            <ApplyBackgroundToAll env={env} />
+          </div>
+        </PaneGroup>
       </Show>
       <Show
         when={

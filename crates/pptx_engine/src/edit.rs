@@ -128,6 +128,7 @@ impl EditOp {
             | O::SetChartData { slide, .. }
             | O::SetChartCells { slide, .. }
             | O::SetChartType { slide, .. }
+            | O::SetSeriesChartType { slide, .. }
             | O::FormatChart { slide, .. } => Some(*slide),
             O::AddSlide { .. } => None,
             O::GroupShapes { slide, .. }
@@ -721,9 +722,31 @@ impl Presentation {
                 shape,
                 kind,
                 grouping,
+                style,
             } => {
                 let part = self.page_part(*slide)?;
-                chart::set_type(self, &part, *shape, kind, grouping.as_deref())?;
+                let choice = chart::TypeChoice {
+                    kind,
+                    grouping: grouping.as_deref(),
+                    style: style.as_deref(),
+                };
+                chart::set_type(self, &part, *shape, choice)?;
+            }
+            O::SetSeriesChartType {
+                slide,
+                shape,
+                series,
+                kind,
+                grouping,
+                secondary_axis,
+            } => {
+                let part = self.page_part(*slide)?;
+                let choice = chart::TypeChoice {
+                    kind,
+                    grouping: grouping.as_deref(),
+                    style: None,
+                };
+                chart::set_series_type(self, &part, *shape, *series, choice, *secondary_axis)?;
             }
             O::FormatChart {
                 slide,

@@ -9,6 +9,7 @@ use chrono::{DateTime, Duration, Utc};
 
 use crate::domain::claude_sign_in::{self, ClaudeSignInNotices, ClaudeSignInPass, ClaudeSignIns};
 use crate::domain::enrollment::{Enrollment, EnrollmentGeneration, EnrollmentIssueError};
+use crate::domain::guest::command::{self, GuestCommandRetention};
 use crate::domain::ids::{ComputerId, PairingId};
 use crate::domain::lifecycle::{
     Backoff, DAEMON_GRACE, Effect, EffectWorker, Event, Failure, HostId, Phase, TimerKind, backoff,
@@ -96,9 +97,9 @@ pub struct ComputerOperator<Repo, Machines, Registry, Time, SetupNotifier> {
     goldens_requested: std::sync::Mutex<
         std::collections::HashSet<(crate::domain::image_upgrade::UpgradeId, HostId)>,
     >,
-    /// Images new computers are created from, whose goldens the goldens
-    /// pass keeps ready on every admitting Firecracker host.
-    golden_images: Vec<crate::domain::image::GuestImage>,
+    /// The images new computers are created from, whose goldens the
+    /// goldens pass keeps ready on every admitting Firecracker host.
+    images: std::sync::Arc<dyn crate::domain::image::NewComputerImages>,
     /// Goldens the goldens pass last found failed, so it logs a failure
     /// when it starts and when it clears, not on every pass.
     failed_goldens: std::sync::Mutex<std::collections::HashSet<goldens::GoldenKey>>,
@@ -132,6 +133,7 @@ where
         notices: SetupNotifier,
         clock: Time,
         deployment: std::sync::Arc<dyn crate::domain::enrollment::DeploymentSource>,
+        images: std::sync::Arc<dyn crate::domain::image::NewComputerImages>,
     ) -> Result<Self, ComputerError> {
         let operator = Self {
             repo,
@@ -145,13 +147,23 @@ where
             upgrade_holder: uuid::Uuid::now_v7(),
             staging_requested: std::sync::Mutex::default(),
             goldens_requested: std::sync::Mutex::default(),
-            golden_images: Vec::new(),
+            images,
             failed_goldens: std::sync::Mutex::default(),
         };
         // Fleet connectivity is independent of the harness's other routes.
         // Keep the operator so its periodic passes can recover registration.
         let _ = operator.home_host().await;
         Ok(operator)
+    }
+
+    /// The same operator with other images for new computers.
+    #[cfg(test)]
+    pub(crate) fn with_new_computer_images(
+        mut self,
+        images: std::sync::Arc<dyn crate::domain::image::NewComputerImages>,
+    ) -> Self {
+        self.images = images;
+        self
     }
 
     /// Fire due timers; returns how many were due. A timer whose computer
@@ -223,6 +235,17 @@ where
         Notices: ClaudeSignInNotices,
     {
         claude_sign_in::notify_due(self.clock.now(), sign_ins, notices)
+            .await
+            .map_err(internal)
+    }
+
+    /// Expire teammate guest commands that will get no outcome, and delete
+    /// those past their retention; see [`command::prune`].
+    pub async fn prune_guest_commands<Store: GuestCommandRetention>(
+        &self,
+        store: &Store,
+    ) -> Result<command::Pruned, ComputerError> {
+        command::prune(store, self.clock.now())
             .await
             .map_err(internal)
     }

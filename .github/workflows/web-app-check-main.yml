@@ -1296,6 +1296,64 @@ jobs:
       - name: Teardown Nix
         if: always()
         uses: ./.github/actions/teardown-nix
+  test-changed:
+    needs:
+      - path-check
+    if: needs.path-check.outputs.should_run == 'true'
+    name: Test (changed files)
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=web-ci-vitest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Repo # zizmor: ignore[artipacked] check and preview steps run git and scripts from the checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          fetch-depth: '0'
+          filter: blob:none
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Prepare the blobless checkout
+        run: |
+          if git config extensions.partialclone >/dev/null; then git config --unset extensions.partialclone; fi
+          git config diff.renames false
+      - name: Mount Namespace cache volume
+        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        with:
+          cache: nix
+          path: |-
+            /home/runner/.bun/install/cache
+            ${{ github.workspace }}/node_modules
+            /home/runner/.cargo/registry
+            /home/runner/.cargo/git
+            /home/runner/.cache/.wasm-pack
+            /home/runner/.cache/vitest-modules
+            /home/runner/.cache/wasm-pkgs
+        continue-on-error: true
+      - name: Setup Nix
+        uses: ./.github/actions/setup-nix
+      - name: Setup
+        uses: ./.github/actions/setup-reqs-web
+      - name: Build agent-fold WASM for tests
+        run: just build-agent-fold-wasm
+        env:
+          WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs
+        timeout-minutes: 15
+        working-directory: apps/web
+      - name: Build natural-time WASM for tests
+        run: just build-natural-time-wasm
+        env:
+          WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs
+        timeout-minutes: 15
+        working-directory: apps/web
+      - name: Test changed files
+        run: bun run test --changed origin/main --passWithNoTests --silent=passed-only
+        env:
+          NODE_OPTIONS: --max-old-space-size=8192
+          VITEST_MODULE_CACHE_DIR: /home/runner/.cache/vitest-modules
+        working-directory: apps/web
+      - name: Teardown Nix
+        if: always()
+        uses: ./.github/actions/teardown-nix
   ios-native-check:
     name: iOS Native Check
     runs-on: namespace-profile-linux-tiny-no-cache

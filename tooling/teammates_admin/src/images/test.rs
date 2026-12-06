@@ -140,3 +140,58 @@ fn publish_reads_the_workflows_manifest() {
     );
     std::fs::remove_dir_all(directory).unwrap();
 }
+
+#[test]
+fn wait_staged_takes_a_version_and_a_timeout() {
+    let ImagesCommandLine::WaitStaged {
+        version,
+        timeout_minutes,
+    } = parse(&["wait-staged", "macro-box-agent/2026-12-04a"]).unwrap()
+    else {
+        panic!("not wait-staged");
+    };
+    assert_eq!(version.as_str(), "macro-box-agent/2026-12-04a");
+    assert_eq!(timeout_minutes, 180);
+    assert!(parse(&["wait-staged", "macro-box-agent/latest"]).is_err());
+}
+
+#[test]
+fn a_release_is_staged_pending_or_not_published() {
+    let release = |version: &str, staged: bool| ImageRelease {
+        version: ImageVersion::try_new(version).unwrap(),
+        source_sha: SourceSha::try_new(&"b".repeat(40)).unwrap(),
+        files: hosted_runtimes::domain::image_upgrade::ImageFiles::try_new(
+            ["vmlinux", "rootfs.ext4", "boot_args"]
+                .iter()
+                .map(|name| {
+                    serde_json::from_value(
+                        serde_json::json!({ "name": name, "sha256": "a".repeat(64), "bytes": 7 }),
+                    )
+                    .unwrap()
+                })
+                .collect(),
+        )
+        .unwrap(),
+        published_by: Actor::try_new("ci").unwrap(),
+        published_at: chrono::Utc::now(),
+        staged,
+    };
+    let releases = [
+        release("macro-box/2026-12-05a", false),
+        release("macro-box/2026-12-04a", true),
+    ];
+    let version = |version: &str| ImageVersion::try_new(version).unwrap();
+
+    assert_eq!(
+        staging(&releases, &version("macro-box/2026-12-04a")),
+        Staging::Staged
+    );
+    assert_eq!(
+        staging(&releases, &version("macro-box/2026-12-05a")),
+        Staging::Pending
+    );
+    assert_eq!(
+        staging(&releases, &version("macro-box/2026-12-06a")),
+        Staging::NotPublished
+    );
+}

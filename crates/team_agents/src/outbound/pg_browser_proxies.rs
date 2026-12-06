@@ -13,6 +13,7 @@
 //! line and events are reached through their indexes.
 
 use chrono::{DateTime, Utc};
+use macro_kms::{KmsCiphertext, KmsKeyArn, SchemeVersion, SealedDirect};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::{PgConnection, PgPool, Postgres, Transaction};
@@ -28,9 +29,8 @@ use crate::domain::browser_proxies::lease::{
 };
 use crate::domain::browser_proxies::{
     BrowserNetworkEvent, BrowserNetworkEventKind, BrowserNetworkEventReason, BrowserProxyStore,
-    CHECK_EVERY, CheckRecorded, EncryptedProxyCredentials, EventCursor, ExistingProxy, HeldLease,
-    ImportWrite, LEASE_STALE_AFTER, PoolCounts, ProxyAtGeneration, ProxyStatus, StoredProxy,
-    runs_direct,
+    CHECK_EVERY, CheckRecorded, EventCursor, ExistingProxy, HeldLease, ImportWrite,
+    LEASE_STALE_AFTER, PoolCounts, ProxyAtGeneration, ProxyStatus, StoredProxy, runs_direct,
 };
 
 #[cfg(test)]
@@ -138,8 +138,11 @@ impl PgBrowserProxyStore {
               AND p.country = (SELECT browser_proxy_country FROM team_agents WHERE user_id = $1)
               AND (p.expires_at IS NULL OR p.expires_at > clock_timestamp())
               AND p.lease_renewed_at > clock_timestamp() - $2::bigint * interval '1 second'
-            RETURNING p.id, p.scheme, p.host, p.port, p.country, p.credentials_ciphertext,
-                      p.kms_key_id, p.encryption_version, p.expires_at, p.generation,
+            RETURNING p.id, p.scheme, p.host, p.port, p.country,
+                      p.credentials_ciphertext AS "credentials_ciphertext: KmsCiphertext",
+                      p.kms_key_id AS "kms_key_id: KmsKeyArn",
+                      p.encryption_version AS "encryption_version: SchemeVersion",
+                      p.expires_at, p.generation,
                       clock_timestamp() AS "now!"
             "#,
             agent.as_ref(),
@@ -518,9 +521,9 @@ struct ProxyRow {
     host: String,
     port: i32,
     country: String,
-    credentials_ciphertext: Vec<u8>,
-    kms_key_id: String,
-    encryption_version: i16,
+    credentials_ciphertext: KmsCiphertext,
+    kms_key_id: KmsKeyArn,
+    encryption_version: SchemeVersion,
     expires_at: Option<DateTime<Utc>>,
     generation: i64,
 }
@@ -545,10 +548,10 @@ impl TryFrom<ProxyRow> for ProxyAtGeneration {
                     .and_then(NonZeroU16::new)
                     .ok_or(PgBrowserProxiesError::Malformed(StoredColumn::ProxyPort))?,
                 country: country(&row.country)?,
-                credentials: EncryptedProxyCredentials {
+                credentials: SealedDirect {
                     ciphertext: row.credentials_ciphertext,
                     kms_key_id: row.kms_key_id,
-                    encryption_version: row.encryption_version,
+                    version: row.encryption_version,
                 },
                 expires_at: row.expires_at,
             },
@@ -576,9 +579,9 @@ async fn insert_add(
         proxy.host.as_str(),
         i32::from(proxy.port.get()),
         proxy.country.to_string(),
-        proxy.credentials.ciphertext,
-        proxy.credentials.kms_key_id,
-        proxy.credentials.encryption_version,
+        &proxy.credentials.ciphertext as &KmsCiphertext,
+        &proxy.credentials.kms_key_id as &KmsKeyArn,
+        proxy.credentials.version as SchemeVersion,
         proxy.expires_at,
     )
     .execute(connection)
@@ -612,9 +615,9 @@ async fn write_replace(
         proxy.id,
         proxy.scheme.to_string(),
         proxy.country.to_string(),
-        proxy.credentials.ciphertext,
-        proxy.credentials.kms_key_id,
-        proxy.credentials.encryption_version,
+        &proxy.credentials.ciphertext as &KmsCiphertext,
+        &proxy.credentials.kms_key_id as &KmsKeyArn,
+        proxy.credentials.version as SchemeVersion,
         proxy.expires_at,
         generation,
     )
@@ -814,8 +817,11 @@ impl BrowserProxyStore for PgBrowserProxyStore {
             UPDATE agent_browser_proxies
             SET lease_renewed_at = $2
             WHERE lease_agent_id = $1
-            RETURNING id, scheme, host, port, country, credentials_ciphertext, kms_key_id,
-                      encryption_version, expires_at, generation
+            RETURNING id, scheme, host, port, country,
+                      credentials_ciphertext AS "credentials_ciphertext: KmsCiphertext",
+                      kms_key_id AS "kms_key_id: KmsKeyArn",
+                      encryption_version AS "encryption_version: SchemeVersion",
+                      expires_at, generation
             "#,
             agent.as_ref(),
             now,
@@ -946,8 +952,11 @@ impl BrowserProxyStore for PgBrowserProxyStore {
         let row = sqlx::query_as!(
             ProxyRow,
             r#"
-            SELECT id, scheme, host, port, country, credentials_ciphertext, kms_key_id,
-                   encryption_version, expires_at, generation
+            SELECT id, scheme, host, port, country,
+                   credentials_ciphertext AS "credentials_ciphertext: KmsCiphertext",
+                   kms_key_id AS "kms_key_id: KmsKeyArn",
+                   encryption_version AS "encryption_version: SchemeVersion",
+                   expires_at, generation
             FROM agent_browser_proxies
             WHERE lease_agent_id = $1
               AND status = 'healthy'
@@ -1030,8 +1039,11 @@ impl BrowserProxyStore for PgBrowserProxyStore {
     ) -> Result<Option<ExistingProxy>, Self::Err> {
         let row = sqlx::query!(
             r#"
-            SELECT id, scheme, host, port, country, credentials_ciphertext, kms_key_id,
-                   encryption_version, expires_at, generation, status
+            SELECT id, scheme, host, port, country,
+                   credentials_ciphertext AS "credentials_ciphertext: KmsCiphertext",
+                   kms_key_id AS "kms_key_id: KmsKeyArn",
+                   encryption_version AS "encryption_version: SchemeVersion",
+                   expires_at, generation, status
             FROM agent_browser_proxies
             WHERE host = $1 AND port = $2
             "#,
@@ -1159,8 +1171,11 @@ impl BrowserProxyStore for PgBrowserProxyStore {
                 FOR UPDATE SKIP LOCKED
             ) due
             WHERE p.id = due.id
-            RETURNING p.id, p.scheme, p.host, p.port, p.country, p.credentials_ciphertext,
-                      p.kms_key_id, p.encryption_version, p.expires_at, p.generation
+            RETURNING p.id, p.scheme, p.host, p.port, p.country,
+                      p.credentials_ciphertext AS "credentials_ciphertext: KmsCiphertext",
+                      p.kms_key_id AS "kms_key_id: KmsKeyArn",
+                      p.encryption_version AS "encryption_version: SchemeVersion",
+                      p.expires_at, p.generation
             "#,
             CHECK_EVERY.num_seconds(),
             i64::from(limit),

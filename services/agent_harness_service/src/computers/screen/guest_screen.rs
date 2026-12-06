@@ -124,7 +124,14 @@ async fn send(
             span.record("screen.outcome", "not_connected");
             Sent::NotConnected
         }
-        Err(error) => {
+        // Each send has a fresh id, so it can't find its command expired.
+        Err(
+            error @ (GuestCommandError::Unsupported(_)
+            | GuestCommandError::TimedOut
+            | GuestCommandError::Expired
+            | GuestCommandError::IdReused
+            | GuestCommandError::Internal(_)),
+        ) => {
             span.record("screen.outcome", "not_sent");
             tracing::warn!(error = ?error, "could not send the guest a screen command");
             Sent::Failed

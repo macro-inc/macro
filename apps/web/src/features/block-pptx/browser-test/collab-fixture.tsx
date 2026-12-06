@@ -161,7 +161,9 @@ export function CollabFixture(props: {
       // The seed takes its bytes; the editor opens the same version later.
       return buildPresentationSeed(
         { bytes: stored.bytes.slice(0), version: stored.version },
-        () => new LoroDoc()
+        () => new LoroDoc(),
+        // `format=2`: seed in the shared texts layout.
+        props.params.get('format') === '2' ? 2 : 1
       );
     },
     initialize: async (snapshot) => {

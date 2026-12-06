@@ -422,7 +422,7 @@ async fn the_agent_is_handed_the_setup_trace_its_hand_off_carried() {
             traceparents
                 .lock()
                 .unwrap()
-                .push(hosted_runtimes::domain::telemetry::traceparent());
+                .push(genai_telemetry::propagation::traceparent());
             Box::pin(async { true })
         })
     };
