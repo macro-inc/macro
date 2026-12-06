@@ -86,12 +86,9 @@ test('every ribbon dropdown is a tidy menu and gives the keyboard back', async (
       await page.keyboard.press('Escape');
       await expect(trigger).toHaveAttribute('aria-expanded', 'false');
       await expect(page.locator(`[id="${id}"]`)).toHaveCount(0);
-      // Escape hands the keyboard back to the slide, never the page.
-      await expect
-        .poll(() =>
-          page.evaluate(() => document.activeElement === document.body)
-        )
-        .toBe(false);
+      // Escape hands the keyboard back to the slide, not the page or the
+      // trigger.
+      await expect(page.getByTestId('pptx-stage')).toBeFocused();
       await page.getByTestId(tab).click();
     }
   }
@@ -114,4 +111,22 @@ test('arrow keys move between a dropdown’s rows', async ({ page }) => {
   await expect(rows.last()).toBeFocused();
   await page.keyboard.press('ArrowDown');
   await expect(rows.first()).toBeFocused();
+});
+
+test('arrow keys in a flyout stay in the flyout', async ({ page }) => {
+  await open(page);
+  await selectTitle(page);
+  await page.getByTestId('pptx-tab-shape-format').click();
+  await page.getByTestId('pptx-shape-effects').click();
+  await page.getByTestId('pptx-effects-shadow').focus();
+  const options = page.locator('[data-flyout] [role^="menuitem"]', {
+    hasText: 'Shadow Options',
+  });
+  await options.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(options).toBeFocused();
+  // The categories still move among themselves.
+  await page.getByTestId('pptx-effects-shadow').focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('pptx-effects-reflection')).toBeFocused();
 });

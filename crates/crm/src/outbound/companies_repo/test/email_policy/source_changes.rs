@@ -260,16 +260,15 @@ async fn legacy_hide_and_link_teardown_preserve_the_callers_statement_timeout(
     repo.set_company_hidden(&team, &company, true).await?;
     repo.set_company_hidden(&team, &company, false).await?;
     repo.depopulate_link_in_team(&team, &link).await?;
-    // Archiving turned the company's email sync off and unarchiving left it
-    // off: the team's opt-out keeps the company and its person.
-    assert_eq!(
+    // Restore resumes sync, so both companies' mailbox-only records are removed.
+    assert!(
         sqlx::query_scalar!(
             r#"SELECT id AS "id!" FROM crm_contacts WHERE team_id=$1"#,
             team
         )
         .fetch_all(&pool)
-        .await?,
-        [contact]
+        .await?
+        .is_empty()
     );
     assert_eq!(
         sqlx::query_scalar!(

@@ -108,6 +108,12 @@ function isSelection(value: unknown): value is PresentationSelection {
   );
 }
 
+const NEWER_FORMAT =
+  'This presentation was saved by a newer version of Macro. Reload the page to edit it.';
+
+const isNewerFormat = (state: PresentationCollabState) =>
+  state.t === 'error' && state.message === NEWER_FORMAT;
+
 const NOWHERE: PresentationSelection = {
   slide: -1,
   shapes: [],
@@ -135,11 +141,14 @@ export function createPresentationCollabSession(
   let disposed = false;
   let started = false;
 
+  // Edits go to the sync service as they are made; the local log is for
+  // replay after a reload, not a step before peers see them.
   const wal = new WALSyncer(
     walStore,
     (updates) =>
       connection()?.source.pushUpdate(updates) ?? Promise.resolve(false),
-    options.documentId
+    options.documentId,
+    { sendBeforeStored: true }
   );
 
   const awareness = createAwareness<
@@ -197,11 +206,36 @@ export function createPresentationCollabSession(
     makeChatter: options.persistence?.makeChatter,
   });
 
+  // A peer on a newer version can move the shared maps to a layout this
+  // version can't read; editing on would corrupt them, so the editor closes.
+  let unwatchFormat = () => {};
+  function watchFormat() {
+    unwatchFormat();
+    const doc = manager.doc;
+    unwatchFormat = doc.subscribe(() => {
+      const version = presentationFormat(doc);
+      if (version === undefined || version <= PPTX_FORMAT_VERSION) return;
+      if (state().t !== 'ready') return;
+      engine.stop();
+      setState({ t: 'error', message: NEWER_FORMAT });
+    });
+  }
+
   // The engine swaps its LoroDoc when it recovers from an invalid update.
   const unsubscribeManager = manager.onStateChange(() => {
     const current = state();
-    if (current.t === 'ready' && current.doc !== manager.doc)
+    if (current.t === 'ready' && current.doc !== manager.doc) {
+      // The new document may already be in a newer layout.
+      const version = presentationFormat(manager.doc);
+      if (version !== undefined && version > PPTX_FORMAT_VERSION) {
+        unwatchFormat();
+        engine.stop();
+        setState({ t: 'error', message: NEWER_FORMAT });
+        return;
+      }
+      watchFormat();
       setState({ t: 'ready', doc: manager.doc });
+    }
   });
 
   async function start() {
@@ -212,11 +246,7 @@ export function createPresentationCollabSession(
       return;
     }
     if (version > PPTX_FORMAT_VERSION) {
-      setState({
-        t: 'error',
-        message:
-          'This presentation was saved by a newer version of Macro. Reload to open it.',
-      });
+      setState({ t: 'error', message: NEWER_FORMAT });
       return;
     }
     if (!started) {
@@ -226,6 +256,7 @@ export function createPresentationCollabSession(
       if (disposed) return;
       engine.start();
       started = true;
+      watchFormat();
     }
     setState({ t: 'ready', doc: manager.doc });
     if (options.canEdit()) fireAndForget(wal.flush(), 'pptx-collab');
@@ -284,7 +315,8 @@ export function createPresentationCollabSession(
           .then(() => wal.flush())
           .catch((cause: unknown) => {
             console.error('[pptx] collaboration failed to resync', cause);
-            if (!disposed)
+            // A newer layout's message stays: it says what to do.
+            if (!disposed && !isNewerFormat(state()))
               setState({
                 t: 'error',
                 message: 'This presentation could not be opened.',
@@ -314,6 +346,7 @@ export function createPresentationCollabSession(
   onCleanup(() => {
     disposed = true;
     clearInterval(heartbeat);
+    unwatchFormat();
     unsubscribeManager();
     engine.stop();
     wal.destroy();
