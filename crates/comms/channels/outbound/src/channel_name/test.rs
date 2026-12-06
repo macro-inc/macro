@@ -213,6 +213,51 @@ async fn exact_patterns_match_whole_words_of_people_and_names(pool: PgPool) -> a
     Ok(())
 }
 
+/// The Search field sends a quoted query as typed, quotes and all, with exact
+/// matching: search_service turns `"ana@example.com"` into these patterns
+/// (its inbound test pins them), and the whole address finds the channels the
+/// viewer shares with that member, and none they aren't in. Main tested this
+/// end to end in search_service before the channel name matching moved here.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../../search/search_service/outbound/fixtures",
+        scripts("operator_names")
+    )
+)]
+async fn a_quoted_address_finds_the_channels_shared_with_that_member(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let patterns = vec![ChannelNamePattern {
+        name: r"(^|\W)ana@example\.com($|\W)".to_string(),
+        member_address: Some(r"^ana@example\.com$".to_string()),
+    }];
+    let matches = match_channel_names(
+        &pool,
+        ChannelNameSearch {
+            regex_patterns: true,
+            ..search(&patterns, 20)
+        },
+    )
+    .await?;
+    let mut found: Vec<String> = matches
+        .iter()
+        .map(|hit| hit.channel_id.to_string())
+        .collect();
+    found.sort();
+
+    assert_eq!(
+        found,
+        [
+            "d4000000-0000-0000-0000-000000000005",
+            "d4000000-0000-0000-0000-000000000007",
+            "d4000000-0000-0000-0000-000000000008",
+        ],
+        "the DM and both groups with Ana, not Ana's Launch, which the viewer is not in"
+    );
+    Ok(())
+}
+
 /// Paging by the last match's `(updated_at, id)` returns every match once, in
 /// order, including two channels updated at the same moment.
 #[sqlx::test(

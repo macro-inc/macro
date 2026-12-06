@@ -97,9 +97,10 @@ async fn a_quoted_address_is_searched_without_its_quotes() {
         .member_address
         .as_deref()
         .expect("an address term matches members");
-    assert!(address.contains("ana@example.com"), "{address}");
-    assert!(
-        !address.contains('"') && !pattern.name.contains('"'),
-        "{pattern:?}"
-    );
+    // Exact matching, quotes left out: the whole address, anchored with its
+    // dot escaped for member addresses, as a whole word for names.
+    // channels_outbound's `a_quoted_address_finds_the_channels_shared_with_that_member`
+    // runs these patterns against Postgres.
+    assert_eq!(address, r"^ana@example\.com$");
+    assert_eq!(pattern.name, r"(^|\W)ana@example\.com($|\W)");
 }
