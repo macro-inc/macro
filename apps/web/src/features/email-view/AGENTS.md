@@ -28,6 +28,8 @@ the Soup-backed thread list, mail search, and `kind: "email"` saved views.
   on both `isLoading` and `showsPreviousRows`.
 - Mounted lists refetch their first page after missed Soup updates
   (`revalidateMailListsAfterMissedUpdates`).
+- Never treat a server page's row as cached (`shownRecord`): Undo shows a thread
+  at once only if `restorePoint.listed` has it and it is predicted back.
 - Build participant and subject ORs as balanced trees: flat ORs exceed the
   ingress depth limit.
 - Defer `setFocused(false)` and `registerSearchField` cleanup to a microtask so

@@ -16,27 +16,73 @@ import { DatabaseTableView } from '../views/database-table-view';
  * measured and screenshotted without a signed-in app. Tests drive the
  * collaborators through `window.setRemoteUsers`.
  */
-const title: DatabaseViewColumn = {
-  id: 'title',
-  name: 'Title',
-  dataType: 'STRING',
-  options: [],
-  isMultiSelect: false,
-  writable: true,
-};
+const params = new URLSearchParams(location.search);
+const MODE = params.get('mode');
+const SHIFT_OPEN_TITLE = MODE === 'shift-open-title';
+const ORDINARY_MENTION = MODE === 'ordinary-mention';
+
+function titleColumnConfig(): DatabaseViewColumn {
+  if (SHIFT_OPEN_TITLE) {
+    return {
+      id: 'title',
+      name: 'Company',
+      dataType: 'ENTITY',
+      specificEntityType: 'COMPANY',
+      options: [],
+      isMultiSelect: false,
+      writable: true,
+    };
+  }
+  if (ORDINARY_MENTION) {
+    return {
+      id: 'title',
+      name: 'Document',
+      dataType: 'ENTITY',
+      specificEntityType: 'DOCUMENT',
+      options: [],
+      isMultiSelect: false,
+      writable: true,
+    };
+  }
+  return {
+    id: 'title',
+    name: 'Title',
+    dataType: 'STRING',
+    options: [],
+    isMultiSelect: false,
+    writable: true,
+  };
+}
+
+const title = titleColumnConfig();
 const COLUMNS: DatabaseViewColumn[] = [
   title,
-  { ...title, id: 'owner', name: 'Owner' },
-  { ...title, id: 'notes', name: 'Notes' },
+  {
+    id: 'owner',
+    name: 'Owner',
+    dataType: 'STRING',
+    options: [],
+    isMultiSelect: false,
+    writable: true,
+  },
+  {
+    id: 'notes',
+    name: 'Notes',
+    dataType: 'STRING',
+    options: [],
+    isMultiSelect: false,
+    writable: true,
+  },
 ];
 // `?rows=` grows the table past what the virtualizer mounts.
-const ROW_COUNT = Number(
-  new URLSearchParams(location.search).get('rows') ?? 30
-);
+const ROW_COUNT = Number(params.get('rows') ?? 30);
 const ROWS: DatabaseRow[] = Array.from({ length: ROW_COUNT }, (_, index) => ({
   rowId: `row-${index}`,
   cells: {
-    title: `Task ${index + 1}`,
+    title:
+      SHIFT_OPEN_TITLE || ORDINARY_MENTION
+        ? `entity-${index}`
+        : `Task ${index + 1}`,
     owner: index % 2 ? 'Sam' : 'Alex',
     // One row wraps onto several lines.
     notes:
@@ -48,6 +94,8 @@ const ROWS: DatabaseRow[] = Array.from({ length: ROW_COUNT }, (_, index) => ({
 
 const [remoteUsers, setRemoteUsers] = createSignal<DatabaseCellPresence[]>([]);
 Reflect.set(window, 'setRemoteUsers', setRemoteUsers);
+const openedMentions: Array<{ id: string; shiftKey: boolean }> = [];
+Reflect.set(window, 'openedMentions', openedMentions);
 
 function Fixture() {
   return (
@@ -70,6 +118,22 @@ function Fixture() {
             column={column()}
             value={row().cells[column().id] ?? null}
             canEdit
+            renderMentionValue={
+              SHIFT_OPEN_TITLE || ORDINARY_MENTION
+                ? (id) => <span>{id}</span>
+                : undefined
+            }
+            onOpenMention={
+              column().id === 'title' && (SHIFT_OPEN_TITLE || ORDINARY_MENTION)
+                ? (id, _entityType, event) => {
+                    openedMentions.push({
+                      id,
+                      shiftKey: Boolean(event?.shiftKey),
+                    });
+                  }
+                : undefined
+            }
+            shiftOpensMention={column().id === 'title' && SHIFT_OPEN_TITLE}
             onWrite={async () => true}
             onAddOption={async () => true}
             {...options}

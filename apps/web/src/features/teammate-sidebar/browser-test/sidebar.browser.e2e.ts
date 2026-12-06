@@ -704,15 +704,11 @@ test('People lists who the teammate knows with a status, closest first', async (
   expect(names.at(-1)).toBe('Rick Haldane');
   const status = (id: string) =>
     sidebar.locator(`[data-people-row="${id}"] [data-people-status]`);
-  await expect(status('macro|maya.okafor@example.com')).toHaveText('Close');
-  await expect(status('macro|sam.whitfield@example.com')).toHaveText(
-    'Just met'
-  );
-  await expect(status('macro|rick@haldane-builds.example.com')).toHaveText(
-    'On thin ice'
-  );
+  await expect(status('maya')).toHaveText('Close');
+  await expect(status('sam')).toHaveText('Just met');
+  await expect(status('rick')).toHaveText('On thin ice');
   await expect(
-    sidebar.getByText('Only you can see who Atlas knows.')
+    sidebar.getByText('Only you, as Atlas’s owner, see this pane.')
   ).toBeVisible();
   // Read only: nothing in the pane edits a record.
   await expect(sidebar.locator('[data-teammate-people] textarea')).toHaveCount(
@@ -749,10 +745,12 @@ test('a person opens on the agent’s opinion, with the feeling over time', asyn
   for (const line of ['like', 'trust', 'respect'])
     await expect(person.locator(`[data-people-line="${line}"]`)).toBeVisible();
   // A dot for each interaction that moved the feeling; the newest is shown.
+  // It was said in private, so its note stays on the teammate's computer.
   await expect(person.locator('[data-people-moment]')).toHaveCount(4);
   await expect(person.locator('[data-people-selected]')).toContainText(
-    'Checked I wasn’t blocked'
+    'What was said stays between them and Atlas.'
   );
+  await expect(person.getByText('Checked I wasn’t blocked')).toHaveCount(0);
   await person.locator('[data-people-moment="maya-2"]').click();
   await expect(person.locator('[data-people-selected]')).toContainText(
     'Reported the sync bug'
@@ -766,13 +764,16 @@ test('a person opens on the agent’s opinion, with the feeling over time', asyn
   expect(errors).toEqual([]);
 });
 
-test('the Interactions tab logs each contact and what it moved', async ({
+test('the Interactions tab logs the notable moments and what each moved', async ({
   page,
 }) => {
   const { errors, sidebar } = await open(page, 'pane=people');
   await sidebar.getByRole('button', { name: 'Rick Haldane' }).click();
   const person = sidebar.locator('[data-people-person]');
   await person.getByText('Interactions', { exact: true }).click();
+  await expect(person.locator('[data-people-log-caption]')).toContainText(
+    'Everyday messages that changed nothing aren’t kept.'
+  );
   const log = person.locator('[data-people-interaction]');
   await expect(log).toHaveCount(4);
   await expect(log.first()).toContainText('Call');
@@ -819,4 +820,73 @@ test('People is the owner’s alone, and says when the teammate has met no one',
     empty.sidebar.getByText('Atlas hasn’t met anyone yet')
   ).toBeVisible();
   await shot(page, 'people-empty');
+});
+
+test('an act the web doesn’t know and an event without a channel still read', async ({
+  page,
+}) => {
+  const { errors, sidebar } = await open(page, 'pane=people');
+  await sidebar.getByRole('button', { name: 'Tomás Lindqvist' }).click();
+  const person = sidebar.locator('[data-people-person]');
+  await person.getByText('Interactions', { exact: true }).click();
+  const unknown = person.locator('[data-people-interaction="tomas-1"]');
+  await expect(unknown).toContainText('Something notable');
+  await expect(unknown.locator('[data-people-nudge="+like"]')).toBeVisible();
+
+  await person.getByRole('button', { name: 'Back to people' }).click();
+  await sidebar.getByRole('button', { name: 'Priya Nandakumar' }).click();
+  await person.getByText('Interactions', { exact: true }).click();
+  const old = person.locator('[data-people-interaction="priya-5"]');
+  await expect(old).toContainText('Helped');
+  await expect(old).not.toContainText('Chat');
+  expect(errors).toEqual([]);
+});
+
+test('People says when the computer is asleep or needs an update, and never wakes it', async ({
+  page,
+}) => {
+  const asleep = await open(page, 'pane=people&people=asleep');
+  await expect(
+    asleep.sidebar.getByText('Atlas’s computer is asleep')
+  ).toBeVisible();
+  await expect(asleep.sidebar.locator('[data-people-row]')).toHaveCount(0);
+  await shot(page, 'people-asleep');
+
+  const outdated = await open(page, 'pane=people&people=outdated');
+  await expect(
+    outdated.sidebar.getByText('Atlas needs an update to show this')
+  ).toBeVisible();
+  await shot(page, 'people-outdated');
+  expect([...asleep.errors, ...outdated.errors]).toEqual([]);
+});
+
+test('People offers Retry when the computer can’t be reached or the read fails', async ({
+  page,
+}) => {
+  for (const mode of ['unavailable', 'failed']) {
+    const { errors, sidebar } = await open(page, `pane=people&people=${mode}`);
+    await expect(
+      sidebar.getByText('Couldn’t reach Atlas’s computer.')
+    ).toBeVisible();
+    await expect(
+      sidebar.getByRole('button', { name: 'Try again' })
+    ).toBeVisible();
+    expect(errors).toEqual([]);
+  }
+  await shot(page, 'people-failed');
+});
+
+test('People says it isn’t available yet, without Try again, when there is nothing to read', async ({
+  page,
+}) => {
+  for (const mode of ['notyet', 'notfound']) {
+    const { errors, sidebar } = await open(page, `pane=people&people=${mode}`);
+    await expect(
+      sidebar.getByText('Who Atlas knows isn’t available yet')
+    ).toBeVisible();
+    await expect(
+      sidebar.getByRole('button', { name: 'Try again' })
+    ).toHaveCount(0);
+    expect(errors).toEqual([]);
+  }
 });

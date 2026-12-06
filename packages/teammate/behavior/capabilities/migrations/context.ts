@@ -35,6 +35,17 @@ export type Migrations = {
   readonly raise: (available: Available) => void;
   /** DMs the owner what the agent decided on its own, one DM per batch. */
   readonly tell: OwnerTelling;
+  /**
+   * Records that the agent restarts onto an answer it committed, once
+   * nothing runs (the heartbeat's `restartPending`). Undefined where nothing
+   * supervises the agent; the answer then takes effect at its next start.
+   */
+  readonly restartPending:
+    | ((landed: {
+        readonly sha: string;
+        readonly branch: string;
+      }) => Promise<void>)
+    | undefined;
 };
 
 /** The migrations area's context, and its source: the pending migrations, when some are due. */
@@ -44,7 +55,9 @@ export const migrationsContext = (
     'config' | 'join' | 'shell' | 'sandbox' | 'state' | 'log' | 'trace'
   >,
   /** The agent's repository, as the heartbeat commits it. */
-  repository: () => Repository
+  repository: () => Repository,
+  /** The heartbeat's `restartPending`, or undefined where nothing supervises the agent. */
+  restartPending: Migrations['restartPending']
 ) => {
   const root = base.config.root;
   // Replayable: what is pending is worked out again on every boot.
@@ -91,6 +104,7 @@ export const migrationsContext = (
       failed: (error) => base.log.event(settings.log, { tell: String(error) }),
       afterMs: limits.tellAfter,
     }),
+    restartPending,
   };
   return behavior()
     .decorate({ migrations })

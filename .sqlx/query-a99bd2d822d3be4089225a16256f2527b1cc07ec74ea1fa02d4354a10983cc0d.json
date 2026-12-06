@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT version, source_sha, files, published_by, published_at\n            FROM image_release WHERE version = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "version",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "source_sha",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "files",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 3,
+        "name": "published_by",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "published_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "a99bd2d822d3be4089225a16256f2527b1cc07ec74ea1fa02d4354a10983cc0d"
+}

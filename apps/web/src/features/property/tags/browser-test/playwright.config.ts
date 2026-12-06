@@ -14,7 +14,9 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: `MACRO_DEV_HTTPS=false bunx vite --port ${port} --strictPort`,
+    // The fixtures answer every request themselves; a browser cache would
+    // boot and sync on its own schedule and reset what the page has read.
+    command: `MACRO_DEV_HTTPS=false VITE_DISABLE_BROWSER_TURSO_CACHE=true bunx vite --port ${port} --strictPort`,
     cwd: fileURLToPath(new URL('../../../../../', import.meta.url)),
     url: `http://localhost:${port}/app/`,
     reuseExistingServer: false,

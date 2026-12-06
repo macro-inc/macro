@@ -1,5 +1,5 @@
 import { createElementSize } from '@solid-primitives/resize-observer';
-import { cn, Layer, Tooltip } from '@ui';
+import { cn, Layer, Skeleton, Tooltip } from '@ui';
 import { format } from 'date-fns';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -85,41 +85,43 @@ export function ActionGraph(props: {
   const stats = createMemo(() => summarizeActivity(props.overview));
   const skeleton = () => props.skeleton === true;
 
+  const card = () => (
+    <section
+      class="overflow-hidden rounded-lg border border-edge-muted bg-surface"
+      aria-labelledby="activity-actions-heading"
+      data-activity-graph-skeleton={skeleton() || undefined}
+    >
+      <div class="divide-y divide-edge-muted text-xs">
+        <ActionGraphHeader total={props.overview.total} skeleton={skeleton()} />
+        <ContributionHeatmap
+          weeks={grid().weeks}
+          monthLabels={monthLabels()}
+          geometry={geometry()}
+          skeleton={skeleton()}
+          weekAreaRef={setWeekArea}
+        />
+        <ActionGraphStats stats={stats()} skeleton={skeleton()} />
+      </div>
+    </section>
+  );
+
   return (
     <Layer depth={2}>
-      <section
-        class="overflow-hidden rounded-lg border border-edge-muted bg-surface"
-        aria-labelledby="activity-actions-heading"
-        aria-busy={skeleton() || undefined}
-        data-activity-graph-skeleton={skeleton() || undefined}
-      >
-        <div class="divide-y divide-edge-muted text-xs">
-          <ActionGraphHeader
-            total={props.overview.total}
-            skeleton={skeleton()}
-          />
-          <ContributionHeatmap
-            weeks={grid().weeks}
-            monthLabels={monthLabels()}
-            geometry={geometry()}
-            skeleton={skeleton()}
-            weekAreaRef={setWeekArea}
-          />
-          <ActionGraphStats stats={stats()} skeleton={skeleton()} />
-        </div>
-      </section>
+      <Show when={skeleton()} fallback={card()}>
+        <Skeleton.Root label="Loading activity overview">
+          {card()}
+        </Skeleton.Root>
+      </Show>
     </Layer>
   );
 }
 
-function SkeletonText(props: { class?: string }) {
+function SkeletonText(props: { width: number }) {
   return (
-    <span
-      aria-hidden
-      class={cn(
-        'skeleton-shimmer inline-block h-3 rounded bg-skeleton align-middle',
-        props.class
-      )}
+    <Skeleton.Line
+      size="xs"
+      width={props.width}
+      class="inline-flex align-middle"
     />
   );
 }
@@ -132,7 +134,7 @@ function ActionGraphHeader(props: { total: number; skeleton: boolean }) {
         class="font-semibold text-ink-muted text-xs"
       >
         Actions{' '}
-        <Show when={!props.skeleton} fallback={<SkeletonText class="w-8" />}>
+        <Show when={!props.skeleton} fallback={<SkeletonText width={32} />}>
           <span class="text-ink-extra-muted tabular-nums">
             ({props.total.toLocaleString()})
           </span>
@@ -277,11 +279,7 @@ function DaySquare(props: { day: ContributionDay | null; skeleton: boolean }) {
     <Show
       when={!props.skeleton}
       fallback={
-        <span
-          aria-hidden
-          data-activity-day
-          class="skeleton-shimmer block size-(--heatmap-cell) shrink-0 rounded-[3px] bg-skeleton"
-        />
+        <Skeleton.Box radius="sm" class="size-(--heatmap-cell) rounded-[3px]" />
       }
     >
       <Tooltip
@@ -357,7 +355,7 @@ function Stat(props: { label: string; value: string; skeleton: boolean }) {
     <div class="flex min-w-0 items-center gap-1.5 @max-md/u-list:flex-col @max-md/u-list:items-start @max-md/u-list:gap-0">
       <dt class="shrink-0 text-ink-extra-muted">{props.label}</dt>
       <dd class="min-w-0 max-w-full truncate font-medium text-ink tabular-nums">
-        <Show when={!props.skeleton} fallback={<SkeletonText class="w-12" />}>
+        <Show when={!props.skeleton} fallback={<SkeletonText width={48} />}>
           {props.value}
         </Show>
       </dd>

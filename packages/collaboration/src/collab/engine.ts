@@ -154,7 +154,12 @@ export class SyncEngine<S extends GenericRootSchema, D> {
     this.chatter = this.makeChatter(this.syncs.live.documentId);
     this.chatterUnsub = this.chatter.subscribe((msg) =>
       match(msg)
-        .with({ type: 'update' }, (m) => void this.handleRemoteUpdate(m.data))
+        .with({ type: 'update' }, (m) => {
+          // Another tab's edit: it is in the shared store too, so if that tab
+          // closes before sending it, this one does.
+          this.syncs.wal.noteOtherWriters();
+          void this.handleRemoteUpdate(m.data);
+        })
         .with({ type: 'awareness' }, (m) =>
           this.awareness.importRemoteAwareness(m.data)
         )

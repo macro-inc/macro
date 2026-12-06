@@ -34,6 +34,7 @@ import {
 
 export type { HistoryRecord } from '../core/history';
 
+import { Skeleton } from '@ui/components/Skeleton';
 import type { HistoryMetadata } from '../context/history';
 import { type RunItem, runItem } from '../core/run-start';
 
@@ -97,6 +98,8 @@ function runTime(record: HistoryRecord): string | undefined {
 type RunRowProps = {
   record: HistoryRecord;
   title: string;
+  /** The run's title is still loading: a line stands in for it. */
+  titleLoading?: boolean;
   /** Rows that report a non-event (a skip) read lighter. */
   quiet?: boolean;
   summary?: string;
@@ -110,6 +113,14 @@ type RunRowProps = {
   expanded?: boolean;
 };
 
+function LoadingRunTitle() {
+  return (
+    <Skeleton.Root label="Loading run" class="inline-flex">
+      <Skeleton.Line size="sm" width={140} />
+    </Skeleton.Root>
+  );
+}
+
 /** One run in the list: how it ended, what it was, when, and what it did. */
 function RunRow(props: RunRowProps) {
   const content = () => (
@@ -121,7 +132,9 @@ function RunRow(props: RunRowProps) {
           props.quiet ? 'text-ink-muted' : 'font-medium text-ink'
         )}
       >
-        {props.title}
+        <Show when={!props.titleLoading} fallback={<LoadingRunTitle />}>
+          {props.title}
+        </Show>
       </span>
       <Show
         when={props.trailing}
@@ -261,17 +274,16 @@ function SessionRow(props: {
   const metadata = props.createMetadata(props.resource.id);
   const title = () => {
     const current = metadata();
-    return current.status === 'ready'
-      ? current.entity.name.trim() || 'Untitled run'
-      : current.status === 'pending'
-        ? 'Loading…'
-        : 'Run unavailable';
+    if (current.status === 'ready')
+      return current.entity.name.trim() || 'Untitled run';
+    return current.status === 'pending' ? 'Loading run' : 'Run unavailable';
   };
   const ready = () => metadata().status === 'ready';
   return (
     <RunRow
       record={props.record}
       title={title()}
+      titleLoading={metadata().status === 'pending'}
       summary={
         failedRun(props.record) ? (props.record.error ?? undefined) : 'Asked AI'
       }
@@ -330,7 +342,11 @@ function RunEntry(props: {
       }
     >
       {(resource) => (
-        <Suspense fallback={<RunRow record={props.record} title="Loading…" />}>
+        <Suspense
+          fallback={
+            <RunRow record={props.record} title="Loading run" titleLoading />
+          }
+        >
           <SessionRow
             record={props.record}
             resource={resource}
@@ -445,12 +461,24 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
         <Show
           when={props.records.length > 0}
           fallback={
-            <div
-              role="status"
-              class="px-4 py-16 text-center text-sm text-ink-muted"
+            <Show
+              when={!props.isPending}
+              fallback={
+                <Skeleton.List
+                  label="Loading runs"
+                  variant="entity"
+                  count={5}
+                  class="mx-auto w-full max-w-3xl"
+                />
+              }
             >
-              {props.isPending ? 'Loading…' : 'No runs yet.'}
-            </div>
+              <div
+                role="status"
+                class="px-4 py-16 text-center text-sm text-ink-muted"
+              >
+                No runs yet.
+              </div>
+            </Show>
           }
         >
           <div

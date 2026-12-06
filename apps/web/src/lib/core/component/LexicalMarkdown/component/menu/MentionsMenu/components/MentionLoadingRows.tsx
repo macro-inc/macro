@@ -1,5 +1,5 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { cn } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { For } from 'solid-js';
 
 /** Placeholders the size of mention rows, for rows still loading. */
@@ -11,7 +11,7 @@ export function MentionLoadingRows(props: {
   blank?: boolean;
 }) {
   return (
-    <ListSkeleton.Root
+    <Skeleton.Root
       label={props.label}
       class={props.blank ? 'invisible' : undefined}
     >
@@ -19,15 +19,15 @@ export function MentionLoadingRows(props: {
         {() => (
           <div
             class={cn(
-              'mx-1.5 flex h-7 items-center p-1.5 sm:h-8',
+              'mx-1.5 flex h-7 items-center gap-2 p-1.5 sm:h-8',
               props.rowClass
             )}
           >
-            <ListSkeleton.Bar class="mr-2 size-4" />
-            <ListSkeleton.Bar class="w-32" />
+            <Skeleton.Box radius="sm" class="size-4" />
+            <Skeleton.Line size="sm" width={128} />
           </div>
         )}
       </For>
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }

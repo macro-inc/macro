@@ -26,6 +26,8 @@ FusionAuth `user.create` webhook, not the precheck routes. Docs:
   refused grants stay 403 (`/internal/google_access_token`) and 401
   (`/internal/microsoft_access_token`). A refused Microsoft refresh is
   recorded, never revoked. FusionAuth `UserDoesNotExist` means "not linked".
+- Microsoft refresh tokens keep their pre-`macro_kms` KMS context and associated
+  data (`microsoft_token_cipher.rs`, pinned by its `test.rs`); never change either.
 - Never rotate a Stripe checkout idempotency key after an ambiguous failure: it
   can double-bill. `POST /webhooks/user/stripe` only verifies and stores;
   consumers are pure (`src/domain/stripe_consumers.rs`).
@@ -39,6 +41,10 @@ FusionAuth `user.create` webhook, not the precheck routes. Docs:
   confirm FusionAuth sessions ended.
 - `/oauth/redirect` `invalid_origin`: the page is missing from
   `infra/stacks/fusionauth-instance/origins.ts`.
+- Microsoft sign-in requires a verified ID-token email matching UserInfo when
+  supplied. Organizational accounts need positive `xms_edov`; only the exact
+  signed consumer tenant and issuer may omit it. Explicit negative or malformed
+  claims still fail. Keep the provider's issuer discovery and verification setting.
 - Some older `"User"` ids keep capitals; only the profile delete matches them
   case-insensitively.
 - Deploy server endpoints before the web clients that need them.

@@ -119,7 +119,7 @@ function ChatInner(props: { data: ChatData }) {
   return (
     <div class="size-full overscroll-none overflow-hidden flex flex-col">
       <Show when={!isNestedBlock}>
-        <Suspense>
+        <Suspense fallback={null}>
           <Show
             when={isTouchDevice()}
             fallback={

@@ -231,7 +231,7 @@ async function aboutMention(
  * "the attached thread" then names an item the agent can open, and the person
  * sees what goes with it. It never fails: an item whose preview can't be read
  * in time is attached by id. A background run is sent the same chips
- * (`crates/suggestions/src/domain/item_mentions.rs`).
+ * (`crates/ai/suggestions/suggestions/core/src/item_mentions.rs`).
  */
 export async function composerDraft(
   prompt: string,

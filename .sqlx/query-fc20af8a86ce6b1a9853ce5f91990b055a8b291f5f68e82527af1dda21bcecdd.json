@@ -1,0 +1,155 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- A routine's usage in a window, the routines it created included: by\n-- routine and step, by model, by day, and its heaviest runs.\n--\n-- Stamped rows come from two indexes: by root, the routine's own rows and\n-- its sub-routines'; by routine, a sub-routine's own rows. Ask AI turns\n-- carry no routine, so they are found through the runs that started them (a\n-- run's id is its session's): the session's rows from the window's start\n-- to 30 seconds after the run ended, a range of the session index, so\n-- follow-up chat is never read. A run lasts at most 20 minutes, so runs\n-- that started an hour before a point cover every turn after it.\n--\n-- Runs are read for the routine, its sub-routines still to run and its\n-- newest finished one-time ones. The routine and the sub-routines still to\n-- run share the run budget evenly, each reading its newest runs up to its\n-- share. A finished one-time sub-routine ran once, so each reads a few.\n--\n-- Each path reads at most a budget of rows, newest first. When the stamped\n-- calls or a share run out, the window is shortened to start where what\n-- was read is complete: the local midnight after the oldest call read, or\n-- after an hour past the oldest run read, or that point itself when the\n-- midnight is past the window's end. Ask AI turns are then read from that\n-- start, newest run first, up to the call budget in all (every row of their\n-- sessions counts, stamped or not); when they run out,\n-- the start moves the same way to an hour past the start of the run being\n-- read. A start is never past the window's end. Every row carries the\n-- start used; a 'window' row carries it when nothing was spent. A family with more\n-- sub-routines than one read covers (more still to run than the cap on\n-- creating them, which an edit can exceed; more finished one-time ones than\n-- the budget; or one of those with more runs than it reads) is marked\n-- partial on every row instead: no start makes it complete.\n-- $1 routine, $2..$3 window, $4 time zone, $5..$8 fallback token prices,\n-- $9 most runs listed, $10 stamped call budget, $11 run budget,\n-- $12 finished one-time sub-routines read, $13 most sub-routines still to\n-- run, $14 runs read per finished one-time sub-routine.\nWITH children AS MATERIALIZED (\n    (\n        SELECT a.id, FALSE AS finished\n        FROM scheduled_action AS a\n        WHERE a.parent_id = $1 AND a.parent_id IS NOT NULL\n          AND NOT (a.trigger_type = 'once' AND a.next_run_at IS NULL)\n        LIMIT $13::bigint + 1\n    )\n    UNION ALL\n    (\n        SELECT a.id, TRUE\n        FROM scheduled_action AS a\n        WHERE a.parent_id = $1 AND a.trigger_type = 'once' AND a.next_run_at IS NULL\n        ORDER BY a.created_by_run_id DESC\n        LIMIT $12 + 1\n    )\n), members AS MATERIALIZED (\n    -- A share is the run budget over the routine and its sub-routines still\n    -- to run, rounded up.\n    SELECT m.id, m.finished,\n           CASE\n               WHEN m.finished THEN $14::int\n               ELSE (($11::int + active.n) / (1 + active.n))::int\n           END AS share\n    FROM (\n        SELECT $1::uuid AS id, FALSE AS finished\n        UNION ALL\n        SELECT children.id, children.finished FROM children\n    ) AS m\n    CROSS JOIN (SELECT COUNT(*) AS n FROM children WHERE NOT finished) AS active\n), stamped AS MATERIALIZED (\n    SELECT s.*\n    FROM (\n        (\n            SELECT u.routine_id, u.routine_run_id, u.feature, u.model, u.routine_step,\n                   u.created_at, u.count_usage, u.agent_api_key_id, u.total,\n                   u.input_tokens, u.output_tokens,\n                   u.cache_read_input_tokens, u.cache_write_input_tokens\n            FROM ai_usage AS u\n            WHERE u.routine_root_id = $1 AND u.created_at >= $2 AND u.created_at < $3\n            ORDER BY u.created_at DESC\n            LIMIT $10 + 1\n        )\n        UNION ALL\n        (\n            SELECT u.routine_id, u.routine_run_id, u.feature, u.model, u.routine_step,\n                   u.created_at, u.count_usage, u.agent_api_key_id, u.total,\n                   u.input_tokens, u.output_tokens,\n                   u.cache_read_input_tokens, u.cache_write_input_tokens\n            FROM ai_usage AS u\n            WHERE u.routine_id = $1 AND u.routine_root_id <> u.routine_id\n              AND u.created_at >= $2 AND u.created_at < $3\n            ORDER BY u.created_at DESC\n            LIMIT $10 + 1\n        )\n    ) AS s\n    ORDER BY s.created_at DESC\n    LIMIT $10 + 1\n), runs AS MATERIALIZED (\n    SELECT m.id AS member, m.finished, m.share, r.id, r.action_id, r.start_time, r.end_time\n    FROM members AS m\n    CROSS JOIN LATERAL (\n        SELECT r.id, r.action_id, r.start_time, r.end_time\n        FROM action_execution_record AS r\n        WHERE r.action_id = m.id\n          AND r.start_time >= $2 - interval '1 hour' AND r.start_time < $3\n        ORDER BY r.start_time DESC\n        LIMIT m.share + 1\n    ) AS r\n), ran_out AS MATERIALIZED (\n    SELECT member, finished, MIN(start_time) AS oldest\n    FROM runs\n    GROUP BY member, finished, share\n    HAVING COUNT(*) > share\n), partial AS MATERIALIZED (\n    SELECT (SELECT COUNT(*) FROM children WHERE NOT finished) > $13::bigint\n        OR (SELECT COUNT(*) FROM children WHERE finished) > $12\n        OR EXISTS (SELECT 1 FROM ran_out WHERE finished) AS partial\n), start0 AS MATERIALIZED (\n    SELECT GREATEST(\n               $2::timestamptz,\n               MAX(CASE WHEN midnight < $3 THEN midnight ELSE complete END)\n           ) AS at\n    FROM (\n        SELECT complete,\n               (date_trunc('day', (complete AT TIME ZONE $4) - interval '1 microsecond')\n                + interval '1 day') AT TIME ZONE $4 AS midnight\n        FROM (\n            SELECT MIN(created_at) + interval '1 microsecond' AS complete\n            FROM stamped\n            HAVING COUNT(*) > $10\n            UNION ALL\n            SELECT oldest + interval '1 hour'\n            FROM ran_out\n            WHERE NOT finished\n        ) AS cut\n    ) AS cuts\n), turns AS MATERIALIZED (\n    -- One range of the session index per run, newest run first, its rows\n    -- up to 30 seconds after it ended, stopping at the call budget. Every\n    -- row read counts toward it, stamped or not, so a session full of\n    -- another routine's stamped rows can't make the read unbounded; only\n    -- the unstamped ones are its Ask AI turns. The bounds are written on\n    -- (session, time) so only the session index can serve them, whatever\n    -- the statistics; OFFSET 0 keeps the planner from walking that index\n    -- across every session.\n    SELECT r.action_id, r.id AS run_id, r.start_time, turn.*\n    FROM (\n        SELECT r.action_id, r.id, r.start_time, r.end_time\n        FROM runs AS r\n        CROSS JOIN start0\n        WHERE r.start_time >= start0.at - interval '1 hour'\n        ORDER BY r.start_time DESC, r.id\n    ) AS r\n    CROSS JOIN start0\n    CROSS JOIN LATERAL (\n        SELECT u.routine_root_id IS NULL AS unstamped,\n               u.feature, u.model, u.created_at, u.count_usage,\n               u.agent_api_key_id IS NOT NULL AS own_key, u.total IS NULL AS unpriced,\n               COALESCE(u.total::float8,\n                   u.input_tokens::float8 / 1000000.0 * $5\n                   + u.output_tokens::float8 / 1000000.0 * $6\n                   + u.cache_read_input_tokens::float8 / 1000000.0 * $7\n                   + u.cache_write_input_tokens::float8 / 1000000.0 * $8) AS usd,\n               u.input_tokens, u.output_tokens,\n               u.cache_read_input_tokens, u.cache_write_input_tokens\n        FROM ai_usage AS u\n        WHERE u.agent_session_id = r.id\n          AND (u.agent_session_id, u.created_at) >= (r.id, start0.at)\n          AND (u.agent_session_id, u.created_at) < (r.id, $3)\n          AND (u.agent_session_id, u.created_at)\n              <= (r.id, r.end_time + interval '30 seconds')\n        ORDER BY u.created_at DESC\n        LIMIT $10 + 1\n        OFFSET 0\n    ) AS turn\n    ORDER BY r.start_time DESC, r.id\n    LIMIT $10 + 1\n), start AS MATERIALIZED (\n    SELECT LEAST(\n               $3::timestamptz,\n               GREATEST(\n                   start0.at,\n                   MAX(CASE WHEN cut.midnight < $3 THEN cut.midnight ELSE cut.complete END)\n               )\n           ) AS at\n    FROM start0\n    LEFT JOIN (\n        SELECT complete,\n               (date_trunc('day', (complete AT TIME ZONE $4) - interval '1 microsecond')\n                + interval '1 day') AT TIME ZONE $4 AS midnight\n        FROM (\n            SELECT MIN(start_time) + interval '1 hour' AS complete\n            FROM turns\n            HAVING COUNT(*) > $10\n        ) AS ran_out\n    ) AS cut ON TRUE\n    GROUP BY start0.at\n), calls AS MATERIALIZED (\n    SELECT s.routine_id, s.routine_run_id AS run_id,\n           CASE\n               WHEN s.feature IN ('routine_condition', 'automation') THEN 'condition'\n               WHEN s.feature = 'routine_code_upgrade' THEN 'sdk_upgrade'\n               ELSE 'code'\n           END AS source,\n           s.feature, s.model, s.routine_step AS step, s.created_at, s.count_usage,\n           s.agent_api_key_id IS NOT NULL AS own_key, s.total IS NULL AS unpriced,\n           COALESCE(s.total::float8,\n               s.input_tokens::float8 / 1000000.0 * $5\n               + s.output_tokens::float8 / 1000000.0 * $6\n               + s.cache_read_input_tokens::float8 / 1000000.0 * $7\n               + s.cache_write_input_tokens::float8 / 1000000.0 * $8) AS usd,\n           s.input_tokens, s.output_tokens,\n           s.cache_read_input_tokens, s.cache_write_input_tokens\n    FROM stamped AS s\n    CROSS JOIN start\n    WHERE s.created_at >= start.at\n    UNION ALL\n    SELECT t.action_id, t.run_id, 'ask_ai', t.feature, t.model, NULL::smallint,\n           t.created_at, t.count_usage, t.own_key, t.unpriced, t.usd,\n           t.input_tokens, t.output_tokens,\n           t.cache_read_input_tokens, t.cache_write_input_tokens\n    FROM turns AS t\n    CROSS JOIN start\n    WHERE t.unstamped AND t.created_at >= start.at\n), grouped AS (\n    SELECT CASE\n               WHEN GROUPING(routine_id, source, step) = 0 THEN 'step'\n               WHEN GROUPING(routine_id) = 0 THEN 'routine'\n               WHEN GROUPING(model, feature) = 0 THEN 'model'\n               ELSE 'day'\n           END AS kind,\n           routine_id, routine_id = $1 AS direct, NULL::uuid AS run_id, source, step,\n           model, feature, (created_at AT TIME ZONE $4)::date AS day,\n           COUNT(DISTINCT run_id) AS runs, COUNT(*) AS calls,\n           SUM(usd) AS usd,\n           SUM(usd) FILTER (WHERE count_usage) AS counted_usd,\n           SUM(usd) FILTER (WHERE own_key) AS own_key_usd,\n           COUNT(*) FILTER (WHERE unpriced) AS unpriced_calls,\n           SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens,\n           SUM(cache_read_input_tokens) AS cache_read_tokens,\n           SUM(cache_write_input_tokens) AS cache_write_tokens\n    FROM calls\n    GROUP BY GROUPING SETS (\n        (routine_id, source, step),\n        (routine_id),\n        (model, feature),\n        ((created_at AT TIME ZONE $4)::date, routine_id = $1, source)\n    )\n), heaviest AS (\n    SELECT 'run' AS kind, routine_id, TRUE AS direct, run_id, NULL::text AS source,\n           NULL::smallint AS step, NULL::text AS model, NULL::text AS feature,\n           NULL::date AS day, 1::bigint AS runs, COUNT(*) AS calls,\n           SUM(usd) AS usd,\n           SUM(usd) FILTER (WHERE count_usage) AS counted_usd,\n           SUM(usd) FILTER (WHERE own_key) AS own_key_usd,\n           COUNT(*) FILTER (WHERE unpriced) AS unpriced_calls,\n           SUM(input_tokens) AS input_tokens, SUM(output_tokens) AS output_tokens,\n           SUM(cache_read_input_tokens) AS cache_read_tokens,\n           SUM(cache_write_input_tokens) AS cache_write_tokens\n    FROM calls\n    WHERE routine_id = $1 AND run_id IS NOT NULL\n    GROUP BY routine_id, run_id\n    ORDER BY COALESCE(SUM(usd) FILTER (WHERE count_usage), 0) DESC,\n             COALESCE(SUM(usd), 0) DESC, run_id\n    LIMIT $9\n)\nSELECT start.at AS \"from!\", partial.partial AS \"partial!\", kind AS \"kind!\", routine_id,\n       direct, run_id, source, step,\n       model, feature, day, runs AS \"runs!\", calls AS \"calls!\",\n       ROUND(COALESCE(usd, 0) * 1000000)::bigint AS \"cost_micros!\",\n       ROUND(COALESCE(counted_usd, 0) * 1000000)::bigint AS \"counted_cost_micros!\",\n       ROUND(COALESCE(own_key_usd, 0) * 1000000)::bigint AS \"own_key_cost_micros!\",\n       unpriced_calls AS \"unpriced_calls!\",\n       COALESCE(input_tokens, 0)::bigint AS \"input_tokens!\",\n       COALESCE(output_tokens, 0)::bigint AS \"output_tokens!\",\n       COALESCE(cache_read_tokens, 0)::bigint AS \"cache_read_tokens!\",\n       COALESCE(cache_write_tokens, 0)::bigint AS \"cache_write_tokens!\"\nFROM (\n    SELECT * FROM grouped\n    UNION ALL\n    SELECT * FROM heaviest\n    UNION ALL\n    -- Carries the start when nothing was spent.\n    SELECT 'window', NULL::uuid, NULL::bool, NULL::uuid, NULL::text, NULL::smallint,\n           NULL::text, NULL::text, NULL::date, 0::bigint, 0::bigint, NULL::float8,\n           NULL::float8, NULL::float8, 0::bigint, NULL::numeric, NULL::numeric,\n           NULL::numeric, NULL::numeric\n) AS rows\nCROSS JOIN start\nCROSS JOIN partial\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "from!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 1,
+        "name": "partial!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "kind!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "routine_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "direct",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 5,
+        "name": "run_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 6,
+        "name": "source",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "step",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 8,
+        "name": "model",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "feature",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "day",
+        "type_info": "Date"
+      },
+      {
+        "ordinal": 11,
+        "name": "runs!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 12,
+        "name": "calls!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 13,
+        "name": "cost_micros!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 14,
+        "name": "counted_cost_micros!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 15,
+        "name": "own_key_cost_micros!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 16,
+        "name": "unpriced_calls!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 17,
+        "name": "input_tokens!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 18,
+        "name": "output_tokens!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 19,
+        "name": "cache_read_tokens!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 20,
+        "name": "cache_write_tokens!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Timestamptz",
+        "Text",
+        "Float8",
+        "Float8",
+        "Float8",
+        "Float8",
+        "Int8",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int8",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "fc20af8a86ce6b1a9853ce5f91990b055a8b291f5f68e82527af1dda21bcecdd"
+}

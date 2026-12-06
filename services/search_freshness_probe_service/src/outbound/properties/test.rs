@@ -1,5 +1,5 @@
 use chrono::Utc;
-use models_properties::PropertyOwner;
+use properties_types::PropertyOwner;
 use serde_json::json;
 use uuid::Uuid;
 use wiremock::matchers::{body_json, method, path, query_param};
