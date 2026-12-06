@@ -27,6 +27,9 @@ _EXPORTS = {
 }
 
 _DIR_GROUPS = {
+    "apps/web": {
+        "files_tauri_graphql_cache_plugin_src": "tauri/graphql_cache_plugin/src/**",
+    },
     "packages": {
         "files_code_mode_sdk_scripts": "code-mode-sdk/scripts/**",
         "files_code_mode_sdk_src": "code-mode-sdk/src/**",

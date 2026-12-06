@@ -32,7 +32,7 @@ cargo_build_script(
     crate_features = [],
     deps = [],
     data = glob(["**"], exclude = ["BUILD.bazel", "target/**", "node_modules/**"]) + [
-        "//:files_apps_web_tauri_graphql_cache_plugin_src",
+        "//apps/web:files_tauri_graphql_cache_plugin_src",
         "//crates/client/cache-turso:src/storage.rs",
     ],
     target_compatible_with = [
