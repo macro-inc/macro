@@ -1,0 +1,29 @@
+crates/connect_server/src/run.rs
+  s_88b7f8e8e1f35e::t_b6f03f3bfcb614 21,69-79
+  s_88b7f8e8e1f35e::t_bb63cb536e39f8 47-53,55,57,136
+crates/connect_server/src/router.rs
+  s_88b7f8e8e1f35e::t_bb63cb536e39f8 21,23-27,181-206
+.github/workspace-dep-closures.json
+  s_88b7f8e8e1f35e::t_b6f03f3bfcb614 5405,5428
+crates/connect_server/Cargo.toml
+  s_88b7f8e8e1f35e::t_b6f03f3bfcb614 35
+  s_88b7f8e8e1f35e::t_bb63cb536e39f8 24,27
+Cargo.lock
+  s_88b7f8e8e1f35e::t_4bfe4a2547d756 5763,5766,5779
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a82013d0b2290eb213acda78950681f420f17e3c",
+  "prompts": {},
+  "sessions": {
+    "s_88b7f8e8e1f35e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5c3e4d08-ce53-49ea-8e3c-703c1f3309d9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
