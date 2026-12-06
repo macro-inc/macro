@@ -16,7 +16,7 @@ use connect_core::domain::{
 use uuid::Uuid;
 
 use super::AccountsState;
-use crate::domain::UsageKind;
+use crate::domain::{UsageKind, service::error_kind};
 
 /// The customer key a request authenticated with.
 #[derive(Clone, Copy, Debug)]
@@ -61,7 +61,12 @@ pub async fn meter(State(state): State<AccountsState>, request: Request, next: N
             .record_usage(customer_id, key_id, kind, user_id.as_deref())
             .await
     {
-        tracing::warn!(%error, %customer_id, kind = kind.as_str(), "usage was not recorded");
+        tracing::warn!(
+            error.kind = error_kind(&error),
+            %customer_id,
+            kind = kind.as_str(),
+            "usage was not recorded"
+        );
     }
     response
 }
@@ -106,7 +111,7 @@ pub async fn customer_auth(
 #[derive(Clone, Copy, Debug)]
 pub struct EmailUnverified(bool);
 
-/// Refuses a self-serve customer that hasn't proven its billing email.
+/// Refuses a self-serve customer that hasn't proven its account email.
 /// Runs inside `customer_auth`.
 pub async fn require_verified_email(request: Request, next: Next) -> Response {
     match request.extensions().get::<EmailUnverified>() {
