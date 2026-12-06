@@ -7,6 +7,6 @@ set -euo pipefail
 here="$(\cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo="$(\cd "$here/../.." && pwd)"
 if [ -n "${IN_NIX_SHELL:-}" ]; then
-  exec python3 "$here/bench.py" "$@"
+  exec python3 -u "$here/bench.py" "$@"
 fi
-exec nix develop "$repo" --command python3 "$here/bench.py" "$@"
+exec nix develop "$repo" --command python3 -u "$here/bench.py" "$@"
