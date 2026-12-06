@@ -5,7 +5,11 @@
 //! - `provider`: the parts a provider is built from, and the catalog.
 //! - `provider_def`: a provider as data.
 //! - `model`: the data they exchange.
+//! - `service`: `ConnectorService`, which implements every inbound port.
+//! - `catalog`: `DefinitionCatalog`, which builds specs from definitions.
+pub mod catalog;
 pub mod model;
 pub mod ports;
 pub mod provider;
 pub mod provider_def;
+pub mod service;

@@ -1,0 +1,30 @@
+# connector_testkit
+
+Test doubles and suites for the connector service; a dev-only crate (never a
+normal dependency of a shipped crate). Family guide: [`connector`](../connector/AGENTS.md).
+
+## Map
+
+- `adapters`, `clock`, `ids`, `canary`: an in-memory adapter for every outbound
+  port, a manual clock, seeded randomness, canary secrets.
+- `contracts`: one suite per outbound port, generic over the port; the
+  production adapters in `connector_outbound` run the same suites.
+- `vendor`: `FakeVendor`, a strict simulated vendor behind `Transport`;
+  `browser`: drives the hosted connect page against it; `modes`: one definition
+  and vendor profile per auth mode.
+- `world`: a `ConnectorService` wired to all of the above.
+- `tests/`: the service suites (flows, security, concurrency, properties,
+  housekeeping, URL goldens, definition conformance) and the contract runs.
+
+## Gotchas
+
+- The service suites are red on purpose until the pipelines replace the
+  `todo!()` bodies in `connector_core::service` and `connector_core::catalog`;
+  the testkit's own tests and the contract suites must stay green.
+- Every fake secret comes from `Canaries`, so a scan can prove none left the core.
+- No sleeps and no wall clock: time is `ManualClock`, randomness `SeededIds`.
+
+## Checks
+
+- `cargo test -p connector_testkit --lib --test contracts` (green)
+- `cargo test -p connector_testkit --no-fail-fast` (service suites red until implemented)

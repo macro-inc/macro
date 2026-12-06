@@ -255,6 +255,7 @@ members = [
   "crates/connector/connector/core",
   "crates/connector/connector/inbound",
   "crates/connector/connector/outbound",
+  "crates/connector/connector_testkit",
   "crates/databases/crm/core",
   "crates/databases/crm/inbound",
   "crates/databases/crm/outbound",

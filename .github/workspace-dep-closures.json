@@ -9471,6 +9471,14 @@
       "crates/types/primitives/cowlike",
       "crates/workspace_hack"
     ],
+    "connector_testkit": [
+      "crates/connector/connector",
+      "crates/connector/connector/core",
+      "crates/connector/connector_testkit",
+      "crates/types/ids/macro_user_id",
+      "crates/types/primitives/cowlike",
+      "crates/workspace_hack"
+    ],
     "connectors_core": [
       "crates/integrations/connectors",
       "crates/integrations/connectors/core",
