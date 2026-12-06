@@ -118,7 +118,8 @@ export function useDocumentBlockReactions(documentId: Accessor<string>) {
   // its own edit, so rollback cannot undo a different user's update.
   const reactions = createMemo(() => {
     if (!account()) return EMPTY_REACTIONS;
-    let blocks = query.data ?? EMPTY_REACTIONS;
+    // Reading a pending query's data would suspend the nearest Suspense.
+    let blocks = query.isSuccess ? query.data : EMPTY_REACTIONS;
     for (const edit of pending()) {
       if (
         edit?.documentId === documentId() &&
