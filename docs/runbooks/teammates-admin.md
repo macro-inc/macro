@@ -121,10 +121,11 @@ its computer). `channels` manages release channels:
 `pause`, `resume` and `pin`. Both are covered in the
 [rollout runbook](firecracker-computers-rollout.md).
 
-- A command that changes what computers run asks for the channel name or
-  computer id typed again.
-- `set-desired` sends the desired version it read and is refused if it changed
-  since; a channel `edit` made from stale settings is refused the same way.
+- A command that changes what computers run asks for the channel name,
+  computer id, update id or target version typed again.
+- `set-desired` sends the desired version it read (or `--expected`) and is
+  refused if it changed since; a channel `edit` made from stale settings is
+  refused the same way.
 - `update` reads its `{version, digest, url}` request file and never prints it.
 
 ```console
