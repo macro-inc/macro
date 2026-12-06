@@ -1116,7 +1116,7 @@ export function PptxEditor() {
   // taps on a shape makes the second a tap of its own, not a double tap.
   onMount(() => {
     const forgetShapeTap = (e: PointerEvent) => {
-      if (!(e.target instanceof Node && stage.contains(e.target)))
+      if (!(e.target instanceof Node && stage?.contains(e.target)))
         lastShapeTap = null;
     };
     document.addEventListener('pointerdown', forgetShapeTap, true);

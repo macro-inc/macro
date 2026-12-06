@@ -179,5 +179,6 @@ test('an Escape before focus reaches the Format sheet closes it and keeps the se
   // The Escape lands on the toolbar button, before the sheet takes focus.
   await format.focus();
   await page.keyboard.press('Escape');
+  await expect(page.getByTestId('pptx-format-pane')).toHaveCount(0);
   await expect(page.getByTestId('pptx-selection')).toBeVisible();
 });
