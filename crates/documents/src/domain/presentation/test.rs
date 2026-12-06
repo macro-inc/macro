@@ -650,6 +650,7 @@ async fn save_stores_only_on_top_of_the_latest_version() {
     assert_eq!(refused, PresentationWrite::Conflict { latest: 2 });
     assert_eq!(files.count(), 2);
     assert!(texts(&files.latest()).contains(&"First save".to_owned()));
+}
 
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 
