@@ -385,9 +385,11 @@ one **Agent** field, beside Assignees, and the agent in it starts working by
 itself and uses the AI allowance. Hosted agent teammates stay ordinary
 assignees.
 
-- **Pills:** after the people pills, a violet `<agent> · works automatically`
-  pill (`· project agent` on a project) ends the row under the title, on a
-  project's page and in the task composer. Empty, someone who can edit sees a
+- **Pills:** after the people pills, an `<agent> works automatically` pill
+  (`project agent` on a project) ends the row under the title, on a project's
+  page and in the task composer. It looks like the row's other property pills
+  (theme colors, no purple): the agent's avatar and name, then the wording in
+  muted text, with no dot between them. Empty, someone who can edit sees a
   dashed **Assign to agent** pill with a sparkle icon; others see nothing.
 - **Menu:** the Assignees pill and the Agent pill open the same menu: **People**
   (multi-select, saved to Assignees) then **Agents** (saved to Agent). Each
@@ -413,9 +415,9 @@ assignees.
 - Outside a task or project (a list cell, the property editor modal), the
   Assignees picker lists only people and the Agent picker only agents.
 
-Check: assign an agent to a task from the dashed pill (the pill turns violet,
-Assignees unchanged); replace it from the Assignees pill (row reads Replaces);
-add an agent to a project with tasks and cancel, then confirm.
+Check: assign an agent to a task from the dashed pill (it becomes the agent's
+pill, Assignees unchanged); replace it from the Assignees pill (row reads
+Replaces); add an agent to a project with tasks and cancel, then confirm.
 
 ## Due dates
 
