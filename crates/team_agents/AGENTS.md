@@ -2,8 +2,8 @@
 
 Agent teammates: AI team members, each a real Macro account with its own Macro
 computer, workspace repository and mailbox, behind `enable-agent-teammates`.
-Served at `/team_agents` by authentication_service, browser network routes by
-agent_harness_service; admin: `proxy_admin`, `agent_admin`. Computers:
+Served at `/team_agents` by authentication_service, the browser network's
+events route by agent_harness_service; admin: `proxy_admin`, `agent_admin`. Computers:
 `hosted_runtimes`; seats: `teams`. Design:
 [agent teammates](../../docs/design/agent-teammates.md); operations:
 [prod runbook](../../docs/runbooks/agent-teammates-prod.md), `tooling/teammates_admin`.
@@ -25,8 +25,9 @@ agent_harness_service; admin: `proxy_admin`, `agent_admin`. Computers:
 - Never log or trace the agent's user id (it carries an email); use
   `agent_credentials::telemetry_id`. Proxy spans record ids and generations,
   never hosts or sign-ins.
-- Browser network routes accept only the computer's browser network key, never
-  the agent's Macro key (403), so the agent can't read a proxy's sign-in.
+- No route hands out a proxy's sign-in: the harness holding a computer's guest
+  socket asks the pool on its behalf (`caller_of`, `own_network`) and pushes
+  the lease (`computers/guest/browser.rs`), so nothing the agent holds reads it.
 - Every proxy lease or line change is one transaction under `POOL_LOCK` that
   reads the database clock; keep decisions in `browser_proxies/lease.rs` pure.
   An empty pool is expected: agents browse directly.
