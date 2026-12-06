@@ -10,7 +10,6 @@ use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
-use agent_client_protocol::LineDirection;
 use agent_runtime_protocol::domain::action::AgentAction;
 use agent_session::domain::model::AgentSessionId;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -24,6 +23,7 @@ use super::HerdrSession;
 use super::cli::{HerdrCli, Window};
 use super::tap::{TapEvent, WireTap};
 use super::wire::{AgentState, FromPane, ToPane};
+use crate::acp_line::Line;
 use crate::outbound::agent_session::HarnessApi;
 
 #[cfg(test)]
@@ -104,9 +104,9 @@ impl Hub {
     }
 
     /// The observer to hang on the harness's ACP wire.
-    pub(crate) fn tap(&self) -> impl Fn(&str, LineDirection) + Send + Sync + 'static {
+    pub(crate) fn tap(&self) -> impl Fn(&Line) + Send + Sync + 'static {
         let inner = self.inner.clone();
-        move |line, direction| inner.lock().observe(line, direction)
+        move |line| inner.lock().observe(line)
     }
 
     /// The daemon opened a Macro session for `owner`; its ACP session is
@@ -194,8 +194,8 @@ impl HubState {
         }
     }
 
-    fn observe(&mut self, line: &str, direction: LineDirection) {
-        for event in self.tap.observe(line, direction) {
+    fn observe(&mut self, line: &Line) {
+        for event in self.tap.observe(line) {
             self.apply(event);
         }
     }
@@ -297,19 +297,16 @@ impl HubState {
                     self.queue(Work::Title { session, title });
                 }
             }
-            TapEvent::TurnEnded {
-                session,
-                stop_reason,
-            } => {
+            TapEvent::TurnEnded { session, ended } => {
                 let view = self.sessions.entry(session.clone()).or_default();
                 view.push(ToPane::State {
                     state: AgentState::Idle,
-                    detail: Some(stop_reason.clone()),
+                    detail: Some(ended.to_string()),
                 });
                 self.queue(Work::Report {
                     session,
                     state: AgentState::Idle,
-                    message: Some(stop_reason),
+                    message: Some(ended.to_string()),
                 });
             }
             TapEvent::PermissionAsked {

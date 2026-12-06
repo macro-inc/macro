@@ -1,4 +1,7 @@
+use agent_client_protocol::schema::v1::{RequestId, StopReason};
+
 use super::*;
+use crate::herdr::tap::TurnEnd;
 
 #[test]
 fn tab_names_skip_the_hidden_prompt_header() {
@@ -114,7 +117,7 @@ fn a_turn_titles_the_window_once_and_reports_each_state() {
     });
     hub.apply(TapEvent::TurnEnded {
         session: "s".to_owned(),
-        stop_reason: "end_turn".to_owned(),
+        ended: TurnEnd::Stopped(StopReason::EndTurn),
     });
 
     let work = drain(&mut work);
@@ -162,14 +165,14 @@ fn windows_replay_the_backlog_and_follow_live() {
 
     hub.apply(TapEvent::PermissionAsked {
         session: "s".to_owned(),
-        request_id: serde_json::json!(4),
+        request_id: RequestId::Number(4),
         title: Some("Edit main.rs".to_owned()),
         options: Vec::new(),
     });
     assert_eq!(
         rx.try_recv().unwrap(),
         ToPane::Permission {
-            request_id: serde_json::json!(4),
+            request_id: RequestId::Number(4),
             title: Some("Edit main.rs".to_owned()),
             options: Vec::new(),
         }

@@ -1,3 +1,4 @@
+use agent_client_protocol::schema::v1::{PermissionOption, PermissionOptionKind, RequestId};
 use crossterm::event::{KeyEventState, KeyModifiers};
 use serde_json::json;
 
@@ -144,13 +145,13 @@ fn ctrl_c_interrupts_a_turn_and_otherwise_closes() {
 fn permission_requests_are_shown_but_left_to_macro() {
     let mut view = PaneView::new("s");
     view.apply(ToPane::Permission {
-        request_id: json!("req-1"),
+        request_id: RequestId::Str("req-1".to_owned()),
         title: Some("Run tests".to_owned()),
-        options: vec![PermissionChoice {
-            option_id: "allow".to_owned(),
-            name: "Allow".to_owned(),
-            kind: "allow_once".to_owned(),
-        }],
+        options: vec![PermissionOption::new(
+            "allow",
+            "Allow",
+            PermissionOptionKind::AllowOnce,
+        )],
     });
     assert_eq!(
         view.permission
