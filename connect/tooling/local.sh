@@ -5,7 +5,9 @@
 #   connect/tooling/local.sh up|check [app ...]
 #   connect/tooling/local.sh integration|acceptance
 #
-#   up           start the mock-vendor stack and keep it running
+#   up           start the mock-vendor stack and keep it running; with
+#                CONNECT_LOCAL_CUSTOMERS (a CONNECT_CUSTOMERS JSON array) it
+#                seeds those customers instead of creating one
 #   check        every live app (or the apps named) through the mock stack
 #   integration  no mocks: the runner's default checks. Connect and the
 #                runner read live CIMD apps' public OAuth metadata from the
@@ -127,6 +129,9 @@ start_api() {
     export CONNECT_PUBLIC_URL="$base_url"
   fi
   export PORT="$CONNECT_PORT"
+  if [[ "$mode" == up && -n "${CONNECT_LOCAL_CUSTOMERS:-}" ]]; then
+    export CONNECT_CUSTOMERS="$CONNECT_LOCAL_CUSTOMERS"
+  fi
   "$bin/connect_api" >"$api_log" 2>&1 &
   api_pid=$!
   for ((attempt=0; attempt<100; attempt++)); do
@@ -154,19 +159,30 @@ for ((start=1; ; start++)); do
 done
 curl --silent --fail --max-time 2 "${base_url}health" >/dev/null || { echo "Connect health did not pass" >&2; exit 1; }
 
-customer_output=$("$bin/connect_api" create-customer local --redirect-origin http://localhost:3000 2>>"$api_log")
-if ! customer_key=$(printf '%s\n' "$customer_output" | grep -E -m 1 '^ck_[0-9a-f-]{36}_[A-Za-z0-9_-]{43}$'); then
-  echo "create-customer did not return a key" >&2
-  exit 1
+# up for a local Macro stack (`cargo x connect-for-stack`): the stack's
+# customer, key and origins come from CONNECT_LOCAL_CUSTOMERS and Connect
+# seeds it at startup (CONNECT_CUSTOMERS).
+if [[ "$mode" == up && -n "${CONNECT_LOCAL_CUSTOMERS:-}" ]]; then
+  customer_key="from CONNECT_LOCAL_CUSTOMERS"
+else
+  customer_output=$("$bin/connect_api" create-customer local --redirect-origin http://localhost:3000 2>>"$api_log")
+  if ! customer_key=$(printf '%s\n' "$customer_output" | grep -E -m 1 '^ck_[0-9a-f-]{36}_[A-Za-z0-9_-]{43}$'); then
+    echo "create-customer did not return a key" >&2
+    exit 1
+  fi
+  unset customer_output
 fi
-unset customer_output
 
 if [[ "$mode" == up ]]; then
   echo "Connect: $base_url"
   echo "Local-only customer key: $customer_key"
   echo "Mock manifest: $manifest"
-  echo "Open a connect session for an app with this key and http://localhost:3000 as the redirect origin."
-  echo "Follow its connect URL in a browser and grant consent on the mock vendor page."
+  if [[ -n "${CONNECT_LOCAL_CUSTOMERS:-}" ]]; then
+    echo "Connect apps from the local Macro stack; grant consent on the mock vendor page."
+  else
+    echo "Open a connect session for an app with this key and http://localhost:3000 as the redirect origin."
+    echo "Follow its connect URL in a browser and grant consent on the mock vendor page."
+  fi
   while kill -0 "$api_pid" 2>/dev/null && kill -0 "$mock_pid" 2>/dev/null; do sleep 1; done
   echo "a local stack process stopped" >&2
   exit 1

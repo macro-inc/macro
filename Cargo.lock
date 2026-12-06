@@ -26112,6 +26112,7 @@ dependencies = [
  "sha2 0.10.9",
  "tempfile",
  "tokio",
+ "url",
  "uuid",
  "xtask_local_telemetry",
  "xtask_paths",

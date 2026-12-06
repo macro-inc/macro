@@ -22,6 +22,7 @@ pub mod capsolver_emulator;
 pub mod cf_tunnel;
 pub mod cli;
 pub mod computers;
+pub mod connect_local;
 pub mod content_key;
 pub mod db;
 pub mod docker;

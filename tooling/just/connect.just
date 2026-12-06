@@ -9,6 +9,10 @@ connect-test *args:
 connect-local mode="check" *apps:
     connect/tooling/local.sh "$@"
 
+# Connect + mocks on the host for a stack started with CONNECT_LOCAL=true (--instance <name>).
+connect-for-stack *args:
+    {{ xtask }} connect-for-stack "$@"
+
 # The runner against local Connect (local, local-acceptance) or dev (dev); reads real vendors.
 connect-integration target="local":
     connect/tooling/integration.sh "$@"

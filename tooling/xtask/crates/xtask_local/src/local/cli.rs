@@ -56,6 +56,9 @@ enum Cmd {
     ResetLocal(InstanceArgs),
     /// Remove an instance's containers, networks, and volumes.
     DestroyLocal(InstanceArgs),
+    /// Run Macro Connect and its mock vendors on the host for a stack started
+    /// with `CONNECT_LOCAL=true`, until interrupted.
+    ConnectForStack(InstanceArgs),
     /// Start, seed, and test an isolated local E2E stack.
     LocalE2e(super::e2e::LocalE2eArgs),
     /// Lower-level stack control for Cursor Cloud and bakes. `stack up` always
@@ -334,6 +337,10 @@ fn run(cli: Cli) -> Result<()> {
         Cmd::StopLocal(a) => super::stop(&a),
         Cmd::ResetLocal(a) => super::reset(&a),
         Cmd::DestroyLocal(a) => super::destroy(&a),
+        Cmd::ConnectForStack(a) => {
+            let instance = super::instance::Instance::resolve(a.instance.as_deref(), a.port_base)?;
+            super::connect_local::run_for_stack(&instance)
+        }
         Cmd::LocalE2e(a) => super::e2e::run(&a),
         Cmd::Stack(cmd) => match cmd {
             StackCmd::Up(a) => super::stack::up(Mode::Local, &a).map(|_| ()),

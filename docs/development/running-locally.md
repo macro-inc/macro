@@ -327,6 +327,41 @@ absent, blank, or the `BootStubEnv` placeholder) starts the CapSolver emulator
 
 With a real CapSolver key in the environment the emulator does not start.
 
+### Macro Connect and its mock vendors
+
+To exercise Macro's connectors against a local Macro Connect, start the stack
+with `CONNECT_LOCAL=true` (Doppler, `--env-file` or the environment of each
+start), then run Connect for it in a second terminal:
+
+```bash
+CONNECT_LOCAL=true just run_local --instance <name>
+just connect-for-stack --instance <name>   # Ctrl-C stops Connect
+```
+
+- `agent_harness_service` and `document_storage_service` call Connect through
+  `OVERRIDE_CONNECT_API_URL` with a fixed local customer key
+  (`xtask_local`'s `connect_local.rs`); Connect seeds that customer with the
+  stack's callback and frontend origins. They reach it at
+  `https://connect-local:8443`, a Caddy sidecar that forwards to Connect on
+  the host (the instance's Connect port, `8485` on the default instance):
+  the agent's egress sends Connect's MCP calls only over TLS. The sidecar's
+  certificate comes from the development CA, which those two services trust
+  while the switch is on.
+- Connect, its mock vendors and its Postgres 17 run on the host through
+  `connect/tooling/local.sh up` (`CONNECT_DATABASE_URL` names a server to use
+  instead). Without `CONNECT_DATABASE_URL` its database is new on every
+  start, so connections end with it. A stack restart keeps Connect's port,
+  so Connect can keep running across one.
+- The same sidecar answers those two services' PostHog flag reads:
+  `macro-connect` is on for every local user, their other PostHog flags read
+  as off, and their analytics events are dropped while the switch is on.
+- Macro's `/connectors/catalog` lists Pipedream's directory, so it stays
+  empty (or fails) without Pipedream credentials; connecting an app by its
+  slug (`POST /connectors/app/<slug>/connect`) goes to Connect.
+- Consent pages are on `http://127.0.0.1:<port>` and Connect's own pages on
+  `http://localhost:<port>`, so the browser must run on the stack's machine.
+  Untested on macOS.
+
 ### IMAP and SMTP mailboxes
 
 To connect a real IMAP mailbox and send through authenticated local SMTP,
