@@ -619,7 +619,7 @@ def deck_text_autofit() -> Deck:
 def deck_text_unicode() -> Deck:
     d = Deck("text-unicode", "Text: Unicode scripts, RTL, CJK, emoji, math",
              "Accented Latin, Greek, Cyrillic, CJK (Chinese, Japanese, Korean) with ea fonts, Arabic and Hebrew "
-             "right-to-left paragraphs with cs fonts, Thai, emoji, combining marks, currency and math symbols.",
+             "right-to-left paragraphs with cs fonts, Thai, nine Indic scripts, emoji, combining marks, currency and math symbols.",
              ["text", "unicode", "rtl", "cjk", "emoji", "math-symbols"])
     s = d.slide(title="Latin, Greek, Cyrillic")
     rows = ["Français: « Économie déjà prévue » — çà et là, œuvre",
@@ -655,6 +655,17 @@ def deck_text_unicode() -> Deck:
             "Box drawing: ┌─┬─┐ │ ├─┼─┤ └─┴─┘",
             "Fractions: ½ ¼ ¾ ⅓ ⅔ ⅛  Superscripts: x² y³ 10⁻⁶"]
     s.textbox(0.4, 1.4, 9.2, 5.8, *[p(r(t, sz=22, sym="Segoe UI Emoji" if "Emoji" in t else None)) for t in rows])
+    s = d.slide(title="Indic scripts")
+    rows = [("हिन्दी: वार्षिक बजट रिपोर्ट, राजस्व में वृद्धि", "Mangal", "hi-IN"),
+            ("বাংলা: বার্ষিক বাজেট প্রতিবেদন", "Vrinda", "bn-IN"),
+            ("ਪੰਜਾਬੀ: ਸਾਲਾਨਾ ਬਜਟ ਰਿਪੋਰਟ", "Raavi", "pa-IN"),
+            ("ગુજરાતી: વાર્ષિક બજેટ અહેવાલ", "Shruti", "gu-IN"),
+            ("ଓଡ଼ିଆ: ବାର୍ଷିକ ବଜେଟ୍ ରିପୋର୍ଟ", "Kalinga", "or-IN"),
+            ("தமிழ்: ஆண்டு வரவு செலவு அறிக்கை", "Latha", "ta-IN"),
+            ("తెలుగు: వార్షిక బడ్జెట్ నివేదిక", "Gautami", "te-IN"),
+            ("ಕನ್ನಡ: ವಾರ್ಷಿಕ ಬಜೆಟ್ ವರದಿ", "Tunga", "kn-IN"),
+            ("മലയാളം: വാർഷിക ബജറ്റ് റിപ്പോർട്ട്", "Kartika", "ml-IN")]
+    s.textbox(0.4, 1.3, 9.2, 6.0, *[p(r(t, sz=20, cs=f, lang=lang)) for t, f, lang in rows])
     return d
 
 

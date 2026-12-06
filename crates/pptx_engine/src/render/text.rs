@@ -283,6 +283,15 @@ fn is_cs_char(c: char) -> bool {
     matches!(c as u32, 0x0590..=0x08FF | 0x0E00..=0x0E7F | 0x0900..=0x0DFF | 0xFB1D..=0xFDFF | 0xFE70..=0xFEFF)
 }
 
+/// Whether `c` belongs to the letter before it (combining marks, zero-width
+/// joiners, variation selectors): drawn from that letter's face when it has
+/// a glyph, a syllable stays in one face and shapes as one cluster. The
+/// dandas, which every Indic script shares, end a sentence in its face too.
+fn continues_letter(c: char) -> bool {
+    use unicode_script::{Script, UnicodeScript};
+    c.script() == Script::Inherited || matches!(c, '\u{0964}' | '\u{0965}')
+}
+
 /// Single-spaced lines are 1.2× the font size, independent of the font's own
 /// metrics, with the baseline one font size below the line top (PowerPoint's
 /// model, which LibreOffice reproduces with "font-independent line spacing").
@@ -602,6 +611,9 @@ fn shape_paragraph(
         }
         let kern_on = p.kern > 0.0 && p.size >= p.kern;
         let mut prev: Option<(FaceId, u16)> = None;
+        // The face of the run's previous letter, for a mark or joiner that
+        // continues it.
+        let mut prev_letter: Option<FontChoice> = None;
         for c in run.text.chars() {
             let (display, small) = match p.caps {
                 Caps::All => (c.to_uppercase().next().unwrap_or(c), false),
@@ -633,7 +645,15 @@ fn shape_paragraph(
                 ItemKind::Glyph if bidi::is_control(display) => {
                     (display, fonts.select(family, p.bold, p.italic), None)
                 }
-                ItemKind::Glyph => shaper.choose(family, p.bold, p.italic, display),
+                ItemKind::Glyph => prev_letter
+                    .filter(|_| continues_letter(display))
+                    .and_then(|ch| Some((display, Some(ch), Some(fonts.glyph(ch.face, display)?))))
+                    .unwrap_or_else(|| shaper.choose(family, p.bold, p.italic, display)),
+            };
+            prev_letter = if kind == ItemKind::Glyph {
+                choice
+            } else {
+                None
             };
             let mut adv = match (choice, glyph) {
                 (Some(ch), Some(g)) => fonts.advance(ch.face, g) * size,

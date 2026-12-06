@@ -300,3 +300,86 @@ test("edits a bubble chart's sizes in the grid", async ({ page }) => {
     )
     .toBe(9);
 });
+
+/** Right-clicks the middle of a chart on the current slide. */
+async function rightClickChart(
+  page: Page,
+  deck: { width: number },
+  shape: { x: number; y: number; w: number; h: number }
+) {
+  const box = await page.getByTestId('pptx-stage').boundingBox();
+  if (!box) throw new Error('The stage is not visible.');
+  const scale = box.width / deck.width;
+  await page.mouse.click(
+    box.x + (shape.x + shape.w / 2) * scale,
+    box.y + (shape.y + shape.h / 2) * scale,
+    { button: 'right' }
+  );
+}
+
+test('a chart without workbook cells edits in the simple dialog, keeping untouched digits', async ({
+  page,
+}) => {
+  // This deck's charts carry their values but no embedded workbook.
+  await page.goto(
+    `/?deck=${encodeURIComponent('generated/lo-roundtrip-kitchen-sink.pptx')}&autosave=0`
+  );
+  await expect(page.getByTestId('pptx-thumbnail').first()).toBeVisible();
+  const chartOn = async () => {
+    const deck = await outline(page);
+    const shape = deck.slides[6].shapes.find((s) => s.kind === 'chart');
+    if (!shape?.chart) throw new Error('Slide 7 has no chart.');
+    return { deck, shape, chart: shape.chart, slideId: deck.slides[6].id };
+  };
+  const { chart, shape, slideId } = await chartOn();
+  expect(chart.editable).toBe(true);
+  expect(chart.data).toBeUndefined();
+  // A stored value with binary float noise, as files often hold.
+  const noisy = 6.478000000000002;
+  await page.evaluate(
+    ({ slide, shape, categories, series }) =>
+      window.pptxFixture.externalEdit([
+        { op: 'setChartData', slide, shape, categories, series },
+      ]),
+    {
+      slide: slideId,
+      shape: shape.id,
+      categories: chart.categories,
+      series: chart.series.map((s, i) => ({
+        name: s.name,
+        values: s.values.map((v, j) => (i === 0 && j === 0 ? noisy : v)),
+      })),
+    }
+  );
+  await expect
+    .poll(async () => (await chartOn()).chart.series[0].values[0])
+    .toBe(noisy);
+
+  await page.getByTestId('pptx-thumbnail').nth(6).click();
+  const { deck: shown, shape: target } = await chartOn();
+  await rightClickChart(page, shown, target);
+  await page.getByRole('menuitem', { name: 'Edit data…' }).click();
+  const dialog = page.getByTestId('pptx-chart-data');
+  await expect(dialog).toBeVisible();
+  // No spreadsheet grid: the simple table, showing 15 significant digits.
+  await expect(page.getByRole('grid')).toHaveCount(0);
+  await expect(page.getByTestId('pptx-chart-cell-1-1')).toHaveValue('6.478');
+  await page.getByTestId('pptx-chart-cell-2-1').fill('31.25');
+  await page.getByTestId('pptx-chart-apply').click();
+  await expect(dialog).toBeHidden();
+  await expect
+    .poll(async () => (await chartOn()).chart.series[0].values.slice(0, 2))
+    .toEqual([noisy, 31.25]);
+});
+
+test('viewers cannot open a chart’s data', async ({ page }) => {
+  await page.goto(`/?deck=${encodeURIComponent(CHARTS)}&readonly`);
+  await expect(page.getByTestId('pptx-thumbnail').first()).toBeVisible();
+  const { deck, shape } = await firstChart(page);
+  await rightClickChart(page, deck, shape);
+  await expect(
+    page.getByRole('menuitem', { name: 'Edit data…' })
+  ).toBeDisabled();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('pptx-chart-data')).toHaveCount(0);
+});

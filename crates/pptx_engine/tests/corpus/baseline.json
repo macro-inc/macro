@@ -879,13 +879,18 @@
       },
       {
         "fingerprint": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeeeeeeeeeeeeeeefffffffffffffffffccedddeddeddddddffffffffffffffffffffffffffffffffffffffffffffffffffdddddecdecdccccdcccceffffffffffffffffdeededdddcfddedeffffffffffffffffedcddedddccddcdeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffcddcdccdcceddedcdcdeddcefffffffffffffffffeddedddfddededeffffffefefffffffffeefeeefeefeeefffffeeeeedeffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-        "ssim": 0.8679,
-        "mismatch": 0.0532
+        "ssim": 0.885,
+        "mismatch": 0.0464
       },
       {
         "fingerprint": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeeeffeeefeefeefeeeffffffffffffffddcededdeddddeddddffffffffffffffffffffffffffffffffffffffffeddfffffffffffffffffffffffffffffedcddeddcccdceffffffffffffffffffecceddeeeeeeddcedfffffffffffffffeeddeddefeefedaedecdfedfffffffffeedededeeeedfedeefdedeeefffffffffddddfdeeeddfdeeefefeeffffffffffecddddeeeedefeffffffffffffffffffedcdeddeeedcdcceeedffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
-        "ssim": 0.937,
-        "mismatch": 0.036
+        "ssim": 0.939,
+        "mismatch": 0.0353
+      },
+      {
+        "fingerprint": "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffeefeeeffffffffffffffffffffffffffddedddffffffffffffffececdddcdddddeffffffffffffffffffeddccddcccdeeeffffffffffffffffffeddddddccdeffffffffffffffffffffffdddddcdddffffffffffffffffffffffecdecdddccdfffffffffffffffffffffecddddcddddfffffffffffffffffffffecbebccdcdcdcdcccdffffffffffffffecceccbcccffffffffffffffffffffffebdccdcbdcdfffffffffffffffffffffeccbedcbcdccccccfffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+        "ssim": 0.9516,
+        "mismatch": 0.027
       }
     ],
     "generated/theme-custom-colors-fonts.pptx": [

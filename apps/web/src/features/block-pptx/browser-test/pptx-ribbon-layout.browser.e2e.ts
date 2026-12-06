@@ -358,3 +358,18 @@ test('transition tiles line up their icons, two-line names included', async ({
   expect(tops.length).toBeGreaterThan(10);
   expect(new Set(tops).size).toBe(1);
 });
+
+test('a pressed button keeps its tooltip hidden until the pointer leaves', async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByTestId('pptx-tab-view').click();
+  const zoomIn = page.getByRole('button', { name: 'Zoom in' }).first();
+  await zoomIn.click();
+  await page.waitForTimeout(1_000);
+  await expect(page.getByRole('tooltip')).toHaveCount(0);
+  // Leaving and coming back shows it again.
+  await page.mouse.move(5, 5);
+  await zoomIn.hover();
+  await expect(page.getByRole('tooltip')).toBeVisible();
+});

@@ -221,6 +221,30 @@ fn arabic_after_digits_in_one_run_still_joins() {
 }
 
 #[test]
+fn a_joiner_stays_in_its_syllables_face() {
+    // Ka, virama, zero-width joiner, ssa: the explicit half form of ka
+    // before ssa. The joiner is no Indic letter (the cs font doesn't apply),
+    // but it is drawn from the syllable's face so the syllable shapes whole.
+    let l = lay(
+        "<a:p><a:r><a:rPr lang=\"hi-IN\"><a:cs typeface=\"Mangal\"/></a:rPr><a:t>\u{0915}\u{094D}\u{200D}\u{0937}</a:t></a:r></a:p>",
+        5_080_000,
+    );
+    let devanagari = fonts()
+        .select("Noto Sans Devanagari", false, false)
+        .unwrap()
+        .face;
+    let faces: Vec<FaceId> = l.runs.iter().map(|r| r.face).collect();
+    assert_eq!(faces, vec![devanagari]);
+    let glyphs: Vec<u16> = l
+        .runs
+        .iter()
+        .flat_map(|r| r.glyphs.iter().map(|g| g.id))
+        .collect();
+    let virama = fonts().glyph(devanagari, '\u{094D}').unwrap();
+    assert!(!glyphs.contains(&virama), "{glyphs:?}");
+}
+
+#[test]
 fn spaced_letters_are_not_drawn_as_ligatures() {
     let glyph_count = |rpr: &str, ppr: &str| -> usize {
         let l = lay(

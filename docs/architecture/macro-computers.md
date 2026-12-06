@@ -363,21 +363,23 @@ attempt, so a busy database never fails a computer or abandons an effect.
   `image_upgrade::new_computer_shapes` (the computer spec's) and, for an
   upgrade, its computers' own: an image upgrade counts a host staged only once the image's goldens are ready on
   it, and stages on every admitting Firecracker host; the goldens pass
-  (`operator::goldens`, every 60 s) keeps the configured images' goldens
+  (`operator::goldens`, every 60 s) keeps the goldens of the images new computers boot
   ready on every admitting Firecracker host. Placement does not yet look at
   goldens.
 - **Images**: images are versioned names (`macro-box/<version>` on Firecracker,
-  `macro-box:<tag>` on Docker); `COMPUTERS_IMAGE` names the one new computers
-  get, `COMPUTERS_AGENT_IMAGE` the agent-mode build of the same guest
-  (`macro-box-agent/<version>`, `macro-box-agent:<tag>`) for agent teammates'
-  computers. Both are required; there is no fallback to the regular image.
-  Fleets hold them as `image::GuestImages` and pick with
-  `GuestImages::for_enrollment`: the agent image when the enrollment carries
-  an agent, so a recreated agent computer stays on it. An existing guest
+  `macro-box:<tag>` on Docker), in two families: regular computers and agent
+  teammates' (`macro-box-agent/<version>`). On Firecracker, each family's
+  desired image (`desired_image`, set through the control plane's `images`
+  area once its release is staged) is what a new computer of the family
+  boots, and the image convergence pass upgrades running ones onto it
+  (`hosted_runtimes::domain::image_admin`). A local Docker fleet boots its
+  configured `COMPUTERS_IMAGE` / `COMPUTERS_AGENT_IMAGE` tags. Both reach
+  the operator as `image::NewComputerImages`, which picks by the computer's
+  role, so a recreated agent computer stays an agent one; a family without
+  a desired image fails the create rather than fall back. An existing guest
   keeps the image it records. `hosted_runtime.image` records the image each computer was created
   from (`Fleet::create` returns it, stamped as `user.macro.image` /
-  `macro.image` on the guest). Updating running computers to a new image is
-  not built yet; it will be a fleet-wide rollout, not a per-computer API.
+  `macro.image` on the guest).
 - **Enrollment**: `Enrollment { computer_id, generation, pairing_id, device_secret, name, deployment, traceparent }`
   is the one-time `user.macro.enrollment` JSON or Docker file. `deployment`
   (agent harness, document storage, app and egress URLs) comes from the
