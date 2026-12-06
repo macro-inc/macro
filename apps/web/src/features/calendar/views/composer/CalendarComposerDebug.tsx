@@ -417,7 +417,11 @@ function Assembled(props: {
   );
 }
 
-/** A phone sheet's scroller at a phone's width, in the drawer's fill. */
+/**
+ * A phone sheet's scroller at a phone's width, in the drawer's opaque fill
+ * (`bg-menu`, as `MobileDrawer` paints it). It fits its content; the whole
+ * composer stops at the drawer's 92% detent on a 390×844 phone and scrolls.
+ */
 function PhoneSheet(
   props: ParentProps<{
     label: string;
@@ -434,8 +438,8 @@ function PhoneSheet(
       </p>
       <div
         ref={props.ref}
-        class="relative w-97.5 overflow-y-auto rounded-3xl bg-surface py-4"
-        classList={{ 'h-200': props.tall }}
+        class="relative w-97.5 overflow-y-auto rounded-3xl bg-menu py-4"
+        classList={{ 'max-h-[calc(844px*0.92)]': props.tall }}
       >
         {props.children}
       </div>
