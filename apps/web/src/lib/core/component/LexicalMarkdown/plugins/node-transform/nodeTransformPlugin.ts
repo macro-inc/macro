@@ -22,7 +22,7 @@ import {
   $setBlocksType,
 } from '@lexical/selection';
 import type { ElementName } from '@macro-inc/lexical-core';
-import { CustomCodeNode } from '@macro-inc/lexical-core';
+import { CalloutNode, CustomCodeNode } from '@macro-inc/lexical-core';
 import type {
   ElementNode,
   Klass,
@@ -38,6 +38,10 @@ import {
   createCommand,
   ParagraphNode,
 } from 'lexical';
+import {
+  $liftSelectionOutOfCallouts,
+  $turnSelectionIntoCallout,
+} from '../callout/calloutSelection';
 
 createCommand();
 
@@ -57,7 +61,14 @@ export const NodeTransforms: Record<ElementName, () => ElementNode> = {
 
 export type NodeTransformType = keyof typeof NodeTransforms;
 
-const dependencies: Record<ElementName, Klass<LexicalNode>> = {
+/**
+ * Everything NODE_TRANSFORM can turn a selection into. Callout wraps the
+ * selected blocks instead of retyping each one, so it has no entry in
+ * NodeTransforms and no place in the selection's element types.
+ */
+export type BlockTransformType = NodeTransformType | 'callout';
+
+const dependencies: Record<BlockTransformType, Klass<LexicalNode>> = {
   paragraph: ParagraphNode,
   heading1: HeadingNode,
   heading2: HeadingNode,
@@ -69,22 +80,23 @@ const dependencies: Record<ElementName, Klass<LexicalNode>> = {
   'list-bullet': ListNode,
   'list-number': ListNode,
   'list-check': ListNode,
+  callout: CalloutNode,
 } as const;
 
-export const NODE_TRANSFORM: LexicalCommand<NodeTransformType> =
+export const NODE_TRANSFORM: LexicalCommand<BlockTransformType> =
   createCommand();
 
 function registerNodeTransform(editor: LexicalEditor) {
-  const validTransforms = new Set<ElementName>();
+  const validTransforms = new Set<BlockTransformType>();
   for (const [transform, klass] of Object.entries(dependencies)) {
     if (editor.hasNode(klass)) {
-      validTransforms.add(transform as ElementName);
+      validTransforms.add(transform as BlockTransformType);
     }
   }
 
   return editor.registerCommand(
     NODE_TRANSFORM,
-    (transform: NodeTransformType): boolean => {
+    (transform: BlockTransformType): boolean => {
       if (!validTransforms.has(transform)) {
         console.error(
           `Tried to format ${transform} on an editor without its dependent nodes`
@@ -118,6 +130,15 @@ function registerNodeTransform(editor: LexicalEditor) {
       // editor's actual selection keeps its direction.
       const forwardSelection = selection.clone();
       $ensureForwardRangeSelection(forwardSelection);
+      if (transform === 'callout') {
+        return $turnSelectionIntoCallout(forwardSelection);
+      }
+      // Normal text inside a callout leaves it; other block types a callout
+      // can't hold move out through its normalization. Lift first: retyping
+      // replaces the blocks the selection points into.
+      if (transform === 'paragraph') {
+        $liftSelectionOutOfCallouts(forwardSelection);
+      }
       $setBlocksType(forwardSelection, NodeTransforms[transform]);
       return true;
     },

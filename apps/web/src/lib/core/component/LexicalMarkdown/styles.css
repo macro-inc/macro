@@ -600,6 +600,27 @@ in a cell — move the indent inside the box so markers stay visible.
   margin-top: -1rem;
 }
 
+/* A callout's icon sits in the left padding, centered on the first line. */
+.md-callout > .md-callout-icon {
+  position: absolute;
+  top: 0.75rem;
+  left: 0.75rem;
+  display: flex;
+  align-items: center;
+  height: 1lh;
+  user-select: none;
+}
+
+/* Blocks inside a callout sit closer together than on the page. */
+.md-callout > :not(.md-callout-icon) {
+  margin-top: 0;
+  margin-bottom: 0;
+}
+
+.md-callout > :not(.md-callout-icon) + :not(.md-callout-icon) {
+  margin-top: 0.5em;
+}
+
 /*
 A ReplyTarget preview acts as a header for the message body that follows it, so
 pull the next block up close. This only shrinks the *following* block's top
