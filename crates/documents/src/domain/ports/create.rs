@@ -30,6 +30,24 @@ pub trait DocumentBytesUploadPort: Send + Sync {
     ) -> impl Future<Output = Result<(), DocumentError>> + Send;
 }
 
+/// Admits one attempt at a time to create the task under a caller-chosen id.
+///
+/// [`create_task_replay_safe`](crate::domain::create::DocumentCreator::create_task_replay_safe)
+/// resumes a task whose content is still pending, so two attempts must never
+/// run it for one id together.
+pub trait TaskCreationLeases: Send + Sync {
+    /// Storage error.
+    type Err: std::error::Error + Send + Sync + 'static;
+    /// Held for the length of one attempt; dropping it admits the next.
+    type Lease: Send;
+    /// Take the lease for `id` without waiting. `None` while another attempt
+    /// holds it.
+    fn try_acquire(
+        &self,
+        id: uuid::Uuid,
+    ) -> impl Future<Output = Result<Option<Self::Lease>, Self::Err>> + Send;
+}
+
 /// Service operations needed by backend-owned document creation.
 pub trait DocumentCreationService: Send + Sync {
     /// Create a document metadata row and any service-owned creation side effects.

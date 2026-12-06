@@ -3436,6 +3436,8 @@ async fn run_server() -> anyhow::Result<()> {
             authorization_state: authorization_state.clone(),
             non_user_owners,
         },
+        task_creation_leases:
+            documents_hex::outbound::pg_task_creation_leases::PgTaskCreationLeases::new(&db),
         documents_state: DocumentRouterState {
             service: document_service,
             access_service: entity_access_service.clone(),

@@ -64,7 +64,7 @@ mod upload_file;
 mod word_document;
 use crate::{
     domain::{
-        content::{DocumentContent, DocumentContentLocation},
+        content::DocumentContent,
         create::DocumentCreator,
         events::InteractionReason,
         models::{
@@ -168,19 +168,12 @@ struct FakeDocumentService {
     upload_url: Mutex<Option<String>>,
     /// The file type documents report; PDF when unset.
     file_type: Mutex<Option<FileType>>,
-    /// The subtype documents report.
-    document_sub_type: Mutex<Option<document_sub_type::DocumentSubType>>,
-    /// When documents report they were deleted.
-    document_deleted_at: Mutex<Option<chrono::DateTime<chrono::Utc>>>,
-    /// Whether basic document reads find nothing.
-    document_missing: Mutex<bool>,
-    /// Whether creating a document answers that its id is in use.
-    create_conflict: Mutex<bool>,
-    /// Whether content reads answer that the content is still pending.
-    content_pending: Mutex<bool>,
-    /// Whether the document is cleaned up as its content is read, as a
-    /// create that fails between a retry's two reads leaves it.
-    vanishes_on_content_read: Mutex<bool>,
+    /// What the id of a task create already names, if anything.
+    task: Mutex<Option<FakeTask>>,
+    /// The steps task creates took, in order.
+    task_steps: Mutex<Vec<&'static str>>,
+    /// Holds a task's property write open until a test lets it go.
+    properties_gate: Mutex<Option<Arc<PropertiesGate>>>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -188,6 +181,24 @@ struct CreatedDocumentCall {
     document_name: String,
     file_type: Option<FileType>,
     project_id: Option<Uuid>,
+}
+
+/// What a task create finds under its id.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum FakeTask {
+    /// The caller's task, left before its content was marked ready.
+    Pending,
+    /// The caller's finished task.
+    Ready,
+    /// Another owner's document, one that is not a task, or a deleted one.
+    Foreign,
+}
+
+/// Signals a property write reached, and holds it until released.
+#[derive(Default)]
+struct PropertiesGate {
+    entered: tokio::sync::Notify,
+    release: tokio::sync::Notify,
 }
 
 impl FakeDocumentService {
@@ -275,9 +286,6 @@ impl DocumentService for FakeDocumentService {
             .lock()
             .expect("internal get calls lock poisoned")
             .push(document_id.to_string());
-        if *self.document_missing.lock().unwrap() {
-            return Err(DocumentError::NotFound(document_id.to_string()));
-        }
 
         Ok(DocumentBasic {
             document_id: document_id.to_string(),
@@ -298,12 +306,12 @@ impl DocumentService for FakeDocumentService {
                     .as_str()
                     .to_string(),
             ),
-            sub_type: *self.document_sub_type.lock().unwrap(),
+            sub_type: None,
             branched_from_id: None,
             branched_from_version_id: None,
             document_family_id: None,
             project_id: None,
-            deleted_at: self.document_deleted_at.lock().unwrap().clone(),
+            deleted_at: None,
         })
     }
 
@@ -415,11 +423,6 @@ impl DocumentService for FakeDocumentService {
                 file_type: document.file_type,
                 project_id: document.project_id,
             });
-        if *self.create_conflict.lock().unwrap() {
-            return Err(DocumentError::Conflict(
-                "document id is already in use".into(),
-            ));
-        }
 
         let mut response = create_document_response(principal.owner());
         response.document_response.presigned_url = self
@@ -449,14 +452,7 @@ impl DocumentService for FakeDocumentService {
         &self,
         _document_context: &DocumentBasic,
     ) -> Result<DocumentContent, DocumentError> {
-        if *self.vanishes_on_content_read.lock().unwrap() {
-            *self.document_missing.lock().unwrap() = true;
-            return Err(DocumentError::Internal(anyhow::anyhow!("no rows returned")));
-        }
-        if *self.content_pending.lock().unwrap() {
-            return Ok(DocumentContent::pending());
-        }
-        Ok(DocumentContent::ready(DocumentContentLocation::SyncService))
+        panic!("unexpected get_document_content call")
     }
 
     async fn get_short_id(
@@ -687,14 +683,32 @@ impl DocumentCreationService for FakeDocumentService {
 
     async fn existing_task(
         &self,
-        _: &CreationPrincipal,
+        principal: &CreationPrincipal,
         _: &str,
     ) -> Result<Option<CreateDocumentResponseData>, DocumentError> {
-        panic!("unexpected existing_task call")
+        let task = *self.task.lock().unwrap();
+        let mut response = create_document_response(principal.owner());
+        match task {
+            None => return Ok(None),
+            Some(FakeTask::Foreign) => {
+                return Err(DocumentError::Conflict(
+                    "document ID belongs to a different task or owner".into(),
+                ));
+            }
+            Some(FakeTask::Pending) => {}
+            Some(FakeTask::Ready) => {
+                response.document_response.document_metadata.content = DocumentContent::ready(
+                    crate::domain::content::DocumentContentLocation::SyncService,
+                );
+            }
+        }
+        Ok(Some(response))
     }
 
+    /// Always there, so a create never calls the markdown initializer, which
+    /// these tests cannot reach.
     async fn task_content_exists(&self, _: &str) -> Result<bool, DocumentError> {
-        panic!("unexpected task_content_exists call")
+        Ok(true)
     }
 
     async fn apply_task_properties_strict(
@@ -703,7 +717,13 @@ impl DocumentCreationService for FakeDocumentService {
         _: &str,
         _: &CreateTaskRequest,
     ) -> Result<(), DocumentError> {
-        panic!("unexpected apply_task_properties_strict call")
+        self.task_steps.lock().unwrap().push("properties");
+        let gate = self.properties_gate.lock().unwrap().clone();
+        if let Some(gate) = gate {
+            gate.entered.notify_one();
+            gate.release.notified().await;
+        }
+        Ok(())
     }
 
     async fn initialize_canvas(&self, _document_id: &str) -> Result<(), DocumentError> {
@@ -730,7 +750,7 @@ impl DocumentCreationService for FakeDocumentService {
     ) -> Result<(), DocumentError> {
         self.set_document_content(
             document_id,
-            DocumentContent::ready(DocumentContentLocation::SyncService),
+            DocumentContent::ready(crate::domain::content::DocumentContentLocation::SyncService),
         )
         .await
     }
@@ -738,8 +758,15 @@ impl DocumentCreationService for FakeDocumentService {
     async fn set_document_content(
         &self,
         _document_id: &str,
-        _content: DocumentContent,
+        content: DocumentContent,
     ) -> Result<(), DocumentError> {
+        let mut task = self.task.lock().unwrap();
+        if *task == Some(FakeTask::Pending)
+            && content.state == crate::domain::content::DocumentContentState::Ready
+        {
+            *task = Some(FakeTask::Ready);
+            self.task_steps.lock().unwrap().push("ready");
+        }
         Ok(())
     }
 

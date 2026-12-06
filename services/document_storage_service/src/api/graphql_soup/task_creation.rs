@@ -6,6 +6,7 @@ use std::sync::Arc;
 use complete_graph::{NewGraphqlTask, TaskCreation, TaskCreationError, TaskCreationFuture};
 use documents_hex::domain::models::{CreateTaskRequest, DocumentError, PropertyInput};
 use documents_hex::inbound::axum_router::create_task::{TaskCreateOnce, create_task_once};
+use documents_hex::outbound::pg_task_creation_leases::PgTaskCreationLeases;
 use entity_access::domain::models::MemberTeamRole;
 use entity_access::inbound::axum_extractors::{ExtractorError, user_team_receipt};
 use macro_authorization::MacroUserAuthentication;
@@ -18,6 +19,8 @@ use crate::api::context::{DocumentsState, EntityAccessService};
 pub(super) struct DssTaskCreation {
     /// The documents create path.
     documents: DocumentsState,
+    /// Admits one attempt per task id at a time.
+    leases: PgTaskCreationLeases,
     /// Resolves the caller's team, as the REST create does.
     access: Arc<EntityAccessService>,
     /// Who the request creates as.
@@ -29,6 +32,7 @@ impl DssTaskCreation {
     /// REST create's principal does for a user.
     pub(super) fn new(
         documents: DocumentsState,
+        leases: PgTaskCreationLeases,
         access: Arc<EntityAccessService>,
         user: &MacroUserAuthentication,
     ) -> Self {
@@ -41,6 +45,7 @@ impl DssTaskCreation {
         };
         Self {
             documents,
+            leases,
             access,
             principal,
         }
@@ -81,16 +86,16 @@ impl TaskCreation for DssTaskCreation {
                     .share_with_team
                     .unwrap_or_else(agent_correlation::context::may_share),
             };
-            // The create marks the task ready before it writes its properties.
-            // On its own task it finishes them when the request is dropped (a
-            // page reload), so a ready task does not stay without them while
-            // the process lives. A retry that arrives between the two steps is
-            // still answered with the task as it is then.
+            // The create runs on its own task, so it finishes when the request
+            // is dropped (a page reload) and the task does not wait, pending,
+            // for a retry to finish it.
             let documents = self.documents.clone();
+            let leases = self.leases.clone();
             let principal = self.principal.clone();
             let id = task.id;
-            let create =
-                async move { create_task_once(&documents, &principal, team, id, request).await };
+            let create = async move {
+                create_task_once(&documents, &leases, &principal, team, id, request).await
+            };
             let outcome = match tokio::spawn(agent_correlation::context::capture(
                 create.in_current_span(),
             ))
