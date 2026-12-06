@@ -393,6 +393,22 @@ it; folding the section holding the caret moves the caret to the heading. Code:
 `LexicalMarkdown/plugins/heading-folds`, controls in
 `component/misc/HeadingFoldControls.tsx`.
 
+## Callouts
+
+A callout is a tinted block of paragraphs and lists with an icon in its top
+left; its tone is Info (default), Warning or Success. Markdown saves it as a
+GitHub alert (`> [!NOTE]`, `> [!WARNING]`, `> [!TIP]`), so an alert pasted or
+imported becomes a callout (IMPORTANT reads as Info, CAUTION as Warning); an
+alert holding code, a table or an image stays a quote. Editors click the icon
+for the tone menu (focus returns to the text after a choice); read-only views
+show the icon alone. Enter on an empty last line leaves the callout, Backspace
+at its start turns it back into its blocks, and Turn into Normal text lifts the
+selected blocks out. Headings, quotes and other blocks never sit in a callout:
+they move out in place. Editors of the `chat` and `calendar` types
+(`node-list.ts`) don't register callouts and read an alert as a quote. Code: `CalloutNode` and
+`transformers/callout.ts` in `packages/lexical-core`,
+`LexicalMarkdown/plugins/callout`, and `component/misc/CalloutTone.tsx`.
+
 ## Prompt blocks
 
 A prompt block is a full-width card holding a prompt anyone who reads it can
