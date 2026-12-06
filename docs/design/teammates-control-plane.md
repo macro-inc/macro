@@ -27,14 +27,14 @@ What changes control-plane state today outside the service that owns it.
 | Runtime updates | `docs/runbooks/firecracker-computers-rollout.md` (recovery hold) | hand SQL against dev | `agent_runtime_update.cleared_at` | `Runtime::ClearHold` |
 | Current image | `agent-teammates-prod.md`; read in `services/agent_harness_service/src/config.rs` | Doppler edit + redeploy | `COMPUTERS_IMAGE`, `COMPUTERS_AGENT_IMAGE` | `desired_state.image` + `Images::SetDesired` |
 | Image upgrades | `.github/workflows/firecracker-image-rollout.yml` | CI fetches `macro-db-dev`; dev-only input and guards | upgrade rows | the `Images` commands, then the convergence pass |
-| Image upgrades | `crates/hosted_runtimes/src/bin/image_upgrade.rs` | CLI with `--database-url-file`, `Environment::Dev` only | upgrade rows | goes with the `Images` commands |
+| Image upgrades | `crates/ai/teammates/hosted_runtimes/cli/src/bin/image_upgrade.rs` | CLI with `--database-url-file`, `Environment::Dev` only | upgrade rows | goes with the `Images` commands |
 | Image upgrades | `services/agent_harness_service/src/computers.rs` | env switch: the upgrade pass runs only in dev | — | #13418 (fixed) |
 | Runtime update | `.github/workflows/agent-runtime-rollout.yml` | dev-only guards; Doppler download of dev's `INTERNAL_API_KEY` | one computer's update | environment secret; guard dropped |
 | Runtime update | `tooling/teammates_admin/src/runtime.rs` | `Environment::Develop` only | — | dropped: one computer's update is allowed anywhere, typed confirmation in prod is the computer id |
 | Mail | `tooling/teammates_admin/src/mail.rs` | CLI with `DATABASE_URL` + provider key (email-service Doppler) | mailbox release, orphan delete | `Mail` via email_service |
 | Release channels | `teammates_admin channels` | already internal routes; run with `doppler run --config dev` | — | `Runtime::SetDesired` over the default channel, set to all at once |
 | Proxies, redeliver | `teammates_admin` `proxies`, `computers` | already internal routes; run with `doppler run --config dev` | — | moved onto `/internal/admin` |
-| Rollout gate | `crates/hosted_runtimes/src/outbound/rollout_allowlist.rs` | env switch (`COMPUTERS_ROLLOUT_ALLOWLIST`, refused in prod) | which teams get computers | out of scope here (product rollout, not control plane); noted |
+| Rollout gate | `crates/ai/teammates/hosted_runtimes/outbound/src/rollout_allowlist.rs` | env switch (`COMPUTERS_ROLLOUT_ALLOWLIST`, refused in prod) | which teams get computers | out of scope here (product rollout, not control plane); noted |
 | Image runtime pin | `nix/macro-box/image-runtime.json` | committed file | runtime baked into an image | gone at the guest cut-over: a guest with no runtime installs the desired one |
 | Stale doc | `agent-teammates-prod.md` (`image_upgrades_allowed`) | doc | — | fixed in #13418 |
 
@@ -128,7 +128,7 @@ Rules every command keeps:
   `other-env`, read-only: it changes only its own.
 - **Service-to-service routes stay.** `/internal/computers/agents/{user_id}/wake`
   (`computer_wake_client`; no service calls it since mail moved onto
-  `crates/teammate_events`) is not an
+  `crates/ai/teammates/teammate_events`) is not an
   operator route and keeps its path and the internal key. Only the operator
   routes `teammates_admin` calls today move onto `/internal/admin`:
   `/internal/release-channels*`, `/internal/runtime-updates*`,
@@ -265,7 +265,7 @@ with converge and drift counts (CS-22 for errors).
 
 Each step updates the docs it makes stale: `tooling/teammates_admin/AGENTS.md`
 (its Doppler and mail `DATABASE_URL` recipes), `services/agent_harness_service/AGENTS.md`,
-`crates/hosted_runtimes/AGENTS.md` and the runbooks whose hand SQL it removes.
+`crates/ai/teammates/hosted_runtimes/AGENTS.md` and the runbooks whose hand SQL it removes.
 
 ## The teammate guest daemon
 
@@ -297,7 +297,7 @@ There is no period with two sockets, no fallback to macrod, and no second creden
 
 | Today | Where | End state |
 | --- | --- | --- |
-| Enrollment: MMDS (root) → `macrod enroll` claims a harness pairing (`/harness-pairings/{id}/claim`), writes `mhns_` to `~/.macrod/macrod.toml` (macro), marker `/var/lib/macrod/enrolled` (generation), `telemetry.env`, `runtime-bucket-url` | `crates/coding_agent_worker/src/enroll.rs` | The daemon enrolls (below); no harness pairing, no `macrod.toml` |
+| Enrollment: MMDS (root) → `macrod enroll` claims a harness pairing (`/harness-pairings/{id}/claim`), writes `mhns_` to `~/.macrod/macrod.toml` (macro), marker `/var/lib/macrod/enrolled` (generation), `telemetry.env`, `runtime-bucket-url` | `crates/ai/teammates/macrod/src/enroll.rs` | The daemon enrolls (below); no harness pairing, no `macrod.toml` |
 | Presence: macrod dials `/runtime/ws`; `MacrodConnected`/`Disconnected` drive setup, `AgentStartDue`, wake readiness, `macrod_misses` → `restart_macrod` | `hosted_runtimes` lifecycle, `agent_harness_service/src/computers.rs` | The daemon's socket: `GuestConnected`/`GuestDisconnected`; `restart_macrod` becomes restarting the daemon (fleet root exec, kept for that) |
 | `ApplyAgent` → `/run/macro-agent-inbox` → root `macro-agent-apply` → `agent.env` + `browser-network.env` | `agent_env.rs`, `_agent-inbox.nix` | `agent.deliver`: the daemon installs both files itself; inbox and apply unit go |
 | Runtime update: fleet root exec of `macro-agent-runtime-update submit` (bundle JSON on stdin), `systemd-run` transaction, nom-parsed `phase=`/`result=` lines, `status` probe | `configured_fleet/runtime_update.rs`, `files/agent-runtime-update` | `runtime.update` and `runtime.status`: the transaction in Rust in the daemon, typed progress and outcome |
@@ -407,7 +407,7 @@ enum GuestFrame { Hello(Hello), Progress { id, progress }, Outcome { id, outcome
   - Its state and credential are under paths the agent sandbox masks.
   - The agent's own channel to Macro stays its key from `agent.env`.
 - **As built (step 3, dark).**
-  - The claim logic and storage live in `hosted_runtimes::domain::guest`. Both routes are
+  - The claim logic and storage live in `hosted_runtimes_core::guest`. Both routes are
     served by `agent_harness_service` (`computers/guest.rs`).
   - A claim waits at most 2 s for the enrollment guard, which the operator holds through
     the fleet's create. Past that it answers 503 with `Retry-After: 2`, changing nothing.

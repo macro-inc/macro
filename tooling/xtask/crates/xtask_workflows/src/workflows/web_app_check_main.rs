@@ -662,7 +662,7 @@ fn paths_filter() -> Step<Use> {
 pub(crate) fn paths_filter_against(base: Option<Expr<Str>>) -> Step<Use> {
     let artifact_paths = crate::workflows::web_artifact_paths::yaml_list("  ");
     let static_paths = crate::workflows::web_artifact_paths::yaml_list_without_rust_build("  ");
-    let also_checked = "  - 'services/lexical_service/**'\n  - 'packages/sdk/**'\n  - 'packages/sdk-docs/**'\n  - 'services/ai_editing_service/**'\n  - 'services/mcp_chatgpt_service/**'\n  - 'packages/code-mode-sdk/**'\n  - 'packages/muppet/**'\n  - 'packages/teammate/**'\n  - 'packages/starter-agent/**'\n  - 'tooling/scripts/starter-agent-lock.sh'\n  - 'crates/agent_code_mode/SKILL.md'\n  - '.github/actions/setup-reqs-web/**'\n";
+    let also_checked = "  - 'services/lexical_service/**'\n  - 'packages/sdk/**'\n  - 'packages/sdk-docs/**'\n  - 'services/ai_editing_service/**'\n  - 'services/mcp_chatgpt_service/**'\n  - 'packages/code-mode-sdk/**'\n  - 'packages/muppet/**'\n  - 'packages/teammate/**'\n  - 'packages/starter-agent/**'\n  - 'tooling/scripts/starter-agent-lock.sh'\n  - 'crates/ai/code_mode/agent_code_mode/SKILL.md'\n  - '.github/actions/setup-reqs-web/**'\n";
 
     // `static_should_run` starts Typecheck and Biome, which build no wasm, so
     // the workspace manifests and toolchain are left out of it.
@@ -706,7 +706,7 @@ pub(crate) fn paths_filter_against(base: Option<Expr<Str>>) -> Step<Use> {
 
 /// The `pptx_changed` filter: what the presentation editor browser suite
 /// builds and loads.
-const PPTX_PATHS: &str = "pptx_changed:\n  - 'apps/web/src/features/block-pptx/**'\n  - 'apps/web/src/lib/core/pptx-engine/**'\n  - 'apps/web/src/lib/service-clients/service-sync/**'\n  - 'crates/pptx_engine/**'\n  - 'services/sync_service/**'\n  - 'crates/macro_sync_service_jwt/**'\n  - 'crates/worker-rs-otel/**'\n  - 'packages/collaboration/**'\n  - 'apps/web/justfile'\n  - 'apps/web/scripts/cached-wasm-build.sh'\n  - 'apps/web/scripts/wasm-cache-key.ts'\n  - 'package.json'\n  - 'bun.lock'\n  - 'Cargo.toml'\n  - 'Cargo.lock'\n  - 'rust-toolchain.toml'\n";
+const PPTX_PATHS: &str = "pptx_changed:\n  - 'apps/web/src/features/block-pptx/**'\n  - 'apps/web/src/lib/core/pptx-engine/**'\n  - 'apps/web/src/lib/service-clients/service-sync/**'\n  - 'crates/engines/pptx/pptx_engine/**'\n  - 'crates/engines/pptx/pptx_engine_wasm/**'\n  - 'crates/engines/font_db/**'\n  - 'services/sync_service/**'\n  - 'crates/types/models/macro_sync_service_jwt/**'\n  - 'crates/platform/telemetry/worker_rs_otel/**'\n  - 'packages/collaboration/**'\n  - 'apps/web/justfile'\n  - 'apps/web/scripts/cached-wasm-build.sh'\n  - 'apps/web/scripts/wasm-cache-key.ts'\n  - 'package.json'\n  - 'bun.lock'\n  - 'Cargo.toml'\n  - 'Cargo.lock'\n  - 'rust-toolchain.toml'\n";
 
 /// The `suite_changed` filter: the files that decide how `Main Tests` runs
 /// the web suites.
@@ -978,7 +978,7 @@ fn build_pptx_browser_test_packages() -> Step<Run> {
 /// checkout leaves as pointer files.
 fn fetch_pptx_corpus_decks() -> Step<Run> {
     Step::new("Fetch real-world pptx decks")
-        .run("git lfs pull --include 'crates/pptx_engine/tests/corpus/wild/*'")
+        .run("git lfs pull --include 'crates/engines/pptx/pptx_engine/tests/corpus/wild/*'")
 }
 
 /// The presentation editor's rendering, editing and collaboration in Chromium.

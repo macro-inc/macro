@@ -2,7 +2,7 @@
 //! The agent harness service: its HTTP features and its composition root.
 //!
 //!
-//! The hexagon lives in `crates/agent_harness`; this binary is the shell
+//! The hexagon lives in `crates/ai/sessions/agent_harness`; this binary is the shell
 //! around it: it builds the Postgres repositories, the container
 //! manager (Daytona, or local Docker when opted in), and a channel service with the full side-effect stack for
 //! announcements, derives agent triggers from `macro.channels`, then drives
@@ -69,141 +69,174 @@ mod test_spans;
 
 use std::{future::Future, pin::Pin, sync::Arc};
 
-use agent_changes::domain::pull_request::PullRequestChanges;
-use agent_changes::domain::service::{AgentChangesService, CaptureOnTurnEnd};
-use agent_changes::inbound::axum_router::AgentChangesRouterState;
-use agent_changes::outbound::postgres::PgChangesetRepo;
-use agent_changes::outbound::s3::S3ChangesetBlobStore;
-use agent_egress::domain::approval::ToolApprovalService;
-use agent_egress::domain::service::EgressServiceImpl;
-use agent_egress::outbound::forwarder::ReqwestForwarder;
-use agent_egress::outbound::github_tokens::GithubAppTokens;
-use agent_egress::outbound::macro_mcp::{MacroApiTokenSigner, WithMacroMcp};
-use agent_egress::outbound::mcp_credentials::ConnectorsMcpCredentials;
-use agent_egress::outbound::session_authority::StoredTokenSessionAuthority;
-use agent_egress::outbound::tool_approvals::{PgToolApprovalSignals, PgToolApprovalStore};
-use agent_fold::domain::service::FoldedMessageService;
-use agent_harness::domain::model::{
-    AgentKind, AgentRuntimeConfig, HarnessCommand, HarnessDefaults, SessionDefaults,
-    SessionRepository, StaticFileLinks,
-};
-use agent_harness::domain::model_load::AgentModelsServiceImpl;
-use agent_harness::domain::ports::AgentRuntimeDirectory as _;
-use agent_harness::domain::ports::LateBoundHeldToolCallObserver;
-use agent_harness::domain::service::AgentHarnessService;
-use agent_harness::domain::trigger_router::{
+use agent_changes_core::pull_request::PullRequestChanges;
+use agent_changes_inbound::axum_router::AgentChangesRouterState;
+use agent_changes_outbound::postgres::PgChangesetRepo;
+use agent_changes_outbound::s3::S3ChangesetBlobStore;
+use agent_egress_core::approval::ToolApprovalService;
+use agent_egress_core::service::EgressServiceImpl;
+use agent_egress_outbound::forwarder::ReqwestForwarder;
+use agent_egress_outbound::github_tokens::GithubAppTokens;
+use agent_egress_outbound::mcp_credentials::ConnectorsMcpCredentials;
+use agent_egress_outbound::session_authority::StoredTokenSessionAuthority;
+use agent_fold_core::service::FoldedMessageService;
+use agent_harness_core::model_load::AgentModelsServiceImpl;
+use agent_harness_core::ports::AgentRuntimeDirectory as _;
+use agent_harness_core::ports::LateBoundHeldToolCallObserver;
+use agent_harness_core::service::AgentHarnessService;
+use agent_harness_core::trigger_router::{
     RoutedTrigger, agent_trigger_bot_id, route_agent_trigger,
 };
-use agent_harness::inbound::model_load::AgentModelsRouterState;
-use agent_harness::inbound::repositories::AgentRepositoriesRouterState;
-use agent_harness::inbound::runtime_gateway::RuntimeGatewayState;
-use agent_harness::inbound::tool_approvals::{ToolApprovalsRouterState, tool_approvals_router};
-use agent_harness::outbound::agent_prompt_composer::LexicalAgentPromptComposer;
-use agent_harness::outbound::calendar_time_zones::CalendarTimeZones;
-use agent_harness::outbound::channel_announcer::MessageAnnouncer;
-use agent_harness::outbound::channel_prompt_context::MessagePromptContextAdapter;
-use agent_harness::outbound::containers::HarnessContainers;
-use agent_harness::outbound::cursor::{CursorContainerManager, PgCursorApiKeys, PostgresJournal};
-use agent_harness::outbound::daytona::{
-    DaytonaApiKey as DaytonaApiKeySecret, DaytonaContainerManager, DaytonaSettings, Snapshot,
+use agent_harness_inbound::model_load::AgentModelsRouterState;
+use agent_harness_inbound::repositories::AgentRepositoriesRouterState;
+use agent_harness_inbound::runtime_gateway::RuntimeGatewayState;
+use agent_harness_inbound::tool_approvals::{ToolApprovalsRouterState, tool_approvals_router};
+use agent_harness_outbound::agent_prompt_composer::LexicalAgentPromptComposer;
+use agent_harness_outbound::calendar_time_zones::CalendarTimeZones;
+use agent_harness_outbound::channel_announcer::MessageAnnouncer;
+use agent_harness_outbound::channel_prompt_context::MessagePromptContextAdapter;
+use agent_harness_outbound::containers::HarnessContainers;
+use agent_harness_outbound::cursor::{
+    CursorContainerManager, CursorSessionStorage, PgCursorApiKeys, PostgresJournal,
 };
-use agent_harness::outbound::egress::EgressProvisioner;
-use agent_harness::outbound::forward::RedisCommandForwarder;
-use agent_harness::outbound::github_branches::GithubRepositoryBranches;
-use agent_harness::outbound::github_repositories::GithubReachableRepositories;
-use agent_harness::outbound::local::{LocalContainerManager, LocalSettings};
-use agent_harness::outbound::notifications::IngressAgentSessionNotifier;
-use agent_harness::outbound::routing::RoutedContainerManager;
-use agent_harness::outbound::runtime_registry::{HarnessKeyedConnections, RuntimeRegistry};
-use agent_harness::outbound::tool_approvals::{
+use agent_harness_outbound::egress::EgressProvisioner;
+use agent_harness_outbound::forward::RedisCommandForwarder;
+use agent_harness_outbound::github_branches::GithubRepositoryBranches;
+use agent_harness_outbound::github_repositories::GithubReachableRepositories;
+use agent_harness_outbound::local::{LocalContainerManager, LocalSettings};
+use agent_harness_outbound::notifications::IngressAgentSessionNotifier;
+use agent_harness_outbound::routing::RoutedContainerManager;
+use agent_harness_outbound::runtime_registry::{HarnessKeyedConnections, RuntimeRegistry};
+use agent_harness_outbound::tool_approvals::{
     ReleaseHeldCallsOnTurnEnd, SessionToolApprovalAnnouncer,
 };
-use agent_inmem::domain::engine::TurnEngine;
-use agent_inmem::outbound::acp_mcp::AcpMcpConnector;
-use agent_inmem::outbound::egress_mcp::EgressMcpClient;
-use agent_inmem::outbound::local_attachments::StaticFileAttachmentTurnEngine;
-use agent_inmem::outbound::log_frames::LogFrameSource;
-use agent_inmem::outbound::manager::InMemAgentManager;
-use agent_inmem::outbound::tool_catalog::McpToolCatalog;
-use agent_inmem::rig_engine::RigTurnEngine;
+use agent_inmem_core::engine::TurnEngine;
+use agent_inmem_inbound::rig_engine::RigTurnEngine;
+use agent_inmem_outbound::acp_mcp::AcpMcpConnector;
+use agent_inmem_outbound::egress_mcp::EgressMcpClient;
+use agent_inmem_outbound::local_attachments::StaticFileAttachmentTurnEngine;
+use agent_inmem_outbound::log_frames::LogFrameSource;
+use agent_inmem_outbound::manager::InMemAgentManager;
+use agent_inmem_outbound::tool_catalog::McpToolCatalog;
 use agent_runtime_directory::PgAgentRuntimeDirectory;
-use agent_session::domain::model::{AgentMcpServers, ReplicaId};
-use agent_session::domain::ports::{NoOpRealtime, SessionOwnership as _};
-use agent_session::domain::service::{AgentSessionService, AgentSessionServiceImpl};
-use agent_session::domain::session_list_realtime::SessionListRealtime;
-use agent_session::inbound::axum_router::{
-    AgentSessionControlState, AgentSessionRouterState, CreateSessionState,
-};
-use agent_session::outbound::broker_lifecycle_publisher::BrokerLifecyclePublisher;
-use agent_session::outbound::connection_gateway_realtime::ConnectionGatewayAgentSessionRealtime;
-use agent_session::outbound::name_generator::HaikuAgentSessionNameGenerator;
-use agent_session::outbound::postgres::PgAgentSessionRepo;
-use agent_session_realtime::outbound::redis_stream::publisher::RedisLogStreamRealtime;
-use agent_trigger::domain::broker_events::AgentSessionMacroEvent;
+use agent_session_core::session_list_realtime::SessionListRealtime;
+use agent_session_outbound::broker_lifecycle_publisher::BrokerLifecyclePublisher;
+use agent_session_outbound::connection_gateway_realtime::ConnectionGatewayAgentSessionRealtime;
+use agent_session_outbound::name_generator::HaikuAgentSessionNameGenerator;
+use agent_session_outbound::postgres::PgAgentSessionRepo;
+use agent_session_realtime_outbound::redis_stream::publisher::RedisLogStreamRealtime;
+use agent_trigger_core::broker_events::AgentSessionMacroEvent;
 use anyhow::Context as _;
 use bot_id::BotId;
-use bots::outbound::pg_bots_repo::PgBotsRepo;
 use bots_directory::PgBotDirectory;
-use channels::domain::side_effects::{ChannelSideEffectService, SpawnedChannelEventDispatcher};
-use channels::outbound::connection_gateway_realtime::ConnectionGatewayChannelRealtimePublisher;
-use channels::outbound::contacts_dispatcher::ContactsChannelDispatcher;
-use channels::outbound::notification_sender::NotificationChannelSender;
-use channels::outbound::pg_channels_repo::PgChannelsRepo;
-use channels::outbound::pg_side_effect_context::PgChannelSideEffectContext;
+use bots_outbound::pg_bots_repo::PgBotsRepo;
+use channels_outbound::connection_gateway_realtime::ConnectionGatewayChannelRealtimePublisher;
+use channels_outbound::contacts_dispatcher::ContactsChannelDispatcher;
+use channels_outbound::notification_sender::NotificationChannelSender;
+use channels_outbound::pg_channels_repo::PgChannelsRepo;
+use channels_outbound::pg_side_effect_context::PgChannelSideEffectContext;
 use coding_agent::PgCodingAgentSource;
 use config::{Config, Environment};
 use connection_gateway_client::ConnectionGatewayClient;
 use containers::{InMemRuntime, RoutedContainers};
 use cursor_api_key::cipher::CursorApiKeyCipher;
-use cursor_cloud_agents::api::cursor_api_base_url;
-use entity_registry::OwnerGrantPolicy;
+use cursor_cloud_agents_outbound::api::cursor_api_base_url;
+use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
-use foreign_entity::domain::service::ForeignEntityServiceImpl;
-use foreign_entity::outbound::pg_foreign_entity_repo::PgForeignEntityRepo;
-use github::domain::service::{
-    InstallationTokenConfig, InstallationTokenService, ReachableRepositoriesService,
-};
-use github::outbound::connection_gateway_realtime::ConnectionGatewayGithubRealtime;
-use github::outbound::github_sync_client::GithubSyncClientImpl;
-use github::outbound::pg_github_sync_repo::PgGithubSyncRepo;
-use github::outbound::pull_request_diff::GithubPullRequestDiffClient;
-use github_pull_requests::broker::BrokerGithubPullRequestPublisher;
-use github_pull_requests::domain::service::{
-    GithubPullRequestChangesetStore, GithubPullRequestServiceImpl,
-};
-use github_pull_requests::outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo;
-use github_pull_requests::outbound::s3_patch_store::S3GithubPullRequestPatchStore;
+use foreign_entity_core::service::ForeignEntityServiceImpl;
+use foreign_entity_outbound::pg_foreign_entity_repo::PgForeignEntityRepo;
+use github_outbound::connection_gateway_realtime::ConnectionGatewayGithubRealtime;
+use github_outbound::github_sync_client::GithubSyncClientImpl;
+use github_outbound::pg_github_sync_repo::PgGithubSyncRepo;
+use github_outbound::pull_request_diff::GithubPullRequestDiffClient;
+use github_pull_requests_core::broker::BrokerGithubPullRequestPublisher;
+use github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo;
+use github_pull_requests_outbound::s3_patch_store::S3GithubPullRequestPatchStore;
 use harness_bindings::{PgHarnessBindings, PgHarnessPresence, RUNTIME_CONNECTION_RENEW_EVERY};
-use harnesses::outbound::pg_harness_repo::PgHarnessRepo;
+use harnesses_outbound::pg_harness_repo::PgHarnessRepo;
 use kafka_util::{GroupName, KafkaEventConsumer, consumer_span, record_span_error};
 use lexical_client::LexicalClient;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthJwtValidator, MacroAuthorizationServiceImpl,
-    MacroAuthorizationState, PgBotAuthorizationRepo, PgBotAuthorizer, PgHarnessAuthorizationRepo,
-    PgHarnessAuthorizer, PgUserApiKeyAuthorizationRepo, PgUserApiKeyAuthorizer,
-};
 use macro_entrypoint::shutdown_signal;
-use macro_event_broker::{
-    KafkaConsumerAdapter, KafkaEventPublisher, MacroEvent as _, MacroEventBrokerService,
-    MacroEventCollection as _, MacroEventConsumerService,
+use macro_event_broker_core::{
+    MacroEvent as _, MacroEventBrokerService, MacroEventCollection as _, MacroEventConsumerService,
 };
-use macro_service_urls::{
-    AgentHarnessEgressUrl, ConnectionGatewayUrl, LexicalServiceUrl, McpServiceUrl,
-    StaticFilePublicUrl, StaticFileServiceUrl,
-};
+use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
+use macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher;
 use model_providers::{
     CursorModels, InMemoryModels, MacrodModels, PgKnownModels, VisibleHarnessAccess,
 };
 use permission_policy::PgPermissionPolicySource;
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message as _};
+use service_urls::{AgentHarnessEgressUrl, ConnectionGatewayUrl, LexicalServiceUrl, McpServiceUrl};
+use service_urls::{StaticFilePublicUrl, StaticFileServiceUrl};
 use sqlx::postgres::PgPoolOptions;
 use tokio_retry::{Retry, strategy::FixedInterval};
 use tracing::Instrument as _;
+use {
+    agent_changes_core::service::AgentChangesService, agent_changes_core::service::CaptureOnTurnEnd,
+};
+use {
+    agent_egress_outbound::macro_mcp::MacroApiTokenSigner,
+    agent_egress_outbound::macro_mcp::WithMacroMcp,
+};
+use {
+    agent_egress_outbound::tool_approvals::PgToolApprovalSignals,
+    agent_egress_outbound::tool_approvals::PgToolApprovalStore,
+};
+use {
+    agent_harness_core::model::AgentKind, agent_harness_core::model::AgentRuntimeConfig,
+    agent_harness_core::model::HarnessCommand, agent_harness_core::model::HarnessDefaults,
+    agent_harness_core::model::SessionDefaults, agent_harness_core::model::SessionRepository,
+    agent_harness_core::model::StaticFileLinks,
+};
+use {
+    agent_harness_outbound::daytona::DaytonaApiKey as DaytonaApiKeySecret,
+    agent_harness_outbound::daytona::DaytonaContainerManager,
+    agent_harness_outbound::daytona::DaytonaSettings, agent_harness_outbound::daytona::Snapshot,
+};
+use {agent_session_core::model::AgentMcpServers, agent_session_core::model::ReplicaId};
+use {agent_session_core::ports::NoOpRealtime, agent_session_core::ports::SessionOwnership as _};
+use {
+    agent_session_core::service::AgentSessionService,
+    agent_session_core::service::AgentSessionServiceImpl,
+};
+use {
+    agent_session_inbound::axum_router::AgentSessionControlState,
+    agent_session_inbound::axum_router::AgentSessionRouterState,
+    agent_session_inbound::axum_router::CreateSessionState,
+};
+use {
+    channels_core::side_effects::ChannelSideEffectService,
+    channels_core::side_effects::SpawnedChannelEventDispatcher,
+};
+use {
+    github_core::service::InstallationTokenConfig, github_core::service::InstallationTokenService,
+    github_core::service::ReachableRepositoriesService,
+};
+use {
+    github_pull_requests_core::service::GithubPullRequestChangesetStore,
+    github_pull_requests_core::service::GithubPullRequestServiceImpl,
+};
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+    macro_authorization_outbound::PgBotAuthorizationRepo,
+    macro_authorization_outbound::PgBotAuthorizer,
+    macro_authorization_outbound::PgHarnessAuthorizationRepo,
+    macro_authorization_outbound::PgHarnessAuthorizer,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
+};
 
-use agent_session::domain::ports::{NoOpAgentSessionNameGenerator, NoOpTurnObserver};
 use runtime_commands::consume_runtime_commands;
+use {
+    agent_session_core::ports::NoOpAgentSessionNameGenerator,
+    agent_session_core::ports::NoOpTurnObserver,
+};
 
 /// Consumer group owning this harness's agent-session offsets.
 ///
@@ -234,7 +267,7 @@ impl GroupName for AgentHarnessConsumerGroup {
     const GROUP_NAME: &'static str = "agent-harness-service";
 }
 
-macro_event_broker::declare_topics!(DeclaredMacroEvent: AgentSessionMacroEvent);
+macro_event_broker_core::declare_topics!(DeclaredMacroEvent: AgentSessionMacroEvent);
 
 type HarnessKafkaAdapter = KafkaConsumerAdapter<AgentHarnessConsumerGroup, DeclaredMacroEvent>;
 type HarnessConsumer = MacroEventConsumerService<DeclaredMacroEvent, HarnessKafkaAdapter>;
@@ -247,10 +280,10 @@ fn commit_message(consumer: &HarnessConsumer, message: &BorrowedMessage<'_>) -> 
 }
 
 type HarnessWork =
-    Pin<Box<dyn Future<Output = agent_harness::domain::error::Result<()>> + Send + 'static>>;
+    Pin<Box<dyn Future<Output = agent_harness_core::error::Result<()>> + Send + 'static>>;
 
 struct PendingHarnessWork {
-    session_id: agent_session::domain::model::AgentSessionId,
+    session_id: agent_session_core::model::AgentSessionId,
     span: tracing::Span,
     work: HarnessWork,
     description: &'static str,
@@ -258,11 +291,11 @@ struct PendingHarnessWork {
 
 const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
 
-/// TypeSafe's Jev at [`macro_service_urls::TypesafeApiUrl`], so a local stack
+/// TypeSafe's Jev at [`service_urls::TypesafeApiUrl`], so a local stack
 /// can point it at a stand-in with `OVERRIDE_TYPESAFE_API_URL`.
-fn typesafe_jev(api_key: &str) -> anyhow::Result<jev::outbound::SystemOneJev> {
-    let url = macro_service_urls::TypesafeApiUrl::new()?;
-    jev::outbound::SystemOneJev::typesafe_at(api_key, url.as_ref()).with_context(|| {
+fn typesafe_jev(api_key: &str) -> anyhow::Result<jev_classifier_outbound::SystemOneJev> {
+    let url = service_urls::TypesafeApiUrl::new()?;
+    jev_classifier_outbound::SystemOneJev::typesafe_at(api_key, url.as_ref()).with_context(|| {
         format!(
             "TypeSafe's API base {url} is unusable; check {}",
             url.override_env_var_name()
@@ -277,9 +310,7 @@ fn macro_mcp_endpoint(base_url: &McpServiceUrl) -> Result<url::Url, url::ParseEr
 
 // Share the exact authenticated internal router between the listener and the
 // in-process MCP transport; internal tools are not third-party egress apps.
-fn internal_mcp_handler(
-    app: axum::Router,
-) -> agent_inmem::outbound::egress_mcp::InternalMcpHandler {
+fn internal_mcp_handler(app: axum::Router) -> agent_inmem_outbound::egress_mcp::InternalMcpHandler {
     use http_body_util::BodyExt as _;
     use tower::ServiceExt as _;
     Arc::new(move |request| {
@@ -290,7 +321,7 @@ fn internal_mcp_handler(
                 Err(never) => match never {},
             };
             response.map(|body| {
-                body.map_err(|error| -> agent_egress::domain::model::BoxError { Box::new(error) })
+                body.map_err(|error| -> agent_egress_core::model::BoxError { Box::new(error) })
                     .boxed_unsync()
             })
         })
@@ -298,7 +329,7 @@ fn internal_mcp_handler(
 }
 
 pub async fn run() -> anyhow::Result<()> {
-    agent_harness::install_tls_provider();
+    agent_harness_outbound::install_tls_provider();
     // AWS first, because the config's secrets resolve through Secrets Manager.
     let aws_config = macro_aws_config::get_macro_aws_config().await;
     let secrets = secretsmanager_client::SecretsManager::new(aws_sdk_secretsmanager::Client::new(
@@ -342,23 +373,21 @@ pub async fn run() -> anyhow::Result<()> {
     // it happen.
     let session_registrar =
         OwnedEntityRegistrar::new(OwnerGrantPolicy::new(PgBotsRepo::new(pool.clone())));
-    let session_list_policy = agent_session::domain::list_visibility::SessionListPolicy {
+    let session_list_policy = agent_session_core::list_visibility::SessionListPolicy {
         hide_agent_dms: config.hide_agent_dm_sessions,
     };
     let session_repo = PgAgentSessionRepo::new(pool.clone(), session_registrar.clone())
         .with_list_policy(session_list_policy);
     session_list_policy.reconcile(&session_repo).await?;
-    let entity_access = Arc::new(
-        entity_access::domain::service::EntityAccessServiceImpl::new(
-            entity_access::outbound::PgAccessRepository::new(pool.clone()),
-        ),
-    );
+    let entity_access = Arc::new(entity_access_core::service::EntityAccessServiceImpl::new(
+        entity_access_outbound::PgAccessRepository::new(pool.clone()),
+    ));
     // Frames reach the owner plus whoever currently holds session access,
     // which for a document-born session follows the document's own grants.
-    let session_audience = agent_session::domain::audience::AuthorizedSessionAudience::new(
+    let session_audience = agent_session_core::audience::AuthorizedSessionAudience::new(
         session_repo.clone(),
         (*entity_access).clone(),
-        agent_session::outbound::connection_gateway_realtime::ConnectionGatewaySessionSubscriptions(
+        agent_session_outbound::connection_gateway_realtime::ConnectionGatewaySessionSubscriptions(
             connection_gateway.clone(),
         ),
     );
@@ -368,38 +397,38 @@ pub async fn run() -> anyhow::Result<()> {
     tracing::info!(%replica, "harness replica identity");
     // Bound to the harness once it exists (it is built *from* this service);
     // both attach-capable service instances report turns to the same one.
-    let turn_observer = Arc::new(agent_session::domain::ports::LateBoundTurnObserver::new());
+    let turn_observer = Arc::new(agent_session_core::ports::LateBoundTurnObserver::new());
     // One broker for channel side effects and session lifecycle facts alike;
     // every session service instance publishes lifecycle through the same
     // adapter, so a rename from any of them lands on the topic.
     let broker = MacroEventBrokerService::new(
         KafkaEventPublisher::new(config.kafka_brokers.as_ref())
             .context("failed to create kafka event publisher")?,
-        macro_event_broker::GlobalSpawner,
+        macro_event_broker_outbound::spawner::GlobalSpawner,
     );
     // A session's viewers hear its list-field changes as Soup patches, which the GraphQL process
     // already streams to each of them: their Soup lists re-read the row. Signals run off the
     // publishing task.
-    let session_list_signal =
-        soup_realtime::outbound::agent_sessions::SoupSessionListSignal(Arc::new(
-            soup_realtime::domain::service::SoupRealtimeServiceImpl::new(
-                soup_realtime::outbound::entity_access::EntityAccessExpander::new(
-                    (*entity_access).clone(),
-                ),
-                soup_realtime::outbound::kafka_publisher::KafkaSoupRealtimePublisher::new(
-                    broker.clone(),
-                ),
+    let session_list_signal = soup_realtime_outbound::agent_sessions::SoupSessionListSignal(
+        Arc::new(soup_realtime_core::service::SoupRealtimeServiceImpl::new(
+            soup_realtime_outbound::entity_access::EntityAccessExpander::new(
+                (*entity_access).clone(),
             ),
-        ));
+            soup_realtime_outbound::kafka_publisher::KafkaSoupRealtimePublisher::new(
+                broker.clone(),
+            ),
+        )),
+    );
     let session_list_tasks = tokio_util::task::TaskTracker::new();
-    let notifications = Arc::new(notification::domain::service::SqsNotificationIngress {
-        queue: notification::outbound::queue::SqsQueue::new(
+    let notifications = Arc::new(notification_core::service::SqsNotificationIngress {
+        queue: notification_outbound::queue::SqsQueue::new(
             aws_sdk_sqs::Client::new(&aws_config),
             macro_queues::NotificationIngressQueue::new().to_string(),
         ),
     });
-    let admission = ai_billing::composition::pg_admission_service(
+    let admission = ai_billing_outbound::composition::pg_admission_service(
         pool.clone(),
+        teams_outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
         config.enable_ai_usage_enforcement,
         config.ai_pricing(),
     );
@@ -409,51 +438,55 @@ pub async fn run() -> anyhow::Result<()> {
     // settle the payer, the same way document cognition does, so credits are
     // consumed and a reload follows an agent turn rather than the next
     // Billing page view.
-    let recorder = ai_billing::composition::pg_settling_recorder(
+    let recorder = ai_billing_outbound::composition::pg_settling_recorder(
         pool.clone(),
+        teams_outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
         config.enable_ai_usage_enforcement,
         config.ai_pricing(),
         config.settlement_route()?,
     );
-    let input_service = Arc::new(universal_input::domain::UniversalInputService::new(
+    let input_service = Arc::new(universal_input_core::UniversalInputService::new(
         config
             .typesafe_api_key
             .value()
             .map(typesafe_jev)
             .transpose()?
-            .map(|provider| jev::domain::JevClassifier::new(provider, recorder.clone())),
-        universal_input::domain::temporal::WithTemporalExtraction::new(
-            universal_input::domain::search::WithSearchExtraction::new(
-                universal_input::domain::FallbackFieldExtractor::new(
-                    universal_input::outbound::clairic::ClairicFieldExtractor::from_config(
+            .map(|provider| jev_classifier_core::JevClassifier::new(provider, recorder.clone())),
+        universal_input_core::temporal::WithTemporalExtraction::new(
+            universal_input_core::search::WithSearchExtraction::new(
+                universal_input_core::FallbackFieldExtractor::new(
+                    universal_input_outbound::clairic::ClairicFieldExtractor::from_config(
                         &config.cloudflare_account_id,
                         &config.cloudflare_api_token,
                         recorder.clone(),
                     )?,
-                    universal_input::outbound::AgentFieldExtractor::new(recorder.clone()),
+                    universal_input_outbound::AgentFieldExtractor::new(recorder.clone()),
                 ),
             ),
-            universal_input::outbound::temporal::AgentTemporalExtractor::new(recorder.clone()),
+            universal_input_outbound::temporal::AgentTemporalExtractor::new(recorder.clone()),
         ),
         admission.clone(),
     ));
     let thread_due_dates = Arc::new(
-        universal_input::domain::temporal::thread_due_date::ThreadDueDateService::new(
-            universal_input::outbound::thread_due_date::AgentThreadFactExtractor::new(
+        universal_input_core::temporal::thread_due_date::ThreadDueDateService::new(
+            universal_input_outbound::thread_due_date::AgentThreadFactExtractor::new(
                 recorder.clone(),
             ),
             admission.clone(),
         ),
     );
-    let reply_writer = Arc::new(email_reply_writer::domain::ReplyWriterService::new(
-        email_reply_writer::outbound::AgentReplyModel::new(recorder.clone()),
-        email_reply_writer::domain::ModelCatalog {
-            free: chat::domain::models::FREE_MODEL,
-            offered: chat::domain::models::model_access::CHAT_MODELS,
-            current: chat::domain::models::model_access::current_model,
+    let reply_writer = Arc::new(email_reply_writer_core::ReplyWriterService::new(
+        email_reply_writer_outbound::AgentReplyModel::new(recorder.clone()),
+        email_reply_writer_core::ModelCatalog {
+            free: ai_chat_core::models::FREE_MODEL,
+            offered: ai_chat_core::models::model_access::CHAT_MODELS,
+            current: ai_chat_core::models::model_access::current_model,
         },
         Arc::new(scheduling::EntitlementPlans(
-            ai_billing::composition::pg_entitlement_source(pool.clone()),
+            ai_billing_outbound::composition::pg_entitlement_source(
+                pool.clone(),
+                teams_outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
+            ),
         )),
         admission.clone(),
     ));
@@ -482,15 +515,17 @@ pub async fn run() -> anyhow::Result<()> {
         // After each finished turn Jev decides whether a generated name has
         // stopped fitting; only then does Haiku propose a new one. Without a
         // TypeSafe key, names stay as first generated.
-        agent_session::domain::name_generation::AdmittedAgentSessionNameGenerator::new(
-            agent_session::domain::name_generation::ClassifiedRetitle::new(
+        agent_session_core::name_generation::AdmittedAgentSessionNameGenerator::new(
+            agent_session_core::name_generation::ClassifiedRetitle::new(
                 HaikuAgentSessionNameGenerator::new(recorder.clone()),
                 config
                     .typesafe_api_key
                     .value()
                     .map(typesafe_jev)
                     .transpose()?
-                    .map(|provider| jev::domain::JevClassifier::new(provider, recorder.clone())),
+                    .map(|provider| {
+                        jev_classifier_core::JevClassifier::new(provider, recorder.clone())
+                    }),
             ),
             admission.clone(),
         ),
@@ -505,7 +540,7 @@ pub async fn run() -> anyhow::Result<()> {
     // command already on its way in. Built before the container managers
     // below (which read it) and handed to the harness after them (which
     // marks and clears it); nothing else needs to know its type.
-    let pending_commands = agent_harness::domain::pending::PendingCommands::new();
+    let pending_commands = agent_harness_core::pending::PendingCommands::new();
 
     // Containers: the sandbox provider (local Docker when a developer has
     // opted in, Daytona otherwise) plus Cursor cloud agents for the `@cursor`
@@ -564,7 +599,7 @@ pub async fn run() -> anyhow::Result<()> {
     // agent app pins, the connector tools and the `/connectors` routes all
     // read users' connections through it. Native OAuth state shares the
     // Redis cognition's other state lives in.
-    let connectors = connectors::composition::compose(
+    let connectors = connectors_outbound::composition::compose(
         cognition_config.connectors_config()?,
         pool.clone(),
         Arc::new(
@@ -581,7 +616,7 @@ pub async fn run() -> anyhow::Result<()> {
     // Session egress reaches only public addresses, except on a local stack
     // whose MCP and preview services sit on the compose network.
     let mcp_address_policy =
-        connectors::guarded_http::AddressPolicy::for_environment(config.environment);
+        connectors_outbound::guarded_http::AddressPolicy::for_environment(config.environment);
 
     // Every session's MCP servers: Macro's own under the reserved `macro`
     // slug, then the owner's connections as the connectors decide them. The
@@ -640,23 +675,20 @@ pub async fn run() -> anyhow::Result<()> {
             ReqwestForwarder::new(mcp_address_policy)?,
         )
         .with_preview_mcp(
-            url::Url::parse(&format!(
-                "{}/mcp",
-                macro_service_urls::PreviewGatewayUrl::new()?
-            ))?,
+            url::Url::parse(&format!("{}/mcp", service_urls::PreviewGatewayUrl::new()?))?,
             matches!(config.environment, Environment::Local),
         )?
         .with_owner_approvals(Arc::clone(&tool_approvals))
         // Each account's MCP exchanges are paced per upstream, after
         // approvals, and a 429 is retried after its Retry-After.
         .with_actor_mcp(Arc::new(
-            agent_egress::outbound::budgeted_mcp::BudgetedMcpTransport::new(
+            agent_egress_outbound::budgeted_mcp::BudgetedMcpTransport::new(
                 Arc::new(
-                    agent_egress::outbound::actor_mcp::HttpActorMcpTransport::new(
+                    agent_egress_outbound::actor_mcp::HttpActorMcpTransport::new(
                         mcp_address_policy,
                     )?,
                 ),
-                agent_egress::outbound::budgeted_mcp::BudgetPolicy::DEFAULT,
+                agent_egress_outbound::budgeted_mcp::BudgetPolicy::DEFAULT,
             ),
         )),
     );
@@ -668,8 +700,8 @@ pub async fn run() -> anyhow::Result<()> {
 
     // Notion imports started from sessions, public MCP, and the cognition
     // routes share these jobs and hand their runs over on shutdown.
-    let import_jobs = ai_tools::ImportJobs::new();
-    let tool_context = ai_tools::build_tool_service_context_from_env(
+    let import_jobs = agent_tools::ImportJobs::new();
+    let tool_context = agent_tools::build_tool_service_context_from_env(
         pool.clone(),
         event_broker_tracker.clone(),
         import_jobs.clone(),
@@ -678,9 +710,9 @@ pub async fn run() -> anyhow::Result<()> {
         recorder.clone(),
         Some(&connectors),
         // Lets agent sessions' `SendEmail` name a verified send-as alias in `from`.
-        email::outbound::GmailSenderProvider::new(
+        email_outbound::GmailSenderProvider::new(
             gmail_client::GmailClient::without_watch(),
-            email::outbound::GmailTokenProviderImpl::lazy(
+            email_outbound::GmailTokenProviderImpl::lazy(
                 redis.clone(),
                 Arc::new(config.auth_service_client()?),
             ),
@@ -701,33 +733,33 @@ pub async fn run() -> anyhow::Result<()> {
     let code_scratch = tempfile::tempdir()?;
     let code_runner = match &config.deno_binary {
         Some(binary) => {
-            let runner = code_execution::outbound::deno::DenoRunner::new(
+            let runner = code_execution_outbound::deno::DenoRunner::new(
                 binary.into(),
                 code_scratch.path().to_owned(),
                 128,
             )
             .await
             .map_err(|error| anyhow::anyhow!("invalid Deno runtime: {error}"))?;
-            let runner: Arc<dyn code_execution::domain::CodeRunner> = Arc::new(runner);
+            let runner: Arc<dyn code_execution_core::CodeRunner> = Arc::new(runner);
             // One checker for every executor: each attended program is
             // type-checked before it runs.
-            let checker: Arc<dyn code_execution::domain::ProgramChecker> = Arc::new(
-                code_execution::outbound::deno::check::DenoChecker::new(
+            let checker: Arc<dyn code_execution_core::ProgramChecker> = Arc::new(
+                code_execution_outbound::deno::check::DenoChecker::new(
                     binary.into(),
                     code_scratch.path().join("checks"),
                     CODE_CHECK_SLOTS,
                     CODE_CHECK_QUEUE,
-                    code_execution::domain::Limits::default().max_source_bytes,
+                    code_execution_core::Limits::default().max_source_bytes,
                 )
                 .await
                 .map_err(|error| anyhow::anyhow!("invalid Deno type checker: {error}"))?,
             );
             // Public MCP runs get their own admission budget so external
             // clients cannot exhaust the slots agent sessions rely on.
-            let public = code_execution::domain::ExecutionService::new(
+            let public = code_execution_core::ExecutionService::new(
                 Arc::clone(&runner),
                 Arc::clone(&checker),
-                code_execution::domain::Limits {
+                code_execution_core::Limits {
                     max_running: 4,
                     max_queued: 8,
                     ..Default::default()
@@ -735,10 +767,10 @@ pub async fn run() -> anyhow::Result<()> {
             )?;
             // Routines get their own budget too, below the host's priority and
             // with a CPU limit, so unattended code can't crowd out sessions.
-            let routines = code_execution::domain::ExecutionService::new(
+            let routines = code_execution_core::ExecutionService::new(
                 Arc::clone(&runner),
                 Arc::clone(&checker),
-                code_execution::domain::Limits {
+                code_execution_core::Limits {
                     max_running: ROUTINE_CODE_SLOTS,
                     max_queued: 16,
                     max_cpu: Some(std::time::Duration::from_secs(10)),
@@ -751,10 +783,10 @@ pub async fn run() -> anyhow::Result<()> {
                 },
             )?;
             Some((
-                code_execution::domain::ExecutionService::new(
+                code_execution_core::ExecutionService::new(
                     runner,
                     Arc::clone(&checker),
-                    code_execution::domain::Limits::default(),
+                    code_execution_core::Limits::default(),
                 )?,
                 public,
                 routines,
@@ -768,7 +800,7 @@ pub async fn run() -> anyhow::Result<()> {
         .posthog_api_key
         .value()
         .map(|key| {
-            feature_flags::outbound::posthog::PostHogFeatureFlags::new(
+            feature_flags_outbound::posthog::PostHogFeatureFlags::new(
                 config.posthog_host.value().unwrap_or(DEFAULT_POSTHOG_HOST),
                 key.to_owned(),
                 std::time::Duration::from_secs(3),
@@ -821,7 +853,7 @@ pub async fn run() -> anyhow::Result<()> {
         Arc::clone(&notifications),
         search_service_client::SearchServiceClient::new(
             config.document_storage_service_auth_key.clone(),
-            macro_service_urls::DocumentStorageServiceUrl::new()?.to_string(),
+            service_urls::DocumentStorageServiceUrl::new()?.to_string(),
         ),
         Arc::clone(&connectors_service),
         owner_zones,
@@ -842,23 +874,19 @@ pub async fn run() -> anyhow::Result<()> {
     // reaches nobody, wherever their credential is used.
     let session_scopes: Arc<dyn code_mode::SessionScopes> = Arc::new(code_mode::HarnessScopes {
         generations: Arc::new(
-            suggestion_generation::outbound::pg_generation_repo::PgGenerationRepo::new(
-                pool.clone(),
-            ),
+            suggestion_generation_outbound::pg_generation_repo::PgGenerationRepo::new(pool.clone()),
         ),
         runs: Arc::new(
-            suggestions::outbound::pg_suggestion_repo::PgSuggestionRepo::new(pool.clone()),
+            suggestions_outbound::pg_suggestion_repo::PgSuggestionRepo::new(pool.clone()),
         ),
     });
     let public_code_mode = match &code_runner {
         Some((_, public, _, _)) => Some(public_mcp::PublicCodeMode {
-            service: Arc::new(agent_code_mode::domain::UserCodeModeService::new(
+            service: Arc::new(agent_code_mode_core::UserCodeModeService::new(
                 Arc::new(public.clone()),
                 Arc::new(code_mode::UserRunCredentials {
                     egress: code_egress.clone(),
-                    correlations: agent_correlation::outbound::PgCorrelationRepository(
-                        pool.clone(),
-                    ),
+                    correlations: agent_correlation_outbound::PgCorrelationRepository(pool.clone()),
                     signer: MacroApiTokenSigner::new(
                         pool.clone(),
                         config.macro_api_token_issuer.as_ref(),
@@ -899,36 +927,34 @@ pub async fn run() -> anyhow::Result<()> {
     .await
     .context("failed to compose public MCP")?;
     // Session tasks are read as the owner through the same services Macro's own tools use.
-    let task_directory = agent_harness::outbound::session_tasks::DocumentTaskDirectory::new(
+    let task_directory = agent_harness_outbound::session_tasks::DocumentTaskDirectory::new(
         tool_context.document_tool_context.service.clone(),
         tool_context
             .document_tool_context
             .entity_access_service
             .clone(),
     );
-    let owner_tool_gate: Arc<dyn agent_inmem::domain::tool_gate::NativeToolGate> =
+    let owner_tool_gate: Arc<dyn agent_inmem_core::tool_gate::NativeToolGate> =
         Arc::new(code_mode::ScopedToolGate {
-            inner: Arc::new(
-                agent_inmem::outbound::approval_gate::OwnerApprovalGate::new(
-                    session_repo.clone(),
-                    Arc::clone(&tool_approvals),
-                ),
-            ),
+            inner: Arc::new(agent_inmem_outbound::approval_gate::OwnerApprovalGate::new(
+                session_repo.clone(),
+                Arc::clone(&tool_approvals),
+            )),
             scopes: Arc::clone(&session_scopes),
         });
     let code_executor = code_runner.as_ref().map(|(runner, _, _, _)| {
-        Arc::new(runner.clone()) as Arc<dyn code_execution::domain::ProgramExecutor>
+        Arc::new(runner.clone()) as Arc<dyn code_execution_core::ProgramExecutor>
     });
     let code_mode_enabled = code_executor.is_some();
-    let execution_store: Arc<dyn agent_code_mode::domain::ExecutionStore> = Arc::new(
-        agent_code_mode::outbound::postgres::PgExecutionStore::new(pool.clone()),
+    let execution_store: Arc<dyn agent_code_mode_core::ExecutionStore> = Arc::new(
+        agent_code_mode_outbound::postgres::PgExecutionStore::new(pool.clone()),
     );
-    let execution_turns: Arc<dyn agent_code_mode::domain::ExecutionTurns> = Arc::new(
-        agent_code_mode::outbound::turns::SessionTurns(session_repo.clone()),
+    let execution_turns: Arc<dyn agent_code_mode_core::ExecutionTurns> = Arc::new(
+        agent_code_mode_outbound::turns::SessionTurns(session_repo.clone()),
     );
     // A running execution reaches the apps its session's agent was given,
     // through the same egress credential resolution as the agent's own calls.
-    let connected_apps = agent_code_mode::domain::connected_apps::ConnectedAppService::new(
+    let connected_apps = agent_code_mode_core::connected_apps::ConnectedAppService::new(
         Arc::clone(&execution_store),
         Arc::clone(&execution_turns),
         Arc::new(code_mode::connected_apps::SessionConnectedApps {
@@ -944,9 +970,9 @@ pub async fn run() -> anyhow::Result<()> {
     );
     // An agent teammate's scripts reach the apps its owner connected for it,
     // through the same egress credential resolution and call budgets.
-    let teammate_apps = agent_code_mode::domain::teammate_apps::TeammateAppService::new(
+    let teammate_apps = agent_code_mode_core::teammate_apps::TeammateAppService::new(
         Arc::new(code_mode::teammate_apps::TeamAgentTeammates(
-            team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(pool.clone()),
+            team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(pool.clone()),
         )),
         Arc::new(code_mode::teammate_apps::AccountConnectedApps {
             egress: Arc::clone(&egress),
@@ -955,14 +981,14 @@ pub async fn run() -> anyhow::Result<()> {
     );
     // A running program's `macro.ui.open`: the prompting person's own tab,
     // through the gateway, within budgets every replica shares.
-    let ui_commands = agent_code_mode::domain::ui_commands::UiCommandService::new(
-        agent_code_mode::domain::ui_commands::UiCommandPorts {
+    let ui_commands = agent_code_mode_core::ui_commands::UiCommandService::new(
+        agent_code_mode_core::ui_commands::UiCommandPorts {
             store: Arc::clone(&execution_store),
             active: Arc::clone(&execution_turns),
             turns: Arc::new(code_mode::ui_commands::SessionUiTurns(session_repo.clone())),
             budgets: Arc::new(code_mode::ui_commands::RedisUiBudgets(
-                rate_limit::RateLimitServiceImpl {
-                    repo: rate_limit::RedisRateLimitAdapter {
+                rate_limit_core::RateLimitServiceImpl {
+                    repo: rate_limit_outbound::redis::RedisRateLimitAdapter {
                         redis: redis.clone(),
                     },
                 },
@@ -971,15 +997,15 @@ pub async fn run() -> anyhow::Result<()> {
                 connection_gateway.clone(),
             )),
         },
-        agent_code_mode::domain::ui_commands::NavigableRoutes::generated()
+        agent_code_mode_core::ui_commands::NavigableRoutes::generated()
             .context("the generated agent route table does not parse")?,
     );
-    let code_mode: Arc<dyn agent_code_mode::domain::SessionCodeMode> =
-        Arc::new(agent_code_mode::domain::CodeModeService::new(
+    let code_mode: Arc<dyn agent_code_mode_core::SessionCodeMode> =
+        Arc::new(agent_code_mode_core::CodeModeService::new(
             code_executor,
             Arc::new(code_mode::RunCredentials {
                 egress: code_egress.clone(),
-                correlations: agent_correlation::outbound::PgCorrelationRepository(pool.clone()),
+                correlations: agent_correlation_outbound::PgCorrelationRepository(pool.clone()),
                 signer: MacroApiTokenSigner::new(
                     pool.clone(),
                     config.macro_api_token_issuer.as_ref(),
@@ -994,7 +1020,7 @@ pub async fn run() -> anyhow::Result<()> {
             Arc::new(code_mode::images::StaticFileModelImages(
                 static_file_service_client::StaticFileServiceClient::with_timeout(
                     config.internal_api_key.clone(),
-                    macro_service_urls::StaticFileServiceUrl::new()?.to_string(),
+                    service_urls::StaticFileServiceUrl::new()?.to_string(),
                     std::time::Duration::from_secs(10),
                 ),
             )),
@@ -1007,25 +1033,25 @@ pub async fn run() -> anyhow::Result<()> {
         session_list_signal.clone(),
         session_list_tasks.clone(),
     );
-    let auto_archive_settings = agent_session::domain::auto_archive::AutoArchiveService::new(
+    let auto_archive_settings = agent_session_core::auto_archive::AutoArchiveService::new(
         session_repo.clone(),
         session_metadata_realtime.clone(),
     );
-    let pull_request_archive = agent_session::domain::auto_archive::AutoArchiveService::new(
+    let pull_request_archive = agent_session_core::auto_archive::AutoArchiveService::new(
         session_repo.clone(),
         session_metadata_realtime.clone(),
     );
-    let runtime_close_archive = agent_session::domain::auto_archive::AutoArchiveService::new(
+    let runtime_close_archive = agent_session_core::auto_archive::AutoArchiveService::new(
         session_repo.clone(),
         session_metadata_realtime.clone(),
     );
-    let session_tasks: Arc<dyn agent_session::domain::session_task::SessionTasks> = Arc::new(
-        agent_session::domain::session_task::SessionTaskService::new(
+    let session_tasks: Arc<dyn agent_session_core::session_task::SessionTasks> =
+        Arc::new(agent_session_core::session_task::SessionTaskService::new(
             session_repo.clone(),
             session_repo.clone(),
             task_directory,
-            agent_harness::outbound::session_tasks::GithubTaskPullRequestLinker::new(
-                github::domain::service::PullRequestTaskLinkService::new(
+            agent_harness_outbound::session_tasks::GithubTaskPullRequestLinker::new(
+                github_core::service::PullRequestTaskLinkService::new(
                     InstallationTokenConfig {
                         client_id: config.github_sync_app_client_id.clone(),
                         private_key_pem: config.github_sync_app_pem_secret_key.as_ref().to_owned(),
@@ -1041,12 +1067,11 @@ pub async fn run() -> anyhow::Result<()> {
                 ),
             ),
             session_metadata_realtime.clone(),
-            macro_service_urls::AppServiceUrl::new()?.as_ref(),
-        ),
-    );
-    let session_pull_requests: Arc<dyn agent_session::domain::pull_request::SessionPullRequests> =
+            service_urls::AppServiceUrl::new()?.as_ref(),
+        ));
+    let session_pull_requests: Arc<dyn agent_session_core::pull_request::SessionPullRequests> =
         Arc::new(
-            agent_session::domain::pull_request::SessionPullRequestService::new(
+            agent_session_core::pull_request::SessionPullRequestService::new(
                 session_repo.clone(),
                 session_metadata_realtime,
                 session_tasks.clone(),
@@ -1070,7 +1095,7 @@ pub async fn run() -> anyhow::Result<()> {
             cognition: tool_context.cognition_tool_context.service.clone(),
             reviews: reviews_cell.clone(),
             gate: owner_tool_gate.clone(),
-            app_url: macro_service_urls::AppServiceUrl::new()?.as_str().into(),
+            app_url: service_urls::AppServiceUrl::new()?.as_str().into(),
         },
     );
     // One connector for the agent and the telemetry catalog. It pools each
@@ -1082,18 +1107,20 @@ pub async fn run() -> anyhow::Result<()> {
             .with_external_base_url(config.external_egress_base_url.as_deref())
             .with_internal_mcp(internal_mcp_handler(internal_mcp.clone())),
     ));
-    let tool_catalog: Arc<dyn agent_session::domain::ports::SessionToolCatalog> =
+    let tool_catalog: Arc<dyn agent_session_core::ports::SessionToolCatalog> =
         Arc::new(McpToolCatalog::new(Arc::clone(&mcp_connector)));
     let sessions = sessions.with_tool_catalog(Arc::clone(&tool_catalog));
 
+    let memory_service =
+        agent_tools::memory::build_memory_service(pool.clone(), tool_context.clone());
     let mut inmem_engine =
-        RigTurnEngine::new(pool.clone(), tool_context.clone()).with_gate(owner_tool_gate);
+        RigTurnEngine::new(memory_service, tool_context.clone()).with_gate(owner_tool_gate);
     let gemini_4_key = config.gemini_4_api_key();
     if let Some(key) = gemini_4_key {
         let carbon_enabled =
             Config::gemini_4_carbon_standard_rate_started(chrono::Utc::now().date_naive());
         inmem_engine =
-            inmem_engine.with_gemini_4_client(agent::Gemini4Client::new(key, carbon_enabled)?);
+            inmem_engine.with_gemini_4_client(agent_loop::Gemini4Client::new(key, carbon_enabled)?);
     }
     // `auto-skills` decides, per user, whether a turn loads the user's skills
     // its request needs, and whether code-mode turns load the SDK areas a
@@ -1101,10 +1128,10 @@ pub async fn run() -> anyhow::Result<()> {
     if let Some(flags) = &feature_flags {
         inmem_engine = inmem_engine
             .with_skill_routing(Arc::new(
-                agent_inmem::domain::skill_routing::FlaggedSkillRouting::new(flags.clone()),
+                agent_inmem_core::skill_routing::FlaggedSkillRouting::new(flags.clone()),
             ))
             .with_entity_routing(Arc::new(
-                agent_inmem::domain::entity_routing::FlaggedEntityRouting::new(flags.clone()),
+                agent_inmem_core::entity_routing::FlaggedEntityRouting::new(flags.clone()),
             ));
     }
     let inmem_model_engine: Arc<dyn TurnEngine> = Arc::new(inmem_engine);
@@ -1120,8 +1147,8 @@ pub async fn run() -> anyhow::Result<()> {
         ),
         _ => public_base.as_str().trim_end_matches('/').to_owned(),
     };
-    let attachments = static_file::inbound::attachment::StaticFileAttachmentService::new(Arc::new(
-        static_file::outbound::CdnStaticFileRepo::new(cdn_base),
+    let attachments = static_file_inbound::attachment::StaticFileAttachmentService::new(Arc::new(
+        static_file_outbound::CdnStaticFileRepo::new(cdn_base),
     ));
     let inmem_model_engine: Arc<dyn TurnEngine> = Arc::new(StaticFileAttachmentTurnEngine::new(
         inmem_model_engine,
@@ -1131,28 +1158,28 @@ pub async fn run() -> anyhow::Result<()> {
     // Cold attaches (fresh spawns and post-restart resumes) rebuild
     // their model context from the same log every frame lands in.
     let frames = Arc::new(LogFrameSource::new(session_repo.clone()));
-    let permissions_repo = roles_and_permissions::outbound::pgpool::MacroDB::new(pool.clone());
-    let inmem_model_access: Arc<dyn agent_inmem::domain::model_access::InMemModelAccess> = Arc::new(
-        agent_inmem::domain::model_access::PermissionModelAccess::new(
-            roles_and_permissions::domain::service::UserRolesAndPermissionsServiceImpl::new(
+    let permissions_repo = roles_and_permissions_outbound::pgpool::MacroDB::new(pool.clone());
+    let inmem_model_access: Arc<dyn agent_inmem_core::model_access::InMemModelAccess> =
+        Arc::new(agent_inmem_core::model_access::PermissionModelAccess::new(
+            roles_and_permissions_core::service::UserRolesAndPermissionsServiceImpl::new(
                 permissions_repo,
             ),
-        ),
-    );
+        ));
     // Agents' own Anthropic and OpenAI keys, under the Cursor key's CMK this
     // role already decrypts with. Decrypt-only for the same reason as Cursor
     // keys: saving them is the authentication service's job. Only agents
     // whose owner is on a paid plan run on them. Session work runs on an
     // agent's usable key, else Macro usage admitted against the owner's
     // allowance: one decision for the harness and the in-memory runtime.
-    let session_funding = agent_api_keys::domain::SessionFunding::new(
-        Arc::new(agent_api_keys::domain::AgentKeyService::new(
-            agent_api_keys::outbound::PgAgentKeyRepo::new(pool.clone()),
-            agent_api_keys::outbound::KmsAgentKeyCipher::reader(macro_kms::AwsKms::new(
-                &aws_config,
-            )),
-            agent_api_keys::outbound::EntitlementKeyPlans::new(
-                ai_billing::composition::pg_entitlement_source(pool.clone()),
+    let session_funding = agent_api_keys_core::SessionFunding::new(
+        Arc::new(agent_api_keys_core::AgentKeyService::new(
+            agent_api_keys_outbound::PgAgentKeyRepo::new(pool.clone()),
+            agent_api_keys_outbound::KmsAgentKeyCipher::reader(macro_kms::AwsKms::new(&aws_config)),
+            agent_api_keys_outbound::EntitlementKeyPlans::new(
+                ai_billing_outbound::composition::pg_entitlement_source(
+                    pool.clone(),
+                    teams_outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
+                ),
             ),
         )),
         admission.clone(),
@@ -1167,7 +1194,7 @@ pub async fn run() -> anyhow::Result<()> {
     .with_dev_commands(enable_dev_commands);
     // Every Gemini model replays its thought signatures through this store.
     inmem_manager = inmem_manager.with_gemini_replays(Arc::new(
-        agent_inmem::outbound::gemini_replay::PgGeminiReplayStore(pool.clone()),
+        agent_inmem_outbound::gemini_replay::PgGeminiReplayStore(pool.clone()),
     ));
     let inmem_manager = Arc::new(inmem_manager);
     let inmem = InMemRuntime {
@@ -1218,9 +1245,9 @@ pub async fn run() -> anyhow::Result<()> {
         ),
     ));
     let session_working_branches: Arc<
-        dyn agent_session::domain::working_branch::SessionWorkingBranches,
+        dyn agent_session_core::working_branch::SessionWorkingBranches,
     > = Arc::new(
-        agent_session::domain::working_branch::SessionWorkingBranchService::new(
+        agent_session_core::working_branch::SessionWorkingBranchService::new(
             session_repo.clone(),
             ConnectionGatewayAgentSessionRealtime::new(
                 connection_gateway.clone(),
@@ -1229,62 +1256,63 @@ pub async fn run() -> anyhow::Result<()> {
         ),
     );
     let cursor_manager = CursorContainerManager::new(
+        cursor_cloud_agents_inbound::acp::PipeAcpServer,
         cursor_keys.clone(),
         cursor_api_base_url(),
-        session_repo.clone(),
+        CursorSessionStorage {
+            sessions: session_repo.clone(),
+            journal: PostgresJournal {
+                pool: pool.clone(),
+                replica,
+            },
+        },
         Arc::clone(&reachable_repositories),
         recorder.clone(),
-        PostgresJournal {
-            pool: pool.clone(),
-            replica,
-        },
         pending_commands.clone(),
     )
     // Cursor's own artifact links expire in fifteen minutes, so a
     // walkthrough's screenshots and recordings are re-hosted where every
     // other user-visible blob in Macro lives.
     .with_artifact_store(
-        cursor_cloud_agents::outbound::static_file_artifacts::StaticFileArtifactStore::new(
+        cursor_cloud_agents_outbound::static_file_artifacts::StaticFileArtifactStore::new(
             static_file_service_client::StaticFileServiceClient::new(
                 config.internal_api_key.clone(),
-                macro_service_urls::StaticFileServiceUrl::new()?.to_string(),
+                service_urls::StaticFileServiceUrl::new()?.to_string(),
             ),
         ),
     )
     .with_admission(admission.clone())
     .with_pull_requests(session_pull_requests.clone())
     .with_working_branches(session_working_branches);
-    let codex_connections: Option<Arc<dyn codex_connection::domain::ConnectionService>> = config
+    let codex_connections: Option<Arc<dyn codex_connection_core::ConnectionService>> = config
         .codex_oauth_kms_key_id()
         .map(|key| {
-            let cipher = codex_connection::outbound::cipher::KmsStateCipher::writer(
+            let cipher = codex_connection_outbound::cipher::KmsStateCipher::writer(
                 macro_kms::AwsKms::new(&aws_config),
                 key.parse::<macro_kms::KmsKeyId>()?,
             );
-            let repository = codex_connection::outbound::postgres::PostgresRepository::new(
+            let repository = codex_connection_outbound::postgres::PostgresRepository::new(
                 pool.clone(),
                 Arc::new(cipher),
             );
-            let provider = codex_cloud_agents::outbound::openai::OpenAi::new()
+            let provider = codex_cloud_agents_outbound::openai::OpenAi::new()
                 .map_err(|error| anyhow::anyhow!(error.to_string()))?;
-            Ok::<Arc<dyn codex_connection::domain::ConnectionService>, anyhow::Error>(Arc::new(
-                codex_connection::domain::ConnectionServiceImpl::new(
-                    Arc::new(repository),
-                    provider,
-                ),
+            Ok::<Arc<dyn codex_connection_core::ConnectionService>, anyhow::Error>(Arc::new(
+                codex_connection_core::ConnectionServiceImpl::new(Arc::new(repository), provider),
             ))
         })
         .transpose()?;
-    let codex_provider = codex_cloud_agents::outbound::openai::OpenAi::new()
+    let codex_provider = codex_cloud_agents_outbound::openai::OpenAi::new()
         .map_err(|error| anyhow::anyhow!(error.to_string()))?;
     let codex_journal_pool = pool.clone();
-    let codex_manager = agent_harness::outbound::codex::CodexContainerManager::new(
+    let codex_manager = agent_harness_outbound::codex::CodexContainerManager::new(
+        codex_cloud_agents_inbound::acp::PipeAcpServer,
         Arc::new(codex_provider),
         codex_connections.clone(),
         session_repo.clone(),
         Arc::new(move |id| {
             let journal = Arc::new(
-                codex_cloud_agents::outbound::postgres_journal::PgCodexJournal::new(
+                codex_cloud_agents_outbound::postgres_journal::PgCodexJournal::new(
                     codex_journal_pool.clone(),
                     id,
                     replica,
@@ -1297,7 +1325,7 @@ pub async fn run() -> anyhow::Result<()> {
                     activated
                         .activate(claim.session, claim.replica, claim.fence)
                         .map_err(|e| {
-                            agent_runtime_protocol::domain::ports::TransportError::Client(
+                            agent_runtime_protocol_core::ports::TransportError::Client(
                                 e.to_string(),
                             )
                             .into()
@@ -1371,14 +1399,14 @@ pub async fn run() -> anyhow::Result<()> {
         session_repo.clone(),
     );
 
-    let contacts_ingress = Arc::new(contacts::domain::list_writes::ListWritesGate {
-        inner: contacts::domain::service::SqsContactsIngress {
-            queue: contacts::outbound::ingress::SqsContactsQueue::new(
+    let contacts_ingress = Arc::new(contacts_core::list_writes::ListWritesGate {
+        inner: contacts_core::service::SqsContactsIngress {
+            queue: contacts_outbound::ingress::SqsContactsQueue::new(
                 aws_sdk_sqs::Client::new(&aws_config),
                 macro_queues::ContactsQueue::new().to_string(),
             ),
         },
-        writes: contacts::domain::list_writes::ContactListWrites::new(
+        writes: contacts_core::list_writes::ContactListWrites::new(
             config.environment,
             feature_flags.clone(),
         ),
@@ -1398,70 +1426,70 @@ pub async fn run() -> anyhow::Result<()> {
         config.internal_api_key.clone(),
         LexicalServiceUrl::new()?.to_string(),
     );
-    let message_realtime = messages::outbound::connection_gateway::ConnectionGatewayMessages(
+    let message_realtime = messages_outbound::connection_gateway::ConnectionGatewayMessages(
         connection_gateway.clone(),
     );
-    let message_delivery = messages::domain::delivery::ParentMessagePublisher::new(
-        channels::domain::message_delivery::ChannelMessageDelivery::new(
+    let message_delivery = messages_core::delivery::ParentMessagePublisher::new(
+        channels_core::message_delivery::ChannelMessageDelivery::new(
             PgChannelsRepo::new(pool.clone()),
             SpawnedChannelEventDispatcher::new(side_effects),
-            channels::outbound::pg_channel_reference_share_permissions::PgChannelReferenceSharePermissions::new(
+            channels_outbound::pg_channel_reference_share_permissions::PgChannelReferenceSharePermissions::new(
                 pool.clone(),
                 entity_access.clone(),
             ),
             message_realtime.clone(),
-            channels::outbound::pg_agent_creations::PgAgentCreations::new(
+            channels_outbound::pg_agent_creations::PgAgentCreations::new(
                 pool.clone(),
             ),
         ),
-        messages::domain::delivery::DiscussionDelivery::new(
-            messages::outbound::pg_discussion_context::PgDiscussionContext(pool.clone())
+        messages_core::delivery::DiscussionDelivery::new(
+            messages_outbound::pg_discussion_context::PgDiscussionContext(pool.clone())
                 .with_initiatives(
-                    initiative::domain::lookup::InitiativeLookup::new(
-                        initiative::outbound::PgInitiativeRepo::new(pool.clone()),
+                    project_outbound::InitiativeMessageParentReader::new(
+                        project_outbound::PgInitiativeRepo::new(pool.clone()),
                     ),
-                    ai_tools::build_properties_service(pool.clone(), entity_access.clone()),
+                    agent_tools::build_properties_service(pool.clone(), entity_access.clone()),
                 )
-                .with_crm(crm::outbound::lookup::PgCrmParentReader::new(pool.clone())),
-            messages::outbound::entity_access_audience::EntityAccessMessageAudience(
+                .with_crm(crm_outbound::lookup::PgCrmParentReader::new(pool.clone())),
+            messages_outbound::entity_access_audience::EntityAccessMessageAudience(
                 (*entity_access).clone(),
             ),
             message_realtime,
-            messages::outbound::notification_sender::MessageNotificationSender(Arc::clone(
+            messages_outbound::notification_sender::MessageNotificationSender(Arc::clone(
                 &notifications,
             )),
         )
-        .with_sharing(messages::outbound::pg_discussion_context::PgDiscussionContext(pool.clone())),
+        .with_sharing(messages_outbound::pg_discussion_context::PgDiscussionContext(pool.clone())),
     );
-    let message_service: Arc<dyn messages::domain::api::MessageServiceApi> = Arc::new(
-        messages::domain::service::MessageService::new(
-            messages::outbound::pg_message_repo::PgMessageRepository::new(pool.clone())
-                .with_initiatives(initiative::domain::lookup::InitiativeLookup::new(
-                    initiative::outbound::PgInitiativeRepo::new(pool.clone()),
+    let message_service: Arc<dyn messages_core::api::MessageServiceApi> = Arc::new(
+        messages_core::service::MessageService::new(
+            messages_outbound::pg_message_repo::PgMessageRepository::new(pool.clone())
+                .with_initiatives(project_outbound::InitiativeMessageParentReader::new(
+                    project_outbound::PgInitiativeRepo::new(pool.clone()),
                 ))
-                .with_crm(crm::outbound::lookup::PgCrmParentReader::new(pool.clone())),
-            messages::domain::effects::MessageEffects::new(
-                messages::outbound::broker::BrokerMessagePublisher::new(broker.clone()),
-                messages::domain::ports::NoMessageEventPublisher,
+                .with_crm(crm_outbound::lookup::PgCrmParentReader::new(pool.clone())),
+            messages_core::effects::MessageEffects::new(
+                messages_outbound::broker::BrokerMessagePublisher::new(broker.clone()),
+                messages_core::ports::NoMessageEventPublisher,
                 message_delivery,
             ),
         )
-        .with_group_recipients(channels::domain::group_mentions::ChannelGroupRecipients(
+        .with_group_recipients(channels_core::group_mentions::ChannelGroupRecipients(
             PgChannelsRepo::new(pool.clone()),
         ))
         .with_mention_extractor(lexical_mention_extractor::LexicalMentionExtractor::new(
             Arc::new(lexical.clone()),
         ))
         .with_references(
-            messages::outbound::entity_access_audience::EntityAccessMessageReferences(
+            messages_outbound::entity_access_audience::EntityAccessMessageReferences(
                 (*entity_access).clone(),
             ),
         )
         .with_media_sizes(
-            messages::outbound::static_media_sizes::StaticFileMediaSizes::new(
+            messages_outbound::static_media_sizes::StaticFileMediaSizes::new(
                 static_file_service_client::StaticFileServiceClient::with_timeout(
                     config.internal_api_key.clone(),
-                    macro_service_urls::StaticFileServiceUrl::new()?.to_string(),
+                    service_urls::StaticFileServiceUrl::new()?.to_string(),
                     std::time::Duration::from_secs(10),
                 ),
             ),
@@ -1476,8 +1504,8 @@ pub async fn run() -> anyhow::Result<()> {
         MessagePromptContextAdapter::new(message_service.clone(), Arc::clone(&entity_access));
     let prompt_composer = LexicalAgentPromptComposer::new(
         lexical,
-        CalendarTimeZones::new(calendar_events::domain::service::CalendarService::new(
-            calendar_events::outbound::pg::PgCalendarRepository::new(pool.clone()),
+        CalendarTimeZones::new(calendar_events_core::service::CalendarService::new(
+            calendar_events_outbound::pg::PgCalendarRepository::new(pool.clone()),
         )),
     );
 
@@ -1490,9 +1518,9 @@ pub async fn run() -> anyhow::Result<()> {
     let (live_sessions, mut live_session_reports) = tokio::sync::mpsc::unbounded_channel();
     // The commands agent computers' guest daemons are sent, and the outcomes
     // they answer, whichever replica holds their socket.
-    let guest_store = hosted_runtimes::outbound::pg::PgGuests::new(pool.clone());
+    let guest_store = hosted_runtimes_outbound::pg::PgGuests::new(pool.clone());
     let guest_commands = Arc::new(
-        hosted_runtimes::domain::guest::command::GuestCommandService::new(
+        hosted_runtimes_core::guest::command::GuestCommandService::new(
             guest_store.clone(),
             computers::guest::RedisGuestCommandBus::new(redis.clone()),
         ),
@@ -1506,7 +1534,7 @@ pub async fn run() -> anyhow::Result<()> {
         computers::HostedHarnesses::new(
             Arc::new(computers::harness_service(&pool)),
             Arc::new(computers::default_agent::BotDefaultAgents::new(
-                bots::domain::service::BotServiceImpl::new(
+                bots_core::service::BotServiceImpl::new(
                     PgBotsRepo::new(pool.clone()),
                     broker.clone(),
                     computers::harness_service(&pool),
@@ -1517,7 +1545,7 @@ pub async fn run() -> anyhow::Result<()> {
             redis.clone(),
         ),
         Arc::clone(&notifications),
-        Arc::clone(&guest_commands) as hosted_runtimes::domain::guest::command::SharedGuestCommands,
+        Arc::clone(&guest_commands) as hosted_runtimes_core::guest::command::SharedGuestCommands,
     )
     .await?;
     // Agent teammates' computers, woken for messages, mentions and mail.
@@ -1527,9 +1555,9 @@ pub async fn run() -> anyhow::Result<()> {
     let message_waker = agent_waker.clone();
     let computer_tasks = tokio_util::task::TaskTracker::new();
     // Agent teammates' event logs, read by their computers.
-    let teammate_events = Arc::new(teammate_events::domain::service::TeammateEventService::new(
-        teammate_events::outbound::pg::PgTeammateEventLog::new(pool.clone()),
-        teammate_events::outbound::pg::PgEventSignals::listen(
+    let teammate_events = Arc::new(teammate_events_core::service::TeammateEventService::new(
+        teammate_events_outbound::pg::PgTeammateEventLog::new(pool.clone()),
+        teammate_events_outbound::pg::PgEventSignals::listen(
             pool.clone(),
             &computer_tasks,
             service_shutdown.clone(),
@@ -1540,17 +1568,16 @@ pub async fn run() -> anyhow::Result<()> {
     // brain waiting while a person drives its computer.
     let guest_screen = computers::screen::guest_screen::GuestScreen::new(
         computer_operator.as_ref().map(|_| {
-            Arc::clone(&guest_commands)
-                as hosted_runtimes::domain::guest::command::SharedGuestCommands
+            Arc::clone(&guest_commands) as hosted_runtimes_core::guest::command::SharedGuestCommands
         }),
         &computer_tasks,
         service_shutdown.clone(),
     );
     let screens: Arc<computers::screen::Screens> =
-        Arc::new(computer_screen::domain::service::ScreenService::new(
-            computer_screen::outbound::pg::PgScreenRepo::new(pool.clone()),
+        Arc::new(computer_screen_core::service::ScreenService::new(
+            computer_screen_outbound::pg::PgScreenRepo::new(pool.clone()),
             guest_screen,
-            computer_screen::outbound::lease_changes::PgLeaseChanges::listen(
+            computer_screen_outbound::lease_changes::PgLeaseChanges::listen(
                 pool.clone(),
                 &computer_tasks,
                 service_shutdown.clone(),
@@ -1560,19 +1587,19 @@ pub async fn run() -> anyhow::Result<()> {
                 Arc::new(computers::harness_service(&pool)),
                 feature_flags
                     .clone()
-                    .map(hosted_runtimes::domain::rollout::ComputerRollout::new)
+                    .map(hosted_runtimes_core::rollout::ComputerRollout::new)
                     .unwrap_or_default()
                     .with_allowlist(config.computer_rollout_allowlist()?),
-                hosted_runtimes::outbound::pg::PgComputerAgents::new(pool.clone()),
+                hosted_runtimes_outbound::pg::PgComputerAgents::new(pool.clone()),
             ),
             computers::screen::access::MacroPeople::new(pool.clone()),
         ));
     // Agents' status lines for the screen sockets, changes heard from
     // every replica.
     let screen_activity: Arc<computers::screen::ScreenActivity> =
-        Arc::new(team_agents::domain::activity::ActivityFeed::new(
-            team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone()),
-            team_agents::outbound::pg_activity::PgActivityChanges::listen(
+        Arc::new(team_agents_core::activity::ActivityFeed::new(
+            team_agents_outbound::pg_activity::PgActivityStore::new(pool.clone()),
+            team_agents_outbound::pg_activity::PgActivityChanges::listen(
                 pool.clone(),
                 &computer_tasks,
                 service_shutdown.clone(),
@@ -1585,7 +1612,7 @@ pub async fn run() -> anyhow::Result<()> {
         let screens = Arc::clone(&screens);
         let shutdown = service_shutdown.clone();
         computer_tasks.spawn(async move {
-            let mut every = tokio::time::interval(computer_screen::domain::service::REAP_EVERY);
+            let mut every = tokio::time::interval(computer_screen_core::service::REAP_EVERY);
             loop {
                 tokio::select! {
                     () = shutdown.cancelled() => return,
@@ -1627,11 +1654,11 @@ pub async fn run() -> anyhow::Result<()> {
     let brain_status = brain_status::BrainStatus::new(
         pool.clone(),
         brain_rollout.clone(),
-        team_agents::domain::activity::ActivityReports::new(
-            team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone()),
+        team_agents_core::activity::ActivityReports::new(
+            team_agents_outbound::pg_activity::PgActivityStore::new(pool.clone()),
             brain_status::HarnessActivityAudience::new(
                 pool.clone(),
-                channels::outbound::pg_channels_repo::PgChannelsRepo::new(pool.clone()),
+                PgChannelsRepo::new(pool.clone()),
                 connection_gateway.clone(),
             ),
         ),
@@ -1641,8 +1668,9 @@ pub async fn run() -> anyhow::Result<()> {
     // swept every minute and woken once the payer can spend again.
     let credit_pauses = teammates::credit_pauses(
         pool.clone(),
-        ai_billing::composition::pg_standing_reader(
+        ai_billing_outbound::composition::pg_standing_reader(
             pool.clone(),
+            teams_outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
             config.enable_ai_usage_enforcement,
             config.ai_pricing(),
         ),
@@ -1685,7 +1713,7 @@ pub async fn run() -> anyhow::Result<()> {
     };
     let capsolver = captcha_gateway::Capsolver::new(
         config.capsolver_api_key.as_ref(),
-        macro_service_urls::CapsolverApiUrl::new()?.as_str(),
+        service_urls::CapsolverApiUrl::new()?.as_str(),
     )?;
     // CAPTCHA solves, Fireworks slot releases and brain answers still being
     // read for their usage outlive their requests; shutdown waits for them.
@@ -1716,12 +1744,12 @@ pub async fn run() -> anyhow::Result<()> {
     );
     // Teammates' wakes, stamped by every brain gateway on each brain call.
     let teammate_wakes = teammates::wakes(pool.clone());
-    let brain_wakes: Arc<dyn brain_gateway::domain::ports::WakeStamps> =
+    let brain_wakes: Arc<dyn brain_gateway_core::ports::WakeStamps> =
         Arc::new(brain_gateways::LedgerWakes(teammate_wakes.clone()));
-    let openai_brain = brain_gateway::inbound::axum_router::openai_router(
-        brain_gateway::domain::service::BrainGateway::new(
-            brain_gateway::outbound::openai::OpenaiWire::new(
-                brain_gateway::outbound::openai::OPENAI_API_URL,
+    let openai_brain = brain_gateway_inbound::axum_router::openai_router(
+        brain_gateway_core::service::BrainGateway::new(
+            brain_gateway_outbound::openai::OpenaiWire::new(
+                brain_gateway_outbound::openai::OPENAI_API_URL,
                 config.openai_api_key.as_ref(),
             )?,
             brain_gateways::AccessCallers(thinking_access.clone()),
@@ -1733,11 +1761,11 @@ pub async fn run() -> anyhow::Result<()> {
     );
     // Gemini 4 Neon only where its catalog is on, like the in-process agent,
     // and only to Google's own host.
-    let gemini_4_host = macro_service_urls::GoogleGenerativeAiApiUrl::dev();
-    let google_brain = brain_gateway::inbound::axum_router::google_router(
-        brain_gateway::domain::service::BrainGateway::new(
-            brain_gateway::outbound::google::GoogleWire::new(
-                macro_service_urls::GoogleGenerativeAiApiUrl::new()?.as_str(),
+    let gemini_4_host = service_urls::GoogleGenerativeAiApiUrl::dev();
+    let google_brain = brain_gateway_inbound::axum_router::google_router(
+        brain_gateway_core::service::BrainGateway::new(
+            brain_gateway_outbound::google::GoogleWire::new(
+                service_urls::GoogleGenerativeAiApiUrl::new()?.as_str(),
                 config.google_generative_ai_api_key.as_ref(),
                 config
                     .gemini_4_api_key()
@@ -1769,19 +1797,17 @@ pub async fn run() -> anyhow::Result<()> {
     teammates::spawn_worker(
         teammates::TakeOverSync {
             work_log: Arc::clone(&teammate_work_log),
-            screens: computer_screen::outbound::pg::PgScreenRepo::new(pool.clone()),
+            screens: computer_screen_outbound::pg::PgScreenRepo::new(pool.clone()),
             teams: teammate_teams.clone(),
-            clock: teammate_billing::domain::ports::SystemClock,
+            clock: teammate_billing_core::ports::SystemClock,
         },
         &computer_tasks,
         service_shutdown.clone(),
     );
     // Agent computers' guest daemons: their credential claim and socket.
-    let guest_service = Arc::new(hosted_runtimes::domain::guest::GuestService::new(
-        guest_store,
-    ));
+    let guest_service = Arc::new(hosted_runtimes_core::guest::GuestService::new(guest_store));
     let guest_sockets = Arc::new(computers::guest::GuestSockets::new(
-        hosted_runtimes::domain::guest::HarnessReplica::from_uuid(replica.as_uuid()),
+        hosted_runtimes_core::guest::HarnessReplica::from_uuid(replica.as_uuid()),
     ));
     computers::guest::spawn_renewal(
         Arc::clone(&guest_service),
@@ -1890,12 +1916,10 @@ pub async fn run() -> anyhow::Result<()> {
         computers::spawn_loops(
             Arc::clone(operator),
             computers::ClaudeSignInWatch {
-                sign_ins: hosted_runtimes::outbound::pg_sign_ins::PgClaudeSignIns::new(
-                    pool.clone(),
-                ),
+                sign_ins: hosted_runtimes_outbound::pg_sign_ins::PgClaudeSignIns::new(pool.clone()),
                 notices: computers::claude_expiry::IngressClaudeSignInNotices::new(
                     Arc::clone(&notifications),
-                    teams::outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
+                    teams_outbound::team_repo::TeamRepositoryImpl::new(pool.clone()),
                 ),
                 harnessd: harnessd.clone(),
             },
@@ -1903,13 +1927,13 @@ pub async fn run() -> anyhow::Result<()> {
                 release: computers::release_rollout(&config, &pool).await?,
                 images: computers::image_convergence(&config, &pool).await,
             },
-            hosted_runtimes::outbound::pg::PgEffectSignals::listen(
+            hosted_runtimes_outbound::pg::PgEffectSignals::listen(
                 pool.clone(),
                 &computer_tasks,
                 service_shutdown.clone(),
             )
             .await,
-            hosted_runtimes::outbound::pg::PgGuests::new(pool.clone()),
+            hosted_runtimes_outbound::pg::PgGuests::new(pool.clone()),
             &computer_tasks,
             service_shutdown.clone(),
         );
@@ -1979,14 +2003,14 @@ pub async fn run() -> anyhow::Result<()> {
     // Reviews announce each save in their session's log.
     let review_log = sessions.clone();
     let conversation_turns = Arc::new(
-        agent_harness::outbound::conversation_turns::PgConversationTurnStore::new(pool.clone()),
+        agent_harness_outbound::conversation_turns::PgConversationTurnStore::new(pool.clone()),
     );
     let conversations_service = Arc::new(
-        agent_harness::domain::conversations::AgentConversationsService::new(
+        agent_harness_core::conversations::AgentConversationsService::new(
             PgChannelsRepo::new(pool.clone()),
-            bots::domain::service::BotServiceImpl::new(
+            bots_core::service::BotServiceImpl::new(
                 PgBotsRepo::new(pool.clone()),
-                macro_event_broker::NoopMacroEventBroker,
+                macro_event_broker_core::NoopMacroEventBroker,
                 computers::harness_service(&pool),
             ),
             PgBotsRepo::new(pool.clone()),
@@ -2028,15 +2052,15 @@ pub async fn run() -> anyhow::Result<()> {
             IngressAgentSessionNotifier::new(Arc::clone(&notifications)),
         )
         .with_external_replies(Arc::new(
-            agent_harness::outbound::external_replies::PgExternalReplyStore::new(pool.clone()),
+            agent_harness_outbound::external_replies::PgExternalReplyStore::new(pool.clone()),
         ))
         .with_notifications(Arc::new(
-            agent_session::outbound::notifications::PgNotificationStore(pool.clone()),
+            agent_session_outbound::notifications::PgNotificationStore(pool.clone()),
         ))
         .with_review_origins(Arc::new(code_mode::review_origins::StoredReviewOrigins(
-            Arc::new(agent_code_mode::outbound::reviews::PgReviewStore(
+            Arc::new(agent_code_mode_outbound::reviews::PgReviewStore(
                 pool.clone(),
-                Arc::new(agent_session::outbound::notifications::PgNotificationStore(
+                Arc::new(agent_session_outbound::notifications::PgNotificationStore(
                     pool.clone(),
                 )),
             )),
@@ -2047,22 +2071,22 @@ pub async fn run() -> anyhow::Result<()> {
         .with_idle_release_flags(feature_flags.clone())
         .with_session_funding(session_funding)
         .with_fanout(Arc::new(
-            agent_harness::outbound::fanout_slots::PgFanoutSlots::new(
+            agent_harness_outbound::fanout_slots::PgFanoutSlots::new(
                 pool.clone(),
-                agent_harness::domain::fanout::MAX_LIVE_FANOUT,
+                agent_harness_core::fanout::MAX_LIVE_FANOUT,
             ),
         ))
         .with_repositories(open_repositories)
         .with_warm_sessions(Arc::new(session_repo.clone()), tool_catalog),
     );
-    let reviews = agent_code_mode::domain::reviews::ReviewService::new(
-        Arc::new(agent_code_mode::outbound::reviews::PgReviewStore(
+    let reviews = agent_code_mode_core::reviews::ReviewService::new(
+        Arc::new(agent_code_mode_outbound::reviews::PgReviewStore(
             pool.clone(),
-            Arc::new(agent_session::outbound::notifications::PgNotificationStore(
+            Arc::new(agent_session_outbound::notifications::PgNotificationStore(
                 pool.clone(),
             )),
         )),
-        Arc::new(agent_code_mode::outbound::postgres::PgExecutionStore::new(
+        Arc::new(agent_code_mode_outbound::postgres::PgExecutionStore::new(
             pool.clone(),
         )),
         Arc::new(code_mode::reviews::Actions {
@@ -2070,7 +2094,7 @@ pub async fn run() -> anyhow::Result<()> {
             log: review_log,
             harness: harness.clone(),
             context: tool_context.clone(),
-            tools: ai_tools::code_mode_tools(),
+            tools: agent_tools::code_mode_tools(),
         }),
     );
     reviews_cell
@@ -2143,13 +2167,13 @@ pub async fn run() -> anyhow::Result<()> {
     // While a turn runs tool calls, Nemotron words them as one live status
     // line for the session's viewers, throttled per turn.
     let activity_summary_tasks = tokio_util::task::TaskTracker::new();
-    let activity_summaries = agent_session::domain::activity_summary::ActivitySummaries::new(
+    let activity_summaries = agent_session_core::activity_summary::ActivitySummaries::new(
         session_repo.clone(),
         ConnectionGatewayAgentSessionRealtime::new(
             connection_gateway.clone(),
             session_audience.clone(),
         ),
-        agent_session::outbound::activity_summarizer::NemotronActivitySummarizer::new(
+        agent_session_outbound::activity_summarizer::NemotronActivitySummarizer::new(
             recorder.clone(),
         ),
         admission.clone(),
@@ -2162,7 +2186,7 @@ pub async fn run() -> anyhow::Result<()> {
         (
             CaptureOnTurnEnd::new(changes.clone()),
             (
-                agent_harness::domain::runtime_closed::ArchiveOnRuntimeClosed::new(
+                agent_harness_core::runtime_closed::ArchiveOnRuntimeClosed::new(
                     runtime_close_archive,
                     auto_archive_tasks.clone(),
                 ),
@@ -2184,7 +2208,7 @@ pub async fn run() -> anyhow::Result<()> {
     // drives a fleet hands agents over, so nothing here can fail startup
     // without one.
     let runtime_command_agents: Option<
-        Arc<dyn hosted_runtimes::domain::agent::AgentEnrollmentSource>,
+        Arc<dyn hosted_runtimes_core::agent::AgentEnrollmentSource>,
     > = match &computer_operator {
         Some(_) => Some(Arc::new(
             computers::agent_enrollment::AuthAgentEnrollment::new(
@@ -2323,10 +2347,10 @@ pub async fn run() -> anyhow::Result<()> {
     .with_harness_authorizer(PgHarnessAuthorizer::new(PgHarnessAuthorizationRepo::new(
         pool.clone(),
     )));
-    let capabilities = agent_harness::inbound::capability_discovery::agent_capabilities_router(
-        agent_harness::inbound::capability_discovery::AgentCapabilitiesRouterState::new(
+    let capabilities = agent_harness_inbound::capability_discovery::agent_capabilities_router(
+        agent_harness_inbound::capability_discovery::AgentCapabilitiesRouterState::new(
             Arc::new(
-                agent_harness::domain::capability_discovery::AgentCapabilitiesServiceImpl::new(
+                agent_harness_core::capability_discovery::AgentCapabilitiesServiceImpl::new(
                     VisibleHarnessAccess::new(computers::harness_service(&pool)),
                     InMemoryModels::new(
                         Some(Arc::clone(&inmem_model_engine)),
@@ -2375,7 +2399,7 @@ pub async fn run() -> anyhow::Result<()> {
             ReplicaId::mint(),
         )
         .with_view_access(Arc::new(
-            agent_session::domain::audience::EntityAccessSessionView::new((*entity_access).clone()),
+            agent_session_core::audience::EntityAccessSessionView::new((*entity_access).clone()),
         )),
         entity_access.clone(),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
@@ -2422,7 +2446,7 @@ pub async fn run() -> anyhow::Result<()> {
     );
     let coding_agents = coding_agents::router(
         coding_agents::AvailableCodingAgents::new(
-            bots::domain::service::BotServiceImpl::new(
+            bots_core::service::BotServiceImpl::new(
                 PgBotsRepo::new(pool.clone()),
                 broker.clone(),
                 computers::harness_service(&pool),
@@ -2431,7 +2455,7 @@ pub async fn run() -> anyhow::Result<()> {
             pool.clone(),
             codex_connections,
         ),
-        agent_session::domain::routines::RoutineSessionsService::new(
+        agent_session_core::routines::RoutineSessionsService::new(
             (*bots_directory).clone(),
             (*harness).clone(),
             external_session_requests::BrokerExternalSessionRequests::new(
@@ -2452,16 +2476,16 @@ pub async fn run() -> anyhow::Result<()> {
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         feature_flags
             .clone()
-            .map(hosted_runtimes::domain::rollout::ComputerRollout::new)
+            .map(hosted_runtimes_core::rollout::ComputerRollout::new)
             .unwrap_or_default()
             .with_allowlist(config.computer_rollout_allowlist()?),
-        hosted_runtimes::domain::models::FleetAttachment::from_operator_present(
+        hosted_runtimes_core::models::FleetAttachment::from_operator_present(
             computer_operator.is_some(),
         ),
         &computer_tasks,
     );
     let voices = voice_gateway::router(voice_gateway::VoiceState {
-        voices: Arc::new(team_agents::domain::voice::Voices::new(
+        voices: Arc::new(team_agents_core::voice::Voices::new(
             speech_gateway::VoiceCatalog(speech),
             feature_flags.clone(),
             agent_credentials::rollout::PgAgentCreators::new(pool.clone()),
@@ -2487,14 +2511,15 @@ pub async fn run() -> anyhow::Result<()> {
     let gateway_state = RuntimeGatewayState::new(
         Arc::clone(&runtimes),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
+        agent_runtime_protocol_outbound::websocket::connect_socket,
     );
     // Served to the app by `POST /agent-mode-choice` for the composer's Auto mode.
     let mode_classifier = match (
         config.cloudflare_account_id.value(),
         config.cloudflare_api_token.value(),
     ) {
-        (Some(account_id), Some(token)) => Some(jev::domain::JevClassifier::new(
-            jev::outbound::SystemOneJev::clef_flash(account_id, token)
+        (Some(account_id), Some(token)) => Some(jev_classifier_core::JevClassifier::new(
+            jev_classifier_outbound::SystemOneJev::clef_flash(account_id, token)
                 .context("failed to configure Clef Flash")?,
             recorder.clone(),
         )),
@@ -2505,7 +2530,7 @@ pub async fn run() -> anyhow::Result<()> {
         .posthog_api_key
         .value()
         .map(|key| {
-            feature_flags::outbound::posthog::PostHogFeatureFlags::new(
+            feature_flags_outbound::posthog::PostHogFeatureFlags::new(
                 config.posthog_host.value().unwrap_or(DEFAULT_POSTHOG_HOST),
                 key.to_owned(),
                 std::time::Duration::from_secs(3),
@@ -2514,15 +2539,13 @@ pub async fn run() -> anyhow::Result<()> {
         })
         .transpose()
         .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
-    let mode_choice = agent_harness::inbound::mode_choice::agent_mode_choice_router(
-        agent_harness::inbound::mode_choice::AgentModeChoiceRouterState::new(
-            Arc::new(
-                agent_harness::domain::mode_choice::ModeChoiceServiceImpl::new(
-                    mode_classifier,
-                    mode_flags,
-                    admission.clone(),
-                ),
-            ),
+    let mode_choice = agent_harness_inbound::mode_choice::agent_mode_choice_router(
+        agent_harness_inbound::mode_choice::AgentModeChoiceRouterState::new(
+            Arc::new(agent_harness_core::mode_choice::ModeChoiceServiceImpl::new(
+                mode_classifier,
+                mode_flags,
+                admission.clone(),
+            )),
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         ),
     );
@@ -2535,43 +2558,41 @@ pub async fn run() -> anyhow::Result<()> {
     let http_runtime_commands_readiness = runtime_commands_readiness.clone();
     let http_port = config.port;
     let pull_requests =
-        agent_session::inbound::axum_router::pull_requests::agent_session_pull_request_router(
+        agent_session_inbound::axum_router::pull_requests::agent_session_pull_request_router(
             AgentSessionRouterState::new(
-                agent_session::domain::pull_request_links::SessionPullRequestLinkService::new(
+                agent_session_core::pull_request_links::SessionPullRequestLinkService::new(
                     session_repo.clone(),
-                    Arc::new(
-                        agent_session::domain::audience::EntityAccessSessionView::new(
-                            (*entity_access).clone(),
-                        ),
-                    ),
+                    Arc::new(agent_session_core::audience::EntityAccessSessionView::new(
+                        (*entity_access).clone(),
+                    )),
                 ),
                 entity_access.clone(),
                 MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
             ),
         );
-    let session_task_links = agent_session::inbound::axum_router::task::agent_session_task_router(
+    let session_task_links = agent_session_inbound::axum_router::task::agent_session_task_router(
         AgentSessionRouterState::new(
             session_tasks,
             entity_access.clone(),
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         ),
     );
-    let updates = agent_session::inbound::axum_router::updates::agent_session_updates_router(
+    let updates = agent_session_inbound::axum_router::updates::agent_session_updates_router(
         AgentSessionRouterState::new(
             session_repo.clone(),
             entity_access.clone(),
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         ),
     );
-    let auto_archive = agent_session::inbound::axum_router::auto_archive::agent_auto_archive_router(
+    let auto_archive = agent_session_inbound::axum_router::auto_archive::agent_auto_archive_router(
         AgentSessionRouterState::new(
             auto_archive_settings,
             entity_access.clone(),
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         ),
     );
-    let code_executions = agent_code_mode::inbound::axum_router::code_execution_router(
-        agent_code_mode::inbound::axum_router::CodeExecutionRouterState::new(
+    let code_executions = agent_code_mode_inbound::axum_router::code_execution_router(
+        agent_code_mode_inbound::axum_router::CodeExecutionRouterState::new(
             code_mode,
             reviews,
             connected_apps,
@@ -2580,21 +2601,21 @@ pub async fn run() -> anyhow::Result<()> {
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         ),
     );
-    let teammates = agent_code_mode::inbound::teammate_router::teammate_apps_router(
-        agent_code_mode::inbound::teammate_router::TeammateAppsRouterState::new(
+    let teammates = agent_code_mode_inbound::teammate_router::teammate_apps_router(
+        agent_code_mode_inbound::teammate_router::TeammateAppsRouterState::new(
             teammate_apps,
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         ),
     );
-    let sharing = agent_session::inbound::axum_router::sharing::agent_session_sharing_router(
+    let sharing = agent_session_inbound::axum_router::sharing::agent_session_sharing_router(
         AgentSessionRouterState::new(
-            agent_session::domain::sharing::SessionSharingService::new(session_repo.clone()),
+            agent_session_core::sharing::SessionSharingService::new(session_repo.clone()),
             entity_access.clone(),
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         ),
     );
-    let conversations = agent_harness::inbound::conversations::agent_conversation_router(
-        agent_harness::inbound::conversations::AgentConversationRouterState::new(
+    let conversations = agent_harness_inbound::conversations::agent_conversation_router(
+        agent_harness_inbound::conversations::AgentConversationRouterState::new(
             conversations_service,
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         ),
@@ -2604,18 +2625,18 @@ pub async fn run() -> anyhow::Result<()> {
         entity_access.clone(),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     ));
-    let notification_service = Arc::new(agent_session::domain::notifications::NotificationService(
-        Arc::new(agent_session::outbound::notifications::PgNotificationStore(
+    let notification_service = Arc::new(agent_session_core::notifications::NotificationService(
+        Arc::new(agent_session_outbound::notifications::PgNotificationStore(
             pool.clone(),
         )),
     ));
-    let app_connections = agent_harness::inbound::app_connections::app_connections_router(
-        agent_harness::inbound::app_connections::AppConnectionsRouterState::new(
+    let app_connections = agent_harness_inbound::app_connections::app_connections_router(
+        agent_harness_inbound::app_connections::AppConnectionsRouterState::new(
             Arc::new(
-                agent_harness::domain::app_connections::AppConnectedContinuation::new(
+                agent_harness_core::app_connections::AppConnectedContinuation::new(
                     Arc::new(session_repo.clone()),
                     Arc::new(
-                        agent_harness::outbound::connected_apps::ConnectorsConnectedApps::new(
+                        agent_harness_outbound::connected_apps::ConnectorsConnectedApps::new(
                             Arc::clone(&connectors_service),
                         ),
                     ),
@@ -2626,22 +2647,22 @@ pub async fn run() -> anyhow::Result<()> {
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         ),
     );
-    let notification_ingress = agent_session::inbound::notifications::notification_router(
-        agent_session::inbound::notifications::NotificationRouterState {
+    let notification_ingress = agent_session_inbound::notifications::notification_router(
+        agent_session_inbound::notifications::NotificationRouterState {
             authorization: MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
             service: notification_service,
         },
     );
-    let correlation = agent_correlation::inbound::CorrelationState::new(
-        pool.clone(),
+    let correlation = agent_correlation_inbound::CorrelationState::new(
+        agent_correlation_outbound::PgCorrelationRepository(pool.clone()),
         JwtValidationArgs::new_with_secret_manager(config.environment, &secrets).await?,
     );
-    let agent_activity = agent_session::inbound::axum_router::activity::router(
-        agent_session::inbound::axum_router::activity::AgentActivityState::new(
-            activity::outbound::pg_activity_repo::PgActivityRepo::new(pool.clone()),
+    let agent_activity = agent_session_inbound::axum_router::activity::router(
+        agent_session_inbound::axum_router::activity::AgentActivityState::new(
+            activity_outbound::pg_activity_repo::PgActivityRepo::new(pool.clone()),
             entity_access.clone(),
             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
-            ai_tools::build_properties_service(pool.clone(), entity_access.clone()),
+            agent_tools::build_properties_service(pool.clone(), entity_access.clone()),
         ),
     );
     let agent_git_tasks = tokio_util::task::TaskTracker::new();
@@ -2689,8 +2710,8 @@ pub async fn run() -> anyhow::Result<()> {
     // computer through the operator's exec, never stored.
     let people_router = computer_operator.as_ref().map(|operator| {
         teammates::people_router(
-            Arc::new(team_agents::domain::people::People::new(
-                team_agents::outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(pool.clone()),
+            Arc::new(team_agents_core::people::People::new(
+                team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(pool.clone()),
                 teammate_teams.clone(),
                 teammates::TeammateComputers {
                     teams: teammate_teams.clone(),
@@ -2778,23 +2799,23 @@ pub async fn run() -> anyhow::Result<()> {
             .with_operational_telemetry(operational_telemetry)
             .with_cognition(cognition_router)
             .with_universal_input(
-                universal_input::inbound::axum_router::axum_router(
-                    universal_input::inbound::axum_router::UniversalInputRouterState::new(
+                universal_input_inbound::axum_router::axum_router(
+                    universal_input_inbound::axum_router::UniversalInputRouterState::new(
                         input_service,
                         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
                     ),
                 )
                 .merge(
-                    universal_input::inbound::axum_router::thread_due_date_router(
-                        universal_input::inbound::axum_router::ThreadDueDateRouterState::new(
+                    universal_input_inbound::axum_router::thread_due_date_router(
+                        universal_input_inbound::axum_router::ThreadDueDateRouterState::new(
                             thread_due_dates,
                             MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
                         ),
                     ),
                 ),
             )
-            .with_email_reply(email_reply_writer::inbound::reply_writer_router(
-                email_reply_writer::inbound::ReplyWriterRouterState::new(
+            .with_email_reply(email_reply_writer_inbound::reply_writer_router(
+                email_reply_writer_inbound::ReplyWriterRouterState::new(
                     reply_writer,
                     MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
                 ),
@@ -2824,7 +2845,7 @@ pub async fn run() -> anyhow::Result<()> {
     let heartbeat_readiness = runtime_commands_readiness.clone();
     let heartbeat = tokio::spawn(async move {
         let mut ticker =
-            tokio::time::interval(agent_session::domain::ports::REPLICA_HEARTBEAT_INTERVAL);
+            tokio::time::interval(agent_session_core::ports::REPLICA_HEARTBEAT_INTERVAL);
         loop {
             ticker.tick().await;
             if !*heartbeat_readiness.borrow() {
@@ -2956,11 +2977,11 @@ pub async fn run() -> anyhow::Result<()> {
     );
     let recovery = tokio::spawn(async move {
         let mut ticker =
-            tokio::time::interval(agent_session::domain::ports::REPLICA_HEARTBEAT_INTERVAL);
+            tokio::time::interval(agent_session_core::ports::REPLICA_HEARTBEAT_INTERVAL);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
             ticker.tick().await;
-            if let Err(error) = agent_session::domain::recovery::recover_stale_sessions(
+            if let Err(error) = agent_session_core::recovery::recover_stale_sessions(
                 &recovery_repo,
                 &recovery_realtime,
                 std::num::NonZeroUsize::new(100).expect("nonzero recovery batch"),
@@ -2978,7 +2999,12 @@ pub async fn run() -> anyhow::Result<()> {
         .map(typesafe_jev)
         .transpose()
         .context("invalid TYPESAFE_API_KEY")?
-        .map(|provider| Arc::new(jev::domain::JevClassifier::new(provider, recorder.clone())));
+        .map(|provider| {
+            Arc::new(jev_classifier_core::JevClassifier::new(
+                provider,
+                recorder.clone(),
+            ))
+        });
 
     // Keep trigger generation in this deployment while retaining Kafka as the
     // boundary between channel events and harness commands.
@@ -3014,11 +3040,11 @@ pub async fn run() -> anyhow::Result<()> {
     // pushed to the viewers of its 1:1 DMs, as its status line is.
     let teammate_tasks_shutdown = service_shutdown.clone();
     let teammate_tasks_brokers = config.kafka_brokers.as_ref().to_owned();
-    let teammate_tasks = team_agents::domain::tasks_changed::TasksChangedPushes::new(
+    let teammate_tasks = team_agents_core::tasks_changed::TasksChangedPushes::new(
         teammate_tasks::PgTaskTeammates::new(pool.clone()),
         brain_status::HarnessActivityAudience::new(
             pool.clone(),
-            channels::outbound::pg_channels_repo::PgChannelsRepo::new(pool.clone()),
+            channels_outbound::pg_channels_repo::PgChannelsRepo::new(pool.clone()),
             connection_gateway.clone(),
         ),
     );
@@ -3134,9 +3160,9 @@ pub async fn run() -> anyhow::Result<()> {
                         continue;
                     }
                 };
-                let span = consumer_span(message.inner(), AgentHarnessConsumerGroup::GROUP_NAME);
+                let span = consumer_span(&**message.inner(), AgentHarnessConsumerGroup::GROUP_NAME);
                 let processing = async {
-                    let kafka_message = message.inner();
+                    let kafka_message = &**message.inner();
                     let event = match message.decode_payload() {
                         Ok(DeclaredMacroEvent::AgentSessionMacroEvent(event)) => event,
                         Err(error) => {
