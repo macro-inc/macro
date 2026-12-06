@@ -302,6 +302,32 @@ while creating the document. The list reads again after the tag save commits
 and shows the document. If connectivity drops after creation, the tag save can
 queue and finish when connectivity returns.
 
+## Format a Markdown selection
+
+On desktop, the selection toolbar appears above a text selection once it
+settles (not while the mouse is still dragging), and below it when too little
+of the document is visible above. It hides while its selection is scrolled out
+of view. Esc in the editor or the toolbar puts it away until the selection
+changes; focus and the selection stay. A click outside the editor and toolbar,
+or Tab past its last control, hides it too, and the click reaches what it
+lands on.
+
+From left to right: **AI edit** and **Task**, the block style menu (**Text**,
+headings, lists, code, quote), **Bold**, **Italic**, **Underline**,
+**Strikethrough** and **Code**, the **Color** menu, the **Align** menu, the
+link and comment buttons, and **More**. **More** holds superscript, subscript, **Copy link to snippet**
+and **Clear formatting**. When the document column is narrower than 560px,
+Underline, Strikethrough and Code move into **More** and **Task** shows only its
+icon.
+
+**Color** sets a text color and a highlight color in one menu that stays open
+between picks. Shift+Cmd/Ctrl+H applies the account's last highlight color, or
+removes it when the selection already has it. **Align** sets left, center or
+right on every paragraph and heading the selection touches (Shift+Cmd/Ctrl+L,
+E, R) and is disabled when it touches neither. Each pick is its own undo step.
+Colors, highlights and alignment are saved in the Markdown and survive reload
+and other collaborators' views.
+
 ## Create a task from a Markdown selection
 
 Select text in a Markdown document and choose **Task** in the selection toolbar
