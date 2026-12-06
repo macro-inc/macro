@@ -507,6 +507,8 @@ reqwest = { version = "0.13", default-features = false, features = [
 ] }
 rmcp = "3.9.0"
 skrifa = { version = "0.48", default-features = false, features = ["std"] }
+harfrust = { version = "0.14", default-features = false, features = ["std"] }
+unicode-script = "0.5.8"
 sse-stream = "0.2"
 rrule = "0.14.0"
 rsa = "0.9.10"

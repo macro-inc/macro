@@ -147,7 +147,7 @@ fn stack_sums(g: &GroupModel, i: usize) -> (f64, f64, f64) {
 }
 
 /// Extent of the values a group plots on its value axis.
-fn value_extent(g: &GroupModel) -> Option<(f64, f64)> {
+pub(super) fn value_extent(g: &GroupModel) -> Option<(f64, f64)> {
     let mut lo = f64::INFINITY;
     let mut hi = f64::NEG_INFINITY;
     let n = g.series.iter().map(|s| s.len()).max().unwrap_or(0);
@@ -194,7 +194,23 @@ fn value_extent(g: &GroupModel) -> Option<(f64, f64)> {
                     Some(None) => [None, None],
                     None => [s.value(i), None],
                 };
-                for v in vals.into_iter().flatten() {
+                let marks = s
+                    .boxes
+                    .as_ref()
+                    .and_then(|b| b.points.get(i))
+                    .and_then(Option::as_ref);
+                // The mean is drawn too (marker or line) when shown.
+                let mean = s
+                    .boxes
+                    .as_ref()
+                    .is_some_and(|b| b.mean_line || b.mean_marker);
+                let whiskers = marks.into_iter().flat_map(|m| {
+                    [Some(m.low), Some(m.high), mean.then_some(m.mean)]
+                        .into_iter()
+                        .flatten()
+                        .chain(m.dots.iter().copied())
+                });
+                for v in vals.into_iter().flatten().chain(whiskers) {
                     lo = lo.min(v);
                     hi = hi.max(v);
                 }
