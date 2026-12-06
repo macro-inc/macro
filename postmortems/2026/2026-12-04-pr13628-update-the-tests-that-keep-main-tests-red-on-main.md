@@ -6,6 +6,8 @@ area: "ci"
 crates:
   - "agent_code_mode"
   - "agent_harness_service"
+  - "soup_filter_cache_adapter"
+  - "soup_sync_stream"
   - "web"
 paths:
   - ".config/nextest.toml"
@@ -18,6 +20,9 @@ paths:
   - "apps/web/src/features/block-md/component/sidepanel/markdown-panel-rows.test.tsx"
   - "apps/web/src/features/routines/views/routine-execution-picker.test.tsx"
   - "apps/web/src/features/property/editors/selectors/StartDueSelector.test.tsx"
+  - "apps/web/src/features/email-view/components/EmailEmptyState.connect.test.tsx"
+  - "crates/soup_filter_cache_adapter/fixtures/web-viewer-inboxes.json"
+  - "crates/soup_sync_stream/src/catalog/test/client_queries.json"
   - "crates/agent_code_mode/src/domain/documentation/test.rs"
   - "services/agent_harness_service/src/code_mode/test.rs"
   - "services/agent_harness_service/src/routine_code/test.rs"
@@ -74,6 +79,14 @@ merged with their tests stale:
   reads its entity link's `isLoading`, which the document panel rows test's
   stand-in lacks, and the routine model picker no longer shows a status while
   its roster, availability or model catalog loads (from Dec 6, 01:04 UTC).
+- #13437 and #13926 added `email.createAgentMailSnapshot` and
+  `email.expectAgentMailboxMail` without classifying them for a run that
+  sends nothing (from Dec 5, 21:53 and 23:25 UTC; `main` never reported it,
+  as its run stopped at the budget test).
+- #14227 added `senderName` to the mail accounts fragment. The sync lane
+  catalog fixture and the cache adapter's `MailAccounts` fixture kept the old
+  document, and the IMAP dialog's lazy import now loads the GraphQL cache,
+  which outlasts the connect test's lookups (from Dec 6, 03:18 UTC).
 
 The workflow hid the extent: the nextest `ci` profile kept fail-fast, so each
 failing run stopped at its first failure, after about 2,000 of 31,921 tests;
