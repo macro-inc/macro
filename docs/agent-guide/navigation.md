@@ -1479,7 +1479,7 @@ count) on the left and **Create routine** and search on the right;
 With a pointer, the **All** and **On** views center their content in a
 width-constrained column. The **Your routines** section groups cards under
 **When something happens** and **On a schedule**, each heading with its count.
-Above suggestions on **All**, the single-line prompt rotates examples of
+Above suggestions on **All**, the **Draft a routine** prompt rotates examples of
 what to draft while it is empty and unfocused. Enter a routine description
 and press Enter or choose **Draft it**, the arrow button. Background drafts
 show progress in **New routine**, then open for review before saving.

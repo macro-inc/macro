@@ -1,4 +1,5 @@
 export default {
+  draftSection: 'Draft a routine',
   describe: 'Describe your routine',
   tryExample: 'Try “{{example}}”',
   exampleMeetings: 'Every weekday at 9 AM, summarize today’s meetings',

@@ -11,7 +11,13 @@ import {
   SendButton,
   TextField,
 } from '@ui';
-import { createEffect, createSignal, onCleanup, Show } from 'solid-js';
+import {
+  createEffect,
+  createSignal,
+  createUniqueId,
+  onCleanup,
+  Show,
+} from 'solid-js';
 import { isComposing } from './composing';
 
 const EXAMPLES = [
@@ -91,6 +97,7 @@ export function RoutineDescribe(props: {
   /** A compact form embedded in the routines overview. */
   inline?: boolean;
 }) {
+  const headingId = createUniqueId();
   const [description, setDescription] = createSignal(props.initialValue ?? '');
   const [pending, setPending] = createSignal(false);
   const [error, setError] = createSignal(props.initialError);
@@ -124,7 +131,11 @@ export function RoutineDescribe(props: {
     }
   };
   return (
-    <section aria-label={t('routineDrafts.describe')} class="grid gap-2">
+    <section
+      aria-labelledby={props.inline ? headingId : undefined}
+      aria-label={props.inline ? undefined : t('routineDrafts.describe')}
+      class="grid gap-2"
+    >
       <Show
         when={props.inline}
         fallback={
@@ -163,6 +174,9 @@ export function RoutineDescribe(props: {
           </Card>
         }
       >
+        <h2 id={headingId} class="text-sm font-semibold text-ink">
+          {t('routineDrafts.draftSection')}
+        </h2>
         <InlineRoutinePrompt
           value={description()}
           disabled={disabled()}
