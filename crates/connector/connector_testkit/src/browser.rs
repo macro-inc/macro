@@ -197,3 +197,6 @@ fn redacted(url: &Url) -> Url {
     }
     out
 }
+
+#[cfg(test)]
+mod test;
