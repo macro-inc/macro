@@ -15,9 +15,14 @@ bunx vite --config src/features/block-pptx/browser-test/vite.config.ts
 Open `http://127.0.0.1:3018/?deck=generated/kitchen-sink-financial.pptx`. The
 header switches between corpus decks or opens a local `.pptx`. Query
 parameters: `readonly` for a viewer, `autosave=<ms>` (`0` saves only on
-demand). The editor renders under a `<Suspense>`, as split-layout mounts the
-block in the app, so a resource read that would suspend the whole block shows
-up here too: read resources through `createSettledResource`. Test-only `window.pptxFixture`:
+demand), `collab` to open the deck over a local Loro document with the app's
+collaborative engine and undo history (no sync service), `theme=<name>`
+(`Macro Light`, `Macro Dark`) to draw in a theme, `googleFonts` to download
+the fonts the deck names (and picked ones) from Google Fonts, as the app does
+(off by default so the regressions stay offline). The editor renders
+under a `<Suspense>`, as split-layout mounts the block in the app, so a
+resource read that would suspend the whole block shows up here too: read
+resources through `createSettledResource`. Test-only `window.pptxFixture`:
 
 - `saved()` / `saves()`: bytes and count of saves;
 - `engine()`: the open `PresentationEngine` (outline, render, apply…);
@@ -33,6 +38,12 @@ Run the browser regressions (the configuration starts or reuses the fixture):
 ```sh
 bunx playwright test --config src/features/block-pptx/browser-test/playwright.config.ts
 ```
+
+`pptx-a11y.browser.e2e.ts` runs axe-core (injected into the page) over the
+editor, each ribbon tab, a selected shape, the panes, a menu, a dialog and
+the slide show in both themes; a violation fails it unless `KNOWN` lists it
+with its reason. `pptx-keyboard.browser.e2e.ts` covers keyboard focus
+(Tab, F6, focus return) and the screen-reader names and announcements.
 
 They cover the slide show staying full screen as it resizes, builds, and
 advances (`pptx-present.browser.e2e.ts`), rendering (thumbnails, native charts, real-world decks), typing
@@ -55,7 +66,8 @@ captions to icons, rightmost first, when a tab doesn't fit. The ribbon is
 PowerPoint's classic one: groups named underneath, large, small, stacked and
 split buttons; a tab too wide steps groups down from the right (small
 buttons, icons, then one button that opens the group), and Show tabs only
-(Ctrl+F1) opens the body over the slide.
+(Ctrl+F1) opens the body over the slide. The same file checks that View ▸
+Zoom shows the zoom the slide is drawn at under Fit and steps from it.
 `pptx-ribbon-menus.browser.e2e.ts` opens every ribbon dropdown. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
 when the bundled browser is not installed. Failure traces and screenshots stay
 in the ignored `test-results/` folder.
