@@ -8,6 +8,7 @@ mod voice_gateway;
 /// Only the route modules the API document names, not the control plane.
 mod computers {
     pub(crate) mod claude;
+    pub(crate) mod events;
     pub(crate) mod harnessd;
     pub(crate) mod next_wake;
     pub(crate) mod screen;

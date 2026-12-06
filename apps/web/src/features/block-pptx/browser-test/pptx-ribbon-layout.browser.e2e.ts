@@ -344,3 +344,17 @@ test('View ▸ Zoom shows the fit zoom and steps from it', async ({ page }) => {
     page.getByRole('button', { name: 'Fit to window' })
   ).not.toHaveAttribute('aria-pressed');
 });
+
+test('transition tiles line up their icons, two-line names included', async ({
+  page,
+}) => {
+  await open(page);
+  await page.getByTestId('pptx-tab-transitions').click();
+  const tops = await page
+    .locator('[data-testid="pptx-transitions"] > button svg')
+    .evaluateAll((icons) =>
+      icons.map((icon) => Math.round(icon.getBoundingClientRect().top))
+    );
+  expect(tops.length).toBeGreaterThan(10);
+  expect(new Set(tops).size).toBe(1);
+});

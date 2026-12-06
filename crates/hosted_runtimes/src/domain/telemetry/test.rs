@@ -1,4 +1,5 @@
 use super::*;
+use genai_telemetry::propagation::traceparent;
 use opentelemetry::trace::TracerProvider;
 use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
 use tracing_subscriber::prelude::*;
