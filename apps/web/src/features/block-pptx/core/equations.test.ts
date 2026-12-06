@@ -32,6 +32,8 @@ const layout: TextLayoutInfo = {
       top: 0,
       baseline: 14,
       bottom: 20,
+      textTop: 0,
+      textBottom: 20,
       stops: [
         { index: 0, x: 0 },
         { index: 1, x: 10 },
@@ -46,6 +48,8 @@ const layout: TextLayoutInfo = {
       top: 20,
       baseline: 50,
       bottom: 70,
+      textTop: 20,
+      textBottom: 70,
       stops: [
         { index: 0, x: 100 },
         { index: 1, x: 200 },
@@ -56,6 +60,8 @@ const layout: TextLayoutInfo = {
       top: 70,
       baseline: 84,
       bottom: 90,
+      textTop: 70,
+      textBottom: 90,
       stops: [{ index: 0, x: 0 }],
     },
   ],

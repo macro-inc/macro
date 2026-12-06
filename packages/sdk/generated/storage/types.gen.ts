@@ -20898,60 +20898,24 @@ export type PresentationEditRequest = {
 };
 
 /**
- * The bytes of a stored PNG render.
+ * A save refused because the deck was saved by someone else after the
+ * expected version; bring their changes in and save again.
  */
-export type PresentationRenderPng = Blob | File;
-
-/**
- * Which slides to render.
- */
-export type PresentationRenderRequest = {
+export type PresentationSaveConflict = {
     /**
-     * 1-based slide numbers to render, at most 8 shown; omit for the first 8.
+     * The latest version's id.
      */
-    slides?: Array<SlideNumber> | null;
+    latestVersion: number;
 };
 
 /**
- * Slides rendered as at most two PNGs, kept as the caller's files.
+ * The version a save was stored as.
  */
-export type PresentationRendered = {
+export type PresentationSaved = {
     /**
-     * The images, in slide order.
+     * The new version's id.
      */
-    images: Array<PresentationSlideImage>;
-    /**
-     * Slides asked for but not rendered, over the limit of 8.
-     */
-    omitted: Array<number>;
-    /**
-     * Slides in the deck.
-     */
-    slideCount: number;
-};
-
-/**
- * A stored PNG of one or more slides.
- */
-export type PresentationSlideImage = {
-    /**
-     * Static file id of the PNG; read it through
-     * `GET /documents/{document_id}/presentation/renders/{file_id}`.
-     */
-    fileId: string;
-    /**
-     * Height in pixels.
-     */
-    height: number;
-    /**
-     * 1-based slides it shows, left to right, top to bottom, in a grid of
-     * two columns when there are several.
-     */
-    slides: Array<number>;
-    /**
-     * Width in pixels.
-     */
-    width: number;
+    version: number;
 };
 
 export type PresignedUrl = {
@@ -23977,11 +23941,6 @@ export type SlackTimestamp = string;
  * Slack member identity (U or W prefix), including USLACKBOT.
  */
 export type SlackUserId = string;
-
-/**
- * A 1-based slide number.
- */
-export type SlideNumber = number;
 
 /**
  * How slide content follows a new slide size
@@ -38387,6 +38346,10 @@ export type EditPresentationErrors = {
      * Document not found
      */
     404: unknown;
+    /**
+     * Others kept saving the deck while the edit was being saved; nothing was saved, retry
+     */
+    409: ErrorResponse;
     500: ErrorResponse;
 };
 
@@ -38398,21 +38361,30 @@ export type EditPresentationResponses = {
 
 export type EditPresentationResponse = EditPresentationResponses[keyof EditPresentationResponses];
 
-export type RenderPresentationData = {
-    body: PresentationRenderRequest;
+export type SavePresentationFileData = {
+    /**
+     * The whole .pptx, at most 100 MiB.
+     */
+    body: Blob | File;
     path: {
         /**
          * Document identity
          */
         document_id: string;
     };
-    query?: never;
-    url: '/documents/{document_id}/presentation/render';
+    query: {
+        /**
+         * The document version the saved deck was based on: the one the editor
+         * opened, or its last save.
+         */
+        expectedVersion: number;
+    };
+    url: '/documents/{document_id}/presentation/file';
 };
 
-export type RenderPresentationErrors = {
+export type SavePresentationFileErrors = {
     /**
-     * Not a readable PowerPoint presentation, or a slide outside the deck
+     * Not a PowerPoint presentation, or an empty body
      */
     400: ErrorResponse;
     /**
@@ -38420,66 +38392,31 @@ export type RenderPresentationErrors = {
      */
     401: unknown;
     /**
-     * Document access denied
+     * Document edit access denied
      */
     403: unknown;
     /**
      * Document not found
      */
     404: unknown;
+    /**
+     * Saved by someone else after the expected version; nothing was stored
+     */
+    409: PresentationSaveConflict;
+    /**
+     * Larger than 100 MiB
+     */
+    413: unknown;
     500: ErrorResponse;
 };
 
-export type RenderPresentationError = RenderPresentationErrors[keyof RenderPresentationErrors];
+export type SavePresentationFileError = SavePresentationFileErrors[keyof SavePresentationFileErrors];
 
-export type RenderPresentationResponses = {
-    200: PresentationRendered;
+export type SavePresentationFileResponses = {
+    200: PresentationSaved;
 };
 
-export type RenderPresentationResponse = RenderPresentationResponses[keyof RenderPresentationResponses];
-
-export type GetPresentationRenderData = {
-    body?: never;
-    path: {
-        /**
-         * Document identity
-         */
-        document_id: string;
-        /**
-         * Static file id of the render
-         */
-        file_id: string;
-    };
-    query?: never;
-    url: '/documents/{document_id}/presentation/renders/{file_id}';
-};
-
-export type GetPresentationRenderErrors = {
-    /**
-     * Authentication required
-     */
-    401: unknown;
-    /**
-     * Document access denied
-     */
-    403: unknown;
-    /**
-     * No such document, or no render of it with this id
-     */
-    404: unknown;
-    500: ErrorResponse;
-};
-
-export type GetPresentationRenderError = GetPresentationRenderErrors[keyof GetPresentationRenderErrors];
-
-export type GetPresentationRenderResponses = {
-    /**
-     * The PNG
-     */
-    200: PresentationRenderPng;
-};
-
-export type GetPresentationRenderResponse = GetPresentationRenderResponses[keyof GetPresentationRenderResponses];
+export type SavePresentationFileResponse = SavePresentationFileResponses[keyof SavePresentationFileResponses];
 
 export type GetDocumentProcessingResultData = {
     body?: never;

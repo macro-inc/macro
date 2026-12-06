@@ -353,7 +353,7 @@ test('a dragged shape snaps to a guide unless Alt is held', async ({
   );
   if (!moved) throw new Error('No text box.');
   const from = { x: moved.x + moved.w / 2, y: moved.y + moved.h / 2 };
-  await drag(page, from, { x: from.x + 3, y: from.y }, ['Alt']);
+  await drag(page, from, { x: from.x + 6, y: from.y }, ['Alt']);
   await expect
     .poll(async () => {
       const s = (await outline(page)).slides[0].shapes.find(
@@ -361,5 +361,5 @@ test('a dragged shape snaps to a guide unless Alt is held', async ({
       );
       return s && Math.round(s.x);
     })
-    .toBe(363);
+    .toBe(366);
 });

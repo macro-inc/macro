@@ -19084,6 +19084,16 @@
           "404": {
             "description": "Document not found"
           },
+          "409": {
+            "description": "Others kept saving the deck while the edit was being saved; nothing was saved, retry",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
             "description": "",
             "content": {
@@ -19097,11 +19107,11 @@
         }
       }
     },
-    "/documents/{document_id}/presentation/render": {
-      "post": {
+    "/documents/{document_id}/presentation/file": {
+      "put": {
         "tags": ["document"],
-        "summary": "Render slides of a PowerPoint deck as PNGs with the caller's view access,\nwith the same engine as the editor, and keep them as the caller's files.\nOne or two slides get an image each; three to eight share sheets of up to\nfour in two columns.",
-        "operationId": "render_presentation",
+        "summary": "Store a whole `.pptx` (the request body) as the deck's newest version, as\nthe browser editor saves it, if `expectedVersion` is still the latest\nversion. Otherwise nothing is stored and `409` names the latest version:\nthe caller brings in the changes made since and saves again, so an AI\nedit or another editor's save is never overwritten.",
+        "operationId": "save_presentation_file",
         "parameters": [
           {
             "name": "document_id",
@@ -19111,13 +19121,25 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "expectedVersion",
+            "in": "query",
+            "description": "The document version the saved deck was based on: the one the editor\nopened, or its last save.",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int64"
+            }
           }
         ],
         "requestBody": {
+          "description": "The whole .pptx, at most 100 MiB.",
           "content": {
-            "application/json": {
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation": {
               "schema": {
-                "$ref": "#/components/schemas/PresentationRenderRequest"
+                "type": "string",
+                "format": "binary"
               }
             }
           },
@@ -19129,13 +19151,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PresentationRendered"
+                  "$ref": "#/components/schemas/PresentationSaved"
                 }
               }
             }
           },
           "400": {
-            "description": "Not a readable PowerPoint presentation, or a slide outside the deck",
+            "description": "Not a PowerPoint presentation, or an empty body",
             "content": {
               "application/json": {
                 "schema": {
@@ -19148,68 +19170,23 @@
             "description": "Authentication required"
           },
           "403": {
-            "description": "Document access denied"
+            "description": "Document edit access denied"
           },
           "404": {
             "description": "Document not found"
           },
-          "500": {
-            "description": "",
+          "409": {
+            "description": "Saved by someone else after the expected version; nothing was stored",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/documents/{document_id}/presentation/renders/{file_id}": {
-      "get": {
-        "tags": ["document"],
-        "summary": "Read a PNG rendered from this deck (by RenderPresentation, EditPresentation\nor the render route) with the caller's view access to the deck.",
-        "operationId": "get_presentation_render",
-        "parameters": [
-          {
-            "name": "document_id",
-            "in": "path",
-            "description": "Document identity",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "file_id",
-            "in": "path",
-            "description": "Static file id of the render",
-            "required": true,
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "The PNG",
-            "content": {
-              "image/png": {
-                "schema": {
-                  "$ref": "#/components/schemas/PresentationRenderPng"
+                  "$ref": "#/components/schemas/PresentationSaveConflict"
                 }
               }
             }
           },
-          "401": {
-            "description": "Authentication required"
-          },
-          "403": {
-            "description": "Document access denied"
-          },
-          "404": {
-            "description": "No such document, or no render of it with this id"
+          "413": {
+            "description": "Larger than 100 MiB"
           },
           "500": {
             "description": "",
@@ -68904,83 +68881,27 @@
           }
         }
       },
-      "PresentationRenderPng": {
-        "type": "string",
-        "format": "binary",
-        "description": "The bytes of a stored PNG render."
-      },
-      "PresentationRenderRequest": {
+      "PresentationSaveConflict": {
         "type": "object",
-        "description": "Which slides to render.",
+        "description": "A save refused because the deck was saved by someone else after the\nexpected version; bring their changes in and save again.",
+        "required": ["latestVersion"],
         "properties": {
-          "slides": {
-            "type": ["array", "null"],
-            "items": {
-              "$ref": "#/components/schemas/SlideNumber"
-            },
-            "description": "1-based slide numbers to render, at most 8 shown; omit for the first 8."
-          }
-        },
-        "additionalProperties": false
-      },
-      "PresentationRendered": {
-        "type": "object",
-        "description": "Slides rendered as at most two PNGs, kept as the caller's files.",
-        "required": ["slideCount", "images", "omitted"],
-        "properties": {
-          "images": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PresentationSlideImage"
-            },
-            "description": "The images, in slide order."
-          },
-          "omitted": {
-            "type": "array",
-            "items": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            },
-            "description": "Slides asked for but not rendered, over the limit of 8."
-          },
-          "slideCount": {
+          "latestVersion": {
             "type": "integer",
-            "format": "int32",
-            "description": "Slides in the deck.",
-            "minimum": 0
+            "format": "int64",
+            "description": "The latest version's id."
           }
         }
       },
-      "PresentationSlideImage": {
+      "PresentationSaved": {
         "type": "object",
-        "description": "A stored PNG of one or more slides.",
-        "required": ["fileId", "slides", "width", "height"],
+        "description": "The version a save was stored as.",
+        "required": ["version"],
         "properties": {
-          "fileId": {
-            "type": "string",
-            "description": "Static file id of the PNG; read it through\n`GET /documents/{document_id}/presentation/renders/{file_id}`."
-          },
-          "height": {
+          "version": {
             "type": "integer",
-            "format": "int32",
-            "description": "Height in pixels.",
-            "minimum": 0
-          },
-          "slides": {
-            "type": "array",
-            "items": {
-              "type": "integer",
-              "format": "int32",
-              "minimum": 0
-            },
-            "description": "1-based slides it shows, left to right, top to bottom, in a grid of\ntwo columns when there are several."
-          },
-          "width": {
-            "type": "integer",
-            "format": "int32",
-            "description": "Width in pixels.",
-            "minimum": 0
+            "format": "int64",
+            "description": "The new version's id."
           }
         }
       },
@@ -73524,12 +73445,6 @@
       "SlackUserId": {
         "type": "string",
         "description": "Slack member identity (U or W prefix), including USLACKBOT."
-      },
-      "SlideNumber": {
-        "type": "integer",
-        "format": "int32",
-        "description": "A 1-based slide number.",
-        "minimum": 1
       },
       "SlideScale": {
         "type": "string",

@@ -21,6 +21,7 @@ import {
   PopoverItem,
   RibbonGroup,
   RibbonPopover,
+  RibbonSplitButton,
   RibbonTextButton,
 } from './controls';
 import { HeaderFooterButtons } from './deck-setup-controls';
@@ -85,19 +86,13 @@ export function InsertTab(props: {
   let audioInput!: HTMLInputElement;
   return (
     <>
-      <RibbonGroup label="Slides">
-        <RibbonTextButton
-          aria-label="New slide"
+      <RibbonGroup label="Slides" icon={<Plus />}>
+        <RibbonSplitButton
+          label="New slide"
+          icon={<Plus />}
           disabled={ro()}
           onClick={() => fireAndForget(c.addSlide(), 'pptx-editor')}
-        >
-          <Plus class="size-4" />
-          New slide
-        </RibbonTextButton>
-        <RibbonPopover
-          label="New slide with layout"
-          icon={<span class="sr-only">Layouts</span>}
-          disabled={ro()}
+          menuLabel="New slide with layout"
         >
           {(close) => (
             <div class="flex max-h-[60vh] min-w-56 flex-col overflow-y-auto">
@@ -114,10 +109,11 @@ export function InsertTab(props: {
               </For>
             </div>
           )}
-        </RibbonPopover>
+        </RibbonSplitButton>
       </RibbonGroup>
-      <RibbonGroup label="Tables">
+      <RibbonGroup label="Tables" icon={<TableIcon />}>
         <RibbonPopover
+          large
           label="Table"
           text="Table"
           icon={<TableIcon class="size-3.5" />}
@@ -134,8 +130,9 @@ export function InsertTab(props: {
           )}
         </RibbonPopover>
       </RibbonGroup>
-      <RibbonGroup label="Images">
+      <RibbonGroup label="Images" icon={<ImageIcon />}>
         <RibbonTextButton
+          large
           aria-label="Pictures"
           disabled={ro()}
           onClick={() => fileInput.click()}
@@ -157,8 +154,9 @@ export function InsertTab(props: {
           }}
         />
       </RibbonGroup>
-      <RibbonGroup label="Illustrations">
+      <RibbonGroup label="Illustrations" icon={<ShapesIcon />}>
         <RibbonPopover
+          large
           label="Shapes"
           text="Shapes"
           icon={<ShapesIcon class="size-3.5" />}
@@ -176,6 +174,7 @@ export function InsertTab(props: {
         </RibbonPopover>
         {props.chartMenu ? (
           <RibbonPopover
+            large
             label="Chart"
             text="Chart"
             icon={
@@ -195,6 +194,7 @@ export function InsertTab(props: {
         ) : null}
         {props.onSmartArt ? (
           <RibbonTextButton
+            large
             aria-label="SmartArt"
             tooltip="Insert a SmartArt graphic"
             disabled={ro()}
@@ -206,8 +206,74 @@ export function InsertTab(props: {
           </RibbonTextButton>
         ) : null}
       </RibbonGroup>
-      <RibbonGroup label="Media">
+      <RibbonGroup label="Links" icon={<LinkIcon />}>
         <RibbonTextButton
+          large
+          aria-label="Link"
+          tooltip="Insert link (⌘K)"
+          data-testid="pptx-insert-link"
+          disabled={ro() || (!c.textActive() && env.selection().length === 0)}
+          onClick={() => env.openLink()}
+        >
+          <LinkIcon class="size-4" />
+          Link
+        </RibbonTextButton>
+      </RibbonGroup>
+      <RibbonGroup label="Comments" icon={<ChatText />}>
+        <RibbonTextButton
+          large
+          aria-label="Comment"
+          tooltip="New Comment (Ctrl+Alt+M)"
+          disabled={ro() || !env.review}
+          data-testid="pptx-insert-comment"
+          onClick={() => env.review?.comments.newComment()}
+        >
+          <ChatText class="size-4" />
+          Comment
+        </RibbonTextButton>
+      </RibbonGroup>
+      <RibbonGroup label="Text" icon={<TextT />}>
+        <RibbonTextButton
+          large
+          aria-label="Text box"
+          disabled={ro()}
+          data-testid="pptx-insert-textbox"
+          onClick={() => fireAndForget(c.insertTextBox(), 'pptx-editor')}
+        >
+          <TextT class="size-4" />
+          Text box
+        </RibbonTextButton>
+        <HeaderFooterButtons />
+      </RibbonGroup>
+      <Show when={env.equation}>
+        {(equation) => (
+          <RibbonGroup label="Symbols" icon={<Pi />}>
+            <RibbonSplitButton
+              label="Equation"
+              icon={<Pi />}
+              tooltip="Insert an equation (Alt+=)"
+              testId="pptx-insert-equation"
+              disabled={ro()}
+              onClick={() => equation().start()}
+              menuLabel="Built-in equations"
+              menuTestId="pptx-insert-equation-menu"
+            >
+              {(close) => (
+                <BuiltInEquations
+                  editor={equation().editor}
+                  onPick={(picked) => {
+                    close();
+                    equation().insertBuiltIn(picked.latex);
+                  }}
+                />
+              )}
+            </RibbonSplitButton>
+          </RibbonGroup>
+        )}
+      </Show>
+      <RibbonGroup label="Media" icon={<FilmStrip />}>
+        <RibbonTextButton
+          large
           aria-label="Video"
           tooltip="Insert a video from this device"
           disabled={ro()}
@@ -218,6 +284,7 @@ export function InsertTab(props: {
           Video
         </RibbonTextButton>
         <RibbonTextButton
+          large
           aria-label="Audio"
           tooltip="Insert audio from this device"
           disabled={ro()}
@@ -254,72 +321,6 @@ export function InsertTab(props: {
           }}
         />
       </RibbonGroup>
-      <RibbonGroup label="Comments">
-        <RibbonTextButton
-          aria-label="Comment"
-          tooltip="New Comment (Ctrl+Alt+M)"
-          disabled={ro() || !env.review}
-          data-testid="pptx-insert-comment"
-          onClick={() => env.review?.comments.newComment()}
-        >
-          <ChatText class="size-4" />
-          Comment
-        </RibbonTextButton>
-      </RibbonGroup>
-      <RibbonGroup label="Text">
-        <RibbonTextButton
-          aria-label="Text box"
-          disabled={ro()}
-          data-testid="pptx-insert-textbox"
-          onClick={() => fireAndForget(c.insertTextBox(), 'pptx-editor')}
-        >
-          <TextT class="size-4" />
-          Text box
-        </RibbonTextButton>
-        <HeaderFooterButtons />
-        <RibbonTextButton
-          aria-label="Link"
-          tooltip="Insert link (⌘K)"
-          data-testid="pptx-insert-link"
-          disabled={ro() || (!c.textActive() && env.selection().length === 0)}
-          onClick={() => env.openLink()}
-        >
-          <LinkIcon class="size-4" />
-          Link
-        </RibbonTextButton>
-      </RibbonGroup>
-      <Show when={env.equation}>
-        {(equation) => (
-          <RibbonGroup label="Symbols">
-            <RibbonTextButton
-              aria-label="Equation"
-              tooltip="Insert an equation (Alt+=)"
-              data-testid="pptx-insert-equation"
-              disabled={ro()}
-              onClick={() => equation().start()}
-            >
-              <Pi class="size-4" />
-              Equation
-            </RibbonTextButton>
-            <RibbonPopover
-              label="Built-in equations"
-              icon={<span class="sr-only">Built-in equations</span>}
-              disabled={ro()}
-              testId="pptx-insert-equation-menu"
-            >
-              {(close) => (
-                <BuiltInEquations
-                  editor={equation().editor}
-                  onPick={(picked) => {
-                    close();
-                    equation().insertBuiltIn(picked.latex);
-                  }}
-                />
-              )}
-            </RibbonPopover>
-          </RibbonGroup>
-        )}
-      </Show>
     </>
   );
 }
