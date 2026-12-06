@@ -8,7 +8,7 @@ use std::fmt;
 use agent_client_protocol::schema::v1::{
     Meta, NewSessionResponse, PermissionOption, PromptResponse, RequestId, StopReason,
 };
-use agent_session::domain::model::{AgentSessionId, MACRO_AGENT_SESSION_META_KEY};
+use agent_fold::domain::log::{AgentSessionId, MACRO_AGENT_SESSION_META_KEY};
 use serde_json::Value;
 
 use crate::acp_line::{self, FromAgent, Line, ToAgent};

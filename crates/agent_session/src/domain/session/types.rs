@@ -17,19 +17,7 @@ pub(super) struct PendingAction<Token> {
     pub(super) token: Token,
 }
 
-/// How a connection answers the agent's `session/request_permission`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, strum::IntoStaticStr)]
-#[strum(serialize_all = "camelCase")]
-pub enum PermissionPolicy {
-    /// Approve the broadest allow option the moment the request arrives.
-    /// Right for runtimes in sandboxes this deployment owns, where nothing
-    /// the agent can touch is anyone's real machine.
-    AutoAccept,
-    /// Hold the request open until a user answers it through the control
-    /// endpoint. The turn blocks meanwhile, which is the point.
-    #[default]
-    Prompt,
-}
+pub use agent_fold::domain::log::PermissionPolicy;
 
 /// A permission request the agent is waiting on, under
 /// [`PermissionPolicy::Prompt`].
