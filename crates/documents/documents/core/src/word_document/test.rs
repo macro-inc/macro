@@ -483,7 +483,7 @@ use crate::docx_live::{room_docx, room_text};
 
 /// A room the web editor wrote: the NDA seeded, then a second peer typed
 /// into its first paragraph and added one after it
-/// (`crates/docx_engine/scripts/loro_fixtures.ts`).
+/// (`crates/engines/docx_engine/scripts/loro_fixtures.ts`).
 const EDITED_ROOM: &[u8] =
     include_bytes!("../../../../../engines/docx_engine/tests/fixtures/loro/nda.loro");
 
