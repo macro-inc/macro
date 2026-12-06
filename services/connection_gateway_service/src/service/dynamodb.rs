@@ -696,8 +696,9 @@ impl GatewayRegistry for DynamoDbGatewayRegistry {
             .query()
             .table_name(&self.table_name)
             .key_condition_expression("PK = :registry")
-            // A just-registered instance must be seen: a row naming an
-            // instance absent from a read taken after it reads as orphaned.
+            // A just-registered instance must be seen: one absent from a
+            // read taken after it registered is watched as missing, and its
+            // rows read as orphaned once it has been missing five minutes.
             .consistent_read(true)
             .expression_attribute_values(
                 ":registry",

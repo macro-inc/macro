@@ -32,8 +32,9 @@ impl ConnectionInfo {
         let pk = item.get("PK")?.as_s().ok()?.clone();
         // Every connection row's partition is `#<entity_type>#<entity_id>`.
         // Anything else, such as the gateway registry, is not a connection
-        // and must never be deleted as a stale one: a live gateway missing
-        // from the registry makes its rows read as orphaned.
+        // and must never be deleted as a stale one: peers watch a live
+        // gateway missing from the registry, and after five minutes judge it
+        // dead and its rows orphaned.
         if !pk.starts_with('#') {
             return None;
         }

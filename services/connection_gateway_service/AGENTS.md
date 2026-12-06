@@ -15,8 +15,9 @@ type goes through `src/model/message.rs`, `src/api/message.rs` and
 
 ## Gotchas
 
-- Every send goes through the Redis relay, never an in-process lookup, since
-  the connection may be on another instance.
+- A send writes to sockets this instance holds directly and relays to every
+  other live row through Redis, one publish per row, since its socket may be
+  on any instance.
 - Every subscription frame is authorized: a `user` entity only for that user,
   other types by `EntityAccessService`. Types with no check are refused, so a
   new tracked entity type needs an access check first. Grants are cached per
