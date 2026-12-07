@@ -1,0 +1,38 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  labels:
+    app.kubernetes.io/component: operator
+    app.kubernetes.io/instance: keda
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/part-of: keda-operator
+    app.kubernetes.io/version: 2.21.1
+    helm.sh/chart: keda-2.21.1
+  name: keda-operator-tls-certificates
+  namespace: keda
+spec:
+  commonName: keda-operator
+  dnsNames:
+    - keda-operator.keda
+    - keda-operator.keda.svc
+    - keda-operator.keda.svc.cluster.local
+    - keda-operator-metrics-apiserver.keda
+    - keda-operator-metrics-apiserver.keda.svc
+    - keda-operator-metrics-apiserver.keda.svc.cluster.local
+    - keda-admission-webhooks.keda
+    - keda-admission-webhooks.keda.svc
+    - keda-admission-webhooks.keda.svc.cluster.local
+  duration: 8760h0m0s
+  issuerRef:
+    group: cert-manager.io
+    kind: Issuer
+    name: keda-operator-issuer
+  privateKey:
+    algorithm: RSA
+    size: 2048
+  renewBefore: 5840h0m0s
+  secretName: kedaorg-certs
+  secretTemplate: {}
+  usages:
+    - server auth
+    - client auth

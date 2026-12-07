@@ -1,0 +1,19 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: forgejo-runner-cache
+  namespace: forgejo-runners
+spec:
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app.kubernetes.io/name: forgejo-runner
+      ports:
+        - port: 4001
+          protocol: TCP
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: forgejo-runner-cache
+  policyTypes:
+    - Ingress

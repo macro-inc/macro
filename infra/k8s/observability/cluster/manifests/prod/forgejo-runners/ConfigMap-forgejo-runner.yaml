@@ -1,0 +1,7 @@
+apiVersion: v1
+data:
+  config.yml: '{"cache":{"enabled":true,"external_server":"http://forgejo-runner-cache.forgejo-runners.svc.cluster.local:4001/","host":"127.0.0.1","proxy_port":4002,"secret_url":"file:/run/forgejo-runner/cache-secret"},"container":{"docker_host":"-","network":"host","privileged":false},"log":{"level":"info"},"runner":{"capacity":1,"envs":{"DOCKER_HOST":"tcp://127.0.0.1:2375"},"labels":["ubuntu-24.04:docker://ghcr.io/catthehacker/ubuntu:rust-24.04-20261202@sha256:46b85904957200f36072e490bca1e6ff259a55320168767deae20b588100eee0"]},"server":{"connections":{"forgejo":{"token_url":"file:/run/forgejo-runner/token","url":"http://forgejo-http.forgejo.svc.cluster.local:3000/","uuid":"@UUID@"}}}}'
+kind: ConfigMap
+metadata:
+  name: forgejo-runner
+  namespace: forgejo-runners

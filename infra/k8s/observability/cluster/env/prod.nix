@@ -100,4 +100,12 @@
     # runs 0 replicas, with nothing that needs AWS, while null.
     database = null;
   };
+  macro.forgejoRunners.privateCidrs = [
+    # The VPC (../aws), the cluster's Service range
+    # (`aws eks describe-cluster`: kubernetesNetworkConfig.serviceIpv4Cidr)
+    # and link-local.
+    "10.88.0.0/16"
+    "172.20.0.0/16"
+    "169.254.0.0/16"
+  ];
 }
