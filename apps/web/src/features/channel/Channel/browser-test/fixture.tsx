@@ -7,7 +7,14 @@ import {
   $getRoot,
   createEditor,
 } from 'lexical';
-import { createEffect, createSignal, onCleanup, onMount, Show } from 'solid-js';
+import {
+  createEffect,
+  createSignal,
+  For,
+  onCleanup,
+  onMount,
+  Show,
+} from 'solid-js';
 import { render } from 'solid-js/web';
 import {
   ThreadList,
@@ -45,6 +52,10 @@ declare global {
     publishes: number;
     /** The `?find` composer's text. */
     composerText: () => string;
+    /** The `?find` messages find moved to, in order. */
+    findNavigations: string[];
+    /** Derives `?find`'s results again: a new list of the same matches. */
+    deriveFindResultsAgain: () => void;
   }
 }
 
@@ -107,12 +118,34 @@ function Fixture() {
  * `?find`: the find bar over a message list and an editor composer, opened
  * with Cmd+F or from a menu as the channel's is: the menu takes its item away,
  * opens the bar and gives its button the focus, and the field, an editor in
- * the channel, takes the focus a frame later.
+ * the channel, takes the focus a frame later. Its matches are the messages
+ * holding the searched word, and moving to one scrolls it into view.
  */
 function FindFixture() {
   let messageList: HTMLDivElement | undefined;
+  const findMessages = messages.slice(0, 60);
+  const [derivation, setDerivation] = createSignal(0);
+  window.deriveFindResultsAgain = () => setDerivation((count) => count + 1);
+  window.findNavigations = [];
   const findBar = createFindBarController<string>(
-    () => ({ results: () => [], isFetching: () => false, navigate: () => {} }),
+    ({ submittedQuery }) => ({
+      results: () => {
+        derivation();
+        const words = submittedQuery();
+        if (!words) return [];
+        return findMessages
+          .filter((message) => message.text.split(' ').includes(words))
+          .map((message) => message.id);
+      },
+      isFetching: () => false,
+      navigate: (id) => {
+        window.findNavigations.push(id);
+        document
+          .querySelector(`[data-find-message="${id}"]`)
+          ?.scrollIntoView({ block: 'center' });
+      },
+      key: (id) => id,
+    }),
     { fallbackFocus: () => messageList?.focus({ preventScroll: true }) }
   );
   const editor = createEditor({
@@ -159,8 +192,15 @@ function FindFixture() {
 
   return (
     <main style={{ font: '16px/24px sans-serif' }}>
-      <div ref={messageList} data-message-list tabIndex={-1}>
-        messages
+      <div
+        ref={messageList}
+        data-message-list
+        tabIndex={-1}
+        style={{ height: '320px', 'overflow-y': 'auto' }}
+      >
+        <For each={findMessages}>
+          {(message) => <p data-find-message={message.id}>{message.text}</p>}
+        </For>
       </div>
       <Show when={findBar.isOpen()}>
         <FindBar controller={findBar} autofocus={false} />

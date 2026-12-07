@@ -1,0 +1,23 @@
+id: tsx-test-vite-no-module-stubbing
+valid:
+  - |
+    export default defineConfig({
+      ...appConfig,
+      resolve: { dedupe: ['solid-js'] },
+      plugins: [tsconfigPaths()],
+    });
+  - "const metadata = { alias: 'display-name' };"
+invalid:
+  - |
+    export default defineConfig({
+      resolve: { alias: { '@app/example': './stub.ts' } },
+    });
+  - |
+    export default defineConfig({
+      'resolve': { 'alias': [{ find: /example/, replacement: './stub.ts' }] },
+    });
+  - "config.resolve.alias = stubs;"
+  - "const config = { resolve: { alias } };"
+  - "const plugin = { name: 'stub-example', resolveId(id) { return stub(id); } };"
+  - "const plugin = { name: 'stub-example', resolveId: (id) => stub(id) };"
+  - "const plugin = { name: 'stub-example', resolveId };"
