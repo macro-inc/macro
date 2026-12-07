@@ -124,6 +124,7 @@ async fn filed_privately<T>(
         correlation_id: context::current(),
         routine_id: context::current_routine(),
         routine_run: context::current_routine_run(),
+        cascade: context::current_cascade(),
         program: context::by_program(),
         session_id: context::current_session(),
         scope: Some(scope),

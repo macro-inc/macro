@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::AgentVerb;
+use crate::{AgentVerb, Cascade};
 use uuid::Uuid;
 
 use crate::scope::SessionScope;
@@ -33,6 +33,11 @@ pub struct Attribution {
     /// The run of `routine_id` the work acts for, from signed token claims,
     /// so the AI it spends is attributed to the run.
     pub routine_run: Option<RoutineRun>,
+    /// The routine run this work is part of and the chain that led to it,
+    /// from a signed token claim or a trusted internal carrier (a Kafka
+    /// envelope, a session's stored source). Routine intake reads it to
+    /// stop cycles and cap chains.
+    pub cascade: Option<Cascade>,
     /// Whether a program acts with a person's access: an agent, or a routine's
     /// run. From the credential's signed claims, or [`as_program`].
     pub program: bool,
@@ -150,6 +155,11 @@ pub fn current_routine_run() -> Option<RoutineRun> {
     attribution().routine_run
 }
 
+/// The routine run the current work is part of, and its chain, if any.
+pub fn current_cascade() -> Option<Cascade> {
+    attribution().cascade
+}
+
 /// Whether the current request was made by a program running with a person's
 /// access, an agent or a routine, rather than by the person.
 pub fn by_program() -> bool {
@@ -190,6 +200,33 @@ pub async fn scope_with_verb<F: Future>(
     let attribution = Attribution {
         correlation_id: id,
         verb,
+        ..Attribution::default()
+    };
+    scope_attribution(attribution, future).await
+}
+
+/// What a consumed event's envelope says caused it: the code-mode
+/// correlation, the routine and the routine run's cascade. Built from a
+/// trusted carrier only (a Kafka envelope Macro published, an outbox row).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct EventAttribution {
+    /// The envelope's `agent_correlation_id`.
+    pub correlation_id: Option<Uuid>,
+    /// The envelope's `routine_id`.
+    pub routine_id: Option<Uuid>,
+    /// The envelope's `cascade`.
+    pub cascade: Option<Cascade>,
+}
+
+/// Run work a consumed event causes with the attribution its envelope
+/// carried: correlation, routine and cascade, so what it publishes stays
+/// part of the same routine run's chain. Use this, never [`scope`], in a
+/// consumer that republishes: `scope` clears the routine and the cascade.
+pub async fn scope_event<F: Future>(event: EventAttribution, future: F) -> F::Output {
+    let attribution = Attribution {
+        correlation_id: event.correlation_id,
+        routine_id: event.routine_id,
+        cascade: event.cascade,
         ..Attribution::default()
     };
     scope_attribution(attribution, future).await

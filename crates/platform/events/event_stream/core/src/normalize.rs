@@ -47,6 +47,9 @@ pub fn normalize<E: TopicEvent>(
         event_id: event.event_id,
         agent_correlation_id: event.agent_correlation_id,
         routine_id: event.routine_id,
+        // A chain's path can name other people's routines: it stays inside
+        // Macro.
+        cascade: None,
         agent_verb: event.agent_verb.clone(),
         schema_version: event.schema_version,
         event: public.payload.as_ref(),

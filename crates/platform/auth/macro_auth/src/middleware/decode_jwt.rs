@@ -492,6 +492,7 @@ CwIDAQAB
             routine_root_id: None,
             routine_step: None,
             agent_scope: None,
+            routine_cascade: None,
             exp: now + 3600, // Token expires in 1 hour
             iss: issuer.to_string(),
             fusion_user_id: fusionauth_id.to_string(),

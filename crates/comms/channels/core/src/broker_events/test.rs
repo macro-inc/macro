@@ -296,6 +296,7 @@ fn deleted_channel_public_body_omits_the_participant_snapshot() {
         event_id: event.event_id,
         agent_correlation_id: None,
         routine_id: None,
+        cascade: None,
         agent_verb: None,
         schema_version: event.schema_version,
         event: public.payload.as_ref(),

@@ -477,6 +477,7 @@ fn agent_credential(scope: Option<&str>) -> String {
             agent_session_id: None,
             routine_id: None,
             routine_run: None,
+            routine_cascade: None,
             agent_scope: scope.map(str::to_owned),
         },
     )

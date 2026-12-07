@@ -399,3 +399,54 @@ fn event_without_routine_id_decodes() {
     assert_eq!(decoded.event(), &example_event());
     assert_eq!(decoded.event().routine_id, None);
 }
+
+/// An event built inside a run's work carries its cascade; the envelope
+/// decodes with and without it, and an envelope from an older producer, or
+/// read by an older consumer's struct, still decodes.
+#[tokio::test]
+async fn event_built_inside_a_run_carries_its_cascade() {
+    let [a, b] = [Uuid::from_u128(0xa), Uuid::from_u128(0xb)];
+    let cascade = agent_attribution::Cascade::root(Uuid::from_u128(0x1), a)
+        .child(Uuid::from_u128(0x2), b)
+        .unwrap();
+    let attribution = agent_attribution::context::Attribution {
+        cascade: Some(cascade),
+        ..agent_attribution::context::Attribution::default()
+    };
+    let event =
+        agent_attribution::context::scope_attribution(attribution, async { example_event() }).await;
+    assert_eq!(event.cascade, Some(cascade));
+    let wire = serde_json::to_value(&event).unwrap();
+    assert_eq!(
+        wire["cascade"],
+        json!({
+            "id": Uuid::from_u128(0x1),
+            "run_id": Uuid::from_u128(0x2),
+            "path": [a, b],
+        })
+    );
+    let decoded = ExampleMacroEvent::decode("msg-123", &serde_json::to_vec(&event).unwrap())
+        .expect("a stamped event decodes");
+    assert_eq!(decoded.event().cascade, Some(cascade));
+    assert_eq!(decoded.event().attribution().cascade, Some(cascade));
+
+    // An older consumer's envelope, with no cascade field, ignores it.
+    #[derive(Deserialize)]
+    struct OlderEnvelope {
+        event_id: Uuid,
+        routine_id: Option<Uuid>,
+    }
+    let older: OlderEnvelope = serde_json::from_value(wire.clone()).unwrap();
+    assert_eq!(older.event_id, event.event_id);
+    assert_eq!(older.routine_id, None);
+
+    // An older producer's envelope has none.
+    let mut legacy = wire;
+    legacy.as_object_mut().unwrap().remove("cascade");
+    let legacy: Event<ExampleTopicEvent> = serde_json::from_value(legacy).unwrap();
+    assert_eq!(legacy.cascade, None);
+
+    // Built outside any run, the field is omitted.
+    let plain = serde_json::to_value(example_event()).unwrap();
+    assert!(plain.get("cascade").is_none());
+}

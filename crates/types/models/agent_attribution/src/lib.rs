@@ -7,7 +7,9 @@
 //! at the HTTP boundary and sets it here; leaf crates such as
 //! `permissions_types` read it without depending on that adapter.
 
+pub mod cascade;
 pub mod context;
 pub mod scope;
 pub mod verb;
+pub use cascade::{Cascade, CascadePath, MAX_CASCADE_PATH};
 pub use verb::AgentVerb;

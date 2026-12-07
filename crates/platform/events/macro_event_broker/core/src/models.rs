@@ -32,7 +32,7 @@ pub trait TopicEvent: EventAccess + Serialize + DeserializeOwned + Send + Sync {
 /// The envelope carries broker-agnostic information that is useful to downstream
 /// consumers. The topic-specific event enum is flattened so the wire shape stays:
 /// `event_id`, `schema_version`, `event_type`, and `metadata`, plus
-/// `agent_correlation_id` and `routine_id` only when set.
+/// `agent_correlation_id`, `routine_id` and `cascade` only when set.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Event<E> {
     /// Unique identifier for this event instance.
@@ -45,6 +45,12 @@ pub struct Event<E> {
     /// triggering themselves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub routine_id: Option<Uuid>,
+    /// The routine run that caused this event and the chain of routines
+    /// that led to it, from the request's signed token or a trusted carrier.
+    /// Routine intake reads it to stop cycles and cap chains; older
+    /// consumers ignore it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cascade: Option<agent_attribution::Cascade>,
     /// Display verb supplied with a validated code-mode invocation. Kept raw
     /// so an older consumer accepts a future vocabulary value.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -79,9 +85,20 @@ impl<E: TopicEvent> Event<E> {
             event_id,
             agent_correlation_id: agent_attribution::context::current(),
             routine_id: agent_attribution::context::current_routine(),
+            cascade: agent_attribution::context::current_cascade(),
             agent_verb: agent_attribution::context::current_verb().map(|verb| verb.to_string()),
             schema_version,
             event,
+        }
+    }
+
+    /// What the envelope says caused the event, to restore in a consumer
+    /// that republishes ([`agent_attribution::context::scope_event`]).
+    pub fn attribution(&self) -> agent_attribution::context::EventAttribution {
+        agent_attribution::context::EventAttribution {
+            correlation_id: self.agent_correlation_id,
+            routine_id: self.routine_id,
+            cascade: self.cascade,
         }
     }
 

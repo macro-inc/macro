@@ -55,6 +55,25 @@ pub struct MacroApiToken {
     /// `agent_correlation_id` so services with no database can enforce it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_scope: Option<String>,
+    /// The routine run this token's work is part of and the chain of
+    /// routines that led to it, signed by the harness; never supplied by an
+    /// API caller. Unlike `routine_id` it is also signed on an Ask AI
+    /// session's tokens, so its writes stay part of the run's chain.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub routine_cascade: Option<RoutineCascade>,
+}
+
+/// The `routine_cascade` claim: a routine run's chain as signed. Services
+/// turn it into `agent_attribution::Cascade` and drop it, logged, when its
+/// path is empty or too long.
+#[derive(serde::Serialize, serde::Deserialize, Eq, PartialEq, Debug, Clone)]
+pub struct RoutineCascade {
+    /// The chain's id: the id of its first run.
+    pub id: Uuid,
+    /// The run the token's work is part of.
+    pub run_id: Uuid,
+    /// The chain's routines, first to the run's own.
+    pub path: Vec<Uuid>,
 }
 
 impl MacroApiToken {
@@ -113,6 +132,9 @@ pub struct EncodeMacroApiTokenArgs {
     /// The correlated session's scope by its stored name; never supplied by
     /// an API caller.
     pub agent_scope: Option<String>,
+    /// The routine run's chain the token's work is part of; never supplied
+    /// by an API caller.
+    pub routine_cascade: Option<RoutineCascade>,
 }
 
 #[tracing::instrument(skip(args))]
@@ -136,6 +158,7 @@ pub fn encode_macro_api_token(args: EncodeMacroApiTokenArgs) -> anyhow::Result<S
         routine_root_id: run.map(|run| run.root_id),
         routine_step: run.and_then(|run| run.step),
         agent_scope: args.agent_scope,
+        routine_cascade: args.routine_cascade,
         iss: args.issuer.clone(),
         fusion_user_id: args.fusionauth_id.clone(),
         macro_user_id: args.macro_user_id.clone(),

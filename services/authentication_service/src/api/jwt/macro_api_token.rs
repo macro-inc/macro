@@ -124,6 +124,13 @@ pub async fn handler(
             // No scope to keep: `AccountHolderOrInternal` refuses this route
             // to every credential that signs one (`ScopedMacroApiJwt`).
             agent_scope: None,
+            routine_cascade: agent_attribution::context::current_cascade().map(|cascade| {
+                macro_auth::macro_api_token::RoutineCascade {
+                    id: cascade.id,
+                    run_id: cascade.run_id,
+                    path: cascade.path.as_slice().to_vec(),
+                }
+            }),
             agent_id: authorization
                 .authorization
                 .user

@@ -59,6 +59,7 @@ fn mint(
         agent_session_id: None,
         routine_id: routine,
         routine_run: None,
+        routine_cascade: None,
         agent_scope: scope.map(str::to_owned),
     })
     .unwrap()
@@ -255,6 +256,7 @@ async fn propagate_scopes_the_signed_routine_run() {
         agent_session_id: None,
         routine_id: Some(routine),
         routine_run: Some(run),
+        routine_cascade: None,
         agent_scope: None,
     })
     .unwrap();
@@ -291,6 +293,94 @@ async fn propagate_scopes_the_signed_routine_run() {
             expected
         );
     }
+}
+
+/// A token's signed cascade is put in scope whole; a malformed one (an empty
+/// or over-long path) is dropped, never trusted; a token without one puts
+/// none.
+#[tokio::test]
+async fn propagate_scopes_the_signed_cascade() {
+    use tower::ServiceExt;
+
+    let state = CorrelationState {
+        jwt: JwtValidationArgs::testing_macro_token("fixture", PUBLIC),
+        repository: Arc::new(Repository {
+            calls: AtomicUsize::new(0),
+        }),
+    };
+    let app = axum::Router::new()
+        .route(
+            "/",
+            axum::routing::post(|| async {
+                Json(serde_json::json!(
+                    agent_attribution::context::current_cascade()
+                ))
+            }),
+        )
+        .layer(axum::middleware::from_fn_with_state(state, propagate));
+    let cascade_token = |path: Vec<Uuid>| {
+        encode_macro_api_token(EncodeMacroApiTokenArgs {
+            fusionauth_id: "fixture".into(),
+            macro_user_id: "macro|owner@example.com".into(),
+            organization_id: None,
+            issuer: "fixture".into(),
+            private_key: PRIVATE.into(),
+            expiry_seconds: 60,
+            agent_id: Some(Uuid::from_u128(0x8000)),
+            agent_via: None,
+            agent_correlation_id: None,
+            agent_session_id: None,
+            routine_id: None,
+            routine_run: None,
+            routine_cascade: Some(macro_auth::macro_api_token::RoutineCascade {
+                id: Uuid::from_u128(0x8001),
+                run_id: Uuid::from_u128(0x8002),
+                path,
+            }),
+            agent_scope: None,
+        })
+        .unwrap()
+    };
+    let path = vec![Uuid::from_u128(0x8003), Uuid::from_u128(0x8004)];
+    let over_long = (0..=agent_attribution::MAX_CASCADE_PATH as u128)
+        .map(Uuid::from_u128)
+        .collect();
+    for (bearer, expected) in [
+        (
+            cascade_token(path.clone()),
+            serde_json::json!({
+                "id": Uuid::from_u128(0x8001), "run_id": Uuid::from_u128(0x8002), "path": path,
+            }),
+        ),
+        (cascade_token(vec![]), serde_json::Value::Null),
+        (cascade_token(over_long), serde_json::Value::Null),
+        (
+            token(None, Some(Uuid::from_u128(0x8000))),
+            serde_json::Value::Null,
+        ),
+    ] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("POST")
+                    .uri("/")
+                    .header("authorization", format!("Bearer {bearer}"))
+                    .body(axum::body::Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&body).unwrap(),
+            expected
+        );
+    }
+    assert_eq!(agent_attribution::context::current_cascade(), None);
 }
 
 /// A scoped session's request outside its scope is refused before any
@@ -601,6 +691,7 @@ async fn a_scoped_token_in_the_cookie_scopes_the_request_whatever_else_it_carrie
         agent_session_id: None,
         routine_id: None,
         routine_run: None,
+        routine_cascade: None,
         agent_scope: None,
     })
     .unwrap();
@@ -745,6 +836,7 @@ async fn propagate_refuses_tokens_of_different_users() {
         agent_session_id: None,
         routine_id: None,
         routine_run: None,
+        routine_cascade: None,
         agent_scope: None,
     })
     .unwrap();

@@ -4,6 +4,7 @@
 //! Optional attribution extraction and request-scoped propagation.
 
 use agent_attribution::{
+    Cascade, CascadePath,
     context::{Attribution, RoutineRun, SharingRefused},
     scope::{SessionScope, SignedScope},
 };
@@ -17,7 +18,7 @@ use axum::{
 };
 use macro_auth::{
     credential::CredentialKind,
-    macro_api_token::MacroApiToken,
+    macro_api_token::{MacroApiToken, RoutineCascade},
     middleware::decode_jwt::{JwtToken, JwtValidationArgs},
 };
 use serde::Serialize;
@@ -350,6 +351,10 @@ async fn propagate_request(
                 root_id: run.root_id,
                 step: run.step,
             }),
+        cascade: token
+            .as_ref()
+            .and_then(|token| token.routine_cascade.as_ref())
+            .and_then(signed_cascade),
         program,
         session_id: correlation.map(|(_, correlation)| correlation.session_id),
         scope: narrowest(
@@ -367,8 +372,32 @@ async fn propagate_request(
             agent_correlation_id = correlation_id.map(|id| id.to_string()),
             routine_id = attribution.routine_id.map(|id| id.to_string()),
             routine_run_id = attribution.routine_run.map(|run| run.run_id.to_string()),
+            routine_cascade_id = attribution.cascade.map(|cascade| cascade.id.to_string()),
+            routine_cascade_depth = attribution.cascade.map(|cascade| cascade.depth()),
         ))
         .await
+}
+
+/// The signed `routine_cascade` claim as a [`Cascade`]. A claim whose path is
+/// empty or longer than a stamp can hold is dropped and logged, never
+/// trusted.
+pub fn signed_cascade(claim: &RoutineCascade) -> Option<Cascade> {
+    match CascadePath::new(&claim.path) {
+        Ok(path) => Some(Cascade {
+            id: claim.id,
+            run_id: claim.run_id,
+            path,
+        }),
+        Err(error) => {
+            tracing::warn!(
+                routine_cascade_id = %claim.id,
+                routine_run_id = %claim.run_id,
+                error = %error,
+                "dropped a malformed routine cascade claim"
+            );
+            None
+        }
+    }
 }
 
 /// The scope check for a service with no database to look a correlation up

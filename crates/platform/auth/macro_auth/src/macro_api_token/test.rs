@@ -45,3 +45,25 @@ fn a_run_token_names_its_run_and_step() {
         })
     );
 }
+
+#[test]
+fn a_token_without_the_cascade_claim_decodes_without_one() {
+    let token = claims(serde_json::json!({ "routine_id": Uuid::from_u128(1) }));
+    assert_eq!(token.routine_cascade, None);
+    let json = serde_json::to_value(&token).unwrap();
+    assert!(json.get("routine_cascade").is_none());
+}
+
+#[test]
+fn the_cascade_claim_round_trips() {
+    let cascade = RoutineCascade {
+        id: Uuid::from_u128(1),
+        run_id: Uuid::from_u128(2),
+        path: vec![Uuid::from_u128(3), Uuid::from_u128(4)],
+    };
+    let token = claims(serde_json::json!({ "routine_cascade": cascade }));
+    assert_eq!(token.routine_cascade, Some(cascade.clone()));
+    let back: MacroApiToken =
+        serde_json::from_value(serde_json::to_value(&token).unwrap()).unwrap();
+    assert_eq!(back.routine_cascade, Some(cascade));
+}
