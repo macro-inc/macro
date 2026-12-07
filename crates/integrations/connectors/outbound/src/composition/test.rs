@@ -78,7 +78,7 @@ async fn the_routes_get_a_catalog_and_sign_ins_over_the_same_services(pool: PgPo
     let composed = compose(config, pool, redis, auth_service).unwrap();
     let owner = MacroUserIdStr::parse_from_str(OWNER).unwrap();
 
-    // Without Pipedream the catalog is empty, not an error.
+    // Without a hosted catalog the catalog is empty, not an error.
     let page = composed
         .catalog
         .search(&owner, Some("linear"), None, None)

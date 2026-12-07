@@ -474,7 +474,7 @@ pub trait BotService: Send + Sync + 'static {
 
 /// Whether a connector catalog slug is one an agent may pin.
 ///
-/// The catalog is Pipedream's app directory plus the apps overlaid onto the
+/// The catalog is the hosted app directory plus the apps overlaid onto the
 /// native MCP stack. `Ok(false)` is a definite miss. `Err` means the catalog
 /// could not be asked, and the slug must not be stored.
 pub trait McpAppCatalog: Send + Sync + 'static {
