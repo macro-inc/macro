@@ -1,5 +1,5 @@
 //! The provider port. Everything provider-independent (access, loading,
-//! cache, preparation, splitting, validation, rebuild, admission, errors)
+//! cache, preparation, splitting, validation, rebuild, errors)
 //! stays in the service.
 use std::future::Future;
 

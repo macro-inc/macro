@@ -6,7 +6,6 @@ publish = false
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
-ai_billing_inbound = { workspace = true, default-features = false }
 axum = { workspace = true }
 axum-extra = { workspace = true }
 macro_authorization_core = { workspace = true, default-features = false }

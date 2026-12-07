@@ -1,7 +1,5 @@
 use std::{str::FromStr, sync::Arc, time::Instant};
 
-use ai_billing_core::AiAdmissionService;
-use ai_usage_core::AiFeature;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_user::Language;
 use serde::{Deserialize, Serialize};
@@ -169,9 +167,6 @@ pub enum TranslationError {
     /// The protected-region service is unavailable; nothing is translated without it.
     #[error("translation preparation unavailable")]
     Preparation,
-    /// AI quota refusal.
-    #[error(transparent)]
-    Admission(#[from] ai_billing_core::AiAdmissionError),
     /// Provider failure, or a reply that stayed invalid after a retry.
     #[error("translation provider failed")]
     Provider,
@@ -241,25 +236,22 @@ impl Prepared {
 pub struct TranslationService<C, T> {
     cache: C,
     translator: T,
-    admission: Arc<dyn AiAdmissionService>,
     source: Arc<dyn TranslationSource>,
     regions: Arc<dyn ProtectedRegions>,
     model_slots: Semaphore,
 }
 
 impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
-    /// Bind the cache, translator, admission service, source reader and region finder.
+    /// Bind the cache, translator, source reader and region finder.
     pub fn new(
         cache: C,
         translator: T,
-        admission: Arc<dyn AiAdmissionService>,
         source: Arc<dyn TranslationSource>,
         regions: Arc<dyn ProtectedRegions>,
     ) -> Self {
         Self {
             cache,
             translator,
-            admission,
             source,
             regions,
             model_slots: Semaphore::new(MAX_CONCURRENT_MODEL_CALLS),
@@ -410,8 +402,8 @@ impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
         Ok(response)
     }
 
-    /// One part: no letters needs no call; otherwise up to two attempts, each
-    /// admitted and checked, retrying a provider error or an unusable reply.
+    /// One part: no letters needs no call; otherwise up to two checked
+    /// attempts, retrying a provider error or an unusable reply.
     /// Returns the outcome and whether it was retried.
     #[expect(
         clippy::too_many_arguments,
@@ -431,9 +423,6 @@ impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
             return Ok((Outcome::Same, false));
         }
         for attempt in 0..2 {
-            self.admission
-                .admit(user, AiFeature::MessageTranslation)
-                .await?;
             // The bound is shared by requests, not multiplied by each message's parts.
             let reply = {
                 let _slot = self

@@ -6,8 +6,6 @@ publish = false
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
-ai_billing_core = { workspace = true }
-ai_usage_core = { workspace = true }
 async-trait = { workspace = true }
 ego-tree = { workspace = true }
 futures = { workspace = true }

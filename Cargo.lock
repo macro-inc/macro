@@ -18704,8 +18704,6 @@ dependencies = [
 name = "message_translation_core"
 version = "0.1.0"
 dependencies = [
- "ai_billing_core",
- "ai_usage_core",
  "async-trait",
  "ego-tree",
  "email_utils",
@@ -18731,7 +18729,6 @@ dependencies = [
 name = "message_translation_inbound"
 version = "0.1.0"
 dependencies = [
- "ai_billing_inbound",
  "axum",
  "axum-extra",
  "macro_authorization_core",

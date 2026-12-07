@@ -3792,16 +3792,6 @@
           "401": {
             "description": "Unauthorized"
           },
-          "402": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TranslationErrorBody"
-                }
-              }
-            }
-          },
           "404": {
             "description": "Source message is missing, deleted, or inaccessible",
             "content": {

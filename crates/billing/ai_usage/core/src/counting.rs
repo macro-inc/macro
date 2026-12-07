@@ -53,8 +53,9 @@ impl AiUsageEnforcement {
 /// focus classifies incoming mail in the background; a non-billable agent
 /// session is background work its opener chose not to bill; a routine code
 /// upgrade rewrites a routine for a newer SDK, which the user did not ask for;
-/// a free-model reply draft is written by the model every plan gets.
-pub const NON_BILLABLE_AI_FEATURES: [AiFeature; 11] = [
+/// a free-model reply draft is written by the model every plan gets; message
+/// translation is a display aid Macro pays for.
+pub const NON_BILLABLE_AI_FEATURES: [AiFeature; 12] = [
     AiFeature::Memory,
     AiFeature::AiProjection,
     AiFeature::CallSummary,
@@ -66,6 +67,7 @@ pub const NON_BILLABLE_AI_FEATURES: [AiFeature; 11] = [
     AiFeature::NonBillableAgentSession,
     AiFeature::RoutineCodeUpgrade,
     AiFeature::EmailDraftReplyFree,
+    AiFeature::MessageTranslation,
 ];
 
 /// Whether a feature's usage is billable, independent of enforcement or identity.
@@ -82,7 +84,8 @@ pub const fn is_billable_feature(feature: AiFeature) -> bool {
         | AiFeature::EmailFocus
         | AiFeature::NonBillableAgentSession
         | AiFeature::RoutineCodeUpgrade
-        | AiFeature::EmailDraftReplyFree => false,
+        | AiFeature::EmailDraftReplyFree
+        | AiFeature::MessageTranslation => false,
         AiFeature::Chat
         | AiFeature::Automation
         | AiFeature::DynamicCompletionsApi
@@ -93,7 +96,6 @@ pub const fn is_billable_feature(feature: AiFeature) -> bool {
         | AiFeature::AgentRepositoryChoice
         | AiFeature::ImageGeneration
         | AiFeature::WebSearch
-        | AiFeature::MessageTranslation
         | AiFeature::RoutineCondition
         | AiFeature::EmailDraftReply => true,
     }

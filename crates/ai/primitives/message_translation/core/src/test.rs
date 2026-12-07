@@ -577,7 +577,6 @@ fn build(
                 calls: calls.clone(),
                 reply,
             },
-            Arc::new(ai_billing_core::DisabledAiAdmissionService),
             Arc::new(source),
             regions,
         ),
@@ -727,7 +726,6 @@ async fn a_cache_outage_or_one_provider_error_still_translates() {
     let service = TranslationService::new(
         FailingCache,
         Flaky(calls.clone()),
-        Arc::new(ai_billing_core::DisabledAiAdmissionService),
         Arc::new(Source(ContentFormat::Markdown, "Hello".to_owned())),
         Arc::new(NoRegions),
     );

@@ -1,7 +1,6 @@
 //! Authenticated HTTP translation route.
 use std::{sync::Arc, time::Duration};
 
-use ai_billing_inbound::admission::admission_status;
 use axum::{
     Json, RequestPartsExt, Router,
     extract::{DefaultBodyLimit, FromRef, FromRequestParts, State, rejection::JsonRejection},
@@ -86,7 +85,7 @@ impl<
     }
 }
 
-/// Per-user translation quota, counted on all requests including cache hits.
+/// Per-user translation rate limit, counted on all requests including cache hits.
 pub struct PerUserTranslationLimit<Auth>(MacroAuthorizationExtractor<Auth, ActingUser>);
 
 impl<S, Auth> RateLimitExtractable<S> for PerUserTranslationLimit<Auth>
@@ -157,9 +156,6 @@ impl From<TranslationError> for TranslationFailure {
             TranslationError::InvalidRequest => Self(StatusCode::BAD_REQUEST, "invalid_request"),
             TranslationError::NotFound => Self(StatusCode::NOT_FOUND, "source_not_found"),
             TranslationError::Source => Self(StatusCode::SERVICE_UNAVAILABLE, "source_unavailable"),
-            TranslationError::Admission(error) => {
-                Self(admission_status(error), "ai_admission_denied")
-            }
             TranslationError::TooLong => Self(StatusCode::PAYLOAD_TOO_LARGE, "message_too_long"),
             TranslationError::Preparation => Self(
                 StatusCode::SERVICE_UNAVAILABLE,
@@ -185,7 +181,6 @@ impl IntoResponse for TranslationFailure {
         (status = 400, body = TranslationErrorBody),
         (status = 401, description = "Unauthorized"),
         (status = 404, description = "Source message is missing, deleted, or inaccessible", body = TranslationErrorBody),
-        (status = 402, body = TranslationErrorBody),
         (status = 413, description = "Request body too large, or message too long to translate", body = TranslationErrorBody),
         (status = 429, description = "Per-user hourly rate limit exceeded"),
         (status = 500, description = "Rate limiter unavailable"),

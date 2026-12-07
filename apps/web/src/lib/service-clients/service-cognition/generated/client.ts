@@ -4303,11 +4303,6 @@ export type translateMessageResponse401 = {
   status: 401;
 };
 
-export type translateMessageResponse402 = {
-  data: TranslationErrorBody;
-  status: 402;
-};
-
 export type translateMessageResponse404 = {
   data: TranslationErrorBody;
   status: 404;
@@ -4344,7 +4339,6 @@ export type translateMessageResponseSuccess = translateMessageResponse200 & {
 export type translateMessageResponseError = (
   | translateMessageResponse400
   | translateMessageResponse401
-  | translateMessageResponse402
   | translateMessageResponse404
   | translateMessageResponse413
   | translateMessageResponse429
