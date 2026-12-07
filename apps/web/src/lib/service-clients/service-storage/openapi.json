@@ -37077,7 +37077,7 @@
         "properties": {
           "auto_accept_permissions": {
             "type": ["boolean", "null"],
-            "description": "Whether the agent's sessions approve ACP permission requests without\nasking. `None` means always prompt. Bypass also requires the harness's opt-in."
+            "description": "Whether the agent's sessions approve ACP permission requests without\nasking. `None` follows the harness's bypass opt-in; `Some(false)` always prompts."
           },
           "bot": {
             "$ref": "#/components/schemas/Bot",
@@ -45411,7 +45411,7 @@
         "properties": {
           "auto_accept_permissions": {
             "type": ["boolean", "null"],
-            "description": "Whether the agent's sessions approve ACP permission requests without\nasking. Omit to always prompt."
+            "description": "Whether the agent's sessions approve ACP permission requests without\nasking. Omit to follow the harness's bypass opt-in."
           },
           "avatar_url": {
             "type": ["string", "null"],
@@ -81632,7 +81632,7 @@
         "properties": {
           "auto_accept_permissions": {
             "type": ["boolean", "null"],
-            "description": "Whether the agent's sessions approve ACP permission requests without\nasking. Omit to always prompt."
+            "description": "Whether the agent's sessions approve ACP permission requests without\nasking. Omit to follow the harness's bypass opt-in."
           },
           "avatar_url": {
             "type": ["string", "null"],

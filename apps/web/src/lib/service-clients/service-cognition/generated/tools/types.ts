@@ -6528,7 +6528,7 @@ export interface AgentSummary {
   mcpServers: AgentMcpServerSummary[];
   /**
    * Whether sessions approve tool permission requests without asking.
-   * Absent means the agent always prompts.
+   * Absent follows the machine's bypass setting.
    */
   autoAcceptPermissions?: boolean | null;
   /**

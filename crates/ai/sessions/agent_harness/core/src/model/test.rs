@@ -87,10 +87,10 @@ fn only_external_runtimes_prompt_by_default() {
 }
 
 #[test]
-fn bypass_requires_both_operator_opt_in_and_persona_choice() {
+fn bypass_requires_operator_opt_in_and_no_persona_refusal() {
     for allowed in [false, true] {
         for choice in [None, Some(false), Some(true)] {
-            let expected = if allowed && choice == Some(true) {
+            let expected = if allowed && choice != Some(false) {
                 PermissionPolicy::AutoAccept
             } else {
                 PermissionPolicy::Prompt
@@ -133,7 +133,7 @@ fn external_runtimes_require_registered_harness_consent_and_agent_choice() {
                     auto_accept_permissions,
                 }
                 .resolve(),
-                if harness_allows_bypass == Some(true) && auto_accept_permissions == Some(true) {
+                if harness_allows_bypass == Some(true) && auto_accept_permissions != Some(false) {
                     PermissionPolicy::AutoAccept
                 } else {
                     PermissionPolicy::Prompt

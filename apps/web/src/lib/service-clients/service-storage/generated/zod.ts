@@ -611,7 +611,7 @@ export const listAgentsResponseItem = zod
       .boolean()
       .nullish()
       .describe(
-        "Whether the agent's sessions approve ACP permission requests without\nasking. `None` means always prompt. Bypass also requires the harness's opt-in."
+        "Whether the agent's sessions approve ACP permission requests without\nasking. `None` follows the harness's bypass opt-in; `Some(false)` always prompts."
       ),
     bot: zod
       .object({
@@ -741,7 +741,7 @@ export const createAgentBody = zod
       .boolean()
       .nullish()
       .describe(
-        "Whether the agent's sessions approve ACP permission requests without\nasking. Omit to always prompt."
+        "Whether the agent's sessions approve ACP permission requests without\nasking. Omit to follow the harness's bypass opt-in."
       ),
     avatar_url: zod
       .string()
@@ -833,7 +833,7 @@ export const updateAgentBody = zod
       .boolean()
       .nullish()
       .describe(
-        "Whether the agent's sessions approve ACP permission requests without\nasking. Omit to always prompt."
+        "Whether the agent's sessions approve ACP permission requests without\nasking. Omit to follow the harness's bypass opt-in."
       ),
     avatar_url: zod
       .string()
@@ -920,7 +920,7 @@ export const updateAgentResponse = zod
       .boolean()
       .nullish()
       .describe(
-        "Whether the agent's sessions approve ACP permission requests without\nasking. `None` means always prompt. Bypass also requires the harness's opt-in."
+        "Whether the agent's sessions approve ACP permission requests without\nasking. `None` follows the harness's bypass opt-in; `Some(false)` always prompts."
       ),
     bot: zod
       .object({
@@ -1153,7 +1153,7 @@ export const patchAgentResponse = zod
       .boolean()
       .nullish()
       .describe(
-        "Whether the agent's sessions approve ACP permission requests without\nasking. `None` means always prompt. Bypass also requires the harness's opt-in."
+        "Whether the agent's sessions approve ACP permission requests without\nasking. `None` follows the harness's bypass opt-in; `Some(false)` always prompts."
       ),
     bot: zod
       .object({

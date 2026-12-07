@@ -324,7 +324,7 @@ pub struct Agent {
     /// Which MCP servers sessions of this agent are handed.
     pub mcp: AgentMcpServers,
     /// Whether the agent's sessions approve ACP permission requests without
-    /// asking. `None` means always prompt. Bypass also requires the harness's opt-in.
+    /// asking. `None` follows the harness's bypass opt-in; `Some(false)` always prompts.
     pub auto_accept_permissions: Option<bool>,
     /// Whether the agent works in a repository, which decides how it answers
     /// a channel mention: a coding agent posts a magic chip into its live
@@ -397,7 +397,7 @@ pub struct CreateAgentRequest {
     #[serde(default)]
     pub mcp: AgentMcpServers,
     /// Whether the agent's sessions approve ACP permission requests without
-    /// asking. Omit to always prompt.
+    /// asking. Omit to follow the harness's bypass opt-in.
     #[serde(default)]
     pub auto_accept_permissions: Option<bool>,
     /// Whether the agent is a coding agent: a mention is answered with a magic
@@ -437,7 +437,7 @@ pub struct UpdateAgentRequest {
     #[serde(default)]
     pub mcp: AgentMcpServers,
     /// Whether the agent's sessions approve ACP permission requests without
-    /// asking. Omit to always prompt.
+    /// asking. Omit to follow the harness's bypass opt-in.
     #[serde(default)]
     pub auto_accept_permissions: Option<bool>,
     /// Whether the agent is a coding agent: a mention is answered with a magic

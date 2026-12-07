@@ -371,7 +371,7 @@ export type AddPinRequest = {
 export type Agent = {
     /**
      * Whether the agent's sessions approve ACP permission requests without
-     * asking. `None` means always prompt. Bypass also requires the harness's opt-in.
+     * asking. `None` follows the harness's bypass opt-in; `Some(false)` always prompts.
      */
     auto_accept_permissions?: boolean | null;
     /**
@@ -5997,7 +5997,7 @@ export type CountedReaction = {
 export type CreateAgentRequest = {
     /**
      * Whether the agent's sessions approve ACP permission requests without
-     * asking. Omit to always prompt.
+     * asking. Omit to follow the harness's bypass opt-in.
      */
     auto_accept_permissions?: boolean | null;
     /**
@@ -29065,7 +29065,7 @@ export type UnlockedBooking = {
 export type UpdateAgentRequest = {
     /**
      * Whether the agent's sessions approve ACP permission requests without
-     * asking. Omit to always prompt.
+     * asking. Omit to follow the harness's bypass opt-in.
      */
     auto_accept_permissions?: boolean | null;
     /**

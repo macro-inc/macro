@@ -924,19 +924,25 @@ function AgentEditorPage(props: {
     rememberedMcpServers = servers;
     setMcp({ scope: 'selected', servers });
   };
-  // A Macro computer is the team's own sandbox, so its agents bypass
-  // permission prompts unless someone chooses otherwise.
+  // The choice picked here, else the saved one, else none: an agent that
+  // never chose follows its machine's "Don't ask before acting".
   const [autoAcceptPick, setAutoAcceptChoice] = createSignal<boolean>();
   const autoAcceptChoice = () =>
-    autoAcceptPick() ??
-    (props.agent
-      ? props.agent.auto_accept_permissions === true
-      : selectedHarness()?.computer === true);
+    autoAcceptPick() ?? props.agent?.auto_accept_permissions ?? undefined;
   const allowPermissionBypass = () =>
     selectedHarness()?.allowPermissionBypass === true;
   const autoAcceptPermissions = () =>
     selectedHarness()?.kind === 'builtin' ||
-    (allowPermissionBypass() && autoAcceptChoice());
+    (allowPermissionBypass() && (autoAcceptChoice() ?? true));
+  // What the form saves. While the machine requires prompts the bypass choice
+  // is hidden, so saving `false` would record a choice nobody made and keep
+  // the agent asking once the machine allows bypass. Keep a saved "Always
+  // prompt"; otherwise save no choice (the server refuses bypass here).
+  const savedAutoAccept = () => {
+    if (selectedHarness()?.kind === 'builtin' || allowPermissionBypass())
+      return autoAcceptPermissions();
+    return autoAcceptChoice() === false ? false : undefined;
+  };
   // The saved choice, or none: an agent that never chose follows its
   // harness, so a fresh form and a re-picked runtime both start from there.
   const [codingChoice, setCodingChoice] = createSignal<boolean | undefined>(
@@ -1248,7 +1254,7 @@ function AgentEditorPage(props: {
   const handleHarnessChange = (id: string) => {
     setHarnessId(id);
     setDefaultModelId(preferredModelId(id));
-    setAutoAcceptChoice(false);
+    setAutoAcceptChoice(undefined);
     setCodingChoice(undefined);
   };
 
@@ -1307,7 +1313,7 @@ function AgentEditorPage(props: {
       // section never wipes a selection somebody else made.
       mcp: mcp(),
       teamId: selectedTeamId(),
-      autoAcceptPermissions: autoAcceptPermissions(),
+      autoAcceptPermissions: savedAutoAccept(),
       isCoding: isCoding(),
     });
     if (!saved) return;

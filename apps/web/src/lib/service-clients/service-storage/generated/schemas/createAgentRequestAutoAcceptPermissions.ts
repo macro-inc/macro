@@ -7,6 +7,6 @@
 
 /**
  * Whether the agent's sessions approve ACP permission requests without
-asking. Omit to always prompt.
+asking. Omit to follow the harness's bypass opt-in.
  */
 export type CreateAgentRequestAutoAcceptPermissions = boolean | null;

@@ -16,7 +16,7 @@ import type { Bot } from './bot';
  */
 export interface Agent {
   /** Whether the agent's sessions approve ACP permission requests without
-asking. `None` means always prompt. Bypass also requires the harness's opt-in. */
+asking. `None` follows the harness's bypass opt-in; `Some(false)` always prompts. */
   auto_accept_permissions?: AgentAutoAcceptPermissions;
   /** The bot identity used for mentions and channel participation. */
   bot: Bot;

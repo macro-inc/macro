@@ -18,7 +18,7 @@ import type { CreateAgentRequestTeamId } from './createAgentRequestTeamId';
  */
 export interface CreateAgentRequest {
   /** Whether the agent's sessions approve ACP permission requests without
-asking. Omit to always prompt. */
+asking. Omit to follow the harness's bypass opt-in. */
   auto_accept_permissions?: CreateAgentRequestAutoAcceptPermissions;
   /** Optional avatar URL or data URL. */
   avatar_url?: CreateAgentRequestAvatarUrl;

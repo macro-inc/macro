@@ -2598,9 +2598,10 @@ must stay hidden; subsequent live messages must still appear.
   these values read-only and links to Machines.
 - **Agent permission policy.** Settings → Agents → Runtime shows `Always prompt`
   and `Always bypass` only for local macrod harnesses. The larger `Always bypass`
-  choice is labeled `Suggested`; the label does not select it. Macrod defaults to
-  prompts; bypass requires both the machine's setting and the agent's explicit
-  choice; otherwise the form says to allow bypass in the machine's settings.
+  choice is labeled `Suggested`. An agent that never chose follows its machine:
+  it bypasses once the machine allows bypass, unless set to `Always prompt`; the
+  form saves no choice while the machine requires prompts, and otherwise says
+  to allow bypass in the machine's settings.
   Built-in Macro, in-memory, Cursor, and Codex runtimes always bypass and have no
   permission policy selector. The backend enforces these policies.
 

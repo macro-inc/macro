@@ -33,8 +33,8 @@ export type CreateAgentParams = {
   teamId?: string;
   /**
    * Whether the agent's sessions approve permission requests without asking.
-   * Omit to defer to the runtime's default: built-in runtimes auto-accept,
-   * macrod prompts.
+   * Omit to defer: built-in runtimes auto-accept, and a macrod agent follows
+   * its machine's "Don't ask before acting".
    */
   autoAcceptPermissions?: boolean;
   /**

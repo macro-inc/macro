@@ -154,7 +154,7 @@ pub struct AgentSummary {
     /// Selected apps; empty unless `mcpScope` is `selected`.
     pub mcp_servers: Vec<AgentMcpServerSummary>,
     /// Whether sessions approve tool permission requests without asking.
-    /// Absent means the agent always prompts.
+    /// Absent follows the machine's bypass setting.
     pub auto_accept_permissions: Option<bool>,
     /// Whether the agent is a coding agent (works in a repository and answers
     /// mentions with a live session) or a chat agent (replies in the thread).

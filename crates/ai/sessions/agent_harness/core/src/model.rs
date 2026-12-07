@@ -365,7 +365,8 @@ pub enum PermissionPolicyConfig {
         kind: AgentKind,
         /// A registered harness's opt-in. `None` denotes a built-in runtime.
         harness_allows_bypass: Option<bool>,
-        /// The agent owner's choice for a local harness; absent means prompt.
+        /// The agent owner's choice for a local harness; absent follows the
+        /// harness operator's opt-in.
         auto_accept_permissions: Option<bool>,
     },
 }
@@ -389,12 +390,16 @@ impl PermissionPolicyConfig {
 }
 
 /// Resolve a persona's choice within the harness operator's permission limit.
+///
+/// An agent that never chose follows its machine: the operator turning on
+/// bypass ("Don't ask before acting") stops its prompts. Only an explicit
+/// `Some(false)` ("Always prompt") keeps asking on a machine that allows bypass.
 #[must_use]
 pub fn resolve_permission_policy(
     allow_bypass: bool,
     auto_accept: Option<bool>,
 ) -> PermissionPolicy {
-    if allow_bypass && auto_accept == Some(true) {
+    if allow_bypass && auto_accept != Some(false) {
         PermissionPolicy::AutoAccept
     } else {
         PermissionPolicy::Prompt

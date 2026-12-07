@@ -21,11 +21,11 @@ export default {
   optionsTitle: '{{name}} options',
   dontAskBeforeActing: "Don't ask before acting",
   dontAskBeforeActingHint:
-    'Agents set to Always bypass approve tool calls without asking, from their next turn.',
+    'Agents approve tool calls without asking from their next turn, unless set to Always prompt.',
   dontAskBeforeActingOwnerOnly: 'Only the owner can change this.',
   dontAskConfirmTitle: "Don't ask before acting?",
   dontAskConfirmBody:
-    'Agents set to bypass can run commands and edit files on this machine without approval. Only turn this on if you trust everyone who can create agents on this machine.',
+    'Agents on this machine can run commands and edit files without approval unless set to Always prompt. Only turn this on if you trust everyone who can create agents on this machine.',
   dontAskConfirm: 'Turn on',
   dontAskFailed: 'Could not change this setting. Try again.',
   explain:
