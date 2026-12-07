@@ -1,0 +1,57 @@
+crates/importers/import/outbound/src/slack_api_source.rs
+  s_bb55ed219b6f13::t_11e02755dba1f1 1-78,81-85,97-102,104-107,109-112,114-142,144-160,162-175,177-184,186-199
+  s_bb55ed219b6f13::t_ffaffdbdeac73a 79-80,86-96,103,108,113,143,161,176,185
+crates/importers/import/outbound/src/slack_api_source/test.rs
+  s_bb55ed219b6f13::t_cb2fc90f74300f 42-44,145-146,174-177,194-197,282-285
+  s_bb55ed219b6f13::t_d4b5053ff457fd 1-41,45-144,147-173,178-193,198-281,286-293
+docs/runbooks/slack-live-channel-import.md
+  s_bb55ed219b6f13::t_6ea0255495979d 3-8,264-265,267
+crates/importers/import/outbound/src/slack_api_source/fixtures/users_list.json
+  s_bb55ed219b6f13::t_8b3317e3b7efd6 1
+crates/importers/import/outbound/Cargo.toml
+  s_bb55ed219b6f13::t_59e2b4e921aacf 18,27
+crates/importers/import/outbound/src/lib.rs
+  s_bb55ed219b6f13::t_59e2b4e921aacf 9
+crates/ai/primitives/agent_tools/src/build_context.rs
+  s_bb55ed219b6f13::t_7375a222fe15d0 769
+services/agent_harness_service/src/cognition/api/context/test.rs
+  s_bb55ed219b6f13::t_7375a222fe15d0 699
+crates/importers/import/outbound/src/slack_api_source/parse.rs
+  s_bb55ed219b6f13::t_544d1f317edc3c 1-194
+crates/ai/primitives/agent_tools/src/tool_context.rs
+  s_bb55ed219b6f13::t_7375a222fe15d0 2305
+crates/importers/import/outbound/src/slack_api_source/fixtures/conversations_list.json
+  s_bb55ed219b6f13::t_8b3317e3b7efd6 1
+services/agent_harness_service/src/cognition/server.rs
+  s_bb55ed219b6f13::t_7375a222fe15d0 799
+crates/importers/import/outbound/AGENTS.md
+  s_bb55ed219b6f13::t_7375a222fe15d0 10
+crates/importers/import/outbound/src/slack_api_source/fixtures/conversations_members.json
+  s_bb55ed219b6f13::t_8b3317e3b7efd6 1
+Cargo.lock
+  s_f2840e18cf3cd5::t_e416a5383369cb 16614,16635
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a180cf0184b4b3f940cd16e4cd9f87cc96b6e852",
+  "prompts": {},
+  "sessions": {
+    "s_bb55ed219b6f13": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dcd98ff6-ea5d-4911-a36e-c1329d5619e9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f2840e18cf3cd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ab48ca1-2fb8-49ef-9d62-9db02dd396d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
