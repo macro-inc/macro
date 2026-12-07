@@ -1,0 +1,39 @@
+docs/agent-guide/ai-chat.md
+  s_c5796d62a9eb3d::t_603cd844d4ed18 2600-2604
+packages/sdk/generated/storage/types.gen.ts
+  s_c5796d62a9eb3d::t_c572cb3becf393 6000-6001
+crates/ai/cloud_agents/bots/core/src/models.rs
+  s_c5796d62a9eb3d::t_603cd844d4ed18 400-401
+packages/sdk/specs/storage.json
+  s_c5796d62a9eb3d::t_c572cb3becf393 45414
+apps/web/src/features/settings/Agents.tsx
+  s_c5796d62a9eb3d::t_603cd844d4ed18 927-929,933,1252-1253
+apps/web/src/lib/service-clients/service-storage/generated/schemas/createAgentRequest.ts
+  s_c5796d62a9eb3d::t_b5d413f2f7326a 21-22
+apps/web/src/lib/service-clients/service-storage/generated/schemas/createAgentRequestAutoAcceptPermissions.ts
+  s_c5796d62a9eb3d::t_c8675a355a60b8 10-11
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_c5796d62a9eb3d::t_ae78d77fee7920 744
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_c5796d62a9eb3d::t_a446ae2cc6b311 45414
+bun.lock
+  s_c5796d62a9eb3d::t_37592fa4230fd7 462
+postmortems/2026/2026-12-07-pr14529-start-agents-on-bypass-when-their-machine-allows-it.md
+  s_c5796d62a9eb3d::t_34420675d9f042 45-51,56-57
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1bfdc634585fdfaa14c4a46701c47b0be3bee3fb",
+  "prompts": {},
+  "sessions": {
+    "s_c5796d62a9eb3d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4ff137e0-d75b-4d46-b5bd-45dea3a632ad",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
