@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14453
 title: "fix(calendar): keep an occurrence a Google guest is invited to alone"
 date: 2026-12-07
 area: "calendar"
@@ -26,7 +26,7 @@ source: written
 
 # fix(calendar): keep an occurrence a Google guest is invited to alone
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14453](https://github.com/macro-inc/macro/pull/14453), opened 2026-12-07.
 
 ## Symptom
 
