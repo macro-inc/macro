@@ -847,70 +847,6 @@ describe.each(['legacy', 'controller'] as const)(
       ).toBe('next');
     });
 
-    if (adapter === 'controller') {
-      it.each([true, false])(
-        'leaves a trashed reader and restores only row focus with successor=%s',
-        async (hasNext) => {
-          vi.useFakeTimers();
-          onTestFinished(() => {
-            vi.useRealTimers();
-          });
-          const { soup, shown, setItems, controller } = createRoot(
-            (dispose) => {
-              onTestFinished(dispose);
-              const initial = hasNext
-                ? listed('trashed', 'next')
-                : listed('trashed');
-              const [items, setItems] = createSignal(initial);
-              const [shown, setShown] = createSignal<string | undefined>(
-                'trashed'
-              );
-              const controller = createListController({
-                items,
-                getKey: (item) => `row:${item.id}`,
-              });
-              controller.focus.set('row:trashed');
-              const pane = createEmailOpenThread({
-                shownThreadId: shown,
-                rowIdOf: (id) =>
-                  items().some((item) => item.id === id)
-                    ? `row:${id}`
-                    : undefined,
-                list: controller,
-                focusList: () => {},
-                openInPane: (item) => setShown(item.id),
-                closePane: () => setShown(undefined),
-              });
-              const soup = toEntityActionListState({
-                controller,
-                getEntity: (item) => item,
-                onFocus: (target) =>
-                  pane.actionMovedCursor(target?.entity, undefined),
-                onEmailTrash: pane.trashed,
-                restoreRowFocus: pane.restoreRowFocus,
-              });
-              return { soup, shown, setItems, controller };
-            }
-          );
-          mocks.trashEmails.mockImplementationOnce(() => {
-            setItems(hasNext ? listed('next') : []);
-            return { done: new Promise(() => {}), undo: vi.fn() };
-          });
-          await makeDeleteAction({ userId: () => ME }).executeWithSoup(
-            listed('trashed'),
-            soup
-          );
-          await vi.advanceTimersByTimeAsync(60);
-          expect(shown()).toBe(hasNext ? 'next' : undefined);
-          clickUndo();
-          setItems(hasNext ? listed('trashed', 'next') : listed('trashed'));
-          await vi.advanceTimersByTimeAsync(0);
-          expect(controller.focus.key()).toBe('row:trashed');
-          expect(shown()).toBe(hasNext ? 'next' : undefined);
-        }
-      );
-    }
-
     it('asks the notice to keep the keyboard where it is on a click of Undo', async () => {
       await trashed();
       expect(undoAction().keepFocus).toBe(true);
@@ -987,3 +923,67 @@ describe.each(['legacy', 'controller'] as const)(
     });
   }
 );
+
+describe('Mail reading pane after list Trash', () => {
+  const listed = (...ids: string[]) =>
+    ids.map((id) => entity('email', { id, linkId: 'link' }));
+  const clickUndo = () =>
+    (
+      mocks.success.mock.calls.at(-1)![1] as {
+        actions: { onClick: () => void }[];
+      }
+    ).actions[0].onClick();
+  it.each([true, false])(
+    'leaves a trashed reader and restores only row focus with successor=%s',
+    async (hasNext) => {
+      vi.useFakeTimers();
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      const { soup, shown, setItems, controller } = createRoot((dispose) => {
+        onTestFinished(dispose);
+        const initial = hasNext ? listed('trashed', 'next') : listed('trashed');
+        const [items, setItems] = createSignal(initial);
+        const [shown, setShown] = createSignal<string | undefined>('trashed');
+        const controller = createListController({
+          items,
+          getKey: (item) => `row:${item.id}`,
+        });
+        controller.focus.set('row:trashed');
+        const pane = createEmailOpenThread({
+          shownThreadId: shown,
+          rowIdOf: (id) =>
+            items().some((item) => item.id === id) ? `row:${id}` : undefined,
+          list: controller,
+          focusList: () => {},
+          openInPane: (item) => setShown(item.id),
+          closePane: () => setShown(undefined),
+        });
+        const soup = toEntityActionListState({
+          controller,
+          getEntity: (item) => item,
+          onFocus: (target) =>
+            pane.actionMovedCursor(target?.entity, undefined),
+          onEmailTrash: pane.trashed,
+          restoreRowFocus: pane.restoreRowFocus,
+        });
+        return { soup, shown, setItems, controller };
+      });
+      mocks.trashEmails.mockImplementationOnce(() => {
+        setItems(hasNext ? listed('next') : []);
+        return { done: new Promise(() => {}), undo: vi.fn() };
+      });
+      await makeDeleteAction({ userId: () => ME }).executeWithSoup(
+        listed('trashed'),
+        soup
+      );
+      await vi.advanceTimersByTimeAsync(60);
+      expect(shown()).toBe(hasNext ? 'next' : undefined);
+      clickUndo();
+      setItems(hasNext ? listed('trashed', 'next') : listed('trashed'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(controller.focus.key()).toBe('row:trashed');
+      expect(shown()).toBe(hasNext ? 'next' : undefined);
+    }
+  );
+});
