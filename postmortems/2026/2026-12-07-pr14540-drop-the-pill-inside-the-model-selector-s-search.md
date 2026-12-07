@@ -7,7 +7,6 @@ crates:
   - "web"
 paths:
   - "apps/web/src/features/agents-view/views/shared/model-selection-list.tsx"
-  - "apps/web/src/features/agents-view/browser-test/model-selector-search.browser.e2e.ts"
 severity: user-facing
 source: written
 ---
@@ -42,9 +41,10 @@ reading the input's computed `box-shadow`.
 
 ## Prevention
 
-`model-selector-search.browser.e2e.ts` (desktop) asserts the search input paints
-no shadow, fill or border. Composed inputs should pick `variant="bare"` rather
-than overriding the outline variant with classes.
+Verified in the agents-view fixture by reading the input's computed
+`box-shadow` before (elevated edges) and after (`none`). No spec was kept: FE-81
+now bars new browser specs under `apps/web/src/`. Composed inputs should pick
+`variant="bare"` rather than overriding the outline variant with classes.
 
 ## Prior art
 
