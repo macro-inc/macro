@@ -37,6 +37,14 @@ maybe_env_vars!(
     pub struct PosthogApiKey;
     /// PostHog ingestion origin. Falls back to the US origin when unset.
     pub struct PosthogHost;
+    /// The id of the key connector tokens are signed with. With
+    /// `CONNECTOR_TOKEN_SIGNING_KEY`, turns the connector service on.
+    pub struct ConnectorTokenSigningKid;
+    /// The key connector tokens are signed with, a PKCS#8 PEM.
+    pub struct ConnectorTokenSigningKey;
+    /// The secret the connector service signs its events with. Unset, the
+    /// events route is not mounted.
+    pub struct ConnectorEventsSigningSecret;
 );
 
 /// The configuration parameters for the application.
@@ -106,6 +114,12 @@ pub struct Config {
     pub posthog_api_key: PosthogApiKey,
     /// PostHog ingestion origin for integration analytics.
     pub posthog_host: PosthogHost,
+    /// The connector token signing key's id.
+    pub connector_token_signing_kid: ConnectorTokenSigningKid,
+    /// The connector token signing key (PKCS#8 PEM).
+    pub connector_token_signing_key: ConnectorTokenSigningKey,
+    /// The secret the connector service's events are signed with.
+    pub connector_events_signing_secret: ConnectorEventsSigningSecret,
     /// The internal api key
     pub internal_api_key: InternalApiKey,
     /// AI editing worker URL
@@ -148,9 +162,12 @@ impl Config {
     }
 
     /// What this process's one connectors composition is built from. Call
-    /// it on a configuration whose secrets are resolved.
+    /// it on a configuration whose secrets are resolved. Connector tokens
+    /// carry `token_issuer`, the issuer of the Macro API tokens this process
+    /// mints.
     pub fn connectors_config(
         &self,
+        token_issuer: &str,
     ) -> anyhow::Result<connectors_outbound::composition::ConnectorsConfig> {
         let mcp_credentials_key = connectors_outbound::composition::AesKey::try_from(
             self.mcp_credentials_key_secret_name.as_ref(),
@@ -167,6 +184,11 @@ impl Config {
                 self.posthog_api_key.value(),
                 self.posthog_host.value(),
             ),
+            connector_service: agent_tools::connectors_config::connector_service_config(
+                self.connector_token_signing_kid.value().map(str::to_owned),
+                self.connector_token_signing_key.value().map(str::to_owned),
+                Some(token_issuer.to_owned()),
+            )?,
         })
     }
 
@@ -230,6 +252,9 @@ impl Config {
             ),
             posthog_api_key: PosthogApiKey::Unset,
             posthog_host: PosthogHost::Unset,
+            connector_token_signing_kid: ConnectorTokenSigningKid::Unset,
+            connector_token_signing_key: ConnectorTokenSigningKey::Unset,
+            connector_events_signing_secret: ConnectorEventsSigningSecret::Unset,
             internal_api_key: InternalApiKey::Comptime(""),
             ai_editing_worker_url: AiEditingWorkerUrl::unwrap_new().to_string(),
             document_permission_jwt: DocumentPermissionJwt::Comptime("DOCUMENT_PERMISSION_JWT"),

@@ -186,9 +186,11 @@ fn api_router(api_context: ApiContext) -> Router {
         ))
         .with_state(api_context.clone());
 
-    // Authorization servers call these themselves, at paths registered
-    // with them, so they sit outside the authenticated router.
-    Router::new()
+    // Authorization servers and the connector service call these
+    // themselves, at paths registered with them, so they sit outside the
+    // authenticated router; the connector service's events are gated by
+    // their signature alone.
+    let app = Router::new()
         .nest("/{version}", internal_router.clone())
         .merge(internal_router)
         .merge(connectors_inbound::callbacks::callbacks_router(
@@ -196,5 +198,11 @@ fn api_router(api_context: ApiContext) -> Router {
         ))
         .merge(granola_sync_inbound::webhook_router(
             api_context.granola_sync.clone(),
-        ))
+        ));
+    match api_context.connector_events.clone() {
+        Some(events) => {
+            app.merge(connectors_inbound::connector_events::connector_events_router(events))
+        }
+        None => app,
+    }
 }

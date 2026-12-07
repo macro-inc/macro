@@ -8033,6 +8033,7 @@ dependencies = [
  "rootcause",
  "serde",
  "serde_json",
+ "service_urls",
  "sqlx",
  "sse-stream",
  "thiserror 2.0.18",

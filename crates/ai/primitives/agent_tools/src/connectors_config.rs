@@ -7,7 +7,9 @@ use macro_env::Environment;
 use macro_env_var::maybe_env_var;
 use secretsmanager_client::{SecretManager, SecretsManager};
 use {
-    connectors_outbound::composition::AesKey, connectors_outbound::composition::ConnectorsConfig,
+    connectors_outbound::composition::AesKey,
+    connectors_outbound::composition::ConnectorServiceConfig,
+    connectors_outbound::composition::ConnectorsConfig,
     connectors_outbound::composition::FeatureFlagsConfig,
     connectors_outbound::composition::OAuthClientMetadata,
     connectors_outbound::composition::PreRegisteredProviders,
@@ -22,6 +24,12 @@ maybe_env_var! {
         PosthogApiKey,
         /// Regional PostHog origin; defaults to the US origin.
         PosthogHost,
+        /// The id of the key connector tokens are signed with.
+        ConnectorTokenSigningKid,
+        /// The key connector tokens are signed with, a PKCS#8 PEM.
+        ConnectorTokenSigningKey,
+        /// The issuer stamped into minted tokens.
+        MacroApiTokenIssuer,
     }
 }
 
@@ -69,7 +77,35 @@ pub async fn connectors_config_from_env(
             value!(posthog_api_key).as_deref(),
             value!(posthog_host).as_deref(),
         ),
+        connector_service: connector_service_config(
+            value!(connector_token_signing_kid),
+            value!(connector_token_signing_key),
+            value!(macro_api_token_issuer),
+        )?,
     }))
+}
+
+/// The connector service, when the process holds a connector token signing
+/// key: `CONNECTOR_TOKEN_SIGNING_KID` and `CONNECTOR_TOKEN_SIGNING_KEY`
+/// together, with `MACRO_API_TOKEN_ISSUER` as the tokens' issuer. Without a
+/// key there are no hosted connections; half a key is a configuration error.
+pub fn connector_service_config(
+    signing_kid: Option<String>,
+    signing_key: Option<String>,
+    issuer: Option<String>,
+) -> anyhow::Result<Option<ConnectorServiceConfig>> {
+    let blank = |value: Option<String>| value.filter(|value| !value.trim().is_empty());
+    match (blank(signing_kid), blank(signing_key), blank(issuer)) {
+        (None, None, _) => Ok(None),
+        (Some(signing_kid), Some(signing_key), Some(issuer)) => Ok(Some(ConnectorServiceConfig {
+            signing_kid,
+            signing_key,
+            issuer,
+        })),
+        _ => anyhow::bail!(
+            "CONNECTOR_TOKEN_SIGNING_KID, CONNECTOR_TOKEN_SIGNING_KEY and MACRO_API_TOKEN_ISSUER must be set together"
+        ),
+    }
 }
 
 /// The OAuth client Macro signs in to users' MCP servers as: its metadata

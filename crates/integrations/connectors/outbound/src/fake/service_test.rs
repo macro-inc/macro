@@ -205,16 +205,18 @@ impl Source<McpServer> for Down {
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
+        connecting: ConnectingFor,
     ) -> Result<ConnectStep, rootcause::Report> {
-        self.source.start_connect(user, key).await
+        self.source.start_connect(user, key, connecting).await
     }
 
     async fn complete_connect(
         &self,
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
+        completion: Option<&ConnectCompletion>,
     ) -> Result<SourceConnection<McpServer>, rootcause::Report> {
-        self.source.complete_connect(user, app).await
+        self.source.complete_connect(user, app, completion).await
     }
 
     async fn set_enabled(
@@ -803,7 +805,7 @@ async fn completing_through_the_service_keeps_one_row() {
     let connectors = world.connectors();
 
     let connector = connectors
-        .complete_connect(&user(), &app("linear"))
+        .complete_connect(&user(), &app("linear"), None)
         .await
         .unwrap();
 

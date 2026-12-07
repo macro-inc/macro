@@ -201,13 +201,14 @@ async fn connecting_answers_the_step_to_take() {
 }
 
 /// GitHub is no special case: the answer is a page to open, the app's own
-/// link page for a user the account link counts for, and Connect's consent
-/// for a user on Connect.
+/// link page for a user the account link counts for, and the connector
+/// service's page for a user on the service.
 #[tokio::test]
 async fn connecting_github_answers_the_page_of_the_source_that_counts() {
     let flagged = user("flagged");
     let fake = FakeConnectors::new()
         .with_service_app("github", false)
+        .with_connector_service_off(&user("owner"))
         .with_connector_service_on(&flagged);
     let harness = harness(&fake);
 

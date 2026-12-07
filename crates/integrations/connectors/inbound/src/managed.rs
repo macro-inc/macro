@@ -22,7 +22,9 @@ use axum::{
     routing::{get, post},
 };
 use connectors_core::discovery::ConnectorCatalogService;
-use connectors_core::models::{AddedBy, ConnectingFor, ConnectorsError, ServerUrl};
+use connectors_core::models::{
+    AddedBy, ConnectCompletion, ConnectingFor, ConnectorsError, ServerUrl,
+};
 use connectors_core::service::ConnectionManagementService;
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -257,6 +259,10 @@ where
     tag = "connectors",
     operation_id = "complete_managed_connector_connect",
     params(ManagedConnectorPath),
+    request_body(
+        content = Option<ConnectCompletion>,
+        description = "What the browser brought back from the hosted connect page: `{session, confirm}`. Omit it to read a connection already made."
+    ),
     responses(
         (status = 200, body = ConnectorResponse),
         (status = 400, body = ErrorResponse),
@@ -273,6 +279,7 @@ pub async fn complete_managed_connect<S, C, Auth>(
     authorization: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     headers: HeaderMap,
     Path(path): Path<ManagedConnectorPath>,
+    completion: Option<Json<ConnectCompletion>>,
 ) -> Result<Json<ConnectorResponse>, ConnectorsHttpError>
 where
     S: ConnectionManagementService,
@@ -281,7 +288,13 @@ where
 {
     let manager = person(&authorization.authorization, &headers)?;
     let account = managed_account(&state, manager, &path.account).await?;
-    complete_connect_for(&state, &account, &path.connector()).await
+    complete_connect_for(
+        &state,
+        &account,
+        &path.connector(),
+        completion.map(|Json(completion)| completion),
+    )
+    .await
 }
 
 #[utoipa::path(

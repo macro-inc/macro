@@ -15,7 +15,8 @@ use crate::native::server_access::{
 };
 use crate::native::server_directory::{self as native_service, AddServerError, ServerDirectory};
 use connectors_core::models::{
-    AddedBy, ConnectStep, ConnectorId, ConnectorKey, ServerUrl, Upstream,
+    AddedBy, ConnectCompletion, ConnectStep, ConnectingFor, ConnectorId, ConnectorKey, ServerUrl,
+    Upstream,
 };
 use connectors_core::ports::{
     GrantState, McpConnection, Source, SourceConnection, SourceKind, SourceRefusal,
@@ -229,6 +230,7 @@ where
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
+        _connecting: ConnectingFor,
     ) -> Result<ConnectStep, Report> {
         let ConnectorKey::Server(url) = key else {
             return Err(SourceRefusal::Unsupported(key.clone()).into());
@@ -257,6 +259,7 @@ where
         &self,
         _user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
+        _completion: Option<&ConnectCompletion>,
     ) -> Result<SourceConnection<McpServer>, Report> {
         Err(SourceRefusal::Unsupported(ConnectorKey::App(app.clone())).into())
     }

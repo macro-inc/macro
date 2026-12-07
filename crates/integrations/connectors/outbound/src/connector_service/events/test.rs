@@ -129,18 +129,27 @@ async fn status_and_disconnects(pool: PgPool) {
     assert_eq!(stored(&pool).await[0].status, ConnectionStatus::NeedsReauth);
 
     assert_eq!(
-        events.apply("event_gone_a", disconnected("conn_a")).await.unwrap(),
+        events
+            .apply("event_gone_a", disconnected("conn_a"))
+            .await
+            .unwrap(),
         EventEffect::Quiet
     );
     assert_eq!(
-        events.apply("event_gone_b", disconnected("conn_b")).await.unwrap(),
+        events
+            .apply("event_gone_b", disconnected("conn_b"))
+            .await
+            .unwrap(),
         EventEffect::Removed {
             user: owner(),
             key: notion()
         }
     );
     assert_eq!(
-        events.apply("event_gone_b", disconnected("conn_b")).await.unwrap(),
+        events
+            .apply("event_gone_b", disconnected("conn_b"))
+            .await
+            .unwrap(),
         EventEffect::Repeated
     );
     // A late copy of the first `Connected` doesn't bring it back.

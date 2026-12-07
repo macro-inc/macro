@@ -33,8 +33,8 @@ use connector_core::model::{
 use connector_core::ports::inbound::{Connect, Connections, Proxy};
 use connectors_core::catalog;
 use connectors_core::models::{
-    ApiBytesResponse, ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey, Surfaces,
-    Upstream,
+    ApiBytesResponse, ApiRequest, ApiResponse, ConnectCompletion, ConnectStep, ConnectingFor,
+    ConnectorId, ConnectorKey, Surfaces, Upstream,
 };
 use connectors_core::ports::{
     ApiConnection, GrantState, McpConnection, Source, SourceConnection, SourceKind, SourceRefusal,
@@ -175,7 +175,8 @@ impl ConnectorServiceSource {
         // The account is one segment, every reserved character escaped
         // (`macro|someone@example.com` → `macro%7Csomeone%40example.com`).
         if let Some(account) = account {
-            let encoded: String = url::form_urlencoded::byte_serialize(account.as_ref().as_bytes()).collect();
+            let encoded: String =
+                url::form_urlencoded::byte_serialize(account.as_ref().as_bytes()).collect();
             let path = format!("{}/{encoded}", url.path());
             url.set_path(&path);
         }
@@ -208,8 +209,10 @@ impl ConnectorServiceSource {
         let best = |mcp: bool| {
             rows.iter()
                 .filter(|row| {
-                    apps::is_mcp(&connector_core::model::ProviderId(row.provider_id.clone()), providers)
-                        == mcp
+                    apps::is_mcp(
+                        &connector_core::model::ProviderId(row.provider_id.clone()),
+                        providers,
+                    ) == mcp
                 })
                 .min_by(|left, right| rank(left).cmp(&rank(right)))
         };
@@ -438,6 +441,7 @@ impl Source<McpServer> for ConnectorServiceSource {
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
+        connecting: ConnectingFor,
     ) -> Result<ConnectStep, Report> {
         let app = app_of(key)?;
         let providers = self.catalog.providers().await?;
@@ -452,7 +456,10 @@ impl Source<McpServer> for ConnectorServiceSource {
                 ConnectTarget::Provider(provider),
                 ConnectOptions {
                     scopes: Vec::new(),
-                    callback_url: self.callback_url(app, None)?,
+                    callback_url: self.callback_url(
+                        app,
+                        (connecting == ConnectingFor::ManagedAccount).then_some(user),
+                    )?,
                 },
             )
             .await
@@ -460,15 +467,22 @@ impl Source<McpServer> for ConnectorServiceSource {
         Ok(ConnectStep::OpenUrl(session.url))
     }
 
-    /// The user's connection to `app` as the table holds it. Hosted flows
-    /// finish through [`ConnectorServiceSource::confirm`]; this only answers
-    /// what is already stored.
-    #[tracing::instrument(name = "connector_service.complete_connect", skip(self, user), fields(app = %app), err)]
+    /// Confirm the hosted flow the browser brought back and store what it
+    /// connected. Without a completion, only answers what is already
+    /// stored: nothing is recorded that the service hasn't confirmed for
+    /// this user.
+    #[tracing::instrument(name = "connector_service.complete_connect", skip(self, user, completion), fields(app = %app), err)]
     async fn complete_connect(
         &self,
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
+        completion: Option<&ConnectCompletion>,
     ) -> Result<SourceConnection<McpServer>, Report> {
+        if let Some(completion) = completion {
+            return self
+                .confirm(user, app, &completion.session, &completion.confirm)
+                .await;
+        }
         let rows = self.rows_for(user, app).await?;
         let providers = self.providers_or_none().await;
         self.connection(app.clone(), &rows, &providers)
@@ -523,7 +537,11 @@ impl Source<McpServer> for ConnectorServiceSource {
 
     /// As `remove`, but a failed disconnect keeps its row and fails.
     #[tracing::instrument(name = "connector_service.close", skip(self, user), fields(key = %key), err)]
-    async fn close(&self, user: &MacroUserIdStr<'static>, key: &ConnectorKey) -> Result<(), Report> {
+    async fn close(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+    ) -> Result<(), Report> {
         self.remove_revoking(user, key, true).await
     }
 }
@@ -566,9 +584,13 @@ impl ServiceConnection {
     /// The service's answer to `request`, or the refusal its error means.
     async fn send(&self, request: ApiRequest) -> Result<http::Response<Body>, CallOutcome> {
         let span = tracing::Span::current();
+        // Parsed and printed again, so a default port (`:443`) the service
+        // would refuse is dropped.
+        let url = Url::parse(&request.url)
+            .map_err(|error| CallOutcome::Failed(Report::new(error).into_dynamic()))?;
         let mut outgoing = http::Request::builder()
             .method(request.method)
-            .uri(request.url.as_str());
+            .uri(url.as_str());
         if let Some(headers) = outgoing.headers_mut() {
             headers.extend(request.headers);
             headers.remove(http::header::AUTHORIZATION);
@@ -581,9 +603,10 @@ impl ServiceConnection {
                         http::HeaderValue::from_static("application/json"),
                     );
                 }
-                Bytes::from(serde_json::to_vec(&json).map_err(|error| {
-                    CallOutcome::Failed(Report::new(error).into_dynamic())
-                })?)
+                Bytes::from(
+                    serde_json::to_vec(&json)
+                        .map_err(|error| CallOutcome::Failed(Report::new(error).into_dynamic()))?,
+                )
             }
             None => Bytes::new(),
         };
@@ -636,7 +659,10 @@ enum CallOutcome {
 /// A 429 with `Retry-After`, standing for the service pacing a call.
 fn rate_limited(retry_after_secs: u64) -> (http::StatusCode, http::HeaderMap) {
     let mut headers = http::HeaderMap::new();
-    headers.insert(http::header::RETRY_AFTER, http::HeaderValue::from(retry_after_secs));
+    headers.insert(
+        http::header::RETRY_AFTER,
+        http::HeaderValue::from(retry_after_secs),
+    );
     (http::StatusCode::TOO_MANY_REQUESTS, headers)
 }
 
@@ -670,7 +696,8 @@ async fn read_limited(mut body: Body, limit: usize) -> Result<Option<Bytes>, Rep
 #[async_trait::async_trait]
 impl McpConnection<McpServer> for ServiceConnection {
     async fn dial(&self) -> Result<McpServer, Report> {
-        let client = mcp::FreshBearer::new(self.mcp_http.clone(), self.tokens.clone(), self.subject());
+        let client =
+            mcp::FreshBearer::new(self.mcp_http.clone(), self.tokens.clone(), self.subject());
         mcp::dial(client, &self.proxy_root()?).await
     }
 
@@ -735,7 +762,11 @@ impl ApiConnection for ServiceConnection {
         fields(connection_id = %self.connection_id.0, method = %request.method, host = Empty, status = Empty, error_kind = Empty, limit),
         err
     )]
-    async fn call_bytes(&self, request: ApiRequest, limit: u64) -> Result<ApiBytesResponse, Report> {
+    async fn call_bytes(
+        &self,
+        request: ApiRequest,
+        limit: u64,
+    ) -> Result<ApiBytesResponse, Report> {
         let response = match self.send(request).await {
             Ok(response) => response,
             Err(CallOutcome::RateLimited { retry_after_secs }) => {

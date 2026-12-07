@@ -90,7 +90,9 @@ async fn cached_until_a_minute_before_expiry() {
         .set(START + TOKEN_LIFETIME_SECS - REMINT_MARGIN_SECS - 1);
     assert_eq!(minter.tokens.token(&owner).await.unwrap(), first);
 
-    minter.clock.set(START + TOKEN_LIFETIME_SECS - REMINT_MARGIN_SECS);
+    minter
+        .clock
+        .set(START + TOKEN_LIFETIME_SECS - REMINT_MARGIN_SECS);
     let second = minter.tokens.token(&owner).await.unwrap();
     assert_ne!(second, first);
     let now = START + TOKEN_LIFETIME_SECS - REMINT_MARGIN_SECS;

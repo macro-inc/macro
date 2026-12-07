@@ -6,8 +6,9 @@
 use crate::catalog::{Overlays, ServiceSupport};
 use crate::models::{
     AddedBy, AgentAccount, ApiBytesResponse, ApiHandle, ApiRequest, ApiResponse, ClosedConnections,
-    ConnectStep, ConnectingFor, Connector, ConnectorId, ConnectorKey, ConnectorsError,
-    McpConnections, McpHandle, Permitted, Result, ServerUrl, Sought, Status, Surfaces, Upstream,
+    ConnectCompletion, ConnectStep, ConnectingFor, Connector, ConnectorId, ConnectorKey,
+    ConnectorsError, McpConnections, McpHandle, Permitted, Result, ServerUrl, Sought, Status,
+    Surfaces, Upstream,
 };
 use crate::ports::{
     ConnectorServiceFlagReader, DialedServer, McpRuntime, OverlayCatalog, ServerDirectory, Source,
@@ -118,10 +119,12 @@ pub trait ConnectionManagementService: Send + Sync + 'static {
     ) -> impl Future<Output = Result<ConnectStep>> + Send;
 
     /// Record the connection the user just finished making to an app.
+    /// `completion` is what the browser brought back from a hosted flow.
     fn complete_connect(
         &self,
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
+        completion: Option<ConnectCompletion>,
     ) -> impl Future<Output = Result<Connector>> + Send;
 
     /// Add a server by URL, enabled and not yet signed in to. A URL the user
@@ -815,23 +818,28 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
         }
 
         source
-            .start_connect(user, &key)
+            .start_connect(user, &key, connecting)
             .await
             .map_err(refusal_error)
     }
 
-    #[tracing::instrument(name = "connectors.complete_connect", skip(self, user), err)]
+    #[tracing::instrument(
+        name = "connectors.complete_connect",
+        skip(self, user, completion),
+        err
+    )]
     async fn complete_connect(
         &self,
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
+        completion: Option<ConnectCompletion>,
     ) -> Result<Connector> {
         let (source, _) = self.designated(user, app).await?;
         // A native server finishes signing in on its OAuth callback, which
         // stores the grant itself; there is nothing left to record here.
         if source.kind() != SourceKind::Native {
             source
-                .complete_connect(user, app)
+                .complete_connect(user, app, completion.as_ref())
                 .await
                 .map_err(refusal_error)?;
         }

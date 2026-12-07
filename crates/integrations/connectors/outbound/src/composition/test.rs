@@ -29,6 +29,7 @@ fn setup() -> (ConnectorsConfig, Arc<redis::Client>, AuthServiceClient) {
         #[cfg(feature = "providers")]
         mcp_pre_registered: PreRegisteredProviders::empty(),
         feature_flags: None,
+        connector_service: None,
     };
     let redis = Arc::new(redis::Client::open("redis://127.0.0.1:9").unwrap());
     let auth_service = AuthServiceClient::new("internal-key".to_owned(), NOWHERE.to_owned());

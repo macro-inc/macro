@@ -254,7 +254,7 @@ async fn connecting_github_opens_the_link_page() {
 
     let step = fixture
         .source
-        .start_connect(&user(), &github())
+        .start_connect(&user(), &github(), ConnectingFor::Themselves)
         .await
         .unwrap();
 
@@ -269,7 +269,7 @@ async fn completing_reads_the_new_link() {
     let fixture = linked(LinkToken::NotLinked, Vec::new());
     let error = fixture
         .source
-        .complete_connect(&user(), &ConnectorId::github())
+        .complete_connect(&user(), &ConnectorId::github(), None)
         .await
         .unwrap_err();
     assert_eq!(refusal(&error), Some(&SourceRefusal::NotFound(github())));
@@ -277,7 +277,7 @@ async fn completing_reads_the_new_link() {
     *fixture.link.state.lock().unwrap() = LinkToken::Working("token".to_owned());
     let connection = fixture
         .source
-        .complete_connect(&user(), &ConnectorId::github())
+        .complete_connect(&user(), &ConnectorId::github(), None)
         .await
         .unwrap();
     assert_eq!(
@@ -336,7 +336,7 @@ async fn only_github_is_served() {
         for error in [
             fixture
                 .source
-                .start_connect(&user(), &key)
+                .start_connect(&user(), &key, ConnectingFor::Themselves)
                 .await
                 .unwrap_err(),
             fixture

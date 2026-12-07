@@ -6,7 +6,11 @@
 //! Call one of them once per process, at startup: the flag's cache, the
 //! overlay table's cache live in what it builds.
 
-use crate::app_directory::NoAppDirectory;
+use crate::app_directory::{NoAppDirectory, ServiceAppDirectory};
+use crate::connector_connections::ConnectorConnectionsRepo;
+use crate::connector_service::events::RepoServiceEvents;
+use crate::connector_service::{ClientTokens, ConnectorServiceSettings, ConnectorServiceSource};
+use crate::connector_tokens::{connector_token_audience, local_connector_tokens};
 use crate::github_link::GithubLinkSource;
 use crate::github_link::auth_service::AuthServiceGithubLink;
 use crate::guarded_http::{AddressPolicy, McpHttp};
@@ -21,9 +25,13 @@ use crate::rollout_flag::CachedConnectorServiceFlag;
 use authentication_service_client::AuthServiceClient;
 use connectors_core::catalog::Overlays;
 use connectors_core::discovery::{AppDirectory, Catalog};
-use connectors_core::ports::{OverlayCatalog, ServerDirectory, Source};
+use connectors_core::ports::{ConnectorServiceFlagReader, OverlayCatalog, ServerDirectory, Source};
+use connectors_core::service_events::ServiceEvents;
+use connectors_core::tokens::ConnectorTokens;
 use feature_flags_outbound::posthog::PostHogFeatureFlags;
 use macro_env::Environment;
+use macro_user_id::cowlike::CowLike;
+use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
 use rootcause::Report;
 use sqlx::PgPool;
@@ -52,6 +60,17 @@ pub use crate::native::provider_registry::PreRegisteredProviders;
 /// How long one read of the rollout flag may take before it counts as off.
 const FLAG_READ_TIMEOUT: Duration = Duration::from_secs(3);
 
+/// Who the catalog is read as: `GET /providers` names no user of its own,
+/// but every call to the connector service carries a connector token.
+const CATALOG_READER: &str = "macro|connectors-catalog@macro.com";
+
+/// Opening a connection to the connector service for an MCP session.
+const SERVICE_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The longest an MCP session to the connector service waits for its next
+/// bytes; the session itself has no overall limit.
+const SERVICE_IDLE_TIMEOUT: Duration = Duration::from_secs(300);
+
 /// What [`build`] needs from the process's configuration.
 pub struct ConnectorsConfig {
     /// Where this process runs: which addresses user servers may resolve
@@ -68,8 +87,34 @@ pub struct ConnectorsConfig {
     #[cfg(feature = "providers")]
     pub mcp_pre_registered: PreRegisteredProviders,
     /// The flag provider, when this process has its key. Without one,
-    /// nobody is on Macro Connect.
+    /// nobody is on the connector service.
     pub feature_flags: Option<FeatureFlagsConfig>,
+    /// The connector service, when this process can mint connector tokens.
+    /// Without it, nobody has hosted connections.
+    pub connector_service: Option<ConnectorServiceConfig>,
+}
+
+/// How this process mints connector tokens for the connector service
+/// (`ConnectorServiceUrl`). Phase 2 signs with a local P-256 key; hosted
+/// environments will sign with KMS (phase 3).
+pub struct ConnectorServiceConfig {
+    /// The signing key's id, as the service's verifier knows its public half
+    /// (`CONNECTOR_TOKEN_SIGNING_KID`).
+    pub signing_kid: String,
+    /// The signing key, a PKCS#8 PEM (`CONNECTOR_TOKEN_SIGNING_KEY`).
+    pub signing_key: String,
+    /// The tokens' issuer (`MACRO_API_TOKEN_ISSUER`).
+    pub issuer: String,
+}
+
+impl std::fmt::Debug for ConnectorServiceConfig {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("ConnectorServiceConfig")
+            .field("signing_kid", &self.signing_kid)
+            .field("issuer", &self.issuer)
+            .finish_non_exhaustive()
+    }
 }
 
 /// The PostHog project the rollout flag is read from.
@@ -97,12 +142,16 @@ pub struct Composed {
     pub catalog: ConnectorCatalog,
     /// Finishing sign-ins to servers by URL, for the OAuth callback route.
     pub sign_ins: ServerSignIns,
+    /// Applying the connector service's events, for its events route;
+    /// `None` without the service.
+    pub service_events: Option<Arc<dyn ServiceEvents>>,
 }
 
 /// The connection services over every source this process is configured
 /// for.
 ///
-/// Native servers and the GitHub link are always on.
+/// Native servers and the GitHub link are always on; the connector service
+/// with its configuration.
 pub fn build(
     config: ConnectorsConfig,
     pool: PgPool,
@@ -114,8 +163,9 @@ pub fn build(
 
 /// [`build`], with the catalog and the server sign-ins the routes need.
 ///
-/// The catalog's directory is empty until the connector service's catalog
-/// takes its place; overlaid apps and GitHub are connectable all the same.
+/// The catalog's directory is the connector service's catalog, or empty
+/// without the service; overlaid apps and GitHub are connectable all the
+/// same.
 pub fn compose(
     config: ConnectorsConfig,
     pool: PgPool,
@@ -146,7 +196,7 @@ pub fn compose(
         &config.app_origin,
     )?;
 
-    let sources: Vec<Arc<dyn Source<McpServer>>> = vec![native.clone(), Arc::new(github)];
+    let mut sources: Vec<Arc<dyn Source<McpServer>>> = vec![native.clone(), Arc::new(github)];
 
     let flags = config
         .feature_flags
@@ -160,21 +210,108 @@ pub fn compose(
         })
         .transpose()?;
 
-    let directory: Arc<dyn AppDirectory> = Arc::new(NoAppDirectory);
+    let flag = SharedFlag(Arc::new(CachedConnectorServiceFlag::new(flags)));
+    let overlays = SharedOverlays(Arc::new(PgOverlayCatalog::new(pool.clone())));
 
-    let overlays = SharedOverlays(Arc::new(PgOverlayCatalog::new(pool)));
+    let (directory, service_events): (Arc<dyn AppDirectory>, Option<Arc<dyn ServiceEvents>>) =
+        match config.connector_service {
+            Some(service) => {
+                let pool_for_events = pool.clone();
+                let source = connector_service_source(
+                    service,
+                    config.environment,
+                    &config.app_origin,
+                    pool,
+                )?;
+                let catalog = source.catalog();
+                sources.push(Arc::new(source));
+                (
+                    Arc::new(ServiceAppDirectory::new(
+                        catalog.clone(),
+                        flag.clone(),
+                        overlays.clone(),
+                    )),
+                    Some(Arc::new(RepoServiceEvents::new(
+                        ConnectorConnectionsRepo::new(pool_for_events),
+                        catalog,
+                    ))),
+                )
+            }
+            None => (Arc::new(NoAppDirectory), None),
+        };
+
     let connectors = Connectors::new(
         sources,
         Some(native as Arc<dyn ServerDirectory<McpServer>>),
-        CachedConnectorServiceFlag::new(flags),
+        flag,
         overlays.clone(),
     );
 
     Ok(Composed {
         catalog: Catalog::new(directory, connectors.clone()),
         sign_ins: ServerSignIns::new(Arc::new(sign_in), overlays),
+        service_events,
         connectors,
     })
+}
+
+/// The connector service as a source: tokens signed with the configured
+/// key, the service at `ConnectorServiceUrl`, hosted flows ending at
+/// `app_origin`.
+fn connector_service_source(
+    config: ConnectorServiceConfig,
+    environment: Environment,
+    app_origin: &Url,
+    pool: PgPool,
+) -> Result<ConnectorServiceSource, Report> {
+    let tokens: Arc<dyn ConnectorTokens> = Arc::new(local_connector_tokens(
+        &config.signing_kid,
+        &config.signing_key,
+        &config.issuer,
+        connector_token_audience(environment),
+    )?);
+    let service_url = Url::parse(service_urls::ConnectorServiceUrl::new()?.as_ref())?;
+    let catalog_reader = MacroUserIdStr::parse_from_str(CATALOG_READER)
+        .map_err(|error| rootcause::report!("{error}"))?
+        .into_owned();
+    let client = connector_client::ConnectorClient::new(
+        service_url.clone(),
+        Arc::new(ClientTokens(tokens.clone())),
+    )
+    .map_err(Report::new)?
+    .with_providers_caller(catalog_reader);
+    let mcp_http = reqwest::Client::builder()
+        .connect_timeout(SERVICE_CONNECT_TIMEOUT)
+        .read_timeout(SERVICE_IDLE_TIMEOUT)
+        .redirect(reqwest::redirect::Policy::none())
+        .build()
+        .map_err(Report::new)?;
+
+    Ok(ConnectorServiceSource::new(
+        Arc::new(client),
+        tokens,
+        ConnectorConnectionsRepo::new(pool),
+        ConnectorServiceSettings {
+            service_url,
+            app_origin: app_origin.clone(),
+        },
+        mcp_http,
+    ))
+}
+
+/// One rollout flag and its cache, read by the services and the directory.
+struct SharedFlag<F>(Arc<CachedConnectorServiceFlag<F>>);
+
+impl<F> Clone for SharedFlag<F> {
+    fn clone(&self) -> Self {
+        Self(self.0.clone())
+    }
+}
+
+impl<F: feature_flags_core::FeatureFlags + 'static> ConnectorServiceFlagReader for SharedFlag<F> {
+    async fn read(&self, user: &MacroUserIdStr<'static>) -> Result<bool, Report> {
+        self.0.read(user).await
+    }
 }
 
 /// One overlay table and its cache, read by the services and the sign-ins.

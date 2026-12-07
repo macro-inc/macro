@@ -20,8 +20,8 @@ use axum::{
 };
 use connectors_core::discovery::ConnectorCatalogService;
 use connectors_core::models::{
-    AddedBy, AgentAccount, ConnectingFor, ConnectorKey, ConnectorsError, ServerUrl,
-    is_agent_account,
+    AddedBy, AgentAccount, ConnectCompletion, ConnectingFor, ConnectorKey, ConnectorsError,
+    ServerUrl, is_agent_account,
 };
 use connectors_core::service::ConnectionManagementService;
 use macro_user_id::cowlike::CowLike as _;
@@ -504,6 +504,10 @@ where
     tag = "connectors",
     operation_id = "complete_connector_connect",
     params(ConnectorPath),
+    request_body(
+        content = Option<ConnectCompletion>,
+        description = "What the browser brought back from the hosted connect page: `{session, confirm}`. Omit it to read a connection already made."
+    ),
     responses(
         (status = 200, body = ConnectorResponse),
         (status = 400, body = ErrorResponse),
@@ -514,14 +518,17 @@ where
     )
 )]
 /// Record the connection the user just finished making, once the connect
-/// page or dialog is done. Answers 404 until it exists, so it can be polled.
-/// A server added by URL finishes on its OAuth callback; this answers it as
-/// it stands.
+/// page is done: the body is the `{session, confirm}` the hosted page sent
+/// the browser back with, and only that confirms a hosted connection.
+/// Without a body it answers a connection already made, or 404. A server
+/// added by URL finishes on its OAuth callback; this answers it as it
+/// stands.
 #[tracing::instrument(skip_all, err)]
 pub async fn complete_connect<S, C, Auth>(
     State(state): State<ConnectorsRouterState<S, C, Auth>>,
     authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     Path(path): Path<ConnectorPath>,
+    completion: Option<Json<ConnectCompletion>>,
 ) -> Result<Json<ConnectorResponse>, ConnectorsHttpError>
 where
     S: ConnectionManagementService,
@@ -530,7 +537,13 @@ where
 {
     let user = &authorization.authorization.user.macro_user_id;
     refuse_managed(&state, user).await?;
-    complete_connect_for(&state, user, &path).await
+    complete_connect_for(
+        &state,
+        user,
+        &path,
+        completion.map(|Json(completion)| completion),
+    )
+    .await
 }
 
 /// [`complete_connect`] for `user`.
@@ -538,6 +551,7 @@ pub(crate) async fn complete_connect_for<S, C, Auth>(
     state: &ConnectorsRouterState<S, C, Auth>,
     user: &MacroUserIdStr<'static>,
     path: &ConnectorPath,
+    completion: Option<ConnectCompletion>,
 ) -> Result<Json<ConnectorResponse>, ConnectorsHttpError>
 where
     S: ConnectionManagementService,
@@ -545,7 +559,10 @@ where
     let key = path.key()?;
     let connector = match &key {
         ConnectorKey::App(app) => {
-            let connector = state.connectors.complete_connect(user, app).await?;
+            let connector = state
+                .connectors
+                .complete_connect(user, app, completion)
+                .await?;
             fire(
                 state.on_connected.as_ref(),
                 user,

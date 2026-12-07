@@ -8,8 +8,8 @@
 
 use crate::catalog::Overlays;
 use crate::models::{
-    AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey,
-    ServerUrl, Surfaces, Upstream,
+    AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectCompletion, ConnectStep,
+    ConnectingFor, ConnectorId, ConnectorKey, ServerUrl, Surfaces, Upstream,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
@@ -155,18 +155,24 @@ pub trait Source<Server: Send + Sync + 'static>: Send + Sync {
     ) -> Result<Vec<MacroUserIdStr<'static>>, rootcause::Report>;
 
     /// Begin connecting `key` for the user: an app, or signing in to a
-    /// server added by URL.
+    /// server added by URL. `connecting` says whether the user is the
+    /// signed-in account or one it manages, which a hosted flow's way back
+    /// to the web app names.
     async fn start_connect(
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
+        connecting: ConnectingFor,
     ) -> Result<ConnectStep, rootcause::Report>;
 
     /// Record the connection the user just finished making to `app`.
+    /// `completion` is what the browser brought back from a hosted flow:
+    /// a source whose flows end that way refuses to record without it.
     async fn complete_connect(
         &self,
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
+        completion: Option<&ConnectCompletion>,
     ) -> Result<SourceConnection<Server>, rootcause::Report>;
 
     /// Turn the user's connection to `key` on or off.

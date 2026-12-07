@@ -233,7 +233,11 @@ async fn githubs_address_is_left_to_the_link() {
 
     let error = fixture
         .source
-        .start_connect(&user(), &server(GITHUB_MCP_SERVER_URL))
+        .start_connect(
+            &user(),
+            &server(GITHUB_MCP_SERVER_URL),
+            ConnectingFor::Themselves,
+        )
         .await
         .unwrap_err();
     assert!(matches!(
@@ -432,7 +436,7 @@ async fn an_app_key_is_unsupported() {
         fixture.source.remove(&user(), &app).await.unwrap_err(),
         fixture
             .source
-            .start_connect(&user(), &app)
+            .start_connect(&user(), &app, ConnectingFor::Themselves)
             .await
             .unwrap_err(),
     ] {
@@ -462,14 +466,18 @@ async fn connecting_a_server_starts_its_oauth_sign_in() {
 
     let step = fixture
         .source
-        .start_connect(&user(), &server(WIKI))
+        .start_connect(&user(), &server(WIKI), ConnectingFor::Themselves)
         .await
         .unwrap();
     assert_eq!(step, ConnectStep::OpenUrl(Url::parse(AUTHORIZE).unwrap()));
 
     fixture
         .source
-        .start_connect(&user(), &server("https://new.example.com/mcp"))
+        .start_connect(
+            &user(),
+            &server("https://new.example.com/mcp"),
+            ConnectingFor::Themselves,
+        )
         .await
         .unwrap();
 
@@ -491,7 +499,7 @@ async fn an_app_does_not_complete_through_native() {
 
     let error = fixture
         .source
-        .complete_connect(&user(), &ConnectorId::parse("linear").unwrap())
+        .complete_connect(&user(), &ConnectorId::parse("linear").unwrap(), None)
         .await
         .unwrap_err();
     assert!(matches!(

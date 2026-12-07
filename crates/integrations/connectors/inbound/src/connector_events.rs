@@ -163,7 +163,12 @@ async fn receive(
     match effect {
         EventEffect::Connected { user, key } => {
             span.record("outcome", "connected");
-            fire(state.on_connected.as_ref(), &user, std::slice::from_ref(&key)).await;
+            fire(
+                state.on_connected.as_ref(),
+                &user,
+                std::slice::from_ref(&key),
+            )
+            .await;
         }
         EventEffect::Removed { user, key } => {
             span.record("outcome", "removed");

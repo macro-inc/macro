@@ -214,7 +214,10 @@ async fn store(pool: &PgPool, id: &str, provider: &str, slug: &str) {
 
 fn api_request(url: &str) -> ApiRequest {
     let mut headers = http::HeaderMap::new();
-    headers.insert(http::header::AUTHORIZATION, "Bearer leaked".parse().unwrap());
+    headers.insert(
+        http::header::AUTHORIZATION,
+        "Bearer leaked".parse().unwrap(),
+    );
     headers.insert("notion-version", "2022-06-28".parse().unwrap());
     ApiRequest {
         method: http::Method::POST,
@@ -317,7 +320,11 @@ async fn start_connect_begins_at_the_apps_provider(pool: PgPool) {
     let source = source(&pool, &service);
 
     let step = source
-        .start_connect(&owner(), &ConnectorKey::App(app("notion")))
+        .start_connect(
+            &owner(),
+            &ConnectorKey::App(app("notion")),
+            ConnectingFor::Themselves,
+        )
         .await
         .unwrap();
     let ConnectStep::OpenUrl(url) = step else {
@@ -325,7 +332,11 @@ async fn start_connect_begins_at_the_apps_provider(pool: PgPool) {
     };
     assert_eq!(url.as_str(), "https://connect.example.com/connect/session");
     source
-        .start_connect(&owner(), &ConnectorKey::App(app("granola")))
+        .start_connect(
+            &owner(),
+            &ConnectorKey::App(app("granola")),
+            ConnectingFor::ManagedAccount,
+        )
         .await
         .unwrap();
 
@@ -339,13 +350,20 @@ async fn start_connect_begins_at_the_apps_provider(pool: PgPool) {
             ),
             (
                 ConnectTarget::Provider(ProviderId("granola".to_owned())),
-                Url::parse("https://app.example.com/app/connectors/callback/app/granola").unwrap()
+                Url::parse(
+                    "https://app.example.com/app/connectors/callback/app/granola/macro%7Cowner%40example.com"
+                )
+                .unwrap()
             ),
         ]
     );
 
     let missing = source
-        .start_connect(&owner(), &ConnectorKey::App(app("asana")))
+        .start_connect(
+            &owner(),
+            &ConnectorKey::App(app("asana")),
+            ConnectingFor::Themselves,
+        )
         .await
         .unwrap_err();
     assert!(matches!(
@@ -393,10 +411,30 @@ async fn confirm_stores_the_connection(pool: PgPool) {
         .confirm(&owner(), &app("notion"), "session", "wrong")
         .await
         .unwrap_err();
-    assert!(matches!(refusal_of(&wrong), Some(SourceRefusal::NotFound(_))));
+    assert!(matches!(
+        refusal_of(&wrong),
+        Some(SourceRefusal::NotFound(_))
+    ));
+
+    // Without the browser's completion nothing is recorded.
+    let unconfirmed = source
+        .complete_connect(&owner(), &app("notion"), None)
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        refusal_of(&unconfirmed),
+        Some(SourceRefusal::NotFound(_))
+    ));
 
     let connected = source
-        .confirm(&owner(), &app("notion"), "session", "code")
+        .complete_connect(
+            &owner(),
+            &app("notion"),
+            Some(&ConnectCompletion {
+                session: "session".to_owned(),
+                confirm: "code".to_owned(),
+            }),
+        )
         .await
         .unwrap();
     assert_eq!(connected.source_id, "conn_new");
@@ -457,8 +495,21 @@ async fn calls_go_through_the_proxy(pool: PgPool) {
         "https://api.notion.com/v1/search?x=1"
     );
     assert!(sent.headers().get(http::header::AUTHORIZATION).is_none());
+
+    // A default port is dropped: the service refuses an explicit one.
+    api.call(api_request("https://api.notion.com:443/v1/users"))
+        .await
+        .unwrap();
+    let (_, sent_again) = service.state().proxied.remove(0);
+    assert_eq!(
+        sent_again.uri().to_string(),
+        "https://api.notion.com/v1/users"
+    );
     assert_eq!(sent.headers()["notion-version"], "2022-06-28");
-    assert_eq!(sent.headers()[http::header::CONTENT_TYPE], "application/json");
+    assert_eq!(
+        sent.headers()[http::header::CONTENT_TYPE],
+        "application/json"
+    );
     assert_eq!(sent.body().as_ref(), br#"{"query":"x"}"#);
 }
 
@@ -573,7 +624,10 @@ async fn remove_disconnects_then_deletes(pool: PgPool) {
     assert!(repo.list(&owner()).await.unwrap().is_empty());
 
     let gone = source.remove(&owner(), &linear).await.unwrap_err();
-    assert!(matches!(refusal_of(&gone), Some(SourceRefusal::NotFound(_))));
+    assert!(matches!(
+        refusal_of(&gone),
+        Some(SourceRefusal::NotFound(_))
+    ));
 }
 
 /// Toggles and names apply to every connection of the app; holders are the
@@ -598,7 +652,10 @@ async fn toggles_names_and_holders(pool: PgPool) {
     assert!(source.holders(&app("notion")).await.unwrap().is_empty());
 
     let linear = ConnectorKey::App(app("linear"));
-    let missing = source.set_enabled(&owner(), &linear, true).await.unwrap_err();
+    let missing = source
+        .set_enabled(&owner(), &linear, true)
+        .await
+        .unwrap_err();
     assert!(matches!(
         refusal_of(&missing),
         Some(SourceRefusal::NotFound(_))

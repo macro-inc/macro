@@ -428,6 +428,7 @@ async fn an_app_only_a_connection_reaches_answers_with_a_connect_prompt() {
         services.as_ref(),
         &owner(),
         &ConnectorId::parse("granola").expect("a valid slug"),
+        None,
     )
     .await
     .expect("connected");

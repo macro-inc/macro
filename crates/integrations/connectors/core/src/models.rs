@@ -227,6 +227,26 @@ pub enum ConnectingFor {
     ManagedAccount,
 }
 
+/// How the browser says a hosted connect flow ended: the connector
+/// service's session, and the one-time code that confirms it in the
+/// browser of the user who started it. `Debug` never prints the code.
+#[derive(Clone, PartialEq, Eq, serde::Deserialize, utoipa::ToSchema)]
+pub struct ConnectCompletion {
+    /// The connector service's session id.
+    pub session: String,
+    /// The one-time confirmation code.
+    pub confirm: String,
+}
+
+impl fmt::Debug for ConnectCompletion {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("ConnectCompletion")
+            .field("session", &self.session)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Who is adding a server by URL, which decides the destinations allowed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AddedBy {

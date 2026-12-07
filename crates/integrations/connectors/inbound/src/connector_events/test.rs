@@ -77,8 +77,7 @@ fn connected() -> Event {
 fn delivery(event_id: &str, event: &Event, secret: &str, skew: i64) -> Request<Body> {
     let body = serde_json::to_vec(event).unwrap();
     let at = now().saturating_add_signed(skew);
-    let signature =
-        connector_client::events::sign(&Secret(secret.to_owned()), at, &body).unwrap();
+    let signature = connector_client::events::sign(&Secret(secret.to_owned()), at, &body).unwrap();
     Request::post(EVENTS_PATH)
         .header(EVENT_ID_HEADER, event_id)
         .header(TIMESTAMP_HEADER, at.to_string())
@@ -101,7 +100,10 @@ async fn connected_twice_fires_once() {
     let first = send(&router, delivery("event_1", &connected(), SECRET, 0)).await;
     let again = send(&router, delivery("event_1", &connected(), SECRET, 0)).await;
 
-    assert_eq!((first, again), (StatusCode::NO_CONTENT, StatusCode::NO_CONTENT));
+    assert_eq!(
+        (first, again),
+        (StatusCode::NO_CONTENT, StatusCode::NO_CONTENT)
+    );
     let log = log.lock().unwrap();
     assert_eq!(log.len(), 1);
     assert_eq!(log[0].0, "connected");

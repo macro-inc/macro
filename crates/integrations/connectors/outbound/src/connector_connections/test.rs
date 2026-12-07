@@ -307,11 +307,10 @@ async fn old_event_ids_are_pruned(pool: PgPool) {
     .await
     .unwrap();
 
-    let kept = sqlx::query_scalar!(
-        "SELECT event_id FROM connector_events_applied ORDER BY event_id"
-    )
-    .fetch_all(&pool)
-    .await
-    .unwrap();
+    let kept =
+        sqlx::query_scalar!("SELECT event_id FROM connector_events_applied ORDER BY event_id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
     assert_eq!(kept, ["new", "recent"]);
 }

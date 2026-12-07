@@ -11,25 +11,10 @@ pub(crate) mod app_directory;
 /// Builds the services from configuration: the only constructor of the adapters.
 pub mod composition;
 /// The table the connector service's connections are indexed in.
-#[cfg_attr(
-    not(test),
-    expect(
-        dead_code,
-        reason = "the connector service source reads it; it lands next"
-    )
-)]
 pub(crate) mod connector_connections;
 /// The connector service as a source: Macro's hosted connections.
-#[expect(
-    dead_code,
-    reason = "composition builds it once the source port takes the confirm code; it lands next"
-)]
 pub(crate) mod connector_service;
 /// Minting connector tokens, cached per subject.
-#[expect(
-    dead_code,
-    reason = "the connector service source mints with it; it lands next"
-)]
 pub(crate) mod connector_tokens;
 /// A fake of the services over in-memory sources, for tests (feature `test-fakes`).
 #[cfg(any(test, feature = "test-fakes"))]

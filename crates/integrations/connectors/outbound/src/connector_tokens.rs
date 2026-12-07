@@ -90,7 +90,10 @@ impl<S: Signer> SigningConnectorTokens<S> {
     }
 
     fn cached(&self, subject: &TokenSubject, now: u64) -> Option<ConnectorToken> {
-        let cache = self.cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let cache = self
+            .cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         cache
             .get(subject)
             .filter(|cached| now.saturating_add(REMINT_MARGIN_SECS) < cached.expires_at)
@@ -98,7 +101,10 @@ impl<S: Signer> SigningConnectorTokens<S> {
     }
 
     fn store(&self, subject: &TokenSubject, cached: Cached, now: u64) {
-        let mut cache = self.cache.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+        let mut cache = self
+            .cache
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
         if cache.len() >= SWEEP_ABOVE {
             cache.retain(|_, held| now < held.expires_at);
         }
@@ -168,6 +174,7 @@ pub(crate) fn local_connector_tokens(
 }
 
 /// The KMS signer hosted environments will mint with (phase 3).
+#[expect(dead_code, reason = "phase 3 composes it, once the KMS key exists")]
 pub(crate) mod kms {
     use connector_token::{SignError, Signer};
 
