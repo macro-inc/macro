@@ -165,6 +165,17 @@ describe('defineElement', () => {
     expect(part(element, 'body')?.querySelectorAll('#note')).toHaveLength(1);
   });
 
+  it('does not bring back a node the page removed', async () => {
+    const element = create(
+      '<macro-test-probe open><p id="gone">Gone</p></macro-test-probe>'
+    );
+    document.getElementById('gone')?.remove();
+    element.remove();
+    await microtask();
+    document.body.append(element);
+    expect(document.getElementById('gone')).toBeNull();
+  });
+
   it('survives a move within the document', async () => {
     const element = create(
       '<macro-test-probe label="Kept"></macro-test-probe>'

@@ -5,6 +5,7 @@ import {
   createSignal,
   type JSX,
   onCleanup,
+  untrack,
 } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { createComponent, insert } from 'solid-js/web';
@@ -260,8 +261,10 @@ export function defineElement<Specs extends PropertySpecs>(
         insert(root, () =>
           createComponent(PortalMountContext.Provider, {
             value: mount,
+            // Rendered once: a prop read in the render body is a snapshot,
+            // never a reason to render the element again.
             get children() {
-              return render(context);
+              return untrack(() => render(context));
             },
           })
         );
@@ -293,6 +296,11 @@ export function defineElement<Specs extends PropertySpecs>(
     }
 
     #unmount() {
+      // The page's nodes still in its hands: inside the element, or in a
+      // portal it rendered; not ones the page removed itself.
+      const kept = [...this.#slots.values()].flatMap((nodes) =>
+        nodes().filter((node) => node.isConnected || this.contains(node))
+      );
       this.#observer?.disconnect();
       this.#observer = null;
       this.#dispose?.();
@@ -305,11 +313,10 @@ export function defineElement<Specs extends PropertySpecs>(
       this.#methods.clear();
       // Hand the page its nodes back, so the element renders again if it
       // returns.
-      for (const nodes of this.#slots.values())
-        for (const node of nodes()) {
-          if (node instanceof Element) node.removeAttribute(SLOT_ATTRIBUTE);
-          this.append(node);
-        }
+      for (const node of kept) {
+        if (node instanceof Element) node.removeAttribute(SLOT_ATTRIBUTE);
+        this.append(node);
+      }
       parking?.remove();
       for (const setNodes of this.#setSlots.values()) setNodes([]);
     }

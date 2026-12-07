@@ -1,6 +1,7 @@
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createEffect, createRoot, createSignal } from 'solid-js';
 import { UI_ATTRIBUTE } from '../core/markers';
+import { themeBridge } from './theme';
 
 /**
  * What the elements share on the page: Macro's stylesheet for them, the
@@ -33,10 +34,27 @@ function start(stylesheet: string) {
   const head = document.head ?? document.documentElement;
   head.insertBefore(style, head.firstChild);
 
-  new MutationObserver(() => setLight(readLight())).observe(
-    document.documentElement,
-    { attributes: true, attributeFilter: ['data-macro-theme'] }
-  );
+  const bridge = document.createElement('style');
+  bridge.dataset.macroComponentsTheme = '';
+  style.after(bridge);
+  const follow = () => {
+    setLight(readLight());
+    const next = themeBridge();
+    if (bridge.textContent !== next) bridge.textContent = next;
+  };
+  follow();
+  // The runtime marks the theme on the root and rewrites its token style in
+  // `<head>`; the page's own styles may set tokens too.
+  const observer = new MutationObserver(follow);
+  observer.observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-macro-theme', 'style', 'class'],
+  });
+  observer.observe(head, {
+    childList: true,
+    subtree: true,
+    characterData: true,
+  });
 }
 
 /** Mark a root the way the app marks its document: theme and touch. */
