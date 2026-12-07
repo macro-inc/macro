@@ -30,9 +30,8 @@ const fixture = vi.hoisted(() => ({
   client: undefined as ReturnType<typeof createClient> | undefined,
 }));
 vi.mock('@service-storage/graphql-soup', async () => ({
-  mapGraphqlProperties: (
-    await import('@queries/soup/graphql/record-fields')
-  ).mapGraphqlProperties,
+  mapGraphqlProperties: (await import('@queries/soup/graphql/record-fields'))
+    .mapGraphqlProperties,
   getGraphqlSoupClient: () => {
     if (!fixture.client) throw new Error('missing test client');
     return fixture.client;
@@ -840,3 +839,62 @@ it('reads on its own only a related task a write added after the task read', asy
   await loaded.promise;
   expect(sent).toEqual([{ name: 'TaskDependencyStates', ids: [added] }]);
 });
+
+it.each([{ degree: 50 }, { degree: 100 }])(
+  'opening a task with $degree blockers and dependents sends one read',
+  async ({ degree }) => {
+    const task = taskUuid(1);
+    const blockers = Array.from({ length: degree }, (_, i) => taskUuid(10 + i));
+    const dependents = Array.from({ length: degree }, (_, i) =>
+      taskUuid(10_000 + i)
+    );
+    let records = 0;
+    const sent = recordingClient(() => {
+      records = 1 + blockers.length + dependents.length;
+      return {
+        user: {
+          id: 'viewer',
+          soupEntity: {
+            __typename: 'GraphqlSoupDocument',
+            id: task,
+            properties: [],
+            taskDependencies: dependencyState(task, {
+              completionPolicyEnabled: false,
+              visibleBlockerIds: blockers,
+              properties: [
+                referenceProperty(SYSTEM_PROPERTY_IDS.DEPENDS_ON, blockers),
+                referenceProperty(SYSTEM_PROPERTY_IDS.BLOCKING, dependents),
+              ],
+            }),
+            blockerTasks: blockers.map((id) => dependencyState(id)),
+            dependentTasks: dependents.map((id) => dependencyState(id)),
+          },
+        },
+      };
+    });
+    const ready = Promise.withResolvers<void>();
+    let model: ReturnType<typeof createTaskDependencyModel> | undefined;
+    const dispose = createRoot((dispose) => {
+      model = createTaskDependencyModel(() => task);
+      const status = createTaskDependencyQuery(() => task);
+      createEffect(() => {
+        if (
+          status.data &&
+          model?.blockers().filter((member) => member.factsKnown).length ===
+            degree &&
+          model.blocking().length === degree
+        )
+          ready.resolve();
+      });
+      return dispose;
+    });
+    onTestFinished(dispose);
+    await ready.promise;
+    // One read at either size: no related-state batches, whatever the degree.
+    expect(sent.map((operation) => operation.name)).toEqual([
+      'EntityProperties',
+    ]);
+    expect(records).toBe(1 + 2 * degree);
+    expect(model?.blockers()).toHaveLength(degree);
+  }
+);
