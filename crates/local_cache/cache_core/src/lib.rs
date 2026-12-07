@@ -21,9 +21,13 @@ pub mod query_inspection;
 mod query_path;
 pub mod queue;
 pub mod record_selection;
+pub mod replay;
 pub mod revision;
 pub mod schema_change;
 pub mod search;
 pub mod store;
 pub mod sync;
 pub mod value;
+
+/// Rebasable task-dependency optimistic intent.
+pub mod task_dependency;

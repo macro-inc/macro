@@ -322,13 +322,13 @@ fn format_cells_sets_fill_anchor_and_margins() {
         for c in 0..2 {
             let cell = &t.cells[r][c];
             assert_eq!(cell.fill.as_deref(), Some("#FF0000"));
-            assert_eq!(cell.anchor, "middle");
+            assert_eq!(cell.anchor.name(), "middle");
             assert_eq!(cell.margins, [1.0, 2.0, 3.0, 4.0]);
         }
     }
     // The third column keeps the style's banded fill.
     assert_ne!(t.cells[0][2].fill.as_deref(), Some("#FF0000"));
-    assert_eq!(t.cells[0][2].anchor, "top");
+    assert_eq!(t.cells[0][2].anchor.name(), "top");
     // No fill lets the table background show; it is not the style's fill.
     apply(
         &mut pres,
@@ -543,7 +543,7 @@ fn table_styles_are_defined_in_the_deck_when_applied() {
     assert_eq!(deck.table_styles[0].name, "No Style, No Grid");
     assert!(deck.table_styles.iter().any(|s| s.id == MEDIUM_2
         && s.name == "Medium Style 2 - Accent 1"
-        && s.category == "medium"));
+        && s.category.name() == "medium"));
     assert_integrity(&mut pres);
 }
 
@@ -566,7 +566,7 @@ fn custom_styles_in_the_deck_are_offered_and_applied() {
     pres.flush();
     let deck = pres.outline().unwrap();
     assert_eq!(deck.table_styles[0].name, "Ledger");
-    assert_eq!(deck.table_styles[0].category, "custom");
+    assert_eq!(deck.table_styles[0].category.name(), "custom");
     apply(
         &mut pres,
         vec![style_op(Some("{d1c3a0e2-5b7f-4c11-9e3a-2f7c0b5d8a41}"))],
@@ -887,7 +887,7 @@ fn text_ops_work_on_cells_with_empty_or_missing_bodies() {
     assert_eq!(aligned, 2);
     // A cell's alignment and margins are cell properties.
     let t = table_outline(&mut pres);
-    assert_eq!(t.cells[1][0].anchor, "bottom");
+    assert_eq!(t.cells[1][0].anchor.name(), "bottom");
     assert_eq!(t.cells[1][0].margins, [0.0, 1.0, 2.0, 3.0]);
     assert_invalid(
         &mut pres,

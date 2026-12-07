@@ -92,9 +92,26 @@ pub enum HostError {
     /// A move request this host cannot carry out.
     #[error("{0}")]
     MoveRefused(String),
+    /// The golden is still needed; it was not deleted.
+    #[error("the golden of {0} is still in use: {1}")]
+    GoldenInUse(GuestImage, GoldenInUse),
     /// A host operation failed.
     #[error("{0}")]
     Internal(rootcause::Report),
+}
+
+/// What still needs a golden asked to be deleted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum GoldenInUse {
+    /// Computers on this host run its image in its shape.
+    #[error("{0} computers on this host run its image in its shape")]
+    Computers(u32),
+    /// A dataset is cloned from its snapshot.
+    #[error("a dataset is cloned from its snapshot")]
+    Cloned,
+    /// A golden build is under way or queued.
+    #[error("a golden build is under way or queued")]
+    BuildUnderWay,
 }
 
 /// Why a request is malformed.
@@ -167,6 +184,7 @@ impl HostError {
             Self::GuestUnreachable(_) => ErrorCode::GuestUnreachable,
             Self::Staged(_) | Self::Busy(_) | Self::Hibernated(_) => ErrorCode::InvalidState,
             Self::MoveRefused(_) => ErrorCode::InvalidRequest,
+            Self::GoldenInUse(..) => ErrorCode::GoldenInUse,
             Self::Internal(_) => ErrorCode::Internal,
         }
     }

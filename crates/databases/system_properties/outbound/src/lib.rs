@@ -12,6 +12,10 @@ pub mod time_logged;
 
 // Retain SQLx diagnostics in the adapter error reported to the core.
 fn map_sqlx_error(e: sqlx::Error) -> system_properties_core::model::SystemPropertyError {
+    if e.as_database_error().and_then(|error| error.constraint()) == Some("task_completion_blocked")
+    {
+        return system_properties_core::model::SystemPropertyError::TaskCompletionBlocked;
+    }
     system_properties_core::model::SystemPropertyError::Database(
         rootcause::report!(e).into_dynamic(),
     )

@@ -372,8 +372,10 @@ attempt, so a busy database never fails a computer or abandons an effect.
   upgrade, its computers' own: an image upgrade counts a host staged only once the image's goldens are ready on
   it, and stages on every admitting Firecracker host; the goldens pass
   (`operator::goldens`, every 60 s) keeps the goldens of the images new computers boot
-  ready on every admitting Firecracker host. Placement does not yet look at
-  goldens.
+  ready on every admitting Firecracker host. The goldens prune (same module,
+  every 10 minutes) deletes through `HostImages` (`goldens`, `delete_golden`)
+  the goldens `KeptImages::verdict` lets go: images no family needs that
+  nothing on the host uses. Placement does not yet look at goldens.
 - **Images**: images are versioned names (`macro-box/<version>` on Firecracker,
   `macro-box:<tag>` on Docker), in two families: regular computers and agent
   teammates' (`macro-box-agent/<version>`). On Firecracker, each family's

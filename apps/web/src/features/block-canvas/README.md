@@ -28,8 +28,11 @@ Unknown versions and invalid scenes fail closed without writing data.
 Migration preserves IDs, groups, stacking order, positions, shape labels,
 Markdown text, connector bindings/styles, media references and flips, and all
 legacy entity references. Pencil samples are retained and use the new brush.
-Unsupported links, connector labels, invalid records, and interleaved group layers
-show a migration error without writing data. The legacy editor has been removed.
+Legacy groups were membership only, so other items could paint between a
+group's members (a grouped connector painted by its targets' own order); each
+group then takes the place of its topmost member, and a migration note records
+the restacking. Unsupported links, connector labels, and invalid records show a
+migration error without writing data. The legacy editor has been removed.
 There is no version 2-to-legacy downgrade. Document-level read-only mode mounts a
 selection/navigation surface without editing, paste/drop, or embedded editing handlers.
 Markdown embeds explicitly pass `isEmbedded` to the editor and use this same
