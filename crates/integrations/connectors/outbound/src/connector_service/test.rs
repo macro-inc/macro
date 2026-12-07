@@ -12,6 +12,8 @@ use macro_user_id::cowlike::CowLike;
 use sqlx::PgPool;
 use std::sync::Mutex;
 
+mod real_core;
+
 const OWNER: &str = "macro|owner@example.com";
 const SERVICE_URL: &str = "http://connector.internal.example:18081";
 const APP_ORIGIN: &str = "https://app.example.com";

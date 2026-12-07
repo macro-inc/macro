@@ -8014,6 +8014,7 @@ dependencies = [
  "chrono",
  "connector_client",
  "connector_core",
+ "connector_testkit",
  "connector_token",
  "connectors_core",
  "feature_flags_core",
