@@ -5,7 +5,9 @@ date: 2026-12-04
 area: "email"
 crates:
   - "docs"
-  - "email"
+  - "email_core"
+  - "email_inbound"
+  - "email_outbound"
   - "email_service"
   - "graphql_email"
   - "sdk"
@@ -19,38 +21,37 @@ paths:
   - "apps/web/src/lib/service-clients/service-email/generated/schemas/apiDraftInputBodyText.ts"
   - "apps/web/src/lib/service-clients/service-email/generated/schemas/index.ts"
   - "apps/web/src/lib/service-clients/service-email/openapi.json"
-  - "crates/email/AGENTS.md"
-  - "crates/email/src/domain.rs"
-  - "crates/email/src/domain/event_forward.rs"
-  - "crates/email/src/domain/markdown_body.rs"
-  - "crates/email/src/domain/models/draft.rs"
-  - "crates/email/src/domain/models/error.rs"
-  - "crates/email/src/domain/service.rs"
-  - "crates/email/src/domain/service/attachments/test.rs"
-  - "crates/email/src/domain/service/draft.rs"
-  - "crates/email/src/domain/service/draft/test.rs"
-  - "crates/email/src/domain/service/senders/test.rs"
-  - "crates/email/src/domain/service/user/test.rs"
-  - "crates/email/src/inbound/axum/api_types/draft.rs"
-  - "crates/email/src/inbound/axum/api_types/send.rs"
-  - "crates/email/src/inbound/axum/draft_router.rs"
-  - "crates/email/src/inbound/axum/send_router.rs"
-  - "crates/email/src/inbound/axum/send_router/test.rs"
-  - "crates/email/src/inbound/toolset/send_email.rs"
-  - "crates/email/src/outbound.rs"
-  - "crates/email/src/outbound/email_pg_repo/test.rs"
-  - "crates/email/src/outbound/email_pg_repo/test/crm_scope_dynamic_query/scope_tree.rs"
-  - "crates/email/src/outbound/email_pg_repo/test/draft.rs"
-  - "crates/email/src/outbound/email_pg_repo/test/markdown_body.rs"
-  - "crates/email/src/outbound/email_pg_repo/test/scheduled.rs"
-  - "crates/email/src/outbound/email_pg_repo/test/send_attempt.rs"
-  - "crates/email/src/outbound/email_pg_repo/test/senders.rs"
-  - "crates/email/src/outbound/email_pg_repo/test/sending_inbox.rs"
-  - "crates/email/src/outbound/email_pg_repo/test/shared_thread_reply.rs"
-  - "crates/email/src/outbound/email_pg_repo/test/thread_archive.rs"
-  - "crates/email/src/outbound/email_pg_repo/test/thread_unread.rs"
-  - "crates/email/src/outbound/lexical_markdown_renderer.rs"
-  - "crates/graphql_email/src/mutation.rs"
+  - "crates/email/email/AGENTS.md"
+  - "crates/email/email/core/src/event_forward.rs"
+  - "crates/email/email/core/src/lib.rs"
+  - "crates/email/email/core/src/markdown_body.rs"
+  - "crates/email/email/core/src/models/draft.rs"
+  - "crates/email/email/core/src/models/error.rs"
+  - "crates/email/email/core/src/service.rs"
+  - "crates/email/email/core/src/service/attachments/test.rs"
+  - "crates/email/email/core/src/service/draft.rs"
+  - "crates/email/email/core/src/service/draft/test.rs"
+  - "crates/email/email/core/src/service/reply_draft.rs"
+  - "crates/email/email/core/src/service/senders/test.rs"
+  - "crates/email/email/core/src/service/user/test.rs"
+  - "crates/email/email/inbound/src/axum/api_types/draft.rs"
+  - "crates/email/email/inbound/src/axum/api_types/send.rs"
+  - "crates/email/email/inbound/src/axum/draft_router.rs"
+  - "crates/email/email/inbound/src/axum/send_router.rs"
+  - "crates/email/email/inbound/src/axum/send_router/test.rs"
+  - "crates/email/email/inbound/src/toolset/send_email.rs"
+  - "crates/email/email/outbound/Cargo.toml"
+  - "crates/email/email/outbound/src/email_pg_repo/test.rs"
+  - "crates/email/email/outbound/src/email_pg_repo/test/draft.rs"
+  - "crates/email/email/outbound/src/email_pg_repo/test/markdown_body.rs"
+  - "crates/email/email/outbound/src/email_pg_repo/test/scheduled.rs"
+  - "crates/email/email/outbound/src/email_pg_repo/test/send_attempt.rs"
+  - "crates/email/email/outbound/src/email_pg_repo/test/senders.rs"
+  - "crates/email/email/outbound/src/email_pg_repo/test/sending_inbox.rs"
+  - "crates/email/email/outbound/src/email_pg_repo/test/shared_thread_reply.rs"
+  - "crates/email/email/outbound/src/lexical_markdown_renderer.rs"
+  - "crates/email/email/outbound/src/lib.rs"
+  - "crates/graphql/graphql_email/src/mutation.rs"
   - "docs/architecture/email.md"
   - "packages/sdk-mcp/src/__snapshots__/tools.entity.json"
   - "packages/sdk-mcp/src/__snapshots__/tools.method.json"
@@ -104,12 +105,12 @@ been sent from a saved draft by its scheduled send, not by a confirmed send.
 
 ## Prevention
 
-`crates/email/src/outbound/email_pg_repo/test/markdown_body.rs` saves a
+`crates/email/email/outbound/src/email_pg_repo/test/markdown_body.rs` saves a
 draft, and sends a message, with a Markdown body, then reads the stored HTML
 (a real list and bold) and plain text back. Both tests fail without the
-render step. Unit tests in `crates/email/src/domain/service/draft/test.rs`
+render step. Unit tests in `crates/email/email/core/src/service/draft/test.rs`
 refuse a Markdown body mixed with another body, and refuse it on a host with
-no renderer. `crates/email/src/inbound/axum/send_router/test.rs` checks that
+no renderer. `crates/email/email/inbound/src/axum/send_router/test.rs` checks that
 both routes carry `body_markdown` to the domain and answer a failed render
 with 502. The SDK test sends `body_markdown` unrendered.
 
