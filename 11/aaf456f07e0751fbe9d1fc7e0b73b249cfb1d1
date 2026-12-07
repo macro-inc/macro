@@ -1,0 +1,63 @@
+crates/connector/connector/cli/src/pg_source/test.rs
+  s_4b3b1535ba8191::t_2a4d684d6cf4d5 15-341,344
+  s_4b3b1535ba8191::t_d9fbc7de2e902e 1-14,342-343,345-351
+crates/connector/connector/cli/src/fixtures.rs
+  s_4b3b1535ba8191::t_2a4d684d6cf4d5 1-317
+crates/connector/connector/cli/src/lib.rs
+  s_4b3b1535ba8191::t_61e9365f9e4879 1-16
+.github/workspace-dep-closures.json
+  s_4b3b1535ba8191::t_8aab4c1326a822 9452,9456-9465,9467,9469
+crates/connector/connector/cli/src/migrate.rs
+  s_4b3b1535ba8191::t_2a4d684d6cf4d5 1-836
+Cargo.toml
+  s_4b3b1535ba8191::t_8aab4c1326a822 1151-1152
+crates/connector/connector/cli/Cargo.toml
+  s_4b3b1535ba8191::t_e261aff936a6c8 7-10,12-14,18-32,34-40
+  s_4b3b1535ba8191::t_8aab4c1326a822 16-17
+crates/connector/connector/cli/src/migrate/test.rs
+  s_4b3b1535ba8191::t_2a4d684d6cf4d5 88-94,97,178-181,187-192,201-205,218-223,232-240,242-250,263-270,279-286,291-294,320-323,371-385,388-397,432-438,457-462,477-484,513-517,527-532,534-539,658-660,678-684,689-691,758-763,765-772,811-813,869-871,878-883
+  s_4b3b1535ba8191::t_f4e895158711b7 801-810,814-868,872-877,884-936
+  s_4b3b1535ba8191::t_61e9365f9e4879 795,798
+  s_4b3b1535ba8191::t_cd45923b9d04cc 1-87,95-96,98-177,182-186,193-200,206-217,224-231,241,251-262,271-278,287-290,295-319,324-370,386-387,398-431,439-456,463-476,485-512,518-526,533,540-657,661-677,685-688,692-757,764,773-794,796-797,799-800
+crates/connector/connector/cli/src/old_seal.rs
+  s_4b3b1535ba8191::t_2a4d684d6cf4d5 1-198
+crates/connector/connector/cli/src/clients.rs
+  s_4b3b1535ba8191::t_9c01fd9e1604fd 1-34
+crates/connector/connector/cli/src/old_seal/test.rs
+  s_4b3b1535ba8191::t_dab4208e325677 1-17,22,27,32-39,43-58,63-72,77-85,90-99,104-105,110-117,122-129,134-150,156-175
+  s_4b3b1535ba8191::t_2a4d684d6cf4d5 18-21,23-26,28-31,40-42,59-62,73-76,86-89,100-103,106-109,118-121,130-133,151-155
+crates/connector/connector/cli/src/main.rs
+  s_4b3b1535ba8191::t_2a4d684d6cf4d5 1-3,5-156
+Cargo.lock
+  s_4b3b1535ba8191::t_baed2b5baf6203 7652-7656,7658-7676
+crates/connector/connector/cli/src/old.rs
+  s_17c1d2d85e0a03::t_447483f540e0e3 1-103
+crates/connector/connector/cli/src/pg_source.rs
+  s_17c1d2d85e0a03::t_09fe20d2af69c9 1-176
+crates/connector/connector/cli/src/pg_source/connect_schema.sql
+  s_4b3b1535ba8191::t_88a2c08d0cb6c0 1-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "11aaf456f07e0751fbe9d1fc7e0b73b249cfb1d1",
+  "prompts": {},
+  "sessions": {
+    "s_17c1d2d85e0a03": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8e1588f-4f55-49e0-b70c-7c0a1c418177",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_4b3b1535ba8191": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8724a34e-a58e-49b5-9d9b-e57efa35586a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
