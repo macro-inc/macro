@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE \"Project\"\n            SET name = $2, \"updatedAt\" = NOW()\n            WHERE initiative_id = $1 AND \"deletedAt\" IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b9bc59558ee5eaa4a150b1a441d4a134f7829a77e34a4e85c727ade6f12bc6c4"
+}
