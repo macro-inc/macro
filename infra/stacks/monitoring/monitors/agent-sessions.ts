@@ -1,6 +1,11 @@
 // Agent session turns: latency, model round-trips, prompt cache, context size
 // and tool failures.
 //
+// The prompt-cache monitor reads `macro.genai.prompt_cache.outcome` (hit,
+// partial_miss or miss) and `macro.genai.prompt_cache.derived_reason` on
+// model-call spans, recorded by agent_loop's metered calls. Renaming either,
+// or a reason value, empties it.
+//
 // New resources, not adopted from the UI, so they are not `protect`ed.
 //
 // The harness's spans are custom spans, which produce no trace metrics, and
@@ -106,6 +111,19 @@ for (const part of PROMPT_PARTS) {
   );
 }
 
+// Every model call's prompt-cache outcome, and for a miss what the request
+// changed: a counted span metric, so it covers every call, not the sample.
+const CACHE_OUTCOME = `${CHAT} @macro.genai.prompt_cache.outcome:*`;
+count('macro.agent.chat.prompt_cache', CACHE_OUTCOME, [
+  byProvider,
+  { path: '@macro.genai.prompt_cache.outcome', tagName: 'outcome' },
+  { path: '@macro.genai.prompt_cache.derived_reason', tagName: 'reason' },
+  {
+    path: '@macro.genai.prompt_cache.changed_section',
+    tagName: 'section',
+  },
+]);
+
 const byTool = { path: '@gen_ai.tool.name', tagName: 'tool' };
 count('macro.agent.tool.calls', TOOL, [byTool]);
 count('macro.agent.tool.errors', `${TOOL} status:error`, [byTool]);
@@ -148,6 +166,16 @@ const ENV = 'env:prod';
 const TOOL_FAILURES_TITLE = 'Agent session tool calls failing (%)';
 const TOOL_FAILURES_CRITICAL = '20';
 const TOOL_FAILURES_WARNING = '14';
+
+// A call that missed the cache because the request rewrote what the session
+// had already sent: its tools, its system prompt or its earlier messages.
+// First calls, model, tier and effort switches, and provider-side misses
+// (`unexplained`: eviction, TTL, routing) are expected and left out.
+const CACHE_BREAKS = `outcome IN (miss,partial_miss),reason IN (tools_changed,system_changed,history_changed)`;
+const CACHE_BREAKS_TITLE = 'Agent model calls breaking the prompt cache (%)';
+const CACHE_BREAKS_CRITICAL = '3';
+const CACHE_BREAKS_WARNING = '1';
+const CACHE_BREAKS_QUERY = `100 * sum:macro.agent.chat.prompt_cache{${ENV},${CACHE_BREAKS}}.as_count() / sum:macro.agent.chat.prompt_cache{${ENV}}.as_count()`;
 
 function timeseries(
   title: string,
@@ -273,6 +301,25 @@ export const agentSessionsDashboard = new datadog.Dashboard('agent-sessions', {
         },
       },
     ]),
+    graphGroup('Prompt cache breaks', [
+      thresholdGraph({
+        // 4-hour sums, as the monitor evaluates them.
+        title: CACHE_BREAKS_TITLE,
+        query: `100 * sum:macro.agent.chat.prompt_cache{${ENV},${CACHE_BREAKS}}.as_count().rollup(sum, 14400) / sum:macro.agent.chat.prompt_cache{${ENV}}.as_count().rollup(sum, 14400)`,
+        critical: CACHE_BREAKS_CRITICAL,
+        warning: CACHE_BREAKS_WARNING,
+      }),
+      timeseries(
+        'Cache misses by reason and changed section',
+        [
+          {
+            name: 'misses',
+            query: `sum:macro.agent.chat.prompt_cache{${ENV},outcome IN (miss,partial_miss)} by {reason,section}.as_count()`,
+          },
+        ],
+        'misses'
+      ),
+    ]),
     graphGroup('Tools', [
       thresholdGraph({
         // Hourly sums, as the monitor evaluates them.
@@ -386,4 +433,29 @@ prodMonitor('agent-tool-failures', {
   warningDetail:
     '{{value}}% of tool calls failed (warning threshold {{warn_threshold}}%)',
   recoveryDetail: '{{value}}% of tool calls failed',
+});
+
+// Within a session every request extends the one before it
+// (.agents/rules/ai/prompt-cache.md), so once the known breaks are fixed a
+// call that rewrites its prefix is a regression: one rewrite of a 150k-token
+// session costs about $11. Before those fixes, about 1 call in 10 broke the
+// cache, so this fires until they deploy.
+prodMonitor('agent-prompt-cache-breaks', {
+  title: CACHE_BREAKS_TITLE,
+  service: 'agent-harness-service',
+  query: `sum(last_4h):${CACHE_BREAKS_QUERY} > ${CACHE_BREAKS_CRITICAL}`,
+  monitorThresholds: {
+    critical: CACHE_BREAKS_CRITICAL,
+    warning: CACHE_BREAKS_WARNING,
+  },
+  pages: false,
+  description:
+    'Agent model calls missed the prompt cache because the request changed its tools, system prompt or earlier messages mid-session. Find the reason and section in the "Cache misses by reason and changed section" widget.',
+  dashboard: agentSessionsDashboard.url,
+  runbook: 'docs/runbooks/agent-sessions.md#prompt-cache-breaks',
+  alertDetail:
+    '{{value}}% of model calls broke the prompt cache (threshold {{threshold}}%)',
+  warningDetail:
+    '{{value}}% of model calls broke the prompt cache (warning threshold {{warn_threshold}}%)',
+  recoveryDetail: '{{value}}% of model calls broke the prompt cache',
 });

@@ -169,6 +169,7 @@ test('every prod monitor is graphed on its dashboard with its thresholds', () =>
   expect(prod.map((monitor) => monitor.name).sort()).toEqual([
     'agent-harness-runtime-starvation',
     'agent-harness-task-memory',
+    'agent-prompt-cache-breaks',
     'agent-runtime-reattach-dials',
     'agent-runtime-reattach-sessions',
     'agent-tool-failures',
