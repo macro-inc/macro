@@ -1,0 +1,19 @@
+apps/web/src/features/agents-view/views/shared/model-selection-list.tsx
+  s_9590e87e72c31c::t_092011d490ed77 252
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "72444cd4307170a9c4212d9c5175a9bc49bee7e3",
+  "prompts": {},
+  "sessions": {
+    "s_9590e87e72c31c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "17e87245-4e41-4014-ad92-d248f2a47082",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
