@@ -7312,6 +7312,7 @@ dependencies = [
  "email_inbound",
  "email_thread_id",
  "entity_access_core",
+ "entity_access_management_core",
  "entity_kind",
  "entity_mutation_core",
  "favorites_core",
