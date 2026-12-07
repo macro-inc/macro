@@ -1,33 +1,58 @@
-//! Errors. All opaque about secrets and about why KMS refused: the AWS error
-//! can tell "wrong encryption context" from "no permission", and a caller
-//! that can tell them apart can probe. The detail belongs in CloudTrail.
+//! Errors. KMS errors carry a coarse classification and omit AWS details and
+//! secrets. The detailed refusal belongs in CloudTrail.
 
-/// A KMS call failed. Says only whether trying again can help.
+/// A KMS call failed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 #[error("kms operation failed")]
 pub struct KmsError {
-    retryable: bool,
+    kind: KmsErrorKind,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum KmsErrorKind {
+    Refused,
+    InvalidCiphertext,
+    Unavailable,
 }
 
 impl KmsError {
-    /// KMS answered and refused (wrong key or context, key gone or disabled,
-    /// no permission, malformed answer): the same call fails again.
+    /// A non-retryable refusal or malformed response, such as a disabled
+    /// key or missing permissions.
     #[must_use]
     pub const fn refused() -> Self {
-        Self { retryable: false }
+        Self {
+            kind: KmsErrorKind::Refused,
+        }
+    }
+
+    /// KMS rejected the ciphertext: damaged, sealed under another key, or
+    /// opened with a different encryption context. Not retryable.
+    #[must_use]
+    pub const fn invalid_ciphertext() -> Self {
+        Self {
+            kind: KmsErrorKind::InvalidCiphertext,
+        }
     }
 
     /// KMS could not be reached or asked to slow down: the call can succeed
     /// later.
     #[must_use]
     pub const fn unavailable() -> Self {
-        Self { retryable: true }
+        Self {
+            kind: KmsErrorKind::Unavailable,
+        }
     }
 
     /// Whether the same call can succeed later.
     #[must_use]
     pub const fn is_retryable(&self) -> bool {
-        self.retryable
+        matches!(self.kind, KmsErrorKind::Unavailable)
+    }
+
+    /// Whether KMS explicitly rejected the ciphertext or its context.
+    #[must_use]
+    pub const fn is_invalid_ciphertext(&self) -> bool {
+        matches!(self.kind, KmsErrorKind::InvalidCiphertext)
     }
 }
 
