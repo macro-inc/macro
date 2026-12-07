@@ -31,7 +31,7 @@ export function ComposerMenuTrigger(
         cn(
           'h-9 focus-visible:outline-none keyboard:focus-visible:ring-0 keyboard:popup-open:ring-0',
           props.compact
-            ? 'max-w-full justify-start gap-2'
+            ? 'max-w-full self-start justify-start gap-2'
             : 'not-touch:not-data-disabled:hover:bg-control not-touch:not-data-disabled:hover:overlay-button-tertiary-hover keyboard:focus-visible:overlay-button-tertiary-hover'
         )
       )}
