@@ -55,7 +55,7 @@ type RoutineSuggestionActions = Pick<
 >;
 
 /** Opens an item, or the part of it a suggestion is about, in the app's splits. */
-export function createItemOpener(
+function createItemOpener(
   layout: Pick<SplitManager, 'openWithSplit'>
 ): (target: SuggestionTarget) => void {
   const openItem = (target: SuggestionTarget) => {

@@ -403,9 +403,8 @@ under it whose **Drafted by Macro** opens For you with that suggestion shown
 first, on Done once it is done (tooltip "Open in For you"). On desktop, when
 another split already shows For you, that split shows the suggestion and takes
 the keyboard, from a click, Enter or Shift-click alike. The suggestion's row
-takes it, so the arrow keys scroll the list on from there. The footer links what else
-the suggestion
-cites, and offers **Rewrite**, which opens the agent composer with the thread
+takes it, so the arrow keys scroll the list on from there. The footer also
+offers **Rewrite**, which opens the agent composer with the thread
 mentioned and the request typed, unsent. When the session sent from it
 finishes, the reply shows the rewritten draft if nobody has typed in it, even
 with the thread left open beside the agent; a reply the person edited keeps

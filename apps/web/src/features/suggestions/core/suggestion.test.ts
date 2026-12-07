@@ -33,10 +33,6 @@ describe('draftOrigin', () => {
       entityId: 'thread-1',
       partId: 'draft-1',
     },
-    about: [
-      { entityType: 'email_thread', entityId: 'thread-1' },
-      { entityType: 'document', entityId: 'document-9' },
-    ],
   };
   const feed = {
     suggestions: [doneSuggestion, drafted],
