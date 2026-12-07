@@ -1,24 +1,20 @@
 ---
 pr: 14626
-title: "fix(ui): restore the standard menu surface in dialogs and template date pills"
+title: "fix(ui): restore standard pill menus and date pills in composers"
 date: 2026-12-07
 area: "ui"
 crates:
   - "web"
 paths:
-  - ".agents/rules/web/design-system.md"
   - "apps/web/docs/design-system-reference.md"
-  - "apps/web/src/components/ui/components/Dialog.tsx"
   - "apps/web/src/components/ui/components/Dropdown.test.tsx"
-  - "apps/web/src/components/ui/components/Layer.tsx"
-  - "apps/web/src/components/ui/components/Surface.tsx"
-  - "apps/web/src/components/ui/foundations/surfaces.docs.tsx"
+  - "apps/web/src/components/ui/components/EntityComposer.tsx"
   - "apps/web/src/features/templates/components/template-date-pill.tsx"
 severity: user-facing
 source: written
 ---
 
-# fix(ui): restore the standard menu surface in dialogs and template date pills
+# fix(ui): restore standard pill menus and date pills in composers
 
 [#14626](https://github.com/macro-inc/macro/pull/14626), pending merge.
 
@@ -32,9 +28,9 @@ pills looked unlike the composer's other property pills.
 ## Root cause
 
 #13463 made a menu one Layer depth above its opener's Solid Layer context,
-which survives portals. Desktop `Dialog` never set that context, so a dialog
-handed through its opener's depth: the project composer, opened from a depth-2
-pill menu, put its pill menus at 3. A dialog whose content is a depthless
+which survives portals. Composer pill rows had no Layer of their own, so a
+dialog handed through its opener's depth: the project composer, opened from
+a depth-2 pill menu, put its pill menus at 3. A dialog whose content is a depthless
 `Panel` (the popover split hosting the task composer, the CRM, form, and
 database dialogs) reset to depth 0, putting its menus at 1. Separately, #13324
 switched template date pills to the outline pill with a flag icon and no
@@ -42,13 +38,16 @@ Start/Due prefix.
 
 ## Fix
 
-Desktop `Dialog` content starts a `LayerRoot` at a split panel's depth (1). A
-depthless `Surface` or `Panel` takes the root's depth until the first Layer
-inside it, so dialog menus sit at the standard depth 2 whatever opened the
-dialog, while nested surfaces keep their default and #13463's submenu stacking
-stays. Template date pills now draw the composer date pill's face
-(`PropertyValuePill` secondary xs, property icon, Start/Due prefix) and keep
-their rule tooltip.
+The pill row every entity composer shares (`EntityComposer.Properties`) pins
+`Layer depth={1}`, as #13463 pinned the calendar composer at 3, so pill menus
+are the standard depth 2 in a split, the popover split, the template editor,
+or a project composer opened from a menu. Pill faces don't read the layer
+surface, so nothing else in those hosts changes colour, and #13463's
+relative-depth model and submenu stacking stay. A first attempt changed
+`Dialog`, `Surface`, and `Panel` depth defaults instead; it was dropped
+because it also recoloured cards, tabs, and panels inside dialogs. Template
+date pills now draw the composer date pill's face (`PropertyValuePill`
+secondary xs, property icon, Start/Due prefix) and keep their rule tooltip.
 
 ## How it was found
 
@@ -57,10 +56,13 @@ the depth each composer's menus resolve to after #13463.
 
 ## Prevention
 
-`Dropdown.test.tsx` opens a dialog inside a depth-3 Layer and asserts depth 2
-for menus directly in the dialog and inside its depthless `Panel` (submenus 3);
-it fails without the fix. FE-67 and the design-system reference describe the
-dialog root.
+`Dropdown.test.tsx` renders the pill row inside each host's Layer structure
+(split panel, task composer popover, project composer opened from a depth-2
+menu, template editor) and asserts depth 2 for its menu (submenu 3) while the
+surface around the row keeps its depth; without the fix it gets 1, 3, and 1.
+The design-system reference says hosts whose depth varies pin their own Layer.
+A row's children must be created inside the host, not passed eagerly, or the
+test reads no Layer context at all.
 
 ## Prior art
 
