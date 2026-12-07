@@ -2,6 +2,18 @@ use super::*;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 mod canonical;
+// Keep rollout-era lock regressions on the historical schema they exercise.
+static JSON_BRIDGE_MIGRATIONS: std::sync::LazyLock<sqlx::migrate::Migrator> =
+    std::sync::LazyLock::new(|| sqlx::migrate::Migrator {
+        migrations: std::borrow::Cow::Owned(
+            MACRO_DB_MIGRATIONS
+                .iter()
+                .filter(|migration| migration.version < 20261207172409)
+                .cloned()
+                .collect(),
+        ),
+        ..sqlx::migrate::Migrator::DEFAULT
+    });
 
 async fn task(pool: &Pool<Postgres>, task_id: Uuid) -> anyhow::Result<()> {
     let entity_id = task_id.to_string();
@@ -248,10 +260,15 @@ async fn deleting_task_properties_removes_both_directions(
     Ok(())
 }
 
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+#[sqlx::test(migrations = false)]
 async fn legacy_property_writer_fails_fast_behind_graph_writer(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
+    // SQLx owns this fresh test database; CI can clone it from a migrated template.
+    sqlx::raw_sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+        .execute(&pool)
+        .await?;
+    JSON_BRIDGE_MIGRATIONS.run(&pool).await?;
     let id = Uuid::now_v7();
     task(&pool, id).await?;
     let mut graph = pool.begin().await?;
@@ -345,11 +362,15 @@ async fn inverse_capacity_is_atomic_and_oversized_snapshots_can_clear(
         // capacity so the fail-fast contention error is not the tested outcome.
         let mut legacy_tx = pool.begin().await?;
         lock_endpoints(&mut legacy_tx, &[root, leaves[1000]]).await?;
+        // Seed an oversized historical graph directly; current APIs cannot author it.
         sqlx::query!(
-            "UPDATE entity_properties SET values = $1 WHERE entity_id = $2 AND entity_type = 'TASK' AND property_definition_id = $3",
-            serde_json::json!({"type":"EntityReference","value":[{"entity_type":"TASK","entity_id":root.to_string()}]}),
-            leaves[1000].to_string(),
-            leaf_property
+            "INSERT INTO task_dependency_edges
+             (dependent_task_id, blocker_task_id, dependent_property_id, blocking_property_id)
+             SELECT CASE WHEN $1 THEN $2::uuid ELSE $3::uuid END, CASE WHEN $1 THEN $3::uuid ELSE $2::uuid END,
+                    CASE WHEN $1 THEN $4::uuid ELSE $5::uuid END, CASE WHEN $1 THEN $5::uuid ELSE $4::uuid END",
+            forward, leaves[1000], root,
+            if forward { depends_ids[1000] } else { blocking_ids[1000] },
+            root_assignment,
         ).execute(&mut *legacy_tx).await?;
         legacy_tx.commit().await?;
         let mut connection = pool.acquire().await?;
@@ -362,8 +383,8 @@ async fn inverse_capacity_is_atomic_and_oversized_snapshots_can_clear(
             1001
         );
 
-        // The rollout bridge preserves valid historical oversized relationships;
-        // bounded modern writes still reject replacing an oversized authored set.
+        // Historical oversized relationships remain clearable; bounded modern writes
+        // still reject replacing an oversized authored set.
         let expected = leaves[..1001].to_vec();
         assert!(
             link(
@@ -655,8 +676,13 @@ async fn cleanup_racing_first_link_leaves_no_edges_or_assignments(
     Ok(())
 }
 
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+#[sqlx::test(migrations = false)]
 async fn legacy_repository_contention_is_typed(pool: Pool<Postgres>) -> anyhow::Result<()> {
+    // Recreate the historical schema only inside this fresh SQLx test database.
+    sqlx::raw_sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+        .execute(&pool)
+        .await?;
+    JSON_BRIDGE_MIGRATIONS.run(&pool).await?;
     use properties_core::error::PropertiesErr;
     use properties_core::ports::PropertiesRepo;
     let id = Uuid::now_v7();
@@ -729,12 +755,14 @@ async fn cleanup_validates_discovery_and_locks_zero_edge_root(
     .await?;
     let mut cleanup = pool.begin().await?;
     lock_cleanup_endpoints(&mut cleanup, a, &[]).await?;
-    // A zero-edge cleanup still fences a legacy assignment's first relationship.
-    let error = sqlx::query!("UPDATE entity_properties SET values = $1
-        WHERE entity_id = $2 AND property_definition_id = $3 AND entity_type = 'TASK'",
-        serde_json::json!({"type":"EntityReference","value":[{"entity_id":b.to_string(),"entity_type":"TASK"}]}),
-        a.to_string(), SystemPropertyKey::DEPENDS_ON_UUID)
-        .execute(&pool).await.unwrap_err();
+    // A zero-edge cleanup still fences a graph writer's first relationship.
+    let error = sqlx::query!(
+        "SELECT lock_task_dependency_endpoints(ARRAY[$1]::uuid[], TRUE)",
+        a,
+    )
+    .execute(&pool)
+    .await
+    .unwrap_err();
     assert_eq!(
         error.as_database_error().unwrap().code().as_deref(),
         Some("40001")

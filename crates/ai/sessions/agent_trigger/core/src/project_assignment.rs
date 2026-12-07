@@ -300,6 +300,7 @@ impl<P: ProjectAgentInheritance, I: ProjectMemberships, A: ProjectAssignmentAcce
                 | PropertiesErr::DependencyCycle
                 | PropertiesErr::DependencySelfReference
                 | PropertiesErr::DependencyAccessDenied
+                | PropertiesErr::DependencyOptionDeltaUnsupported
                 | PropertiesErr::PermissionDenied
                 | PropertiesErr::NotFound
                 | PropertiesErr::OptionNotFound

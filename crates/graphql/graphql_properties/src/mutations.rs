@@ -651,6 +651,7 @@ fn task_writer_error(report: rootcause::Report, task_id: Option<Uuid>) -> async_
                     | PropertiesErr::DependencyCycle
                     | PropertiesErr::DependencySelfReference
                     | PropertiesErr::DependencyAccessDenied
+                    | PropertiesErr::DependencyOptionDeltaUnsupported
             )
         )
     });

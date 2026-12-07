@@ -207,6 +207,7 @@ pub trait PropertiesService: Send + Sync + 'static {
     /// clobbering them. Validates that every added option belongs to its
     /// (multi-select) property before any write; the persistence is
     /// all-or-nothing, so a failure on any property rolls back the whole batch.
+    /// Task dependency IDs are rejected; use the dedicated task dependency delta.
     fn bulk_update_entity_property_options(
         &self,
         access: &EditReceipt,
@@ -218,7 +219,8 @@ pub trait PropertiesService: Send + Sync + 'static {
     ///
     /// The shared delta (`add_option_ids` / `remove_option_ids` on one
     /// multi-select `property_definition_id`) is validated once up front; a bad
-    /// property or option fails the whole call. Each entity is then updated in
+    /// property or option fails the whole call. Task dependency IDs are rejected
+    /// even for an empty entity list. Each entity is then updated in
     /// its own transaction, so the batch is best-effort: an entity whose type
     /// does not accept the property, or whose write fails, is reported as
     /// [`EntityOptionUpdateOutcome::Failed`] without aborting the rest. Callers

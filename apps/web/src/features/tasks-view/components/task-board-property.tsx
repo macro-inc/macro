@@ -6,8 +6,8 @@ import CalendarIcon from '@icon/system/regular/calendar.svg';
 import ProjectIcon from '@icon/system/regular/cube.svg';
 import { Property } from '@property';
 import { AssigneeAvatar } from '@property/agent-assignee/AgentPortrait';
+import { EntityFilterActions } from '@property/component/EntityFilterActions';
 import { PropertyValueIcon } from '@property/component/propertyValue/PropertyValueIcon';
-import { UserFilterActions } from '@property/component/UserFilterActions';
 import type { PropertySaveFn } from '@property/core/context';
 import { isOpenStatus } from '@property/core/task-dependencies';
 import { PropertyEmptyIcon } from '@property/extractors/PropertyEmpty';
@@ -92,7 +92,7 @@ export function TaskBoardProperty(props: {
   iconOnly?: boolean;
   onSave: PropertySaveFn;
   dueDateUrgency?: 'danger' | 'warning';
-  onFilterByUser?: (userId: string) => void;
+  onFilterByEntity?: (entityId: string) => void;
   /** Text shown with the date icon in place of the value, such as a range. */
   valueText?: string;
   /** The editor the card field opens instead of the property's own. */
@@ -119,9 +119,9 @@ export function TaskBoardProperty(props: {
             <Property.Tooltip
               property={shown()}
               actions={
-                <Show when={props.onFilterByUser}>
+                <Show when={props.onFilterByEntity}>
                   {(onFilter) => (
-                    <UserFilterActions
+                    <EntityFilterActions
                       property={shown()}
                       onFilter={onFilter()}
                     />

@@ -301,6 +301,9 @@ pub(crate) fn properties_error(err: &PropertiesErr) -> async_graphql::Error {
     let code = match err {
         PropertiesErr::Validation(_) => "BAD_REQUEST",
         // The codes `task_dependencies::task_property_error` gives these.
+        PropertiesErr::DependencyOptionDeltaUnsupported => {
+            return coded(err, "DEPENDENCY_OPTION_DELTA_UNSUPPORTED");
+        }
         PropertiesErr::DependencyCycle => return coded(err, "DEPENDENCY_CYCLE"),
         PropertiesErr::DependencySelfReference => {
             return coded(err, "DEPENDENCY_SELF_REFERENCE");
