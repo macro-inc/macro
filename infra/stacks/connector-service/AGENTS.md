@@ -26,3 +26,8 @@ the internet sees only the hosted pages, through an ALB behind WAF.
   the service's `dependsOn`. It needs only `ENVIRONMENT` and `CONNECTOR_DATABASE_URL`.
 - Audit events (`target` `connector.audit`) reach the audit group through the log
   router's config in `service.ts`; renaming the service container breaks its `Match`.
+- Vault and token key policies carry explicit denies (`keys.ts`, pinned by `keys.test.ts`);
+  the vault's required context keys are read from the Rust vault's test. Admins are
+  `connector-service:deployPrincipalArn` and the `ConnectorBreakGlass` permission set.
+- Provider secrets are created empty (never a `SecretVersion`); `PROVIDER_SECRET_IDS` must
+  equal `secrets.example.json`'s providers. Never encrypt them with the vault key.
