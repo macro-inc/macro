@@ -1,0 +1,71 @@
+services/connector_service/src/config/test.rs
+  s_6ecd304c1c782d::t_47f80fdbbea08a 148-156,374
+  s_6ecd304c1c782d::t_915ebc119727ba 338-340
+  s_a0937fb452fb86::t_d832d1cd92addc 277
+  s_6ecd304c1c782d::t_f40c45bd8380d8 37-40
+  s_6ecd304c1c782d::t_bda7a8c9f2e0c7 375-381
+  s_1a5630fb6b1aed::t_05dea9860c9b85 80-83
+  s_6ecd304c1c782d::t_3f54e097537bb6 19
+  s_a0937fb452fb86::t_d0b557c9c67c50 157-158,382-383
+services/connector_service/local/run.sh
+  s_6ecd304c1c782d::t_a1a15ce2aa219c 266-268
+tooling/xtask/crates/xtask_local/src/local/env_layer.rs
+  s_6ecd304c1c782d::t_c91da5df041ea7 110
+crates/connector/connector/outbound/src/secrets/test.rs
+  s_6ecd304c1c782d::t_f989ec3cd6b863 41
+  s_1a5630fb6b1aed::t_05dea9860c9b85 174
+  s_6ecd304c1c782d::t_915ebc119727ba 21,139,178-188
+services/connector_service/secrets.example.json
+  s_6ecd304c1c782d::t_c73940f4cc7a9f 3
+docs/architecture/connector-threat-model.md
+  s_6ecd304c1c782d::t_a1a15ce2aa219c 87-88
+docs/development/running-locally.md
+  s_6ecd304c1c782d::t_a1a15ce2aa219c 465-468,498-499
+services/connector_service/src/app.rs
+  s_6ecd304c1c782d::t_c73940f4cc7a9f 137
+tooling/xtask/crates/xtask_local/src/local/connector.rs
+  s_6ecd304c1c782d::t_4ada2cec7f500a 22-25,67-70,280
+services/connector_service/README.md
+  s_1a5630fb6b1aed::t_05dea9860c9b85 24,98
+tooling/xtask/crates/xtask_local/src/local/connector/test.rs
+  s_6ecd304c1c782d::t_c91da5df041ea7 281
+  s_6ecd304c1c782d::t_4ada2cec7f500a 273
+  s_1a5630fb6b1aed::t_05dea9860c9b85 112,251
+crates/connector/connector/outbound/src/secrets.rs
+  s_6ecd304c1c782d::t_c73940f4cc7a9f 13,33-36,162,270-274
+services/connector_service/src/config.rs
+  s_1a5630fb6b1aed::t_05dea9860c9b85 347
+  s_6ecd304c1c782d::t_c73940f4cc7a9f 19,33-36,64,223-224
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "aad7dbf486a9a016a0d0cab0a65167a2c9d848ea",
+  "prompts": {},
+  "sessions": {
+    "s_1a5630fb6b1aed": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "850d8b5b-abf3-48cb-92d0-07961e413e05",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_6ecd304c1c782d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "14145039-7064-47cd-b478-ded08f7b1fe5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_a0937fb452fb86": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fb486bf5-c46b-4b0f-8c83-d6bde9acf02f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
