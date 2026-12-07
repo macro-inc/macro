@@ -4943,6 +4943,8 @@ version = "0.1.0"
 dependencies = [
  "access_requests_core",
  "access_requests_outbound",
+ "activity_core",
+ "activity_outbound",
  "agent-client-protocol",
  "agent_attribution",
  "agent_code_mode_core",
