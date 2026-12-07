@@ -9484,10 +9484,16 @@
       "crates/connector/connector",
       "crates/connector/connector/core",
       "crates/connector/connector/outbound",
+      "crates/platform/auth/macro_auth",
+      "crates/platform/auth/macro_kms",
+      "crates/platform/config/macro_env",
+      "crates/platform/config/macro_env_var",
+      "crates/platform/config/remote_env_var",
       "crates/platform/http/macro_tower_layers",
       "crates/types/ids/macro_user_id",
       "crates/types/ids/macro_uuid",
       "crates/types/primitives/cowlike",
+      "crates/types/primitives/model_error_response",
       "crates/workspace_hack"
     ],
     "connector_service": [

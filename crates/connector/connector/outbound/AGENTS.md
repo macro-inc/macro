@@ -2,6 +2,14 @@
 
 I/O adapters for the outbound ports (phase 1). Family guide: [`connector`](../AGENTS.md).
 
+## Keys, secrets, tokens and system
+
+- `AesSealer`, `KmsVault` (`macro_kms` envelope bound to the user's SHA-256
+  and the connection), `AwsSecrets`/`LocalSecrets` (JSON in `src/secrets.rs`;
+  local-only), `JwtMacroTokens`, `SystemClock`, `OsIds`.
+- Never change the vault's context, sealed JSON or byte layouts: stored values
+  stop opening. A KMS IAM denial makes every vault `open` `NeedsReauth`.
+
 ## Postgres and webhooks (`postgres`, `events`)
 
 - The service's own database, not macrodb; schema in `migrations/`, applied
@@ -38,3 +46,5 @@ constant time and refuse stale timestamps. Any 2xx counts as delivered.
   max_connections=300`. Then, in `nix develop` with `SQLX_OFFLINE` unset:
   `DATABASE_URL=postgres://postgres:password@127.0.0.1:<port>/postgres cargo
   test -p connector_outbound` (each test gets its own database).
+- `-- --ignored` reruns the vault and secrets contracts on LocalStack (needs
+  Docker and `localstack/localstack:4`; fails loudly without them).
