@@ -13877,6 +13877,26 @@
       "crates/types/primitives/non_empty",
       "crates/workspace_hack"
     ],
+    "email_rpc_stand_in": [
+      "crates/clients/services/email_service_rpc",
+      "crates/email/email_utils",
+      "crates/platform/config/macro_config",
+      "crates/platform/config/macro_config_derive",
+      "crates/platform/config/macro_env",
+      "crates/platform/config/macro_env_var",
+      "crates/platform/config/remote_env_var",
+      "crates/platform/http/macro_rpc",
+      "crates/platform/http/macro_rpc_build",
+      "crates/platform/http/macro_tower_layers",
+      "crates/platform/http/pinned_tls",
+      "crates/testing/email_rpc_stand_in",
+      "crates/types/ids/macro_user_id",
+      "crates/types/models/email_types",
+      "crates/types/primitives/cowlike",
+      "crates/types/primitives/model_error_response",
+      "crates/types/primitives/pagination_types",
+      "crates/workspace_hack"
+    ],
     "email_scheduled_handler": [
       "crates/ai/primitives/attachment",
       "crates/aws/macro_aws_config",

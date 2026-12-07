@@ -473,8 +473,8 @@ function served(persona: Persona, variant: Variant, now: number, folder: 'inbox'
 }
 
 /**
- * What email_service's `/internal/recent_messages/{user}` answers for the
- * owner at `now`, newest first: the routines brief reads the mailbox from
+ * What email_service's `RecentMail` gRPC answers for the owner's newest
+ * mail at `now`, newest first: the routines brief reads the mailbox from
  * the provider, which the seed CLI never fills, so the bench's stand-in
  * serves this instead. It asks for the newest `RECENT_MESSAGES`.
  */
@@ -483,7 +483,7 @@ export function recentMessages(persona: Persona, variant: Variant, now: number) 
 }
 
 /**
- * What the same route answers when asked for the last `WINDOW_DAYS` days:
+ * What the same RPC answers when asked for the last `WINDOW_DAYS` days:
  * up to `WINDOW_MESSAGES` messages, newest first, with text (the snippet)
  * only on the newest `WINDOW_TEXTS`.
  */
@@ -492,8 +492,8 @@ export function windowMessages(persona: Persona, variant: Variant, now: number) 
 }
 
 /**
- * What the route answers for the owner's sent mail of the last `WINDOW_DAYS`
- * days (`folder=sent`): up to `SENT_MESSAGES`, newest first, text on the
+ * What the RPC answers for the owner's sent mail of the last `WINDOW_DAYS`
+ * days (the sent folder): up to `SENT_MESSAGES`, newest first, text on the
  * newest `SENT_TEXTS`. None for a person written without sent mail.
  */
 export function sentMessages(persona: Persona, variant: Variant, now: number) {

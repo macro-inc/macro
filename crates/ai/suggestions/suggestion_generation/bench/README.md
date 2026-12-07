@@ -12,7 +12,7 @@ with one number and its parts underneath.
 | `personas/` | The tune personas: `workspace.json` (a seed scenario without mail), `inbox.json` (100 messages as Gmail lists them, labels included), `feed-truth.json` (with the cold mail and asks of its `mail`) and `routines-truth.json` (the answer keys). |
 | `personas.ts` | Loading personas, the `full` and `signup` copies, the seed scenario and the stand-in's mailbox. |
 | `clock.ts` | Moving every date in a persona to the day the bench runs. |
-| `stub.ts` | The stand-in for PostHog and the provider mailbox. |
+| `stub.ts` | The stand-ins for PostHog and the provider mailbox. |
 | `run.ts` | One generation: seed, start, watch, read back, cost. |
 | `judge.ts` | The model judges and their rubrics. |
 | `catalog.ts` | The routine catalog, read from `routine_program`'s `catalog.rs`, and the check that each answer key places every routine. |
@@ -145,7 +145,7 @@ and flags.
 ## Running it
 
 Once per machine: a stack from this checkout with the bench's env file, which
-points PostHog and email_service's provider route at the stand-in.
+points PostHog and email_service's internal gRPC API at the stand-ins.
 
 ```sh
 \cd "$(git rev-parse --show-toplevel)"
@@ -522,13 +522,19 @@ cost nothing beyond the model calls.
   (`contentKey`): sync-service keeps an id's first text for good, so a
   re-apply on another day would leave the old dates in them while the judge
   reads the new ones.
-- **The stand-in.** One Caddy container (`stub.ts`) on the stack's network,
-  under the name `stack.env` points at: PostHog's `/flags` answers with the
-  section's flags, and email_service's `/internal/recent_messages/{user}`
-  answers with the persona's mailbox (the routines brief reads it from Gmail
-  or Outlook, which seeded mail never reaches): the newest 100, the month
-  for exactly the month read, or what they sent for exactly the sent read.
-  A person with a month answers any other window or folder with a 400; everything else goes to email_service. The suggestions service trusts a flag for a minute, so the
+- **The stand-in.** Two containers (`stub.ts`) on the stack's network, under
+  the names `stack.env` points at. A Caddy container answers PostHog's
+  `/flags` with the section's flags. `email_rpc_stand_in`
+  ([crates/testing/email_rpc_stand_in](../../../../testing/email_rpc_stand_in/AGENTS.md))
+  serves email_service's internal gRPC API with the stack's email-service
+  certificate, and its `RecentMail` answers with the persona's mailbox (the
+  routines brief reads it from Gmail or Outlook, which seeded mail never
+  reaches): the newest 100, the month for exactly the month read, or what they
+  sent for exactly the sent read. A person with a month gets any other window
+  or folder refused (`InvalidRequest`); every other call goes to
+  email_service. `run` builds the stand-in with `cargo` (so it needs
+  `nix develop`) and starts it anew each time, since stack-up issues new
+  certificates. The suggestions service trusts a flag for a minute, so the
   bench waits a minute after changing them.
 - **Clean runs.** Every attempt seeds its persona again with the seed CLI's
   `apply`, which replaces the persona's seeded rows. A person signs up

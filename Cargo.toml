@@ -513,6 +513,7 @@ members = [
   "crates/testing/capsolver_emulator",
   "crates/testing/connectors_e2e",
   "crates/testing/email_e2e",
+  "crates/testing/email_rpc_stand_in",
   "crates/testing/gmail_emulator",
   "crates/testing/local_e2e",
   "crates/testing/model_emulator",

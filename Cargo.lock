@@ -11339,6 +11339,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "email_rpc_stand_in"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "email_service_rpc",
+ "macro_rpc",
+ "pretty_assertions",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "email_scheduled_handler"
 version = "0.1.0"
 dependencies = [

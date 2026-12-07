@@ -273,6 +273,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/testing/capsolver_emulator": "testing",
     "crates/testing/connectors_e2e": "testing",
     "crates/testing/email_e2e": "testing",
+    "crates/testing/email_rpc_stand_in": "testing",
     "crates/testing/gmail_emulator": "testing",
     "crates/testing/local_e2e": "testing",
     "crates/testing/local_e2e_test_support": "testing",
