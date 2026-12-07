@@ -1,0 +1,86 @@
+packages/sdk/specs/cognition.json
+  s_8a8b73a8233ad7::t_17ebb7b67b07fe 1459,1481-1497,3611-3627,4922-4934
+  s_f2840e18cf3cd5::t_b3f8bd9438fff3 4935-4936
+packages/sdk/specs/agent-harness.json
+  s_8a8b73a8233ad7::t_17ebb7b67b07fe 6106
+packages/sdk/specs/storage.json
+  s_8a8b73a8233ad7::t_17ebb7b67b07fe 37520,37525,37565
+packages/sdk/specs/scheduled-action.json
+  s_8a8b73a8233ad7::t_17ebb7b67b07fe 3814,3819
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/appConnectedRequest.ts
+  s_8a8b73a8233ad7::t_5f743c0735aa1b 14
+apps/web/src/lib/service-clients/service-agent-harness/openapi.json
+  s_bb55ed219b6f13::t_d062122125a11d 6106
+apps/web/src/lib/service-clients/service-cognition/generated/client.ts
+  s_bb55ed219b6f13::t_0a7aa0eb3e3dc9 20-21,1643-1647,1707,1713-1714,4185,4193-4194
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/completeConnectorConnectBody.ts
+  s_8a8b73a8233ad7::t_eb4e04d58c9338 1-9
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/completeManagedConnectorConnectBody.ts
+  s_8a8b73a8233ad7::t_0545fa2eacaf8c 1-9
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/connectCompletion.ts
+  s_8a8b73a8233ad7::t_e75cc6abc81c49 1-18
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/connectStep.ts
+  s_8a8b73a8233ad7::t_871ac8e6d0fd54 8,13
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/index.ts
+  s_bb55ed219b6f13::t_cebebcd62daf2a 100-101,107,120-121
+apps/web/src/lib/service-clients/service-cognition/generated/tools/types.ts
+  s_bb55ed219b6f13::t_af81df1849acb1 6462,6475,6479,8822,8826
+apps/web/src/lib/service-clients/service-cognition/openapi.json
+  s_bb55ed219b6f13::t_21908d9b3ab0e3 1459,1481-1497,3611-3627,4922-4936,4953-4975
+apps/web/src/lib/service-clients/service-scheduled-action/generated/schemas/agentMcpServer.ts
+  s_8a8b73a8233ad7::t_27cd0fb8e56833 10,16
+apps/web/src/lib/service-clients/service-scheduled-action/openapi.json
+  s_bb55ed219b6f13::t_85ab2f66d4623e 3814,3819
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentMcpServer.ts
+  s_8a8b73a8233ad7::t_77aed8d7d43200 9,15
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentMcpServers.ts
+  s_8a8b73a8233ad7::t_9929e306ae009b 11
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_8a8b73a8233ad7::t_d3e82ec0213c7f 705,711,721,796,802,813,888,894,905,1014,1020,1030,1125,1131,1141,1247,1253,1263
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_bb55ed219b6f13::t_04b5637283fd7c 37520,37525,37565
+packages/sdk/generated/agent-harness/types.gen.ts
+  s_8a8b73a8233ad7::t_166cf97c952ed2 878
+packages/sdk/generated/cognition/index.ts
+  s_8a8b73a8233ad7::t_ef00d0d09114f1 4
+packages/sdk/generated/cognition/sdk.gen.ts
+  s_8a8b73a8233ad7::t_abf6b1f6fd22bd 322-326,329-336,744-751
+packages/sdk/generated/cognition/types.gen.ts
+  s_8a8b73a8233ad7::t_d9369df0acde45 574-589,3822-3825,5072-5075
+packages/sdk/generated/scheduled-action/types.gen.ts
+  s_8a8b73a8233ad7::t_4e66cb6d34ec2d 111,118
+packages/sdk/generated/storage/types.gen.ts
+  s_8a8b73a8233ad7::t_806ccb60deb2c9 685,692,702
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "635a8fde929d0614907e582923f7965357b3c4f9",
+  "prompts": {},
+  "sessions": {
+    "s_8a8b73a8233ad7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8fdd3a31-31ce-4d8c-8c1f-b98f4f977c75",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_bb55ed219b6f13": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dcd98ff6-ea5d-4911-a36e-c1329d5619e9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f2840e18cf3cd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ab48ca1-2fb8-49ef-9d62-9db02dd396d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
