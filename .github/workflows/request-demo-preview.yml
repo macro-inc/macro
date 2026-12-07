@@ -28,8 +28,10 @@ jobs:
         working-directory: apps/marketing
         run: |
           python3 scripts/request-demo-preview.py prepare
-          bun run vite build --base=./
+          VITE_STATIC_DEMO_PREVIEW=true bun run vite build --base=./
           python3 scripts/request-demo-preview.py package
+          bun run vite build --config scripts/demo-form-trial/vite.config.mjs
+          cp -R scripts/demo-form-trial/build dist/respond
       - name: Publish only the static trial to the preview branch
         env:
           PREVIEW_BRANCH: demo-homepage-built-preview

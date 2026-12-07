@@ -1,9 +1,9 @@
 import { lazy, Show, Suspense } from 'solid-js';
 import {
-  demoHref,
   handleDemoClick,
   handleSignupLinkClick,
 } from '../../app/utils/utilCta';
+import { DEMO_REQUEST_URL } from '../marketing/core/navigation';
 import { setPageSeo } from '../../app/utils/utilSeo';
 import { FeatureUiStyles } from '../marketing/components/FeaturePage';
 import { HomepageFounderLetter } from '../marketing/components/HomepageFounderLetter';
@@ -75,7 +75,7 @@ export function Homepage(props: { embedded?: boolean } = {}) {
               </a>
               <a
                 class="macro-home-demo"
-                href={demoHref()}
+                href={DEMO_REQUEST_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={() => handleDemoClick('hero_book_demo')}

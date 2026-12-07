@@ -1,0 +1,120 @@
+{
+  "access": "view",
+  "tableGone": false,
+  "form": {
+    "id": "01a25258-3fe6-7267-8c8a-8eb015c51852",
+    "name": "Request a Macro demo — routing trial",
+    "description": "Tell us what you’re evaluating so we can point you to the right next step.",
+    "confirmationMessage": "We’ve received your request. The Macro team will review it.",
+    "status": "open",
+    "audience": "public",
+    "anonymous": true,
+    "tallyVisible": false,
+    "responsesVisible": false,
+    "branding": {
+      "logoFileId": null,
+      "coverFileId": null,
+      "accentColor": null
+    }
+  },
+  "sections": [
+    {
+      "kind": "questions",
+      "id": "01a25258-7a04-72da-8586-429261145534",
+      "title": "",
+      "description": "",
+      "questions": [
+        {
+          "id": "01a25258-7a04-72da-8586-44f3ed701c6f",
+          "column": "01a25258-75c8-75bf-af8a-bd6396efe57a",
+          "title": "Work email",
+          "kind": {
+            "type": "text"
+          },
+          "options": [],
+          "helpText": "",
+          "required": true,
+          "widget": "short"
+        },
+        {
+          "id": "01a25289-ca76-744c-aa09-b215b74c810e",
+          "column": "01a25289-9e72-7599-97ab-44d438199a99",
+          "title": "What brings you to Macro today?",
+          "kind": {
+            "type": "select",
+            "multi": false
+          },
+          "options": [
+            {
+              "id": "01a25289-9e72-7599-97ab-3345c6556842",
+              "label": "Bring my tools into one workspace",
+              "color": "#0091FF"
+            },
+            {
+              "id": "01a25289-9e72-7599-97ab-372e5656ff3b",
+              "label": "Manage clients, deals, and follow-ups",
+              "color": "#46A758"
+            },
+            {
+              "id": "01a25289-9e72-7599-97ab-3abd9977b800",
+              "label": "Automate work with AI agents",
+              "color": "#8E4EC6"
+            },
+            {
+              "id": "01a25289-9e72-7599-97ab-3f83fe53a812",
+              "label": "Get help with my current Macro setup",
+              "color": "#F76B15"
+            },
+            {
+              "id": "01a25289-9e72-7599-97ab-41b4201f6680",
+              "label": "Just exploring",
+              "color": "#E93D82"
+            }
+          ],
+          "helpText": "",
+          "required": true,
+          "widget": "choice"
+        },
+        {
+          "id": "01a25284-076d-7778-ac4e-dec1b91de390",
+          "column": "01a25284-06a2-72dc-a346-42a05bc88e55",
+          "title": "How many people would start using Macro?",
+          "kind": {
+            "type": "select",
+            "multi": false
+          },
+          "options": [
+            {
+              "id": "01a25284-06a2-72dc-a346-2a01385d7d06",
+              "label": "Just me",
+              "color": "#0091FF"
+            },
+            {
+              "id": "01a25284-06a2-72dc-a346-2ea3f47a2d78",
+              "label": "2–4",
+              "color": "#46A758"
+            },
+            {
+              "id": "01a25284-06a2-72dc-a346-30d2addb8c2c",
+              "label": "5–10",
+              "color": "#8E4EC6"
+            },
+            {
+              "id": "01a25284-06a2-72dc-a346-3435f2ffcae7",
+              "label": "11–50",
+              "color": "#F76B15"
+            },
+            {
+              "id": "01a25284-06a2-72dc-a346-38d6b3818bae",
+              "label": "51+",
+              "color": "#E93D82"
+            }
+          ],
+          "helpText": "",
+          "required": true,
+          "widget": "choice"
+        }
+      ]
+    }
+  ]
+}

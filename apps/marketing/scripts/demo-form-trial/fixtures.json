@@ -1,0 +1,47 @@
+{
+  "profile": {
+    "id": "6de4003c-15e4-549f-b5a9-0e930bbf56e4",
+    "name": "Macro",
+    "description": "The unified workspace for your company",
+    "eventTypes": [
+      {
+        "id": "f58de8a4-6f61-4645-b650-2b8c4877458d",
+        "title": "Macro Demo",
+        "slug": "macro-demo",
+        "description": "Book a call with someone from our team to discuss how Macro can help your company.",
+        "durationMinutes": 30,
+        "location": "",
+        "macroCall": true,
+        "googleMeet": false,
+        "questions": [
+          {
+            "id": "7e6d1d9b-8ec6-496e-8d22-186bdc646d88",
+            "label": "What tools does your team currently use? (Slack, Notion, Linear, GSuite ect.)",
+            "required": true
+          }
+        ],
+        "requiresConfirmation": false,
+        "mode": "roundRobin"
+      }
+    ]
+  },
+  "event": {
+    "id": "f58de8a4-6f61-4645-b650-2b8c4877458d",
+    "title": "Macro Demo",
+    "slug": "macro-demo",
+    "description": "Book a call with someone from our team to discuss how Macro can help your company.",
+    "durationMinutes": 30,
+    "location": "",
+    "macroCall": true,
+    "googleMeet": false,
+    "questions": [
+      {
+        "id": "7e6d1d9b-8ec6-496e-8d22-186bdc646d88",
+        "label": "What tools does your team currently use? (Slack, Notion, Linear, GSuite ect.)",
+        "required": true
+      }
+    ],
+    "requiresConfirmation": false,
+    "mode": "roundRobin"
+  }
+}

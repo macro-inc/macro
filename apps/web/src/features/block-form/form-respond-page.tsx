@@ -12,7 +12,12 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import Eye from '@icon/system/regular/eye.svg';
 import { useNavigate, useSearchParams } from '@solidjs/router';
 import { Button, Layer } from '@ui';
-import { Show } from 'solid-js';
+import { onCleanup, Show } from 'solid-js';
+import {
+  DEMO_FORM_ID,
+  DEMO_EVENT_PATH,
+  qualifiesForDemo,
+} from './core/demo-request';
 import { FormProvider } from './context/form-context';
 import { createAppFormContext } from './form-context-production';
 import { SignInToRespond } from './sign-in-to-respond';
@@ -46,6 +51,27 @@ function FormRespondContent(props: { formId: string }) {
     openChannel: (channelId) => navigate(`/channel/${channelId}`),
     openCalendarSettings: () => navigate('/scheduling'),
   });
+  let mounted = true;
+  onCleanup(() => {
+    mounted = false;
+  });
+  const save = context.responses.submit;
+  context.responses.submit = (id, answers) => {
+    const result = save(id, answers);
+    if (id !== DEMO_FORM_ID) return result;
+    // Keep every successful request in the response table before offering a time.
+    return result.map(async (outcome) => {
+      if (
+        outcome.kind === 'submitted' &&
+        !outcome.booking &&
+        (await qualifiesForDemo(answers))
+      ) {
+        if (mounted && props.formId === id)
+          window.location.assign(DEMO_EVENT_PATH);
+      }
+      return outcome;
+    });
+  };
   const source = context.createFormSource(() => props.formId);
   usePending('form.detail', () => !source.detail() && !source.failure());
   return (

@@ -83,9 +83,10 @@ export function FocusedShell(): JSX.Element {
 export function withFormRespondShell(Page: () => JSX.Element) {
   return function FormRespondShell(): JSX.Element {
     const isAuthenticated = useIsAuthenticated();
+    const embedded = window.self !== window.top;
     return (
       <Show
-        when={isAuthenticated() === true}
+        when={isAuthenticated() === true && !embedded}
         fallback={
           <FocusedPage>
             <Page />
