@@ -9490,6 +9490,7 @@
       "crates/connector/connector/core",
       "crates/connector/connector/inbound",
       "crates/connector/connector/outbound",
+      "crates/connector/connector_defs",
       "crates/connector/connector_testkit",
       "crates/platform/auth/macro_auth",
       "crates/platform/auth/macro_kms",
@@ -9560,6 +9561,7 @@
     "connector_testkit": [
       "crates/connector/connector",
       "crates/connector/connector/core",
+      "crates/connector/connector_defs",
       "crates/connector/connector_testkit",
       "crates/types/ids/macro_user_id",
       "crates/types/primitives/cowlike",
