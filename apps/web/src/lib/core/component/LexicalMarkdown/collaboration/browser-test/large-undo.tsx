@@ -10,6 +10,7 @@ import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { UserContextProvider } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { onElementConnect } from '@core/util/onElementConnect';
+import { mergeRegister } from '@lexical/utils';
 import { createLoroManager } from '@macro-inc/collaboration/collab/manager';
 import {
   type LiveSyncSource,
@@ -21,7 +22,6 @@ import { MARKDOWN_LORO_SCHEMA } from '@macro-inc/lexical-core/markdown-loro-sche
 import { markdownToLoroSnapshot } from '@macro-inc/lexical-core/markdown-loro-snapshot';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { DragDropProvider } from '@thisbeyond/solid-dnd';
-import { mergeRegister } from '@lexical/utils';
 import {
   $createRangeSelection,
   $getRoot,
