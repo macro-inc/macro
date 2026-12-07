@@ -1,8 +1,5 @@
 use doppler_config::DopplerConfig;
-
-mod config;
-
-use config::Config;
+use slack_import_worker::config::Config;
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
