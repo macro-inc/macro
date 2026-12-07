@@ -1,0 +1,19 @@
+infra/stacks/connector-service/network.ts
+  s_5893ac547d6b48::t_e95c7a4ff2108e 214-218,226
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cb2b44af8058fe5b02066578e8a7cd7b14cdbe44",
+  "prompts": {},
+  "sessions": {
+    "s_5893ac547d6b48": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fef2223f-f1eb-4437-bb10-6a668809d100",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
