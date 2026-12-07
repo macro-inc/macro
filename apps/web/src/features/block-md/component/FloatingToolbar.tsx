@@ -23,7 +23,8 @@ export type FloatingToolbarProps = {
 /**
  * The document's floating toolbar: 8px above its anchor and left aligned to
  * it, below the anchor only when less than 48px is free above, and clamped
- * inside the editor column. Shared by the text selection toolbar, the image
+ * inside the editor column, and hidden while the anchor is scrolled out of
+ * view. Shared by the text selection toolbar, the image
  * toolbar and the insert bar, so they look and move the same way.
  */
 export function FloatingToolbar(props: FloatingToolbarProps) {
@@ -36,6 +37,7 @@ export function FloatingToolbar(props: FloatingToolbarProps) {
       shiftPadding={FLOATING_TOOLBAR_EDGE_PADDING}
       shiftBoundary={props.column}
       useBlockBoundary
+      hideWhenAnchorHidden
       ref={props.ref}
     >
       {props.children}

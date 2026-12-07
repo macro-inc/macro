@@ -392,7 +392,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
       download: loaded
         ? () => downloadImage(getBlob, props.id || 'image')
         : undefined,
-      copyLink: link ? () => copyLink(link) : undefined,
+      copyLink: link ? async () => (await copyLink(link)).isOk() : undefined,
       openOriginal: loaded ? () => openExternalUrl(imageUrl()) : undefined,
       setSize:
         editable && loaded
@@ -637,8 +637,10 @@ export function MarkdownImage(props: ImageDecoratorProps) {
         onMouseLeave={() => setHover(false)}
       >
         {/* Holds the toolbar at the top of the screen while the image's own
-        top is scrolled away. */}
-        <div ref={setAnchor} class="sticky top-0 h-0 w-full" />
+        top is scrolled away. One pixel tall (taking no space): the toolbar
+        hides while its anchor is clipped, and a zero-height anchor on a
+        clipping edge counts as clipped. */}
+        <div ref={setAnchor} class="sticky top-0 -mb-px h-px w-full" />
         <div
           ref={clipRef}
           data-image-frame

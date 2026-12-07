@@ -47,7 +47,7 @@ export const theme: EditorThemeClasses = {
     underline: 'md-underline',
     subscript: 'md-subscript',
     superscript: 'md-superscript',
-    highlight: 'text-accent font-semibold',
+    highlight: 'md-highlight',
   },
   paragraph: `${VERTICAL_GAP} md-p text-[1em]`,
   heading: {

@@ -248,6 +248,38 @@ ol.static-md.depth-6 > li:not(.list-none)::before {
   text-decoration-thickness: max(0.1em, 1px);
 }
 
+/*
+Text and highlight colors. Text nodes store `var(--md-text-<token>)` and
+`var(--md-highlight-<token>)`, so each theme decides the look. Text colors mix
+in ink to keep 4.5:1 on light and dark pages; highlights stay light enough for
+ink text on top. `md-colors` brings them to swatches outside the editor.
+*/
+.md,
+.md-colors {
+  --md-text-gray: var(--color-ink-subtle);
+  --md-text-red: color-mix(in oklch, var(--color-red) 75%, var(--color-ink));
+  --md-text-yellow: color-mix(in oklch, var(--color-yellow) 55%, var(--color-ink));
+  --md-text-green: color-mix(in oklch, var(--color-green) 60%, var(--color-ink));
+  --md-text-blue: color-mix(in oklch, var(--color-blue) 75%, var(--color-ink));
+  --md-text-purple: color-mix(in oklch, var(--color-purple) 75%, var(--color-ink));
+  --md-highlight-yellow: color-mix(in oklch, var(--color-yellow) 28%, transparent);
+  --md-highlight-green: color-mix(in oklch, var(--color-green) 22%, transparent);
+  --md-highlight-blue: color-mix(in oklch, var(--color-blue) 22%, transparent);
+  --md-highlight-pink: color-mix(in oklch, var(--color-pink) 22%, transparent);
+  --md-highlight-purple: color-mix(in oklch, var(--color-purple) 22%, transparent);
+}
+
+/* The highlight format alone is Yellow. */
+.md-highlight {
+  background-color: var(--md-highlight-yellow);
+  color: inherit;
+}
+
+/* Another color is a background on the outer element; let it show through. */
+.md [style*='background-color'] > .md-highlight {
+  background-color: transparent;
+}
+
 .md-subscript,
 .md-superscript {
   font-size: 75%;
