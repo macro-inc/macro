@@ -1,6 +1,8 @@
 //! What each auth mode in [`crate::modes`] can do, so a suite runs the steps
 //! a mode supports and skips the rest by name, never silently.
 
+use connector_core::provider_def::{ConnectDef, FormCredential, ProviderDef};
+
 /// The steps of a journey a mode supports.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Caps {
@@ -20,7 +22,7 @@ pub struct Caps {
 }
 
 /// The capabilities of the mode named `name` (a [`crate::modes`] function
-/// name), or of a definition's mode in the conformance suite.
+/// name). Definitions in the conformance suite use [`for_def`].
 pub fn caps(name: &str) -> Caps {
     let c = |consent_page, expires, refreshes, revokes_upstream, separate_accounts| Caps {
         consent_page,
@@ -41,5 +43,40 @@ pub fn caps(name: &str) -> Caps {
         "mcp_cimd" => c(true, true, true, true, false),
         "mcp_dcr" => c(true, true, true, true, false),
         other => panic!("no capabilities written down for mode {other}"),
+    }
+}
+
+/// The capabilities a definition implies when its vendor is
+/// `Profile::from_def(def)`, untuned. They follow from the definition
+/// alone, so a mistake in one part (a revoke URL, a token pointer, a
+/// classify hook) fails the journey step that uses it:
+///
+/// - consent page: anything but a form;
+/// - expires and refreshes: every kind but a key or password form
+///   (`from_def`'s vendors issue reusable refresh tokens and hour-long
+///   tokens for OAuth and MCP, mint installation tokens again, and re-run
+///   client credentials);
+/// - revokes upstream: an OAuth definition with a `revoke_url`, or an MCP
+///   server (its authorization server revokes);
+/// - separate accounts: anything but an MCP server, whose account is the
+///   server itself.
+pub fn for_def(def: &ProviderDef) -> Caps {
+    let (consent_page, refreshes, revokes_upstream, separate_accounts) = match &def.connect {
+        ConnectDef::Oauth2Code { revoke_url, .. } => (true, true, revoke_url.is_some(), true),
+        ConnectDef::AppInstall { .. } => (true, true, false, true),
+        ConnectDef::Form { credential, .. } => (
+            false,
+            matches!(credential, FormCredential::ClientCredentials { .. }),
+            false,
+            true,
+        ),
+        ConnectDef::McpOauth { .. } => (true, true, true, false),
+    };
+    Caps {
+        consent_page,
+        expires: refreshes,
+        refreshes,
+        revokes_upstream,
+        separate_accounts,
     }
 }

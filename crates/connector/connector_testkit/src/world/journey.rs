@@ -3,16 +3,19 @@
 //! connection → a second account gets its own → disconnect revokes and
 //! deletes. Steps a mode can't do (see [`Caps`]) are skipped by name.
 
+use std::collections::BTreeSet;
+
 use connector_core::model::{
-    AuditEntry, Connection, Error, Event, MacroUserId, Status, StoredConnection,
+    AuditEntry, Connection, Error, Event, MacroUserId, SessionOutcome, Status, StoredConnection,
 };
 use connector_core::ports::inbound::Connections;
+use connector_core::provider_def::{ConnectDef, FormCredential, ProviderDef};
 
 use super::World;
 use super::call::{api_request, fixed_api_host};
-use super::caps::Caps;
+use super::caps::{self, Caps};
 use crate::modes::Mode;
-use crate::vendor::StreamMode;
+use crate::vendor::{Consent, StreamMode};
 
 /// Fails the journey with a message naming the step.
 macro_rules! check {
@@ -37,8 +40,14 @@ pub async fn full(world: &World, mode: &Mode, caps: Caps) -> Result<(), String> 
 
 /// Runs the whole journey for `mode` in `world` as `user`, who must have no
 /// connections yet, skipping what `caps` says the mode can't do. `Err` names
-/// the first step that went wrong; a panic inside the service (an
-/// unimplemented pipeline) propagates as is.
+/// the first step that went wrong (a flow that doesn't connect included); a
+/// panic inside the service (an unimplemented pipeline) propagates as is.
+///
+/// Besides each step's outcome it checks what a definition's mistakes
+/// would break: every connection stores the config its definition needs
+/// after connecting (see [`check_config`]), a revoked grant is read as
+/// revoked by the classifier (`NeedsReauth`), and disconnect revokes at the
+/// vendor exactly when `caps` says it can.
 pub async fn full_as(
     world: &World,
     user: &MacroUserId,
@@ -50,8 +59,8 @@ pub async fn full_as(
     let controls = world.vendor.controls(name);
 
     // Connect.
-    let conn = world.connect_ok(&user, mode, FIRST_ACCOUNT).await;
-    check_connected(world, &user, mode, &conn).await?;
+    let conn = connect(world, &user, mode, FIRST_ACCOUNT).await?;
+    check_connected(world, &user, mode, &conn, FIRST_ACCOUNT).await?;
     check!(
         count_connected(world, &conn) == 1,
         "connect: expected one Event::Connected for {:?}, got {:?}",
@@ -175,7 +184,7 @@ pub async fn full_as(
     );
 
     // Reconnecting the same account keeps the connection and revives it.
-    let again = world.connect_ok(&user, mode, FIRST_ACCOUNT).await;
+    let again = connect(world, &user, mode, FIRST_ACCOUNT).await?;
     check!(
         again.id == conn.id,
         "reconnect: new ConnectionId {:?}, expected {:?}",
@@ -187,7 +196,7 @@ pub async fn full_as(
         "reconnect: status {:?}",
         again.status
     );
-    check_connected(world, &user, mode, &again).await?;
+    check_connected(world, &user, mode, &again, FIRST_ACCOUNT).await?;
     let reply = world
         .call_api(&user, &conn.id, mode)
         .await
@@ -200,7 +209,7 @@ pub async fn full_as(
 
     // A second vendor account is a second connection.
     if caps.separate_accounts {
-        let other = world.connect_ok(&user, mode, SECOND_ACCOUNT).await;
+        let other = connect(world, &user, mode, SECOND_ACCOUNT).await?;
         check!(
             other.id != conn.id,
             "second account: reused ConnectionId {:?}",
@@ -211,7 +220,7 @@ pub async fn full_as(
             "second account: same account ID {:?}",
             other.account.id
         );
-        check_connected(world, &user, mode, &other).await?;
+        check_connected(world, &user, mode, &other, SECOND_ACCOUNT).await?;
         let mut listed: Vec<_> = world
             .service
             .list(&user)
@@ -281,65 +290,45 @@ pub async fn full_as(
     Ok(())
 }
 
-/// The conformance journey for a definition: connect → call → refresh if
-/// the stored credential expires → disconnect.
+/// The conformance journey for a definition: the whole journey ([`full_as`])
+/// with the capabilities the definition implies ([`caps::for_def`]), as a
+/// user of its own (`ada.<mode name>`), so every definition can run in one
+/// world. `mode.profile` must be `Profile::from_def` of the definition,
+/// untuned. Panics for a mode without a definition.
 pub async fn short(world: &World, mode: &Mode) -> Result<(), String> {
-    let user = World::user(JOURNEY_USER);
-    let run = world
-        .connect(
-            &user,
-            mode,
-            &crate::vendor::Consent::Approve {
-                account: FIRST_ACCOUNT.to_owned(),
-            },
-        )
-        .await;
-    let conn = match &run.outcome {
-        Ok(connector_core::model::SessionOutcome::Connected(c)) => c.clone(),
-        other => {
-            return Err(format!(
-                "connect: outcome {other:?}, landing {:?}",
-                run.landing
-            ));
-        }
-    };
-    check_connected(world, &user, mode, &conn).await?;
-    let reply = world
-        .call_api(&user, &conn.id, mode)
+    let def = mode
+        .def
+        .as_ref()
+        .unwrap_or_else(|| panic!("mode {} has no definition", mode.name));
+    let user = World::user(&format!("{JOURNEY_USER}.{}", mode.name));
+    full_as(world, &user, mode, caps::for_def(def)).await
+}
+
+/// Connects vendor account `account` of `mode` for `user` in a fresh
+/// browser, approving everything; `Err` says how the flow went instead.
+async fn connect(
+    world: &World,
+    user: &MacroUserId,
+    mode: &Mode,
+    account: &str,
+) -> Result<Connection, String> {
+    let session = world
+        .begin(user, mode)
         .await
-        .map_err(|e| format!("call: {e:?}"))?;
-    check!(reply.status == 200, "call: status {}", reply.status);
-
-    let row = world.stored(&conn.id);
-    if let Some(expires_at) = row.expires_at {
-        world.clock.set(expires_at + 1);
-        let before = world.vendor.stats(&mode.profile.name);
-        let reply = world
-            .call_api(&user, &conn.id, mode)
-            .await
-            .map_err(|e| format!("call after expiry: {e:?}"))?;
-        check!(
-            reply.status == 200,
-            "call after expiry: status {}",
-            reply.status
-        );
-        let after = world.vendor.stats(&mode.profile.name);
-        check!(
-            after.refreshes == before.refreshes + 1,
-            "call after expiry: {} refreshes, expected one",
-            after.refreshes - before.refreshes
-        );
-        check_refreshed(world, &row)?;
+        .map_err(|e| format!("connect {account}: begin: {e:?}"))?;
+    let run = world
+        .run_session(user, mode, &session, &Consent::approve(account))
+        .await;
+    match &run.outcome {
+        Ok(SessionOutcome::Connected(c)) => {
+            world.note("connection", c);
+            Ok(c.clone())
+        }
+        other => Err(format!(
+            "connect {account}: outcome {other:?}, landing {:?}, transcript {:#?}",
+            run.landing, run.transcript
+        )),
     }
-
-    let res = world.service.disconnect(&user, &conn.id).await;
-    check!(res == Ok(()), "disconnect: {res:?}");
-    let got = world.service.get(&user, &conn.id).await;
-    check!(
-        got == Err(Error::NotFound),
-        "after disconnect: get shows {got:?}"
-    );
-    Ok(())
 }
 
 /// A fresh connection is the user's, active, of the right provider, stored,
@@ -371,8 +360,10 @@ async fn check_connected(
     user: &MacroUserId,
     mode: &Mode,
     conn: &Connection,
+    account: &str,
 ) -> Result<(), String> {
     check_connected_sync(user, mode, conn)?;
+    check_config(world, mode, conn, account)?;
     let got = world.service.get(user, &conn.id).await;
     world.note("get", &got);
     check!(
@@ -388,6 +379,100 @@ async fn check_connected(
         world.events.events()
     );
     Ok(())
+}
+
+/// The stored config holds every key [`needed_config`] names for the
+/// definition, and each config field (a shop asked first) exactly as vendor
+/// account `account` typed it. Nothing to check for an MCP server named by
+/// URL: its definition is the catalog's.
+pub fn check_config(
+    world: &World,
+    mode: &Mode,
+    conn: &Connection,
+    account: &str,
+) -> Result<(), String> {
+    let Some(def) = &mode.def else {
+        return Ok(());
+    };
+    let config = world.stored(&conn.id).config;
+    for key in needed_config(def) {
+        check!(
+            config.0.contains_key(&key),
+            "connect {account}: the stored config {config:?} has no `{key}`, which the definition needs after connecting"
+        );
+    }
+    for field in config_fields(def) {
+        let Some(typed) = world.vendor.typed(&mode.profile.name, account, &field) else {
+            continue;
+        };
+        check!(
+            config.0.get(&field) == Some(&typed),
+            "connect {account}: config `{field}` is {:?}, but {account} typed {typed:?}",
+            config.0.get(&field)
+        );
+    }
+    Ok(())
+}
+
+/// The config keys a connection of `def` needs after connecting: every
+/// `token_config` and `identify.config` key, every field kept as config,
+/// and every `{placeholder}` in the token and revoke URLs (a refresh, a
+/// minted installation token and a revocation come after connecting).
+pub fn needed_config(def: &ProviderDef) -> BTreeSet<String> {
+    let mut keys: BTreeSet<String> = def.identify.config.keys().cloned().collect();
+    keys.extend(config_fields(def));
+    let mut templates: Vec<&str> = Vec::new();
+    match &def.connect {
+        ConnectDef::Oauth2Code {
+            token_url,
+            revoke_url,
+            token_config,
+            ..
+        } => {
+            keys.extend(token_config.keys().cloned());
+            templates.push(token_url);
+            templates.extend(revoke_url.as_deref());
+        }
+        ConnectDef::AppInstall { token_url, .. } => templates.push(token_url),
+        ConnectDef::Form {
+            credential: FormCredential::ClientCredentials { token_url },
+            ..
+        } => templates.push(token_url),
+        ConnectDef::Form { .. } | ConnectDef::McpOauth { .. } => {}
+    }
+    for template in templates {
+        keys.extend(placeholders(template));
+    }
+    keys
+}
+
+/// The names of `def`'s fields kept in config: a form's, or those asked first.
+fn config_fields(def: &ProviderDef) -> Vec<String> {
+    let fields = match &def.connect {
+        ConnectDef::Oauth2Code { ask_first, .. } => ask_first.as_slice(),
+        ConnectDef::Form { fields, .. } => fields.as_slice(),
+        ConnectDef::AppInstall { .. } | ConnectDef::McpOauth { .. } => &[],
+    };
+    fields
+        .iter()
+        .filter(|f| f.config)
+        .map(|f| f.name.clone())
+        .collect()
+}
+
+/// The `{name}` placeholders in a template, in order.
+fn placeholders(template: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        let after = &rest[open + 1..];
+        let Some(close) = after.find('}') else {
+            break;
+        };
+        out.push(after[..close].to_owned());
+        rest = &after[close + 1..];
+    }
+    out
 }
 
 fn count_connected(world: &World, conn: &Connection) -> usize {

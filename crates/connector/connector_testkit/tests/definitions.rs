@@ -2,25 +2,31 @@
 //! and works, so a typo in one file can't ship.
 //!
 //! The catalog checks all of them at once (`DefinitionCatalog::check`), and
-//! each then runs the journey (connect → call → refresh if its credential
-//! expires → disconnect) against a vendor built from the definition itself
-//! (`Profile::from_def`: its URLs, auth style, token path, identify
-//! pointers). The suite reports every failing definition by file name. A
-//! definition with mistakes, or without its provider secrets, fails the
-//! check naming them.
+//! each then runs the whole journey of the flows suite (connect → call →
+//! token expires → refresh → grant revoked → `NeedsReauth` → reconnect →
+//! second account → disconnect) against a vendor built from the definition
+//! itself (`Profile::from_def`: its URLs, auth style, token path, identify
+//! pointers), with the capabilities the definition implies
+//! (`caps::for_def`): a wrong revoke URL, classify hook or config pointer
+//! fails the step that uses it. The suite reports every failing definition
+//! by file name. A definition with mistakes, or without its provider
+//! secrets, fails the check naming every problem and where it is.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use connector_core::catalog::{CatalogEnv, DefinitionCatalog};
 use connector_core::model::{
-    ClientAuth, ClientId, ClientSet, ConnectTarget, Error, OAuthClient, ProviderSecrets, Secret,
+    ClientAuth, ClientId, ClientSet, ConnectTarget, Credential, Error, OAuthClient,
+    ProviderSecrets, Secret,
 };
-use connector_core::provider_def::ProviderDef;
+use connector_core::ports::outbound::Vault;
+use connector_core::provider_def::{ConnectDef, ProviderDef};
 use connector_testkit::adapters::{MemClientRegistry, MemSecrets};
 use connector_testkit::clock::ManualClock;
 use connector_testkit::modes::Mode;
 use connector_testkit::vendor::Profile;
+use connector_testkit::world::caps::for_def;
 use connector_testkit::world::{PROD_ORIGIN, journey, parse};
 use connector_testkit::{World, defs};
 
@@ -105,10 +111,10 @@ fn fixture_check_every_definition_parses_and_is_named_by_its_id() {
     }
 }
 
-#[tokio::test]
-async fn every_definition_loads_and_passes_the_journey_against_its_own_vendor() {
-    let mut failures = Vec::new();
-    let mut modes: Vec<(String, Mode)> = Vec::new();
+/// Each definition as a mode played by `Profile::from_def`, untuned, by
+/// file name; definitions no vendor can play go to `failures`.
+fn definition_modes(failures: &mut Vec<String>) -> Vec<(String, Mode)> {
+    let mut modes = Vec::new();
     for (path, def) in load() {
         let file = file_name(&path);
         match Profile::from_def(&def) {
@@ -124,6 +130,72 @@ async fn every_definition_loads_and_passes_the_journey_against_its_own_vendor() 
             Err(e) => failures.push(format!("{file}: no vendor can play it: {e}")),
         }
     }
+    modes
+}
+
+/// The capabilities `caps::for_def` reads off a definition are what its
+/// vendor really does: a grant made directly against the vendor (as the old
+/// service made them) expires, and carries a refresh token, exactly when
+/// the capabilities say. Only OAuth code definitions without fields asked
+/// first can be granted that way; the others are skipped by name.
+#[tokio::test]
+async fn fixture_check_capabilities_read_off_each_definition_match_its_vendor() {
+    let mut failures = Vec::new();
+    let modes = definition_modes(&mut failures);
+    assert!(failures.is_empty(), "{failures:?}");
+    let world = World::new(
+        SEED,
+        PROD_ORIGIN,
+        modes.iter().map(|(_, m)| m.clone()).collect(),
+    );
+    let mut checked = Vec::new();
+    for (file, mode) in &modes {
+        let def = mode.def.as_ref().expect("a definition");
+        match &def.connect {
+            ConnectDef::Oauth2Code { ask_first, .. } if ask_first.is_empty() => {}
+            _ => continue, // no direct grant for this kind: covered by the journey
+        }
+        let caps = for_def(def);
+        let user = World::user(&format!("caps.{}", mode.name));
+        let client = world.installed[&mode.profile.name]
+            .clients
+            .as_ref()
+            .expect("an OAuth vendor installs clients")
+            .current
+            .clone();
+        let conn = world.legacy_grant(&user, mode, "alice", &client).await;
+        let row = world.stored(&conn.id);
+        assert_eq!(
+            row.expires_at.is_some(),
+            caps.expires,
+            "{file}: the vendor's tokens expire: {:?}",
+            row.expires_at
+        );
+        let credential = world
+            .vault
+            .open(&user, &conn.id, &row.sealed)
+            .await
+            .expect("the grant opens");
+        let Credential::Token { refresh, .. } = credential else {
+            panic!("{file}: an OAuth grant is a token");
+        };
+        assert_eq!(
+            refresh.is_some(),
+            caps.refreshes,
+            "{file}: the vendor issues refresh tokens"
+        );
+        checked.push(file.clone());
+    }
+    assert!(
+        checked.len() >= 2,
+        "notion and slack at least are checked: {checked:?}"
+    );
+}
+
+#[tokio::test]
+async fn every_definition_loads_and_passes_the_journey_against_its_own_vendor() {
+    let mut failures = Vec::new();
+    let modes = definition_modes(&mut failures);
     let world = World::new(
         SEED,
         PROD_ORIGIN,
@@ -146,18 +218,73 @@ async fn every_definition_loads_and_passes_the_journey_against_its_own_vendor() 
     world.assert_no_canary_leaked();
 }
 
+/// Every mistake planted in [`WITH_MISTAKES`]: the field path a problem
+/// must name (dotted from the definition's root, as the file spells it; a
+/// key or index may follow), and the key or value that is wrong where the
+/// path stops short of it. Each pair matches only its own problem.
+const PLANTED: [(&str, &str); 9] = [
+    // The service sets `state`; a definition may not override it.
+    ("connect.params", "state"),
+    // A scope with a space smuggles in a second one.
+    ("connect.scopes", ""),
+    // `FETCH me` is not `GET /path` or `POST /path`.
+    ("identify.request", ""),
+    // `id` is not a JSON pointer.
+    ("identify.account_id", ""),
+    // A token goes in as `{token}`; `{key}` is nothing a token fills.
+    ("api.auth", ""),
+    // No classify hook has that name.
+    ("hooks", "acme_magic"),
+    // No part has that name.
+    ("hooks", "colour"),
+    // Nothing saves a `region` while connecting.
+    ("api.hosts", "region"),
+    // A fixed header may not set the credential's header.
+    ("api.headers", "Authorization"),
+];
+
+#[test]
+fn fixture_check_every_planted_mistake_is_in_the_definition() {
+    let def = defs::parse(WITH_MISTAKES).expect("it parses: the mistakes are in meaning");
+    let ConnectDef::Oauth2Code { params, scopes, .. } = &def.connect else {
+        panic!("the planted definition is OAuth code");
+    };
+    assert!(params.contains_key("state"));
+    assert!(scopes.iter().any(|s| s.0.contains(' ')));
+    assert!(!def.identify.request.starts_with("GET /"));
+    assert!(!def.identify.account_id.starts_with('/'));
+    assert_eq!(
+        def.hooks.get("classify").map(String::as_str),
+        Some("acme_magic")
+    );
+    assert!(def.hooks.contains_key("colour"));
+    assert!(def.api.hosts.iter().any(|h| h.contains("{region}")));
+    assert!(def.api.headers.contains_key("Authorization"));
+    let distinct: std::collections::BTreeSet<_> = PLANTED.iter().collect();
+    assert_eq!(distinct.len(), PLANTED.len(), "one entry per mistake");
+}
+
 #[tokio::test]
 async fn a_definition_with_mistakes_fails_the_check_with_every_problem_named() {
     let def = defs::parse(WITH_MISTAKES).expect("it parses: the mistakes are in meaning");
     let catalog = catalog(vec![def.clone()], vec![(def, oauth_secrets())]);
     match catalog.check().await {
         Err(Error::Invalid(problems)) => {
-            for named in ["acme", "acme_magic", "colour", "region", "Authorization"] {
-                assert!(
-                    problems.contains(named),
-                    "the check names `{named}` among every problem: {problems}"
-                );
-            }
+            // One problem per line when there are lines; otherwise the
+            // whole text must hold both.
+            let missing: Vec<String> = PLANTED
+                .iter()
+                .filter(|(path, word)| {
+                    !problems
+                        .lines()
+                        .any(|line| line.contains(path) && line.contains(word))
+                })
+                .map(|(path, word)| format!("{path} {word}").trim_end().to_owned())
+                .collect();
+            assert!(
+                missing.is_empty(),
+                "the check collects every problem and says where each is; missing {missing:?} in:\n{problems}"
+            );
         }
         other => panic!("expected Invalid with every problem, got {other:?}"),
     }
