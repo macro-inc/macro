@@ -9,7 +9,13 @@ export const TLS_PORT = 443;
 export const HTTP_PORT = 80;
 
 /** Paths the public ALB forwards; every other path is a 404 at the listener. */
-export const PUBLIC_PATHS = ['/connect/*', '/v1/oauth/*', '/health'] as const;
+/** `/installed` is where a marketplace install lands (the core redirects there). */
+export const PUBLIC_PATHS = [
+  '/connect/*',
+  '/v1/oauth/*',
+  '/installed',
+  '/health',
+] as const;
 /** WAF rate limit: requests per IP in each 5-minute window on these paths. */
 export const RATE_LIMITED_PATH_PREFIXES = ['/connect/', '/v1/oauth/'] as const;
 export const RATE_LIMIT_PER_5_MINUTES = 300;

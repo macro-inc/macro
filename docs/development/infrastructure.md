@@ -218,7 +218,7 @@ older attempt; any other download error fails the job.
   through a PrivateLink endpoint service; its only consumer is an interface
   endpoint in the shared VPC whose security group admits only
   agent_harness_service and document_storage_service. An internet-facing ALB
-  behind WAF serves only `/connect/*`, `/v1/oauth/*` and `/health`; every other
+  behind WAF serves only `/connect/*`, `/v1/oauth/*`, `/installed` and `/health`; every other
   path gets a 404 at the listener. Dev and prod differ only in data (hostnames,
   CIDR, OAuth clients), never in sizes or protections. Don't copy this either.
 - Dev MacroDB's primary and replica are both configured as `db.t4g.large`

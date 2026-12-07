@@ -294,7 +294,11 @@ describe('public edge', () => {
     const rules = ofType('aws:lb/listenerRule:ListenerRule');
     expect(rules).toHaveLength(1);
     expect(rules[0].inputs.conditions).toEqual([
-      { pathPattern: { values: ['/connect/*', '/v1/oauth/*', '/health'] } },
+      {
+        pathPattern: {
+          values: ['/connect/*', '/v1/oauth/*', '/installed', '/health'],
+        },
+      },
     ]);
     expect(
       one('aws:lb/targetGroup:TargetGroup', 'connector-service-dev-public')

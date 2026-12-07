@@ -27,7 +27,7 @@ before changing a stack.
   internal ALB.
 - `connector-service` is off the gateway too: its own VPC per stack, an NLB
   and PrivateLink for the private API (agent harness and DSS only), and a
-  WAF-fronted ALB serving only `/connect/*`, `/v1/oauth/*` and `/health`.
+  WAF-fronted ALB serving only `/connect/*`, `/v1/oauth/*`, `/installed` and `/health`.
 - `MacroConfig` sees only `APP_SECRETS_JSON` in ECS: values infra produces go
   into Doppler, not container `environment:`.
 - Secrets live in the service's Doppler project, nowhere else. Don't create

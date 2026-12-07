@@ -25,8 +25,8 @@ boundaries are, and what the design leaves open. Operating it:
 ## Trust boundaries
 
 **Public edge.** An internet-facing ALB behind WAF forwards only `/connect/*`,
-`/v1/oauth/*` and `/health` to the public listener (port 8081); every other
-path is a 404 at the listener (`infra/stacks/connector-service/constants.ts:12`,
+`/v1/oauth/*`, `/installed` and `/health` to the public listener (port 8081); every other
+path is a 404 at the listener (`infra/stacks/connector-service/constants.ts:13`,
 `public-edge.ts:119-125`). That listener serves only the hosted pages, the OAuth
 callback and the client metadata documents (`crates/connector/connector/inbound/src/lib.rs:201`);
 the private routes are a separate router on a separate port and are never
