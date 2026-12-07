@@ -210,10 +210,7 @@ async fn an_oversized_body_is_refused_before_verification() {
         .header(EVENT_ID_HEADER, "e")
         .body(Body::from(oversized))
         .unwrap();
-    assert_eq!(
-        send(&router, unsigned).await,
-        StatusCode::PAYLOAD_TOO_LARGE
-    );
+    assert_eq!(send(&router, unsigned).await, StatusCode::PAYLOAD_TOO_LARGE);
     // Just under the limit is read, and refused only as unsigned.
     let under = Request::post(EVENTS_PATH)
         .header(EVENT_ID_HEADER, "e")
