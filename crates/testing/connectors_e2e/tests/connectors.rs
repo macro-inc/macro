@@ -102,6 +102,26 @@ async fn connector_service_connection_works_end_to_end() -> Result<(), Report> {
         connector.mcp,
         "a connector service connection provides MCP: {connector:?}"
     );
+
+    // Only the service's confirmation records a hosted connection: a
+    // `{session, confirm}` it never issued is refused, and the connection
+    // already made stays as it was.
+    let key = app_key(&app);
+    let forged = suite
+        .flagged
+        .complete_connect_with_raw(&key, "connectors-e2e-no-such-session", "not-a-code")
+        .await?;
+    assert_eq!(
+        forged.status, 404,
+        "completing {key} with a flow the service never began: {}",
+        forged.body
+    );
+    let after = suite
+        .flagged
+        .connector(&key)
+        .await?
+        .ok_or_else(|| report!("{key} is not listed after a refused completion"))?;
+    assert_eq!(after.status, Status::Connected, "{key}: {after:?}");
     Ok(())
 }
 
@@ -220,8 +240,8 @@ async fn removing_a_hosted_connection_disconnects_it() -> Result<(), Report> {
 }
 
 /// The checks every hosted source shares, on an app `account` connected
-/// with consent already given: it lists as connected, completing again
-/// keeps it connected, the catalog and the connect step answer, an agent
+/// with consent already given: it lists as connected, completing without a
+/// hosted flow's `{session, confirm}` answers it as it stands (connected), the catalog and the connect step answer, an agent
 /// loads and calls its tools, and disabling turns it off until enabled.
 async fn hosted_app_cycle(account: &Account, slug: &str) -> Result<Connector, Report> {
     let key = app_key(slug);

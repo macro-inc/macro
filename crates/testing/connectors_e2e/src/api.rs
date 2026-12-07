@@ -234,8 +234,27 @@ impl Account {
         decode(body, &path)
     }
 
-    /// `POST /connectors/{key}/complete`: record a connection whose consent
-    /// is already given.
+    /// `POST /connectors/{key}/complete` with the `{session, confirm}` a
+    /// hosted connect page sends the browser back with, answered as it is.
+    pub async fn complete_connect_with_raw(
+        &self,
+        key: &str,
+        session: &str,
+        confirm: &str,
+    ) -> Result<Response, Report> {
+        self.call(
+            Service::Cognition,
+            Method::POST,
+            &format!("/connectors/{key}/complete"),
+            Some(json!({ "session": session, "confirm": confirm })),
+        )
+        .await
+    }
+
+    /// `POST /connectors/{key}/complete` without a body: the connection
+    /// already made, as it stands. Only a hosted page's `{session, confirm}`
+    /// records a new hosted connection; the suite has no browser to bring
+    /// one back, so it reads connections made in Settings.
     pub async fn complete_connect(&self, key: &str) -> Result<Connector, Report> {
         let path = format!("/connectors/{key}/complete");
         let body = self
