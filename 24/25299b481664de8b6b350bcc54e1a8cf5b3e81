@@ -1,0 +1,108 @@
+apps/web/src/features/calendar/components/CalendarGrid.tsx
+  s_5a651592933767::t_4a508d416e91d3 76,79,96,381,412-423,624-637,935
+apps/web/src/features/calendar/types.test.ts
+  s_5a651592933767::t_4a508d416e91d3 13-21,445-784
+apps/web/src/features/calendar/utils/event-interaction.ts
+  s_5a651592933767::t_4a508d416e91d3 1,5,7,63-185
+  s_5a651592933767::t_4509453590843b 186
+apps/web/src/features/calendar/calendar.css
+  s_5a651592933767::t_4a508d416e91d3 1282-1299
+apps/web/src/features/database/README.md
+  s_5a651592933767::t_4a508d416e91d3 106
+apps/web/src/features/property/README.md
+  s_5a651592933767::t_4a508d416e91d3 306
+docs/agent-guide/calendar.md
+  s_5a651592933767::t_4a508d416e91d3 1128
+docs/agent-guide/crm.md
+  s_5a651592933767::t_4a508d416e91d3 103,265,510,1115
+docs/runbooks/media/connector-import/README.md
+  s_5a651592933767::t_4a508d416e91d3 3
+apps/web/src/lib/core/auth/native-auth.ts
+  s_5a651592933767::t_4a508d416e91d3 64-68,77
+docs/agent-guide/observability.md
+  s_5a651592933767::t_4a508d416e91d3 796-797
+docs/agent-guide/documents.md
+  s_5a651592933767::t_4a508d416e91d3 331,367,3606
+docs/agent-guide/setup-cards.md
+  s_5a651592933767::t_4a508d416e91d3 126
+docs/agent-guide/email.md
+  s_5a651592933767::t_4a508d416e91d3 580
+docs/agent-guide/databases.md
+  s_5a651592933767::t_4a508d416e91d3 174
+apps/web/src/features/calendar/types.ts
+  s_5a651592933767::t_4a508d416e91d3 15-18,368-372
+apps/web/src/lib/i18n/locales/en/calendar.ts
+  s_5a651592933767::t_4a508d416e91d3 578-582
+docs/agent-guide/ai-chat.md
+  s_5a651592933767::t_35801035bf71ae 730-731
+  s_5a651592933767::t_4a508d416e91d3 169,519,2573-2575,2949-2952
+docs/agent-guide/settings.md
+  s_5a651592933767::t_4a508d416e91d3 232,475-476,648
+apps/web/src/lib/core/auth/native-auth.test.ts
+  s_5a651592933767::t_4a508d416e91d3 78
+apps/web/src/lib/core/component/AI/component/tool/email/DraftComposer.tsx
+  s_5a651592933767::t_4a508d416e91d3 401-403
+docs/design/call-chat-in-channel.md
+  s_5a651592933767::t_4a508d416e91d3 330-333
+apps/web/src/features/block-database/queries/editor-api.test.ts
+  s_5a651592933767::t_4a508d416e91d3 8
+docs/agent-guide/channels.md
+  s_5a651592933767::t_4a508d416e91d3 125,146,2069
+apps/web/src/components/app/AGENTS.md
+  s_5a651592933767::t_4a508d416e91d3 37-38
+apps/web/src/features/calendar/browser-test/grid.browser.e2e.ts
+  s_5a651592933767::t_4a508d416e91d3 1-7,13,68,76,82,84,336-726
+apps/web/src/features/calendar/components/LockedEventDragFeedback.tsx
+  s_5a651592933767::t_4a508d416e91d3 1-272
+apps/web/src/features/crm/README.md
+  s_5a651592933767::t_4a508d416e91d3 117,313,503,519
+apps/web/src/features/channel/docs/sticky-scrolling.md
+  s_5a651592933767::t_4a508d416e91d3 114
+docs/agent-guide/passwords.md
+  s_5a651592933767::t_4a508d416e91d3 187
+docs/agent-guide/calls.md
+  s_5a651592933767::t_4a508d416e91d3 1048-1049
+docs/agent-guide/toasts.md
+  s_5a651592933767::t_4a508d416e91d3 16-17
+docs/agent-guide/search.md
+  s_5a651592933767::t_4a508d416e91d3 25
+apps/web/src/features/calendar/browser-test/grid.tsx
+  s_5a651592933767::t_4a508d416e91d3 3,11,19,66-85,88-93,113-118,120-127,146-153
+  s_5a651592933767::t_50a53c84f42d78 154
+packages/lexical-core/AGENTS.md
+  s_5a651592933767::t_4a508d416e91d3 13
+docs/agent-guide/files.md
+  s_5a651592933767::t_4a508d416e91d3 38,316,399,667
+docs/agent-guide/notifications.md
+  s_5a651592933767::t_4a508d416e91d3 706
+apps/web/src/features/changes/README.md
+  s_5a651592933767::t_4a508d416e91d3 82
+apps/web/src/features/block-database/queries/rename-data.ts
+  s_5a651592933767::t_4a508d416e91d3 1-57
+docs/agent-guide/navigation.md
+  s_5a651592933767::t_4a508d416e91d3 315,1587,2083-2086,2379
+postmortems/2026/2026-11-04-pr9571-keep-review-cards-live-without-locking-during.md
+  s_5a651592933767::t_4a508d416e91d3 18,35
+postmortems/2026/2026-12-07-pr14531-avoid-saving-untouched-review-cards-on-mount.md
+  s_5a651592933767::t_4a508d416e91d3 1-49
+rules/ast-grep/web-no-src-browser-test.yml
+  s_5a651592933767::t_4a508d416e91d3 12,24,36
+apps/web/src/features/email-compose/browser-test/agent-review.app.e2e.ts
+  s_5a651592933767::t_4a508d416e91d3 81-106,129-228,275,295,347,349,351,358,370
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2425299b481664de8b6b350bcc54e1a8cf5b3e81",
+  "prompts": {},
+  "sessions": {
+    "s_5a651592933767": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c8a8b846-2494-41f0-a8c3-9df6a23aa743",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
