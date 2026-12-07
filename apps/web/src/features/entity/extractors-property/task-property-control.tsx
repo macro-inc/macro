@@ -8,7 +8,10 @@ import { soupPropertyToProperty } from './property-helpers';
 
 /** Compact status and priority editors before the task title. */
 export function TaskPropertyControl(props: {
-  entity: Pick<TaskEntityWithProperties, 'id' | 'properties' | 'subType'>;
+  entity: Pick<
+    TaskEntityWithProperties,
+    'id' | 'properties' | 'subType' | 'isBlocked'
+  >;
   property: 'status' | 'priority';
   /** False shows the value without offering to change it. */
   canEdit?: boolean;
@@ -47,6 +50,8 @@ export function TaskPropertyControl(props: {
       property={property()}
       canEdit={props.canEdit ?? true}
       completed={props.entity.subType.is_completed}
+      blocked={props.entity.isBlocked}
+      taskId={props.property === 'status' ? props.entity.id : undefined}
       onSave={(property, apiValues) =>
         save.mutateAsync({
           properties: [

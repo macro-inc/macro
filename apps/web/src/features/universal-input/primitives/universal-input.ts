@@ -147,7 +147,13 @@ export function createUniversalInput(source: InputCapabilities) {
         const intent = inferIntent(response.scores);
         batch(() => {
           setScores(response.scores);
-          setDraft((current) => ({ ...current, intent }));
+          setDraft((current) => ({
+            ...current,
+            intent,
+            ...(input.revision === revision() && {
+              inferred: { ...current.inferred, scores: response.scores },
+            }),
+          }));
           setClassifiedRevision(input.revision);
           setClassificationError('');
           seed();
@@ -161,7 +167,11 @@ export function createUniversalInput(source: InputCapabilities) {
         });
         observePrediction({ ...input, intent }, 'classify', 'applied');
         // A newly recognized type extracts the newest text on its own queue.
-        extractionQueue.enqueue(intent !== previousIntent);
+        if (
+          extracted()?.revision !== revision() ||
+          extracted()?.intent !== intent
+        )
+          extractionQueue.enqueue(intent !== previousIntent);
       } catch (failure) {
         if (!usable(input.decision) || revision() !== input.revision) {
           observePrediction(input, 'classify', 'discarded', failure);
@@ -266,6 +276,10 @@ export function createUniversalInput(source: InputCapabilities) {
               response.suggestions
             ),
           },
+          inferred: {
+            ...current.inferred,
+            extracted: { intent: input.intent, suggested: [...suggested] },
+          },
         }));
         setExtractionError('');
         setExtracted({ revision: input.revision, intent: input.intent });
@@ -280,7 +294,13 @@ export function createUniversalInput(source: InputCapabilities) {
           return;
         }
         observePrediction(input, 'extract', 'error', failure);
-        setDraft((current) => updateDraftText(current, current.text));
+        setDraft((current) => ({
+          ...updateDraftText(current, current.text),
+          inferred: current.inferred && {
+            ...current.inferred,
+            extracted: undefined,
+          },
+        }));
         seed();
         setExtractionError(
           failure instanceof Error
@@ -293,6 +313,9 @@ export function createUniversalInput(source: InputCapabilities) {
   });
   const changed = (reason: 'text' | 'type' | 'field') => {
     setRevision((value) => value + 1);
+    setDraft((current) =>
+      current.inferred ? { ...current, inferred: undefined } : current
+    );
     setClassificationError('');
     setExtractionError('');
     setSubmissionError('');
@@ -530,17 +553,32 @@ export function createUniversalInput(source: InputCapabilities) {
     await complete(input, 'save-email-draft', source.saveEmailDraft);
   };
   if (draft().text.trim()) {
+    const { intent, inferred } = draft();
+    const restoredExtraction =
+      !!intent && inferred?.extracted?.intent === intent;
+    // A draft brought back keeps what inference found for it.
+    if (inferred?.scores) {
+      setScores(inferred.scores);
+      setClassifiedRevision(revision());
+    }
+    if (restoredExtraction && inferred?.extracted) {
+      suggestedFields.set(intent, new Set(inferred.extracted.suggested));
+      setExtracted({ revision: revision(), intent });
+    }
+    seed();
     source.observe?.({
       event: 'changed',
       draftId: submissionId,
       revision: revision(),
       length: draft().text.length,
       reason: 'text',
-      intent: draft().intent,
+      intent,
+      // Only when nothing is inferred again, so its fields are ready at once.
+      ...((!!inferred?.scores || restoredExtraction) &&
+        !pending() && { restoredInference: true }),
     });
-    seed();
-    classificationQueue.enqueue();
-    extractionQueue.enqueue();
+    if (classifiedRevision() !== revision()) classificationQueue.enqueue();
+    if (extracted()?.revision !== revision()) extractionQueue.enqueue();
   }
   onCleanup(() => {
     disposed = true;

@@ -128,8 +128,9 @@ pub struct FoundSecret<'text> {
 
 /// Every secret of a known shape in `text`, in order, without masking
 /// anything: for a tool that replaces them its own way (the agent-fold
-/// fixture sanitizer gives each a distinct placeholder). Random-looking
-/// strings are not looked for.
+/// fixture sanitizer gives each a distinct placeholder). A secret may sit in
+/// another's hint (a token in a URL's scheme). Random-looking strings are
+/// not looked for.
 pub fn find_shapes(text: &str) -> Vec<FoundSecret<'_>> {
     shapes::scan(text)
         .into_iter()

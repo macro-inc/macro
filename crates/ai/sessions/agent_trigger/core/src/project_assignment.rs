@@ -287,12 +287,19 @@ impl<P: ProjectAgentInheritance, I: ProjectMemberships, A: ProjectAssignmentAcce
         match inherited {
             Ok(()) => {}
             Err(
-                error @ (PropertiesErr::Repo(_) | PropertiesErr::PermissionServiceNotConfigured),
+                error @ (PropertiesErr::Repo(_)
+                | PropertiesErr::DependencyContended
+                | PropertiesErr::PermissionServiceNotConfigured),
             ) => {
                 return Err(error.into());
             }
             Err(
                 error @ (PropertiesErr::Validation(_)
+                | PropertiesErr::TaskCompletionBlocked
+                | PropertiesErr::DependencyCycle
+                | PropertiesErr::DependencySelfReference
+                | PropertiesErr::DependencyAccessDenied
+                | PropertiesErr::DependencyOptionDeltaUnsupported
                 | PropertiesErr::PermissionDenied
                 | PropertiesErr::NotFound
                 | PropertiesErr::OptionNotFound

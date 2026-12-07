@@ -3,7 +3,7 @@
  * Text Box section, and the table Layout tab), as `formatBody` directions.
  */
 
-import type { TextDirection } from '@core/pptx-engine/types';
+import type { TextDirection, TextDirectionName } from '@core/pptx-engine/types';
 
 /** The menu's choices, in PowerPoint's order and wording. */
 export const TEXT_DIRECTIONS: { value: TextDirection; label: string }[] = [
@@ -20,8 +20,15 @@ const OTHER_DIRECTIONS: { value: TextDirection; label: string }[] = [
   { value: 'wordArtVertRtl', label: 'Stacked, right to left' },
 ];
 
+/** `name` as `formatBody` takes it, or undefined for one the editor has no choice for. */
+export const knownDirection = (
+  name: TextDirectionName
+): TextDirection | undefined =>
+  [...TEXT_DIRECTIONS, ...OTHER_DIRECTIONS].find((d) => d.value === name)
+    ?.value;
+
 /** The choices to offer when `current` is the selection's direction. */
-export const directionChoices = (current: TextDirection) => [
+export const directionChoices = (current: TextDirectionName) => [
   ...TEXT_DIRECTIONS,
   ...OTHER_DIRECTIONS.filter((d) => d.value === current),
 ];

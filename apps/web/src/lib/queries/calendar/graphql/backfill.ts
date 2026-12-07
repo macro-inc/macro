@@ -1,5 +1,10 @@
-import { getCalendarSupportedRange } from '@app/features/calendar/utils/calendar-supported-range';
+import {
+  clipCalendarDisplayRange,
+  getCalendarSupportedRange,
+  isCalendarRangeSupported,
+} from '@app/features/calendar/utils/calendar-supported-range';
 import type { CacheHost } from '@graphql-cache/index';
+import { Telemetry } from '@macro-inc/observability';
 import type { CalendarOccurrenceQueryRange } from '../keys';
 import { createCalendarOccurrenceQueryRange } from '../occurrences';
 import {
@@ -53,10 +58,27 @@ const sleep = (ms: number, signal: AbortSignal) =>
   });
 
 /**
+ * The part of a planned month the server still serves. A lane can outlive
+ * the day it planned on (a long run, a sleeping laptop), and the served
+ * history moves forward at every local midnight.
+ */
+function servedPart(
+  month: CalendarOccurrenceQueryRange,
+  now: Date
+): CalendarOccurrenceQueryRange | undefined {
+  const served = clipCalendarDisplayRange(
+    new Date(month.start),
+    new Date(month.end),
+    now
+  );
+  return served && createCalendarOccurrenceQueryRange(served.start, served.end);
+}
+
+/**
  * Fetches one gap window, retrying with backoff. A hydration can fail for
  * transient reasons, such as a foreground write superseding it, so one failed
- * window must not end the lane; a window that keeps failing is left as a gap
- * for the next lane to retry.
+ * window must not end the lane; a window that keeps failing, or that the
+ * served range has moved past, is left as a gap for the next lane.
  */
 async function backfillWindow(
   host: Pick<CacheHost, 'calendarCommit'>,
@@ -65,22 +87,44 @@ async function backfillWindow(
     signal: AbortSignal;
     fetchPage: FetchCalendarOccurrencePage;
     delayMs: number;
+    now: () => Date;
   }
 ): Promise<void> {
   const { signal } = options;
-  for (let attempt = 1; ; attempt += 1) {
-    try {
-      await fetchCalendarWindow(host, window, options.fetchPage, signal);
-      return;
-    } catch (error) {
-      if (signal.aborted) return;
-      if (attempt >= WINDOW_ATTEMPTS) {
-        console.warn('Calendar backfill skipped a window', error);
+  await Telemetry.span('calendar.backfill_window', async (span) => {
+    span.setAttr('calendar.backfill.start_date', window.input.startDate ?? '');
+    span.setAttr('calendar.backfill.end_date', window.input.endDate ?? '');
+    for (let attempt = 1; ; attempt += 1) {
+      span.setAttr('calendar.backfill.attempts', attempt);
+      if (!isCalendarRangeSupported(window.input, options.now())) {
+        span.setAttr('calendar.backfill.outcome', 'out_of_range');
         return;
       }
-      await sleep(options.delayMs * attempt, signal);
+      try {
+        await fetchCalendarWindow(
+          host,
+          window,
+          options.fetchPage,
+          signal,
+          span
+        );
+        span.setAttr('calendar.backfill.outcome', 'fetched');
+        return;
+      } catch (error) {
+        if (signal.aborted) {
+          span.setAttr('calendar.backfill.outcome', 'aborted');
+          return;
+        }
+        if (attempt >= WINDOW_ATTEMPTS) {
+          console.warn('Calendar backfill skipped a window', error);
+          span.setAttr('calendar.backfill.outcome', 'failed');
+          span.error(error);
+          return;
+        }
+        await sleep(options.delayMs * attempt, signal);
+      }
     }
-  }
+  });
 }
 
 /**
@@ -92,15 +136,18 @@ export async function runCalendarBackfill(
   host: Pick<CacheHost, 'calendarRange' | 'calendarCommit'>,
   options: {
     signal: AbortSignal;
-    now?: Date;
+    now?: () => Date;
     fetchPage?: FetchCalendarOccurrencePage;
     delayMs?: number;
   }
 ): Promise<void> {
   const { signal } = options;
   const delayMs = options.delayMs ?? CHUNK_DELAY_MS;
-  for (const range of calendarBackfillMonths(options.now)) {
+  const now = options.now ?? (() => new Date());
+  for (const month of calendarBackfillMonths(now())) {
     if (signal.aborted) return;
+    const range = servedPart(month, now());
+    if (!range) continue;
     const result = await host.calendarRange(toCalendarRangeArgs(range));
     if (result.kind === 'unsupported') return;
     if (result.gaps.length === 0) continue;
@@ -110,6 +157,7 @@ export async function runCalendarBackfill(
         signal,
         fetchPage: options.fetchPage ?? hydrateCalendarOccurrencePage,
         delayMs,
+        now,
       });
     }
     await sleep(delayMs, signal);

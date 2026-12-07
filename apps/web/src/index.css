@@ -2070,11 +2070,13 @@ input[type="number"] {
 }
 
 /* Cmd+F in a list (list-find-highlight.ts): every match on screen, and the
-   one the last jump landed on. */
-::highlight(list-find) {
+   one the last jump landed on. Limit style matching to the rows that draw them. */
+[data-list-find-key]::highlight(list-find),
+[data-list-find-key] ::highlight(list-find) {
   background-color: rgb(from var(--color-accent) r g b / 0.2);
 }
-::highlight(list-find-active) {
+[data-list-find-key]::highlight(list-find-active),
+[data-list-find-key] ::highlight(list-find-active) {
   color: var(--color-accent-ink);
   background-color: rgb(from var(--color-accent) r g b / 0.45);
 }

@@ -359,6 +359,18 @@ export function TraceFlow(props: {
 }
 
 /**
+ * Renders work the reader does not wait for, such as content built off screen
+ * ahead of need: loads inside it never hold the enclosing flow open.
+ */
+export function OutsideFlow(props: { children: JSX.Element }): JSX.Element {
+  return (
+    <FlowContext.Provider value={undefined}>
+      {props.children}
+    </FlowContext.Provider>
+  );
+}
+
+/**
  * Times a loading phase of the enclosing flow: a child span runs while
  * `pending()` is true and holds the flow open, each time it starts loading
  * while the flow is open, and moves to a keyed flow that restarts mid-load. If it is already loaded when the flow reaches it (a

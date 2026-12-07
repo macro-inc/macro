@@ -127,6 +127,19 @@ afterEach(() => {
 });
 
 describe('open event outside press', () => {
+  it('handles a mouse press when the environment has no PointerEvent constructor', () => {
+    mountGrid();
+    const press = new MouseEvent('mousedown', { button: 0 });
+    Object.defineProperty(press, 'target', { value: element('slot') });
+    vi.stubGlobal('PointerEvent', undefined);
+    try {
+      expect(classifyOpenEventOutsidePress(press)).toBe('close');
+      expect(consumeSuppressedCalendarDateSelection()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('closes event details on an empty grid press without starting a new event', () => {
     mountGrid();
     const slot = document.getElementById('slot');

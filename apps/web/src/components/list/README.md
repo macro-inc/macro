@@ -135,10 +135,10 @@ Soup GraphQL pages of 100 with each kind's text predicate). Register Cmd+F
 with `useListFindHotkeys` on the scope the list's `useViewControlHotkeys`
 uses; that hook moves the search box to Cmd+Shift+F.
 
-`browser-test/list-find.browser.e2e.ts` runs the controller over a
+`tests/functional/list-find.spec.ts` runs the controller over a
 100,000-row synthetic list that counts every request (scenarios S1-S11 and
 S14 of the find test plan; each prints a `FIND-METRIC` line):
-`bunx playwright test --config src/components/list/browser-test/playwright.config.ts list-find`.
+`bunx playwright test --config tests/functional/playwright.config.ts list-find`.
 
 ## Applying the pattern
 

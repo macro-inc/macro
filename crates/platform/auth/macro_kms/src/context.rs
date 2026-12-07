@@ -71,11 +71,10 @@ impl EncryptionContext {
     /// The exact KMS context, and for envelopes the exact associated data,
     /// that a feature's rows were written with before this crate existed.
     ///
-    /// Only for the three features whose rows predate the standard layout
+    /// Only for the features whose rows predate the standard layout
     /// (Microsoft refresh tokens, Codex connections, teammate browser
-    /// proxies), until a migration re-encrypts their rows; the ast-grep rule
-    /// `kms-only-through-macro-kms` refuses it anywhere else. New code uses
-    /// [`EncryptionContext::new`].
+    /// proxies, IMAP credentials), until a migration re-encrypts their rows.
+    /// New code uses [`EncryptionContext::new`].
     pub fn unmigrated(
         purpose: Purpose,
         version: SchemeVersion,

@@ -47,6 +47,7 @@ export default defineConfig(async (environment) => {
             directory,
             'optimistic-mutations/index.html'
           ),
+          listFind: resolve(directory, 'list-find/index.html'),
           whatsappLinked: resolve(directory, 'whatsapp-linked/index.html'),
         },
       },
