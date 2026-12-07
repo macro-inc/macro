@@ -18,6 +18,39 @@ const pendingRemovals = new WeakMap<
   Map<string, { account: QueryAccount; link: EmailLink; announced: boolean }>
 >();
 const [removalVersion, setRemovalVersion] = createSignal(0);
+const inFlightRemovals = new WeakMap<
+  QueryClient,
+  Set<{ account: QueryAccount; link: EmailLink }>
+>();
+
+/** Keep concurrent disconnects optimistic until each request settles. */
+export function beginInboxRemoval(
+  client: QueryClient,
+  account: QueryAccount,
+  link: EmailLink
+): { link: EmailLink; finish: () => void } {
+  let inFlight = inFlightRemovals.get(client);
+  if (!inFlight) {
+    inFlight = new Set();
+    inFlightRemovals.set(client, inFlight);
+  }
+  // A repeated request must roll back to the original link, never to another
+  // request's optimistic `removing` snapshot.
+  const original = [...inFlight].find(
+    (removal) =>
+      removal.link.id === link.id &&
+      removal.account.userId === account.userId &&
+      removal.account.session === account.session
+  )?.link;
+  const removal = { account, link: original ?? link };
+  inFlight.add(removal);
+  return {
+    link: removal.link,
+    finish: () => {
+      inFlight.delete(removal);
+    },
+  };
+}
 
 export function confirmedInboxRemovalIds(
   client: QueryClient,
@@ -35,19 +68,42 @@ export function confirmedInboxRemovalIds(
   );
 }
 
-/** Older servers omit removal state; keep successful disconnects disabled locally. */
-export function withConfirmedInboxRemovals(
+/** Preserve pending disconnects across refetches and confirmations on older servers. */
+export function withInboxRemovals(
   client: QueryClient,
   account: QueryAccount,
   response: ListLinksResponse
 ): ListLinksResponse {
-  const confirmed = confirmedInboxRemovalIds(client, account);
+  const removing = new Set(confirmedInboxRemovalIds(client, account));
+  for (const removal of inFlightRemovals.get(client) ?? []) {
+    if (
+      removal.account.userId === account.userId &&
+      removal.account.session === account.session
+    )
+      removing.add(removal.link.id);
+  }
   return {
     ...response,
-    links: response.links.map((link) =>
-      confirmed.has(link.id) ? { ...link, removing: true } : link
-    ),
+    links: response.links.flatMap((link) => {
+      if (!removing.has(link.id)) return [link];
+      return link.macro_id === account.userId
+        ? [{ ...link, removing: true }]
+        : [];
+    }),
   };
+}
+
+/** Restore only this failed request, preserving other removals and fresh rows. */
+export function rollbackInboxRemoval(
+  client: QueryClient,
+  account: QueryAccount,
+  current: ListLinksResponse,
+  link: EmailLink
+): ListLinksResponse {
+  const links = current.links.some((entry) => entry.id === link.id)
+    ? current.links.map((entry) => (entry.id === link.id ? link : entry))
+    : [...current.links, link];
+  return withInboxRemovals(client, account, { ...current, links });
 }
 
 export function rememberInboxRemoval(
@@ -66,6 +122,7 @@ export function rememberInboxRemoval(
 }
 
 export function forgetInboxRemovals(client: QueryClient): void {
+  inFlightRemovals.delete(client);
   if (pendingRemovals.delete(client))
     setRemovalVersion((version) => version + 1);
 }

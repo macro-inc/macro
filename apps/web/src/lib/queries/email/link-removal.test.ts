@@ -3,12 +3,14 @@ import { QueryClient } from '@tanstack/solid-query';
 import { createMemo, createRoot } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import {
+  beginInboxRemoval,
   confirmedInboxRemovalIds,
   finishedRemovals,
   forgetInboxRemovals,
   rememberInboxRemoval,
+  rollbackInboxRemoval,
   usableLinks,
-  withConfirmedInboxRemovals,
+  withInboxRemovals,
   withInboxRemoved,
 } from './link-removal';
 
@@ -44,20 +46,41 @@ describe('usableLinks', () => {
 describe('confirmed removal state', () => {
   const account = { userId: VIEWER, session: 1 };
 
+  it('keeps another pending disconnect disabled through a successful disconnect refetch, then restores it on failure', () => {
+    const client = new QueryClient();
+    const response = { links: [link('succeeded'), link('pending')] };
+    const finishFirst = beginInboxRemoval(client, account, link('succeeded'));
+    const finishSecond = beginInboxRemoval(client, account, link('pending'));
+    rememberInboxRemoval(client, account, response.links[0]);
+    finishFirst.finish();
+
+    expect(
+      ids(usableLinks(withInboxRemovals(client, account, response).links))
+    ).toEqual([]);
+    // A failed request has no durable confirmation or completion notification.
+    finishSecond.finish();
+    expect(
+      ids(usableLinks(withInboxRemovals(client, account, response).links))
+    ).toEqual(['pending']);
+    expect(finishedRemovals(client, account, { links: [] })).toEqual([
+      response.links[0],
+    ]);
+  });
+
   it('survives old-server refetches and stale catalogs after completion', () => {
     const client = new QueryClient();
     const inbox = link('a');
     const oldServer = { links: [inbox, link('b')] };
     rememberInboxRemoval(client, account, inbox);
     for (let read = 0; read < 2; read++) {
-      const response = withConfirmedInboxRemovals(client, account, oldServer);
+      const response = withInboxRemovals(client, account, oldServer);
       expect(response.links[0].removing).toBe(true);
       expect(response.links[1].removing).toBeUndefined();
       expect(ids(usableLinks(response.links))).toEqual(['b']);
     }
     expect(finishedRemovals(client, account, { links: [] })).toEqual([inbox]);
     expect(
-      withConfirmedInboxRemovals(client, account, oldServer).links[0].removing
+      withInboxRemovals(client, account, oldServer).links[0].removing
     ).toBe(true);
     expect(finishedRemovals(client, account, { links: [] })).toEqual([]);
     expect(oldServer.links[0].removing).toBeUndefined();
@@ -65,6 +88,48 @@ describe('confirmed removal state', () => {
     expect(
       confirmedInboxRemovalIds(client, { ...account, session: 2 }).size
     ).toBe(0);
+  });
+
+  it('scopes pending removals to their tab and session and clears them independently', () => {
+    const client = new QueryClient();
+    const response = {
+      links: [link('owned'), link('shared', { macro_id: 'macro|other' })],
+    };
+    const finishFirst = beginInboxRemoval(client, account, link('owned'));
+    const finishSecond = beginInboxRemoval(client, account, link('owned'));
+    beginInboxRemoval(client, account, response.links[1]);
+    finishFirst.finish();
+    const pending = withInboxRemovals(client, account, response);
+    expect(ids(pending.links)).toEqual(['owned']);
+    expect(ids(usableLinks(pending.links))).toEqual([]);
+    expect(withInboxRemovals(new QueryClient(), account, response)).toEqual(
+      response
+    );
+    expect(
+      withInboxRemovals(client, { ...account, session: 2 }, response)
+    ).toEqual(response);
+    expect(
+      withInboxRemovals(client, { ...account, userId: 'macro|other' }, response)
+    ).toEqual(response);
+
+    forgetInboxRemovals(client);
+    const finishNewSession = beginInboxRemoval(
+      client,
+      { ...account, session: 2 },
+      link('owned')
+    );
+    finishSecond.finish();
+    expect(
+      ids(
+        usableLinks(
+          withInboxRemovals(client, { ...account, session: 2 }, response).links
+        )
+      )
+    ).toEqual(['shared']);
+    finishNewSession.finish();
+    expect(
+      withInboxRemovals(client, { ...account, session: 2 }, response)
+    ).toEqual(response);
   });
 
   it('updates a mounted catalog projection and clears it when the session resets', () => {
@@ -86,15 +151,70 @@ describe('confirmed removal state', () => {
     }
   });
 
+  it.each([false, true])(
+    'restores two failed disconnects in either settlement order (reverse=%s)',
+    (reverse) => {
+      const client = new QueryClient();
+      let current = { links: [link('a'), link('b')] };
+      const first = beginInboxRemoval(client, account, current.links[0]);
+      current = withInboxRemovals(client, account, current);
+      const second = beginInboxRemoval(client, account, current.links[1]);
+      current = withInboxRemovals(client, account, current);
+      const requests = reverse ? [second, first] : [first, second];
+
+      requests[0].finish();
+      current = rollbackInboxRemoval(
+        client,
+        account,
+        current,
+        requests[0].link
+      );
+      expect(ids(usableLinks(current.links))).toEqual([requests[0].link.id]);
+      requests[1].finish();
+      current = rollbackInboxRemoval(
+        client,
+        account,
+        current,
+        requests[1].link
+      );
+      expect(ids(usableLinks(current.links))).toEqual(['a', 'b']);
+    }
+  );
+
+  it('does not restore a successfully removed shared inbox when another disconnect fails', () => {
+    const client = new QueryClient();
+    let current = {
+      links: [link('failed'), link('shared', { macro_id: 'macro|other' })],
+    };
+    const failed = beginInboxRemoval(client, account, current.links[0]);
+    current = withInboxRemovals(client, account, current);
+    const shared = beginInboxRemoval(client, account, current.links[1]);
+    current = withInboxRemovals(client, account, current);
+    shared.finish();
+    failed.finish();
+    current = rollbackInboxRemoval(client, account, current, failed.link);
+    expect(ids(usableLinks(current.links))).toEqual(['failed']);
+  });
+
+  it('restores the original state after overlapping requests for the same inbox both fail', () => {
+    const client = new QueryClient();
+    let current = { links: [link('a')] };
+    const first = beginInboxRemoval(client, account, current.links[0]);
+    current = withInboxRemovals(client, account, current);
+    const second = beginInboxRemoval(client, account, current.links[0]);
+    first.finish();
+    current = rollbackInboxRemoval(client, account, current, first.link);
+    expect(ids(usableLinks(current.links))).toEqual([]);
+    second.finish();
+    current = rollbackInboxRemoval(client, account, current, second.link);
+    expect(ids(usableLinks(current.links))).toEqual(['a']);
+  });
+
   it('preserves a concurrent successful removal when restoring an earlier failed-removal snapshot', () => {
     const client = new QueryClient();
     const beforeEitherRemoval = { links: [link('failed'), link('succeeded')] };
     rememberInboxRemoval(client, account, beforeEitherRemoval.links[1]);
-    const restored = withConfirmedInboxRemovals(
-      client,
-      account,
-      beforeEitherRemoval
-    );
+    const restored = withInboxRemovals(client, account, beforeEitherRemoval);
     expect(ids(usableLinks(restored.links))).toEqual(['failed']);
     expect(restored.links[1].removing).toBe(true);
     expect(beforeEitherRemoval.links[1].removing).toBeUndefined();

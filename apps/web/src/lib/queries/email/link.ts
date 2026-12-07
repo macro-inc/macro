@@ -26,10 +26,12 @@ import { queryReadyGate } from '../gate';
 import { type MutationCallbacks, withCallbacks } from '../utils';
 import { emailKeys } from './keys';
 import {
+  beginInboxRemoval,
   finishedRemovals,
   rememberInboxRemoval,
+  rollbackInboxRemoval,
   usableLinks,
-  withConfirmedInboxRemovals,
+  withInboxRemovals,
   withInboxRemoved,
 } from './link-removal';
 import { refreshMailAccounts } from './mail-accounts';
@@ -107,7 +109,7 @@ export function emailLinksQueryOptions(
       signal.throwIfAborted();
       assertQueryAccount(account);
       announceFinishedRemovals(account, links);
-      return withConfirmedInboxRemovals(queryClient, account, links);
+      return withInboxRemovals(queryClient, account, links);
     },
     enabled: !!account && enabled,
     staleTime: LINK_STALE_TIME,
@@ -343,7 +345,9 @@ export function useDisableCalendarMutation(
   }));
 }
 
-type RemoveInboxContext = { previousLinks: ListLinksResponse | undefined };
+type RemoveInboxContext = {
+  removal: ReturnType<typeof beginInboxRemoval> | undefined;
+};
 type RemoveInboxCallbacks = MutationCallbacks<
   void,
   Error,
@@ -380,8 +384,12 @@ export function useRemoveInboxMutation(callbacks?: RemoveInboxCallbacks) {
           const key = emailKeys.links(owner.userId).queryKey;
           await queryClient.cancelQueries({ queryKey: key });
           assertQueryAccount(owner);
-          const previousLinks =
-            queryClient.getQueryData<ListLinksResponse>(key);
+          const link = queryClient
+            .getQueryData<ListLinksResponse>(key)
+            ?.links.find((entry) => entry.id === linkId);
+          const removal = link
+            ? beginInboxRemoval(queryClient, owner, link)
+            : undefined;
           queryClient.setQueryData<ListLinksResponse>(key, (old) =>
             old
               ? {
@@ -391,15 +399,13 @@ export function useRemoveInboxMutation(callbacks?: RemoveInboxCallbacks) {
               : undefined
           );
 
-          return { previousLinks };
+          return { removal };
         },
 
-        onSuccess: async (_data, linkId, result, context) => {
+        onSuccess: async (_data, _linkId, result, context) => {
           const owner = mutationQueryAccount(context);
           if (!isCurrentQueryAccount(owner)) return;
-          const removed = result?.previousLinks?.links.find(
-            (link) => link.id === linkId
-          );
+          const removed = result?.removal?.link;
           if (removed) {
             if (removed.macro_id === owner.userId) {
               rememberInboxRemoval(queryClient, owner, removed);
@@ -426,17 +432,20 @@ export function useRemoveInboxMutation(callbacks?: RemoveInboxCallbacks) {
         },
 
         onError: (_error, _linkId, result, context) => {
+          result?.removal?.finish();
           const owner = mutationQueryAccount(context);
-          if (result?.previousLinks && isCurrentQueryAccount(owner)) {
-            queryClient.setQueryData(
+          const removed = result?.removal?.link;
+          if (removed && isCurrentQueryAccount(owner)) {
+            queryClient.setQueryData<ListLinksResponse>(
               emailKeys.links(owner.userId).queryKey,
-              withConfirmedInboxRemovals(
-                queryClient,
-                owner,
-                result.previousLinks
-              )
+              (current) =>
+                current &&
+                rollbackInboxRemoval(queryClient, owner, current, removed)
             );
           }
+        },
+        onSettled: (_data, _error, _linkId, result) => {
+          result?.removal?.finish();
         },
       },
       callbacks
