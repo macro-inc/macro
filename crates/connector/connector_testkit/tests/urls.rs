@@ -22,7 +22,7 @@ use connector_core::model::{Error, Screen};
 use connector_testkit::World;
 use connector_testkit::modes::{self, Mode};
 use connector_testkit::vendor::{Consent, Seen};
-use connector_testkit::world::flow::{is_refused, query, without_query};
+use connector_testkit::world::flow::{query, without_query};
 use connector_testkit::world::{
     CALLBACK_PATH, CLIENT_METADATA_PATH, DEV_ORIGIN, LEGACY_DEV_ORIGIN, ORIGINS, PROD_ORIGIN,
 };
@@ -180,8 +180,8 @@ async fn the_client_metadata_document_is_byte_identical_on_every_host() {
 }
 
 /// A callback with a `code` and no `state` names no flow of the service's:
-/// whatever it shows (the "Installed" page, below), the code is never
-/// exchanged and nothing is stored.
+/// it shows the "Installed" page (below), the code is never exchanged and
+/// nothing is stored.
 #[tokio::test]
 async fn a_callback_without_state_never_exchanges_a_code() {
     let world = World::new(SEED, ORIGINS[0], vec![modes::oauth_code()]);
@@ -191,9 +191,8 @@ async fn a_callback_without_state_never_exchanges_a_code() {
         .arrive([("code".to_owned(), code)].into_iter().collect())
         .await;
     assert!(
-        is_refused(&res)
-            || matches!(&res, Ok(Screen::Done { redirect })
-                if redirect.as_str() == format!("{}/installed", ORIGINS[0])),
+        matches!(&res, Ok(Screen::Done { redirect })
+            if redirect.as_str() == format!("{}/installed", ORIGINS[0])),
         "{res:?}"
     );
     assert!(world.vendor.requests().is_empty(), "nothing was sent");

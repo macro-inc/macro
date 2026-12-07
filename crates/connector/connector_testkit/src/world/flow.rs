@@ -196,7 +196,8 @@ impl World {
     }
 
     /// The vendor's page at `at.url` with `consent`: where the vendor sends
-    /// the browser back to (the service's callback), as query parameters.
+    /// the browser back to (the callback the flow's vendor holds, see
+    /// [`World::callbacks`]), as query parameters.
     /// The transcript notes the redirect with its `code` hidden, as
     /// [`Browser`](crate::Browser) does: the code is the vendor's, so a code
     /// anywhere in a transcript was put there by the service.
@@ -207,11 +208,24 @@ impl World {
     ) -> std::result::Result<BTreeMap<String, String>, Refusal> {
         let back = self.vendor.browse(&at.url, consent)?;
         self.note_transcript(&[format!("vendor redirect {}", redacted(&back))]);
-        let back_to = without_query(&back);
-        assert!(
-            back_to == self.callback.as_str()
-                || self.callbacks.values().any(|c| back_to == c.as_str()),
-            "the vendor sent the browser to {back_to}, not one of the service's callbacks"
+        // The callback the flow's vendor holds; the public origin's for a
+        // flow this world didn't begin (unit tests of the helpers).
+        let target = self
+            .sessions
+            .sessions()
+            .into_iter()
+            .find(|s| s.id == at.session.id)
+            .map(|s| s.target);
+        let held = self
+            .modes
+            .iter()
+            .find(|m| target.as_ref() == Some(&m.target))
+            .map(|m| &self.callbacks[m.name])
+            .unwrap_or(&self.callback);
+        assert_eq!(
+            without_query(&back),
+            held.as_str(),
+            "the vendor sent the browser somewhere other than the callback it holds for this flow"
         );
         Ok(query(&back))
     }
