@@ -367,7 +367,20 @@ const guestMeeting = () => {
   return item;
 };
 
+// Monday 10:00 to 11:00, New York time, cancelled.
+const cancelledLunch = () => {
+  const item = organizedEvent({
+    id: 'event-cancelled',
+    title: 'Team lunch',
+    startsAt: '2029-12-31T15:00:00Z',
+    endsAt: '2029-12-31T16:00:00Z',
+  });
+  item.occurrence.isCancelled = true;
+  return item;
+};
+
 const LOCKED = {
+  'Team lunch': en.calendar.timeLockCancelled,
   'Vendor sync': en.calendar.timeLockReadOnly,
   'Board prep': en.calendar.timeLockOrganizerOnly,
   'Weekly review': en.calendar.timeLockRepeating,
@@ -377,7 +390,13 @@ const LOCKED = {
 async function openLockedGrid(page: Page) {
   const server = await openGrid(page, 'week', {
     drag: true,
-    events: [readOnlySync(), guestMeeting(), weeklyReview(), offsite()],
+    events: [
+      readOnlySync(),
+      guestMeeting(),
+      weeklyReview(),
+      offsite(),
+      cancelledLunch(),
+    ],
   });
   await expect(chip(page, 'Vendor sync')).toBeVisible();
   return server;
@@ -453,6 +472,8 @@ test.describe('an event whose time can’t change', () => {
           beside.x + beside.width <= pulled.x
       ).toBe(true);
 
+      // Released back over the event, where its click would open it.
+      await page.mouse.move(x + 4, y + 4, { steps: 4 });
       await page.mouse.up();
       await expect.poll(() => box(event)).toEqual(start);
       await expect(event).toHaveCSS('opacity', '1');
@@ -485,6 +506,12 @@ test.describe('an event whose time can’t change', () => {
     await page.mouse.up();
     await expect.poll(() => box(event)).toEqual(start);
     await expectNothingSaved(page, server);
+
+    // The next click, right after, opens it.
+    await event.click();
+    await expect(
+      page.getByRole('list', { name: 'Opened events' }).getByRole('listitem')
+    ).toHaveText(['Vendor sync']);
   });
 });
 
@@ -543,5 +570,62 @@ test.describe('an event whose time can’t change on a phone', () => {
       page.getByRole('list', { name: 'Opened events' }).getByRole('listitem')
     ).toHaveCount(0);
     await expectNothingSaved(page, server);
+  });
+
+  test('a finger that moves before the long press scrolls instead', async ({
+    page,
+  }) => {
+    await openGrid(page, 'week', { drag: true, events: [readOnlySync()] });
+    const event = chip(page, 'Vendor sync');
+    await expect(event).toBeVisible();
+    const start = await box(event);
+    const point = {
+      x: start.x + start.width / 2,
+      y: start.y + start.height / 2,
+    };
+    const cdp = await page.context().newCDPSession(page);
+
+    await touch(cdp, 'touchStart', point);
+    await touch(cdp, 'touchMove', { x: point.x, y: point.y - 30 });
+    await page.waitForTimeout(1_300);
+    await expect(event).toHaveCSS('opacity', '1');
+    await touch(cdp, 'touchEnd');
+    await expect(
+      page.getByText(en.calendar.timeLockReadOnly, { exact: true })
+    ).toHaveCount(0);
+  });
+});
+
+test.describe('an event whose time can’t change on a tablet', () => {
+  test.use({
+    viewport: { width: 1024, height: 768 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test('a long press says why beside the event, not in a toast', async ({
+    page,
+  }) => {
+    await openGrid(page, 'week', { drag: true, events: [readOnlySync()] });
+    const event = chip(page, 'Vendor sync');
+    await expect(event).toBeVisible();
+    const start = await box(event);
+    const point = {
+      x: start.x + start.width / 2,
+      y: start.y + start.height / 2,
+    };
+    const cdp = await page.context().newCDPSession(page);
+
+    await touch(cdp, 'touchStart', point);
+    await expect(event).toHaveCSS('opacity', '0.5', { timeout: 3_000 });
+    await expect(
+      reasonBeside(page, en.calendar.timeLockReadOnly)
+    ).toBeVisible();
+    await touch(cdp, 'touchEnd');
+    await expect.poll(() => box(event)).toEqual(start);
+    // The reason beside the event and its status line; no toast.
+    await expect(
+      page.getByText(en.calendar.timeLockReadOnly, { exact: true })
+    ).toHaveCount(2);
   });
 });
