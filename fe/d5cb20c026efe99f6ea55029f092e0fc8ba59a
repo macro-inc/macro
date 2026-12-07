@@ -1,0 +1,21 @@
+docs/agent-guide/navigation.md
+  s_bd0e2d60c37907::t_74a70970de7bae 263
+docs/agent-guide/settings.md
+  s_bd0e2d60c37907::t_74a70970de7bae 1033-1042,1044-1053
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fed5cb20c026efe99f6ea55029f092e0fc8ba59a",
+  "prompts": {},
+  "sessions": {
+    "s_bd0e2d60c37907": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6518f1fb-be1f-41c0-8f45-1d5b901336b1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
