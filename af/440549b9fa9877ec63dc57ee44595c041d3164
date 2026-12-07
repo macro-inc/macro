@@ -1,0 +1,25 @@
+infra/stacks/agent-harness-service/connector-endpoint.test.ts
+  s_cdfbf7eafda8de::t_47c96f3006b7af 80-82,97-99,103-105
+  s_cdfbf7eafda8de::t_2812df488b7581 1-79,83-96,100-102,106-132
+infra/package.json
+  s_cdfbf7eafda8de::t_e402f068b736a1 12,17
+infra/stacks/agent-harness-service/connector-endpoint.ts
+  s_cdfbf7eafda8de::t_22bb7aedaaaf09 1-16,18-100,103-130
+  s_cdfbf7eafda8de::t_47c96f3006b7af 17,101-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "af440549b9fa9877ec63dc57ee44595c041d3164",
+  "prompts": {},
+  "sessions": {
+    "s_cdfbf7eafda8de": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7ace2366-374f-4fb9-9c22-1601077dfc93",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
