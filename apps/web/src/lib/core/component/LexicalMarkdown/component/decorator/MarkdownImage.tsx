@@ -392,7 +392,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
       download: loaded
         ? () => downloadImage(getBlob, props.id || 'image')
         : undefined,
-      copyLink: link ? () => copyLink(link) : undefined,
+      copyLink: link ? async () => (await copyLink(link)).isOk() : undefined,
       openOriginal: loaded ? () => openExternalUrl(imageUrl()) : undefined,
       setSize:
         editable && loaded
