@@ -464,9 +464,10 @@ fn run(check: &Check, before: &Deck, after: &mut Deck) -> Result<(), String> {
             equals,
         } => {
             let chart = chart_of(find_shape(before, after.slide(*slide)?, shape)?)?;
-            (&chart.kind == equals)
+            let kind = chart.kind.to_string();
+            (&kind == equals)
                 .then_some(())
-                .ok_or_else(|| format!("chart is {:?}, expected {equals:?}", chart.kind))
+                .ok_or_else(|| format!("chart is {kind:?}, expected {equals:?}"))
         }
         Check::ChartSeries {
             slide,
