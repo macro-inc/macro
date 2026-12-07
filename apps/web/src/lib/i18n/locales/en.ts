@@ -68,6 +68,7 @@ import settingsIntegrations from './en/settings-integrations';
 import settingsLanguage from './en/settings-language';
 import settingsNativeApp from './en/settings-native-app';
 import settingsNav from './en/settings-nav';
+import settingsTasks from './en/settings-tasks';
 import splitMenu from './en/split-menu';
 import subRoutines from './en/sub-routines';
 import suggestions from './en/suggestions';
@@ -159,6 +160,7 @@ export default {
   settingsNativeApp,
   settingsDownloads,
   settingsNav,
+  settingsTasks,
   splitMenu,
   subRoutines,
   tabs,

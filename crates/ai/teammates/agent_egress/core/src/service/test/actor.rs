@@ -678,3 +678,134 @@ async fn the_connect_tool_is_answered_locally_on_the_actor_path_once_connected()
     assert!(transport.0.lock().unwrap().is_empty());
     assert!(!service.forward.was_called());
 }
+
+/// The program the `ExecuteCode` calls below run.
+const PROGRAM: &str =
+    "export async function main(_context: CodeContext) { return { data: { sum: 2 + 3 } }; }";
+
+/// A Macro `ExecuteCode` call carrying `turn_id`, as every prompt tells the
+/// model to send it.
+fn execute_code(turn: impl Into<serde_json::Value>) -> ProxyRequest {
+    json_request(
+        &json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"ExecuteCode","arguments":{
+            "acting_as": "requester",
+            "turn_id": turn.into(),
+            "source": PROGRAM,
+        }}})
+        .to_string(),
+    )
+}
+
+/// The active turn of a grant `prompted_by` built.
+fn active_turn(sessions: &StubSessions) -> String {
+    let StubSessions(Ok(grant)) = sessions else {
+        unreachable!("granting grants");
+    };
+    grant
+        .prompter
+        .as_ref()
+        .map(|prompter| prompter.action_id.to_string())
+        .expect("a prompted turn")
+}
+
+/// Macro's own `ExecuteCode` takes no `turn_id` and refuses unknown fields.
+/// The active turn is dropped before the call goes on, in someone else's
+/// turn (the actor's exchange) and in the owner's own (forwarded), where it
+/// is sent in upper case: it is compared as a UUID.
+#[tokio::test]
+async fn macro_execute_code_runs_without_the_active_turn_it_was_sent() {
+    let sessions = prompted_by(Some(asker()));
+    let turn = active_turn(&sessions);
+    let transport = Arc::new(ActorTransport::default());
+    let service = gated(sessions, SpyCredentials::knowing()).with_actor_mcp(transport.clone());
+    let response = service
+        .proxy(
+            &SessionToken::new("session"),
+            EgressTarget::McpServer(McpDestination::Macro),
+            execute_code(turn.as_str()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        body_json(response).await["result"]["content"][0]["text"],
+        "ok"
+    );
+    assert_eq!(
+        transport.0.lock().unwrap()[0]["params"]["arguments"],
+        json!({"source": PROGRAM})
+    );
+
+    let sessions = prompted_by(Some(owner()));
+    let turn = active_turn(&sessions);
+    let service = gated(sessions, SpyCredentials::knowing())
+        .with_actor_mcp(Arc::new(ActorTransport::default()));
+    let response = service
+        .proxy(
+            &SessionToken::new("session"),
+            EgressTarget::McpServer(McpDestination::Macro),
+            execute_code(turn.to_uppercase()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    assert_eq!(
+        service.forward.forwarded_json()["params"]["arguments"],
+        json!({"source": PROGRAM})
+    );
+}
+
+/// A turn other than the active one is refused as the session server
+/// refuses it: no credential, no exchange, nothing forwarded.
+#[tokio::test]
+async fn macro_execute_code_for_a_turn_that_is_not_active_never_runs() {
+    let stale = agent_runtime_protocol_core::action::AgentActionId::mint().to_string();
+    for (sessions, turn) in [
+        (prompted_by(Some(asker())), json!(stale)),
+        (prompted_by(Some(owner())), json!("not a turn")),
+        (prompted_by(Some(owner())), json!(7)),
+        (StubSessions::granting_with(selected(&[])), json!(stale)),
+    ] {
+        let transport = Arc::new(ActorTransport::default());
+        let service = gated(sessions, SpyCredentials::knowing()).with_actor_mcp(transport.clone());
+        let response = service
+            .proxy(
+                &SessionToken::new("session"),
+                EgressTarget::McpServer(McpDestination::Macro),
+                execute_code(turn),
+            )
+            .await
+            .unwrap();
+        let result = &body_json(response).await["result"];
+        assert_eq!(result["isError"], true);
+        assert_eq!(
+            result["content"][0]["text"],
+            crate::service::actor::STALE_TURN
+        );
+        assert!(service.credentials.asked.lock().unwrap().is_empty());
+        assert!(transport.0.lock().unwrap().is_empty());
+        assert!(!service.forward.was_called());
+    }
+}
+
+/// Only Macro's own `ExecuteCode` is rewritten: a connected app's tool of
+/// that name keeps every argument but the actor.
+#[tokio::test]
+async fn a_connected_apps_execute_code_keeps_its_turn_id() {
+    let transport = Arc::new(ActorTransport::default());
+    let service = gated(prompted_by(Some(asker())), SpyCredentials::knowing())
+        .with_actor_mcp(transport.clone());
+    service
+        .proxy(
+            &SessionToken::new("session"),
+            EgressTarget::McpServer(McpDestination::Connected(
+                McpServerSlug::parse("linear").unwrap(),
+            )),
+            execute_code("their own field"),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        transport.0.lock().unwrap()[0]["params"]["arguments"]["turn_id"],
+        "their own field"
+    );
+}

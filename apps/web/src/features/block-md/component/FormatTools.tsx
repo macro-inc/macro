@@ -828,7 +828,10 @@ export function FormatTools(props: {
       >
         <DotsThreeLarge class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
       </Dropdown.Trigger>
-      <Dropdown.Content {...overflowProps.focus}>
+      <Dropdown.Content
+        class="max-h-(--kb-popper-content-available-height) overflow-y-auto"
+        {...overflowProps.focus}
+      >
         <Show when={!buttonIsDisabled()}>
           <Dropdown.Group>
             <For
@@ -915,7 +918,10 @@ export function FormatTools(props: {
           <CaretDown class="size-3" />
         </Dropdown.Trigger>
         <Show when={!buttonIsDisabled()}>
-          <Dropdown.Content class="text-xs" {...dropdownProps.focus}>
+          <Dropdown.Content
+            class="max-h-(--kb-popper-content-available-height) overflow-y-auto text-xs"
+            {...dropdownProps.focus}
+          >
             <Dropdown.Group>
               <For each={blockFormats}>
                 {(format) => (

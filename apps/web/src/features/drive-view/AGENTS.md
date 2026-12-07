@@ -32,6 +32,9 @@ the on-device cache (`lib/graphql-cache`), Projects (`features/projects`).
 - `ViewShell.Content` is a block box: give it `class="flex flex-col"` when its
   children are `min-h-0 flex-1` scrollers, or they grow, never scroll, and the
   frame clips them.
+- Desktop filters are one second-row button per group, never one Filter menu;
+  each menu reuses `FilterOptionList` or `SearchableMultiSelectInline`. Don't
+  hand-build menus in `drive-filter-bar.tsx`.
 - The browser fixture stubs `GlobalAppStateProvider` and `MutationUndoProvider`,
   which `SoupEntityActionsMenu` needs.
 
@@ -40,8 +43,5 @@ the on-device cache (`lib/graphql-cache`), Projects (`features/projects`).
 From `apps/web`:
 
 - `bun run test --maxWorkers=2 src/features/drive-view/`
-- `bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`
-  (the `phone-webkit` project needs `bunx playwright install webkit` or
-  `PLAYWRIGHT_WEBKIT_EXECUTABLE_PATH`; `--project chromium` skips it)
 
 Docs: `docs/agent-guide/files.md`.

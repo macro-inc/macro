@@ -41,6 +41,8 @@ const SENDS: &[(&str, &str)] = &[
     ("POST", "/email/fusionauth_resend"),
     ("POST", "/email/agent-mailbox/messages"),
     ("POST", "/email/agent-mailbox/messages/{id}/reply"),
+    // A snapshot makes private mailbox content readable by channel participants.
+    ("POST", "/email/agent-mailbox/me/snapshots"),
     // Setup authenticates to supplied mail servers; discovery sends the address
     // to remote autoconfiguration services, even though neither submits mail.
     ("POST", "/email/links/imap"),
@@ -147,6 +149,8 @@ const SENDS: &[(&str, &str)] = &[
     ("POST", "/call/meetings/invite/{id}/users"),
     ("POST", "/call/record/{id}/link"),
     ("POST", "/call/record/{id}/share-with-team/toggle"),
+    // Resuming captures a live call again and can announce recording to participants.
+    ("POST", "/call/record/{id}/recording/resume"),
     ("POST", "/call/guest-chat/{id}"),
     ("POST", "/call/guest-chat/{id}/messages"),
     ("PATCH", "/call/guest-chat/{id}/messages/{id}"),

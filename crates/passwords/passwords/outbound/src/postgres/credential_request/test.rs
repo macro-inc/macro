@@ -5,6 +5,7 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use passwords_core::{
     agent::{
         AgentAction, StoredRequestStatus,
+        credential_request::CredentialNeed,
         ports::{
             AccessTransition, AgentRepository, Expected, NewRequest, RequestLimits, RequestOutcome,
         },

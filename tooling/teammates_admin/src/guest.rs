@@ -117,6 +117,7 @@ async fn serve(args: ServeArgs) -> Result<(), rootcause::Report> {
         Arc::clone(&events),
         BrowserTiming::default(),
     )?;
+    let machine = Machine::new(home.clone());
     let commands = Commands::new(
         transaction.transaction()?,
         AgentEnvironment::new(agent, unit),
@@ -129,7 +130,7 @@ async fn serve(args: ServeArgs) -> Result<(), rootcause::Report> {
         args.from,
         state,
         bundle_origin,
-        Machine::default(),
+        machine,
         commands,
         Timing::DEFAULT,
     )?;

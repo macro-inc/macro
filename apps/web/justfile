@@ -737,6 +737,14 @@ gen-database-sql-types:
     cargo run -p database_sql_engine --features cli --bin database_sql_types
     bunx biome format --write {{justfile_directory()}}/src/lib/core/database-sql/generated/types.ts
 
+# Regenerate src/lib/core/pptx-engine/generated/types.ts from pptx_engine's
+# wire types with specta. Run after changing any type the presentation
+# worker reads or sends (see crates/engines/pptx/pptx_engine/src/wasm.rs).
+# Biome reformats specta's output as in gen-agent-fold-types.
+gen-pptx-engine-types:
+    cargo run -p pptx_native_engine --features typescript --bin pptx_engine_types
+    bunx biome format --write {{justfile_directory()}}/src/lib/core/pptx-engine/generated/types.ts
+
 # Dev fast path: build the wasm pkg only when missing, when its version drifts
 # from crates/local_cache/cache_wasm/Cargo.toml (bump that version to push a rebuild to
 # dev machines), or when the GraphQL schema is newer than it: the engine embeds

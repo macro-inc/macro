@@ -14,6 +14,8 @@ entity is `soup_filter_projection`. See [README.md](README.md). Layers: [`core`]
 
 ## Gotchas
 
+- See [README.md](README.md) for task-neighbor fanout and canonical reciprocal events. Skip neighbor lookup for explicit `is_task:false` updates; older publishers retain indexed fallback. Hydrate neighbor batches within one 250 ms deadline without retries, publishing direct patches on failure.
+
 - Patches publish in batches of up to 500 (`NOTIFY_BATCH_SIZE`), retried as a
   unit. An event's offset commits when every batch is published or one fails
   five times (the rest is logged and dropped); shutdown mid-event redelivers,
