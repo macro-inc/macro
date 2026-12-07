@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 /// How [`Presentation::find_text`] and `replaceText` match text.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase", default, deny_unknown_fields)]
 pub struct FindOptions {
     /// Match upper and lower case exactly (default: ignore case).
@@ -25,6 +26,7 @@ pub struct FindOptions {
 
 /// One occurrence of searched text.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct TextMatch {
     /// Slide id.

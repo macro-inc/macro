@@ -4,6 +4,7 @@ import {
   ViewBreadcrumbs,
   ViewShell,
 } from '@app/components/view-shell';
+import { createMobileListSearch } from '@app/components/view-shell/create-mobile-list-search';
 import { MobileListLayout } from '@app/components/view-shell/MobileListLayout';
 import {
   DEFAULT_ASIDE_LAYOUT,
@@ -54,7 +55,6 @@ import { canSearchEmailTab } from './constants';
 import { focusEmailSearchResults } from './email-search-focus';
 import { EmailViewProvider, useEmailView } from './email-view-context';
 import { EMAIL_SAVED_VIEW_KIND } from './filters/email-saved-view';
-import { createEmailMobileSearch } from './primitives/create-email-mobile-search';
 import type { EmailDataSource } from './queries/use-email-query';
 import { useEmailSearchValues } from './queries/use-email-search-values';
 import type { EmailListPane } from './reader-pane';
@@ -371,7 +371,7 @@ export function EmailMobileLayout(props: ParentProps) {
     () => wideSearchFlag().enabled && suggestions.focused()
   );
   let searchInput: HTMLInputElement | undefined;
-  const mobileSearch = createEmailMobileSearch({
+  const mobileSearch = createMobileListSearch({
     available: () => wideSearchFlag().enabled && canSearchEmailTab(state.tab),
     search: () => state.search,
     setSearch: (search) => setState('search', search),

@@ -5,7 +5,11 @@
 // notice when the service refuses it.
 
 import type { Page } from '@playwright/test';
-import { loadAppSteadily, READ_MARKS } from './harness/drafts';
+import {
+  graphqlOperation,
+  loadAppSteadily,
+  READ_MARKS,
+} from './harness/drafts';
 import { expect, type Mailbox, test } from './harness/fixtures';
 import { isSyncStreamPath } from './harness/front';
 import { rowIds, seenRequestsInFlight } from './harness/list';
@@ -37,56 +41,91 @@ test.describe("the notices of an open thread's header", () => {
   // address (no list row to act on, so the thread unarchives itself) says
   // nothing when the service refuses it, says nothing (or offers no Undo)
   // when it succeeds, or its Undo fails without saying so.
-  test('marking a done thread not done: refused, then done with Undo, then Undo refused', async ({
-    page,
-    mailbox,
-  }) => {
-    const id = await archivedAtProvider(mailbox, 'Done');
+  for (const deferUndo of [false, true]) {
+    test(`marking a done thread not done: refused, then done with Undo, then Undo refused${deferUndo ? ' on replay' : ''}`, async ({
+      page,
+      mailbox,
+    }) => {
+      const id = await archivedAtProvider(mailbox, 'Done');
 
-    // Opened by its address, over an inbox where it has no row, before the
-    // app's background catch-up of the mailbox has brought it into the
-    // page's cache: with neither, the check unarchives the thread itself.
-    // The catch-up is held until the end, as on a slow connection.
-    const catchUps = [
-      await holdOperation(page, 'SoupMailBackfill'),
-      await holdOperation(page, 'SoupBackfill'),
-      // The streamed cache sync, when it runs instead of those.
-      mailbox.front.hold(({ path }) => isSyncStreamPath(path)),
-    ];
-    const seenInFlight = seenRequestsInFlight(page);
-    await mailbox.open(`/app/mail/${id}`);
-    await expect(page.getByText('About Done.').first()).toBeVisible();
-    // Opening it marks it read; that write is done before the next is asked,
-    // which would otherwise wait behind it in the app's queue.
-    await allRead(mailbox, id);
-    await expect.poll(seenInFlight).toBe(0);
-    const actions = page.getByRole('group', { name: 'Email actions' });
-    let refusing = true;
-    await refuseOperation(page, 'SetEmailThreadArchived', () => refusing);
-    const notDone = actions.getByRole('button', { name: 'Mark as not done' });
-    await notDone.click();
-    await expect(notice(page, 'Failed to mark as not done')).toBeVisible();
-    saw('STL-075', 'F-072');
-    await expect(notDone).toBeVisible();
+      // Opened by its address, over an inbox where it has no row, before the
+      // app's background catch-up of the mailbox has brought it into the
+      // page's cache: with neither, the check unarchives the thread itself.
+      // The catch-up is held until the end, as on a slow connection.
+      const catchUps = [
+        await holdOperation(page, 'SoupMailBackfill'),
+        await holdOperation(page, 'SoupBackfill'),
+        // The streamed cache sync, when it runs instead of those.
+        mailbox.front.hold(({ path }) => isSyncStreamPath(path)),
+      ];
+      const seenInFlight = seenRequestsInFlight(page);
+      await mailbox.open(`/app/mail/${id}`);
+      await expect(page.getByText('About Done.').first()).toBeVisible();
+      // Opening it marks it read; that write is done before the next is asked,
+      // which would otherwise wait behind it in the app's queue.
+      await allRead(mailbox, id);
+      await expect.poll(seenInFlight).toBe(0);
+      const actions = page.getByRole('group', { name: 'Email actions' });
+      let refusing = true;
+      await refuseOperation(page, 'SetEmailThreadArchived', () => refusing);
+      const notDone = actions.getByRole('button', { name: 'Mark as not done' });
+      await notDone.click();
+      await expect(notice(page, 'Failed to mark as not done')).toBeVisible();
+      saw('STL-075', 'F-072');
+      await expect(notDone).toBeVisible();
 
-    refusing = false;
-    await notDone.click();
-    const marked = notice(page, 'Marked as not done');
-    await expect(marked).toBeVisible();
-    // The Undo is this notice's own: the list's mark not done offers none.
-    const undo = marked.getByRole('button', { name: 'Undo' });
-    await expect(undo).toBeVisible();
-    saw('STL-074', 'F-072');
-    await expect
-      .poll(async () => (await held(mailbox, 'Done'))?.inInbox)
-      .toBe(true);
+      refusing = false;
+      await notDone.click();
+      const marked = notice(page, 'Marked as not done');
+      await marked.hover();
+      // The Undo is this notice's own: the list's mark not done offers none.
+      const undo = marked.getByRole('button', { name: 'Undo' });
+      await expect(undo).toBeVisible();
+      saw('STL-074', 'F-072');
+      await expect
+        .poll(async () => (await held(mailbox, 'Done'))?.inInbox)
+        .toBe(true);
 
-    refusing = true;
-    await undo.click();
-    await expect(notice(page, 'Failed to undo')).toBeVisible();
-    saw('STL-074', 'F-083');
-    for (const catchUp of catchUps) await catchUp.release();
-  });
+      // A temporary outage defers Undo into the durable queue. A permanent
+      // refusal on replay still needs to reach the header's notice.
+      let deferred = false;
+      const archive = 'SetEmailThreadArchived';
+      const isUndo = (body: string) => body.includes('"archived":true');
+      const replay = deferUndo
+        ? await holdOperation(page, archive, isUndo)
+        : undefined;
+      if (deferUndo) {
+        await page.route(/\/graphql(\?|$)/, (route) => {
+          if (
+            deferred ||
+            graphqlOperation(route.request()) !== archive ||
+            !isUndo(route.request().postData() ?? '')
+          )
+            return route.fallback();
+          deferred = true;
+          return route.fulfill({ status: 503, body: '{}' });
+        });
+      }
+      refusing = true;
+      const refusal = page.waitForResponse(
+        (response) =>
+          response.status() === 200 &&
+          graphqlOperation(response.request()) === archive &&
+          isUndo(response.request().postData() ?? '')
+      );
+      await undo.click();
+      if (replay) {
+        await replay.captured;
+        await expect(notice(page, 'Failed to undo')).toHaveCount(0);
+        await replay.release();
+      }
+      await refusal;
+      await expect(notice(page, 'Failed to undo')).toBeVisible();
+      expect(deferred).toBe(deferUndo);
+      saw('STL-074', 'F-083');
+      for (const catchUp of catchUps) await catchUp.release();
+    });
+  }
 
   // Hold each write until the action has closed the thread. Also hold the
   // opening read in the queued cases, so the unread starts behind it.

@@ -507,6 +507,7 @@ pub fn retire_overlay(source: &mut OptimisticSource) {
     source.mutation_data = Json::Object(serde_json::Map::new());
     source.link_patches.clear();
     source.projection_mutations.clear();
+    source.task_dependency_recipe = None;
 }
 
 /// Whether [`retire_overlay`] left `source` with nothing to normalize. An

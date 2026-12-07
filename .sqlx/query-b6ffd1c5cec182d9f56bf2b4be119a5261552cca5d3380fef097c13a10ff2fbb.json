@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                        DELETE FROM entity_access\n                        WHERE (source_id = ANY($1) AND source_type = 'channel')\n                          AND (\n                              (entity_id = $2 AND entity_type = 'project' AND granted_from_project_id IS NULL)\n                              OR granted_from_project_id = $3\n                          )\n                        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "b6ffd1c5cec182d9f56bf2b4be119a5261552cca5d3380fef097c13a10ff2fbb"
+}
