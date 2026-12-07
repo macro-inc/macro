@@ -397,18 +397,18 @@ fn test_job_rebuilds_the_crates_that_check_queries_live() {
 }
 
 /// [`DATE_LIVE_QUERY_CRATES`] looks for `.env` files under `crates` and
-/// `services`; one `setup_test_envs` writes anywhere else would compile against
-/// a kept unit.
+/// `services`; one `setup_test_envs` (`db test-envs`) writes anywhere else
+/// would compile against a kept unit.
 #[test]
 fn live_query_crates_are_where_the_dating_looks() {
     let just = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../../just/rust.just"
+        "/../../../just/db.just"
     ));
     let recipe = just
-        .split("\nsetup_test_envs:\n")
+        .split("\ntest-envs:\n")
         .nth(1)
-        .expect("setup_test_envs recipe");
+        .expect("test-envs recipe");
     let envs: Vec<&str> = recipe
         .lines()
         .take_while(|line| line.starts_with(' '))

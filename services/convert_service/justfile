@@ -1,7 +1,7 @@
-mod ci '../../tooling/just/ci.just'
+mod deploy '../../tooling/just/deploy.just'
 
 deploy-dev:
-	just ci::deploy-dev convert-service
+	just deploy::dev convert-service
 
 check:
 	SQLX_OFFLINE=true mj --name convert-service-check -- cargo check

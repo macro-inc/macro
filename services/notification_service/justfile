@@ -1,9 +1,9 @@
 set dotenv-load := true
 
-mod ci '../../tooling/just/ci.just'
+mod deploy '../../tooling/just/deploy.just'
 
 deploy-dev:
-    just ci::deploy-dev notification-service
+    just deploy::dev notification-service
 
 run:
     cargo run

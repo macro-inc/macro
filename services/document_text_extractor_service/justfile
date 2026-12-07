@@ -3,10 +3,10 @@ os := os()
 macos_features := if os == "macos" { "--features macos" } else { "" }
 import '../../tooling/just/database.just'
 
-mod ci '../../tooling/just/ci.just'
+mod deploy '../../tooling/just/deploy.just'
 
 deploy-dev:
-    just ci::deploy-dev document-text-extractor
+    just deploy::dev document-text-extractor
 
 # Prepare database
 prepare:

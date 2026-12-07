@@ -1,7 +1,7 @@
-mod ci '../../tooling/just/ci.just'
+mod deploy '../../tooling/just/deploy.just'
 
 deploy-dev:
-  just ci::deploy-dev search-processing-service
+  just deploy::dev search-processing-service
 
 check:
   SQLX_OFFLINE=true mj --name search-processing-service-check -- cargo check

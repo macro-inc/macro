@@ -2,10 +2,10 @@ set dotenv-load := true
 
 import '../../tooling/just/database.just'
 
-mod ci '../../tooling/just/ci.just'
+mod deploy '../../tooling/just/deploy.just'
 
 deploy-dev:
-    just ci::deploy-dev authentication-service
+    just deploy::dev authentication-service
 
 run:
     cargo run

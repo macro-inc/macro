@@ -8,13 +8,13 @@ source "${SCRIPT_DIR}/cloud-lib.sh"
 
 crate_env_paths() {
   awk '
-    $0 == "setup_test_envs:" { p = 1; next }
+    $0 == "test-envs:" { p = 1; next }
     p && /^[A-Za-z_]/ { exit }
     p && />>/ {
       sub(/^.*>>[[:space:]]*/, "")
       print
     }
-  ' /workspace/tooling/just/rust.just
+  ' /workspace/tooling/just/db.just
 }
 
 ensure_test_envs() {

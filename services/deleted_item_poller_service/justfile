@@ -1,9 +1,9 @@
 lambda_name := file_name(justfile_directory())
 
-mod ci '../../tooling/just/ci.just'
+mod deploy '../../tooling/just/deploy.just'
 
 deploy-dev:
-    just ci::deploy-dev deleted-item-poller
+    just deploy::dev deleted-item-poller
 
 test:
     mj --name deleted-item-poller-service-test -- cargo test --all-features

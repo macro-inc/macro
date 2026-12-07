@@ -1,9 +1,9 @@
 lambda_name := file_name(justfile_directory())
 
-mod ci '../../tooling/just/ci.just'
+mod deploy '../../tooling/just/deploy.just'
 
 deploy-dev:
-    just ci::deploy-dev dlp-handler
+    just deploy::dev dlp-handler
 
 test:
     mj --name dataloss-prevention-service-test -- cargo test --all-features

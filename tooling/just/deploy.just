@@ -1,7 +1,10 @@
+# Deploys. `just deploy dev <service>` dispatches the generic deploy workflow.
+
 # deploys branch passed to dev, defaulting to current branch. if branch has not been push, gives user the option
 # to push it before deploying
 [no-cd]
-deploy-dev SERVICE_NAME BRANCH="$(git branch --show-current)":
+[doc("Deploy a service to dev from a branch (default: the current one).")]
+dev SERVICE_NAME BRANCH="$(git branch --show-current)":
     #!/usr/bin/env bash
     set +e
     echo "Attempting to deploy {{SERVICE_NAME}} from branch {{BRANCH}} to dev environment..."
