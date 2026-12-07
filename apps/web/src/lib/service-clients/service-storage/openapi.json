@@ -18962,9 +18962,7 @@
             "schema": {
               "type": "array",
               "items": {
-                "type": "integer",
-                "format": "int32",
-                "minimum": 0
+                "$ref": "#/components/schemas/SlideNumber"
               }
             },
             "style": "form",
@@ -19125,13 +19123,13 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PresentationEditOutcome"
+                  "$ref": "#/components/schemas/PresentationEdited"
                 }
               }
             }
           },
           "400": {
-            "description": "Not a PowerPoint presentation, a batch outside 1 to 100 operations, or an operation the deck rejected; nothing was saved",
+            "description": "Not a PowerPoint presentation, a batch outside 1 to 100 operations, an operation the deck rejected, or an `expectedVersion` that does not exist yet; nothing was saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -19150,7 +19148,7 @@
             "description": "Document not found"
           },
           "409": {
-            "description": "Others kept saving the deck while the edit was being saved; nothing was saved, retry",
+            "description": "The deck changed since `expectedVersion`, or others kept saving it while the edit was being saved; nothing was saved",
             "content": {
               "application/json": {
                 "schema": {
@@ -19379,6 +19377,79 @@
           },
           "404": {
             "description": "No such document, or no render of it with this id"
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/presentation/structure": {
+      "get": {
+        "tags": ["document"],
+        "summary": "Read a PowerPoint deck as structured data with the caller's view access:\nthe version, layouts and their placeholders, theme, and each slide's\nshapes with the ids edit operations take, their positions, text, tables\nand charts. A read too large to return names the slide ranges to read\nseparately (400).",
+        "operationId": "read_presentation_structure",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "Document identity",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "slide",
+            "in": "query",
+            "description": "1-based slide numbers to read; omit for the whole deck.",
+            "required": false,
+            "schema": {
+              "type": "array",
+              "items": {
+                "$ref": "#/components/schemas/SlideNumber"
+              }
+            },
+            "style": "form",
+            "explode": true
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresentationStructure"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a readable PowerPoint presentation, a slide outside the deck, or too many slides at once (the message names the ranges to read)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Document access denied"
+          },
+          "404": {
+            "description": "Document not found"
           },
           "500": {
             "description": "",
@@ -43709,6 +43780,58 @@
         },
         "additionalProperties": false
       },
+      "ChartSeriesStructure": {
+        "type": "object",
+        "description": "One chart series.",
+        "required": ["name", "values"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Series name."
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "type": ["number", "null"],
+              "format": "double"
+            },
+            "description": "One value per category; `null` for a blank."
+          }
+        }
+      },
+      "ChartStructure": {
+        "type": "object",
+        "description": "A chart's type and cached data.",
+        "required": ["kind", "categories", "series", "editable"],
+        "properties": {
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Category labels."
+          },
+          "editable": {
+            "type": "boolean",
+            "description": "Whether `setChartData` can rewrite it."
+          },
+          "kind": {
+            "type": "string",
+            "description": "`bar`, `column`, `line`, `pie`, `doughnut`, `area`, `scatter`,\n`radar`, `bubble`, `stock`, `surface` or `other`."
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChartSeriesStructure"
+            },
+            "description": "Series in plot order."
+          },
+          "title": {
+            "type": ["string", "null"],
+            "description": "Title, when one is shown."
+          }
+        }
+      },
       "Chat": {
         "type": "object",
         "required": ["id", "name", "userId", "isPersistent"],
@@ -60627,6 +60750,29 @@
           "type": "string"
         }
       },
+      "HeaderFooterStructure": {
+        "type": "object",
+        "description": "What a slide shows of Header & Footer.",
+        "required": ["slideNumber", "date", "footer"],
+        "properties": {
+          "date": {
+            "type": "boolean",
+            "description": "Shows a date."
+          },
+          "footer": {
+            "type": "boolean",
+            "description": "Shows a footer."
+          },
+          "footerText": {
+            "type": ["string", "null"],
+            "description": "The footer's text."
+          },
+          "slideNumber": {
+            "type": "boolean",
+            "description": "Shows the slide number."
+          }
+        }
+      },
       "HighlightType": {
         "type": "integer",
         "enum": [1, 2, 3]
@@ -61884,6 +62030,43 @@
           }
         ],
         "description": "Why a layout does not fit the form's table."
+      },
+      "LayoutStructure": {
+        "type": "object",
+        "description": "A slide layout.",
+        "required": ["id", "name", "kind", "placeholders", "slideIds"],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Layout id; edit operations take it as a slide id to edit the layout.",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "description": "Layout type (`title`, `obj`, `twoObj`, `titleOnly`, `blank`, `cust`...)."
+          },
+          "name": {
+            "type": "string",
+            "description": "Name, as `addSlide` and `setSlideLayout` take it."
+          },
+          "placeholders": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Placeholder types it provides, in z-order (`title`, `body`, `obj`,\n`pic`, `chart`, `tbl`, `dt`, `ftr`, `sldNum`...)."
+          },
+          "slideIds": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "Ids of the slides that use it."
+          }
+        }
       },
       "LeaveCallResponse": {
         "type": "object",
@@ -65534,6 +65717,23 @@
         },
         "additionalProperties": false
       },
+      "ParagraphStructure": {
+        "type": "object",
+        "description": "One paragraph of text.",
+        "required": ["text", "level"],
+        "properties": {
+          "level": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Outline level, 0 to 8.",
+            "minimum": 0
+          },
+          "text": {
+            "type": "string",
+            "description": "The text; `\\u000b` marks a line break."
+          }
+        }
+      },
       "Params": {
         "type": "object",
         "description": "Query parameters shared by soup endpoints.",
@@ -68990,6 +69190,23 @@
           "media"
         ]
       },
+      "PlaceholderStructure": {
+        "type": "object",
+        "description": "The layout placeholder a shape fills.",
+        "required": ["kind", "index"],
+        "properties": {
+          "index": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Placeholder index, which matches it to its layout's placeholder.",
+            "minimum": 0
+          },
+          "kind": {
+            "type": "string",
+            "description": "Placeholder type (`title`, `ctrTitle`, `subTitle`, `body`, `obj`...)."
+          }
+        }
+      },
       "PlanTimeRequest": {
         "type": "object",
         "description": "Work to plan on a task.",
@@ -69427,6 +69644,11 @@
         "description": "An atomic batch of edit operations.",
         "required": ["operations"],
         "properties": {
+          "expectedVersion": {
+            "type": ["integer", "null"],
+            "format": "int64",
+            "description": "The version the operations were planned on (a structured read's\n`version`). Given, the edit applies only while it is the latest\nversion: an older one answers 409 and a version that does not exist\nyet 400, nothing saved. Omitted, an edit raced by another save is\napplied again to the newer version."
+          },
           "operations": {
             "type": "array",
             "items": {
@@ -69435,6 +69657,26 @@
             "description": "Operations validated and committed together, in order: 1 to 100."
           }
         }
+      },
+      "PresentationEdited": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PresentationEditOutcome",
+            "description": "What the edit did."
+          },
+          {
+            "type": "object",
+            "required": ["version"],
+            "properties": {
+              "version": {
+                "type": "integer",
+                "format": "int64",
+                "description": "The new version; pass it as the next edit's `expectedVersion`."
+              }
+            }
+          }
+        ],
+        "description": "What an edit did, and the version it was saved as."
       },
       "PresentationRenderPng": {
         "type": "string",
@@ -69537,6 +69779,60 @@
             "format": "int32",
             "description": "Width in pixels.",
             "minimum": 0
+          }
+        }
+      },
+      "PresentationStructure": {
+        "type": "object",
+        "description": "A presentation's layouts, theme and slides.",
+        "required": [
+          "version",
+          "slideCount",
+          "width",
+          "height",
+          "layouts",
+          "theme",
+          "slides"
+        ],
+        "properties": {
+          "height": {
+            "type": "number",
+            "format": "float",
+            "description": "Slide height, in points."
+          },
+          "layouts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LayoutStructure"
+            },
+            "description": "Layouts new slides can use, with the placeholders each provides."
+          },
+          "slideCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Slides in the deck (`slides` holds only those asked for).",
+            "minimum": 0
+          },
+          "slides": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SlideStructure"
+            },
+            "description": "The slides asked for (every slide by default), in deck order."
+          },
+          "theme": {
+            "$ref": "#/components/schemas/ThemeStructure",
+            "description": "The theme's colors and fonts."
+          },
+          "version": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The document version read; edits planned on this read can require it."
+          },
+          "width": {
+            "type": "number",
+            "format": "float",
+            "description": "Slide width, in points."
           }
         }
       },
@@ -73787,6 +74083,133 @@
         "type": "string",
         "description": "SHA-256 encoded as exactly 64 lowercase hexadecimal characters."
       },
+      "ShapeKind": {
+        "type": "string",
+        "description": "What kind of object a shape is.",
+        "enum": [
+          "text",
+          "shape",
+          "connector",
+          "picture",
+          "table",
+          "chart",
+          "diagram",
+          "object",
+          "group",
+          "other"
+        ]
+      },
+      "ShapeStructure": {
+        "type": "object",
+        "description": "A shape on a slide.",
+        "required": [
+          "id",
+          "name",
+          "kind",
+          "x",
+          "y",
+          "w",
+          "h",
+          "rotation",
+          "hidden"
+        ],
+        "properties": {
+          "altText": {
+            "type": "string",
+            "description": "Alternative text, when set."
+          },
+          "chart": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ChartStructure",
+                "description": "Type and data, for a chart."
+              }
+            ]
+          },
+          "children": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShapeStructure"
+            },
+            "description": "The shapes of a group."
+          },
+          "h": {
+            "type": "number",
+            "format": "float",
+            "description": "Height, in points."
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Hidden on the slide."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Shape id, unique within the slide: what edit operations take as `shape`.",
+            "minimum": 0
+          },
+          "kind": {
+            "$ref": "#/components/schemas/ShapeKind",
+            "description": "What it is."
+          },
+          "name": {
+            "type": "string",
+            "description": "Shape name."
+          },
+          "paragraphs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ParagraphStructure"
+            },
+            "description": "Its text, by paragraph (empty when it has none)."
+          },
+          "placeholder": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PlaceholderStructure",
+                "description": "The layout placeholder it fills, when it is a placeholder."
+              }
+            ]
+          },
+          "rotation": {
+            "type": "number",
+            "format": "float",
+            "description": "Clockwise rotation, in degrees."
+          },
+          "table": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/TableStructure",
+                "description": "Cell text, for a table."
+              }
+            ]
+          },
+          "w": {
+            "type": "number",
+            "format": "float",
+            "description": "Width, in points."
+          },
+          "x": {
+            "type": "number",
+            "format": "float",
+            "description": "Left edge, in points."
+          },
+          "y": {
+            "type": "number",
+            "format": "float",
+            "description": "Top edge, in points."
+          }
+        }
+      },
       "ShareEntity": {
         "type": "object",
         "description": "A validated shared-entity address.",
@@ -74096,6 +74519,65 @@
         "type": "string",
         "description": "How slide content follows a new slide size\n([`EditOp::SetSlideSize`](super::EditOp::SetSlideSize)).",
         "enum": ["none", "fit", "maximize"]
+      },
+      "SlideStructure": {
+        "type": "object",
+        "description": "One slide.",
+        "required": ["number", "id", "layout", "hidden", "shapes"],
+        "properties": {
+          "headerFooter": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/HeaderFooterStructure",
+                "description": "The slide number, date and footer it shows (`setHeaderFooter` sets them)."
+              }
+            ]
+          },
+          "hidden": {
+            "type": "boolean",
+            "description": "Hidden from slideshows."
+          },
+          "id": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Stable slide id: what edit operations take as `slide`.",
+            "minimum": 0
+          },
+          "layout": {
+            "type": "string",
+            "description": "Layout name."
+          },
+          "layoutId": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "Layout id.",
+            "minimum": 0
+          },
+          "notes": {
+            "type": ["string", "null"],
+            "description": "Speaker notes."
+          },
+          "number": {
+            "type": "integer",
+            "format": "int32",
+            "description": "1-based position in the deck.",
+            "minimum": 0
+          },
+          "shapes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ShapeStructure"
+            },
+            "description": "Shapes in z-order (back to front)."
+          },
+          "title": {
+            "type": ["string", "null"],
+            "description": "Title placeholder text."
+          }
+        }
       },
       "SmartArtEdit": {
         "oneOf": [
@@ -79323,6 +79805,23 @@
         ],
         "description": "What happened to a table."
       },
+      "TableStructure": {
+        "type": "object",
+        "description": "A table's cell text.",
+        "required": ["rows"],
+        "properties": {
+          "rows": {
+            "type": "array",
+            "items": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "description": "Cell text by row; cells covered by a merged cell are empty."
+          }
+        }
+      },
       "TableVersion": {
         "type": "integer",
         "format": "int64",
@@ -80480,6 +80979,43 @@
           }
         },
         "additionalProperties": false
+      },
+      "ThemeColorStructure": {
+        "type": "object",
+        "description": "One theme color.",
+        "required": ["name", "value"],
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "Slot name (`accent1`)."
+          },
+          "value": {
+            "type": "string",
+            "description": "`#RRGGBB`."
+          }
+        }
+      },
+      "ThemeStructure": {
+        "type": "object",
+        "description": "A theme's colors and fonts.",
+        "required": ["colors"],
+        "properties": {
+          "bodyFont": {
+            "type": ["string", "null"],
+            "description": "Body typeface."
+          },
+          "colors": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ThemeColorStructure"
+            },
+            "description": "Color slots (`dk1`, `lt1`, `accent1`...) and their `#RRGGBB` values."
+          },
+          "headingFont": {
+            "type": ["string", "null"],
+            "description": "Heading typeface."
+          }
+        }
       },
       "ThreadAnchor": {
         "oneOf": [
