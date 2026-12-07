@@ -306,7 +306,7 @@ export function CollabProvider(props: CollabProviderProps) {
       return;
     }
 
-    // Not `editor.read()`: this runs inside update listeners, where `read()`
+    // Not `editor.read()`: this can run inside update listeners, where `read()`
     // would commit a pending update and run every update listener again.
     props.editor.getEditorState().read(
       () => {
