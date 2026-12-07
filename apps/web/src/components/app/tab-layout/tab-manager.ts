@@ -63,6 +63,16 @@ export type DesktopTab = {
  */
 export const MAX_PARKED_TABS = 5;
 
+/**
+ * A tab parked this long unmounts to a capture too, unless one of its panes
+ * keeps it mounted (a running agent turn, a call). Parked views hold their
+ * render work, but their data still syncs; this bounds that cost.
+ */
+export const PARKED_IDLE_MS = 15 * 60_000;
+
+/** How often idle parked tabs are looked for, besides on every switch. */
+const IDLE_SWEEP_MS = 60_000;
+
 const newTabId = () => crypto.randomUUID() as DesktopTabId;
 
 const SURFACE = 'desktop-tabs';
@@ -86,6 +96,11 @@ export type TabManagerOptions = {
   router: SplitRouter;
   manager: TabLayoutHost;
   userId: string;
+  /**
+   * `desktop-tabs-suspend`: parked views hold their render work, and tabs
+   * parked past `PARKED_IDLE_MS` unmount.
+   */
+  suspend?: () => boolean;
 };
 
 export type TabManager = ReturnType<typeof createTabManager>;
@@ -99,6 +114,7 @@ export type TabManager = ReturnType<typeof createTabManager>;
  */
 export function createTabManager(options: TabManagerOptions) {
   const { router, manager, userId } = options;
+  const suspends = options.suspend ?? (() => false);
 
   const persisted = readPersistedTabs(userId);
   const initialActiveIndex = persisted
@@ -130,6 +146,12 @@ export function createTabManager(options: TabManagerOptions) {
   let useCount = 0;
   const touch = (id: DesktopTabId) => lastUsed.set(id, ++useCount);
   touch(initialActive.id);
+  // When each parked tab parked, for idle discard.
+  const parkedAt = new Map<DesktopTabId, number>();
+  // What keeps each tab's panes mounted: views report running work.
+  const keptMounted = new Map<DesktopTabId, Set<() => boolean>>();
+  const isKeptMounted = (id: DesktopTabId) =>
+    untrack(() => [...(keptMounted.get(id) ?? [])].some((busy) => busy()));
   // Tab operations swap the whole layout; one at a time keeps them coherent.
   let switching = false;
 
@@ -176,6 +198,7 @@ export function createTabManager(options: TabManagerOptions) {
     const panes = router.panes();
     if (!current || panes.length === 0) return;
 
+    parkedAt.set(current.id, Date.now());
     batch(() => {
       assignOwners(panes, current.id);
       setTab({
@@ -249,19 +272,41 @@ export function createTabManager(options: TabManagerOptions) {
     if (target) manager.activateSplit(target);
   };
 
-  /** Unmounts the least recently used parked tabs past `MAX_PARKED_TABS`. */
-  const evictParkedTabs = () => {
-    const parked = untrack(tabs).filter(
+  const parkedTabs = () =>
+    untrack(tabs).filter(
       (tab) => tab.stored.kind === 'parked' && tab.id !== untrack(liveTabId)
     );
-    const excess = parked.length - MAX_PARKED_TABS;
-    if (excess <= 0) return;
 
-    const oldest = [...parked]
-      .sort((a, b) => (lastUsed.get(a.id) ?? 0) - (lastUsed.get(b.id) ?? 0))
-      .slice(0, excess);
+  /**
+   * Unmounts the least recently used parked tabs past `MAX_PARKED_TABS`, and
+   * (with idle discard) those parked past `PARKED_IDLE_MS` that nothing keeps
+   * mounted. Returns how many idled out.
+   */
+  const evictParkedTabs = (): number => {
+    const parked = parkedTabs();
+    const excess = parked.length - MAX_PARKED_TABS;
+    const oldest =
+      excess > 0
+        ? [...parked]
+            .sort(
+              (a, b) => (lastUsed.get(a.id) ?? 0) - (lastUsed.get(b.id) ?? 0)
+            )
+            .slice(0, excess)
+        : [];
+    const now = Date.now();
+    const idle = suspends()
+      ? parked.filter(
+          (tab) =>
+            !oldest.includes(tab) &&
+            now - (parkedAt.get(tab.id) ?? now) >= PARKED_IDLE_MS &&
+            !isKeptMounted(tab.id)
+        )
+      : [];
+    const evicted = [...oldest, ...idle];
+    if (evicted.length === 0) return 0;
+
     batch(() => {
-      for (const tab of oldest) {
+      for (const tab of evicted) {
         const panes = parkedPanes(tab);
         const layout = router.layoutSnapshot(panes);
         setTab({
@@ -276,9 +321,16 @@ export function createTabManager(options: TabManagerOptions) {
         });
         router.discardPanes(panes);
         dropOwners(panes);
+        parkedAt.delete(tab.id);
       }
     });
+    return idle.length;
   };
+
+  const sweep = setInterval(() => {
+    if (!switching) evictParkedTabs();
+  }, IDLE_SWEEP_MS);
+  onCleanup(() => clearInterval(sweep));
 
   async function activateTab(id: DesktopTabId): Promise<void> {
     if (switching || id === untrack(activeTabId)) return;
@@ -298,8 +350,15 @@ export function createTabManager(options: TabManagerOptions) {
 
       setActiveTabId(id);
       touch(id);
+      parkedAt.delete(id);
       focusStoredSplit(target);
-      evictParkedTabs();
+      span.setAttr('tabs.evicted_idle_count', evictParkedTabs());
+      const parked = parkedTabs();
+      span.setAttr('tabs.parked_count', parked.length);
+      span.setAttr(
+        'tabs.parked_kept_count',
+        parked.filter((tab) => isKeptMounted(tab.id)).length
+      );
     } finally {
       switching = false;
       span.end();
@@ -328,6 +387,9 @@ export function createTabManager(options: TabManagerOptions) {
         dropOwners(closing);
       });
       lastUsed.delete(id);
+      parkedAt.delete(id);
+      keptMounted.delete(id);
+      parkedAt.delete(neighbor);
       touch(neighbor);
       focusStoredSplit(target);
     } finally {
@@ -373,6 +435,14 @@ export function createTabManager(options: TabManagerOptions) {
       return panes as readonly string[] as readonly SplitId[];
     },
     isLive: (layer) => layer === liveTabId(),
+    suspends,
+    keepMounted(layer, busy) {
+      const id = layer as DesktopTabId;
+      const held = keptMounted.get(id) ?? new Set();
+      keptMounted.set(id, held);
+      held.add(busy);
+      return () => held.delete(busy);
+    },
   };
 
   // Parked panes outlive nothing: when tabs turn off or the account changes,
@@ -460,6 +530,8 @@ export function createTabManager(options: TabManagerOptions) {
           dropOwners(panes);
         });
         lastUsed.delete(id);
+        parkedAt.delete(id);
+        keptMounted.delete(id);
         return;
       }
 

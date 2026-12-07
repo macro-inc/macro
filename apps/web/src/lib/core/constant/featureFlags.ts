@@ -158,6 +158,17 @@ export const enableDesktopTabs = defineFlag({
 });
 
 /**
+ * Background desktop tabs stop their render work (streamed markdown, list
+ * measuring, cursor overlays, view clocks) and unmount after
+ * `PARKED_IDLE_MS` parked. See `components/app/split-layout/pane-activity.ts`.
+ */
+export const desktopTabsSuspend = defineFlag({
+  key: 'desktop-tabs-suspend',
+  env: 'DESKTOP_TABS_SUSPEND',
+  default: onInDev,
+});
+
+/**
  * Agent teammates: team admins invite an AI agent, with its own account and
  * Macro computer, from Settings → Team → Members.
  */

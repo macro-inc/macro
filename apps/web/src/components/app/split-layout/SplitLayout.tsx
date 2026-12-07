@@ -20,6 +20,7 @@ import {
   type ParentProps,
   Show,
   Suspense,
+  untrack,
   useContext,
 } from 'solid-js';
 import { PopoverSplitRenderer } from './components/PopoverSplitRenderer';
@@ -43,6 +44,7 @@ import {
   resolveContentLocation,
   splitContentFromLocation,
 } from './split-router/legacy-route';
+import { type PaneActivity, PaneActivityContext } from './pane-activity';
 import { createSplitFocusTracker } from './splitFocusTracker';
 import { TiledSplits } from './TiledSplits';
 
@@ -133,6 +135,15 @@ export function SplitLayout() {
 
   function SplitLayer(props: { layer: string }) {
     const live = () => layers().isLive(props.layer);
+    // Views under a parked layer hold their render work; see pane-activity.ts.
+    const activity: PaneActivity = {
+      shown: live,
+      live: () => !layers().suspends?.() || live(),
+      keepMounted: (busy) => {
+        const release = untrack(layers).keepMounted?.(props.layer, busy);
+        if (release) onCleanup(release);
+      },
+    };
     const layerPanes = createMemo(
       () => layers().layerSplits(props.layer).map(paneOf),
       [],
@@ -159,7 +170,9 @@ export function SplitLayout() {
         classList={{ 'invisible [content-visibility:hidden]': !live() }}
         inert={!live()}
         data-split-layer={props.layer}
+        data-pane-parked={live() ? undefined : ''}
       >
+        <PaneActivityContext.Provider value={activity}>
         <TiledSplits
           layout={tiles}
           panes={layerPanes}
@@ -198,6 +211,7 @@ export function SplitLayout() {
             );
           }}
         </TiledSplits>
+        </PaneActivityContext.Provider>
       </div>
     );
   }

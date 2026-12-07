@@ -16,6 +16,13 @@ export type SplitLayers = {
   layerIds(): readonly string[];
   layerSplits(layer: string): readonly SplitId[];
   isLive(layer: string): boolean;
+  /**
+   * Keeps `layer`'s tab mounted while `busy` is true (exempt from idle
+   * discard). Returns the release.
+   */
+  keepMounted?(layer: string, busy: () => boolean): () => void;
+  /** Whether parked layers hold their render work (`desktop-tabs-suspend`). */
+  suspends?(): boolean;
 };
 
 /** Equality for id lists, so layer memos keep their identity. */

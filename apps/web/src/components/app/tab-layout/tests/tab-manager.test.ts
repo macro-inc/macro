@@ -11,13 +11,14 @@ import {
   appRoutes,
   createTestPolicy,
 } from '@app/lib/split-router/tests/fixtures';
-import { createRoot } from 'solid-js';
+import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { closeTabOrWindow } from '../close-tab-shortcut';
 import { NO_SPLITS_TAB_HOST } from '../DesktopTabsController';
 import {
   createTabManager,
   MAX_PARKED_TABS,
+  PARKED_IDLE_MS,
   type TabLayoutHost,
 } from '../tab-manager';
 
@@ -32,7 +33,8 @@ const fakeHost = (): TabLayoutHost => ({
 function setup(
   url: string,
   userId = `user-${Math.random()}`,
-  host = fakeHost()
+  host = fakeHost(),
+  suspend = false
 ) {
   const history = createMemoryHistory(url);
   let created = 0;
@@ -48,6 +50,7 @@ function setup(
       router,
       manager: host,
       userId,
+      suspend: () => suspend,
     });
     return { router, tabManager, dispose };
   });
@@ -314,6 +317,46 @@ describe('desktop tab manager', () => {
     tabManager.activateTab(first!.id);
     await flush(router);
     expect(routeIds(router)).toEqual([['mail', 'mail-thread']]);
+  });
+
+  it('unmounts a tab parked past the idle limit unless a view keeps it mounted', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    const { router, tabManager } = track(
+      setup('/mail/t1', undefined, undefined, true)
+    );
+    const [first] = tabManager.tabs();
+    tabManager.newTab();
+    await flush(router);
+    const [, second] = tabManager.tabs();
+    // A running turn in the second tab keeps it mounted.
+    const [busy, setBusy] = createSignal(true);
+    tabManager.keepMounted(second!.id, busy);
+    tabManager.newTab();
+    await flush(router);
+
+    vi.advanceTimersByTime(PARKED_IDLE_MS - 60_000);
+    expect(tabManager.tabs()[0]!.stored.kind).toBe('parked');
+
+    vi.advanceTimersByTime(2 * 60_000);
+    expect(tabManager.tabs()[0]!.stored.kind).toBe('snapshot');
+    expect(tabManager.tabs()[1]!.stored.kind).toBe('parked');
+    expect(tabManager.layerIds()).not.toContain(first!.id);
+
+    setBusy(false);
+    vi.advanceTimersByTime(60_000);
+    expect(tabManager.tabs()[1]!.stored.kind).toBe('snapshot');
+    vi.useRealTimers();
+  });
+
+  it('keeps idle parked tabs mounted while the suspend flag is off', async () => {
+    vi.useFakeTimers({ toFake: ['Date', 'setInterval', 'clearInterval'] });
+    const { router, tabManager } = track(setup('/mail/t1'));
+    tabManager.newTab();
+    await flush(router);
+
+    vi.advanceTimersByTime(2 * PARKED_IDLE_MS);
+    expect(tabManager.tabs()[0]!.stored.kind).toBe('parked');
+    vi.useRealTimers();
   });
 
   it('closing a background tab forgets its parked panes', async () => {

@@ -50,15 +50,23 @@ const panels = vi.hoisted(() => ({ mounted: 0, unmounted: 0 }));
 
 // A stand-in that counts mounts: the layers decide what stays mounted, not
 // the panel.
-vi.mock('@components/app/split-layout/components/SplitPanel', () => ({
-  SplitPanel: (props: { split: { id: string } }) => {
-    panels.mounted += 1;
-    onCleanup(() => {
-      panels.unmounted += 1;
-    });
-    return <div data-panel={props.split.id} />;
-  },
-}));
+vi.mock('@components/app/split-layout/components/SplitPanel', async () => {
+  const { usePaneLive } = await import(
+    '@components/app/split-layout/pane-activity'
+  );
+  return {
+    SplitPanel: (props: { split: { id: string } }) => {
+      panels.mounted += 1;
+      onCleanup(() => {
+        panels.unmounted += 1;
+      });
+      const live = usePaneLive();
+      return (
+        <div data-panel={props.split.id} data-live={live() ? 'yes' : 'no'} />
+      );
+    },
+  };
+});
 
 const routes: SplitRoutes = {
   definitions: [
@@ -75,7 +83,7 @@ const routes: SplitRoutes = {
   defaultRoute: () => paneRoute({ id: 'view-home', params: {} }),
 };
 
-function setup(url: string) {
+function setup(url: string, options: { suspend?: boolean } = {}) {
   let router!: SplitRouter;
   let manager!: SplitManager;
   let tabManager: TabManager | undefined;
@@ -110,6 +118,7 @@ function setup(url: string) {
       router,
       manager,
       userId: `user-${Math.random()}`,
+      suspend: () => options.suspend ?? false,
     });
     setGlobalTabManager(tabManager);
     return (
@@ -175,6 +184,41 @@ afterEach(() => {
 });
 
 describe('desktop tab layers', () => {
+  it('tells views under a parked layer they are not live, and flips both on a switch without remounting', async () => {
+    const { router, tabManager } = setup('/channels/channel-one', {
+      suspend: true,
+    });
+    await flush(router);
+    const first = tabManager.activeTabId();
+    const liveOf = (id: string) =>
+      layer(id)?.querySelector<HTMLElement>('[data-panel]')?.dataset.live;
+    expect(liveOf(first)).toBe('yes');
+
+    tabManager.newTab();
+    await flush(router);
+    const second = tabManager.activeTabId();
+    expect(liveOf(first)).toBe('no');
+    expect(liveOf(second)).toBe('yes');
+
+    tabManager.activateTab(first);
+    await flush(router);
+    expect(liveOf(first)).toBe('yes');
+    expect(liveOf(second)).toBe('no');
+    expect(panels.mounted).toBe(2);
+    expect(panels.unmounted).toBe(0);
+  });
+
+  it('keeps every view live while the suspend flag is off', async () => {
+    const { router, tabManager } = setup('/channels/channel-one');
+    await flush(router);
+    const first = tabManager.activeTabId();
+    tabManager.newTab();
+    await flush(router);
+    expect(
+      layer(first)?.querySelector<HTMLElement>('[data-panel]')?.dataset.live
+    ).toBe('yes');
+  });
+
   it('switching tabs hides the left tab and shows it again without remounting', async () => {
     const { router, tabManager } = setup('/channels/channel-one');
     await flush(router);

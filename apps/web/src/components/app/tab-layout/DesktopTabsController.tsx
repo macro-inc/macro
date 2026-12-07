@@ -3,7 +3,10 @@ import { t } from '@app/lib/i18n';
 import type { SplitRouter } from '@app/lib/split-router';
 import { globalTabManager, setGlobalTabManager } from '@app/signal/tabLayout';
 import type { SplitManager } from '@components/app/split-layout/layoutManager';
-import { enableDesktopTabs } from '@core/constant/featureFlags';
+import {
+  desktopTabsSuspend,
+  enableDesktopTabs,
+} from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
@@ -136,10 +139,12 @@ function TabsOwner(props: {
   manager: DesktopTabsHost;
   userId: string;
 }) {
+  const suspend = useFeatureFlag(desktopTabsSuspend);
   const tabManager = createTabManager({
     router: props.router,
     manager: props.manager,
     userId: props.userId,
+    suspend: () => suspend().enabled,
   });
   setGlobalTabManager(tabManager);
   // A shell switch can mount the next owner before this one is disposed.
