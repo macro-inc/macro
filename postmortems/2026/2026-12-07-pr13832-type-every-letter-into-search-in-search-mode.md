@@ -1,7 +1,7 @@
 ---
 pr: 13832
 title: "fix(create-menu): type every letter into search in Search mode"
-date: 2026-12-06
+date: 2026-12-07
 area: "create-menu"
 crates:
   - "web"
@@ -24,7 +24,7 @@ source: written
 
 # fix(create-menu): type every letter into search in Search mode
 
-[#13832](https://github.com/macro-inc/macro/pull/13832), merged 2026-12-06.
+[#13832](https://github.com/macro-inc/macro/pull/13832), merged 2026-12-07.
 
 ## Symptom
 
@@ -38,7 +38,7 @@ A second path predates #13060. The `c` shortcut also activates a create command 
 
 ## Fix
 
-The product decision is that item shortcuts never run in Search mode. The fix removes the pending-chord state, its keydown listener, the separate opener and the auto-repeat guards. Item hotkeys again run only when `!searchMode()`, with each item's own `runWithInputFocused`, and the global **C** toggles the menu as before. The command-scope registrations moved into `create-menu-commands.ts`, beside a hotkey interceptor. While the desktop create menu is open in Search mode and its layout has not mounted, the interceptor swallows every key and key release except Escape and modified keys. Disabling the items alone was not enough. An unclaimed key walks up to the view the menu opened over, where `e` marks the focused item done. Once the dialog focuses itself, keys reach the global scope, where `g` starts go-to. And releasing C while the letter is still held hands the active scope back to the view. So the interceptor keys on the layout not having mounted, not on the active scope. People who want **C then letter** turn Search mode off, where it works unchanged.
+The product decision is that item shortcuts never run in Search mode. The fix removes the pending-chord state, its keydown listener, the separate opener and the auto-repeat guards. Item hotkeys again run only when `!searchMode()`, with each item's own `runWithInputFocused`, and the global **C** toggles the menu as before. The command-scope registrations moved into `create-menu-commands.ts`, beside a hotkey interceptor. While the desktop create menu is open in Search mode and its layout has not mounted, the interceptor swallows dispatched keydowns and keyups except Escape and Ctrl/Meta/Alt combinations. Releases that leave no keys held bypass both interceptors and command lookup, so those releases are not swallowed. Disabling the items alone was not enough. An unclaimed key walks up to the view the menu opened over, where `e` marks the focused item done. Once the dialog focuses itself, keys reach the global scope, where `g` starts go-to. And releasing C while the letter is still held hands the active scope back to the view. So the interceptor keys on the layout not having mounted, not on the active scope. People who want **C then letter** turn Search mode off, where it works unchanged.
 
 ## How it was found
 

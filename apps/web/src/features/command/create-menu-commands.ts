@@ -37,7 +37,8 @@ export function useCreateMenuCommands(items: CreatableBlock[]) {
   // up to the view the menu opened over (where `e` marks done); once the dialog
   // takes focus, it would reach the global scope (where `g` starts go-to); and
   // a key's release would hand the active scope back to that view. Swallow
-  // every key and release but Escape and modified ones until the layout mounts.
+  // dispatched keys except Escape and Ctrl/Meta/Alt combinations until mount.
+  // Releases with no keys still held skip interceptors and command lookup.
   useHotkeyInterceptor((context) => {
     if (!createMenuLayoutPending() || !launcherSearchMode()) return false;
 
