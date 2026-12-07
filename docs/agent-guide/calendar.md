@@ -1130,9 +1130,7 @@ Scrolling to the end lists the next contacts below without clearing selections.
 An empty page reads on until a page matches or the directory ends; partial/offline caches are labeled
 rather than claiming no contacts exist. Adding a valid email clears the contact
 search. Typing keeps focus in the input as async rows arrive, and ArrowDown moves
-into the checkbox rows. Desktop/phone coverage uses the production filters and
-query/lookup state over stand-in services in
-`src/lib/core/internal/browser-test/playwright.config.ts`. Filter selections apply immediately, and only these filters
+into the checkbox rows. Filter selections apply immediately, and only these filters
 mark the filter button, not Exact mode. The calendar search page shows a
 hint while its field is empty; both it and the header search search from the
 first character, as every search does; searches show skeleton rows while loading. Empty results show an illustrated empty state. Result titles show a calendar-color
