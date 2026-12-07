@@ -41,6 +41,14 @@ const CALENDAR_REFUSAL: RetriedRefusal = {
   max: MAX_SERVER_FAULT_RETRIES,
 };
 
+// Contention rolls back the whole dependency write, and its delta is idempotent.
+const DEPENDENCY_REFUSAL: RetriedRefusal = {
+  retries: (entry) =>
+    entry.extensions.code === 'DEPENDENCY_BUSY' &&
+    entry.extensions.retryable === true,
+  max: MAX_SERVER_FAULT_RETRIES,
+};
+
 /**
  * Refusals that leave nothing written, so the same write can be sent again.
  * A draft write is a full-state upsert (or an idempotent delete) under its own
@@ -53,6 +61,7 @@ const RETRIED_REFUSALS = new Map<string, RetriedRefusal>([
   ['DeleteEmailDraft', DRAFT_REFUSAL],
   ['CreateCalendarEvent', CALENDAR_REFUSAL],
   ['DeleteCalendarEvent', CALENDAR_REFUSAL],
+  ['SetTaskProperty', DEPENDENCY_REFUSAL],
   ['CreateTask', { retries: withCode('CREATE_IN_PROGRESS'), max: 4 }],
 ]);
 const MAX_TRACKED_WRITES = 256;
@@ -81,9 +90,9 @@ function retriesRefusal(
 /**
  * Retry transport failures. Application errors release the queue head, except
  * a refusal that left nothing written on a write that may be sent again (an
- * email draft write, a failure the calendar marks retryable, a task create
- * still running) or an appearance mutation reaching a server replica that has
- * yet to receive its schema.
+ * email draft write, a failure the calendar marks retryable, task dependency
+ * contention, a task create still running) or an appearance mutation reaching
+ * a server replica that has yet to receive its schema.
  */
 export function shouldRetryGraphqlMutation(
   error: CombinedError,

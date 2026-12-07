@@ -249,6 +249,13 @@ export function optimisticTaskRecord(
     documentName: task.title,
     isFavorited: false,
     notifications: [],
+    // A new task blocks nothing and nothing blocks it; the reply brings the
+    // facts if a property it was made with says otherwise.
+    taskDependencies: null,
+    viewerPermission: {
+      __typename: 'GraphqlAccessLevelPermission',
+      accessLevel: 'OWNER',
+    },
     subType: { __typename: 'GraphqlTaskSubType', isCompleted },
     properties: properties.map((property) =>
       optimisticProperty(task.id, property)

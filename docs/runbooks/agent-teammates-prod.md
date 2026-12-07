@@ -149,8 +149,11 @@ Already in the repository; check them against 1.1 and 1.2 before 1.4:
   `package` option), as the
   [provisioning guide](../guides/firecracker-host-provisioning.md) describes:
   `networking.hostName = "firecracker-prod-1"`, its own `networking.hostId`,
-  the disko layout (boot disk `google-persistent-disk-0`; `tank` on
-  `/dev/disk/by-id/google-durable`), and in `macro.firecrackerHost`:
+  the disko layout (boot disk `google-persistent-disk-0`; `tank` on the whole of
+  `/dev/disk/by-id/google-durable` with `autoexpand=on`, so the pool grows
+  online with the disk:
+  [Grow a host's storage pool](firecracker-computers.md#grow-a-hosts-storage-pool)),
+  and in `macro.firecrackerHost`:
   `listenAddress` = `internalAddress` from the stack, `apiSources` = the
   addresses from 1.1, no `tunnel`,
   `clientCertificates = [ ./certs/control-plane-prod.crt ]` (the public half

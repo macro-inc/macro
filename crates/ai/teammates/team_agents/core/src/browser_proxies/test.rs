@@ -10,7 +10,7 @@ use macro_user_id::cowlike::CowLike;
 
 use super::*;
 use crate::browser_network::{
-    FailureReason, FallbackReason, FallbackReport, ProxyCountry, ProxyScheme, ProxySecret,
+    FailureReason, FallbackReason, ProxyCountry, ProxyScheme, ProxySecret,
 };
 use crate::models::{
     ComputerDetails, ComputerId, ComputerPurchase, CreatedAccount, NewAgentAccount, PersonaSeed,
@@ -205,14 +205,6 @@ impl TeamAgentRepository for World {
             .push((user_id.clone().into_owned(), country));
         Ok(())
     }
-
-    async fn set_browser_network_key(
-        &self,
-        _: &MacroUserIdStr<'_>,
-        _: Option<crate::browser_network::key::BrowserNetworkKeyHash>,
-    ) -> Result<(), FakeError> {
-        Err(FakeError)
-    }
 }
 
 impl Computers for World {
@@ -230,9 +222,9 @@ impl Computers for World {
 
     async fn agent_of(
         &self,
-        _: ComputerId,
+        computer_id: ComputerId,
     ) -> Result<Option<MacroUserIdStr<'static>>, TeamAgentError> {
-        Err(TeamAgentError::NotFound)
+        Ok((computer_id == ComputerId::new_from_uuid(Uuid::from_u128(1))).then(|| user(ADA)))
     }
 
     async fn state(&self, _: Uuid, _: ComputerId) -> Result<ComputerState, TeamAgentError> {
@@ -321,14 +313,31 @@ fn lease(network: &AgentBrowserNetwork) -> (Uuid, i64) {
     }
 }
 
-/// A fallback the computer applied, named `id`, from no lease.
-fn fallback(reason: FallbackReason, id: u128) -> Option<FallbackReport> {
-    Some(FallbackReport {
-        reason,
-        id: Uuid::from_u128(id),
-        proxy_id: None,
-        generation: None,
-    })
+/// What the harness's next ask on `agent`'s behalf finds: its lease, or
+/// none while it waits.
+async fn asked(pool: &Pool, agent: &str) -> Option<(Uuid, i64)> {
+    match pool.own_network(agent_caller(agent)).await.unwrap() {
+        AgentBrowserNetwork::Residential {
+            proxy_id,
+            generation,
+            ..
+        } => Some((proxy_id, generation)),
+        AgentBrowserNetwork::Direct { .. } => None,
+    }
+}
+
+/// The guest says it fell back from `on` for `reason`, in fallback `id`.
+async fn fell_back(pool: &Pool, on: (Uuid, i64), reason: FallbackReason, id: u128) {
+    pool.observed(
+        agent_caller(ADA),
+        on,
+        Observation::Fallback {
+            reason,
+            id: Uuid::from_u128(id),
+        },
+    )
+    .await
+    .unwrap();
 }
 
 fn kinds(
@@ -348,23 +357,19 @@ fn kinds(
 }
 
 #[tokio::test]
-async fn only_the_computers_browser_network_key_reaches_the_network() {
-    let (pool, world, _) = pool();
-    let key = crate::browser_network::key::BrowserNetworkKey::mint();
-    world
-        .store
-        .0
-        .lock()
-        .unwrap()
-        .keys
-        .push((key.hash(), agent_caller(ADA)));
-
-    assert_eq!(pool.computer(&key).await.unwrap(), agent_caller(ADA));
-    // Another key (an older guest's, or one never issued) is refused.
-    let other = crate::browser_network::key::BrowserNetworkKey::mint();
+async fn a_computer_is_asked_for_as_the_agent_it_runs() {
+    let (pool, _, _) = pool();
+    assert_eq!(
+        pool.caller_of(ComputerId::new_from_uuid(Uuid::from_u128(1)))
+            .await
+            .unwrap(),
+        agent_caller(ADA)
+    );
+    // A computer that runs no agent has no browser network.
     assert!(matches!(
-        pool.computer(&other).await,
-        Err(TeamAgentError::Forbidden(_))
+        pool.caller_of(ComputerId::new_from_uuid(Uuid::from_u128(2)))
+            .await,
+        Err(TeamAgentError::NotFound)
     ));
 }
 
@@ -387,12 +392,14 @@ async fn an_agent_leases_a_free_proxy_in_its_country_with_its_sign_in_and_macros
         locale,
         upstream,
         bypass,
+        gateway,
         ..
     } = network
     else {
         panic!("expected residential");
     };
     assert_eq!(generation, 1);
+    assert_eq!(gateway, "https://gateway.example.com");
     assert_eq!(country, ProxyCountry::US);
     assert_eq!(time_zone, chrono_tz::America::New_York);
     assert_eq!(locale, "en-US");
@@ -445,18 +452,7 @@ async fn with_no_proxy_free_the_browser_runs_direct_and_moves_to_one_a_refill_fr
             reason: DirectReason::NoResidentialIp
         }
     );
-    let renewed = pool
-        .renew(
-            agent_caller(BOB),
-            RenewLease {
-                proxy_id: None,
-                generation: None,
-                fallback: None,
-            },
-        )
-        .await
-        .unwrap();
-    assert_eq!(renewed.lease, LeaseRenewal::None);
+    assert_eq!(asked(&pool, BOB).await, None);
     assert_eq!(pool.counts().await.unwrap().waiting, 1);
 
     world.set_clock(at(5));
@@ -467,20 +463,8 @@ async fn with_no_proxy_free_the_browser_runs_direct_and_moves_to_one_a_refill_fr
 
     assert_eq!(report.added, 1);
     assert_eq!(report.assigned, 1);
-    let renewed = pool
-        .renew(
-            agent_caller(BOB),
-            RenewLease {
-                proxy_id: None,
-                generation: None,
-                fallback: None,
-            },
-        )
-        .await
-        .unwrap();
-    assert_eq!(renewed.lease, LeaseRenewal::Changed);
-    let network = pool.own_network(agent_caller(BOB)).await.unwrap();
-    assert_eq!(lease(&network).0, world.proxy_id("two.gate.example"));
+    let (proxy, _) = asked(&pool, BOB).await.expect("a lease");
+    assert_eq!(proxy, world.proxy_id("two.gate.example"));
     assert_eq!(
         kinds(&world, BOB),
         vec![
@@ -512,19 +496,8 @@ async fn the_line_is_served_oldest_first() {
         .unwrap();
 
     // Bob asked first.
-    let direct = RenewLease {
-        proxy_id: None,
-        generation: None,
-        fallback: None,
-    };
-    assert_eq!(
-        pool.renew(agent_caller(BOB), direct).await.unwrap().lease,
-        LeaseRenewal::Changed
-    );
-    assert_eq!(
-        pool.renew(agent_caller(ADA), direct).await.unwrap().lease,
-        LeaseRenewal::None
-    );
+    assert!(asked(&pool, BOB).await.is_some());
+    assert_eq!(asked(&pool, ADA).await, None);
 }
 
 #[tokio::test]
@@ -551,19 +524,8 @@ async fn a_proxy_failing_mid_use_moves_the_agent_to_another_never_direct_while_o
     .await
     .unwrap();
 
-    let renewed = pool
-        .renew(
-            agent_caller(ADA),
-            RenewLease {
-                proxy_id: Some(first),
-                generation: Some(generation),
-                fallback: None,
-            },
-        )
-        .await
-        .unwrap();
-    assert_eq!(renewed.lease, LeaseRenewal::Changed);
-    let (second, second_generation) = lease(&pool.own_network(agent_caller(ADA)).await.unwrap());
+    let (second, second_generation) = asked(&pool, ADA).await.expect("another lease");
+    assert_ne!((second, second_generation), (first, generation));
     assert_ne!(second, first);
     assert_eq!(
         kinds(&world, ADA),
@@ -597,20 +559,7 @@ async fn a_proxy_failing_mid_use_moves_the_agent_to_another_never_direct_while_o
     )
     .await
     .unwrap();
-    assert_eq!(
-        pool.renew(
-            agent_caller(ADA),
-            RenewLease {
-                proxy_id: Some(second),
-                generation: Some(second_generation),
-                fallback: None,
-            }
-        )
-        .await
-        .unwrap()
-        .lease,
-        LeaseRenewal::None
-    );
+    assert_eq!(asked(&pool, ADA).await, None);
     assert_eq!(
         kinds(&world, ADA)[4..],
         [
@@ -636,35 +585,14 @@ async fn a_computer_browsing_directly_for_its_own_reason_keeps_its_lease_and_is_
     pool.import(vec![imported("one.gate.example", ProxyCountry::US, "pw")])
         .await
         .unwrap();
-    let (proxy_id, generation) = lease(&pool.own_network(agent_caller(ADA)).await.unwrap());
-    let fallen_back = |reason, id| RenewLease {
-        proxy_id: Some(proxy_id),
-        generation: Some(generation),
-        fallback: fallback(reason, id),
-    };
+    let held = lease(&pool.own_network(agent_caller(ADA)).await.unwrap());
 
     for _ in 0..2 {
-        assert_eq!(
-            pool.renew(
-                agent_caller(ADA),
-                fallen_back(FallbackReason::Unreachable, 1)
-            )
-            .await
-            .unwrap()
-            .lease,
-            LeaseRenewal::Kept
-        );
+        fell_back(&pool, held, FallbackReason::Unreachable, 1).await;
+        assert_eq!(asked(&pool, ADA).await, Some(held));
     }
-    assert_eq!(
-        pool.renew(
-            agent_caller(ADA),
-            fallen_back(FallbackReason::ForwarderExited, 2)
-        )
-        .await
-        .unwrap()
-        .lease,
-        LeaseRenewal::Kept
-    );
+    fell_back(&pool, held, FallbackReason::ForwarderExited, 2).await;
+    assert_eq!(asked(&pool, ADA).await, Some(held));
 
     assert_eq!(
         kinds(&world, ADA),
@@ -682,16 +610,9 @@ async fn a_computer_browsing_directly_for_its_own_reason_keeps_its_lease_and_is_
     ); // It keeps its lease but runs directly: it has no exit to solve from.
     assert_eq!(pool.exit_of(&user(ADA)).await.unwrap(), None);
     // Back on its proxy, the exit is its proxy again.
-    pool.renew(
-        agent_caller(ADA),
-        RenewLease {
-            proxy_id: Some(proxy_id),
-            generation: Some(generation),
-            fallback: None,
-        },
-    )
-    .await
-    .unwrap();
+    pool.observed(agent_caller(ADA), held, Observation::Residential)
+        .await
+        .unwrap();
     assert!(pool.exit_of(&user(ADA)).await.unwrap().is_some());
 }
 
@@ -768,26 +689,14 @@ async fn an_agent_moves_to_its_country_once_a_proxy_there_is_free() {
         .set_browser_country(&user(ADA), ProxyCountry::DE)
         .await
         .unwrap();
-    let running = RenewLease {
-        proxy_id: Some(us),
-        generation: Some(generation),
-        fallback: None,
-    };
 
     // Nothing in Germany yet: it keeps its IP.
-    assert_eq!(
-        pool.renew(agent_caller(ADA), running).await.unwrap().lease,
-        LeaseRenewal::Kept
-    );
+    assert_eq!(asked(&pool, ADA).await, Some((us, generation)));
 
     pool.import(vec![imported("de.gate.example", ProxyCountry::DE, "pw")])
         .await
         .unwrap();
 
-    assert_eq!(
-        pool.renew(agent_caller(ADA), running).await.unwrap().lease,
-        LeaseRenewal::Changed
-    );
     let AgentBrowserNetwork::Residential {
         country, time_zone, ..
     } = pool.own_network(agent_caller(ADA)).await.unwrap()
@@ -829,20 +738,6 @@ async fn a_rotated_sign_in_changes_the_generation_so_the_computer_reloads() {
         .unwrap();
     assert_eq!(report.rotated, 1);
 
-    assert_eq!(
-        pool.renew(
-            agent_caller(ADA),
-            RenewLease {
-                proxy_id: Some(proxy),
-                generation: Some(generation),
-                fallback: None,
-            }
-        )
-        .await
-        .unwrap()
-        .lease,
-        LeaseRenewal::Changed
-    );
     let AgentBrowserNetwork::Residential {
         proxy_id,
         generation: reloaded,
@@ -928,7 +823,7 @@ async fn a_lapsed_proxy_moves_its_agent_to_another() {
     let mut lapsing = imported("old.gate.example", ProxyCountry::US, "pw");
     lapsing.expires_at = Some(at(10));
     pool.import(vec![lapsing]).await.unwrap();
-    let (old, generation) = lease(&pool.own_network(agent_caller(ADA)).await.unwrap());
+    let (old, _) = lease(&pool.own_network(agent_caller(ADA)).await.unwrap());
     pool.import(vec![imported("new.gate.example", ProxyCountry::US, "pw")])
         .await
         .unwrap();
@@ -938,20 +833,8 @@ async fn a_lapsed_proxy_moves_its_agent_to_another() {
 
     assert_eq!(report.lapsed, 1);
     assert_eq!(report.counts.leased, 1);
-    assert_eq!(
-        pool.renew(
-            agent_caller(ADA),
-            RenewLease {
-                proxy_id: Some(old),
-                generation: Some(generation),
-                fallback: None,
-            }
-        )
-        .await
-        .unwrap()
-        .lease,
-        LeaseRenewal::Changed
-    );
+    let (moved, _) = asked(&pool, ADA).await.expect("another lease");
+    assert_ne!(moved, old);
     assert_eq!(
         kinds(&world, ADA).last(),
         Some(&(
@@ -1179,22 +1062,10 @@ async fn a_computer_waiting_for_a_quiet_moment_keeps_the_lease_it_was_given() {
         .await
         .unwrap();
 
-    // Still direct, busy: it renews with no proxy for 20 minutes.
+    // Still direct, busy: the harness keeps asking for 20 minutes while
+    // the guest waits to switch, which renews the lease it was given.
     world.set_clock(at(20));
-    assert_eq!(
-        pool.renew(
-            agent_caller(ADA),
-            RenewLease {
-                proxy_id: None,
-                generation: None,
-                fallback: None,
-            }
-        )
-        .await
-        .unwrap()
-        .lease,
-        LeaseRenewal::Changed
-    );
+    assert!(asked(&pool, ADA).await.is_some());
 
     let renewed_at = world.store.0.lock().unwrap().proxies[0]
         .lease
@@ -1273,38 +1144,25 @@ async fn a_computer_back_on_residential_is_recorded_and_a_fallback_once_by_its_i
     .await
     .unwrap();
     let (proxy_id, generation) = lease(&pool.own_network(agent_caller(ADA)).await.unwrap());
-    let renew = |fallback| RenewLease {
-        proxy_id: Some(proxy_id),
-        generation: Some(generation),
-        fallback,
-    };
+    let held = (proxy_id, generation);
 
-    pool.renew(
-        agent_caller(ADA),
-        renew(fallback(FallbackReason::Unreachable, 1)),
-    )
-    .await
-    .unwrap();
-    pool.renew(agent_caller(ADA), renew(None)).await.unwrap();
-    pool.renew(agent_caller(ADA), renew(None)).await.unwrap();
+    fell_back(&pool, held, FallbackReason::Unreachable, 1).await;
+    for _ in 0..2 {
+        pool.observed(agent_caller(ADA), held, Observation::Residential)
+            .await
+            .unwrap();
+    }
     // Back, then a new fallback for the same reason is news.
-    pool.renew(
-        agent_caller(ADA),
-        renew(fallback(FallbackReason::Unreachable, 2)),
-    )
-    .await
-    .unwrap();
+    fell_back(&pool, held, FallbackReason::Unreachable, 2).await;
     // The same fallback reported again, even naming an older lease, is not.
-    pool.renew(
-        agent_caller(ADA),
-        RenewLease {
-            proxy_id: Some(proxy_id),
-            generation: Some(generation - 1),
-            fallback: fallback(FallbackReason::Unreachable, 2),
-        },
+    fell_back(&pool, held, FallbackReason::Unreachable, 2).await;
+    fell_back(
+        &pool,
+        (proxy_id, generation - 1),
+        FallbackReason::Unreachable,
+        2,
     )
-    .await
-    .unwrap();
+    .await;
 
     assert_eq!(
         kinds(&world, ADA),
@@ -1334,26 +1192,15 @@ async fn a_fallback_from_a_lease_the_agent_no_longer_holds_writes_nothing() {
     pool.import(vec![imported("one.gate.example", ProxyCountry::US, "pw2")])
         .await
         .unwrap();
-    let from = |generation: i64, id: u128| {
-        Some(FallbackReport {
-            reason: FallbackReason::ProbeFailed,
-            id: Uuid::from_u128(id),
-            proxy_id: Some(proxy_id),
-            generation: Some(generation),
-        })
-    };
 
     // First seen, but about the generation it no longer holds: nothing.
-    pool.renew(
-        agent_caller(ADA),
-        RenewLease {
-            proxy_id: Some(proxy_id),
-            generation: Some(generation),
-            fallback: from(generation, 7),
-        },
+    fell_back(
+        &pool,
+        (proxy_id, generation),
+        FallbackReason::ProbeFailed,
+        7,
     )
-    .await
-    .unwrap();
+    .await;
     pool.report_failed(
         agent_caller(ADA),
         ProxyFailed {
@@ -1371,16 +1218,13 @@ async fn a_fallback_from_a_lease_the_agent_no_longer_holds_writes_nothing() {
     );
 
     // About the lease it holds: recorded.
-    pool.renew(
-        agent_caller(ADA),
-        RenewLease {
-            proxy_id: Some(proxy_id),
-            generation: Some(generation + 1),
-            fallback: from(generation + 1, 9),
-        },
+    fell_back(
+        &pool,
+        (proxy_id, generation + 1),
+        FallbackReason::ProbeFailed,
+        9,
     )
-    .await
-    .unwrap();
+    .await;
     assert_eq!(
         kinds(&world, ADA),
         vec![
@@ -1394,26 +1238,20 @@ async fn a_fallback_from_a_lease_the_agent_no_longer_holds_writes_nothing() {
 }
 
 #[tokio::test]
-async fn a_kept_lease_says_how_long_its_provider_still_serves_it() {
+async fn a_held_lease_says_how_long_its_provider_still_serves_it() {
     let (pool, _, _) = pool();
     let mut expiring = imported("one.gate.example", ProxyCountry::US, "pw");
     expiring.expires_at = Some(at(600));
     pool.import(vec![expiring]).await.unwrap();
-    let (proxy_id, generation) = lease(&pool.own_network(agent_caller(ADA)).await.unwrap());
+    lease(&pool.own_network(agent_caller(ADA)).await.unwrap());
 
-    let renewed = pool
-        .renew(
-            agent_caller(ADA),
-            RenewLease {
-                proxy_id: Some(proxy_id),
-                generation: Some(generation),
-                fallback: None,
-            },
-        )
-        .await
-        .unwrap();
-    assert_eq!(renewed.lease, LeaseRenewal::Kept);
-    assert_eq!(renewed.valid_for_seconds, Some(600 * 60));
+    let AgentBrowserNetwork::Residential {
+        valid_for_seconds, ..
+    } = pool.own_network(agent_caller(ADA)).await.unwrap()
+    else {
+        panic!("expected residential");
+    };
+    assert_eq!(valid_for_seconds, Some(600 * 60));
 }
 
 #[tokio::test]
@@ -1422,23 +1260,14 @@ async fn a_renewal_past_the_grace_window_ends_the_lease_and_the_agent_gets_in_li
     pool.import(vec![imported("one.gate.example", ProxyCountry::US, "pw")])
         .await
         .unwrap();
-    let (proxy_id, generation) = lease(&pool.own_network(agent_caller(ADA)).await.unwrap());
+    let held = lease(&pool.own_network(agent_caller(ADA)).await.unwrap());
 
     // Asleep past the grace window, and the sweep hasn't run.
     world.set_clock(at(61));
-    let renewed = pool
-        .renew(
-            agent_caller(ADA),
-            RenewLease {
-                proxy_id: Some(proxy_id),
-                generation: Some(generation),
-                fallback: None,
-            },
-        )
-        .await
-        .unwrap();
     // The line is served at once: the same proxy, as a new lease.
-    assert_eq!(renewed.lease, LeaseRenewal::Changed);
+    let renewed = asked(&pool, ADA).await.expect("a new lease");
+    assert_eq!(renewed.0, held.0);
+    assert_ne!(renewed, held);
     assert_eq!(
         kinds(&world, ADA),
         vec![

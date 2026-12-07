@@ -1,6 +1,11 @@
 //! Native command discovery and completion at the ACP boundary. Herdr does
 //! not expose a command catalog, so advertise the built-ins we can dispatch.
 
+use agent_client_protocol::JsonRpcMessage as _;
+use agent_client_protocol::schema::v1::{
+    LoadSessionRequest, NewSessionRequest, RequestId, SessionId,
+};
+
 use super::{Adapter, Arc, TuiAgent, Value, json};
 
 impl Adapter {
@@ -8,35 +13,29 @@ impl Adapter {
     /// that response to bind a new ACP session before it can route notifications.
     pub(super) async fn respond_to_request(
         self: &Arc<Self>,
-        id: Value,
+        id: RequestId,
         method: &str,
         params: Value,
     ) {
-        let loading = (method == "session/load")
-            .then(|| {
-                params
-                    .get("sessionId")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
-            })
-            .flatten();
+        let loading = LoadSessionRequest::matches_method(method)
+            .then(|| params.get("sessionId").cloned())
+            .flatten()
+            .and_then(|session| serde_json::from_value::<SessionId>(session).ok());
         let result = self.request(method, params).await;
-        let session = result.as_ref().ok().and_then(|response| {
-            if method == "session/new" {
-                response
-                    .get("sessionId")
-                    .and_then(Value::as_str)
-                    .map(str::to_owned)
-            } else {
-                loading
-            }
-        });
+        let session = match &result {
+            Ok(response) if NewSessionRequest::matches_method(method) => response
+                .get("sessionId")
+                .cloned()
+                .and_then(|session| serde_json::from_value::<SessionId>(session).ok()),
+            Ok(_) => loading,
+            Err(_) => None,
+        };
         self.respond(id, result);
         if let Some(session) = session {
-            self.notify_update(&session, available(self.options.kind));
+            self.notify_update(&session.0, available(self.options.kind));
             // After the load's response, so Macro has the session open.
-            if method == "session/load"
-                && let Ok(loaded) = self.session(&json!({"sessionId": session}))
+            if LoadSessionRequest::matches_method(method)
+                && let Ok(loaded) = self.session(&session)
             {
                 self.report_credential(&loaded);
             }

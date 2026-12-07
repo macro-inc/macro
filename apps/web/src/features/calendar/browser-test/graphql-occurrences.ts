@@ -175,7 +175,9 @@ function graphqlEventPeople(
     creatorName: event.creatorName ?? null,
     conferenceUrl: event.conferenceUrl ?? null,
     conferenceProvider: event.conferenceProvider
-      ? graphqlEnum(event.conferenceProvider)
+      ? graphqlEnum<
+          NonNullable<CalendarEventFieldsFragment['conferenceProvider']>
+        >(event.conferenceProvider)
       : null,
   };
 }

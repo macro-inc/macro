@@ -131,6 +131,9 @@ impl ConnectionRepo for MockConnectionRepo {
     ) -> anyhow::Result<()> {
         Ok(())
     }
+    async fn refresh_connection_expiry(&self, _connection_id: &str) -> anyhow::Result<()> {
+        Ok(())
+    }
 }
 
 /// Mock StreamRepo for testing - does nothing but satisfies the interface
