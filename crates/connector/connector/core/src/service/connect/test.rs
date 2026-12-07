@@ -1,0 +1,407 @@
+use std::collections::BTreeMap;
+use std::sync::atomic::Ordering;
+
+use url::Url;
+
+use crate::model::{
+    ConnectOptions, ConnectSession, ConnectTarget, Error, Event, Input, MacroUserId, ProviderId,
+    Scope, Screen, Secret, SessionOutcome, Status, Step,
+};
+use crate::ports::inbound::{Connect, Connections, HostedFlow, Proxy};
+use crate::service::testing::{
+    ALIAS, Harness, Method, ORIGIN, PROVIDER, Setup, T0, WEB_CALLBACK, get, provider, user,
+};
+
+fn options() -> ConnectOptions {
+    ConnectOptions {
+        scopes: vec![],
+        callback_url: Url::parse(WEB_CALLBACK).unwrap(),
+    }
+}
+
+fn acme() -> ConnectTarget {
+    ConnectTarget::Provider(provider())
+}
+
+async fn begin(h: &Harness, who: &MacroUserId) -> ConnectSession {
+    h.service.begin(who, acme(), options()).await.unwrap()
+}
+
+/// Opens the page and returns the authorize URL's query.
+async fn to_vendor(h: &Harness, session: &ConnectSession) -> BTreeMap<String, String> {
+    match h.service.page(&session.id, Input::Start).await {
+        Ok(Screen::Step(Step::Redirect(url))) => url.query_pairs().into_owned().collect(),
+        other => panic!("expected a redirect, got {other:?}"),
+    }
+}
+
+/// The vendor's answer: `code` for `account`'s token, the `state` echoed.
+fn back(at: &BTreeMap<String, String>, code: &str) -> BTreeMap<String, String> {
+    BTreeMap::from([
+        ("code".to_owned(), code.to_owned()),
+        ("state".to_owned(), at["state"].clone()),
+    ])
+}
+
+fn assert_back_to_macro(screen: &Screen, session: &ConnectSession) {
+    match screen {
+        Screen::Done { redirect } => {
+            let pairs: Vec<(String, String)> = redirect.query_pairs().into_owned().collect();
+            assert_eq!(pairs, vec![("session".to_owned(), session.id.0.clone())]);
+            let mut bare = redirect.clone();
+            bare.set_query(None);
+            assert_eq!(bare.as_str(), WEB_CALLBACK);
+        }
+        other => panic!("expected the flow to end, got {other:?}"),
+    }
+}
+
+async fn connect(h: &Harness, who: &MacroUserId, code: &str) -> crate::model::Connection {
+    let session = begin(h, who).await;
+    let at = to_vendor(h, &session).await;
+    let screen = h.service.callback(back(&at, code)).await.unwrap();
+    assert_back_to_macro(&screen, &session);
+    match h.service.session(who, &session.id).await {
+        Ok(SessionOutcome::Connected(c)) => c,
+        other => panic!("expected Connected, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn begin_makes_a_session_on_the_hosted_page() {
+    let h = Harness::new();
+    let session = begin(&h, &user("ada")).await;
+    assert_eq!(
+        session.url.as_str(),
+        format!("{ORIGIN}/connect/{}", session.id.0)
+    );
+    assert_eq!(session.expires_at, T0 + h.service.config.session_ttl_secs);
+    let stored = h.sessions.get(&session.id);
+    assert_eq!(
+        stored.scopes,
+        vec![Scope("read".into())],
+        "the definition's scopes"
+    );
+    assert!(matches!(stored.outcome, SessionOutcome::Pending));
+}
+
+#[tokio::test]
+async fn begin_refuses_bad_callbacks_bad_scopes_and_unknown_providers() {
+    let h = Harness::new();
+    let ada = user("ada");
+    for bad in [
+        "https://evil.example/app/done",
+        "https://web.example.com.evil.example/app/done",
+        "http://web.example.com/app/done",
+        "https://web.example.com:8443/app/done",
+    ] {
+        let opts = ConnectOptions {
+            scopes: vec![],
+            callback_url: Url::parse(bad).unwrap(),
+        };
+        let res = h.service.begin(&ada, acme(), opts).await;
+        assert!(matches!(res, Err(Error::Invalid(_))), "{bad}: {res:?}");
+    }
+    for scope in ["read write", "", "read\twrite"] {
+        let opts = ConnectOptions {
+            scopes: vec![Scope(scope.into())],
+            ..options()
+        };
+        let res = h.service.begin(&ada, acme(), opts).await;
+        assert!(matches!(res, Err(Error::Invalid(_))), "{scope:?}: {res:?}");
+    }
+    let res = h
+        .service
+        .begin(
+            &ada,
+            ConnectTarget::Provider(ProviderId("nope".into())),
+            options(),
+        )
+        .await;
+    assert!(matches!(res, Err(Error::NotFound)), "{res:?}");
+    assert!(h.sessions.sessions.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn the_callers_scopes_replace_the_definitions() {
+    let h = Harness::new();
+    let opts = ConnectOptions {
+        scopes: vec![Scope("files:write".into())],
+        ..options()
+    };
+    let session = h.service.begin(&user("ada"), acme(), opts).await.unwrap();
+    to_vendor(&h, &session).await;
+    assert_eq!(
+        h.connect.scopes.lock().unwrap().last().cloned(),
+        Some(vec![Scope("files:write".into())])
+    );
+}
+
+#[tokio::test]
+async fn a_whole_oauth_flow_stores_reports_and_lands_with_only_the_session() {
+    let h = Harness::new();
+    let ada = user("ada");
+    let conn = connect(&h, &ada, "alice-1").await;
+    assert_eq!(
+        (conn.user.clone(), conn.provider.0.as_str()),
+        (ada.clone(), PROVIDER)
+    );
+    assert_eq!(conn.account.id.0, "alice");
+    assert_eq!(conn.status, Status::Active);
+    assert_eq!(conn.scopes, vec![Scope("read".into())], "what was granted");
+    let row = h.repo.row(&conn.id);
+    assert_eq!(
+        row.client.as_ref().map(|c| c.0.as_str()),
+        Some("acme-client")
+    );
+    assert_eq!(
+        row.config.0.get("seen_by_identify").map(String::as_str),
+        Some("yes")
+    );
+    assert_eq!(h.token_of(&conn.id).await, "alice-1");
+    assert_eq!(h.events(), vec![Event::Connected(conn.clone())]);
+    assert_eq!(h.service.get(&ada, &conn.id).await, Ok(conn.clone()));
+    let callbacks = h.connect.callbacks.lock().unwrap().clone();
+    assert!(
+        callbacks
+            .iter()
+            .all(|c| c.as_str() == format!("{ORIGIN}/v1/oauth/callback"))
+    );
+    // The stored connection works.
+    let res = h.service.call(&ada, &conn.id, get("/v1/x")).await.unwrap();
+    assert_eq!(res.status(), 200);
+}
+
+#[tokio::test]
+async fn a_provider_an_alias_holds_the_callback_for_gets_the_alias_callback() {
+    let h = Harness::with(Setup {
+        alias_for_acme: true,
+        ..Setup::default()
+    });
+    let at = to_vendor(&h, &begin(&h, &user("ada")).await).await;
+    assert_eq!(at["redirect_uri"], format!("{ALIAS}/v1/oauth/callback"));
+}
+
+#[tokio::test]
+async fn reconnecting_an_account_keeps_its_connection_and_another_account_gets_its_own() {
+    let h = Harness::new();
+    let ada = user("ada");
+    let first = connect(&h, &ada, "alice-1").await;
+    h.repo
+        .rows
+        .lock()
+        .unwrap()
+        .get_mut(&first.id)
+        .unwrap()
+        .connection
+        .status = Status::NeedsReauth;
+    let again = connect(&h, &ada, "alice-7").await;
+    assert_eq!(again.id, first.id);
+    assert_eq!(again.status, Status::Active);
+    assert_eq!(
+        h.token_of(&first.id).await,
+        "alice-7",
+        "sealed for the kept ID"
+    );
+    let other = connect(&h, &ada, "bob-1").await;
+    assert_ne!(other.id, first.id);
+    assert_eq!(h.service.list(&ada).await.unwrap().len(), 2);
+}
+
+#[tokio::test]
+async fn a_forged_state_is_refused_and_spends_nothing() {
+    let h = Harness::new();
+    let ada = user("ada");
+    let session = begin(&h, &ada).await;
+    let at = to_vendor(&h, &session).await;
+    let mut forged = back(&at, "alice-1");
+    let state = forged["state"].clone();
+    forged.insert("state".into(), format!("{}X", &state[..state.len() - 1]));
+    let res = h.service.callback(forged).await;
+    assert!(matches!(res, Err(Error::Invalid(_))), "{res:?}");
+    assert_eq!(h.connect.exchanges.load(Ordering::SeqCst), 0);
+    assert!(matches!(
+        h.service.session(&ada, &session.id).await,
+        Ok(SessionOutcome::Pending)
+    ));
+    // The real callback still connects, once.
+    let screen = h.service.callback(back(&at, "alice-1")).await.unwrap();
+    assert_back_to_macro(&screen, &session);
+    let replay = h.service.callback(back(&at, "alice-1")).await;
+    assert!(matches!(replay, Err(Error::NotFound)), "{replay:?}");
+    let reopened = h.service.page(&session.id, Input::Start).await;
+    assert!(matches!(reopened, Err(Error::NotFound)), "{reopened:?}");
+    assert_eq!(h.connect.exchanges.load(Ordering::SeqCst), 1);
+    assert_eq!(h.events().len(), 1);
+}
+
+#[tokio::test]
+async fn a_state_before_any_redirect_or_naming_no_session_is_refused() {
+    let h = Harness::new();
+    let session = begin(&h, &user("ada")).await;
+    let q = BTreeMap::from([
+        ("code".to_owned(), "alice-1".to_owned()),
+        ("state".to_owned(), format!("{}.whatever", session.id.0)),
+    ]);
+    assert!(matches!(
+        h.service.callback(q).await,
+        Err(Error::Invalid(_))
+    ));
+    let q = BTreeMap::from([("state".to_owned(), "no-separator".to_owned())]);
+    assert!(matches!(
+        h.service.callback(q).await,
+        Err(Error::Invalid(_))
+    ));
+    let q = BTreeMap::from([("state".to_owned(), "sess_404.x".to_owned())]);
+    assert!(matches!(h.service.callback(q).await, Err(Error::NotFound)));
+    assert_eq!(h.connect.exchanges.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn a_declined_consent_fails_the_session_and_lands_with_only_the_session() {
+    let h = Harness::new();
+    let ada = user("ada");
+    let session = begin(&h, &ada).await;
+    let at = to_vendor(&h, &session).await;
+    let declined = BTreeMap::from([
+        ("error".to_owned(), "access_denied".to_owned()),
+        ("state".to_owned(), at["state"].clone()),
+    ]);
+    let screen = h.service.callback(declined).await.unwrap();
+    assert_back_to_macro(&screen, &session);
+    assert!(matches!(
+        h.service.session(&ada, &session.id).await,
+        Ok(SessionOutcome::Failed { reason }) if !reason.is_empty()
+    ));
+    assert!(h.repo.rows.lock().unwrap().is_empty());
+    assert!(h.events().is_empty());
+}
+
+#[tokio::test]
+async fn an_expired_session_refuses_its_page_and_callback_and_reports_expired() {
+    let h = Harness::new();
+    let ada = user("ada");
+    let session = begin(&h, &ada).await;
+    let at = to_vendor(&h, &session).await;
+    h.set_now(session.expires_at);
+    assert!(
+        h.service.page(&session.id, Input::Start).await.is_ok(),
+        "usable through its expiry second"
+    );
+    h.set_now(session.expires_at + 1);
+    let res = h.service.callback(back(&at, "alice-1")).await;
+    assert!(
+        matches!(res, Err(Error::Invalid(_) | Error::NotFound)),
+        "{res:?}"
+    );
+    let res = h.service.page(&session.id, Input::Start).await;
+    assert!(
+        matches!(res, Err(Error::Invalid(_) | Error::NotFound)),
+        "{res:?}"
+    );
+    assert!(matches!(
+        h.service.session(&ada, &session.id).await,
+        Ok(SessionOutcome::Expired)
+    ));
+    assert_eq!(h.connect.exchanges.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn session_reports_expired_for_an_overdue_pending_session() {
+    let h = Harness::new();
+    let ada = user("ada");
+    let session = begin(&h, &ada).await;
+    h.set_now(session.expires_at + 1);
+    assert!(matches!(
+        h.service.session(&ada, &session.id).await,
+        Ok(SessionOutcome::Expired)
+    ));
+}
+
+#[tokio::test]
+async fn another_user_cannot_read_a_session() {
+    let h = Harness::new();
+    let session = begin(&h, &user("ada")).await;
+    assert!(matches!(
+        h.service.session(&user("ben"), &session.id).await,
+        Err(Error::NotFound)
+    ));
+}
+
+#[tokio::test]
+async fn a_stateless_code_callback_is_the_installed_page_and_exchanges_nothing() {
+    let h = Harness::new();
+    let q = BTreeMap::from([("code".to_owned(), "alice-1".to_owned())]);
+    match h.service.callback(q).await {
+        Ok(Screen::Done { redirect }) => {
+            assert_eq!(redirect.as_str(), format!("{ORIGIN}/installed"))
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(h.connect.exchanges.load(Ordering::SeqCst), 0);
+    assert!(h.http.seen().is_empty());
+    let empty = h.service.callback(BTreeMap::new()).await;
+    assert!(matches!(empty, Err(Error::Invalid(_))));
+}
+
+#[tokio::test]
+async fn a_typed_key_identify_refuses_is_asked_for_again_with_a_reason() {
+    let h = Harness::with(Setup {
+        method: Method::KeyForm,
+        ..Setup::default()
+    });
+    let ada = user("ada");
+    let session = begin(&h, &ada).await;
+    let fields = match h.service.page(&session.id, Input::Start).await {
+        Ok(Screen::Step(Step::Form(fields))) => fields,
+        other => panic!("expected the form, got {other:?}"),
+    };
+    assert!(fields.iter().all(|f| f.note.is_none()));
+    let form = |key: &str| Input::Form(BTreeMap::from([("key".to_owned(), Secret(key.into()))]));
+
+    match h.service.page(&session.id, form("mistyped-1")).await {
+        Ok(Screen::Step(Step::Form(again))) => {
+            let key = again.iter().find(|f| f.name == "key").unwrap();
+            assert!(key.note.as_deref().is_some_and(|n| !n.is_empty()));
+            assert!(
+                !key.note.as_deref().unwrap_or_default().contains("mistyped"),
+                "the note never quotes what was typed"
+            );
+        }
+        other => panic!("expected the form again, got {other:?}"),
+    }
+    assert!(h.repo.rows.lock().unwrap().is_empty(), "never stored");
+    assert!(matches!(
+        h.service.session(&ada, &session.id).await,
+        Ok(SessionOutcome::Pending)
+    ));
+
+    h.http.make_live("alice-1");
+    let screen = h.service.page(&session.id, form("alice-1")).await.unwrap();
+    assert_back_to_macro(&screen, &session);
+    assert!(matches!(
+        h.service.session(&ada, &session.id).await,
+        Ok(SessionOutcome::Connected(_))
+    ));
+}
+
+#[tokio::test]
+async fn a_callback_through_the_page_is_refused() {
+    let h = Harness::new();
+    let session = begin(&h, &user("ada")).await;
+    let at = to_vendor(&h, &session).await;
+    let res = h
+        .service
+        .page(&session.id, Input::Callback(back(&at, "alice-1")))
+        .await;
+    assert!(matches!(res, Err(Error::Invalid(_))));
+    assert_eq!(h.connect.exchanges.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn providers_are_the_catalogs() {
+    let h = Harness::new();
+    let listed = h.service.providers().await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, provider());
+}

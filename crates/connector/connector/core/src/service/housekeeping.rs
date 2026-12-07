@@ -48,7 +48,8 @@ impl Housekeeping for ConnectorService {
     }
 
     async fn expire_sessions(&self) -> Result<usize> {
-        let span = tracing::info_span!("connector.expire_sessions", expired = tracing::field::Empty);
+        let span =
+            tracing::info_span!("connector.expire_sessions", expired = tracing::field::Empty);
         async {
             let now = self.ports.clock.now();
             let mut expired = 0;
@@ -93,7 +94,10 @@ impl ConnectorService {
             return Ok(false);
         }
         let credential = self.open(&row).await?;
-        Ok(self.refresh(&spec, &row, row.version, &credential).await?.refreshed)
+        Ok(self
+            .refresh(&spec, &row, row.version, &credential)
+            .await?
+            .refreshed)
     }
 }
 

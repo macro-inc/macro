@@ -60,7 +60,10 @@ impl Proxy for ConnectorService {
             attempts = tracing::field::Empty,
             outcome = tracing::field::Empty,
         );
-        let res = self.call_inner(user, id, req).instrument(span.clone()).await;
+        let res = self
+            .call_inner(user, id, req)
+            .instrument(span.clone())
+            .await;
         let outcome = match &res {
             Ok(_) => "answered",
             Err(Error::NotFound) => "not_found",

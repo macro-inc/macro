@@ -262,7 +262,9 @@ impl ConnectorService {
         let session = self.ports.sessions.pending(id).await?;
         if self.is_overdue(&session) {
             self.expire(id).await;
-            return Err(Error::Invalid("this sign-in has expired; start again".into()));
+            return Err(Error::Invalid(
+                "this sign-in has expired; start again".into(),
+            ));
         }
         Ok(session)
     }
@@ -532,7 +534,9 @@ impl Upstream for SpecUpstream<'_> {
             .map_err(|_| Error::Invalid("the resolved URL is not a valid URI".into()))?;
         super::call::strip_request_headers(&mut parts.headers);
         let mut req = http::Request::from_parts(parts, body);
-        self.spec.signer.sign(self.credential, self.config, &mut req)?;
+        self.spec
+            .signer
+            .sign(self.credential, self.config, &mut req)?;
         self.http.send(req).await
     }
 }
