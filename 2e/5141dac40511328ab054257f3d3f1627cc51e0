@@ -1,0 +1,27 @@
+infra/stacks/agent-harness-service/index.ts
+  s_cdfbf7eafda8de::t_9cd42d7fe5cad3 225-227,273-276
+  s_cdfbf7eafda8de::t_fb3e3079fd2699 277
+infra/stacks/cloud-storage-service/cloud-storage-service.ts
+  s_cdfbf7eafda8de::t_9cd42d7fe5cad3 16,367-382
+  s_cdfbf7eafda8de::t_67b9c059477f8c 383
+docs/development/infrastructure.md
+  s_cdfbf7eafda8de::t_269e1e9fbb58e8 229-234
+infra/stacks/agent-harness-service/agent_harness_service.ts
+  s_cdfbf7eafda8de::t_25bcc03382738e 16,79-83,103-105,426-439,729
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2e5141dac40511328ab054257f3d3f1627cc51e0",
+  "prompts": {},
+  "sessions": {
+    "s_cdfbf7eafda8de": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7ace2366-374f-4fb9-9c22-1601077dfc93",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
