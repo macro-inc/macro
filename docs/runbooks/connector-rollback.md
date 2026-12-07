@@ -40,8 +40,10 @@ updates the Fargate service (stack README, "Migrations").
 The service has the deployment circuit breaker with rollback
 (`infra/stacks/connector-service/service.ts`, `deploymentCircuitBreaker`) and
 keeps 100% of its tasks during a deploy. A release whose tasks never get
-healthy is rolled back by ECS to the last steady task definition, and the
-deploy's `pulumi up` fails. A release that is healthy but wrong is not caught:
+healthy is rolled back by ECS to the last steady task definition. The
+deploy's `pulumi up` still succeeds (it doesn't wait for a steady state:
+`continueBeforeSteadyState`); the signal is the stack's ECS deployment-failure
+alarm (`EcsDeploymentFailureAlarm`) and the service's events. A release that is healthy but wrong is not caught:
 roll it back below.
 
 ```sh

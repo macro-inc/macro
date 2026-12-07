@@ -129,12 +129,34 @@ Between the first rename and the new tasks, the service can't reach a
 database: private API calls and the hosted pages answer 503. In a rehearsal on
 dev, do it at a quiet hour.
 
-Afterwards, from `infra/stacks/connector-service` inside `nix develop`,
-`pulumi preview --refresh --stack macro-inc/<stack>` must show no change to
-`connector-db` beyond refreshed attributes; settle any difference (a setting
-the restore didn't carry) with `pulumi up` through the normal deploy. The AWS
-Backup selection names the instance by ARN, which follows the identifier, so
-backups continue on the restored instance.
+## Re-point the stack's state at the restored instance
+
+Do this before any `pulumi preview --refresh`, `pulumi refresh` or deploy. The
+stack's `connector-db` resource (`aws:rds/instance:Instance`) is tracked by the
+instance's resource ID (`db-…`), not its identifier, so after the swap the
+state still names the replaced instance (`$OLD`). A refresh would then follow
+`$OLD`, and a `pulumi up` would try to rename it back to `connector-<stack>` (or,
+once it is deleted, create a new empty database) and rewrite
+`CONNECTOR_DATABASE_URL`. Never run either until the state is moved.
+
+From `infra/stacks/connector-service` inside `nix develop`:
+
+```sh
+URN=$(pulumi stack --stack "macro-inc/$STACK" --show-urns | grep -o "urn:pulumi:[^ ]*aws:rds/instance:Instance::connector-db")
+pulumi state unprotect --stack "macro-inc/$STACK" --yes "$URN"
+pulumi state delete --stack "macro-inc/$STACK" --yes "$URN"
+pulumi import --stack "macro-inc/$STACK" --yes --protect --generate-code=false \
+  aws:rds/instance:Instance connector-db "connector-$STACK"
+pulumi preview --stack "macro-inc/$STACK" --diff
+```
+
+The preview must show no replace of `connector-db` and no change to the
+`CONNECTOR_DATABASE_URL` Doppler secret (the endpoint is the same name). An
+in-place update of `connector-db` for settings the restore didn't carry (the
+password input, which import can't read back, or monitoring settings) is
+expected: apply it through the normal deploy, never by hand. The AWS Backup
+selection names the instance by ARN, which follows the identifier, so backups
+continue on the restored instance.
 
 ## Check one connection
 
@@ -151,7 +173,9 @@ backups continue on the restored instance.
 
 Until the replaced instance is deleted, the swap reverses: rename
 `connector-<stack>` to a spare name, rename `$OLD` back to `connector-<stack>`,
-force a new deployment. Once satisfied, keep `$OLD` stopped for a week, then
+force a new deployment, and move the state again exactly as in "Re-point the
+stack's state" (unprotect, delete, import `connector-<stack>`), since the state
+now tracks the restored instance's resource ID. Once satisfied, keep `$OLD` stopped for a week, then
 take a final snapshot and delete it (deletion protection must be turned off
 first; prod needs the approver's OK).
 
