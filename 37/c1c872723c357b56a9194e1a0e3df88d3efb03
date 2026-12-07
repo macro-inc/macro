@@ -1,0 +1,19 @@
+crates/connector/connector/outbound/migrations/20261207122308_event_outbox_pending_by_seq.sql
+  s_6ecd304c1c782d::t_0062ef05bd8eb8 1-11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "37c1c872723c357b56a9194e1a0e3df88d3efb03",
+  "prompts": {},
+  "sessions": {
+    "s_6ecd304c1c782d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "14145039-7064-47cd-b478-ded08f7b1fe5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
