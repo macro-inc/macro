@@ -79,7 +79,7 @@ pub fn for_def(def: &ProviderDef) -> Caps {
             false,
             true,
         ),
-        ConnectDef::McpOauth => (true, true, true, false),
+        ConnectDef::McpOauth { .. } => (true, true, true, false),
     };
     Caps {
         consent_page,
