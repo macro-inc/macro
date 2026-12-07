@@ -34,12 +34,8 @@ old height when the row narrows, and the row then clips its rewrapped content.
 ## Checks
 
 From `apps/web`, run `bun run test src/components/app src/components/drag-drop`
-and `bun run type-check`. For swipe row reflow in Chromium and WebKit
-(`bunx playwright install webkit` once), run:
-
-```sh
-bunx playwright test --config src/components/app/mobile/browser-test/playwright.config.ts swipe-row-reflow
-```
+and `bun run type-check`. In the running app, rotate a phone viewport with
+swipe rows open to verify text reflows without clipping.
 
 ## Guides
 

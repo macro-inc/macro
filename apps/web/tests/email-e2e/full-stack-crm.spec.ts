@@ -82,7 +82,8 @@ async function openEmails(page: Page, mailbox: Mailbox, contactId: string) {
 /** The CRM's page of Settings, with the lists of excluded domains. */
 async function openPrivacy(page: Page, mailbox: Mailbox) {
   await mailbox.open('/app/mail/~/settings/crm');
-  await expect(page.getByText('Team blacklist')).toBeVisible();
+  await expect(page.getByText('Blocked domains', { exact: true })).toHaveCount(1);
+  await expect(page.getByText('Blocked domains', { exact: true })).toBeVisible();
 }
 
 for (const provider of PROVIDERS) {
@@ -100,6 +101,10 @@ for (const provider of PROVIDERS) {
     }) => {
       const { team, grace, contact } = await teamWithContact(mailbox);
       const emails = await openEmails(page, mailbox, contact.id);
+      await expect(
+        page.getByRole('heading', { name: 'Grace', exact: true })
+          .locator('..').getByText('Team', { exact: true })
+      ).toBeVisible();
       await expect(
         emails.getByText('No emails with this contact yet.')
       ).toBeVisible();
