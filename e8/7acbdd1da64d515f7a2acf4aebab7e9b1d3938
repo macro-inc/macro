@@ -1,0 +1,123 @@
+crates/integrations/connectors/inbound/AGENTS.md
+  s_85650436f7b340::t_c5d614d228775a 8
+crates/integrations/connectors/inbound/src/callbacks.rs
+  s_85650436f7b340::t_c5d614d228775a 3
+apps/web/src/lib/core/connectors/connector-callback.test.ts
+  s_85650436f7b340::t_2323926529fd35 1-51
+apps/web/src/lib/service-clients/service-cognition/client.ts
+  s_85650436f7b340::t_2323926529fd35 20,220-229
+  s_85650436f7b340::t_d7a5e445fa3ce0 230-231
+crates/ai/teammates/agent_egress/core/src/model.rs
+  s_85650436f7b340::t_4163a38db4c8d5 26,31,173,186-189,208-212,231,1039-1062
+  s_85650436f7b340::t_28d336d1f3df99 1063-1064
+packages/sdk/generated/cognition/types.gen.ts
+  s_85650436f7b340::t_01a1a4679f117c 1066-1087,3725-3751
+  s_85650436f7b340::t_9be9289a6a75a9 1065,3752
+packages/sdk/specs/cognition.json
+  s_85650436f7b340::t_01a1a4679f117c 1214-1282,6165-6186
+  s_85650436f7b340::t_ca8aa6cb81d834 6187
+crates/integrations/connectors/outbound/src/connector/connection.rs
+  s_85650436f7b340::t_a9ef75622844bb 72-75
+crates/integrations/AGENTS.md
+  s_85650436f7b340::t_45c40ff098aaaa 8
+services/agent_harness_service/src/cognition/api/swagger.rs
+  s_85650436f7b340::t_4c66fb9495239d 29,144,323
+crates/integrations/connectors/core/src/models.rs
+  s_85650436f7b340::t_a9ef75622844bb 802-806
+apps/web/src/lib/core/connectors/capture-callback.ts
+  s_85650436f7b340::t_2323926529fd35 1-5
+services/agent_harness_service/src/lib.rs
+  s_85650436f7b340::t_a3180e59184830 626-634
+crates/integrations/README.md
+  s_85650436f7b340::t_45c40ff098aaaa 14
+crates/integrations/connectors/outbound/AGENTS.md
+  s_85650436f7b340::t_c5d614d228775a 13,15
+checks/checks/python/crate_hex_split.py
+  s_85650436f7b340::t_45c40ff098aaaa 200
+packages/sdk/src/coverage/skipped.ts
+  s_85650436f7b340::t_44e73edfe2a321 214
+apps/web/src/routes/pages.tsx
+  s_85650436f7b340::t_2323926529fd35 96-106
+crates/ai/teammates/agent_egress/outbound/src/actor_mcp.rs
+  s_85650436f7b340::t_05611ed4e5a119 4,20-23,45-47,60-65,69,82-91,96-98,144-145,156
+  s_85650436f7b340::t_a9ef75622844bb 105-109
+  s_85650436f7b340::t_6104e0047ed4c2 140-143,146-155,157
+packages/sdk/generated/cognition/index.ts
+  s_85650436f7b340::t_01a1a4679f117c 4
+apps/web/src/features/settings/connections/connector-callback-page.tsx
+  s_85650436f7b340::t_2323926529fd35 1-90
+apps/web/src/lib/core/connectors/connector-callback.ts
+  s_85650436f7b340::t_2323926529fd35 1-74
+crates/integrations/connectors/AGENTS.md
+  s_85650436f7b340::t_c5d614d228775a 19-31,53-58
+crates/clients/AGENTS.md
+  s_85650436f7b340::t_dbf8e81e5406af 11
+apps/web/src/lib/i18n/locales/en.ts
+  s_85650436f7b340::t_2323926529fd35 40,107
+apps/web/src/lib/i18n/locales/en/connector-callback.ts
+  s_85650436f7b340::t_2323926529fd35 1-7
+apps/web/src/routes/app-router-view.tsx
+  s_85650436f7b340::t_2323926529fd35 107,179,320-322
+  s_85650436f7b340::t_3d188e18a28386 323
+apps/web/src/routes/routes.ts
+  s_85650436f7b340::t_2323926529fd35 195-205
+crates/integrations/connector_client/AGENTS.md
+  s_85650436f7b340::t_45c40ff098aaaa 5-8
+crates/ai/teammates/agent_egress/outbound/src/mcp_credentials.rs
+  s_85650436f7b340::t_05611ed4e5a119 42-61,70-81,161-163,194-196,244-257
+apps/web/src/index.tsx
+  s_85650436f7b340::t_2323926529fd35 1-3
+packages/sdk/generated/cognition/sdk.gen.ts
+  s_85650436f7b340::t_01a1a4679f117c 5,291-299
+  s_85650436f7b340::t_ce5b6119f58c71 300-307
+crates/clients/services/AGENTS.md
+  s_85650436f7b340::t_45c40ff098aaaa 5
+.sqlx/query-02d020427477fefa74e7cd15879e4d87b376a4658844d555bb8153742579fb29.json
+  s_85650436f7b340::t_34d84bad3c67ce 1-15
+.sqlx/query-2ed61be8a37910e55e9454586523eca11045a06f66f256c4e53d7c388f3d4439.json
+  s_85650436f7b340::t_83cc595f69f0dc 1-23
+.sqlx/query-476d4f01cf3e22b84b35ce750b663072bb0fdb47432f685ddd9802db51a67134.json
+  s_85650436f7b340::t_152d750ceffebf 1-35
+.sqlx/query-670653d6680e00d537ef7301f66fd2889fe4cdf8dad5fede9c2db0c38d578e1c.json
+  s_85650436f7b340::t_bd408f7289e3bb 1-22
+.sqlx/query-847ada024b56d23c9ba8881fa238e34bf9d6deedceb5a1582bd65135ec9a0e8c.json
+  s_85650436f7b340::t_8ea2380ce8d667 1-16
+.sqlx/query-ca09a93273f779d86f58f0374b61f97607c8a4f58efc1fb12a9d6d605ada464b.json
+  s_85650436f7b340::t_ffc4f6a93cf8d4 1-17
+.sqlx/query-e3e2163a0fc61970d294dec1a5317e3724d6270d793ffd713c82511e4d65945d.json
+  s_85650436f7b340::t_7f68c2af0e7140 1-20
+.sqlx/query-e8f3ac7cef2f25f1f6200dae2bfe06e5f6542c373750d0c290f1b7b121ce0628.json
+  s_85650436f7b340::t_bb3080cbc32273 1-20
+.sqlx/query-f51ab631c24291f6a45971e4365139cfd5c90b99cc0a32c6066985d9535e7991.json
+  s_85650436f7b340::t_d549e0814934f9 1-14
+apps/web/src/lib/service-clients/service-cognition/generated/client.ts
+  s_85650436f7b340::t_dcc60f9c4ebdc0 38,1416-1490
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/finishConnectRequest.ts
+  s_85650436f7b340::t_9ee1131dfe9a36 1-24
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/finishConnectRequestCode.ts
+  s_85650436f7b340::t_7c5ff399129ef6 1-11
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/finishConnectRequestError.ts
+  s_85650436f7b340::t_3ed7d7a08ac514 1-11
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/finishConnectRequestIss.ts
+  s_85650436f7b340::t_a40a70c0d0c779 1-11
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/index.ts
+  s_85650436f7b340::t_88926e58f233c8 168-171
+apps/web/src/lib/service-clients/service-cognition/openapi.json
+  s_85650436f7b340::t_2bf19c6db9f42f 1214-1282,6165-6187
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e87acbdd1da64d515f7a2acf4aebab7e9b1d3938",
+  "prompts": {},
+  "sessions": {
+    "s_85650436f7b340": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "921c0435-1cb8-45b1-bec5-0691908a42db",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
