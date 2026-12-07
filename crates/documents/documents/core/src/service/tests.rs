@@ -2679,7 +2679,7 @@ async fn team_bot_task_rejects_a_different_numbering_team() {
 
 async fn create_document_with_team_default(
     team_default: Option<permissions_types::share_permission::TeamLinkShareDefault>,
-    file_type: FileType,
+    document: NewDocument,
     expected_link_share: Option<permissions_types::share_permission::LinkShare>,
     expected_access_level: Option<permissions_types::share_permission::access_level::AccessLevel>,
 ) {
@@ -2712,7 +2712,7 @@ async fn create_document_with_team_default(
     crate::ports::DocumentService::create_document(
         &service,
         &CreationPrincipal::User(test_user()),
-        new_document(file_type),
+        document,
         None,
     )
     .await
@@ -2727,7 +2727,7 @@ async fn create_document_repo_receives_team_derived_share_permission() {
     // Team scope applies; a non-md doc takes it at View.
     create_document_with_team_default(
         Some(TeamLinkShareDefault(Some(LinkShare::Team))),
-        FileType::Txt,
+        new_document(FileType::Txt),
         Some(LinkShare::Team),
         Some(AccessLevel::View),
     )
@@ -2736,7 +2736,7 @@ async fn create_document_repo_receives_team_derived_share_permission() {
     // Md takes the team scope at Edit.
     create_document_with_team_default(
         Some(TeamLinkShareDefault(Some(LinkShare::Team))),
-        FileType::Md,
+        new_document(FileType::Md),
         Some(LinkShare::Team),
         Some(AccessLevel::Edit),
     )
@@ -2745,16 +2745,46 @@ async fn create_document_repo_receives_team_derived_share_permission() {
 
 #[tokio::test]
 async fn create_document_repo_receives_disabled_share_without_team() {
-    create_document_with_team_default(None, FileType::Md, None, None).await;
-    create_document_with_team_default(None, FileType::Txt, None, None).await;
+    create_document_with_team_default(None, new_document(FileType::Md), None, None).await;
+    create_document_with_team_default(None, new_document(FileType::Txt), None, None).await;
 }
 
 #[tokio::test]
 async fn create_document_repo_receives_disabled_share_when_team_turned_link_share_off() {
     use permissions_types::share_permission::TeamLinkShareDefault;
 
-    create_document_with_team_default(Some(TeamLinkShareDefault(None)), FileType::Md, None, None)
-        .await;
+    create_document_with_team_default(
+        Some(TeamLinkShareDefault(None)),
+        new_document(FileType::Md),
+        None,
+        None,
+    )
+    .await;
+}
+
+#[tokio::test]
+async fn private_task_creation_does_not_inherit_team_or_public_link_defaults() {
+    use permissions_types::share_permission::{LinkShare, TeamLinkShareDefault};
+    for team_default in [
+        None,
+        Some(TeamLinkShareDefault(Some(LinkShare::Team))),
+        Some(TeamLinkShareDefault(Some(LinkShare::Public))),
+    ] {
+        let mut document = new_document(FileType::Md);
+        document.sub_type = Some(document_sub_type::DocumentSubType::Task);
+        document.share_with_team = false;
+        create_document_with_team_default(team_default, document, None, None).await;
+    }
+    let mut shared = new_document(FileType::Md);
+    shared.sub_type = Some(document_sub_type::DocumentSubType::Task);
+    shared.share_with_team = true;
+    create_document_with_team_default(
+        Some(TeamLinkShareDefault(Some(LinkShare::Team))),
+        shared,
+        Some(LinkShare::Team),
+        Some(permissions_types::share_permission::access_level::AccessLevel::Edit),
+    )
+    .await;
 }
 
 #[tokio::test]
@@ -2762,40 +2792,45 @@ async fn exact_initial_link_share_bypasses_team_default() {
     use permissions_types::share_permission::access_level::AccessLevel;
     use permissions_types::share_permission::{LinkShare, LinkShareState};
 
-    for state in [
-        LinkShareState::Off,
-        LinkShareState::On {
-            scope: LinkShare::Team,
-            level: AccessLevel::View,
-        },
-    ] {
-        let mut repo = make_mock_repo();
-        let created_metadata = make_test_metadata();
-        repo.expect_get_owner_team().times(0);
-        repo.expect_create_document()
-            .withf(move |args, share_permission| {
-                args.document.initial_link_share == InitialLinkShare::Exact(state)
-                    && share_permission.link_share_state() == state
-                    && share_permission.team_share_access_level.is_none()
-            })
-            .times(1)
-            .returning(move |_, _| Box::pin(std::future::ready(Ok(created_metadata.clone()))));
-        repo.expect_set_document_content()
-            .returning(|_, _| Box::pin(std::future::ready(Ok(()))));
-        repo.expect_get_team_task_metadata()
-            .returning(|_| Box::pin(std::future::ready(Ok(None))));
-        let (service, _event_broker) = make_test_service_with_event_broker(repo);
+    for is_task in [false, true] {
+        for state in [
+            LinkShareState::Off,
+            LinkShareState::On {
+                scope: LinkShare::Team,
+                level: AccessLevel::View,
+            },
+        ] {
+            let mut repo = make_mock_repo();
+            let created_metadata = make_test_metadata();
+            repo.expect_get_owner_team().times(0);
+            repo.expect_create_document()
+                .withf(move |args, share_permission| {
+                    args.document.initial_link_share == InitialLinkShare::Exact(state)
+                        && share_permission.link_share_state() == state
+                        && share_permission.team_share_access_level.is_none()
+                })
+                .times(1)
+                .returning(move |_, _| Box::pin(std::future::ready(Ok(created_metadata.clone()))));
+            repo.expect_set_document_content()
+                .returning(|_, _| Box::pin(std::future::ready(Ok(()))));
+            repo.expect_get_team_task_metadata()
+                .returning(|_| Box::pin(std::future::ready(Ok(None))));
+            let (service, _event_broker) = make_test_service_with_event_broker(repo);
 
-        let mut document = new_document(FileType::Md);
-        document.initial_link_share = InitialLinkShare::Exact(state);
-        crate::ports::DocumentService::create_document(
-            &service,
-            &CreationPrincipal::User(test_user()),
-            document,
-            None,
-        )
-        .await
-        .unwrap();
+            let mut document = new_document(FileType::Md);
+            if is_task {
+                document.sub_type = Some(document_sub_type::DocumentSubType::Task);
+            }
+            document.initial_link_share = InitialLinkShare::Exact(state);
+            crate::ports::DocumentService::create_document(
+                &service,
+                &CreationPrincipal::User(test_user()),
+                document,
+                None,
+            )
+            .await
+            .unwrap();
+        }
     }
 }
 

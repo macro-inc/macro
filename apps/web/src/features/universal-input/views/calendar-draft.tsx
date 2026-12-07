@@ -254,16 +254,18 @@ export function CalendarDraft(props: {
         />
       </div>
       <Show when={repetition.recurrenceChoice() === 'custom'}>
-        <CustomRecurrence
-          value={repetition.customConfig()}
-          start={repetition.startForRecurrence()}
-          allDay={false}
-          disabled={s.sending()}
-          onChange={(value) => {
-            repetition.setCustomConfig(value);
-            saveRepetition();
-          }}
-        />
+        <div class="rounded-xl bg-control p-3">
+          <CustomRecurrence
+            value={repetition.customConfig()}
+            start={repetition.startForRecurrence()}
+            allDay={false}
+            disabled={s.sending()}
+            onChange={(value) => {
+              repetition.setCustomConfig(value);
+              saveRepetition();
+            }}
+          />
+        </div>
       </Show>
     </div>
   );
