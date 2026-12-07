@@ -1,0 +1,31 @@
+crates/ai/sessions/agent_harness/outbound/src/routing/test.rs
+  s_5a651592933767::t_df269d04071e7c 4
+apps/web/src/features/agents-view/browser-test/conversation-defaults.browser.e2e.ts
+  s_5a651592933767::t_d20c444834620f 38
+crates/ai/sessions/agent_session/inbound/src/axum_router/test/agent_defaults.rs
+  s_5a651592933767::t_df269d04071e7c 2
+crates/ai/sessions/agent_session/outbound/src/postgres.rs
+  s_5a651592933767::t_df269d04071e7c 26
+crates/testing/backend_integration_tests/tests/agent_harness/cursor_manager.rs
+  s_5a651592933767::t_df269d04071e7c 15
+services/agent_harness_service/src/api/swagger.rs
+  s_5a651592933767::t_df269d04071e7c 6
+services/agent_harness_service/src/api.rs
+  s_5a651592933767::t_df269d04071e7c 53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "58d2dfcc278be0e3bb7a4e919e6b5defe27e70c4",
+  "prompts": {},
+  "sessions": {
+    "s_5a651592933767": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c8a8b846-2494-41f0-a8c3-9df6a23aa743",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
