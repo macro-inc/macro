@@ -11,6 +11,8 @@ anyhow = { workspace = true }
 async-trait = { workspace = true }
 axum = { workspace = true }
 base64 = { workspace = true }
+connector_client = { workspace = true }
+connector_core = { workspace = true }
 connectors_core = { workspace = true, default-features = false }
 feature_flags_core = { workspace = true, default-features = false }
 futures = { workspace = true }

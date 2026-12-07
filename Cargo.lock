@@ -7975,6 +7975,8 @@ dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
+ "connector_client",
+ "connector_core",
  "connectors_core",
  "connectors_outbound",
  "feature_flags_core",
