@@ -26945,6 +26945,7 @@ dependencies = [
  "futures",
  "macro_user_id",
  "macro_uuid",
+ "mention_utils",
  "model_owner",
  "rootcause",
  "serde",
