@@ -1241,10 +1241,13 @@ has some access" notice.
 
 `Turn off` keeps its confirmation open with `Turning off…` until removal finishes;
 re-enabling is not offered while the old calendar is still being deleted. Closing
-the confirmation with Escape or Cancel gives the keyboard back to the button that
-opened it while that button is still there (Settings → Calendar's Disconnect, the
-phone page's Turn off): callers open it from a signal, so the dialog remembers the
-focused element itself (`turn-off-focus.browser.e2e.ts` in the calendar browser suite). Reconnecting
+the confirmation with Escape or Cancel gives the keyboard back to the control that
+opened it while it is still on the page: Settings → Calendar's Disconnect,
+Settings → Email's turn-off button, the phone page's Turn off (not the calendar
+view's settings menu item, which closes with its menu). Callers open it from a
+signal, so on desktop Kobalte has no trigger to return focus to and the dialog
+remembers the focused element itself (`turn-off-focus.browser.e2e.ts` in the
+calendar browser suite). Reconnecting
 an inbox that used calendar requests email and calendar together, while an explicit
 calendar opt-out remains off during an email-only reconnect. Per-inbox actions
 preselect that Google account. The consent callback explains that it is finishing
