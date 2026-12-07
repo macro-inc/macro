@@ -70,6 +70,9 @@ struct FakeState {
     begun: Vec<(ConnectTarget, Url)>,
     disconnected: Vec<String>,
     failing_disconnects: bool,
+    /// Connections the service no longer knows: disconnecting them is
+    /// `NotFound`.
+    gone: Vec<String>,
     /// What disconnecting a connection did to its grant, by id (default
     /// revoked).
     revokes: std::collections::HashMap<String, connector_core::model::RevokeOutcome>,
@@ -150,6 +153,9 @@ impl Connections for FakeService {
         let mut state = self.state();
         if state.failing_disconnects {
             return Err(ServiceError::Unavailable);
+        }
+        if state.gone.contains(&id.0) {
+            return Err(ServiceError::NotFound);
         }
         state.disconnected.push(id.0.clone());
         Ok(state
@@ -730,7 +736,7 @@ async fn upstream_tokens_carry_the_calling_agent_and_session(pool: PgPool) {
 }
 
 /// Removing disconnects each of the app's connections at the service, then
-/// deletes the rows; a failed disconnect still removes, but fails closing.
+/// deletes the rows.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../fixtures", scripts("users"))
@@ -756,14 +762,10 @@ async fn remove_disconnects_then_deletes(pool: PgPool) {
     assert_eq!(service.state().disconnected, ["conn_mcp", "conn_rest"]);
     assert_eq!(repo.list(&owner()).await.unwrap().len(), 1);
 
-    service.state().failing_disconnects = true;
     let linear = ConnectorKey::App(app("linear"));
-    assert!(source.close(&owner(), &linear).await.is_err());
-    assert_eq!(repo.list(&owner()).await.unwrap().len(), 1);
-    // The service never heard: the grant may well be alive.
     assert_eq!(
         source.remove(&owner(), &linear).await.unwrap(),
-        Revocation::Failed
+        Revocation::Revoked
     );
     assert!(repo.list(&owner()).await.unwrap().is_empty());
 
@@ -772,6 +774,69 @@ async fn remove_disconnects_then_deletes(pool: PgPool) {
         refusal_of(&gone),
         Some(SourceRefusal::NotFound(_))
     ));
+}
+
+/// A disconnect the service didn't answer keeps the row and fails, removing
+/// and closing alike, so the grant is never left alive at the service with
+/// nothing in Macro to disconnect it by; a retry with the service back
+/// removes it and reports the service's outcome.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn a_failed_disconnect_keeps_the_row(pool: PgPool) {
+    let service = FakeService::with_catalog();
+    store(&pool, "conn_linear", "linear", "linear").await;
+    let source = source(&pool, &service);
+    let repo = ConnectorConnectionsRepo::new(pool.clone());
+    let linear = ConnectorKey::App(app("linear"));
+
+    service.state().failing_disconnects = true;
+    assert!(source.remove(&owner(), &linear).await.is_err());
+    assert!(source.close(&owner(), &linear).await.is_err());
+    let listed = source.connections(&owner()).await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].source_id, "conn_linear");
+
+    service.state().failing_disconnects = false;
+    service.state().revokes.insert(
+        "conn_linear".to_owned(),
+        connector_core::model::RevokeOutcome::Failed,
+    );
+    assert_eq!(
+        source.remove(&owner(), &linear).await.unwrap(),
+        Revocation::Failed
+    );
+    assert_eq!(service.state().disconnected, ["conn_linear"]);
+    assert!(repo.list(&owner()).await.unwrap().is_empty());
+}
+
+/// A connection the service no longer knows goes, but nobody saw its grant
+/// revoked: Macro can't vouch for it.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn a_connection_gone_at_the_service_is_not_revocable(pool: PgPool) {
+    let service = FakeService::with_catalog();
+    store(&pool, "conn_linear", "linear", "linear").await;
+    service.state().gone.push("conn_linear".to_owned());
+    let source = source(&pool, &service);
+
+    assert_eq!(
+        source
+            .remove(&owner(), &ConnectorKey::App(app("linear")))
+            .await
+            .unwrap(),
+        Revocation::NotRevocable
+    );
+    assert!(
+        ConnectorConnectionsRepo::new(pool)
+            .list(&owner())
+            .await
+            .unwrap()
+            .is_empty()
+    );
 }
 
 /// Toggles and names apply to every connection of the app; holders are the

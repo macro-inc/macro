@@ -286,27 +286,23 @@ function AgentConnections(props: { agent: TeamAgent; onClose: () => void }) {
     const connector = toRemove();
     if (!connector) return;
     setToRemove(undefined);
-    remove.mutate(
-      {
-        account: props.agent.userId,
-        key: connector.key,
-        announce: announceTo(connector.name, {
-          revoked: t('teamAgents.connectionRevoked', { name: connector.name }),
-          notRevocable: t('teamAgents.connectionNotRevocable', {
-            name: connector.name,
-          }),
-          failed: t('teamAgents.connectionRevokeFailed', {
-            name: connector.name,
-          }),
+    remove.mutate({
+      account: props.agent.userId,
+      key: connector.key,
+      announce: announceTo(connector.name, {
+        revoked: t('teamAgents.connectionRevoked', { name: connector.name }),
+        notRevocable: t('teamAgents.connectionNotRevocable', {
+          name: connector.name,
         }),
-      },
-      {
-        onError: () =>
-          toast.failure(
-            t('teamAgents.connectionRemoveFailed', { name: connector.name })
-          ),
-      }
-    );
+        failed: t('teamAgents.connectionRevokeFailed', {
+          name: connector.name,
+        }),
+      }),
+      failed: () =>
+        toast.failure(
+          t('teamAgents.connectionRemoveFailed', { name: connector.name })
+        ),
+    });
   };
 
   return (

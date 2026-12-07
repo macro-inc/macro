@@ -321,14 +321,14 @@ impl ConnectorServiceSource {
 
     /// Disconnect each of the user's connections to the app at the service,
     /// then delete its row, and say what became of the grants at the app.
-    /// When `required` (closing an account), a failed disconnect keeps that
-    /// row and fails; otherwise it is logged, the row goes, and the grant
-    /// counts as not revoked.
+    /// A disconnect the service didn't answer keeps that row and fails: the
+    /// grant may still be alive there, and only the row lets the user (or
+    /// a retry) disconnect it. A connection the service no longer knows
+    /// goes, but its grant counts as not revocable: nobody saw it revoked.
     async fn remove_revoking(
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
-        required: bool,
     ) -> Result<Revocation, Report> {
         let app = app_of(key)?;
         let rows = self.rows_for(user, app).await?;
@@ -337,27 +337,14 @@ impl ConnectorServiceSource {
         }
         let mut revocation = Revocation::Revoked;
         for row in rows {
-            let disconnected = match self
+            let removed = match self
                 .service
                 .disconnect(user, &ConnectionId(row.connection_id.clone()))
                 .await
             {
-                Ok(outcome) => Ok(revocation_of(outcome)),
-                // Already gone at the service: so is its grant.
-                Err(ServiceError::NotFound) => Ok(Revocation::Revoked),
-                Err(error) => Err(Report::new(error).into_dynamic()),
-            };
-            let removed = match (disconnected, required) {
-                (Ok(removed), _) => removed,
-                (Err(error), true) => return Err(error),
-                (Err(error), false) => {
-                    tracing::warn!(
-                        error = ?error,
-                        connection_id = %row.connection_id,
-                        "could not disconnect at the connector service; removing the row anyway"
-                    );
-                    Revocation::Failed
-                }
+                Ok(outcome) => revocation_of(outcome),
+                Err(ServiceError::NotFound) => Revocation::NotRevocable,
+                Err(error) => return Err(Report::new(error).into_dynamic()),
             };
             revocation = revocation.and(removed);
             self.repo.delete(user, &row.connection_id).await?;
@@ -565,24 +552,25 @@ impl Source<McpServer> for ConnectorServiceSource {
         Ok(())
     }
 
-    /// Disconnect at the service, best effort, then delete the rows.
+    /// Disconnect at the service, then delete the rows; a failed disconnect
+    /// keeps its row and fails.
     #[tracing::instrument(name = "connector_service.remove", skip(self, user), fields(key = %key), err)]
     async fn remove(
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<Revocation, Report> {
-        self.remove_revoking(user, key, false).await
+        self.remove_revoking(user, key).await
     }
 
-    /// As `remove`, but a failed disconnect keeps its row and fails.
+    /// As `remove`.
     #[tracing::instrument(name = "connector_service.close", skip(self, user), fields(key = %key), err)]
     async fn close(
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<(), Report> {
-        self.remove_revoking(user, key, true).await.map(|_| ())
+        self.remove_revoking(user, key).await.map(|_| ())
     }
 }
 

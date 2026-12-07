@@ -225,6 +225,34 @@ describe('useConnectors', () => {
       expect(announce).toHaveBeenCalledWith({ revocation: 'notRevocable' })
     );
   });
+
+  it('puts a connection back and says so through the mutation when the removal fails', async () => {
+    // The service couldn't disconnect: the grant is still held, so the row
+    // comes back for a retry, and only the mutation is left to say so.
+    let refuse!: () => void;
+    client.removeConnector.mockReturnValue(
+      new Promise((resolve) => {
+        refuse = () =>
+          resolve(err([{ code: 'HTTP_ERROR', message: 'unavailable' }]));
+      })
+    );
+    const announce = vi.fn();
+    const failed = vi.fn();
+    const { connectors, remove } = renderConnectors();
+    await loaded(connectors);
+    remove.mutate({ key: 'app/linear', announce, failed });
+    await vi.waitFor(() =>
+      expect(connectors.appStatus('linear')).toBe('notConnected')
+    );
+
+    refuse();
+
+    await vi.waitFor(() => expect(failed).toHaveBeenCalledOnce());
+    expect(announce).not.toHaveBeenCalled();
+    await vi.waitFor(() =>
+      expect(connectors.appStatus('linear')).toBe('connected')
+    );
+  });
 });
 
 describe("a teammate's connectors", () => {

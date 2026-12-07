@@ -93,6 +93,12 @@ type RemoveVariables = Target & {
    * (the removal drops it at once), and with it any `mutate` callback.
    */
   announce?: (removed: RemovedConnector) => void;
+  /**
+   * Told that the removal failed, once the row is back: the connection
+   * still holds its grant, and the user can try again. Runs with the
+   * mutation for the same reason as `announce`.
+   */
+  failed?: () => void;
 };
 
 async function removeConnector(variables: RemoveVariables) {
@@ -142,9 +148,18 @@ export function useRemoveConnectorMutation() {
     mutationFn: removeConnector,
     onMutate: applyRemove,
     onSuccess: announceRemoved,
-    onError: rollback,
+    onError: failRemove,
     onSettled: settleRemove,
   }));
+}
+
+function failRemove(
+  error: unknown,
+  variables: RemoveVariables,
+  context: Snapshot | undefined
+) {
+  rollback(error, variables, context);
+  variables.failed?.();
 }
 
 function announceRemoved(

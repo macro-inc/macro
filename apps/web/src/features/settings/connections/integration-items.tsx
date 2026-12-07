@@ -217,10 +217,11 @@ export function useGithubItem(
   });
   const startConnect = () => fireAndForget(connect(), 'github-settings');
   const disconnect = () =>
-    remove.mutate(
-      { key: GITHUB_CONNECTOR_KEY, announce: announceTo('GitHub') },
-      { onError: () => toast.failure('Failed to disconnect GitHub') }
-    );
+    remove.mutate({
+      key: GITHUB_CONNECTOR_KEY,
+      announce: announceTo('GitHub'),
+      failed: () => toast.failure('Failed to disconnect GitHub'),
+    });
 
   function Actions() {
     return (

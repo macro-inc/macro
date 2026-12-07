@@ -58,20 +58,14 @@ export function LeftoverRow(props: { leftover: Leftover }) {
     );
 
   const remove = (connected: boolean) =>
-    removal.mutate(
-      {
-        key: props.leftover.key,
-        // Only a connection held access worth revoking. The row is gone
-        // before the answer, so the mutation tells the user, not the row.
-        announce: connected ? announceTo(props.leftover.title) : undefined,
-      },
-      {
-        onError: () =>
-          toast.failure(
-            connected ? 'Failed to disconnect' : 'Failed to remove'
-          ),
-      }
-    );
+    removal.mutate({
+      key: props.leftover.key,
+      // Only a connection held access worth revoking. The row is gone
+      // before the answer, so the mutation tells the user, not the row.
+      announce: connected ? announceTo(props.leftover.title) : undefined,
+      failed: () =>
+        toast.failure(connected ? 'Failed to disconnect' : 'Failed to remove'),
+    });
 
   const startConnect = () => fireAndForget(connect(), 'connections-settings');
 

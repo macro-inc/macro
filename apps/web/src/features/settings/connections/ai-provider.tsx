@@ -100,10 +100,11 @@ export function AiProviderPage(props: {
           ? 'Disconnect GitHub? This unlinks your GitHub account from Macro, which pull request features also use.'
           : `Disconnect ${copy.title}?`,
       onConfirm: () =>
-        remove.mutate(
-          { key, announce: announceTo(copy.title) },
-          { onError: () => toast.failure('Failed to disconnect') }
-        ),
+        remove.mutate({
+          key,
+          announce: announceTo(copy.title),
+          failed: () => toast.failure('Failed to disconnect'),
+        }),
     });
 
   const startConnect = () => fireAndForget(connect(), 'connections-settings');
