@@ -26,6 +26,8 @@ import {
 import { useBlockDocumentName } from '@core/util/currentBlockDocumentName';
 import type { DocumentEntity } from '@entity';
 import { DocumentNotificationReadMarker } from '@notifications';
+import { Property } from '@property';
+import { AssigneeEditorProvider } from '@property/agent-assignee/assignee-editor-context';
 import { Show, Suspense } from 'solid-js';
 import { createMarkdownDocumentState } from '../context/markdown-document-state';
 import type { MarkdownData } from '../definition';
@@ -142,51 +144,56 @@ export default function MarkdownBlockAdapter(props: BlockMarkdownProps) {
         fallbackName={fallbackName()}
       >
         <ModalsProvider>
-          <SidePanel.Layout floating>
-            <Show when={ENABLE_MARKDOWN_SIDE_PANEL}>
-              <MarkdownSidePanelSections />
-            </Show>
-            <div class="flex flex-col size-full">
-              <div class="relative shrink-0">
-                <Suspense fallback={null}>
-                  <Show
-                    when={isTouchDevice()}
-                    fallback={
-                      <MarkdownHeader
+          {/* On touch devices the Assignees menu is a touch sheet. */}
+          <AssigneeEditorProvider
+            editor={isTouchDevice() ? Property.SheetEditor : undefined}
+          >
+            <SidePanel.Layout floating>
+              <Show when={ENABLE_MARKDOWN_SIDE_PANEL}>
+                <MarkdownSidePanelSections />
+              </Show>
+              <div class="flex flex-col size-full">
+                <div class="relative shrink-0">
+                  <Suspense fallback={null}>
+                    <Show
+                      when={isTouchDevice()}
+                      fallback={
+                        <MarkdownHeader
+                          collaborationStatus={collaborationStatus}
+                        />
+                      }
+                    >
+                      <MobileMarkdownHeader
                         collaborationStatus={collaborationStatus}
+                        permissions={permissions()}
                       />
-                    }
-                  >
-                    <MobileMarkdownHeader
-                      collaborationStatus={collaborationStatus}
-                      permissions={permissions()}
-                    />
-                  </Show>
-                </Suspense>
-                <Suspense fallback={null}>
-                  <div class="absolute right-4 top-1.5 z-action-menu flex justify-end">
-                    <FindAndReplace
-                      hotkeyScope={blockHotkeyScopeSignal.get()}
-                    />
-                  </div>
-                </Suspense>
+                    </Show>
+                  </Suspense>
+                  <Suspense fallback={null}>
+                    <div class="absolute right-4 top-1.5 z-action-menu flex justify-end">
+                      <FindAndReplace
+                        hotkeyScope={blockHotkeyScopeSignal.get()}
+                      />
+                    </div>
+                  </Suspense>
+                </div>
+                <DocumentNotificationReadMarker
+                  notificationSource={notificationSource}
+                  documentId={documentId}
+                />
+                <MarkdownDocumentContent
+                  hotkeyScope={blockHotkeyScopeSignal.get()}
+                  autoFocus={canAutofocus && !navigatedFromJK()}
+                  doInitialSync={data()?.doInitialSync}
+                  optimisticSnapshot={props.optimisticSnapshot}
+                  loadCachedSnapshot={() =>
+                    loadMarkdownCachedSnapshot(documentId)
+                  }
+                  onDataReady={() => setLoadError(null)}
+                />
               </div>
-              <DocumentNotificationReadMarker
-                notificationSource={notificationSource}
-                documentId={documentId}
-              />
-              <MarkdownDocumentContent
-                hotkeyScope={blockHotkeyScopeSignal.get()}
-                autoFocus={canAutofocus && !navigatedFromJK()}
-                doInitialSync={data()?.doInitialSync}
-                optimisticSnapshot={props.optimisticSnapshot}
-                loadCachedSnapshot={() =>
-                  loadMarkdownCachedSnapshot(documentId)
-                }
-                onDataReady={() => setLoadError(null)}
-              />
-            </div>
-          </SidePanel.Layout>
+            </SidePanel.Layout>
+          </AssigneeEditorProvider>
         </ModalsProvider>
       </MarkdownDocument>
     </DocumentBlockContainer>

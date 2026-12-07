@@ -406,6 +406,16 @@ pub trait EventRunRepository: Send + Sync + 'static {
         event: &EventReference,
     ) -> impl Future<Output = Result<AdmissionResult, Report>> + Send;
 
+    /// How many runs `action_id` has been admitted for events published at or
+    /// after `since`, counting at most `limit`. Backs the automated run budget
+    /// (`AutomatedRunBudget`); it reads a bounded range of the run key.
+    fn recent_admissions(
+        &self,
+        action_id: Uuid,
+        since: DateTime<Utc>,
+        limit: u16,
+    ) -> impl Future<Output = Result<u16, Report>> + Send;
+
     /// Oldest pending run per available action, in durable admission order.
     /// Busy actions must not starve independent actions out of this page.
     fn pending_runs(

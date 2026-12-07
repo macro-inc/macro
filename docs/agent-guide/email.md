@@ -118,11 +118,6 @@ two more while on the list, then open the thread: the cards its cached copy
 first shows stay as they are, and the two new messages appear below them,
 expanded.
 
-For an isolated check without account data, open
-`/src/features/email-message/browser-test/motion.html` on the Vite server. It
-uses the real message card and collapse transition with local sample content;
-it does not exercise draft persistence or delivery.
-
 ## Email reminder delivery
 
 An email snooze returns its original conversation to the inbox and adds a
@@ -610,9 +605,7 @@ Hovering a sender's name in a Mail row or a collapsed thread message shows the
 sender's card. Clicking the name, or anywhere else on the row, opens that email
 or message; clicking inside the card (its actions, padding, or name) never
 opens the row underneath. On touch, tapping a collapsed message's sender
-picture opens the message. The backend-free desktop/phone regression is
-`bunx playwright test --config src/features/entity/browser-test/playwright.config.ts`
-from `apps/web`.
+picture opens the message.
 
 `Favorites`, directly below Inbox on desktop, lists starred Macro emails across
 Signal, Noise, and archived mail. It respects the selected inboxes and filters;

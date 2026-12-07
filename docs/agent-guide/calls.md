@@ -1048,20 +1048,8 @@ part that plays (**Download part 2**, saved as "<call> Part 2");
 `GET /call/record/{id}/recording?part=N` reads any part. A part 0 whose own
 row has no file yet plays the call's own recording.
 
-The backend-free regressions are the full call host:
-`CALL_FULL_HOST=true bunx playwright test --config src/features/channel/Call/discussion/browser-test/playwright.config.ts stop-recording.browser.e2e.ts resume-recording.browser.e2e.ts`
-(`?recording=owner` for the owner, otherwise a participant; `stopped=true`
-joins a stopped call; `recordingLatency=<ms>` is how long the server takes to
-answer a stop or resume (300 ms by default; 2000 shows the pending chip);
-`recordingStop=fail`, `recordingResume=fail`,
-`recordingResume=rollback` (announces the resume and the stop that undoes it,
-then fails), `recordingResume=late-fail` (answers the resume, then a moment
-later announces the rollback, as when the recorder won't start);
-`leaveLatency=<ms>` is how long Disconnect takes to leave; the
-`fixture-recording-stopped` and `fixture-recording-resumed` window events are
-the owner acting elsewhere; `STOP_RECORDING_SCREENSHOT_DIR` and
-`RESUME_RECORDING_SCREENSHOT_DIR` save screenshots). A real stop or resume
-needs a local stack with Doppler (real LiveKit) and a recording bucket.
+Verify a stop or resume on a local stack with Doppler (real LiveKit) and a
+recording bucket.
 
 ### Programs in calls
 

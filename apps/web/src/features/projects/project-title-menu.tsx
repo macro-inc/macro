@@ -90,8 +90,8 @@ export function ProjectTitleMenu(props: ProjectTitleMenuProps) {
         values: [optionId],
       });
     } catch (error) {
+      // saveProperty has told the person why.
       console.error('Failed to update project', error);
-      toast.failure(`Could not update ${property.displayName.toLowerCase()}`);
     }
   };
   const renameProject = async (name: string) => {
