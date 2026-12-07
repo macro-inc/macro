@@ -1,0 +1,58 @@
+apps/web/src/lib/i18n/locales/en/runtime-sharing.ts
+  s_14e77524d3b47d::t_7dd1a505befa3e 24,28
+crates/ai/sessions/agent_harness/core/src/model/test.rs
+  s_14e77524d3b47d::t_eec2b595136620 90,93,136
+apps/web/src/lib/queries/agents/agents.ts
+  s_14e77524d3b47d::t_7dd1a505befa3e 36-37
+packages/sdk/generated/storage/types.gen.ts
+  s_14e77524d3b47d::t_ea39312073653e 374,6000,29068
+docs/agent-guide/ai-chat.md
+  s_14e77524d3b47d::t_7dd1a505befa3e 2601-2604
+crates/ai/cloud_agents/bots/core/src/models.rs
+  s_14e77524d3b47d::t_ea39312073653e 327,400,440
+apps/web/src/features/settings/Agents.test.tsx
+  s_14e77524d3b47d::t_8de64980efa82f 1824-1826,2184,2199,2203-2204
+apps/web/src/features/settings/Agents.tsx
+  s_14e77524d3b47d::t_d6a26d9c18b2d8 927-928,931,936-938,1257,1316
+  s_14e77524d3b47d::t_17a9f85d63d307 939-945
+crates/ai/cloud_agents/bots/inbound/src/toolset/types.rs
+  s_14e77524d3b47d::t_ea39312073653e 157
+packages/sdk/specs/storage.json
+  s_14e77524d3b47d::t_ea39312073653e 37080,45414,81635
+crates/ai/sessions/agent_harness/core/src/model.rs
+  s_14e77524d3b47d::t_eec2b595136620 368-369,393-396,402
+apps/web/src/lib/service-clients/service-cognition/generated/tools/types.ts
+  s_14e77524d3b47d::t_44d129ff49ef0a 6531
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agent.ts
+  s_14e77524d3b47d::t_3f47c2ff4c6df1 19
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentAutoAcceptPermissions.ts
+  s_14e77524d3b47d::t_c85143a0c9c7b9 10
+apps/web/src/lib/service-clients/service-storage/generated/schemas/createAgentRequest.ts
+  s_14e77524d3b47d::t_1f726a87bd2c31 21
+apps/web/src/lib/service-clients/service-storage/generated/schemas/createAgentRequestAutoAcceptPermissions.ts
+  s_14e77524d3b47d::t_ed2a2cd55f363f 10
+apps/web/src/lib/service-clients/service-storage/generated/schemas/updateAgentRequest.ts
+  s_14e77524d3b47d::t_3dda6e829cb1f6 21
+apps/web/src/lib/service-clients/service-storage/generated/schemas/updateAgentRequestAutoAcceptPermissions.ts
+  s_14e77524d3b47d::t_8cb1d70adc5e09 10
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_14e77524d3b47d::t_94bf18400c6429 614,744,836,923,1156
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_14e77524d3b47d::t_a2cf9ab8d27f02 37080,45414,81635
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "71b6504c87121dacccd1bda920888dec15ebfbe7",
+  "prompts": {},
+  "sessions": {
+    "s_14e77524d3b47d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e831684-4bb8-4221-8715-278e769795c3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
