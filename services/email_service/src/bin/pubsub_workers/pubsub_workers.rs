@@ -14,7 +14,7 @@ use macro_env::Environment;
 use notification_core::service::SqsNotificationIngress;
 use notification_outbound::queue::SqsQueue;
 use service_urls::StaticFileServiceUrl;
-use service_urls::{AuthServiceRpcUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl};
+use service_urls::{AuthServiceRpcIdentity, AuthServiceRpcUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl};
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use static_file_service_client::StaticFileServiceClient;
@@ -263,6 +263,7 @@ async fn main() -> anyhow::Result<()> {
 
     let auth_service_client = authentication_service_rpc::client::AuthRpcClient::connect(
         &AuthServiceRpcUrl::new()?,
+        &AuthServiceRpcIdentity::new()?,
         &config.internal_rpc_credentials(),
     )
     .context("failed to build the authentication service client")?;

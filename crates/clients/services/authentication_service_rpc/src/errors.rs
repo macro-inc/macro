@@ -4,8 +4,19 @@
 use macro_rpc::error::{ErrorCodes, RpcError};
 use tonic::Code;
 
-/// Why the authentication service refused or failed a call.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display)]
+/// Why the authentication service refused or failed a call. Its string form
+/// is its `ErrorInfo` reason.
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    strum::Display,
+    strum::IntoStaticStr,
+    strum::EnumString,
+)]
+#[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
 pub enum ErrorCode {
     /// The grant behind a token is gone or lacks permissions: the user
     /// must authorize again.
@@ -26,7 +37,7 @@ pub enum ErrorCode {
     Internal,
 }
 
-/// The API's [`ErrorCodes`]: each [`ErrorCode`] as a gRPC code and an
+/// The API's [`ErrorCodes`]: each [`ErrorCode`] as a gRPC code, its
 /// `ErrorInfo` reason in the `authentication-service.macro.com` domain.
 #[derive(Debug)]
 pub struct AuthErrors;
@@ -47,30 +58,6 @@ impl ErrorCodes for AuthErrors {
         }
     }
 
-    fn reason(code: ErrorCode) -> &'static str {
-        match code {
-            ErrorCode::ReauthorizationRequired => "REAUTHORIZATION_REQUIRED",
-            ErrorCode::Forbidden => "FORBIDDEN",
-            ErrorCode::NotFound => "NOT_FOUND",
-            ErrorCode::Conflict => "CONFLICT",
-            ErrorCode::InvalidRequest => "INVALID_REQUEST",
-            ErrorCode::Unavailable => "UNAVAILABLE",
-            ErrorCode::Internal => "INTERNAL",
-        }
-    }
-
-    fn from_reason(reason: &str) -> Option<ErrorCode> {
-        Some(match reason {
-            "REAUTHORIZATION_REQUIRED" => ErrorCode::ReauthorizationRequired,
-            "FORBIDDEN" => ErrorCode::Forbidden,
-            "NOT_FOUND" => ErrorCode::NotFound,
-            "CONFLICT" => ErrorCode::Conflict,
-            "INVALID_REQUEST" => ErrorCode::InvalidRequest,
-            "UNAVAILABLE" => ErrorCode::Unavailable,
-            "INTERNAL" => ErrorCode::Internal,
-            _ => return None,
-        })
-    }
 
     fn invalid_argument() -> ErrorCode {
         ErrorCode::InvalidRequest

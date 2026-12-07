@@ -42,7 +42,9 @@ it is not in the hand-copied table.
 (`crates/clients/services/authentication_service_rpc`): an `https` mTLS
 address inside the VPC, behind an internal load balancer that passes TLS
 through. Only Rust services read it, so it is not in the hand-copied table;
-the infra stack that creates its DNS name copies it.
+the infra stack that creates its DNS name copies it. Callers check the
+server's certificate for `AuthServiceRpcIdentity`, its spiffe URI SAN, not
+the URL's host.
 
 ## Overrides
 

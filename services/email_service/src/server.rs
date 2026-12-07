@@ -8,7 +8,7 @@ use document_storage_service_client::DocumentStorageServiceClient;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use macro_env::Environment;
 use service_urls::{
-    AuthServiceRpcUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl, StaticFileServiceUrl,
+    AuthServiceRpcIdentity, AuthServiceRpcUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl, StaticFileServiceUrl,
 };
 use sqlx::postgres::PgPoolOptions;
 use static_file_service_client::StaticFileServiceClient;
@@ -78,6 +78,7 @@ async fn run_server() -> anyhow::Result<()> {
 
     let auth_service_client = authentication_service_rpc::client::AuthRpcClient::connect(
         &AuthServiceRpcUrl::new()?,
+        &AuthServiceRpcIdentity::new()?,
         &config.internal_rpc_credentials(),
     )
     .context("failed to build the authentication service client")?;

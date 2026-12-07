@@ -13,10 +13,11 @@ const KEY: &str = include_str!("../../../infra/local/certs/localhost-key.pem");
 pub(crate) fn unreachable_auth_client() -> AuthRpcClient {
     AuthRpcClient::connect(
         &"https://127.0.0.1:9",
+        &"spiffe://macro.com/local/authentication-service",
         &InternalRpcCredentials {
             certificate_pem: CERTIFICATE.to_owned(),
             private_key_pem: KEY.to_owned().into(),
-            trust_pem: CERTIFICATE.to_owned(),
+            ca_bundle_pem: CERTIFICATE.to_owned(),
         },
     )
     .expect("the local development certificate makes a client")

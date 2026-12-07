@@ -120,7 +120,7 @@ impl Config {
         authentication_service_rpc::client::InternalRpcCredentials {
             certificate_pem: self.internal_rpc_certificate.as_ref().to_owned(),
             private_key_pem: self.internal_rpc_private_key.as_ref().to_owned().into(),
-            trust_pem: self.internal_rpc_ca_bundle.as_ref().to_owned(),
+            ca_bundle_pem: self.internal_rpc_ca_bundle.as_ref().to_owned(),
         }
     }
 

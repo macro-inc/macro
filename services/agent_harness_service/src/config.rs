@@ -444,10 +444,11 @@ impl Config {
         let credentials = authentication_service_rpc::client::InternalRpcCredentials {
             certificate_pem: self.internal_rpc_certificate.as_ref().to_owned(),
             private_key_pem: self.internal_rpc_private_key.0.clone(),
-            trust_pem: self.internal_rpc_ca_bundle.as_ref().to_owned(),
+            ca_bundle_pem: self.internal_rpc_ca_bundle.as_ref().to_owned(),
         };
         authentication_service_rpc::client::AuthRpcClient::connect(
             &service_urls::AuthServiceRpcUrl::new()?,
+            &service_urls::AuthServiceRpcIdentity::new()?,
             &credentials,
         )
         .context("failed to build the authentication service gRPC client")

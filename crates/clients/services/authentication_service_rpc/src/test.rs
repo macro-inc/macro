@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use hyper_util::rt::TokioIo;
 use macro_rpc::error::RpcError;
-use macro_rpc::server::{ServerBuilder, ServerSettings};
+use macro_rpc::server::{PeerIdentity, ServerBuilder, ServerSettings};
 use pretty_assertions::assert_eq;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -227,9 +227,16 @@ impl AiBilling for FakeAuth {
     }
 }
 
-/// A client of `auth` over an in-memory connection, and the raw channel
-/// for calls the SDK never makes.
-async fn connect(auth: Arc<FakeAuth>) -> (AuthRpcClient, tonic::transport::Channel) {
+const EMAIL: &str = "spiffe://macro.com/local/email-service";
+const HARNESS: &str = "spiffe://macro.com/local/agent-harness-service";
+
+/// A client of `auth` over an in-memory connection whose certificate named
+/// `identity` (none: a connection that established no caller), and the raw
+/// channel for calls the SDK never makes.
+async fn connect(
+    auth: Arc<FakeAuth>,
+    identity: Option<&str>,
+) -> (AuthRpcClient, tonic::transport::Channel) {
     let server = crate::server::add_services(
         ServerBuilder::new(ServerSettings::default()),
         Arc::clone(&auth),
@@ -240,9 +247,10 @@ async fn connect(auth: Arc<FakeAuth>) -> (AuthRpcClient, tonic::transport::Chann
     .await
     .unwrap();
     let (client_io, server_io) = tokio::io::duplex(1024 * 1024);
+    let peer = identity.map(PeerIdentity::new);
     tokio::spawn(async move {
         server
-            .serve_connection(server_io, TaskTracker::new(), CancellationToken::new())
+            .serve_connection_from(server_io, peer, TaskTracker::new(), CancellationToken::new())
             .await
     });
 
@@ -267,7 +275,8 @@ fn code<Value: std::fmt::Debug>(result: Result<Value, crate::AuthRpcError>) -> O
 #[tokio::test]
 async fn every_token_call_answers_over_the_wire_what_the_service_answers() {
     let auth = Arc::new(FakeAuth::default());
-    let (client, _) = connect(Arc::clone(&auth)).await;
+    let (client, _) = connect(Arc::clone(&auth), Some(EMAIL)).await;
+    let (harness, _) = connect(Arc::clone(&auth), Some(HARNESS)).await;
     let binding = MicrosoftGrantBinding {
         link_id: LINK.parse().unwrap(),
         generation: 2,
@@ -293,18 +302,18 @@ async fn every_token_call_answers_over_the_wire_what_the_service_answers() {
         ("eyJ1", None)
     );
     assert!(matches!(
-        client.github_link(user(LINKED_USER)).await.unwrap(),
+        harness.github_link(user(LINKED_USER)).await.unwrap(),
         GithubLink::Linked(token) if token.access_token == "gho"
     ));
     assert!(matches!(
-        client
+        harness
             .github_link(user("macro|stale@example.com"))
             .await
             .unwrap(),
         GithubLink::ReauthenticationRequired
     ));
     assert!(matches!(
-        client
+        harness
             .github_link(user("macro|new@example.com"))
             .await
             .unwrap(),
@@ -327,7 +336,8 @@ async fn every_token_call_answers_over_the_wire_what_the_service_answers() {
 #[tokio::test]
 async fn every_link_and_billing_call_answers_over_the_wire_what_the_service_answers() {
     let auth = Arc::new(FakeAuth::default());
-    let (client, _) = connect(Arc::clone(&auth)).await;
+    let (client, _) = connect(Arc::clone(&auth), Some(EMAIL)).await;
+    let (harness, _) = connect(Arc::clone(&auth), Some(HARNESS)).await;
     let owner: Uuid = OWNER.parse().unwrap();
     let attempt: Uuid = LINK.parse().unwrap();
 
@@ -339,7 +349,7 @@ async fn every_link_and_billing_call_answers_over_the_wire_what_the_service_answ
         )
         .await
         .unwrap();
-    client.delete_github_link(user(LINKED_USER)).await.unwrap();
+    harness.delete_github_link(user(LINKED_USER)).await.unwrap();
     assert_eq!(
         client
             .completed_microsoft_grant(attempt, owner)
@@ -368,17 +378,17 @@ async fn every_link_and_billing_call_answers_over_the_wire_what_the_service_answ
         .delete_inbox_grant_user(FusionAuthUserId::try_new("stub").unwrap())
         .await
         .unwrap();
-    client.settle(user(LINKED_USER)).await.unwrap();
+    harness.settle(user(LINKED_USER)).await.unwrap();
     let customer = StripeCustomerId::try_new("cus_1").unwrap();
     assert_eq!(
-        client
+        harness
             .subscription_period(customer.clone(), SubscriptionScope::Personal)
             .await
             .unwrap(),
         Some(period())
     );
     assert_eq!(
-        client
+        harness
             .subscription_period(customer, SubscriptionScope::Team { team_id: owner })
             .await
             .unwrap(),
@@ -403,7 +413,7 @@ async fn every_link_and_billing_call_answers_over_the_wire_what_the_service_answ
 
 #[tokio::test]
 async fn a_service_error_reaches_the_caller_with_its_code() {
-    let (client, _) = connect(Arc::new(FakeAuth::default())).await;
+    let (client, _) = connect(Arc::new(FakeAuth::default()), Some(EMAIL)).await;
 
     assert_eq!(
         code(
@@ -446,7 +456,7 @@ async fn a_service_error_reaches_the_caller_with_its_code() {
 #[tokio::test]
 async fn a_malformed_request_is_refused_as_invalid_without_reaching_the_service() {
     let auth = Arc::new(FakeAuth::default());
-    let (_, channel) = connect(Arc::clone(&auth)).await;
+    let (_, channel) = connect(Arc::clone(&auth), Some(EMAIL)).await;
     let mut raw = crate::generated::account_links_client::AccountLinksClient::new(channel);
 
     let status = raw
@@ -459,6 +469,36 @@ async fn a_malformed_request_is_refused_as_invalid_without_reaching_the_service(
     assert_eq!(
         RpcError::<crate::AuthErrors>::from_status(&status, false).code(),
         Some(ErrorCode::InvalidRequest)
+    );
+    assert!(auth.calls().is_empty());
+}
+
+#[tokio::test]
+async fn a_caller_the_policy_does_not_list_is_refused_without_reaching_the_service() {
+    let auth = Arc::new(FakeAuth::default());
+    let (harness, _) = connect(Arc::clone(&auth), Some(HARNESS)).await;
+    let (unknown, _) = connect(
+        Arc::clone(&auth),
+        Some("spiffe://macro.com/local/search-service"),
+    )
+    .await;
+    let (anonymous, _) = connect(Arc::clone(&auth), None).await;
+
+    assert_eq!(
+        code(
+            harness
+                .delete_inbox_grant_user(FusionAuthUserId::try_new("stub").unwrap())
+                .await
+        ),
+        Some(ErrorCode::Forbidden)
+    );
+    assert_eq!(
+        code(unknown.settle(user(LINKED_USER)).await),
+        Some(ErrorCode::Forbidden)
+    );
+    assert_eq!(
+        code(anonymous.settle(user(LINKED_USER)).await),
+        Some(ErrorCode::Forbidden)
     );
     assert!(auth.calls().is_empty());
 }

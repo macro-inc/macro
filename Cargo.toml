@@ -905,6 +905,7 @@ tokio-util = "0.7.13"
 tokio-vsock = "0.7.2"
 tonic = { version = "0.14.6", default-features = false }
 tonic-health = { version = "0.14.6", default-features = false }
+tonic-prost = "0.14.6"
 tonic-prost-build = { version = "0.14.6", default-features = false }
 tonic-reflection = { version = "0.14.6", default-features = false }
 tonic-types = "0.14.6"
@@ -1434,6 +1435,8 @@ passwords_inbound = { path = "crates/passwords/passwords/inbound", default-featu
 passwords_outbound = { path = "crates/passwords/passwords/outbound", default-features = false }
 permissions_types = { path = "crates/types/models/permissions_types" }
 pg_conflict_retry = { path = "crates/platform/db/pg_conflict_retry" }
+macro_rpc = { path = "crates/platform/http/macro_rpc" }
+macro_rpc_build = { path = "crates/platform/http/macro_rpc_build" }
 pinned_tls = { path = "crates/platform/http/pinned_tls" }
 pptx_engine = { package = "pptx_native_engine", path = "crates/engines/pptx/pptx_engine", default-features = false }
 predicate-index = { path = "crates/local_cache/predicate_index" }

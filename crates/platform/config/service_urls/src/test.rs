@@ -36,6 +36,11 @@ fn auth_service_rpc_url_parses() {
 }
 
 #[test]
+fn auth_service_rpc_identity_parses() {
+    assert_parses_for_all_environments(AuthServiceRpcIdentity::default_for_environment);
+}
+
+#[test]
 fn document_storage_service_url_parses() {
     assert_parses_for_all_environments(DocumentStorageServiceUrl::default_for_environment);
 }

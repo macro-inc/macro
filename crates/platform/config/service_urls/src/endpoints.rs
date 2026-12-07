@@ -83,6 +83,17 @@ service_url! {
 }
 
 service_url! {
+    /// The identity the authentication service's internal gRPC certificate
+    /// names (its URI SAN, issued by the environment's internal CA): what a
+    /// caller checks instead of [`AuthServiceRpcUrl`]'s host.
+    pub struct AuthServiceRpcIdentity {
+        local: "spiffe://macro.com/local/authentication-service",
+        dev: "spiffe://macro.com/dev/authentication-service",
+        prod: "spiffe://macro.com/prd/authentication-service",
+    }
+}
+
+service_url! {
     /// Calendar service API URL. The calendar write authority once
     /// `calendar_service` owns provider mutations; its API is mounted at
     /// the root and under the `/calendar` gateway prefix.

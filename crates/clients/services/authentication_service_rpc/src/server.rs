@@ -1,7 +1,10 @@
 //! The server side: [`add_services`] puts the authentication service's
 //! [`ProviderTokens`], [`AccountLinks`] and [`AiBilling`] implementations on a
-//! `macro_rpc` server. Who may call is the server's mTLS: only a pinned
-//! caller certificate gets a connection. Every message is converted
+//! `macro_rpc` server. Only a certificate of the internal CA gets a
+//! connection; each call then checks that the service its certificate names
+//! may make it ([`Rpc::allows`]), and answers `PERMISSION_DENIED` with
+//! [`ErrorCode::Forbidden`](crate::ErrorCode::Forbidden) otherwise. Every
+//! message is converted
 //! (malformed input answers `INVALID_ARGUMENT` with
 //! [`ErrorCode::InvalidRequest`](crate::ErrorCode::InvalidRequest)), and every
 //! [`ErrorResponse`] becomes a status carrying its code.
@@ -10,11 +13,12 @@ use std::sync::Arc;
 
 use macro_rpc::convert::ConversionError;
 use macro_rpc::error::{error_status, invalid_argument};
-use macro_rpc::server::ServerBuilder;
+use macro_rpc::server::{PeerIdentity, ServerBuilder};
 use tonic::{Request, Response, Status};
 
+use crate::caller::{CallerService, Rpc};
 use crate::convert;
-use crate::errors::{AuthErrors, ErrorResponse};
+use crate::errors::{AuthErrors, ErrorCode, ErrorResponse};
 use crate::generated as proto;
 use crate::generated::account_links_server::AccountLinksServer;
 use crate::generated::ai_billing_server::AiBillingServer;
@@ -70,6 +74,34 @@ fn status(error: ErrorResponse) -> Status {
     error_status::<AuthErrors>(error.code, error.message)
 }
 
+/// Refuse `request` unless its connection's certificate names a service
+/// that may make `rpc`.
+fn authorize<Message>(request: &Request<Message>, rpc: Rpc) -> Result<(), Status> {
+    let Some(peer) = PeerIdentity::of(request) else {
+        return Err(refused(rpc, "the connection names no caller"));
+    };
+    let caller = CallerService::from_identity(peer.as_str()).map_err(|unknown| {
+        tracing::warn!(identity = %peer.as_str(), rpc = <&str>::from(rpc), "unknown rpc caller");
+        refused(rpc, &unknown.to_string())
+    })?;
+    if !rpc.allows(caller) {
+        tracing::warn!(
+            caller = <&str>::from(caller),
+            rpc = <&str>::from(rpc),
+            "rpc caller not allowed"
+        );
+        return Err(refused(rpc, &format!("{} may not call it", <&str>::from(caller))));
+    }
+    Ok(())
+}
+
+fn refused(rpc: Rpc, why: &str) -> Status {
+    error_status::<AuthErrors>(
+        ErrorCode::Forbidden,
+        format!("{}: {why}", <&str>::from(rpc)),
+    )
+}
+
 fn malformed(error: ConversionError) -> Status {
     invalid_argument::<AuthErrors>(&error)
 }
@@ -88,6 +120,7 @@ where
         &self,
         request: Request<proto::GetGoogleAccessTokenRequest>,
     ) -> Result<Response<proto::GetGoogleAccessTokenResponse>, Status> {
+        authorize(&request, Rpc::GetGoogleAccessToken)?;
         let request = request.into_inner();
         let fusionauth_user_id =
             convert::fusionauth_user_id(request.fusionauth_user_id, "fusionauth_user_id")
@@ -105,6 +138,7 @@ where
         &self,
         request: Request<proto::GetMicrosoftAccessTokenRequest>,
     ) -> Result<Response<proto::GetMicrosoftAccessTokenResponse>, Status> {
+        authorize(&request, Rpc::GetMicrosoftAccessToken)?;
         let request = request.into_inner();
         let binding = convert::binding(request.binding).map_err(malformed)?;
         let token = self
@@ -121,6 +155,7 @@ where
         &self,
         request: Request<proto::GetMicrosoftDisconnectTokenRequest>,
     ) -> Result<Response<proto::GetMicrosoftDisconnectTokenResponse>, Status> {
+        authorize(&request, Rpc::GetMicrosoftDisconnectToken)?;
         let request = request.into_inner();
         let binding = convert::binding(request.binding).map_err(malformed)?;
         let token = self
@@ -137,6 +172,7 @@ where
         &self,
         request: Request<proto::GetGithubLinkRequest>,
     ) -> Result<Response<proto::GetGithubLinkResponse>, Status> {
+        authorize(&request, Rpc::GetGithubLink)?;
         let request = request.into_inner();
         let user =
             convert::macro_user_id(&request.macro_user_id, "macro_user_id").map_err(malformed)?;
@@ -154,6 +190,7 @@ where
         &self,
         request: Request<proto::RemoveLinkRequest>,
     ) -> Result<Response<proto::RemoveLinkResponse>, Status> {
+        authorize(&request, Rpc::RemoveLink)?;
         let request = request.into_inner();
         let fusionauth_user_id =
             convert::fusionauth_user_id(request.fusionauth_user_id, "fusionauth_user_id")
@@ -173,6 +210,7 @@ where
         &self,
         request: Request<proto::DeleteGithubLinkRequest>,
     ) -> Result<Response<proto::DeleteGithubLinkResponse>, Status> {
+        authorize(&request, Rpc::DeleteGithubLink)?;
         let request = request.into_inner();
         let user =
             convert::macro_user_id(&request.macro_user_id, "macro_user_id").map_err(malformed)?;
@@ -184,6 +222,7 @@ where
         &self,
         request: Request<proto::GetCompletedMicrosoftGrantRequest>,
     ) -> Result<Response<proto::GetCompletedMicrosoftGrantResponse>, Status> {
+        authorize(&request, Rpc::GetCompletedMicrosoftGrant)?;
         let request = request.into_inner();
         let attempt_id = convert::uuid(&request.attempt_id, "attempt_id").map_err(malformed)?;
         let owner = convert::uuid(&request.owner, "owner").map_err(malformed)?;
@@ -201,6 +240,7 @@ where
         &self,
         request: Request<proto::RevokeMicrosoftGrantRequest>,
     ) -> Result<Response<proto::RevokeMicrosoftGrantResponse>, Status> {
+        authorize(&request, Rpc::RevokeMicrosoftGrant)?;
         let grant = request.into_inner().try_into().map_err(malformed)?;
         self.inner
             .revoke_microsoft_grant(grant)
@@ -213,6 +253,7 @@ where
         &self,
         request: Request<proto::RelocateInboxGrantRequest>,
     ) -> Result<Response<proto::RelocateInboxGrantResponse>, Status> {
+        authorize(&request, Rpc::RelocateInboxGrant)?;
         let relocation = request.into_inner().try_into().map_err(malformed)?;
         let shared = self
             .inner
@@ -228,6 +269,7 @@ where
         &self,
         request: Request<proto::DeleteInboxGrantUserRequest>,
     ) -> Result<Response<proto::DeleteInboxGrantUserResponse>, Status> {
+        authorize(&request, Rpc::DeleteInboxGrantUser)?;
         let request = request.into_inner();
         let fusionauth_user_id =
             convert::fusionauth_user_id(request.fusionauth_user_id, "fusionauth_user_id")
@@ -249,6 +291,7 @@ where
         &self,
         request: Request<proto::SettleRequest>,
     ) -> Result<Response<proto::SettleResponse>, Status> {
+        authorize(&request, Rpc::Settle)?;
         let request = request.into_inner();
         let user = convert::macro_user_id(&request.user_id, "user_id").map_err(malformed)?;
         self.inner.settle(user).await.map_err(status)?;
@@ -259,6 +302,7 @@ where
         &self,
         request: Request<proto::GetSubscriptionPeriodRequest>,
     ) -> Result<Response<proto::GetSubscriptionPeriodResponse>, Status> {
+        authorize(&request, Rpc::GetSubscriptionPeriod)?;
         let request = request.into_inner();
         let customer = convert::stripe_customer_id(request.customer_id).map_err(malformed)?;
         let scope = convert::scope(request.team_id.as_deref()).map_err(malformed)?;

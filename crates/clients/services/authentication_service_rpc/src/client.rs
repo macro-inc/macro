@@ -12,7 +12,7 @@ use std::time::Duration;
 use zeroize::Zeroizing;
 
 use macro_rpc::client::{
-    ConnectError, Endpoint, Idempotency, Method, TracedChannel, traced, unary,
+    ConnectError, Credentials, Endpoint, Idempotency, Method, TracedChannel, traced, unary,
 };
 use macro_rpc::convert::required;
 use tonic::transport::Channel;
@@ -47,8 +47,8 @@ const AI_BILLING: &str = proto::ai_billing_server::SERVICE_NAME;
 /// How long a connect and TLS handshake may take.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// This service's internal-RPC identity: its certificate (whose spiffe SAN
-/// names it) and key, and what it trusts the authentication service by.
+/// This service's internal-RPC identity: its leaf certificate of the
+/// internal CA (whose spiffe URI SAN names it), its key, and the CA bundle.
 /// Every calling service loads one at startup from its configuration.
 #[derive(Clone)]
 pub struct InternalRpcCredentials {
@@ -56,10 +56,9 @@ pub struct InternalRpcCredentials {
     pub certificate_pem: String,
     /// Its PEM private key.
     pub private_key_pem: Zeroizing<String>,
-    /// What the authentication service's certificate is checked against.
-    /// Until `macro_rpc` verifies a chain to the internal CA, this is the
-    /// authentication service's own certificate, which the channel pins.
-    pub trust_pem: String,
+    /// The internal CA certificates trusted (one, or old and new while the
+    /// CA rotates).
+    pub ca_bundle_pem: String,
 }
 
 impl std::fmt::Debug for InternalRpcCredentials {
@@ -90,16 +89,22 @@ impl std::fmt::Debug for AuthRpcClient {
 
 impl AuthRpcClient {
     /// A client of the authentication service at `url` (its
-    /// `AuthServiceRpcUrl`), presenting `credentials`. Makes no request.
+    /// `AuthServiceRpcUrl`), which must present a certificate of the CA naming
+    /// `server_identity` (its `AuthServiceRpcIdentity`), presenting
+    /// `credentials`. Makes no request.
     pub fn connect(
         url: &impl std::fmt::Display,
+        server_identity: &impl std::fmt::Display,
         credentials: &InternalRpcCredentials,
     ) -> Result<Self, ConnectError> {
         Self::new(&Endpoint {
             url: url.to_string(),
-            client_certificate_pem: credentials.certificate_pem.clone(),
-            client_key_pem: credentials.private_key_pem.clone(),
-            server_certificate_pem: credentials.trust_pem.clone(),
+            credentials: Credentials::CaSigned {
+                ca_bundle_pem: credentials.ca_bundle_pem.clone(),
+                certificate_pem: credentials.certificate_pem.clone(),
+                key_pem: credentials.private_key_pem.clone(),
+                server_identity: server_identity.to_string(),
+            },
             connect_timeout: CONNECT_TIMEOUT,
         })
     }
