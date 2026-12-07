@@ -2,7 +2,7 @@
 //! one implementation built on one environment.
 //!
 //! [`Env`] is everything a service suite runs against except the service:
-//! a manual clock, seeded ids, canaries, a [`FakeVendor`], an in-memory
+//! a manual clock, seeded ids, canaries, a [`FakeVendor`](crate::FakeVendor), an in-memory
 //! adapter for every outbound port, the config, the installed modes and
 //! their provider secrets. An [`Implementation`] builds the inbound ports
 //! ([`Inbound`]) on an `Env`; [`InProcess`] is `ConnectorService` itself,

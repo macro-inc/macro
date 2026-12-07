@@ -62,7 +62,7 @@ pub struct AtVendor {
 }
 
 impl World {
-    /// `Connect::begin` for `mode`'s target with [`World::options`]; the
+    /// `Connect::begin` for `mode`'s target with [`Env::options`](super::Env::options); the
     /// result is noted for canary scans.
     pub async fn begin(&self, user: &MacroUserId, mode: &Mode) -> Result<ConnectSession> {
         self.begin_with(user, mode.target.clone(), self.options())
@@ -303,7 +303,7 @@ impl World {
 
     /// The vendor's page at `at.url` with `consent`: where the vendor sends
     /// the browser back to (the callback the flow's vendor holds, see
-    /// [`World::callbacks`]), as query parameters.
+    /// [`Env::callbacks`](super::Env::callbacks)), as query parameters.
     /// The transcript notes the redirect with its `code` hidden, as
     /// [`Browser`](crate::Browser) does: the code is the vendor's, so a code
     /// anywhere in a transcript was put there by the service.

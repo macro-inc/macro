@@ -829,12 +829,12 @@ fn is_refresh(seen: &connector_testkit::vendor::Seen) -> bool {
 /// authenticates as that same client and the call goes through.
 #[tokio::test]
 async fn the_new_service_refreshes_a_migrated_grant_on_its_own_client() {
-    use connector_testkit::world::PROD_ORIGIN;
+    use connector_testkit::world::{InProcess, PROD_ORIGIN};
     use connector_testkit::{World, modes};
 
     let mut mode = modes::oauth_pkce_rotating();
     mode.profile = mode.profile.retired_clients(1);
-    let world = World::new(11, PROD_ORIGIN, vec![mode.clone()]);
+    let world = World::new(&InProcess, 11, PROD_ORIGIN, vec![mode.clone()]).await;
     let clients = world.installed[&mode.profile.name]
         .clients
         .clone()

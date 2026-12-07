@@ -2,6 +2,16 @@
 //! ([`Inbound`]) on an [`Env`]. [`InProcess`] is the core itself; another
 //! crate plugs in its own (the HTTP edge driven through its routers) and
 //! expands the same suites for it (see [`crate::suites`]).
+//!
+//! To plug one in: implement [`Implementation::build`] on exactly the
+//! environment's fakes ([`Env::ports`], [`Env::catalog_env`],
+//! [`Env::defs`], `env.config`, and `env.tokens` for Macro's auth), with a
+//! [`ClientMetadata`] serving the CIMD document by host and partition
+//! ([`World::build`](super::World::build) asks it for every served document
+//! up front, since `FakeVendor`'s fetch is synchronous). Then
+//! `connector_testkit::service_suites!(MyImpl::new())` in a test binary
+//! (with `tokio`'s `macros` and `rt-multi-thread`). `connector_e2e` does
+//! this for the HTTP edge.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
