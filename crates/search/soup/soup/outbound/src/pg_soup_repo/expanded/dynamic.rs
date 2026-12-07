@@ -2787,7 +2787,8 @@ enum ItemTablesReason {
     Disabled,
     /// `source_items` cannot order the sort (created at, a property, the name).
     Sort,
-    /// No arm's filter lets a projected scan stop at the page.
+    /// No arm was projected: the page lists no projectable kind, or no arm's filter lets a
+    /// projected scan stop at the page.
     NoArm,
     /// `source_items_exact()` is false: the table is unmaintained or not backfilled since.
     NotExact,
@@ -2805,18 +2806,44 @@ enum ItemTablesReason {
 /// `soup.sql.fetch_decode` so its latency can be compared by route.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum PageRoute {
-    /// At least one arm reads `source_items`.
-    SourceItems(FeedReads),
-    /// Every arm reads its item table.
-    ItemTables(ItemTablesReason),
+    /// At least one arm reads `source_items`; `scan_sources` is the source count the bound checked.
+    SourceItems {
+        reads: FeedReads,
+        scan_sources: usize,
+    },
+    /// Every arm reads its item table. `scan_sources` is set when the bound was checked.
+    ItemTables {
+        reason: ItemTablesReason,
+        scan_sources: Option<usize>,
+    },
 }
 
 impl PageRoute {
-    /// The span around the page's query. Numbers are `i64` so exporters keep them numeric.
+    fn item_tables(reason: ItemTablesReason) -> Self {
+        PageRoute::ItemTables {
+            reason,
+            scan_sources: None,
+        }
+    }
+
+    /// The span around the page's query: `sources` is every source the viewer holds, `limit` the
+    /// page size the caller asked for. Numbers are `i64` so exporters keep them numeric.
     fn fetch_decode_span(self, sources: usize, limit: i64) -> tracing::Span {
-        let (item_source, reason, reads) = match self {
-            PageRoute::SourceItems(reads) => (ItemSource::SourceItems, None, Some(reads)),
-            PageRoute::ItemTables(reason) => (ItemSource::ItemTables, Some(reason), None),
+        let count = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
+        let (item_source, reason, reads, scan_sources) = match self {
+            PageRoute::SourceItems {
+                reads,
+                scan_sources,
+            } => (
+                ItemSource::SourceItems,
+                None,
+                Some(reads),
+                Some(scan_sources),
+            ),
+            PageRoute::ItemTables {
+                reason,
+                scan_sources,
+            } => (ItemSource::ItemTables, Some(reason), None, scan_sources),
         };
         tracing::info_span!(
             "soup.sql.fetch_decode",
@@ -2825,7 +2852,8 @@ impl PageRoute {
             item_tables_reason = reason.map(<&'static str>::from),
             ordered_scans = reads.map(|reads| reads.ordered.map_or("none", <&'static str>::from)),
             projected_arms = reads.map(|reads| i64::from(reads.arms)),
-            sources = i64::try_from(sources).unwrap_or(i64::MAX),
+            sources = count(sources),
+            scan_sources = scan_sources.map(count),
             limit,
         )
     }
@@ -3864,23 +3892,29 @@ async fn expanded_dynamic_cursor_soup_hydrated(
     let (mut builder, feed_reads) = build(item_source, &mut document_ids);
     let route = match feed_reads {
         None if item_source == ItemSource::ItemTables => {
-            PageRoute::ItemTables(ItemTablesReason::Disabled)
+            PageRoute::item_tables(ItemTablesReason::Disabled)
         }
         None if !feed_orders(*cursor.sort_method()) => {
-            PageRoute::ItemTables(ItemTablesReason::Sort)
+            PageRoute::item_tables(ItemTablesReason::Sort)
         }
-        None => PageRoute::ItemTables(ItemTablesReason::NoArm),
+        None => PageRoute::item_tables(ItemTablesReason::NoArm),
         Some(reads) => {
             let effective_source_count = effective_scan_source_count(cursor.filter(), &sources);
             match scan_bound(&mut transaction, effective_source_count)
                 .await?
                 .fallback(reads, query_limit)
             {
-                None => PageRoute::SourceItems(reads),
+                None => PageRoute::SourceItems {
+                    reads,
+                    scan_sources: effective_source_count,
+                },
                 Some(reason) => {
                     document_ids = DocumentIdArrays::starting_at(first_document_ids);
                     (builder, _) = build(ItemSource::ItemTables, &mut document_ids);
-                    PageRoute::ItemTables(reason)
+                    PageRoute::ItemTables {
+                        reason,
+                        scan_sources: Some(effective_source_count),
+                    }
                 }
             }
         }
@@ -4642,7 +4676,7 @@ pub async fn expanded_dynamic_cursor_soup_grouped(
         query = query.bind(ids);
     }
 
-    let query_span = PageRoute::ItemTables(ItemTablesReason::Grouped)
+    let query_span = PageRoute::item_tables(ItemTablesReason::Grouped)
         .fetch_decode_span(sources.all.len(), query_limit);
     let rows: Vec<GroupedSoupRow> = query
         // Unnamed statement — same rationale as expanded_dynamic_cursor_soup:
