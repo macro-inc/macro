@@ -51,6 +51,7 @@ vi.mock('./CarouselLauncher', () => ({}));
 
 import { CreateContextProvider } from './context/create-context';
 import {
+  CREATE_CHORD_WINDOW_MS,
   createMenuOpen,
   LauncherShell,
   openCreateMenuFromShortcut,
@@ -149,6 +150,21 @@ it('runs a create shortcut pressed right after c, even in search mode', async ()
   type('e');
   expect(createEmail).toHaveBeenCalledOnce();
   expect(createMenuOpen()).toBe(false);
+});
+
+it('types into the search box when the key comes after a pause', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  try {
+    const { createEmail } = await openWithC();
+    vi.advanceTimersByTime(CREATE_CHORD_WINDOW_MS);
+    type('e');
+    expect(createEmail).not.toHaveBeenCalled();
+    expect(createMenuOpen()).toBe(true);
+    const input = document.activeElement;
+    expect(input instanceof HTMLInputElement && input.value).toBe('e');
+  } finally {
+    vi.useRealTimers();
+  }
 });
 
 it('keeps typing into the search box after the first key', async () => {

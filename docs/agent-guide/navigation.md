@@ -1249,10 +1249,11 @@ the default; the preference persists across opens. Search filters both Recents
 and categories; a recent choice appears only under Recents, not again in its
 category. Up/Down moves through the displayed order and scrolls the selected row into view; Left/Right
 edits the search input. Enter creates the selected item, Shift+Enter opens it in a
-new split where supported, and Escape closes the launcher. The first key after
-the **C** shortcut runs its entity shortcut in either mode, so **C then E**
-creates an email even with search on; after that key, and whenever the launcher
-was opened another way, typing in search mode only searches. Switching modes
+new split where supported, and Escape closes the launcher. A key pressed within
+400 ms of the **C** shortcut runs its entity shortcut in either mode, so a quick
+**C then E** creates an email even with search on. After that key, after a
+pause, and whenever the launcher was opened another way, typing in search mode
+only searches, so **C**, a pause, then `spre` finds Spreadsheet. Switching modes
 preserves selection and dimensions.
 
 The detailed layout replaces the old desktop launcher, including the onboarding

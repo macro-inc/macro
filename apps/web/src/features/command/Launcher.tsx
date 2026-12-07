@@ -1087,12 +1087,17 @@ export const [createMenuOpen, setCreateMenuOpen] = createControlledOpenSignal(
   { id: 'launcher' }
 );
 
-// True from the `c` shortcut until the next key: that key finishes a
-// "C then X" chord even in search mode, and later keys type as usual.
+// True from the `c` shortcut until the next key or CREATE_CHORD_WINDOW_MS:
+// a key pressed that soon finishes a "C then X" chord even in search mode.
+// A key after a pause is someone who opened the menu to search, so it types.
 const [createChordPending, setCreateChordPending] = createSignal(false);
+export const CREATE_CHORD_WINDOW_MS = 400;
+let createChordTimer: ReturnType<typeof setTimeout> | undefined;
 
 function endCreateChord() {
   setCreateChordPending(false);
+  clearTimeout(createChordTimer);
+  createChordTimer = undefined;
   document.removeEventListener('keydown', endChordOnKey, { capture: true });
 }
 
@@ -1117,6 +1122,7 @@ export function openCreateMenuFromShortcut() {
   // otherwise also run for this `c`; one added during its dispatch skips it.
   endCreateChord();
   setCreateChordPending(true);
+  createChordTimer = setTimeout(endCreateChord, CREATE_CHORD_WINDOW_MS);
   document.addEventListener('keydown', endChordOnKey, { capture: true });
   setCreateMenuOpen(true);
 }
