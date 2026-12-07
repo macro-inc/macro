@@ -315,7 +315,7 @@ cell. A press outside the editor and toolbar, or Tab past its last control,
 hides it too; the press reaches what it lands on, even with a toolbar menu
 open, and focus stays out of the editor.
 
-From left to right: **AI edit** and **Task**, the block style menu (**Text**,
+From left to right: **AI edit** and **Task**, the block style menu (**Body**,
 headings, lists, code, quote), **Bold**, **Italic**, **Underline**,
 **Strikethrough** and **Code**, the **Color** menu, the **Align** menu, the
 link and comment buttons, and **More**. **More** holds superscript, subscript, **Copy link to snippet**
@@ -329,8 +329,10 @@ removes it when the selection already has it. **Align** sets left, center or
 right on every paragraph and heading the selection touches (Shift+Cmd/Ctrl+L,
 E, R) and is disabled when it touches neither. Each pick is its own undo step.
 Colors, highlights and alignment are saved with the document and survive reload
-and other collaborators' views. Copied or exported Markdown keeps them on
-ordinary text but drops color and highlight on inline code.
+and other collaborators' views. During a call, Shift+Cmd/Ctrl+E toggles the
+camera instead of centering; use the menu. Markdown downloads and copies keep
+highlights without their color, and drop text color and alignment. Inline code
+keeps bold, italic and strikethrough there, never color or highlight color.
 
 ## Create a task from a Markdown selection
 
