@@ -6,37 +6,36 @@ use computer_types::EnrollmentGeneration;
 use firecracker_host_api::GuestImage;
 use teammate_guest_protocol::frame::{Build, Hello, HomeStatus, PROTOCOL_VERSION};
 
+use super::agent_home::{AgentHomeConfig, home_status};
 use super::commands::CAPABILITIES;
 
 /// The image this boot runs, which `macro-restore` writes from MMDS.
 const IMAGE_FILE: &str = "/run/macro/image";
-/// The teammate's Home Manager state (`files/home-activate`, `files/home-rebuild`).
-const HOME_STATUS_FILE: &str = "/home/macro/agent/.local/state/macro-home/status";
 
-/// The commit this daemon was built from, when the build said.
-const COMMIT: Option<&str> = option_env!("MACRO_SOURCE_COMMIT");
+/// The source revision of the image this boot runs (`macro.box.revision`):
+/// the image's build writes it, so the daemon's package stays the same
+/// across commits. Root's, like the rest of `/etc`.
+const REVISION_FILE: &str = "/etc/macro/revision";
 
 /// Where the hello's facts are read.
 #[derive(Debug, Clone)]
 pub(crate) struct Machine {
     pub image: PathBuf,
-    pub home_status: PathBuf,
+    /// The image's source revision ([`REVISION_FILE`]).
+    pub revision: PathBuf,
+    /// The agent's home (`--agent-home`), whose Home Manager status
+    /// (`files/home-activate`, `files/home-rebuild`) is read as
+    /// `home.rebuild` reads it: the agent can write it.
+    pub home: AgentHomeConfig,
 }
 
-impl Default for Machine {
-    fn default() -> Self {
+impl Machine {
+    pub fn new(home: AgentHomeConfig) -> Self {
         Self {
             image: PathBuf::from(IMAGE_FILE),
-            home_status: PathBuf::from(HOME_STATUS_FILE),
+            revision: PathBuf::from(REVISION_FILE),
+            home,
         }
-    }
-}
-
-/// This daemon's build.
-pub(crate) fn build() -> Build {
-    Build {
-        version: env!("CARGO_PKG_VERSION").to_owned(),
-        commit: COMMIT.unwrap_or("unknown").to_owned(),
     }
 }
 
@@ -46,12 +45,35 @@ impl Machine {
     pub fn hello(&self, generation: EnrollmentGeneration, runtime: Option<String>) -> Hello {
         Hello {
             protocol: PROTOCOL_VERSION,
-            build: build(),
-            capabilities: CAPABILITIES.to_vec(),
+            build: Build {
+                version: env!("CARGO_PKG_VERSION").to_owned(),
+                commit: self.revision(),
+            },
+            capabilities: CAPABILITIES.to_vec().into(),
             image: self.image(),
             generation: u64::from(generation.get()),
             runtime,
             home: self.home(),
+        }
+    }
+
+    /// The image's revision, or `unknown` when the image names none (a
+    /// build outside the flake) or one that isn't a hex rev with an
+    /// optional `-dirty`.
+    fn revision(&self) -> String {
+        use std::io::Read as _;
+
+        let mut revision = String::new();
+        let read = std::fs::File::open(&self.revision)
+            .and_then(|file| file.take(128).read_to_string(&mut revision));
+        let revision = revision.trim();
+        let hex = revision.strip_suffix("-dirty").unwrap_or(revision);
+        let valid =
+            (7..=64).contains(&hex.len()) && hex.bytes().all(|byte| byte.is_ascii_hexdigit());
+        if read.is_ok() && valid {
+            revision.to_owned()
+        } else {
+            "unknown".to_owned()
         }
     }
 
@@ -60,12 +82,18 @@ impl Machine {
         GuestImage::try_new(image.trim()).ok().map(String::from)
     }
 
-    /// No status yet (the agent's home was never activated) is no generation.
+    /// No status yet (the agent's home was never activated) is no
+    /// generation, as is one refused (a symlink, a FIFO) or unreadable.
     fn home(&self) -> HomeStatus {
-        let Ok(status) = std::fs::read_to_string(&self.home_status) else {
-            return HomeStatus::NoGeneration;
+        let status = match home_status(&self.home) {
+            Ok(Some(status)) => status,
+            Ok(None) => return HomeStatus::NoGeneration,
+            Err(error) => {
+                tracing::warn!(error = %error, "the teammate's Home Manager status could not be read");
+                return HomeStatus::NoGeneration;
+            }
         };
-        match status.trim() {
+        match status.as_str() {
             "none" => HomeStatus::NoGeneration,
             "active" => HomeStatus::Active,
             "needs-switch" => HomeStatus::NeedsSwitch,

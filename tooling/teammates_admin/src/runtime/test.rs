@@ -88,3 +88,29 @@ fn update_and_status_parse() {
         RuntimeCommandLine::Status { .. }
     ));
 }
+
+#[test]
+fn abandon_takes_an_update_and_a_closed_reason() {
+    let id = "01930000-0000-7000-8000-0000000000a1";
+    let RuntimeCommandLine::Abandon {
+        id: parsed,
+        reason,
+        yes,
+    } = parse(&["abandon", id, "--reason", "recreate", "--yes"])
+    else {
+        panic!("not abandon");
+    };
+    assert_eq!(parsed.to_string(), id);
+    assert_eq!(AbandonReason::from(reason), AbandonReason::Recreate);
+    assert!(yes);
+    for line in [
+        &["abandon", id][..],
+        &["abandon", id, "--reason", "because"][..],
+        &["abandon", "not-an-id", "--reason", "other"][..],
+    ] {
+        assert!(
+            Root::try_parse_from(std::iter::once("runtime").chain(line.iter().copied())).is_err(),
+            "{line:?}"
+        );
+    }
+}

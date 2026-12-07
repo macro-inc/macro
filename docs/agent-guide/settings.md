@@ -273,7 +273,7 @@ stops working and a new one is copied) and **Turn off**, each behind a
 confirmation. Anyone who may invite can copy the
 link or create the first one. Below it, **Invite by email** sends invitations
 as before. Existing agent accounts are still invited with
-`team.invite(email, { agent: true })` (see [agent accounts](login.md#agent-accounts)). Each email says what joining gives: **Pro is included** when joining
+`team.invite(email, { agent: true })` (see [agent accounts](login.md#agent-accounts)); an agent account joins on an included seat, never billed, and Billing's seat summary leaves it out. Each email says what joining gives: **Pro is included** when joining
 grants a Pro seat (an enterprise team, or one with a subscription), otherwise
 **Free to join**. Examples: [desktop](media/team-invite-email/desktop.png) and
 [mobile](media/team-invite-email/mobile.png).
@@ -665,8 +665,12 @@ desktop app, which is already installed and keeps the page in Settings only.
 Search checks individual setting titles and keywords, tolerates common typos,
 and shows the parent page below each control result. Selecting a result opens
 that page, scrolls to its section or row, and briefly highlights it. Each
-built-in integration is a result that highlights its Integrations row. Try
-`singature`, `email digest`, `calendar color`, `granola`, or `cursor`. Arrow Down from search
+built-in integration is a result that highlights its Integrations row. Every
+row of Settings → Calendar is a result, found by its English words in any
+interface language, its row carrying an English `target` because its label is
+translated; its time zone rows and Team sharing are listed only while their flags
+are on. Try `singature`, `email digest`, `calendar color`, `time zone`, `busy`,
+`granola`, or `cursor`. Arrow Down from search
 focuses the first result; Tab moves through controls normally. Escape in the
 search field clears the query. Clearing search restores the grouped navigation. Keyboard shortcuts are listed
 by category with the action on the left and keys on the right; expand **Keyboard
@@ -1002,6 +1006,19 @@ width, so the name keeps room in a split: below an 860px list Category hides;
 below 640px Status hides too and its dot moves beside the name. A name's badges
 wrap under it whenever the name would otherwise show less than 6rem, or less
 than its whole width when it is shorter.
+
+While the PostHog flag `pipedream-outage-banner` is on (off by default
+everywhere; `VITE_PIPEDREAM_OUTAGE_BANNER=true` forces it locally), the page
+opens with a warning notice above the search, `role="status"`, that cannot be
+dismissed: "We're experiencing an outage with our third party integrations".
+The same notice tops the Agents workspace's main pane (new conversation, agent
+roster, routines), every agent session (in Agents, a split, or a Home preview)
+and Home's new-chat pane, each with a **Dismiss** button; dismissing any of them
+hides all of them, in every open tab. The dismissal is kept in
+localStorage (`macro:integrations-outage:dismissed`) under the outage id: the
+flag's payload when it is a non-empty string, else the flag key. It is cleared
+once the flag loads off or with another id, so the next outage shows again.
+Turning the flag off in PostHog removes both without a deploy.
 
 - **Gmail** and **Outlook**: one row each; connected accounts appear as the
   description. **Connect** (or **Add account** with multi-inbox) starts that

@@ -79,9 +79,10 @@ keeps what opening did. The `new-mail` browser fixture
 visible area, and mail unread at open.
 
 Marking an unread thread read also brings back its messages' read flags
-(`markEmailThreadSeen` with `unread`), read from the primary after the write,
-so a thread read on an earlier visit opens folded instead of expanding its
-cached copies of mail that was unread then. To check on a local stack, open a long
+from the primary after the write. The open detail queues the read flags for
+the unread cards it already showed, so opening the thread again can fold
+earlier messages even while the mark's response is in flight. The first
+detail keeps its opening layout. To check on a local stack, open a long
 thread, scroll into its newest message, and deliver a reply into it through the
 Gmail or Outlook emulator (`POST /_emulator/mailboxes/{email}/messages` with
 `in_reply_to`): the new card appears below and nothing above it moves. Deliver
@@ -118,7 +119,7 @@ never starts a provider automatically. Calendar connections never offer IMAP.
 On phones the chooser is the standard drawer with **Cancel** pinned in its
 footer. Choose a provider or Cancel; closing the owning view ends the dialog.
 
-Selecting **Other email (IMAP / SMTP)** replaces the chooser with the IMAP form
+Selecting **Other** replaces the chooser with the IMAP form
 once the form is ready. The form shows the signed-in address and discovers its
 servers. For Google- and Microsoft-hosted mailboxes it offers consent first
 when available, passing that address as the sign-in hint; **Use an app password
@@ -127,21 +128,26 @@ domains use domain-only MX hints, unknown hosts keep the chooser, and hints
 never bypass the enrollment availability policy. Fastmail opens the password
 form directly.
 
-The default form is the address and one **Password or app password** field. A
-line under it names the servers Macro will sign in to; choosing **Connect
-inbox** with those servers shown confirms them (there is no separate trust
-step). **Server settings** expands the incoming and outgoing server name, port
-(SSL/TLS or STARTTLS, named in the value and the menu) and username, and **Use
-a separate outgoing password**. Changing a server setting clears typed
-passwords. **Create an app password** opens the provider's page through the
-app's external-link opener. Passwords use the shared masked input with
-autocomplete off, the form excludes analytics capture, and passwords clear after
-every attempt while the server settings stay.
+The default form is the address, a card naming the provider and the
+**Incoming** and **Outgoing** servers Macro will sign in to, one **Password or
+app password** field, and **Your name** (prefilled from the profile, shown to
+recipients, absent on a reconnect). Choosing **Connect inbox** with those
+servers shown confirms them (there is no separate trust step). The card's caret
+button, named **Server settings**, expands the incoming and outgoing server
+name, port (SSL/TLS or STARTTLS, named in the value and the menu) and username,
+and **Use a separate outgoing password**; with no servers found the card is
+titled **Mail servers** and starts open. Changing a server setting clears typed
+passwords. **Create an app password** under the password field opens the
+provider's page through the app's external-link opener. Passwords use the
+shared masked input with autocomplete off, the form excludes analytics capture,
+and passwords clear after every attempt while the server settings stay.
 
 During verification **Connect inbox** keeps its place and width with a loading
-indicator. A rejected sign-in shows **Sign-in was rejected. Check your username
-and app password.**; DNS, TCP, TLS and timeout failures show their own guidance
-instead of blaming the password. A retry after an ambiguous failure reuses the
+indicator, as **Continue** does while servers are looked up. A rejected sign-in
+marks the password field and shows **Sign-in was rejected. Check your username
+and app password.** under it; a failed lookup shows under the address with
+**Try again**; DNS, TCP, TLS and timeout failures show their own guidance in a
+box at the end of the form instead of blaming the password. A retry after an ambiguous failure reuses the
 original request id: an in-progress promotion stays retryable, and a completed
 one returns the same inbox without probing credentials again. Check idle,
 checking, refusal and retry on desktop and phone: error copy wraps without
@@ -286,7 +292,7 @@ focus) hides it on that device for good (`localStorage`
 `email-tutorial-row-dismissed`). Closing the video (Escape or its X) puts the keyboard back on the entry that opened it, unless the support link closed it; dismissing any tutorial entry from the keyboard moves it to the next tutorial in a sidebar group, else the list beside the entry, else the view around it, while a mouse dismissal leaves it where it was. It is outside the virtualized rows, so list
 keyboard focus skips it.
 Compose via the `Email` button (or `Create` → `Email E`); without an inbox it
-shows the connect choices in [Connecting an inbox](#connecting-an-inbox). Most functionality needs a connected account. Search is `Ctrl+F` within the surface: it focuses the list header's search field, and when a thread or a new email has replaced the list it is left to the browser's find. Outside a text field, `/` opens the app's Search view from Email in every state, as in every other view. The Email sidebar has no search field. The search field takes Gmail-style operators as typed text (`subject:lunch`, `from:ana`, `is:unread`, `has:attachment`, `after:2025/01/31`, `newer_than:1m`, `-in:inbox`), which the search service reads; the list in `crates/search_service/AGENTS.md` is the reference.
+shows the connect choices in [Connecting an inbox](#connecting-an-inbox). Most functionality needs a connected account. Search is `Ctrl+F` within the surface: it focuses the list header's search field, and when a thread or a new email has replaced the list it is left to the browser's find. Outside a text field, `/` opens the app's Search view from Email in every state, as in every other view. The Email sidebar has no search field. The search field takes Gmail-style operators as typed text (`subject:lunch`, `from:ana`, `is:unread`, `has:attachment`, `after:2025/01/31`, `newer_than:1m`, `-in:inbox`), which the search service reads; the list in `crates/search/search_service/AGENTS.md` is the reference.
 
 Email search covers all mail from every tab ("Search all mail"), as the All
 tab lists it, except Spam and Trash, which the search index leaves out (they
@@ -408,7 +414,7 @@ opens a **Search tips** sheet with the same operator list; Cancel clears the
 search and returns to the mailbox. Android Back (or `Escape` from a hardware
 keyboard) returns to the mailbox too but keeps what was typed: the next
 opening of the search page shows it again, selected, so typing replaces it
-(`createEmailMobileSearch`'s `leave`). Opening a result and coming back returns to the search page with
+(`createMobileListSearch`'s `leave`). Opening a result and coming back returns to the search page with
 its results. If the flag turns off, the tab changes to one that cannot be
 searched, or a view is picked before a word is typed while the page is open,
 the page closes and its search ends. The
@@ -872,6 +878,11 @@ continuation pages. Once replay commits (even after a reload), only those querie
 refresh from the server; they should not refetch over the optimistic state merely
 because a write was queued. Trash
 and its Undo refresh mounted GraphQL lists after the server operation finishes.
+On touch devices a thread open as its own item (`/app/email/<id>`) leaves
+every pane's history when it is trashed from a list, and on the web the
+browser's Back and Forward pass over it too; once Undo restores it, the
+browser's Back and Forward reach it again, while the app's own Back still
+doesn't.
 Press # right after opening a thread, while its mark read is still on its way:
 the row must leave the list and stay out once the mark read lands.
 Archive-based
@@ -2021,7 +2032,10 @@ The primary inbox must remain selected even if it is not first in the catalog.
 Repeat with that refresh unanswered, then switch accounts: the previous viewer's
 inboxes must no longer be available.
 Test this with a previously saved draft as well as a new one: a queued edit must
-block Send and scheduling until a save commits. Reopening a cached draft while
+block REST scheduling until a save commits. With an earlier mail change in
+flight, click Schedule send once. The composer stays pending until its save
+commits, then confirms the schedule. When synchronization is blocked, it keeps
+the chosen time so the user can submit again. Reopening a cached draft while
 offline must retain its uploaded attachments and confirmed scheduled time.
 Open a reply draft while its durable identity read is still pending: REST lifecycle
 reads and attachment actions must wait for confirmation. Editing keeps the seed ID

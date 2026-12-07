@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, type Page, test } from '@playwright/test';
 import { Miniflare } from 'miniflare';
@@ -59,11 +59,13 @@ test.beforeAll(async () => {
   });
   serverUrl = (await server.ready).toString();
   const db = await server.getD1Database('USER_PEER_MAPPING');
-  for (const file of ['0001_add_users.sql', '0002_add_blame.sql']) {
-    const sql = readFileSync(
-      `${syncPath}/database/user-peer-mapping/migrations/${file}`,
-      'utf8'
-    );
+  // Every migration, in order, as `wrangler d1 migrations apply` runs them: a
+  // Worker that writes a column a newer migration added fails every request.
+  const migrations = `${syncPath}/database/user-peer-mapping/migrations`;
+  for (const file of readdirSync(migrations)
+    .filter((name) => name.endsWith('.sql'))
+    .sort()) {
+    const sql = readFileSync(`${migrations}/${file}`, 'utf8');
     for (const statement of sql
       .split(';')
       .map((s) => s.trim())

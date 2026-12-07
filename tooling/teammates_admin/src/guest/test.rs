@@ -11,7 +11,7 @@ use computer_id::ComputerId;
 use computer_types::{DeploymentEnvironment, EnrollmentGeneration};
 use teammate_guest_protocol::command::{Capability, GuestOutcome, RuntimeOutcome};
 use teammate_guest_protocol::frame::{
-    GuestFrame, HarnessFrame, Hello, HomeStatus, PROTOCOL_VERSION,
+    Build, GuestFrame, HarnessFrame, Hello, HomeStatus, PROTOCOL_VERSION,
 };
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -19,9 +19,14 @@ use url::Url;
 use uuid::Uuid;
 
 use super::agent::test::{FakeUnit, agent_environment};
+use super::agent_home::home_status;
+use super::agent_home::test::{
+    FakeHomeManager, agent_home, config as agent_home_config, write_status,
+};
 use super::commands::test::{FIRST_ID, SECOND_ID, Scripted, VERSION, status};
+use super::commands::{CAPABILITIES, Commands};
 use super::enrollment::{EnrollmentSource, GuestEnrollment};
-use super::hello::{Machine, build};
+use super::hello::Machine;
 
 use super::socket::socket_url;
 use super::state::{Credential, StateDirectory, Stored, StoredDeployment};
@@ -319,27 +324,46 @@ fn backoff_doubles_to_its_cap_with_jitter_in_the_upper_half() {
     assert_eq!(backoff.retry_after(None), Duration::from_secs(1));
 }
 
+/// The machine in `directory`: its image file and the agent's home
+/// (`agent/`, as `agent_home` lays it out).
+fn machine(directory: &std::path::Path) -> Machine {
+    Machine {
+        image: directory.join("image"),
+        revision: directory.join("revision"),
+        home: agent_home_config(directory),
+    }
+}
+
 #[test]
 fn the_hello_reports_the_machine() {
     let directory = tempfile::tempdir().unwrap();
-    let machine = Machine {
-        image: directory.path().join("image"),
-        home_status: directory.path().join("status"),
-    };
+    let machine = machine(directory.path());
 
     let hello = machine.hello(EnrollmentGeneration::new(9), None);
     assert_eq!(
         hello,
         Hello {
             protocol: PROTOCOL_VERSION,
-            build: build(),
+            // No revision file: an image built outside the flake.
+            build: Build {
+                version: env!("CARGO_PKG_VERSION").to_owned(),
+                commit: "unknown".to_owned(),
+            },
             capabilities: vec![
                 Capability::AgentDeliver,
                 Capability::AgentRemove,
                 Capability::RuntimeInstall,
                 Capability::RuntimeUpdate,
                 Capability::RuntimeStatus,
-            ],
+                Capability::HomeRebuild,
+                Capability::ScreenTake,
+                Capability::ScreenRelease,
+                Capability::ScreenIdentify,
+                Capability::ClipboardCheck,
+                Capability::BrowserLease,
+                Capability::BrowserNone,
+            ]
+            .into(),
             image: None,
             generation: 9,
             runtime: None,
@@ -348,14 +372,33 @@ fn the_hello_reports_the_machine() {
     );
     assert_eq!(hello.build.version, env!("CARGO_PKG_VERSION"));
 
+    // The image's revision, clean or dirty; anything else is unknown.
+    for (written, commit) in [
+        (
+            "0123456789abcdef0123456789abcdef01234567\n",
+            "0123456789abcdef0123456789abcdef01234567",
+        ),
+        (
+            "0123456789abcdef0123456789abcdef01234567-dirty\n",
+            "0123456789abcdef0123456789abcdef01234567-dirty",
+        ),
+        ("not a revision\n", "unknown"),
+        ("-dirty\n", "unknown"),
+    ] {
+        std::fs::write(&machine.revision, written).unwrap();
+        let hello = machine.hello(EnrollmentGeneration::new(9), None);
+        assert_eq!(hello.build.commit, commit, "{written:?}");
+    }
+
     std::fs::write(&machine.image, "macro-box-firecracker:2026.12.05\n").unwrap();
     for (word, status) in [
-        ("none\n", HomeStatus::NoGeneration),
-        ("active\n", HomeStatus::Active),
-        ("needs-switch\n", HomeStatus::NeedsSwitch),
-        ("switch-failed\n", HomeStatus::SwitchFailed),
+        ("none", HomeStatus::NoGeneration),
+        ("active", HomeStatus::Active),
+        ("needs-switch", HomeStatus::NeedsSwitch),
+        ("switch-failed", HomeStatus::SwitchFailed),
+        ("confused", HomeStatus::NoGeneration),
     ] {
-        std::fs::write(&machine.home_status, word).unwrap();
+        write_status(directory.path(), word);
         let hello = machine.hello(EnrollmentGeneration::new(9), None);
         assert_eq!(hello.home, status);
         assert_eq!(
@@ -369,6 +412,92 @@ fn the_hello_reports_the_machine() {
         machine.hello(EnrollmentGeneration::new(9), None).image,
         None
     );
+}
+
+/// The daemon is root and the agent writes its home: a status planted as a
+/// symlink, or below a symlinked directory, is never followed.
+#[test]
+fn the_hello_never_follows_a_symlinked_home_status() {
+    let directory = tempfile::tempdir().unwrap();
+    let machine = machine(directory.path());
+    let status = write_status(directory.path(), "none");
+    let elsewhere = directory.path().join("elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    std::fs::write(elsewhere.join("status"), "active\n").unwrap();
+
+    std::fs::remove_file(&status).unwrap();
+    std::os::unix::fs::symlink(elsewhere.join("status"), &status).unwrap();
+    assert_eq!(
+        machine.hello(EnrollmentGeneration::new(9), None).home,
+        HomeStatus::NoGeneration
+    );
+
+    let state = status.parent().unwrap();
+    std::fs::remove_dir_all(state).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, state).unwrap();
+    assert_eq!(
+        machine.hello(EnrollmentGeneration::new(9), None).home,
+        HomeStatus::NoGeneration
+    );
+}
+
+/// A FIFO with no writer would block a plain read forever: the hello is
+/// still said, at once.
+#[test]
+fn a_fifo_for_a_home_status_never_blocks_the_hello() {
+    let directory = tempfile::tempdir().unwrap();
+    let machine = machine(directory.path());
+    let status = write_status(directory.path(), "active");
+    std::fs::remove_file(&status).unwrap();
+    rustix::fs::mknodat(
+        rustix::fs::CWD,
+        &status,
+        rustix::fs::FileType::Fifo,
+        rustix::fs::Mode::from_raw_mode(0o644),
+        0,
+    )
+    .unwrap();
+
+    let (said, hello) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = said.send(machine.hello(EnrollmentGeneration::new(9), None).home);
+    });
+    assert_eq!(
+        hello.recv_timeout(Duration::from_secs(30)).unwrap(),
+        HomeStatus::NoGeneration
+    );
+}
+
+#[test]
+fn an_oversized_home_status_is_read_only_so_far() {
+    let directory = tempfile::tempdir().unwrap();
+    let machine = machine(directory.path());
+    let status = write_status(directory.path(), "active");
+    std::fs::write(&status, "x".repeat(1 << 20)).unwrap();
+
+    assert_eq!(home_status(&machine.home).unwrap().unwrap().len(), 64);
+    assert_eq!(
+        machine.hello(EnrollmentGeneration::new(9), None).home,
+        HomeStatus::NoGeneration
+    );
+}
+
+#[test]
+#[cfg(target_os = "linux")]
+fn the_hello_reads_the_home_status_where_the_unit_refuses_openat2() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().to_owned();
+    std::thread::spawn(move || {
+        super::agent_home::test::refuse_openat2_on_this_thread();
+        let machine = machine(&path);
+        write_status(&path, "needs-switch");
+        assert_eq!(
+            machine.hello(EnrollmentGeneration::new(9), None).home,
+            HomeStatus::NeedsSwitch
+        );
+    })
+    .join()
+    .unwrap();
 }
 
 #[test]
@@ -568,12 +697,9 @@ async fn claims_connects_says_hello_serves_commands_and_reconnects() {
         enrollment_json(7, &format!("http://{address}")),
     )
     .unwrap();
-    let machine = Machine {
-        image: directory.path().join("image"),
-        home_status: directory.path().join("status"),
-    };
+    let machine = machine(directory.path());
     std::fs::write(&machine.image, "macro-box:test\n").unwrap();
-    std::fs::write(&machine.home_status, "active\n").unwrap();
+    write_status(directory.path(), "active");
     // The transaction selected VERSION.
     let mut transaction = Scripted::new(Vec::new(), RuntimeOutcome::Selected { version: None });
     transaction.selected = Some(VERSION.to_owned());
@@ -588,13 +714,21 @@ async fn claims_connects_says_hello_serves_commands_and_reconnects() {
         },
     };
     let bundle_origin = directory.path().join("macrod/runtime-bucket-url");
+    let browser = crate::guest::browser::test::browser(directory.path());
+    let commands = Commands::new(
+        transaction,
+        agent_environment(directory.path(), FakeUnit::default()),
+        agent_home(directory.path(), FakeHomeManager::default()),
+        browser.network.clone(),
+        std::sync::Arc::clone(&browser.events),
+        StateDirectory::new(state.clone()),
+    );
     let daemon = Daemon::new(
         EnrollmentSource::File(enrollment),
         StateDirectory::new(state.clone()),
         bundle_origin.clone(),
         machine,
-        transaction,
-        agent_environment(directory.path(), FakeUnit::default()),
+        commands,
         timing,
     )
     .unwrap();
@@ -640,19 +774,16 @@ async fn claims_connects_says_hello_serves_commands_and_reconnects() {
     };
     assert_eq!(hello.generation, 7);
     assert_eq!(hello.protocol, PROTOCOL_VERSION);
-    assert_eq!(hello.build, build());
+    assert_eq!(
+        hello.build,
+        Build {
+            version: env!("CARGO_PKG_VERSION").to_owned(),
+            commit: "unknown".to_owned(),
+        }
+    );
     assert_eq!(hello.image.as_deref(), Some("macro-box:test"));
     assert_eq!(hello.home, HomeStatus::Active);
-    assert_eq!(
-        hello.capabilities,
-        [
-            Capability::AgentDeliver,
-            Capability::AgentRemove,
-            Capability::RuntimeInstall,
-            Capability::RuntimeUpdate,
-            Capability::RuntimeStatus,
-        ]
-    );
+    assert_eq!(hello.capabilities, CAPABILITIES.to_vec().into());
     assert_eq!(hello.runtime.as_deref(), Some(VERSION));
     let mode = |path: &std::path::Path| std::fs::metadata(path).unwrap().permissions().mode();
     assert_eq!(mode(&state.join("credential")) & 0o777, 0o600);

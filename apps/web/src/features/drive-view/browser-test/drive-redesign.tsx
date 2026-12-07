@@ -59,6 +59,9 @@ import {
   Switch,
 } from 'solid-js';
 import { render } from 'solid-js/web';
+import { macroDarkTheme } from '../../theme/themes/macro-dark';
+import { macroLightTheme } from '../../theme/themes/macro-light';
+import { themeCssVars } from '../../theme/utils/themeCssVars';
 import { type DriveHostActions, DriveProvider } from '../context/drive-context';
 import {
   type DriveRedesignHostActions,
@@ -99,7 +102,7 @@ import { DriveRedesignMobileWorkspace } from '../views/mobile/drive-redesign-mob
 import { DriveRedesignGrid } from '../views/redesign/drive-redesign-grid';
 import { DriveRedesignHeader } from '../views/redesign/drive-redesign-header';
 import { DriveRedesignList } from '../views/redesign/drive-redesign-list';
-import { DriveRedesignSidebarContent } from '../views/redesign/drive-redesign-sidebar';
+import { DriveRedesignSidebar } from '../views/redesign/drive-redesign-sidebar';
 import { DriveRedesignStarred } from '../views/redesign/drive-redesign-starred';
 import { DriveRedesignTrash } from '../views/redesign/drive-redesign-trash';
 import { folderToProjectEntity } from '../views/shared/use-drive-display-items';
@@ -116,6 +119,9 @@ const MANY_COUNT = 30;
 const manyIndexes = () =>
   MANY_ITEMS ? Array.from({ length: MANY_COUNT }, (_, index) => index + 1) : [];
 const padded = (n: number) => String(n).padStart(2, '0');
+// Root folders and files with 60-character names, in every kind a Grid card
+// previews, to hold card layouts to long titles and mixed previews.
+const STRESS_ITEMS = params.has('stress');
 declare global {
   interface Window {
     /**
@@ -174,6 +180,15 @@ if (params.get('theme') === 'dark') {
 } else {
   document.documentElement.setAttribute('data-theme-light', 'true');
   document.documentElement.style.colorScheme = 'light';
+}
+// The theme's CSS variables, resolved as the app's root resolves them:
+// without them a light document keeps the dark default surfaces.
+for (const [name, value] of Object.entries(
+  themeCssVars(
+    params.get('theme') === 'dark' ? macroDarkTheme : macroLightTheme
+  )
+)) {
+  document.documentElement.style.setProperty(name, value);
 }
 
 const ALICE_ID = 'user-alice';
@@ -257,6 +272,23 @@ const SEEDED_FOLDERS: DriveFolderMetadata[] = [
     createdAt: minsAgo(120),
     updatedAt: minsAgo(25),
   },
+  // Shared folders below a shared parent, one named like an owned folder.
+  {
+    id: 'folder-partner-specs',
+    name: 'Specs',
+    parentId: 'folder-partner',
+    userId: BOB_ID,
+    createdAt: minsAgo(110),
+    updatedAt: minsAgo(24),
+  },
+  {
+    id: 'folder-partner-briefs',
+    name: 'Partner Briefs',
+    parentId: 'folder-partner-specs',
+    userId: BOB_ID,
+    createdAt: minsAgo(100),
+    updatedAt: minsAgo(23),
+  },
 ];
 
 const INITIAL_FOLDERS: DriveFolderMetadata[] = [
@@ -269,7 +301,72 @@ const INITIAL_FOLDERS: DriveFolderMetadata[] = [
     createdAt: minsAgo(700 + i),
     updatedAt: minsAgo(300 + i),
   })),
+  ...(STRESS_ITEMS
+    ? [
+        {
+          id: 'folder-stress-long',
+          name: 'Customer Success Playbooks and Renewals Strategy Workstreams',
+          parentId: null,
+          userId: ALICE_ID,
+          createdAt: minsAgo(400),
+          updatedAt: minsAgo(11),
+        },
+        {
+          id: 'folder-stress-long-child',
+          name: 'Renewals',
+          parentId: 'folder-stress-long',
+          userId: ALICE_ID,
+          createdAt: minsAgo(390),
+          updatedAt: minsAgo(40),
+        },
+        {
+          id: 'folder-stress-shared',
+          name: 'Partner Integration Requirements and Joint Launch Plans 2027',
+          parentId: null,
+          userId: BOB_ID,
+          createdAt: minsAgo(380),
+          updatedAt: minsAgo(13),
+        },
+      ]
+    : []),
 ];
+
+const STRESS_FILES: Array<{ name: string; fileType: string; owner?: string }> =
+  [
+    {
+      name: 'Enterprise Onboarding Runbook for Regional Support Team 2.md',
+      fileType: 'md',
+    },
+    {
+      name: 'Annual Security Compliance Audit Findings & Remediations.pdf',
+      fileType: 'pdf',
+    },
+    {
+      name: 'Homepage Hero Illustration Variants for Spring Campaigns.png',
+      fileType: 'png',
+    },
+    {
+      name: 'Revenue Forecast Model by Segment and Region for FY2027.xlsx',
+      fileType: 'xlsx',
+    },
+    {
+      name: 'Information Architecture Whiteboard for Settings Area.canvas',
+      fileType: 'canvas',
+    },
+    {
+      name: 'Product Walkthrough Recording for the New Billing Screen.mp4',
+      fileType: 'mp4',
+    },
+    {
+      name: 'Webhook Retry Scheduler with Exponential Backoff Handling.ts',
+      fileType: 'ts',
+    },
+    {
+      name: 'Master Services Agreement Template and Regional Addenda.docx',
+      fileType: 'docx',
+      owner: BOB_ID,
+    },
+  ];
 
 const LONG_FILENAME =
   'Quarterly Executive Business Review — Enterprise Expansion & Platform Architecture Notes (Final v4.2 Revised Edition).md';
@@ -397,6 +494,16 @@ function makeInitialDocs(): EntityData[] {
       updatedAt: minsAgo(3),
       createdAt: minsAgo(30),
     },
+    {
+      // Shared in a group chat: a channel with no name of its own.
+      type: 'document',
+      id: 'doc-shared-group-chat',
+      name: 'Offsite Agenda.md',
+      fileType: 'md',
+      ownerId: BOB_ID,
+      updatedAt: minsAgo(19),
+      createdAt: minsAgo(120),
+    },
   ];
 
   // 40 archive documents inside Quarterly Archive to test large folder handling.
@@ -436,6 +543,21 @@ function makeInitialDocs(): EntityData[] {
     );
   }
 
+  if (STRESS_ITEMS) {
+    // Interleaved with the seeded files by modified time.
+    STRESS_FILES.forEach((file, index) => {
+      docs.push({
+        type: 'document',
+        id: `doc-stress-${file.fileType}`,
+        name: file.name,
+        fileType: file.fileType,
+        ownerId: file.owner ?? ALICE_ID,
+        updatedAt: minsAgo(2 + index * 3),
+        createdAt: minsAgo(500 + index),
+      });
+    });
+  }
+
   return docs;
 }
 
@@ -446,8 +568,10 @@ function DriveRedesignFixture() {
     defaultOptions: { queries: { retry: false, enabled: false } },
   });
   // With `?signedIn` the viewer is signed in, so Share opens instead of
-  // asking to log in. No session exists, and tests abort every service call.
-  if (params.has('signedIn')) {
+  // asking to log in. The real sidebar's folder menus read the same viewer:
+  // they offer Rename and New subfolder only to the folder's owner. No
+  // session exists, and tests abort every service call.
+  if (params.has('signedIn') || realSidebar) {
     const viewer: UserInfoData = {
       id: ALICE_ID,
       userId: ALICE_ID,
@@ -1209,6 +1333,8 @@ function DriveRedesignFixture() {
                                 undo,
                                 trash: trashSource,
                                 host,
+                                userName: (userId) =>
+                                  userId === BOB_ID ? 'Bob Rivera' : '',
                                 today: startOfDay(new Date()),
                                 agents: {
                                   myAgents: () => [
@@ -1278,6 +1404,19 @@ function DriveRedesignFixture() {
                                         kind: 'channel',
                                         channelId: 'ch-eng',
                                         channelName: 'engineering',
+                                      },
+                                    ],
+                                    [
+                                      driveShareProvenanceKey(
+                                        'document',
+                                        'doc-shared-group-chat'
+                                      ),
+                                      {
+                                        entityType: 'document',
+                                        entityId: 'doc-shared-group-chat',
+                                        kind: 'channel',
+                                        channelId: 'ch-group-offsite',
+                                        channelName: null,
                                       },
                                     ],
                                     [
@@ -1370,9 +1509,11 @@ function DriveRedesignFixture() {
                                           <Show
                                             when={!realSidebar}
                                             fallback={
-                                              <div class="h-full overflow-y-auto border-r border-edge-muted bg-panel p-2">
-                                                <DriveRedesignSidebarContent />
-                                              </div>
+                                              <DriveRedesignSidebar
+                                                onStartInlineFolder={
+                                                  startInlineFolder
+                                                }
+                                              />
                                             }
                                           >
                                             <nav

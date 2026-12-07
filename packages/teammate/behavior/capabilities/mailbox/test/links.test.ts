@@ -31,6 +31,7 @@ const arrival = (
   messageId,
   receivedAt: '2026-12-03T10:00:00Z',
   injectionRisk: risk,
+  expected: undefined,
   traceparent: undefined,
 });
 

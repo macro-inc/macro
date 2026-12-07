@@ -621,15 +621,18 @@ existing workspace intact when the flag is off.
   opens the parent folder, or My Drive from a top-level folder, and ends with
   **Share** and **Copy Share Link** for the open folder; **Share** opens the
   same dialog as its "…" menu, which also has **Copy Link**. A desktop pane
-  too narrow for the
-  header's actions drops Share's label, then hides **List**, **Grid** and
-  **Sort**, then the **Browse** / **All files** tabs, then **Copy Share
-  Link**, then the middle breadcrumbs (leaving My Drive, the **Show parent
-  folders** menu and the open folder), before **New**, **Search Drive** or
-  **Share** would leave the pane; each comes back once there is room. The
-  sidebar's **My folders** search icon
-  is **Search folders**: it filters the folder tree, while **Search Drive** is
-  the header's.
+  too narrow for the header's actions drops Share's label, then hides
+  **List**, **Grid** and **Sort**, then the **Browse** / **All files** tabs,
+  then **Copy Share Link**, then the middle breadcrumbs (leaving My Drive, the
+  **Show parent folders** menu and the open folder), before **New**, **Search
+  Drive** or **Share** would leave the pane; each comes back once there is
+  room. **Search folders** sits in the sidebar header, where Chat's search
+  sits: it swaps the sidebar for one flat, ranked list of every folder you own
+  or that is shared with you, and Esc or the button brings the sidebar back. A
+  folder that shares its name with another shows its parent path, or its
+  owner (**My folders** for yours) when it is top-level. Hovering or focusing
+  a nested folder shows its full path when the row doesn't show all of it.
+  **Search Drive** is the header's.
 - **Filter & Ask AI row**: a second row under the header holds **Ask AI**
   (opens an agent chat about the open folder, the Drive tab, or the selected
   items), then a button per filter: **Type**, **People**, **Modified**,

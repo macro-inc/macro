@@ -2,11 +2,15 @@
 //! (`docs/design/teammates-control-plane.md`, "The teammate guest daemon").
 //! It runs as root, claims this computer's credential with its enrollment's
 //! one-time secret, and holds one socket to the harness, on which it serves
-//! `agent.deliver`, `agent.remove`, `runtime.install`, `runtime.update` and
-//! `runtime.status`. It is the harness's only way onto an agent computer
-//! besides the fleet's root exec: agent computers run no macrod.
+//! `agent.*`, `runtime.*`, `screen.*`, `clipboard.check`, `home.rebuild` and
+//! `browser.*` (the browser network's lease, whose forwarder it runs).
+//! It is the harness's only way onto an agent computer besides the fleet's
+//! root exec (the screen's stream, restarting the daemon): agent computers
+//! run no macrod.
 
 mod agent;
+mod agent_home;
+mod browser;
 mod claim;
 mod commands;
 mod enrollment;
@@ -27,6 +31,8 @@ use clap::{Args, Subcommand};
 use tokio_util::sync::CancellationToken;
 
 use agent::{AgentConfig, AgentEnvironment, SystemctlUnit};
+use agent_home::{AgentHome, AgentHomeConfig, SystemctlHomeManager};
+use browser::{Boottime, BrowserConfig, BrowserNetwork, BrowserTiming, Events, SystemctlForwarder};
 use commands::Commands;
 use enrollment::{EnrollmentSource, GuestEnrollment};
 use hello::Machine;
@@ -41,8 +47,9 @@ pub enum GuestCommand {
     /// Hold this computer's socket to the harness (root, on an agent
     /// teammate's computer).
     Serve(ServeArgs),
-    /// Reconcile what an interrupted runtime transaction left, before the
-    /// daemon (and at boot, the agent) starts: its unit's `ExecStartPre`.
+    /// At boot, restore what an interrupted runtime transaction left before
+    /// the agent starts: the daemon unit's `ExecStartPre`. A later one is
+    /// reconciled by `serve`.
     RecoverRuntime(RecoverArgs),
 }
 
@@ -61,6 +68,13 @@ pub struct ServeArgs {
     /// The agent's environment files and service, as the image writes them.
     #[arg(long)]
     agent_environment: PathBuf,
+    /// The agent's home: its drive files, clipboard marks and Home Manager
+    /// rebuild, as the image writes them.
+    #[arg(long)]
+    agent_home: PathBuf,
+    /// The browser network's forwarder unit and files, as the image writes them.
+    #[arg(long)]
+    browser_network: PathBuf,
 }
 
 /// `guest recover-runtime`.
@@ -87,21 +101,46 @@ async fn serve(args: ServeArgs) -> Result<(), rootcause::Report> {
 
     let agent = AgentConfig::load(&args.agent_environment)?;
     let unit = Box::new(SystemctlUnit(agent.agent_unit.clone()));
+    let home = AgentHomeConfig::load(&args.agent_home)?;
+    let home_manager = Box::new(SystemctlHomeManager(home.home_rebuild_unit.clone()));
+    let browser = BrowserConfig::load(&args.browser_network)?;
+    let forwarder = Arc::new(SystemctlForwarder(browser.unit.clone()));
     let transaction = TransactionConfig::load(&args.runtime_transaction)?;
+    let recovery = TransactionConfig::load(&args.runtime_transaction)?.transaction()?;
     let bundle_origin = transaction.paths.bundle_origin.clone();
-    let daemon = Daemon::new(
-        args.from,
-        StateDirectory::new(args.state),
-        bundle_origin,
-        Machine::default(),
+    let state = StateDirectory::new(args.state);
+    let events = Arc::new(Events::default());
+    let browser = BrowserNetwork::spawn(
+        browser,
+        forwarder,
+        Box::new(Boottime),
+        Arc::clone(&events),
+        BrowserTiming::default(),
+    )?;
+    let machine = Machine::new(home.clone());
+    let commands = Commands::new(
         transaction.transaction()?,
         AgentEnvironment::new(agent, unit),
+        AgentHome::new(home, home_manager),
+        browser,
+        events,
+        state.clone(),
+    );
+    let daemon = Daemon::new(
+        args.from,
+        state,
+        bundle_origin,
+        machine,
+        commands,
         Timing::DEFAULT,
     )?;
     // Spans need the deployment's telemetry intake, which a computer learns
     // only from its enrollment or the state an earlier claim stored.
     let deployment = daemon.first_deployment().await;
     let _telemetry = telemetry::install(Some(&deployment));
+    // A transaction the daemon's death interrupted: reconciled now that its
+    // unit has started, so the agent's restart isn't held behind it.
+    recovery.recover().await;
     daemon.run(CancellationToken::new()).await;
     Ok(())
 }
@@ -118,7 +157,7 @@ async fn recover_runtime(args: RecoverArgs) -> Result<(), rootcause::Report> {
         .flatten()
         .map(|stored| stored.deployment);
     let _telemetry = telemetry::install(deployment.as_ref());
-    transaction.recover().await;
+    transaction.recover_before_start().await;
     Ok(())
 }
 
@@ -239,13 +278,12 @@ impl<Transaction: RuntimeTransaction> Daemon<Transaction> {
         state: StateDirectory,
         bundle_origin: PathBuf,
         machine: Machine,
-        transaction: Transaction,
-        agent: AgentEnvironment,
+        commands: Commands<Transaction>,
         timing: Timing,
     ) -> Result<Self, rootcause::Report> {
         Ok(Self {
             source,
-            commands: Arc::new(Commands::new(transaction, agent, state.clone())),
+            commands: Arc::new(commands),
             state,
             bundle_origin,
             machine,

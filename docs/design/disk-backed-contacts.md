@@ -230,8 +230,8 @@ Migrating Quick Access alone leaves other callers retaining the entire corpus.
   open a fresh file for it and native caches upgrade in place; do not add another
   rollout mechanism for contacts unnecessarily.
 
-See [client cache architecture](../../crates/client/README.md#streaming-text-search)
-and [search measurements](../../crates/client/search-performance.md). These are
+See [client cache architecture](../../docs/architecture/graphql-cache.md#streaming-text-search)
+and [search measurements](../../docs/architecture/graphql-cache-search-performance.md). These are
 branch changes, not a claim that the feature is deployed.
 
 ## Current sources of retention
@@ -298,8 +298,8 @@ and search projection, not a new database or bespoke contact-storage subsystem.
   metadata from their source of truth. Do not use this foreground page operation
   for full background ingestion until phase 2 omits retained page wrappers.
 
-Read [contacts ownership](../../crates/contacts/AGENTS.md),
-[schema conventions](../../crates/complete_graph/AGENTS.md), and the
+Read [contacts ownership](../../crates/comms/contacts/AGENTS.md),
+[schema conventions](../../crates/graphql/complete_graph/AGENTS.md), and the
 [GraphQL field guide](../guides/add-graphql-field.md) before implementing.
 Keep deployed full-list APIs compatible until their clients can be retired.
 

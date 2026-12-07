@@ -74,7 +74,7 @@ dev and production have dropped that value and their `COMPUTERS_INCUS_*` keys
    - Stop/start, hibernate/wake, delete; data on `/home`, nix profile and
      docker images survive stop/start and hibernate/wake.
    - Two purchases get distinct identities and each claims only its own
-     pairing.
+     credential (a person's pairing, an agent's guest claim).
    - The host's spans and metrics reach Datadog under the host's name (see
      **Monitoring**).
 5. **Turn on the agents worker**: set `COMPUTERS_AGENT_EFFECTS=true` in
@@ -133,32 +133,40 @@ not shared across `zfs send`.
   non-Intel host, where Chromium starts after restore.
 - **Goldens stay warm**: the harness's goldens pass (every 60 s, every
   environment, span `computer.goldens.ensure`) builds, on every admitting
-  Firecracker host, any golden of `COMPUTERS_IMAGE` and
-  `COMPUTERS_AGENT_IMAGE` in new computers' shape that the host lacks. It
-  covers switching those keys to an image no rollout prepared, a host added
-  later (ready within a minute plus a build), and a golden a host lost. It
+  Firecracker host, any golden of each family's desired image in new
+  computers' shape that the host lacks. It covers a host added later
+  (ready within a minute plus a build) and a golden a host lost; a release
+  is staged, goldens included, before it can be desired. It
   logs a failed golden as an error without building it again (a create or an
   image upgrade retries it), and it cannot stage files, so a host lacking
   the image is logged (`image_missing`) until an image upgrade stages it
   there. Placement does not look at goldens.
+- **Old goldens go**: the goldens prune (every 10 minutes, span
+  `computer.goldens.prune`) deletes, on every Firecracker host, the goldens
+  of images no family needs (not desired, not the release before or any
+  after the desired one, not the open upgrade's) that nothing on the host
+  uses; the host refuses one still cloned or in use. See [Pool full of old
+  goldens](firecracker-computers.md#pool-full-of-old-goldens).
 - **Who moves**: new purchases always restore the newest golden.
   An existing computer keeps its image until an operator's rolling upgrade
-  moves it: the **Firecracker image rollout** workflow (dev only for now;
-  inputs: the immutable version, the `main` commit it is built from, the
-  computer ids or, left empty, every agent computer in the environment
-  (`hosted_runtime` rows with an agent teammate, not being destroyed, oldest
-  first; with none, it only stages the image and its goldens), batch size,
-  idle wait and reconnect timeout). It refuses a
+  moves it: the image convergence pass, once the image is its family's
+  desired one. The **Firecracker image rollout** workflow sets it (inputs:
+  `dev` or `prod`, the immutable version, the `main` commit it is built
+  from; on weekdays it also runs for dev on its own, as
+  `macro-box/<UTC date>n` from `main`). It refuses a
   commit where `packages/teammate`'s `bun run check` (typecheck and tests)
   fails, before building anything. It builds
   `.#macro-box-firecracker`, publishes the files with their SHA-256 to the Nix
-  cache bucket, and builds the rollout CLI. Whatever the build job built
+  cache bucket, and builds `teammates_admin`. Whatever the build job built
   (also when it failed or timed out) is pushed to the Nix binary cache, so the
   next build substitutes it; a cold cache can take hours, within the job's
-  five-hour limit. The in-VPC migrator runner verifies
-  the CLI's checksum and uses it to record the upgrade.
+  five-hour limit. Its roll-out job, with only the environment's
+  `TEAMMATES_OPERATOR_KEY` (from agent-harness-service's Doppler `dev` or
+  `prd`; prod only from `main` by a repository admin or maintainer), verifies
+  the CLI's checksum, then runs `images publish`, `images wait-staged` and
+  `images set-desired` for both families.
   Subsequent rollouts of the same version and source commit reuse its
-  published manifest. The harness's upgrade pass stages the image on each
+  published manifest. An upgrade of named computers (the `image-upgrade`
   host of the named computers and on every admitting Firecracker host
   (checked by hash), has each build the image's golden for every shape new
   computers are created in (`new_computer_shapes`) and for the shapes of the
@@ -214,7 +222,7 @@ Runtime releases publish themselves. Every push to `main` that touches
 the runtime's inputs runs **Teammate runtime release**, which releases a
 commit on `main` that is the newest release's commit or a descendant of it,
 through `teammates_admin runtime publish` straight to the bucket with the
-workflow's key (`hosted_runtimes::domain::runtime_publish`; no control plane
+workflow's key (`hosted_runtimes_core::runtime_publish`; no control plane
 writes releases). It evaluates `.#macro-agent-runtime`'s derivation and stops
 without building when the newest release of `packages/teammate`'s
 major.minor has it. Otherwise it builds the runtime and stops when that
@@ -242,7 +250,7 @@ rollout below and the release publish the same `<sha>/` bundle key: when a
 build is not byte-for-byte reproducible, the second publish for that commit
 fails, which is expected. The harness's release rollout pass reads the
 catalog from `TEAMMATE_RUNTIME_BUCKET`
-(`hosted_runtimes::domain::runtime_release`).
+(`hosted_runtimes_core::runtime_release`).
 
 #### Release channels
 
@@ -476,26 +484,54 @@ release is refused while a runtime update is pending or needs operator
 recovery. Automatic hold clearance requires a successful upgrade to a
 different approved image on a running, idle guest with its daemon connected.
 
+An update the guest never started can be abandoned through the control plane,
+never by hand in SQL. Use it when a request sits unsettled on a computer whose
+guest daemon is disconnected (the lease keeps renewing until the deadline)
+and the hold blocks something that can't wait, such as removing the agent
+(release answers 500 while the update is pending):
+
+```sh
+teammates_admin --env dev runtime status <update id>
+teammates_admin --env dev runtime abandon <update id> --reason <recreate|other>
+```
+
+It asks for the update id typed again (`--yes` skips that) and is audited
+with its reason. It ends the request as `abandoned` (stamping `finished_at`)
+and releases its lease, so the computer is no longer held. It is refused
+(exit 6) once the controller recorded any step of the update (`fenced_at`,
+`restarted_at`, `from_version` or `back_online_at`): a started transaction
+finishes or rolls back on the guest, so never abandon a fenced update. An
+update that already ended is a conflict (exit 5), including one held as
+`needs_operator`, which `runtime clear-hold` clears after recovery (below). When a lease ever held the
+request, the guest may have been sent it, so what the computer runs is
+recorded as unknown and the rollout updates it again. A lease holder's late
+stamps or outcome for an abandoned update are ignored. The release rollout
+counts an abandoned update as no try, like a deferral: it neither counts
+toward skipping the computer nor applies the release, and the computer is
+retried after a backoff. `runtime status <id>` shows `abandoned` and who
+abandoned it, when and why, from the audit log.
+
 If the guest is ineligible for an image upgrade, use manual host recovery.
 After the guest daemon's `runtime.status` (the selection under
 `/home/.macro-agent-runtime/current`, no `transaction.json` left) shows
-settlement and the agent is ready, clear the exact hold in dev Postgres.
-Set the `computer_id` and `request_id` psql variables to the affected UUIDs
-and confirm the statement returns one row.
+settlement and the agent is ready, clear the exact hold through the control
+plane, never by hand in SQL:
 
-```sql
-UPDATE agent_runtime_update
-SET cleared_at = now()
-WHERE id = :'request_id'::uuid
-  AND computer_id = :'computer_id'::uuid
-  AND outcome = 'needs_operator'
-  AND cleared_at IS NULL
-RETURNING id, computer_id, cleared_at;
+```sh
+teammates_admin --env dev runtime clear-hold <update id>
 ```
 
-Service updates leave the guest daemon and the guest running. Cached bundles
-accumulate between reboots. Automatic pruning runs only at boot when the
-agent cgroup is empty, since a child can survive a service restart.
+It asks for the update id typed again (`--yes` skips that) and is audited. It
+stamps `cleared_at` on that update only while it ended `needs_operator`;
+clearing a cleared hold again answers cleared and keeps the first time. A
+pending update, or one that ended any other way, holds nothing to clear (a
+conflict, exit 5): abandon a pending one instead, if its guest never started
+it.
+
+Service updates leave the guest daemon and the guest running. The guest
+daemon prunes retired bundles at boot, before each runtime transaction and
+after each update, keeping any bundle a process in the agent's cgroup still
+runs from, since a child can survive a service restart.
 
 If `agent.env` changes during the candidate restart or readiness wait, the
 path unit's restart helper can time out after 20 seconds waiting for the
@@ -505,7 +541,8 @@ telemetry settings take effect on the next agent service restart.
 The workflow reports `applied`, `refused`, `rolled_back`,
 `rollback_failed`, `expired`, `needs_operator`, `busy`
 (the agent did not drain in time, or a restart, land or commit was in
-progress) or `incompatible` (the head failed the bundle's checks). An `agent_runtime_update` binary built before `busy`
+progress), `incompatible` (the head failed the bundle's checks) or
+`abandoned` (an operator ended it before the guest started it). An `agent_runtime_update` binary built before `busy`
 and `incompatible` existed fails on them with "invalid runtime update
 outcome"; run one built from the deployed commit. A guest's `refused` names
 its reason (`runtime status <id>` prints it after the outcome, `--json` as
@@ -576,7 +613,7 @@ No customer data is migrated: there is none.
   down, golden refused, out of memory, slow restores, create, hibernate and wake
   failures, drift, evacuating a host).
 - A computer that gave up (status failed): after fixing the cause,
-  retry it with `POST /internal/computers/<computer-id>/retry` on the harness
-  (`x-internal-auth-key`); 200 answers its status, 409 means it has not given up.
+  `teammates_admin --env <env> computers retry <computer-id>`; a conflict
+  (exit 5) means it has not given up.
 - Capacity and overcommit: [computer capacity](computer-capacity.md).
 - Purchase traces: [computer setup traces](computer-setup-traces.md).

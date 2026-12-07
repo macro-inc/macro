@@ -11156,6 +11156,10 @@
             "type": ["string", "null"],
             "description": "The new name for the team"
           },
+          "prevent_completing_blocked_tasks": {
+            "type": ["boolean", "null"],
+            "description": "Reject task completion while an unfinished dependency remains. Omit to leave unchanged."
+          },
           "slug": {
             "type": ["string", "null"],
             "description": "The new slug for the team. This is normalized to SCREAMING_SNAKE_CASE."
@@ -11462,8 +11466,13 @@
       },
       "PurchaseRefusalCode": {
         "type": "string",
-        "description": "Why a purchase was refused, as a stable code the buy and add-agent dialogs\nshow their own way. One vocabulary for `/team/computers` and\n`/team_agents`.",
-        "enum": ["team_on_trial", "no_room", "invite_in_progress"]
+        "description": "Why a computer's purchase or release was refused, as a stable code the\nbuy, add-agent and remove-agent paths handle their own way. One\nvocabulary for `/team/computers` and `/team_agents`.",
+        "enum": [
+          "team_on_trial",
+          "no_room",
+          "invite_in_progress",
+          "computer_busy"
+        ]
       },
       "PurchaseState": {
         "type": "string",
@@ -12166,7 +12175,8 @@
           "owner_id",
           "crm_enabled",
           "enterprise",
-          "allow_non_admin_invites"
+          "allow_non_admin_invites",
+          "prevent_completing_blocked_tasks"
         ],
         "properties": {
           "allow_non_admin_invites": {
@@ -12198,7 +12208,8 @@
           },
           "id": {
             "type": "string",
-            "format": "uuid"
+            "format": "uuid",
+            "description": "The team identifier."
           },
           "language": {
             "oneOf": [
@@ -12212,13 +12223,20 @@
             ]
           },
           "name": {
-            "type": "string"
+            "type": "string",
+            "description": "The team display name."
           },
           "owner_id": {
-            "type": "string"
+            "type": "string",
+            "description": "The team owner."
+          },
+          "prevent_completing_blocked_tasks": {
+            "type": "boolean",
+            "description": "Whether tasks owned by this team cannot complete while blocked."
           },
           "slug": {
-            "type": "string"
+            "type": "string",
+            "description": "The team slug."
           }
         }
       },

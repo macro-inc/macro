@@ -2,14 +2,17 @@
 # Source: tooling/xtask/crates/xtask_workflows/src/workflows/firecracker_image_rollout.rs
 name: Firecracker image rollout
 on:
+  schedule:
+    - cron: 30 6 * * 1-5
   workflow_dispatch:
     inputs:
       environment:
-        description: Where to roll out; dev only
+        description: Where the image rolls out
         required: true
         type: choice
         options:
           - dev
+          - prod
       image_version:
         description: Immutable image version, e.g. macro-box/2026-11-24a
         required: true
@@ -18,38 +21,16 @@ on:
         description: Full commit SHA on main the image is built from
         required: true
         type: string
-      computers:
-        description: 'Computer ids, comma-separated, in the order they move; empty: every agent computer in the environment'
-        required: false
-        type: string
-        default: ''
-      batch_size:
-        description: Computers under way at once
-        required: true
-        type: choice
-        options:
-          - '1'
-          - '2'
-          - '3'
-          - '4'
-          - '5'
-        default: '1'
-      idle_wait_minutes:
-        description: How long a computer may stay in use before it is skipped
-        required: true
-        type: string
-        default: '30'
-      reconnect_timeout_minutes:
-        description: How long macrod has after a boot before a rollback
-        required: true
-        type: string
-        default: '10'
 permissions:
   contents: read
 jobs:
   validate:
     name: Validate the inputs
     runs-on: namespace-profile-linux-small
+    outputs:
+      environment: ${{ steps.resolve.outputs.environment }}
+      image_version: ${{ steps.resolve.outputs.image_version }}
+      source_sha: ${{ steps.resolve.outputs.source_sha }}
     timeout-minutes: 10
     steps:
       - name: Checkout
@@ -60,7 +41,35 @@ jobs:
         env:
           GIT_HTTP_LOW_SPEED_LIMIT: '10000'
           GIT_HTTP_LOW_SPEED_TIME: '60'
-      - name: Check the inputs
+      - id: resolve
+        name: Resolve what to roll out
+        run: |
+          # What this run rolls out: a dispatch's inputs, or for the scheduled dev run
+          # the workflow's own main commit as today's image, `macro-box/<UTC date>n`.
+          set -euo pipefail
+
+          if [ "$EVENT_NAME" = schedule ]; then
+            environment=dev
+            source_sha=$GITHUB_SHA
+            image_version="macro-box/$(date -u +%Y-%m-%d)n"
+          else
+            environment=$INPUT_ENVIRONMENT
+            source_sha=$INPUT_SOURCE_SHA
+            image_version=$INPUT_IMAGE_VERSION
+          fi
+
+          {
+            echo "environment=$environment"
+            echo "source_sha=$source_sha"
+            echo "image_version=$image_version"
+          } >>"$GITHUB_OUTPUT"
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_ENVIRONMENT: ${{ inputs.environment }}
+          INPUT_IMAGE_VERSION: ${{ inputs.image_version }}
+          INPUT_SOURCE_SHA: ${{ inputs.source_sha }}
+      - name: Check what to roll out
         run: |
           # Fail before any side effect unless every input is what a rollout may run
           # with. Inputs arrive in the environment (never pasted into this script).
@@ -71,8 +80,16 @@ jobs:
             exit 1
           }
 
-          # Production rollouts need their own approval; this workflow refuses them.
-          [ "$ENVIRONMENT" = "dev" ] || fail "environment must be dev, not '$ENVIRONMENT'"
+          [[ $ENVIRONMENT =~ ^(dev|prod)$ ]] || fail "environment must be dev or prod, not '$ENVIRONMENT'"
+          # Prod only from main, by a repository admin or maintainer (`role_name`: the
+          # legacy `permission` field reports maintain as write).
+          if [[ $ENVIRONMENT == prod ]]; then
+            [[ $GITHUB_EVENT_NAME == workflow_dispatch ]] || fail "a prod rollout is only dispatched by hand"
+            [[ $GITHUB_REF == refs/heads/main ]] || fail "a prod rollout is dispatched from main"
+            role=$(gh api "repos/$GITHUB_REPOSITORY/collaborators/$GITHUB_ACTOR/permission" -q .role_name)
+            [[ $role == admin || $role == maintain ]] \
+              || fail "a prod rollout needs a repository admin or maintainer; $GITHUB_ACTOR is $role"
+          fi
 
           # Immutable versions only: a name, a date and a letter. Never a branch,
           # 'latest' or 'main'.
@@ -94,34 +111,13 @@ jobs:
           git merge-base --is-ancestor "$TRACE_WIRING" "$SOURCE_SHA" \
             || fail "source_sha $SOURCE_SHA predates $TRACE_WIRING (agent trace wiring)"
 
-          # Empty: every agent computer in the environment, which image-upgrade reads
-          # from its database (at most 50 there too).
-          count="every agent"
-          if [ -n "$COMPUTERS" ]; then
-            uuid='[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}'
-            [[ "$COMPUTERS" =~ ^$uuid(,$uuid)*$ ]] || fail "computers must be comma-separated computer ids"
-            count=$(tr ',' '\n' <<<"$COMPUTERS" | sort -u | wc -l)
-            [ "$count" -eq "$(tr ',' '\n' <<<"$COMPUTERS" | wc -l)" ] || fail "a computer is named twice"
-            [ "$count" -le 50 ] || fail "at most 50 computers per rollout"
-          fi
-
-          [[ "$BATCH_SIZE" =~ ^[1-5]$ ]] || fail "batch_size must be 1 to 5"
-          [[ "$IDLE_WAIT_MINUTES" =~ ^[0-9]+$ ]] && [ "$IDLE_WAIT_MINUTES" -le 1440 ] \
-            || fail "idle_wait_minutes must be 0 to 1440"
-          [[ "$RECONNECT_TIMEOUT_MINUTES" =~ ^[0-9]+$ ]] \
-            && [ "$RECONNECT_TIMEOUT_MINUTES" -ge 1 ] && [ "$RECONNECT_TIMEOUT_MINUTES" -le 30 ] \
-            || fail "reconnect_timeout_minutes must be 1 to 30"
-
-          echo "rolling $IMAGE_VERSION (from $SOURCE_SHA) onto $count computer(s) in $ENVIRONMENT, $BATCH_SIZE at a time"
+          echo "rolling $IMAGE_VERSION (from $SOURCE_SHA) out in $ENVIRONMENT"
         shell: bash
         env:
-          ENVIRONMENT: ${{ inputs.environment }}
-          IMAGE_VERSION: ${{ inputs.image_version }}
-          SOURCE_SHA: ${{ inputs.source_sha }}
-          COMPUTERS: ${{ inputs.computers }}
-          BATCH_SIZE: ${{ inputs.batch_size }}
-          IDLE_WAIT_MINUTES: ${{ inputs.idle_wait_minutes }}
-          RECONNECT_TIMEOUT_MINUTES: ${{ inputs.reconnect_timeout_minutes }}
+          ENVIRONMENT: ${{ steps.resolve.outputs.environment }}
+          IMAGE_VERSION: ${{ steps.resolve.outputs.image_version }}
+          SOURCE_SHA: ${{ steps.resolve.outputs.source_sha }}
+          GH_TOKEN: ${{ github.token }}
   check-teammate:
     needs:
       - validate
@@ -150,7 +146,7 @@ jobs:
       - name: Checkout the image's commit
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
-          ref: ${{ inputs.source_sha }}
+          ref: ${{ needs.validate.outputs.source_sha }}
           persist-credentials: 'false'
           clean: 'false'
         env:
@@ -271,9 +267,10 @@ jobs:
           printf 'sha256=%s\n' "$digest" >>"$GITHUB_OUTPUT"
         shell: bash
         env:
-          CLI_PACKAGE: hosted_runtimes
-          CLI_BIN: image-upgrade
-          CLI_FEATURE: image-upgrade-cli
+          CLI_PACKAGE: teammates_admin
+          CLI_BIN: teammates_admin
+          CLI_DEFAULT_FEATURES: 'false'
+          CLI_FEATURE: operator
       - name: Upload firecracker-image-cli artifact
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
@@ -284,7 +281,7 @@ jobs:
       - name: Checkout the image's commit
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
-          ref: ${{ inputs.source_sha }}
+          ref: ${{ needs.validate.outputs.source_sha }}
           persist-credentials: 'false'
           clean: 'false'
         env:
@@ -408,13 +405,9 @@ jobs:
           echo "$IMAGE_VERSION is already published with these files"
         shell: bash
         env:
-          ENVIRONMENT: ${{ inputs.environment }}
-          IMAGE_VERSION: ${{ inputs.image_version }}
-          SOURCE_SHA: ${{ inputs.source_sha }}
-          COMPUTERS: ${{ inputs.computers }}
-          BATCH_SIZE: ${{ inputs.batch_size }}
-          IDLE_WAIT_MINUTES: ${{ inputs.idle_wait_minutes }}
-          RECONNECT_TIMEOUT_MINUTES: ${{ inputs.reconnect_timeout_minutes }}
+          ENVIRONMENT: ${{ needs.validate.outputs.environment }}
+          IMAGE_VERSION: ${{ needs.validate.outputs.image_version }}
+          SOURCE_SHA: ${{ needs.validate.outputs.source_sha }}
           NIX_CACHE_URL: ${{ vars.NIX_CACHE_URL }}
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
@@ -476,13 +469,14 @@ jobs:
         uses: ./.github/actions/teardown-nix
   roll-out:
     needs:
+      - validate
       - build
-    name: Roll out (${{ inputs.environment }})
-    runs-on: db-migrator
+    name: Roll out (${{ needs.validate.outputs.environment }})
+    runs-on: namespace-profile-linux-small
     env:
       FILES_DIR: target/firecracker-image
       CLI_DIR: target/firecracker-image-cli
-    timeout-minutes: 360
+    timeout-minutes: 210
     steps:
       - name: Download Build Artifacts
         uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
@@ -495,11 +489,13 @@ jobs:
         with:
           name: firecracker-image-cli
           path: target/firecracker-image-cli
-      - name: Record the upgrade and wait for it
+      - name: Publish the image, wait until it is staged, set it desired
         run: |
-          # On the in-VPC migrator runner: presign the image's files for the hosts,
-          # record the upgrade in the environment's database through hosted_runtimes'
-          # image-upgrade binary, and wait while the control plane carries it out.
+          # Publish the image through the environment's teammates control plane, wait
+          # until every admitting host has staged it, then make it the desired image of
+          # both families. The harness converges every computer onto it. The CLI's only
+          # credential is the environment's TEAMMATES_OPERATOR_KEY, read from
+          # agent-harness-service's Doppler config; it sends GITHUB_RUN_ID as the actor.
           set -euo pipefail
 
           fail() {
@@ -507,92 +503,53 @@ jobs:
             exit 1
           }
 
-          [ "$ENVIRONMENT" = "dev" ] || fail "environment must be dev"
-          bin="$CLI_DIR/image-upgrade"
+          [[ $ENVIRONMENT =~ ^(dev|prod)$ ]] || fail "environment must be dev or prod, not '$ENVIRONMENT'"
+
+          bin="$CLI_DIR/teammates_admin"
           [[ ${CLI_SHA256:-} =~ ^[0-9a-f]{64}$ ]] || fail "the rollout CLI checksum is missing or invalid"
           printf '%s  %s\n' "$CLI_SHA256" "$bin" | sha256sum --check --strict - \
             || fail "the rollout CLI checksum could not be verified"
           # Artifact downloads discard executable permissions.
           chmod +x "$bin"
-          command -v jq >/dev/null || fail "jq is missing on this runner"
 
-          [[ "${NIX_CACHE_URL:-}" =~ ^s3://([a-z0-9.-]+)\?(.*&)?region=([a-z0-9-]+) ]] \
-            || fail "the NIX_CACHE_URL repository variable is not an s3:// URL with a region"
-          bucket=${BASH_REMATCH[1]}
-          region=${BASH_REMATCH[3]}
-          prefix="firecracker-images/$IMAGE_VERSION"
           files="$FILES_DIR/files.json"
           [ -s "$files" ] || fail "the build job's digests are missing"
-          # shellcheck disable=SC2016 # $source_sha is jq's, not the shell's
-          jq -e --arg source_sha "$SOURCE_SHA" '.source_sha == $source_sha' "$files" >/dev/null \
-            || fail "files.json has a different source commit"
 
-          # The runner's own temp directory: emptied at the start of every job, so a
-          # job killed before its trap still leaves nothing for the next one.
-          secrets=$(mktemp -d "$RUNNER_TEMP/rollout.XXXXXX")
+          case $ENVIRONMENT in
+            dev) config=dev ;;
+            prod) config=prd ;;
+          esac
+          secrets=$(mktemp -d "$RUNNER_TEMP/image-rollout.XXXXXX")
           chmod 700 "$secrets"
           trap 'rm -rf "$secrets"' EXIT
+          curl --fail --silent --show-error --retry 3 \
+            --header "Authorization: Bearer $DOPPLER_TOKEN" \
+            "https://api.doppler.com/v3/configs/config/secrets/download?project=agent-harness-service&config=$config&format=json&secrets=TEAMMATES_OPERATOR_KEY" \
+            >"$secrets/harness.json" || fail "agent-harness-service/$config's operator key could not be read from Doppler"
+          operator_key=$(jq -er '.TEAMMATES_OPERATOR_KEY | strings | select(length > 0)' "$secrets/harness.json") \
+            || fail "agent-harness-service/$config has no TEAMMATES_OPERATOR_KEY in Doppler"
+          echo "::add-mask::$operator_key"
+          unset DOPPLER_TOKEN
+          export TEAMMATES_OPERATOR_KEY=$operator_key
 
-          # Six hours: the hosts download within the staging step; the URLs are
-          # dropped from the database once the image is staged.
-          sources='[]'
-          for name in vmlinux rootfs.ext4 boot_args; do
-            # Named by its contents, as the build job uploaded it.
-            # shellcheck disable=SC2016 # $name is jq's, not the shell's
-            sha256=$(jq -r --arg name "$name" '.files[] | select(.name == $name) | .sha256' "$files")
-            [[ $sha256 =~ ^[0-9a-f]{64}$ ]] || fail "files.json has no SHA-256 for $name"
-            url=$(AWS_DEFAULT_REGION=$region aws s3 presign --expires-in 21600 "s3://$bucket/$prefix/$sha256-$name.zst")
-            echo "::add-mask::$url"
-            sources=$(jq --arg name "$name" --arg url "$url" --slurpfile files "$files" \
-              '. + [{file: ($files[0].files[] | select(.name == $name)), url: $url}]' <<<"$sources")
+          "$bin" --env "$ENVIRONMENT" images publish --version "$IMAGE_VERSION" --manifest "$files" --by "$RUN_URL" \
+            | tee -a "$GITHUB_STEP_SUMMARY"
+          # Staging downloads the files on every host and builds the goldens; under the
+          # job's timeout, so a failed wait still reports.
+          "$bin" --env "$ENVIRONMENT" images wait-staged "$IMAGE_VERSION" --timeout-minutes "$STAGE_TIMEOUT_MINUTES"
+          for family in agent regular; do
+            "$bin" --env "$ENVIRONMENT" images set-desired "$family" "$IMAGE_VERSION" --by "$RUN_URL" --yes \
+              | tee -a "$GITHUB_STEP_SUMMARY"
           done
-          jq -n --arg image "$IMAGE_VERSION" --argjson sources "$sources" \
-            '{image: $image, sources: $sources}' >"$secrets/manifest.json"
-
-          # The migrator's own credentials read the database URL; the image bucket's
-          # keys are not needed for it.
-          database_url=$(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY \
-            aws secretsmanager get-secret-value --secret-id macro-db-dev --query SecretString --output text)
-          if [[ "$database_url" != *"sslmode="* ]]; then
-            if [[ "$database_url" == *"?"* ]]; then database_url="$database_url&sslmode=require"; else database_url="$database_url?sslmode=require"; fi
-          fi
-          echo "::add-mask::$database_url"
-          printf '%s' "$database_url" >"$secrets/database.url"
-
-          # No computers named: every agent computer, which image-upgrade reads.
-          computers=(--every-agent-computer)
-          [ -z "$COMPUTERS" ] || computers=(--computers "$COMPUTERS")
-          upgrade_id=$(env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY \
-            "$bin" start --environment dev --database-url-file "$secrets/database.url" \
-            --manifest "$secrets/manifest.json" "${computers[@]}" --batch-size "$BATCH_SIZE" \
-            --idle-wait-minutes "$IDLE_WAIT_MINUTES" --reconnect-timeout-minutes "$RECONNECT_TIMEOUT_MINUTES" \
-            --created-by "$RUN_URL")
-          echo "upgrade $upgrade_id recorded"
-
-          # Idle wait, plus per computer a replacement and a reconnect window, plus
-          # staging; the control plane carries on if this job stops waiting.
-          # Every agent computer counts as the most an upgrade moves.
-          if [ -n "$COMPUTERS" ]; then count=$(tr ',' '\n' <<<"$COMPUTERS" | wc -l); else count=50; fi
-          timeout=$((IDLE_WAIT_MINUTES + 60 + count * (RECONNECT_TIMEOUT_MINUTES + 5)))
-          # Under the job's 360 minutes, so the cleanup above runs.
-          if [ "$timeout" -gt 300 ]; then timeout=300; fi
-          env -u AWS_ACCESS_KEY_ID -u AWS_SECRET_ACCESS_KEY \
-            "$bin" wait --environment dev --database-url-file "$secrets/database.url" \
-            --upgrade-id "$upgrade_id" --timeout-minutes "$timeout" | tee -a "$GITHUB_STEP_SUMMARY"
         shell: bash
         env:
           CLI_SHA256: ${{ needs.build.outputs.cli_sha256 }}
+          STAGE_TIMEOUT_MINUTES: '180'
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-          ENVIRONMENT: ${{ inputs.environment }}
-          IMAGE_VERSION: ${{ inputs.image_version }}
-          SOURCE_SHA: ${{ inputs.source_sha }}
-          COMPUTERS: ${{ inputs.computers }}
-          BATCH_SIZE: ${{ inputs.batch_size }}
-          IDLE_WAIT_MINUTES: ${{ inputs.idle_wait_minutes }}
-          RECONNECT_TIMEOUT_MINUTES: ${{ inputs.reconnect_timeout_minutes }}
-          NIX_CACHE_URL: ${{ vars.NIX_CACHE_URL }}
-          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY }}
-          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          ENVIRONMENT: ${{ needs.validate.outputs.environment }}
+          IMAGE_VERSION: ${{ needs.validate.outputs.image_version }}
+          SOURCE_SHA: ${{ needs.validate.outputs.source_sha }}
 concurrency:
-  group: firecracker-image-rollout-${{ inputs.environment }}
+  group: firecracker-image-rollout-${{ inputs.environment || 'dev' }}
   cancel-in-progress: false

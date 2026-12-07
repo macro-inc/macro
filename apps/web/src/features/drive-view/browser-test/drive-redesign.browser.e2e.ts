@@ -263,6 +263,67 @@ test('desktop keyboard navigation, extension-preserving inline rename, trash, un
   await expect(page.getByText('Trash is empty')).toBeVisible();
 });
 
+test('desktop Grid arrow keys move to the card directly above or below, across bands', async ({
+  page,
+}) => {
+  // Folders fit three columns at this width and files four.
+  await page.setViewportSize({ width: 1184, height: 900 });
+  await page.goto(`${FIXTURE_URL}?many`);
+  await expect(page.getByRole('row', { name: /Product/ })).toBeVisible({
+    timeout: 15_000,
+  });
+  await page.getByRole('button', { name: 'Grid' }).click();
+
+  const bands = page.locator('[data-drive-card-grid]');
+  await expect(bands).toHaveCount(2);
+  const [folders, files] = [bands.first(), bands.last()];
+  const layout = (band: typeof folders) =>
+    band.evaluate((grid) =>
+      [...grid.querySelectorAll('[data-drive-card-id]')].map((card) => {
+        const rect = card.getBoundingClientRect();
+        return {
+          id: card.getAttribute('data-drive-card-id') ?? '',
+          left: rect.left,
+          top: rect.top,
+          bottom: rect.bottom,
+        };
+      })
+    );
+  const folderCards = await layout(folders);
+  const fileCards = await layout(files);
+  const belowFirst = (cards: typeof fileCards) =>
+    cards.find(
+      (card) =>
+        Math.abs(card.left - cards[0].left) < 1 && card.top > cards[0].bottom
+    )?.id;
+  const lastFolderRowTop = Math.max(...folderCards.map((card) => card.top));
+  const cases = [
+    { from: folderCards[0].id, key: 'ArrowDown', to: belowFirst(folderCards) },
+    { from: fileCards[0].id, key: 'ArrowDown', to: belowFirst(fileCards) },
+    // The first file climbs into the first column of the last folder row.
+    {
+      from: fileCards[0].id,
+      key: 'ArrowUp',
+      to: folderCards.find((card) => card.top === lastFolderRowTop)?.id,
+    },
+  ];
+  for (const { from, key, to } of cases) {
+    expect(to).toBeTruthy();
+    // Ctrl-click focuses a card; F2 renames whichever card has focus.
+    await page
+      .locator(`[data-drive-card-id="${from}"]`)
+      .click({ modifiers: ['ControlOrMeta'] });
+    await page.keyboard.press(key);
+    await page.keyboard.press('F2');
+    await expect(
+      page
+        .locator(`[data-drive-card-id="${to}"]`)
+        .getByRole('textbox', { name: /^Rename / })
+    ).toBeVisible();
+    await page.keyboard.press('Escape');
+  }
+});
+
 test('desktop inline rename and new folder fields stay usable after a commit fails', async ({
   page,
 }) => {
@@ -412,24 +473,269 @@ test('desktop sidebar subfolders show one row while they save, with the add butt
   await input.press('Enter');
   await expect(input).toHaveCount(0);
   await expect(tree.getByText('Interviews', { exact: true })).toHaveCount(1);
-  // With the folder search open, a new folder whose name doesn't match stays
-  // listed while it saves: its row stands in for the field it replaced.
-  await page.getByRole('button', { name: 'Search folders' }).click();
-  await page.getByRole('searchbox', { name: 'Folders' }).fill('Prod');
-  await page
-    .getByRole('button', { name: 'New folder', exact: true })
-    .first()
-    .click();
-  await expect(input).toBeFocused();
-  await input.fill('Zeta');
-  await page.evaluate(() => {
-    window.holdNextDriveInlineCreate = true;
+});
+
+test('desktop sidebar search opens from the header and lists owned and shared folders flat', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${FIXTURE_URL}?sidebar`);
+  const tree = page.getByRole('navigation', { name: 'My folders' });
+  await expect(tree.getByText('Product', { exact: true })).toBeVisible({
+    timeout: 15_000,
   });
-  await input.press('Enter');
-  await expect(pending).toHaveCount(1);
-  await expect(tree.getByText('Zeta', { exact: true })).toBeVisible();
-  await page.evaluate(() => window.releaseDriveInlineCommit?.());
-  await expect(pending).toHaveCount(0);
+
+  // The one search button is the header's, beside the collapse button, as in
+  // Chat; the My folders section has none of its own.
+  const header = page.locator('[data-view-sidebar-header]');
+  const searchButton = page.getByRole('button', { name: 'Search folders' });
+  await expect(searchButton).toHaveCount(1);
+  await expect(
+    header.getByRole('button', { name: 'Search folders' })
+  ).toHaveCount(1);
+  const [headerBox, buttonBox] = await Promise.all([
+    header.boundingBox(),
+    searchButton.boundingBox(),
+  ]);
+  expect(headerBox && buttonBox).toBeTruthy();
+  const headerCenter = headerBox!.y + headerBox!.height / 2;
+  expect(
+    Math.abs(buttonBox!.y + buttonBox!.height / 2 - headerCenter)
+  ).toBeLessThan(1);
+  // The header's last two buttons: search, then the one that hides the rail.
+  const headerButtons = await header
+    .getByRole('button')
+    .evaluateAll((buttons) =>
+      buttons.map((button) => button.getAttribute('aria-label'))
+    );
+  expect(headerButtons.at(-2)).toBe('Search folders');
+
+  await searchButton.click();
+  const field = page.getByRole('searchbox', { name: 'Search folders' });
+  await expect(field).toBeFocused();
+  await expect(searchButton).toHaveAttribute('aria-expanded', 'true');
+  const results = page.getByRole('navigation', { name: 'Folders found' });
+  await expect(tree).toHaveCount(0);
+  const rows = results.locator('[data-folder-search-row]');
+  // Nested folders, owned and shared, are rows of their own.
+  for (const name of [
+    'Product',
+    'Q3 Launch',
+    'Partner Portal',
+    'Partner Briefs',
+  ])
+    await expect(rows.filter({ hasText: new RegExp(`^${name}$`) })).toHaveCount(
+      1
+    );
+
+  // Folders with the same name show where they are; the owned one first.
+  await field.fill('specs');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0)).toHaveText(/^Specs\s*Product$/);
+  await expect(rows.nth(1)).toHaveText(/^Specs\s*Partner Portal$/);
+  await field.fill('briefs');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.nth(0)).toHaveText('Partner Briefs');
+  // A nested folder's path, shown nowhere else, is its tooltip, on hover and
+  // on keyboard focus.
+  const tip = page.getByRole('tooltip');
+  const briefsPath = 'Partner Portal / Specs / Partner Briefs';
+  await rows.nth(0).hover();
+  await expect(tip).toHaveText(briefsPath);
+  await page.mouse.move(0, 0);
+  await expect(tip).toHaveCount(0);
+  await field.press('ArrowDown');
+  await expect(rows.nth(0)).toBeFocused();
+  await expect(tip).toHaveText(briefsPath);
+  // Escape from the row still closes the search, open tooltip and all.
+  await page.keyboard.press('Escape');
+  await expect(searchButton).toHaveAttribute('aria-expanded', 'false');
+  await expect(tip).toHaveCount(0);
+  await searchButton.click();
+  await expect(field).toBeFocused();
+
+  await field.fill('nothing like this');
+  await expect(rows).toHaveCount(0);
+  await expect(page.getByText('No matching folders')).toBeVisible();
+  // The empty state's own button, beside the field's clear button.
+  await page
+    .getByRole('button', { name: 'Clear search' })
+    .filter({ hasText: 'Clear search' })
+    .click();
+  await expect(field).toHaveValue('');
+  await expect(field).toBeFocused();
+  await expect(rows.first()).toBeVisible();
+
+  // Closing from the header button restores the folder tree, and a reopened
+  // field starts empty.
+  await field.fill('prod');
+  await searchButton.click();
+  await expect(searchButton).toHaveAttribute('aria-expanded', 'false');
+  await expect(tree.getByText('Product', { exact: true })).toBeVisible();
+  await searchButton.click();
+  await expect(field).toHaveValue('');
+
+  // Escape from the empty state's button closes the search too.
+  await field.fill('nothing like this');
+  await page
+    .getByRole('button', { name: 'Clear search' })
+    .filter({ hasText: 'Clear search' })
+    .focus();
+  await page.keyboard.press('Escape');
+  await expect(searchButton).toHaveAttribute('aria-expanded', 'false');
+  await expect(tree.getByText('Product', { exact: true })).toBeVisible();
+});
+
+test('desktop sidebar search keeps the list search keys and Escape restores the sidebar', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${FIXTURE_URL}?sidebar`);
+  const tree = page.getByRole('navigation', { name: 'My folders' });
+  await expect(tree.getByText('Product', { exact: true })).toBeVisible({
+    timeout: 15_000,
+  });
+  const searchButton = page.getByRole('button', { name: 'Search folders' });
+  const field = page.getByRole('searchbox', { name: 'Search folders' });
+  const rows = page.locator('[data-folder-search-row]');
+
+  await searchButton.click();
+  await field.fill('spec');
+  await field.press('ArrowDown');
+  await expect(rows.nth(0)).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(rows.nth(1)).toBeFocused();
+  // The app hides focus outlines, so the keyboard row shows a hover fill.
+  const fill = (index: number) =>
+    rows.nth(index).evaluate((row) => getComputedStyle(row).backgroundColor);
+  expect(await fill(1)).not.toBe(await fill(0));
+  // Back in the field, Escape returns to the row the keys last reached.
+  await field.focus();
+  await field.press('Escape');
+  await expect(rows.nth(1)).toBeFocused();
+  // ArrowDown from the field starts at the top again.
+  await field.focus();
+  await field.press('ArrowDown');
+  await expect(rows.nth(0)).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(rows.last()).toBeFocused();
+  await page.keyboard.press('Home');
+  await expect(rows.nth(0)).toBeFocused();
+  await page.keyboard.press('ArrowUp');
+  await expect(field).toBeFocused();
+
+  // Enter opens the folder and keeps the search for the next one.
+  await field.press('Enter');
+  await expect(rows.nth(0)).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(rows.nth(0)).toHaveAttribute('aria-current', 'page');
+  await expect(
+    page
+      .getByRole('navigation', { name: 'Folders', exact: true })
+      .getByText('Specs')
+  ).toBeVisible();
+  await expect(field).toHaveValue('spec');
+
+  // Escape in the field keeps the query and moves to the results, a second
+  // Escape there closes the search back to its button.
+  await field.focus();
+  await field.press('Escape');
+  await expect(rows.nth(0)).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(searchButton).toBeFocused();
+  await expect(searchButton).toHaveAttribute('aria-expanded', 'false');
+  await expect(tree.getByText('Product', { exact: true })).toBeVisible();
+
+  // An empty field closes on its first Escape.
+  await page.keyboard.press('Enter');
+  await expect(field).toBeFocused();
+  await field.press('Escape');
+  await expect(searchButton).toBeFocused();
+  await expect(field).toHaveCount(0);
+});
+
+test('desktop sidebar search results rename a folder and start a subfolder in place', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${FIXTURE_URL}?sidebar`);
+  await expect(
+    page
+      .getByRole('navigation', { name: 'My folders' })
+      .getByText('Product', { exact: true })
+  ).toBeVisible({ timeout: 15_000 });
+  await page.getByRole('button', { name: 'Search folders' }).click();
+  const field = page.getByRole('searchbox', { name: 'Search folders' });
+  const rows = page.locator('[data-folder-search-row]');
+  await field.fill('q3');
+  await expect(rows).toHaveCount(1);
+
+  await rows.nth(0).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  const rename = page.getByLabel('Rename Q3 Launch');
+  await expect(rename).toBeFocused();
+  await rename.fill('Q3 Launch Plan');
+  await rename.press('Enter');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.nth(0)).toHaveText('Q3 Launch Plan');
+  // The closed field hands focus back to its row, so the keys keep working.
+  await expect(rows.nth(0)).toBeFocused();
+
+  await rows.nth(0).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  await expect(page.getByLabel('Rename Q3 Launch Plan')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(rows.nth(0)).toHaveText('Q3 Launch Plan');
+  await expect(rows.nth(0)).toBeFocused();
+  await expect(field).toBeVisible();
+
+  await rows.nth(0).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'New subfolder' }).click();
+  const create = page.getByLabel('New folder name');
+  await expect(create).toBeFocused();
+  await create.fill('Q3 Retro');
+  await create.press('Enter');
+  await expect(create).toHaveCount(0);
+  await expect(rows.filter({ hasText: 'Q3 Retro' })).toHaveCount(1);
+  await expect(rows.filter({ hasText: 'Q3 Launch Plan' })).toBeFocused();
+
+  // A rename that no longer matches leaves the results; focus stays in them,
+  // so Escape still closes the search.
+  await rows.filter({ hasText: 'Q3 Launch Plan' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  await page.getByLabel('Rename Q3 Launch Plan').fill('Launch Plan');
+  await page.getByLabel('Rename Q3 Launch Plan').press('Enter');
+  await expect(rows).toHaveCount(1);
+  await expect(rows.nth(0)).toHaveText('Q3 Retro');
+  await expect(rows.nth(0)).toBeFocused();
+
+  // Move to Trash from a result's menu drops its row; focus stays in them.
+  await field.fill('ar');
+  const archive = rows.filter({ hasText: 'Quarterly Archive' });
+  await expect(archive).toHaveCount(1);
+  const before = await rows.count();
+  await archive.click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Move to Trash' }).click();
+  await expect(rows).toHaveCount(before - 1);
+  await expect(rows.nth(0)).toBeFocused();
+
+  // Same-name top-level folders say whose they are.
+  await field.fill('engineering');
+  await rows.filter({ hasText: 'Engineering' }).click({ button: 'right' });
+  await page.getByRole('menuitem', { name: 'Rename' }).click();
+  await page.getByLabel('Rename Engineering').fill('Partner Portal');
+  await page.getByLabel('Rename Engineering').press('Enter');
+  await expect(rows).toHaveCount(0);
+  await field.fill('partner portal');
+  const portals = rows.filter({ hasText: 'Partner Portal' });
+  await expect(portals).toHaveCount(2);
+  await expect(portals.filter({ hasText: 'My folders' })).toHaveCount(1);
+  await expect(portals.filter({ hasText: 'Bob Rivera' })).toHaveCount(1);
+  // The first Escape leaves the field for the results, the second closes.
+  await field.press('Escape');
+  await expect(field).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(field).toHaveCount(0);
 });
 
 test('desktop large folder, empty folder, folder-scoped search with Search all of Drive, and dark mode', async ({
@@ -782,8 +1088,25 @@ test('desktop Shared with me groups Direct vs Team & Channels with provenance ba
   await expect(
     directSection.locator('[data-share-provenance="direct"]')
   ).toBeVisible();
+  // A direct message and a group chat keep their rows and sections but show
+  // no chip, and no Shared placeholder in its place.
+  const dmRow = directSection.getByRole('row', {
+    name: /1:1 Feedback Notes\.md/,
+  });
+  const groupChatRow = teamSection.getByRole('row', {
+    name: /Offsite Agenda\.md/,
+  });
+  for (const row of [dmRow, groupChatRow]) {
+    await expect(row).toBeVisible();
+    await expect(row.locator('[data-share-provenance]')).toHaveCount(0);
+    await expect(row.getByText('Shared', { exact: true })).toHaveCount(0);
+  }
+  // Section headers carry only their title and count.
   await expect(
-    directSection.locator('[data-share-provenance="dm"]')
+    directSection.getByRole('button', { name: /^Shared directly\s*2$/ })
+  ).toBeVisible();
+  await expect(
+    teamSection.getByRole('button', { name: /^Team & Channels\s*\d+$/ })
   ).toBeVisible();
 
   await expect(teamSection.getByText('API Migration Plan.md')).toBeVisible();
@@ -811,6 +1134,9 @@ test('desktop Shared with me groups Direct vs Team & Channels with provenance ba
   await expect(
     page.getByRole('row', { name: /API Migration Plan\.md/ })
   ).toHaveCount(0);
+  await expect(
+    page.getByRole('row', { name: /Offsite Agenda\.md/ })
+  ).toHaveCount(0);
 
   // Switch to "Team & Channels" tab -> only channel & team items (including shared folder) remain.
   await scopeTabs.getByText('Team & Channels', { exact: true }).click();
@@ -821,8 +1147,58 @@ test('desktop Shared with me groups Direct vs Team & Channels with provenance ba
     page.locator('[data-drive-row-id="folder-partner"]')
   ).toBeVisible();
   await expect(
+    page.getByRole('row', { name: /Offsite Agenda\.md/ })
+  ).toBeVisible();
+  await expect(
     page.getByRole('row', { name: /Board Review Memo\.md/ })
   ).toHaveCount(0);
+  await expect(
+    page.getByRole('row', { name: /1:1 Feedback Notes\.md/ })
+  ).toHaveCount(0);
+});
+
+test('desktop Shared with me Grid shows channel and team chips, none for a direct message or group chat', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(FIXTURE_URL);
+  await page
+    .getByRole('navigation', { name: 'Drive views' })
+    .getByRole('button', { name: 'Shared with me' })
+    .click();
+  await page.getByRole('button', { name: 'Grid' }).click();
+
+  const directSection = page.locator(
+    '[data-drive-shared-grid-section="direct"]'
+  );
+  const teamSection = page.locator(
+    '[data-drive-shared-grid-section="team_or_channel"]'
+  );
+  await directSection
+    .getByRole('button', { name: 'Load more in Shared directly' })
+    .click();
+
+  const card = (id: string) => page.locator(`[data-drive-card-id="${id}"]`);
+  await expect(
+    card('doc-shared-direct').locator('[data-share-provenance="direct"]')
+  ).toBeVisible();
+  await expect(
+    card('doc-shared-channel').locator('[data-share-provenance="channel"]')
+  ).toHaveText('engineering');
+  await expect(
+    card('doc-shared-sla').locator('[data-share-provenance="team"]')
+  ).toHaveText('Acme Core');
+  for (const id of ['doc-shared-dm', 'doc-shared-group-chat']) {
+    await expect(card(id)).toBeVisible();
+    await expect(card(id).locator('[data-share-provenance]')).toHaveCount(0);
+    await expect(card(id).getByText('Shared', { exact: true })).toHaveCount(0);
+  }
+  await expect(
+    directSection.getByRole('button', { name: /^Shared directly\s*2$/ })
+  ).toBeVisible();
+  await expect(
+    teamSection.getByRole('button', { name: /^Team & Channels\s*\d+$/ })
+  ).toBeVisible();
 });
 
 test('desktop Shared with me keeps a section whose read failed, with its own Try again', async ({
@@ -1263,6 +1639,17 @@ test.describe('mobile phone width (390x844 touch)', () => {
     await expect(
       page.getByRole('button', { name: 'Load more', exact: true })
     ).toHaveCount(0);
+    for (const id of ['doc-shared-dm', 'doc-shared-group-chat']) {
+      const row = page.locator(`[data-drive-mobile-row="${id}"]`);
+      await expect(row).toBeVisible();
+      await expect(row.locator('[data-share-provenance]')).toHaveCount(0);
+      await expect(row.getByText('Shared', { exact: true })).toHaveCount(0);
+    }
+    await expect(
+      page.locator(
+        '[data-drive-mobile-row="doc-shared-channel"] [data-share-provenance="channel"]'
+      )
+    ).toBeVisible();
 
     const overflows = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth + 1

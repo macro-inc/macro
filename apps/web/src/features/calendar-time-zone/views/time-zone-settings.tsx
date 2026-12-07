@@ -1,8 +1,8 @@
 import { TimezoneSelect } from '@app/components/timezone-select/TimezoneSelect';
 import { timezoneOptions } from '@app/components/timezone-select/timezone-options';
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { formatLocale, t } from '@app/lib/i18n';
 import { Button, ToggleSwitch } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, Match, Switch } from 'solid-js';
 import {
   SettingsCard,
@@ -22,6 +22,7 @@ export function DesktopTimeZoneSettings(props: {
       <SettingsCard>
         <SettingsRow
           label={t('calendar.yourTimeZone')}
+          target="Your time zone"
           description={
             props.timeZone.error
               ? t('calendar.timeZoneLoadFailed')
@@ -52,11 +53,16 @@ export function DesktopTimeZoneSettings(props: {
               )}
             </Match>
             <Match when={props.timeZone.pending}>
-              <ListSkeleton.Bar class="h-8 w-64 rounded-full" />
+              <Skeleton.Root label="Loading time zone" class="inline-flex">
+                <Skeleton.Box radius="full" class="h-8 w-64" />
+              </Skeleton.Root>
             </Match>
           </Switch>
         </SettingsRow>
-        <SettingsRow label={t('calendar.askWhenDeviceTimeZoneDiffers')}>
+        <SettingsRow
+          label={t('calendar.askWhenDeviceTimeZoneDiffers')}
+          target="Ask when this device is in another time zone"
+        >
           <ToggleSwitch
             size="md"
             label={t('calendar.askWhenDeviceTimeZoneDiffers')}

@@ -9,13 +9,28 @@
 # runtime, which starts the waiting agent, then runs runtime transactions
 # through the daemon's Rust transaction against a fake agent (muppet's
 # maintenance bridge: ready and drain receipts) and a bundle the fake
-# harness serves as the computer's runtime bucket: one applied, one refused
-# (digest), one rolled back, another install refused (the agent runs), and
+# harness serves as the computer's runtime bucket: one applied (which keeps
+# the runtime it retired while the agent's child works in it, and a later
+# transaction prunes once it exits), one refused (digest), one rolled back,
+# another install refused (the agent runs), and
 # one interrupted by killing the daemon, which its next start rolls back. On the third socket the test
-# asks for the agent's commands one at a time: a deliver installs both
-# environment files and restarts the agent, a deliver with the browser
-# network key in the agent's environment is refused, and a remove deletes
-# them and leaves the agent stopped.
+# asks for the agent's commands one at a time: a deliver installs the
+# environment file and restarts the agent, a malformed one is refused.
+# Then the browser network: a lease starts gost (macro-browser-net.service,
+# as its own user) on a stand-in residential pool, probed through it to the
+# gateway, and publishes the browser's network; a lease whose pool is down
+# falls back to direct and says so in an event; a lease the harness stops
+# renewing falls back when it runs out; `none` stops gost and publishes
+# direct. A remove deletes the environment, unpublishes the network and
+# leaves the agent stopped. Then the screen, clipboard and home
+# commands: a take-over shuts the display gate and writes the agent's drive
+# files, its hand-back opens the gate, an identify writes the agent's
+# state/harness-id (the captcha's take-over link), a clipboard check reads
+# the agent's secret marks, and a home rebuild with nothing to switch to
+# says so. Last, a Home Manager status the agent plants as a FIFO or a
+# symlink: the daemon still says hello at once, and never follows the
+# symlink. Every hello reports the image's revision (`/etc/macro/revision`),
+# which the image, not the daemon's package, carries.
 {
   pkgs,
   guest,
@@ -44,7 +59,32 @@ let
     refused = "0193f0c4-5b6a-7c00-8d2e-00000000a008";
     remove = "0193f0c4-5b6a-7c00-8d2e-00000000a009";
     reinstall = "0193f0c4-5b6a-7c00-8d2e-00000000a00a";
+    take = "0193f0c4-5b6a-7c00-8d2e-00000000a00b";
+    release = "0193f0c4-5b6a-7c00-8d2e-00000000a00c";
+    held = "0193f0c4-5b6a-7c00-8d2e-00000000a00d";
+    clear = "0193f0c4-5b6a-7c00-8d2e-00000000a00e";
+    rebuild = "0193f0c4-5b6a-7c00-8d2e-00000000a00f";
+    rebuildFailed = "0193f0c4-5b6a-7c00-8d2e-00000000a010";
+    identify = "0193f0c4-5b6a-7c00-8d2e-00000000a011";
+    lease = "0193f0c4-5b6a-7c00-8d2e-00000000a012";
+    leaseDown = "0193f0c4-5b6a-7c00-8d2e-00000000a013";
+    leaseShort = "0193f0c4-5b6a-7c00-8d2e-00000000a014";
+    leaseAgain = "0193f0c4-5b6a-7c00-8d2e-00000000a015";
+    none = "0193f0c4-5b6a-7c00-8d2e-00000000a016";
+    leaseLast = "0193f0c4-5b6a-7c00-8d2e-00000000a017";
   };
+  # The stand-in residential pools (files/test-browser-network.py): one up,
+  # and a port where none listens. The gateway and any site answer on
+  # `sitePort`.
+  poolPort = 3128;
+  downPoolPort = 3129;
+  sitePort = 8091;
+  proxyId = "00000000-0000-4000-8000-00000000000a";
+  # The computer's harness, which `screen.identify` names.
+  harnessId = "0193f0c4-5b6a-7c00-8d2e-0000000000aa";
+  drive = "0123456789abcdef01234567";
+  # 2025-12-05T00:00:00Z.
+  takenAtMs = 1764892800000;
   versions = {
     applied = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
     digest = "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2";
@@ -60,6 +100,7 @@ let
       device_secret = "mhds_device";
       name = "test computer";
       deployment = {
+        environment = "local";
         agent_harness_url = "http://127.0.0.1:${toString harnessPort}";
         document_storage_url = "http://127.0.0.1:${toString harnessPort}";
         app_url = "http://127.0.0.1:${toString harnessPort}";
@@ -97,6 +138,30 @@ let
             DIGEST = hashlib.sha256(archive.read()).hexdigest()
 
 
+        def lease(generation, port, valid_for_ms=600000):
+            return {
+                "area": "browser",
+                "command": "lease",
+                "setting": {
+                    "proxyId": "${proxyId}",
+                    "generation": generation,
+                    "country": "DE",
+                    "timeZone": "Europe/Berlin",
+                    "locale": "de-DE",
+                    "bypass": ["macro.test"],
+                    "upstream": {
+                        "scheme": "http",
+                        "host": "127.0.0.1",
+                        "port": port,
+                        "username": "pool-user",
+                        "password": "pool-pass",
+                    },
+                    "probe": "http://gateway.test:${toString sitePort}",
+                    "validForMs": valid_for_ms,
+                },
+            }
+
+
         def bundle(version, digest=DIGEST):
             return {
                 "version": version,
@@ -119,15 +184,35 @@ let
                 "area": "agent",
                 "command": "deliver",
                 "environment": {"MACRO_AGENT_NAME": "Ada", "MACRO_API_KEY": "mak_fixture"},
-                "browserNetwork": {"MACRO_BROWSER_NETWORK_KEY": "mbn_fixture", "MACRO_API_KEY": "mak_fixture"},
             }),
             "refused": ("${ids.refused}", {
                 "area": "agent",
                 "command": "deliver",
-                "environment": {"MACRO_API_KEY": "mak_other", "MACRO_BROWSER_NETWORK_KEY": "mbn_other"},
-                "browserNetwork": {},
+                "environment": {"MACRO_API_KEY": "mak_other", "lower_case": "x"},
             }),
+            "lease": ("${ids.lease}", lease(3, ${toString poolPort})),
+            "leaseDown": ("${ids.leaseDown}", lease(4, ${toString downPoolPort})),
+            "leaseShort": ("${ids.leaseShort}", lease(5, ${toString poolPort}, 8000)),
+            "leaseAgain": ("${ids.leaseAgain}", lease(6, ${toString poolPort})),
+            "leaseLast": ("${ids.leaseLast}", lease(7, ${toString poolPort})),
+            "none": ("${ids.none}", {"area": "browser", "command": "none"}),
             "remove": ("${ids.remove}", {"area": "agent", "command": "remove"}),
+            "take": ("${ids.take}", {
+                "area": "screen",
+                "command": "take",
+                "drive": {"id": "${drive}", "driver": "Driver Name", "takenAtMs": ${toString takenAtMs}},
+            }),
+            "release": ("${ids.release}", {
+                "area": "screen",
+                "command": "release",
+                "drive": {"id": "${drive}", "driver": "Driver Name", "takenAtMs": ${toString takenAtMs}},
+                "handBack": {"returnedAtMs": ${toString (takenAtMs + 61000)}, "note": "all yours"},
+            }),
+            "identify": ("${ids.identify}", {"area": "screen", "command": "identify", "harnessId": "${harnessId}"}),
+            "held": ("${ids.held}", {"area": "clipboard", "command": "check"}),
+            "clear": ("${ids.clear}", {"area": "clipboard", "command": "check"}),
+            "rebuild": ("${ids.rebuild}", {"area": "home", "command": "rebuild"}),
+            "rebuildFailed": ("${ids.rebuildFailed}", {"area": "home", "command": "rebuild"}),
         }
         connections = 0
         latest = None
@@ -231,6 +316,8 @@ let
       ''
         import json
         import os
+        import subprocess
+        import sys
         import time
 
         CONTROL = "/run/macro-agent-runtime"
@@ -256,6 +343,14 @@ let
 
 
         runtime = identity()
+        # On the first runtime it leaves a child working in that runtime's
+        # bundle, as a call would: the unit's KillMode=process keeps it
+        # through the update's restart.
+        if runtime.startswith("${versions.install}:"):
+            subprocess.Popen(
+                [sys.executable, "-c", "import time\nwhile True:\n    time.sleep(60)", "hold-retired-runtime"],
+                cwd=f"{BUNDLES}/${versions.install}",
+            )
         while not os.path.exists(f"{STATE}/boot-head"):
             time.sleep(0.2)
         with open(f"{STATE}/boot-head") as file:
@@ -328,9 +423,29 @@ pkgs.testers.runNixOSTest {
           StateDirectory = "fake-harness";
         };
       };
+      # Macro's gateway and a site, and a residential pool.
+      networking.hosts."127.0.0.1" = [
+        "gateway.test"
+        "site.test"
+      ];
+      systemd.services.test-site = {
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 ${./files/test-browser-network.py} site ${toString sitePort}";
+      };
+      systemd.services.test-pool = {
+        wantedBy = [ "multi-user.target" ];
+        serviceConfig.ExecStart = "${pkgs.python3}/bin/python3 ${./files/test-browser-network.py} pool ${toString poolPort}";
+      };
     };
 
-  testScript = ''
+  testScript =
+    { nodes, ... }:
+    let
+      # The flake's rev, or its `-dirty` rev, as the image's /etc names it.
+      revision = nodes.agent.macro.box.revision;
+    in
+    assert revision != null;
+    ''
     import json
 
     state = "/home/.system/teammate-guest"
@@ -341,11 +456,11 @@ pkgs.testers.runNixOSTest {
     def seen():
         return [json.loads(line) for line in agent.succeed("cat ${events} || true").splitlines()]
 
-    def wait_for(description, predicate):
+    def wait_for(description, predicate, timeout=900):
         def check(_):
             return any(predicate(event) for event in seen())
         agent.log(f"waiting for {description}")
-        retry(check, timeout_seconds=900)
+        retry(check, timeout_seconds=timeout)
 
     def frames():
         return [event["frame"] for event in seen() if event["kind"] == "frame"]
@@ -423,9 +538,16 @@ pkgs.testers.runNixOSTest {
         assert frame["frame"] == "hello", frame
         hello = frame["hello"]
         assert hello["generation"] == 7, hello
-        assert hello["protocol"] == 1, hello
+        assert hello["protocol"] == 4, hello
         assert hello["build"]["version"] == "${version}", hello
-        assert hello["capabilities"] == ["agentDeliver", "agentRemove", "runtimeInstall", "runtimeUpdate", "runtimeStatus"], hello
+        # The image's revision (the flake's rev, or its `-dirty` rev).
+        assert hello["build"]["commit"] == "${revision}", hello
+        assert agent.succeed("cat /etc/macro/revision") == "${revision}\n"
+        assert hello["capabilities"] == [
+            "agentDeliver", "agentRemove", "runtimeInstall", "runtimeUpdate", "runtimeStatus",
+            "homeRebuild", "screenTake", "screenRelease", "screenIdentify", "clipboardCheck",
+            "browserLease", "browserNone",
+        ], hello
         assert hello["runtime"] is None, hello
 
     with subtest("it pings, and dials again with the same credential when replaced"):
@@ -439,14 +561,14 @@ pkgs.testers.runNixOSTest {
 
     with subtest("an install selects the first runtime and starts the waiting agent"):
         result = outcome("${ids.install}")
-        assert result == {"area": "runtime", "outcome": "finished", "result": "applied", "from": None}, result
+        assert result == {"area": "runtime", "outcome": "finished", "result": {"outcome": "applied"}, "from": None}, result
         assert selection() == "${versions.install}", selection()
         agent.wait_until_succeeds("test -s /run/macro-agent-runtime/receipts/ready")
         assert ready_runtime() == f"${versions.install}:{digest}", ready_runtime()
 
     with subtest("an update downloads, drains, switches and restarts the agent ready"):
         result = outcome("${ids.applied}")
-        assert result == {"area": "runtime", "outcome": "finished", "result": "applied", "from": "${versions.install}"}, result
+        assert result == {"area": "runtime", "outcome": "finished", "result": {"outcome": "applied"}, "from": "${versions.install}"}, result
         steps = progress("${ids.applied}")
         assert steps == [
             {"area": "runtime", "progress": "replacing", "from": "${versions.install}"},
@@ -458,21 +580,32 @@ pkgs.testers.runNixOSTest {
         agent.succeed(f"test ! -e {bundles}/transaction.json && test ! -e /run/macro-agent-runtime/fence")
         assert agent.succeed(f"stat -c '%a %U' {bundles}/${versions.applied}/template.json").strip() == "444 root"
 
+    with subtest("an applied update keeps a retired runtime a process still runs from"):
+        # The fake agent's child, working in the installed runtime's bundle.
+        agent.succeed("pgrep -u macro -f hold-retired-runtime")
+        agent.succeed(f"test -d {bundles}/${versions.install}")
+        agent.succeed(f"test -d {bundles}/${versions.applied}")
+
+    with subtest("once that process exits, a later transaction prunes the runtime"):
+        agent.succeed("pkill -u macro -f hold-retired-runtime")
+        agent.wait_until_succeeds(f"test ! -e {bundles}/${versions.install}", timeout=900)
+        agent.succeed(f"test -d {bundles}/${versions.applied}")
+
     with subtest("a digest mismatch is refused and changes nothing"):
         result = outcome("${ids.digest}")
-        assert result == {"area": "runtime", "outcome": "finished", "result": "refused", "from": "${versions.applied}"}, result
+        assert result == {"area": "runtime", "outcome": "finished", "result": {"outcome": "refused", "reason": "digestMismatch"}, "from": "${versions.applied}"}, result
         assert selection() == "${versions.applied}", selection()
         agent.succeed(f"test ! -e {bundles}/${versions.digest}")
 
     with subtest("a candidate that never becomes ready rolls back"):
         result = outcome("${ids.rollback}")
-        assert result == {"area": "runtime", "outcome": "finished", "result": "rolledBack", "from": "${versions.applied}"}, result
+        assert result == {"area": "runtime", "outcome": "finished", "result": {"outcome": "rolledBack"}, "from": "${versions.applied}"}, result
         assert selection() == "${versions.applied}", selection()
         assert ready_runtime() == f"${versions.applied}:{digest}", ready_runtime()
 
     with subtest("another install is refused while the agent runs"):
         result = outcome("${ids.reinstall}")
-        assert result == {"area": "runtime", "outcome": "finished", "result": "refused", "from": None}, result
+        assert result == {"area": "runtime", "outcome": "finished", "result": {"outcome": "refused", "reason": "agentRunning"}, "from": None}, result
 
     with subtest("a transaction interrupted by the daemon's death is rolled back at its next start"):
         agent.wait_until_succeeds(f"test \"$(readlink {bundles}/current)\" = ${versions.interrupted}", timeout=900)
@@ -498,41 +631,175 @@ pkgs.testers.runNixOSTest {
         return agent.succeed("systemctl show -P InvocationID macro-agent").strip()
 
     agent_env = "/var/lib/macrod/agent.env"
-    browser_network = "/var/lib/macrod/browser-network.env"
     delivered_agent_env = 'MACRO_AGENT_NAME="Ada"\nMACRO_API_KEY="mak_fixture"\n'
-    delivered_browser_network = 'MACRO_API_KEY="mak_fixture"\nMACRO_BROWSER_NETWORK_KEY="mbn_fixture"\n'
 
-    with subtest("a deliver installs both files and restarts the agent"):
+    with subtest("a deliver installs the environment and restarts the agent"):
         before = invocation()
         send_agent_command("deliver")
         assert outcome("${ids.deliver}") == {"area": "agent", "outcome": "delivered"}, seen()
         assert agent.succeed(f"cat {agent_env}") == delivered_agent_env
         assert agent.succeed(f"stat -c '%U %G %a' {agent_env}").strip() == "macro macro 600"
-        assert agent.succeed(f"cat {browser_network}") == delivered_browser_network
-        assert agent.succeed(f"stat -c '%U %G %a' {browser_network}").strip() == "root root 600"
         agent.succeed("test -z \"$(ls -A /var/lib/macrod | grep staged)\"")
         # The agent's path unit restarts it on the new file.
         agent.wait_until_succeeds(f"test \"$(systemctl show -P InvocationID macro-agent)\" != {before}", timeout=120)
         agent.wait_for_unit("macro-agent.service")
 
-    with subtest("a deliver with the browser network key in the agent's environment changes nothing"):
+    with subtest("a malformed deliver changes nothing"):
         send_agent_command("refused")
         result = outcome("${ids.refused}")
-        assert result == {"area": "agent", "outcome": "refused", "reason": "browserNetworkKeyInEnvironment"}, result
+        assert result == {"area": "agent", "outcome": "refused", "reason": "malformed"}, result
         assert agent.succeed(f"cat {agent_env}") == delivered_agent_env
-        assert agent.succeed(f"cat {browser_network}") == delivered_browser_network
         # No outcome, span or log carries a value.
-        agent.fail("grep -rq mbn_other ${events} /home/.system/teammate-guest")
-        agent.fail("journalctl -u teammate-guest.service | grep -q -e mak_fixture -e mbn_")
+        agent.fail("grep -rq mak_other /home/.system/teammate-guest")
+        agent.fail("journalctl -u teammate-guest.service | grep -q -e mak_fixture -e mak_other")
 
-    with subtest("a remove deletes both files and leaves the agent stopped"):
+    published = "/run/macro-browser-net-public/browser.json"
+    configuration = "/run/macro-browser-net-config/forwarder.json"
+    sandboxed = "setpriv --reuid=macro --regid=macro-agent --clear-groups"
+    via_forwarder = "${pkgs.curl}/bin/curl -fsS --max-time 10 --proxy http://127.0.0.1:18118 http://site.test:${toString sitePort}/"
+    tunnels = "journalctl -o cat -u test-pool.service | grep -c 'pool ${toString poolPort} tunnel site.test' || true"
+
+    def events_of(kind):
+        return [frame["event"] for frame in frames() if frame["frame"] == "event" and frame["event"]["event"] == kind]
+
+    def forwarder_active():
+        return agent.succeed("systemctl is-active macro-browser-net.service || true").strip() == "active"
+
+    with subtest("a lease starts gost as its own user, probed through the pool, and publishes the browser's network"):
+        agent.wait_for_open_port(${toString poolPort})
+        agent.wait_for_open_port(${toString sitePort})
+        send_agent_command("lease")
+        assert outcome("${ids.lease}") == {"area": "browser", "outcome": "residential"}, seen()
+        assert forwarder_active()
+        gost = agent.succeed("systemctl show -P MainPID macro-browser-net.service").strip()
+        assert agent.succeed(f"stat -c %U /proc/{gost}").strip() == "macro-browser-net"
+        # The probe went through the pool to the gateway.
+        agent.succeed("journalctl -o cat -u test-pool.service | grep -F 'pool ${toString poolPort} tunnel gateway.test:${toString sitePort}'")
+        # What the browser runs on: root's, world-readable, no credential.
+        assert agent.succeed(f"stat -c '%U %a' {published}").strip() == "root 644"
+        assert json.loads(agent.succeed(f"cat {published}")) == {
+            "mode": "residential", "country": "DE", "timeZone": "Europe/Berlin", "locale": "de-DE", "bypass": ["macro.test"],
+        }
+        # Chromium's port reaches the pool through gost.
+        before = int(agent.succeed(tunnels).strip())
+        assert "where:" in agent.succeed(via_forwarder)
+        agent.succeed(f"[ $({tunnels}) -gt {before} ]")
+
+    with subtest("the proxy's sign-in is root's and gost's alone"):
+        assert agent.succeed(f"stat -c '%U %a' {configuration}").strip() == "root 600"
+        agent.succeed(f"grep -q 'pool-pas[s]' {configuration}")
+        agent.fail(f"{sandboxed} cat {configuration}")
+        agent.fail(f"{sandboxed} ls /run/macro-browser-net")
+        agent.fail(f"{sandboxed} ls /run/credentials/macro-browser-net.service")
+        agent.fail(f"{sandboxed} grep -qs 'pool-pas[s]' {published}")
+        # Not in an outcome, a stored outcome, an argument or a log.
+        agent.fail("grep -q 'pool-pas[s]' ${events}")
+        agent.fail("grep -rq 'pool-pas[s]' /home/.system/teammate-guest")
+        agent.fail("grep -l 'pool-pas[s]' /proc/[0-9]*/cmdline")
+        agent.fail("journalctl -b | grep 'pool-pas[s]'")
+
+    with subtest("a lease whose pool is down falls back to direct, stops gost and says so"):
+        send_agent_command("leaseDown")
+        result = outcome("${ids.leaseDown}")
+        assert result["outcome"] == "fallback", result
+        fallback = result["fallback"]
+        assert (fallback["reason"], fallback["proxyId"], fallback["generation"]) == ("probeFailed", "${proxyId}", 4), fallback
+        assert {"event": "browserFallback", "fallback": fallback} in events_of("browserFallback"), frames()
+        assert not forwarder_active()
+        agent.fail(f"test -e {configuration}")
+        assert json.loads(agent.succeed(f"cat {published}"))["reason"] == "probeFailed"
+        agent.succeed("journalctl -u teammate-guest.service -o cat | grep -F 'browser network: direct fallback reason=probeFailed failure='")
+
+    with subtest("a lease the harness stops renewing falls back when it runs out"):
+        send_agent_command("leaseShort")
+        assert outcome("${ids.leaseShort}") == {"area": "browser", "outcome": "residential"}, seen()
+        wait_for("the lease running out", lambda event: event["kind"] == "frame" and event["frame"]["frame"] == "event"
+                 and event["frame"]["event"].get("fallback", {}).get("generation") == 5)
+        agent.wait_until_succeeds("! systemctl is-active --quiet macro-browser-net.service")
+        published_part = json.loads(agent.succeed(f"cat {published}"))
+        assert (published_part["reason"], published_part["failure"]) == ("unreachable", "expired"), published_part
+
+    with subtest("none stops gost and publishes direct, reporting the bytes gost moved"):
+        send_agent_command("leaseAgain")
+        assert outcome("${ids.leaseAgain}") == {"area": "browser", "outcome": "residential"}, seen()
+        agent.succeed(via_forwarder)
+        send_agent_command("none")
+        assert outcome("${ids.none}") == {"area": "browser", "outcome": "direct"}, seen()
+        assert not forwarder_active()
+        assert json.loads(agent.succeed(f"cat {published}")) == {
+            "mode": "direct", "reason": "noResidentialIp", "failure": None, "fallback": None,
+        }
+        assert any(event["totalBytes"] > 0 for event in events_of("browserUsage")), frames()
+        agent.fail("${pkgs.curl}/bin/curl -fsS --max-time 5 --proxy http://127.0.0.1:18118 http://site.test:${toString sitePort}/")
+
+    with subtest("gost never outlives the daemon"):
+        send_agent_command("leaseLast")
+        assert outcome("${ids.leaseLast}") == {"area": "browser", "outcome": "residential"}, seen()
+        agent.succeed("systemctl restart teammate-guest.service")
+        agent.fail("systemctl is-active --quiet macro-browser-net.service")
+        # The new daemon starts with nothing published, until the harness
+        # pushes the lease again.
+        agent.wait_until_succeeds(f"test ! -e {published}")
+        wait_for("a fourth hello", lambda event: event["kind"] == "frame" and event["connection"] == 4)
+
+    with subtest("a remove deletes the environment, unpublishes the network and leaves the agent stopped"):
         send_agent_command("remove")
         assert outcome("${ids.remove}") == {"area": "agent", "outcome": "removed"}, seen()
-        agent.succeed(f"test ! -e {agent_env} && test ! -e {browser_network}")
+        agent.succeed(f"test ! -e {agent_env} && test ! -e {published}")
         agent.wait_until_fails("systemctl is-active --quiet macro-agent.service", timeout=120)
         # Its path unit's restart finds no agent.env: it stays stopped.
         agent.succeed("systemctl start macro-agent-restart.service")
         agent.fail("systemctl is-active --quiet macro-agent.service")
+
+    agent_state = "/home/macro/agent/state"
+    gate = "/run/macro-agent-screen/driver"
+
+    with subtest("a take-over shuts the display gate and tells the agent"):
+        send_agent_command("take")
+        assert outcome("${ids.take}") == {"area": "screen", "outcome": "taken"}, seen()
+        assert agent.succeed(f"stat -c '%U %a' {gate}").strip() == "macro 644"
+        assert agent.succeed(f"cat {agent_state}/screen-driver") == "human:${drive}:${toString takenAtMs}\n"
+        record = json.loads(agent.succeed(f"cat {agent_state}/screen-drive.json"))
+        assert record == {"driveId": "${drive}", "driver": {"name": "Driver Name"}, "takenAt": "2025-12-05T00:00:00Z"}, record
+        for name in ["screen-driver", "screen-drive.json"]:
+            assert agent.succeed(f"stat -c '%U %a' {agent_state}/{name}").strip() == "macro 644"
+
+    with subtest("its hand-back tells the agent and opens the gate"):
+        send_agent_command("release")
+        assert outcome("${ids.release}") == {"area": "screen", "outcome": "released"}, seen()
+        agent.succeed(f"test ! -e {gate} && test ! -e {agent_state}/screen-driver")
+        record = json.loads(agent.succeed(f"cat {agent_state}/screen-drive.json"))
+        assert record["returnedAt"] == "2025-12-05T00:01:01Z" and record["note"] == "all yours", record
+        # Neither the driver's name nor the note is in a span or log.
+        agent.fail("journalctl -u teammate-guest.service | grep -q -e 'Driver Name' -e 'all yours'")
+
+    with subtest("an identify writes the harness id the captcha's take-over link reads"):
+        send_agent_command("identify")
+        assert outcome("${ids.identify}") == {"area": "screen", "outcome": "identified"}, seen()
+        assert agent.succeed(f"cat {agent_state}/harness-id") == "${harnessId}\n"
+        assert agent.succeed(f"stat -c '%U %a' {agent_state}/harness-id").strip() == "macro 644"
+
+    with subtest("a clipboard check reads the agent's secret marks"):
+        marks = f"{agent_state}/shared/clipboard-secrets"
+        agent.succeed(f"{as_agent} sh -c 'mkdir -p {marks} && echo 999999999999 > {marks}/1'")
+        send_agent_command("held")
+        assert outcome("${ids.held}") == {"area": "clipboard", "outcome": "secret"}, seen()
+        agent.succeed(f"rm {marks}/1")
+        send_agent_command("clear")
+        assert outcome("${ids.clear}") == {"area": "clipboard", "outcome": "clear"}, seen()
+
+    with subtest("a home rebuild with nothing to switch to says so"):
+        # No generation (home-activate wrote `none`): nothing runs.
+        send_agent_command("rebuild")
+        assert outcome("${ids.rebuild}") == {"area": "home", "outcome": "noConfiguration"}, seen()
+        # After a failed switch the image's rebuild runs again, and finds no
+        # home/flake.nix in the brain.
+        started = "systemctl show -P ExecMainStartTimestampMonotonic macro-home-rebuild"
+        before = agent.succeed(started).strip()
+        agent.succeed(f"{as_agent} sh -c 'echo switch-failed > /home/macro/agent/.local/state/macro-home/status'")
+        send_agent_command("rebuildFailed")
+        assert outcome("${ids.rebuildFailed}") == {"area": "home", "outcome": "noConfiguration"}, seen()
+        assert agent.succeed(started).strip() != before
 
     with subtest("acked outcomes are gone from the state"):
         agent.wait_until_succeeds(f"test -z \"$(ls -A {state}/outcomes)\"")
@@ -543,5 +810,30 @@ pkgs.testers.runNixOSTest {
         agent.fail(f"nsenter -t {pid} -m -- test -e {state}/credential")
         agent.fail(f"nsenter -t {pid} -m -- cat {state}/credential")
         agent.succeed(f"systemctl show macro-agent.service --property=InaccessiblePaths --value | grep -q {state}")
+
+    home_status = "/home/macro/agent/.local/state/macro-home/status"
+
+    def hello_after_restart(connection):
+        agent.succeed("systemctl restart teammate-guest.service")
+        # A read that blocked would hold the hello back past this.
+        wait_for(f"hello {connection}", lambda event: event["kind"] == "frame" and event["connection"] == connection, timeout=120)
+        return next(event["frame"]["hello"] for event in seen() if event["kind"] == "frame" and event["connection"] == connection)
+
+    with subtest("a Home Manager status planted as a FIFO never holds the hello back"):
+        agent.succeed(f"{as_agent} sh -c 'rm -f {home_status} && mkfifo {home_status}'")
+        hello = hello_after_restart(5)
+        assert hello["home"] == "noGeneration", hello
+        assert hello["build"]["commit"] == "${revision}", hello
+
+    with subtest("a Home Manager status planted as a symlink is not followed"):
+        # A file only root can read, which says `active`.
+        agent.succeed("echo active > /root/planted-status && chmod 600 /root/planted-status")
+        agent.succeed(f"{as_agent} sh -c 'rm -f {home_status} && ln -s /root/planted-status {home_status}'")
+        hello = hello_after_restart(6)
+        assert hello["home"] == "noGeneration", hello
+        # A regular file is read again.
+        agent.succeed(f"{as_agent} sh -c 'rm -f {home_status} && echo active > {home_status}'")
+        hello = hello_after_restart(7)
+        assert hello["home"] == "active", hello
   '';
 }

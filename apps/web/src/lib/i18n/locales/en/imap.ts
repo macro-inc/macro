@@ -33,6 +33,8 @@ export default {
   connectionUnavailable:
     'Could not verify the connection. Check the server settings and try again.',
   incoming: 'Incoming mail (IMAP)',
+  incomingShort: 'Incoming',
+  outgoingShort: 'Outgoing',
   outgoing: 'Outgoing mail (SMTP)',
   reconnect: 'Reconnect inbox',
   reconnectAction: 'Reconnect',
@@ -42,19 +44,22 @@ export default {
   connection: 'Connection',
   username: 'Username',
   emailAddress: 'Email address',
+  yourName: 'Your name',
+  yourNameHint: 'Shown to recipients',
+  addressHint:
+    'Enter the address of the inbox to connect. Macro looks up its mail servers.',
   serverSettings: 'Server settings',
+  mailServers: 'Mail servers',
   appPasswordHelp: 'Create an app password',
   password: 'Password or app password',
   separatePassword: 'Use a separate outgoing password',
   outgoingPassword: 'Outgoing password',
   tlsPort: '{{port}} (SSL/TLS)',
   startTlsPort: '{{port}} (STARTTLS)',
+  continue: 'Continue',
   continueWith: 'Continue with {{provider}}',
   noMailbox:
     '{{provider}} does not provide a mailbox Macro can connect to directly.',
-  connectsToServer: 'Macro will sign in to {{server}} to read and send mail.',
-  connectsToServers:
-    'Macro will sign in to {{incoming}} to read mail and {{outgoing}} to send it.',
   roleInbox: 'Inbox',
   roleSent: 'Sent',
   roleDrafts: 'Drafts',
@@ -77,6 +82,8 @@ export default {
   role: 'Role',
   syncFolder: 'Sync folder',
   saveSettings: 'Save settings',
+  senderName: 'Sender name',
+  senderNamePlaceholder: 'Your name',
   setupInstructions: '{{provider}} setup instructions',
   mailProvider: 'Mail provider',
   unsyncedFolders: {

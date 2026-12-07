@@ -14,7 +14,7 @@
 .tutorial-video-close:hover { background: color-mix(in srgb, var(--color-ink, #fff) 8%, transparent); color: var(--color-ink, #fff); }
 .tutorial-video-close:focus-visible { outline: 2px solid var(--color-ink, #fff); outline-offset: 2px; }
 .tutorial-video-close svg { width: 16px; height: 16px; }
-.tutorial-video-stage { position: relative; display: flex; flex: 1; min-height: 0; align-items: center; justify-content: center; margin: 0 8px 8px; overflow: hidden; border-radius: 12px; background: #000; }
+.tutorial-video-dialog .tutorial-video-stage { position: relative; display: flex; flex: 1; min-height: 0; align-items: center; justify-content: center; margin: 0 8px 8px; overflow: hidden; border-radius: 12px; background: #000; }
 .tutorial-video-stage video { display: block; width: 100%; max-height: 100%; object-fit: contain; outline: none; }
 /* Play hands focus to the video; show it for keyboards, inside the stage's rounded clip. */
 .tutorial-video-stage video:focus-visible { outline: 2px solid #fff; outline-offset: -4px; }
@@ -42,7 +42,7 @@
   .tutorial-video-dialog { width: calc(100vw - 16px); height: fit-content; border-radius: 14px; }
   .tutorial-video-titlebar { height: 44px; padding-left: 12px; }
   .tutorial-video-titlebar h2 { font-size: 13px; }
-  .tutorial-video-stage { aspect-ratio: 16 / 9; flex: none; margin: 0 4px 4px; border-radius: 10px; }
+  .tutorial-video-dialog .tutorial-video-stage { aspect-ratio: 16 / 9; flex: none; margin: 0 4px 4px; border-radius: 10px; }
   .tutorial-video-dialog .tutorial-video-play { height: 48px; gap: 8px; padding: 4px 16px 4px 4px; }
   .tutorial-video-disc { width: 40px; height: 40px; }
   .tutorial-video-play img { width: 36px; height: 36px; }

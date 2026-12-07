@@ -4,7 +4,7 @@ How Macro computers work: hosted VMs a team gets, each running macrod so it
 shows up in Settings → Runtimes like a paired machine. Computers are free for
 teams on a paid plan: nothing charges or bills a computer, and it stays until
 the team releases it or removes the agent teammate it was bought for. The code lives in
-`crates/hosted_runtimes` (see its `AGENTS.md` for navigation), with the control
+`crates/ai/teammates/hosted_runtimes` (see its `AGENTS.md` for navigation), with the control
 plane wired in `services/agent_harness_service/src/computers.rs` and the routes
 mounted by authentication_service.
 Their isolation and threat model is in
@@ -233,12 +233,26 @@ attempt, so a busy database never fails a computer or abandons an effect.
   An agent teammate's computer also wakes for what the teammate must hear
   about: a message that mentions it, a direct message to it, or a reply in a
   thread it posted in (the harness's `agent-teammate-wake` consumer of
-  `macro.messages`, `computers/agent_wake/messages.rs`); mail, through the
-  internal `POST /internal/computers/agents/{user_id}/wake`
-  (`computer_wake_client`); and its own schedules, which the pass wakes
-  within `SCHEDULE_LEAD` of `next_wake_at`. The teammate catches up on what
-  it missed once its streams reopen, and a one-off reminder that came due
-  while it slept fires late instead of being dropped.
+  `macro.messages`, `computers/agent_wake/messages.rs`); mail; and its own
+  schedules, which the pass wakes within `SCHEDULE_LEAD` of `next_wake_at`.
+  The teammate catches up on what it missed once its streams reopen, and a
+  one-off reminder that came due while it slept fires late instead of being
+  dropped.
+  These sources are moving, one per change, to one per-agent event log
+  (`crates/ai/teammates/teammate_events`; mail is on it): a producer emits a
+  `TeammateEvent` in the transaction that changes its own state, and a kind
+  that wakes asks for the wake in that same transaction (`hosted_runtimes`'
+  `AgentWakeRequests`). Mail emits `mail.received` where `agent_mailbox`
+  records it, and the teammate catches its mailbox up for each one. DMs and
+  mentions still wake through the consumer above, and the internal
+  `POST /internal/computers/agents/{user_id}/wake` (`computer_wake_client`)
+  stays until they move. The computer pulls the log by cursor with `GET
+  /computers/agents/me/events?after=<seq>&wait=<s>` (a long poll answered on
+  the log's commit `LISTEN`) and acks it with `POST
+  /computers/agents/me/events/ack`. A wake request keeps its first asker's
+  cause and traceparent (`wake_requested_cause`, `_traceparent`), and the
+  pass's `computer.overcommit.wake` span records the cause and joins that
+  trace.
   Wakes are admitted like starts and run through a per-host queue
   `max_concurrent_starts` wide; refused ones stay requested and the pass
   retries them, longest waiting first. The host agent does the rest on its
@@ -332,10 +346,12 @@ attempt, so a busy database never fails a computer or abandons an effect.
   first follow crash/restart. Re-enrollment re-keys the harness. Missing
   stop/destroy are idempotent successes.
 - **Reprovision**: `InstanceLost` recreates the guest from the fleet's
-  configured image for it (the agent image for an agent computer) with a fresh pairing for the same harness, on the data
+  configured image for it (the agent image for an agent computer) for the same harness, on the data
   disk the lost guest left (homes, Claude login and Docker data survive).
-  The new enrollment generation makes `macrod enroll` run again: it claims
-  the new pairing and replaces only the enrollment marker and credential.
+  The new enrollment generation makes the guest claim again: on a person's
+  computer `macrod enroll` claims a fresh pairing and replaces only the
+  enrollment marker and credential; on an agent's the teammate guest daemon
+  claims a new computer credential with the generation's guest secret.
 - **Data disk**: every computer has one, created with the guest and deleted
   by `Fleet::destroy` with it. Firecracker: the host agent creates the
   computer's `/home` volume (`homeDiskGib`) beside its copy-on-write root disk
@@ -352,38 +368,50 @@ attempt, so a busy database never fails a computer or abandons an effect.
   `image_upgrade::new_computer_shapes` (the computer spec's) and, for an
   upgrade, its computers' own: an image upgrade counts a host staged only once the image's goldens are ready on
   it, and stages on every admitting Firecracker host; the goldens pass
-  (`operator::goldens`, every 60 s) keeps the configured images' goldens
-  ready on every admitting Firecracker host. Placement does not yet look at
-  goldens.
+  (`operator::goldens`, every 60 s) keeps the goldens of the images new computers boot
+  ready on every admitting Firecracker host. The goldens prune (same module,
+  every 10 minutes) deletes through `HostImages` (`goldens`, `delete_golden`)
+  the goldens `KeptImages::verdict` lets go: images no family needs that
+  nothing on the host uses. Placement does not yet look at goldens.
 - **Images**: images are versioned names (`macro-box/<version>` on Firecracker,
-  `macro-box:<tag>` on Docker); `COMPUTERS_IMAGE` names the one new computers
-  get, `COMPUTERS_AGENT_IMAGE` the agent-mode build of the same guest
-  (`macro-box-agent/<version>`, `macro-box-agent:<tag>`) for agent teammates'
-  computers. Both are required; there is no fallback to the regular image.
-  Fleets hold them as `image::GuestImages` and pick with
-  `GuestImages::for_enrollment`: the agent image when the enrollment carries
-  an agent, so a recreated agent computer stays on it. An existing guest
+  `macro-box:<tag>` on Docker), in two families: regular computers and agent
+  teammates' (`macro-box-agent/<version>`). On Firecracker, each family's
+  desired image (`desired_image`, set through the control plane's `images`
+  area once its release is staged) is what a new computer of the family
+  boots, and the image convergence pass upgrades running ones onto it
+  (`hosted_runtimes::domain::image_admin`). A local Docker fleet boots its
+  configured `COMPUTERS_IMAGE` / `COMPUTERS_AGENT_IMAGE` tags. Both reach
+  the operator as `image::NewComputerImages`, which picks by the computer's
+  role, so a recreated agent computer stays an agent one; a family without
+  a desired image fails the create rather than fall back. An existing guest
   keeps the image it records. `hosted_runtime.image` records the image each computer was created
   from (`Fleet::create` returns it, stamped as `user.macro.image` /
-  `macro.image` on the guest). Updating running computers to a new image is
-  not built yet; it will be a fleet-wide rollout, not a per-computer API.
-- **Enrollment**: `Enrollment { computer_id, generation, pairing_id, device_secret, name, deployment, traceparent }`
-  is the one-time `user.macro.enrollment` JSON or Docker file. `deployment`
+  `macro.image` on the guest).
+- **Enrollment**: `Enrollment { computer_id, generation, claim, name, deployment, traceparent }`
+  is the one-time `user.macro.enrollment` JSON or Docker file. `claim`
+  (`EnrollmentClaim`, flattened and tagged by `role`) is a person's computer's
+  harness pairing (`pairing_id`, `device_secret`), which macrod claims, or an
+  agent's `guest_secret`, which the teammate guest daemon claims its computer
+  credential with; an agent's computer gets its team harness
+  (`create_hosted_harness`) but no pairing. `deployment`
   (agent harness, document storage, app and egress URLs) comes from the
-  injected `DeploymentSource` for each enrollment and is never stored; the device secret
-  is never stored in `hosted_runtime`, outbox effects, timers, or logs, and the
-  fleet copy is removed by `clear_enrollment` after macrod connects.
+  injected `DeploymentSource` for each enrollment and is never stored; neither
+  secret is stored in `hosted_runtime`, outbox effects, timers, or logs (the
+  guest secret only as its hash), and the fleet copy is removed by
+  `clear_enrollment` once the computer connects.
   `Effect::Create { host, start, generation: EnrollmentGeneration }` carries no
   issuance material. `hosted_runtime.enrollment_generation` starts at zero and
   is reserved and advanced inside `ComputerRepo::apply`, atomically with the
   transition and Create outbox insert. First provisioning reserves 1; retries
   keep that generation even when creation or issuance fails. `InstanceLost`
   reserves its successor.
-  Fleet Create checks the persisted generation and pairing identity before
-  polling `FleetEnrollment::issue`: an already-claimed guest completes without
-  issuance or re-keying. An unclaimed guest receives a fresh pairing and a
-  restart of the enrollment and macrod units so its enroll oneshot applies the
-  replacement values without rebooting a running guest. A stopped guest starts
+  Fleet Create checks the persisted generation and claim before
+  polling `FleetEnrollment::issue`: an already-claimed guest (a person's
+  recorded pairing claimed, an agent's guest claim of the generation made)
+  completes without issuance or re-keying. An unclaimed guest receives a
+  fresh enrollment and a restart of its enrollment: the enroll and macrod
+  units on a person's computer, `teammate-guest.service` on an agent's, so it
+  applies the replacement values without rebooting a running guest. A stopped guest starts
   normally. Creation runs under the per-computer enrollment guard
   (`hosted-enrollment:<computer UUID>` advisory key), also taken by the harness
   claim transaction. Claims recheck the device-secret hash after acquiring it.
@@ -416,7 +444,7 @@ attempt, so a busy database never fails a computer or abandons an effect.
   to the agent's inviter by the agent's name, but only when it failed: macrod
   connecting doesn't start the agent, so "<name> is ready" is sent by the auth
   service when the agent first reports online (`POST /team_agents/me/online`,
-  `crates/team_agents/AGENTS.md`), under the same notification id.
+  `crates/ai/teammates/team_agents/AGENTS.md`), under the same notification id.
 - **Failed first start**: the first start lasts until setup completes and,
   for an agent teammate's computer, until the agent reports online
   (`awaiting_agent`; the report applies `AgentOnline`, and an
@@ -452,7 +480,7 @@ through its `AgentEnrollmentSource` (team_agents' `issue_enrollment`, which
 rotates the agent's key) and sends it as `agent.deliver`, after
 `runtime.install` of the desired runtime when the guest has none.
 Each connection hands it over again until the agent reports online.
-After that, only an operator's redelivery (`hosted_runtimes::domain::agent_redelivery`,
+After that, only an operator's redelivery (`hosted_runtimes_core::agent_redelivery`,
 `teammates_admin computers redeliver`) hands a running agent its environment
 again, issued with team_agents' `redeliver_enrollment`, which keeps the
 agent's previous key until it reports online with the new one.
@@ -535,13 +563,14 @@ One computer's first setup is one trace, rooted at the purchase (Buy computer). 
   tracer: `computer.setup.create` (conversion → guest
   booting, including outbox and capacity waits), `computer.setup.boot` (→ first macrod connection) and the total
   `computer.setup`; for an agent teammate also `computer.setup.agent_handoff`
-  (→ macrod took the agent, `Event::AgentDelivered` from the finished hand-off) and `computer.setup.agent_start` (→ the agent
+  (→ the guest daemon took the agent, `Event::AgentDelivered` from the finished hand-off) and `computer.setup.agent_start` (→ the agent
   online). Work parents under the purchase for the whole first start
   (`ComputerState::first_start`), so the hand-off joins the setup trace. They carry `computer_id`, `team_id`, `catalog_entry`, `host_id`,
   `generation` and `capacity_waited`. A rolled-back
   transaction can export a wait that a retry exports again.
-- `Enrollment.traceparent` carries the setup context to macrod; see
-  `crates/coding_agent_worker/AGENTS.md`.
+- `Enrollment.traceparent` carries the setup context to macrod on a person's
+  computer; an agent's setup trace reaches its start through the
+  `agent.deliver` envelope's `traceparent`.
 - Fleet work and agents work emit one span per claimed effect, with errors
   marked even when retry scheduling succeeds.
 - Metrics: `computer.setup.phase.duration` (seconds, by `phase`),

@@ -1,9 +1,11 @@
-//! `Firecracker image rollout` — rolls a new guest image onto chosen running
-//! Firecracker computers (`hosted_runtimes::domain::image_upgrade`), by hand
-//! (`workflow_dispatch`). Development only: `environment` accepts only `dev`,
-//! checked before anything else runs.
+//! `Firecracker image rollout` — builds a guest image and makes it the image
+//! every teammate computer of an environment runs, through the environment's
+//! teammates control plane (`teammates_admin images`). By hand
+//! (`workflow_dispatch`, `dev` or `prod`) or on a schedule (the dev image
+//! cadence: dev, the workflow's main commit, `macro-box/<UTC date>n`).
 //!
-//! 1. `validate`: the inputs. The image version is immutable
+//! 1. `validate`: what to roll out (the inputs, or the schedule's), then
+//!    checks it. The image version is immutable
 //!    (`<name>/<YYYY-MM-DD><letter>`, never a branch or `latest`), built from a
 //!    full commit SHA on `main` at or after the agent trace wiring (#12046).
 //! 2. `check-teammate`: `packages/teammate`'s typecheck and tests at the image
@@ -11,24 +13,24 @@
 //!    changes green apart can break it together on `main`, so the image is
 //!    never built from a commit they fail on. Runs on a reused version too,
 //!    since it is only an install and the package's checks.
-//! 3. `build`: build a portable `image-upgrade` from the workflow's commit
+//! 3. `build`: build a static `teammates_admin` from the workflow's commit
 //!    and record its checksum. Build `.#macro-box-firecracker` at the image
 //!    commit and publish the compressed files and digests to the cache bucket.
 //!    Reuse the manifest for an already published version from that commit.
-//! 4. `roll out`: on the in-VPC migrator runner, with the environment's
-//!    database URL, verify the binary, presign the files, record the upgrade
-//!    through `hosted_runtimes`' `image-upgrade` (on the named computers,
-//!    or with none named every agent computer in the environment), then wait
-//!    for it. The control plane's upgrade pass stages the image on the hosts,
-//!    moves idle computers `batch_size` at a time, and rolls a computer back
-//!    (pausing the upgrade) when macrod does not come back.
+//! 4. `roll out`: with only the environment's `TEAMMATES_OPERATOR_KEY`, read
+//!    from agent-harness-service's Doppler config (`dev` or `prd`; no
+//!    database or AWS access; prod only from `main` by a repository admin or
+//!    maintainer, checked in `validate`): `images publish`,
+//!    `images wait-staged` until every admitting host has staged it, then
+//!    `images set-desired` for the agent and regular families. The control
+//!    plane converges every computer; no computer list or batch size.
 
 use gh_workflow::expr::typed::{
     JobHandle, JobOutput, StepHandle, StepOutput, Str, always, github, input,
 };
 use gh_workflow::{
-    Concurrency, Env, Event, Job, Level, Permissions, Run, Step, Workflow, WorkflowDispatch,
-    WorkflowInput,
+    Concurrency, Env, Event, Job, Level, Permissions, Run, Schedule, Step, Workflow,
+    WorkflowDispatch, WorkflowInput,
 };
 
 use crate::workflows::actions::{ActionsCheckout, ActionsDownloadArtifact};
@@ -37,7 +39,40 @@ use crate::workflows::{runners, steps, vars};
 #[cfg(test)]
 mod test;
 
-const VALIDATE: JobHandle<()> = JobHandle::new("validate", ());
+/// What the run rolls out, resolved from the inputs or the schedule.
+struct ValidateOutputs {
+    environment: JobOutput<Str>,
+    image_version: JobOutput<Str>,
+    source_sha: JobOutput<Str>,
+}
+const VALIDATE: JobHandle<ValidateOutputs> = JobHandle::new(
+    "validate",
+    ValidateOutputs {
+        environment: JobOutput::new("validate", "environment"),
+        image_version: JobOutput::new("validate", "image_version"),
+        source_sha: JobOutput::new("validate", "source_sha"),
+    },
+);
+
+struct ResolveOutputs {
+    environment: StepOutput<Str>,
+    image_version: StepOutput<Str>,
+    source_sha: StepOutput<Str>,
+}
+const RESOLVE: StepHandle<ResolveOutputs> = StepHandle::new(
+    "resolve",
+    ResolveOutputs {
+        environment: StepOutput::new("resolve", "environment"),
+        image_version: StepOutput::new("resolve", "image_version"),
+        source_sha: StepOutput::new("resolve", "source_sha"),
+    },
+);
+
+/// The dev image cadence: weekdays at 06:30 UTC, when little else is building.
+const DEV_CADENCE: &str = "30 6 * * 1-5";
+
+/// How long the hosts may take to stage an image: a download and the goldens.
+const STAGE_TIMEOUT_MINUTES: u32 = 180;
 const CHECK_TEAMMATE: JobHandle<()> = JobHandle::new("check-teammate", ());
 
 struct BuildOutputs {
@@ -75,62 +110,34 @@ pub fn firecracker_image_rollout() -> Workflow {
             contents: Some(Level::Read),
             ..Default::default()
         })
-        .on(Event::default().workflow_dispatch(
-            WorkflowDispatch::default()
-                .add_input(
-                    "environment",
-                    WorkflowInput::choice(["dev"])
-                        .description("Where to roll out; dev only")
-                        .required(true),
-                )
-                .add_input(
-                    "image_version",
-                    WorkflowInput::string()
-                        .description("Immutable image version, e.g. macro-box/2026-11-24a")
-                        .required(true),
-                )
-                .add_input(
-                    "source_sha",
-                    WorkflowInput::string()
-                        .description("Full commit SHA on main the image is built from")
-                        .required(true),
-                )
-                .add_input(
-                    "computers",
-                    WorkflowInput::string()
-                        .description(
-                            "Computer ids, comma-separated, in the order they move; \
-                             empty: every agent computer in the environment",
-                        )
-                        .required(false)
-                        .default(""),
-                )
-                .add_input(
-                    "batch_size",
-                    WorkflowInput::choice(["1", "2", "3", "4", "5"])
-                        .description("Computers under way at once")
-                        .required(true)
-                        .default("1"),
-                )
-                .add_input(
-                    "idle_wait_minutes",
-                    WorkflowInput::string()
-                        .description("How long a computer may stay in use before it is skipped")
-                        .required(true)
-                        .default("30"),
-                )
-                .add_input(
-                    "reconnect_timeout_minutes",
-                    WorkflowInput::string()
-                        .description("How long macrod has after a boot before a rollback")
-                        .required(true)
-                        .default("10"),
-                ),
-        ))
+        .on(Event::default()
+            .add_schedule(Schedule::new(DEV_CADENCE))
+            .workflow_dispatch(
+                WorkflowDispatch::default()
+                    .add_input(
+                        "environment",
+                        WorkflowInput::choice(["dev", "prod"])
+                            .description("Where the image rolls out")
+                            .required(true),
+                    )
+                    .add_input(
+                        "image_version",
+                        WorkflowInput::string()
+                            .description("Immutable image version, e.g. macro-box/2026-11-24a")
+                            .required(true),
+                    )
+                    .add_input(
+                        "source_sha",
+                        WorkflowInput::string()
+                            .description("Full commit SHA on main the image is built from")
+                            .required(true),
+                    ),
+            ))
         .concurrency(
+            // A scheduled run has no inputs: it is dev's.
             Concurrency::new(format!(
                 "firecracker-image-rollout-{}",
-                input::<Str>("environment")
+                input::<Str>("environment").or_else("dev")
             ))
             .cancel_in_progress(false),
         )
@@ -140,21 +147,14 @@ pub fn firecracker_image_rollout() -> Workflow {
         .add_job("roll-out", roll_out())
 }
 
-/// The inputs as the scripts read them.
-fn with_inputs(step: Step<Run>) -> Step<Run> {
-    step.add_env(Env::new("ENVIRONMENT", input::<Str>("environment")))
-        .add_env(Env::new("IMAGE_VERSION", input::<Str>("image_version")))
-        .add_env(Env::new("SOURCE_SHA", input::<Str>("source_sha")))
-        .add_env(Env::new("COMPUTERS", input::<Str>("computers")))
-        .add_env(Env::new("BATCH_SIZE", input::<Str>("batch_size")))
+/// What the run rolls out, as the scripts read it, from `validate`.
+fn with_rollout(step: Step<Run>) -> Step<Run> {
+    step.add_env(Env::new("ENVIRONMENT", VALIDATE.outputs.environment.read()))
         .add_env(Env::new(
-            "IDLE_WAIT_MINUTES",
-            input::<Str>("idle_wait_minutes"),
+            "IMAGE_VERSION",
+            VALIDATE.outputs.image_version.read(),
         ))
-        .add_env(Env::new(
-            "RECONNECT_TIMEOUT_MINUTES",
-            input::<Str>("reconnect_timeout_minutes"),
-        ))
+        .add_env(Env::new("SOURCE_SHA", VALIDATE.outputs.source_sha.read()))
 }
 
 /// The bucket and its credentials, for the steps that touch the image files.
@@ -174,14 +174,47 @@ fn validate() -> Job {
         .timeout_minutes(10u32)
         // One commit: the script fetches main's commits itself. A full checkout
         // fetches every branch's history and can outlast the job's timeout.
+        .add_output(
+            VALIDATE.outputs.environment.name(),
+            RESOLVE.outputs.environment.read(),
+        )
+        .add_output(
+            VALIDATE.outputs.image_version.name(),
+            RESOLVE.outputs.image_version.read(),
+        )
+        .add_output(
+            VALIDATE.outputs.source_sha.name(),
+            RESOLVE.outputs.source_sha.read(),
+        )
         .add_step(steps::checkout(false, false))
-        .add_step(with_inputs(
-            Step::new("Check the inputs")
+        .add_step(
+            Step::new("Resolve what to roll out")
+                .run(include_str!("scripts/firecracker_image_rollout_resolve.sh"))
+                .id(RESOLVE.id())
+                .shell("bash")
+                .add_env(Env::new("EVENT_NAME", github().event_name()))
+                .add_env(Env::new("INPUT_ENVIRONMENT", input::<Str>("environment")))
+                .add_env(Env::new(
+                    "INPUT_IMAGE_VERSION",
+                    input::<Str>("image_version"),
+                ))
+                .add_env(Env::new("INPUT_SOURCE_SHA", input::<Str>("source_sha"))),
+        )
+        .add_step(
+            Step::new("Check what to roll out")
                 .run(include_str!(
                     "scripts/firecracker_image_rollout_validate.sh"
                 ))
-                .shell("bash"),
-        ))
+                .shell("bash")
+                .add_env(Env::new("ENVIRONMENT", RESOLVE.outputs.environment.read()))
+                .add_env(Env::new(
+                    "IMAGE_VERSION",
+                    RESOLVE.outputs.image_version.read(),
+                ))
+                .add_env(Env::new("SOURCE_SHA", RESOLVE.outputs.source_sha.read()))
+                // To read the dispatcher's role for a prod rollout.
+                .add_env(Env::new("GH_TOKEN", github().token())),
+        )
 }
 
 /// The toolchain comes from the workflow's commit, as in [`build`]; the
@@ -205,7 +238,7 @@ fn check_teammate() -> Job {
         .add_step(steps::setup_dev_shell())
         .add_step(
             ActionsCheckout::new("Checkout the image's commit")
-                .r#ref(input::<Str>("source_sha"))
+                .r#ref(VALIDATE.outputs.source_sha.read())
                 .persist_credentials(false)
                 .clean(false)
                 .step(),
@@ -254,15 +287,18 @@ fn build() -> Job {
             Step::new("Build the rollout CLI")
                 .run(include_str!("scripts/build_rollout_cli.sh"))
                 .id(BUILD_CLI.id())
-                .add_env(("CLI_PACKAGE", "hosted_runtimes"))
-                .add_env(("CLI_BIN", "image-upgrade"))
-                .add_env(("CLI_FEATURE", "image-upgrade-cli"))
+                .add_env(("CLI_PACKAGE", "teammates_admin"))
+                .add_env(("CLI_BIN", "teammates_admin"))
+                // Without `mail`, which links Kafka's C library; `operator`
+                // is what gives it `--env` and `images`.
+                .add_env(("CLI_DEFAULT_FEATURES", "false"))
+                .add_env(("CLI_FEATURE", "operator"))
                 .shell("bash"),
         )
         .add_step(steps::upload_artifact(CLI_ARTIFACT, CLI_PATH))
         .add_step(
             ActionsCheckout::new("Checkout the image's commit")
-                .r#ref(input::<Str>("source_sha"))
+                .r#ref(VALIDATE.outputs.source_sha.read())
                 .persist_credentials(false)
                 .clean(false)
                 .step(),
@@ -272,7 +308,7 @@ fn build() -> Job {
                 .run(include_str!("scripts/firecracker_image_store_snapshot.sh"))
                 .shell("bash"),
         )
-        .add_step(with_bucket(with_inputs(
+        .add_step(with_bucket(with_rollout(
             Step::new("Build, hash and publish the image")
                 .run(include_str!("scripts/firecracker_image_rollout_build.sh"))
                 .shell("bash"),
@@ -301,10 +337,13 @@ fn build() -> Job {
 
 fn roll_out() -> Job {
     Job::default()
-        .name(format!("Roll out ({})", input::<Str>("environment")))
-        .needs(vec![BUILD.to_string()])
-        .runs_on(runners::DB_MIGRATOR)
-        .timeout_minutes(360u32)
+        .name(format!(
+            "Roll out ({})",
+            VALIDATE.outputs.environment.read()
+        ))
+        .needs(vec![VALIDATE.to_string(), BUILD.to_string()])
+        .runs_on(runners::Runner::Small.to_string())
+        .timeout_minutes(STAGE_TIMEOUT_MINUTES + 30)
         .add_env(("FILES_DIR", FILES_PATH.as_str()))
         .add_env(("CLI_DIR", CLI_PATH.as_str()))
         .add_step(steps::download_artifacts(FILES_PATH, Some(FILES_ARTIFACT)))
@@ -314,11 +353,13 @@ fn roll_out() -> Job {
                 .path(CLI_PATH.as_str())
                 .step(),
         )
-        .add_step(with_bucket(with_inputs(
-            Step::new("Record the upgrade and wait for it")
+        .add_step(with_rollout(
+            Step::new("Publish the image, wait until it is staged, set it desired")
                 .run(include_str!("scripts/firecracker_image_rollout_run.sh"))
                 .shell("bash")
                 .add_env(("CLI_SHA256", BUILD.outputs.cli_sha256.read()))
+                .add_env(("STAGE_TIMEOUT_MINUTES", STAGE_TIMEOUT_MINUTES.to_string()))
+                .add_env(Env::new("DOPPLER_TOKEN", vars::DOPPLER_TOKEN))
                 .add_env(Env::new(
                     "RUN_URL",
                     format!(
@@ -328,5 +369,5 @@ fn roll_out() -> Job {
                         github().run_id()
                     ),
                 )),
-        )))
+        ))
 }

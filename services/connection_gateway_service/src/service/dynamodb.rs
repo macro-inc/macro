@@ -1,3 +1,4 @@
+use crate::constants::CONNECTION_ROW_TTL;
 use crate::model::connection::StoredConnectionEntity;
 use crate::model::tracking::{EntityConnection, UserEntityConnection};
 use crate::service::connection::{ConnectionManager, ConnectionRepo};
@@ -7,9 +8,10 @@ use aws_sdk_dynamodb::error::ProvideErrorMetadata;
 use aws_sdk_dynamodb::types::{AttributeValue, ReturnValue};
 use ensure_exists::dynamodb::{CreateTableErr, DefineTable, DynamoClientWrapper};
 use ensure_exists::{DoesExist, EnsureExists};
+use entity_kind::{Entity, EntityType};
 use macro_env_var::env_var;
-use model_entity::{Entity, EntityType};
 use std::collections::HashMap;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 env_var! {
     #[derive(Debug, Clone)]
@@ -101,6 +103,39 @@ const ENTRY_ATTRIBUTES: [&str; 5] = [
     "user_id",
 ];
 
+/// The attribute the table's TTL deletes a row by, in Unix epoch seconds.
+const EXPIRES_AT: &str = "expires_at";
+
+fn now_millis() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_millis() as u64
+}
+
+/// The `expires_at` of a row written or refreshed at `millis`.
+fn expires_at(millis: u64) -> AttributeValue {
+    AttributeValue::N((millis / 1000 + CONNECTION_ROW_TTL.as_secs()).to_string())
+}
+
+/// Whether a row is past its `expires_at` at `now` (epoch seconds). DynamoDB
+/// deletes expired rows only eventually, so reads check too. A row without
+/// one, written before rows carried it, never expires here.
+fn is_expired(item: &HashMap<String, AttributeValue>, now: u64) -> bool {
+    item.get(EXPIRES_AT)
+        .and_then(|value| value.as_n().ok())
+        .and_then(|value| value.parse::<u64>().ok())
+        .is_some_and(|expires_at| expires_at <= now)
+}
+
+/// The item stored for `entry`, stamped to expire [CONNECTION_ROW_TTL] after
+/// it was created.
+fn entry_item(entry: &StoredConnectionEntity) -> Result<HashMap<String, AttributeValue>> {
+    let mut item: HashMap<String, AttributeValue> = serde_dynamo::to_item(entry)?;
+    item.insert(EXPIRES_AT.to_owned(), expires_at(entry.created_at));
+    Ok(item)
+}
+
 /// A row in the table that does not read as a connection entry.
 #[derive(Debug, PartialEq, Eq)]
 struct MalformedRow {
@@ -114,17 +149,17 @@ struct MalformedRow {
     missing: Vec<&'static str>,
 }
 
-/// Rows read from the table, split into connection entries and the rows that
-/// are not one.
+/// Unexpired rows read from the table, split into connection entries and the
+/// rows that are not one.
 #[derive(Debug, Default)]
 struct ReadRows {
     entries: Vec<StoredConnectionEntity>,
     malformed: Vec<MalformedRow>,
 }
 
-fn read_rows(items: Vec<HashMap<String, AttributeValue>>) -> Result<ReadRows> {
+fn read_rows(items: Vec<HashMap<String, AttributeValue>>, now: u64) -> Result<ReadRows> {
     let mut rows = ReadRows::default();
-    for item in items {
+    for item in items.into_iter().filter(|item| !is_expired(item, now)) {
         let key = |name: &str| {
             item.get(name)
                 .and_then(|value| value.as_s().ok())
@@ -155,7 +190,7 @@ impl DynamoDbConnectionGatewayPersistence {
         &self,
         items: Vec<HashMap<String, AttributeValue>>,
     ) -> Result<Vec<StoredConnectionEntity>> {
-        let ReadRows { entries, malformed } = read_rows(items)?;
+        let ReadRows { entries, malformed } = read_rows(items, now_millis() / 1000)?;
         for row in malformed {
             if row.missing.is_empty() {
                 tracing::warn!(
@@ -221,7 +256,7 @@ impl ConnectionRepo for DynamoDbConnectionGatewayPersistence {
         connection: UserEntityConnection<'_>,
     ) -> Result<StoredConnectionEntity> {
         let stored_connection = StoredConnectionEntity::from(connection);
-        let item = serde_dynamo::to_item(stored_connection.clone())?;
+        let item = entry_item(&stored_connection)?;
         self.client
             .put_item()
             .table_name(self.table_exists.as_ref())
@@ -404,6 +439,7 @@ impl ConnectionRepo for DynamoDbConnectionGatewayPersistence {
         let mut names = HashMap::new();
         names.insert("#last_ping".to_string(), "last_ping".to_string());
         names.insert("#entity_type".to_string(), "entity_type".to_string());
+        names.insert("#expires_at".to_string(), EXPIRES_AT.to_string());
 
         let res = match self
             .client
@@ -411,10 +447,11 @@ impl ConnectionRepo for DynamoDbConnectionGatewayPersistence {
             .table_name(self.table_exists.as_ref())
             .key("PK", AttributeValue::S(pk.clone()))
             .key("SK", AttributeValue::S(sk.clone()))
-            .update_expression("SET #last_ping = :timestamp")
+            .update_expression("SET #last_ping = :timestamp, #expires_at = :expires_at")
             .condition_expression("attribute_exists(#entity_type)")
             .set_expression_attribute_names(Some(names))
             .expression_attribute_values(":timestamp", AttributeValue::N(timestamp.to_string()))
+            .expression_attribute_values(":expires_at", expires_at(timestamp))
             .return_values(ReturnValue::AllNew)
             .send()
             .await
@@ -451,16 +488,18 @@ impl ConnectionRepo for DynamoDbConnectionGatewayPersistence {
         let mut names = HashMap::new();
         names.insert("#last_ping".to_string(), "last_ping".to_string());
         names.insert("#entity_type".to_string(), "entity_type".to_string());
+        names.insert("#expires_at".to_string(), EXPIRES_AT.to_string());
 
         self.client
             .update_item()
             .table_name(self.table_exists.as_ref())
             .key("PK", AttributeValue::S(pk))
             .key("SK", AttributeValue::S(sk))
-            .update_expression("SET #last_ping = :timestamp")
+            .update_expression("SET #last_ping = :timestamp, #expires_at = :expires_at")
             .condition_expression("attribute_exists(#entity_type)")
             .set_expression_attribute_names(Some(names))
             .expression_attribute_values(":timestamp", AttributeValue::N(timestamp.to_string()))
+            .expression_attribute_values(":expires_at", expires_at(timestamp))
             .send()
             .await
             .map_err(|e| {
@@ -474,6 +513,57 @@ impl ConnectionRepo for DynamoDbConnectionGatewayPersistence {
                     anyhow::anyhow!("Failed to update user connection last_ping: {}", e)
                 }
             })?;
+
+        Ok(())
+    }
+
+    async fn refresh_connection_expiry(&self, connection_id: &str) -> Result<()> {
+        let rows = self
+            .client
+            .query()
+            .table_name(self.table_exists.as_ref())
+            .index_name(CONNECTION_ID_GSI)
+            .key_condition_expression("SK = :connection_id")
+            .expression_attribute_values(
+                ":connection_id",
+                AttributeValue::S(connection_id.to_string()),
+            )
+            .projection_expression("PK, SK")
+            .send()
+            .await?
+            .items
+            .unwrap_or_default();
+        let expires_at = expires_at(now_millis());
+
+        for row in rows {
+            let (Some(pk), Some(sk)) = (row.get("PK"), row.get("SK")) else {
+                continue;
+            };
+            match self
+                .client
+                .update_item()
+                .table_name(self.table_exists.as_ref())
+                .key("PK", pk.clone())
+                .key("SK", sk.clone())
+                .update_expression("SET #expires_at = :expires_at")
+                // Never re-create a row deleted since the query.
+                .condition_expression("attribute_exists(#entity_type)")
+                .expression_attribute_names("#expires_at", EXPIRES_AT)
+                .expression_attribute_names("#entity_type", "entity_type")
+                .expression_attribute_values(":expires_at", expires_at.clone())
+                .send()
+                .await
+            {
+                Ok(_) => {}
+                Err(e)
+                    if e.as_service_error().and_then(|se| se.code())
+                        == Some("ConditionalCheckFailedException") => {}
+                Err(e) => {
+                    return Err(aws_sdk_dynamodb::Error::from(e))
+                        .context("failed to refresh row expiry");
+                }
+            }
+        }
 
         Ok(())
     }
