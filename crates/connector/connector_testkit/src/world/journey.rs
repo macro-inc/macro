@@ -12,7 +12,7 @@ use connector_core::ports::inbound::Connections;
 use connector_core::provider_def::{ConnectDef, FormCredential, ProviderDef};
 
 use super::World;
-use super::call::{api_request, fixed_api_host, mcp_endpoint_url, placeholders};
+use super::call::{api_request, fixed_api_host, mcp_endpoint_path, placeholders};
 use super::caps::{self, Caps};
 use crate::modes::Mode;
 use crate::vendor::{Consent, StreamMode};
@@ -519,13 +519,12 @@ fn check_audit(
             entry.host
         );
     }
-    if let Some(endpoint) = mcp_endpoint_url(mode) {
+    if let Some(endpoint) = mcp_endpoint_path(mode) {
         // `/` is the MCP endpoint: the path sent is the endpoint's.
         check!(
-            entry.path == endpoint.path(),
-            "audit: path {} isn't the MCP endpoint's {}",
-            entry.path,
-            endpoint.path()
+            entry.path == endpoint,
+            "audit: path {} isn't the MCP endpoint's {endpoint}",
+            entry.path
         );
     } else {
         check!(

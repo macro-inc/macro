@@ -35,23 +35,23 @@ impl State {
         let path = seen.url.path();
         let get = seen.method == http::Method::GET;
         let post = seen.method == http::Method::POST;
-        if Some(host) == m.server.host_str() {
-            let metadata = m.resource_metadata_url();
+        if let Some((server, _)) = m.server_at(host) {
+            let metadata = Mcp::resource_metadata_url(&server);
             if get && seen.url.as_str().split('?').next() == Some(metadata.as_str()) {
                 return wire::json_with(
                     200,
                     &[("cache-control", CACHE.into())],
                     &json!({
-                        "resource": m.resource,
+                        "resource": m.resource_of(&server),
                         "authorization_servers": [m.issuer],
                         "scopes_supported": m.scopes,
                         "bearer_methods_supported": ["header"],
                     }),
                 );
             }
-            if path == m.server.path() {
+            if path == server.path() {
                 return if post {
-                    self.rpc(v, m, seen)
+                    self.rpc(v, m, &server, seen)
                 } else {
                     wire::json_with(
                         405,
@@ -179,10 +179,11 @@ impl State {
     }
 
     /// The JSON-RPC endpoint.
-    fn rpc(&mut self, v: usize, m: &Mcp, seen: &Seen) -> Response<Bytes> {
-        let metadata = m.resource_metadata_url();
+    fn rpc(&mut self, v: usize, m: &Mcp, server: &Url, seen: &Seen) -> Response<Bytes> {
+        let metadata = Mcp::resource_metadata_url(server);
+        let resource = m.resource_of(server);
         let challenge = match self.token_grant(v, wire::bearer(seen), &[GrantKind::OAuth]) {
-            Ok(g) if self.grants[g].resource.as_deref() == Some(m.resource.as_str()) => None,
+            Ok(g) if self.grants[g].resource.as_deref() == Some(resource.as_str()) => None,
             Ok(_) | Err(Dead::Unknown | Dead::Expired | Dead::Revoked) => Some(format!(
                 r#"Bearer error="invalid_token", resource_metadata="{metadata}""#
             )),
@@ -203,7 +204,7 @@ impl State {
         if let Some(bad) = &self.vendors[v].misbehave {
             return misbehaving(bad, Some(&metadata));
         }
-        rpc_answer(m.server.host_str().unwrap_or_default(), seen)
+        rpc_answer(server.host_str().unwrap_or_default(), seen)
     }
 
     /// The document an authorize request at a CIMD server names by its

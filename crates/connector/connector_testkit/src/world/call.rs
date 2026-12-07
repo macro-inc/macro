@@ -196,6 +196,24 @@ pub fn mcp_endpoint_url(mode: &Mode) -> Option<url::Url> {
     url::Url::parse(&format!("{}{endpoint}", api.base_url.trim_end_matches('/'))).ok()
 }
 
+/// The path of `mode`'s MCP endpoint, where a request to `/` goes, also
+/// when the base URL's host has a placeholder (one server per account).
+/// `None` for a REST API.
+pub fn mcp_endpoint_path(mode: &Mode) -> Option<String> {
+    if let ConnectTarget::McpServer(url) = &mode.target {
+        return Some(url.path().to_owned());
+    }
+    let api = mode.resolved.as_ref()?.api.as_ref()?;
+    let endpoint = api.mcp_endpoint.as_deref()?;
+    let rest = api.base_url.split_once("://")?.1;
+    let base_path = rest.find('/').map_or("", |i| &rest[i..]);
+    let joined = format!(
+        "https://host.example{}{endpoint}",
+        base_path.trim_end_matches('/')
+    );
+    url::Url::parse(&joined).ok().map(|u| u.path().to_owned())
+}
+
 /// The host `mode`'s path-only calls go to (its base URL's), when it
 /// doesn't depend on the connection (no placeholder).
 pub fn fixed_api_host(mode: &Mode) -> Option<String> {

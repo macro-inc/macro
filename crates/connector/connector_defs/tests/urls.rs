@@ -39,6 +39,10 @@ use serde_json::{Value, json};
 use url::Url;
 
 const SEED: u64 = 0x0b2;
+/// How a per-account server's recorded discovery writes the subdomain, and
+/// the one alice gets for it.
+const SUBDOMAIN_PLACEHOLDER: &str = "{subdomain}";
+const RECORDED_SUBDOMAIN: &str = "acme";
 /// The client a DCR registration answers.
 const DCR_CLIENT: &str = "dcr-client";
 /// Connect's legacy callback apps on dev (infra/Pulumi.dev.yaml), as
@@ -135,7 +139,16 @@ fn well_known(url: &str, names: &[&str]) -> Vec<String> {
 /// `app_id` and a DCR registration endpoint.
 fn with_discovery(mut mode: Mode, app_id: &str, callback: &str) -> Mode {
     let path = dir(&["fixtures", "discovery", &format!("{app_id}.json")]);
-    let recorded: Value = serde_json::from_str(&read(&path)).unwrap_or_else(|e| panic!("{e}"));
+    // A per-account server (Zendesk) was recorded for one account, its
+    // subdomain written `{subdomain}`: the vendor's alice gets that server.
+    let text = read(&path);
+    if text.contains(SUBDOMAIN_PLACEHOLDER) {
+        mode.profile = mode
+            .profile
+            .account_config("alice", "subdomain", RECORDED_SUBDOMAIN);
+    }
+    let text = text.replace(SUBDOMAIN_PLACEHOLDER, RECORDED_SUBDOMAIN);
+    let recorded: Value = serde_json::from_str(&text).unwrap_or_else(|e| panic!("{e}"));
     let prm = &recorded["protected_resource"];
     let asm = &recorded["authorization_server"];
     let server = recorded["mcp_url"].as_str().unwrap_or_default();

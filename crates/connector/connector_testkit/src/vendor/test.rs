@@ -2061,8 +2061,10 @@ fn profiles_are_tunable() {
     let profile::Kind::Mcp(m) = &p.kind else {
         panic!("an MCP profile")
     };
+    let server = m.fixed_server().expect("one server");
     assert_eq!(
-        m.resource, "https://mcp.example.com",
+        m.resource_of(&server),
+        "https://mcp.example.com",
         "no trailing slash for a root URL"
     );
 }
@@ -2184,7 +2186,7 @@ identify: { request: POST /, account_id: /id, label: /name }
         "https://tools.nested.example.com/v1/mcp"
     );
     for bad in [
-        "api: { base_url: \"https://{tenant}.mcp.example.com\", mcp_endpoint: /mcp, auth: { kind: bearer } }",
+        "api: { base_url: \"https://mcp.example.com/{tenant}\", mcp_endpoint: /mcp, auth: { kind: bearer } }",
         "api: { base_url: \"https://mcp.example.com\", mcp_endpoint: mcp, auth: { kind: bearer } }",
         "api: { base_url: \"https://mcp.example.com\", mcp_endpoint: /mcp, auth: { kind: basic } }",
     ] {
@@ -2194,4 +2196,39 @@ identify: { request: POST /, account_id: /id, label: /name }
         let def = crate::defs::parse(&text).unwrap();
         assert!(Profile::from_def(&def).is_err(), "{bad}");
     }
+}
+
+#[tokio::test]
+async fn a_catalog_mcp_server_per_account_answers_on_each_accounts_host() {
+    let def = crate::defs::parse(
+        r#"
+id: tenant_mcp
+name: Tenant
+connect: { kind: mcp_oauth }
+api: { base_url: "https://{tenant}.mcp.example.com", mcp_endpoint: /mcp, auth: { kind: bearer } }
+identify: { request: POST /, account_id: /id, label: /name }
+hooks: { connect: zendesk_subdomain }
+"#,
+    )
+    .unwrap();
+    let r = rig(Profile::from_def(&def).unwrap());
+    let tenant = r
+        .vendor
+        .typed("tenant_mcp", "alice", "tenant")
+        .expect("the connect page asks for the tenant");
+    let prm = r
+        .get(
+            &format!("https://{tenant}.mcp.example.com/.well-known/oauth-protected-resource/mcp"),
+            &[],
+        )
+        .await;
+    assert_eq!(
+        body(&prm)["resource"],
+        format!("https://{tenant}.mcp.example.com/mcp")
+    );
+    assert_eq!(
+        body(&prm)["authorization_servers"],
+        json!(["https://auth.mcp.example.com"]),
+        "one authorization server for every account"
+    );
 }

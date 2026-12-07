@@ -521,7 +521,7 @@ impl State {
                 matches!(&f.credential, FormCred::ClientCredentials(t) if t.matches(url).is_some())
             }
             Kind::Mcp(m) => {
-                url.host_str() != m.server.host_str()
+                url.host_str().and_then(|h| m.server_at(h)).is_none()
                     && matches!(url.path(), "/token" | "/register")
             }
             Kind::Site => false,

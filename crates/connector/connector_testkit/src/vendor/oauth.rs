@@ -12,7 +12,7 @@ use http::Response;
 use serde_json::{Value, json};
 use url::Url;
 
-use super::profile::{DeadStyle, Kind};
+use super::profile::{DeadStyle, Kind, Mcp};
 use super::state::{Client, Code, GrantKind, State};
 use super::template::{Vars, set_pointer};
 use super::{Consent, Refusal, Seen, wire};
@@ -22,6 +22,10 @@ pub(super) struct Rules {
     pub(super) pkce: bool,
     /// MCP: the resource every authorize, token and refresh request must name.
     pub(super) resource: Option<String>,
+    /// MCP, one server per account: authorize must name the consenting
+    /// account's server as `resource`, and token and refresh requests the
+    /// same one the code or grant was issued for.
+    pub(super) per_account: Option<Mcp>,
     /// MCP: the issuer sent back as `iss` on the callback (RFC 9207).
     pub(super) issuer: Option<String>,
     /// Errors as HTTP 200 `{"ok": false}`, Slack's way.
@@ -176,6 +180,7 @@ impl State {
         let mut rules = Rules {
             pkce: profile.pkce,
             resource: None,
+            per_account: None,
             issuer: None,
             slack: profile.dead == DeadStyle::SlackOkFalse,
             params: Vec::new(),
@@ -193,7 +198,11 @@ impl State {
             }
             Kind::Mcp(m) => {
                 rules.pkce = true;
-                rules.resource = Some(m.resource.clone());
+                if m.per_account() {
+                    rules.per_account = Some(m.clone());
+                } else {
+                    rules.resource = m.fixed_server().map(|s| m.resource_of(&s));
+                }
                 rules.issuer = Some(m.issuer.clone());
                 rules.params.clone_from(&m.params);
                 rules.scopes.clone_from(&m.required_scopes);
@@ -292,12 +301,27 @@ impl State {
         {
             return back(&[("error", "invalid_target")]);
         }
+        let mut resource = rules.resource.clone();
+        let mut server_vars = None;
+        if let Some(m) = &rules.per_account {
+            let named = q.get("resource");
+            let Some(vars) = named.and_then(|r| m.server_of_resource(r)) else {
+                return back(&[("error", "invalid_target")]);
+            };
+            resource = named.cloned();
+            server_vars = Some(vars);
+        }
         let Some(account) = consent.account() else {
             return back(&[("error", "access_denied")]);
         };
         let a = self
             .account_named(v, account)
             .ok_or(Refusal::UnknownAccount)?;
+        if let Some(vars) = &server_vars
+            && self.account_for(v, vars) != Some(a)
+        {
+            return Err(Refusal::UnknownAccount);
+        }
         if !scope.is_empty() && self.account_for(v, scope) != Some(a) {
             return Err(Refusal::UnknownAccount);
         }
@@ -315,7 +339,7 @@ impl State {
             redirect_uri: Some(redirect.clone()),
             challenge,
             scopes,
-            resource: rules.resource.clone(),
+            resource,
             expires_at: self.code_expiry(),
             used: false,
             grant: None,
@@ -397,9 +421,14 @@ impl State {
                 None => return Err(invalid_grant("code_verifier is required")),
             }
         }
-        if let Some(resource) = &rules.resource
-            && (form.get("resource") != Some(resource) || code.resource.as_ref() != Some(resource))
-        {
+        let resource_ok = match (&rules.resource, &rules.per_account) {
+            (Some(r), _) => form.get("resource") == Some(r) && code.resource.as_ref() == Some(r),
+            (None, Some(_)) => {
+                code.resource.is_some() && form.get("resource") == code.resource.as_ref()
+            }
+            (None, None) => true,
+        };
+        if !resource_ok {
             return Err(error(
                 400,
                 "invalid_target",
@@ -475,9 +504,14 @@ impl State {
                 "the refresh token was issued to another client",
             ));
         }
-        if let Some(resource) = &rules.resource
-            && (form.get("resource") != Some(resource) || grant.resource.as_ref() != Some(resource))
-        {
+        let resource_ok = match (&rules.resource, &rules.per_account) {
+            (Some(r), _) => form.get("resource") == Some(r) && grant.resource.as_ref() == Some(r),
+            (None, Some(_)) => {
+                grant.resource.is_some() && form.get("resource") == grant.resource.as_ref()
+            }
+            (None, None) => true,
+        };
+        if !resource_ok {
             return Err(error(
                 400,
                 "invalid_target",

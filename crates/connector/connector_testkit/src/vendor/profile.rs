@@ -11,7 +11,7 @@ use connector_core::provider_def::{
 use regex::Regex;
 use url::Url;
 
-use super::template::{HostPattern, PathPattern, UrlPattern};
+use super::template::{HostPattern, PathPattern, UrlPattern, Vars};
 use super::{McpRegistration, Profile};
 
 /// GitHub's own sign-in and installation-list endpoints, used when an
@@ -114,10 +114,17 @@ impl From<&FieldDef> for FieldSpec {
 /// An MCP server and its authorization server.
 #[derive(Clone, Debug)]
 pub(super) struct Mcp {
-    /// The server URL, which is also the protected resource.
-    pub(super) server: Url,
-    /// `server` as text, exactly as the resource metadata writes it.
-    pub(super) resource: String,
+    /// The server's host: a name, or one with a placeholder each account
+    /// fills from its config (`{subdomain}.zendesk.com`: one server per
+    /// account, one authorization server for all).
+    pub(super) host: HostPattern,
+    /// The server URL's path, e.g. `/mcp`.
+    pub(super) path: String,
+    /// How the resource metadata writes the server URL as `resource`:
+    /// exactly as `url` serializes it (a catalog definition, as Macro
+    /// Connect sent it), or without the slash of a root URL (a server named
+    /// by URL).
+    pub(super) url_resource: bool,
     /// The authorization server's issuer, e.g. `https://auth.mcp.example.com`.
     pub(super) issuer: String,
     pub(super) registration: McpRegistration,
@@ -129,15 +136,59 @@ pub(super) struct Mcp {
     /// Parameters every authorize request must carry exactly (a catalog
     /// definition's `params`).
     pub(super) params: Vec<(String, String)>,
+    /// What the connect page asks before authorizing: each placeholder of
+    /// a per-account host, typed as the account's config value.
+    pub(super) ask_first: Vec<FieldSpec>,
 }
 
 impl Mcp {
-    /// The protected resource metadata URL (RFC 9728 §3.1, path inserted).
-    pub(super) fn resource_metadata_url(&self) -> String {
-        let path = self.server.path().trim_end_matches('/');
+    /// The server at `host`, and the account values its host names. The
+    /// authorization server's host is never a server, even where it fits a
+    /// per-account pattern (`auth.zendesk.com`).
+    pub(super) fn server_at(&self, host: &str) -> Option<(Url, Vars)> {
+        let mut vars = Vars::new();
+        if self.issuer_host().as_deref() == Some(host) || !self.host.matches(host, &mut vars) {
+            return None;
+        }
+        let url = Url::parse(&format!("https://{host}{}", self.path)).ok()?;
+        Some((url, vars))
+    }
+
+    /// The one server of a host with no placeholder.
+    pub(super) fn fixed_server(&self) -> Option<Url> {
+        let host = self.host.fill(&Vars::new())?;
+        self.server_at(&host).map(|(url, _)| url)
+    }
+
+    /// Whether the host has a placeholder: one server per account.
+    pub(super) fn per_account(&self) -> bool {
+        self.host.vars().next().is_some()
+    }
+
+    /// `server` as its resource metadata writes it.
+    pub(super) fn resource_of(&self, server: &Url) -> String {
+        if self.url_resource || server.path() != "/" {
+            server.as_str().to_owned()
+        } else {
+            server.origin().ascii_serialization()
+        }
+    }
+
+    /// The server a `resource` names, if it is one of this vendor's, and
+    /// the account values its host names.
+    pub(super) fn server_of_resource(&self, resource: &str) -> Option<Vars> {
+        let url = Url::parse(resource).ok()?;
+        let (server, vars) = self.server_at(url.host_str()?)?;
+        (self.resource_of(&server) == resource).then_some(vars)
+    }
+
+    /// The protected resource metadata URL of `server` (RFC 9728 §3.1,
+    /// path inserted).
+    pub(super) fn resource_metadata_url(server: &Url) -> String {
+        let path = server.path().trim_end_matches('/');
         format!(
             "{}/.well-known/oauth-protected-resource{path}",
-            self.server.origin().ascii_serialization()
+            server.origin().ascii_serialization()
         )
     }
 
@@ -292,10 +343,23 @@ impl Profile {
             .as_ref()
             .ok_or_else(|| unresolved("identify"))?;
         if let ConnectDef::McpOauth { scopes, params } = connect {
-            let server = mcp_server(api_def).map_err(|e| at("api", e))?;
-            let mut p = Profile::mcp(&server, McpRegistration::Cimd);
+            let (host, path) = mcp_server(api_def).map_err(|e| at("api", e))?;
+            let mut p =
+                Profile::mcp_at(&host, path, McpRegistration::Cimd).map_err(|e| at("api", e))?;
             p.name = def.id.0.clone();
             if let Kind::Mcp(m) = &mut p.kind {
+                // Macro Connect sent the server URL as `url` serializes it.
+                m.url_resource = true;
+                m.ask_first = m
+                    .host
+                    .vars()
+                    .map(|name| FieldSpec {
+                        name: name.to_owned(),
+                        secret: false,
+                        config: true,
+                        pattern: None,
+                    })
+                    .collect();
                 for scope in scopes {
                     if !m.scopes.contains(&scope.0) {
                         m.scopes.push(scope.0.clone());
@@ -513,26 +577,32 @@ impl Profile {
     /// its endpoints are `/authorize`, `/token`, `/register` (DCR only) and
     /// `/revoke`. Scopes are `mcp:read` (what a 401 asks for) and `mcp:write`.
     pub fn mcp(server_url: &Url, registration: McpRegistration) -> Profile {
-        let host = server_url.host_str().unwrap_or_default().to_owned();
-        let resource = if server_url.path() == "/" {
-            server_url.origin().ascii_serialization()
-        } else {
-            server_url.as_str().to_owned()
-        };
+        let host = server_url.host_str().unwrap_or_default();
+        Profile::mcp_at(host, server_url.path().to_owned(), registration)
+            .unwrap_or_else(|e| panic!("{server_url}: {e}"))
+    }
+
+    /// An MCP server at `host` + `path`. A host with a placeholder is one
+    /// server per account; the authorization server is
+    /// `https://auth.<host without its placeholder labels>`.
+    fn mcp_at(host: &str, path: String, registration: McpRegistration) -> Result<Profile, String> {
+        let fixed: Vec<&str> = host.split('.').filter(|l| !l.contains('{')).collect();
         let mcp = Mcp {
-            server: server_url.clone(),
-            resource,
-            issuer: format!("https://auth.{host}"),
+            issuer: format!("https://auth.{}", fixed.join(".")),
+            host: HostPattern::parse(host)?,
+            path,
+            url_resource: false,
             registration,
             scopes: vec!["mcp:read".into(), "mcp:write".into()],
             required_scopes: Vec::new(),
             params: Vec::new(),
+            ask_first: Vec::new(),
         };
-        let mut p = Profile::base(host, Kind::Mcp(mcp), Vec::new());
+        let mut p = Profile::base(host.to_owned(), Kind::Mcp(mcp), Vec::new());
         p.client_auth = ClientAuth::None;
         p.pkce = true;
         p.refresh = Some(true);
-        p
+        Ok(p)
     }
 
     /// A vendor with no sign-in at all, only the answers given with
@@ -608,13 +678,8 @@ impl Profile {
                 }
             }
             Kind::Mcp(m) => {
-                let hosts = [m.server.host_str().map(str::to_owned), m.issuer_host()];
-                out.extend(
-                    hosts
-                        .into_iter()
-                        .flatten()
-                        .filter_map(|h| HostPattern::parse(&h).ok()),
-                );
+                out.push(m.host.clone());
+                out.extend(m.issuer_host().and_then(|h| HostPattern::parse(&h).ok()));
             }
             Kind::Site => {}
         }
@@ -660,7 +725,8 @@ impl Profile {
                     t.vars().for_each(&mut add);
                 }
             }
-            Kind::Mcp(_) | Kind::Site => {}
+            Kind::Mcp(m) => m.host.vars().for_each(&mut add),
+            Kind::Site => {}
         }
         for api in &self.apis {
             api.host.vars().for_each(&mut add);
@@ -684,6 +750,7 @@ impl Profile {
         match &self.kind {
             Kind::OAuth(o) => &o.ask_first,
             Kind::Form(f) => &f.fields,
+            Kind::Mcp(m) => &m.ask_first,
             _ => &[],
         }
     }
@@ -725,19 +792,13 @@ fn carries(auth: &ApiAuth, shape: Shape) -> Result<(), String> {
 
 /// A catalog MCP server's URL: `base_url` + `mcp_endpoint`, a fixed https
 /// URL. The fake server takes only a Bearer token at that one endpoint.
-fn mcp_server(api: &ApiDef) -> Result<Url, String> {
+fn mcp_server(api: &ApiDef) -> Result<(String, String), String> {
     let endpoint = api
         .mcp_endpoint
         .as_deref()
         .ok_or("connect `mcp_oauth` needs `mcp_endpoint`, the MCP endpoint's path")?;
     if !endpoint.starts_with('/') {
         return Err(format!("mcp_endpoint `{endpoint}` must start with /"));
-    }
-    if api.base_url.contains(['{', '}', '?', '#']) {
-        return Err(format!(
-            "the fake vendor plays an MCP server only at a fixed base_url, not `{}`",
-            api.base_url
-        ));
     }
     if !api.allowed_hosts.is_empty() || !api.headers.is_empty() {
         return Err("the fake MCP server takes no allowed_hosts or required headers".into());
@@ -746,11 +807,22 @@ fn mcp_server(api: &ApiDef) -> Result<Url, String> {
         return Err("an MCP server takes a Bearer token".into());
     }
     let joined = format!("{}{endpoint}", api.base_url.trim_end_matches('/'));
-    let server = Url::parse(&joined).map_err(|e| format!("`{joined}`: {e}"))?;
-    if server.scheme() != "https" {
-        return Err(format!("`{joined}` is not https"));
+    let rest = joined
+        .strip_prefix("https://")
+        .ok_or_else(|| format!("`{joined}` is not https"))?;
+    let (host, path) = rest.split_once('/').unwrap_or((rest, ""));
+    if path.contains(['{', '}', '?', '#']) {
+        return Err(format!(
+            "the fake vendor plays an MCP server with placeholders only in its host, not `{joined}`"
+        ));
     }
-    Ok(server)
+    HostPattern::parse(host).map_err(|e| format!("`{joined}`: {e}"))?;
+    // The path as `url` normalizes it.
+    let path = Url::parse(&format!("https://example.com/{path}"))
+        .map_err(|e| format!("`{joined}`: {e}"))?
+        .path()
+        .to_owned();
+    Ok((host.to_owned(), path))
 }
 
 /// One API to serve, from a definition's `api` and `identify`.
