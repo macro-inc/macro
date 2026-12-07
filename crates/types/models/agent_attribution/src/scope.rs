@@ -255,7 +255,9 @@ const SENDS: &[(&str, &str)] = &[
 /// views, task and project templates, time entries and planned sessions,
 /// drafts, messages, external chats,
 /// connected inboxes, stored API keys and Codex sign-ins, the team's CRM
-/// stages, the account, the team and its agents). A page at "Can use" may
+/// stages, the account, the team and its agents), and removing a mailbox's
+/// CRM records, which the CRM Trash purges and which can stop the mailbox
+/// sharing and tell its owner. A page at "Can use" may
 /// move things to the trash but never makes these. Paths as the SDK sends
 /// them; the harness test `an_artifact_page_deletes_nothing_for_good` holds
 /// the list to the SDK's catalog.
@@ -276,6 +278,7 @@ const PERMANENT_DELETES: &[(&str, &str)] = &[
     ("DELETE", "/cursor-api-key"),
     ("DELETE", "/codex"),
     ("DELETE", "/crm/stages"),
+    ("POST", "/crm/mailbox-removals"),
     ("DELETE", "/properties/definitions/{id}"),
     ("DELETE", "/properties/definitions/{id}/options/{id}"),
     ("DELETE", "/saved_views/{id}"),

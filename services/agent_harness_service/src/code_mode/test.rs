@@ -741,13 +741,12 @@ fn an_artifact_page_deletes_nothing_for_good() {
         "scheduled-action.discardRoutineDraftJob",
         "email.cancelAgentMailboxQueuedSend",
         // Links and settings the person can set again: a session's links, a
-        // connector (their own or a teammate's), inbox sync and calendar,
+        // connector, inbox sync and calendar,
         // notification subscriptions, a blocked domain, a template's sharing,
         // a contact's LinkedIn profile, the hosts an agent pinned for a
         // password, and webhooks, whose removal stops data going out.
         "agent-harness.unlinkAgentSessionPullRequest",
         "cognition.removeConnector",
-        "cognition.removeManagedConnector",
         "storage.removeCrmContactLinkedin",
         "storage.passwordsClearCredentialUse",
         "email.cancelBackfillGmail",
@@ -761,13 +760,12 @@ fn an_artifact_page_deletes_nothing_for_good() {
         "scheduled-action.unshareScheduledActionTemplate",
         "storage.deleteDatabaseWebhook",
         "storage.deleteWebhook",
-        // CRM records removed from a mailbox, which go to the CRM Trash.
-        "storage.removeCrmMailboxRecords",
         // A bot leaving a channel; a page's credential is no bot's.
         "storage.removeBotFromChannelByBot",
         // Refused by their routes to every scoped credential
         // (`AccountHolderOrInternal`).
         "auth.deleteGithubLink",
+        "cognition.removeManagedConnector",
         "storage.deleteUserApiKey",
         "storage.revokeAccountManagerGrant",
     ];
