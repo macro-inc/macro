@@ -1,0 +1,25 @@
+crates/ai/routines/routines/core/src/lib.rs
+  s_c0414ac0931ad5::t_385ad2731d7a21 125-126
+crates/ai/routines/scheduled_action/core/src/event_trigger.rs
+  s_c0414ac0931ad5::t_385ad2731d7a21 1288-1291
+crates/ai/routines/scheduled_action/outbound/src/pg_event_run_repo/test.rs
+  s_c0414ac0931ad5::t_385ad2731d7a21 1310-1315,1317-1322
+crates/ai/routines/scheduled_action/core/src/event_runs/admission/test.rs
+  s_c0414ac0931ad5::t_385ad2731d7a21 739
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "27c0dc4b491bb4e5a73a3c23de1474a0ed20b5ac",
+  "prompts": {},
+  "sessions": {
+    "s_c0414ac0931ad5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8fff99f9-c104-4129-afca-fc0ab9a8bc93",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
