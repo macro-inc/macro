@@ -17,7 +17,7 @@ import {
   type TabManager,
 } from './tab-manager';
 
-function registerTabHotkeys(tabManager: TabManager) {
+export function registerTabHotkeys(tabManager: TabManager) {
   registerHotkey({
     hotkeyToken: TOKENS.tabs.new,
     hotkey: 'cmd+t',
@@ -63,7 +63,8 @@ function registerTabHotkeys(tabManager: TabManager) {
 
   registerHotkey({
     hotkeyToken: TOKENS.tabs.next,
-    hotkey: 'ctrl+tab',
+    // Off macOS the Ctrl key registers as `cmd`, so Ctrl+Tab is `cmd+tab`.
+    hotkey: IS_MAC ? 'ctrl+tab' : 'cmd+tab',
     scopeId: 'global',
     description: () => t('tabs.nextTab'),
     condition: () => tabManager.tabs().length > 1,
@@ -76,7 +77,7 @@ function registerTabHotkeys(tabManager: TabManager) {
 
   registerHotkey({
     hotkeyToken: TOKENS.tabs.previous,
-    hotkey: 'ctrl+shift+tab',
+    hotkey: IS_MAC ? 'ctrl+shift+tab' : 'shift+cmd+tab',
     scopeId: 'global',
     description: () => t('tabs.previousTab'),
     condition: () => tabManager.tabs().length > 1,

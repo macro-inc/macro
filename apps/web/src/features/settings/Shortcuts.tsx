@@ -1005,17 +1005,27 @@ const shortcutSections: ShortcutSection[] = [
       ...(IS_MAC || desktopTabsSupported()
         ? [
             {
-              keys: ['ctrl+tab'],
+              keys: [`${cmdOrCtrl}+t`],
+              codes: [CmdOrCtrl, 'KeyT'],
+              description: 'New window tab (desktop app)',
+            },
+            {
+              keys: [`${cmdOrCtrl}+w`],
+              codes: [CmdOrCtrl, 'KeyW'],
+              description: 'Close window tab (desktop app)',
+            },
+            {
+              keys: [IS_MAC ? 'ctrl+tab' : 'cmd+tab'],
               codes: ['ControlLeft', 'Tab'],
               description: 'Next window tab (desktop app)',
             },
             {
-              keys: [IS_MAC ? 'opt+cmd+arrowright' : 'ctrl+opt+arrowright'],
+              keys: ['opt+cmd+arrowright'],
               codes: ['AltLeft', CmdOrCtrl, 'ArrowRight'],
               description: 'Next window tab (desktop app)',
             },
             {
-              keys: [IS_MAC ? 'opt+cmd+arrowleft' : 'ctrl+opt+arrowleft'],
+              keys: ['opt+cmd+arrowleft'],
               codes: ['AltLeft', CmdOrCtrl, 'ArrowLeft'],
               description: 'Previous window tab (desktop app)',
             },

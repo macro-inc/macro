@@ -78,7 +78,8 @@ function tabListBasis(count: number) {
 }
 
 /**
- * The browser-style tab strip in the title bar's center slot. Renders nothing
+ * The browser-style tab strip: in the macOS title bar's center slot, or in
+ * `DesktopTabRow` on Linux. Renders nothing
  * until the tab manager exists (desktop tabs enabled and a user signed in).
  */
 export function DesktopTabStrip() {
@@ -110,7 +111,12 @@ export function DesktopTabStrip() {
           >
             <PlusIcon class="size-4" />
           </Button>
-          <div data-tauri-drag-region class="h-full min-w-4 flex-1" />
+          {/* Only the macOS overlay title bar may drag the window; Linux
+              doesn't grant start_dragging, and its row sits under a native bar. */}
+          <div
+            data-tauri-drag-region={hasOverlayTitleBar() ? '' : undefined}
+            class="h-full min-w-4 flex-1"
+          />
         </div>
       )}
     </Show>
