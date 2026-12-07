@@ -173,6 +173,9 @@ an older server or cached catalog does not yet report its removal state. If
 the sender disappears while Send is saving the draft, the composer preserves
 the text, stops that send and asks the person to choose an inbox and try again;
 it never substitutes another connected inbox.
+The original sender stays selected even when it was chosen implicitly. A saved
+draft whose inbox is unavailable keeps the existing sender-switch restriction:
+reconnect its original inbox before changing its sender. Its text remains intact.
 
 Each inbox row shows import progress and **Reconnect** when sign-in is needed;
 a delegate of an IMAP inbox sees **Ask the inbox owner to reconnect.** instead,

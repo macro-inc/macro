@@ -96,7 +96,20 @@ describe('standalone compose controller', () => {
           root.editor.getEditorState().read(() => $getRoot().getTextContent())
         ).toBe('Keep this authored message');
 
-        // The refused attempt did not complete or clear the composer.
+        // A retry cannot silently choose B, even if A was the implicit sender.
+        root.state.context.onSend();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(context.delivery.sendMessage).not.toHaveBeenCalled();
+        root.state.context.onSelectInbox?.('work');
+        await vi.advanceTimersByTimeAsync(0);
+        expect(context.notices.feedback.failure).toHaveBeenCalledTimes(2);
+        expect(context.drafts.transferDraft).not.toHaveBeenCalled();
+        expect(root.state.context.fromAddress?.()).toBeUndefined();
+        expect(
+          root.editor.getEditorState().read(() => $getRoot().getTextContent())
+        ).toBe('Keep this authored message');
+
+        // Existing saved drafts require their original inbox to reconnect.
         setInboxes([inbox, other]);
         root.state.context.onSend();
         await vi.advanceTimersByTimeAsync(0);

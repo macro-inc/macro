@@ -980,6 +980,10 @@ export function createEmailComposer(props: EmailComposerOptions) {
     const currentLink = link();
     const recipients = form.recipients();
     if (refused || !currentLink) return;
+    // A send commits to the displayed sender, including an implicit primary.
+    // Keep that choice if its inbox disappears while the draft is being saved.
+    if (form.selectedInboxId() === undefined)
+      form.setSelectedInbox(currentLink.id, form.senderEmail());
 
     const offline = sendRefusalBeforeSave(
       props.connectivity,
@@ -1064,12 +1068,12 @@ export function createEmailComposer(props: EmailComposerOptions) {
           }
         }
       }
+      // Already sent from another device: the composer was reset mid-save.
+      if (session.isStale(epochBeforeSave)) return;
       // An inbox can leave the usable catalog while persistence is pending.
       // Never let a missing sender become the delivery adapter's default inbox.
       if (activeInboxId() !== currentLink.id)
         return refuseSend(props.notices, 'inbox-changed');
-      // Already sent from another device: the composer was reset mid-save.
-      if (session.isStale(epochBeforeSave)) return;
       const expectedLocalVersion = props.delivery.queueActive?.(activeInboxId())
         ? persistence.localVersion()
         : undefined;
