@@ -1,0 +1,19 @@
+[package]
+name = "password_realtime_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+broadcast = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+password_events = { workspace = true }
+rootcause = { workspace = true }
+tokio = { workspace = true, features = ["sync"] }
+tokio-retry = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "time"] }

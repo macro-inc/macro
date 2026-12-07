@@ -1,7 +1,7 @@
 /**
  * The real sync service for browser tests: the compiled Rust Worker in an
  * isolated Miniflare instance, with a document JWT signed by its test secret.
- * Build the Worker first: `(\cd services/sync_service && just worker-build)`.
+ * Build the Worker first: `just ensure-sync-worker` from `apps/web`.
  */
 
 import { createHmac } from 'node:crypto';
@@ -102,7 +102,7 @@ async function body(request: IncomingMessage): Promise<Buffer> {
  */
 export async function startFileStore(deck: string) {
   const deckBytes = readFileSync(
-    `${root}crates/pptx_engine/tests/corpus/${deck}`
+    `${root}crates/engines/pptx/pptx_engine/tests/corpus/${deck}`
   );
   const documents = new Map<string, Buffer[]>();
   const versions = (id: string) => {

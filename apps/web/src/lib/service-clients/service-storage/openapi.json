@@ -16070,6 +16070,71 @@
         }
       }
     },
+    "/documents/create_presentation": {
+      "post": {
+        "tags": ["document"],
+        "summary": "Create a new, empty PowerPoint presentation: 16:9, the Office theme, the\nstandard eleven layouts and one empty Title Slide, stored as an ordinary\n`.pptx` the caller owns.",
+        "operationId": "create_presentation",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePresentationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreatePresentationResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "An empty name",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Project edit access denied, or the caller cannot create documents"
+          },
+          "422": {
+            "description": "Document name exceeds the maximum length"
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/documents/create_skill": {
       "post": {
         "tags": ["document"],
@@ -19187,6 +19252,133 @@
           },
           "413": {
             "description": "Larger than 100 MiB"
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/presentation/render": {
+      "post": {
+        "tags": ["document"],
+        "summary": "Render slides of a PowerPoint deck as PNGs with the caller's view access,\nwith the same engine as the editor, and keep them as the caller's files.\nOne or two slides get an image each; three to eight share sheets of up to\nfour in two columns.",
+        "operationId": "render_presentation",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "Document identity",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PresentationRenderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresentationRendered"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Not a readable PowerPoint presentation, or a slide outside the deck",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Document access denied"
+          },
+          "404": {
+            "description": "Document not found"
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/presentation/renders/{file_id}": {
+      "get": {
+        "tags": ["document"],
+        "summary": "Read a PNG rendered from this deck (by RenderPresentation, EditPresentation\nor the render route) with the caller's view access to the deck.",
+        "operationId": "get_presentation_render",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "Document identity",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file_id",
+            "in": "path",
+            "description": "Static file id of the render",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The PNG",
+            "content": {
+              "image/png": {
+                "schema": {
+                  "$ref": "#/components/schemas/PresentationRenderPng"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Document access denied"
+          },
+          "404": {
+            "description": "No such document, or no render of it with this id"
           },
           "500": {
             "description": "",
@@ -43249,6 +43441,184 @@
           }
         }
       },
+      "ChartCellEdit": {
+        "type": "object",
+        "description": "One cell a [`EditOp::SetChartCells`](super::EditOp::SetChartCells) writes.",
+        "required": ["cell", "value"],
+        "properties": {
+          "cell": {
+            "type": "string",
+            "description": "The cell on the chart's data sheet (`B2`)."
+          },
+          "value": {
+            "$ref": "#/components/schemas/ChartCellValue",
+            "description": "What it holds."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChartCellResult": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "No result.",
+            "required": ["type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["empty"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A number.",
+            "required": ["value", "type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["number"]
+              },
+              "value": {
+                "type": "number",
+                "format": "double",
+                "description": "The value."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Text.",
+            "required": ["text", "type"],
+            "properties": {
+              "text": {
+                "type": "string",
+                "description": "The text."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["text"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "`TRUE` or `FALSE`.",
+            "required": ["value", "type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["bool"]
+              },
+              "value": {
+                "type": "boolean",
+                "description": "The value."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An error such as `#DIV/0!`.",
+            "required": ["code", "type"],
+            "properties": {
+              "code": {
+                "type": "string",
+                "description": "The error as Excel writes it."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["error"]
+              }
+            }
+          }
+        ],
+        "description": "A formula's calculated result in a [`ChartCellValue::Formula`]."
+      },
+      "ChartCellValue": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Nothing (the cell keeps its style).",
+            "required": ["type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["empty"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A number.",
+            "required": ["value", "type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["number"]
+              },
+              "value": {
+                "type": "number",
+                "format": "double",
+                "description": "The value."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Text.",
+            "required": ["text", "type"],
+            "properties": {
+              "text": {
+                "type": "string",
+                "description": "The text."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["text"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A formula, with the result the editor calculated for it (the engine\ndoesn't evaluate formulas).",
+            "required": ["formula", "result", "type"],
+            "properties": {
+              "formula": {
+                "type": "string",
+                "description": "The formula without its leading `=` (`SUM(B2:B3)`)."
+              },
+              "result": {
+                "$ref": "#/components/schemas/ChartCellResult",
+                "description": "Its calculated result."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["formula"]
+              }
+            }
+          }
+        ],
+        "description": "What a cell of a chart's workbook holds after a\n[`EditOp::SetChartCells`](super::EditOp::SetChartCells)."
+      },
+      "ChartDataRanges": {
+        "type": "object",
+        "description": "Where a chart's data lives on its data sheet, as cell ranges without the\nsheet (`B1:L1`).",
+        "required": ["series"],
+        "properties": {
+          "categories": {
+            "type": ["string", "null"],
+            "description": "The category labels: one row or column (absent when the chart has none)."
+          },
+          "series": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ChartSeriesRange"
+            },
+            "description": "The series in plot order."
+          }
+        },
+        "additionalProperties": false
+      },
       "ChartSeriesColor": {
         "type": "object",
         "description": "A series color for [`EditOp::FormatChart`](super::EditOp::FormatChart).",
@@ -43276,13 +43646,65 @@
             "type": "string",
             "description": "Series name (legend text)."
           },
+          "plot": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "For a new series of a combination chart: the index of the plot it\njoins (the outline's `plots`; the last series' plot when omitted).",
+            "minimum": 0
+          },
+          "sizes": {
+            "type": ["array", "null"],
+            "items": {
+              "type": ["number", "null"],
+              "format": "double"
+            },
+            "description": "A bubble series' sizes, one per value (kept when omitted; 1 for a\nnew series)."
+          },
           "values": {
             "type": "array",
             "items": {
               "type": ["number", "null"],
               "format": "double"
             },
-            "description": "One value per category (`null` for a blank)."
+            "description": "One value per category (`null` for a blank); a scatter or bubble\nseries' y values."
+          },
+          "x": {
+            "type": ["array", "null"],
+            "items": {
+              "type": ["number", "null"],
+              "format": "double"
+            },
+            "description": "A scatter or bubble series' x values, one per value (kept when\nomitted; a new series shares or copies the previous one's)."
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChartSeriesRange": {
+        "type": "object",
+        "description": "Where one series' name and values live.",
+        "required": ["values"],
+        "properties": {
+          "name": {
+            "type": ["string", "null"],
+            "description": "The name's cell (absent for a name the chart holds itself)."
+          },
+          "series": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "The chart's series this range is for (0-based, in plot order), so a\nseries keeps its plot and formatting when an earlier one is removed.\nOnce any range names one, ranges without it are new series and series\nno range names are removed; with none, series match by position.",
+            "minimum": 0
+          },
+          "sizes": {
+            "type": ["string", "null"],
+            "description": "A bubble series' sizes, as long as its values."
+          },
+          "values": {
+            "type": "string",
+            "description": "The values (y values of a scatter or bubble series): one row or\ncolumn, as long as the categories."
+          },
+          "x": {
+            "type": ["string", "null"],
+            "description": "A scatter or bubble series' x values, as long as its values."
           }
         },
         "additionalProperties": false
@@ -45824,6 +46246,34 @@
           }
         },
         "additionalProperties": false
+      },
+      "CreatePresentationRequest": {
+        "type": "object",
+        "description": "A new, empty presentation to create.",
+        "required": ["documentName"],
+        "properties": {
+          "documentName": {
+            "type": "string",
+            "description": "Presentation name, without the `.pptx` extension.",
+            "minLength": 1
+          },
+          "projectId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Project to create it in; the caller needs edit access to it."
+          }
+        }
+      },
+      "CreatePresentationResponse": {
+        "type": "object",
+        "description": "A created presentation.",
+        "required": ["documentId"],
+        "properties": {
+          "documentId": {
+            "type": "string",
+            "description": "The new presentation's document ID; it opens like any uploaded\n`.pptx`."
+          }
+        }
       },
       "CreateProjectRequest": {
         "type": "object",
@@ -49052,6 +49502,10 @@
               }
             ]
           },
+          "is_task": {
+            "type": ["boolean", "null"],
+            "description": "Task discriminator for neighbor fanout; absent on older publishers."
+          },
           "on_behalf_of": {
             "oneOf": [
               {
@@ -50364,20 +50818,106 @@
           },
           {
             "type": "object",
-            "description": "Changes a chart's type (the chart must be `editable` in the outline).",
+            "description": "Writes cells of a chart's embedded workbook, as its Edit Data grid\ndoes, and optionally moves the chart's data to other cells\n(`ranges`, which also adds or removes series). The chart's caches\nare then read back from the workbook. The chart must have `data` in\nthe outline.",
+            "required": ["slide", "shape", "cells", "op"],
+            "properties": {
+              "cells": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/ChartCellEdit"
+                },
+                "description": "Cells to write on the chart's data sheet."
+              },
+              "op": {
+                "type": "string",
+                "enum": ["setChartCells"]
+              },
+              "ranges": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ChartDataRanges",
+                    "description": "Where the chart's data lives after the edit (kept when omitted)."
+                  }
+                ]
+              },
+              "shape": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Graphic frame id.",
+                "minimum": 0
+              },
+              "slide": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Slide id.",
+                "minimum": 0
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Changes a chart's type: every series of a combination chart joins\nthe one new plot. Scatter and bubble series take the categories as\ntheir x values (and give them back); a bubble chart gives series\nwithout sizes a size of 1; a stock chart needs 3 series (high, low,\nclose) or 4 (open, high, low, close).",
             "required": ["slide", "shape", "kind", "op"],
             "properties": {
               "grouping": {
                 "type": ["string", "null"],
-                "description": "`clustered`, `stacked`, `percentStacked`, or `standard` (kept or the type's default when omitted)."
+                "description": "`clustered`, `stacked`, `percentStacked`, or `standard` for bar,\ncolumn, line, and area charts (kept or the type's default when omitted)."
               },
               "kind": {
                 "type": "string",
-                "description": "`bar` (horizontal), `column`, `line`, `pie`, `doughnut`, or `area`."
+                "description": "`bar` (horizontal), `column`, `line`, `pie`, `doughnut`, `area`,\n`scatter`, `bubble`, `radar`, `stock`, or `surface`."
               },
               "op": {
                 "type": "string",
                 "enum": ["setChartType"]
+              },
+              "shape": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Graphic frame id.",
+                "minimum": 0
+              },
+              "slide": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Slide id.",
+                "minimum": 0
+              },
+              "style": {
+                "type": ["string", "null"],
+                "description": "Scatter: `marker` (default), `lineMarker`, `line`, `smoothMarker`,\nor `smooth`. Radar: `standard` (default), `marker`, or `filled`.\nSurface: `3d` (default), `wireframe3d`, `contour`, or\n`wireframeContour`."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Changes one series' chart type, as PowerPoint's Combo chart does: the\nseries moves into a bar, column, line, or area plot on the primary or\nsecondary axis (created when the chart has none, removed when left\nempty). Only bar, column, line, and area charts combine.",
+            "required": ["slide", "shape", "series", "kind", "op"],
+            "properties": {
+              "grouping": {
+                "type": ["string", "null"],
+                "description": "`clustered`, `stacked`, `percentStacked`, or `standard` (joins a\nplot of that kind whatever its grouping when omitted)."
+              },
+              "kind": {
+                "type": "string",
+                "description": "`bar`, `column`, `line`, or `area`."
+              },
+              "op": {
+                "type": "string",
+                "enum": ["setSeriesChartType"]
+              },
+              "secondaryAxis": {
+                "type": ["boolean", "null"],
+                "description": "On the secondary axis (kept when omitted)."
+              },
+              "series": {
+                "type": "integer",
+                "format": "int32",
+                "description": "The series' index in the outline's `series`.",
+                "minimum": 0
               },
               "shape": {
                 "type": "integer",
@@ -66688,7 +67228,7 @@
       },
       "PasswordPermission": {
         "type": "string",
-        "description": "Grant capability.",
+        "description": "Grant capability; stored and sent as its snake_case name.",
         "enum": ["view", "edit"]
       },
       "PasswordRevealBody": {
@@ -68881,6 +69421,54 @@
           }
         }
       },
+      "PresentationRenderPng": {
+        "type": "string",
+        "format": "binary",
+        "description": "The bytes of a stored PNG render."
+      },
+      "PresentationRenderRequest": {
+        "type": "object",
+        "description": "Which slides to render.",
+        "properties": {
+          "slides": {
+            "type": ["array", "null"],
+            "items": {
+              "$ref": "#/components/schemas/SlideNumber"
+            },
+            "description": "1-based slide numbers to render, at most 8 shown; omit for the first 8."
+          }
+        },
+        "additionalProperties": false
+      },
+      "PresentationRendered": {
+        "type": "object",
+        "description": "Slides rendered as at most two PNGs, kept as the caller's files.",
+        "required": ["slideCount", "images", "omitted"],
+        "properties": {
+          "images": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PresentationSlideImage"
+            },
+            "description": "The images, in slide order."
+          },
+          "omitted": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "Slides asked for but not rendered, over the limit of 8."
+          },
+          "slideCount": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Slides in the deck.",
+            "minimum": 0
+          }
+        }
+      },
       "PresentationSaveConflict": {
         "type": "object",
         "description": "A save refused because the deck was saved by someone else after the\nexpected version; bring their changes in and save again.",
@@ -68902,6 +69490,38 @@
             "type": "integer",
             "format": "int64",
             "description": "The new version's id."
+          }
+        }
+      },
+      "PresentationSlideImage": {
+        "type": "object",
+        "description": "A stored PNG of one or more slides.",
+        "required": ["fileId", "slides", "width", "height"],
+        "properties": {
+          "fileId": {
+            "type": "string",
+            "description": "Static file id of the PNG; read it through\n`GET /documents/{document_id}/presentation/renders/{file_id}`."
+          },
+          "height": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Height in pixels.",
+            "minimum": 0
+          },
+          "slides": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            },
+            "description": "1-based slides it shows, left to right, top to bottom, in a grid of\ntwo columns when there are several."
+          },
+          "width": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Width in pixels.",
+            "minimum": 0
           }
         }
       },
@@ -73445,6 +74065,12 @@
       "SlackUserId": {
         "type": "string",
         "description": "Slack member identity (U or W prefix), including USLACKBOT."
+      },
+      "SlideNumber": {
+        "type": "integer",
+        "format": "int32",
+        "description": "A 1-based slide number.",
+        "minimum": 1
       },
       "SlideScale": {
         "type": "string",

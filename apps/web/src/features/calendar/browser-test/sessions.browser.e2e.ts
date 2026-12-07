@@ -41,7 +41,9 @@ async function slot(page: Page, date: string, time: string) {
   await row.scrollIntoViewIfNeeded();
   const lane = await row.boundingBox();
   if (!column || !lane) throw new Error(`no slot at ${date} ${time}`);
-  return { x: column.x + column.width / 2, y: lane.y + lane.height / 2 };
+  // A lane is half an hour and the grid snaps to quarter hours: aim at the
+  // middle of the lane's first quarter hour.
+  return { x: column.x + column.width / 2, y: lane.y + lane.height / 4 };
 }
 
 async function dragTo(

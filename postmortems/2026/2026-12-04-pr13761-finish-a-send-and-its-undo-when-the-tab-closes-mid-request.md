@@ -8,14 +8,14 @@ crates:
   - "graphql_email"
   - "docs"
 paths:
-  - "crates/email/src/domain/service/send_attempt.rs"
-  - "crates/graphql_email/AGENTS.md"
-  - "crates/graphql_email/src/lib.rs"
-  - "crates/graphql_email/src/mutation.rs"
-  - "crates/graphql_email/src/mutation/test.rs"
-  - "crates/graphql_email/src/send.rs"
-  - "crates/graphql_email/src/send/test.rs"
-  - "crates/graphql_email/src/test_support.rs"
+  - "crates/email/email/core/src/service/send_attempt.rs"
+  - "crates/graphql/graphql_email/AGENTS.md"
+  - "crates/graphql/graphql_email/src/lib.rs"
+  - "crates/graphql/graphql_email/src/mutation.rs"
+  - "crates/graphql/graphql_email/src/mutation/test.rs"
+  - "crates/graphql/graphql_email/src/send.rs"
+  - "crates/graphql/graphql_email/src/send/test.rs"
+  - "crates/graphql/graphql_email/src/test_support.rs"
   - "docs/architecture/email.md"
   - "postmortems/2026/2026-12-04-pr13761-finish-a-send-and-its-undo-when-the-tab-closes-mid-request.md"
 severity: user-facing
@@ -71,7 +71,7 @@ this change cannot reach.
 
 Resolver tests hold the service write open, drop the request the way a closed
 tab does, and check that the write still finishes, for both send and cancel.
-They fail on the inline resolvers. `crates/graphql_email/AGENTS.md` lists the
+They fail on the inline resolvers. `crates/graphql/graphql_email/AGENTS.md` lists the
 mutations that still run inline.
 
 ## Prior art

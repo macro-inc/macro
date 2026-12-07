@@ -1,0 +1,1028 @@
+diff --git a/.config/hakari.toml b/.config/hakari.toml
+index a5622b131bd..6e71d8bd32c 100644
+--- a/.config/hakari.toml
++++ b/.config/hakari.toml
+@@ -81,6 +81,8 @@ workspace-members = [
+     # anyhow, either, nom, tracing, thiserror - is contributed by dozens of
+     # other members anyway, so the deploy dependency layers are unchanged.
+     "agent_fold",
++    "agent_fold_core",
++    "agent_fold_inbound",
+     "agent_fold_wasm",
+     # agent_session_id: the session and replica ids the fold's log carries.
+     "agent_session_id",
+diff --git a/apps/web/src/features/block-agent/CHANNEL_BLOCK_NOTES.md b/apps/web/src/features/block-agent/CHANNEL_BLOCK_NOTES.md
+index 8eb169700d8..56e75a8b9fa 100644
+--- a/apps/web/src/features/block-agent/CHANNEL_BLOCK_NOTES.md
++++ b/apps/web/src/features/block-agent/CHANNEL_BLOCK_NOTES.md
+@@ -288,7 +288,7 @@ messages in a `Scroll` (component/Block.tsx), `AgentInput` with an unwired `onSe
+    derived messages `pending`. The confirmed row promotes it in place by action id (by
+    content for a stop), a foreign row rebases the suffix behind it, a failed POST retracts
+    it. Nothing is predicted about the runtime's answer: a pending stop reads as `stopping`,
+-   never as a closed turn. See `crates/agents/agent_fold/src/domain/speculation.rs`.
++   never as a closed turn. See `crates/agents/agent_fold/core/src/speculation.rs`.
+ 5. **Scroll (implemented)**: reuse `ThreadList` directly, as described in section 5.
+    If history restoration is later added, use its `measurements` snapshot contract,
+    not the retired Virtua cache or a second pinning loop.
+diff --git a/crates/agents/agent_fold/AGENTS.md b/crates/agents/agent_fold/AGENTS.md
+index e7b6997f577..373c44fde7e 100644
+--- a/crates/agents/agent_fold/AGENTS.md
++++ b/crates/agents/agent_fold/AGENTS.md
+@@ -9,10 +9,10 @@ web, exports) reads sessions through. The browser build is the
+ 
+ ## How it works
+ 
+-Raw log frames (`domain/log.rs`) go in; `domain/fold.rs` folds them, handling
++Raw log frames (`core/src/log.rs`) go in; `core/src/fold.rs` folds them, handling
+ lifecycle and speculative state, and always succeeds (unaccounted frames are
+-logged, not errored); `domain/model.rs` renderable messages come out, exposed
+-to the browser via `inbound/wasm`.
++logged, not errored); `core/src/model.rs` renderable messages come out, exposed
++to the browser via `inbound/src/wasm.rs`.
+ 
+ ## Start here
+ 
+@@ -38,8 +38,8 @@ to the browser via `inbound/wasm`.
+   undecoded, and are never read.
+ - `core/src/log.rs`: the raw log vocabulary folds consume.
+ - `core/src/ports.rs`: `FoldedMessageRepo`, the driving port services call
+-  directly — there is no HTTP adapter; only the browser gets `inbound/wasm`.
+-- `core/src/testing/fixtures.rs` + `fixtures/`: hand-shaped and sanitized real
++  directly — there is no HTTP adapter; only the browser gets `inbound/src/wasm.rs`.
++- `core/src/testing/fixtures.rs` + `core/fixtures/`: hand-shaped and sanitized real
+   recordings shared by this crate's and downstream tests.
+ 
+ ## Scope
+@@ -56,7 +56,7 @@ to the browser via `inbound/wasm`.
+ - Used by: `agent_harness_service`, `agent_session`, `agent_harness`,
+   `macrod`, `lexical_client`, `agent_changes`, `webhook`, and both
+   harness-specific fold crates. Widely shared — check callers before changing
+-  `domain/model.rs` or `domain/ports.rs`.
++  `core/src/model.rs` or `core/src/ports.rs`.
+ 
+ ## Recipes
+ 
+@@ -72,7 +72,7 @@ session reads (`ReadAgentSession`); `searchable_text` keeps only what the
+ collapsed transcript shows, for the search index: no thoughts, no work inside
+ tool calls, no question forms or answers, no error text behind a disclosure,
+ and no `<m-agent-context>` block a prompt hides (`stripAgentContext`). A new
+-part, tool kind or widget decides both in `domain/model/search.rs`, by what
++part, tool kind or widget decides both in `core/src/model/search.rs`, by what
+ its component shows before it is expanded.
+ 
+ `FoldedMessage::last_text` supplies the same terminal prose to live lifecycle
+@@ -87,9 +87,14 @@ project into `SessionMetadata.notifications`, separate from message search and
+ exports. `SessionNotification` flattens the protocol’s tagged event enum into
+ its existing `kind`/`payload` wire shape; generated clients narrow payloads by
+ kind. Export with Specta’s phased format to retain optional error fields, and
+-keep deserialization compatible with existing flat rows. Exact `<noop/>` is buffered and suppressed only for notification-only
+-turns without tool activity; lifecycle still reports the turn ending. User turns
+-and tool-bearing turns preserve the literal text.
++keep deserialization compatible with existing flat rows. In notification-only
++turns without tool activity, the fold holds back any tail that could still
++become a trailing `<noop/>` (whitespace plus the tag or a prefix of it), so the
++tag never streams. A reply that is only `<noop/>` is a silent turn
++(`noop_turn`); lifecycle still reports it ending. A `<noop/>` ending prose is
++dropped and the prose kept. A tag followed by more text, user turns and
++tool-bearing turns keep the literal text. `close_turn` settles held text, so
++live, stored and replayed folds agree.
+ 
+ Claude Code injects background-task reports (`<task-notification>`) as user
+ turns. `claude_fold` copies the transcript's `origin` to
+@@ -106,8 +111,9 @@ session projection carries that state to list rows without loading transcripts.
+ 
+ ## Checks
+ 
+-- `cargo test -p agent_fold`.
+-- After changing `inbound/wire.rs` or exported `domain/model.rs` types:
++- `cargo test -p agent_fold_core --lib` and `cargo test -p agent_fold_inbound --lib`.
++- `cargo check -p agent_fold --all-features --bins` for the facade and native CLI entry points.
++- After changing `inbound/src/wire.rs` or exported `core/src/model.rs` types:
+   `cargo run -p agent_fold --bin agent_fold_types` and commit the regenerated
+   TypeScript: the web client's copy and the SDK's
+   `packages/sdk/generated/agent-fold/`, which types
+@@ -116,9 +122,9 @@ session projection carries that state to list rows without loading transcripts.
+ ## Gotchas
+ 
+ - A frame the fold can't account for is logged at `WARN` via `FoldError`, not
+-  returned as an error — `fold` must stay total (see `domain/fold.rs` docs).
++  returned as an error — `fold` must stay total (see `core/src/fold.rs` docs).
+ - `scripts/sanitize_recording.py` strips real-session fixtures before they
+-  land under `fixtures/real/`; never commit an unsanitized recording.
++  land under `core/fixtures/real/`; never commit an unsanitized recording.
+ - A user-issued `set_model` closes the open turn so later agent output gets
+   a new turn id and sorts below the control line. A `set_model` with no
+   `user_id` is the session applying its own model (create/resume) and draws
+diff --git a/crates/agents/agent_fold/Cargo.toml b/crates/agents/agent_fold/Cargo.toml
+index 7de1e39907c..08380ade463 100644
+--- a/crates/agents/agent_fold/Cargo.toml
++++ b/crates/agents/agent_fold/Cargo.toml
+@@ -34,4 +34,5 @@ thiserror = { workspace = true }
+ tokio = { workspace = true, optional = true }
+ 
+ [dev-dependencies]
++agent_fold_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ tokio = { workspace = true }
+diff --git a/crates/agents/agent_fold/core/AGENTS.md b/crates/agents/agent_fold/core/AGENTS.md
+index 1ec54d0d2f3..e80a9d7a170 100644
+--- a/crates/agents/agent_fold/core/AGENTS.md
++++ b/crates/agents/agent_fold/core/AGENTS.md
+@@ -2,13 +2,25 @@
+ 
+ ## What it is
+ 
+-Part of `agent_fold` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
++The pure protocol-log vocabulary and fold, preserving the original
++`agent_fold::domain` types through the facade alias. Models, ports and
++folding policy have no persistence or transport implementation.
++
++## Start here
++
++- `src/fold.rs`: total fold over protocol frames.
++- `src/model_selection.rs`: pure projection into model choices.
++- `src/log.rs`, `src/model.rs`, `src/ports.rs`: frames, rendered messages and ports.
++- `src/testing.rs`, `fixtures/`: in-memory test support and recorded inputs.
+ 
+ ## Boundaries
+ 
+-- Depends on: nothing in the family.
+-- Used by: the facade and the other layers of the family; crates that need only the models and ports.
++- `openapi` adds schemas; `test-utils` exposes reusable in-memory support.
++- Keep this crate and its dependency chain browser-safe: it is excluded from
++  Hakari alongside the existing facade and inbound crate.
++- Do not alter captured recordings or snapshot payloads when moving modules.
+ 
+ ## Checks
+ 
+-- `cargo check -p agent_fold_core --all-features --tests`
++- `cargo test -p agent_fold_core --lib`.
++- `cargo check -p agent_fold_core --target wasm32-unknown-unknown --no-default-features`.
+diff --git a/crates/agents/agent_fold/core/src/fold/content.rs b/crates/agents/agent_fold/core/src/fold/content.rs
+index bf32774f965..23adcb9ccc2 100644
+--- a/crates/agents/agent_fold/core/src/fold/content.rs
++++ b/crates/agents/agent_fold/core/src/fold/content.rs
+@@ -28,28 +28,38 @@ impl FoldState {
+     }
+ 
+     /// Append agent prose, extending the trailing text part when there is one.
+-    pub(super) fn append_text(&mut self, mut text: String) -> Option<Changed> {
+-        let new_message = self.turn.as_ref().is_some_and(|turn| turn.agent.is_none());
+-        if let Some(turn) = self.turn.as_mut()
+-            && turn.can_noop
+-        {
+-            turn.noop_buffer.push_str(&text);
+-            if "<noop/>".starts_with(&turn.noop_buffer) {
+-                return None;
++    ///
++    /// While a notification turn can still end in `<noop/>`, the tail that
++    /// could become that signal is held back instead of shown, so the tag
++    /// never streams; [`Self::close_turn`] settles what is still held.
++    pub(super) fn append_text(&mut self, text: String) -> Option<Changed> {
++        let text = match self.turn.as_mut() {
++            Some(turn) if turn.can_noop => {
++                turn.noop_buffer.push_str(&text);
++                let held = turn
++                    .noop_buffer
++                    .split_off(held_noop_tail(&turn.noop_buffer));
++                std::mem::replace(&mut turn.noop_buffer, held)
+             }
+-            text = std::mem::take(&mut turn.noop_buffer);
+-            turn.can_noop = false;
++            _ => text,
++        };
++        self.show_text(text)
++    }
++
++    /// Put prose in the agent message, after any reasoning held back with it.
++    fn show_text(&mut self, text: String) -> Option<Changed> {
++        if text.is_empty() {
++            return None;
+         }
++
++        let new_message = self.turn.as_ref().is_some_and(|turn| turn.agent.is_none());
+         let thought = self
+             .turn
+             .as_mut()
+             .map(|turn| std::mem::take(&mut turn.pending_thought))
+             .unwrap_or_default();
+         if !thought.is_empty() {
+-            self.append_thought(thought);
+-        }
+-        if text.is_empty() {
+-            return None;
++            self.show_thought(thought);
+         }
+         if let Some((message, parts)) = self.agent_parts_mut()
+             && let MessagePart::Text { text: existing } = parts.last_mut()
+@@ -69,13 +79,27 @@ impl FoldState {
+ 
+     /// Append agent reasoning, extending the trailing thought part when there
+     /// is one.
++    ///
++    /// Reasoning before any prose in a turn that may still be silent waits
++    /// with it. Once prose shows, reasoning ends the text it follows: held
++    /// text is shown first, since a tag the agent kept talking after is not
++    /// the trailing signal.
+     pub(super) fn append_thought(&mut self, text: String) -> Option<Changed> {
+         if let Some(turn) = self.turn.as_mut()
+             && turn.can_noop
+         {
+-            turn.pending_thought.push_str(&text);
+-            return None;
++            if turn.agent.is_none() {
++                turn.pending_thought.push_str(&text);
++                return None;
++            }
++            let held = std::mem::take(&mut turn.noop_buffer);
++            self.show_text(held);
+         }
++        self.show_thought(text)
++    }
++
++    /// Put reasoning in the agent message.
++    fn show_thought(&mut self, text: String) -> Option<Changed> {
+         if let Some((message, parts)) = self.agent_parts_mut()
+             && let MessagePart::Thought { text: existing } = parts.last_mut()
+         {
+@@ -86,6 +110,31 @@ impl FoldState {
+             .map(|(changed, _)| changed)
+     }
+ 
++    /// Settle text a notification turn held back as a possible `<noop/>`,
++    /// now that the turn is ending.
++    ///
++    /// A reply that is only the signal stays held, for [`Self::close_turn`]
++    /// to record as a silent turn. A signal after prose is dropped and the
++    /// prose kept. Anything else held was the agent's text and is shown.
++    pub(super) fn settle_held_noop(&mut self) {
++        let Some(turn) = self.turn.as_mut() else {
++            return;
++        };
++        if !turn.can_noop || turn.answered_with_noop() {
++            return;
++        }
++
++        turn.can_noop = false;
++        let held = std::mem::take(&mut turn.noop_buffer);
++        let thought = std::mem::take(&mut turn.pending_thought);
++        if !thought.is_empty() {
++            self.show_thought(thought);
++        }
++        if !is_noop_signal(&held) {
++            self.show_text(held);
++        }
++    }
++
+     /// Add a part to the open turn's agent message, creating that message if
+     /// this is the first part the agent has produced in the turn - and the
+     /// turn itself if the agent is talking without one.
+@@ -94,7 +143,7 @@ impl FoldState {
+     /// why opening the turn belongs here rather than in each caller.
+     pub(super) fn push_agent_part(&mut self, part: MessagePart) -> Option<(Changed, usize)> {
+         let new_message = self.turn.as_ref().is_some_and(|turn| turn.agent.is_none());
+-        if !matches!(part, MessagePart::Text { .. }) {
++        if !matches!(part, MessagePart::Text { .. } | MessagePart::Thought { .. }) {
+             // Conservatively treat every tool as potentially side effecting.
+             let thought = self
+                 .turn
+@@ -110,11 +159,9 @@ impl FoldState {
+                 })
+                 .unwrap_or_default();
+             if !thought.is_empty() {
+-                self.append_thought(thought);
+-            }
+-            if !buffered.is_empty() {
+-                self.append_text(buffered);
++                self.show_thought(thought);
+             }
++            self.show_text(buffered);
+         }
+         if self.turn.is_none() {
+             self.begin_turn_without_prompt();
+@@ -158,3 +205,32 @@ impl FoldState {
+         Some((message, &mut self.messages[message].parts))
+     }
+ }
++
++/// The notification-only reply that means "nothing to say".
++const NOOP_SIGNAL: &str = "<noop/>";
++
++/// Whether held text is the noop signal, give or take surrounding whitespace.
++pub(super) fn is_noop_signal(text: &str) -> bool {
++    text.trim() == NOOP_SIGNAL
++}
++
++/// Where the tail of `text` that could still end the reply as `<noop/>`
++/// begins: the whole signal, or a prefix of it the next chunk may complete,
++/// with any whitespace on either side of it. Returns `text.len()` when no
++/// tail could.
++fn held_noop_tail(text: &str) -> usize {
++    let trimmed = text.trim_end();
++    let tag_start = if trimmed.ends_with(NOOP_SIGNAL) {
++        trimmed.len() - NOOP_SIGNAL.len()
++    } else if trimmed.len() < text.len() {
++        // Trailing whitespace after anything else: the signal may follow it.
++        trimmed.len()
++    } else {
++        // `<noop/>` is ASCII, so every prefix length is a char boundary.
++        (1..NOOP_SIGNAL.len())
++            .rev()
++            .find(|&length| text.ends_with(&NOOP_SIGNAL[..length]))
++            .map_or(text.len(), |length| text.len() - length)
++    };
++    text[..tag_start].trim_end().len()
++}
+diff --git a/crates/agents/agent_fold/core/src/fold/replay.rs b/crates/agents/agent_fold/core/src/fold/replay.rs
+index 005cb53f223..9c20a3ed9c3 100644
+--- a/crates/agents/agent_fold/core/src/fold/replay.rs
++++ b/crates/agents/agent_fold/core/src/fold/replay.rs
+@@ -102,8 +102,7 @@ impl Replay {
+         }
+         self.replay_users(&mut state, &mut user_chunks, &mut provenance);
+         if state.turn.as_ref().is_some_and(|turn| {
+-            turn.can_noop
+-                && turn.noop_buffer == "<noop/>"
++            turn.answered_with_noop()
+                 && turn
+                     .prompt_id
+                     .as_ref()
+diff --git a/crates/agents/agent_fold/core/src/fold/state.rs b/crates/agents/agent_fold/core/src/fold/state.rs
+index 4e3473a7a4e..ab66121002c 100644
+--- a/crates/agents/agent_fold/core/src/fold/state.rs
++++ b/crates/agents/agent_fold/core/src/fold/state.rs
+@@ -166,8 +166,13 @@ pub(super) struct ToolPath {
+ pub(super) struct Turn {
+     pub(super) id: TurnId,
+     pub(super) notification: bool,
++    /// Agent text not yet shown because it could still end the reply as
++    /// `<noop/>`: the whole reply so far, or the tail after shown prose.
+     pub(super) noop_buffer: String,
++    /// Reasoning held with a reply that may still turn out silent.
+     pub(super) pending_thought: String,
++    /// A notification turn with no tool activity, which may still end in
++    /// `<noop/>`.
+     pub(super) can_noop: bool,
+     /// The prompt that opened this turn is speculative: on the wire, not yet
+     /// in the log. Reads as [`TurnState::Starting`] until the agent answers.
+@@ -193,6 +198,13 @@ pub(super) struct Turn {
+     pub(super) plan_position: Option<usize>,
+ }
+ 
++impl Turn {
++    /// The agent's whole reply so far is the noop signal: a silent turn.
++    pub(super) fn answered_with_noop(&self) -> bool {
++        self.can_noop && self.agent.is_none() && super::content::is_noop_signal(&self.noop_buffer)
++    }
++}
++
+ impl FoldState {
+     /// Forget request correlations at a connection boundary without clearing history.
+     pub(super) fn clear_pending(&mut self) {
+diff --git a/crates/agents/agent_fold/core/src/fold/turn.rs b/crates/agents/agent_fold/core/src/fold/turn.rs
+index a763d616aa6..803a6764793 100644
+--- a/crates/agents/agent_fold/core/src/fold/turn.rs
++++ b/crates/agents/agent_fold/core/src/fold/turn.rs
+@@ -260,26 +260,7 @@ impl FoldState {
+             return None;
+         }
+ 
+-        let new_message = self.turn.as_ref().is_some_and(|turn| turn.agent.is_none());
+-        if let Some(turn) = self.turn.as_mut()
+-            && turn.can_noop
+-            && turn.noop_buffer != "<noop/>"
+-        {
+-            turn.can_noop = false;
+-            let remaining = std::mem::take(&mut turn.noop_buffer);
+-            let thought = std::mem::take(&mut turn.pending_thought);
+-            if !thought.is_empty() {
+-                self.append_thought(thought);
+-            }
+-            self.append_text(remaining);
+-        }
+-        self.close_turn(stop, logged_at).map(|changed| {
+-            if new_message {
+-                Changed::new(changed.message)
+-            } else {
+-                changed
+-            }
+-        })
++        self.close_turn(stop, logged_at)
+     }
+ 
+     /// End the open turn because its prompt was answered with an error.
+@@ -339,18 +320,22 @@ impl FoldState {
+         stop: Option<StopReason>,
+         logged_at: Option<DateTime<Utc>>,
+     ) -> Option<Changed> {
++        // Settling held text can open the agent message, which is still news.
++        let had_message = self.turn.as_ref().is_some_and(|turn| turn.agent.is_some());
++        self.settle_held_noop();
+         let Some(stop) = stop else {
+             // Nothing to record, so nothing to mint a message for.
+             self.turn = None;
+             return None;
+         };
+         let turn = self.turn.take()?;
+-        if turn.notification && turn.can_noop && turn.noop_buffer == "<noop/>" {
++        if turn.answered_with_noop() {
+             self.metadata.noop_turn = Some(turn.id.0);
+             return None;
+         }
+         let (message, changed) = match turn.agent {
+-            Some(message) => (message, Changed::updated(message)),
++            Some(message) if had_message => (message, Changed::updated(message)),
++            Some(message) => (message, Changed::new(message)),
+             None => self.mint_agent_message(turn.id),
+         };
+         self.messages[message].stop = Some(stop);
+diff --git a/crates/agents/agent_fold/core/src/lib.rs b/crates/agents/agent_fold/core/src/lib.rs
+index dbf45e97526..a5657c82b96 100644
+--- a/crates/agents/agent_fold/core/src/lib.rs
++++ b/crates/agents/agent_fold/core/src/lib.rs
+@@ -4,28 +4,28 @@
+ //!
+ //! An agent session is recorded as a flat log of Agent Runtime Protocol
+ //! frames - `agent_session_log`, modelled by
+-//! [`domain::log::AgentSessionLog`]. That log is faithful but unreadable: a
++//! [`crate::log::AgentSessionLog`]. That log is faithful but unreadable: a
+ //! single session is hundreds of streamed chunks, tool-call patches and
+ //! token-usage reports. This crate collapses it into the handful of messages
+ //! a person would recognize as the story of the session.
+ //!
+ //! This crate is the bottom of the agent session stack: it owns the log
+-//! vocabulary ([`domain::log`]) and the fold over it, and `agent_session` -
++//! vocabulary ([`crate::log`]) and the fold over it, and `agent_session` -
+ //! which stores the log and orchestrates comms - depends on this crate, not
+ //! the other way around.
+ //!
+ //! Nothing here is persisted. The fiction of the crate is that folded
+-//! messages live in a database: [`domain::ports::FoldedMessageRepo`] is a
++//! messages live in a database: [`crate::ports::FoldedMessageRepo`] is a
+ //! repository-shaped query API, and
+-//! [`domain::service::FoldedMessageService`] answers it by delegating to
+-//! [`domain::ports::FoldSession`], which folds through
+-//! [`domain::ports::LogRepo`] - the one capability it asks of whoever stores
++//! [`crate::service::FoldedMessageService`] answers it by delegating to
++//! [`crate::ports::FoldSession`], which folds through
++//! [`crate::ports::LogRepo`] - the one capability it asks of whoever stores
+ //! the log. Because the messages are re-derived each time, the vocabulary in
+-//! [`domain::model`] can change without a migration.
++//! [`crate::model`] can change without a migration.
+ //!
+ //! A caller that follows a session rather than querying it uses the fold
+-//! directly, as a machine: [`domain::fold::FoldMachineImpl`] takes log frames
+-//! one at a time through [`domain::ports::FoldMachine`] and reports which
++//! directly, as a machine: [`crate::fold::FoldMachineImpl`] takes log frames
++//! one at a time through [`crate::ports::FoldMachine`] and reports which
+ //! message each one changed. That is the same fold - the batch form is a loop
+ //! over the machine - so a session rendered from the stream and the same
+ //! session rendered from a reload cannot disagree.
+@@ -38,9 +38,9 @@
+ //! Querying a session, as the rest of the system does:
+ //!
+ //! ```no_run
+-//! use agent_fold::domain::log::AgentSessionId;
+-//! use agent_fold::domain::ports::{FoldedMessageRepo, LogRepo};
+-//! use agent_fold::domain::service::FoldedMessageService;
++//! use agent_fold_core::log::AgentSessionId;
++//! use agent_fold_core::ports::{FoldedMessageRepo, LogRepo};
++//! use agent_fold_core::service::FoldedMessageService;
+ //!
+ //! # async fn run<R>(repo: R, session: AgentSessionId) -> Result<(), rootcause::Report>
+ //! # where R: LogRepo + Sync {
+diff --git a/crates/agents/agent_fold/core/src/test/notifications.rs b/crates/agents/agent_fold/core/src/test/notifications.rs
+index 6867e6ab99c..6fba5650791 100644
+--- a/crates/agents/agent_fold/core/src/test/notifications.rs
++++ b/crates/agents/agent_fold/core/src/test/notifications.rs
+@@ -252,3 +252,281 @@ fn successful_notification_noop_does_not_restore_an_older_failure() {
+     }
+     assert_eq!(machine.inner().metadata().turn, TurnState::Idle);
+ }
++
++/// The reply the Notion preview showed on 2026-11-24: prose, then the noop
++/// signal in its own chunk. Only the trailing tag is dropped, live and when the
++/// stored log is folded again, and it never streams.
++#[test]
++fn notification_turn_drops_a_trailing_noop_after_prose() {
++    let request = AgentAction::notification(vec![Notification {
++        id: macro_uuid::generate_uuid_v7(),
++        subject_id: "review".into(),
++        created_at: "2026-11-24T18:34:13Z".into(),
++        event: NotificationEvent::AppConnected {
++            app: "Notion".into(),
++        },
++    }])
++    .to_runtime(&SessionId::new("s"), RequestId::Str("event".into()))
++    .unwrap();
++    let mut frames = vec![AgentSessionLog {
++        agent_session_id: test_session(),
++        user_id: None,
++        content: Message::Notification(request),
++        logged_at: None,
++    }];
++    frames.extend(parse_log(r#"
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Let"}}}}}
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" me prepare the full import"}}}}}
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"."}}}}}
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"\n\n<noop/>"}}}}}
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"event","result":{"stopReason":"end_turn"}}}
++"#));
++
++    let mut machine = LifecycleFold::new();
++    let mut signals = Vec::new();
++    for frame in frames.clone() {
++        signals.extend(machine.push(frame).signals);
++        assert!(
++            machine
++                .inner()
++                .messages()
++                .iter()
++                .all(|message| !message.readable_text().contains("<no"))
++        );
++    }
++    let live = machine.inner().messages();
++    assert_eq!(live.len(), 1);
++    assert_eq!(live[0].readable_text(), "Let me prepare the full import.");
++    assert!(signals.iter().any(|signal| matches!(
++        signal,
++        TurnSignal::TurnEnded {
++            notification_noop: false,
++            last_text: Some(text),
++            ..
++        } if text == "Let me prepare the full import."
++    )));
++    assert_eq!(machine.inner().metadata().noop_turn, None);
++
++    let stored = fold(frames);
++    assert_eq!(stored.len(), 1);
++    assert_eq!(stored[0].readable_text(), "Let me prepare the full import.");
++}
++
++#[test]
++fn notification_turn_holds_a_trailing_noop_split_across_chunks() {
++    let request = AgentAction::notification(vec![Notification {
++        id: macro_uuid::generate_uuid_v7(),
++        subject_id: "app".into(),
++        created_at: "2026-10-21T00:00:00Z".into(),
++        event: NotificationEvent::AppConnected {
++            app: "Calendar".into(),
++        },
++    }])
++    .to_runtime(&SessionId::new("s"), RequestId::Str("event".into()))
++    .unwrap();
++    let mut frames = vec![AgentSessionLog {
++        agent_session_id: test_session(),
++        user_id: None,
++        content: Message::Notification(request),
++        logged_at: None,
++    }];
++    frames.extend(parse_log(r#"
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Calendar is connected."}}}}}
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"\n<no"}}}}}
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"op/>"}}}}}
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"event","result":{"stopReason":"end_turn"}}}
++"#));
++
++    use crate::{fold::FoldMachineImpl, ports::FoldMachine};
++    let mut machine = FoldMachineImpl::new();
++    for frame in frames.clone() {
++        machine.push(frame);
++        assert!(
++            machine
++                .messages()
++                .iter()
++                .all(|message| !message.readable_text().contains('<'))
++        );
++    }
++    assert_eq!(
++        machine.messages()[0].readable_text(),
++        "Calendar is connected."
++    );
++    assert_eq!(fold(frames)[0].readable_text(), "Calendar is connected.");
++}
++
++/// Only a trailing tag is the signal: one followed by more prose, or a tag
++/// prefix the reply ends on, is the agent's text.
++#[test]
++fn notification_turn_keeps_a_noop_tag_that_is_not_trailing() {
++    let request = AgentAction::notification(vec![Notification {
++        id: macro_uuid::generate_uuid_v7(),
++        subject_id: "app".into(),
++        created_at: "2026-10-21T00:00:00Z".into(),
++        event: NotificationEvent::AppConnected {
++            app: "Calendar".into(),
++        },
++    }])
++    .to_runtime(&SessionId::new("s"), RequestId::Str("event".into()))
++    .unwrap();
++    let mut frames = vec![AgentSessionLog {
++        agent_session_id: test_session(),
++        user_id: None,
++        content: Message::Notification(request),
++        logged_at: None,
++    }];
++    frames.extend(parse_log(r#"
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Reply <noop/>"}}}}}
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":" when nothing is needed, or <no"}}}}}
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"event","result":{"stopReason":"end_turn"}}}
++"#));
++
++    let messages = fold(frames);
++    assert_eq!(messages.len(), 1);
++    assert_eq!(
++        messages[0].readable_text(),
++        "Reply <noop/> when nothing is needed, or <no"
++    );
++}
++
++#[test]
++fn prompted_and_post_tool_turns_keep_a_trailing_noop_after_prose() {
++    let request = AgentAction::prompt("actual owner request")
++        .to_runtime(&SessionId::new("s"), RequestId::Str("owner".into()))
++        .unwrap();
++    let mut frames = vec![AgentSessionLog {
++        agent_session_id: test_session(),
++        user_id: None,
++        content: Message::ToRuntime(request),
++        logged_at: None,
++    }];
++    frames.extend(parse_log(r#"
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Let me prepare the full import."}}}}}
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"\n\n<noop/>"}}}}}
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"owner","result":{"stopReason":"end_turn"}}}
++"#));
++    let request = AgentAction::notification(vec![Notification {
++        id: macro_uuid::generate_uuid_v7(),
++        subject_id: "app".into(),
++        created_at: "2026-10-21T00:00:00Z".into(),
++        event: NotificationEvent::AppConnected {
++            app: "Calendar".into(),
++        },
++    }])
++    .to_runtime(&SessionId::new("s"), RequestId::Str("event".into()))
++    .unwrap();
++    frames.push(AgentSessionLog {
++        agent_session_id: test_session(),
++        user_id: None,
++        content: Message::Notification(request),
++        logged_at: None,
++    });
++    frames.extend(parse_log(r#"
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Sending it."}}}}}
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"tool_call","toolCallId":"send","title":"SendEmail","kind":"other","status":"completed"}}}}
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Sent.\n\n<noop/>"}}}}}
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"event","result":{"stopReason":"end_turn"}}}
++"#));
++
++    let messages = fold(frames);
++    assert_eq!(messages.len(), 3);
++    assert_eq!(
++        messages[1].last_text().as_deref(),
++        Some("Let me prepare the full import.\n\n<noop/>")
++    );
++    assert_eq!(messages[2].last_text().as_deref(), Some("Sent.\n\n<noop/>"));
++}
++
++/// Reasoning after shown prose is not tool activity: the turn can still drop
++/// a trailing `<noop/>`, and the prose keeps its place before the reasoning.
++#[test]
++fn notification_turn_drops_a_trailing_noop_after_prose_and_reasoning() {
++    use crate::model::MessagePart;
++    let request = AgentAction::notification(vec![Notification {
++        id: macro_uuid::generate_uuid_v7(),
++        subject_id: "app".into(),
++        created_at: "2026-10-21T00:00:00Z".into(),
++        event: NotificationEvent::AppConnected {
++            app: "Calendar".into(),
++        },
++    }])
++    .to_runtime(&SessionId::new("s"), RequestId::Str("event".into()))
++    .unwrap();
++    let mut frames = vec![AgentSessionLog {
++        agent_session_id: test_session(),
++        user_id: None,
++        content: Message::Notification(request),
++        logged_at: None,
++    }];
++    frames.extend(parse_log(r#"
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"Checking."}}}}}
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"Nothing else is needed."}}}}}
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_message_chunk","content":{"type":"text","text":"\n\n<noop/>"}}}}}
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"event","result":{"stopReason":"end_turn"}}}
++"#));
++
++    let mut machine = LifecycleFold::new();
++    let mut signals = Vec::new();
++    for frame in frames.clone() {
++        signals.extend(machine.push(frame).signals);
++        assert!(
++            machine
++                .inner()
++                .messages()
++                .iter()
++                .all(|message| !message.readable_text().contains("<no"))
++        );
++    }
++    let live = machine.inner().messages();
++    assert_eq!(live.len(), 1);
++    assert!(matches!(
++        live[0].parts.as_slice(),
++        [
++            MessagePart::Text { text },
++            MessagePart::Thought { text: thought },
++        ] if text == "Checking." && thought == "Nothing else is needed."
++    ));
++    assert_eq!(machine.inner().metadata().noop_turn, None);
++    assert!(signals.iter().any(|signal| matches!(
++        signal,
++        TurnSignal::TurnEnded {
++            notification_noop: false,
++            ..
++        }
++    )));
++    assert_eq!(fold(frames).as_slice(), live);
++}
++
++/// A prompt response without a stop reason still ends the turn; reasoning the
++/// turn held back while it might have been silent is kept, not lost.
++#[test]
++fn notification_turn_keeps_held_reasoning_when_its_response_has_no_stop_reason() {
++    use crate::model::MessagePart;
++    let request = AgentAction::notification(vec![Notification {
++        id: macro_uuid::generate_uuid_v7(),
++        subject_id: "app".into(),
++        created_at: "2026-10-21T00:00:00Z".into(),
++        event: NotificationEvent::AppConnected {
++            app: "Calendar".into(),
++        },
++    }])
++    .to_runtime(&SessionId::new("s"), RequestId::Str("event".into()))
++    .unwrap();
++    let mut frames = vec![AgentSessionLog {
++        agent_session_id: test_session(),
++        user_id: None,
++        content: Message::Notification(request),
++        logged_at: None,
++    }];
++    frames.extend(parse_log(r#"
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","method":"session/update","params":{"sessionId":"s","update":{"sessionUpdate":"agent_thought_chunk","content":{"type":"text","text":"Calendar was already connected."}}}}}
++{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"event","result":{}}}
++"#));
++
++    let messages = fold(frames);
++    assert_eq!(messages.len(), 1);
++    assert!(matches!(
++        messages[0].parts.as_slice(),
++        [MessagePart::Thought { text }] if text == "Calendar was already connected."
++    ));
++}
+diff --git a/crates/agents/agent_fold/core/src/test/replay.rs b/crates/agents/agent_fold/core/src/test/replay.rs
+index 22028728714..352a6bb6f71 100644
+--- a/crates/agents/agent_fold/core/src/test/replay.rs
++++ b/crates/agents/agent_fold/core/src/test/replay.rs
+@@ -800,6 +800,65 @@ fn trusted_system_and_quiet_inputs_survive_repeated_chunked_history_replay() {
+     }
+ }
+ 
++#[test]
++fn history_replay_drops_a_trailing_noop_after_prose_like_the_live_fold() {
++    use crate::log::Message;
++    use agent_client_protocol::schema::v1::{RequestId, SessionId};
++    use agent_runtime_protocol::domain::{
++        action::AgentAction,
++        notification::{Notification, NotificationEvent, notification_context},
++    };
++    let event = Notification {
++        id: macro_uuid::generate_uuid_v7(),
++        subject_id: "app".into(),
++        created_at: "2026-10-21T00:00:00Z".into(),
++        event: NotificationEvent::AppConnected {
++            app: "Calendar".into(),
++        },
++    };
++    let original = AgentSessionLog {
++        agent_session_id: super::util::test_session(),
++        user_id: None,
++        logged_at: None,
++        content: Message::Notification(
++            AgentAction::notification(vec![event.clone()])
++                .to_runtime(&SessionId::new("s"), RequestId::Str("event".into()))
++                .unwrap(),
++        ),
++    };
++    let xml = notification_context(&[event]).unwrap();
++    let frames = vec![
++        original,
++        update("agent_message_chunk", "Calendar is connected."),
++        update("agent_message_chunk", "\n\n<no"),
++        update("agent_message_chunk", "op/>"),
++        frame(
++            "to_server",
++            json!({"id":"event","result":{"stopReason":"end_turn"}}),
++        ),
++        request("initialize", json!(0)),
++        result(json!(0)),
++        request("session/load", json!(5)),
++        update("user_message_chunk", &xml),
++        update("agent_message_chunk", "Calendar is connected."),
++        update("agent_message_chunk", "\n\n<noop/>"),
++        update("user_message_chunk", "next question"),
++        update("agent_message_chunk", "answer"),
++        result(json!(5)),
++    ];
++    let mut machine = FoldMachineImpl::new();
++    for entry in frames {
++        machine.push(entry);
++    }
++    let text: Vec<_> = machine
++        .messages()
++        .iter()
++        .map(|message| message.readable_text())
++        .collect();
++    assert_eq!(text, ["Calendar is connected.", "next question", "answer"]);
++    assert_eq!(machine.metadata().noop_turn, None);
++}
++
+ #[test]
+ fn an_untrusted_xml_prefix_is_still_user_text() {
+     let mut frames = replay(json!(8));
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__fold__folds_every_official_tool_kind.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__fold__folds_every_official_tool_kind.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__fold__folds_every_official_tool_kind.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__fold__folds_every_official_tool_kind.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@command_invocation.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@command_invocation.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@command_invocation.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@command_invocation.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@elicitation_claude_single_select.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@elicitation_claude_single_select.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@elicitation_claude_single_select.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@elicitation_claude_single_select.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@long_multi_resume.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@long_multi_resume.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@long_multi_resume.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@long_multi_resume.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@plan_todo.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@plan_todo.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@plan_todo.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@plan_todo.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@real_multi_turn.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@real_multi_turn.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@real_multi_turn.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@real_multi_turn.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@real_single_turn.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@real_single_turn.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@real_single_turn.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@real_single_turn.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@resumed_and_continued.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@resumed_and_continued.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@resumed_and_continued.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@resumed_and_continued.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@resumed_no_prompt.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@resumed_no_prompt.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@resumed_no_prompt.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@resumed_no_prompt.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_claude_code.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_claude_code.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_claude_code.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_claude_code.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_cursor.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_cursor.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_cursor.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_cursor.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_macro_inmem.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_macro_inmem.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_macro_inmem.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_macro_inmem.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_opencode.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_opencode.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_opencode.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_derive_their_pinned_metadata@subagent_opencode.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@command_invocation.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@command_invocation.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@command_invocation.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@command_invocation.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@elicitation_claude_single_select.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@elicitation_claude_single_select.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@elicitation_claude_single_select.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@elicitation_claude_single_select.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@plan_todo.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@plan_todo.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@plan_todo.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@plan_todo.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@real_multi_turn.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@real_multi_turn.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@real_multi_turn.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@real_multi_turn.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@real_single_turn.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@real_single_turn.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@real_single_turn.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@real_single_turn.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@resumed_and_continued.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@resumed_and_continued.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@resumed_and_continued.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@resumed_and_continued.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@resumed_no_prompt.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@resumed_no_prompt.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@resumed_no_prompt.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@resumed_no_prompt.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_claude_code.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_claude_code.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_claude_code.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_claude_code.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_cursor.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_cursor.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_cursor.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_cursor.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_macro_inmem.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_macro_inmem.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_macro_inmem.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_macro_inmem.jsonl.snap
+diff --git a/crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_opencode.jsonl.snap b/crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_opencode.jsonl.snap
+similarity index 100%
+rename from crates/agents/agent_fold/core/src/test/snapshots/agent_fold__domain__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_opencode.jsonl.snap
+rename to crates/agents/agent_fold/core/src/test/snapshots/agent_fold_core__test__real_recordings__real_fixtures_fold_to_their_pinned_snapshot@subagent_opencode.jsonl.snap
+diff --git a/crates/agents/agent_fold/inbound/AGENTS.md b/crates/agents/agent_fold/inbound/AGENTS.md
+index 4ecfc5e5561..0a0b06e2544 100644
+--- a/crates/agents/agent_fold/inbound/AGENTS.md
++++ b/crates/agents/agent_fold/inbound/AGENTS.md
+@@ -2,13 +2,20 @@
+ 
+ ## What it is
+ 
+-Part of `agent_fold` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
++Wire envelopes and wasm-bindgen glue around `agent_fold_core`'s vocabulary.
++The facade keeps the original `agent_fold::inbound` alias.
++
++## Start here
++
++- `src/wire.rs`: browser/HTTP wire messages and their derived schemas.
++- `src/wasm.rs`: browser fold entry points, compiled only for wasm32.
+ 
+ ## Boundaries
+ 
+-- Depends on: `agent_fold_core`.
+-- Used by: the `agent_fold` facade and composition roots.
++- Depends inward on `agent_fold_core`; folding policy stays in the core.
++- Keep the browser-safe dependency chain and Hakari exclusion intact.
+ 
+ ## Checks
+ 
+-- `cargo check -p agent_fold_inbound --all-features --tests`
++- `cargo test -p agent_fold_inbound --lib`.
++- `cargo check -p agent_fold_inbound --target wasm32-unknown-unknown --no-default-features`.
+diff --git a/crates/agents/agent_fold/inbound/src/lib.rs b/crates/agents/agent_fold/inbound/src/lib.rs
+index 24346b5b692..c20b5d6b3c4 100644
+--- a/crates/agents/agent_fold/inbound/src/lib.rs
++++ b/crates/agents/agent_fold/inbound/src/lib.rs
+@@ -1,5 +1,5 @@
+ #![deny(missing_docs)]
+-//! Part of `agent_fold`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
++//! Part of `agent_fold`: wire envelopes and wasm-bindgen glue around the core.
+ //!
+ //! Adapters that drive the fold from outside.
+ //!
+diff --git a/crates/agents/agent_fold/src/lib.rs b/crates/agents/agent_fold/src/lib.rs
+index 86cdd213e31..e8931b5595a 100644
+--- a/crates/agents/agent_fold/src/lib.rs
++++ b/crates/agents/agent_fold/src/lib.rs
+@@ -3,7 +3,7 @@
+ //! `agent_fold::domain::...` keep working. New code should depend on the layer it
+ //! needs:
+ //! - `agent_fold_core`: the domain: models, ports and services. No I/O.
+-//! - `agent_fold_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
++//! - `agent_fold_inbound`: wire envelopes and wasm-bindgen glue around the core.
+ 
+ /// Domain models, the fold, and the query port.
+ pub use agent_fold_core as domain;
+diff --git a/docs/design/acp-elicitation.md b/docs/design/acp-elicitation.md
+index 7529b9f5a24..b37c938299c 100644
+--- a/docs/design/acp-elicitation.md
++++ b/docs/design/acp-elicitation.md
+@@ -243,7 +243,7 @@ Without the feature there is no `ClientCapabilities::elicitation`, no
+ `elicitation/create`. No pin bump is needed. One line in the workspace
+ `Cargo.toml` turns it on.
+ 
+-Zed-as-client recordings in `crates/agents/agent_fold/fixtures/real/` already
++Zed-as-client recordings in `crates/agents/agent_fold/core/fixtures/real/` already
+ advertise `"elicitation":{"form":{},"url":{}}` on `initialize`. That is
+ Zed's capability object, not ours.
+ 
+@@ -252,7 +252,7 @@ Zed's capability object, not ours.
+ What each popular ACP agent actually does when it wants to ask the user
+ something, from reading adapter source. The shared idiom (a select plus an
+ "Other" free-text companion, and the answer the harness settled on) is read
+-through two `HarnessReader` methods in `crates/agents/agent_fold/src/domain/harness/`
++through two `HarnessReader` methods in `crates/agents/agent_fold/core/src/harness/`
+ - `custom_answer_for` and `reported_elicitation_answer` - with the shared
+ marker as the neutral reading (`generic.rs`) and each harness's own marker
+ and naming fallback in its file (`claude_code.rs`, `codex.rs`). The fold
+@@ -756,7 +756,7 @@ service-level tests can drive the loop end-to-end.
+ 
+ ### 3. `agent_fold` — the type surface
+ 
+-`crates/agents/agent_fold/src/domain/model.rs`. Everything here is
++`crates/agents/agent_fold/core/src/model.rs`. Everything here is
+ `Serialize + specta::Type` and lands in
+ `apps/web/src/lib/service-clients/service-agent-fold/generated/types.ts`
+ via `just gen-agent-fold-types`.

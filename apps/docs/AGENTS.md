@@ -28,6 +28,8 @@ links, assets and prerendered pages); `bun run check:docs-redirects`.
   billing guide → `/pricing`, the web keyboard shortcut guide → Support.
 - Document only the hosted product (self-hosting only briefly in Security); no internal
   tooling, infrastructure, unreleased features or placeholder pages.
+- CRM merge guidance keeps company history on the kept company and person history on
+  the kept person; viewing a record does not grant access to private properties.
 - Keep Security brief: the three badges (`SecurityBadges`), a link to
   `https://security.macro.com`, and the reporting and self-hosting contacts.
 

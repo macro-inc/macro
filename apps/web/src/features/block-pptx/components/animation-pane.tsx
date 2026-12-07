@@ -119,7 +119,11 @@ export function AnimationPane(props: {
           <ArrowDown class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
         </Button>
       </div>
-      <div class="min-h-0 flex-1 overflow-y-auto p-1" role="listbox">
+      <div
+        class="min-h-0 flex-1 overflow-y-auto p-1"
+        role={animations().length > 0 ? 'listbox' : undefined}
+        aria-label={animations().length > 0 ? 'Animations' : undefined}
+      >
         <Show
           when={animations().length > 0}
           fallback={
