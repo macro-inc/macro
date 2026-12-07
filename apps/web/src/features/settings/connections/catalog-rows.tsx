@@ -12,6 +12,9 @@ import { ConnectAction } from '../integration-ui';
 import { connectorDescription, ImportAction } from './import-action';
 import { IntegrationListRow } from './integrations-list';
 
+/** Status word of an app whose only source is down. */
+export const TEMPORARILY_UNAVAILABLE = 'Temporarily unavailable';
+
 /** The directory's categories for an app, at most two. */
 function catalogCategories(entry: CatalogApp): string[] {
   return (entry.categories ?? [])
@@ -89,6 +92,39 @@ export function CatalogRows(props: {
 }
 
 function CatalogRow(props: { entry: CatalogApp }) {
+  return (
+    <Show
+      when={props.entry.availability === 'temporarilyUnavailable'}
+      fallback={<AvailableCatalogRow entry={props.entry} />}
+    >
+      <UnavailableCatalogRow entry={props.entry} />
+    </Show>
+  );
+}
+
+/** An app listed while its only source is down: greyed, with no actions. */
+function UnavailableCatalogRow(props: { entry: CatalogApp }) {
+  return (
+    <IntegrationListRow
+      icon={
+        <ConnectorIcon
+          appSlug={props.entry.slug}
+          iconUrl={props.entry.iconUrl}
+          class="size-5 grayscale"
+        />
+      }
+      name={props.entry.name}
+      kind="mcp"
+      description={props.entry.description ?? TEMPORARILY_UNAVAILABLE}
+      categories={catalogCategories(props.entry)}
+      status="available"
+      statusLabel={TEMPORARILY_UNAVAILABLE}
+      muted
+    />
+  );
+}
+
+function AvailableCatalogRow(props: { entry: CatalogApp }) {
   const name = () => props.entry.name;
   const flagOn = useImportFlags();
   const { connect, busy } = createConnectAction({

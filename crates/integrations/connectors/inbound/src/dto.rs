@@ -17,7 +17,7 @@
 
 use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use connectors_core::discovery::CatalogApp;
+use connectors_core::discovery::{Availability, CatalogApp};
 use connectors_core::models::{
     ConnectStep, Connector, ConnectorId, ConnectorKey, InvalidConnectorId, InvalidServerUrl,
     ServerUrl,
@@ -265,6 +265,9 @@ pub struct ConnectorResponse {
     pub api: bool,
     /// Whether Macro can import from it through its connection.
     pub import_available: bool,
+    /// Whether the app's only source is down: the connection is kept, but
+    /// cannot be used or made again until it is back.
+    pub temporarily_unavailable: bool,
 }
 
 impl ConnectorResponse {
@@ -279,6 +282,15 @@ impl ConnectorResponse {
             mcp: connector.surfaces().mcp(),
             api: connector.surfaces().api(),
             import_available: importable.available(connector),
+            temporarily_unavailable: false,
+        }
+    }
+
+    /// The connector, marked as one whose app's only source is down.
+    pub(crate) fn temporarily_unavailable(self) -> Self {
+        Self {
+            temporarily_unavailable: true,
+            ..self
         }
     }
 }
@@ -383,6 +395,28 @@ pub struct CatalogAppResponse {
     pub icon_url: Option<String>,
     /// The directory's categories for it.
     pub categories: Vec<String>,
+    /// Whether it can be connected now.
+    pub availability: CatalogAvailability,
+}
+
+/// Whether a catalog app can be connected now.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum CatalogAvailability {
+    /// It can be connected.
+    Available,
+    /// The only source that connects it is down: it is listed, greyed out,
+    /// and cannot be connected until the source is back.
+    TemporarilyUnavailable,
+}
+
+impl From<Availability> for CatalogAvailability {
+    fn from(availability: Availability) -> Self {
+        match availability {
+            Availability::Available => Self::Available,
+            Availability::TemporarilyUnavailable => Self::TemporarilyUnavailable,
+        }
+    }
 }
 
 impl From<CatalogApp> for CatalogAppResponse {
@@ -394,6 +428,7 @@ impl From<CatalogApp> for CatalogAppResponse {
             description: app.description,
             icon_url: app.icon_url,
             categories: app.categories,
+            availability: app.availability.into(),
         }
     }
 }

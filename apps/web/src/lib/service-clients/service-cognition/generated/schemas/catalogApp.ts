@@ -4,13 +4,17 @@
  * Document Cognition Service
  * OpenAPI spec version: 1.0.0
  */
+
 import type { CatalogAppDescription } from './catalogAppDescription';
 import type { CatalogAppIconUrl } from './catalogAppIconUrl';
+import type { CatalogAvailability } from './catalogAvailability';
 
 /**
  * One connectable app.
  */
 export interface CatalogApp {
+  /** Whether it can be connected now. */
+  availability: CatalogAvailability;
   /** The directory's categories for it. */
   categories: string[];
   /** One line on what connecting it enables. */

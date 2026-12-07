@@ -187,8 +187,15 @@ impl DiscoverConnectors {
                     .search(user, Some(query), None, Some(SEARCH_PAGE_SIZE))
                     .await
                     .map_err(|error| tool_error(error, "Could not search the catalog."))?;
+                // An app that cannot be connected now is no answer to an
+                // agent looking for one.
                 DiscoveryResult::Search {
-                    apps: page.apps.into_iter().map(DiscoveredApp::from).collect(),
+                    apps: page
+                        .apps
+                        .into_iter()
+                        .filter(|app| app.availability.is_available())
+                        .map(DiscoveredApp::from)
+                        .collect(),
                     more_results: page.next_cursor.is_some(),
                 }
             }

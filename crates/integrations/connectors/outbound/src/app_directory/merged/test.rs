@@ -1,7 +1,9 @@
 use super::*;
 use crate::app_directory::native::{ConnectCatalog, ConnectCatalogApp, ShippedMetadata};
+use crate::app_directory::offline::OfflineAppDirectory;
 use crate::fake::{FakeMacroConnectEnabledFlag, FakeOverlays};
 use connectors_core::catalog::Overlays;
+use connectors_core::discovery::Availability;
 use connectors_core::models::ServerUrl;
 use macro_user_id::cowlike::CowLike as _;
 use std::sync::Arc;
@@ -25,6 +27,7 @@ fn hosted_app(slug: &str) -> CatalogApp {
         description: None,
         icon_url: Some(format!("https://hosted.example/{slug}.png")),
         categories: vec!["Hosted".to_owned()],
+        availability: connectors_core::discovery::Availability::Available,
     }
 }
 
@@ -78,6 +81,9 @@ impl AppDirectory for FakeHosted {
         _user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
     ) -> Result<Vec<AppTool>, Report> {
+        if self.down.load(Ordering::SeqCst) {
+            return Err(rootcause::report!("the hosted directory is down"));
+        }
         Ok(vec![AppTool {
             name: format!("{app}_action"),
             description: "A hosted action".to_owned(),
@@ -119,16 +125,24 @@ fn merged() -> (Merged, Arc<AtomicBool>) {
         r#"{"sentry": {"name": "Sentry", "description": "Error monitoring.", "icon_url": null, "categories": ["Developer Tools"]}}"#,
     )
     .unwrap();
-    let native = NativeAppDirectory::new(
+    let native = Arc::new(NativeAppDirectory::new(
         overlays,
         flags,
         Some(Arc::new(FakeConnect) as Arc<dyn ConnectCatalog>),
         Arc::new(shipped),
-    );
+    ));
+    let snapshot = ShippedMetadata::parse(
+        r#"{
+            "gmail": {"name": "Gmail", "description": null, "icon_url": null, "categories": []},
+            "sentry": {"name": "Sentry (hosted)", "description": null, "icon_url": null, "categories": []}
+        }"#,
+    )
+    .unwrap();
+    let offline = Arc::new(OfflineAppDirectory::new(native.clone(), &snapshot));
     let hosted = FakeHosted::default();
     let down = hosted.down.clone();
 
-    (MergedAppDirectory::new(native, hosted), down)
+    (MergedAppDirectory::new(native, hosted, offline), down)
 }
 
 fn ids(page: &CatalogPage) -> Vec<&str> {
@@ -173,7 +187,7 @@ async fn a_user_off_the_rollout_gets_no_page_past_the_hosted_directory() {
 }
 
 #[tokio::test]
-async fn with_the_hosted_directory_down_the_native_catalog_answers() {
+async fn with_the_hosted_directory_down_the_fallback_answers() {
     let (merged, down) = merged();
     down.store(true, Ordering::SeqCst);
 
@@ -183,10 +197,30 @@ async fn with_the_hosted_directory_down_the_native_catalog_answers() {
         .await
         .unwrap();
     let sentry = merged.retrieve(&user(ON), &app("sentry")).await.unwrap();
+    let gmail = merged
+        .retrieve(&user(ON), &app("gmail"))
+        .await
+        .unwrap()
+        .unwrap();
 
+    // The native catalog, then the snapshot's apps it does not serve,
+    // greyed out.
     assert_eq!(ids(&first), vec!["acme", "github"]);
-    assert_eq!(ids(&second), vec!["sentry"]);
+    assert_eq!(ids(&second), vec!["sentry", "gmail"]);
+    assert!(second.apps[0].availability.is_available());
+    assert_eq!(
+        second.apps[1].availability,
+        Availability::TemporarilyUnavailable
+    );
     assert_eq!(sentry.map(|sentry| sentry.name), Some("Sentry".to_owned()));
+    assert_eq!(gmail.availability, Availability::TemporarilyUnavailable);
+    assert!(
+        merged
+            .tools(&user(ON), &app("gmail"))
+            .await
+            .unwrap()
+            .is_empty()
+    );
     // Further into the hosted directory's pages, its failure is an error.
     assert!(
         merged

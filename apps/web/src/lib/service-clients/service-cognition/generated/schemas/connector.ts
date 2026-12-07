@@ -28,4 +28,7 @@ export interface Connector {
   status: ConnectorStatus;
   /** What the key names. */
   target: ConnectorTarget;
+  /** Whether the app's only source is down: the connection is kept, but
+cannot be used or made again until it is back. */
+  temporarilyUnavailable: boolean;
 }

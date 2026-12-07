@@ -56,6 +56,7 @@ function connector(key: string, status: Connector['status'] = 'connected') {
     mcp: true,
     api: true,
     importAvailable: false,
+    temporarilyUnavailable: false,
   });
 }
 

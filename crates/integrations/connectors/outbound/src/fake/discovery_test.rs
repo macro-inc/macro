@@ -32,6 +32,7 @@ fn catalog_app(slug: &str) -> CatalogApp {
         description: None,
         icon_url: None,
         categories: Vec::new(),
+        availability: connectors_core::discovery::Availability::Available,
     }
 }
 

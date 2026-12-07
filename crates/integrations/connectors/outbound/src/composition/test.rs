@@ -71,7 +71,7 @@ async fn a_server_added_through_the_composed_services_is_usable(pool: PgPool) {
     fixtures(path = "../../fixtures", scripts("users"))
 )]
 async fn the_routes_get_a_catalog_and_sign_ins_over_the_same_services(pool: PgPool) {
-    use connectors_core::discovery::ConnectorCatalogService;
+    use connectors_core::discovery::{Availability, ConnectorCatalogService};
     use connectors_core::sign_in::ServerSignInService;
 
     let (config, redis, auth_service) = setup();
@@ -101,8 +101,9 @@ async fn the_routes_get_a_catalog_and_sign_ins_over_the_same_services(pool: PgPo
         .unwrap();
     assert_eq!(browsed.apps.len(), 50);
     assert!(browsed.next_cursor.is_some());
-    // The account link's GitHub is in it; an app only Pipedream serves is
-    // not, since nothing could connect it.
+    // The account link's GitHub is in it, connectable; an app only Pipedream
+    // served is listed from the snapshot, after every connectable app, as
+    // temporarily unavailable.
     let github = composed
         .catalog
         .inspect(&owner, &ConnectorId::github())
@@ -110,14 +111,25 @@ async fn the_routes_get_a_catalog_and_sign_ins_over_the_same_services(pool: PgPo
         .unwrap()
         .unwrap();
     assert_eq!(github.app.name, "GitHub");
+    assert!(github.app.availability.is_available());
+    let gmail = composed
+        .catalog
+        .inspect(&owner, &ConnectorId::parse("gmail").unwrap())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(gmail.app.name, "Gmail");
+    assert_eq!(gmail.app.availability, Availability::TemporarilyUnavailable);
+    assert!(gmail.tools.is_empty());
     assert!(
-        composed
-            .catalog
-            .inspect(&owner, &ConnectorId::parse("gmail").unwrap())
-            .await
-            .unwrap()
-            .is_none()
+        browsed
+            .apps
+            .iter()
+            .all(|app| app.availability.is_available())
     );
+    let unavailable = composed.catalog.unavailable(&owner).await.unwrap();
+    assert!(unavailable.contains(&ConnectorId::parse("gmail").unwrap()));
+    assert!(!unavailable.contains(&ConnectorId::parse("airtable_oauth").unwrap()));
 
     assert_eq!(
         composed.sign_ins.client_metadata()["client_id"],

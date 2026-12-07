@@ -94,6 +94,7 @@ fn a_connector_serializes_without_any_source() {
             "mcp": true,
             "api": true,
             "importAvailable": true,
+            "temporarilyUnavailable": false,
         })
     );
 }

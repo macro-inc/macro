@@ -9,6 +9,8 @@
 use crate::app_directory::HostedAppDirectory;
 use crate::app_directory::merged::MergedAppDirectory;
 use crate::app_directory::native::{ConnectCatalog, NativeAppDirectory, ShippedMetadata};
+use crate::app_directory::offline::OfflineAppDirectory;
+use crate::app_directory::switched::SwitchedAppDirectory;
 use crate::github_link::GithubLinkSource;
 use crate::github_link::auth_service::AuthServiceGithubLink;
 use crate::guarded_http::{AddressPolicy, McpHttp};
@@ -24,6 +26,7 @@ use crate::native::source::NativeSource;
 use crate::overlays::PgOverlayCatalog;
 use crate::pipedream::api::PipedreamClient;
 use crate::pipedream::source::PipedreamSource;
+use crate::pipedream_outage_flag::CachedPipedreamOutageFlag;
 use authentication_service_client::AuthServiceClient;
 use connectors_core::catalog::Overlays;
 use connectors_core::discovery::{AppDirectory, Catalog};
@@ -146,8 +149,11 @@ pub fn build(
 /// The catalog lists every app a native source connects (the overlay
 /// table, GitHub, and Connect's apps for a user on its rollout), with the
 /// metadata shipped in `app_directory/native_apps.json`. With Pipedream it is
-/// Pipedream's directory with those apps' native entries in place, and the
-/// native catalog alone while Pipedream's directory is down.
+/// Pipedream's directory with those apps' native entries in place. Without
+/// Pipedream, while the Pipedream outage flag is on for the user, or while
+/// Pipedream's directory fails, it is the native catalog followed by the
+/// stored snapshot of Pipedream's apps (`app_directory/pipedream_apps.json`)
+/// as temporarily unavailable.
 pub fn compose(
     config: ConnectorsConfig,
     pool: PgPool,
@@ -237,20 +243,27 @@ pub fn compose(
         .transpose()?;
 
     let overlays = SharedOverlays(Arc::new(PgOverlayCatalog::new(pool)));
+    let outage = CachedPipedreamOutageFlag::new(flags.clone());
     let flag = SharedFlag(Arc::new(CachedMacroConnectEnabledFlag::new(flags)));
-    let native_directory = NativeAppDirectory::new(
+    let native_directory = Arc::new(NativeAppDirectory::new(
         overlays.clone(),
         flag.clone(),
         connect_catalog,
         Arc::new(ShippedMetadata::load()?),
-    );
-    let directory: Arc<dyn AppDirectory> = match &pipedream {
-        Some(client) => Arc::new(MergedAppDirectory::new(
+    ));
+    let offline: Arc<dyn AppDirectory> = Arc::new(OfflineAppDirectory::new(
+        native_directory.clone(),
+        &ShippedMetadata::pipedream_snapshot()?,
+    ));
+    let live = pipedream.as_ref().map(|client| {
+        Arc::new(MergedAppDirectory::new(
             native_directory,
             HostedAppDirectory::new(client.clone()),
-        )),
-        None => Arc::new(native_directory),
-    };
+            offline.clone(),
+        )) as Arc<dyn AppDirectory>
+    });
+    let directory: Arc<dyn AppDirectory> =
+        Arc::new(SwitchedAppDirectory::new(live, offline, outage));
 
     let connectors = Connectors::new(
         sources,

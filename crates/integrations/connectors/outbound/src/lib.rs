@@ -31,3 +31,5 @@ pub(crate) mod native;
 pub(crate) mod overlays;
 /// Pipedream as a source of connections.
 pub(crate) mod pipedream;
+/// The Pipedream outage switch, read through a per-user cache.
+pub(crate) mod pipedream_outage_flag;

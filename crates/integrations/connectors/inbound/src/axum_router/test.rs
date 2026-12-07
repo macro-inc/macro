@@ -94,7 +94,7 @@ fn server_key(url: &str) -> String {
 }
 
 /// Every field of a listed connector: no source, no provider.
-const CONNECTOR_FIELDS: [&str; 8] = [
+const CONNECTOR_FIELDS: [&str; 9] = [
     "api",
     "connectable",
     "importAvailable",
@@ -103,6 +103,7 @@ const CONNECTOR_FIELDS: [&str; 8] = [
     "name",
     "status",
     "target",
+    "temporarilyUnavailable",
 ];
 
 #[tokio::test]
@@ -573,6 +574,28 @@ async fn the_catalog_lists_apps_by_key() {
             "description": "Linear from the directory",
             "iconUrl": null,
             "categories": ["Productivity"],
+            "availability": "available",
         })
     );
+    assert_eq!(page["apps"][2]["slug"], "gmail");
+    assert_eq!(page["apps"][2]["availability"], "temporarilyUnavailable");
+}
+
+#[tokio::test]
+async fn a_connection_to_an_unavailable_app_is_listed_and_marked() {
+    let owner = user("owner");
+    let fake = FakeConnectors::new()
+        .with_catalog_app("gmail")
+        .with_catalog_app("linear")
+        .with_connection(&owner, FakeConnection::app("gmail").named("Gmail"))
+        .with_connection(&owner, FakeConnection::app("linear").named("Linear"));
+    let harness = harness(&fake);
+
+    let gmail = harness.find("owner", "app/gmail").await.unwrap();
+    let linear = harness.find("owner", "app/linear").await.unwrap();
+
+    // Kept, with its status, and marked: its only source is down.
+    assert_eq!(gmail["status"], "connected");
+    assert_eq!(gmail["temporarilyUnavailable"], true);
+    assert_eq!(linear["temporarilyUnavailable"], false);
 }

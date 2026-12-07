@@ -4,7 +4,7 @@
 //! [`merged`] both, the native entry winning for every app it serves.
 
 use crate::pipedream::models::{CatalogEntry, CatalogPage as DirectoryPage};
-use connectors_core::discovery::{AppDirectory, AppTool, CatalogApp, CatalogPage};
+use connectors_core::discovery::{AppDirectory, AppTool, Availability, CatalogApp, CatalogPage};
 use connectors_core::models::ConnectorId;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
@@ -14,6 +14,8 @@ use std::sync::Arc;
 
 pub(crate) mod merged;
 pub(crate) mod native;
+pub(crate) mod offline;
+pub(crate) mod switched;
 #[cfg(test)]
 mod test;
 
@@ -81,6 +83,7 @@ fn catalog_app(entry: CatalogEntry) -> Option<CatalogApp> {
         description: entry.description,
         icon_url: entry.icon_url,
         categories: entry.categories,
+        availability: Availability::Available,
     })
 }
 

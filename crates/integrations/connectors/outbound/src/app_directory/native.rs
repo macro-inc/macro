@@ -14,7 +14,7 @@
 //! vocabulary. Add an entry with every overlay a migration adds; an app
 //! without one is listed under its slug, with no icon or description.
 
-use connectors_core::discovery::{AppDirectory, AppTool, CatalogApp, CatalogPage};
+use connectors_core::discovery::{AppDirectory, AppTool, Availability, CatalogApp, CatalogPage};
 use connectors_core::models::ConnectorId;
 use connectors_core::ports::{MacroConnectEnabledFlagReader, OverlayCatalog};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -28,6 +28,10 @@ mod test;
 
 /// The metadata shipped for native apps: one entry per app, keyed by slug.
 const SHIPPED_APPS: &str = include_str!("native_apps.json");
+
+/// The apps Pipedream's directory offered, stored for when it is down: one
+/// entry per app, keyed by Pipedream slug.
+const PIPEDREAM_SNAPSHOT: &str = include_str!("pipedream_apps.json");
 
 /// One app as Macro Connect's catalog lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,6 +83,11 @@ impl ShippedMetadata {
         Self::parse(SHIPPED_APPS)
     }
 
+    /// The stored snapshot of Pipedream's directory, in the same shape.
+    pub(crate) fn pipedream_snapshot() -> Result<Self, Report> {
+        Self::parse(PIPEDREAM_SNAPSHOT)
+    }
+
     pub(crate) fn parse(json: &str) -> Result<Self, Report> {
         let entries: BTreeMap<String, ShippedApp> =
             serde_json::from_str(json).map_err(Report::new)?;
@@ -92,12 +101,18 @@ impl ShippedMetadata {
                     description: entry.description,
                     icon_url: entry.icon_url,
                     categories: entry.categories,
+                    availability: Availability::Available,
                 };
                 Ok::<_, Report>((id, app))
             })
             .collect::<Result<_, _>>()?;
 
         Ok(Self { apps })
+    }
+
+    /// Every app, in no particular order.
+    pub(crate) fn apps(&self) -> impl Iterator<Item = &CatalogApp> {
+        self.apps.values()
     }
 
     /// The metadata for `app`, if any was shipped.
@@ -115,6 +130,7 @@ impl ShippedMetadata {
             description: None,
             icon_url: None,
             categories: Vec::new(),
+            availability: Availability::Available,
         })
     }
 }
@@ -210,6 +226,7 @@ where
                             description: connect_app.description.clone(),
                             icon_url: connect_app.icon_url.clone(),
                             categories,
+                            availability: Availability::Available,
                         },
                         hosted_lists_it,
                     },
@@ -250,9 +267,10 @@ where
     }
 }
 
-/// One page of `apps` matching `search`, from the offset `cursor` holds.
+/// One page of `apps` matching `search` by name or slug, in their order,
+/// from the offset `cursor` holds.
 pub(crate) fn page(
-    apps: Vec<NativeApp>,
+    apps: Vec<CatalogApp>,
     search: Option<&str>,
     cursor: Option<&str>,
     limit: u32,
@@ -266,7 +284,6 @@ pub(crate) fn page(
     let search = search.map(str::to_lowercase);
     let matching: Vec<CatalogApp> = apps
         .into_iter()
-        .map(|app| app.app)
         .filter(|app| {
             search.as_deref().is_none_or(|search| {
                 app.name.to_lowercase().contains(search) || app.id.as_str().contains(search)
@@ -295,7 +312,8 @@ where
         cursor: Option<&str>,
         limit: u32,
     ) -> Result<CatalogPage, Report> {
-        page(self.apps(user).await?, search, cursor, limit)
+        let apps = self.apps(user).await?.into_iter().map(|native| native.app);
+        page(apps.collect(), search, cursor, limit)
     }
 
     async fn retrieve(

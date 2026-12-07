@@ -47,6 +47,7 @@ export * from './callToolResponse';
 export * from './catalogApp';
 export * from './catalogAppDescription';
 export * from './catalogAppIconUrl';
+export * from './catalogAvailability';
 export * from './catalogPage';
 export * from './catalogPageNextCursor';
 export * from './channelSharePermission';

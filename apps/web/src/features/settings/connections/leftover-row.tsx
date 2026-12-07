@@ -11,6 +11,7 @@ import { Button, Dialog, Panel } from '@ui';
 import { createSignal, type JSX } from 'solid-js';
 import { match } from 'ts-pattern';
 import { ConnectAction } from '../integration-ui';
+import { TEMPORARILY_UNAVAILABLE } from './catalog-rows';
 import {
   type ConnectionMenuItem,
   ConnectionRowActions,
@@ -184,6 +185,17 @@ export function LeftoverRow(props: { leftover: Leftover }) {
       .exhaustive();
 
   const appActions = (): JSX.Element =>
+    props.leftover.kind === 'app' && props.leftover.temporarilyUnavailable
+      ? unavailableAppActions()
+      : availableAppActions();
+
+  // While the app's only source is down, nothing on it works except
+  // letting it go.
+  const unavailableAppActions = (): JSX.Element => (
+    <ConnectionRowActions items={[disconnectItem()]} />
+  );
+
+  const availableAppActions = (): JSX.Element =>
     match(props.leftover.status)
       .with('not-connected', 'action-required', () => (
         <ConnectionRowActions
@@ -269,9 +281,13 @@ export function LeftoverRow(props: { leftover: Leftover }) {
           kind="mcp"
           description={AGENT_APP_DESCRIPTION}
           categories={leftoverCategories(item)}
-          status={status()}
-          statusLabel={statusLabel()}
-          muted={status() === 'disconnected'}
+          status={item.temporarilyUnavailable ? 'available' : status()}
+          statusLabel={
+            item.temporarilyUnavailable
+              ? TEMPORARILY_UNAVAILABLE
+              : statusLabel()
+          }
+          muted={item.temporarilyUnavailable || status() === 'disconnected'}
         >
           {actions()}
         </IntegrationListRow>

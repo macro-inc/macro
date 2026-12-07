@@ -21,6 +21,7 @@ const APP_CONNECTOR = {
   mcp: true,
   api: true,
   importAvailable: true,
+  temporarilyUnavailable: false,
 } as const satisfies Connector;
 
 const SERVER_TARGET = {
@@ -49,6 +50,7 @@ const CATALOG_PAGE = {
       description: null,
       iconUrl: null,
       categories: [],
+      availability: 'available',
     },
   ],
   nextCursor: null,

@@ -48,6 +48,8 @@ export type Leftover =
       appSlug: string;
       status: CapabilityStatus;
       importAvailable: boolean;
+      /** Its only source is down: kept, but not usable or reconnectable. */
+      temporarilyUnavailable: boolean;
     };
 
 export type ConnectionsModel = {
@@ -150,6 +152,7 @@ export function toConnectionsModel(
           appSlug: target.slug,
           status,
           importAvailable: connector.importAvailable,
+          temporarilyUnavailable: connector.temporarilyUnavailable,
         });
       })
       .exhaustive();

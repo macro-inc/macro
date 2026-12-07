@@ -334,14 +334,33 @@ pub(crate) async fn list_for<S, C, Auth>(
 ) -> Result<Json<Vec<ConnectorResponse>>, ConnectorsHttpError>
 where
     S: ConnectionManagementService,
+    C: ConnectorCatalogService,
 {
-    let (connectors, importable) =
-        futures::join!(state.connectors.list(user), state.importable_for(user));
+    let (connectors, importable, unavailable) = futures::join!(
+        state.connectors.list(user),
+        state.importable_for(user),
+        state.catalog.unavailable(user),
+    );
+    // Marking is a hint: a catalog that cannot answer leaves every
+    // connection as it is rather than failing the list.
+    let unavailable = unavailable
+        .inspect_err(
+            |error| tracing::warn!(error = ?error, "could not read which apps are unavailable"),
+        )
+        .unwrap_or_default();
 
     Ok(Json(
         connectors?
             .iter()
-            .map(|connector| ConnectorResponse::new(connector, &importable))
+            .map(|connector| {
+                let response = ConnectorResponse::new(connector, &importable);
+                match connector.key() {
+                    ConnectorKey::App(app) if unavailable.contains(app) => {
+                        response.temporarily_unavailable()
+                    }
+                    _ => response,
+                }
+            })
             .collect(),
     ))
 }

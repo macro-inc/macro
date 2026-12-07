@@ -82,8 +82,16 @@ pub(crate) fn authorization() -> MacroAuthorizationState<NameIsToken> {
     MacroAuthorizationState::new(Arc::new(NameIsToken))
 }
 
-/// A directory of `linear` and `notion`, each advertising one tool.
+/// A directory of `linear` and `notion`, each advertising one tool, and
+/// `gmail`, temporarily unavailable.
 pub(crate) struct TwoApps;
+
+fn unavailable_entry(slug: &str, name: &str) -> CatalogApp {
+    CatalogApp {
+        availability: connectors_core::discovery::Availability::TemporarilyUnavailable,
+        ..entry(slug, name)
+    }
+}
 
 fn entry(slug: &str, name: &str) -> CatalogApp {
     CatalogApp {
@@ -92,6 +100,7 @@ fn entry(slug: &str, name: &str) -> CatalogApp {
         description: Some(format!("{name} from the directory")),
         icon_url: None,
         categories: vec!["Productivity".to_owned()],
+        availability: connectors_core::discovery::Availability::Available,
     }
 }
 
@@ -105,7 +114,11 @@ impl AppDirectory for TwoApps {
         _limit: u32,
     ) -> Result<CatalogPage, Report> {
         Ok(CatalogPage {
-            apps: vec![entry("linear", "Linear"), entry("notion", "Notion")],
+            apps: vec![
+                entry("linear", "Linear"),
+                entry("notion", "Notion"),
+                unavailable_entry("gmail", "Gmail"),
+            ],
             next_cursor: Some("page-2".to_owned()),
         })
     }
@@ -118,6 +131,7 @@ impl AppDirectory for TwoApps {
         Ok(match app.as_str() {
             "linear" => Some(entry("linear", "Linear")),
             "notion" => Some(entry("notion", "Notion")),
+            "gmail" => Some(unavailable_entry("gmail", "Gmail")),
             _ => None,
         })
     }
@@ -131,6 +145,13 @@ impl AppDirectory for TwoApps {
             name: format!("{app}_search"),
             description: format!("Search {app}"),
         }])
+    }
+
+    async fn unavailable(
+        &self,
+        _user: &MacroUserIdStr<'static>,
+    ) -> Result<std::collections::BTreeSet<ConnectorId>, Report> {
+        Ok([ConnectorId::parse("gmail").unwrap()].into())
     }
 }
 

@@ -80,6 +80,8 @@ async fn search_lists_catalog_apps_by_slug() {
         panic!("expected a search");
     };
     assert_eq!(apps[0].app_slug, "linear");
+    // An app that cannot be connected now is left out.
+    assert!(apps.iter().all(|app| app.app_slug != "gmail"));
     assert!(*more_results);
     assert_eq!(response.connect_markup, None);
 }
