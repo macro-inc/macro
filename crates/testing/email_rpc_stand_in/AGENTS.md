@@ -29,5 +29,5 @@ email service. Callers reach it through `OVERRIDE_EMAIL_SERVICE_RPC_URL`.
 
 - Forwarding drops the original caller: through the stand-in, any caller may
   make any RPC. Never run it outside a local stack.
-- Persona files are the REST shape of `RecentInboxMessagesResponse` (serde);
+- Persona files are the serde JSON shape of `RecentInboxMessagesResponse`;
   a field the bench writes must deserialize into it.

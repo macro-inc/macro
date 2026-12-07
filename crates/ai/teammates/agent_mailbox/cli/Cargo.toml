@@ -27,5 +27,4 @@ reqwest = {workspace = true, features = ["form", "hickory-dns", "json", "rustls"
 serde_json = {workspace = true}
 sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}
 tower = {workspace = true, features = ["util"]}
-urlencoding = {workspace = true}
 uuid = {workspace = true, features = ["fast-rng", "serde", "v4", "v5", "v7"]}

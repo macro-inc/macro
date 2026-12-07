@@ -114,7 +114,6 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/clients/services/connect_client": "client",
     "crates/clients/services/connection_gateway_client": "client",
     "crates/clients/services/document_storage_service_client": "client",
-    "crates/clients/services/email_service_client": "client",
     "crates/clients/services/firecracker_host_api": "client",
     "crates/clients/vendors/fusionauth": "client",
     "crates/clients/vendors/gmail_client": "client",

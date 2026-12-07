@@ -1,7 +1,6 @@
 //! The internal gRPC API's agent mailbox half: `email_service_rpc`'s
 //! [`AgentMailboxes`] over the agent mailbox use cases, and its [`MailAdmin`]
-//! over the `mail` admin commands. The same use cases as the internal HTTP
-//! routes, with the same refusals, in the RPC's own types.
+//! over the `mail` admin commands, in the RPC's own types.
 
 #[cfg(test)]
 mod test;
@@ -9,7 +8,7 @@ mod test;
 use std::sync::Arc;
 
 use agent_mailbox_core::admin::{
-    AgentMailboxRecords, MailAdminRefusal, MailboxAdmin, MailboxOwnership, NewestMail,
+    AgentMailboxRecords, MailboxAdmin, MailboxAdminError, MailboxOwnership, NewestMail,
 };
 use agent_mailbox_core::models::{
     AgentMailboxError, InjectionRisk, MailMessage, MailboxSetup, MessageDirection, MessagePage,
@@ -17,7 +16,7 @@ use agent_mailbox_core::models::{
 };
 use agent_mailbox_core::ports::{MailProvider, MailboxInventory};
 use agent_mailbox_core::service::AgentMailboxUseCases;
-use agent_mailbox_core::wire::{AgentMailboxErrorCode, ExistingAgentMailboxResponse};
+use agent_mailbox_core::wire::{AgentMailboxErrorCode, AgentMailboxResponse};
 use email_service_rpc::api as rpc;
 use email_service_rpc::{AgentMailboxes, ErrorCode, ErrorResponse, MailAdmin};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -34,8 +33,7 @@ pub struct MailAdminRpc<Records, Provider> {
     pub admin: Arc<MailboxAdmin<Records, Provider>>,
 }
 
-/// A mailbox error as the RPC answers it, with the code the HTTP routes
-/// answer. Provider and Macro failures are logged here and answered without
+/// A mailbox error as the RPC answers it. Provider and Macro failures are logged here and answered without
 /// their detail.
 pub(crate) fn mailbox_error(error: AgentMailboxError) -> ErrorResponse {
     let code = match AgentMailboxErrorCode::of(&error) {
@@ -119,7 +117,7 @@ fn send_state(state: SendState) -> rpc::SendState {
     }
 }
 
-/// A message as the HTTP routes answer it: no HTML, headers or mailbox.
+/// A message without its HTML, headers or mailbox.
 fn message(message: MailMessage) -> rpc::MailMessage {
     rpc::MailMessage {
         id: message.id.0,
@@ -167,11 +165,14 @@ impl<Service: AgentMailboxUseCases> AgentMailboxes for AgentMailboxRpc<Service> 
             .await
             .map_err(mailbox_error)?;
         let mailbox_setup = self.service.setup(&agent).await.map_err(mailbox_error)?;
-        let existing = ExistingAgentMailboxResponse::new(address, mailbox_setup);
+        let (address, notice) = match address.map(AgentMailboxResponse::from) {
+            Some(mailbox) => (Some(mailbox.address), mailbox.notice),
+            None => (None, None),
+        };
         Ok(rpc::ExistingMailbox {
-            address: existing.address,
-            notice: existing.notice,
-            setup: setup(existing.setup),
+            address,
+            notice,
+            setup: setup(mailbox_setup),
         })
     }
 
@@ -323,17 +324,47 @@ fn outcome(outcome: agent_mailbox_core::admin::MailOutcome) -> rpc::MailOutcome 
     }
 }
 
-/// A refusal as the RPC answers it: the operator's message travels as is.
-fn admin_error(refusal: MailAdminRefusal) -> ErrorResponse {
-    let message = refusal.to_string();
-    let code = match refusal {
-        MailAdminRefusal::Invalid { .. } => ErrorCode::InvalidRequest,
-        MailAdminRefusal::NotFound { .. } => ErrorCode::NotFound,
-        MailAdminRefusal::Refused { .. } => ErrorCode::Refused,
-        MailAdminRefusal::Upstream { .. } => ErrorCode::Upstream,
-        MailAdminRefusal::Internal => ErrorCode::Internal,
-    };
-    ErrorResponse::new(code, message)
+/// A mail command's error as the RPC answers it: the operator's message
+/// travels as is. A provider or service failure is logged here and answered
+/// by kind only; messages name mailbox ids, never an agent's user id.
+fn admin_error(error: MailboxAdminError) -> ErrorResponse {
+    let message = error.to_string();
+    match error {
+        MailboxAdminError::Unconfirmed => ErrorResponse::new(ErrorCode::InvalidRequest, message),
+        MailboxAdminError::NoSuchMailbox(_) => ErrorResponse::new(ErrorCode::NotFound, message),
+        MailboxAdminError::NotAnOrphan { .. } | MailboxAdminError::StillSeated => {
+            ErrorResponse::new(ErrorCode::Refused, message)
+        }
+        MailboxAdminError::Provider(error) => {
+            tracing::error!(error = ?error, "the mail provider failed");
+            ErrorResponse::new(ErrorCode::Upstream, "the mail provider failed")
+        }
+        MailboxAdminError::Mailboxes(AgentMailboxError::KeyRefused) => {
+            tracing::error!("the mail provider refused this deployment's key");
+            ErrorResponse::new(
+                ErrorCode::Upstream,
+                "the mail provider refused this deployment's key",
+            )
+        }
+        MailboxAdminError::Mailboxes(
+            AgentMailboxError::Unavailable
+            | AgentMailboxError::Rejected
+            | AgentMailboxError::MailboxLimit,
+        ) => {
+            tracing::warn!(
+                error.kind = "mailboxes_unavailable",
+                "the release did not finish"
+            );
+            ErrorResponse::new(
+                ErrorCode::Upstream,
+                "the release did not finish (the provider failed or a create raced it): retry",
+            )
+        }
+        MailboxAdminError::Mailboxes(error) => {
+            tracing::error!(error = ?error, "the mailbox service failed");
+            ErrorResponse::new(ErrorCode::Internal, "email_service failed")
+        }
+    }
 }
 
 impl<Records, Provider> MailAdmin for MailAdminRpc<Records, Provider>
@@ -348,6 +379,6 @@ where
             .run(self::command(command))
             .await
             .map(outcome)
-            .map_err(|error| admin_error(crate::admin_router::refusal(error)))
+            .map_err(admin_error)
     }
 }

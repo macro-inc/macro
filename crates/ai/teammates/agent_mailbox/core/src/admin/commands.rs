@@ -1,15 +1,11 @@
 //! The operator's `mail` commands as the teammates control plane carries
-//! them: what the harness forwards to email_service's
-//! `POST /internal/admin/mail`, what comes back, and how a refusal is
-//! answered. They live here, beside the service that runs them, and
+//! them: what the harness forwards to email_service's internal gRPC
+//! `MailAdmin`, and what comes back. They live here, beside the service that runs them, and
 //! `teammates_control` re-exports them, as it does every area's.
 
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
-
-/// The path email_service serves the `mail` area at.
-pub const MAIL_ADMIN_PATH: &str = "/internal/admin/mail";
 
 /// One `mail` command.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, strum::EnumDiscriminants)]
@@ -166,44 +162,4 @@ impl MailCommand {
             Self::DeleteOrphan { mailbox, .. } => Some(mailbox.clone()),
         }
     }
-}
-
-/// Why a [`MailCommand`] was not done, as email_service answers it: the same
-/// JSON as the control plane's own error, which the harness maps it to.
-/// Messages name mailbox ids, never an agent's user id.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
-#[serde(
-    tag = "error",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-#[derive(utoipa::ToSchema)]
-pub enum MailAdminRefusal {
-    /// The command is malformed or unconfirmed.
-    #[error("{message}")]
-    Invalid {
-        /// What is wrong with it.
-        message: String,
-    },
-    /// The mailbox does not exist.
-    #[error("{message}")]
-    NotFound {
-        /// Which.
-        message: String,
-    },
-    /// It is well formed but not allowed.
-    #[error("{message}")]
-    Refused {
-        /// Why.
-        message: String,
-    },
-    /// The mail provider failed.
-    #[error("{message}")]
-    Upstream {
-        /// What failed.
-        message: String,
-    },
-    /// The service failed; its logs say why.
-    #[error("email_service failed")]
-    Internal,
 }

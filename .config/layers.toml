@@ -215,11 +215,6 @@ to = "shared_entity_registry"
 reason = "uses RegisteredEntityType; move it to a types crate"
 
 [[allow]]
-from = "email_service_client"
-to = "email_inbound"
-reason = "reuses email service response models; move them to models_email"
-
-[[allow]]
 from = "item-filter-index"
 to = "item_filters"
 reason = "uses the item_filters AST and NotificationState; needs a wasm-safe types crate"

@@ -798,6 +798,30 @@ impl Stack {
         &self.api_url
     }
 
+    /// A client of the email service's internal gRPC API that presents the
+    /// agent harness's certificate, as the harness calls it (recent mail).
+    pub fn email_rpc_as_harness(
+        &self,
+    ) -> Result<email_service_rpc::client::EmailRpcClient, Report> {
+        let url = self
+            .worker_env
+            .get("OVERRIDE_EMAIL_SERVICE_RPC_URL")
+            .ok_or_else(|| report!("the stack has no email service RPC URL"))?;
+        let macro_services = self
+            .macro_services
+            .as_ref()
+            .ok_or_else(|| report!("the stack has stopped"))?;
+        let client = email_service_rpc::client::EmailRpcClient::connect(
+            url,
+            &service_urls::EmailServiceRpcIdentity::default_for_environment(
+                service_urls::macro_env::Environment::Local,
+            ),
+            macro_services.harness_rpc_credentials(),
+        )
+        .context("could not build the email service's gRPC client")?;
+        Ok(client)
+    }
+
     /// The requests the email services made to the static file service, the
     /// document storage service and the connection gateway, oldest first.
     pub fn service_requests(&self) -> Vec<ServiceRequest> {

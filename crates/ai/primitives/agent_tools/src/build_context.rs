@@ -21,7 +21,6 @@ use documents_outbound::s3_upload_url::S3UploadUrlAdapter;
 use email_core::ports::ReadonlyEmailPreviewAdapter;
 use email_core::service::EmailServiceImpl;
 use email_outbound::EmailPgRepo;
-use email_service_client::EmailServiceClientExternal;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use entity_registry_core::OwnerGrantPolicy;
@@ -40,7 +39,7 @@ use search_service_client::SearchServiceClient;
 use secretsmanager_client::{SecretManager, SecretsManager};
 use service_urls::{
     AiEditingWorkerUrl, AppServiceUrl, CalendarServiceUrl, ConnectionGatewayUrl,
-    DocumentStorageServiceUrl, EmailServiceUrl, LexicalServiceUrl, SyncServiceUrl,
+    DocumentStorageServiceUrl, LexicalServiceUrl, SyncServiceUrl,
 };
 use soup_core::service::SoupImpl;
 use soup_outbound::pg_soup_repo::PgSoupRepo;
@@ -238,7 +237,6 @@ pub async fn build_tool_service_context_from_env(
     let environment = Environment::new_or_prod();
     let document_storage_service_url = DocumentStorageServiceUrl::new()?.to_string();
     let sync_service_url = SyncServiceUrl::new()?.to_string();
-    let email_service_url = EmailServiceUrl::new()?.to_string();
     let calendar_service_url = CalendarServiceUrl::new()?;
     let lexical_service_url = LexicalServiceUrl::new()?.to_string();
     let ai_editing_worker_url = AiEditingWorkerUrl::new()?.to_string();
@@ -313,7 +311,6 @@ pub async fn build_tool_service_context_from_env(
         sync_service_auth_key.clone(),
         sync_service_url,
     ));
-    let email_ext_client = Arc::new(EmailServiceClientExternal::new(email_service_url.clone()));
     let lexical_client = LexicalClient::new(env.internal_api_key.to_string(), lexical_service_url);
 
     let frecency_storage = FrecencyPgStorage::new(pool.clone());
@@ -822,7 +819,6 @@ pub async fn build_tool_service_context_from_env(
         ),
         connector_tool_context: crate::tool_context::build_connector_tool_context(connectors),
         search_service_client: search_client.clone(),
-        email_service_client: email_ext_client,
         soup_service,
         email_service: email_service_for_tools,
         activity_service: crate::tool_context::build_activity_read_service(

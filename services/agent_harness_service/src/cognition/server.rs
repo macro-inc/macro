@@ -21,7 +21,6 @@ use document_storage_service_client::DocumentStorageServiceClient;
 use email_core::ports::ReadonlyEmailPreviewAdapter;
 use email_core::service::EmailServiceImpl;
 use email_outbound::EmailPgRepo;
-use email_service_client::{EmailServiceClient, EmailServiceClientExternal};
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use entity_registry_core::OwnerGrantPolicy;
@@ -36,7 +35,7 @@ use readonly_pool::ReadOnlyPool;
 use search_service_client::SearchServiceClient;
 use service_urls::{
     AppServiceUrl, CalendarServiceUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl,
-    EmailServiceUrl, LexicalServiceUrl, StaticFileServiceUrl, SyncServiceUrl,
+    LexicalServiceUrl, StaticFileServiceUrl, SyncServiceUrl,
 };
 use {call_core::service::CallRecordQueryServiceImpl, call_core::service::CallServiceImpl};
 use {
@@ -187,11 +186,6 @@ pub async fn build(
     let lexical_client = Arc::new(lexical_client::LexicalClient::new(
         internal_api_key.clone(),
         LexicalServiceUrl::new()?.to_string(),
-    ));
-
-    let email_service_client = Arc::new(EmailServiceClient::new(
-        internal_api_key.clone(),
-        EmailServiceUrl::new()?.to_string(),
     ));
 
     tracing::info!("initialized static file service client");
@@ -478,10 +472,6 @@ pub async fn build(
     );
 
     tracing::info!("initialized attachment provider");
-
-    let email_service_client_external = Arc::new(EmailServiceClientExternal::new(
-        email_service_client.url().to_owned(),
-    ));
 
     let search_service_client = Arc::new(search_service_client);
 
@@ -897,7 +887,6 @@ pub async fn build(
         cognition_tool_context: agent_tools::build_cognition_tool_context()?,
         connector_tool_context: agent_tools::build_connector_tool_context(Some(composed)),
         search_service_client: search_service_client.clone(),
-        email_service_client: email_service_client_external.clone(),
         soup_service: soup_service.clone(),
         email_service: email_service_for_tools.clone(),
         activity_service: agent_tools::build_activity_read_service(
@@ -1055,7 +1044,6 @@ pub async fn build(
     }
     let router = api::build_router(ApiContext {
         db: db.clone(),
-        email_service_client_external,
         sqs_client: Arc::new(sqs_client),
         document_storage_client: Arc::new(document_storage_client),
         search_service_client,

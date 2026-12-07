@@ -305,21 +305,6 @@ impl ApiContext {
         }
     }
 
-    /// The operator mail route's state: the mail admin and request
-    /// authorization.
-    pub(crate) fn mail_admin_router_state(
-        &self,
-    ) -> agent_mailbox_inbound::admin_router::MailAdminRouterState<
-        Arc<crate::composition::agent_mailboxes::AgentMailboxSvc>,
-        agent_mailbox_outbound::deadsimple::DeadSimple,
-        AuthorizationService,
-    > {
-        agent_mailbox_inbound::admin_router::MailAdminRouterState {
-            admin: self.agent_mail_admin.clone(),
-            authorization_state: self.authorization_state.clone(),
-        }
-    }
-
     /// The provider webhook's state: the arrivals service and its secret.
     pub(crate) fn agent_mail_webhook_state(
         &self,

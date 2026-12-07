@@ -1275,7 +1275,6 @@ dependencies = [
  "email_reply_writer_core",
  "email_reply_writer_inbound",
  "email_reply_writer_outbound",
- "email_service_client",
  "email_service_rpc",
  "email_types",
  "entity_access_core",
@@ -1732,7 +1731,6 @@ dependencies = [
  "sqlx",
  "tokio",
  "tower 0.5.3",
- "urlencoding",
  "uuid",
  "workspace-hack",
 ]
@@ -1808,7 +1806,6 @@ dependencies = [
  "tokio",
  "tower 0.5.3",
  "tracing",
- "urlencoding",
  "utoipa",
  "uuid",
  "workspace-hack",
@@ -2280,7 +2277,6 @@ dependencies = [
  "email_core",
  "email_inbound",
  "email_outbound",
- "email_service_client",
  "entity_access_core",
  "entity_access_management_core",
  "entity_access_management_outbound",
@@ -11043,6 +11039,7 @@ dependencies = [
  "email_core",
  "email_inbound",
  "email_outbound",
+ "email_service_rpc",
  "entity_access_core",
  "entity_access_management_core",
  "entity_access_management_outbound",
@@ -11072,6 +11069,7 @@ dependencies = [
  "rustix 1.1.6",
  "rustls",
  "serde_json",
+ "service_urls",
  "sha2 0.10.9",
  "sqlx",
  "sqs_client",
@@ -11520,18 +11518,6 @@ dependencies = [
  "utoipa-swagger-ui",
  "uuid",
  "wiremock",
- "workspace-hack",
-]
-
-[[package]]
-name = "email_service_client"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "email_inbound",
- "email_types",
- "reqwest 0.13.4",
- "tracing",
  "workspace-hack",
 ]
 

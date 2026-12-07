@@ -165,8 +165,6 @@ also = [
   "http GET /email/backfill/gmail",
   "http GET /email/backfill/gmail/active",
   "http GET /email/backfill/gmail/{id}",
-  "http POST /internal/backfill/provider/gmail",
-  "http GET /internal/backfill/provider/gmail/{id}",
   "provider gmail:threads.get",
   "provider gmail:messages.list",
   "provider outlook:messages.list",
@@ -269,12 +267,7 @@ by = [
   "kafka macro.email:MessageReceived",
   "kafka macro.email:ThreadBackfilled",
 ]
-also = [
-  "http POST /internal/threads/histories",
-  "http POST /internal/messages/senders",
-  "http GET /internal/threads/{id}/messages",
-  "loop mailbox_sync_worker::run_projections",
-]
+also = ["loop mailbox_sync_worker::run_projections"]
 
 # ------------------------------------------------------------------- list
 
@@ -1073,7 +1066,6 @@ outside = "sharing is stored by the entity access routes of document storage"
 
 [F-159]  # Open a thread shared by someone else
 by = ["http GET /email/threads/{thread_id}", "graphql GraphqlUser.emailThread"]
-also = ["http GET /internal/threads/{id}/owner"]
 
 [F-160]  # Request and grant access to a thread
 outside = "access requests are stored by the entity access routes of document storage"
@@ -1120,7 +1112,6 @@ outlook = ["provider outlook:messages.send"]
 
 [F-169]  # Assistant reads threads and attachments
 by = ["tool GetThread"]
-also = ["http GET /internal/messages/{id}", "http POST /internal/messages/batch"]
 
 [F-170]  # Assistant lists inboxes and labels and changes a thread's labels
 by = ["tool ListInboxes", "tool ListLabels", "tool UpdateThreadLabels"]
@@ -1135,12 +1126,9 @@ outlook = ["provider outlook:rules.create"]
 # ------------------------------------------------------------ maintenance
 
 [F-172]  # Remove a user's mail and links when the account is deleted
-# The route only queues DeleteLink for each inbox; the DeleteUser message is
-# what removes the user's mail and access.
+# The DeleteUser message is what removes the user's mail and access.
 by = ["queue link-manager:DeleteUser"]
-also = [
-  "http DELETE /internal/delete_user/{id}",
-  "queue link-manager:DeleteLink", "kafka macro.email:LinkDisconnected"]
+also = ["queue link-manager:DeleteLink", "kafka macro.email:LinkDisconnected"]
 
 [F-173]  # Stop sending to addresses that bounced or complained
 by = ["lambda email_suppression_handler"]
@@ -1151,7 +1139,7 @@ by = ["http POST /email/init"]
 
 [F-175]  # Feed mail events to activity, routines and suggestions
 by = ["kafka macro.email:MessageReceived", "kafka macro.email:MessageSent"]
-also = ["http GET /internal/recent_messages/{user_id}", "kafka macro.email:ThreadLabelsUpdated"]
+also = ["kafka macro.email:ThreadLabelsUpdated"]
 
 [F-176]  # Enrich CRM contacts from mail and clean up after removal
 by = [
@@ -1235,7 +1223,7 @@ also = [
 by = ["http POST /email/calendar-events/{event_id}/forward"]
 
 [F-195]  # Cancel a running mail import
-by = ["http DELETE /email/backfill/gmail", "http DELETE /internal/backfill/provider/gmail"]
+by = ["http DELETE /email/backfill/gmail"]
 
 [F-196]  # Unblock a sender
 by = ["http POST /email/contacts/unblock"]
@@ -1263,7 +1251,6 @@ imap = ["http GET /email/links/{link_id}/imap/settings", "http PATCH /email/link
 
 [plumbing]
 "http GET /health" = "liveness probe"
-"http DELETE /internal/agent-mailboxes/user/{user_id}" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
 "http GET /email/agent-mailbox" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
 "http GET /email/agent-mailbox/messages" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
 "http GET /email/agent-mailbox/messages/{message_id}" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
@@ -1273,22 +1260,14 @@ imap = ["http GET /email/links/{link_id}/imap/settings", "http PATCH /email/link
 "http GET /email/agent-mailbox/caps" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
 "http DELETE /email/agent-mailbox/queued/{queued_id}" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
 "http POST /email/agent-mailbox/webhooks/deadsimple" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
-"http PUT /internal/agent-mailboxes/user/{user_id}" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
-"http GET /internal/agent-mailboxes/user/{user_id}" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
-"http GET /internal/agent-mailboxes/user/{user_id}/messages" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
-"http GET /internal/agent-mailboxes/user/{user_id}/messages/{message_id}" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
-"http GET /internal/agent-mailboxes/user/{user_id}/index" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
-"http GET /internal/agent-mailboxes/user/{user_id}/index/{message_id}" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
 "http POST /email/agent-mailbox/expectations" = "an agent teammate's own mailbox at the mail vendor, not a user's inbox"
 "http POST /email/agent-mailbox/me/snapshots" = "an agent teammate's snapshot of its own mail for a channel card, not a user's inbox"
 "http GET /email/agent-mailbox/snapshots/{snapshotId}" = "an agent teammate's snapshot of its own mail for a channel card, not a user's inbox"
-"http POST /internal/admin/mail" = "the teammates control plane's operator commands over agent teammates' own mailboxes, not a user's inbox"
 
 [F-198]  # Draft a reply to a thread's latest message with Macro, on a click or ahead of time
 outside = "the agent harness writes the reply text with a model; the stack runs neither"
 also = [
   "http POST /email/threads/{thread_id}/draft-reply",
-  "http POST /internal/threads/{thread_id}/draft-reply",
   "http GET /email/threads/{thread_id}/draft-reply/origins",
   "http GET /email/draft-reply/settings",
   "http PUT /email/draft-reply/settings",

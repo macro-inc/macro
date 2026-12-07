@@ -283,6 +283,7 @@ impl MacroServices {
             email: issue(CallerService::EmailService)?,
             calendar: issue(CallerService::CalendarService)?,
             document_storage: issue(CallerService::DocumentStorageService)?,
+            harness: issue(CallerService::AgentHarnessService)?,
         };
         let stand_in = authority::stand_in(&authority)
             .context("could not issue the stand-in's internal RPC certificate")?;
@@ -342,6 +343,12 @@ impl MacroServices {
     pub(crate) fn document_storage_rpc_credentials(&self) -> [(&'static str, String); 3] {
         self.rpc_credentials
             .env(&self.rpc_credentials.document_storage)
+    }
+
+    /// What `agent_harness_service` presents to the email service's internal
+    /// gRPC API, under the CA the stack's services trust.
+    pub(crate) fn harness_rpc_credentials(&self) -> &InternalRpcCredentials {
+        &self.rpc_credentials.harness
     }
 
     /// The PostHog host the stand-in answers flag evaluations as: an origin,
@@ -528,12 +535,15 @@ async fn answer(State(routes): State<Routes>, request: Request) -> Response {
 }
 
 /// The leaves the services the stack starts present to the authentication
-/// service stand-in, and the CA bundle that trusts it.
+/// service stand-in, and the CA bundle that trusts it; and the agent
+/// harness's, which scenarios call the email service's internal gRPC API
+/// with.
 struct RpcCredentials {
     ca_bundle_pem: String,
     email: InternalRpcCredentials,
     calendar: InternalRpcCredentials,
     document_storage: InternalRpcCredentials,
+    harness: InternalRpcCredentials,
 }
 
 impl RpcCredentials {

@@ -168,14 +168,6 @@ entry = "http POST /email/agent-mailbox/messages/{message_id}/reply"
 reason = "an agent teammate's own mailbox at the mail vendor (crates/ai/teammates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
 
 [[entry_point]]
-entry = "http DELETE /internal/agent-mailboxes/user/{user_id}"
-reason = "an agent teammate's own mailbox at the mail vendor (crates/ai/teammates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
-
-[[entry_point]]
-entry = "http POST /internal/admin/mail"
-reason = "the teammates control plane's operator commands over agent teammates' own mailboxes at the mail vendor (crates/ai/teammates/agent_mailbox's admin service and route have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
-
-[[entry_point]]
 entry = "http GET /email/agent-mailbox/arrivals"
 reason = "an agent teammate's own mailbox at the mail vendor (crates/ai/teammates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
 
@@ -190,30 +182,6 @@ reason = "an agent teammate's own mailbox at the mail vendor (crates/ai/teammate
 [[entry_point]]
 entry = "http POST /email/agent-mailbox/webhooks/deadsimple"
 reason = "an agent teammate's own mailbox at the mail vendor (crates/ai/teammates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
-
-[[entry_point]]
-entry = "http PUT /internal/agent-mailboxes/user/{user_id}"
-reason = "an agent teammate's own mailbox at the mail vendor (crates/ai/teammates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
-
-[[entry_point]]
-entry = "http GET /internal/agent-mailboxes/user/{user_id}"
-reason = "an agent teammate's own mailbox at the mail vendor (crates/ai/teammates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
-
-[[entry_point]]
-entry = "http GET /internal/agent-mailboxes/user/{user_id}/messages"
-reason = "an agent teammate's own mailbox at the mail vendor (crates/ai/teammates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
-
-[[entry_point]]
-entry = "http GET /internal/agent-mailboxes/user/{user_id}/messages/{message_id}"
-reason = "an agent teammate's own mailbox at the mail vendor (crates/ai/teammates/agent_mailbox, whose router, service and vendor client have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
-
-[[entry_point]]
-entry = "http GET /internal/agent-mailboxes/user/{user_id}/index"
-reason = "an agent teammate's own mailbox, read from Macro's index of the mail it sends and receives at the mail vendor (crates/ai/teammates/agent_mailbox, whose router and index have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
-
-[[entry_point]]
-entry = "http GET /internal/agent-mailboxes/user/{user_id}/index/{message_id}"
-reason = "an agent teammate's own mailbox, read from Macro's index of the mail it sends and receives at the mail vendor (crates/ai/teammates/agent_mailbox, whose router and index have their own tests), not a function of a user's Gmail or Outlook inbox; the stack starts no double of the vendor"
 
 [[entry_point]]
 entry = "http POST /email/agent-mailbox/expectations"
@@ -271,22 +239,6 @@ entry = "queue gmail-ops:DeleteLabel"
 reason = "unreachable: candidate for removal (the handler has no sender: nothing in the repository builds this message)"
 
 [[dead_code]]
-entry = "http GET /internal/messages/{id}"
-reason = "unreachable: candidate for removal (no client in the repository requests this internal route)"
-
-[[dead_code]]
-entry = "http POST /internal/messages/batch"
-reason = "unreachable: candidate for removal (no client in the repository requests this internal route)"
-
-[[dead_code]]
-entry = "http GET /internal/threads/{id}/messages"
-reason = "unreachable: candidate for removal (no client in the repository requests this internal route)"
-
-[[dead_code]]
-entry = "http GET /internal/threads/{id}/owner"
-reason = "unreachable: candidate for removal (no client in the repository requests this internal route)"
-
-[[dead_code]]
 entry = "graphql GraphqlSoupEmailThread.latestContentMessage"
 reason = "unreachable: candidate for removal (no client document selects the field; only the crates' own tests do)"
 
@@ -301,22 +253,6 @@ reason = "unreachable: candidate for removal (clients send through sendEmailAtte
 [[dead_code]]
 entry = "graphql CompleteMutationRoot.resolveEmailMessageOperation"
 reason = "unreachable: candidate for removal (the app and the SDK resolve an operation through POST /email/drafts/{id}/resolve)"
-
-[[dead_code]]
-entry = "http POST /internal/backfill/provider/gmail"
-reason = "unreachable: candidate for removal (no client in the repository requests this internal route; a backfill starts from POST /email/init)"
-
-[[dead_code]]
-entry = "http GET /internal/backfill/provider/gmail/{id}"
-reason = "unreachable: candidate for removal (no client in the repository requests this internal route; the app reads GET /email/backfill/gmail/{id})"
-
-[[dead_code]]
-entry = "http DELETE /internal/backfill/provider/gmail"
-reason = "unreachable: candidate for removal (no client in the repository requests this internal route; the app cancels through DELETE /email/backfill/gmail)"
-
-[[dead_code]]
-entry = "http DELETE /internal/delete_user/{id}"
-reason = "unreachable: candidate for removal (no client in the repository requests this internal route; account deletion puts DeleteUser on the queue itself)"
 
 [[dead_code]]
 entry = "queue backfill:BackfillMessage"
@@ -424,10 +360,6 @@ reason = "state-update-races-send: the change answers 500 about one run in twent
 
 [[deferred]]
 entry = "http POST /email/threads/{thread_id}/draft-reply"
-reason = "Draft reply (F-198): its text comes from the agent harness and a model, which the stack does not run"
-
-[[deferred]]
-entry = "http POST /internal/threads/{thread_id}/draft-reply"
 reason = "Draft reply (F-198): its text comes from the agent harness and a model, which the stack does not run"
 
 [[deferred]]

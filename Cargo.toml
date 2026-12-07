@@ -1212,7 +1212,6 @@ email_outbound = { path = "crates/email/email/outbound", default-features = fals
 email_reply_writer_core = { path = "crates/email/email_reply_writer/core" }
 email_reply_writer_inbound = { path = "crates/email/email_reply_writer/inbound" }
 email_reply_writer_outbound = { path = "crates/email/email_reply_writer/outbound" }
-email_service_client = { path = "crates/clients/services/email_service_client" }
 email_service_rpc = { path = "crates/clients/services/email_service_rpc" }
 email_thread_id = { path = "crates/types/ids/email_thread_id" }
 email_types = { path = "crates/types/models/email_types" }

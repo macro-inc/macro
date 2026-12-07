@@ -90,7 +90,7 @@ fn mailbox(view: api::MailboxView) -> MailboxView {
 }
 
 /// The control plane's error for email_service's: the kind its code says
-/// (email_service answers each `MailAdminRefusal` with its own code) and
+/// (email_service answers each refused command with its own code) and
 /// the operator's message. An error without a code is email_service
 /// unreachable or failing.
 fn admin_error(error: impl CallError) -> AdminError {

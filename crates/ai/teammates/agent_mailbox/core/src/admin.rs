@@ -28,8 +28,7 @@ use crate::ports::{
 use crate::service::AgentMailboxService;
 
 pub use commands::{
-    MAIL_ADMIN_PATH, MailAdminRefusal, MailCommand, MailCommandKind, MailOutcome, MailboxOwnership,
-    MailboxView, NewestMail,
+    MailCommand, MailCommandKind, MailOutcome, MailboxOwnership, MailboxView, NewestMail,
 };
 
 /// Whose a provider mailbox is.
