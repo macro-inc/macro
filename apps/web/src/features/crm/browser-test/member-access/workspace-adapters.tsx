@@ -20,6 +20,7 @@ const [settingsOpen, setSettingsOpen] = createSignal(false);
 const [searchText, setSearchText] = createSignal('');
 export const [recordMounts, setRecordMounts] = createSignal(0);
 export const [recordDisposals, setRecordDisposals] = createSignal(0);
+export const [createdRecords, setCreatedRecords] = createSignal<string[]>([]);
 export const [selectedIds, setSelectedIds] = createSignal<readonly string[]>(
   []
 );
@@ -171,8 +172,8 @@ export function useCrmContext() {
       readTable: async () => ({ columns: [], rows: [] }),
     }),
     downloadCsv: async () => ({ saved: false }),
-    openCreateCompany: () => {},
-    openCreateContact: () => {},
+    openCreateCompany: () => setCreatedRecords((prev) => [...prev, 'company']),
+    openCreateContact: () => setCreatedRecords((prev) => [...prev, 'contact']),
     copyPipelineLink: async () => true,
   };
 }

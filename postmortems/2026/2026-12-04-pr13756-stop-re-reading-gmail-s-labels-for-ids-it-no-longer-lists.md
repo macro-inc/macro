@@ -39,7 +39,7 @@ source: written
 
 # fix(email): stop re-reading Gmail's labels for ids it no longer lists
 
-[#13756](https://github.com/macro-inc/macro/pull/13756), merged YYYY-MM-DD.
+[#13756](https://github.com/macro-inc/macro/pull/13756), merged 2026-12-04.
 
 ## Symptom
 

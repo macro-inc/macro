@@ -8,7 +8,7 @@ shared app GraphQL provider.
 
 - `tasks-view.tsx` + `tasks-view-context.tsx`: composition, filters, saved-view
   selection, and routing (`s0.tasks.savedView`).
-- `queries/use-tasks-query.ts`: the list, board, Gantt, and search query.
+- `queries/use-tasks-query.ts`: list, board, Gantt, and search ([query guide](queries/README.md)).
 - `filters/task-saved-view.ts`: strict capture and permissive decoding over
   `features/saved-views/`.
 - `core/task-due-date.ts`: date buckets and midnight or time zone restarts.

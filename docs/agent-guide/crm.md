@@ -77,7 +77,9 @@ On desktop, each workspace activity view keeps its title, **New**, and expandabl
 **Search** in one header row, including when empty or loading. Command-F expands
 and focuses Search; Escape leaves it with the query kept, and Close clears and
 closes it. Phone activity views keep the
-search field and creation action below the CRM navigation tabs. Record-detail
+search field and filter controls below the CRM navigation tabs and put
+**+ Task**, **+ Email**, **+ Note**, or **+ Call** in the floating action
+above the dock (without duplicating it in the header). Record-detail
 tabs retain their own section toolbar.
 
 Activity rows show stored Companies and Contacts reference pills in the shared
@@ -173,8 +175,10 @@ header like Companies; on touch the filter button opens a drawer with only its
 **Sort** section (Last contacted, A to Z, Z to A). `Search people` matches name or
 email on the server after a short typing pause, so results include contacts not
 yet scrolled into view. The desktop header has the title, shared **New** menu,
-and expandable Search; choose **Contact** from New. On touch, **New contact**
-is unchanged. The **Visible / Archived** filter selects one view on People,
+and expandable Search; choose **Contact** from New. On touch, the floating
+action above the dock reads **+ Contact** (opening the same New contact dialog
+and navigating to the created contact) and People omits a duplicate inline
+**New contact** button below the tabs. The **Visible / Archived** filter selects one view on People,
 Companies and company Team. Archived is available to admins/owners; People recovery
 is scoped to their current team. Search and sorting stay in place when switching.
 Archived rows carry a chip. Open a record and choose **Restore** beside its identity
@@ -301,9 +305,7 @@ filters lead the strip when available. On mobile, pipelines omit their title
 and sharing row and use an edge-to-edge table, below the top safe area and above
 the bottom dock. The compact **Pipeline actions** button in the table toolbar
 opens rename, **Export CSV**, **Import CSV** (editors) and sharing controls;
-only owners see **Trash pipeline**, which requires confirmation. Sharing opens the existing share dialog. Companies uses
-the full-frame list with the global **+ Company** action above the dock. People keeps its search and **New contact** below the tab
-strip. The embedded detail stack stays out of the mobile flow, so selecting a
+only owners see **Trash pipeline**, which requires confirmation. Sharing opens the existing share dialog. On touch, the floating action above the dock follows the active CRM view instead of staying **+ Company** everywhere: **+ Company** on Companies, lists, and company pipelines; **+ Contact** on People and contact pipelines; **+ Entry** on editable generic pipelines (omitting the duplicate toolbar **Add entry**, and hiding the floating pill when read-only); and **+ Task**, **+ Email**, **+ Note**, or **+ Call** on Sales activity tabs (each omitting the duplicate inline header button). CRM Settings suppresses the floating pill, and members without CRM access on a shared pipeline keep the app-wide **+ New** pill and toolbar **Add entry**. People keeps its search and visibility menu below the tab strip. The embedded detail stack stays out of the mobile flow, so selecting a
 row navigates in place.
 
 Verify touch spacing with a nonzero top safe area (for example 47px): the CRM
@@ -331,13 +333,15 @@ with the same filters and list scroll position, and Forward reopens the record.
 The top breadcrumb reads `<Companies, People, list or pipeline> > <record>`;
 click the first segment to return the same way. Selecting another sidebar entry
 shows that list in place of the details; selecting the record's own list returns
-to it. Shift-click still opens the record in a separate split, also inside
-Customers. On desktop, every other way to a company or contact opens it inside
-Customers too: `/app/company/<uuid>` and `/app/contact/<uuid>` links (which
-**Copy link** still copies), `@` mentions, search and Command-K results,
-favorites, and CRM discussion notifications. A contact opens under People, so its
-breadcrumb returns to People. A split already showing that record is brought
-forward instead. The old id of a company or contact merged into another (an
+to it. Shift-click (or Shift+Enter) opens the record in a separate split, also
+inside Customers, unless another split already shows that record. On desktop,
+every way to a company or contact — Companies, People, pipeline rows, record
+links, `/app/company/<uuid>` and `/app/contact/<uuid>` links (which **Copy
+link** still copies), `@` mentions, search and Command-K results, favorites,
+and CRM discussion notifications — brings forward and focuses a split already
+showing that record instead of opening a second copy, on both plain clicks and
+Shift-clicks. A contact opened on its own opens under People, so its breadcrumb
+returns to People. The old id of a company or contact merged into another (an
 old link, mention or bookmark) opens the record it went into under that
 record's own id, on the tab and Discussion message the link named, replacing
 the old entry so Back skips it, on desktop and touch;
@@ -794,7 +798,10 @@ form or stage requirements. **Import CSV** is not offered; **Export CSV** is.
 In a company or contact pipeline, the first column is a required company/contact reference. Clicking a filled
 reference, or pressing Enter on it, opens that company or contact; on desktop it
 opens in place with the pipeline name in its breadcrumb (choose it to return),
-and on mobile in its own view. The same applies to the reference shown as a
+and on mobile in its own view. Shift-click or Shift+Enter opens it in a separate
+split on desktop. On both plain and Shift opens, a record already open in
+another split brings forward and focuses that split instead of opening a
+duplicate. The same applies to the reference shown as a
 board card's or record panel's title. To change which record a row references,
 focus the cell and press F2 or start typing; an empty reference cell opens the
 picker on click. The same company or contact can occur in multiple rows in a

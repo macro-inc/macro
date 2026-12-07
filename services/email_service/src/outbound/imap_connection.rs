@@ -1,10 +1,10 @@
 //! PostgreSQL reservations and in-process engine calls for verified-address linking.
 
-use email::domain::inbox_entitlement::InboxConnectionFacts;
-use email::domain::mailbox::imap_connection::*;
-use email::domain::models::{SenderDisplayName, UserProvider};
-use imap_engine::domain::{
-    inbound::ImapAccounts,
+use email_core::inbox_entitlement::InboxConnectionFacts;
+use email_core::mailbox::imap_connection::*;
+use email_core::models::{SenderDisplayName, UserProvider};
+use imap_engine_core::{
+    inbound_ports::ImapAccounts,
     models::{Binding, ConnectRequest, Discovery, Verification, VerifyRequest},
 };
 use macro_user_id::user_id::MacroUserIdStr;
@@ -19,7 +19,7 @@ use uuid::Uuid;
 pub struct PgImapConnections(pub PgPool);
 
 pub(super) fn failure(error: sqlx::Error) -> ImapConnectionError {
-    tracing::error!(error=?email::domain::mailbox::DatabaseFailure::from(&error),"IMAP connection persistence failed");
+    tracing::error!(error=?email_outbound::mailbox_pg::database_failure(&error),"IMAP connection persistence failed");
     ImapConnectionError::Unavailable
 }
 
@@ -274,10 +274,10 @@ impl ImapConnectionRepository for PgImapConnections {
                 verification_id: row.verification_id,
                 binding: Binding {
                     link_id: row.link_id,
-                    sync_generation: imap_engine::domain::models::SyncGeneration::new(
+                    sync_generation: imap_engine_core::models::SyncGeneration::new(
                         row.sync_generation,
                     ),
-                    grant_generation: imap_engine::domain::models::GrantGeneration::new(
+                    grant_generation: imap_engine_core::models::GrantGeneration::new(
                         row.grant_generation,
                     ),
                 },
@@ -644,7 +644,7 @@ impl ImapConnectionRepository for PgImapConnections {
         .execute(&mut *tx)
         .await
         .map_err(failure)?;
-        email::outbound::mailbox_pg::parked_work_recovery::unpark_link_page(
+        email_outbound::mailbox_pg::parked_work_recovery::unpark_link_page(
             &mut tx,
             attempt.binding.link_id,
             64,
@@ -729,7 +729,7 @@ impl ImapConnectionRepository for PgImapConnections {
         .await
         .map_err(failure)?;
         tx.commit().await.map_err(failure)?;
-        email::outbound::mailbox_pg::parked_work_recovery::resume_link(
+        email_outbound::mailbox_pg::parked_work_recovery::resume_link(
             &self.0,
             attempt.binding.link_id,
         )
@@ -832,12 +832,12 @@ impl ImapConnectionRepository for PgImapConnections {
 #[derive(Clone)]
 pub struct ImapConnectionClient {
     pub(super) accounts: std::sync::Arc<dyn ImapAccounts>,
-    hints: std::sync::Arc<dyn imap_engine::domain::inbound::ImapProviderHints>,
+    hints: std::sync::Arc<dyn imap_engine_core::inbound_ports::ImapProviderHints>,
 }
 impl ImapConnectionClient {
     pub fn new(
         accounts: std::sync::Arc<dyn ImapAccounts>,
-        hints: std::sync::Arc<dyn imap_engine::domain::inbound::ImapProviderHints>,
+        hints: std::sync::Arc<dyn imap_engine_core::inbound_ports::ImapProviderHints>,
     ) -> Self {
         Self { accounts, hints }
     }
@@ -869,21 +869,21 @@ impl ImapConnectionGateway for ImapConnectionClient {
 }
 
 #[derive(Clone)]
-pub struct ImapEnrollment(pub Option<feature_flags::outbound::posthog::PostHogFeatureFlags>);
+pub struct ImapEnrollment(pub Option<feature_flags_outbound::posthog::PostHogFeatureFlags>);
 impl ImapConnectionEnrollment for ImapEnrollment {
     async fn enabled(&self, actor: &MacroUserIdStr<'_>) -> bool {
-        use feature_flags::FeatureFlags;
+        use feature_flags_core::FeatureFlags;
         let Some(flags) = &self.0 else { return false };
         flags
             .load(actor)
             .await
             .inspect_err(|_| {
                 tracing::warn!(
-                    feature_flag = models_email::service::link::IMAP_CONNECTIONS_FLAG,
+                    feature_flag = email_types::service::link::IMAP_CONNECTIONS_FLAG,
                     "IMAP enrollment flag unavailable; new connections remain disabled"
                 );
             })
-            .map(|snapshot| snapshot.is_enabled(models_email::service::link::IMAP_CONNECTIONS_FLAG))
+            .map(|snapshot| snapshot.is_enabled(email_types::service::link::IMAP_CONNECTIONS_FLAG))
             .unwrap_or(false)
     }
 }

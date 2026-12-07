@@ -13,7 +13,7 @@
 // editor config, Markdown docs) — plus one thing outside that tree: the
 // version of the client cache wasm package. The app compiles the cache crates natively, and
 // the team bumps that version when a cache change must ship, so the bump
-// counts as a native change while other edits under crates/client do not.
+// counts as a native change while other edits to the cache crates do not.
 // The iOS gate (tooling/xtask/.../scripts/ios_native_tree.sh) is the mirror
 // image, excluding Android-only and desktop-only paths instead.
 
@@ -22,7 +22,14 @@ import { resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 export const tauriPath = 'apps/web/tauri';
-export const cacheWasmManifest = 'crates/client/cache-wasm/Cargo.toml';
+export const cacheWasmManifest = 'crates/local_cache/cache_wasm/Cargo.toml';
+// Where the manifest lived before (the base branch may still have it there).
+const cacheWasmManifests = [
+  cacheWasmManifest,
+  'crates/clients/cache_wasm/Cargo.toml',
+  'crates/clients/cache-wasm/Cargo.toml',
+  'crates/client/cache-wasm/Cargo.toml',
+];
 export const androidExclude =
   /(^|\/)(ios|macos|linux|windows|apple)([_./-]|$)|(^|\/)desktop([./-]|$)|\.(ios|macos|linux|windows)\.|\.md$|^desktop-release\.json$|^\.helix\//;
 
@@ -41,15 +48,16 @@ export function gitIn(cwd) {
 /// The `version` of the client cache wasm package at a commit ("none" before
 /// the package existed).
 export function cacheWasmVersion(git, commit) {
-  try {
-    return (
-      git(['show', `${commit}:${cacheWasmManifest}`]).match(
+  for (const manifest of cacheWasmManifests) {
+    try {
+      return git(['show', `${commit}:${manifest}`]).match(
         /^version\s*=\s*"([^"]*)"/m
-      )?.[1] ?? 'none'
-    );
-  } catch {
-    return 'none';
+      )?.[1] ?? 'none';
+    } catch {
+      // This commit may use the other directory spelling.
+    }
   }
+  return 'none';
 }
 
 /// The Android-relevant part of the Tauri tree at a commit: `git ls-tree -r`
