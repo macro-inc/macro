@@ -33,3 +33,9 @@ with why. Only the project manager makes them.
   `set_state`, so two confirms at once could both store and publish
   `Connected` twice; it now spends it with a compare-and-swap and the loser
   is `Invalid`. Approved by the launch manager.
+- 2026-12-07: docs of `Proxy`, `Endpoints::resolve` and
+  `ApiDef::allowed_hosts`: an absolute https URL on the base URL's own host
+  is now taken as a path under the base (no signature change). Why: Macro's
+  importers and Granola send absolute URLs (`https://api.notion.com/v1/search`)
+  through `Base-Url-Override`, and providers list no `allowed_hosts` for
+  their own base host. Requested by the launch manager.

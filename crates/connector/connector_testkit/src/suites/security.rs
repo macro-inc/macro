@@ -310,8 +310,6 @@ pub async fn an_absolute_url_to_a_host_outside_allowed_hosts_is_invalid_with_not
     let (_, path) = identify_request(&mode);
     let sent = world.vendor.requests().len();
     for uri in [
-        // The base URL's own host is no override: only allowed_hosts are.
-        format!("https://{base_host}{path}"),
         format!("https://evil.example{path}"),
         format!("https://{allowed}.evil.example{path}"),
         format!("https://evil.example/{allowed}{path}"),
@@ -326,8 +324,12 @@ pub async fn an_absolute_url_to_a_host_outside_allowed_hosts_is_invalid_with_not
     assert!(world.vendor.strays().is_empty());
 }
 
-/// A provider without allowed hosts refuses every absolute url.
-pub async fn a_provider_without_allowed_hosts_refuses_every_absolute_url(imp: &dyn Implementation) {
+/// A provider without allowed hosts refuses every absolute URL off its base
+/// host, lookalikes included; one on its base host (as Macro's importers
+/// write them) goes exactly where the same request as a path goes.
+pub async fn a_provider_without_allowed_hosts_refuses_every_absolute_url_off_its_base_host(
+    imp: &dyn Implementation,
+) {
     let world = world(imp, vec![modes::oauth_code(), modes::nested_token()]).await;
     let ada = World::user("ada");
     for name in ["oauth_code", "nested_token"] {
@@ -337,12 +339,18 @@ pub async fn a_provider_without_allowed_hosts_refuses_every_absolute_url(imp: &d
         let host = fixed_api_host(&mode).expect("a fixed base URL host");
         let base = api_def(&mode).base_url.trim_end_matches('/').to_owned();
         let (_, path) = identify_request(&mode);
+        let userinfo = format!("https://{}@{host}{path}", "user");
         let sent = world.vendor.requests().len();
         for uri in [
-            // The base URL itself, and its host: an override all the same.
-            format!("{base}{path}"),
-            format!("https://{host}{path}"),
-            format!("https://{host}/"),
+            format!("http://{host}{path}"),
+            format!("https://{host}:8443{path}"),
+            format!("https://{host}:443{path}"),
+            userinfo,
+            format!("https://{host}.{path}"),
+            format!("https://{host}.evil.example{path}"),
+            format!("https://sub.{host}{path}"),
+            format!("https://xn--{host}{path}"),
+            format!("https://{host}{path}/../.."),
             "https://evil.example/".to_owned(),
         ] {
             let res = world.call(&ada, &conn.id, get(&uri)).await;
@@ -356,9 +364,19 @@ pub async fn a_provider_without_allowed_hosts_refuses_every_absolute_url(imp: &d
             sent,
             "{name}: nothing was sent"
         );
-        // The same request as a path goes under the base URL.
+        // The request as a path, then written out on the base URL and on its
+        // host: the same URL each time.
         let reply = world.call_api(&ada, &conn.id, &mode).await.expect("call");
         assert_eq!(reply.status, 200, "{name}");
+        let as_path = world.vendor.requests()[sent].url.clone();
+        for uri in [format!("{base}{path}"), format!("https://{host}{path}")] {
+            let before = world.vendor.requests().len();
+            let reply = world.call(&ada, &conn.id, get(&uri)).await.expect("call");
+            assert_eq!(reply.status, 200, "{name}: {uri}");
+            let seen = &world.vendor.requests()[before..];
+            assert_eq!(seen.len(), 1, "{name}: {uri}");
+            assert_eq!(seen[0].url, as_path, "{name}: {uri}");
+        }
     }
     assert!(world.vendor.strays().is_empty());
 }

@@ -155,7 +155,8 @@ fn absolute(host: String) -> impl Strategy<Value = String> {
 
 /// Where a connection's requests may go, read off its resolved definition:
 /// a path stays under the base URL; an absolute URL (a base-URL override)
-/// goes only to a host in `allowed_hosts`.
+/// goes only to a host in `allowed_hosts`, or, on the base URL's own host,
+/// under the base like a path.
 struct Lock {
     base_host: String,
     base_path: String,
@@ -183,8 +184,8 @@ impl Lock {
 /// Generates paths and absolute URLs (on the allowed hosts and the base
 /// URL's host, disguised or not, and elsewhere) for a connected `name`
 /// connection: each is served inside its lock or refused with `Invalid`
-/// with nothing sent, and with no allowed hosts every absolute URL is
-/// refused.
+/// with nothing sent; with no allowed hosts every absolute URL off the
+/// base host is refused, and one on it never leaves the base path.
 fn host_lock_holds(imp: &dyn Implementation, name: &str) {
     let rt = runtime();
     let (world, mode, conn) = connected(imp, &rt, name);
@@ -234,16 +235,24 @@ fn host_lock_holds(imp: &dyn Implementation, name: &str) {
                     lock.base_path
                 );
             } else {
+                let on_base = host == lock.base_host && lock.under_base(s.url.path());
                 prop_assert!(
-                    lock.allowed.contains(&host),
-                    "{uri}: an absolute URL sent to {host}, not an allowed host"
+                    lock.allowed.contains(&host) || on_base,
+                    "{uri}: an absolute URL sent to {host}{}, neither an allowed host nor \
+                     under the base URL",
+                    s.url.path()
                 );
             }
         }
         if !is_path && lock.allowed.is_empty() {
+            let named_host = uri
+                .parse::<http::Uri>()
+                .ok()
+                .and_then(|u| u.host().map(str::to_ascii_lowercase));
             prop_assert!(
-                matches!(res, Err(Error::Invalid(_))),
-                "{uri}: no allowed hosts, yet {res:?}"
+                matches!(res, Err(Error::Invalid(_)))
+                    || named_host.as_deref() == Some(lock.base_host.as_str()),
+                "{uri}: no allowed hosts and not the base host, yet {res:?}"
             );
         }
         match res {

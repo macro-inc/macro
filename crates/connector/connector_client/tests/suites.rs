@@ -55,12 +55,6 @@ use url::Url;
 
 connector_testkit::service_suites!(OverSocket);
 
-/// The caller suite (not in `service_suites!`): the caller's agent, routine
-/// and token ID ride the token the client mints for it to the audit.
-mod caller {
-    connector_testkit::caller_suite!(super::OverSocket);
-}
-
 /// Where the servers and clients run: not the test's runtime (see the
 /// module docs).
 static SOCKETS: LazyLock<Runtime> = LazyLock::new(|| {

@@ -770,7 +770,7 @@ fn an_absolute_url_goes_only_to_an_allowed_host_exactly() {
     );
     let userinfo = format!("https://{}@gmail.googleapis.com/x", "user");
     for bad in [
-        "https://www.googleapis.com/oauth2/v3/userinfo",
+        "https://googleapis.com/oauth2/v3/userinfo",
         "http://gmail.googleapis.com/x",
         userinfo.as_str(),
         "https://gmail.googleapis.com:8443/x",
@@ -790,6 +790,15 @@ fn an_absolute_url_goes_only_to_an_allowed_host_exactly() {
             "{bad}"
         );
     }
+    // The base URL's own host is a path under the base, not an override.
+    let own = spec
+        .endpoints
+        .resolve(&cfg, &uri("https://www.googleapis.com/oauth2/v3/userinfo"))
+        .expect("the base host");
+    assert_eq!(
+        own.as_str(),
+        "https://www.googleapis.com/oauth2/v3/userinfo"
+    );
     // A path goes under the base URL.
     let url = spec
         .endpoints
@@ -799,13 +808,76 @@ fn an_absolute_url_goes_only_to_an_allowed_host_exactly() {
         url.as_str(),
         "https://www.googleapis.com/oauth2/v3/userinfo"
     );
-    // Without allowed hosts, even the base URL's own host is no override.
-    let notion = super::test::spec(NOTION, &oauth_secrets());
-    assert!(
-        notion
-            .endpoints
-            .resolve(&cfg, &uri("https://api.notion.com/v1/users/me"))
-            .is_err()
+}
+
+#[test]
+fn an_absolute_url_on_the_base_host_is_a_path_under_the_base() {
+    let cfg = config(&[]);
+    // No base path: the URL as written.
+    let notion = spec(NOTION, &oauth_secrets());
+    let resolve = |u: &str| notion.endpoints.resolve(&cfg, &uri(u));
+    assert_eq!(
+        resolve("https://api.notion.com/v1/search?q=x").map(String::from),
+        Ok("https://api.notion.com/v1/search?q=x".to_owned())
+    );
+    assert_eq!(
+        resolve("HTTPS://API.NOTION.COM/v1/users/me").map(String::from),
+        Ok("https://api.notion.com/v1/users/me".to_owned())
+    );
+    let userinfo = format!("https://{}@api.notion.com/v1/search", "user");
+    for bad in [
+        "http://api.notion.com/v1/search",
+        "https://api.notion.com:443/v1/search",
+        "https://api.notion.com:8443/v1/search",
+        userinfo.as_str(),
+        "https://api.notion.com./v1/search",
+        "https://api.notion.com.evil.example/v1/search",
+        "https://evilapi.notion.com/v1/search",
+        "https://notion.com/v1/search",
+        "https://xn--pi-nmc.notion.com/v1/search",
+        "https://xn--api-notion-com.example/v1/search",
+        "https://api.notion.co/v1/search",
+        "https://api.notion.com/v1/../admin",
+        "https://api.notion.com/v1/%2e%2e/admin",
+        "https://api.notion.com/v1%5cadmin",
+    ] {
+        let Ok(u) = bad.parse::<http::Uri>() else {
+            continue;
+        };
+        assert!(
+            matches!(notion.endpoints.resolve(&cfg, &u), Err(Error::Invalid(_))),
+            "{bad}"
+        );
+    }
+
+    // A base path: kept once, whether the URL repeats it or not.
+    let def = r#"
+id: pathed
+name: Pathed
+connect:
+  kind: form
+  credential: key
+  fields: [{ name: api_key, label: API key, secret: true }]
+api: { base_url: https://api.pathed.example.com/v2, auth: { kind: bearer } }
+identify: { request: GET /me, account_id: /id, label: /name }
+"#;
+    let pathed = spec(def, &ProviderSecrets::default());
+    let resolve = |u: &str| pathed.endpoints.resolve(&cfg, &uri(u)).map(String::from);
+    let want = Ok("https://api.pathed.example.com/v2/items?page=2".to_owned());
+    assert_eq!(
+        resolve("https://api.pathed.example.com/v2/items?page=2"),
+        want
+    );
+    assert_eq!(resolve("https://api.pathed.example.com/items?page=2"), want);
+    assert_eq!(resolve("/items?page=2"), want);
+    assert_eq!(
+        resolve("https://api.pathed.example.com/v2"),
+        Ok("https://api.pathed.example.com/v2/".to_owned())
+    );
+    // `/v2x` is not under `/v2`: it goes under the base like any path.
+    assert_eq!(
+        resolve("https://api.pathed.example.com/v2x"),
+        Ok("https://api.pathed.example.com/v2/v2x".to_owned())
     );
 }
 

@@ -55,8 +55,10 @@ pub trait Connections: Send + Sync {
 ///
 /// Works like Nango's proxy. `req`'s URI is normally a path and query
 /// ("/v1/search?q=x"), sent under the provider's base URL. An absolute `https`
-/// URL acts as a base-URL override and is accepted only for a host in the
-/// provider's `allowed_hosts`; anything else is `Invalid`. For an MCP provider,
+/// URL on the base URL's own host is that path under the base (a base path it
+/// already starts with isn't repeated); on a host in the provider's
+/// `allowed_hosts` it is a base-URL override; anything else is `Invalid`
+/// (`http`, a port, userinfo, any other host). For an MCP provider,
 /// path "/" is its MCP endpoint (base URL plus `mcp_endpoint`). Any
 /// `Authorization` header is replaced. Returns once the provider's response
 /// head is in and checked; the body then streams. Every `Err` is decided

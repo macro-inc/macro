@@ -316,7 +316,8 @@ async fn a_base_url_override_off_allowed_hosts_is_refused_with_nothing_sent(
     let (_, path) = identify_request(&mode);
     let sent = stack.vendor.requests().len();
     for uri in [
-        format!("https://{base_host}{path}"),
+        format!("http://{base_host}{path}"),
+        format!("https://{base_host}.evil.example{path}"),
         format!("https://evil.example{path}"),
         format!("https://{allowed}.evil.example{path}"),
         format!("https://sub.{allowed}{path}"),
@@ -329,6 +330,15 @@ async fn a_base_url_override_off_allowed_hosts_is_refused_with_nothing_sent(
         );
     }
     assert_eq!(stack.vendor.requests().len(), sent, "nothing was sent");
+
+    // The base host written out goes under the base URL, as the path would.
+    let uri = format!("https://{base_host}{path}");
+    let reply = stack.call(&ada(), &conn.id, get(&uri)).await.expect("call");
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text());
+    let seen = &stack.vendor.requests()[sent..];
+    assert_eq!(seen.len(), 1);
+    assert_eq!(seen[0].url.host_str(), Some(base_host.as_str()));
+    let sent = stack.vendor.requests().len();
 
     // An allowed host is reached, at exactly the path named.
     let uri = format!("https://{allowed}/gmail/v1/users/me/messages?q=x");

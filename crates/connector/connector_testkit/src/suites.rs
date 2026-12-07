@@ -71,6 +71,9 @@ macro_rules! service_suites {
         mod flows {
             $crate::flows_suite!(super::__connector_testkit_implementation());
         }
+        mod caller {
+            $crate::caller_suite!(super::__connector_testkit_implementation());
+        }
         mod security {
             $crate::security_suite!(super::__connector_testkit_implementation());
         }
@@ -164,7 +167,7 @@ macro_rules! security_suite {
             #[tokio::test] async another_users_connection_is_not_found_and_reaches_no_vendor,
             #[tokio::test] async the_callers_macro_token_never_reaches_a_vendor,
             #[tokio::test] async an_absolute_url_to_a_host_outside_allowed_hosts_is_invalid_with_nothing_sent,
-            #[tokio::test] async a_provider_without_allowed_hosts_refuses_every_absolute_url,
+            #[tokio::test] async a_provider_without_allowed_hosts_refuses_every_absolute_url_off_its_base_host,
             #[tokio::test] async an_absolute_url_on_an_allowed_host_goes_there,
             #[tokio::test] async dot_segments_are_refused_raw_or_encoded,
             #[tokio::test] async other_schemes_userinfo_ports_and_ip_literals_are_refused,
@@ -191,8 +194,7 @@ macro_rules! security_suite {
 
 /// Caller: the agent, routine and token ID of a verified caller reach the
 /// audit through `Proxy::call_as`. One test per case of [`caller`], for the
-/// implementation `$imp` builds. Not in [`service_suites!`] yet (see
-/// [`caller`]).
+/// implementation `$imp` builds.
 #[macro_export]
 macro_rules! caller_suite {
     ($imp:expr) => {

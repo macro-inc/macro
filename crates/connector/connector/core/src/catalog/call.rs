@@ -28,7 +28,12 @@ const DEFAULT_RETRY_AFTER_SECS: u64 = 60;
 ///   provider, `/` is the MCP endpoint under the base URL.
 /// - An absolute URL (a base-URL override) goes only to a host in
 ///   `allowed`, exactly as written there: https, the default port, no
-///   userinfo, no IP literal. The base URL's own host is not an override.
+///   userinfo, no IP literal.
+/// - An absolute https URL on the base URL's own (filled) host, not in
+///   `allowed`, is a path under the base written out in full (Macro's
+///   importers send `https://api.notion.com/v1/search`): its path and query
+///   go under the base exactly as a path would, without repeating a base
+///   path it already starts with. Same rules: the default port, no userinfo.
 pub(crate) struct HostLock {
     pub(crate) base: UrlTemplate,
     pub(crate) allowed: Vec<String>,
@@ -68,6 +73,41 @@ impl HostLock {
         Ok(url)
     }
 
+    /// The path and query of `uri` relative to the base, when `uri` is an
+    /// https URL on the base URL's own host with no port and no userinfo;
+    /// `None` for anything else (left to [`HostLock::overridden`]).
+    fn on_base_host(&self, config: &ConnectionConfig, uri: &http::Uri) -> Result<Option<String>> {
+        let Some(authority) = uri.authority() else {
+            return Ok(None);
+        };
+        let https = uri
+            .scheme_str()
+            .is_some_and(|s| s.eq_ignore_ascii_case("https"));
+        let plain = !authority.as_str().contains('@') && !authority.as_str().contains(':');
+        let host = authority.host().to_ascii_lowercase();
+        if !https || !plain || self.allowed.contains(&host) {
+            return Ok(None);
+        }
+        if host != self.base.host.fill(&config.0)?.to_ascii_lowercase() {
+            return Ok(None);
+        }
+        let base_path = self.base.path.fill(&config.0)?;
+        let path = uri.path();
+        let path = if base_path.is_empty() {
+            path
+        } else if path == base_path {
+            "/"
+        } else {
+            path.strip_prefix(base_path.as_str())
+                .filter(|rest| rest.starts_with('/'))
+                .unwrap_or(path)
+        };
+        Ok(Some(match uri.query() {
+            Some(query) => format!("{path}?{query}"),
+            None => path.to_owned(),
+        }))
+    }
+
     fn overridden(&self, uri: &http::Uri) -> Result<Url> {
         let refused = || invalid("that URL is not one of the provider's allowed hosts");
         let scheme = uri.scheme_str().unwrap_or_default();
@@ -101,6 +141,8 @@ impl Endpoints for HostLock {
         if uri.scheme().is_none() && uri.authority().is_none() {
             let path_and_query = uri.path_and_query().map_or("/", |p| p.as_str());
             self.under_base(config, path_and_query)
+        } else if let Some(path_and_query) = self.on_base_host(config, uri)? {
+            self.under_base(config, &path_and_query)
         } else {
             self.overridden(uri)
         }

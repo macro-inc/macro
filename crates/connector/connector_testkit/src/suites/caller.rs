@@ -1,10 +1,7 @@
 //! The caller suite: what a verified caller's token says besides the user
 //! (the agent and routine acting for them, the token's ID) reaches the
-//! audit, through `Proxy::call_as`.
-//!
-//! Not in [`service_suites!`](crate::service_suites) yet: an implementation
-//! whose `call_as` is the port's default (the user alone) fails it. Expand
-//! [`caller_suite!`](crate::caller_suite) once `call_as` carries the caller.
+//! audit, through `Proxy::call_as`. Every implementation must pass it: one
+//! on the port's default `call_as` (the user alone) fails.
 
 use connector_core::model::{AuditEntry, Caller};
 use connector_core::ports::inbound::Proxy;

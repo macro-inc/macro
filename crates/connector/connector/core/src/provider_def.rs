@@ -116,7 +116,8 @@ pub struct ApiDef {
     /// whole DNS label or path segment from the connection's config.
     pub base_url: String,
     /// Extra hosts a request may name as a base-URL override (Google's other
-    /// API hosts). Empty means no override.
+    /// API hosts). Empty means no override; an absolute URL on the base
+    /// URL's own host is always taken as a path under the base.
     #[serde(default)]
     pub allowed_hosts: Vec<String>,
     /// For MCP providers: the MCP endpoint's path under `base_url`, e.g. `/mcp`.
