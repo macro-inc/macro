@@ -1,18 +1,15 @@
 //! Atomic activity ingestion for the facts shown in channel timelines.
 
-use activity::{
-    Activity,
-    domain::{
-        models::PurgedActivity,
-        ports::{ActivityReceipt, ActivityRepo},
-    },
-    outbound::pg_activity_repo::PgActivityRepo,
+use activity_core::{
+    models::{Activity, PurgedActivity},
+    ports::{ActivityReceipt, ActivityRepo},
 };
+use activity_outbound::pg_activity_repo::PgActivityRepo;
 use sqlx::PgPool;
 use std::time::Duration;
 use uuid::Uuid;
 
-use messages::domain::{models::MessageParent, ports::timeline_parent};
+use messages_core::{models::MessageParent, ports::timeline_parent};
 
 /// Composes activity persistence with the shared channel change log.
 ///
@@ -121,7 +118,7 @@ impl ActivityRepo for PgChannelActivityRepo {
             sqlx::Error::Io(std::io::Error::new(std::io::ErrorKind::TimedOut, error))
         })?;
         let mut tx = self.pool.begin().await?;
-        activity::outbound::pg_activity_repo::insert_activities(&mut *tx, activities).await?;
+        activity_outbound::pg_activity_repo::insert_activities(&mut *tx, activities).await?;
 
         let rows =
             channel_change_db_utils::append_activities_in(&mut tx, &channel_ids, &activity_ids)
@@ -138,7 +135,7 @@ impl ActivityRepo for PgChannelActivityRepo {
 
     async fn purge_entities(
         &self,
-        entities: &[(activity::EntityType, String)],
+        entities: &[(activity_core::EntityType, String)],
     ) -> Result<PurgedActivity, Self::Err> {
         self.activity.purge_entities(entities).await
     }

@@ -1,43 +1,10 @@
-# databases
+# crates/databases
 
-Core of the Databases feature, also underlying CRM and Forms storage: tables of
-typed rows whose cells are entity properties. [README](README.md) has the ops
-contract (`POST /databases/{id}/ops`), the storage vs. app-entity split and a
-module map. SQL grammar is `crates/database_sql`; the agent SQL adapter is
-`crates/databases_sql`; webhooks are `crates/database_webhooks`.
+Databases and their neighbours: the database domain, the SQL engine (`database_sql_engine`, also built to wasm for the browser) and its Postgres runner (`database_sql_runner`), webhooks, forms, custom properties and system properties, saved views, and CRM, which is built on databases.
 
-## Checks
+Layer: `domain` in [`.config/layers.toml`](../../.config/layers.toml), which
+lists what this group may depend on. `cargo x deps` reports edges that break it.
 
-- `cargo test -p databases --features
-  postgres,inbound,ai_tools,gateway,entity_mutation` (`SQLX_OFFLINE` unset;
-  migrated local MacroDB).
+Crates: [`crm`](crm/AGENTS.md), [`database_sql/database_sql_engine`](database_sql/database_sql_engine/AGENTS.md), [`database_sql/database_sql_runner`](database_sql/database_sql_runner/AGENTS.md), [`database_sql/database_sql_wasm`](database_sql/database_sql_wasm/AGENTS.md), [`database_webhooks`](database_webhooks/AGENTS.md), [`databases`](databases/AGENTS.md), [`forms`](forms/AGENTS.md), [`properties`](properties/AGENTS.md), [`properties_service`](properties_service/AGENTS.md), [`saved_views`](saved_views/AGENTS.md), [`system_properties`](system_properties/AGENTS.md).
 
-## Gotchas
-
-- `databases` (storage) and `database_entities` (name, owner, trash) are
-  separate by design. CRM and Forms use `DatabaseStorage` with no
-  `database_entities` row; add one only if a host needs Soup, sharing and trash.
-- A new op kind also updates the README's op/result tables.
-- Column type changes convert every value or refuse with the misfit count; never
-  silently drop data. Number ↔ Percentage never rescales cells.
-- Table deletes and `delete_database` retry deadlock aborts
-  (`pg_conflict_retry`); other batches run once.
-- `apply_storage_ops_in` writes in the caller's transaction; on any error the
-  caller rolls back.
-- Hosts authorize the database through their own entity before
-  `storage_view_positions`.
-- A duplicate rewrites ids in column configs, views, card positions and option
-  or row references, never in text, and stays outside any folder.
-- Filing in a folder is owner-only and swaps folder-inherited grants in the same
-  transaction. Owner-only creations never inherit folder grants
-  (`project_team_link_access_to_filed_databases_and_documents`).
-- Sharing has channel grants and a team share, no share link; only the actual
-  owner changes the team share.
-- REST creates attribute to the SDK token's `agent_id`, but access checks still
-  run as the plain user.
-- Webhook creation refuses programs and bots: its URL is a lasting secret that
-  writes rows as its creator.
-- `rows_referencing` starts from the GIN reference index and checks grants only
-  on databases holding a match.
-
-Skill: `database-core`.
+Each crate's own `AGENTS.md` covers it; the full table with one line per crate and layer, and this group's notes, are in [README.md](README.md).

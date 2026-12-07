@@ -1,10 +1,10 @@
 use super::*;
-use agent_harness::domain::error::{HarnessError, Result};
-use agent_harness::domain::model::{CommandOutcome, HarnessCommand};
-use agent_harness::domain::ports::{CommandForwarder as _, CommandTarget};
-use agent_harness::outbound::forward::RedisCommandForwarder;
-use agent_session::domain::model::AgentSessionId;
+use agent_harness_outbound::forward::RedisCommandForwarder;
+use agent_session_core::model::AgentSessionId;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use {agent_harness_core::error::HarnessError, agent_harness_core::error::Result};
+use {agent_harness_core::model::CommandOutcome, agent_harness_core::model::HarnessCommand};
+use {agent_harness_core::ports::CommandForwarder as _, agent_harness_core::ports::CommandTarget};
 
 struct RecordingHarness {
     calls: AtomicUsize,
@@ -227,7 +227,7 @@ async fn overlapping_harness_connections_execute_once() {
 
 fn empty_models(redis: redis::Client) -> MacrodModels {
     MacrodModels::new(
-        agent_harness::outbound::runtime_registry::RuntimeRegistry::new(),
+        agent_harness_outbound::runtime_registry::RuntimeRegistry::new(),
         redis,
         std::time::Duration::from_secs(2),
     )
@@ -240,8 +240,8 @@ fn no_delivery() -> ComputerBusHandlers {
     }
 }
 
-const AGENT_COMPUTER: hosted_runtimes::domain::ids::ComputerId =
-    hosted_runtimes::domain::ids::ComputerId::new_from_uuid(uuid::Uuid::from_u128(
+const AGENT_COMPUTER: hosted_runtimes_core::ids::ComputerId =
+    hosted_runtimes_core::ids::ComputerId::new_from_uuid(uuid::Uuid::from_u128(
         0x0193_0000_0000_7000_8000_0000_0000_00c1,
     ));
 
@@ -250,8 +250,8 @@ const AGENT_COMPUTER: hosted_runtimes::domain::ids::ComputerId =
 struct AdaAgent {
     issued: std::sync::Mutex<
         Vec<(
-            hosted_runtimes::domain::ids::ComputerId,
-            hosted_runtimes::domain::enrollment::EnrollmentGeneration,
+            hosted_runtimes_core::ids::ComputerId,
+            hosted_runtimes_core::enrollment::EnrollmentGeneration,
         )>,
     >,
     /// How long the authentication service takes to answer.
@@ -259,34 +259,31 @@ struct AdaAgent {
     /// Each redelivery issued.
     redelivered: std::sync::Mutex<
         Vec<(
-            hosted_runtimes::domain::ids::ComputerId,
-            hosted_runtimes::domain::enrollment::EnrollmentGeneration,
+            hosted_runtimes_core::ids::ComputerId,
+            hosted_runtimes_core::enrollment::EnrollmentGeneration,
         )>,
     >,
 }
 
 impl AdaAgent {
     /// Ada's enrollment with `api_key`, after `answers_after`.
-    fn enrollment(
-        &self,
-        api_key: &str,
-    ) -> hosted_runtimes::domain::agent::AgentEnrollmentFuture<'_> {
+    fn enrollment(&self, api_key: &str) -> hosted_runtimes_core::agent::AgentEnrollmentFuture<'_> {
         let answers_after = self.answers_after;
         let api_key = api_key.to_owned();
         Box::pin(async move {
             tokio::time::sleep(answers_after).await;
             let mut values = std::collections::BTreeMap::new();
             values.insert(
-                hosted_runtimes::domain::agent::AgentEnvKey::new("MACRO_API_KEY").unwrap(),
+                hosted_runtimes_core::agent::AgentEnvKey::new("MACRO_API_KEY").unwrap(),
                 api_key,
             );
-            Ok(Some(hosted_runtimes::domain::agent::AgentEnrollment {
+            Ok(Some(hosted_runtimes_core::agent::AgentEnrollment {
                 agent_user_id: macro_user_id::user_id::MacroUserIdStr::try_from(
                     "macro|ada@agents.macro.invalid".to_owned(),
                 )
                 .unwrap(),
-                env: hosted_runtimes::domain::agent::AgentEnv::new(values).unwrap(),
-                browser_network_key: Some(hosted_runtimes::domain::agent::AgentSecret::new(
+                env: hosted_runtimes_core::agent::AgentEnv::new(values).unwrap(),
+                browser_network_key: Some(hosted_runtimes_core::agent::AgentSecret::new(
                     "mbn_ada".to_owned(),
                 )),
             }))
@@ -294,21 +291,21 @@ impl AdaAgent {
     }
 }
 
-impl hosted_runtimes::domain::agent::AgentEnrollmentSource for AdaAgent {
+impl hosted_runtimes_core::agent::AgentEnrollmentSource for AdaAgent {
     fn issue(
         &self,
-        computer: hosted_runtimes::domain::ids::ComputerId,
-        generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
-    ) -> hosted_runtimes::domain::agent::AgentEnrollmentFuture<'_> {
+        computer: hosted_runtimes_core::ids::ComputerId,
+        generation: hosted_runtimes_core::enrollment::EnrollmentGeneration,
+    ) -> hosted_runtimes_core::agent::AgentEnrollmentFuture<'_> {
         self.issued.lock().unwrap().push((computer, generation));
         self.enrollment("mak_ada")
     }
 
     fn redeliver(
         &self,
-        computer: hosted_runtimes::domain::ids::ComputerId,
-        generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration,
-    ) -> hosted_runtimes::domain::agent::AgentEnrollmentFuture<'_> {
+        computer: hosted_runtimes_core::ids::ComputerId,
+        generation: hosted_runtimes_core::enrollment::EnrollmentGeneration,
+    ) -> hosted_runtimes_core::agent::AgentEnrollmentFuture<'_> {
         self.redelivered
             .lock()
             .unwrap()
@@ -320,7 +317,7 @@ impl hosted_runtimes::domain::agent::AgentEnrollmentSource for AdaAgent {
 type Sent = Arc<
     std::sync::Mutex<
         Vec<(
-            hosted_runtimes::domain::ids::ComputerId,
+            hosted_runtimes_core::ids::ComputerId,
             teammate_guest_protocol::command::AgentCommand,
         )>,
     >,
@@ -350,9 +347,9 @@ fn environment_of(
 }
 
 /// The socket the guest holds open on this replica throughout a test.
-fn dial() -> hosted_runtimes::domain::guest::GuestConnectionId {
-    static DIAL: std::sync::LazyLock<hosted_runtimes::domain::guest::GuestConnectionId> =
-        std::sync::LazyLock::new(hosted_runtimes::domain::guest::GuestConnectionId::generate);
+fn dial() -> hosted_runtimes_core::guest::GuestConnectionId {
+    static DIAL: std::sync::LazyLock<hosted_runtimes_core::guest::GuestConnectionId> =
+        std::sync::LazyLock::new(hosted_runtimes_core::guest::GuestConnectionId::generate);
     *DIAL
 }
 
@@ -364,7 +361,7 @@ fn holding() -> GuestConnectionOf {
 fn hand_off() -> DeliverAgent {
     DeliverAgent::new(
         AGENT_COMPUTER,
-        hosted_runtimes::domain::enrollment::EnrollmentGeneration::new(2),
+        hosted_runtimes_core::enrollment::EnrollmentGeneration::new(2),
     )
 }
 
@@ -386,7 +383,7 @@ async fn the_replica_holding_the_socket_issues_the_agent_and_sends_it_down() {
         *agents.issued.lock().unwrap(),
         vec![(
             AGENT_COMPUTER,
-            hosted_runtimes::domain::enrollment::EnrollmentGeneration::new(2)
+            hosted_runtimes_core::enrollment::EnrollmentGeneration::new(2)
         )]
     );
     // The browser network key goes to the browser network, never the agent.
@@ -508,7 +505,7 @@ fn a_guest_command_on_the_bus_reads_back_as_one() {
     };
     let wire = serde_json::to_value(crate::computers::guest::ForwardGuestCommand {
         guest_command_replica: uuid::Uuid::from_u128(7),
-        guest_computer_id: hosted_runtimes::domain::ids::ComputerId::new_from_uuid(
+        guest_computer_id: hosted_runtimes_core::ids::ComputerId::new_from_uuid(
             uuid::Uuid::from_u128(0xc01),
         ),
         guest_connection: uuid::Uuid::from_u128(8),
@@ -581,7 +578,7 @@ async fn a_hand_off_on_a_new_dial_issues_again() {
     let agents = Arc::new(AdaAgent::default());
     let issued = Arc::new(IssuedAgents::default());
     let sent = Sent::default();
-    let redial = hosted_runtimes::domain::guest::GuestConnectionId::generate();
+    let redial = hosted_runtimes_core::guest::GuestConnectionId::generate();
 
     for connection in [dial(), redial] {
         deliver_agent_to_guest(
@@ -601,7 +598,7 @@ async fn a_hand_off_on_a_new_dial_issues_again() {
 fn redelivery_on_the_bus() -> RedeliverAgent {
     RedeliverAgent {
         redeliver_agent_computer: AGENT_COMPUTER,
-        generation: hosted_runtimes::domain::enrollment::EnrollmentGeneration::new(2),
+        generation: hosted_runtimes_core::enrollment::EnrollmentGeneration::new(2),
         trace_context: std::collections::HashMap::new(),
         redelivery: uuid::Uuid::from_u128(0x0193_0000_0000_7000_8000_0000_0000_00d1),
     }
@@ -638,7 +635,7 @@ async fn a_redelivery_issues_afresh_and_replaces_what_this_replica_kept() {
         *agents.redelivered.lock().unwrap(),
         vec![(
             AGENT_COMPUTER,
-            hosted_runtimes::domain::enrollment::EnrollmentGeneration::new(2)
+            hosted_runtimes_core::enrollment::EnrollmentGeneration::new(2)
         )]
     );
     let keys: Vec<String> = sent

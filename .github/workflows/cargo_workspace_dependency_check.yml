@@ -365,7 +365,7 @@ jobs:
           # with explicit versions by design — that is how it pins union
           # features. Drop it from the member list so this check only polices
           # human-written crates for duplicate dependencies.
-          sed -i '/^  "crates\/workspace-hack",$/d' Cargo.toml
+          sed -i '/^  "crates\/workspace_hack",$/d' Cargo.toml
           cargo-workspace-dependency-checker
       - name: Teardown Nix
         if: always()

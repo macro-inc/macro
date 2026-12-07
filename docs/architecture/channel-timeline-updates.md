@@ -13,9 +13,9 @@ message write / call / activity
   -> ChannelTimelineSubscriptions -> channelTimelineUpdates subscribers
 ```
 
-## Publishing (`crates/messages`)
+## Publishing (`crates/comms/messages`)
 
-- `src/domain/timeline_updates.rs`: `ChannelTimelineRealtime` wraps channel
+- `core/src/timeline_updates.rs`: `ChannelTimelineRealtime` wraps channel
   realtime delivery, hydrates each sequenced change once with
   `load_message_changes`, and publishes it to the participants the delivery
   read. `ChannelActivityUpdates` publishes sequenced activity the same way.
@@ -25,9 +25,10 @@ message write / call / activity
 - Some writes advance the sequence with no update: call end and delete, the
   call cleanup trigger for a removed user, and historical-import resets.
   Subscribers catch up at the gap the next update shows, or on reconnect.
-- `src/outbound/channel_timeline.rs` holds the `macro.channel_timeline` event,
-  its broker publisher, and the ungrouped consumer (feature `consumer`). The
-  publisher sizes records for Kafka's default limit. An update that is too
+- `core/src/events.rs` holds the `macro.channel_timeline` event,
+  `outbound/src/channel_timeline.rs` its broker publisher, and
+  `inbound/src/channel_timeline.rs` the ungrouped consumer (feature
+  `consumer`). The publisher sizes records for Kafka's default limit. An update that is too
   large, or over the broker's own limit, goes out `truncated`: it carries only
   the position to catch up to, as a hint to read the changes page. A large
   audience is split across records. Any other failed publish is lost, and
@@ -38,7 +39,7 @@ message write / call / activity
 
 ## Serving (`services/document_storage_service`)
 
-- `ChannelTimelineFanout` (messages feature `realtime`) reads the topic with an
+- `ChannelTimelineFanout` (`messages_core` feature `realtime`) reads the topic with an
   ungrouped consumer on the consumer tracker. It opens and retries the topic
   inside its task, so startup never waits on it, and it refuses subscribers
   until it runs, so a missing topic neither stops the process nor leaves a
@@ -49,7 +50,7 @@ message write / call / activity
   `ChannelTimelineRealtime`, and `TimelinePublisher` publishes sequenced
   channel activity with one participant read per channel batch.
 
-## Subscribing (`crates/graphql_channel`)
+## Subscribing (`crates/graphql/graphql_channel`)
 
 - The resolver answers `SERVICE_UNAVAILABLE` until the process receives
   updates.

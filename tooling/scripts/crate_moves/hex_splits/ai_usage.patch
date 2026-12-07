@@ -1,0 +1,1240 @@
+diff --git a/crates/billing/AGENTS.md b/crates/billing/AGENTS.md
+index 86458a1b8d7..190dc7822e9 100644
+--- a/crates/billing/AGENTS.md
++++ b/crates/billing/AGENTS.md
+@@ -13,7 +13,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
+ | --- | --- |
+ | [`ai_admission`](ai_admission/AGENTS.md) | AI billing: the admission port (`AiAdmissionService`) that gates user-owned AI work, its public errors (`AiAdmissionError`, `DenyReason`) and their HTTP contract. |
+ | [`ai_billing`](ai_billing/AGENTS.md) | Part of billing: meters and charges for AI usage across the product — plan allowances, prepaid credits, and post-paid overage for AI usage, priced at provider cost (plus … |
+-| [`ai_usage`](ai_usage/AGENTS.md) | Part of billing: a robust log of AI usage with cost computed from model id and token counts (or audio duration, or provider credits a vendor such as Tavily bills) … |
++| [`ai_usage`](ai_usage/AGENTS.md) | AI usage facade; [core](ai_usage/core/AGENTS.md), [inbound](ai_usage/inbound/AGENTS.md), [outbound](ai_usage/outbound/AGENTS.md). |
+ | [`ai_usage/core`](ai_usage/core/AGENTS.md) (package `ai_usage_core`) | Part of `ai_usage`: the domain: models, ports and services. No I/O. |
+ | [`ai_usage/inbound`](ai_usage/inbound/AGENTS.md) (package `ai_usage_inbound`) | Part of `ai_usage`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+ | [`ai_usage/outbound`](ai_usage/outbound/AGENTS.md) (package `ai_usage_outbound`) | Part of `ai_usage`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+diff --git a/crates/billing/ai_admission/AGENTS.md b/crates/billing/ai_admission/AGENTS.md
+index 039c8eba6a3..bd3bba748e5 100644
+--- a/crates/billing/ai_admission/AGENTS.md
++++ b/crates/billing/ai_admission/AGENTS.md
+@@ -17,7 +17,7 @@ as `jev_classifier`, need not compile billing, teams and Stripe.
+ 
+ ## Boundaries
+ 
+-- Depends on: `ai_usage` (for `AiFeature`), `macro_user_id`.
++- Depends on: `ai_usage_core` (for `AiFeature`), `macro_user_id`.
+ - Used by: `ai_billing` (re-exports everything at its old paths), `jev_classifier`.
+ 
+ ## Gotchas
+diff --git a/crates/billing/ai_admission/Cargo.toml b/crates/billing/ai_admission/Cargo.toml
+index 59b48d3f84f..9c288efe538 100644
+--- a/crates/billing/ai_admission/Cargo.toml
++++ b/crates/billing/ai_admission/Cargo.toml
+@@ -5,7 +5,7 @@ publish = false
+ version = "0.1.0"
+ 
+ [dependencies]
+-ai_usage = { workspace = true }
++ai_usage_core = { workspace = true }
+ axum = { workspace = true }
+ macro_user_id = { workspace = true }
+ serde = { workspace = true }
+diff --git a/crates/billing/ai_admission/src/lib.rs b/crates/billing/ai_admission/src/lib.rs
+index 0352e321daf..2c6db4e450e 100644
+--- a/crates/billing/ai_admission/src/lib.rs
++++ b/crates/billing/ai_admission/src/lib.rs
+@@ -2,7 +2,7 @@
+ //! The admission port for user-owned AI work and its public errors, split out
+ //! of `ai_billing` so crates that only gate AI work need not compile billing.
+ 
+-use ai_usage::AiFeature;
++use ai_usage_core::AiFeature;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+ use std::{future::Future, pin::Pin};
+diff --git a/crates/billing/ai_billing/src/outbound/pg_funding_repo.rs b/crates/billing/ai_billing/src/outbound/pg_funding_repo.rs
+index 699f877b0cc..a9f5db19aae 100644
+--- a/crates/billing/ai_billing/src/outbound/pg_funding_repo.rs
++++ b/crates/billing/ai_billing/src/outbound/pg_funding_repo.rs
+@@ -47,13 +47,15 @@ pub(super) async fn lock_payer(conn: &mut PgConnection, payer: &str) -> Financia
+         payer,
+     )
+     .execute(&mut *conn)
+-    .await?;
++    .await
++    .map_err(infrastructure_error)?;
+     sqlx::query!(
+         "SELECT user_id FROM ai_billing_account WHERE user_id = $1 FOR UPDATE",
+         payer
+     )
+     .fetch_one(conn)
+-    .await?;
++    .await
++    .map_err(infrastructure_error)?;
+     Ok(())
+ }
+ 
+@@ -83,7 +85,7 @@ pub(super) async fn credit_commitments(
+           COALESCE((SELECT SUM(prepaid_hold)::bigint FROM ai_funding_reservation WHERE payer_id = $1 AND NOT allocated), 0) AS "held!",
+           COALESCE((SELECT SUM(units)::bigint FROM ai_funding_prepaid_release WHERE payer_id = $1), 0) AS "released!""#,
+         payer,
+-    ).fetch_one(conn).await?;
++    ).fetch_one(conn).await.map_err(infrastructure_error)?;
+     Ok(CreditCommitments {
+         remainder: CustomerMoney::from_units(units(row.remainder)?),
+         held: CustomerMoney::from_units(units(row.held)?),
+@@ -101,7 +103,7 @@ pub(super) async fn postpaid_commitments(
+         r#"SELECT COALESCE(SUM(CASE WHEN allocated THEN postpaid ELSE postpaid_hold END), 0)::bigint AS "amount!"
+            FROM ai_funding_reservation WHERE payer_id = $1 AND period_start = $2"#,
+         payer, start,
+-    ).fetch_one(conn).await?;
++    ).fetch_one(conn).await.map_err(infrastructure_error)?;
+     Ok(CustomerMoney::from_units(units(amount)?))
+ }
+ 
+@@ -124,7 +126,7 @@ async fn read_period(
+                              AND earlier.changed_at < reset.changed_at))
+          )",
+         seat, at,
+-    ).fetch_optional(conn).await?;
++    ).fetch_optional(conn).await.map_err(infrastructure_error)?;
+     row.map(|r| {
+         Ok(FundingPeriod {
+             seat: MacroUserIdStr::try_from(r.user_id)
+@@ -169,11 +171,11 @@ impl PgFundingRepo {
+         rollout.validate()?;
+         let facts = &observation.subscription;
+         let seat = observation.seat.as_ref();
+-        let mut tx = self.pool.begin().await?;
++        let mut tx = self.pool.begin().await.map_err(infrastructure_error)?;
+         sqlx::query!("INSERT INTO ai_billing_usage_rollout (policy, configuration) VALUES ('public_allowance_v1', $1) ON CONFLICT DO NOTHING", Json(rollout) as _)
+-            .execute(&mut *tx).await?;
++            .execute(&mut *tx).await.map_err(infrastructure_error)?;
+         let configured = sqlx::query_scalar!(r#"SELECT configuration AS "configuration: Json<UsageRollout>" FROM ai_billing_usage_rollout WHERE policy = 'public_allowance_v1'"#)
+-            .fetch_one(&mut *tx).await?;
++            .fetch_one(&mut *tx).await.map_err(infrastructure_error)?;
+         if configured.0 != *rollout {
+             return Err(FinancialError::FundingDenied);
+         }
+@@ -182,10 +184,11 @@ impl PgFundingRepo {
+             seat
+         )
+         .execute(&mut *tx)
+-        .await?;
++        .await
++        .map_err(infrastructure_error)?;
+         let previous = sqlx::query!(r#"SELECT facts AS "facts: Json<SeatPeriodObservation>", decision AS "decision: Json<PeriodDecision>"
+             FROM ai_billing_usage_observation WHERE event_id = $1 AND user_id = $2 AND subscription_id = $3 AND item_id = $4"#,
+-            facts.event_id.as_str(), seat, facts.subscription_id.as_str(), facts.item_id.as_str()).fetch_optional(&mut *tx).await?;
++            facts.event_id.as_str(), seat, facts.subscription_id.as_str(), facts.item_id.as_str()).fetch_optional(&mut *tx).await.map_err(infrastructure_error)?;
+         if let Some(previous) = previous {
+             if previous.facts.0 != observation {
+                 return Err(FinancialError::FundingDenied);
+@@ -201,7 +204,7 @@ impl PgFundingRepo {
+             "created": facts.subscription_created_at, "price": facts.price_id, "product": facts.product_id});
+         let stored = sqlx::query!(r#"SELECT identity, state AS "state: Json<EligibilityState>" FROM ai_billing_usage_eligibility
+             WHERE user_id = $1 AND subscription_id = $2 AND item_id = $3"#,
+-            observation.payer.as_ref(), facts.subscription_id.as_str(), facts.item_id.as_str()).fetch_optional(&mut *tx).await?;
++            observation.payer.as_ref(), facts.subscription_id.as_str(), facts.item_id.as_str()).fetch_optional(&mut *tx).await.map_err(infrastructure_error)?;
+         let identity_matches = stored.as_ref().is_none_or(|row| row.identity == identity);
+         let mut state = stored.map(|row| row.state.0).unwrap_or_default();
+         let mut decision = if verified_binding && identity_matches {
+@@ -220,14 +223,14 @@ impl PgFundingRepo {
+             period.validate()?;
+             let overlaps = sqlx::query_scalar!(r#"SELECT EXISTS(SELECT 1 FROM ai_billing_usage_period
+                 WHERE user_id = $1 AND (period_start > $2 OR (period_start < $3 AND period_end > $2))) AS "exists!""#,
+-                seat, facts.period.start, facts.period.end).fetch_one(&mut *tx).await?;
++                seat, facts.period.start, facts.period.end).fetch_one(&mut *tx).await.map_err(infrastructure_error)?;
+             let existing = read_period(&mut tx, seat, facts.period.start).await?;
+             let legacy_in_use = sqlx::query_scalar!(r#"SELECT (
+                 EXISTS(SELECT 1 FROM ai_billing_period_allowance WHERE user_id = $1 AND period_start = $2 AND $3 = ANY(billed_users))
+                 OR EXISTS(SELECT 1 FROM ai_overage_charge WHERE user_id = $1 AND period_start = $2 AND accounting_policy = 'legacy')
+                 OR EXISTS(SELECT 1 FROM ai_credit_ledger WHERE user_id = $1 AND period_start = $2 AND kind = 'consumption' AND funding_invocation_id IS NULL)
+                 ) AS "used!""#, observation.payer.as_ref(), facts.period.start, seat)
+-                .fetch_one(&mut *tx).await?;
++                .fetch_one(&mut *tx).await.map_err(infrastructure_error)?;
+             decision = decision.preserve_legacy(existing.is_none() && legacy_in_use);
+             if overlaps && existing.as_ref() != Some(&period) {
+                 decision = PeriodDecision::Exception(ActivationException::AmbiguousBinding);
+@@ -238,16 +241,16 @@ impl PgFundingRepo {
+                 };
+                 sqlx::query!("INSERT INTO ai_billing_usage_period (user_id, payer_id, subscription_id, period_start, period_end, policy)
+                     VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING", seat, observation.payer.as_ref(), facts.subscription_id.as_str(),
+-                    facts.period.start, facts.period.end, policy).execute(&mut *tx).await?;
++                    facts.period.start, facts.period.end, policy).execute(&mut *tx).await.map_err(infrastructure_error)?;
+                 sqlx::query!("INSERT INTO ai_billing_usage_eligibility (user_id, subscription_id, item_id, identity, state)
+                     VALUES ($1,$2,$3,$4,$5) ON CONFLICT (user_id, subscription_id, item_id) DO UPDATE SET state = EXCLUDED.state",
+-                    observation.payer.as_ref(), facts.subscription_id.as_str(), facts.item_id.as_str(), identity, Json(state) as _).execute(&mut *tx).await?;
++                    observation.payer.as_ref(), facts.subscription_id.as_str(), facts.item_id.as_str(), identity, Json(state) as _).execute(&mut *tx).await.map_err(infrastructure_error)?;
+             }
+         }
+         sqlx::query!("INSERT INTO ai_billing_usage_observation (event_id, user_id, subscription_id, item_id, facts, decision)
+             VALUES ($1,$2,$3,$4,$5,$6) ON CONFLICT DO NOTHING", facts.event_id.as_str(), seat, facts.subscription_id.as_str(),
+-            facts.item_id.as_str(), Json(&observation) as _, Json(&decision) as _).execute(&mut *tx).await?;
+-        tx.commit().await?;
++            facts.item_id.as_str(), Json(&observation) as _, Json(&decision) as _).execute(&mut *tx).await.map_err(infrastructure_error)?;
++        tx.commit().await.map_err(infrastructure_error)?;
+         Ok(decision)
+     }
+ }
+@@ -258,15 +261,20 @@ impl FundingRepo for PgFundingRepo {
+         seat: MacroUserIdStr<'static>,
+         at: DateTime<Utc>,
+     ) -> FinancialFuture<'_, Option<FundingPeriod>> {
+-        Box::pin(
+-            async move { read_period(&mut *self.pool.acquire().await?, seat.as_ref(), at).await },
+-        )
++        Box::pin(async move {
++            read_period(
++                &mut *self.pool.acquire().await.map_err(infrastructure_error)?,
++                seat.as_ref(),
++                at,
++            )
++            .await
++        })
+     }
+ 
+     fn record_period(&self, period: FundingPeriod) -> FinancialFuture<'_, ()> {
+         Box::pin(async move {
+             period.validate()?;
+-            let mut tx = self.pool.begin().await?;
++            let mut tx = self.pool.begin().await.map_err(infrastructure_error)?;
+             // Serialize seat bindings across payer changes, then acquire the payer lock.
+             // This lock is not used by admission, which never mutates period bindings.
+             sqlx::query!(
+@@ -274,7 +282,8 @@ impl FundingRepo for PgFundingRepo {
+                 period.seat.as_ref()
+             )
+             .execute(&mut *tx)
+-            .await?;
++            .await
++            .map_err(infrastructure_error)?;
+             lock_payer(&mut tx, period.payer.as_ref()).await?;
+             let overlap = sqlx::query_scalar!(
+                 r#"SELECT EXISTS(SELECT 1 FROM ai_billing_usage_period
+@@ -284,7 +293,8 @@ impl FundingRepo for PgFundingRepo {
+                 period.period.end,
+             )
+             .fetch_one(&mut *tx)
+-            .await?;
++            .await
++            .map_err(infrastructure_error)?;
+             if overlap {
+                 if read_period(&mut tx, period.seat.as_ref(), period.period.start)
+                     .await?
+@@ -304,8 +314,8 @@ impl FundingRepo for PgFundingRepo {
+                  VALUES ($1, $2, $3, $4, $5, $6) ON CONFLICT DO NOTHING",
+                 period.seat.as_ref(), period.payer.as_ref(), period.subscription.as_str(),
+                 period.period.start, period.period.end, policy,
+-            ).execute(&mut *tx).await?;
+-            tx.commit().await?;
++            ).execute(&mut *tx).await.map_err(infrastructure_error)?;
++            tx.commit().await.map_err(infrastructure_error)?;
+             Ok(())
+         })
+     }
+@@ -318,17 +328,17 @@ impl FundingRepo for PgFundingRepo {
+         Box::pin(async move {
+             rate.require_model(&request.model)?;
+             let identity = admission_identity(&request, &rate);
+-            let mut tx = self.pool.begin().await?;
++            let mut tx = self.pool.begin().await.map_err(infrastructure_error)?;
+             // Lock a global invocation identity before resolving/locking its payer.
+             // This also serializes conflicting identities attributed to different payers.
+             sqlx::query!(
+                 "INSERT INTO ai_funding_intent (invocation_id, identity) VALUES ($1, $2) ON CONFLICT DO NOTHING",
+                 request.invocation_id.as_uuid(), identity,
+-            ).execute(&mut *tx).await?;
++            ).execute(&mut *tx).await.map_err(infrastructure_error)?;
+             let intent = sqlx::query!(
+                 "SELECT identity, denied FROM ai_funding_intent WHERE invocation_id = $1 FOR UPDATE",
+                 request.invocation_id.as_uuid(),
+-            ).fetch_one(&mut *tx).await?;
++            ).fetch_one(&mut *tx).await.map_err(infrastructure_error)?;
+             if intent.identity != identity {
+                 return Err(conflict(request.invocation_id, ReplayPhase::Begin));
+             }
+@@ -345,7 +355,7 @@ impl FundingRepo for PgFundingRepo {
+             if let Some(row) = sqlx::query!(
+                 r#"SELECT admission AS "admission: Json<AdmissionData>" FROM ai_funding_reservation WHERE invocation_id = $1"#,
+                 request.invocation_id.as_uuid(),
+-            ).fetch_optional(&mut *tx).await? {
++            ).fetch_optional(&mut *tx).await.map_err(infrastructure_error)? {
+                 if row.admission.identity != identity {
+                     return Err(conflict(request.invocation_id, ReplayPhase::Begin));
+                 }
+@@ -356,12 +366,13 @@ impl FundingRepo for PgFundingRepo {
+                 period.payer.as_ref()
+             )
+             .execute(&mut *tx)
+-            .await?;
++            .await
++            .map_err(infrastructure_error)?;
+             let account = sqlx::query!(
+                 "SELECT a.overage_enabled, a.overage_limit_cents, a.overage_suspended_at, a.authorization_revision,
+                         f.next_sequence FROM ai_billing_account a JOIN ai_funding_state f USING (user_id) WHERE a.user_id = $1",
+                 period.payer.as_ref(),
+-            ).fetch_one(&mut *tx).await?;
++            ).fetch_one(&mut *tx).await.map_err(infrastructure_error)?;
+             let settings = crate::domain::BillingSettings {
+                 overage_enabled: account.overage_enabled,
+                 overage_limit_cents: account.overage_limit_cents,
+@@ -403,12 +414,12 @@ impl FundingRepo for PgFundingRepo {
+                 funding.invocation_id.as_uuid(), funding.id.as_uuid(), period.payer.as_ref(), account.next_sequence,
+                 period.seat.as_ref(), period.period.start, Json(data) as _,
+                 db_units(holds.included_public.units())?, db_units(holds.prepaid.units())?, db_units(holds.postpaid.units())?,
+-            ).execute(&mut *tx).await?;
++            ).execute(&mut *tx).await.map_err(infrastructure_error)?;
+             // A conflicting ID under another payer must not receive a new authorization.
+             let stored = sqlx::query!(
+                 r#"SELECT admission AS "admission: Json<AdmissionData>" FROM ai_funding_reservation WHERE invocation_id = $1"#,
+                 request.invocation_id.as_uuid(),
+-            ).fetch_one(&mut *tx).await?;
++            ).fetch_one(&mut *tx).await.map_err(infrastructure_error)?;
+             if stored.admission.authorization()? != funding {
+                 return Err(conflict(request.invocation_id, ReplayPhase::Begin));
+             }
+@@ -417,8 +428,9 @@ impl FundingRepo for PgFundingRepo {
+                 period.payer.as_ref()
+             )
+             .execute(&mut *tx)
+-            .await?;
+-            tx.commit().await?;
++            .await
++            .map_err(infrastructure_error)?;
++            tx.commit().await.map_err(infrastructure_error)?;
+             Ok(funding)
+         })
+     }
+@@ -436,11 +448,11 @@ impl FundingRepo for PgFundingRepo {
+                 InvocationState::Unpriced { .. } | InvocationState::Unresolved { .. } => None,
+                 _ => return Err(FinancialError::FundingDenied),
+             };
+-            let mut tx = self.pool.begin().await?;
++            let mut tx = self.pool.begin().await.map_err(infrastructure_error)?;
+             let row = sqlx::query!(
+                 r#"SELECT payer_id, admission AS "admission: Json<AdmissionData>" FROM ai_funding_reservation WHERE invocation_id = $1"#,
+                 id.as_uuid(),
+-            ).fetch_optional(&mut *tx).await?.ok_or(FinancialError::InvocationNotFound)?;
++            ).fetch_optional(&mut *tx).await.map_err(infrastructure_error)?.ok_or(FinancialError::InvocationNotFound)?;
+             if row.admission.identity != identity
+                 || row.admission.authorization()? != record.admission.funding
+             {
+@@ -452,7 +464,8 @@ impl FundingRepo for PgFundingRepo {
+                 id.as_uuid()
+             )
+             .fetch_one(&mut *tx)
+-            .await?
++            .await
++            .map_err(infrastructure_error)?
+             .completion;
+             if let Some(previous) = previous {
+                 if previous != completion {
+@@ -460,10 +473,10 @@ impl FundingRepo for PgFundingRepo {
+                 }
+             } else {
+                 sqlx::query!("UPDATE ai_funding_reservation SET completion = $2, actual_public = $3 WHERE invocation_id = $1",
+-                    id.as_uuid(), completion, actual).execute(&mut *tx).await?;
++                    id.as_uuid(), completion, actual).execute(&mut *tx).await.map_err(infrastructure_error)?;
+             }
+             reconcile_locked(&mut tx, &row.payer_id, self.pricing).await?;
+-            tx.commit().await?;
++            tx.commit().await.map_err(infrastructure_error)?;
+             Ok(())
+         })
+     }
+@@ -473,7 +486,7 @@ impl FundingRepo for PgFundingRepo {
+             let row = sqlx::query!(
+                 "SELECT included_public, extra_public, prepaid, reclaimed_prepaid, postpaid, macro_absorbed
+                  FROM ai_funding_reservation WHERE invocation_id = $1 AND allocated", id.as_uuid(),
+-            ).fetch_optional(&self.pool).await?;
++            ).fetch_optional(&self.pool).await.map_err(infrastructure_error)?;
+             row.map(|r| {
+                 Ok(UsageAllocation {
+                     included_public: PublicUsage::from_units(units(r.included_public)?),
+@@ -494,7 +507,7 @@ impl FundingRepo for PgFundingRepo {
+                 "SELECT invocation_id FROM ai_funding_reservation WHERE NOT allocated AND created_at < $1
+                  AND ($2::uuid IS NULL OR invocation_id > $2) ORDER BY invocation_id LIMIT $3",
+                 query.before, query.after.map(InvocationId::as_uuid), i64::from(query.limit.get()),
+-            ).fetch_all(&self.pool).await?;
++            ).fetch_all(&self.pool).await.map_err(infrastructure_error)?;
+             rows.into_iter()
+                 .map(|r| r.invocation_id.try_into())
+                 .collect()
+@@ -503,10 +516,10 @@ impl FundingRepo for PgFundingRepo {
+ 
+     fn reconcile(&self, payer: MacroUserIdStr<'static>) -> FinancialFuture<'_, ()> {
+         Box::pin(async move {
+-            let mut tx = self.pool.begin().await?;
++            let mut tx = self.pool.begin().await.map_err(infrastructure_error)?;
+             lock_payer(&mut tx, payer.as_ref()).await?;
+             reconcile_locked(&mut tx, payer.as_ref(), self.pricing).await?;
+-            tx.commit().await?;
++            tx.commit().await.map_err(infrastructure_error)?;
+             Ok(())
+         })
+     }
+@@ -522,8 +535,9 @@ async fn reject(
+         id.as_uuid()
+     )
+     .execute(&mut *tx)
+-    .await?;
+-    tx.commit().await?;
++    .await
++    .map_err(infrastructure_error)?;
++    tx.commit().await.map_err(infrastructure_error)?;
+     Err(error)
+ }
+ 
+@@ -540,14 +554,14 @@ async fn availability(
+           COALESCE(SUM(postpaid_hold) FILTER (WHERE NOT allocated), 0)::bigint AS "postpaid_held!"
+           FROM ai_funding_reservation WHERE payer_id = $1 AND period_start = $3"#,
+         payer, period.seat.as_ref(), period.period.start,
+-    ).fetch_one(&mut *conn).await?;
++    ).fetch_one(&mut *conn).await.map_err(infrastructure_error)?;
+     let ledger = sqlx::query!(
+         r#"SELECT
+           COALESCE((SELECT SUM(delta_cents)::bigint FROM ai_credit_ledger WHERE user_id = $1), 0) AS "balance!",
+           COALESCE((SELECT SUM(amount_cents)::bigint FROM ai_overage_charge WHERE user_id = $1 AND period_start = $2
+             AND accounting_policy = 'legacy' AND (status <> 'failed' OR stripe_invoice_id IS NOT NULL)), 0) AS "charged!""#,
+         payer, period.period.start,
+-    ).fetch_one(&mut *conn).await?;
++    ).fetch_one(&mut *conn).await.map_err(infrastructure_error)?;
+     let credits = credit_commitments(conn, payer).await?;
+     funding_availability(
+         FundingAvailability {
+@@ -577,7 +591,7 @@ async fn reconcile_locked(
+                       r.admission AS "admission: Json<AdmissionData>", f.next_sequence, f.prepaid_remainder
+                FROM ai_funding_state f JOIN ai_funding_reservation r ON r.payer_id = f.user_id AND r.sequence = f.watermark
+                WHERE f.user_id = $1 AND NOT r.allocated"#, payer,
+-        ).fetch_optional(&mut *conn).await?;
++        ).fetch_optional(&mut *conn).await.map_err(infrastructure_error)?;
+         let Some(row) = row else { break };
+         let Some(actual) = row.actual_public else {
+             break;
+@@ -590,11 +604,12 @@ async fn reconcile_locked(
+             row.period_start,
+         )
+         .fetch_one(&mut *conn)
+-        .await?;
++        .await
++        .map_err(infrastructure_error)?;
+         let releases = sqlx::query!(
+             "SELECT sequence, units FROM ai_funding_prepaid_release WHERE payer_id = $1 AND through_sequence >= $2 ORDER BY sequence",
+             payer, row.sequence,
+-        ).fetch_all(&mut *conn).await?;
++        ).fetch_all(&mut *conn).await.map_err(infrastructure_error)?;
+         let released = releases
+             .iter()
+             .try_fold(CustomerMoney::from_units(0), |total, r| {
+@@ -620,7 +635,7 @@ async fn reconcile_locked(
+                 "INSERT INTO ai_credit_ledger (id, user_id, kind, delta_cents, period_start, funding_invocation_id, note)
+                  VALUES ($1, $2, 'consumption', $3, $4, $5, 'Authorized public-rate AI usage') ON CONFLICT (funding_invocation_id) DO NOTHING",
+                 macro_uuid::generate_uuid_v7(), payer, -debit, row.period_start, row.invocation_id,
+-            ).execute(&mut *conn).await?;
++            ).execute(&mut *conn).await.map_err(infrastructure_error)?;
+         }
+         let mut reclaim = db_units(allocation.reclaimed_prepaid.units())?;
+         for release in releases {
+@@ -632,10 +647,11 @@ async fn reconcile_locked(
+                     release.sequence
+                 )
+                 .execute(&mut *conn)
+-                .await?;
++                .await
++                .map_err(infrastructure_error)?;
+             } else if take > 0 {
+                 sqlx::query!("UPDATE ai_funding_prepaid_release SET units = units - $3 WHERE payer_id = $1 AND sequence = $2", payer, release.sequence, take)
+-                    .execute(&mut *conn).await?;
++                    .execute(&mut *conn).await.map_err(infrastructure_error)?;
+             }
+             reclaim -= take;
+         }
+@@ -644,7 +660,7 @@ async fn reconcile_locked(
+             sqlx::query!(
+                 "INSERT INTO ai_funding_prepaid_release (payer_id, sequence, through_sequence, units) VALUES ($1,$2,$3,$4) ON CONFLICT DO NOTHING",
+                 payer, row.sequence, row.next_sequence - 1, db_units(released.units())?,
+-            ).execute(&mut *conn).await?;
++            ).execute(&mut *conn).await.map_err(infrastructure_error)?;
+         }
+         sqlx::query!(
+             "UPDATE ai_funding_reservation SET allocated = TRUE, included_public = $2, extra_public = $3,
+@@ -652,16 +668,17 @@ async fn reconcile_locked(
+             row.invocation_id, db_units(allocation.included_public.units())?, db_units(allocation.extra_public.units())?,
+             db_units(allocation.prepaid.units())?, db_units(allocation.reclaimed_prepaid.units())?,
+             db_units(allocation.postpaid.units())?, db_units(allocation.macro_absorbed.units())?,
+-        ).execute(&mut *conn).await?;
++        ).execute(&mut *conn).await.map_err(infrastructure_error)?;
+         sqlx::query!("UPDATE ai_funding_state SET watermark = watermark + 1, prepaid_remainder = $2 WHERE user_id = $1", payer, db_units(remainder.units())?)
+-            .execute(&mut *conn).await?;
++            .execute(&mut *conn).await.map_err(infrastructure_error)?;
+         sqlx::query!(
+             "DELETE FROM ai_funding_prepaid_release WHERE payer_id = $1 AND through_sequence <= $2",
+             payer,
+             row.sequence
+         )
+         .execute(&mut *conn)
+-        .await?;
++        .await
++        .map_err(infrastructure_error)?;
+     }
+     Ok(())
+ }
+@@ -834,3 +851,7 @@ fn completion_identity(state: &InvocationState) -> FinancialResult<Value> {
+         "outcome": outcome, "usage": usage, "status": status, "public_usage": amount}),
+     )
+ }
++
++fn infrastructure_error(error: sqlx::Error) -> FinancialError {
++    FinancialError::Infrastructure(rootcause::report!(error).into_dynamic())
++}
+diff --git a/crates/billing/ai_billing/src/outbound/pg_funding_repo/test.rs b/crates/billing/ai_billing/src/outbound/pg_funding_repo/test.rs
+index c128b14b85d..81209b3fc5a 100644
+--- a/crates/billing/ai_billing/src/outbound/pg_funding_repo/test.rs
++++ b/crates/billing/ai_billing/src/outbound/pg_funding_repo/test.rs
+@@ -1214,3 +1214,19 @@ impl UpgradeFixture for crate::outbound::PgBillingRepo {
+         .await
+     }
+ }
++
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
++async fn funding_pool_acquire_preserves_sqlx_source(pool: sqlx::PgPool) {
++    pool.close().await;
++    let error = PgFundingRepo::new(pool, AiPricing::testing())
++        .period(user("closed-pool"), Utc::now())
++        .await
++        .unwrap_err();
++    let FinancialError::Infrastructure(report) = error else {
++        panic!("database failure must retain the existing domain error variant");
++    };
++    assert!(matches!(
++        report.downcast_current_context::<sqlx::Error>(),
++        Some(sqlx::Error::PoolClosed)
++    ));
++}
+diff --git a/crates/billing/ai_usage/AGENTS.md b/crates/billing/ai_usage/AGENTS.md
+index 46269118333..07714d465d1 100644
+--- a/crates/billing/ai_usage/AGENTS.md
++++ b/crates/billing/ai_usage/AGENTS.md
+@@ -29,7 +29,9 @@ flexible admin query API.
+ 
+ ## Boundaries
+ 
+-- Depends on: none notable outside the workspace-hack set.
++- The facade composes `ai_usage_core`, `ai_usage_inbound`, and `ai_usage_outbound`.
++- Core owns policy and pure recorder wrappers in `core/src/recorders.rs`;
++  startup readers stay in `src/config.rs`, with deserialization on the core policy type.
+ - Used by: `agent`, `agent_session`, `agent_harness`, `agent_trigger`,
+   `ai_billing`, `agent_tools`, `anthropic`, `call`,
+   `documents`, `import`, `image_generation`, `memory`, `channel_bots`,
+@@ -45,7 +47,9 @@ flexible admin query API.
+ 
+ ## Checks
+ 
+-- `cargo test -p ai_usage` (`SQLX_OFFLINE` unset).
++- Run `cargo test -p <package> --all-features` separately for `ai_usage`,
++  `ai_usage_core`, `ai_usage_inbound`, and `ai_usage_outbound`.
++  Keep `SQLX_OFFLINE` unset; outbound tests require dedicated local MacroDB.
+ 
+ ## Gotchas
+ 
+diff --git a/crates/billing/ai_usage/Cargo.toml b/crates/billing/ai_usage/Cargo.toml
+index fd64770e944..2e3c093b10d 100644
+--- a/crates/billing/ai_usage/Cargo.toml
++++ b/crates/billing/ai_usage/Cargo.toml
+@@ -10,9 +10,7 @@ ai_usage_core = { workspace = true, default-features = false }
+ ai_usage_inbound = { workspace = true, default-features = false }
+ ai_usage_outbound = { workspace = true, default-features = false }
+ macro_env_var = { workspace = true }
+-macro_uuid = { workspace = true }
+ rootcause = { workspace = true }
+-serde = { workspace = true }
+ sqlx = { workspace = true }
+ 
+ [dev-dependencies]
+diff --git a/crates/billing/ai_usage/core/src/counting.rs b/crates/billing/ai_usage/core/src/counting.rs
+index f91310e20b8..44cc5987248 100644
+--- a/crates/billing/ai_usage/core/src/counting.rs
++++ b/crates/billing/ai_usage/core/src/counting.rs
+@@ -18,6 +18,19 @@ pub enum AiUsageEnforcement {
+     Enabled,
+ }
+ 
++// Deserialize the startup policy as the same strict boolean. Reading
++// environment values remains in the facade startup configuration.
++impl<'de> serde::Deserialize<'de> for AiUsageEnforcement {
++    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
++        let enabled = bool::deserialize(deserializer)?;
++        Ok(if enabled {
++            Self::Enabled
++        } else {
++            Self::Disabled
++        })
++    }
++}
++
+ impl AiUsageEnforcement {
+     /// Whether quota enforcement is enabled.
+     pub const fn is_enabled(self) -> bool {
+diff --git a/crates/billing/ai_usage/core/src/lib.rs b/crates/billing/ai_usage/core/src/lib.rs
+index 4d326bc7d3f..520f8da1d05 100644
+--- a/crates/billing/ai_usage/core/src/lib.rs
++++ b/crates/billing/ai_usage/core/src/lib.rs
+@@ -1,20 +1,15 @@
+ #![deny(missing_docs)]
+-//! AI cost logging — a robust log of AI usage with a flexible admin query API.
++//! AI cost models, policy, ports, and services without direct I/O.
+ //!
+-//! The crate follows the hexagonal layout used elsewhere in this workspace:
+-//! - [`domain`] holds the cost model, ports, and the service that computes
+-//!   cost from a model id and token counts, audio duration, or provider credits.
+-//! - [`outbound`] holds the Postgres storage adapter.
+-//! - [`inbound`] holds the axum router mounted in the document cognition
+-//!   service (DCS).
++//! [`ports`] defines usage contracts; [`service`] computes costs from model ids,
++//! token counts, audio duration, or provider credits. Postgres storage and HTTP
++//! routes live in the sibling `ai_usage_outbound` and `ai_usage_inbound` crates.
+ //!
+-//! The agent crate records usage through the [`UsageRecorder`](domain::UsageRecorder)
+-//! port; analytics recording is best-effort and never fails the originating call.
+-//! Activated billable traffic additionally requires the awaited, object-safe
++//! The agent crate records usage through the [`UsageRecorder`] port; analytics
++//! recording is best-effort and never fails the originating call. Activated
++//! billable traffic additionally requires the awaited, object-safe
+ //! [`FinancialUsage`] capability. [`financial`] defines immutable provider evidence,
+ //! exact public usage/customer money, and fail-closed capability selection.
+-//!
+-//! Domain layer: the cost model, ports, and the service that computes cost.
+ 
+ pub mod counting;
+ pub mod financial;
+@@ -31,3 +26,11 @@ pub use ports::{
+     UsageRecorder, UsageRepo, UsageService, UsageSummary, normalize_model_id,
+ };
+ pub use service::UsageServiceImpl;
++
++mod recorders;
++pub use financial_service::{
++    CacheWritePolicy, CounterSemantics, FinancialRateCatalog, FinancialUsageRepo,
++    FinancialUsageService, PreparedInvocation, RatePublication,
++};
++pub use recorders::{for_agent_session, with_tracking};
++pub use tracking::{TrackedInvocation, UsageTracking, UsageTrackingRepo, UsageTrackingService};
+diff --git a/crates/billing/ai_usage/core/src/recorders.rs b/crates/billing/ai_usage/core/src/recorders.rs
+new file mode 100644
+index 00000000000..ad8bfe7eba2
+--- /dev/null
++++ b/crates/billing/ai_usage/core/src/recorders.rs
+@@ -0,0 +1,65 @@
++//! Pure recorder composition for observation and agent-session attribution.
++
++use crate::tracking::UsageTracking;
++use crate::{UsageEvent, UsageRecorder};
++use macro_uuid::Uuid;
++use std::sync::Arc;
++
++#[cfg(test)]
++mod test;
++
++/// Add per-attempt observation without changing the existing analytics/settlement
++/// path. Observations never call `record` and cannot trigger collection.
++pub fn with_tracking(
++    analytics: Arc<dyn UsageRecorder>,
++    tracking: Arc<dyn UsageTracking>,
++) -> Arc<dyn UsageRecorder> {
++    Arc::new(TrackingRecorder {
++        analytics,
++        tracking,
++    })
++}
++
++struct TrackingRecorder {
++    analytics: Arc<dyn UsageRecorder>,
++    tracking: Arc<dyn UsageTracking>,
++}
++
++impl UsageRecorder for TrackingRecorder {
++    fn record(&self, event: UsageEvent) {
++        self.analytics.record(event);
++    }
++
++    fn tracking(&self) -> Option<Arc<dyn UsageTracking>> {
++        Some(self.tracking.clone())
++    }
++}
++
++/// Record every event as part of `agent_session_id` unless it already names a
++/// session. A host wraps the recorder it hands a session's tools in this, so
++/// what any tool records counts toward the session's spend.
++pub fn for_agent_session(
++    recorder: Arc<dyn UsageRecorder>,
++    agent_session_id: Uuid,
++) -> Arc<dyn UsageRecorder> {
++    Arc::new(AgentSessionRecorder {
++        recorder,
++        agent_session_id,
++    })
++}
++
++struct AgentSessionRecorder {
++    recorder: Arc<dyn UsageRecorder>,
++    agent_session_id: Uuid,
++}
++
++impl UsageRecorder for AgentSessionRecorder {
++    fn record(&self, mut event: UsageEvent) {
++        event.agent_session_id.get_or_insert(self.agent_session_id);
++        self.recorder.record(event);
++    }
++
++    fn tracking(&self) -> Option<Arc<dyn UsageTracking>> {
++        self.recorder.tracking()
++    }
++}
+diff --git a/crates/billing/ai_usage/src/test.rs b/crates/billing/ai_usage/core/src/recorders/test.rs
+similarity index 92%
+rename from crates/billing/ai_usage/src/test.rs
+rename to crates/billing/ai_usage/core/src/recorders/test.rs
+index 25e26638759..594968fe5cc 100644
+--- a/crates/billing/ai_usage/src/test.rs
++++ b/crates/billing/ai_usage/core/src/recorders/test.rs
+@@ -1,5 +1,6 @@
+ use super::*;
+-use crate::domain::financial::{FinalizeInvocation, WriteDisposition};
++use crate::financial::{FinalizeInvocation, WriteDisposition};
++use crate::{AiFeature, FinancialFuture, TrackedInvocation, UsageContext};
+ use std::sync::Mutex;
+ 
+ #[derive(Default)]
+diff --git a/crates/billing/ai_usage/inbound/src/models.rs b/crates/billing/ai_usage/inbound/src/models.rs
+index 18656809aec..b8d2ac197dc 100644
+--- a/crates/billing/ai_usage/inbound/src/models.rs
++++ b/crates/billing/ai_usage/inbound/src/models.rs
+@@ -1,7 +1,8 @@
+ //! HTTP representations of usage. Keep existing token fields compatible while
+ //! the domain represents billing units with enums.
+ 
+-use ai_usage_core::{self, AiFeature, ModelPricing, UsageAmount};
++use ai_usage_core as domain;
++use ai_usage_core::{AiFeature, ModelPricing, UsageAmount};
+ use chrono::{DateTime, Utc};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+diff --git a/crates/billing/ai_usage/outbound/src/pg_financial_usage_repo.rs b/crates/billing/ai_usage/outbound/src/pg_financial_usage_repo.rs
+index 38ae326a9fb..2fc639041bb 100644
+--- a/crates/billing/ai_usage/outbound/src/pg_financial_usage_repo.rs
++++ b/crates/billing/ai_usage/outbound/src/pg_financial_usage_repo.rs
+@@ -44,7 +44,8 @@ impl FinancialRateCatalog for PgFinancialUsageRepo {
+                 data as _,
+             )
+             .execute(&self.pool)
+-            .await?
++            .await
++            .map_err(infrastructure_error)?
+             .rows_affected()
+                 == 1;
+             if inserted {
+@@ -67,7 +68,8 @@ impl FinancialRateCatalog for PgFinancialUsageRepo {
+                 version.as_uuid(),
+             )
+             .fetch_optional(&self.pool)
+-            .await?;
++            .await
++            .map_err(infrastructure_error)?;
+             row.map(|row| row.publication.0.decode()).transpose()
+         })
+     }
+@@ -92,7 +94,8 @@ impl FinancialRateResolver for PgFinancialUsageRepo {
+                 occurred_at,
+             )
+             .fetch_optional(&self.pool)
+-            .await?
++            .await
++            .map_err(infrastructure_error)?
+             .ok_or(FinancialError::RateUnavailable)?;
+             let publication = row.publication.0.decode()?;
+             if occurred_at >= publication.valid_until {
+@@ -126,7 +129,7 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
+                 r#"INSERT INTO ai_financial_invocation (invocation_id, rate_version, occurred_at, request)
+                    VALUES ($1, $2, $3, $4) ON CONFLICT (invocation_id) DO NOTHING"#,
+                 request.invocation_id.as_uuid(), rate.version.as_uuid(), request.occurred_at, data as _,
+-            ).execute(&self.pool).await?;
++            ).execute(&self.pool).await.map_err(infrastructure_error)?;
+             let prepared = self
+                 .prepared(request.invocation_id)
+                 .await?
+@@ -147,7 +150,7 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
+                    FROM ai_financial_invocation j JOIN ai_financial_rate r ON r.version = j.rate_version
+                    WHERE j.invocation_id = $1"#,
+                 id.as_uuid(),
+-            ).fetch_optional(&self.pool).await?;
++            ).fetch_optional(&self.pool).await.map_err(infrastructure_error)?;
+             row.map(JournalRow::prepared).transpose()
+         })
+     }
+@@ -166,7 +169,7 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
+             {
+                 return Err(FinancialError::FundingDenied);
+             }
+-            let mut tx = self.pool.begin().await?;
++            let mut tx = self.pool.begin().await.map_err(infrastructure_error)?;
+             let row = sqlx::query_as!(
+                 JournalRow,
+                 r#"SELECT j.request AS "request: Json<RequestData>",
+@@ -176,7 +179,7 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
+                    FROM ai_financial_invocation j JOIN ai_financial_rate r ON r.version = j.rate_version
+                    WHERE j.invocation_id = $1 FOR UPDATE OF j"#,
+                 admission.request.invocation_id.as_uuid(),
+-            ).fetch_optional(&mut *tx).await?.ok_or(FinancialError::InvocationNotFound)?;
++            ).fetch_optional(&mut *tx).await.map_err(infrastructure_error)?.ok_or(FinancialError::InvocationNotFound)?;
+             let prepared = row.prepared()?;
+             prepared.request.check_replay(&admission.request)?;
+             if prepared.rate != admission.rate
+@@ -200,10 +203,11 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
+                     data as _,
+                 )
+                 .execute(&mut *tx)
+-                .await?;
++                .await
++                .map_err(infrastructure_error)?;
+                 WriteDisposition::Inserted
+             };
+-            tx.commit().await?;
++            tx.commit().await.map_err(infrastructure_error)?;
+             Ok(Recorded {
+                 value: admission,
+                 disposition,
+@@ -215,7 +219,7 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
+         Box::pin(async move {
+             validate_final_record(&record)?;
+             let id = record.admission.request.invocation_id;
+-            let mut tx = self.pool.begin().await?;
++            let mut tx = self.pool.begin().await.map_err(infrastructure_error)?;
+             let row = sqlx::query_as!(
+                 JournalRow,
+                 r#"SELECT j.request AS "request: Json<RequestData>",
+@@ -225,7 +229,7 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
+                    FROM ai_financial_invocation j JOIN ai_financial_rate r ON r.version = j.rate_version
+                    WHERE j.invocation_id = $1 FOR UPDATE OF j"#,
+                 id.as_uuid(),
+-            ).fetch_optional(&mut *tx).await?.ok_or(FinancialError::InvocationNotFound)?;
++            ).fetch_optional(&mut *tx).await.map_err(infrastructure_error)?.ok_or(FinancialError::InvocationNotFound)?;
+             let existing = row.record()?.ok_or(FinancialError::InvocationNotFound)?;
+             if existing.admission != record.admission {
+                 return Err(conflict(id, ReplayPhase::Begin));
+@@ -244,7 +248,8 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
+                     recovery_required,
+                 )
+                 .execute(&mut *tx)
+-                .await?;
++                .await
++                .map_err(infrastructure_error)?;
+                 WriteDisposition::Inserted
+             } else {
+                 if existing.state != record.state {
+@@ -252,7 +257,7 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
+                 }
+                 WriteDisposition::Replayed
+             };
+-            tx.commit().await?;
++            tx.commit().await.map_err(infrastructure_error)?;
+             Ok(Recorded {
+                 value: record,
+                 disposition,
+@@ -268,7 +273,8 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
+                 id.as_uuid(),
+             )
+             .execute(&self.pool)
+-            .await?;
++            .await
++            .map_err(infrastructure_error)?;
+             if result.rows_affected() == 0 {
+                 return Err(FinancialError::InvocationNotFound);
+             }
+@@ -287,7 +293,7 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
+                    FROM ai_financial_invocation j JOIN ai_financial_rate r ON r.version = j.rate_version
+                    WHERE j.invocation_id = $1"#,
+                 id.as_uuid(),
+-            ).fetch_optional(&self.pool).await?;
++            ).fetch_optional(&self.pool).await.map_err(infrastructure_error)?;
+             match row {
+                 Some(row) => row.record(),
+                 None => Ok(None),
+@@ -308,7 +314,7 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
+                      AND ($1::uuid IS NULL OR j.invocation_id > $1) AND j.occurred_at < $2
+                    ORDER BY j.invocation_id LIMIT $3"#,
+                 query.after.map(InvocationId::as_uuid), query.before, i64::from(query.limit.get()),
+-            ).fetch_all(&self.pool).await?;
++            ).fetch_all(&self.pool).await.map_err(infrastructure_error)?;
+             rows.into_iter()
+                 .map(|row| row.record()?.ok_or(FinancialError::InvocationNotFound))
+                 .collect()
+@@ -331,7 +337,7 @@ impl FinancialUsageRepo for PgFinancialUsageRepo {
+                      AND ($1::uuid IS NULL OR j.invocation_id > $1) AND j.occurred_at < $2
+                    ORDER BY j.invocation_id LIMIT $3"#,
+                 query.after.map(InvocationId::as_uuid), query.before, i64::from(query.limit.get()),
+-            ).fetch_all(&self.pool).await?;
++            ).fetch_all(&self.pool).await.map_err(infrastructure_error)?;
+             rows.into_iter().map(JournalRow::prepared).collect()
+         })
+     }
+@@ -344,10 +350,8 @@ fn conflict(invocation_id: InvocationId, phase: ReplayPhase) -> FinancialError {
+     }
+ }
+ 
+-impl From<sqlx::Error> for FinancialError {
+-    fn from(error: sqlx::Error) -> Self {
+-        Self::Infrastructure(rootcause::report!(error).into_dynamic())
+-    }
++pub(super) fn infrastructure_error(error: sqlx::Error) -> FinancialError {
++    FinancialError::Infrastructure(rootcause::report!(error).into_dynamic())
+ }
+ 
+ // Explicit storage DTOs keep serialization outside the domain and preserve full u64
+diff --git a/crates/billing/ai_usage/outbound/src/pg_financial_usage_repo/test.rs b/crates/billing/ai_usage/outbound/src/pg_financial_usage_repo/test.rs
+index 56edf203afa..d5df783767e 100644
+--- a/crates/billing/ai_usage/outbound/src/pg_financial_usage_repo/test.rs
++++ b/crates/billing/ai_usage/outbound/src/pg_financial_usage_repo/test.rs
+@@ -432,3 +432,19 @@ async fn legacy_analytics_writes_and_repricing_leave_financial_evidence_unchange
+         admission.rate
+     );
+ }
++
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
++async fn financial_database_failure_preserves_sqlx_source(pool: sqlx::PgPool) {
++    pool.close().await;
++    let error = PgFinancialUsageRepo::new(pool)
++        .publication(RateVersion::new())
++        .await
++        .unwrap_err();
++    let FinancialError::Infrastructure(report) = error else {
++        panic!("database failure must retain the existing domain error variant");
++    };
++    assert!(matches!(
++        report.downcast_current_context::<sqlx::Error>(),
++        Some(sqlx::Error::PoolClosed)
++    ));
++}
+diff --git a/crates/billing/ai_usage/outbound/src/pg_tracking_repo.rs b/crates/billing/ai_usage/outbound/src/pg_tracking_repo.rs
+index 31238c89c66..4064d8c2602 100644
+--- a/crates/billing/ai_usage/outbound/src/pg_tracking_repo.rs
++++ b/crates/billing/ai_usage/outbound/src/pg_tracking_repo.rs
+@@ -6,7 +6,7 @@ use macro_uuid::Uuid;
+ use serde::{Deserialize, Serialize};
+ use sqlx::{PgPool, types::Json};
+ 
+-use super::pg_financial_usage_repo::StateData;
++use super::pg_financial_usage_repo::{StateData, infrastructure_error};
+ use ai_usage_core::financial::*;
+ use ai_usage_core::ports::{AiFeature, FinancialFuture};
+ use ai_usage_core::tracking::{
+@@ -42,7 +42,8 @@ impl UsageTracking for PgTrackingRepo {
+                 data as _,
+             )
+             .execute(&self.pool)
+-            .await?
++            .await
++            .map_err(infrastructure_error)?
+             .rows_affected()
+                 == 1;
+             if inserted {
+@@ -54,7 +55,8 @@ impl UsageTracking for PgTrackingRepo {
+                 request.invocation_id.as_uuid(),
+             )
+             .fetch_one(&self.pool)
+-            .await?;
++            .await
++            .map_err(infrastructure_error)?;
+             if row.request.0.decode()? != request {
+                 return Err(FinancialError::ReplayConflict {
+                     invocation_id: request.invocation_id,
+@@ -69,14 +71,15 @@ impl UsageTracking for PgTrackingRepo {
+         Box::pin(async move {
+             let id = evidence.invocation_id;
+             let state = observation_state(evidence);
+-            let mut tx = self.pool.begin().await?;
++            let mut tx = self.pool.begin().await.map_err(infrastructure_error)?;
+             let row = sqlx::query!(
+                 r#"SELECT finalization AS "finalization: Json<StateData>"
+                    FROM ai_usage_observation WHERE invocation_id = $1 FOR UPDATE"#,
+                 id.as_uuid(),
+             )
+             .fetch_optional(&mut *tx)
+-            .await?
++            .await
++            .map_err(infrastructure_error)?
+             .ok_or(FinancialError::InvocationNotFound)?;
+             let disposition = if let Some(existing) = row.finalization {
+                 if existing.0.decode()? != state {
+@@ -95,10 +98,11 @@ impl UsageTracking for PgTrackingRepo {
+                     data as _,
+                 )
+                 .execute(&mut *tx)
+-                .await?;
++                .await
++                .map_err(infrastructure_error)?;
+                 WriteDisposition::Inserted
+             };
+-            tx.commit().await?;
++            tx.commit().await.map_err(infrastructure_error)?;
+             Ok(disposition)
+         })
+     }
+diff --git a/crates/billing/ai_usage/outbound/src/pg_tracking_repo/test.rs b/crates/billing/ai_usage/outbound/src/pg_tracking_repo/test.rs
+index c0ce1809b2f..758f0867dd8 100644
+--- a/crates/billing/ai_usage/outbound/src/pg_tracking_repo/test.rs
++++ b/crates/billing/ai_usage/outbound/src/pg_tracking_repo/test.rs
+@@ -111,3 +111,19 @@ fn missing_usage_is_not_measured_zero_or_exempt() {
+         }
+     }
+ }
++
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
++async fn observation_database_failure_preserves_sqlx_source(pool: sqlx::PgPool) {
++    pool.close().await;
++    let error = PgTrackingRepo::new(pool)
++        .begin(request())
++        .await
++        .unwrap_err();
++    let FinancialError::Infrastructure(report) = error else {
++        panic!("database failure must retain the existing domain error variant");
++    };
++    assert!(matches!(
++        report.downcast_current_context::<sqlx::Error>(),
++        Some(sqlx::Error::PoolClosed)
++    ));
++}
+diff --git a/crates/billing/ai_usage/outbound/src/pg_usage_repo.rs b/crates/billing/ai_usage/outbound/src/pg_usage_repo.rs
+index fae2d49167a..8bff3469091 100644
+--- a/crates/billing/ai_usage/outbound/src/pg_usage_repo.rs
++++ b/crates/billing/ai_usage/outbound/src/pg_usage_repo.rs
+@@ -146,7 +146,8 @@ impl UsageRepo for PgUsageRepo {
+             usage.agent_session_id,
+         )
+         .execute(&self.inner)
+-        .await?;
++        .await
++        .map_err(db_error)?;
+ 
+         Ok(())
+     }
+@@ -167,7 +168,8 @@ impl UsageRepo for PgUsageRepo {
+             normalize_model_id(model),
+         )
+         .fetch_optional(&self.inner)
+-        .await?;
++        .await
++        .map_err(db_error)?;
+ 
+         Ok(row.map(
+             |r| match (r.price_per_audio_minute, r.price_per_provider_credit) {
+@@ -203,7 +205,7 @@ impl UsageRepo for PgUsageRepo {
+                 (0.0, 0.0, None, None, None, Some(per_credit))
+             }
+         };
+-        let mut tx = self.inner.begin().await?;
++        let mut tx = self.inner.begin().await.map_err(db_error)?;
+ 
+         sqlx::query!(
+             r#"
+@@ -231,7 +233,8 @@ impl UsageRepo for PgUsageRepo {
+             per_provider_credit,
+         )
+         .execute(&mut *tx)
+-        .await?;
++        .await
++        .map_err(db_error)?;
+ 
+         // Recompute the price of every recorded row for this model, at its
+         // discounted rates.
+@@ -262,9 +265,9 @@ impl UsageRepo for PgUsageRepo {
+             model,
+         )
+         .execute(&mut *tx)
+-        .await?;
++        .await.map_err(db_error)?;
+ 
+-        tx.commit().await?;
++        tx.commit().await.map_err(db_error)?;
+         Ok(())
+     }
+ 
+@@ -312,7 +315,8 @@ impl UsageRepo for PgUsageRepo {
+             &features,
+         )
+         .fetch_all(&self.inner)
+-        .await?;
++        .await
++        .map_err(db_error)?;
+ 
+         rows.into_iter()
+             .map(|r| {
+@@ -377,11 +381,6 @@ fn token_column(tokens: u64) -> i64 {
+     i64::try_from(tokens).unwrap_or(i64::MAX)
+ }
+ 
+-// The domain error stays sqlx-free; this adapter owns the mapping so `?`
+-// works on sqlx results throughout the crate's outbound code. The raw sqlx
+-// error travels inside the report.
+-impl From<sqlx::Error> for ai_usage_core::ports::UsageError {
+-    fn from(e: sqlx::Error) -> Self {
+-        Self::Db(rootcause::report!(e).into_dynamic())
+-    }
++fn db_error(e: sqlx::Error) -> UsageError {
++    UsageError::Db(rootcause::report!(e).into_dynamic())
+ }
+diff --git a/crates/billing/ai_usage/outbound/src/pg_usage_repo/test.rs b/crates/billing/ai_usage/outbound/src/pg_usage_repo/test.rs
+index 4cf00a782e9..bb65adedf7e 100644
+--- a/crates/billing/ai_usage/outbound/src/pg_usage_repo/test.rs
++++ b/crates/billing/ai_usage/outbound/src/pg_usage_repo/test.rs
+@@ -814,3 +814,19 @@ async fn repricing_cannot_apply_credit_rates_to_token_usage(pool: PgPool) {
+     let rows = repo.query_usage(&UsageApiParams::default()).await.unwrap();
+     assert!(rows[0].cost.price.is_none());
+ }
++
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
++async fn analytics_database_failure_preserves_sqlx_source(pool: sqlx::PgPool) {
++    pool.close().await;
++    let error = PgUsageRepo::new(pool)
++        .get_pricing("closed-pool")
++        .await
++        .unwrap_err();
++    let ai_usage_core::ports::UsageError::Db(report) = error else {
++        panic!("database failure must retain the existing domain error variant");
++    };
++    assert!(matches!(
++        report.downcast_current_context::<sqlx::Error>(),
++        Some(sqlx::Error::PoolClosed)
++    ));
++}
+diff --git a/crates/billing/ai_usage/src/config.rs b/crates/billing/ai_usage/src/config.rs
+index f6c7e786409..7891c00f17c 100644
+--- a/crates/billing/ai_usage/src/config.rs
++++ b/crates/billing/ai_usage/src/config.rs
+@@ -7,19 +7,6 @@ use crate::domain::counting::AiUsageEnforcement;
+ #[cfg(test)]
+ mod test;
+ 
+-// Keep configuration deserialization outside the domain policy. MacroConfig
+-// parses the raw Doppler/environment value as a strict boolean.
+-impl<'de> serde::Deserialize<'de> for AiUsageEnforcement {
+-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+-        let enabled = bool::deserialize(deserializer)?;
+-        Ok(if enabled {
+-            Self::Enabled
+-        } else {
+-            Self::Disabled
+-        })
+-    }
+-}
+-
+ /// Load `ENABLE_AI_USAGE_ENFORCEMENT` once at service startup.
+ ///
+ /// Missing means disabled. Only `true` and `false` are accepted when present;
+diff --git a/crates/billing/ai_usage/src/lib.rs b/crates/billing/ai_usage/src/lib.rs
+index 4fa7cdec3d5..bca84888c60 100644
+--- a/crates/billing/ai_usage/src/lib.rs
++++ b/crates/billing/ai_usage/src/lib.rs
+@@ -6,6 +6,22 @@
+ //! - `ai_usage_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+ //! - `ai_usage_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
+ 
++//!
++//! AI cost logging — a robust log of AI usage with a flexible admin query API.
++//!
++//! The crate follows the hexagonal layout used elsewhere in this workspace:
++//! - [`domain`] holds the cost model, ports, and the service that computes
++//!   cost from a model id and token counts, audio duration, or provider credits.
++//! - [`outbound`] holds the Postgres storage adapter.
++//! - [`inbound`] holds the axum router mounted in the document cognition
++//!   service (DCS).
++//!
++//! The agent crate records usage through the [`UsageRecorder`](domain::UsageRecorder)
++//! port; analytics recording is best-effort and never fails the originating call.
++//! Activated billable traffic additionally requires the awaited, object-safe
++//! [`FinancialUsage`] capability. [`financial`] defines immutable provider evidence,
++//! exact public usage/customer money, and fail-closed capability selection.
++
+ pub mod config;
+ 
+ /// The domain: models, ports and services. No I/O (`ai_usage_core`).
+@@ -17,9 +33,6 @@ pub use ai_usage_inbound as inbound;
+ /// The outbound adapters behind the core's ports: storage, queues and external clients (`ai_usage_outbound`).
+ pub use ai_usage_outbound as outbound;
+ 
+-#[cfg(test)]
+-mod test;
+-
+ pub use domain::counting::{AiUsageEnforcement, NON_BILLABLE_AI_FEATURES, is_billable_feature};
+ 
+ pub use domain::financial;
+@@ -40,8 +53,6 @@ pub use domain::{
+     UsageService, UsageSummary, normalize_model_id,
+ };
+ 
+-use macro_uuid::Uuid;
+-
+ use std::sync::Arc;
+ 
+ /// Construct the owning-domain observational journal, without financial adapters.
+@@ -51,61 +62,7 @@ pub fn pg_tracking(pool: sqlx::PgPool) -> Arc<dyn UsageTracking> {
+     )))
+ }
+ 
+-/// Add per-attempt observation without changing the existing analytics/settlement
+-/// path. Observations never call `record` and cannot trigger collection.
+-pub fn with_tracking(
+-    analytics: Arc<dyn UsageRecorder>,
+-    tracking: Arc<dyn UsageTracking>,
+-) -> Arc<dyn UsageRecorder> {
+-    Arc::new(TrackingRecorder {
+-        analytics,
+-        tracking,
+-    })
+-}
+-
+-struct TrackingRecorder {
+-    analytics: Arc<dyn UsageRecorder>,
+-    tracking: Arc<dyn UsageTracking>,
+-}
+-
+-impl UsageRecorder for TrackingRecorder {
+-    fn record(&self, event: UsageEvent) {
+-        self.analytics.record(event);
+-    }
+-
+-    fn tracking(&self) -> Option<Arc<dyn UsageTracking>> {
+-        Some(self.tracking.clone())
+-    }
+-}
+-
+-/// Record every event as part of `agent_session_id` unless it already names a
+-/// session. A host wraps the recorder it hands a session's tools in this, so
+-/// what any tool records counts toward the session's spend.
+-pub fn for_agent_session(
+-    recorder: Arc<dyn UsageRecorder>,
+-    agent_session_id: Uuid,
+-) -> Arc<dyn UsageRecorder> {
+-    Arc::new(AgentSessionRecorder {
+-        recorder,
+-        agent_session_id,
+-    })
+-}
+-
+-struct AgentSessionRecorder {
+-    recorder: Arc<dyn UsageRecorder>,
+-    agent_session_id: Uuid,
+-}
+-
+-impl UsageRecorder for AgentSessionRecorder {
+-    fn record(&self, mut event: UsageEvent) {
+-        event.agent_session_id.get_or_insert(self.agent_session_id);
+-        self.recorder.record(event);
+-    }
+-
+-    fn tracking(&self) -> Option<Arc<dyn UsageTracking>> {
+-        self.recorder.tracking()
+-    }
+-}
++pub use ai_usage_core::{for_agent_session, with_tracking};
+ 
+ /// Build Postgres analytics with a separate awaited observational capability.
+ /// Producers must bind that capability per operation; `record` remains analytics-only.
