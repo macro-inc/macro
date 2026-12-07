@@ -14,6 +14,9 @@ use tower_http::trace::{MakeSpan, OnEos, OnFailure, OnResponse, TraceLayer};
 use tracing::Span;
 use tracing::field::Empty;
 
+#[cfg(test)]
+mod test;
+
 const GRPC_STATUS: &str = "grpc-status";
 
 /// `(service, method)` of a gRPC request path, `/<service>/<method>`.
@@ -97,13 +100,19 @@ impl OnEos for RecordStatus {
     }
 }
 
-/// The status is on the span already; a failure needs no log line of its
-/// own (services log their internal errors with the cause).
+/// A failure needs no log line of its own (services log their internal
+/// errors with the cause). An answered status is on the span already; a
+/// call whose body failed before its trailers has none, so its span is
+/// marked an error here.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct NoFailureLog;
 
 impl OnFailure<GrpcFailureClass> for NoFailureLog {
-    fn on_failure(&mut self, _failure: GrpcFailureClass, _latency: Duration, _span: &Span) {}
+    fn on_failure(&mut self, failure: GrpcFailureClass, _latency: Duration, span: &Span) {
+        if let GrpcFailureClass::Error(_) = failure {
+            span.record("otel.status_code", "ERROR");
+        }
+    }
 }
 
 /// The server's tracing layer.
