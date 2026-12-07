@@ -25,8 +25,15 @@ export function usePropertyUserDisplay(id: Accessor<string>) {
       ? (profile()?.name ?? firstPartyBotName(id()) ?? 'Agent')
       : getDisplayName(tryMacroId(id()));
 
+  // Only a team agent's name waits on its profile; Macro's and partners' are
+  // known up front, and a person's comes from the name cache.
+  const nameLoading = () =>
+    !!bot()?.isPending && firstPartyBotName(id()) === undefined;
+
   return {
     name,
+    /** `name` once it is known: undefined while an agent's profile loads. */
+    knownName: () => (nameLoading() ? undefined : name()),
     shortName: () =>
       isAgent() ? name() : userName().firstName || userName().fullName,
     photoUrl: () => profile()?.avatarUrl,

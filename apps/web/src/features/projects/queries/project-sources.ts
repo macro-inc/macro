@@ -11,6 +11,7 @@ import {
   refetchGraphqlInitiativeProperties,
 } from '@queries/properties/graphql/entity';
 import { propertiesKeys } from '@queries/properties/keys';
+import { reportPropertySaveFailure } from '@queries/properties/save-refusal';
 import { removeSearchEntities } from '@queries/soup/cache';
 import { soupKeys } from '@queries/soup/keys';
 import type { initiativeClient } from '@service-storage/initiative';
@@ -363,8 +364,19 @@ export function createProjectSources(
         },
         deleteMany: async (ids) =>
           (await remove.mutateAsync(ids)).map(({ id }) => id),
-        saveProperty: (id, property, value) =>
-          saveProperties([{ id, property, value }]),
+        // One value set from a pill, the Properties panel or a list cell:
+        // a failure says why, in the server's words when it refused the
+        // write (a project can have one agent). Bulk menus word their own.
+        saveProperty: async (id, property, value) => {
+          try {
+            await saveProperties([{ id, property, value }]);
+          } catch (error) {
+            reportPropertySaveFailure(
+              error instanceof Error ? error : new Error(String(error))
+            );
+            throw error;
+          }
+        },
         saveProperties,
         assignTasks: (projectId, taskIds) =>
           assign.mutateAsync({ projectId, taskIds }),
