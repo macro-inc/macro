@@ -463,6 +463,15 @@ describe('calendarEventTimeLock', () => {
     isSelf: false,
     responseStatus: 'needs_action' as const,
   });
+  // Someone else's meeting the calendar's inbox is invited to under its own
+  // address.
+  const invitedAsGuest = (source: CalendarOccurrenceItem) => {
+    source.event.organizerEmail = 'alex@example.com';
+    source.event.attendees = [
+      attendee('alex@example.com', true),
+      attendee('Teo@Example.com'),
+    ];
+  };
   // Someone else's meeting the calendar's inbox reached through a group: no
   // row of its own, so the server gives the viewer nothing.
   const throughGroup = (source: CalendarOccurrenceItem) => {
@@ -588,6 +597,31 @@ describe('calendarEventTimeLock', () => {
         expect(calendarEventTimeLock(occurrence)).toBe(lock);
   });
 
+  it('reads a guest’s rights from the meeting when none came with it', () => {
+    // The inbox's own primary calendar, linked so the server can't tie it to
+    // the viewer: no capability, not even the answer the guest check reads.
+    const meeting = (canModify: boolean) =>
+      [
+        (source: CalendarOccurrenceItem) => {
+          source.event.recurrenceLines = ['RRULE:FREQ=WEEKLY'];
+        },
+        (source: CalendarOccurrenceItem) => {
+          source.occurrence.recurrenceId = '20260910T130000Z';
+        },
+      ].map((repeat) =>
+        event((source) => {
+          repeat(source);
+          invitedAsGuest(source);
+          source.event.viewerCan = NO_VIEWER_CAPABILITIES;
+          source.event.guestPolicy = { ...DEFAULT_GUEST_POLICY, canModify };
+        })
+      );
+    for (const occurrence of meeting(false))
+      expect(calendarEventTimeLock(occurrence)).toBe('organizer-only');
+    for (const occurrence of meeting(true))
+      expect(calendarEventTimeLock(occurrence)).toBe('repeating');
+  });
+
   it('leaves an inbox reached through a delegation to its calendar access', () => {
     // The server gives such an inbox no capability, yet lets the viewer
     // change its events by their calendar access.
@@ -607,13 +641,10 @@ describe('calendarEventTimeLock', () => {
           attendee('alex@example.com'),
         ];
       }),
-      // A meeting it is invited to under its own address.
+      // A meeting it is invited to whose organizer lets guests modify it.
       delegated((source) => {
-        source.event.organizerEmail = 'alex@example.com';
-        source.event.attendees = [
-          attendee('alex@example.com', true),
-          attendee('Teo@Example.com'),
-        ];
+        invitedAsGuest(source);
+        source.event.guestPolicy = { ...DEFAULT_GUEST_POLICY, canModify: true };
       }),
       // A meeting made on one of its secondary calendars.
       delegated((source) => {

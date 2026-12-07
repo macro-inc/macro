@@ -81,18 +81,21 @@ const sameAddress = (first: string, second: string) =>
   first.trim().toLowerCase() === second.trim().toLowerCase();
 
 /**
- * Whether the occurrence is someone else's meeting that reached the calendar
- * under another address (a group, an alias), so it lists no row of the
- * calendar's inbox: the viewer can't even answer it, which the guest check
- * keys on, and can't change it either.
+ * Whether only the organizer can change an occurrence that came with no
+ * capability at all, read from the event itself as the provider will: it is
+ * someone else's meeting on the calendar's inbox, and either lists no row of
+ * that inbox (it arrived under another address: a group, an alias) or lists
+ * it as a guest the organizer doesn't let modify it.
  *
- * The server gives no capability to an inbox the viewer reaches through a
- * delegation or a linked account either, yet lets them change its events by
- * their calendar access. So no capability alone doesn't lock an event: only
- * one on the inbox's primary calendar, with an organizer who isn't the inbox
- * (nor a calendar of its own) and a guest list without it, is locked.
+ * The guest check keys on the answer, which the server leaves out with every
+ * other capability when it can't tie the inbox to the viewer: an inbox they
+ * reach through a delegation, or one linked under another account, even
+ * their own. It still lets them change such an inbox's events by their
+ * calendar access, so no capability alone doesn't lock an event: one the
+ * inbox organizes, one on a calendar other than its primary, and one whose
+ * organizer lets guests modify it stay movable.
  */
-function reachedUnderAnotherAddress(event: CalendarEvent) {
+function onlyOrganizerWithoutCapabilities(event: CalendarEvent) {
   if (event.viewerCan.editDetails || event.viewerCan.rsvp) return false;
   // An invitation lands on its inbox's primary calendar. Another calendar
   // the viewer writes, such as a colleague's shared with them, is theirs to
@@ -108,9 +111,10 @@ function reachedUnderAnotherAddress(event: CalendarEvent) {
     organizer.toLowerCase().endsWith(GOOGLE_GROUP_CALENDAR_DOMAIN)
   )
     return false;
-  return !event.attendees.some((attendee) =>
+  const invited = event.attendees.some((attendee) =>
     sameAddress(attendee.email, inbox)
   );
+  return !invited || !event.guestPolicy.canModify;
 }
 
 /**
@@ -124,7 +128,7 @@ export function calendarEventTimeLock(
   if (event.isCancelled) return 'cancelled';
   if (guestEditsRestricted(event)) return 'organizer-only';
   if (!canEditCalendarEvent(event)) return 'read-only';
-  if (reachedUnderAnotherAddress(event)) return 'organizer-only';
+  if (onlyOrganizerWithoutCapabilities(event)) return 'organizer-only';
   if (event.recurrenceLines.length > 0 || event.recurrenceId !== undefined)
     return 'repeating';
   if (
