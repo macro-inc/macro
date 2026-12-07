@@ -1,14 +1,16 @@
 import '@app/index.css';
 import { MarkdownDocumentProvider } from '@block-md/context/markdown-document-context';
 import { createMarkdownDocumentState } from '@block-md/context/markdown-document-state';
+import type { MarkdownDocumentKind } from '@block-md/types';
 import { $getRoot } from 'lexical';
 import { createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { buildConfig } from '../../../builder/MarkdownConfigBuilder';
 import { MarkdownShell } from '../../../builder/MarkdownShell';
+import { LexicalWrapperContext } from '../../../context/LexicalWrapperContext';
 import { initializeLexical } from '../../../init';
 import { INSERT_MEDIA_COMMAND } from '../../../plugins/media';
-import { StaticMarkdownContext } from '../StaticMarkdown';
+import { StaticMarkdown, StaticMarkdownContext } from '../StaticMarkdown';
 
 /** A 640x360 picture with a distinct quadrant, so crops are visible. */
 function imageUrl() {
@@ -27,6 +29,13 @@ function imageUrl() {
 
 initializeLexical();
 
+/** The document kind, from `?kind=`: a task, snippet or skill. */
+function documentKind(): MarkdownDocumentKind {
+  const kind = new URLSearchParams(location.search).get('kind');
+  if (kind === 'task' || kind === 'snippet' || kind === 'skill') return kind;
+  return 'document';
+}
+
 function Fixture() {
   const [saved, setSaved] = createSignal('');
   const editor = buildConfig('markdown')
@@ -41,7 +50,7 @@ function Fixture() {
     <MarkdownDocumentProvider
       context={{
         documentId: () => 'image-toolbar-doc',
-        kind: () => 'document',
+        kind: documentKind,
         documentSource: () => ({ type: 'loading' }),
         permissions: {
           canComment: () => true,
@@ -90,6 +99,15 @@ function Fixture() {
           <pre data-testid="saved-markdown" class="whitespace-pre-wrap">
             {saved()}
           </pre>
+          {/* The saved text as an excerpt under the editor's context, as a
+          mention preview inside the document renders one. */}
+          <section data-testid="excerpt">
+            <LexicalWrapperContext.Provider
+              value={editor.buildHandle()._internal.lexicalWrapper}
+            >
+              <StaticMarkdown markdown={saved()} />
+            </LexicalWrapperContext.Provider>
+          </section>
         </main>
       </StaticMarkdownContext>
     </MarkdownDocumentProvider>

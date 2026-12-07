@@ -133,6 +133,9 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   const [scale, setScale] = createSignal(props.scale);
   const [anchor, setAnchor] = createSignal<HTMLDivElement>();
   const [inListItem, setInListItem] = createSignal(false);
+  // Whether this image is the editor's own node, rather than one in a
+  // rendered excerpt (a mention preview) that inherits the editor's context.
+  const [editorNode, setEditorNode] = createSignal(false);
   // How the editor's selection holds this image: picked on its own, or inside
   // a text selection. Read from the editor state, so it holds while blurred.
   const [selectedAs, setSelectedAs] = createSignal<'none' | 'node' | 'range'>(
@@ -345,27 +348,32 @@ export function MarkdownImage(props: ImageDecoratorProps) {
     return response.blob();
   };
 
-  // The opened document's own editor: only it keeps node ids the document
-  // resolves. A version in history, a comment or a channel has none.
+  // A node of the opened document's own editor: only that editor keeps node
+  // ids the document resolves. A version in history, a comment, a channel or
+  // an excerpt has none.
   const inDocumentEditor = () =>
-    markdownDocument !== undefined && isWrapperWithIds(lexicalWrapper);
+    markdownDocument !== undefined &&
+    isWrapperWithIds(lexicalWrapper) &&
+    editorNode();
 
-  const linkedDocumentId = () => {
-    if (!inDocumentEditor()) return;
-    return markdownDocument?.documentId();
+  const linkedDocument = () => {
+    if (!markdownDocument || !inDocumentEditor()) return;
+    const kind = markdownDocument.kind();
+    return {
+      // Tasks, snippets and skills open on their own routes.
+      type: kind === 'document' ? 'md' : kind,
+      id: markdownDocument.documentId(),
+    };
   };
 
   // Read when copying, so the link carries the node's id as it is then.
-  const nodeLink = (id: string) => {
+  const nodeLink = (target: { type: string; id: string }) => {
     const nodeId = editor()?.read(() => {
       const node = $getNodeByKey(props.key);
       return node ? $getId(node) : null;
     });
     if (!nodeId) return undefined;
-    return buildSimpleEntityUrl(
-      { type: 'md', id },
-      { [URL_PARAMS.nodeId]: nodeId }
-    );
+    return buildSimpleEntityUrl(target, { [URL_PARAMS.nodeId]: nodeId });
   };
 
   // The decorator's mount is `display: contents`, so the column is the first
@@ -385,7 +393,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   const toolbarActions = (): ImageToolbarActions => {
     const loaded = state() === 'ok';
     const editable = canEdit();
-    const documentId = linkedDocumentId();
+    const linked = linkedDocument();
     return {
       align:
         editable && !inListItem()
@@ -405,9 +413,9 @@ export function MarkdownImage(props: ImageDecoratorProps) {
       download: loaded
         ? () => downloadImage(getBlob, props.id || 'image')
         : undefined,
-      copyLink: documentId
+      copyLink: linked
         ? async () => {
-            const link = nodeLink(documentId);
+            const link = nodeLink(linked);
             if (!link) return false;
             return (await copyLink(link)).isOk();
           }
@@ -466,6 +474,9 @@ export function MarkdownImage(props: ImageDecoratorProps) {
 
   onMount(() => {
     setInListItem(!!containerRef.closest('li'));
+    setEditorNode(
+      !!editor()?.getElementByKey(props.key)?.contains(containerRef)
+    );
     imageRef.addEventListener('load', loadImage);
     imageRef.addEventListener('error', onImageError);
     const e = editor();
