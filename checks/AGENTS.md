@@ -26,6 +26,9 @@ with their tests in `tests/`, all run by `run.py`. How to add one:
 - `postmortem_files.py` validates every file under `postmortems/` with its own
   strict parser for the template's frontmatter subset; a new frontmatter key
   goes in its `REQUIRED` or `OPTIONAL` list.
+- `pattern_skills.py` holds the pattern-pattern Index and the root `CLAUDE.md`
+  `Pattern skills` line to exactly the `pattern-*` skill directories; its
+  `PENDING` set names skills listed ahead of the PR that adds them.
 
 ## Related
 
