@@ -469,53 +469,56 @@ it('sorts titles A to Z by default and Z to A when reversed', () => {
 });
 
 describe('saved task presentation', () => {
-  it('round-trips layout, grouping, and ordered sorts through capture, read, and materialization', () => {
-    const captured = captureTaskSavedView({
-      tab: 'team-tasks',
-      facets: {},
-      layout: 'gantt',
-      groupBy: 'project',
-      sort: [
+  it.each(['gantt', 'tree'] as const)(
+    'round-trips the %s layout, grouping, and ordered sorts through capture, read, and materialization',
+    (layout) => {
+      const captured = captureTaskSavedView({
+        tab: 'team-tasks',
+        facets: {},
+        layout,
+        groupBy: 'project',
+        sort: [
+          { id: 'created_at', reversed: true },
+          { id: 'viewed_at', reversed: false },
+        ],
+        context: { tagPropertyDefinitionByOptionId: new Map() },
+      });
+      expect(captured.isOk()).toBe(true);
+      if (captured.isErr()) return;
+
+      const { config, issues } = readTaskSavedView(captured.value);
+      expect(issues).toEqual([]);
+      expect(config.layout).toBe(layout);
+      expect(config.groupBy).toBe('project');
+      expect(config.sort).toEqual([
         { id: 'created_at', reversed: true },
         { id: 'viewed_at', reversed: false },
-      ],
-      context: { tagPropertyDefinitionByOptionId: new Map() },
-    });
-    expect(captured.isOk()).toBe(true);
-    if (captured.isErr()) return;
-
-    const { config, issues } = readTaskSavedView(captured.value);
-    expect(issues).toEqual([]);
-    expect(config.layout).toBe('gantt');
-    expect(config.groupBy).toBe('project');
-    expect(config.sort).toEqual([
-      { id: 'created_at', reversed: true },
-      { id: 'viewed_at', reversed: false },
-    ]);
-    const restored = materializeTaskSavedView(config);
-    expect(restored.layout).toBe('gantt');
-    expect(restored.groupBy).toBe('project');
-    expect(
-      taskQuery({
-        ...options,
-        ...restored,
-        dueDate: taskDueDatePredicate(restored.dueDate, calendar),
-        startDate: undefined,
-      }).groupBy
-    ).toEqual({
-      field: 'PROJECT',
-    });
-    expect(restored.sort).toEqual(config.sort);
-    expect(
-      taskQuery({
-        ...options,
-        ...restored,
-        dueDate: taskDueDatePredicate(restored.dueDate, calendar),
-        startDate: undefined,
-        groupBy: 'none',
-      }).sort
-    ).toMatchObject({ sortMethod: 'CREATED_AT', sortDirection: 'ASC' });
-  });
+      ]);
+      const restored = materializeTaskSavedView(config);
+      expect(restored.layout).toBe(layout);
+      expect(restored.groupBy).toBe('project');
+      expect(
+        taskQuery({
+          ...options,
+          ...restored,
+          dueDate: taskDueDatePredicate(restored.dueDate, calendar),
+          startDate: undefined,
+        }).groupBy
+      ).toEqual({
+        field: 'PROJECT',
+      });
+      expect(restored.sort).toEqual(config.sort);
+      expect(
+        taskQuery({
+          ...options,
+          ...restored,
+          dueDate: taskDueDatePredicate(restored.dueDate, calendar),
+          startDate: undefined,
+          groupBy: 'none',
+        }).sort
+      ).toMatchObject({ sortMethod: 'CREATED_AT', sortDirection: 'ASC' });
+    }
+  );
 
   it.each([
     { type: 'overdue' as const },
