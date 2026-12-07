@@ -1773,6 +1773,9 @@ stay.
 | Start or end of the text (while typing) | Ctrl+Home, Ctrl+End | Cmd+Up, Cmd+Down |
 | Show tabs only | Ctrl+F1 | Ctrl+F1 |
 
+When a caret shortcut is waiting for typed text to lay out, a later click or
+drag takes precedence.
+
 **KeyTips** (Windows and Linux; PowerPoint for Mac has none, and Option is a
 typing key there). Tap Alt or press F10, and each ribbon tab
 shows its letter (`pptx-keytips`, badges `[data-keytip]`): H Home, N Insert,
@@ -3672,6 +3675,13 @@ from `apps/web`. In traces, `editor.undo` / `editor.redo` carry
 `document.id` and `editor.node_count`; the `editor.history.loro` child covers
 Loro's undo and the mirror read, and `editor.history.apply` lasts until the
 reconciled editor update commits.
+
+The same suite checks that focusing a collaborative editor with
+`CAN_UNDO_COMMAND`/`CAN_REDO_COMMAND` listeners registered commits once: one
+focus callback, at most two awareness updates and no `Maximum call stack`
+error. Code that runs inside an update listener reads
+`editor.getEditorState().read(fn, { editor })`, never `editor.read()`, which
+commits any pending update and runs every update listener again.
 
 For in-place collaborative edits, open a disposable Markdown document in two
 editors. Change an existing equation in one, then type alongside it in the

@@ -26,10 +26,6 @@ vi.mock('../split-layout/layout', () => ({
 vi.mock('@core/constant/SettingsState', () => ({
   useSettingsState: () => ({ toggleSettings: vi.fn() }),
 }));
-vi.mock(
-  '@app/features/notifications-inbox/use-unified-notifications-flag',
-  () => ({ useUnifiedNotificationsFlag: () => () => false })
-);
 vi.mock('@core/mobile/isNativeMobilePlatform', () => ({
   isNativeMobilePlatform: () => false,
 }));
