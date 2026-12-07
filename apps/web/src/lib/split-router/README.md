@@ -77,9 +77,10 @@ reload.
 What a removal hid can come back, such as a trashed email thread on Undo or
 when the Trash fails. Then the removal is released (`releaseRemoval` with its
 predicate; the split layout's `globalRemoveFromSplitHistory` returns the call):
-its rule ends and its ids, also the ones it forgot from the shown locations,
-are no longer forgotten, so Back and Forward reach those entries again, while
-the panes' histories stay without them. A released predicate stays released,
+its rule ends and it releases its hold on each forgotten id, including those
+from the shown locations. An id becomes reachable when no removal holds it;
+ids forgotten before the current document stay forgotten. The panes' histories
+stay without those entries. A released predicate stays released,
 also for a removal that runs or commits after the release.
 
 The Solid Router adapter passes over only in path mode: under `HashRouter`
