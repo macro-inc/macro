@@ -990,24 +990,22 @@ in the page below the islands; desktop breadcrumbs and toolbar stay unchanged.
 
 Routine lists summarize multiple triggers as the first trigger followed by `+N`, without dot separators. Search still matches every trigger and its condition; desktop tooltips retain the complete descriptions, and opening the routine exposes every trigger.
 
-A routine's **Runs** tab can contain both legacy chats and agent sessions. Each
-row opens the surface created by that run; changing the routine's execution
-target does not change older links. Shift-click opens the run in a new split.
-Loading metadata affects only its row. Deleted, inaccessible, or missing resources
-show **Run unavailable** without a link, including failed preparation that created
-no resource. Runs of routines with steps that never reached an agent read **Ran
-steps**; a line under each such row lists what every step did. Live pending rows remain neutral; persisted unsuccessful runs keep
-the failure-colored timestamp even when their transcript is still available.
-A run's detail lists a code step's SDK calls in order, with how each ended
-(**Would do** in a dry run)
-and how long it took; arguments and results are never shown. Under its title,
-a line says what started the run (the schedule and its time zone, the event,
-or **Run by** a person), when it was due if it started a minute or more
-later, and **since** the previous run's start (**first run** otherwise); an
-email, channel or task event adds **Open item**. Each code step has
-**Show output**, collapsed by default, with what the step returned as JSON.
-Runs recorded before this change have neither, and runs recorded with the
-removed tool or decision steps show their outcome without per-step detail.
+A routine's **Runs** tab can contain both legacy chats and agent sessions.
+Choosing a row opens the run's details, including runs that only asked AI. An
+**Ask AI** step's **Open conversation** opens the surface created by that run,
+and changing the routine's execution target does not change older links.
+Shift-click on a row opens the run's conversation in a new split. A code step
+folds its SDK calls into one line (**30 calls · 2 writes, 28 reads**); opened,
+each call shows how it ended (**Would do** in a dry run) and how long it took,
+but never its arguments or returned data. Under the run's title, a line says
+what started the run (the schedule and its time zone, the event, or **Run by**
+a person), when it was due if it started a minute or more later, and **since**
+the previous run's start (**first run** otherwise); an email, channel or task
+event adds **Open item**. A code step shows what it returned by field, with
+**Show JSON** for the raw value. Runs recorded before step history have
+neither, and runs recorded with the removed tool or decision steps show their
+outcome without per-step detail. [Routines](navigation.md#routines) describes
+the whole tab.
 
 **Draft it** on a new routine writes code and Ask AI steps. The
 scheduler drafts on the server (`POST /scheduled-actions/drafts`, one request

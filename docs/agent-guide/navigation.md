@@ -1419,7 +1419,7 @@ menu has **Keep as my routine**, which moves it to the main list and stops it
 pausing or being deleted with its creator. Switching a creator off pauses its
 sub-routines and switching it on resumes only those; deleting it deletes them,
 and the delete dialog says **The N routines it created will be deleted too.**
-In a run's details, **Created or spawned again** lists the sub-routines that
+In a run's details, **Created by this run** lists the sub-routines that
 run created or replaced by key.
 
 A routine with steps can define the sub-routines its runs start (its task's
@@ -1748,8 +1748,8 @@ contains **Turn on** / **Turn off** and **Copy prompt**, which copies the
 instructions of the first **Ask AI** step, including unsaved edits.
 
 **Runs** has two panes. **All**, **Acted**, **Failed** and **Skipped** above the
-list filter it, each with its count (**Skipped** includes runs that changed
-nothing). The list groups runs under **Today**, **Yesterday** and dates; each
+list filter it, each but **All** with its count (**Skipped** includes runs that
+changed nothing). The list groups runs under **Today**, **Yesterday** and dates; each
 row has a dot for how it ended (green when it acted, red when it failed, hollow
 when it was skipped or changed nothing), a title (the run's conversation name,
 else what started it, else its first step's title, else **Untitled run**), the
