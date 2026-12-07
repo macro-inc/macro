@@ -10,14 +10,14 @@
 use std::str::FromStr;
 use std::time::Duration;
 
-use hosted_runtimes::domain::agent_redelivery::Revocation;
-use hosted_runtimes::domain::computer_admin::{
+use hosted_runtimes_core::agent_redelivery::Revocation;
+use hosted_runtimes_core::computer_admin::{
     ComputerCommand, ComputerFacts, ComputerOutcome, ComputerSearch, MAX_LISTED_COMPUTERS,
     MoveState, Teammate as TeammateRef,
 };
-use hosted_runtimes::domain::ids::{ComputerId, HostId};
+use hosted_runtimes_core::ids::{ComputerId, HostId};
 use macro_user_id::user_id::MacroUserIdStr;
-use teammates_control::domain::{AdminCommand, AdminOutcome};
+use teammates_control_core::{AdminCommand, AdminOutcome};
 
 use crate::cli::{Context, Exit, Failure, Outcome};
 use crate::confirm;

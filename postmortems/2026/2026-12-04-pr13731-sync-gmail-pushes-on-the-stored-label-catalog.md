@@ -38,7 +38,7 @@ source: written
 
 # fix(email): sync Gmail pushes on the stored label catalog
 
-[#13731](https://github.com/macro-inc/macro/pull/13731), merged YYYY-MM-DD.
+[#13731](https://github.com/macro-inc/macro/pull/13731), merged 2026-12-04.
 
 ## Symptom
 

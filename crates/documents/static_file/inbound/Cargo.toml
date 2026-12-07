@@ -1,0 +1,17 @@
+[package]
+edition = "2024"
+name = "static_file_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true }
+attachment = { workspace = true }
+entity_kind = { workspace = true }
+futures = { workspace = true }
+macro_user_id = { workspace = true }
+mime = { workspace = true }
+non_empty = { workspace = true }
+static_file_core = { workspace = true, default-features = false }
+tracing = { workspace = true }

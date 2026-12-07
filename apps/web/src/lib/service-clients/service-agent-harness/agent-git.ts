@@ -14,7 +14,7 @@ export type CloneToken = {
 };
 
 /**
- * The agent teammates' repos (`crates/agent_git`), served by the agent
+ * The agent teammates' repos (`crates/ai/teammates/agent_git`), served by the agent
  * harness under `/agent-git`.
  */
 export const agentGitClient = {
