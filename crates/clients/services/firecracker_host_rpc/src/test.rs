@@ -106,6 +106,10 @@ fn replication(state: ReplicationState) -> Replication {
 struct FakeHost {
     /// Resolves once the [`FOREVER`] program's output is dropped: killed.
     killed: Mutex<Option<tokio::sync::oneshot::Receiver<()>>>,
+    /// Every key `BuildGolden` received.
+    golden_builds: Mutex<Vec<GoldenKey>>,
+    /// What `BuildGolden` answers the golden is; `Building` when unset.
+    golden_answer: Mutex<Option<GoldenState>>,
 }
 
 impl HostControl for FakeHost {
@@ -153,10 +157,14 @@ impl HostControl for FakeHost {
     }
 
     async fn build_golden(&self, key: GoldenKey) -> Result<GoldenImage, ErrorResponse> {
-        Ok(GoldenImage {
-            key,
-            state: GoldenState::Building,
-        })
+        self.golden_builds.lock().unwrap().push(key.clone());
+        let state = self
+            .golden_answer
+            .lock()
+            .unwrap()
+            .clone()
+            .unwrap_or(GoldenState::Building);
+        Ok(GoldenImage { key, state })
     }
 
     async fn golden_usage(&self) -> Result<Vec<GoldenUsage>, ErrorResponse> {
@@ -854,4 +862,59 @@ async fn exec_input_out_of_protocol_fails_the_call_and_kills_the_program() {
         killed.await.is_err(),
         "the program outlived its refused input"
     );
+}
+
+/// A golden key as the API allows it: any image name of its alphabet, any
+/// shape.
+fn golden_key() -> impl proptest::strategy::Strategy<Value = GoldenKey> {
+    use proptest::prelude::*;
+
+    ("[a-z0-9._:@/-]{1,64}", any::<u8>(), any::<u32>()).prop_map(|(image, vcpus, memory_mib)| {
+        GoldenKey {
+            image: GuestImage::try_new(&image).unwrap(),
+            vcpus,
+            memory_mib,
+        }
+    })
+}
+
+/// Any golden state, with any time a `Timestamp` carries and any message.
+fn golden_state() -> impl proptest::strategy::Strategy<Value = GoldenState> {
+    use proptest::prelude::*;
+
+    prop_oneof![
+        Just(GoldenState::Building),
+        (0i64..=253_402_300_799, 0u32..1_000_000_000).prop_map(|(seconds, nanos)| {
+            GoldenState::Ready {
+                created_at: chrono::DateTime::from_timestamp(seconds, nanos).unwrap(),
+            }
+        }),
+        any::<String>().prop_map(|message| GoldenState::Failed { message }),
+    ]
+}
+
+/// `BuildGolden` through the real client and server adapter over an
+/// in-process connection: whatever typed request is sent reaches the
+/// handler intact, and whatever it answers comes back intact.
+#[test]
+fn build_golden_carries_any_request_and_answer_intact() {
+    use proptest::prelude::*;
+
+    let runtime = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap();
+    let host = Arc::new(FakeHost::default());
+    let (client, _channel) =
+        runtime.block_on(connect(Arc::clone(&host), ServerSettings::default()));
+
+    proptest!(ProptestConfig::with_cases(128), |(key in golden_key(), state in golden_state())| {
+        host.golden_builds.lock().unwrap().clear();
+        *host.golden_answer.lock().unwrap() = Some(state.clone());
+
+        let answered = runtime.block_on(client.build_golden(key.clone())).unwrap();
+
+        prop_assert_eq!(host.golden_builds.lock().unwrap().clone(), vec![key.clone()]);
+        prop_assert_eq!(answered, GoldenImage { key, state });
+    });
 }

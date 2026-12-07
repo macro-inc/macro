@@ -121,6 +121,12 @@ shape for a real service:
 - `errors/test.rs`: every code's reason round trip and an unknown reason.
 - `src/test.rs`: the client against the server adapter over a real in-process
   gRPC server, with a fake trait implementation.
+- A property test over that same in-process server (128 cases, e.g.
+  `build_golden_carries_any_request_and_answer_intact`): any typed request
+  reaches the fake handler intact and any typed answer comes back intact.
+  Malformed input can't be built through the typed client: send it with the
+  raw generated stub. Keep lifecycle cases (deadlines, drain, killed
+  streams) as focused tests of their own.
 - The serving service gets a contract test over gRPC
   (`services/firecracker_host_service/src/inbound/grpc/test.rs`).
 - `macro_rpc` has its own tests for deadlines, errors, TLS and drain. Don't

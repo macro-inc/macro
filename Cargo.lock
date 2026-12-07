@@ -12610,6 +12610,7 @@ dependencies = [
  "opentelemetry",
  "opentelemetry_sdk",
  "pretty_assertions",
+ "proptest",
  "prost 0.14.3",
  "prost-types 0.14.3",
  "serde_json",
