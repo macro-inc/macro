@@ -353,7 +353,6 @@ export class CloudStorageService extends pulumi.ComponentResource {
     const registerRpcTargets =
       new pulumi.Config().getBoolean('register_rpc_targets') ?? false;
 
-
     const dopplerEcsEnvironment = new DopplerEcsEnvironment(
       BASE_NAME,
       { tags: this.tags },

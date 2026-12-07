@@ -76,7 +76,7 @@ impl Cleanup for DssRpcClient {
         unary::<DssErrors, _, _, _, _>(
             method("PurgeTeamVault"),
             Idempotency::Idempotent,
-            Duration::from_secs(120),
+            Duration::from_secs(30),
             proto::PurgeTeamVaultRequest { team_id: team_id.to_string() },
             |request| {
                 let mut client = self.0.clone();

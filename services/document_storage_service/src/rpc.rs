@@ -8,6 +8,7 @@ use entity_registry_core::{OwnedPurgeOutcome, RegisteredEntityType};
 use macro_rpc::server::{ServerBuilder, ServerSettings};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use passwords_core::models::{Error as VaultError, TeamId};
+use service_urls::DocumentStorageServiceRpcUrl;
 use tokio::net::TcpListener;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::Instrument;
@@ -18,7 +19,6 @@ use crate::{
     service::{delete_user_items, owned_purge::PurgeError, starter_docs},
 };
 
-const PORT: u16 = 8447;
 const MAX_CONNECTION_AGE: Duration = Duration::from_secs(300);
 const DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -27,6 +27,17 @@ pub(crate) async fn serve(
     stop: CancellationToken,
 ) -> anyhow::Result<impl Future<Output = ()>> {
     let config = &state.config;
+    let endpoint = if config.environment == macro_env::Environment::Local {
+        DocumentStorageServiceRpcUrl::new_for_environment(config.environment)?
+    } else {
+        DocumentStorageServiceRpcUrl::default_for_environment(config.environment)
+    };
+    let port = endpoint
+        .as_str()
+        .parse::<url::Url>()
+        .context("invalid DSS RPC endpoint URL")?
+        .port()
+        .context("DSS RPC endpoint must specify a port")?;
     let certificate = config.internal_rpc_certificate.as_ref();
     let expiry = macro_rpc::tls::report_certificate_expiry(certificate)
         .context("DSS RPC certificate is not readable")?;
@@ -48,10 +59,10 @@ pub(crate) async fn serve(
     .build()
     .await
     .context("failed to build DSS RPC server")?;
-    let listener = TcpListener::bind(([0, 0, 0, 0], PORT))
+    let listener = TcpListener::bind(([0, 0, 0, 0], port))
         .await
         .context("failed to bind DSS RPC listener")?;
-    tracing::info!(port = PORT, "DSS RPC API listening");
+    tracing::info!(port = listener.local_addr()?.port(), "DSS RPC API listening");
 
     tasks.spawn(server.serve_tls(listener, Arc::new(tls), tasks.clone(), stop.clone()));
     tasks.close();

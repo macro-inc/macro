@@ -2,7 +2,8 @@
 
 use std::sync::Arc;
 
-use macro_rpc::convert::{ConversionError, required};
+use macro_rpc::convert::ConversionError;
+use macro_rpc::required;
 use macro_rpc::error::{error_status, invalid_argument};
 use macro_rpc::server::{PeerIdentity, ServerBuilder};
 use tonic::{Request, Response, Status};
