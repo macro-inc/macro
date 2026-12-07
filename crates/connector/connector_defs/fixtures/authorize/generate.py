@@ -34,8 +34,12 @@ commit:
   or assigned at registration); CIMD is the host's
   `/v1/oauth/client-metadata.json` URL, or
   `/v1/oauth/clients/{partition}/client-metadata.json` for apps with
-  `consent_revokes`. Zendesk's `byo = "required"` means a per-account client:
-  `{client_id}`.
+  `consent_revokes`.
+- Zendesk, a deliberate difference from Connect: Connect's `byo =
+  "required"` sent each Zendesk account's own client. The Macro-only service
+  has no per-connection clients, so the golden pins the service's CIMD
+  client (the host's `/v1/oauth/client-metadata.json` URL) instead; Zendesk
+  must accept CIMD before `zendesk-mcp` connects (GAPS.md).
 
 Placeholders, never percent-encoded: `{state}`, `{code_challenge}`,
 `{client_id}`, `{partition}` (Connect's per-customer hash, 32 hex digits)
@@ -160,7 +164,10 @@ def mcp_url(host, app, metadata):
     per_customer = "consent_revokes" in app
     legacy = LEGACY.get(host)
     is_legacy = bool(legacy and app["id"] in legacy[1])
-    if app["id"] == "zendesk" or reg == "own_app":
+    # Zendesk (`byo = "required"`) falls through to CIMD on purpose: Connect
+    # sent the account's own client, the Macro-only service has none
+    # (module docstring, GAPS.md).
+    if reg == "own_app":
         client_id, redirect = "{client_id}", callback(host, app["id"])
     elif reg == "cimd" and asm.get("client_id_metadata_document_supported"):
         path = (
