@@ -71,6 +71,7 @@ import {
 } from './ChannelSectionMenu';
 import { ResizableRailSection } from './ResizableRailSection';
 import { ExpandedSearchResults } from './SectionSearchResults';
+import { createSectionRowsScroll } from './section-rows-scroll';
 import { useFavoriteReorder } from './useFavoriteReorder';
 import { useSectionReorder } from './useSectionReorder';
 
@@ -359,14 +360,11 @@ function BrowseSection(props: {
     createSignal<ChannelRailVirtualizerHandle>();
   const size = createElementSize(scrollRoot);
   const [resizing, setResizing] = createSignal(false);
-  const [startMargin, setStartMargin] = createSignal(0);
   const outerScroll = () =>
     !props.resizingEnabled ||
     (props.maxHeight === Number.POSITIVE_INFINITY &&
       rail.sectionPreferences(props.sectionKey).height === undefined &&
       !resizing());
-  const rowsScrollRoot = () =>
-    outerScroll() ? props.outerScrollRoot : scrollRoot();
   const droppable = createDroppable(
     `${props.sectionReorder.scope}:${props.sectionKey}`,
     {
@@ -383,37 +381,17 @@ function BrowseSection(props: {
     props.onReady();
   });
 
-  createEffect(
-    on(
-      [
-        scrollRoot,
-        outerScroll,
-        () => props.layoutVersion,
-        () => props.sectionStart,
-        () => props.sectionOrder,
-        () => size.height,
-      ],
-      () => {
-        if (!outerScroll()) return;
-
-        const frame = requestAnimationFrame(() => {
-          let element: HTMLElement | undefined = scrollRoot();
-          let offset = 0;
-
-          while (element && element !== props.outerScrollRoot) {
-            offset += element.offsetTop;
-            element =
-              element.offsetParent instanceof HTMLElement
-                ? element.offsetParent
-                : undefined;
-          }
-
-          setStartMargin(offset);
-        });
-        onCleanup(() => cancelAnimationFrame(frame));
-      }
-    )
-  );
+  const rowsScroll = createSectionRowsScroll({
+    viewport: scrollRoot,
+    railRoot: () => props.outerScrollRoot,
+    railScroll: outerScroll,
+    moved: () => [
+      props.layoutVersion,
+      props.sectionStart,
+      props.sectionOrder,
+      size.height,
+    ],
+  });
 
   // Stable row IDs preserve in-flight pointer gestures during live updates.
   const rowsById = createMemo(
@@ -617,8 +595,8 @@ function BrowseSection(props: {
             props.onReady();
           }}
           keys={rowIds()}
-          scrollRoot={rowsScrollRoot()}
-          scrollMargin={outerScroll() ? startMargin() : 0}
+          scrollRoot={rowsScroll.root()}
+          scrollMargin={rowsScroll.margin()}
           scrollPadding={CHANNEL_SECTION_ROW_HEIGHT * 2}
           estimateSize={CHANNEL_SECTION_ROW_HEIGHT}
           keepMounted={keepRows()}

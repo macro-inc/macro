@@ -1,6 +1,7 @@
 import { beginInteraction } from '@app/observability/flow';
 import { Button, cn } from '@ui';
 import { type JSX, Show } from 'solid-js';
+import { composerSelectTriggerClasses } from '../parts/ComposerFieldRow';
 import { ComposerRowIconSlot, useComposerRowIcon } from './ComposerRow';
 
 export type ComposerSummaryName = 'date' | 'guests' | 'calendar' | 'location';
@@ -30,11 +31,13 @@ export function ComposerSummary(props: {
     <Button
       ref={props.ref}
       variant="row"
-      size="select"
+      size="md"
       // A one- or two-line summary; the row's fill marks keyboard focus.
-      class={cn(
-        'h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none',
-        icon && '-ml-3 w-[calc(100%+--spacing(3))]'
+      class={composerSelectTriggerClasses(
+        cn(
+          'h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none',
+          icon && '-ml-3 w-[calc(100%+--spacing(3))]'
+        )
       )}
       fullWidth
       disabled={props.disabled}
@@ -74,10 +77,12 @@ export function ComposerPlaceholder(props: {
     <Button
       ref={props.ref}
       variant="row"
-      size="select"
-      class={cn(
-        'h-9 justify-start gap-2 focus-visible:outline-none',
-        icon && '-ml-3 w-[calc(100%+--spacing(3))]'
+      size="md"
+      class={composerSelectTriggerClasses(
+        cn(
+          'h-9 justify-start gap-2 focus-visible:outline-none',
+          icon && '-ml-3 w-[calc(100%+--spacing(3))]'
+        )
       )}
       fullWidth
       aria-label={props.value ? undefined : props.label}

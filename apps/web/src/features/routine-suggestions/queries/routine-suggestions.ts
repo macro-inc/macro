@@ -58,9 +58,13 @@ export type RoutineSuggestionsSource = {
  * The user's suggestions on every surface, read once and filtered by each
  * sidebar, so dismissing one removes it everywhere at once.
  */
-export function useRoutineSuggestions(): RoutineSuggestionsSource {
+export function useRoutineSuggestions(
+  active: () => boolean = () => true
+): RoutineSuggestionsSource {
   const enabled = useRoutineSuggestionsEnabled();
-  const query = useQuery(() => routineSuggestionsQueryOptions(enabled()));
+  const query = useQuery(() =>
+    routineSuggestionsQueryOptions(enabled() && active())
+  );
   // FE-48: read data only once settled, and keep it through refetch errors.
   const current = () => (query.isPending ? undefined : query.data);
   return {

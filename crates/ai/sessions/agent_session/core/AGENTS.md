@@ -43,3 +43,7 @@ in core.
 Fold log, model, lifecycle, model_selection and testing contracts use the
 actual agent_fold_core declarations with defaults disabled. The existing
 Core test-utils feature forwards to `agent_fold_core/test-utils`.
+
+## Gotchas
+
+- Callers wait out a handshake under way to the actor's deadline, never less.
