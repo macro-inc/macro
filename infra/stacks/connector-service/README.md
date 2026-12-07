@@ -25,16 +25,62 @@ The connector service (`services/connector_service`) in its own VPC in the main 
 | `connector-service:publicHostnames` | `[connect.dev.macro.com, connect-dev.macro.com]` | `[connect.macro.com]` |
 | `connector-service:privateHostname` | `connector.dev.macro-internal.com` | `connector.macro-internal.com` |
 | `connector-service:tokenIssuer` | `authentication-service-dev.macro.com` | `authentication-service.macro.com` |
+| `connector-service:deployPrincipalArn` | `arn:aws:iam::569036502058:user/cdk-deploy-user` | same |
+| `doppler:dopplerToken` (secret) | set with `pulumi config set --secret` | same |
+| `connector-service:servedHostname` | `connector.dev.macro.com` | never |
+| `connector-service:tunnelSecurityGroupName` | `gab-opensearch-tunnel` | never |
+| `connector-service:tunnelHostname` | `connector-tunnel.dev.macro-internal.com` | never |
+| `connector-service:extraTokenPublicKeys` | `[{kid: devtest-bigpickle-1, pem}]` | never |
+| `connector-service:writeCallerConfig` | `false` | never (absent: `true`) |
 
-`publicHostnames` are the service's public origins, the OAuth identity vendors hold
-byte for byte (redirect URI, CIMD client IDs, hosted links): `ConnectorPublicUrl`'s
+The last five are dev only (see Additive dev deploy): `readSettings` refuses
+each on prod, naming the key, and `settings.test.ts` checks `Pulumi.prod.yaml`
+sets none of them.
+
+`publicHostnames` are the service's OAuth identity hosts, the origins vendors
+hold byte for byte (redirect URI, CIMD client IDs): `ConnectorPublicUrl`'s
 host first, then `ConnectorLegacyPublicUrl`'s (`crates/platform/config/service_urls`;
 `settings.test.ts` fails when they differ). One ACM certificate covers every name
-(SANs). **The stack makes no DNS record in `macro.com`**: not the hosts' own (pointing
+(SANs). **The stack makes no DNS record for them**: not the hosts' own (pointing
 a name at the ALB, `publicLoadBalancerDnsName` / `publicLoadBalancerZoneId`, is a
 separate, deliberate cutover step) and not the certificate's validation records (see
 Public edge). The private hostname's alias record (to the PrivateLink consumer
-endpoint) is made here.
+endpoint) is made here, and so are the served and tunnel hosts' records (dev).
+
+## Additive dev deploy
+
+Dev runs beside old dev Macro Connect without changing anything it or any
+other stack owns: a `pulumi preview` of dev shows only creates.
+
+- **Served host vs identity hosts.** The service is served on
+  `servedHostname` (`ConnectorHostedUrl`'s dev host, `connector.dev.macro.com`;
+  `settings.test.ts` reads it from the Rust table). The stack adds it to the
+  public certificate, creates its validation record in the public `macro.com`
+  zone and waits on it, and points an A alias at the ALB. The identity hosts
+  (`connect.dev.macro.com`, `connect-dev.macro.com`) stay on old dev Macro
+  Connect, which forwards OAuth callbacks to the served host; the stack makes
+  nothing for them. In prod the served host is the identity host.
+- **Tunnel to the private API.** The consumer endpoint's group (the stack's
+  own) admits `tunnelSecurityGroupName`'s box, an existing SSM instance in the
+  shared VPC, on 443; no rule goes on any existing group. `tunnelHostname` is
+  on the private certificate (validated in `macro-internal.com`) and resolves to
+  `127.0.0.1`, so a local client at the end of a port-forward verifies TLS:
+
+  ```sh
+  aws ssm start-session --target <tunnel box instance id> \
+    --document-name AWS-StartPortForwardingSessionToRemoteHost \
+    --parameters "host=<privateEndpointDnsName>,portNumber=443,localPortNumber=18443"
+  curl https://connector-tunnel.dev.macro-internal.com:18443/health
+  ```
+
+  `privateEndpointDnsName` is a stack output.
+- **Dev test key.** `extraTokenPublicKeys` (kids `devtest-*`, PEM public keys)
+  are appended after the KMS key in `CONNECTOR_TOKEN_PUBLIC_KEYS`, so a local
+  signer holding the private half can mint tokens dev accepts. The binary
+  refuses `devtest-` kids outside dev.
+- **Caller config off.** `writeCallerConfig: false` writes nothing into the
+  harness's or DSS's Doppler projects (Callers): they keep the values old dev
+  Macro Connect gave them.
 
 ## Network
 
@@ -99,7 +145,8 @@ sees no HTTP status).
 agent_harness_service and document_storage_service sign connector tokens with the
 token key, and the harness receives the connector's signed events. The stack is the
 single source of what they need, writing it into their Doppler projects' `<dev|prd>`
-config with its own (`doppler.ts`, `callerDopplerValues`):
+config with its own (`doppler.ts`, `callerDopplerValues`; not when
+`writeCallerConfig` is `false`, dev's additive deploy):
 
 | Key | `connector-service` | `agent-harness-service` | `cloud-storage-service` (DSS) |
 | --- | --- | --- | --- |
@@ -152,7 +199,7 @@ releases skip it until then.
    It creates the `connector-service` project and the `/doppler-sync/connector-service/<env>`
    secret the task reads. The stack's own Doppler token: `pulumi config set --secret
    doppler:dopplerToken <token> -s macro-inc/connector-service/<env>` (as
-   `agent-harness-service` has; add the key to `settings.test.ts`'s pinned list). It
+   `agent-harness-service` has; `settings.test.ts` allows the key). It
    writes three projects' `<dev|prd>` configs: `connector-service`, and its callers'
    `agent-harness-service` and `cloud-storage-service` (see Callers), so a token
    scoped to one project isn't enough. Before step 3, `aws secretsmanager describe-secret --secret-id
