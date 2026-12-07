@@ -25,7 +25,10 @@ import {
   $isClassedBlockNode,
   type ClassedBlockNode,
 } from '@macro-inc/lexical-core';
-import { addChecklistMarkers } from '@macro-inc/lexical-core/email-checklists';
+import {
+  addChecklistMarkers,
+  removeChecklistMarkers,
+} from '@macro-inc/lexical-core/email-checklists';
 import {
   $addUpdateTag,
   $createLineBreakNode,
@@ -224,6 +227,7 @@ const $appendPreviousEmail = (
       });
       quoteNode.append(htmlNode);
     } else {
+      removeChecklistMarkers(dom);
       const nodes = $generateNodesFromDOM(editor, dom);
       nodes.forEach((node) => {
         quoteNode.append(node);

@@ -206,6 +206,34 @@ describe('prepareEmailBodyFromHtml', () => {
       ]);
     }
   );
+  it.each(['reply', 'forward'] as const)(
+    'keeps one checked-state marker when a saved checklist is quoted in a %s',
+    (replyType) => {
+      const editor = createEmailEditor('My reply');
+      registerToggleAppendedThread(editor);
+      editor.dispatchCommand(TOGGLE_APPEND_EMAIL_THREAD_COMMAND, {
+        replyingTo: {
+          ...replyingTo,
+          body_html_sanitized:
+            '<ul __lexicallisttype="check" style="list-style-type:none"><li><span data-email-checkbox="checked">☑ </span>Done</li><li><span data-email-checkbox="unchecked">☐ </span>Todo</li></ul>',
+        },
+        replyType,
+        visible: true,
+      });
+      const prepared = prepareEmailBody(editor)!;
+      const dom = new DOMParser().parseFromString(
+        decodeBase64Utf8(prepared.bodyHtml),
+        'text/html'
+      );
+      expect(
+        Array.from(dom.querySelectorAll('.macro_quote li')).map(
+          (item) => item.textContent
+        )
+      ).toEqual(['☑ Done', '☐ Todo']);
+      expect(dom.querySelectorAll('[data-email-checkbox]')).toHaveLength(2);
+    }
+  );
+
   it('links inline cid images in a forward quoted in the editor', () => {
     const editor = createEmailEditor('FYI');
     registerToggleAppendedThread(editor);

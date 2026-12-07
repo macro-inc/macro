@@ -855,7 +855,8 @@ The composer and lexical service apply `packages/lexical-core/email-checklists.t
 to email HTML after Lexical export. Each check item carries a visible ☑ or ☐
 inside a `span[data-email-checkbox]`; check lists suppress their ordinary bullets.
 The authored sanitizer preserves this marker and the lowercased checklist-type attribute, and `setEditorStateFromHtml`
-restores `aria-checked` from it and removes the span before node import. This
+restores `aria-checked` from it and removes the span before node import.
+Editable quoted replies apply the same restoration before importing their body. This
 keeps draft reopen and review-card reload idempotent without changing clipboard
 or editor rendering.
 
