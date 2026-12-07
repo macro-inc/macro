@@ -26,9 +26,9 @@ in the process environment.
 | `CONNECTOR_LOCAL_SECRETS_FILE` | local only | the same JSON from a file; refused unless `ENVIRONMENT=local`, never a fallback |
 | `CONNECTOR_CIMD_PARTITIONS` | no | JSON array of 32-hex per-customer CIMD partitions |
 | `CONNECTOR_SESSION_PREFIX` | no | what every session ID and OAuth `state` starts with (1–32 of `A-Z a-z 0-9 _ -`) |
-| `CONNECTOR_CALLBACK_FORWARD` | local only | `<key>:<port>` of dev's callback forward (below): every OAuth `state` starts `fwd.<key>.<port>.`; refused unless `ENVIRONMENT=local` |
+| `CONNECTOR_CALLBACK_FORWARD` | local and dev | `<key>:<port>` of dev's callback forward (below): every OAuth `state` starts `fwd.<key>.<port>.`; dev's deployment uses `connectordev:443`; refused in prod |
 | `CONNECTOR_TOKEN_ISSUER`, `CONNECTOR_TOKEN_AUDIENCE` | yes | the connector token's `iss` and `aud` (`connector_token`), as Macro mints it: locally `local` and `connector-service-local`; dev and prod the authentication service's issuer and `connector-service-dev` / `-prod` |
-| `CONNECTOR_TOKEN_PUBLIC_KEYS` | yes | JSON array of `{kid, pem}` P-256 public keys the token is verified with |
+| `CONNECTOR_TOKEN_PUBLIC_KEYS` | yes | JSON array of `{kid, pem}` P-256 public keys the token is verified with; a `devtest-` kid (a dev test key for local stacks against deployed dev) is refused in prod |
 | `LOCAL_AWS_URL` | local only | LocalStack (`macro_aws_config`); refused unless local |
 
 Callers send a connector token (`crates/connector/connector_token`): ES256,
@@ -166,5 +166,8 @@ it redirects to the vendor with
 dev, which 303s it here to `/v1/oauth/callback`, and the flow lands on the
 app origin with `?session=` and a confirm code. A callback reaching dev
 without the prefix (e.g. a marketplace install, which has no `state`) stays
-there. None of this is for a deployed environment: there the overrides and
-`CONNECTOR_CALLBACK_FORWARD` are unset (it is refused outside `local`).
+there. Dev's own deployment works the same way: it is served on
+`https://connector.dev.macro.com` (`ConnectorHostedUrl`) with
+`CONNECTOR_CALLBACK_FORWARD=connectordev:443`, while its public origin stays
+dev's registered host. Prod has no forward: `CONNECTOR_CALLBACK_FORWARD` and
+any `devtest-` kid in `CONNECTOR_TOKEN_PUBLIC_KEYS` are refused there.

@@ -78,10 +78,12 @@ pub struct Config {
     /// 32 of `A-Z a-z 0-9 _ -`. For a run behind dev's state forward, which
     /// sends a callback here when its `state` starts with this. Unset is none.
     pub connector_session_prefix: Option<String>,
-    /// Local development only: `<key>:<port>` of dev's callback forward
-    /// (`connector_outbound::system::CallbackForward`). Every OAuth `state`
-    /// then starts `fwd.<key>.<port>.`, so dev's `/v1/oauth/callback` sends
-    /// the browser on to this run. Refused unless `ENVIRONMENT=local`.
+    /// Local development and dev only: `<key>:<port>` of dev's callback
+    /// forward (`connector_outbound::system::CallbackForward`). Every OAuth
+    /// `state` then starts `fwd.<key>.<port>.`, so the old dev Macro
+    /// Connect's `/v1/oauth/callback` sends the browser on to this run (dev's
+    /// own deployment uses `connectordev:443`). Refused when
+    /// `ENVIRONMENT=prod`.
     pub connector_callback_forward: Option<String>,
     /// The `iss` every caller's connector token must carry: the minting
     /// service's name (e.g. `authentication-service-dev.macro.com`).
@@ -92,7 +94,9 @@ pub struct Config {
     pub connector_token_audience: String,
     /// The public keys connector tokens are signed with, as a JSON array of
     /// `{"kid": "...", "pem": "-----BEGIN PUBLIC KEY-----..."}`. A new key is
-    /// added here before the signer switches to it.
+    /// added here before the signer switches to it. A kid starting
+    /// `devtest-` is a dev test key (local stacks minting against deployed
+    /// dev) and is refused when `ENVIRONMENT=prod`.
     pub connector_token_public_keys: Vec<PublicKey>,
     /// `macro_aws_config`'s LocalStack endpoint. Read here only to refuse it
     /// unless `ENVIRONMENT=local`.
@@ -259,14 +263,19 @@ pub enum ConfigError {
     #[error("CONNECTOR_SESSION_PREFIX: {0}")]
     SessionPrefix(#[from] connector_outbound::system::SessionPrefixError),
     #[error(
-        "CONNECTOR_CALLBACK_FORWARD is for local development only and is refused when \
-         ENVIRONMENT is {0:?}"
+        "CONNECTOR_CALLBACK_FORWARD is for local development and dev only and is refused \
+         in production"
     )]
-    CallbackForwardInHostedEnvironment(Environment),
+    CallbackForwardInProduction,
     #[error("CONNECTOR_CALLBACK_FORWARD: {0}")]
     CallbackForward(#[from] connector_outbound::system::CallbackForwardError),
     #[error("{0} must be greater than zero")]
     Zero(&'static str),
+    #[error(
+        "CONNECTOR_TOKEN_PUBLIC_KEYS: kid {0:?} is a dev test key (`devtest-`) and is refused \
+         in production"
+    )]
+    DevTestKeyInProduction(String),
     #[error("CONNECTOR_TOKEN_ISSUER, CONNECTOR_TOKEN_AUDIENCE or CONNECTOR_TOKEN_PUBLIC_KEYS: {0}")]
     Tokens(#[from] KeyError),
     #[error("PORT and PUBLIC_PORT must differ: the private API never shares the public listener")]
@@ -290,10 +299,9 @@ impl Config {
             .clone()
             .map(SessionPrefix::try_from)
             .transpose()?;
-        if hosted && self.connector_callback_forward.is_some() {
-            return Err(ConfigError::CallbackForwardInHostedEnvironment(
-                self.environment,
-            ));
+        let production = matches!(self.environment, Environment::Production);
+        if production && self.connector_callback_forward.is_some() {
+            return Err(ConfigError::CallbackForwardInProduction);
         }
         let callback_forward = self
             .connector_callback_forward
@@ -330,6 +338,14 @@ impl Config {
             ("DELIVER_INTERVAL_SECS", "DELIVER_BATCH"),
         )?;
 
+        if production
+            && let Some(key) = self
+                .connector_token_public_keys
+                .iter()
+                .find(|key| key.kid.starts_with(DEV_TEST_KID_PREFIX))
+        {
+            return Err(ConfigError::DevTestKeyInProduction(key.kid.clone()));
+        }
         let token_verifier = Verifier::new(
             self.connector_token_issuer.clone(),
             self.connector_token_audience.clone(),
@@ -391,6 +407,10 @@ impl Config {
 }
 
 /// Anything but a local run.
+/// What the kid of a dev test signing key starts with: a key local stacks
+/// mint connector tokens with against deployed dev, never trusted in prod.
+const DEV_TEST_KID_PREFIX: &str = "devtest-";
+
 fn is_hosted(environment: Environment) -> bool {
     !matches!(environment, Environment::Local)
 }

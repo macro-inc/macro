@@ -269,7 +269,8 @@ fn a_session_prefix_loads_and_a_bad_one_is_refused_naming_it() {
 }
 
 #[test]
-fn a_callback_forward_loads_locally_only_and_a_bad_one_is_refused_naming_it() {
+fn a_callback_forward_loads_in_local_and_dev_is_refused_in_prod_and_a_bad_one_is_refused_naming_it()
+{
     let env = Env::clear();
     env.set("ENVIRONMENT", "local");
     env.set("CONNECTOR_DATABASE_URL", "postgres://fake/connector");
@@ -290,22 +291,32 @@ fn a_callback_forward_loads_locally_only_and_a_bad_one_is_refused_naming_it() {
     let forward = settings.callback_forward.expect("a forward");
     assert_eq!(forward.prefix(), "fwd.bigpickle.8443.");
 
-    for environment in [Environment::Develop, Environment::Production] {
-        let config = Config {
-            environment,
-            connector_local_secrets_file: None,
-            connector_secret_ids: Some(vec!["connector/dev/service".to_owned()]),
-            connector_callback_forward: Some("bigpickle:8443".to_owned()),
-            ..local_config()
-        };
-        assert!(
-            matches!(
-                config.settings(),
-                Err(ConfigError::CallbackForwardInHostedEnvironment(_))
-            ),
-            "{environment:?}"
-        );
-    }
+    drop(env);
+
+    // Dev's deployment sits behind the old dev Macro Connect's forward.
+    let env = Env::clear();
+    env.hosted_minimum();
+    env.set("CONNECTOR_CALLBACK_FORWARD", "connectordev:443");
+    let settings = Config::from_env()
+        .expect("config loads")
+        .settings()
+        .expect("settings check");
+    assert!(matches!(settings.environment, Environment::Develop));
+    let forward = settings.callback_forward.expect("a forward");
+    assert_eq!(forward.prefix(), "fwd.connectordev.443.");
+    drop(env);
+
+    let production = Config {
+        environment: Environment::Production,
+        connector_local_secrets_file: None,
+        connector_secret_ids: Some(vec!["connector/prd/service".to_owned()]),
+        connector_callback_forward: Some("connectordev:443".to_owned()),
+        ..local_config()
+    };
+    assert!(matches!(
+        production.settings(),
+        Err(ConfigError::CallbackForwardInProduction)
+    ));
 
     for bad in [
         "bigpickle",
@@ -548,4 +559,57 @@ fn unusable_connector_token_keys_are_refused_naming_the_variables() {
         Config::from_env().expect("config loads").settings(),
         Err(ConfigError::Tokens(KeyError::Empty("audience")))
     ));
+}
+
+#[test]
+fn a_dev_test_signing_key_loads_in_local_and_dev_and_is_refused_in_prod_naming_it() {
+    let keys =
+        || serde_json::from_str(&public_keys(&["k1", "devtest-local-stacks"])).expect("keys");
+    let hosted = |environment| Config {
+        environment,
+        connector_local_secrets_file: None,
+        connector_secret_ids: Some(vec!["connector/service".to_owned()]),
+        connector_token_public_keys: keys(),
+        ..local_config()
+    };
+
+    for config in [
+        Config {
+            connector_token_public_keys: keys(),
+            ..local_config()
+        },
+        hosted(Environment::Develop),
+    ] {
+        let environment = config.environment;
+        let settings = config.settings().expect("settings check");
+        assert!(
+            settings
+                .token_verifier
+                .kids()
+                .any(|kid| kid == "devtest-local-stacks"),
+            "{environment:?}"
+        );
+    }
+
+    let refused = hosted(Environment::Production).settings();
+    assert!(
+        matches!(
+            &refused,
+            Err(ConfigError::DevTestKeyInProduction(kid)) if kid == "devtest-local-stacks"
+        ),
+        "{refused:?}"
+    );
+    let text = refused.err().map(|e| e.to_string()).unwrap_or_default();
+    assert!(
+        text.contains("CONNECTOR_TOKEN_PUBLIC_KEYS") && text.contains("devtest-local-stacks"),
+        "{text}"
+    );
+
+    // Production keeps every other kid.
+    let production = Config {
+        connector_token_public_keys: serde_json::from_str(&public_keys(&["k1", "dev-k2"]))
+            .expect("keys"),
+        ..hosted(Environment::Production)
+    };
+    assert!(production.settings().is_ok());
 }
