@@ -1,0 +1,113 @@
+apps/web/src/features/settings/connections/model.ts
+  s_adc94add9bbc64::t_6215acde45e0b3 51-52,155
+crates/integrations/connectors/inbound/src/axum_router/test.rs
+  s_adc94add9bbc64::t_bc1beb08cbd208 97,106,577,580-600
+crates/integrations/connectors/inbound/src/test_support.rs
+  s_adc94add9bbc64::t_42817f6ad4b76e 103
+  s_adc94add9bbc64::t_bc1beb08cbd208 85-86,89-95,117-121,134,149-155
+crates/integrations/connectors/inbound/src/axum_router.rs
+  s_adc94add9bbc64::t_bed056975d1400 337,339-346,350,355-363
+  s_adc94add9bbc64::t_e5b893dd009d53 347-349
+crates/integrations/connectors/outbound/src/app_directory/switched/test.rs
+  s_adc94add9bbc64::t_d5a26d8c97e7ec 1-110,115-156
+  s_adc94add9bbc64::t_e5b893dd009d53 111-114
+crates/integrations/connectors/outbound/src/app_directory/pipedream_apps.json
+  s_adc94add9bbc64::t_19978e706f937a 1-16524
+apps/web/src/lib/queries/connectors/wire.test.ts
+  s_adc94add9bbc64::t_f25448a1d07452 24,53
+crates/integrations/connectors/inbound/src/toolset.rs
+  s_adc94add9bbc64::t_bed056975d1400 190-191,193-198
+crates/integrations/connectors/outbound/src/app_directory/merged/test.rs
+  s_adc94add9bbc64::t_42817f6ad4b76e 30
+  s_adc94add9bbc64::t_bd4e6582ac48cb 3,128,133-141,145,190,200-204,206-207,209-214,216
+  s_adc94add9bbc64::t_aff349a3119996 84-86
+  s_adc94add9bbc64::t_e5b893dd009d53 6,217-223
+crates/integrations/connectors/outbound/src/app_directory/native.rs
+  s_adc94add9bbc64::t_276d4fb5a0d1e6 17,32-35,86-90,104,113-117,133,229,270-271,273,315-316
+apps/web/src/features/settings/connections/integrations-view.test.tsx
+  s_adc94add9bbc64::t_f25448a1d07452 204
+crates/integrations/connectors/outbound/src/app_directory/offline/test.rs
+  s_adc94add9bbc64::t_e5b893dd009d53 65-68,83-86,110-119,129-135
+  s_adc94add9bbc64::t_5603bcc69cdb91 1-64,69-82,87-109,120-128,136-137
+apps/web/src/features/settings/connections/model.test.ts
+  s_adc94add9bbc64::t_a265e850825898 108-121
+  s_adc94add9bbc64::t_f25448a1d07452 19,38,95
+crates/integrations/connectors/outbound/src/fake/discovery_test.rs
+  s_adc94add9bbc64::t_42817f6ad4b76e 35
+apps/web/src/features/settings/connections/leftover-row.tsx
+  s_adc94add9bbc64::t_6215acde45e0b3 188-198,284-290
+  s_adc94add9bbc64::t_d9f7ffc6b75407 14
+crates/integrations/connectors/inbound/src/dto.rs
+  s_adc94add9bbc64::t_bed056975d1400 20,268-270,285-293,398-419,431
+crates/integrations/connectors/outbound/src/pipedream_outage_flag/test.rs
+  s_adc94add9bbc64::t_2bd9697e5d74c2 1-62
+crates/integrations/connectors/core/src/discovery.rs
+  s_adc94add9bbc64::t_2dcf27ba389734 11,34-53,117-124,146-153,223-227
+apps/web/src/lib/queries/slash-menu-mcps.test.ts
+  s_adc94add9bbc64::t_f25448a1d07452 29
+crates/integrations/connectors/outbound/src/composition/test.rs
+  s_adc94add9bbc64::t_b3948933224241 125-128
+  s_adc94add9bbc64::t_254bdf9a7dc543 74,104-106,114-123,130-132
+crates/integrations/connectors/outbound/src/app_directory/offline.rs
+  s_adc94add9bbc64::t_48a0e94084579e 1-125
+crates/integrations/connectors/inbound/src/dto/test.rs
+  s_adc94add9bbc64::t_8d584825d54497 97
+crates/integrations/connectors/outbound/src/app_directory.rs
+  s_adc94add9bbc64::t_e8358956e7a059 17-18
+  s_adc94add9bbc64::t_42817f6ad4b76e 7,86
+crates/integrations/connectors/outbound/src/lib.rs
+  s_adc94add9bbc64::t_e8358956e7a059 34-35
+crates/integrations/connectors/inbound/src/toolset/test.rs
+  s_adc94add9bbc64::t_bc1beb08cbd208 83-84
+services/agent_harness_service/src/cognition/api/swagger.rs
+  s_adc94add9bbc64::t_e5b893dd009d53 26-29
+  s_adc94add9bbc64::t_99a81f3e6e6acd 326
+apps/web/src/lib/queries/connectors/connect.test.ts
+  s_adc94add9bbc64::t_f25448a1d07452 59
+crates/integrations/connectors/outbound/src/composition.rs
+  s_adc94add9bbc64::t_e5b893dd009d53 29
+  s_adc94add9bbc64::t_e8358956e7a059 12-13,152-156,246,248,253-259,262-266
+crates/integrations/connectors/outbound/src/app_directory/switched.rs
+  s_adc94add9bbc64::t_e5b893dd009d53 64-67
+  s_adc94add9bbc64::t_443d524d7355f7 1-63,68-116
+crates/integrations/connectors/outbound/src/app_directory/merged.rs
+  s_adc94add9bbc64::t_da80fe0e5e2fdc 10-14,24,34,73-74,79-90,173-174
+  s_adc94add9bbc64::t_e5b893dd009d53 181-182
+  s_adc94add9bbc64::t_8dbe7177f65e2e 208,219-225
+  s_adc94add9bbc64::t_276d4fb5a0d1e6 129,188
+  s_adc94add9bbc64::t_d748a05c611a8f 36,43,50-51,60-64,175,179,184,202-207
+apps/web/src/features/settings/connections/catalog-rows.tsx
+  s_adc94add9bbc64::t_6215acde45e0b3 15-17,95-127
+crates/integrations/connectors/outbound/src/pipedream_outage_flag.rs
+  s_adc94add9bbc64::t_0cf7e0410d6386 1-88
+apps/web/src/lib/queries/connectors/connectors.test.tsx
+  s_adc94add9bbc64::t_f25448a1d07452 64
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/catalogApp.ts
+  s_adc94add9bbc64::t_3f4238c8e51ecd 7,10,16-17
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/catalogAvailability.ts
+  s_adc94add9bbc64::t_5472cd92abc6a4 1-18
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/connector.ts
+  s_adc94add9bbc64::t_9bda8029b3cfe4 31-33
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/index.ts
+  s_adc94add9bbc64::t_f9ba130f7ec925 50
+apps/web/src/lib/service-clients/service-cognition/openapi.json
+  s_adc94add9bbc64::t_307fe997e8cb39 4329,4331-4334,4364-4368,4970-4971,5005-5008
+crates/integrations/connectors/outbound/AGENTS.md
+  s_adc94add9bbc64::t_0e3a53f9e310b5 7,19
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0aded5276b7c60329e3ffd346533a010377a89bb",
+  "prompts": {},
+  "sessions": {
+    "s_adc94add9bbc64": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "72a5e1ed-2430-4c68-bbab-6c5b59e96ec2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
