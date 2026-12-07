@@ -229,11 +229,7 @@ off; its own choice is kept for when recording comes back on. A failed save
 puts the switch back and shows a toast. See
 [call recording settings](calls.md#call-recording-settings) and
 [recording consent](calls.md#recording-consent) for what each choice does to
-a call. The backend-free desktop/phone regression, light and dark, also covers
-a participant joining (the consent notice's Join and Disconnect, the Recording pill, and
-no notice or pill when the call doesn't ask or isn't recorded):
-`bunx playwright test --config src/features/call-settings/browser-test/playwright.config.ts`
-(`CALL_SETTINGS_SCREENSHOT_DIR` saves its screenshots).
+a call.
 
 ### Team membership
 
@@ -476,11 +472,8 @@ Settings → Runtimes, or teammates' machines; its computer setup offers no
 **Chat with <agent>** or **Add another agent**; and the API refuses saving an agent or
 opening a session on it (409). The DM banner still reads it
 from the full `/harnesses` list. On phones the creator is a page under the
-header (the floating New button stands down while it shows), the confirmations are sheets and rows stay touch rows. Backend-free
-check (the creator, the new agent's DM setup panel, Members row,
-notifications, and the DM banner):
-`bunx playwright test --config src/features/settings/browser-test/team-agents/playwright.config.ts`
-from `apps/web` (desktop 1440 and phone 390).
+header (the floating New button stands down while it shows), the confirmations
+are sheets and rows stay touch rows.
 
 Under **Team → Members** (**Invite settings**), owners/admins can turn
 **Auto-join on domain** off and can restrict invitations to admins with
@@ -652,10 +645,7 @@ over-the-air bundle: **Check for updates**, **Retry**, **Download**,
 **Download anyway** (off Wi-Fi), **Update** or **Reload**. In the desktop app
 it is **Desktop app update** (above), shown only on release builds. The PostHog
 flag `disable-auto-update-ui` hides **Bundle date** and the mobile **Updates**
-section. Check the page over mocked native commands at desktop and phone
-widths with
-`bunx playwright test --config src/features/settings/browser-test/native-app/playwright.config.ts`
-from `apps/web`.
+section.
 
 The sidebar rail's **Downloads** button (a plain download glyph drawn like Help
 and Settings, unlike the update button's accent badge) opens this page; Shift-click

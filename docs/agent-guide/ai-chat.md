@@ -166,8 +166,7 @@ An empty worker startup error does not by itself establish that the tab is stale
 While a reply streams, the transcript follows its end. Pressing a disclosure in
 it (a tool group, a tool row, a thought) stops following, so what you open stays
 under the pointer while text keeps arriving below; scrolling back to the bottom
-or the jump-to-latest button follows again. The backend-free desktop/phone check
-is `bunx playwright test --config apps/web/src/features/block-agent/browser-test/playwright.config.ts transcript.browser.e2e.ts`.
+or the jump-to-latest button follows again.
 
 Repeat from Home, Agents, and the create menu with an already-ready session.
 The first prompt can be accepted before its destination mounts; navigating into
@@ -517,8 +516,7 @@ the shimmer.
   phone the section heads the Agents list and its rows and `+` open the DM,
   or the creator, as a page; for a viewer who can invite, that `+` is the
   list's one create control (no **New agent** bubble beside it). Teammates' DMs are listed here,
-  not in Chat. Backend-free regression:
-  `bunx playwright test --config src/features/agents-view/browser-test/teammate-agents/playwright.config.ts`.
+  not in Chat.
 
 - If session creation fails, the session view shows **Unable to start this agent**
   with the service's reason. Repository access requires a GitHub connection to
@@ -729,9 +727,8 @@ the shimmer.
   or Cursor is unavailable, or a model the catalog no longer lists or the plan
   doesn't include (the agent's own model, with **Upgrade** for a paid model).
   Saving: `GET`/`PUT /agent-defaults` on the agent harness; the selector traces
-  it as `agents.model_selector.set_default`. Backend-free regression:
-  `bunx playwright test --config src/features/agents-view/browser-test/playwright.config.ts conversation-defaults`.
-- When Auto is the selected model, tap its trigger to open the model list directly (the model sheet on phone). Picking a real model restores the card on the next open. Other models open their card first. This behavior is shared by Home, the full and compact Agents composers, and session composers. On desktop the card and model menu open 6px below the trigger, end-aligned, and flip above only when space requires it. Phone popovers and sheets retain their existing placement. Tap the name to reach search, recent agent bubbles, Auto, Recent models, Suggested, and More models. Suggested uses only fixed frontier matches, excludes Auto and Recent, shows at most five models, and hides when empty. Recent remembers five unique models per signed-in user. See all opens the full existing agent groups. More models opens an in-place complete provider page on desktop and the same pushed page inside the phone sheet. Search covers the full catalog. Desktop search takes focus; ArrowDown/ArrowUp enter matching rows. Escape returns directly to the card, then dismisses it. On desktop, picking returns to the card; on phone it closes the sheet. An agent's Model row opens a separate provider-grouped page without changing the agent; a single-model runtime keeps a fixed row.
+  it as `agents.model_selector.set_default`.
+- When Auto is the selected model, tap its trigger to open the model list directly (the model sheet on phone). Picking a real model restores the card on the next open. Other models open their card first. This behavior is shared by Home, the full and compact Agents composers, and session composers. On desktop the card and model menu open 6px below the trigger, end-aligned, and flip above only when space requires it. Phone popovers and sheets retain their existing placement. Tap the name to reach search, recent agent bubbles, Auto, Recent models, Suggested, and More models. Suggested uses only fixed frontier matches, excludes Auto and Recent, shows at most five models, and hides when empty. Recent remembers five unique models per signed-in user. See all opens the full existing agent groups. More models opens an in-place complete provider page on desktop and the same pushed page inside the phone sheet. Search covers the full catalog. Desktop search takes focus; ArrowDown/ArrowUp enter matching rows. Escape returns directly to the card, then dismisses it. On desktop, picking returns to the card (a host that opens on the list, Settings → Agents → Defaults, closes instead); on phone it closes the sheet. An agent's Model row opens a separate provider-grouped page without changing the agent; a single-model runtime keeps a fixed row.
   The popover is the card surface, without a second padded frame. Card content has 8px padding on desktop and 12px on phone, with 8px between the name row and fields. The Model-row and Speed controls match the name button's height, horizontal padding, text and icon sizing. Agent Model rows keep a 6px left inset on desktop or 10px on phone and no right inset; Thinking label rows keep the matching inset on both sides; the visible slider spans the content edges, while its own container padding bounds the thumb's travel. The phone thumb retains an invisible 44px hit target. Provider logos sit one spacing step closer to names than Thinking levels, and names and Thinking values share their type size. Desktop selection pages use 400px width and a content-sized, capped scroll region.
   Search is separated from the first section by a parent-owned 24px desktop gap or 16px phone gap. The search input fills its field on desktop and phone with normal text line-height. The phone search row does not initiate sheet dragging, so tapping, focusing, and selecting text keep the sheet open. Empty search shows a centered search icon, **No matches for “query”**, and a **Clear search** pill on every selection page. The pill clears the query and restores field focus; ArrowDown reaches it and Enter activates it. The phone card unmounts while its sheet is open, so keyboard viewport changes cannot reposition a hidden card. Navigation, hidden or detached triggers, outside taps, and Escape dismiss the selector; its portals retain the list composer's expanded interaction state. Open selector controls own keyboard dismissal, so touching their portaled card, sheet, or search does not blur the editor through the composer's outside-touch handler. The composer stays expanded through the closing transition and final focus handoff; afterward it remains expanded only if focus returns inside it. Repository, branch, and Add controls use the same focus-scope lifetime, including overlapping settings handoffs.
   Auto has its own heading-free section between the agents and model groups, including on More models, agent-model pages, and matching search results. Every section groups its heading and rows in one container; parent gaps provide 24px from the agents' names to Auto and 16px between model sections, without child layout margins. Each row in More models carries its provider logo; provider headings are text-only. Agent identities reuse the Agents view's circular, surface-1 avatars with muted glyphs. Returning from a phone sheet waits until its closing focus trap retires before showing the card again.
@@ -2573,10 +2570,9 @@ must stay hidden; subsequent live messages must still appear.
   becomes the next user message in the transcript.
 - Keyboard: Up at the very start of the composer input opens the bottom
   (next-to-send) queue row for editing; further Up presses walk toward newer entries,
-  Down walks back and past the bottom row returns to the input. The queued-message
-  fixture at `apps/web/src/features/block-agent/browser-test/queued.html` renders
-  these rows over the real composer, with `?count=N` entries. With an empty composer the
-  busy action is Stop, and a plain Enter steers the top (newest) row, once per press;
+  Down walks back and past the bottom row returns to the input. With an empty
+  composer the busy action is Stop, and a plain Enter steers the top (newest)
+  row, once per press;
   otherwise the queue drains in order, oldest first,
   as each turn ends. Steer on a queued row is the interrupt for that one message. Each
   Steer shows its message as a pending bubble at once and drops its row; consecutive
@@ -2950,6 +2946,10 @@ Multiple drafts appear as a deck with subtle card edges behind the active compos
 The position button opens a searchable list of recipients/subjects or event
 titles/times. Only the active composer is mounted. A single email or event has no
 deck header, position counter, navigation, or batch action.
+Opening an email review imports its body locally without saving an edit.
+Verify this with both Markdown and saved HTML: wait beyond the edit debounce,
+then reload; neither open should write. Typing still saves, and sending an
+untouched Markdown draft must save its rendered HTML before submission.
 Navigation and batch submission save the visible editor first. In an import plan,
 untick every source, tick them back, then approve immediately: the imported set
 must match the restored selections. Repeat while the exclusion save is still in
