@@ -1,0 +1,22 @@
+crates/connector/connector/outbound/src/postgres/clients.rs
+  s_4b3b1535ba8191::t_57f7343be66399 112-146
+crates/connector/connector/outbound/src/postgres/test.rs
+  s_4b3b1535ba8191::t_2a4d684d6cf4d5 347-350,352-360,370-378,380-384,392-400
+  s_4b3b1535ba8191::t_57f7343be66399 335-346,351,361-369,379,385-391,401-402
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c6b00ebaaecacb58260ab578d7a736401fb14784",
+  "prompts": {},
+  "sessions": {
+    "s_4b3b1535ba8191": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8724a34e-a58e-49b5-9d9b-e57efa35586a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
