@@ -18,7 +18,8 @@ in order:
    with `register_rpc_targets` disabled to provision the private endpoint.
 3. Deploy the authentication image that listens on TCP 8445. After the new
    tasks are ready, set `authentication-service:register_rpc_targets: true`
-   in the corresponding stack YAML on the deployment ref and apply
+   in the corresponding stack YAML on a deployment ref that contains the
+   gRPC listener and apply
    `pulumi up --stack <stack>` from the authentication service stack again. Verify healthy NLB targets
    and a successful mTLS call from an allowed caller before switching
    callers in that environment. Disable registration before rolling back
