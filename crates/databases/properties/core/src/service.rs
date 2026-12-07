@@ -104,12 +104,13 @@ pub trait PropertiesService: Send + Sync + 'static {
         source: Option<PropertyChangeSource>,
     ) -> impl Future<Output = Result<EntityPropertyWithDefinition, PropertiesErr>> + Send;
 
-    /// Apply a semantic task transition using catalog defaults. Review automation
-    /// falls back to Started when its category is hidden. Returns false for a no-op.
+    /// Prefer an available exact status, otherwise use the category default.
+    /// Preserve matching category selections when there is no available preference.
     fn transition_task_status(
         &self,
         access: &EditReceipt,
         category: properties_types::shared::status::StatusCategory,
+        preferred_status_id: Option<Uuid>,
         source: Option<PropertyChangeSource>,
     ) -> impl Future<Output = Result<bool, PropertiesErr>> + Send;
     /// Set one assignment and retain the exact reciprocal endpoints from its transaction.

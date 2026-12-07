@@ -10,7 +10,7 @@ SET status_category = statuses.category
 FROM (VALUES
     ('00000001-0000-0000-0002-000000000001'::uuid, 'unstarted'),
     ('00000001-0000-0000-0002-000000000002'::uuid, 'started'),
-    ('00000001-0000-0000-0002-000000000003'::uuid, 'in_review'),
+    ('00000001-0000-0000-0002-000000000003'::uuid, 'started'),
     ('00000001-0000-0000-0002-000000000004'::uuid, 'completed'),
     ('00000001-0000-0000-0002-000000000005'::uuid, 'canceled')
 ) AS statuses(id, category)

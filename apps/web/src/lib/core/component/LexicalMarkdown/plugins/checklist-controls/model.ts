@@ -111,7 +111,6 @@ const STATUS_BY_CATEGORY: Record<StatusCategory, EffectiveItem['status']> = {
   backlog: 'backlog',
   unstarted: 'not-started',
   started: 'in-progress',
-  in_review: 'in-review',
   completed: 'done',
   canceled: 'canceled',
 };
@@ -198,7 +197,10 @@ export function effectiveItem(
     builtinStatusCategory(task?.statusOptionId ?? undefined);
   let taskStatus: EffectiveItem['status'] = 'unknown';
   if (category) {
-    taskStatus = STATUS_BY_CATEGORY[category];
+    taskStatus =
+      task?.statusOptionId === PROPERTY_OPTION_IDS.STATUS.IN_REVIEW
+        ? 'in-review'
+        : STATUS_BY_CATEGORY[category];
   } else if (task && !task.statusOptionId) {
     taskStatus = 'no-status';
   }

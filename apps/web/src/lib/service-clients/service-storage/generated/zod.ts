@@ -19822,7 +19822,6 @@ export const getCrmPipelineTableResponse = zod
                                   'backlog',
                                   'unstarted',
                                   'started',
-                                  'in_review',
                                   'completed',
                                   'canceled',
                                 ])
@@ -21876,7 +21875,6 @@ export const getDatabaseResponse = zod
                                           'backlog',
                                           'unstarted',
                                           'started',
-                                          'in_review',
                                           'completed',
                                           'canceled',
                                         ])
@@ -27079,7 +27077,6 @@ export const inferDatabaseColumnTypeResponse = zod
                               'backlog',
                               'unstarted',
                               'started',
-                              'in_review',
                               'completed',
                               'canceled',
                             ])

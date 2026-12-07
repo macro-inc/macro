@@ -139,7 +139,6 @@ function taskStatusMetadata(
     .with('BACKLOG', () => 'backlog' as const)
     .with('UNSTARTED', () => 'unstarted' as const)
     .with('STARTED', () => 'started' as const)
-    .with('IN_REVIEW', () => 'in_review' as const)
     .with('COMPLETED', () => 'completed' as const)
     .with('CANCELED', () => 'canceled' as const)
     .exhaustive(() => undefined);

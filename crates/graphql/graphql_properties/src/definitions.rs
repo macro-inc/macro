@@ -225,8 +225,6 @@ pub enum GraphqlStatusCategory {
     Unstarted,
     /// Work in progress.
     Started,
-    /// Work awaiting review.
-    InReview,
     /// Successfully finished work.
     Completed,
     /// Canceled work.
@@ -239,7 +237,6 @@ impl From<StatusCategory> for GraphqlStatusCategory {
             StatusCategory::Backlog => Self::Backlog,
             StatusCategory::Unstarted => Self::Unstarted,
             StatusCategory::Started => Self::Started,
-            StatusCategory::InReview => Self::InReview,
             StatusCategory::Completed => Self::Completed,
             StatusCategory::Canceled => Self::Canceled,
         }

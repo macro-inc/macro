@@ -10,7 +10,7 @@ const ALIASES = new Map<string, readonly StatusCategory[]>([
   ['done', ['completed']],
   ['todo', ['unstarted']],
   ['to_do', ['unstarted']],
-  ['open', ['backlog', 'unstarted', 'started', 'in_review']],
+  ['open', ['backlog', 'unstarted', 'started']],
 ]);
 
 export const TASK_STATUS_CATEGORY_NAMES = [...ALIASES.keys()];

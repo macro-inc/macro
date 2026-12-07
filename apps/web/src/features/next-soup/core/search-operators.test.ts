@@ -847,7 +847,7 @@ describe('status names in the field', () => {
   it.each([
     ['status:to do budget', ['unstarted']],
     ['status:done budget', ['completed']],
-    ['status:open budget', ['backlog', 'unstarted', 'started', 'in_review']],
+    ['status:open budget', ['backlog', 'unstarted', 'started']],
   ] as const)('retains semantic category intent for %s', (text, categories) => {
     expect(status(text)).toEqual(
       categories.map((category) => ({ kind: 'task-status-category', category }))

@@ -79,6 +79,14 @@ async fn task_categories_resolve_from_metadata_without_reinterpreting_unknown_id
     .await?;
     assert_eq!(canceled.as_deref(), Some("canceled"));
 
+    let review = sqlx::query_scalar!(
+        "SELECT status_category($1, '00000001-0000-0000-0000-000000000002'::uuid)",
+        properties_types::shared::task_status::BuiltinTaskStatus::IN_REVIEW_UUID,
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(review.as_deref(), Some("started"));
+
     let unknown = sqlx::query_scalar!(
         "SELECT status_category($1, '00000001-0000-0000-0000-000000000002'::uuid)",
         Uuid::nil()

@@ -54,7 +54,7 @@ impl BuiltinTaskStatus {
         match self {
             Self::NotStarted => StatusCategory::Unstarted,
             Self::InProgress => StatusCategory::Started,
-            Self::InReview => StatusCategory::InReview,
+            Self::InReview => StatusCategory::Started,
             Self::Completed => StatusCategory::Completed,
             Self::Canceled => StatusCategory::Canceled,
         }

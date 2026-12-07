@@ -42,11 +42,6 @@ const STATUS_ICONS: Record<
     label: () => t('entityActions.taskStatusInProgress'),
     color: 'text-task-status-in-progress',
   },
-  in_review: {
-    icon: StatusInReview,
-    label: () => t('entityActions.taskStatusInReview'),
-    color: 'text-task-status-in-review',
-  },
   completed: {
     icon: StatusDone,
     label: () => t('entityActions.taskStatusCompleted'),
@@ -58,6 +53,17 @@ const STATUS_ICONS: Record<
     color: 'text-task-status-canceled',
   },
 };
+
+const IN_REVIEW_STATUS = {
+  icon: StatusInReview,
+  label: () => t('entityActions.taskStatusInReview'),
+  color: 'text-task-status-in-review',
+};
+
+function statusPresentation(statusId?: string, category?: StatusCategory) {
+  if (statusId === BUILTIN_TASK_STATUS_IDS.IN_REVIEW) return IN_REVIEW_STATUS;
+  return category ? STATUS_ICONS[category] : undefined;
+}
 
 const UNAVAILABLE_STATUS = {
   icon: StatusUnknown,
@@ -77,9 +83,9 @@ export function resolveTaskStatusId(statusId?: string, completed?: boolean) {
 
 /** The resolved color also belongs on a caller-owned icon footprint. */
 export function resolveTaskStatusColor(statusId?: string, completed?: boolean) {
-  const category = builtinStatusCategory(statusId);
-  return category
-    ? STATUS_ICONS[category].color
+  const status = statusPresentation(statusId, builtinStatusCategory(statusId));
+  return status
+    ? status.color
     : statusId
       ? UNAVAILABLE_STATUS.color
       : STATUS_ICONS[completed ? 'completed' : 'unstarted'].color;
@@ -102,8 +108,11 @@ export function TaskStatusIcon(
   }
 ) {
   const status = () => {
-    const category = props.category ?? builtinStatusCategory(props.statusId);
-    if (category) return STATUS_ICONS[category];
+    const presentation = statusPresentation(
+      props.statusId,
+      props.category ?? builtinStatusCategory(props.statusId)
+    );
+    if (presentation) return presentation;
     if (props.statusId) return UNAVAILABLE_STATUS;
     return STATUS_ICONS[props.completed ? 'completed' : 'unstarted'];
   };

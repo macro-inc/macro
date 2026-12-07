@@ -962,6 +962,7 @@ fn category_noop_retains_the_precise_custom_option() {
         resolve_status_transition(
             Some(selected),
             StatusCategory::Completed,
+            None,
             &statuses,
             &[(StatusCategory::Completed, default)],
         )
@@ -972,11 +973,52 @@ fn category_noop_retains_the_precise_custom_option() {
         resolve_status_transition(
             None,
             StatusCategory::Completed,
+            None,
             &statuses,
             &[(StatusCategory::Completed, selected)],
         )
         .unwrap(),
         Some(selected)
+    );
+    let progress = StatusOption::InProgress.uuid();
+    let review = StatusOption::InReview.uuid();
+    let statuses = [
+        (progress, StatusCategory::Started),
+        (review, StatusCategory::Started),
+    ];
+    let defaults = [(StatusCategory::Started, progress)];
+    assert_eq!(
+        resolve_status_transition(
+            Some(progress),
+            StatusCategory::Started,
+            Some(review),
+            &statuses,
+            &defaults
+        )
+        .unwrap(),
+        Some(review)
+    );
+    assert_eq!(
+        resolve_status_transition(
+            Some(review),
+            StatusCategory::Started,
+            Some(review),
+            &statuses,
+            &defaults
+        )
+        .unwrap(),
+        None
+    );
+    assert_eq!(
+        resolve_status_transition(
+            None,
+            StatusCategory::Started,
+            Some(review),
+            &[(progress, StatusCategory::Started)],
+            &defaults
+        )
+        .unwrap(),
+        Some(progress)
     );
 }
 
@@ -988,6 +1030,7 @@ fn categories_without_a_valid_default_are_unavailable() {
         resolve_status_transition(
             None,
             StatusCategory::Canceled,
+            None,
             &[(started, StatusCategory::Started)],
             &[(StatusCategory::Canceled, started)],
         ),

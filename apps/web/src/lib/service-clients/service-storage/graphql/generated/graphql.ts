@@ -2744,8 +2744,6 @@ export type GraphqlStatusCategory =
   | 'CANCELED'
   /** Successfully finished work. */
   | 'COMPLETED'
-  /** Work awaiting review. */
-  | 'IN_REVIEW'
   /** Work in progress. */
   | 'STARTED'
   /** Work not yet begun. */

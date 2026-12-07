@@ -13052,10 +13052,6 @@ enum GraphqlStatusCategory {
 	"""
 	STARTED
 	"""
-	Work awaiting review.
-	"""
-	IN_REVIEW
-	"""
 	Successfully finished work.
 	"""
 	COMPLETED

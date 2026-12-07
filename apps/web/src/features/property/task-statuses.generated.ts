@@ -20,7 +20,7 @@ export const BUILTIN_TASK_STATUSES = [
   {
     id: '00000001-0000-0000-0002-000000000003',
     label: 'In Review',
-    category: 'in_review',
+    category: 'started',
   },
   {
     id: '00000001-0000-0000-0002-000000000004',

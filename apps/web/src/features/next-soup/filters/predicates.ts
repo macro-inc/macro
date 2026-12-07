@@ -10,6 +10,7 @@ import {
   getStatusCategory,
   getTaskAssigneeIds,
   getTaskPriorityOptionId,
+  getTaskStatusOptionId,
   isTaskCompleted,
 } from '@entity/utils/task-properties';
 import type { NotificationSource } from '@notifications/notification-source';
@@ -329,13 +330,11 @@ export function isInProgress(
   );
 }
 
-export function isInReview(
-  entity: EntityData,
-  categories?: TaskStatusCategories
-): boolean {
+/** In Review is an exact builtin status within the Started category. */
+export function isInReview(entity: EntityData): boolean {
   return (
     isTaskEntity(entity) &&
-    getStatusCategory(entity, categories) === 'in_review'
+    getTaskStatusOptionId(entity) === PROPERTY_OPTION_IDS.STATUS.IN_REVIEW
   );
 }
 

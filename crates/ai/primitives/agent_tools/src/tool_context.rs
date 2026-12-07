@@ -958,7 +958,12 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
         );
         let changed = self
             .properties
-            .transition_task_status(&access, status_option.category(), source.cloned())
+            .transition_task_status(
+                &access,
+                status_option.category(),
+                (status_option == StatusOption::InReview).then_some(status_option.uuid()),
+                source.cloned(),
+            )
             .await?;
         tracing::Span::current().record("unchanged", !changed);
         Ok(())
