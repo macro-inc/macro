@@ -68,9 +68,9 @@ pub const EXAMPLE_SECRETS: &str = "services/connector_service/secrets.example.js
 /// them with (`CONNECTOR_EVENTS_SIGNING_SECRET`). Not a secret: local only,
 /// and the same as `services/connector_service/local/run.sh`'s.
 pub const EVENTS_SIGNING_SECRET: &str = "fake-local-events-signing-secret-not-a-secret";
-/// Dev's forward key `bigpickle` sends callbacks to this host (dev's
-/// allowlist; the connector README).
-pub const BIGPICKLE_HOST: &str = "big-pickle.tail41eab0.ts.net";
+/// This machine's tailnet host for `--connector-forward tailnet`, when set;
+/// otherwise `tailscale status`'s name for it.
+pub const TAILNET_HOST_VAR: &str = "MACRO_LOCAL_TAILNET_HOST";
 /// Dev's registered public hosts, which a forwarded run pretends to be.
 const DEV_PUBLIC_URL: &str = "https://connect.dev.macro.com";
 const DEV_LEGACY_PUBLIC_URL: &str = "https://connect-dev.macro.com";
@@ -90,18 +90,90 @@ pub enum Forward {
     /// The browser is on this machine: callbacks come back to
     /// `http://localhost:<connector public port>`.
     Localhost,
-    /// Callbacks come back to `https://big-pickle.tail41eab0.ts.net:<port>`,
-    /// a `tailscale serve` mapping of the stack's proxy.
-    Bigpickle,
+    /// Callbacks come back to `https://<this machine's tailnet host>:<port>`
+    /// ([`tailnet_host`]), a `tailscale serve` mapping of the stack's proxy.
+    /// Dev forwards to the host it knows by the forward key
+    /// [`forward_key`] makes of it.
+    // The option's earlier name, still in stacks recorded before it changed.
+    #[serde(alias = "bigpickle")]
+    Tailnet,
 }
 
-impl Forward {
-    fn key(self) -> &'static str {
+/// A [`Forward`] with what it needs from this machine.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum Forwarded {
+    Localhost,
+    Tailnet { host: String },
+}
+
+impl Forwarded {
+    /// `forward` on this machine: its tailnet host looked up for `tailnet`.
+    fn of(forward: Option<Forward>) -> Result<Option<Self>> {
+        Ok(match forward {
+            None => None,
+            Some(Forward::Localhost) => Some(Self::Localhost),
+            Some(Forward::Tailnet) => Some(Self::Tailnet {
+                host: tailnet_host()?,
+            }),
+        })
+    }
+
+    /// Dev's forward key for it.
+    fn key(&self) -> String {
         match self {
-            Forward::Localhost => "localhost",
-            Forward::Bigpickle => "bigpickle",
+            Self::Localhost => "localhost".to_owned(),
+            Self::Tailnet { host } => forward_key(host),
         }
     }
+}
+
+/// This machine's tailnet host: [`TAILNET_HOST_VAR`], else the `DNSName`
+/// `tailscale status --json` gives itself.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the operator's shell may name this machine's tailnet host, as it does the age key"
+)]
+pub fn tailnet_host() -> Result<String> {
+    if let Ok(host) = std::env::var(TAILNET_HOST_VAR)
+        && !host.trim().is_empty()
+    {
+        return Ok(host.trim().trim_end_matches('.').to_owned());
+    }
+    let output = Command::new("tailscale")
+        .args(["status", "--json"])
+        .output()
+        .with_context(|| format!("running tailscale status (or set {TAILNET_HOST_VAR})"))?;
+    if !output.status.success() {
+        bail!(
+            "tailscale status failed (set {TAILNET_HOST_VAR}): {}",
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+    own_host(&serde_json::from_slice(&output.stdout)?)
+}
+
+/// The host `tailscale status --json` names this machine by.
+fn own_host(status: &serde_json::Value) -> Result<String> {
+    status["Self"]["DNSName"]
+        .as_str()
+        .map(|name| name.trim_end_matches('.').to_owned())
+        .filter(|name| !name.is_empty())
+        .with_context(|| {
+            format!("tailscale status names no DNSName for this machine; set {TAILNET_HOST_VAR}")
+        })
+}
+
+/// Dev's callback-forward key for a tailnet host: its machine name (the
+/// first label) without dashes, as dev's forward table keys its tailnet
+/// hosts (the connector README). A host dev doesn't list isn't forwarded.
+fn forward_key(host: &str) -> String {
+    host.split('.')
+        .next()
+        .unwrap_or(host)
+        .chars()
+        .filter(char::is_ascii_alphanumeric)
+        .collect::<String>()
+        .to_ascii_lowercase()
 }
 
 /// `run_local`'s connector options. Recorded with the stack, so a later
@@ -110,7 +182,8 @@ impl Forward {
 pub struct ConnectorArgs {
     /// Run the connector service behind dev's callback forward, so real
     /// vendors' OAuth flows complete: `localhost` (a browser on this
-    /// machine) or `bigpickle` (the stack's proxy on the tailnet, which then
+    /// machine) or `tailnet` (the stack's proxy on this machine's tailnet
+    /// host, `MACRO_LOCAL_TAILNET_HOST` or `tailscale status`'s, which then
     /// is the app's and the hosted page's origin). Needs `--connector-secrets`
     /// with dev's OAuth clients.
     #[arg(long, value_enum)]
@@ -244,9 +317,10 @@ fn sops_binary() -> Result<PathBuf> {
     Ok(path)
 }
 
-/// The stack's origin on the tailnet, for `--connector-forward bigpickle`.
-pub fn tailnet_origin(instance: &Instance) -> String {
-    format!("https://{BIGPICKLE_HOST}:{}", tailnet_port(instance))
+/// The stack's origin on the tailnet at `host`, for `--connector-forward
+/// tailnet`.
+pub fn tailnet_origin(instance: &Instance, host: &str) -> String {
+    format!("https://{host}:{}", tailnet_port(instance))
 }
 
 fn tailnet_port(instance: &Instance) -> u16 {
@@ -284,14 +358,15 @@ pub fn write_env(
     // project to turn the `connector-service` flag on in. Read by the
     // harness (cognition) and document storage; refused outside local.
     env.insert(ROLLOUT_VAR.into(), (!args.no_connector_rollout).to_string());
-    for (key, value) in origins(instance, args.connector_forward, env)? {
+    let forwarded = Forwarded::of(args.connector_forward)?;
+    for (key, value) in origins(instance, forwarded.as_ref(), env)? {
         env.insert(key.into(), value);
     }
     // Only what this run sets: never a hosted deployment's settings.
     for key in ["CONNECTOR_SECRET_IDS", "CONNECTOR_SESSION_PREFIX"] {
         env.remove(key);
     }
-    match callback_forward(instance, args.connector_forward) {
+    match callback_forward(instance, forwarded.as_ref()) {
         Some(forward) => {
             env.insert("CONNECTOR_CALLBACK_FORWARD".into(), forward);
         }
@@ -304,11 +379,11 @@ pub fn write_env(
 
 /// `CONNECTOR_CALLBACK_FORWARD`: `<key>:<port>`, the port dev sends the
 /// browser back to.
-fn callback_forward(instance: &Instance, forward: Option<Forward>) -> Option<String> {
+fn callback_forward(instance: &Instance, forward: Option<&Forwarded>) -> Option<String> {
     let forward = forward?;
     let port = match forward {
-        Forward::Localhost => instance.port(Port::ConnectorPublic),
-        Forward::Bigpickle => tailnet_port(instance),
+        Forwarded::Localhost => instance.port(Port::ConnectorPublic),
+        Forwarded::Tailnet { .. } => tailnet_port(instance),
     };
     Some(format!("{}:{port}", forward.key()))
 }
@@ -320,7 +395,7 @@ fn callback_forward(instance: &Instance, forward: Option<Forward>) -> Option<Str
 /// sent to this run.
 fn origins(
     instance: &Instance,
-    forward: Option<Forward>,
+    forward: Option<&Forwarded>,
     env: &BTreeMap<String, String>,
 ) -> Result<Vec<(&'static str, String)>> {
     let app = env
@@ -333,7 +408,7 @@ fn origins(
             ("OVERRIDE_CONNECTOR_LEGACY_PUBLIC_URL", app.clone()),
             ("OVERRIDE_CONNECTOR_HOSTED_URL", app),
         ],
-        Some(Forward::Localhost) => vec![
+        Some(Forwarded::Localhost) => vec![
             ("OVERRIDE_CONNECTOR_PUBLIC_URL", DEV_PUBLIC_URL.into()),
             (
                 "OVERRIDE_CONNECTOR_LEGACY_PUBLIC_URL",
@@ -344,8 +419,8 @@ fn origins(
                 format!("http://localhost:{}", instance.port(Port::ConnectorPublic)),
             ),
         ],
-        Some(Forward::Bigpickle) => {
-            let origin = tailnet_origin(instance);
+        Some(Forwarded::Tailnet { host }) => {
+            let origin = tailnet_origin(instance, host);
             vec![
                 ("OVERRIDE_CONNECTOR_PUBLIC_URL", DEV_PUBLIC_URL.into()),
                 (
@@ -578,9 +653,10 @@ pub fn ensure_database(stage: &Stage, instance: &Instance, secrets: &Secrets) ->
 }
 
 /// Put the stack's proxy on the tailnet at [`tailnet_origin`] for
-/// `--connector-forward bigpickle`. Serve, never Funnel: a local stack's
+/// `--connector-forward tailnet`. Serve, never Funnel: a local stack's
 /// login has no password.
 pub fn ensure_tailnet(stage: &Stage, instance: &Instance) -> Result<()> {
+    let host = tailnet_host()?;
     let mut serve = Command::new("tailscale");
     serve
         .arg("serve")
@@ -591,7 +667,7 @@ pub fn ensure_tailnet(stage: &Stage, instance: &Instance) -> Result<()> {
             instance.port(Port::Proxy)
         ));
     stage.run(
-        &format!("Serving the stack on {}", tailnet_origin(instance)),
+        &format!("Serving the stack on {}", tailnet_origin(instance, &host)),
         &mut serve,
     )
 }

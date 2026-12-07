@@ -12,8 +12,18 @@ fn app_env() -> BTreeMap<String, String> {
     BTreeMap::from([("OVERRIDE_APP_SERVICE_URL".to_owned(), APP_ORIGIN.to_owned())])
 }
 
-fn origins_of(forward: Option<Forward>) -> BTreeMap<&'static str, String> {
-    origins(&instance(), forward, &app_env())
+/// A tailnet host as `tailscale status` names one (example.ts.net is no
+/// real tailnet).
+const TAILNET_HOST: &str = "build-box.example.ts.net";
+
+fn tailnet() -> Forwarded {
+    Forwarded::Tailnet {
+        host: TAILNET_HOST.to_owned(),
+    }
+}
+
+fn origins_of(forward: Option<Forwarded>) -> BTreeMap<&'static str, String> {
+    origins(&instance(), forward.as_ref(), &app_env())
         .unwrap()
         .into_iter()
         .collect()
@@ -37,7 +47,7 @@ fn unforwarded_pages_share_the_app_origin() {
 #[test]
 fn a_localhost_forward_sends_vendors_dev_hosts_and_the_browser_to_the_public_port() {
     let instance = instance();
-    let origins = origins_of(Some(Forward::Localhost));
+    let origins = origins_of(Some(Forwarded::Localhost));
     let public_port = instance.port(Port::ConnectorPublic);
 
     assert_eq!(origins["OVERRIDE_CONNECTOR_PUBLIC_URL"], DEV_PUBLIC_URL);
@@ -50,25 +60,52 @@ fn a_localhost_forward_sends_vendors_dev_hosts_and_the_browser_to_the_public_por
         format!("http://localhost:{public_port}")
     );
     assert_eq!(
-        callback_forward(&instance, Some(Forward::Localhost)),
+        callback_forward(&instance, Some(&Forwarded::Localhost)),
         Some(format!("localhost:{public_port}"))
     );
 }
 
 #[test]
-fn a_bigpickle_forward_puts_the_app_and_the_hosted_page_on_the_tailnet_origin() {
+fn a_tailnet_forward_puts_the_app_and_the_hosted_page_on_the_tailnet_origin() {
     let instance = instance();
-    let origins = origins_of(Some(Forward::Bigpickle));
+    let origins = origins_of(Some(tailnet()));
     let port = instance.port(Port::Proxy) + 40;
-    let origin = format!("https://{BIGPICKLE_HOST}:{port}");
+    let origin = format!("https://{TAILNET_HOST}:{port}");
 
-    assert_eq!(tailnet_origin(&instance), origin);
+    assert_eq!(tailnet_origin(&instance, TAILNET_HOST), origin);
     assert_eq!(origins["OVERRIDE_CONNECTOR_PUBLIC_URL"], DEV_PUBLIC_URL);
     assert_eq!(origins["OVERRIDE_CONNECTOR_HOSTED_URL"], origin);
     assert_eq!(origins["OVERRIDE_APP_SERVICE_URL"], origin);
     assert_eq!(
-        callback_forward(&instance, Some(Forward::Bigpickle)),
-        Some(format!("bigpickle:{port}"))
+        callback_forward(&instance, Some(&tailnet())),
+        Some(format!("buildbox:{port}"))
+    );
+}
+
+#[test]
+fn the_tailnet_host_is_the_one_tailscale_names_this_machine_by() {
+    let status = serde_json::json!({
+        "Self": { "DNSName": "build-box.example.ts.net." },
+        "Peer": { "other": { "DNSName": "other-box.example.ts.net." } }
+    });
+    assert_eq!(own_host(&status).unwrap(), TAILNET_HOST);
+    assert!(own_host(&serde_json::json!({ "Self": { "DNSName": "" } })).is_err());
+    assert!(own_host(&serde_json::json!({})).is_err());
+}
+
+#[test]
+fn the_forward_key_is_the_machine_name_without_dashes() {
+    assert_eq!(forward_key("build-box.example.ts.net"), "buildbox");
+    assert_eq!(forward_key("Build-Box"), "buildbox");
+}
+
+#[test]
+fn a_stack_recorded_under_the_options_earlier_name_still_reads() {
+    let earlier: Forward = serde_json::from_str("\"bigpickle\"").unwrap();
+    assert_eq!(earlier, Forward::Tailnet);
+    assert_eq!(
+        serde_json::to_string(&Forward::Tailnet).unwrap(),
+        "\"tailnet\""
     );
 }
 
@@ -212,10 +249,10 @@ fn sealed_secrets_are_decrypted_by_sops_inside_the_container() {
 fn only_this_instances_tailnet_mapping_counts_as_ours() {
     let status = serde_json::json!({
         "Web": {
-            "big-pickle.tail41eab0.ts.net:20449": {
+            "build-box.example.ts.net:20449": {
                 "Handlers": { "/": { "Proxy": "https+insecure://127.0.0.1:20409" } }
             },
-            "big-pickle.tail41eab0.ts.net:20450": {
+            "build-box.example.ts.net:20450": {
                 "Handlers": { "/": { "Proxy": "http://127.0.0.1:3000" } }
             }
         }

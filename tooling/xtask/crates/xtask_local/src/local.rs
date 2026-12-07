@@ -544,7 +544,7 @@ pub(crate) fn bring_up(
     // above. (Reloading binaries into a running stack is `reload_services`' job.)
     bring_up_app(stage, mode, instance, &env)?;
     if mode == Mode::Local
-        && args.connector.connector_forward == Some(connector::Forward::Bigpickle)
+        && args.connector.connector_forward == Some(connector::Forward::Tailnet)
         && !stage.is_dry_run()
     {
         connector::ensure_tailnet(stage, instance)?;

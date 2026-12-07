@@ -487,7 +487,7 @@ that port (the connector README, "Testing against real vendors through dev's
 callback forward"). Start the stack behind it with dev's secrets:
 
 ```bash
-just run_local --instance <name> --connector-forward bigpickle \
+just run_local --instance <name> --connector-forward tailnet \
   --connector-secrets ~/.config/connector-dev/secrets.dev.sops.json
 ```
 
@@ -499,9 +499,13 @@ just run_local --instance <name> --connector-forward bigpickle \
   is read out at bring-up. When the file changes, the connector
   database starts over: rows sealed under another file's sealer key can't be
   opened.
-- `--connector-forward bigpickle`: the stack's proxy goes on the tailnet with
-  `tailscale serve` (Serve, never Funnel) at
-  `https://big-pickle.tail41eab0.ts.net:<proxy port + 40>`. That origin is
+- `--connector-forward tailnet`: the stack's proxy goes on the tailnet with
+  `tailscale serve` (Serve, never Funnel) at `https://<tailnet host>:<proxy
+  port + 40>`, where the host is `MACRO_LOCAL_TAILNET_HOST`, else the
+  `Self.DNSName` of `tailscale status --json`. Dev forwards to it by the
+  key it lists the host under, the host's machine name without dashes
+  (`CONNECTOR_CALLBACK_FORWARD=<key>:<port>`); a machine dev doesn't list
+  can't take forwarded callbacks. That origin is
   then the hosted page's and the app's (`OVERRIDE_APP_SERVICE_URL`): open the
   app there (`/app/`), so the finished flow lands where you are signed in.
   `just destroy_local` (or `stack down`) removes the mapping.

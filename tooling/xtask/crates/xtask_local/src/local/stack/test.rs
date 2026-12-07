@@ -16,7 +16,7 @@ fn stack_state_roundtrips() {
         traces_enabled: false,
         computers: Some(Fleet::Docker),
         connector: crate::local::connector::ConnectorArgs {
-            connector_forward: Some(crate::local::connector::Forward::Bigpickle),
+            connector_forward: Some(crate::local::connector::Forward::Tailnet),
             connector_secrets: Some(PathBuf::from("/tmp/secrets.sops.json")),
             no_connector_rollout: true,
         },
