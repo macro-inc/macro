@@ -9,15 +9,23 @@
 //! authorize URL carries the exact metadata document URL as `client_id`; the
 //! hosted page is `https://<host>/connect/<session>`; and the Client ID
 //! Metadata Document is the fixture, byte for byte.
+//!
+//! And dev as it is deployed: one deployment on `connect.dev.macro.com`
+//! that also answers on the legacy `connect-dev.macro.com`, which is still
+//! the callback the Slack-like app holds. Each app's authorize request and
+//! code exchange carry the callback its vendor holds, and each host serves
+//! its own Client ID Metadata Document.
 
 use std::path::PathBuf;
 
-use connector_core::model::Screen;
+use connector_core::model::{Error, Screen};
 use connector_testkit::World;
-use connector_testkit::modes;
-use connector_testkit::vendor::Consent;
-use connector_testkit::world::flow::{is_refused, query};
-use connector_testkit::world::{CALLBACK_PATH, CLIENT_METADATA_PATH, ORIGINS};
+use connector_testkit::modes::{self, Mode};
+use connector_testkit::vendor::{Consent, Seen};
+use connector_testkit::world::flow::{is_refused, query, without_query};
+use connector_testkit::world::{
+    CALLBACK_PATH, CLIENT_METADATA_PATH, DEV_ORIGIN, LEGACY_DEV_ORIGIN, ORIGINS, PROD_ORIGIN,
+};
 use url::Url;
 
 const SEED: u64 = 0x0b1;
@@ -210,5 +218,117 @@ async fn a_marketplace_install_callback_shows_the_installed_page() {
             other => panic!("{origin}: {other:?}"),
         }
         assert!(world.vendor.requests().is_empty(), "never an exchange");
+    }
+}
+
+/// Dev as deployed: public origin `connect.dev.macro.com`, alias
+/// `connect-dev.macro.com` holding the Slack-like app's callback.
+fn dev_deployment() -> World {
+    World::with_aliases(
+        SEED,
+        DEV_ORIGIN,
+        &[(LEGACY_DEV_ORIGIN, &["nested_token"])],
+        vec![
+            modes::oauth_code(),
+            modes::nested_token(),
+            modes::mcp_cimd(),
+        ],
+    )
+}
+
+fn redirect_uri_of(seen: &Seen) -> Option<String> {
+    url::form_urlencoded::parse(&seen.body)
+        .find(|(k, _)| k == "redirect_uri")
+        .map(|(_, v)| v.into_owned())
+}
+
+/// Runs `mode`'s flow by hand in `world` and returns the authorize URL's
+/// `redirect_uri` and the code exchange's. The browser follows the vendor
+/// wherever it sends it, so a callback on the alias reaches the service.
+async fn redirect_uris(world: &World, mode: &Mode) -> (Option<String>, Option<String>) {
+    let at = world.to_vendor(&World::user("ada"), mode, "alice").await;
+    let authorize = query(&at.url).get("redirect_uri").cloned();
+    let back = world
+        .vendor
+        .browse(&at.url, &approve())
+        .unwrap_or_else(|r| panic!("mode {}: the vendor refused: {r:?}", mode.name));
+    assert_eq!(
+        without_query(&back),
+        world.callbacks[mode.name].as_str(),
+        "mode {}: the vendor sends the browser to the callback it holds",
+        mode.name
+    );
+    let sent = world.vendor.requests().len();
+    let screen = world.arrive(query(&back)).await;
+    assert!(
+        matches!(screen, Ok(Screen::Done { .. })),
+        "mode {}: {screen:?}",
+        mode.name
+    );
+    let exchange = world.vendor.requests()[sent..]
+        .iter()
+        .find(|s| {
+            url::form_urlencoded::parse(&s.body)
+                .any(|(k, v)| k == "grant_type" && v == "authorization_code")
+        })
+        .and_then(redirect_uri_of);
+    (authorize, exchange)
+}
+
+#[tokio::test]
+async fn dev_sends_the_legacy_callback_for_the_apps_that_hold_it_and_its_own_for_the_rest() {
+    let world = dev_deployment();
+    let legacy = fixture(LEGACY_DEV_ORIGIN, "callback.txt");
+    let own = fixture(DEV_ORIGIN, "callback.txt");
+    assert_ne!(legacy, own);
+
+    let slack_like = world.mode("nested_token").clone();
+    let (authorize, exchange) = redirect_uris(&world, &slack_like).await;
+    assert_eq!(
+        authorize.as_ref(),
+        Some(&legacy),
+        "nested_token's authorize request"
+    );
+    assert_eq!(
+        exchange.as_ref(),
+        Some(&legacy),
+        "nested_token's code exchange"
+    );
+
+    let other = world.mode("oauth_code").clone();
+    let (authorize, exchange) = redirect_uris(&world, &other).await;
+    assert_eq!(
+        authorize.as_ref(),
+        Some(&own),
+        "oauth_code's authorize request"
+    );
+    assert_eq!(exchange.as_ref(), Some(&own), "oauth_code's code exchange");
+    world.assert_no_canary_leaked();
+}
+
+#[tokio::test]
+async fn dev_serves_each_host_its_own_client_metadata_document() {
+    let world = dev_deployment();
+    for origin in [DEV_ORIGIN, LEGACY_DEV_ORIGIN] {
+        let served = world
+            .service
+            .client_metadata_document(host(origin))
+            .unwrap_or_else(|e| panic!("{origin}: {e:?}"));
+        assert_eq!(
+            String::from_utf8_lossy(&served),
+            fixture(origin, "client-metadata.json"),
+            "{origin}"
+        );
+    }
+    for other in [
+        host(PROD_ORIGIN),
+        "evil.example",
+        "connect.dev.macro.com.evil.example",
+    ] {
+        assert_eq!(
+            world.service.client_metadata_document(other),
+            Err(Error::NotFound),
+            "{other} isn't a host of this deployment"
+        );
     }
 }

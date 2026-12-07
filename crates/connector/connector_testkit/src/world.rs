@@ -11,10 +11,10 @@ use std::sync::{Arc, Mutex};
 
 use connector_core::catalog::{CatalogEnv, DefinitionCatalog};
 use connector_core::model::{
-    ConnectOptions, ConnectionId, MacroUserId, ProviderSecrets, StoredConnection,
+    ConnectOptions, ConnectionId, MacroUserId, ProviderId, ProviderSecrets, StoredConnection,
 };
 use connector_core::ports::inbound::HostedFlow;
-use connector_core::service::{ConnectorService, Ports, ServiceConfig};
+use connector_core::service::{AliasOrigin, ConnectorService, Ports, ServiceConfig};
 use url::Url;
 
 use crate::adapters::{
@@ -95,8 +95,13 @@ pub struct World {
     /// The installed modes, in the order given.
     pub modes: Vec<Mode>,
     /// The service's OAuth callback, `{origin}/v1/oauth/callback`, built
-    /// here from the origin string: every vendor holds it byte for byte.
+    /// here from the origin string: every vendor holds it byte for byte,
+    /// except the vendors of modes an alias holds the callback for.
     pub callback: Url,
+    /// The callback each installed mode's vendor holds, by mode name:
+    /// `{alias}/v1/oauth/callback` for the modes an alias origin is the
+    /// callback for (see [`World::with_aliases`]), else [`World::callback`].
+    pub callbacks: BTreeMap<String, Url>,
     /// What each vendor's install returned, by vendor name.
     pub installed: BTreeMap<String, ProviderSecrets>,
     /// Text of everything that left the core through this world's helpers,
@@ -109,10 +114,61 @@ impl World {
     /// installed: definitions in the catalog, profiles in the vendor,
     /// provider secrets in `secrets`.
     pub fn new(seed: u64, origin: &str, modes: Vec<Mode>) -> World {
+        World::with_aliases(seed, origin, &[], modes)
+    }
+
+    /// [`World::new`] for a deployment that also answers on other public
+    /// hosts: each alias is `(origin, mode names)`, and the vendor of each
+    /// named mode is installed holding `{alias origin}/v1/oauth/callback`
+    /// instead of the public origin's callback (dev's legacy
+    /// `connect-dev.macro.com`, still the callback some vendors hold). The
+    /// service gets them as `ServiceConfig::alias_origins`, by provider ID.
+    /// Every callback is built here from the origin strings, never asked of
+    /// the service. Panics if a named mode isn't installed or is an MCP
+    /// server named by URL (its provider ID is the catalog's to derive).
+    pub fn with_aliases(
+        seed: u64,
+        origin: &str,
+        aliases: &[(&str, &[&str])],
+        modes: Vec<Mode>,
+    ) -> World {
         let origin = origin.trim_end_matches('/');
         let public_origin = parse(origin);
         let callback = parse(&format!("{origin}{CALLBACK_PATH}"));
-        let metadata_url = parse(&format!("{origin}{CLIENT_METADATA_PATH}"));
+        let mut metadata_urls = vec![format!("{origin}{CLIENT_METADATA_PATH}")];
+
+        let mut alias_origins = Vec::new();
+        let mut alias_callback: BTreeMap<&str, Url> = BTreeMap::new();
+        for (alias, names) in aliases {
+            let alias = alias.trim_end_matches('/');
+            metadata_urls.push(format!("{alias}{CLIENT_METADATA_PATH}"));
+            let mut callback_for: Vec<ProviderId> = Vec::new();
+            for name in *names {
+                let mode = modes
+                    .iter()
+                    .find(|m| m.name == *name)
+                    .unwrap_or_else(|| panic!("alias {alias}: no mode named {name} installed"));
+                let def = mode.def.as_ref().unwrap_or_else(|| {
+                    panic!("alias {alias}: mode {name} has no definition, so no provider ID")
+                });
+                callback_for.push(def.id.clone());
+                alias_callback.insert(mode.name, parse(&format!("{alias}{CALLBACK_PATH}")));
+            }
+            alias_origins.push(AliasOrigin {
+                origin: parse(alias),
+                callback_for,
+            });
+        }
+        let callbacks: BTreeMap<String, Url> = modes
+            .iter()
+            .map(|m| {
+                let url = alias_callback
+                    .get(m.name)
+                    .cloned()
+                    .unwrap_or_else(|| callback.clone());
+                (m.name.to_owned(), url)
+            })
+            .collect();
 
         let clock = Arc::new(ManualClock::new(T0));
         let ids = Arc::new(SeededIds::new(seed));
@@ -127,11 +183,12 @@ impl World {
         let events = Arc::new(RecordingEvents::new());
         let audit = Arc::new(RecordingAudit::new());
         let tokens = Arc::new(TestMacroTokens::seeded(seed));
-        let config = ServiceConfig::new(public_origin.clone(), vec![parse(WEB_ORIGIN)]);
+        let mut config = ServiceConfig::new(public_origin.clone(), vec![parse(WEB_ORIGIN)]);
+        config.alias_origins = alias_origins;
 
         let mut installed = BTreeMap::new();
         for mode in &modes {
-            let provider_secrets = vendor.install(mode.profile.clone(), &callback);
+            let provider_secrets = vendor.install(mode.profile.clone(), &callbacks[mode.name]);
             if let Some(def) = &mode.def {
                 secrets.put(def.id.clone(), provider_secrets.clone());
             }
@@ -170,7 +227,7 @@ impl World {
         // would over the internet. Weak: the vendor is inside the service.
         let weak = Arc::downgrade(&service);
         vendor.set_client_metadata(Arc::new(move |url: &Url| {
-            if url.as_str() != metadata_url.as_str() {
+            if !metadata_urls.iter().any(|m| m == url.as_str()) {
                 return None;
             }
             let host = url.host_str()?;
@@ -198,6 +255,7 @@ impl World {
             catalog,
             modes,
             callback,
+            callbacks,
             installed,
             exits: Mutex::new(Vec::new()),
         }
