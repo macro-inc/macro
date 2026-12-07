@@ -649,6 +649,9 @@ impl Stack {
             let reserved = free_port().await?;
             let port = reserved.port();
             let api_url = format!("http://127.0.0.1:{port}");
+            // The internal gRPC API's port, which the Focus worker calls.
+            let reserved_rpc = free_port().await?;
+            let rpc_port = reserved_rpc.port();
             // Everything but the health check reaches the API through the
             // proxy, Outlook's notifications included.
             let api_proxy = RecordingProxy::start(API, &api_url, recorder.clone()).await?;
@@ -673,10 +676,16 @@ impl Stack {
                     crate::focus::POSTHOG_PROJECT_KEY.to_owned(),
                 );
             }
+            env.insert("INTERNAL_RPC_PORT".to_owned(), rpc_port.to_string());
+            env.insert(
+                "OVERRIDE_EMAIL_SERVICE_RPC_URL".to_owned(),
+                format!("https://localhost:{rpc_port}"),
+            );
             env.extend(options.env.iter().cloned());
 
-            // Held until now, so no listener of the harness took it.
+            // Held until now, so no listener of the harness took them.
             reserved.release();
+            reserved_rpc.release();
             let mut api = ServiceProcess::spawn(API, &env, log_dir)?;
             match wait_for_health(&http, &api_url, &mut api).await {
                 Ok(()) => break (api, tls, api_proxy, env),

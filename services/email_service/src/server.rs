@@ -220,6 +220,7 @@ async fn run_server() -> anyhow::Result<()> {
     )
     .await?;
     let internal_rpc_credentials = config.internal_rpc_credentials();
+    let internal_rpc_port = config.internal_rpc_port;
     let state = api_context(ApiDependencies {
         imap_engine,
         read_receipts,
@@ -252,7 +253,7 @@ async fn run_server() -> anyhow::Result<()> {
         }),
         state.agent_mailboxes.clone(),
         state.agent_mail_admin.clone(),
-        crate::rpc::INTERNAL_RPC_PORT,
+        internal_rpc_port,
     )
     .await?;
     // On a shutdown signal both APIs stop taking calls and drain together, so

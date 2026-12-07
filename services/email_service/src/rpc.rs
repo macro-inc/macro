@@ -29,8 +29,6 @@ use crate::composition::agent_mailboxes::{AgentMailboxSvc, MailAdminSvc};
 #[cfg(test)]
 mod test;
 
-/// The internal gRPC API's port, beside the HTTP API's.
-pub(crate) const INTERNAL_RPC_PORT: u16 = 8448;
 /// How long internal calls in flight may run on at shutdown. A `mail`
 /// command may walk every mailbox (its callers allow it 120 s) and is never
 /// retried, so this is as long as ECS's 120 s stop timeout allows, less the
