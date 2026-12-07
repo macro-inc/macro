@@ -3,8 +3,16 @@
 //! [`PgEvents::publish`] only writes the event to the `event_outbox` table, in
 //! the publishing request. [`WebhookDelivery::deliver_due`], called by the
 //! binary's scheduler each round, POSTs due rows to Macro's webhook URL,
-//! signed with HMAC-SHA256, and retries failures with backoff. The signing
-//! scheme is in the crate's `AGENTS.md`; [`signature`] computes it.
+//! signed with HMAC-SHA256, and retries failures with backoff (30 s doubling
+//! to 1 h, 15 attempts), at least once and in order per connection.
+//!
+//! The scheme, for Macro's receiver: the `POST` body is the `model::Event`
+//! serde JSON. Headers: `connector-event-id` (a UUID, the same on retries:
+//! dedupe on it), `connector-timestamp` (Unix seconds at send), and
+//! `connector-signature: v1=<hex>`, the lowercase hex
+//! HMAC-SHA256(secret, "{timestamp}.{body}") over the raw body bytes. Verify
+//! in constant time and refuse stale timestamps. Any 2xx counts as delivered.
+//! [`signature`] computes it.
 #![deny(missing_docs)]
 #![expect(
     clippy::disallowed_methods,
