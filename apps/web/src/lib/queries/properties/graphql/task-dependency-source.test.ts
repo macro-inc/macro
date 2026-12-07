@@ -4,6 +4,7 @@ import {
   createRelatedTaskStates,
   createTaskDependencyModel,
   createTaskDependencyQuery,
+  TaskDependencyQueryContext,
 } from '@property/queries/task-dependencies';
 import type { EntityProperty } from '@property/types';
 import { currentQueryAccount } from '@queries/auth/account-scope';
@@ -898,3 +899,47 @@ it.each([{ degree: 50 }, { degree: 100 }])(
     expect(model?.blockers()).toHaveLength(degree);
   }
 );
+
+it('a reader mounting under the task host after its read uses the host query', async () => {
+  const task = taskUuid(1);
+  const sent = recordingClient(() => ({
+    user: {
+      id: 'viewer',
+      soupEntity: {
+        __typename: 'GraphqlSoupDocument',
+        id: task,
+        properties: [],
+        taskDependencies: dependencyState(task, {
+          completionPolicyEnabled: true,
+        }),
+        blockerTasks: [],
+        dependentTasks: [],
+      },
+    },
+  }));
+  const hostLoaded = Promise.withResolvers<void>();
+  const [mounted, setMounted] = createSignal(false);
+  let late: ReturnType<typeof createTaskDependencyQuery> | undefined;
+  const dispose = createRoot((dispose) => {
+    const host = createTaskDependencyQuery(() => task);
+    createEffect(() => {
+      if (host.data) hostLoaded.resolve();
+    });
+    TaskDependencyQueryContext.Provider({
+      value: { taskId: task, query: host },
+      children: () => {
+        createEffect(() => {
+          if (mounted()) late = createTaskDependencyQuery(() => task);
+        });
+        return null;
+      },
+    });
+    return dispose;
+  });
+  onTestFinished(dispose);
+  await hostLoaded.promise;
+  setMounted(true);
+  await Promise.resolve();
+  expect(late?.data?.taskDependencies?.completionPolicyEnabled).toBe(true);
+  expect(sent.map((operation) => operation.name)).toEqual(['EntityProperties']);
+});

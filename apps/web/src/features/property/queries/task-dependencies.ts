@@ -14,6 +14,7 @@ import {
 } from '@service-storage/graphql-soup';
 import {
   type Accessor,
+  createContext,
   createEffect,
   createMemo,
   createSignal,
@@ -21,6 +22,7 @@ import {
   on,
   onCleanup,
   untrack,
+  useContext,
 } from 'solid-js';
 import { validate as validateUuid } from 'uuid';
 import {
@@ -30,13 +32,51 @@ import {
 } from '../core/task-dependencies';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 
+/** The fields dependency readers use from a task's dependency query. */
+export type TaskDependencyQuery = Pick<
+  ReturnType<typeof createOwnTaskDependencyQuery>,
+  'data' | 'error' | 'isLoading' | 'refetch'
+>;
+
+/**
+ * A task host's dependency query, shared with the readers under it. The Soup
+ * cache cannot answer `soupEntity` reads, so a reader that started its own
+ * query after the host's read finished would read the task again.
+ */
+export const TaskDependencyQueryContext = createContext<{
+  taskId: string;
+  query: TaskDependencyQuery;
+}>();
+
 /**
  * Task readers share the task's EntityProperties read, which the open task
  * already makes: it carries the task's dependency state and the states of its
- * visible blockers and readable dependents. A reader answers from the cache
- * and asks the network only when nothing has read the task yet.
+ * visible blockers and readable dependents. Under a host that provides the
+ * task's query, a reader uses it; otherwise it joins any same-task read in
+ * flight, or reads the task.
  */
-export function createTaskDependencyQuery(taskId: Accessor<string>) {
+export function createTaskDependencyQuery(
+  taskId: Accessor<string>
+): TaskDependencyQuery {
+  const host = useContext(TaskDependencyQueryContext);
+  const shared = () => !!host && !!taskId() && host.taskId === taskId();
+  const own = createOwnTaskDependencyQuery(() => (shared() ? '' : taskId()));
+  const pick = () => (shared() && host ? host.query : own);
+  return {
+    get data() {
+      return pick().data;
+    },
+    get error() {
+      return pick().error;
+    },
+    get isLoading() {
+      return pick().isLoading;
+    },
+    refetch: (...args) => pick().refetch(...args),
+  };
+}
+
+function createOwnTaskDependencyQuery(taskId: Accessor<string>) {
   const [policyRefreshPaused, setPolicyRefreshPaused] = createSignal(false);
   // The task whose completion policy changed; its readers read it again.
   const [policyRefreshTask, setPolicyRefreshTask] = createSignal<string>();
@@ -83,8 +123,6 @@ export function createTaskDependencyQuery(taskId: Accessor<string>) {
   );
   return query;
 }
-
-type TaskDependencyQuery = ReturnType<typeof createTaskDependencyQuery>;
 
 /**
  * States of a task's related tasks. The task's own read lists its visible
