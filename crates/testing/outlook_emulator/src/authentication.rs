@@ -6,8 +6,10 @@
 //! providers behind the one authentication service address.
 //!
 //! [`OutlookEmulator::authentication_rpc_server`] builds the gRPC server;
-//! the caller serves it with its own TLS credentials
-//! (`RpcServer::serve_tls`). Every call is in the request log on route
+//! the caller serves it over CA-signed mTLS (`RpcServer::serve_tls` with
+//! `macro_rpc::tls::server_config`), with leaves of an [`authority`] CA, so
+//! each call is authorized by its caller's identity as the real service's
+//! are. Every call is in the request log on route
 //! `oauth.token`, with the mailbox it is for, and faults on that route
 //! apply to Microsoft tokens.
 
@@ -29,6 +31,8 @@ use crate::fault::Route;
 use crate::mailbox::SEEDED_SCOPES as SCOPES;
 use crate::state::State;
 use crate::{OutlookEmulator, RequestRecord};
+
+pub mod authority;
 
 /// Where the stand-in gets Google access tokens: the Gmail emulator, in a
 /// stack that runs both providers.
@@ -58,7 +62,8 @@ impl<Google: GoogleTokenSource> AuthenticationStandIn<Google> {
 impl OutlookEmulator {
     /// A gRPC server of the authentication service's internal API, answered
     /// by [`AuthenticationStandIn`]. Serve it with `RpcServer::serve_tls`
-    /// and point services at it with `OVERRIDE_AUTH_SERVICE_RPC_URL`.
+    /// and a leaf of [`authority::STAND_IN_IDENTITY`], and point services
+    /// at it with `OVERRIDE_AUTH_SERVICE_RPC_URL`.
     pub async fn authentication_rpc_server<Google: GoogleTokenSource>(
         &self,
         google: Google,

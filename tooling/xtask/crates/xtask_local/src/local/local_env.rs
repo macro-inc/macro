@@ -395,6 +395,13 @@ impl InfraEnv {
             "OVERRIDE_AUTH_SERVICE_URL".into(),
             "http://authentication-service:8080".into(),
         );
+        // The authentication service's internal gRPC listener, which the
+        // email, calendar, document storage and harness containers call
+        // with their `internal_rpc` leaves.
+        env.insert(
+            "OVERRIDE_AUTH_SERVICE_RPC_URL".into(),
+            "https://authentication-service:8445".into(),
+        );
         // `AgentGitServiceUrl`'s Local default is the harness's host port,
         // which inside a container is the caller itself. The harness builds
         // clone URLs from it, so they resolve for Docker computers on the

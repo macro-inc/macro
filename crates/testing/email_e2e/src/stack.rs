@@ -317,6 +317,7 @@ impl Stack {
             .unwrap_or_else(|| environment::INTERNAL_API_KEY.to_owned());
 
         let app_url = macro_services.url(APP);
+        let calendar_rpc_credentials = macro_services.calendar_rpc_credentials();
         let mut stack = Self {
             gmail,
             outlook,
@@ -368,6 +369,7 @@ impl Stack {
                 &stack.http,
                 &stack.worker_env,
                 &app_url,
+                calendar_rpc_credentials,
                 &options.env,
                 stack.db(),
                 &stack.log_dir,
@@ -426,6 +428,15 @@ impl Stack {
                     email_env: &self.worker_env,
                 },
             );
+            // It calls the authentication service as itself, not as the
+            // email services whose environment it starts from.
+            if let Some(services) = &self.macro_services {
+                env.extend(
+                    services
+                        .document_storage_rpc_credentials()
+                        .map(|(name, value)| (name.to_owned(), value)),
+                );
+            }
             env.extend(options.env.iter().cloned());
 
             // Held until now, so no listener of the harness took it.
@@ -1556,6 +1567,7 @@ async fn start_calendar(
     http: &reqwest::Client,
     email_env: &BTreeMap<String, String>,
     app_url: &str,
+    rpc_credentials: [(&'static str, String); 3],
     overrides: &[(String, String)],
     db: &PgPool,
     log_dir: &std::path::Path,
@@ -1565,7 +1577,13 @@ async fn start_calendar(
         attempt += 1;
         let reserved = free_port().await?;
         let port = reserved.port();
-        let env = calendar_environment::calendar_env(email_env, port, app_url, overrides);
+        let env = calendar_environment::calendar_env(
+            email_env,
+            port,
+            app_url,
+            rpc_credentials.clone(),
+            overrides,
+        );
         // Held until now, so no listener of the harness took it.
         reserved.release();
         let mut service = ServiceProcess::spawn(CALENDAR, &env, log_dir)?;

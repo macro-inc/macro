@@ -221,8 +221,8 @@ pub(crate) fn service_env(addresses: &Addresses<'_>) -> BTreeMap<String, String>
     .map(|(name, value)| (name.to_owned(), value))
     .collect();
 
-    for (name, value) in crate::macro_services::authentication_rpc_credentials() {
-        env.insert(name.to_owned(), value.to_owned());
+    for (name, value) in services.email_rpc_credentials() {
+        env.insert(name.to_owned(), value);
     }
     for queue in addresses.queues.all() {
         env.insert(queue.override_env.to_owned(), queue.url.clone());

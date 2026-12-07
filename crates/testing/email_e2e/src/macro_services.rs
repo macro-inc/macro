@@ -3,8 +3,10 @@
 //! service's internal API.
 //!
 //! The authentication service is the Outlook emulator's stand-in
-//! (`outlook_emulator::authentication`), served here over mTLS with the
-//! repository's local development certificate: `email_service` has one
+//! (`outlook_emulator::authentication`), served here as the real one is:
+//! CA-signed mTLS under a CA generated for the run, the stand-in naming the
+//! authentication service and each service it starts naming itself, so
+//! every call is authorized by its caller. `email_service` has one
 //! authentication service address, and a stack runs both providers, so
 //! Google access tokens are asked of the Gmail emulator's own stand-in.
 //! Every other service
@@ -18,10 +20,10 @@
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, PoisonError};
 
+use authentication_service_rpc::caller::CallerService;
 use outlook_emulator::OutlookEmulator;
+use outlook_emulator::authentication::authority::{InternalRpcAuthority, Leaf};
 use outlook_emulator::authentication::{ErrorCode, ErrorResponse, GoogleTokenSource};
-use rustls::pki_types::pem::PemObject;
-use rustls::pki_types::{CertificateDer, PrivateKeyDer};
 
 use axum::Router;
 use axum::body::Bytes;
@@ -201,6 +203,7 @@ impl HeldRequest {
 pub(crate) struct MacroServices {
     address: SocketAddr,
     authentication_rpc: SocketAddr,
+    rpc_credentials: RpcCredentials,
     requests: Arc<Mutex<Vec<ServiceRequest>>>,
     gmail_token_requests: GmailTokenRequests,
     failures: Failures,
@@ -268,13 +271,35 @@ impl MacroServices {
             })
             .await
             .context("could not build the authentication service stand-in")?;
+        let authority = InternalRpcAuthority::generate()
+            .context("could not generate the internal RPC certificate authority")?;
+        let issue = |caller| {
+            authority
+                .caller(caller)
+                .context("could not issue a caller's internal RPC certificate")
+        };
+        let rpc_credentials = RpcCredentials {
+            ca_bundle_pem: authority.ca_bundle_pem().to_owned(),
+            email: issue(CallerService::EmailService)?,
+            calendar: issue(CallerService::CalendarService)?,
+            document_storage: issue(CallerService::DocumentStorageService)?,
+        };
+        let stand_in = authority
+            .stand_in()
+            .context("could not issue the stand-in's internal RPC certificate")?;
+        let rpc_tls = macro_rpc::tls::server_config(
+            authority.ca_bundle_pem(),
+            &stand_in.certificate_pem,
+            &stand_in.private_key_pem,
+        )
+        .context("could not build the authentication service stand-in's TLS")?;
         let rpc_listener = crate::host::local_listener()
             .await
             .context("could not bind the authentication service stand-in")?;
         let authentication_rpc_address = rpc_listener.local_addr()?;
         tracker.spawn(authentication_rpc.serve_tls(
             rpc_listener,
-            Arc::new(rpc_tls()?),
+            Arc::new(rpc_tls),
             tracker.clone(),
             cancel.clone(),
         ));
@@ -282,6 +307,7 @@ impl MacroServices {
         Ok(Self {
             address,
             authentication_rpc: authentication_rpc_address,
+            rpc_credentials,
             requests,
             gmail_token_requests,
             failures,
@@ -300,6 +326,23 @@ impl MacroServices {
     /// The authentication service stand-in's gRPC address.
     pub(crate) fn authentication_rpc_url(&self) -> String {
         format!("https://{}", self.authentication_rpc)
+    }
+
+    /// What `email_service` and `pubsub_workers` present to the
+    /// authentication service stand-in, as environment variables.
+    pub(crate) fn email_rpc_credentials(&self) -> [(&'static str, String); 3] {
+        self.rpc_credentials.env(&self.rpc_credentials.email)
+    }
+
+    /// What `calendar_service` presents to the stand-in.
+    pub(crate) fn calendar_rpc_credentials(&self) -> [(&'static str, String); 3] {
+        self.rpc_credentials.env(&self.rpc_credentials.calendar)
+    }
+
+    /// What `document_storage_service` presents to the stand-in.
+    pub(crate) fn document_storage_rpc_credentials(&self) -> [(&'static str, String); 3] {
+        self.rpc_credentials
+            .env(&self.rpc_credentials.document_storage)
     }
 
     /// The PostHog host the stand-in answers flag evaluations as: an origin,
@@ -485,35 +528,23 @@ async fn answer(State(routes): State<Routes>, request: Request) -> Response {
     .into_response()
 }
 
-/// What the email services present to the authentication service stand-in
-/// and pin it by: the local development certificate, on both ends. Not a
-/// secret: see `infra/local/certs/README.md`.
-pub(crate) fn authentication_rpc_credentials() -> [(&'static str, &'static str); 3] {
-    [
-        ("INTERNAL_RPC_CERTIFICATE", crate::tls::CERTIFICATE),
-        ("INTERNAL_RPC_PRIVATE_KEY", crate::tls::KEY),
-        ("INTERNAL_RPC_CA_BUNDLE", crate::tls::CERTIFICATE),
-    ]
+/// The leaves the services the stack starts present to the authentication
+/// service stand-in, and the CA bundle that trusts it.
+struct RpcCredentials {
+    ca_bundle_pem: String,
+    email: Leaf,
+    calendar: Leaf,
+    document_storage: Leaf,
 }
 
-/// The stand-in's TLS: the local development certificate, offering h2 as
-/// gRPC needs. Callers are not asked for a certificate: the stand-in
-/// answers whoever reaches it, as the scenario's own processes are the only
-/// ones that can.
-fn rpc_tls() -> Result<rustls::ServerConfig, Report> {
-    let certificates = CertificateDer::pem_slice_iter(crate::tls::CERTIFICATE.as_bytes())
-        .collect::<Result<Vec<_>, _>>()
-        .context("the local development certificate is not valid PEM")?;
-    let key = PrivateKeyDer::from_pem_slice(crate::tls::KEY.as_bytes())
-        .context("the local development key is not valid PEM")?;
-    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-    let mut config = rustls::ServerConfig::builder_with_provider(provider)
-        .with_safe_default_protocol_versions()?
-        .with_no_client_auth()
-        .with_single_cert(certificates, key)
-        .context("the local development certificate and key do not match")?;
-    config.alpn_protocols = vec![b"h2".to_vec()];
-    Ok(config)
+impl RpcCredentials {
+    fn env(&self, leaf: &Leaf) -> [(&'static str, String); 3] {
+        [
+            ("INTERNAL_RPC_CERTIFICATE", leaf.certificate_pem.clone()),
+            ("INTERNAL_RPC_PRIVATE_KEY", leaf.private_key_pem.clone()),
+            ("INTERNAL_RPC_CA_BUNDLE", self.ca_bundle_pem.clone()),
+        ]
+    }
 }
 
 /// Google access tokens, from the Gmail emulator's stand-in for the

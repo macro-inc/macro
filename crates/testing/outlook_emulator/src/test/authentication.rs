@@ -1,10 +1,18 @@
+use std::sync::Arc;
+
 use authentication_service_rpc::api::{MicrosoftGrantBinding, ReleasedMicrosoftGrant};
+use authentication_service_rpc::caller::CallerService;
+use authentication_service_rpc::client::{AuthRpcClient, InternalRpcCredentials};
 use authentication_service_rpc::{AccountLinks, ProviderTokens};
 use serde_json::Value;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
 use uuid::Uuid;
+use zeroize::Zeroizing;
 
 use super::{ADA, BOB, start};
 use crate::OutlookEmulator;
+use crate::authentication::authority::{InternalRpcAuthority, Leaf, STAND_IN_IDENTITY};
 use crate::authentication::{AuthenticationStandIn, ErrorCode, ErrorResponse, GoogleTokenSource};
 
 const SEED: &str = "mailboxes:\n  - email: ada@example.com\n    link_id: 0195A000-0000-7000-8000-00000000A11C\n    messages:\n      - subject: Hello\n";
@@ -289,4 +297,99 @@ async fn an_unknown_attempt_has_no_grant() {
         .await
         .unwrap_err();
     assert_eq!(unknown.code, ErrorCode::NotFound);
+}
+
+/// The stand-in served as the real service is: CA-signed mTLS with leaves
+/// of a throwaway CA, at the returned URL.
+async fn serve_over_tls(
+    emulator: &OutlookEmulator,
+    authority: &InternalRpcAuthority,
+    tasks: &TaskTracker,
+    shutdown: &CancellationToken,
+) -> String {
+    let leaf = authority.stand_in().unwrap();
+    let tls = macro_rpc::tls::server_config(
+        authority.ca_bundle_pem(),
+        &leaf.certificate_pem,
+        &leaf.private_key_pem,
+    )
+    .unwrap();
+    let server = emulator.authentication_rpc_server(NoGoogle).await.unwrap();
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("https://{}", listener.local_addr().unwrap());
+    tasks.spawn(server.serve_tls(listener, Arc::new(tls), tasks.clone(), shutdown.clone()));
+    url
+}
+
+/// A real client presenting `leaf` of a CA whose bundle is `ca_bundle_pem`.
+fn client(url: &str, ca_bundle_pem: &str, leaf: Leaf) -> AuthRpcClient {
+    AuthRpcClient::connect(
+        &url,
+        &STAND_IN_IDENTITY,
+        &InternalRpcCredentials {
+            certificate_pem: leaf.certificate_pem,
+            private_key_pem: Zeroizing::new(leaf.private_key_pem),
+            ca_bundle_pem: ca_bundle_pem.to_owned(),
+        },
+    )
+    .unwrap()
+}
+
+#[tokio::test]
+async fn a_real_client_reaches_the_stand_in_over_mtls_as_the_service_its_leaf_names() {
+    let (emulator, _) = start(SEED).await;
+    let authority = InternalRpcAuthority::generate().unwrap();
+    let tasks = TaskTracker::new();
+    let shutdown = CancellationToken::new();
+    let url = serve_over_tls(&emulator, &authority, &tasks, &shutdown).await;
+    let link = "0195a000-0000-7000-8000-00000000a11c";
+    let ca = authority.ca_bundle_pem();
+
+    let email = client(
+        &url,
+        ca,
+        authority.caller(CallerService::EmailService).unwrap(),
+    );
+    let token = email
+        .microsoft_access_token(binding(link), true)
+        .await
+        .unwrap();
+    assert_eq!(mailbox_of(&emulator, &token.access_token).await, ADA);
+
+    // The calendar service may ask for Outlook tokens, but not for the
+    // inbox lifecycle's disconnect token.
+    let calendar = client(
+        &url,
+        ca,
+        authority.caller(CallerService::CalendarService).unwrap(),
+    );
+    calendar
+        .microsoft_access_token(binding(link), false)
+        .await
+        .unwrap();
+    let refused = calendar
+        .microsoft_disconnect_token(binding(link))
+        .await
+        .unwrap_err();
+    assert_eq!(refused.code(), Some(ErrorCode::Forbidden));
+
+    // A leaf of another CA gets no connection.
+    let stranger = InternalRpcAuthority::generate().unwrap();
+    let outsider = client(
+        &url,
+        ca,
+        stranger.caller(CallerService::EmailService).unwrap(),
+    );
+    // It is retried as unreachable until its deadline: keep that short.
+    let unreached = outsider
+        .with_timeout(std::time::Duration::from_secs(1))
+        .completed_microsoft_grant(link.parse().unwrap(), owner(1))
+        .await
+        .unwrap_err();
+    assert_eq!(unreached.code(), None);
+
+    drop((email, calendar, outsider));
+    shutdown.cancel();
+    tasks.close();
+    tasks.wait().await;
 }
