@@ -45,8 +45,6 @@ security](../../docs/architecture/firecracker-computers-security.md).
 - Config is one TOML file written by `nix/hosts/_nixos/firecracker-host.nix`;
   hosts have no Doppler or env-var config. `agentVersion` comes from
   `FIRECRACKER_HOST_COMMIT`, set by the Nix package in `nix/tauri-desktop.nix`.
-- `GET /v1/host`'s `storagePool` is the last 10 s storage reading
-  (`upkeep::run_storage`); a failed read keeps it aging, so the control
-  plane sees it go stale and stops placing purchases here.
+- `GET /v1/host`'s `storagePool` ages on a failed read, so placement stops.
 - `src/domain/metrics.rs` metric names are a contract with
   `infra/stacks/monitoring` monitors.
