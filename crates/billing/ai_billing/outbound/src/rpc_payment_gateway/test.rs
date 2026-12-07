@@ -115,7 +115,7 @@ async fn provider_errors_are_payment_errors() {
     {
         Err(BillingError::Payment(error)) => assert_eq!(
             format!("{error:#}"),
-            "reading the subscription period from the authentication service: Internal: stripe is down"
+            "reading the subscription period from the authentication service: INTERNAL: stripe is down"
         ),
         other => panic!("expected a payment error, got {other:?}"),
     }
@@ -134,7 +134,7 @@ async fn refused_requests_are_payment_errors() {
     {
         Err(BillingError::Payment(error)) => assert_eq!(
             format!("{error:#}"),
-            "reading the subscription period from the authentication service: InvalidRequest: customer_id is empty"
+            "reading the subscription period from the authentication service: INVALID_REQUEST: customer_id is empty"
         ),
         other => panic!("expected a payment error, got {other:?}"),
     }
