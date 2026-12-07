@@ -45411,7 +45411,7 @@
         "properties": {
           "auto_accept_permissions": {
             "type": ["boolean", "null"],
-            "description": "Whether the agent's sessions approve ACP permission requests without\nasking. Omit to always prompt."
+            "description": "Whether the agent's sessions approve ACP permission requests without\nasking. Omit to follow the harness: bypass where its operator allowed\nit, otherwise prompt. Bypass always needs the harness's opt-in."
           },
           "avatar_url": {
             "type": ["string", "null"],

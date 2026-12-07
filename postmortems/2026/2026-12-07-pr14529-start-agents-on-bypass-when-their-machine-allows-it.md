@@ -42,15 +42,19 @@ every machine change. Agents on a user's own machine therefore started on
 
 A new agent on any machine that allows bypass starts on **Always bypass**, in
 the form and in `create_agent` (an explicit `autoAcceptPermissions` still
-wins). Changing the machine in the form follows the new machine's default
-instead of forcing prompt. The ceiling is unchanged: a machine that does not
-allow bypass still refuses it, at create time and at every turn. Existing
-agents keep their stored choice. The docs and the macrod README say so.
+wins). Changing the machine while creating an agent follows the new
+machine's default instead of forcing prompt; editing an agent keeps its stored
+choice. The ceiling is unchanged: a machine that does not allow bypass still
+refuses it, at create time and at every turn. Existing agents are not
+backfilled, since a stored `false` can't be told from a deliberate **Always
+prompt**. The API doc for `CreateAgentRequest`, the customer docs, the agent
+guide and the macrod README say so.
 
 ## How it was found
 
 A user report, traced by code reading from the pairing checkbox to the policy
-resolution.
+resolution. The reporter's stored rows and session trace were not read:
+production data is off limits to the fix.
 
 ## Prevention
 

@@ -5997,7 +5997,8 @@ export type CountedReaction = {
 export type CreateAgentRequest = {
     /**
      * Whether the agent's sessions approve ACP permission requests without
-     * asking. Omit to always prompt.
+     * asking. Omit to follow the harness: bypass where its operator allowed
+     * it, otherwise prompt. Bypass always needs the harness's opt-in.
      */
     auto_accept_permissions?: boolean | null;
     /**

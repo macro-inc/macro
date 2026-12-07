@@ -397,7 +397,8 @@ pub struct CreateAgentRequest {
     #[serde(default)]
     pub mcp: AgentMcpServers,
     /// Whether the agent's sessions approve ACP permission requests without
-    /// asking. Omit to always prompt.
+    /// asking. Omit to follow the harness: bypass where its operator allowed
+    /// it, otherwise prompt. Bypass always needs the harness's opt-in.
     #[serde(default)]
     pub auto_accept_permissions: Option<bool>,
     /// Whether the agent is a coding agent: a mention is answered with a magic

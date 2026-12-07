@@ -741,7 +741,7 @@ export const createAgentBody = zod
       .boolean()
       .nullish()
       .describe(
-        "Whether the agent's sessions approve ACP permission requests without\nasking. Omit to always prompt."
+        "Whether the agent's sessions approve ACP permission requests without\nasking. Omit to follow the harness: bypass where its operator allowed\nit, otherwise prompt. Bypass always needs the harness's opt-in."
       ),
     avatar_url: zod
       .string()

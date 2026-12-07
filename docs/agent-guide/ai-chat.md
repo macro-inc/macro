@@ -2597,10 +2597,11 @@ must stay hidden; subsequent live messages must still appear.
   no re-pairing. macrod has no Full Access or scope setting; its Config tab shows
   these values read-only and links to Machines.
 - **Agent permission policy.** Settings → Agents → Runtime shows `Always prompt`
-  and `Always bypass` only for local macrod harnesses. The larger `Always bypass`
-  choice is labeled `Suggested`; the label does not select it. Macrod defaults to
-  prompts; bypass requires both the machine's setting and the agent's explicit
-  choice; otherwise the form says to allow bypass in the machine's settings.
+  and `Always bypass` only for local macrod harnesses. A new agent on a
+  machine that allows bypass starts on `Always bypass` (form and server
+  default), otherwise on `Always prompt`, and the form says to allow bypass in
+  the machine's settings. Bypass needs the machine's setting at every turn;
+  existing agents keep their stored choice.
   Built-in Macro, in-memory, Cursor, and Codex runtimes always bypass and have no
   permission policy selector. The backend enforces these policies.
 

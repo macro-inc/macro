@@ -924,13 +924,13 @@ function AgentEditorPage(props: {
     rememberedMcpServers = servers;
     setMcp({ scope: 'selected', servers });
   };
-  // A machine whose operator allowed bypass (always so for a Macro computer,
-  // the team's own sandbox) runs its new agents without prompts unless
-  // someone chooses otherwise.
+  // A new agent on a machine whose operator allowed bypass (always so for a
+  // Macro computer, the team's own sandbox) runs without prompts unless
+  // someone chooses otherwise; an existing agent keeps its stored choice.
   const [autoAcceptPick, setAutoAcceptChoice] = createSignal<boolean>();
   const autoAcceptChoice = () =>
     autoAcceptPick() ??
-    (props.agent && props.agent.harness_id === harnessId()
+    (props.agent
       ? props.agent.auto_accept_permissions === true
       : selectedHarness()?.allowPermissionBypass === true);
   const allowPermissionBypass = () =>
@@ -1249,7 +1249,8 @@ function AgentEditorPage(props: {
   const handleHarnessChange = (id: string) => {
     setHarnessId(id);
     setDefaultModelId(preferredModelId(id));
-    // Follow the newly picked machine's default, not the last one's choice.
+    // A new agent follows the picked machine's default; an existing one
+    // keeps its stored choice.
     setAutoAcceptChoice(undefined);
     setCodingChoice(undefined);
   };
