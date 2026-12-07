@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE connector_event_sequences sequences\n        SET gone_at = CASE WHEN present.live THEN NULL ELSE NOW() END\n        FROM (\n            SELECT EXISTS (\n                SELECT 1 FROM connector_connections\n                WHERE connection_id = $1\n            ) AS live\n        ) present\n        WHERE sequences.connection_id = $1\n          AND (sequences.gone_at IS NOT NULL) = present.live\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9962602c34d654992f1fed85609509bf1bd3d478d29b49860cc1b8ea9ac87eee"
+}

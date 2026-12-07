@@ -261,6 +261,7 @@ impl ConnectorConnectionsRepo {
     ) -> Result<Option<(ConnectorConnectionRow, bool)>, Report> {
         let mut transaction = self.pool.begin().await.map_err(Report::new)?;
         let stored = upsert_in(&mut transaction, row, on_existing).await?;
+        mark_gone_in(&mut transaction, &row.connection_id).await?;
         transaction.commit().await.map_err(Report::new)?;
         Ok(stored)
     }
@@ -327,6 +328,7 @@ impl ConnectorConnectionsRepo {
         user: &MacroUserIdStr<'static>,
         connection_id: &str,
     ) -> Result<bool, Report> {
+        let mut transaction = self.pool.begin().await.map_err(Report::new)?;
         let result = sqlx::query!(
             r#"
             DELETE FROM connector_connections
@@ -335,9 +337,11 @@ impl ConnectorConnectionsRepo {
             user.as_ref(),
             connection_id,
         )
-        .execute(&self.pool)
+        .execute(&mut *transaction)
         .await
         .map_err(Report::new)?;
+        mark_gone_in(&mut transaction, connection_id).await?;
+        transaction.commit().await.map_err(Report::new)?;
 
         Ok(result.rows_affected() > 0)
     }
@@ -347,7 +351,7 @@ impl ConnectorConnectionsRepo {
     /// `sequence` is not above the last one applied to its connection. The
     /// change, the id and the sequence commit together, so a failure leaves
     /// the event to be retried. Each call also prunes a few event ids, and
-    /// sequences of connections that are gone, older than a week.
+    /// sequences of connections gone for over a week.
     #[tracing::instrument(skip_all, fields(event_id = %event_id, sequence = sequence), err)]
     pub(crate) async fn apply_event(
         &self,
@@ -504,6 +508,7 @@ impl ConnectorConnectionsRepo {
                 }
             }
         };
+        mark_gone_in(&mut transaction, change.connection_id()).await?;
 
         sqlx::query!(
             r#"
@@ -524,20 +529,17 @@ impl ConnectorConnectionsRepo {
         .await
         .map_err(Report::new)?;
 
-        // A live connection keeps its sequence: an event of it is refused
-        // however late it comes.
+        // A live connection keeps its sequence (its `gone_at` is NULL): an
+        // event of it is refused however late it comes. Reads only rows of
+        // gone connections, through the partial `gone_at` index.
         sqlx::query!(
             r#"
             DELETE FROM connector_event_sequences
             WHERE connection_id IN (
-                SELECT sequences.connection_id
-                FROM connector_event_sequences sequences
-                WHERE sequences.applied_at < NOW() - make_interval(days => $1)
-                  AND NOT EXISTS (
-                      SELECT 1 FROM connector_connections connections
-                      WHERE connections.connection_id = sequences.connection_id
-                  )
-                ORDER BY sequences.applied_at
+                SELECT connection_id
+                FROM connector_event_sequences
+                WHERE gone_at < NOW() - make_interval(days => $1)
+                ORDER BY gone_at
                 LIMIT $2
                 FOR UPDATE SKIP LOCKED
             )
@@ -552,6 +554,36 @@ impl ConnectorConnectionsRepo {
         transaction.commit().await.map_err(Report::new)?;
         Ok(applied)
     }
+}
+
+/// Record on `connection_id`'s sequence row, if it has one, whether its
+/// connection is gone: `gone_at` set when it first goes missing, cleared
+/// when it is back. Writes only when that flips. Every writer that adds or
+/// removes a connection calls it in its own transaction, so the prune in
+/// [`ConnectorConnectionsRepo::apply_event`] reads `gone_at` alone.
+async fn mark_gone_in(
+    transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    connection_id: &str,
+) -> Result<(), Report> {
+    sqlx::query!(
+        r#"
+        UPDATE connector_event_sequences sequences
+        SET gone_at = CASE WHEN present.live THEN NULL ELSE NOW() END
+        FROM (
+            SELECT EXISTS (
+                SELECT 1 FROM connector_connections
+                WHERE connection_id = $1
+            ) AS live
+        ) present
+        WHERE sequences.connection_id = $1
+          AND (sequences.gone_at IS NOT NULL) = present.live
+        "#,
+        connection_id,
+    )
+    .execute(&mut **transaction)
+    .await
+    .map_err(Report::new)?;
+    Ok(())
 }
 
 /// [`ConnectorConnectionsRepo::upsert`] inside `transaction`.

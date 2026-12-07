@@ -450,33 +450,56 @@ async fn an_event_older_than_its_connections_last_changes_nothing(pool: PgPool) 
     assert!(repo.list(&user(OWNER)).await.unwrap().is_empty());
 }
 
-/// The sequences of connections that are gone are pruned after a week;
-/// a live connection's is kept however old.
+async fn gone_at(pool: &PgPool, connection_id: &str) -> Option<DateTime<Utc>> {
+    sqlx::query_scalar!(
+        "SELECT gone_at FROM connector_event_sequences WHERE connection_id = $1",
+        connection_id,
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+/// The sequence of a connection gone for over a week is pruned as later
+/// events apply; a live connection's is kept however old, and one gone for
+/// less than a week is kept too.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../fixtures", scripts("users"))
 )]
 async fn old_sequences_of_gone_connections_are_pruned(pool: PgPool) {
     let repo = ConnectorConnectionsRepo::new(pool.clone());
-    repo.upsert(&row(OWNER, "live", "linear"), OnExisting::TurnOn)
+    let disconnected = |id: &str| EventChange::Disconnected {
+        user: user(OWNER),
+        connection_id: id.to_owned(),
+    };
+    for (event, sequence, id) in [("e1", 1, "live"), ("e2", 2, "gone"), ("e3", 3, "recent")] {
+        repo.apply_event(
+            event,
+            sequence,
+            &EventChange::Connected(row(OWNER, id, "linear")),
+        )
         .await
         .unwrap();
+    }
+    repo.apply_event("e4", 4, &disconnected("gone"))
+        .await
+        .unwrap();
+    repo.apply_event("e5", 5, &disconnected("recent"))
+        .await
+        .unwrap();
+    assert!(gone_at(&pool, "live").await.is_none());
+    assert!(gone_at(&pool, "gone").await.is_some());
+
     sqlx::query!(
-        "INSERT INTO connector_event_sequences (connection_id, last_sequence, applied_at) VALUES ('live', 1, NOW() - INTERVAL '30 days'), ('gone', 2, NOW() - INTERVAL '8 days'), ('recent', 3, NOW() - INTERVAL '6 days')"
+        "UPDATE connector_event_sequences SET applied_at = NOW() - INTERVAL '30 days', gone_at = gone_at - CASE connection_id WHEN 'gone' THEN INTERVAL '8 days' ELSE INTERVAL '6 days' END"
     )
     .execute(&pool)
     .await
     .unwrap();
-    repo.apply_event(
-        "new",
-        4,
-        &EventChange::Disconnected {
-            user: user(OWNER),
-            connection_id: "missing".to_owned(),
-        },
-    )
-    .await
-    .unwrap();
+    repo.apply_event("e6", 6, &disconnected("missing"))
+        .await
+        .unwrap();
 
     let kept = sqlx::query_scalar!(
         "SELECT connection_id FROM connector_event_sequences ORDER BY connection_id"
@@ -485,4 +508,53 @@ async fn old_sequences_of_gone_connections_are_pruned(pool: PgPool) {
     .await
     .unwrap();
     assert_eq!(kept, ["live", "missing", "recent"]);
+}
+
+/// A connection that comes back, by a later event or the confirmed flow,
+/// is no longer gone; one the user deletes is.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn a_connection_back_is_no_longer_gone(pool: PgPool) {
+    let repo = ConnectorConnectionsRepo::new(pool.clone());
+    let connected = EventChange::Connected(row(OWNER, "conn", "linear"));
+    let disconnected = EventChange::Disconnected {
+        user: user(OWNER),
+        connection_id: "conn".to_owned(),
+    };
+
+    repo.apply_event("e1", 1, &connected).await.unwrap();
+    assert!(gone_at(&pool, "conn").await.is_none());
+    repo.apply_event("e2", 2, &disconnected).await.unwrap();
+    let first_gone = gone_at(&pool, "conn").await.unwrap();
+
+    // A later disconnect of what is already gone keeps when it went.
+    repo.apply_event("e3", 3, &disconnected).await.unwrap();
+    assert_eq!(gone_at(&pool, "conn").await, Some(first_gone));
+
+    repo.apply_event("e4", 4, &connected).await.unwrap();
+    assert!(gone_at(&pool, "conn").await.is_none());
+
+    assert!(repo.delete(&user(OWNER), "conn").await.unwrap());
+    assert!(gone_at(&pool, "conn").await.is_some());
+
+    repo.upsert(&row(OWNER, "conn", "linear"), OnExisting::TurnOn)
+        .await
+        .unwrap();
+    assert!(gone_at(&pool, "conn").await.is_none());
+
+    // A status change of a live connection leaves it live.
+    repo.apply_event(
+        "e5",
+        5,
+        &EventChange::StatusChanged {
+            user: user(OWNER),
+            connection_id: "conn".to_owned(),
+            status: ConnectionStatus::NeedsReauth,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(gone_at(&pool, "conn").await.is_none());
 }
