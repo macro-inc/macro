@@ -1,7 +1,7 @@
 //! Text helpers shared by the Markdown and HTML preparation.
 use std::sync::LazyLock;
 
-use linkify::LinkFinder;
+use linkify::{LinkFinder, LinkKind};
 use nom::{
     IResult, Parser,
     branch::alt,
@@ -11,7 +11,13 @@ use nom::{
     sequence::delimited,
 };
 
-static LINKS: LazyLock<LinkFinder> = LazyLock::new(LinkFinder::new);
+/// URLs with or without a scheme (the client links bare hosts too), stopping
+/// at non-ASCII so text joined to a link stays text, and email addresses.
+static LINKS: LazyLock<LinkFinder> = LazyLock::new(|| {
+    let mut finder = LinkFinder::new();
+    finder.url_must_have_scheme(false).url_can_be_iri(false);
+    finder
+});
 
 /// `text[range]`, or empty for a range that is out of bounds or splits a
 /// character; ranges here come from parsers, so that never happens.
@@ -19,17 +25,36 @@ pub(crate) fn slice<R: std::slice::SliceIndex<str, Output = str>>(text: &str, ra
     text.get(range).unwrap_or_default()
 }
 
-/// `(is_link, run)` pairs covering `text`: URLs with a scheme and email
-/// addresses, as linkify finds them, and the text between.
-pub(crate) fn links(text: &str) -> impl Iterator<Item = (bool, &str)> {
-    LINKS
-        .spans(text)
-        .map(|span| (span.kind().is_some(), span.as_str()))
+/// `(is_link, run)` pairs covering `text`: links as linkify finds them, and
+/// the text between. Email matches lose non-ASCII at either end, since
+/// linkify takes CJK text joined to an address as part of it.
+pub(crate) fn links(text: &str) -> Vec<(bool, &str)> {
+    let mut runs = Vec::new();
+    for span in LINKS.spans(text) {
+        let run = span.as_str();
+        match span.kind() {
+            Some(LinkKind::Email) => {
+                let core = run.trim_matches(|value: char| !value.is_ascii());
+                let start = run.len()
+                    - run
+                        .trim_start_matches(|value: char| !value.is_ascii())
+                        .len();
+                runs.push((false, slice(run, ..start)));
+                runs.push((true, core));
+                runs.push((false, slice(run, start + core.len()..)));
+            }
+            kind => runs.push((kind.is_some(), run)),
+        }
+    }
+    runs.retain(|(_, run)| !run.is_empty());
+    runs
 }
 
 /// True when the text has a letter outside links.
 pub(crate) fn has_letters(text: &str) -> bool {
-    links(text).any(|(link, run)| !link && run.chars().any(char::is_alphabetic))
+    links(text)
+        .into_iter()
+        .any(|(link, run)| !link && run.chars().any(char::is_alphabetic))
 }
 
 /// Collapse runs of ASCII whitespace to one space.

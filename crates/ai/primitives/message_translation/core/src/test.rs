@@ -307,18 +307,105 @@ fn markdown_replies_cannot_add_links_images_mentions_or_urls() {
             .check(0, &reply)
             .unwrap_or_else(|| panic!("{reply}"));
         assert_eq!(output.matches("](").count(), 1, "{output}");
+        assert_eq!(output.matches("https://").count(), 1, "{output}");
         assert!(
             !output.contains("![")
-                && !output.contains("m-user-mention>")
-                && !output.contains("https://evil")
-                && !output.contains("@evil")
-                && !output.contains("tracker"),
+                && !output.contains("<m-user-mention>")
+                && !output.contains("a@evil"),
             "{output}"
         );
         assert!(
             output.contains("[the plan](https://example.com/plan)"),
             "{output}"
         );
+    }
+}
+
+#[test]
+fn markdown_replies_cannot_forge_mentions_or_bare_links() {
+    let mention = "<m-document-mention>{\"documentId\":\"d1\"}</m-document-mention>";
+    for (source, reply) in [
+        // A malformed stored mention: everything after it is protected.
+        (
+            format!("Hi <m-user-mention>bad</m-user-mention> then {mention} ok"),
+            None,
+        ),
+        // A tag split around a placeholder.
+        (
+            "See https://example.com/a now".to_owned(),
+            Some("<m-html-render>{\"html\":\"<b>x</b>\",\"u\":\"<x0/>\"}</m-html-render> NOW"),
+        ),
+        // A bare host the model adds.
+        (
+            "See https://example.com/a now".to_owned(),
+            Some("VOIR <x0/> evil.com/login"),
+        ),
+    ] {
+        let prepared = markdown::prepare(&source, BUDGET, false);
+        let payload = prepared.parts[0].payload.clone();
+        assert!(
+            !payload.contains("m-document") && !payload.contains("documentId"),
+            "{payload}"
+        );
+        let reply = reply.map_or_else(|| upper(&payload), ToOwned::to_owned);
+        let output = prepared
+            .check(0, &reply)
+            .unwrap_or_else(|| panic!("{reply}"));
+        assert!(
+            !output.contains("<m-html-render>") && !output.contains("evil.com"),
+            "{output}"
+        );
+    }
+    // Bare hosts in the source are protected; CJK text joined to links stays text.
+    for (source, kept) in [
+        (
+            "Docs at www.example.com and example.com/docs",
+            "www.example.com",
+        ),
+        (
+            "詳細はhttps://example.com/docsをご覧ください。",
+            "をご覧ください",
+        ),
+        ("連絡はfoo@example.comまで", "まで"),
+    ] {
+        let prepared = markdown::prepare(source, BUDGET, false);
+        let payload = &prepared.parts[0].payload;
+        assert!(!payload.contains("example.com"), "{payload}");
+        if !kept.contains("example") {
+            assert!(payload.contains(kept), "{payload}");
+        }
+    }
+    // URLs inside an HTML block are placeholders, not deleted.
+    let source = "<div>\nhttps://example.com/h and words\n</div>";
+    let prepared = markdown::prepare(source, BUDGET, false);
+    let output = prepared
+        .check(0, &upper(&prepared.parts[0].payload))
+        .unwrap_or_else(|| panic!("{}", prepared.parts[0].payload));
+    assert!(
+        output.contains("https://example.com/h AND WORDS"),
+        "{output}"
+    );
+}
+
+#[test]
+fn html_replies_cannot_escape_tables_or_nest_too_deep() {
+    let stored = "<table><tbody><tr><td>Hello there</td><td><img src=\"a.png\"> Cell</td></tr></tbody></table>";
+    let prepared = html::prepare(stored, &[], BUDGET).unwrap();
+    let payload = prepared.parts[0].payload.clone();
+    assert!(prepared.check(0, &upper(&payload)).is_some(), "{payload}");
+    let deep = format!("{}x{}", "<span>".repeat(3000), "</span>".repeat(3000));
+    for reply in [
+        // Text directly in a row is moved out of the table by a parser.
+        payload.replace("</td></tr>", "</td>HOLA</tr>"),
+        // A placeholder moved from its cell to the row.
+        payload
+            .replace("<x0/>", "")
+            .replace("</td></tr>", "</td><x0/></tr>"),
+        // Cells reordered.
+        payload.replacen("<td i=\"3\">", "<td i=\"9\">", 1),
+        payload.replace("</tr>", &format!("{deep}</tr>")),
+    ] {
+        assert!(prepared.check(0, &reply).is_none(), "{reply}");
     }
 }
 

@@ -7,9 +7,10 @@
 //! placeholders. A reply is parsed with html5ever in the context of the part's
 //! parent; elements map back to originals by `i` (keeping only the original
 //! tag and attributes), unknown elements are unwrapped and script-like ones
-//! dropped. Every indexed element and placeholder must come back exactly once,
-//! indexed elements under the same indexed parent. All HTML is written by
-//! html5ever's serializer.
+//! dropped. Every indexed element and placeholder must come back exactly once
+//! under the same indexed parent; table parts keep their order and no text may
+//! sit directly in table structure. All HTML is written by html5ever's
+//! serializer.
 use std::collections::HashMap;
 use std::io::Write;
 
@@ -32,6 +33,10 @@ use super::text::{collapse_whitespace, has_letters, links};
 const TABLE: &[&str] = &[
     "caption", "col", "colgroup", "table", "tbody", "td", "tfoot", "th", "thead", "tr",
 ];
+/// Table structure whose text children a parser moves out of the table.
+const TABLE_PARENTS: &[&str] = &["colgroup", "table", "tbody", "tfoot", "thead", "tr"];
+/// Deepest reply nesting mapped; a deeper reply is rejected.
+const MAX_REPLY_DEPTH: usize = 512;
 /// Never translated: sent as placeholders, restored verbatim.
 const OPAQUE: &[&str] = &[
     "area", "audio", "br", "button", "canvas", "code", "embed", "hr", "iframe", "img", "input",
@@ -222,34 +227,17 @@ pub(crate) fn prepare(
     Ok(prepared)
 }
 
-/// Element indexes and their indexed parents, and placeholders, sorted.
-fn census(
-    items: &[Item],
-    parent: Option<usize>,
-    elements: &mut Vec<(usize, Option<usize>)>,
-    placeholders: &mut Vec<usize>,
-) {
-    for item in items {
-        match item {
-            Item::Element(index, children) => {
-                elements.push((*index, parent));
-                census(children, Some(*index), elements, placeholders);
-            }
-            Item::Placeholder(index) => placeholders.push(*index),
-            Item::Text(_) => {}
-        }
-    }
-}
-
-fn sorted_census(
-    items: &[Item],
-    parent: Option<usize>,
-) -> (Vec<(usize, Option<usize>)>, Vec<usize>) {
-    let (mut elements, mut placeholders) = (Vec::new(), Vec::new());
-    census(items, parent, &mut elements, &mut placeholders);
-    elements.sort_unstable();
-    placeholders.sort_unstable();
-    (elements, placeholders)
+/// What a reply must keep: each element and placeholder with its indexed
+/// parent (sorted), table parts in order, no text directly in table structure,
+/// and letters beside a table only where they were (a parser moves text out of
+/// a table to just before it).
+#[derive(Debug, Default, PartialEq)]
+struct Census {
+    elements: Vec<(usize, Option<usize>)>,
+    placeholders: Vec<(usize, Option<usize>)>,
+    table: Vec<usize>,
+    stray_text: bool,
+    beside_table: Vec<Option<usize>>,
 }
 
 fn letters_in(items: &[Item]) -> bool {
@@ -261,6 +249,47 @@ fn letters_in(items: &[Item]) -> bool {
 }
 
 impl Prepared {
+    fn tag(&self, index: usize) -> &str {
+        self.elements
+            .get(index)
+            .map_or("", |element| element.name.local.as_ref())
+    }
+
+    fn census(&self, items: &[Item], parent: Option<usize>, census: &mut Census) {
+        let in_table = parent.is_some_and(|index| TABLE_PARENTS.contains(&self.tag(index)));
+        let table_child = items.iter().any(
+            |item| matches!(item, Item::Element(index, _) if TABLE.contains(&self.tag(*index))),
+        );
+        let letters = items
+            .iter()
+            .any(|item| matches!(item, Item::Text(text) if has_letters(text)));
+        if table_child && letters {
+            census.beside_table.push(parent);
+        }
+        for item in items {
+            match item {
+                Item::Element(index, children) => {
+                    census.elements.push((*index, parent));
+                    if TABLE.contains(&self.tag(*index)) {
+                        census.table.push(*index);
+                    }
+                    self.census(children, Some(*index), census);
+                }
+                Item::Placeholder(index) => census.placeholders.push((*index, parent)),
+                Item::Text(text) => census.stray_text |= in_table && !text.trim().is_empty(),
+            }
+        }
+    }
+
+    fn sorted_census(&self, items: &[Item], parent: Option<usize>) -> Census {
+        let mut census = Census::default();
+        self.census(items, parent, &mut census);
+        census.elements.sort_unstable();
+        census.placeholders.sort_unstable();
+        census.beside_table.sort_unstable();
+        census
+    }
+
     fn placeholder(&mut self, html: String) -> Item {
         self.placeholders.push(html);
         Item::Placeholder(self.placeholders.len() - 1)
@@ -326,10 +355,7 @@ impl Prepared {
                 });
                 let mut children = Vec::new();
                 if has_letters {
-                    let in_table = matches!(
-                        tag,
-                        "table" | "thead" | "tbody" | "tfoot" | "tr" | "colgroup"
-                    );
+                    let in_table = TABLE_PARENTS.contains(&tag);
                     for child in node.children() {
                         children.extend(self.convert(child, regions, letters, in_table, pre)?);
                     }
@@ -463,22 +489,30 @@ impl Prepared {
     }
 
     /// Map a parsed reply node back to items.
-    fn reply_items(&self, node: NodeRef<'_, Node>, output: &mut Vec<Item>) {
+    fn reply_items(
+        &self,
+        node: NodeRef<'_, Node>,
+        depth: usize,
+        output: &mut Vec<Item>,
+    ) -> Option<()> {
+        if depth > MAX_REPLY_DEPTH {
+            return None;
+        }
         match node.value() {
             Node::Text(text) => output.push(Item::Text(text.to_string())),
             Node::Element(element) => {
                 let tag = element.name();
                 if DROP.contains(&tag) {
-                    return;
+                    return Some(());
                 }
                 // A placeholder written `<xN/>` parses as an open tag that
                 // swallows what follows: put those siblings back after it.
                 if let Some(index) = placeholder_tag(tag) {
                     output.push(Item::Placeholder(index));
                     for child in node.children() {
-                        self.reply_items(child, output);
+                        self.reply_items(child, depth + 1, output)?;
                     }
-                    return;
+                    return Some(());
                 }
                 let known = element
                     .attr("i")
@@ -488,7 +522,7 @@ impl Prepared {
                 let mut children = Vec::new();
                 if known.is_none_or(|(_, original)| original.verbatim.is_none()) {
                     for child in node.children() {
-                        self.reply_items(child, &mut children);
+                        self.reply_items(child, depth + 1, &mut children)?;
                     }
                 }
                 match known {
@@ -499,11 +533,12 @@ impl Prepared {
             }
             _ => {}
         }
+        Some(())
     }
 
     /// The parsed and mapped reply for `part`, when every element and
-    /// placeholder of the part came back exactly once, elements under the same
-    /// parent.
+    /// placeholder of the part came back exactly once under the same parent,
+    /// table parts in order and no text directly in table structure.
     pub(crate) fn check(&self, part: usize, reply: &str) -> Option<Checked> {
         let part = self.parts.get(part)?;
         let context = match part.parent {
@@ -519,10 +554,11 @@ impl Prepared {
         .one(reply);
         let mut items = Vec::new();
         for child in parsed.root_element().children() {
-            self.reply_items(child, &mut items);
+            self.reply_items(child, 0, &mut items)?;
         }
-        (sorted_census(&items, part.parent) == sorted_census(self.run(part)?, part.parent))
-            .then_some(Checked(items))
+        (self.sorted_census(&items, part.parent)
+            == self.sorted_census(self.run(part)?, part.parent))
+        .then_some(Checked(items))
     }
 
     /// The body with each part replaced by its checked translation (or its

@@ -7,6 +7,11 @@
 use std::ops::Range;
 
 use mention_utils::parse::{ParsedXmlText, TextSegment};
+use nom::{
+    Parser as _,
+    bytes::complete::{tag, tag_no_case, take_till},
+    combinator::{recognize, verify},
+};
 use pulldown_cmark::{Event, LinkType, Options, Parser, Tag, TagEnd};
 
 use super::text::{Token, has_letters, links, slice, tokens};
@@ -37,22 +42,65 @@ pub(crate) struct Prepared {
     originals: Vec<String>,
 }
 
-/// Byte ranges of the message's mention tags.
+/// Whether `text` opens an `<m-…>` tag, which the client's import reads.
+fn opens_tag(text: &str) -> bool {
+    tag_no_case::<_, _, nom::error::Error<&str>>("<m-")
+        .parse(text)
+        .is_ok()
+}
+
+/// The length of a self-closing `<m-…/>` tag at the start of `text`, which the
+/// client's import (it reads only paired tags) leaves as text.
+fn self_closing_tag(text: &str) -> Option<usize> {
+    verify(
+        recognize::<_, nom::error::Error<&str>, _>((
+            tag_no_case("<m-"),
+            take_till(|value| value == '<' || value == '>'),
+            tag(">"),
+        )),
+        |tag: &str| tag.ends_with("/>"),
+    )
+    .parse(text)
+    .ok()
+    .map(|(_, tag)| tag.len())
+}
+
+/// Byte ranges of the message's mention tags. `mention_utils` keeps the rest
+/// of the text after a tag it cannot parse: past a self-closing one, parsing
+/// starts again; from any other, the rest is protected whole.
 fn mention_ranges(source: &str) -> Vec<Range<usize>> {
     let mut ranges = Vec::new();
-    let mut position = 0;
-    for segment in ParsedXmlText::parse_lenient(source).0 {
-        if let TextSegment::Plain(text) = segment {
-            // Plain segments borrow from `source`; what lies between them is a tag.
-            let start = (text.as_ptr() as usize).saturating_sub(source.as_ptr() as usize);
-            if start > position {
-                ranges.push(position..start);
+    let mut base = 0;
+    'parse: while base < source.len() {
+        let text = slice(source, base..);
+        let mut position = 0;
+        for segment in ParsedXmlText::parse_lenient(text).0 {
+            if let TextSegment::Plain(plain) = segment {
+                // Plain segments borrow from `text`; what lies between them is a tag.
+                let start = (plain.as_ptr() as usize).saturating_sub(text.as_ptr() as usize);
+                if start > position {
+                    ranges.push(base + position..base + start);
+                }
+                if opens_tag(plain) {
+                    match self_closing_tag(plain) {
+                        Some(length) => {
+                            ranges.push(base + start..base + start + length);
+                            base += start + length;
+                            continue 'parse;
+                        }
+                        None => {
+                            ranges.push(base + start..source.len());
+                            break 'parse;
+                        }
+                    }
+                }
+                position = start + plain.len();
             }
-            position = start + text.len();
         }
-    }
-    if position < source.len() {
-        ranges.push(position..source.len());
+        if position < text.len() {
+            ranges.push(base + position..source.len());
+        }
+        break;
     }
     ranges
 }
@@ -106,7 +154,7 @@ fn protected_ranges(source: &str, email: bool) -> Vec<Range<usize>> {
                     ranges.push(label + 1..outer.end);
                 }
             }
-            Event::Text(_) => {
+            Event::Text(_) | Event::Html(_) => {
                 let mut offset = range.start;
                 for (link, run) in links(slice(source, range)) {
                     if link {
@@ -202,10 +250,12 @@ fn placeholders(text: &str) -> Vec<usize> {
     found
 }
 
-/// Model text with what it may not add taken out: mention tags, URLs and
-/// email addresses (every original one is a placeholder), and the `](` and
-/// `![` that would open a link or image (an original link's `](` is in its
-/// placeholder, an image is one).
+/// Model text made inert where it could add markup: every original mention,
+/// link and image is a placeholder, so any here is invented. Parsed mention
+/// tags are dropped and any other `<m-` loses its `<`; links keep their text
+/// with `.`, `:` and `@` escaped, so neither CommonMark nor the client links
+/// them; `](` and `![` are escaped (the client's import reads them before
+/// unescaping).
 fn clean(text: &str) -> String {
     let mut plain = String::with_capacity(text.len());
     for segment in ParsedXmlText::parse_lenient(text).0 {
@@ -213,9 +263,23 @@ fn clean(text: &str) -> String {
             plain.push_str(run);
         }
     }
-    links(&plain)
-        .filter(|(link, _)| !link)
-        .map(|(_, run)| run)
+    let mut inert = String::with_capacity(plain.len());
+    for (index, value) in plain.char_indices() {
+        if !(value == '<' && opens_tag(slice(&plain, index..))) {
+            inert.push(value);
+        }
+    }
+    links(&inert)
+        .into_iter()
+        .map(|(link, run)| {
+            if link {
+                run.replace('.', "\\.")
+                    .replace(':', "\\:")
+                    .replace('@', "\\@")
+            } else {
+                run.to_owned()
+            }
+        })
         .collect::<String>()
         .replace("](", "]\\(")
         .replace("![", "!\\[")
@@ -259,17 +323,22 @@ pub(crate) fn prepare(source: &str, budget: usize, email: bool) -> Prepared {
                 Token::Placeholder(..) => false,
             }),
             placeholders: placeholders(&text),
-            blocks: blocks(&text),
+            blocks: Vec::new(),
             payload: text,
         });
         position = group.end;
     }
     gaps.push(slice(&payload, position..).to_owned());
-    Prepared {
-        parts,
+    let mut prepared = Prepared {
+        parts: Vec::new(),
         gaps,
         originals,
+    };
+    for part in &mut parts {
+        part.blocks = blocks(&prepared.restore(&part.payload, false).unwrap_or_default());
     }
+    prepared.parts = parts;
+    prepared
 }
 
 impl Prepared {
@@ -287,12 +356,14 @@ impl Prepared {
     }
 
     /// The translated part with placeholders restored, when it keeps every
-    /// placeholder exactly once and the original blocks.
+    /// placeholder exactly once and, restored, the original blocks.
     pub(crate) fn check(&self, part: usize, reply: &str) -> Option<String> {
         let part = self.parts.get(part)?;
-        (placeholders(reply) == part.placeholders && blocks(reply) == part.blocks)
-            .then(|| self.restore(reply, true))
-            .flatten()
+        if placeholders(reply) != part.placeholders {
+            return None;
+        }
+        let restored = self.restore(reply, true)?;
+        (blocks(&restored) == part.blocks).then_some(restored)
     }
 
     /// The message with each part replaced by its checked translation, or its
