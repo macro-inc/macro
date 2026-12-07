@@ -250,7 +250,12 @@ async fn connect(
     let peer = identity.map(PeerIdentity::new);
     tokio::spawn(async move {
         server
-            .serve_connection_from(server_io, peer, TaskTracker::new(), CancellationToken::new())
+            .serve_connection_from(
+                server_io,
+                peer,
+                TaskTracker::new(),
+                CancellationToken::new(),
+            )
             .await
     });
 

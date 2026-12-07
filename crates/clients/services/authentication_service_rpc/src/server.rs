@@ -90,7 +90,10 @@ fn authorize<Message>(request: &Request<Message>, rpc: Rpc) -> Result<(), Status
             rpc = <&str>::from(rpc),
             "rpc caller not allowed"
         );
-        return Err(refused(rpc, &format!("{} may not call it", <&str>::from(caller))));
+        return Err(refused(
+            rpc,
+            &format!("{} may not call it", <&str>::from(caller)),
+        ));
     }
     Ok(())
 }

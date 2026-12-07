@@ -7,14 +7,7 @@ use tonic::Code;
 /// Why the authentication service refused or failed a call. Its string form
 /// is its `ErrorInfo` reason.
 #[derive(
-    Debug,
-    Clone,
-    Copy,
-    PartialEq,
-    Eq,
-    strum::Display,
-    strum::IntoStaticStr,
-    strum::EnumString,
+    Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::IntoStaticStr, strum::EnumString,
 )]
 #[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
 pub enum ErrorCode {
@@ -57,7 +50,6 @@ impl ErrorCodes for AuthErrors {
             ErrorCode::Internal => Code::Internal,
         }
     }
-
 
     fn invalid_argument() -> ErrorCode {
         ErrorCode::InvalidRequest

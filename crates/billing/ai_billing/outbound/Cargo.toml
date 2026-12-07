@@ -14,7 +14,6 @@ workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 ai_billing_core = { workspace = true, default-features = false }
 anyhow = { workspace = true }
 async-stripe = { workspace = true, default-features = false, features = ["billing", "checkout", "runtime-tokio-hyper"] }
-authentication_service_client = { workspace = true }
 chrono = { workspace = true }
 macro_user_id = { workspace = true, features = ["schema"] }
 macro_uuid = { workspace = true }
@@ -22,7 +21,6 @@ rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 sqlx = { workspace = true }
-thiserror = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 ai_usage_core = {workspace = true, default-features = false}
@@ -31,7 +29,6 @@ roles_and_permissions_core = {workspace = true,  default-features = false}
 roles_and_permissions_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
-ai_billing_inbound = { workspace = true, default-features = false }
 futures = { workspace = true }
 teams_outbound = { workspace = true, default-features = false, features = ["ai_billing"] }
 macro_db_migrator = { workspace = true }

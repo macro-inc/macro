@@ -37,6 +37,5 @@ mod generated {
 
     /// The encoded `FileDescriptorSet` of `internal.proto` and its imports,
     /// for the reflection service.
-    pub const FILE_DESCRIPTOR_SET: &[u8] =
-        include_bytes!(env!("MACRO_RPC_DESCRIPTOR_SET"));
+    pub const FILE_DESCRIPTOR_SET: &[u8] = include_bytes!(env!("MACRO_RPC_DESCRIPTOR_SET"));
 }

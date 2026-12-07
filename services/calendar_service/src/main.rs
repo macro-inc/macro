@@ -16,7 +16,8 @@ use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use macro_entrypoint::MacroEntrypoint;
 use macro_env::Environment;
 use service_urls::{
-    AppServiceUrl, AuthServiceRpcIdentity, AuthServiceRpcUrl, ConnectionGatewayUrl, DocumentStorageServiceUrl,
+    AppServiceUrl, AuthServiceRpcIdentity, AuthServiceRpcUrl, ConnectionGatewayUrl,
+    DocumentStorageServiceUrl,
 };
 use sqlx::postgres::PgPoolOptions;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
