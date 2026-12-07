@@ -393,12 +393,6 @@ async fn a_malformed_request_is_refused_as_invalid_without_reaching_the_service(
             .await
             .unwrap_err(),
         repos
-            .delete_repo(proto::DeleteRepoRequest {
-                agent_user_id: "agent@example.com".to_owned(),
-            })
-            .await
-            .unwrap_err(),
-        repos
             .set_profile(proto::SetProfileRequest {
                 agent_user_id: AGENT.to_owned(),
                 team_id: TEAM.to_owned(),
@@ -427,6 +421,17 @@ async fn a_malformed_request_is_refused_as_invalid_without_reaching_the_service(
             Some(ErrorCode::InvalidRequest)
         );
     }
+    // As the HTTP route answered 404, an id that names no user names no repo.
+    let unknown = repos
+        .delete_repo(proto::DeleteRepoRequest {
+            agent_user_id: "agent@example.com".to_owned(),
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(
+        RpcError::<crate::HarnessErrors>::from_status(&unknown, false).code(),
+        Some(ErrorCode::NotFound)
+    );
     assert!(harness.calls().is_empty());
 }
 

@@ -18,7 +18,7 @@ use tonic::{Request, Response, Status};
 use crate::api::{AgentRepo, PersonaSeed, ProfileChange, ProfileCommit, RepoToken};
 use crate::caller::{CallerService, Rpc};
 use crate::convert;
-use crate::errors::{ErrorResponse, HarnessErrors};
+use crate::errors::{ErrorCode, ErrorResponse, HarnessErrors};
 use crate::generated as proto;
 use crate::generated::agent_repos_server::AgentReposServer;
 use crate::generated::owned_entities_server::OwnedEntitiesServer;
@@ -142,8 +142,14 @@ where
         request: Request<proto::DeleteRepoRequest>,
     ) -> Result<Response<proto::DeleteRepoResponse>, Status> {
         authorize(&request, Rpc::DeleteRepo)?;
+        // As over HTTP, an id that names no user names no repo.
         let agent = convert::macro_user_id(request.into_inner().agent_user_id, "agent_user_id")
-            .map_err(malformed)?;
+            .map_err(|_| {
+                status(ErrorResponse::new(
+                    ErrorCode::NotFound,
+                    "no such agent repo",
+                ))
+            })?;
         self.inner.delete_repo(agent).await.map_err(status)?;
         Ok(Response::new(proto::DeleteRepoResponse {}))
     }

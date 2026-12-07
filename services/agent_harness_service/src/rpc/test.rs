@@ -55,3 +55,37 @@ fn only_a_well_formed_repo_token_reaches_agent_git() {
     let refused = super::repo_token(&RepoToken::new("mrt_short").unwrap()).unwrap_err();
     assert_eq!(refused.code, ErrorCode::InvalidRequest);
 }
+
+#[test]
+fn a_draining_replica_is_retryable_and_other_session_failures_are_internal() {
+    let id = agent_session_core::model::AgentSessionId::new_from_uuid(uuid::Uuid::now_v7());
+    assert_eq!(
+        super::session_error(
+            &agent_session_core::error::AgentSessionError::Draining(id),
+            "x"
+        )
+        .code,
+        ErrorCode::Busy
+    );
+    assert_eq!(
+        super::session_error(
+            &agent_session_core::error::AgentSessionError::FencedOut(id),
+            "x"
+        )
+        .code,
+        ErrorCode::Internal
+    );
+}
+
+#[test]
+fn a_connector_failure_keeps_the_class_the_connectors_routes_answer() {
+    use connectors_core::models::ConnectorsError;
+    assert_eq!(
+        super::connectors_error(&ConnectorsError::EmptyName).code,
+        ErrorCode::InvalidRequest
+    );
+    assert_eq!(
+        super::connectors_error(&ConnectorsError::Internal(rootcause::report!("down"))).code,
+        ErrorCode::Internal
+    );
+}

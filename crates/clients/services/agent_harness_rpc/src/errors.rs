@@ -23,6 +23,9 @@ pub enum ErrorCode {
     NotAnAgent,
     /// The request is malformed.
     InvalidRequest,
+    /// A connection is in a state this call cannot change: its owner has to
+    /// sign in again first.
+    Conflict,
     /// The repo or the harness is busy; retry shortly.
     Busy,
     /// The harness failed.
@@ -42,9 +45,10 @@ impl ErrorCodes for HarnessErrors {
     fn grpc_code(code: ErrorCode) -> Code {
         match code {
             ErrorCode::NotFound => Code::NotFound,
-            ErrorCode::TeamMismatch | ErrorCode::MissingCreator | ErrorCode::NotAnAgent => {
-                Code::FailedPrecondition
-            }
+            ErrorCode::TeamMismatch
+            | ErrorCode::MissingCreator
+            | ErrorCode::NotAnAgent
+            | ErrorCode::Conflict => Code::FailedPrecondition,
             ErrorCode::InvalidToken => Code::PermissionDenied,
             ErrorCode::InvalidRequest => Code::InvalidArgument,
             ErrorCode::Busy => Code::Unavailable,

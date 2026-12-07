@@ -13,9 +13,11 @@ use agent_harness_rpc::api::{
     RepoToken,
 };
 use agent_harness_rpc::{ErrorCode, ErrorResponse};
+use agent_session_core::error::AgentSessionError;
 use agent_session_core::model::AgentSessionId;
 use agent_session_core::ports::AgentSessionNotificationRecipient;
 use anyhow::Context as _;
+use connectors_core::models::ConnectorsError;
 use futures::future::BoxFuture;
 use macro_rpc::tls::InternalRpcCredentials;
 use shared_entity_registry::OwnedPurgeOutcome;
@@ -99,6 +101,38 @@ pub(crate) struct HarnessRpc<Git, Sessions> {
     pub actions: Arc<dyn OwnedActions>,
     /// Agent teammates' connections.
     pub connections: Arc<dyn AgentConnections>,
+}
+
+/// A session error as the session routes answer it: a draining replica is
+/// worth retrying elsewhere, anything else failed.
+fn session_error(error: &AgentSessionError, what: &'static str) -> ErrorResponse {
+    match error {
+        AgentSessionError::Draining(_) => ErrorResponse::new(ErrorCode::Busy, what),
+        _ => {
+            tracing::error!(error = ?error, "{what}");
+            internal(what)
+        }
+    }
+}
+
+/// A connector error as the `/connectors` routes answer it.
+fn connectors_error(error: &ConnectorsError) -> ErrorResponse {
+    const WHAT: &str = "unable to remove the agent's connections";
+    match error {
+        ConnectorsError::UnknownApp(_) | ConnectorsError::NotFound(_) => {
+            ErrorResponse::new(ErrorCode::NotFound, WHAT)
+        }
+        ConnectorsError::NeedsReauth(_) | ConnectorsError::SignedInAccountOnly(_) => {
+            ErrorResponse::new(ErrorCode::Conflict, WHAT)
+        }
+        ConnectorsError::NonPublicServer(_)
+        | ConnectorsError::NotHttps(_)
+        | ConnectorsError::EmptyName => ErrorResponse::new(ErrorCode::InvalidRequest, WHAT),
+        ConnectorsError::Internal(_) => {
+            tracing::error!(error = ?error, "{WHAT}");
+            internal(WHAT)
+        }
+    }
 }
 
 fn internal(what: &'static str) -> ErrorResponse {
@@ -273,10 +307,7 @@ where
             .purge_owned_session(AgentSessionId::new_from_uuid(id), &owner)
             .await
             .map(purge_outcome)
-            .map_err(|error| {
-                tracing::error!(error = ?error, "unable to purge the owned agent session");
-                internal("unable to purge the owned agent session")
-            })
+            .map_err(|error| session_error(&error, "unable to purge the owned agent session"))
     }
 
     #[tracing::instrument(name = "agent_harness_rpc.purge_owned_scheduled_action", skip_all, fields(%id, owner.kind = ?owner.owner_type()), err)]
@@ -303,10 +334,7 @@ where
         self.sessions
             .delete_user_sessions(user)
             .await
-            .map_err(|error| {
-                tracing::error!(error = ?error, "unable to delete the user's agent sessions");
-                internal("unable to delete the user's agent sessions")
-            })
+            .map_err(|error| session_error(&error, "unable to delete the user's agent sessions"))
     }
 
     #[tracing::instrument(
@@ -332,10 +360,10 @@ where
         let account = connectors_core::models::AgentAccount::new(agent).ok_or_else(|| {
             ErrorResponse::new(ErrorCode::NotAnAgent, "not an agent teammate's account")
         })?;
-        self.connections.remove_all(account).await.map_err(|error| {
-            tracing::error!(error = ?error, "unable to remove the agent's connections");
-            internal("unable to remove the agent's connections")
-        })
+        self.connections
+            .remove_all(account)
+            .await
+            .map_err(|error| connectors_error(&error))
     }
 }
 
