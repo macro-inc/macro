@@ -1,0 +1,25 @@
+crates/platform/config/service_urls/src/endpoints.rs
+  s_2a3e5fa0ce1a19::t_548f5d57f2c846 162-186,613-616,681-682,726-727
+docs/development/service-urls.md
+  s_2a3e5fa0ce1a19::t_548f5d57f2c846 41-49
+crates/platform/config/service_urls/src/test.rs
+  s_2a3e5fa0ce1a19::t_548f5d57f2c846 862-863
+infra/packages/shared/src/service_urls.ts
+  s_2a3e5fa0ce1a19::t_548f5d57f2c846 32-35,78-79,112-113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a9adc2cb4d2acb5599a55abfafb69dd2cb3e9739",
+  "prompts": {},
+  "sessions": {
+    "s_2a3e5fa0ce1a19": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d5935845-3f33-4ef1-b990-2d178f7d49e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
