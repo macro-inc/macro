@@ -89,8 +89,9 @@ for (const composer of COMPOSERS) {
   });
 }
 
-// AI usage beside the model control, and the notice above the composer once
-// it runs low or out (the fixtures' `?usage`; `&light` for the light theme).
+// AI usage beside the model control, and on desktop the notice above the
+// composer once it runs low or out (the fixtures' `?usage`; `&light` for the
+// light theme). Touch shows only the ring, which opens a dialog.
 const USAGE_LEVELS = [
   { level: 'ok', query: '', meter: /^AI usage: 40% of this month used/ },
   {
@@ -148,6 +149,35 @@ async function expectOneLineNotice(
   }).toPass({ timeout: 5_000 });
 }
 
+/**
+ * Touch: no notice line; pressing the ring opens a dialog that says the same
+ * as its label, and a tap outside it dismisses it.
+ */
+async function expectUsageDialog(page: Page, meter: RegExp, shot?: string) {
+  await expect(page.getByTestId('chat-usage-notice')).toHaveCount(0);
+  await page.getByRole('button', { name: meter }).click();
+  const dialog = page.getByRole('dialog', { name: 'AI usage' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText(meter)).toBeVisible();
+  await expect(
+    dialog.getByRole('button', { name: 'View usage' })
+  ).toBeVisible();
+  if (shot) await page.screenshot({ path: shot });
+  // A backdrop tap before the phone's drawer has slid all the way up wedges
+  // the drawer library in its closing state; a person can't tap that fast.
+  await expect
+    .poll(() =>
+      dialog.evaluate(
+        (element) =>
+          !element.hasAttribute('data-transitioning') &&
+          new DOMMatrix(getComputedStyle(element).transform).m42 === 0
+      )
+    )
+    .toBe(true);
+  await page.mouse.click(8, 8);
+  await expect(dialog).toHaveCount(0);
+}
+
 for (const composer of COMPOSERS.slice(0, 2)) {
   test(`the ${composer.name} composer shows AI usage and warns as it runs out`, async ({
     page,
@@ -165,12 +195,13 @@ for (const composer of COMPOSERS.slice(0, 2)) {
           await expect(meter).toBeVisible();
           await expect(meter).toHaveAttribute('data-usage-level', usage.level);
           const notice = page.getByTestId('chat-usage-notice');
-          if (usage.level === 'ok') await expect(notice).toHaveCount(0);
+          if (info.project.name !== 'desktop')
+            await expectUsageDialog(page, usage.meter);
+          else if (usage.level === 'ok') await expect(notice).toHaveCount(0);
           else {
             await expectOneLineNotice(page, usage);
             // A desktop composer has room for the whole sentence.
-            if (info.project.name === 'desktop')
-              await expect(notice).toHaveAttribute('data-fit', 'full');
+            await expect(notice).toHaveAttribute('data-fit', 'full');
           }
           // The meter never pushes Send out of the composer.
           await expectInside(page, 'Send');
@@ -186,7 +217,7 @@ for (const composer of COMPOSERS.slice(0, 2)) {
 }
 
 // The new-conversation composer (Home and the Agents page; the phone's
-// floating accessory composer on touch) warns the same way.
+// floating accessory composer on touch) shows usage the same way.
 test('the new-conversation composer shows AI usage running low or out', async ({
   page,
 }, info) => {
@@ -200,12 +231,20 @@ test('the new-conversation composer shows AI usage running low or out', async ({
       await page.goto(
         `/?${touch ? 'compact&' : ''}${usage.query}${theme === 'light' ? '&light' : ''}`
       );
-      await expectOneLineNotice(page, usage);
+      if (!touch) await expectOneLineNotice(page, usage);
       // Touch shows the composer's controls once the editor has had focus.
       await page.getByRole('textbox').first().click();
       await expect(
         page.getByRole('button', { name: usage.meter })
       ).toBeVisible();
+      if (touch)
+        await expectUsageDialog(
+          page,
+          usage.meter,
+          info.outputPath(
+            `usage-dialog-${usage.level}-${theme}-new-chat-${info.project.name}.png`
+          )
+        );
       await page.screenshot({
         path: info.outputPath(
           `usage-${usage.level}-${theme}-new-chat-${info.project.name}.png`
@@ -219,7 +258,8 @@ test('the new-conversation composer shows AI usage running low or out', async ({
 // sentence and then View usage rather than a second line.
 test('the usage notice shortens instead of wrapping in a narrow composer', async ({
   page,
-}) => {
+}, info) => {
+  test.skip(info.project.name !== 'desktop', 'Touch shows no notice.');
   await open(page, 'block&usage=low');
   for (const width of [240, 200, 160]) {
     await page.setViewportSize({ width, height: 800 });
