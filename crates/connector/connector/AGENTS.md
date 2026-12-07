@@ -20,36 +20,6 @@ The connector service, as a hexagonal family. Layers: [`core`](core/AGENTS.md), 
 
 ## Interface changes
 
-Changes to the frozen interfaces (`core/src/ports`, `provider.rs`,
-`provider_def.rs`, `model.rs`) after Eric approved them on 2026-12-06, each
-with why. Only the project manager makes them.
-
-- 2026-12-06: `rustfmt` applied to the frozen files; formatting only, no
-  token changed. Why: `cargo fmt --check` must be clean for the connector
-  crates.
-
-- 2026-12-06: `ConnectDef::McpOauth` gains `scopes` and `params` (both
-  optional, same meaning as in `Oauth2Code`). Why: Macro Connect sends
-  per-app scopes (Airtable, Trello, Typeform, Coda, Exa, Float…) and fixed
-  parameters (Granola's `prompt=login`) on MCP authorizations, and the URL
-  goldens require the same authorize URLs.
-- 2026-12-06: `Connect::confirm(user, session, code) -> Connection`
-  (default: `Unavailable`, fail closed). Why: review #1 finding A, login
-  CSRF: hosted flows weren't bound to the Macro user who started them, so a
-  forwarded connect link stored the victim's grant under the attacker's
-  account. Per RFC 6749 §10.12 and RFC 9700 §4.7 the callback now parks the
-  grant and Macro's signed-in web app confirms it with a one-time code.
-  Eric approved this change.
-- 2026-12-06: `Caller` (user, and the token's `agent_id`, `routine_id`,
-  `token_id`), `MacroTokens::verify_caller` and `Proxy::call_as` (both
-  defaulting to the user alone), and optional `agent_id`, `routine_id`,
-  `token_id` on `AuditEntry`. Additive. Why: D4, the connector token
-  replaces Macro's JWTs at the edge, and the audit must say which agent or
-  routine made a call and with which token. Approved by the launch manager
-  per D4.
-- 2026-12-06: `SessionRepo::swap_state(id, expected, new) -> bool`
-  (default: `Unavailable`, never a racing read-then-write). Why:
-  `Connect::confirm` spent the parked grant with a read, a check and
-  `set_state`, so two confirms at once could both store and publish
-  `Connected` twice; it now spends it with a compare-and-swap and the loser
-  is `Invalid`. Approved by the launch manager.
+Every change to the frozen interfaces since Eric approved them, with why:
+[INTERFACE_CHANGES.md](INTERFACE_CHANGES.md). Only the project manager
+approves one; add its entry there in the same change.

@@ -8,8 +8,7 @@ verifies is in `src/events.rs`, the secret's JSON shape in `src/secrets.rs`.
 
 - `AesSealer`, `KmsVault` (`macro_kms` envelope bound to the user's SHA-256
   and the connection), `AwsSecrets`/`LocalSecrets` (local-only),
-  `ConnectorTokens` (the connector token, `connector_token`; times on the
-  given `Clock`; Macro's own session and API tokens are refused),
+  `ConnectorTokens` (`connector_token`; refuses Macro's own tokens),
   `SystemClock`, `OsIds`.
 - Session IDs (so `state`s) may start with a `SessionPrefix` or, via
   `ForwardedIds`, dev's callback forward's `fwd.<key>.<port>.`; local only.

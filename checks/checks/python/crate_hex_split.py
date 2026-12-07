@@ -51,6 +51,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/connector/connector_client": "client",
     "crates/connector/connector_defs": "not_hexagonal",
     "crates/connector/connector_testkit": "testing",
+    "crates/connector/connector_token": "not_hexagonal",
     "crates/passwords/password_events": "not_hexagonal",
     "crates/passwords/password_realtime": "no_outbound",
     "crates/passwords/import/password_import": "not_hexagonal",
