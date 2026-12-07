@@ -32,5 +32,9 @@ export function taskAssigneeOptions(
   viewerId: string | undefined
 ): SearchableOption[] {
   if (!viewer) return options;
-  return [viewer, ...options.filter((option) => option.id !== viewerId)];
+  const self = options.find((option) => option.id === viewerId);
+  return [
+    { ...viewer, label: self ? `${viewer.label} ${self.label}` : viewer.label },
+    ...options.filter((option) => option.id !== viewerId),
+  ];
 }

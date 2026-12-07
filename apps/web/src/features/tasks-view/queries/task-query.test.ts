@@ -1068,8 +1068,35 @@ it('lists the viewer once while retaining every other assignee in order', () => 
   const viewer = { id: '@viewer', label: 'Me' };
   expect(
     taskAssigneeOptions(options, viewer, 'macro|viewer@example.com')
-  ).toEqual([viewer, ...options.slice(1)]);
+  ).toEqual([{ ...viewer, label: 'Me Viewer (me)' }, ...options.slice(1)]);
   expect(
     taskAssigneeOptions(options, undefined, 'macro|viewer@example.com')
   ).toBe(options);
+});
+
+it.each([
+  { label: 'Example Person (me)', query: 'person' },
+  { label: 'Example (moi)', query: 'example' },
+  { label: 'viewer@example.com (me)', query: 'viewer@example.com' },
+])('keeps the collapsed viewer searchable by $query', ({ label, query }) => {
+  const viewer = { id: '@viewer', label: 'Me', content: () => 'Me' };
+  const options = taskAssigneeOptions(
+    [
+      { id: 'macro|viewer@example.com', label },
+      { id: 'macro|other@example.com', label: 'Colleague' },
+    ],
+    viewer,
+    'macro|viewer@example.com'
+  );
+  expect(
+    options
+      .filter((option) => option.label.toLowerCase().includes(query))
+      .map((option) => option.id)
+  ).toEqual(['@viewer']);
+  expect(options[0].content).toBe(viewer.content);
+  expect(
+    options
+      .filter((option) => option.label.toLowerCase().includes('me'))
+      .map((option) => option.id)
+  ).toEqual(['@viewer']);
 });

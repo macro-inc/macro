@@ -45,6 +45,8 @@ Reproduced in the deployed dev Tasks filter and inspected the two option IDs.
 Regression cases exercise option deduplication, selected-ID projection,
 removing both aliases, and retaining existing fixed-account selections.
 The duplicate-row test fails with the previous concatenation behavior.
+Identity-label search tests preserve name and address-fallback matching after
+the self rows are combined.
 
 ## Prior art
 
