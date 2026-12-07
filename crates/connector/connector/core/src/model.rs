@@ -306,6 +306,34 @@ pub const ERROR_HEADER: &str = "connector-error";
 
 // ---------- Events and audit ----------
 
+/// What disconnecting did about the grant at the provider. Deleting the
+/// credential never revokes it upstream; only `Revoked` means the provider
+/// ended it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RevokeOutcome {
+    /// The provider ended the grant (or said it was already gone).
+    Revoked,
+    /// Nothing could be sent: the provider can't revoke this grant (no
+    /// revocation endpoint, a shared or public-client grant). It stays
+    /// alive at the provider.
+    NotRevocable,
+    /// The provider refused the revoke, couldn't be reached, or the
+    /// credential couldn't be read. The grant may still be alive.
+    Failed,
+}
+
+impl RevokeOutcome {
+    /// The snake_case name, as in JSON and spans.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            RevokeOutcome::Revoked => "revoked",
+            RevokeOutcome::NotRevocable => "not_revocable",
+            RevokeOutcome::Failed => "failed",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Event {
     Connected(Connection),
@@ -317,6 +345,10 @@ pub enum Event {
     Disconnected {
         user: MacroUserId,
         connection: ConnectionId,
+        /// What became of the grant at the provider; `None` in events sent
+        /// before the service said.
+        #[serde(default)]
+        revoke: Option<RevokeOutcome>,
     },
 }
 

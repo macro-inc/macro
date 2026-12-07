@@ -53,3 +53,11 @@ with why. Only the project manager makes them.
   MCP authorization server with no `revocation_endpoint`); its span now
   says `revoked`, `not_revocable` or `failed`. Approved by the launch
   manager.
+- 2026-12-07: `model::RevokeOutcome { Revoked, NotRevocable, Failed }`;
+  `Connections::disconnect` returns `Result<RevokeOutcome>` (was
+  `Result<()>`); `Event::Disconnected` gains `revoke: Option<RevokeOutcome>`
+  (`None` only in events sent before). The edge's `DELETE /connections/{id}`
+  answers 200 `{"revoke": "revoked" | "not_revocable" | "failed"}` (was
+  204). Why: deleting a connection doesn't revoke the grant at the vendor
+  (CS-72), and Macro's disconnect UI must be able to say when it wasn't.
+  Approved by the launch manager.

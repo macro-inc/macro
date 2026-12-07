@@ -455,17 +455,19 @@ impl Connections for EdgeClient {
         )
     }
 
-    async fn disconnect(&self, user: &MacroUserId, id: &ConnectionId) -> Result<()> {
+    async fn disconnect(
+        &self,
+        user: &MacroUserId,
+        id: &ConnectionId,
+    ) -> Result<connector_core::model::RevokeOutcome> {
+        #[derive(serde::Deserialize)]
+        struct Disconnected {
+            revoke: connector_core::model::RevokeOutcome,
+        }
         let reply = self
             .as_user(user, Method::DELETE, &path("/connections", &id.0), None)
             .await;
-        if let Some(error) = service_error(&reply) {
-            return Err(error);
-        }
-        match reply.status {
-            StatusCode::NO_CONTENT => Ok(()),
-            _ => Err(unmarked(&reply)),
-        }
+        json::<Disconnected>(&reply).map(|d| d.revoke)
     }
 }
 

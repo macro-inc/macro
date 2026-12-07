@@ -1,6 +1,6 @@
 use std::sync::atomic::Ordering;
 
-use crate::model::{Error, Event};
+use crate::model::{Error, Event, RevokeOutcome};
 use crate::ports::inbound::{Connections, Proxy};
 use crate::service::testing::{Harness, Setup, get, issuing_client, user};
 
@@ -22,7 +22,10 @@ async fn disconnect_revokes_with_the_issuing_client_then_deletes_and_tells_macro
     let h = Harness::new();
     let ada = user("ada");
     let id = h.stored(&ada, "c1", "alice-1", None).await;
-    assert_eq!(h.service.disconnect(&ada, &id).await, Ok(()));
+    assert_eq!(
+        h.service.disconnect(&ada, &id).await,
+        Ok(RevokeOutcome::Revoked)
+    );
     let revoked = h.revoker.revoked.lock().unwrap().clone();
     assert_eq!(revoked.len(), 1);
     assert_eq!(revoked[0].0, "alice-1");
@@ -33,6 +36,7 @@ async fn disconnect_revokes_with_the_issuing_client_then_deletes_and_tells_macro
         vec![Event::Disconnected {
             user: ada.clone(),
             connection: id.clone(),
+            revoke: Some(RevokeOutcome::Revoked),
         }]
     );
     assert_eq!(h.service.get(&ada, &id).await, Err(Error::NotFound));
@@ -44,10 +48,10 @@ async fn disconnect_revokes_with_the_issuing_client_then_deletes_and_tells_macro
 
 #[tokio::test]
 async fn a_failed_or_impossible_revoke_still_deletes() {
-    for (revoker, fail, broken_vault) in [
-        (true, true, false),
-        (false, false, false),
-        (true, false, true),
+    for (revoker, fail, broken_vault, want) in [
+        (true, true, false, RevokeOutcome::Failed),
+        (false, false, false, RevokeOutcome::NotRevocable),
+        (true, false, true, RevokeOutcome::Failed),
     ] {
         let h = Harness::with(Setup {
             revoker,
@@ -57,8 +61,15 @@ async fn a_failed_or_impossible_revoke_still_deletes() {
         h.vault.broken.store(broken_vault, Ordering::SeqCst);
         let ada = user("ada");
         let id = h.stored(&ada, "c1", "alice-1", None).await;
-        assert_eq!(h.service.disconnect(&ada, &id).await, Ok(()));
+        assert_eq!(h.service.disconnect(&ada, &id).await, Ok(want));
         assert!(h.repo.rows.lock().unwrap().is_empty());
-        assert_eq!(h.events().len(), 1);
+        assert_eq!(
+            h.events(),
+            vec![Event::Disconnected {
+                user: ada.clone(),
+                connection: id.clone(),
+                revoke: Some(want),
+            }]
+        );
     }
 }

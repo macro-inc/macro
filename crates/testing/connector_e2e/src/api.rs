@@ -275,7 +275,11 @@ impl Stack {
     }
 
     /// `DELETE /connections/{id}`: `Ok` on 204.
-    pub async fn disconnect(&self, user: &MacroUserId, id: &ConnectionId) -> Result<(), ApiError> {
+    pub async fn disconnect(
+        &self,
+        user: &MacroUserId,
+        id: &ConnectionId,
+    ) -> Result<connector_core::model::RevokeOutcome, ApiError> {
         let reply = self
             .as_user(
                 user,
@@ -287,8 +291,12 @@ impl Stack {
         match reply.error() {
             Some(e) => Err(e),
             None => {
-                assert_eq!(reply.status, StatusCode::NO_CONTENT, "{}", reply.text());
-                Ok(())
+                assert_eq!(reply.status, StatusCode::OK, "{}", reply.text());
+                #[derive(serde::Deserialize)]
+                struct Disconnected {
+                    revoke: connector_core::model::RevokeOutcome,
+                }
+                reply.json::<Disconnected>().map(|d| d.revoke)
             }
         }
     }

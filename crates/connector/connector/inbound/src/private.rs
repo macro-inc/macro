@@ -253,7 +253,7 @@ pub(crate) async fn get(
     )
 }
 
-/// `DELETE /connections/{id}` → 204.
+/// `DELETE /connections/{id}` → 200 `{"revoke": "revoked" | "not_revocable" | "failed"}`.
 pub(crate) async fn disconnect(
     State(state): State<EdgeState>,
     VerifiedUser(user): VerifiedUser,
@@ -265,8 +265,9 @@ pub(crate) async fn disconnect(
         connector.outcome = Empty,
     );
     let id = ConnectionId(id);
-    match traced(span, state.connections.disconnect(&user, &id)).await {
-        Ok(()) => StatusCode::NO_CONTENT.into_response(),
-        Err(error) => error_response(&error),
-    }
+    let result = traced(span, state.connections.disconnect(&user, &id)).await;
+    json(
+        StatusCode::OK,
+        result.map(|revoke| serde_json::json!({ "revoke": revoke })),
+    )
 }

@@ -118,6 +118,7 @@ async fn disconnected_fires_removed() {
     let event = Event::Disconnected {
         user: user("owner"),
         connection: ConnectionId("conn".to_owned()),
+        revoke: Some(connector_core::model::RevokeOutcome::Revoked),
     };
 
     assert_eq!(

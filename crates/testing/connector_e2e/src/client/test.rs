@@ -102,7 +102,7 @@ async fn every_mode_connects_calls_and_disconnects_over_http() {
         assert_eq!(over_http.status, direct.status, "{}", mode.name);
         assert_eq!(over_http.body, direct.body, "{}", mode.name);
 
-        assert_eq!(client.disconnect(&ada, &connection.id).await, Ok(()));
+        assert!(client.disconnect(&ada, &connection.id).await.is_ok());
         assert_eq!(
             client.get(&ada, &connection.id).await.map(|c| c.id),
             Err(Error::NotFound)

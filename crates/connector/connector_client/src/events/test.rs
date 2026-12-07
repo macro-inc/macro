@@ -13,6 +13,7 @@ fn event() -> Event {
     Event::Disconnected {
         user: MacroUserIdStr::try_from_email("ada@example.com").expect("a user"),
         connection: ConnectionId("conn-1".into()),
+        revoke: Some(connector_core::model::RevokeOutcome::Revoked),
     }
 }
 

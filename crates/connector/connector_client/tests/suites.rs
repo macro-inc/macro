@@ -216,7 +216,11 @@ impl Connections for Socket {
         on_sockets(async move { client.get(&user, &id).await }).await
     }
 
-    async fn disconnect(&self, user: &MacroUserId, id: &ConnectionId) -> Result<()> {
+    async fn disconnect(
+        &self,
+        user: &MacroUserId,
+        id: &ConnectionId,
+    ) -> Result<connector_core::model::RevokeOutcome> {
         let (client, user, id) = (self.client.clone(), user.clone(), id.clone());
         on_sockets(async move { client.disconnect(&user, &id).await }).await
     }

@@ -500,7 +500,16 @@ impl Connections for ConnectorClient {
         traced(span, self.json::<(), _>(user, Method::GET, url, None)).await
     }
 
-    async fn disconnect(&self, user: &MacroUserId, id: &ConnectionId) -> Result<()> {
+    /// What became of the grant at the provider (`{"revoke": ...}`).
+    async fn disconnect(
+        &self,
+        user: &MacroUserId,
+        id: &ConnectionId,
+    ) -> Result<connector_core::model::RevokeOutcome> {
+        #[derive(serde::Deserialize)]
+        struct Disconnected {
+            revoke: connector_core::model::RevokeOutcome,
+        }
         let span = tracing::info_span!(
             "connector_client.connections.disconnect",
             connector.connection_id = %id.0,
@@ -508,9 +517,9 @@ impl Connections for ConnectorClient {
         );
         let url = self.url(&["connections", &id.0]);
         let call = async {
-            self.answer::<()>(user, Method::DELETE, url, None)
-                .await?
-                .check()
+            self.json::<(), Disconnected>(user, Method::DELETE, url, None)
+                .await
+                .map(|d| d.revoke)
         };
         traced(span, call).await
     }

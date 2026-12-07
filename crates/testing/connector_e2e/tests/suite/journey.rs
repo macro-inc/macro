@@ -283,7 +283,15 @@ async fn journey(stack: &Stack, user: &MacroUserId, mode: &Mode, caps: Caps) -> 
     // Disconnect: revoked upstream where the mode can, the row deleted, Macro told.
     let before = stack.vendor.stats(name);
     let res = stack.disconnect(user, &conn.id).await;
-    check!(res == Ok(()), "disconnect: {res:?}");
+    let revoke = if caps.revokes_upstream {
+        connector_core::model::RevokeOutcome::Revoked
+    } else {
+        connector_core::model::RevokeOutcome::NotRevocable
+    };
+    check!(
+        res == Ok(revoke),
+        "disconnect: {res:?}, expected {revoke:?}"
+    );
     let after = stack.vendor.stats(name);
     if caps.revokes_upstream {
         check!(
@@ -325,6 +333,7 @@ async fn journey(stack: &Stack, user: &MacroUserId, mode: &Mode, caps: Caps) -> 
     let gone = Event::Disconnected {
         user: user.clone(),
         connection: conn.id.clone(),
+        revoke: Some(revoke),
     };
     let n = count(stack, |e| *e == gone).await;
     check!(n == 1, "disconnect: {n} Disconnected events in the outbox");

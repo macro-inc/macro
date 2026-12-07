@@ -334,7 +334,7 @@ fn sse_or_json(body: &[u8]) -> serde_json::Value {
 }
 
 /// Disconnect deletes the connection whatever happened upstream, and its
-/// `connector.disconnect` span's `revoke` says what did: `revoked` (RFC 7009
+/// result and the `Disconnected` event say what did: `revoked` (RFC 7009
 /// answered 200), `failed` (the authorization server refused the client,
 /// 401 `invalid_client`, as Todoist's and Atlassian's did), or
 /// `not_revocable` (nothing sent: no `revocation_endpoint`, or a
@@ -369,14 +369,12 @@ pub async fn disconnect_reports_whether_the_grant_was_revoked_upstream(imp: &dyn
         let name = mode.profile.name.clone();
         world.vendor.controls(&name).refuse_revocations(refuse);
         let before = world.vendor.stats(&name);
-        let start = crate::canary::logs::len();
-        world
+        let outcome = world
             .service
             .disconnect(&ada, &conn.id)
             .await
             .unwrap_or_else(|e| panic!("{} ({want}): disconnect: {e:?}", mode.name));
-        let got = disconnect_revoke(start);
-        assert_eq!(got.as_deref(), Some(want), "{} refuse={refuse}", mode.name);
+        assert_eq!(outcome.as_str(), want, "{} refuse={refuse}", mode.name);
         let revoked = world.vendor.stats(&name).revocations - before.revocations;
         assert_eq!(revoked, usize::from(want == "revoked"), "{}", mode.name);
         assert_eq!(
@@ -388,22 +386,10 @@ pub async fn disconnect_reports_whether_the_grant_was_revoked_upstream(imp: &dyn
         assert!(world.events.events().contains(&Event::Disconnected {
             user: ada.clone(),
             connection: conn.id.clone(),
+            revoke: Some(outcome),
         }));
         world.assert_no_canary_leaked();
     }
-}
-
-/// The `revoke` this test's thread recorded on a `connector.disconnect`
-/// span since log line `start`.
-fn disconnect_revoke(start: usize) -> Option<String> {
-    let thread = format!("[{}]", std::thread::current().name().unwrap_or("?"));
-    crate::canary::logs::since(start)
-        .into_iter()
-        .filter(|l| l.starts_with(&thread) && l.contains("connector.disconnect recorded"))
-        .find_map(|l| {
-            l.split_whitespace()
-                .find_map(|w| w.strip_prefix("revoke=").map(str::to_owned))
-        })
 }
 
 /// A stored credential that will never open (its key gone, the seal

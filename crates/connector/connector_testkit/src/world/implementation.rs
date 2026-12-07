@@ -174,7 +174,11 @@ impl Connections for Inbound {
     async fn get(&self, user: &MacroUserId, id: &ConnectionId) -> Result<Connection> {
         self.connections.get(user, id).await
     }
-    async fn disconnect(&self, user: &MacroUserId, id: &ConnectionId) -> Result<()> {
+    async fn disconnect(
+        &self,
+        user: &MacroUserId,
+        id: &ConnectionId,
+    ) -> Result<connector_core::model::RevokeOutcome> {
         self.connections.disconnect(user, id).await
     }
 }

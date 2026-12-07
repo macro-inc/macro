@@ -139,13 +139,17 @@ impl Connections for FakeService {
         Err(ServiceError::NotFound)
     }
 
-    async fn disconnect(&self, _user: &MacroUserId, id: &ConnectionId) -> ServiceResult<()> {
+    async fn disconnect(
+        &self,
+        _user: &MacroUserId,
+        id: &ConnectionId,
+    ) -> ServiceResult<connector_core::model::RevokeOutcome> {
         let mut state = self.state();
         if state.failing_disconnects {
             return Err(ServiceError::Unavailable);
         }
         state.disconnected.push(id.0.clone());
-        Ok(())
+        Ok(connector_core::model::RevokeOutcome::Revoked)
     }
 }
 

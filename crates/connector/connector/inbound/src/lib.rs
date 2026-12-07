@@ -24,7 +24,7 @@
 //! | `POST /sessions/{session}/confirm` | `Connect::confirm` | `{"code": "..."}` (the one-time code from Macro's callback) → `Connection` |
 //! | `GET /connections` | `Connections::list` | → `Vec<Connection>` |
 //! | `GET /connections/{id}` | `Connections::get` | → `Connection` |
-//! | `DELETE /connections/{id}` | `Connections::disconnect` | → 204 |
+//! | `DELETE /connections/{id}` | `Connections::disconnect` | → `{"revoke": RevokeOutcome}` (`revoked`, `not_revocable`, `failed`: what became of the grant at the provider; the connection is gone either way) |
 //! | `ANY /connections/{id}/proxy/{path…}` | `Proxy::call` | the provider request as-is → the provider response, streamed |
 //!
 //! The proxy sends the path and query exactly as the caller encoded them; an

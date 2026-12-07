@@ -12,7 +12,7 @@ use bytes::Bytes;
 use connector_core::model::{
     self, Account, AccountId, Caller, ConnectOptions, ConnectSession, ConnectTarget, Connection,
     ConnectionId, ERROR_HEADER, Error, Input, MacroUserId, Provider, ProviderId, ProviderKind,
-    Result, Scope, Screen, SessionId, SessionOutcome, Status,
+    Result, RevokeOutcome, Scope, Screen, SessionId, SessionOutcome, Status,
 };
 use connector_core::ports::inbound::{Connect, Connections, HostedFlow, Proxy};
 use connector_core::ports::outbound::MacroTokens;
@@ -223,11 +223,12 @@ impl Connections for Stub {
         Ok(connection(user.clone(), &id.0))
     }
 
-    async fn disconnect(&self, user: &MacroUserId, id: &ConnectionId) -> Result<()> {
+    async fn disconnect(&self, user: &MacroUserId, id: &ConnectionId) -> Result<RevokeOutcome> {
         self.record(Seen::Disconnect {
             user: user.clone(),
             id: id.clone(),
-        })
+        })?;
+        Ok(RevokeOutcome::NotRevocable)
     }
 }
 

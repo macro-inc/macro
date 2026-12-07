@@ -337,7 +337,9 @@ impl ConnectorServiceSource {
                 .disconnect(user, &ConnectionId(row.connection_id.clone()))
                 .await
             {
-                Ok(()) | Err(ServiceError::NotFound) => Ok(()),
+                // What became of the grant upstream reaches Macro on the
+                // `Disconnected` event.
+                Ok(_) | Err(ServiceError::NotFound) => Ok(()),
                 Err(error) => Err(Report::new(error).into_dynamic()),
             };
             match (disconnected, required) {

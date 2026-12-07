@@ -242,7 +242,15 @@ pub async fn full_as(
     let before = world.vendor.stats(name);
     let res = world.service.disconnect(&user, &conn.id).await;
     world.note("disconnect", &res);
-    check!(res == Ok(()), "disconnect: {res:?}");
+    let revoke = if caps.revokes_upstream {
+        connector_core::model::RevokeOutcome::Revoked
+    } else {
+        connector_core::model::RevokeOutcome::NotRevocable
+    };
+    check!(
+        res == Ok(revoke),
+        "disconnect: {res:?}, expected {revoke:?}"
+    );
     let after = world.vendor.stats(name);
     if caps.revokes_upstream {
         check!(
@@ -281,6 +289,7 @@ pub async fn full_as(
     let gone = Event::Disconnected {
         user: user.clone(),
         connection: conn.id.clone(),
+        revoke: Some(revoke),
     };
     check!(
         world.events.events().iter().filter(|e| **e == gone).count() == 1,

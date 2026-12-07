@@ -180,8 +180,11 @@ async fn connections_list_get_and_disconnect() {
             .unwrap(),
     )
     .await;
-    assert_eq!(removed.status(), StatusCode::NO_CONTENT);
-    assert!(body_bytes(removed).await.is_empty());
+    assert_eq!(removed.status(), StatusCode::OK);
+    assert_eq!(
+        json_body(removed).await,
+        serde_json::json!({ "revoke": "not_revocable" })
+    );
 
     let seen = stub.seen();
     assert!(matches!(&seen[0], Seen::List { user } if user == &alice()));

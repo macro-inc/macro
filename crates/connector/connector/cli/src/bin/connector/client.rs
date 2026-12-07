@@ -187,12 +187,12 @@ pub(crate) async fn run(args: ClientArgs) -> Result<(), Report> {
             print_json(&session.client.list(&session.user).await.map_err(service)?)
         }
         ClientCommand::Disconnect { conn } => {
-            session
+            let revoke = session
                 .client
                 .disconnect(&session.user, &ConnectionId(conn))
                 .await
                 .map_err(service)?;
-            println!("disconnected");
+            println!("disconnected (revoke: {})", revoke.as_str());
             Ok(())
         }
         ClientCommand::Connect(args) => connect::run(&session, args).await,

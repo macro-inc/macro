@@ -43,6 +43,7 @@ pub async fn events<E: Events + ?Sized>(events: &E, published: &(dyn Fn() -> Vec
         Event::Disconnected {
             user: alice.clone(),
             connection: ConnectionId("conn_events_1".into()),
+            revoke: Some(connector_core::model::RevokeOutcome::NotRevocable),
         },
     ];
 

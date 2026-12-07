@@ -95,7 +95,9 @@ fn service_event(event: Event) -> ServiceEvent {
             connection_id: connection.0,
             working: working(status),
         },
-        Event::Disconnected { user, connection } => ServiceEvent::Disconnected {
+        Event::Disconnected {
+            user, connection, ..
+        } => ServiceEvent::Disconnected {
             user,
             connection_id: connection.0,
         },

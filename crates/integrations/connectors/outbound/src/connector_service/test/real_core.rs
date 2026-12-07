@@ -48,7 +48,11 @@ impl Connections for Ports {
         self.0.connections.get(user, id).await
     }
 
-    async fn disconnect(&self, user: &MacroUserId, id: &ConnectionId) -> ServiceResult<()> {
+    async fn disconnect(
+        &self,
+        user: &MacroUserId,
+        id: &ConnectionId,
+    ) -> ServiceResult<connector_core::model::RevokeOutcome> {
         self.0.connections.disconnect(user, id).await
     }
 }

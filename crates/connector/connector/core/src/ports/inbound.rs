@@ -7,7 +7,7 @@ use bytes::Bytes;
 
 use crate::model::{
     Body, Caller, ConnectOptions, ConnectSession, ConnectTarget, Connection, ConnectionId, Input,
-    MacroUserId, Provider, Result, Screen, SessionId, SessionOutcome,
+    MacroUserId, Provider, Result, RevokeOutcome, Screen, SessionId, SessionOutcome,
 };
 
 /// Connecting an app. Used by Macro's web app.
@@ -47,8 +47,10 @@ pub trait Connect: Send + Sync {
 pub trait Connections: Send + Sync {
     async fn list(&self, user: &MacroUserId) -> Result<Vec<Connection>>;
     async fn get(&self, user: &MacroUserId, id: &ConnectionId) -> Result<Connection>;
-    /// Revokes upstream where possible, then deletes the credential.
-    async fn disconnect(&self, user: &MacroUserId, id: &ConnectionId) -> Result<()>;
+    /// Revokes upstream where possible, then deletes the credential
+    /// whatever the provider said. Returns what became of the grant at the
+    /// provider (also on the `Disconnected` event).
+    async fn disconnect(&self, user: &MacroUserId, id: &ConnectionId) -> Result<RevokeOutcome>;
 }
 
 /// Calling a connected app.

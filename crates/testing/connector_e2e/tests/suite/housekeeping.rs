@@ -58,9 +58,12 @@ async fn refresh_due_refreshes_exactly_the_due_rows_oldest_first_up_to_limit(
         futures::future::join_all([&first, &second, &third, &late].map(|c| row(c.id.clone())))
             .await;
 
-    // Three rows expire within ttl - 300; at most two are taken, oldest first.
+    // Past half their lifetime, three rows are due under a horizon of half
+    // the lifetime (`late`, 1210 s old, isn't); at most two are taken,
+    // oldest first.
+    stack.clock.advance(ttl / 2 - 590);
     let vendor_before = stack.vendor.stats(&mode.profile.name);
-    assert_eq!(stack.service.refresh_due(ttl - 300, 2).await, Ok(2));
+    assert_eq!(stack.service.refresh_due(ttl / 2, 2).await, Ok(2));
     let after: Vec<_> =
         futures::future::join_all([&first, &second, &third, &late].map(|c| row(c.id.clone())))
             .await;
@@ -83,9 +86,9 @@ async fn refresh_due_refreshes_exactly_the_due_rows_oldest_first_up_to_limit(
     );
 
     // The next round takes the third; then nothing is due.
-    assert_eq!(stack.service.refresh_due(ttl - 300, 2).await, Ok(1));
+    assert_eq!(stack.service.refresh_due(ttl / 2, 2).await, Ok(1));
     assert_eq!(row(third.id.clone()).await.version, before[2].version + 1);
-    assert_eq!(stack.service.refresh_due(ttl - 300, 2).await, Ok(0));
+    assert_eq!(stack.service.refresh_due(ttl / 2, 2).await, Ok(0));
     assert_eq!(row(late.id.clone()).await.version, before[3].version);
     assert_eq!(row(never.id.clone()).await.expires_at, None);
     stack.finish().await;
