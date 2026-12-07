@@ -6,6 +6,8 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 
 - `app_directory`: The catalog's directory over the hosted app directory.
 - `composition`: Builds the services from configuration: the only constructor of the adapters.
+- `connector_connections`: The table the connector service's connections are indexed in.
+- `connector_tokens`: Minting connector tokens, cached per subject.
 - `fake`: A fake of the services over in-memory sources, for tests (feature `test-fakes`).
 - `github_link`: GitHub, connected by the user's Macro account link.
 - `guarded_http`: Address-guarded HTTP clients for user-chosen servers.

@@ -7961,6 +7961,7 @@ dependencies = [
  "tracing",
  "url",
  "utoipa",
+ "uuid",
  "workspace-hack",
 ]
 
@@ -8024,6 +8025,7 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "connect_client",
+ "connector_token",
  "connectors_core",
  "feature_flags_core",
  "feature_flags_outbound",
@@ -8047,6 +8049,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "url",
+ "uuid",
  "wiremock",
  "workspace-hack",
 ]

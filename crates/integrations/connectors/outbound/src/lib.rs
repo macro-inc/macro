@@ -19,6 +19,12 @@ pub mod composition;
     )
 )]
 pub(crate) mod connector_connections;
+/// Minting connector tokens, cached per subject.
+#[expect(
+    dead_code,
+    reason = "the connector service source mints with it; it lands next"
+)]
+pub(crate) mod connector_tokens;
 /// A fake of the services over in-memory sources, for tests (feature `test-fakes`).
 #[cfg(any(test, feature = "test-fakes"))]
 pub mod fake;
