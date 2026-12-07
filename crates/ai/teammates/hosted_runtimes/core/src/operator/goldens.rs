@@ -12,12 +12,28 @@
 //! without an image's files cannot build its golden (an image upgrade
 //! stages them); that is logged, never fatal, and one unreachable host or
 //! golden skips only itself.
+//!
+//! The goldens prune deletes the goldens no family needs: a golden of an
+//! image that is not a family's desired image, the release before it, a
+//! release after it or the image upgrade under way, which nothing on its
+//! host uses (no dataset cloned from it, no computer on its image and
+//! shape, no build under way). [`KeptImages::verdict`] decides; the host
+//! checks again and refuses a golden in use, whatever the prune believed.
+//! A family whose desired image is unset, or whose desired or previous
+//! release is past the releases read, keeps every golden of its image
+//! directory.
+
+use std::collections::{HashMap, HashSet};
 
 use tracing::field::Empty;
 
 use super::{ComputerOperator, internal};
 use crate::image::GuestImage;
-use crate::image_upgrade::{GoldenState, HostImageError, HostImages, new_computer_shapes};
+use crate::image_admin::{DesiredImage, ImageCatalog, ImageRelease, MAX_LISTED};
+use crate::image_upgrade::{
+    GoldenDeletion, GoldenState, HostGolden, HostImageError, HostImages, ImageVersion,
+    new_computer_shapes,
+};
 use crate::lifecycle::HostId;
 use crate::models::HostRecord;
 use crate::ports::{ComputerRepo, Fleets, Harnesses, SetupNotices};
@@ -47,6 +63,151 @@ pub struct GoldensPass {
     pub errors: usize,
     /// Hosts whose fleet could not be built.
     pub unreachable: usize,
+}
+
+/// What one goldens prune did, counted over every host's goldens.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct GoldensPrune {
+    /// Firecracker hosts checked.
+    pub hosts: usize,
+    /// Goldens kept.
+    pub kept: usize,
+    /// Goldens deleted.
+    pub deleted: usize,
+    /// Goldens the host refused to delete: in use after all.
+    pub refused: usize,
+    /// Goldens whose delete failed.
+    pub errors: usize,
+    /// Hosts whose goldens could not be listed.
+    pub unreachable: usize,
+}
+
+/// Why the goldens prune keeps a golden.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum KeptReason {
+    /// A family's desired image: new computers boot it.
+    Desired,
+    /// The newest release of a family published before its desired image:
+    /// where the family goes back to.
+    Previous,
+    /// A release of a family published after its desired image: it may be
+    /// set desired next.
+    Newer,
+    /// The image upgrade under way rolls it out.
+    Upgrading,
+    /// No desired image says where its family stands: none is set, or the
+    /// desired or previous release is past the releases read.
+    UnknownFamily,
+    /// Being built.
+    Building,
+    /// Datasets on its host are cloned from it.
+    Cloned,
+    /// Computers on its host run its image in its shape.
+    Computers,
+}
+
+/// What the goldens prune does with one golden.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GoldenVerdict {
+    /// Keep it.
+    Keep(KeptReason),
+    /// Ask its host to delete it.
+    Delete,
+}
+
+/// The images whose goldens every host keeps, whatever uses them, and the
+/// families whose history says which of the rest are old.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct KeptImages {
+    images: HashMap<GuestImage, KeptReason>,
+    /// Image directories (`macro-box` of `macro-box/2026-12-04a`) of the
+    /// families whose desired and previous releases are among those read.
+    known_families: HashSet<String>,
+}
+
+/// An image's directory, which names its family: `macro-box-agent` of
+/// `macro-box-agent/2026-12-04a`.
+fn image_directory(image: &GuestImage) -> Option<&str> {
+    image
+        .as_str()
+        .rsplit_once('/')
+        .map(|(directory, _)| directory)
+}
+
+impl KeptImages {
+    /// From each family's desired image, the newest releases (newest
+    /// first; `every_release` when that is all of them) and the image
+    /// upgrade under way.
+    pub fn new(
+        desired: &[DesiredImage],
+        releases: &[ImageRelease],
+        every_release: bool,
+        upgrading: Option<&ImageVersion>,
+    ) -> Self {
+        let mut kept = Self::default();
+        for desired in desired {
+            let image = desired.version.image();
+            kept.images.insert(image.clone(), KeptReason::Desired);
+            let Some(family) = image_directory(image) else {
+                continue;
+            };
+            let Some(position) = releases
+                .iter()
+                .position(|release| release.version == desired.version)
+            else {
+                continue;
+            };
+
+            // Releases are newest first: those before the desired one are
+            // newer, the first of the family after it is the previous one.
+            let of_family =
+                |release: &&ImageRelease| image_directory(release.version.image()) == Some(family);
+            for newer in releases[..position].iter().filter(of_family) {
+                kept.images
+                    .entry(newer.version.image().clone())
+                    .or_insert(KeptReason::Newer);
+            }
+            match releases[position + 1..].iter().find(of_family) {
+                Some(previous) => {
+                    kept.images
+                        .entry(previous.version.image().clone())
+                        .or_insert(KeptReason::Previous);
+                }
+                // The previous release may lie past the releases read.
+                None if !every_release => continue,
+                None => {}
+            }
+            kept.known_families.insert(family.to_owned());
+        }
+        if let Some(upgrading) = upgrading {
+            kept.images
+                .entry(upgrading.image().clone())
+                .or_insert(KeptReason::Upgrading);
+        }
+        kept
+    }
+
+    /// Delete a golden only when its image is old for a known family and
+    /// nothing on its host uses it.
+    pub fn verdict(&self, golden: &HostGolden) -> GoldenVerdict {
+        if let Some(reason) = self.images.get(&golden.image) {
+            return GoldenVerdict::Keep(*reason);
+        }
+        let known = image_directory(&golden.image)
+            .is_some_and(|family| self.known_families.contains(family));
+        if !known {
+            GoldenVerdict::Keep(KeptReason::UnknownFamily)
+        } else if golden.state == GoldenState::Building {
+            GoldenVerdict::Keep(KeptReason::Building)
+        } else if golden.clones > 0 {
+            GoldenVerdict::Keep(KeptReason::Cloned)
+        } else if golden.computers > 0 {
+            GoldenVerdict::Keep(KeptReason::Computers)
+        } else {
+            GoldenVerdict::Delete
+        }
+    }
 }
 
 impl<Repo, Machines, Registry, Time, SetupNotifier>
@@ -162,6 +323,106 @@ where
                 }
             }
         }
+        Ok(())
+    }
+
+    /// One goldens prune: on every Firecracker host, delete the goldens
+    /// [`KeptImages::verdict`] lets go. Without a desired image nothing is
+    /// known, so nothing is deleted.
+    #[tracing::instrument(
+        name = "computer.goldens.prune",
+        skip_all,
+        fields(
+            families = Empty,
+            hosts = Empty,
+            kept = Empty,
+            deleted = Empty,
+            refused = Empty,
+            errors = Empty,
+            unreachable = Empty,
+        ),
+        err
+    )]
+    pub async fn prune_goldens<Catalog: ImageCatalog>(
+        &self,
+        catalog: &Catalog,
+    ) -> Result<GoldensPrune, ComputerError> {
+        let mut pass = GoldensPrune::default();
+        let desired = catalog.desired().await.map_err(internal)?;
+        tracing::Span::current().record("families", desired.len());
+        if desired.is_empty() {
+            return Ok(pass);
+        }
+        let releases = catalog.releases(MAX_LISTED).await.map_err(internal)?;
+        let upgrade = catalog.open_upgrade().await.map_err(internal)?;
+        let kept = KeptImages::new(
+            &desired,
+            &releases,
+            releases.len() < usize::from(MAX_LISTED),
+            upgrade.as_ref().map(|upgrade| &upgrade.image),
+        );
+        let hosts = self.firecracker_hosts().await?;
+        pass.hosts = hosts.len();
+        for record in &hosts {
+            if let Err(error) = self.prune_host_goldens(record, &kept, &mut pass).await {
+                pass.unreachable += 1;
+                tracing::warn!(host_id = %record.id, host = %record.name, error = ?error, "could not prune a host's goldens");
+            }
+        }
+        let span = tracing::Span::current();
+        span.record("hosts", pass.hosts);
+        span.record("kept", pass.kept);
+        span.record("deleted", pass.deleted);
+        span.record("refused", pass.refused);
+        span.record("errors", pass.errors);
+        span.record("unreachable", pass.unreachable);
+        Ok(pass)
+    }
+
+    /// Delete the goldens `kept` lets go on `record`'s host; counts each in
+    /// `pass`. One golden whose delete fails skips only itself.
+    #[tracing::instrument(
+        name = "computer.goldens.prune_host",
+        skip_all,
+        fields(host_id = %record.id, host = %record.name, goldens = Empty, kept = Empty, deleted = Empty),
+        err
+    )]
+    async fn prune_host_goldens(
+        &self,
+        record: &HostRecord,
+        kept: &KeptImages,
+        pass: &mut GoldensPrune,
+    ) -> Result<(), ComputerError> {
+        let fleet = self.fleet.fleet(record).map_err(internal)?;
+        let goldens = fleet.goldens().await.map_err(internal)?;
+        let (mut kept_here, mut deleted_here) = (0usize, 0usize);
+        for golden in &goldens {
+            if let GoldenVerdict::Keep(reason) = kept.verdict(golden) {
+                kept_here += 1;
+                pass.kept += 1;
+                tracing::debug!(host_id = %record.id, host = %record.name, image = %golden.image, vcpus = golden.vcpus, memory_mib = golden.memory_mib, kept_reason = <&'static str>::from(reason), "golden kept");
+                continue;
+            }
+            match fleet.delete_golden(golden).await {
+                Ok(GoldenDeletion::Deleted) => {
+                    deleted_here += 1;
+                    pass.deleted += 1;
+                    tracing::info!(host_id = %record.id, host = %record.name, image = %golden.image, vcpus = golden.vcpus, memory_mib = golden.memory_mib, "deleted a golden no family needs and nothing uses");
+                }
+                Ok(GoldenDeletion::InUse) => {
+                    pass.refused += 1;
+                    tracing::info!(host_id = %record.id, host = %record.name, image = %golden.image, vcpus = golden.vcpus, memory_mib = golden.memory_mib, "the host kept a golden still in use");
+                }
+                Err(error) => {
+                    pass.errors += 1;
+                    tracing::warn!(host_id = %record.id, host = %record.name, image = %golden.image, vcpus = golden.vcpus, memory_mib = golden.memory_mib, error = ?error, "could not delete a golden");
+                }
+            }
+        }
+        let span = tracing::Span::current();
+        span.record("goldens", goldens.len());
+        span.record("kept", kept_here);
+        span.record("deleted", deleted_here);
         Ok(())
     }
 

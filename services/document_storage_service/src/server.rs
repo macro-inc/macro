@@ -1546,6 +1546,7 @@ async fn run_server() -> anyhow::Result<()> {
         messages_outbound::entity_access_audience::EntityAccessMessageAudience(
             (*entity_access_service).clone(),
         ),
+        crate::service::activity::ChannelParticipants(PgChannelsRepo::new(db.clone())),
         messages_core::timeline_updates::ChannelActivityUpdates::new(
             crate::service::activity::ChannelParticipantAudience(PgChannelsRepo::new(db.clone())),
             messages_outbound::channel_timeline::BrokerChannelTimelinePublisher::new(

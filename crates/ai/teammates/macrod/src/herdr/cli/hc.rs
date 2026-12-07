@@ -14,7 +14,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::sync::OnceCell;
 
-use super::{AgentInfo, AgentLaunch, HerdrError, Window, run, run_command};
+use super::{AgentInfo, AgentLaunch, AgentStatus, HerdrError, Window, run, run_command};
 
 /// The labels the herdr app adopts terminals by.
 const SPACE_LABEL: &str = "herdr.space";
@@ -67,7 +67,7 @@ pub(super) struct Terminal {
 
 #[derive(Debug, Deserialize)]
 struct Status {
-    state: String,
+    state: AgentStatus,
 }
 
 #[derive(Debug, Deserialize)]
@@ -102,10 +102,7 @@ impl Terminal {
             return Err(HerdrError::Ended);
         }
         Ok(AgentInfo {
-            status: self
-                .status
-                .map(|status| status.state)
-                .unwrap_or_else(|| "unknown".to_owned()),
+            status: self.status.map(|status| status.state).unwrap_or_default(),
             session_id: None,
             cwd: Some(PathBuf::from(self.cwd)),
             state_change_seq: self.status_ms.unwrap_or_default(),
@@ -280,7 +277,7 @@ impl Core {
             }
             working = false;
             if let Some(status) = &terminal.status {
-                if status.state != "working" {
+                if status.state != AgentStatus::Working {
                     return Ok(());
                 }
                 working = true;
