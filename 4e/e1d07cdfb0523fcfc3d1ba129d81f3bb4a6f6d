@@ -1,0 +1,31 @@
+infra/k8s/observability/cluster/modules/platform/external-secrets.nix
+  s_0c44685a1c8918::t_f27879de2f846b 3-4,56-62,68-71
+infra/k8s/observability/cluster/manifests/prod/external-secrets/ClusterSecretStore-secrets-manager.yaml
+  s_0c44685a1c8918::t_bff6f9cbde7509 13-16
+infra/k8s/observability/cluster/modules/grafana.nix
+  s_0c44685a1c8918::t_1f80e7ae67449f 431-460
+  s_0c44685a1c8918::t_f27879de2f846b 495-501,699-705
+  s_0c44685a1c8918::t_e6a86dc076ff47 706-707
+infra/k8s/observability/cluster/modules/lib/workload.nix
+  s_0c44685a1c8918::t_113908263d3bcc 89-91,101,131-140
+infra/k8s/observability/cluster/modules/platform/alloy-node.nix
+  s_0c44685a1c8918::t_f27879de2f846b 60-72,96-105,121,139
+infra/k8s/observability/cluster/manifests/prod/grafana/Deployment-grafana.yaml
+  s_0c44685a1c8918::t_bff6f9cbde7509 29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4ee1d07cdfb0523fcfc3d1ba129d81f3bb4a6f6d",
+  "prompts": {},
+  "sessions": {
+    "s_0c44685a1c8918": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4063b88b-4cc7-49d6-aa2e-6d3f8f5628d2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
