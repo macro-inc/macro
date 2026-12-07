@@ -1,0 +1,1 @@
+import{rt as e}from"./cream-preview-DQYBd2LR.js";var t=()=>(e(()=>{window.location.replace(`/`)}),null);export{t as RouteStartupsRedirect};

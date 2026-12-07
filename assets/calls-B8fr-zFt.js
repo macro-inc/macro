@@ -1,9 +1,0 @@
-import{V as e,et as t}from"./cream-preview-DX971XbI.js";function n(t){let n={blockquote:`blockquote`,h3:`h3`,p:`p`,strong:`strong`,...t.components};return[e(n.p,{children:`Macro calls are Macro's own call system, inside your workspace.`}),`
-`,e(n.p,{children:`To start a call, use the button at the top of the calls tab, or open the channel with the intended participants and press the call button. Participants hear a ring when a call starts.`}),`
-`,e(n.blockquote,{get children(){return[`
-`,e(n.h3,{id:`guide-important-call-sharing-information`,children:`Important Call Sharing Information`}),`
-`,e(n.p,{get children(){return[`Calls in team and public channels are shared with your team by default. After the call, team members can open the recording, transcript, and AI summary from `,e(n.strong,{children:`Calls`}),` and search. Calls in direct messages and private channels are private by default, and standalone calls started from a meeting link are not shared with the team. Only participants have access.`]}}),`
-`]}}),`
-`,e(n.p,{get children(){return[`To stop a channel call from being shared, uncheck `,e(n.strong,{children:`Share with team`}),` in the call controls during the call. After the call, only the person who started it can change this, from `,e(n.strong,{children:`Sharing`}),` in the call's side panel.`]}}),`
-`,e(n.p,{children:`After a call ends, it's auto-transcribed and an AI summary is generated. The recording and a readable transcript are always available at the bottom of the call.`}),`
-`,e(n.p,{children:`From the calls tab, you can ask AI to help you work through your calls: searching transcripts, summarizing, and more.`})]}function r(r={}){let{wrapper:i}=r.components||{};return i?e(i,t(r,{get children(){return e(n,r)}})):n(r)}export{r as default};

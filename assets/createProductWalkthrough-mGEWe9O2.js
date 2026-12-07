@@ -1,1 +1,0 @@
-import{i as e}from"./paper-plane-tilt-MFbEVBc6.js";function t(t){let n=!1,r=e({...t,advance:e=>{n||t.advance(e)},reduced:()=>{n||t.reduced()}});return{replayIfUntouched:()=>{n||r.replay()},pause:()=>{n=!0,r.pause()}}}export{t};

@@ -1,0 +1,17 @@
+import{O as e,V as t,et as n,g as r}from"./cream-preview-DQYBd2LR.js";var i=e(`<kbd>c`),a=e(`<kbd>n`);function o(e){let n={blockquote:`blockquote`,h3:`h3`,li:`li`,p:`p`,strong:`strong`,ul:`ul`,...e.components};return[t(n.p,{children:`A canvas is Macro's whiteboard Block: an infinite 2D plane for mind-mapping, technical diagrams, project planning, or just grouping files visually. Unlike a standalone whiteboard tool, you can place live @mentions of anything in your workspace (tasks, docs, emails, channels, calls) directly on the board, so a diagram can point at the real work it describes.`}),`
+`,t(n.blockquote,{get children(){return[`
+`,t(n.p,{get children(){return[`To create a canvas use shortcut `,r(i),` + `,r(a)]}}),`
+`]}}),`
+`,t(n.h3,{id:`guide-what-you-can-put-on-a-canvas`,children:`What you can put on a canvas`}),`
+`,t(n.ul,{get children(){return[`
+`,t(n.li,{get children(){return[t(n.strong,{children:`Blocks from your workspace`}),`: @mention any doc, task, email, channel, call, or chat. Mentions render as live pills that carry current metadata, like a task's status and priority.`]}}),`
+`,t(n.li,{get children(){return[t(n.strong,{children:`Shapes and text`}),`: rectangles, ellipses, and styled text, with configurable fill, stroke, corner radius, and opacity.`]}}),`
+`,t(n.li,{get children(){return[t(n.strong,{children:`Connectors`}),`: straight, curved, or stepped lines between objects, with arrowheads and other end styles on either end.`]}}),`
+`,t(n.li,{get children(){return[t(n.strong,{children:`Freehand drawing`}),`: sketch with the pencil tool.`]}}),`
+`,t(n.li,{get children(){return[t(n.strong,{children:`Images`}),`: paste, drag in, or pick from your files.`]}}),`
+`]}}),`
+`,t(n.h3,{id:`guide-working-on-the-board`,children:`Working on the board`}),`
+`,t(n.p,{get children(){return[`The toolbar along the bottom switches what you add: `,t(n.strong,{children:`Select`}),`, `,t(n.strong,{children:`Hand`}),`, `,t(n.strong,{children:`Rectangle`}),`, `,t(n.strong,{children:`Ellipse`}),`, `,t(n.strong,{children:`Arrow`}),`, `,t(n.strong,{children:`Pencil`}),`, `,t(n.strong,{children:`Eraser`}),`, and `,t(n.strong,{children:`Text`}),`. `,t(n.strong,{children:`Hand`}),` pans the board. `,t(n.strong,{children:`Attach`}),` places an image, or a live reference to a Block in your workspace.`]}}),`
+`,t(n.p,{get children(){return[`Click an object to select it, or drag across the board to select several. The inspector aligns a selection left, center, right, top, middle, or bottom. Right-click the selection and choose `,t(n.strong,{children:`Group`}),` to move those objects together, or `,t(n.strong,{children:`Ungroup`}),` to separate them. `,t(n.strong,{children:`Arrange`}),` sets what sits in front: `,t(n.strong,{children:`Bring to front`}),` or `,t(n.strong,{children:`Send to back`}),`. Drag an object to move it. Right-click to `,t(n.strong,{children:`Copy`}),`, `,t(n.strong,{children:`Cut`}),`, `,t(n.strong,{children:`Paste`}),`, or `,t(n.strong,{children:`Delete`}),`.`]}}),`
+`,t(n.h3,{id:`guide-sharing`,children:`Sharing`}),`
+`,t(n.p,{children:`When you copy a link to a canvas, your current pan and zoom position is preserved, so the link opens framed on the part of the board you were looking at. You can also download a canvas as a file, and @mention canvases anywhere else in Macro.`})]}function s(e={}){let{wrapper:r}=e.components||{};return r?t(r,n(e,{get children(){return t(o,e)}})):o(e)}export{s as default};

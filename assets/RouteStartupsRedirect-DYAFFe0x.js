@@ -1,1 +1,0 @@
-import{rt as e}from"./cream-preview-DX971XbI.js";var t=()=>(e(()=>{window.location.replace(`/`)}),null);export{t as RouteStartupsRedirect};

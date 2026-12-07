@@ -1,0 +1,1 @@
+import{Y as e,nt as t,rt as n}from"./cream-preview-DQYBd2LR.js";function r(r,i=`160px`){let[a,o]=e(!1);return n(()=>{let e=r();if(!e||typeof IntersectionObserver>`u`){o(!0);return}let n=new IntersectionObserver(([e])=>o(e.isIntersecting),{rootMargin:i});n.observe(e),t(()=>n.disconnect())}),a}export{r as t};

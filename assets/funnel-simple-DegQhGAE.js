@@ -1,1 +1,0 @@
-import{E as e,O as t,S as n,g as r}from"./cream-preview-DX971XbI.js";var i=t(`<svg xmlns=http://www.w3.org/2000/svg fill=none stroke=currentColor stroke-linecap=round stroke-linejoin=round stroke-width=2 aria-hidden=true data-macro-icon=funnel-simple viewBox="0 0 24 24"><path d="M3 5h18l-7 8v6l-4 2v-8Z">`),a=(t={})=>(()=>{var a=r(i);return e(a,t,!0,!0),n(),a})();export{a as t};

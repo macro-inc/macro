@@ -1,1 +1,0 @@
-import{O as e,V as t,g as n,y as r}from"./cream-preview-DX971XbI.js";import{t as i}from"./SceneGlobe-CzMcmw7x.js";var a=e(`<div style=place-items:center;display:grid;height:100vh;width:100%>`),o=()=>(()=>{var e=n(a);return r(e,t(i,{})),e})();export{o as RouteTest};
