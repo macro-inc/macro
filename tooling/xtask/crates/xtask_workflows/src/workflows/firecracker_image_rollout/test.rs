@@ -780,3 +780,20 @@ fn the_build_job_pushes_to_the_nix_cache_even_when_its_build_fails() {
     assert!(snapshot < build && build < push);
     assert_eq!(steps[push]["if"].as_str(), Some("always()"));
 }
+
+#[test]
+fn the_rollout_cli_is_built_with_the_operator_commands() {
+    // Without `operator` the binary is only the guest daemon: no `--env`, no
+    // `images`, and the roll-out job fails on its first call.
+    let workflow: serde_yaml::Value =
+        serde_yaml::from_str(&super::firecracker_image_rollout().to_string().unwrap()).unwrap();
+    let build = workflow["jobs"]
+        .as_mapping()
+        .unwrap()
+        .values()
+        .flat_map(|job| job["steps"].as_sequence().into_iter().flatten())
+        .find(|step| step["name"].as_str() == Some("Build the rollout CLI"))
+        .expect("a step builds the rollout CLI");
+    assert_eq!(build["env"]["CLI_DEFAULT_FEATURES"].as_str(), Some("false"));
+    assert_eq!(build["env"]["CLI_FEATURE"].as_str(), Some("operator"));
+}

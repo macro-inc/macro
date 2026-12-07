@@ -10,13 +10,16 @@ mod test;
 use std::collections::HashSet;
 use std::sync::Arc;
 
-use model_entity::EntityType;
+use entity_kind::EntityType;
 use model_notifications::{RoutineRunFinishedMetadata, RoutineRunOutcome};
-use notification::domain::models::SendNotificationRequestBuilder;
-use notification::domain::service::NotificationIngress;
-use scheduled_action::domain::ports::{FinishedRoutineRun, RoutineRunObserver, RunEnd};
+use notification_core::models::SendNotificationRequestBuilder;
+use notification_core::service::NotificationIngress;
 use tokio_util::task::TaskTracker;
 use tracing::Instrument;
+use {
+    scheduled_action_core::ports::FinishedRoutineRun,
+    scheduled_action_core::ports::RoutineRunObserver, scheduled_action_core::ports::RunEnd,
+};
 
 /// Sends routine run notifications through the notification ingress.
 pub struct RoutineRunNotifications<Ingress> {

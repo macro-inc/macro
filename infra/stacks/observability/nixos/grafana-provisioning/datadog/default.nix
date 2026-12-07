@@ -341,7 +341,7 @@ let
     };
 
   # Why a rule on a Rust service's own OpenTelemetry metrics has no data yet.
-  appMetrics = "ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.";
+  appMetrics = "ECS services export their OpenTelemetry metrics only to the task's Datadog agent today (`init_otel_metrics` in `crates/platform/macro_entrypoint`), so no dev or prod series reach the cluster until they send them to the task's telemetry sidecar too; Mimir has them from local stacks only.";
 
   files =
     map

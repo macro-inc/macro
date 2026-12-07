@@ -54,8 +54,8 @@ function ComposerSubmitButton(props: { fullWidth?: boolean; f3?: boolean }) {
         ? composerFieldButtonClasses()
         : undefined;
   const disabled = () =>
-    model.formIsDisabled() ||
-    !model.canSave() ||
+    model.options.disabled === true ||
+    (!model.options.pending && !model.canSave()) ||
     model.conferenceRemovalPending();
   const content = () => (
     <Show when={model.options.pending} fallback={label()}>

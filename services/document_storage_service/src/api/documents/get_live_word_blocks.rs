@@ -8,9 +8,9 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use documents_hex::domain::word_blocks::LiveWordBlocks;
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
-use model::response::ErrorResponse;
+use documents_core::word_blocks::LiveWordBlocks;
+use macro_authorization_inbound::{InternalOnly, MacroAuthorizationExtractor};
+use shared_types::response::ErrorResponse;
 
 #[derive(serde::Deserialize)]
 pub struct Params {

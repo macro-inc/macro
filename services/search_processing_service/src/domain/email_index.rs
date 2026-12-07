@@ -16,7 +16,7 @@ use std::{
     time::Duration,
 };
 
-use models_email::service::message::ParsedSearchMessage;
+use email_types::service::message::ParsedSearchMessage;
 use rootcause::{Report, report};
 use uuid::Uuid;
 

@@ -1,0 +1,5 @@
+# Postgres storage and the list-view merge (SQL) are the adapter; policy and the storage port are the domain.
+[place]
+pgsql = "outbound"
+merge = "outbound"
+storage = "core"
