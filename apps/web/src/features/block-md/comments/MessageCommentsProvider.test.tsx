@@ -644,12 +644,15 @@ describe('whole-block comments', () => {
     return { ...f, key, blockId };
   }
 
-  const blockThread = (blockId: string): MessageListItem => ({
+  const blockThread = (
+    blockId: string,
+    rootId = 'block-root'
+  ): MessageListItem => ({
     ...thread,
-    id: 'block-root',
+    id: rootId,
     state: {
       ...thread.state,
-      root_id: 'block-root',
+      root_id: rootId,
       anchor: {
         type: 'markdown_block',
         block_id: blockId,
@@ -657,6 +660,14 @@ describe('whole-block comments', () => {
       },
     },
   });
+
+  const draftOn = (f: Awaited<ReturnType<typeof setupBlock>>, key: string) =>
+    f.editor.update(
+      () => {
+        f.editor.dispatchCommand(COMMENT_ON_BLOCK_COMMAND, key);
+      },
+      { discrete: true }
+    );
 
   it('drafts a comment on a block, keeps it open, and posts it anchored to the block', async () => {
     const f = await setupBlock();
@@ -686,7 +697,11 @@ describe('whole-block comments', () => {
     );
     expect(f.state.comments.activeCommentThread).toBe(DRAFT_THREAD_ID);
 
-    mocks.postBlock.mockResolvedValueOnce({ id: 'block-root' });
+    // The send shows the discussion optimistically under the draft's id.
+    mocks.postBlock.mockImplementationOnce(async () => {
+      f.setThreads([blockThread(f.blockId)]);
+      return { id: 'block-root' };
+    });
     await f.post({ threadId: DRAFT_THREAD_ID, content: 'On the block' });
     expect(mocks.postBlock).toHaveBeenCalledWith(
       { blockId: f.blockId, blockType: 'paragraph', rootId: 'block-root' },
@@ -695,6 +710,31 @@ describe('whole-block comments', () => {
       undefined
     );
     expect(mocks.post).not.toHaveBeenCalled();
+    expect(f.state.comments.activeCommentThread).toBe('block-root');
+    expect(f.state.comments.marks[markId]?.existsOnServer).toBe(true);
+  });
+
+  it('brings a block draft back when its send fails', async () => {
+    const f = await setupBlock();
+    draftOn(f, f.key);
+    const markId = `${f.blockId}#block-root`;
+    mocks.postBlock.mockImplementationOnce(async () => {
+      f.setThreads([blockThread(f.blockId)]);
+      await Promise.resolve();
+      expect(f.state.comments.marks[markId]?.existsOnServer).toBe(true);
+      // The failed send rolls the optimistic discussion back.
+      f.setThreads([]);
+      throw new Error('offline');
+    });
+    await expect(
+      f.post({ threadId: DRAFT_THREAD_ID, content: 'On the block' })
+    ).rejects.toThrow('offline');
+    expect(f.state.comments.marks[markId]).toMatchObject({
+      existsOnServer: false,
+      isDraft: true,
+    });
+    expect(f.state.comments.threads[DRAFT_THREAD_ID]?.anchorId).toBe(markId);
+    expect(f.state.comments.activeCommentThread).toBe(DRAFT_THREAD_ID);
   });
 
   it('places a discussion on its block and resolves it when an editor removes the block', async () => {
@@ -718,14 +758,6 @@ describe('whole-block comments', () => {
     );
     expect(f.state.comments.marks[markId]).toBeUndefined();
   });
-
-  const draftOn = (f: Awaited<ReturnType<typeof setupBlock>>, key: string) =>
-    f.editor.update(
-      () => {
-        f.editor.dispatchCommand(COMMENT_ON_BLOCK_COMMAND, key);
-      },
-      { discrete: true }
-    );
 
   async function setupTwoBlocks() {
     const f = await setupBlock();
@@ -761,11 +793,12 @@ describe('whole-block comments', () => {
     const f = await setupTwoBlocks();
     draftOn(f, f.key);
     let finish!: (value: { id: string }) => void;
-    mocks.postBlock.mockReturnValueOnce(
-      new Promise((resolve) => {
+    mocks.postBlock.mockImplementationOnce(() => {
+      f.setThreads([blockThread(f.blockId, 'first')]);
+      return new Promise((resolve) => {
         finish = resolve;
-      })
-    );
+      });
+    });
     const posting = f.post({ threadId: DRAFT_THREAD_ID, content: 'First' });
 
     draftOn(f, f.second.key);
@@ -774,6 +807,9 @@ describe('whole-block comments', () => {
 
     finish({ id: 'first' });
     await posting;
+    expect(f.state.comments.marks[`${f.blockId}#first`]?.existsOnServer).toBe(
+      true
+    );
     expect(f.state.comments.marks[newer]?.isDraft).toBe(true);
     expect(f.state.comments.activeCommentThread).toBe(DRAFT_THREAD_ID);
     expect(f.state.comments.threads[DRAFT_THREAD_ID]?.anchorId).toBe(newer);
