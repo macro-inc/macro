@@ -8,7 +8,7 @@ use bytes::Bytes;
 use url::Url;
 
 use crate::model::{
-    AuditEntry, Body, ClientId, Connection, ConnectionId, Credential, Event, FlowState,
+    AuditEntry, Body, Caller, ClientId, Connection, ConnectionId, Credential, Event, FlowState,
     MacroUserId, OAuthClient, ProviderId, ProviderSecrets, Result, Sealed, SessionId,
     SessionOutcome, Status, StoredConnection, StoredSession,
 };
@@ -101,12 +101,19 @@ pub trait RefreshLock: Send + Sync {
     async fn acquire(&self, id: &ConnectionId) -> Result<Box<dyn Send>>;
 }
 
-/// Verifies a Macro login token (the JWT Macro's auth issues to a signed-in
-/// user or to an agent acting for one) and returns the Macro user it names.
-/// This is Macro's own auth, not a credential for anyone's app. Used by the
-/// edge only.
+/// Verifies the bearer token a Macro service presents (in production the
+/// connector token, `connector_token`: audience-bound, minted for one Macro
+/// user, possibly for an agent or routine acting for them) and returns the
+/// Macro user it names. Not a credential for anyone's app. Used by the edge
+/// only.
 pub trait MacroTokens: Send + Sync {
     fn verify(&self, bearer: &str) -> Result<MacroUserId>;
+    /// `verify`, with what the token says about the caller for the audit
+    /// (agent, routine, token ID). The edge calls this one. Default: the
+    /// user `verify` returns, with no token fields.
+    fn verify_caller(&self, bearer: &str) -> Result<Caller> {
+        self.verify(bearer).map(Caller::user)
+    }
 }
 
 /// Tells Macro when a connection changes (a signed webhook in production).

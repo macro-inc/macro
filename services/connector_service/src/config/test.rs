@@ -21,6 +21,9 @@ const KEYS: &[&str] = &[
     "CONNECTOR_CIMD_PARTITIONS",
     "CONNECTOR_SESSION_PREFIX",
     "CONNECTOR_CALLBACK_FORWARD",
+    "CONNECTOR_TOKEN_ISSUER",
+    "CONNECTOR_TOKEN_AUDIENCE",
+    "CONNECTOR_TOKEN_PUBLIC_KEYS",
     "LOCAL_AWS_URL",
     "SESSION_TTL_SECS",
     "REFRESH_EARLY_SECS",
@@ -70,6 +73,9 @@ impl Env {
         self.set("CONNECTOR_DATABASE_URL", "postgres://fake/connector");
         self.set("CONNECTOR_KMS_KEY_ID", "alias/fake-connector");
         self.set("CONNECTOR_SECRET_IDS", r#"["connector/dev/service"]"#);
+        self.set("CONNECTOR_TOKEN_ISSUER", "authentication-service-dev.example.com");
+        self.set("CONNECTOR_TOKEN_AUDIENCE", "connector-service-dev");
+        self.set("CONNECTOR_TOKEN_PUBLIC_KEYS", &public_keys(&["k1"]));
     }
 }
 
@@ -85,6 +91,20 @@ impl Drop for Env {
             }
         }
     }
+}
+
+/// A `CONNECTOR_TOKEN_PUBLIC_KEYS` value: a fresh P-256 key per `kid`.
+fn public_keys(kids: &[&str]) -> String {
+    let keys: Vec<PublicKey> = kids
+        .iter()
+        .map(|kid| PublicKey {
+            kid: (*kid).to_owned(),
+            pem: connector_token::generate_keypair()
+                .expect("a key pair")
+                .public_pem,
+        })
+        .collect();
+    serde_json::to_string(&keys).expect("JSON")
 }
 
 fn missing(key: &'static str) -> String {
@@ -293,6 +313,10 @@ fn local_config() -> Config {
         connector_cimd_partitions: Vec::new(),
         connector_session_prefix: None,
         connector_callback_forward: None,
+        connector_token_issuer: "connector-local-issuer".into(),
+        connector_token_audience: "connector-service-local".into(),
+        connector_token_public_keys: serde_json::from_str(&public_keys(&["local"]))
+            .expect("keys"),
         local_aws_url: None,
         session_ttl_secs: 600,
         refresh_early_secs: 120,
@@ -424,4 +448,58 @@ fn migrate_needs_only_the_database_url() {
     unsafe { std::env::remove_var("CONNECTOR_DATABASE_URL") };
     let error = MigrateConfig::from_env().err().map(|e| e.to_string());
     assert_eq!(error, Some(missing("CONNECTOR_DATABASE_URL")));
+}
+
+#[test]
+fn connector_token_settings_are_required_and_loaded() {
+    for key in [
+        "CONNECTOR_TOKEN_ISSUER",
+        "CONNECTOR_TOKEN_AUDIENCE",
+        "CONNECTOR_TOKEN_PUBLIC_KEYS",
+    ] {
+        let env = Env::clear();
+        env.hosted_minimum();
+        // SAFETY: as in `Env::clear`.
+        unsafe { std::env::remove_var(key) };
+        let error = Config::from_env().err().map(|e| e.to_string());
+        assert_eq!(error, Some(missing(key)), "{key}");
+    }
+
+    let env = Env::clear();
+    env.hosted_minimum();
+    env.set("CONNECTOR_TOKEN_PUBLIC_KEYS", &public_keys(&["old", "new"]));
+    let settings = Config::from_env()
+        .expect("config loads")
+        .settings()
+        .expect("settings check");
+    let mut kids: Vec<&str> = settings.token_verifier.kids().collect();
+    kids.sort_unstable();
+    assert_eq!(kids, vec!["new", "old"]);
+}
+
+#[test]
+fn unusable_connector_token_keys_are_refused_naming_the_variables() {
+    for keys in [
+        "[]".to_owned(),
+        public_keys(&["k1", "k1"]),
+        r#"[{"kid":"k1","pem":"not a key"}]"#.to_owned(),
+    ] {
+        let env = Env::clear();
+        env.hosted_minimum();
+        env.set("CONNECTOR_TOKEN_PUBLIC_KEYS", &keys);
+        let refused = Config::from_env().expect("config loads").settings();
+        assert!(
+            matches!(refused, Err(ConfigError::Tokens(_))),
+            "{keys}: {refused:?}"
+        );
+        let text = refused.err().map(|e| e.to_string()).unwrap_or_default();
+        assert!(text.contains("CONNECTOR_TOKEN_PUBLIC_KEYS"), "{text}");
+    }
+    let env = Env::clear();
+    env.hosted_minimum();
+    env.set("CONNECTOR_TOKEN_AUDIENCE", "");
+    assert!(matches!(
+        Config::from_env().expect("config loads").settings(),
+        Err(ConfigError::Tokens(KeyError::Empty("audience")))
+    ));
 }

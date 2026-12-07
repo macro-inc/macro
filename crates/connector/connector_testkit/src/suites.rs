@@ -17,6 +17,7 @@
 //! A new case is a `pub fn` in its suite's module and a line in its suite's
 //! macro below; `test.rs` fails if the two lists differ.
 
+pub mod caller;
 pub mod concurrency;
 pub mod definitions;
 pub mod flows;
@@ -183,6 +184,19 @@ macro_rules! security_suite {
             #[tokio::test] async confirm_after_the_session_expires_is_not_found,
             #[tokio::test] async the_confirm_code_goes_nowhere_but_macros_landing,
             #[tokio::test] async spans_name_the_connection_provider_and_outcome_never_the_user,
+        }
+    };
+}
+
+/// Caller: the agent, routine and token ID of a verified caller reach the
+/// audit through `Proxy::call_as`. One test per case of [`caller`], for the
+/// implementation `$imp` builds. Not in [`service_suites!`] yet (see
+/// [`caller`]).
+#[macro_export]
+macro_rules! caller_suite {
+    ($imp:expr) => {
+        $crate::__suite_cases! { $imp; caller;
+            #[tokio::test] async the_audit_names_the_callers_agent_routine_and_token,
         }
     };
 }

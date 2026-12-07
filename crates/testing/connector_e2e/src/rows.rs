@@ -86,12 +86,16 @@ struct AuditRow {
     host: String,
     path: String,
     status: i32,
+    agent_id: Option<sqlx::types::Uuid>,
+    routine_id: Option<sqlx::types::Uuid>,
+    token_id: Option<sqlx::types::Uuid>,
 }
 
 /// Every audit entry, in order.
 pub async fn audit(pool: &PgPool) -> Vec<AuditEntry> {
     sqlx::query_as::<_, AuditRow>(
-        "SELECT at, user_id, connection_id, provider, method, host, path, status \
+        "SELECT at, user_id, connection_id, provider, method, host, path, status, \
+                agent_id, routine_id, token_id \
          FROM audit_log ORDER BY seq",
     )
     .fetch_all(pool)
@@ -107,6 +111,9 @@ pub async fn audit(pool: &PgPool) -> Vec<AuditEntry> {
         host: r.host,
         path: r.path,
         status: u16::try_from(r.status).expect("an HTTP status"),
+        agent_id: r.agent_id,
+        routine_id: r.routine_id,
+        token_id: r.token_id,
     })
     .collect()
 }

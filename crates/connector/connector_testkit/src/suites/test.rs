@@ -3,8 +3,9 @@
 use std::collections::BTreeSet;
 
 /// The suites, each with its module's source.
-const SUITES: [(&str, &str); 9] = [
+const SUITES: [(&str, &str); 10] = [
     ("flows", include_str!("flows.rs")),
+    ("caller", include_str!("caller.rs")),
     ("security", include_str!("security.rs")),
     ("concurrency", include_str!("concurrency.rs")),
     ("properties", include_str!("properties.rs")),

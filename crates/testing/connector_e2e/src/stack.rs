@@ -5,14 +5,14 @@
 //! `DefinitionCatalog`, every Postgres adapter (`PgConnectionRepo`,
 //! `PgSessionRepo` and `PgClientRegistry` sealing with `AesSealer`,
 //! `PgRefreshLock` on its own pool, `PgEvents`, `PgAudit`), `KmsVault` and
-//! `JwtMacroTokens`. What stands in: `FakeKms` under the vault (as
+//! `ConnectorTokens` (over a key pair generated per stack, checking times on
+//! the stack's clock). What stands in: `FakeKms` under the vault (as
 //! `connector_outbound`'s vault tests use it), the testkit's `MemSecrets` for
 //! provider secrets, a `ManualClock`, `SeededIds`, and the testkit's
 //! `FakeVendor` as the `Transport` (wrapped in [`Wire`]).
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use async_trait::async_trait;
 use bytes::Bytes;
@@ -27,28 +27,28 @@ use connector_outbound::postgres::{
     PgAudit, PgClientRegistry, PgConnectionRepo, PgRefreshLock, PgSessionRepo,
 };
 use connector_outbound::seal::{AesSealer, Sealer, SealerKeys};
-use connector_outbound::tokens::JwtMacroTokens;
+use connector_outbound::tokens::ConnectorTokens;
 use connector_outbound::vault::KmsVault;
 use connector_testkit::adapters::MemSecrets;
 use connector_testkit::modes::{self, Mode};
 use connector_testkit::world::{CALLBACK_PATH, CLIENT_METADATA_PATH, WEB_CALLBACK, WEB_ORIGIN};
 use connector_testkit::{Canaries, FakeVendor, ManualClock, SeededIds, T0};
 use http::{HeaderName, HeaderValue};
-use macro_auth::middleware::decode_jwt::{
-    JwtValidationArgs, MacroAccessToken, encode_test_session,
-};
+use connector_token::{Claims, Issue, PemSigner, PublicKey, Verifier, generate_keypair};
+use macro_auth::middleware::decode_jwt::{MacroAccessToken, encode_test_session};
 use macro_kms::{FakeKms, KmsKeyId};
 use sqlx::PgPool;
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
 use url::Url;
 
-/// The local stack's Macro API token public key: `JwtValidationArgs` needs
-/// one, though the suite signs in with login access tokens.
-const MACRO_API_TOKEN_PUBLIC_KEY: &str = include_str!(
-    "../../../../tooling/xtask/crates/xtask_local/src/local/identity/macro-api-token.local.public.pem"
-);
-/// The Macro API token issuer `JwtValidationArgs` checks.
-const MACRO_API_TOKEN_ISSUER: &str = "fixture";
+/// The connector token issuer the stack trusts.
+pub const TOKEN_ISSUER: &str = "connector-e2e-issuer";
+/// The connector token audience the stack is.
+pub const TOKEN_AUDIENCE: &str = "connector-service-e2e";
+/// The `kid` of the stack's token key.
+const TOKEN_KID: &str = "e2e";
+/// A connector token's lifetime here: the longest allowed.
+const TOKEN_TTL_SECS: u64 = connector_token::MAX_LIFETIME_SECS;
 /// The KMS key the vault names.
 const KMS_KEY: &str = "alias/connector-credentials";
 /// The sealer's one key: 32 bytes, base64 (a test key, never deployed).
@@ -136,6 +136,8 @@ pub struct Stack {
     pub callbacks: BTreeMap<String, Url>,
     /// Text of everything that left the service, for canary scans.
     exits: Mutex<Vec<String>>,
+    /// Signs the connector tokens the stack accepts.
+    signer: PemSigner,
 }
 
 impl Stack {
@@ -275,10 +277,15 @@ impl Stack {
             },
         ));
         let service = Arc::new(ConnectorService::new(ports, catalog, config.clone()));
-        let tokens = Arc::new(JwtMacroTokens::new(JwtValidationArgs::testing_macro_token(
-            MACRO_API_TOKEN_ISSUER,
-            MACRO_API_TOKEN_PUBLIC_KEY,
-        )));
+        let pair = generate_keypair().expect("a token key pair");
+        let signer = PemSigner::from_pkcs8_pem(TOKEN_KID, &pair.private_pem).expect("a signer");
+        let public = [PublicKey {
+            kid: TOKEN_KID.into(),
+            pem: pair.public_pem,
+        }];
+        let verifier =
+            Verifier::new(TOKEN_ISSUER, TOKEN_AUDIENCE, &public).expect("a token verifier");
+        let tokens = Arc::new(ConnectorTokens::new(verifier, clock.clone()));
         let state = EdgeState::new(service.clone(), tokens);
         let private = private_router(state.clone());
         let public = Arc::new(public_router(state));
@@ -307,6 +314,7 @@ impl Stack {
             callback,
             callbacks,
             exits: Mutex::new(Vec::new()),
+            signer,
         }
     }
 
@@ -318,29 +326,61 @@ impl Stack {
             .unwrap_or_else(|| panic!("no mode named {name} on this stack"))
     }
 
-    /// A Macro login token for `user`, as Macro's auth signs it in an
-    /// isolated stack (`macro_auth`'s testing secret), good for an hour of
-    /// wall-clock time: `JwtMacroTokens` checks expiry against the system
-    /// clock, not the stack's.
+    /// A connector token for `user`, as a Macro service mints it: issued
+    /// now on the stack's clock, good for 300 s of it.
     pub fn token(&self, user: &MacroUserId) -> String {
-        let now = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .expect("after the epoch")
-            .as_secs();
-        self.token_expiring(user, usize::try_from(now + 3600).expect("fits"))
+        self.token_with(&self.signer, self.issue(user), self.clock.now())
     }
 
-    /// A Macro login token for `user` expiring at `exp` (Unix seconds).
-    pub fn token_expiring(&self, user: &MacroUserId, exp: usize) -> String {
-        self.signed_token(user, exp, "")
+    /// A connector token for `user` as `agent` in `routine` would carry it,
+    /// and its `jti`.
+    pub fn agent_token(
+        &self,
+        user: &MacroUserId,
+        agent: uuid::Uuid,
+        routine: uuid::Uuid,
+    ) -> (String, uuid::Uuid) {
+        let issue = Issue {
+            agent_id: Some(agent),
+            routine_id: Some(routine),
+            ..self.issue(user)
+        };
+        let claims = Claims::issue(issue, self.clock.now()).expect("claims");
+        let token = futures::executor::block_on(connector_token::mint(&self.signer, &claims))
+            .expect("a token");
+        (token, claims.jti)
     }
 
-    /// A Macro login token signed with `secret` (the right one is empty).
-    pub fn signed_token(&self, user: &MacroUserId, exp: usize, secret: &str) -> String {
+    /// A connector token for `user` issued at `iat` (Unix seconds).
+    pub fn token_issued_at(&self, user: &MacroUserId, iat: u64) -> String {
+        self.token_with(&self.signer, self.issue(user), iat)
+    }
+
+    /// A connector token for `user` naming another audience.
+    pub fn token_for_audience(&self, user: &MacroUserId, audience: &str) -> String {
+        let issue = Issue {
+            audience: audience.into(),
+            ..self.issue(user)
+        };
+        self.token_with(&self.signer, issue, self.clock.now())
+    }
+
+    /// A connector token for `user` under the stack's `kid` but signed with
+    /// another key.
+    pub fn forged_token(&self, user: &MacroUserId) -> String {
+        let pair = generate_keypair().expect("a key pair");
+        let impostor = PemSigner::from_pkcs8_pem(TOKEN_KID, &pair.private_pem).expect("a signer");
+        self.token_with(&impostor, self.issue(user), self.clock.now())
+    }
+
+    /// A Macro login (session) token for `user`, as Macro's auth signs it in
+    /// an isolated stack (`macro_auth`'s testing secret): never accepted here.
+    pub fn session_token(&self, user: &MacroUserId) -> String {
+        let exp = self.clock.now().saturating_add(3600);
         encode_test_session(
             &MacroAccessToken {
                 aud: String::new(),
-                exp,
+                exp: usize::try_from(exp).expect("fits"),
                 tid: "tenant".into(),
                 iss: String::new(),
                 email: user.email_str().to_owned(),
@@ -349,9 +389,27 @@ impl Stack {
                 macro_organization_id: None,
                 root_macro_id: None,
             },
-            secret,
+            "",
         )
         .expect("sign a test session")
+    }
+
+    fn issue(&self, user: &MacroUserId) -> Issue {
+        Issue {
+            issuer: TOKEN_ISSUER.into(),
+            audience: TOKEN_AUDIENCE.into(),
+            user: user.clone(),
+            agent_id: None,
+            agent_session_id: None,
+            routine_id: None,
+            ttl_secs: TOKEN_TTL_SECS,
+        }
+    }
+
+    fn token_with(&self, signer: &PemSigner, issue: Issue, iat: u64) -> String {
+        let claims = Claims::issue(issue, iat).expect("claims");
+        // `PemSigner` signs in place: its future is ready at once.
+        futures::executor::block_on(connector_token::mint(signer, &claims)).expect("a token")
     }
 
     /// Where the service's flows end: Macro's web app callback.

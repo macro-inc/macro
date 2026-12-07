@@ -9,7 +9,7 @@ use axum_extra::TypedHeader;
 use axum_extra::headers::Authorization;
 use axum_extra::headers::authorization::Bearer;
 use connector_core::model::{
-    ConnectOptions, ConnectTarget, ConnectionId, Error, MacroUserId, ProviderId, SessionId,
+    Caller, ConnectOptions, ConnectTarget, ConnectionId, Error, MacroUserId, ProviderId, SessionId,
 };
 use http::request::Parts;
 use http::{HeaderValue, StatusCode, header};
@@ -31,7 +31,11 @@ const TOKEN_REQUIRED: &str = "a valid Macro user token is required as Authorizat
 /// only way a private route learns its user.
 pub(crate) struct VerifiedUser(pub(crate) MacroUserId);
 
-impl FromRequestParts<EdgeState> for VerifiedUser {
+/// The caller a request acts for, from its verified bearer token: the user,
+/// and the agent, routine and token ID the audit records. For the proxy.
+pub(crate) struct VerifiedCaller(pub(crate) Caller);
+
+impl FromRequestParts<EdgeState> for VerifiedCaller {
     type Rejection = Response;
 
     async fn from_request_parts(
@@ -46,11 +50,23 @@ impl FromRequestParts<EdgeState> for VerifiedUser {
 
         // The port refuses a bad token with `Invalid`. Only an outage is
         // answered as itself; every other refusal is a 401.
-        match state.tokens.verify(bearer.token()) {
-            Ok(user) => Ok(VerifiedUser(user)),
+        match state.tokens.verify_caller(bearer.token()) {
+            Ok(caller) => Ok(VerifiedCaller(caller)),
             Err(Error::Unavailable) => Err(error_response(&Error::Unavailable)),
             Err(_) => Err(unauthorized()),
         }
+    }
+}
+
+impl FromRequestParts<EdgeState> for VerifiedUser {
+    type Rejection = Response;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &EdgeState,
+    ) -> Result<Self, Self::Rejection> {
+        let VerifiedCaller(caller) = VerifiedCaller::from_request_parts(parts, state).await?;
+        Ok(VerifiedUser(caller.user))
     }
 }
 

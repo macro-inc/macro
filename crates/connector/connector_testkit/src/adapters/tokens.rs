@@ -5,7 +5,7 @@ use std::sync::{Mutex, PoisonError};
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
-use connector_core::model::{Error, MacroUserId, Result};
+use connector_core::model::{Caller, Error, MacroUserId, Result};
 use connector_core::ports::outbound::MacroTokens;
 use rand::rngs::StdRng;
 use rand::{RngCore, SeedableRng};
@@ -33,7 +33,7 @@ pub struct TestMacroTokens {
 
 struct State {
     rng: StdRng,
-    issued: HashMap<String, MacroUserId>,
+    issued: HashMap<String, Caller>,
 }
 
 impl TestMacroTokens {
@@ -54,11 +54,17 @@ impl TestMacroTokens {
 
     /// A token naming `user`, as Macro's auth would issue it.
     pub fn issue(&self, user: &MacroUserId) -> String {
+        self.issue_caller(&Caller::user(user.clone()))
+    }
+
+    /// A token naming `caller` (its user, agent, routine and token ID), as
+    /// a Macro service mints one for an agent acting for the user.
+    pub fn issue_caller(&self, caller: &Caller) -> String {
         let mut state = self.state.lock().unwrap_or_else(PoisonError::into_inner);
         let mut bytes = [0u8; TOKEN_BYTES];
         state.rng.fill_bytes(&mut bytes);
         let token = format!("{MACRO_TOKEN_PREFIX}{}", URL_SAFE_NO_PAD.encode(bytes));
-        state.issued.insert(token.clone(), user.clone());
+        state.issued.insert(token.clone(), caller.clone());
         token
     }
 }
@@ -71,6 +77,10 @@ impl Default for TestMacroTokens {
 
 impl MacroTokens for TestMacroTokens {
     fn verify(&self, bearer: &str) -> Result<MacroUserId> {
+        self.verify_caller(bearer).map(|caller| caller.user)
+    }
+
+    fn verify_caller(&self, bearer: &str) -> Result<Caller> {
         self.state
             .lock()
             .unwrap_or_else(PoisonError::into_inner)

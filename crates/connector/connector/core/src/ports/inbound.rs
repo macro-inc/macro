@@ -6,7 +6,7 @@ use async_trait::async_trait;
 use bytes::Bytes;
 
 use crate::model::{
-    Body, ConnectOptions, ConnectSession, ConnectTarget, Connection, ConnectionId, Input,
+    Body, Caller, ConnectOptions, ConnectSession, ConnectTarget, Connection, ConnectionId, Input,
     MacroUserId, Provider, Result, Screen, SessionId, SessionOutcome,
 };
 
@@ -69,6 +69,17 @@ pub trait Proxy: Send + Sync {
         id: &ConnectionId,
         req: http::Request<Bytes>,
     ) -> Result<http::Response<Body>>;
+    /// `call` for a verified caller: the same call as `caller.user`, with
+    /// the caller's agent, routine and token ID in the audit. The edge calls
+    /// this one. Default: `call` as the user, without those fields.
+    async fn call_as(
+        &self,
+        caller: &Caller,
+        id: &ConnectionId,
+        req: http::Request<Bytes>,
+    ) -> Result<http::Response<Body>> {
+        self.call(&caller.user, id, req).await
+    }
 }
 
 /// The hosted connect page. The edge serves `/connect/{session}` and the OAuth

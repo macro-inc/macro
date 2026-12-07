@@ -14,7 +14,7 @@ use tracing::field::Empty;
 
 use crate::EdgeState;
 use crate::error::{error_response, error_response_with_status, traced};
-use crate::private::VerifiedUser;
+use crate::private::VerifiedCaller;
 
 #[cfg(test)]
 mod test;
@@ -65,7 +65,7 @@ pub(crate) struct ProxyPath {
 /// returns the provider's response with its body streaming through.
 pub(crate) async fn call(
     State(state): State<EdgeState>,
-    VerifiedUser(user): VerifiedUser,
+    VerifiedCaller(caller): VerifiedCaller,
     Path(ProxyPath { id }): Path<ProxyPath>,
     request: Request,
 ) -> Response {
@@ -100,7 +100,7 @@ pub(crate) async fn call(
     *outgoing.headers_mut() = forwarded_headers(parts.headers);
 
     let id = ConnectionId(id);
-    match traced(span, state.proxy.call(&user, &id, outgoing)).await {
+    match traced(span, state.proxy.call_as(&caller, &id, outgoing)).await {
         Ok(response) => {
             let (mut head, body) = response.into_parts();
             strip_hop_by_hop(&mut head.headers);
@@ -116,7 +116,7 @@ pub(crate) async fn call(
 /// as `/connections/{id}/proxy` is.
 pub(crate) async fn call_root(
     state: State<EdgeState>,
-    user: VerifiedUser,
+    caller: VerifiedCaller,
     path: Path<ProxyPath>,
     mut request: Request,
 ) -> Response {
@@ -128,7 +128,7 @@ pub(crate) async fn call_root(
         Ok(uri) => *request.uri_mut() = uri,
         Err(_) => return error_response(&Error::Invalid("bad proxy query".into())),
     }
-    call(state, user, path, request).await
+    call(state, caller, path, request).await
 }
 
 /// The URI `Proxy::call` takes: the caller's path and query exactly as sent

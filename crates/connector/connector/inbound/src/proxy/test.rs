@@ -9,7 +9,9 @@ use http_body::Frame;
 use http_body_util::{BodyExt, StreamBody};
 use tokio::sync::mpsc;
 
-use crate::test::{Seen, Stub, alice, assert_service_error, body_bytes, edge, full_body, send};
+use crate::test::{
+    Seen, Stub, agent_caller, alice, assert_service_error, body_bytes, edge, full_body, send,
+};
 use crate::{EdgeState, private_router};
 
 const ALICE: &str = "Bearer alice-token";
@@ -352,4 +354,30 @@ async fn the_response_body_streams_chunk_by_chunk() {
 
     drop(sender);
     assert!(body.frame().await.is_none());
+}
+
+#[tokio::test]
+async fn passes_the_callers_agent_routine_and_token_id_to_the_proxy() {
+    for (bearer, path) in [
+        ("Bearer agent-token", "/connections/c-1/proxy/v1/search"),
+        ("Bearer agent-token", "/connections/c-1/proxy/"),
+    ] {
+        let stub = Arc::new(Stub::default());
+        let response = send(
+            private_router(edge(&stub)),
+            Request::get(path)
+                .header(header::AUTHORIZATION, bearer)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await;
+        assert_eq!(response.status(), StatusCode::OK, "{path}");
+        assert_eq!(
+            *stub.callers.lock().unwrap(),
+            vec![agent_caller()],
+            "{path}"
+        );
+        // The same call, as the user the token names.
+        let _ = proxied_request(&stub);
+    }
 }

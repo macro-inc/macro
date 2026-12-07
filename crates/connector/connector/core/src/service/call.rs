@@ -18,7 +18,7 @@ use super::ConnectorService;
 use super::refresh::{Why, still_valid};
 use crate::conventions::with_issuing_client;
 use crate::model::{
-    AuditEntry, Body, BoxError, ConnectionId, ERROR_HEADER, Error, MacroUserId, Result, Status,
+    AuditEntry, Body, BoxError, Caller, ConnectionId, ERROR_HEADER, Error, MacroUserId, Result, Status,
 };
 use crate::ports::inbound::Proxy;
 use crate::provider::Verdict;
@@ -51,6 +51,15 @@ impl Proxy for ConnectorService {
         id: &ConnectionId,
         req: http::Request<Bytes>,
     ) -> Result<http::Response<Body>> {
+        self.call_as(&Caller::user(user.clone()), id, req).await
+    }
+
+    async fn call_as(
+        &self,
+        caller: &Caller,
+        id: &ConnectionId,
+        req: http::Request<Bytes>,
+    ) -> Result<http::Response<Body>> {
         let span = tracing::info_span!(
             "connector.call",
             connection = %id.0,
@@ -62,7 +71,7 @@ impl Proxy for ConnectorService {
             outcome = tracing::field::Empty,
         );
         let res = self
-            .call_inner(user, id, req)
+            .call_inner(caller, id, req)
             .instrument(span.clone())
             .await;
         let outcome = match &res {
@@ -77,11 +86,12 @@ impl Proxy for ConnectorService {
 impl ConnectorService {
     async fn call_inner(
         &self,
-        user: &MacroUserId,
+        caller: &Caller,
         id: &ConnectionId,
         req: http::Request<Bytes>,
     ) -> Result<http::Response<Body>> {
         let span = tracing::Span::current();
+        let user = &caller.user;
 
         // 1. Load: NotFound unless the connection is this user's.
         let row = self.ports.connections.get(user, id).await?;
@@ -143,7 +153,7 @@ impl ConnectorService {
             let (mut head, body) = self.ports.http.stream(outgoing).await?.into_parts();
             strip_response_headers(&mut head.headers);
             span.record("status", head.status.as_u16());
-            self.audit(user, id, &row.connection.provider, &template, &url, &head)
+            self.audit(caller, id, &row.connection.provider, &template, &url, &head)
                 .await;
 
             // 5. Classify from the head; a small body of known length only if asked.
@@ -170,11 +180,12 @@ impl ConnectorService {
         Err(Error::Unavailable)
     }
 
-    /// One audit entry per request sent upstream: who, which connection,
+    /// One audit entry per request sent upstream: who (the user, and the
+    /// agent, routine and token the caller's token names), which connection,
     /// where (host and path, never the query) and the provider's status.
     async fn audit(
         &self,
-        user: &MacroUserId,
+        caller: &Caller,
         id: &ConnectionId,
         provider: &crate::model::ProviderId,
         req: &http::Request<Bytes>,
@@ -185,13 +196,16 @@ impl ConnectorService {
             .audit
             .record(AuditEntry {
                 at: self.ports.clock.now(),
-                user: user.clone(),
+                user: caller.user.clone(),
                 connection: id.clone(),
                 provider: provider.clone(),
                 method: req.method().to_string(),
                 host: url.host_str().unwrap_or_default().to_owned(),
                 path: url.path().to_owned(),
                 status: head.status.as_u16(),
+                agent_id: caller.agent_id,
+                routine_id: caller.routine_id,
+                token_id: caller.token_id,
             })
             .await;
     }

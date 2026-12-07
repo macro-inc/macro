@@ -20,7 +20,7 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use connector_core::catalog::DefinitionCatalog;
 use connector_core::model::{
-    Body, ConnectOptions, ConnectSession, ConnectTarget, Connection, ConnectionId, Input,
+    Body, Caller, ConnectOptions, ConnectSession, ConnectTarget, Connection, ConnectionId, Input,
     MacroUserId, Provider, Result, Screen, SessionId, SessionOutcome,
 };
 use connector_core::ports::inbound::{Connect, Connections, HostedFlow, Housekeeping, Proxy};
@@ -188,6 +188,14 @@ impl Proxy for Inbound {
         req: http::Request<Bytes>,
     ) -> Result<http::Response<Body>> {
         self.proxy.call(user, id, req).await
+    }
+    async fn call_as(
+        &self,
+        caller: &Caller,
+        id: &ConnectionId,
+        req: http::Request<Bytes>,
+    ) -> Result<http::Response<Body>> {
+        self.proxy.call_as(caller, id, req).await
     }
 }
 

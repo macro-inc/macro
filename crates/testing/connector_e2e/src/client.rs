@@ -31,7 +31,7 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use connector_core::catalog::DefinitionCatalog;
 use connector_core::model::{
-    Body, BoxError, ConnectOptions, ConnectSession, ConnectTarget, Connection, ConnectionId,
+    Body, BoxError, Caller, ConnectOptions, ConnectSession, ConnectTarget, Connection, ConnectionId,
     ERROR_HEADER, Error, Field, Input, MacroUserId, Provider, Result, Screen, SessionId,
     SessionOutcome, Step,
 };
@@ -73,11 +73,16 @@ pub const PROVIDERS_CALLER: &str = "providers-caller";
 pub trait IssueTokens: Send + Sync {
     /// A fresh token naming `user`.
     fn issue(&self, user: &MacroUserId) -> String;
+    /// A fresh token naming `caller`: its user, agent, routine and token ID.
+    fn issue_caller(&self, caller: &Caller) -> String;
 }
 
 impl IssueTokens for TestMacroTokens {
     fn issue(&self, user: &MacroUserId) -> String {
         TestMacroTokens::issue(self, user)
+    }
+    fn issue_caller(&self, caller: &Caller) -> String {
+        TestMacroTokens::issue_caller(self, caller)
     }
 }
 
@@ -472,6 +477,16 @@ impl Proxy for EdgeClient {
         id: &ConnectionId,
         req: http::Request<Bytes>,
     ) -> Result<http::Response<Body>> {
+        self.call_as(&Caller::user(user.clone()), id, req).await
+    }
+
+    /// The proxy route with a token minted for `caller`.
+    async fn call_as(
+        &self,
+        caller: &Caller,
+        id: &ConnectionId,
+        req: http::Request<Bytes>,
+    ) -> Result<http::Response<Body>> {
         let (parts, body) = req.into_parts();
         let path_and_query = match parts.uri.path_and_query().map(|p| p.as_str()) {
             None | Some("") => "/",
@@ -498,7 +513,7 @@ impl Proxy for EdgeClient {
         }
         builder = builder.header(
             header::AUTHORIZATION,
-            format!("Bearer {}", self.tokens.issue(user)),
+            format!("Bearer {}", self.tokens.issue_caller(caller)),
         );
         let req = builder
             .body(axum::body::Body::from(body))

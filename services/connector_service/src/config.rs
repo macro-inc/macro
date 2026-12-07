@@ -4,10 +4,11 @@
 //!
 //! Stable URLs are not here: they are typed in `service_urls`
 //! (`ConnectorPublicUrl`, `ConnectorLegacyPublicUrl`, `ConnectorHostedUrl`,
-//! `ConnectorEventsUrl`, `AppServiceUrl`). Macro token verification reads `macro_auth`'s own
-//! variables (`AUDIENCE`, `ISSUER`, `MACRO_API_TOKEN_ISSUER`,
-//! `JWT_SECRET_KEY`, `MACRO_API_TOKEN_PUBLIC_KEY`), and `macro_aws_config`
-//! reads `LOCAL_AWS_URL`.
+//! `ConnectorEventsUrl`, `AppServiceUrl`). Callers present a connector token
+//! (`connector_token`), checked against `CONNECTOR_TOKEN_ISSUER`,
+//! `CONNECTOR_TOKEN_AUDIENCE` and `CONNECTOR_TOKEN_PUBLIC_KEYS`; Macro's own
+//! session and API tokens are refused. `macro_aws_config` reads
+//! `LOCAL_AWS_URL`.
 
 #[cfg(test)]
 mod test;
@@ -18,6 +19,7 @@ use std::time::Duration;
 use connector_outbound::system::{CallbackForward, SessionPrefix};
 pub use macro_env::Environment;
 use macro_env_var::env_vars;
+use connector_token::{KeyError, PublicKey, Verifier};
 use serde::Deserialize;
 
 env_vars! {
@@ -74,6 +76,17 @@ pub struct Config {
     /// then starts `fwd.<key>.<port>.`, so dev's `/v1/oauth/callback` sends
     /// the browser on to this run. Refused unless `ENVIRONMENT=local`.
     pub connector_callback_forward: Option<String>,
+    /// The `iss` every caller's connector token must carry: the minting
+    /// service's name (e.g. `authentication-service-dev.macro.com`).
+    pub connector_token_issuer: String,
+    /// The `aud` every caller's connector token must carry: this
+    /// deployment (`connector-service-<env>`), so a token minted for another
+    /// environment never verifies here.
+    pub connector_token_audience: String,
+    /// The public keys connector tokens are signed with, as a JSON array of
+    /// `{"kid": "...", "pem": "-----BEGIN PUBLIC KEY-----..."}`. A new key is
+    /// added here before the signer switches to it.
+    pub connector_token_public_keys: Vec<PublicKey>,
     /// `macro_aws_config`'s LocalStack endpoint. Read here only to refuse it
     /// unless `ENVIRONMENT=local`.
     pub local_aws_url: Option<String>,
@@ -192,6 +205,8 @@ pub struct Settings {
     pub cimd_partitions: Vec<CimdPartition>,
     pub session_prefix: Option<SessionPrefix>,
     pub callback_forward: Option<CallbackForward>,
+    /// Checks every caller's connector token.
+    pub token_verifier: Verifier,
     pub session_ttl_secs: u64,
     pub refresh_early_secs: u64,
     pub refresh_horizon_secs: u64,
@@ -230,6 +245,10 @@ pub enum ConfigError {
     CallbackForward(#[from] connector_outbound::system::CallbackForwardError),
     #[error("{0} must be greater than zero")]
     Zero(&'static str),
+    #[error(
+        "CONNECTOR_TOKEN_ISSUER, CONNECTOR_TOKEN_AUDIENCE or CONNECTOR_TOKEN_PUBLIC_KEYS: {0}"
+    )]
+    Tokens(#[from] KeyError),
     #[error("PORT and PUBLIC_PORT must differ: the private API never shares the public listener")]
     SamePort,
 }
@@ -291,6 +310,12 @@ impl Config {
             ("DELIVER_INTERVAL_SECS", "DELIVER_BATCH"),
         )?;
 
+        let token_verifier = Verifier::new(
+            self.connector_token_issuer.clone(),
+            self.connector_token_audience.clone(),
+            &self.connector_token_public_keys,
+        )?;
+
         Ok(Settings {
             environment: self.environment,
             private_port: self.port,
@@ -303,6 +328,7 @@ impl Config {
             cimd_partitions: self.connector_cimd_partitions.clone(),
             session_prefix,
             callback_forward,
+            token_verifier,
             session_ttl_secs: self.session_ttl_secs,
             refresh_early_secs: self.refresh_early_secs,
             refresh_horizon_secs: self.refresh_horizon_secs,

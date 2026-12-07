@@ -9,7 +9,6 @@ name = "connector_service"
 path = "src/main.rs"
 
 [dependencies]
-aws-sdk-secretsmanager = { workspace = true }
 aws-types = { workspace = true }
 axum = { workspace = true }
 clap = { workspace = true }
@@ -17,7 +16,7 @@ connector_core = { workspace = true }
 connector_defs = { workspace = true }
 connector_inbound = { workspace = true }
 connector_outbound = { workspace = true }
-macro_auth = { workspace = true }
+connector_token = { workspace = true }
 macro_aws_config = { workspace = true }
 macro_config = { workspace = true }
 macro_entrypoint = { workspace = true }
@@ -25,7 +24,6 @@ macro_env = { workspace = true }
 macro_env_var = { workspace = true }
 macro_kms = { workspace = true }
 rootcause = { workspace = true }
-secretsmanager_client = { workspace = true }
 serde = { workspace = true }
 service_urls = { workspace = true }
 sqlx = { workspace = true }
@@ -36,6 +34,7 @@ tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 
 [dev-dependencies]
+serde_json = { workspace = true }
 http-body-util = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tower = { workspace = true, features = ["util"] }

@@ -20,6 +20,7 @@ use connector_core::ports::outbound::{ClientRegistry, RefreshLock, SessionRepo};
 use connector_testkit::contracts;
 use sha2::{Digest, Sha256};
 use sqlx::postgres::{PgConnectOptions, PgPoolOptions};
+use sqlx::types::Uuid;
 use sqlx::{Connection, PgConnection, PgPool};
 use url::Url;
 
@@ -171,9 +172,22 @@ async fn audit(pool_opts: PgPoolOptions, opts: PgConnectOptions) {
     let audit = PgAudit::new(pool);
     let recorded = || {
         read_back(&opts, async |mut conn| {
-            type Row = (i64, String, String, String, String, String, String, i32);
+            type Row = (
+                i64,
+                String,
+                String,
+                String,
+                String,
+                String,
+                String,
+                i32,
+                Option<Uuid>,
+                Option<Uuid>,
+                Option<Uuid>,
+            );
             let rows: Vec<Row> = sqlx::query_as(
-                "SELECT at, user_id, connection_id, provider, method, host, path, status \
+                "SELECT at, user_id, connection_id, provider, method, host, path, status, \
+                        agent_id, routine_id, token_id \
                  FROM audit_log ORDER BY seq",
             )
             .fetch_all(&mut conn)
@@ -181,7 +195,19 @@ async fn audit(pool_opts: PgPoolOptions, opts: PgConnectOptions) {
             .expect("read the audit log");
             rows.into_iter()
                 .map(
-                    |(at, user_id, connection, provider, method, host, path, status)| AuditEntry {
+                    |(
+                        at,
+                        user_id,
+                        connection,
+                        provider,
+                        method,
+                        host,
+                        path,
+                        status,
+                        agent_id,
+                        routine_id,
+                        token_id,
+                    )| AuditEntry {
                         at: at.try_into().expect("a positive time"),
                         user: connector_core::model::MacroUserId::try_from(user_id)
                             .expect("a stored user"),
@@ -191,6 +217,9 @@ async fn audit(pool_opts: PgPoolOptions, opts: PgConnectOptions) {
                         host,
                         path,
                         status: status.try_into().expect("an HTTP status"),
+                        agent_id,
+                        routine_id,
+                        token_id,
                     },
                 )
                 .collect()

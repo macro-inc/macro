@@ -3,6 +3,7 @@
 
 use bytes::Bytes;
 use connector_core::model::{Connection, ConnectionId, Error, SessionOutcome, Status};
+use connector_core::ports::outbound::Clock;
 use connector_e2e::Stack;
 use connector_e2e::api::request;
 use connector_e2e::browser;
@@ -68,22 +69,19 @@ async fn a_missing_or_refused_macro_token_is_401_on_every_route_and_reaches_noth
     let stack = stack(pool_opts, connect).await;
     let (_, conn) = connected(&stack, "oauth_code").await;
     let sent = stack.vendor.requests().len();
-    let an_hour_ago = usize::try_from(
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .expect("after the epoch")
-            .as_secs()
-            - 3600,
-    )
-    .expect("fits");
-    let in_an_hour = an_hour_ago + 7200;
+    let an_hour_ago = stack.clock.now() - 3600;
     let tokens: Vec<(&str, Option<String>)> = vec![
         ("no token", None),
         ("not a JWT", Some("garbage".into())),
-        ("expired", Some(stack.token_expiring(&ada(), an_hour_ago))),
+        ("expired", Some(stack.token_issued_at(&ada(), an_hour_ago))),
         (
-            "signed with another secret",
-            Some(stack.signed_token(&ada(), in_an_hour, "guess")),
+            "signed with another key under the same kid",
+            Some(stack.forged_token(&ada())),
+        ),
+        ("a Macro session token", Some(stack.session_token(&ada()))),
+        (
+            "a token for another audience",
+            Some(stack.token_for_audience(&ada(), "connector-service-prod")),
         ),
     ];
     for (method, path) in routes(&conn.id) {
@@ -165,6 +163,33 @@ async fn another_users_connection_and_session_are_not_found_and_reach_no_vendor(
     ));
     let row = rows::connection(&stack.pool, &conn.id).await.expect("row");
     assert_eq!(row.user_id, ada().to_string());
+    stack.finish().await;
+}
+
+#[sqlx::test(migrator = "connector_outbound::postgres::MIGRATOR")]
+async fn the_audit_row_names_the_tokens_agent_routine_and_id(
+    pool_opts: PgPoolOptions,
+    connect: PgConnectOptions,
+) {
+    let stack = stack(pool_opts, connect).await;
+    let (mode, conn) = connected(&stack, "oauth_code").await;
+    let (agent, routine) = (uuid::Uuid::from_u128(0xa6e7), uuid::Uuid::from_u128(0x7017));
+    let (token, jti) = stack.agent_token(&ada(), agent, routine);
+
+    let (_, path) = identify_request(&mode);
+    let reply = stack
+        .private(Stack::proxy_request(&conn.id, get(&path), &token))
+        .await;
+    assert_eq!(reply.status, StatusCode::OK, "{}", reply.text());
+
+    let audit = rows::audit(&stack.pool).await;
+    let last = audit.last().expect("the call was audited");
+    assert_eq!(last.user, ada());
+    assert_eq!(last.connection, conn.id);
+    assert_eq!(
+        (last.agent_id, last.routine_id, last.token_id),
+        (Some(agent), Some(routine), Some(jti))
+    );
     stack.finish().await;
 }
 

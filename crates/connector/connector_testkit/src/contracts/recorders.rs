@@ -75,12 +75,22 @@ pub async fn audit<A: Audit + ?Sized>(audit: &A, recorded: &(dyn Fn() -> Vec<Aud
         host: "api.acme.example.com".into(),
         path: "/v1/search".into(),
         status,
+        agent_id: None,
+        routine_id: None,
+        token_id: None,
     };
     let sent = vec![
         entry(WINDOW, &alice, "GET", 200),
         entry(WINDOW + 1, &bob, "POST", 201),
         entry(WINDOW + 1, &alice, "DELETE", 404),
         entry(WINDOW, &alice, "GET", 401),
+        // An agent's call in a routine: the token's fields are kept.
+        AuditEntry {
+            agent_id: Some(uuid::Uuid::from_u128(0xa6e7)),
+            routine_id: Some(uuid::Uuid::from_u128(0x7017)),
+            token_id: Some(uuid::Uuid::from_u128(0x70c3)),
+            ..entry(WINDOW + 2, &bob, "GET", 200)
+        },
     ];
 
     let before = recorded().len();

@@ -19,14 +19,12 @@ use connector_outbound::postgres::{
 use connector_outbound::seal::{AesSealer, Sealer};
 use connector_outbound::secrets::{AwsSecrets, DEFAULT_TTL, LocalSecrets, ServiceSecrets};
 use connector_outbound::system::{ForwardedIds, OsIds, SystemClock};
-use connector_outbound::tokens::JwtMacroTokens;
+use connector_outbound::tokens::ConnectorTokens;
 use connector_outbound::transport::{ReqwestTransport, TransportConfig};
 use connector_outbound::vault::KmsVault;
-use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use macro_entrypoint::shutdown_signal;
 use macro_kms::{AwsKms, KmsKeyId};
 use rootcause::{Report, report};
-use secretsmanager_client::SecretsManagerClient;
 use service_urls::{
     AppServiceUrl, ConnectorEventsUrl, ConnectorHostedUrl, ConnectorLegacyPublicUrl,
     ConnectorPublicUrl, Url,
@@ -127,7 +125,10 @@ pub(crate) async fn run(settings: Settings) -> Result<(), Report> {
         AwsKms::new(&aws),
         KmsKeyId::new(settings.kms_key_id.clone())?,
     );
-    let tokens = macro_tokens(&settings, &aws).await?;
+    let tokens: Arc<dyn MacroTokens> = Arc::new(ConnectorTokens::new(
+        settings.token_verifier.clone(),
+        clock.clone(),
+    ));
 
     let delivery = WebhookDelivery::new(
         pool.clone(),
@@ -228,20 +229,6 @@ async fn secrets(
             Ok((Arc::new(remote), service))
         }
     }
-}
-
-/// Macro user token verification, as every Macro service does it.
-async fn macro_tokens(
-    settings: &Settings,
-    aws: &aws_types::SdkConfig,
-) -> Result<Arc<dyn MacroTokens>, Report> {
-    let secrets_manager = SecretsManagerClient::new(aws_sdk_secretsmanager::Client::new(aws));
-    let args = JwtValidationArgs::new_with_secret_manager(settings.environment, &secrets_manager)
-        .await
-        .map_err(|e| {
-            report!("loading Macro token verification keys failed").attach(e.to_string())
-        })?;
-    Ok(Arc::new(JwtMacroTokens::new(args)))
 }
 
 fn service_config(settings: &Settings) -> Result<ServiceConfig, Report> {

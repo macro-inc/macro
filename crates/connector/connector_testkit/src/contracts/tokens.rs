@@ -7,10 +7,11 @@ use connector_core::ports::outbound::MacroTokens;
 ///
 /// Case by case (each panics as `macro_tokens/<case>`):
 ///
-/// - `valid`: `valid` names `user`, every time (a token isn't single use).
+/// - `valid`: `valid` names `user`, every time (a token isn't single use),
+///   through `verify` and `verify_caller` alike.
 /// - `refused`: the empty string, garbage, and `valid` with a character
 ///   changed at its start or middle, cut short, doubled, with a character
-///   inserted, or in other case, are each `Error::Invalid`.
+///   inserted, or in other case, are each `Error::Invalid` from both.
 pub fn macro_tokens<U: MacroTokens + ?Sized>(tokens: &U, valid: &str, user: &MacroUserId) {
     accepted(tokens, valid, user);
     refused(tokens, valid);
@@ -24,6 +25,12 @@ fn accepted<U: MacroTokens + ?Sized>(tokens: &U, valid: &str, user: &MacroUserId
             got.as_ref(),
             Ok(user),
             "macro_tokens/{CASE}: the valid token must name {user} (attempt {attempt})"
+        );
+        let caller = tokens.verify_caller(valid);
+        assert_eq!(
+            caller.as_ref().map(|c| &c.user),
+            Ok(user),
+            "macro_tokens/{CASE}: verify_caller must name the user verify names (attempt {attempt})"
         );
     }
 }
@@ -92,5 +99,9 @@ fn refused<U: MacroTokens + ?Sized>(tokens: &U, valid: &str) {
                 panic!("macro_tokens/{CASE}: {what} must be refused, but it named {named}")
             }
         }
+        assert!(
+            matches!(tokens.verify_caller(&token), Err(Error::Invalid(_))),
+            "macro_tokens/{CASE}: verify_caller must refuse {what} as verify does"
+        );
     }
 }

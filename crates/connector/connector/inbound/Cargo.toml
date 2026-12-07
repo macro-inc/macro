@@ -23,6 +23,7 @@ tracing = { workspace = true }
 url = { workspace = true }
 
 [dev-dependencies]
+uuid = { workspace = true }
 async-trait = { workspace = true }
 futures = { workspace = true }
 http-body = { workspace = true }

@@ -42,8 +42,9 @@ impl Audit for PgAudit {
         };
         let _ = sqlx::query(
             "INSERT INTO audit_log \
-               (id, at, user_id, connection_id, provider, method, host, path, status) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+               (id, at, user_id, connection_id, provider, method, host, path, status, \
+                agent_id, routine_id, token_id) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)",
         )
         .bind(macro_uuid::generate_uuid_v7())
         .bind(at)
@@ -54,6 +55,9 @@ impl Audit for PgAudit {
         .bind(&entry.host)
         .bind(&entry.path)
         .bind(i32::from(entry.status))
+        .bind(entry.agent_id)
+        .bind(entry.routine_id)
+        .bind(entry.token_id)
         .execute(&self.pool)
         .await
         .inspect_err(|e| log_db_error(OP, e));

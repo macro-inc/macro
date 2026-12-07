@@ -324,6 +324,38 @@ pub struct AuditEntry {
     pub host: String,
     pub path: String,
     pub status: u16,
+    /// The agent acting for the user, from the caller's token.
+    pub agent_id: Option<uuid::Uuid>,
+    /// The routine the call is part of, from the caller's token.
+    pub routine_id: Option<uuid::Uuid>,
+    /// The caller's token's ID (`jti`).
+    pub token_id: Option<uuid::Uuid>,
+}
+
+/// Who a request acts for, as a verified token says: the Macro user, and
+/// what the audit records about the caller. `Caller::user` is a caller with
+/// nothing but the user (no token fields).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Caller {
+    pub user: MacroUserId,
+    /// The agent acting for the user.
+    pub agent_id: Option<uuid::Uuid>,
+    /// The routine the call is part of.
+    pub routine_id: Option<uuid::Uuid>,
+    /// The token's ID (`jti`).
+    pub token_id: Option<uuid::Uuid>,
+}
+
+impl Caller {
+    /// The user alone.
+    pub fn user(user: MacroUserId) -> Caller {
+        Caller {
+            user,
+            agent_id: None,
+            routine_id: None,
+            token_id: None,
+        }
+    }
 }
 
 // ---------- Errors ----------

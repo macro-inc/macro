@@ -10,7 +10,7 @@ use axum::Router;
 use axum::body::Body;
 use bytes::Bytes;
 use connector_core::model::{
-    self, Account, AccountId, ConnectOptions, ConnectSession, ConnectTarget, Connection,
+    self, Account, AccountId, Caller, ConnectOptions, ConnectSession, ConnectTarget, Connection,
     ConnectionId, ERROR_HEADER, Error, Input, MacroUserId, Provider, ProviderId, ProviderKind,
     Result, Scope, Screen, SessionId, SessionOutcome, Status,
 };
@@ -29,6 +29,18 @@ pub(crate) const ALICE_TOKEN: &str = "alice-token";
 pub(crate) const BOB_TOKEN: &str = "bob-token";
 /// A token whose check finds Macro's auth unreachable.
 pub(crate) const OUTAGE_TOKEN: &str = "outage-token";
+/// Alice's token as an agent in a routine minted it.
+pub(crate) const AGENT_TOKEN: &str = "agent-token";
+
+/// The caller `AGENT_TOKEN` names.
+pub(crate) fn agent_caller() -> Caller {
+    Caller {
+        user: alice(),
+        agent_id: Some(uuid::Uuid::from_u128(0xa6e7)),
+        routine_id: Some(uuid::Uuid::from_u128(0x7017)),
+        token_id: Some(uuid::Uuid::from_u128(0x70c3)),
+    }
+}
 
 pub(crate) fn alice() -> MacroUserId {
     MacroUserIdStr::try_from("macro|alice@example.com".to_string()).unwrap()
@@ -91,6 +103,8 @@ pub(crate) struct Stub {
     pub(crate) proxied: Mutex<Option<Response<model::Body>>>,
     /// What `HostedFlow` answers; `Done` to Macro when unset.
     pub(crate) screen: Mutex<Option<Screen>>,
+    /// Every caller `Proxy::call_as` was given, in order.
+    pub(crate) callers: Mutex<Vec<Caller>>,
 }
 
 impl Stub {
@@ -233,6 +247,16 @@ impl Proxy for Stub {
         let response = self.proxied.lock().unwrap().take();
         Ok(response.unwrap_or_else(|| Response::new(full_body(""))))
     }
+
+    async fn call_as(
+        &self,
+        caller: &Caller,
+        id: &ConnectionId,
+        request: Request<Bytes>,
+    ) -> Result<Response<model::Body>> {
+        self.callers.lock().unwrap().push(caller.clone());
+        self.call(&caller.user, id, request).await
+    }
 }
 
 #[async_trait]
@@ -254,10 +278,17 @@ impl HostedFlow for Stub {
 impl MacroTokens for Stub {
     fn verify(&self, bearer: &str) -> Result<MacroUserId> {
         match bearer {
-            ALICE_TOKEN => Ok(alice()),
+            ALICE_TOKEN | AGENT_TOKEN => Ok(alice()),
             BOB_TOKEN => Ok(bob()),
             OUTAGE_TOKEN => Err(Error::Unavailable),
             _ => Err(Error::Invalid("refused".into())),
+        }
+    }
+
+    fn verify_caller(&self, bearer: &str) -> Result<Caller> {
+        match bearer {
+            AGENT_TOKEN => Ok(agent_caller()),
+            _ => self.verify(bearer).map(Caller::user),
         }
     }
 }

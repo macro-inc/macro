@@ -14,6 +14,7 @@ connector_core = { workspace = true }
 connector_inbound = { workspace = true }
 connector_outbound = { workspace = true }
 connector_testkit = { workspace = true }
+connector_token = { workspace = true }
 futures = { workspace = true }
 http = { workspace = true }
 http-body-util = { workspace = true }
@@ -25,6 +26,7 @@ serde_json = { workspace = true }
 sqlx = { workspace = true }
 tower = { workspace = true, features = ["util"] }
 url = { workspace = true }
+uuid = { workspace = true }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "sync", "time", "test-util"] }

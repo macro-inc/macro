@@ -57,6 +57,7 @@ pub enum VerifyError {
 
 /// Verifies connector tokens: ES256 only, against its keys by `kid`, its
 /// issuer and audience, and the lifetime rules.
+#[derive(Clone)]
 pub struct Verifier {
     issuer: String,
     audience: String,
