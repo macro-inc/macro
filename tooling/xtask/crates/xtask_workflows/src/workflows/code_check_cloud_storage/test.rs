@@ -314,8 +314,12 @@ fn deno_runs_when_only_the_integration_tests_are_selected() {
         condition.contains("backend_integration_tests"),
         "{condition}"
     );
+    // The Deno run follows its setup whenever the setup succeeded.
     let run = serde_json::to_value(test_execution_runtime()).unwrap();
-    assert_eq!(run["if"].as_str().unwrap(), condition);
+    assert_eq!(
+        run["if"].as_str().unwrap(),
+        "!cancelled() && steps.deno_setup.outcome == 'success'"
+    );
 }
 
 /// Per-test database creation is the bulk of the test run's time, and the

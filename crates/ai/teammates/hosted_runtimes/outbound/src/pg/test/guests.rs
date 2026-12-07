@@ -41,6 +41,12 @@ async fn a_claim_is_granted_once_and_a_newer_generation_revokes_the_older(pool: 
     repo.record_guest_secret(computer.id, EnrollmentGeneration::new(1), first.hash())
         .await
         .unwrap();
+    assert!(
+        !repo
+            .guest_claimed(computer.id, EnrollmentGeneration::new(1))
+            .await
+            .unwrap()
+    );
 
     let wrong = GuestSecret::generate();
     let lost = GuestCredential::generate();
@@ -57,6 +63,18 @@ async fn a_claim_is_granted_once_and_a_newer_generation_revokes_the_older(pool: 
             .await
             .unwrap(),
         ClaimVerdict::Granted
+    );
+    assert!(
+        repo.guest_claimed(computer.id, EnrollmentGeneration::new(1))
+            .await
+            .unwrap()
+    );
+    // No secret was issued for a newer generation yet.
+    assert!(
+        !repo
+            .guest_claimed(computer.id, EnrollmentGeneration::new(2))
+            .await
+            .unwrap()
     );
     // The guest crashed before keeping it and claims again: the first
     // credential of the generation is revoked, the new one works.

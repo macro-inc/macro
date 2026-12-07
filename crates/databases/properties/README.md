@@ -143,6 +143,14 @@ same transaction. Version 1 emits `entity_property.updated` only for the entity
 targeted by the API call; it omits a separate event for each reciprocally
 updated task.
 
+Generic bulk option deltas (`POST /properties/entities/{entity_type}/{entity_id}/options/bulk`
+and `POST /properties/options/bulk`) reject Depends On and Blocking as a whole,
+even for removals or an empty entity list. HTTP 400 returns plain text starting
+`DEPENDENCY_OPTION_DELTA_UNSUPPORTED:`. Use
+`PUT /properties/entities/{entity_type}/{entity_id}/{property_id}` with
+`add_ids` / `remove_ids` instead so graph writes authorize every changed endpoint.
+Ordinary tag option deltas are unchanged.
+
 Depends On and Blocking are reciprocal task-only system properties. Indexed
 `task_dependency_edges` and their JSON assignments change in one transaction;
 foreign-key cleanup removes references from surviving tasks. Writers require

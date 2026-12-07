@@ -651,6 +651,7 @@ async fn a_handshake_a_session_runs_is_reused_for_listing() {
             restore: SessionRestoreSupport {
                 resume: false,
                 load: true,
+                http_mcp: false,
             },
             context: Arc::new(InitializationContext {
                 request: ToRuntimeMessage::Acp(AcpMessage(initialize)),

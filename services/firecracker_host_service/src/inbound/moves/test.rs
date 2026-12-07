@@ -119,7 +119,7 @@ impl MoveOperations for FakeOperations {
             computer_id,
             control_plane_id: request.control_plane_id,
             generation: request.generation,
-            pairing_id: PairingId::new_from_uuid(Uuid::from_u128(9)),
+            pairing_id: Some(PairingId::new_from_uuid(Uuid::from_u128(9))),
             image: GuestImage::try_new("macro-box/1").unwrap(),
             previous_image: None,
             role: ComputerRole::Person,

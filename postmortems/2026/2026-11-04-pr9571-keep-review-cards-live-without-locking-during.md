@@ -15,7 +15,7 @@ paths:
   - "apps/web/src/features/email-compose/browser-test/agent-review.html"
   - "docs/agent-guide/ai-chat.md"
 severity: user-facing
-source: enriched
+source: written
 ---
 
 # fix(agent-reviews): keep review cards live without locking during saves
@@ -32,7 +32,7 @@ A poll could observe the controller's own committed revision before the save set
 
 ## Fix
 
-Restore the live review source in `persisted-review.tsx` and have `createReviewController` check for staleness only after saves and decisions settle. Avoid writing a draft during initial composer rendering.
+Restore the live review source in `persisted-review.tsx` and have `createReviewController` check for staleness only after saves and decisions settle. The intended suppression of initial composer saves did not land; the merged browser tests still waited for a normalization save on mount.
 
 ## How it was found
 

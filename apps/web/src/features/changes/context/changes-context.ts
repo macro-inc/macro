@@ -10,6 +10,7 @@
 import type { Accessor } from 'solid-js';
 import type { ChangesSummary } from '../core/changeset';
 import type { DiffStyle, PaneLayout } from '../core/layout';
+import type { PullRequestState } from '../core/pull-request';
 
 export type QueryStatus = 'idle' | 'pending' | 'error' | 'success';
 
@@ -64,6 +65,8 @@ export type ChangesHost = {
   pullRequestTitle?: Accessor<string | undefined>;
   /** The pull request represented by the source. */
   pullRequestUrl: Accessor<string | undefined>;
+  /** GitHub's state of that pull request; undefined while unknown. */
+  pullRequestState?: Accessor<PullRequestState | undefined>;
   openExternal: (url: string) => void;
   copyText: (text: string) => Promise<boolean>;
   notify: (message: string, tone: 'success' | 'failure') => void;
