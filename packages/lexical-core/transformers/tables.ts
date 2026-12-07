@@ -34,6 +34,7 @@ import {
   HTML_TEXT_FORMAT_TRANSFORMERS,
 } from './htmlTextFormats';
 import { I_IMAGE_CONSTRAINED, IMAGE } from './image';
+import { codeSpans } from './inlineCode';
 import {
   E_BLOCK_EQUATION_NODE,
   E_INLINE_EQUATION_NODE,
@@ -286,7 +287,7 @@ export const I_TABLE_NODE: ElementTransformer = {
           }
 
           $convertFromMarkdownString(
-            cellContent.replace(/\\n/g, '\n').replaceAll('<br>', ''),
+            restoreCellMarkdown(cellContent, true),
             internalTransformersWithinTables,
             cellNode
           );
@@ -389,6 +390,22 @@ function getTableColumnsSize(table: TableNode): number {
   return $isTableRowNode(row) ? row.getChildrenSize() : 0;
 }
 
+function restoreCellMarkdown(markdown: string, internal = false): string {
+  const restoreText = (text: string) => {
+    const restored = text.replace(/\\n/g, '\n');
+    return internal ? restored.replaceAll('<br>', '') : restored;
+  };
+  const parts: string[] = [];
+  let offset = 0;
+  for (const { start, end } of codeSpans(markdown)) {
+    parts.push(restoreText(markdown.slice(offset, start)));
+    parts.push(markdown.slice(start, end));
+    offset = end;
+  }
+  parts.push(restoreText(markdown.slice(offset)));
+  return parts.join('');
+}
+
 function createTableCell(
   cellContent: string,
   transformers: Transformer[]
@@ -397,7 +414,7 @@ function createTableCell(
   // Export escapes cell newlines as `\n` so rows stay on one line; restore
   // them so multi-line content (lists, multiple blocks) survives the trip.
   $convertFromMarkdownString(
-    cellContent.replace(/\\n/g, '\n').trim(),
+    restoreCellMarkdown(cellContent).trim(),
     transformers,
     cellNode,
     true

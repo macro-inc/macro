@@ -62,21 +62,11 @@ and drops colors. Every importer reads the attributed tag as a highlight.
 External import also recognizes bare `<mark>` as a highlight. Internal and
 combined import reserve the bare tag for comment marks.
 
-A run of adjacent text nodes uses literal wrappers if any inline code in
-the run has a color, highlight, or emphasis. Each code node uses
-`<code data-md-code="true">…</code>`, with an outer color or highlight wrapper
-when needed. Each ordinary text node uses a span with
-`data-md-text="true"`, or a marked highlight tag with that attribute in
-external Markdown. Internal wrappers record yellow explicitly as
-`data-highlight="yellow"`. All wrappers carry their own emphasis as HTML
-tags and punctuation and line separators as character references. Import
-decodes each body once. Bare `<code>` tags remain document text in all
-importers.
-
-Links, tabs, and line breaks end a run. A line break after a literal run
-uses `<br data-md-break="true">` to preserve any trailing backslash or spaces
-in the decoded text. Runs without styled code use ordinary Markdown
-formatting.
+Inline code uses Markdown backtick delimiters. Export keeps the code text
+and drops text color, highlight (including yellow), bold, italic, strikethrough,
+underline, superscript, subscript, and other text styles on inline code.
+These formats remain in Lexical editor state. Bare HTML code tags remain
+document text in all importers.
 
 Center and right alignment are stored on the first line of a paragraph or
 heading, as in `## Title <!-- md-align: right -->`. Alignment is read from the

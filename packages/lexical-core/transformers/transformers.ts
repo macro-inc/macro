@@ -12,6 +12,7 @@ import { $createMarkNode, MarkNode } from '@lexical/mark';
 import {
   $convertFromMarkdownString,
   type ElementTransformer,
+  INLINE_CODE,
   type MultilineElementTransformer,
   TEXT_FORMAT_TRANSFORMERS,
   type TextFormatTransformer,
@@ -48,11 +49,18 @@ import { findNextAutoLinkMatch } from '../utils/auto-link';
 import { HTML_ENTITIES } from '../utils/html-entities';
 import { isAllowedLinkUrl } from '../utils/link-url';
 import {
+  ESCAPED_MARKDOWN_PUNCTUATION,
   HTML_TEXT_FORMAT_TRANSFORMERS,
   hasStoredTextColors,
-  needsLiteralCode,
   wrapTextWithHtmlFormats,
 } from './htmlTextFormats';
+import {
+  $isInlineCode,
+  $isStyledInlineCode,
+  NATIVE_INLINE_CODE,
+  startsWithWideCodeSpan,
+} from './inlineCode';
+import { $readExportText } from './markdownExportSelection';
 import {
   replaceTextWithUnknownMention,
   UnknownMentionNode,
@@ -115,6 +123,7 @@ export function codeFenceLines(lines: readonly string[]): boolean[] {
       if (closingFence.test(line.trimEnd())) closingFence = undefined;
       return true;
     }
+    if (startsWithWideCodeSpan(line)) return false;
     const fence = CODE_FENCE_START.exec(line.trimEnd())?.[0];
     if (fence === undefined) return false;
     const length = fence.trim().length;
@@ -164,11 +173,7 @@ export const PRESERVE_LINES: ConversionOnlyTransformer<ElementTransformer> = {
         !content.trim() &&
         !node
           .getChildren()
-          .some(
-            (child) =>
-              $isDecoratorNode(child) ||
-              ($isTextNode(child) && needsLiteralCode(child))
-          )
+          .some((child) => $isDecoratorNode(child) || $isInlineCode(child))
       ) {
         return `\n${EMPTY_PARAGRAPH_LINE}\n`;
       }
@@ -273,7 +278,11 @@ function exportUnlinkedText(
 
 const LINK_LABEL_TRANSFORMERS = [
   ...HTML_TEXT_FORMAT_TRANSFORMERS,
-  ...TEXT_FORMAT_TRANSFORMERS,
+  ...TEXT_FORMAT_TRANSFORMERS.filter(
+    (transformer) => transformer !== INLINE_CODE
+  ),
+  NATIVE_INLINE_CODE,
+  ESCAPED_MARKDOWN_PUNCTUATION,
 ];
 
 function $importStyledLinkLabel(text: unknown, markdown: unknown): TextNode[] {
@@ -295,8 +304,11 @@ function $importStyledLinkLabel(text: unknown, markdown: unknown): TextNode[] {
 export const LINK_XML: TextMatchTransformer = {
   dependencies: [LinkNode, UnlinkedTextNode, UnknownMentionNode],
   export: (node, exportChildren, exportFormat) => {
-    if ($isUnlinkedTextNode(node))
-      return exportUnlinkedText(node, exportFormat);
+    if ($isUnlinkedTextNode(node)) {
+      return $isInlineCode(node)
+        ? null
+        : exportUnlinkedText(node, exportFormat);
+    }
     if ($isAutoLinkNode(node) && node.getIsUnlinked()) {
       return node
         .getChildren()
@@ -305,13 +317,17 @@ export const LINK_XML: TextMatchTransformer = {
         .join('');
     }
     if (!$isLinkNode(node)) return null;
-    const text = node.getTextContent();
-    // Keep the plain label for readers that only know the original link payload.
-    const styledText = node
-      .getAllTextNodes()
-      .some((text) => hasStoredTextColors(text) || needsLiteralCode(text))
+    const label = node.getAllTextNodes();
+    const styledText = label.some(
+      (text) => hasStoredTextColors(text) || $isStyledInlineCode(text)
+    )
       ? exportChildren(node)
       : undefined;
+    // Keep a plain label for readers that only know the original link payload.
+    const text =
+      styledText !== undefined && node.getChildren().every($isTextNode)
+        ? label.map($readExportText).join('')
+        : node.getTextContent();
     return wrapXml('m-link', {
       url: escapeUrl(node.getURL()),
       text,
@@ -366,6 +382,7 @@ export const LINK_XML: TextMatchTransformer = {
 export const UNLINKED_TEXT: TextMatchTransformer = {
   ...LINK_XML,
   export: (node, _exportChildren, exportFormat) => {
+    if ($isInlineCode(node)) return null;
     if (
       !$isUnlinkedTextNode(node) &&
       !($isAutoLinkNode(node) && node.getIsUnlinked())
@@ -376,13 +393,8 @@ export const UNLINKED_TEXT: TextMatchTransformer = {
       : node.getChildren().filter($isTextNode);
     return texts
       .map((text) =>
-        wrapTextWithHtmlFormats(
-          text,
-          true,
-          needsLiteralCode(text)
-            ? exportFormat
-            : (node, content) =>
-                exportFormat(node, content).replace(/[:.@/]/g, '\\$&')
+        wrapTextWithHtmlFormats(text, true, (node, content) =>
+          exportFormat(node, content).replace(/[:.@/]/g, '\\$&')
         )
       )
       .join('');

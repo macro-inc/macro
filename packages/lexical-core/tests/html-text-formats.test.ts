@@ -10,6 +10,7 @@ import {
 import {
   $createLineBreakNode,
   $createParagraphNode,
+  $createTabNode,
   $createTextNode,
   $getRoot,
   $getSelection,
@@ -94,16 +95,23 @@ function readTextSpecs(editor: ReturnType<typeof createHeadlessEditor>) {
   );
 }
 
+function markdownSpecs(specs: TextSpec[], external = false): TextSpec[] {
+  return specs.map((spec) =>
+    spec.formats.includes('code')
+      ? { ...spec, formats: ['code'], style: '' }
+      : external
+        ? { ...spec, style: '' }
+        : spec
+  );
+}
+
 function expectStyledRoundTrip(specs: TextSpec[]) {
   const editor = createEditorFromText(specs);
-  // External export drops colors, so Lexical can merge neighbors whose
-  // color was their only difference.
-  const withoutColors = createEditorFromText(
-    specs.map((spec) => ({ ...spec, style: '' }))
-  );
+  const internal = createEditorFromText(markdownSpecs(specs));
+  const external = createEditorFromText(markdownSpecs(specs, true));
   for (const [transformers, expected] of [
-    [INTERNAL_TRANSFORMERS, editor],
-    [EXTERNAL_TRANSFORMERS, withoutColors],
+    [INTERNAL_TRANSFORMERS, internal],
+    [EXTERNAL_TRANSFORMERS, external],
   ] as const) {
     const markdown = exportMarkdown(editor, transformers);
     for (const importer of [transformers, ALL_TRANSFORMERS]) {
@@ -142,28 +150,19 @@ function readNonWhitespaceTextSpecs(
 }
 
 describe('HTML text format Markdown transformers', () => {
-  it('preserves unmarked HTML code tags as literal text', () => {
+  it('preserves typed HTML code tags as literal text', () => {
     const text = 'Type <code>foo</code> here.';
     const editor = createEditorFromText([{ formats: [], text }]);
 
-    expect(exportMarkdown(editor, INTERNAL_TRANSFORMERS)).toBe(text);
-    expect(exportMarkdown(editor, EXTERNAL_TRANSFORMERS)).toBe(text);
     for (const transformers of [
       INTERNAL_TRANSFORMERS,
-      ALL_TRANSFORMERS,
       EXTERNAL_TRANSFORMERS,
+      ALL_TRANSFORMERS,
     ]) {
+      expect(exportMarkdown(editor, transformers)).toBe(text);
       expect(readTextSpecs(importMarkdown(text, transformers))).toEqual([
         { formats: [], text },
       ]);
-      expect(
-        readTextSpecs(
-          importMarkdown(
-            '<code data-md-code="true">foo&#92;</code>',
-            transformers
-          )
-        )
-      ).toEqual([{ formats: ['code'], text: 'foo\\' }]);
     }
   });
 
@@ -366,8 +365,8 @@ describe('text color and highlight Markdown', () => {
     }
   });
 
-  it('round-trips colored and highlighted segments of an inline code run', () => {
-    const editor = createEditorFromText([
+  it('writes one native code span across colored and highlighted slices', () => {
+    const specs: TextSpec[] = [
       { formats: ['code'], text: 'a(' },
       {
         formats: ['code', 'highlight'],
@@ -375,29 +374,18 @@ describe('text color and highlight Markdown', () => {
         text: ' b` </span> == ',
       },
       { formats: ['code'], text: ')' },
-    ]);
+    ];
 
-    for (const [transformers, markdown] of [
-      [
-        INTERNAL_TRANSFORMERS,
-        '<code data-md-code="true">a&#40;</code><span data-color="red" data-highlight="yellow"><code data-md-code="true"> b&#96; &#60;&#47;span&#62; &#61;&#61; </code></span><code data-md-code="true">&#41;</code>',
-      ],
-      [
-        EXTERNAL_TRANSFORMERS,
-        '<code data-md-code="true">a&#40;</code><mark data-highlight="true"><code data-md-code="true"> b&#96; &#60;&#47;span&#62; &#61;&#61; </code></mark><code data-md-code="true">&#41;</code>',
-      ],
-    ] as const) {
-      expect(exportMarkdown(editor, transformers)).toBe(markdown);
-      const reloaded = importMarkdown(markdown, transformers);
-      expect(readTextSpecs(reloaded)).toEqual(readTextSpecs(editor));
-      expect(
-        reloaded.read(() => $getRoot().getAllTextNodes()[1].getStyle())
-      ).toBe(
-        transformers === INTERNAL_TRANSFORMERS
-          ? 'color: var(--md-text-red);'
-          : ''
+    for (const transformers of [
+      INTERNAL_TRANSFORMERS,
+      EXTERNAL_TRANSFORMERS,
+      ALL_TRANSFORMERS,
+    ]) {
+      expect(exportMarkdown(createEditorFromText(specs), transformers)).toBe(
+        '``a( b` </span> == )``'
       );
     }
+    expectStyledRoundTrip(specs);
   });
 
   it('preserves colored link labels and bare URLs when reloaded', () => {
@@ -462,12 +450,13 @@ describe('text color and highlight Markdown', () => {
     [['bold', 'italic'], ['bold', 'italic'], true],
     [['italic'], ['italic', 'strikethrough'], true],
   ] satisfies [TextFormatType[], TextFormatType[], boolean][])(
-    'preserves %j on separate code segments in one text run',
+    'drops %j on code while retaining the surrounding emphasis',
     (emphasis, tailFormats, shared) => {
+      expect.hasAssertions();
       const leading: TextSpec[] = shared
         ? [{ formats: emphasis, text: 'prefix ' }]
         : [];
-      const editor = createEditorFromText([
+      expectStyledRoundTrip([
         ...leading,
         { formats: ['code', ...emphasis], text: 'a' },
         {
@@ -477,21 +466,6 @@ describe('text color and highlight Markdown', () => {
         { formats: tailFormats, text: shared ? ' c' : 'c' },
         { formats: [...tailFormats, 'code'], text: 'd' },
       ]);
-
-      for (const transformers of [
-        INTERNAL_TRANSFORMERS,
-        EXTERNAL_TRANSFORMERS,
-      ]) {
-        const markdown = exportMarkdown(editor, transformers);
-        expect(markdown).toContain('<span data-md-text="true">');
-        expect(markdown).not.toContain('`');
-        for (const importer of [ALL_TRANSFORMERS, transformers]) {
-          expect(
-            readTextSpecs(importMarkdown(markdown, importer)),
-            markdown
-          ).toEqual(readTextSpecs(editor));
-        }
-      }
     }
   );
 
@@ -648,18 +622,9 @@ describe('text color and highlight Markdown', () => {
   });
 
   it.each(['\u2028', '\u2029'])(
-    'preserves Unicode separators inside plain and code wrappers (%s)',
+    'preserves Unicode separators inside plain text and native code (%s)',
     (separator) => {
       expect.hasAssertions();
-      const oldMarkdown =
-        `<span data-highlight="yellow" data-md-text="true">x${separator}y</span>` +
-        `<span data-highlight="yellow"><code data-md-code="true">a${separator}b</code></span>`;
-      expect(
-        readTextSpecs(importMarkdown(oldMarkdown, ALL_TRANSFORMERS))
-      ).toEqual([
-        { formats: ['highlight'], text: `x${separator}y` },
-        { formats: ['code', 'highlight'], text: `a${separator}b` },
-      ]);
       expectStyledRoundTrip([
         { formats: ['bold'], text: `x${separator}y` },
         { formats: ['code', 'highlight'], text: `a${separator}b` },
@@ -673,63 +638,228 @@ describe('text color and highlight Markdown', () => {
     expectStyledRoundTrip([{ formats: ['code', 'highlight'], text: '  ' }]);
   });
 
-  it('ends the literal run at a link and preserves styled link labels', () => {
-    const url = 'https://example.com';
-    const style = 'background-color: var(--md-highlight-blue);';
-    const editor = createHeadlessEditor({ nodes: [...SupportedNodeTypes] });
-    editor.update(
-      () => {
-        const code = $createTextNode('code')
-          .toggleFormat('code')
-          .toggleFormat('bold');
-        const link = $createLinkNode(url).append(
-          $createTextNode('a*').toggleFormat('italic'),
-          $createTextNode('b')
+  it.each(['b', '[x', 'x]', '[x](other)', 'a\u2028b'])(
+    'preserves linked code %j and the emphasis around it',
+    (payload) => {
+      const url = 'https://example.com';
+      const style = 'background-color: var(--md-highlight-blue);';
+      const editor = createHeadlessEditor({ nodes: [...SupportedNodeTypes] });
+      editor.update(
+        () => {
+          const code = $createTextNode('code')
             .toggleFormat('code')
-            .toggleFormat('highlight')
-            .setStyle(style)
-        );
-        $getRoot().append(
-          $createParagraphNode().append(
-            code,
-            link,
-            $createTextNode('after').toggleFormat('italic')
-          )
-        );
-      },
-      { discrete: true }
-    );
+            .toggleFormat('bold');
+          const link = $createLinkNode(url).append(
+            $createTextNode('a*').toggleFormat('italic'),
+            $createTextNode(payload)
+              .toggleFormat('code')
+              .toggleFormat('highlight')
+              .setStyle(style)
+          );
+          $getRoot().append(
+            $createParagraphNode().append(
+              code,
+              link,
+              $createTextNode('after').toggleFormat('italic')
+            )
+          );
+        },
+        { discrete: true }
+      );
 
-    for (const transformers of [INTERNAL_TRANSFORMERS, EXTERNAL_TRANSFORMERS]) {
-      const markdown = exportMarkdown(editor, transformers);
-      expect(markdown).toMatch(/\*after\*$/);
-      for (const importer of [transformers, ALL_TRANSFORMERS]) {
-        const restored = importMarkdown(markdown, importer);
-        expect(readTextSpecs(restored), markdown).toEqual(
-          readTextSpecs(editor)
-        );
-        const expectedStyle =
-          transformers === INTERNAL_TRANSFORMERS ? style : '';
-        expect(
-          restored.read(() =>
-            $getRoot()
-              .getAllTextNodes()
-              .map((node) => {
-                const parent = node.getParent();
-                return [
-                  $isLinkNode(parent) ? parent.getURL() : null,
-                  node.getStyle(),
-                ];
-              })
-          )
-        ).toEqual([
-          [null, ''],
-          [url, ''],
-          [url, expectedStyle],
-          [null, ''],
-        ]);
+      for (const transformers of [
+        INTERNAL_TRANSFORMERS,
+        EXTERNAL_TRANSFORMERS,
+      ]) {
+        const markdown = exportMarkdown(editor, transformers);
+        expect(markdown).toMatch(/\*after\*$/);
+        for (const importer of [transformers, ALL_TRANSFORMERS]) {
+          const restored = importMarkdown(markdown, importer);
+          expect(readTextSpecs(restored), markdown).toEqual([
+            { formats: ['code'], text: 'code' },
+            { formats: ['italic'], text: 'a*' },
+            { formats: ['code'], text: payload },
+            { formats: ['italic'], text: 'after' },
+          ]);
+          expect(
+            restored.read(() =>
+              $getRoot()
+                .getAllTextNodes()
+                .map((node) => {
+                  const parent = node.getParent();
+                  return [
+                    $isLinkNode(parent) ? parent.getURL() : null,
+                    node.getStyle(),
+                  ];
+                })
+            )
+          ).toEqual([
+            [null, ''],
+            [url, ''],
+            [url, ''],
+            [null, ''],
+          ]);
+        }
       }
     }
+  );
+
+  it.each(['adjacent', 'link', 'tab', 'line break'] as const)(
+    'keeps native code and plain-text formats across a %s boundary',
+    (boundary) => {
+      const style =
+        'color: var(--md-text-red);background-color: var(--md-highlight-blue);';
+      const url = 'https://example.com';
+      const edge = () => {
+        if (boundary === 'link')
+          return $createLinkNode(url).append($createTextNode('link'));
+        if (boundary === 'tab') return $createTabNode();
+        if (boundary === 'line break') return $createLineBreakNode();
+        return $createTextNode('');
+      };
+      const editor = createHeadlessEditor({ nodes: [...SupportedNodeTypes] });
+      editor.update(
+        () => {
+          $getRoot().append(
+            $createParagraphNode().append(
+              $createTextNode('left*\\\\')
+                .toggleFormat('bold')
+                .toggleFormat('highlight')
+                .setStyle(style),
+              edge(),
+              $createTextNode('b').toggleFormat('code').toggleFormat('bold'),
+              $createTextNode('`==')
+                .toggleFormat('code')
+                .toggleFormat('italic')
+                .toggleFormat('highlight')
+                .setStyle(style),
+              $createTextNode('c\\')
+                .toggleFormat('code')
+                .toggleFormat('strikethrough'),
+              edge(),
+              $createTextNode('right`\\\\')
+                .toggleFormat('strikethrough')
+                .toggleFormat('highlight')
+            )
+          );
+        },
+        { discrete: true }
+      );
+
+      const read = (
+        source: typeof editor,
+        expected = false,
+        external = false
+      ) =>
+        source.read(() => ({
+          text: $getRoot().getTextContent(),
+          characters: $getRoot()
+            .getAllTextNodes()
+            .flatMap((node) =>
+              Array.from(node.getTextContent(), (text) => {
+                const parent = node.getParent();
+                const code = expected && node.hasFormat('code');
+                return {
+                  text,
+                  formats:
+                    node.getFormat() === 0
+                      ? []
+                      : (
+                          [
+                            'bold',
+                            'code',
+                            'highlight',
+                            'italic',
+                            'strikethrough',
+                          ] as const
+                        ).filter((format) =>
+                          code ? format === 'code' : node.hasFormat(format)
+                        ),
+                  style: code || external ? '' : node.getStyle(),
+                  url: $isLinkNode(parent) ? parent.getURL() : undefined,
+                };
+              })
+            ),
+        }));
+
+      for (const transformers of [
+        INTERNAL_TRANSFORMERS,
+        EXTERNAL_TRANSFORMERS,
+        ALL_TRANSFORMERS,
+      ]) {
+        const markdown = exportMarkdown(editor, transformers);
+        expect(markdown).not.toContain('\uFDD0');
+        const expected = read(
+          editor,
+          true,
+          transformers === EXTERNAL_TRANSFORMERS
+        );
+        for (const importer of [transformers, ALL_TRANSFORMERS]) {
+          expect(read(importMarkdown(markdown, importer)), markdown).toEqual(
+            expected
+          );
+        }
+      }
+    }
+  );
+
+  it.each(['two spaces  ', 'one slash\\'])(
+    'uses a standard hard break after native code ending in %j',
+    (payload) => {
+      const editor = createHeadlessEditor({ nodes: [...SupportedNodeTypes] });
+      editor.update(
+        () => {
+          $getRoot().append(
+            $createParagraphNode().append(
+              $createTextNode(payload)
+                .setFormat('code')
+                .toggleFormat('highlight'),
+              $createLineBreakNode(),
+              $createTextNode('next')
+            )
+          );
+        },
+        { discrete: true }
+      );
+      for (const transformers of [
+        INTERNAL_TRANSFORMERS,
+        EXTERNAL_TRANSFORMERS,
+        ALL_TRANSFORMERS,
+      ]) {
+        const markdown = exportMarkdown(editor, transformers);
+        expect(markdown).toBe('`' + payload + '`  \nnext');
+        for (const importer of [transformers, ALL_TRANSFORMERS]) {
+          const restored = importMarkdown(markdown, importer);
+          expect(restored.read(() => $getRoot().getTextContent())).toBe(
+            `${payload}\nnext`
+          );
+          expect(readTextSpecs(restored)).toEqual([
+            { formats: ['code'], text: payload },
+            { formats: [], text: 'next' },
+          ]);
+        }
+      }
+    }
+  );
+
+  it('uses the same bytes as ordinary Markdown when code has no additional styles', () => {
+    const markdown = '**before** `code` *after*';
+    const specs: TextSpec[] = [
+      { formats: ['bold'], text: 'before' },
+      { formats: [], text: ' ' },
+      { formats: ['code'], text: 'code' },
+      { formats: [], text: ' ' },
+      { formats: ['italic'], text: 'after' },
+    ];
+    const editor = createEditorFromText(specs);
+    for (const transformers of [
+      INTERNAL_TRANSFORMERS,
+      EXTERNAL_TRANSFORMERS,
+      ALL_TRANSFORMERS,
+    ]) {
+      expect(exportMarkdown(editor, transformers)).toBe(markdown);
+    }
+    expectStyledRoundTrip(specs);
   });
 
   it.each(['x\\\\', 'x  '])(
@@ -764,9 +894,11 @@ describe('text color and highlight Markdown', () => {
             restored.read(() => $getRoot().getTextContent()),
             markdown
           ).toBe(`code${text}\nafter`);
-          expect(readTextSpecs(restored), markdown).toEqual(
-            readTextSpecs(editor)
-          );
+          expect(readTextSpecs(restored), markdown).toEqual([
+            { formats: ['code'], text: 'code' },
+            { formats: ['bold'], text },
+            { formats: ['italic'], text: 'after' },
+          ]);
         }
       }
     }
@@ -793,7 +925,7 @@ describe('text color and highlight Markdown', () => {
       const pasted = importMarkdown(markdown, ALL_TRANSFORMERS);
       expect(readTextSpecs(pasted), markdown).toEqual([
         { formats: ['italic', 'highlight'], text: 'a*\u00a0' },
-        { formats: ['code', 'highlight'], text: 'b`\\' },
+        { formats: ['code'], text: 'b`\\' },
       ]);
       const expected = transformers === INTERNAL_TRANSFORMERS ? style : '';
       expect(
@@ -802,12 +934,12 @@ describe('text color and highlight Markdown', () => {
             .getAllTextNodes()
             .map((node) => node.getStyle())
         )
-      ).toEqual([expected, expected]);
+      ).toEqual([expected, '']);
     }
   });
 
   it.each([false, true])(
-    'exports long runs of highlighted text in linear time (marked code: %s)',
+    'exports long runs of highlighted text in linear time (adjacent styled code: %s)',
     (code) => {
       const withLastNode = (count: number) => {
         const specs = highlightedTextSpecs(count);
@@ -818,7 +950,7 @@ describe('text color and highlight Markdown', () => {
       const large = createEditorFromText(withLastNode(4000));
       exportMarkdown(small, INTERNAL_TRANSFORMERS);
       const exported = exportMarkdown(large, INTERNAL_TRANSFORMERS);
-      expect(exported.includes('data-md-text')).toBe(code);
+      expect(exported.endsWith('`end`')).toBe(code);
       expect(exported.replace(/<[^>]*>/g, '').match(/x/g)).toHaveLength(4000);
       const measure = (editor: ReturnType<typeof createHeadlessEditor>) => {
         return Math.min(
@@ -836,25 +968,12 @@ describe('text color and highlight Markdown', () => {
   it.each(['', 'background-color: var(--md-highlight-blue);'])(
     'preserves a plain backslash directly before highlighted code (%s)',
     (style) => {
-      const editor = createEditorFromText([
+      expect.hasAssertions();
+      expectStyledRoundTrip([
         { formats: [], text: 'pre\\' },
         { formats: ['code', 'highlight'], style, text: 'foo' },
         { formats: ['code'], text: 'bar' },
       ]);
-
-      for (const transformers of [
-        INTERNAL_TRANSFORMERS,
-        EXTERNAL_TRANSFORMERS,
-      ]) {
-        const markdown = exportMarkdown(editor, transformers);
-        const reloaded = importMarkdown(markdown, ALL_TRANSFORMERS);
-        expect(readTextSpecs(reloaded), markdown).toEqual(
-          readTextSpecs(editor)
-        );
-        expect(
-          reloaded.read(() => $getRoot().getAllTextNodes()[1].getStyle())
-        ).toBe(transformers === INTERNAL_TRANSFORMERS ? style : '');
-      }
     }
   );
 
@@ -866,27 +985,18 @@ describe('text color and highlight Markdown', () => {
   });
 
   it.each(['plain', 'b==c'])(
-    'round-trips yellow highlighted code %s',
+    'writes only native code for yellow highlighted code %s',
     (text) => {
-      const editor = createEditorFromText([
-        { formats: ['code', 'highlight'], text },
-      ]);
-      const internal = exportMarkdown(editor, INTERNAL_TRANSFORMERS);
-      const code = `<code data-md-code="true">${text.replaceAll('=', '&#61;')}</code>`;
-      expect(internal).toBe(`<span data-highlight="yellow">${code}</span>`);
-      const external = exportMarkdown(editor, EXTERNAL_TRANSFORMERS);
-      expect(external).toBe(`<mark data-highlight="true">${code}</mark>`);
-
-      for (const [markdown, transformers] of [
-        [internal, INTERNAL_TRANSFORMERS],
-        [`==\`${text}\`==`, INTERNAL_TRANSFORMERS],
-        [external, EXTERNAL_TRANSFORMERS],
-        [external, ALL_TRANSFORMERS],
-      ] as const) {
-        expect(readTextSpecs(importMarkdown(markdown, transformers))).toEqual([
-          { formats: ['code', 'highlight'], text },
-        ]);
+      const specs: TextSpec[] = [{ formats: ['code', 'highlight'], text }];
+      const editor = createEditorFromText(specs);
+      for (const transformers of [
+        INTERNAL_TRANSFORMERS,
+        EXTERNAL_TRANSFORMERS,
+        ALL_TRANSFORMERS,
+      ]) {
+        expect(exportMarkdown(editor, transformers)).toBe('`' + text + '`');
       }
+      expectStyledRoundTrip(specs);
     }
   );
 
@@ -909,31 +1019,12 @@ describe('text color and highlight Markdown', () => {
   it.each(['', 'background-color: var(--md-highlight-blue);'])(
     'round-trips a highlighted code slice ending in a backslash (%s)',
     (style) => {
-      const editor = createEditorFromText([
+      expect.hasAssertions();
+      expectStyledRoundTrip([
         { formats: ['code'], text: 'pre' },
         { formats: ['code', 'highlight'], style, text: 'foo \\' },
         { formats: ['code'], text: 'post' },
       ]);
-
-      const internal = exportMarkdown(editor, INTERNAL_TRANSFORMERS);
-      const reloaded = importMarkdown(internal, ALL_TRANSFORMERS);
-      const expected = [
-        { formats: ['code'], text: 'pre' },
-        { formats: ['code', 'highlight'], text: 'foo \\' },
-        { formats: ['code'], text: 'post' },
-      ];
-      expect(readTextSpecs(reloaded)).toEqual(expected);
-      expect(
-        reloaded.read(() => $getRoot().getAllTextNodes()[1].getStyle())
-      ).toBe(style);
-
-      const external = exportMarkdown(editor, EXTERNAL_TRANSFORMERS);
-      expect(external).toBe(
-        '<code data-md-code="true">pre</code><mark data-highlight="true"><code data-md-code="true">foo &#92;</code></mark><code data-md-code="true">post</code>'
-      );
-      expect(readTextSpecs(importMarkdown(external, ALL_TRANSFORMERS))).toEqual(
-        expected
-      );
     }
   );
 
@@ -1036,14 +1127,15 @@ describe('text color and highlight Markdown', () => {
                 }))
               )
           );
-          const expected = specs.flatMap(({ text, formats, style }) =>
-            Array.from(text, (character) => ({
-              character,
-              formats: trackedFormats.filter((format) =>
-                formats.includes(format)
-              ),
-              style: mode === 'internal' ? (style ?? '') : '',
-            }))
+          const expected = markdownSpecs(specs, mode === 'external').flatMap(
+            ({ text, formats, style }) =>
+              Array.from(text, (character) => ({
+                character,
+                formats: trackedFormats.filter((format) =>
+                  formats.includes(format)
+                ),
+                style: mode === 'internal' ? (style ?? '') : '',
+              }))
           );
           expect(
             actual,
@@ -1125,6 +1217,37 @@ describe('text color and highlight Markdown', () => {
     ).toBe(true);
   });
 
+  it.each(['x\\ny', 'x<br>y', 'x|y', 'x\\\\|y'])(
+    'preserves %j as literal inline code in a table cell',
+    (text) => {
+      const editor = importMarkdown(
+        '| `code` | neighbor |\n| --- | --- |',
+        ALL_TRANSFORMERS
+      );
+      editor.update(
+        () => {
+          $getRoot()
+            .getAllTextNodes()[0]
+            .setTextContent(text)
+            .toggleFormat('highlight');
+        },
+        { discrete: true }
+      );
+      for (const transformers of [
+        INTERNAL_TRANSFORMERS,
+        EXTERNAL_TRANSFORMERS,
+      ]) {
+        const markdown = exportMarkdown(editor, transformers);
+        for (const importer of [transformers, ALL_TRANSFORMERS]) {
+          expect(readTextSpecs(importMarkdown(markdown, importer))).toEqual([
+            { formats: ['code'], text },
+            { formats: [], text: 'neighbor' },
+          ]);
+        }
+      }
+    }
+  );
+
   it('preserves the style on a copied range and emits nothing for a caret', () => {
     const editor = createEditorFromText([
       {
@@ -1162,7 +1285,7 @@ describe('text color and highlight Markdown', () => {
     ).toBe('');
   });
 
-  it('keeps inline code and color on a partial Markdown selection', () => {
+  it('copies selected inline code without its color', () => {
     const editor = createEditorFromText([
       {
         formats: ['code'],
@@ -1176,13 +1299,11 @@ describe('text color and highlight Markdown', () => {
     const copy = editor.read(() =>
       $convertSelectionToMarkdownString(INTERNAL_TRANSFORMERS, $getSelection())
     );
-    expect(copy).toBe(
-      '<span data-color="red"><code data-md-code="true">b&#96;c</code></span>'
-    );
+    expect(copy).toBe('``b`c``');
     const pasted = importMarkdown(copy, ALL_TRANSFORMERS);
     expect(readTextSpecs(pasted)).toEqual([{ formats: ['code'], text: 'b`c' }]);
     expect(pasted.read(() => $getRoot().getAllTextNodes()[0].getStyle())).toBe(
-      'color: var(--md-text-red);'
+      ''
     );
   });
 });

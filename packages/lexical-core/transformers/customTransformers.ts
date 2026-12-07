@@ -2,8 +2,10 @@ import { $isLinkNode } from '@lexical/link';
 import { $isListNode } from '@lexical/list';
 import {
   CHECK_LIST,
+  CODE,
   type ElementTransformer,
   HIGHLIGHT,
+  INLINE_CODE,
   LINK,
   ORDERED_LIST,
   type TextMatchTransformer,
@@ -16,9 +18,15 @@ import { $unwrapNode } from '@lexical/utils';
 import { $isElementNode, type ElementNode, type LexicalNode } from 'lexical';
 import { isAllowedLinkUrl } from '../utils/link-url';
 import {
+  ESCAPED_MARKDOWN_PUNCTUATION,
   EXTERNAL_HTML_TEXT_FORMAT_TRANSFORMERS,
   HTML_TEXT_FORMAT_TRANSFORMERS,
 } from './htmlTextFormats';
+import {
+  MARKDOWN_CODE_BLOCK,
+  maskInlineCode,
+  NATIVE_INLINE_CODE,
+} from './inlineCode';
 
 const customTransformer = (
   original: ElementTransformer
@@ -63,6 +71,24 @@ export const ORDERED_LIST_ENTER: ElementTransformer = {
   regExp: /^(\s*)(\d{1,})\.$/,
 };
 
+const LINK_SYNTAX =
+  /(?:\[([\s\S]+?)\])(?:\((?:([^()\s]+)(?:\s"((?:[^"]*\\")*[^"]*)"\s*)?)\))/d;
+
+class LinkImportRegExp extends RegExp {
+  override exec(source: string): RegExpExecArray | null {
+    if (!source.includes('[')) return null;
+    const masked = maskInlineCode(source);
+    const match = LINK_SYNTAX.exec(masked);
+    if (!match?.indices || masked === source) return match;
+    // Match link delimiters outside code and give the importer the raw label.
+    for (const [index, bounds] of match.indices.entries()) {
+      if (bounds) match[index] = source.slice(...bounds);
+    }
+    match.input = source;
+    return match;
+  }
+}
+
 /**
  * Lexical's `[text](url)` link, kept as its text when the URL is one a link may
  * not open, such as `javascript:`. The URL is checked after Lexical has
@@ -70,9 +96,23 @@ export const ORDERED_LIST_ENTER: ElementTransformer = {
  */
 const MARKDOWN_LINK: TextMatchTransformer = {
   ...LINK,
+  importRegExp: new LinkImportRegExp(LINK_SYNTAX.source),
   replace: (textNode, match) => {
-    const linkTextNode = LINK.replace?.(textNode, match);
+    const label = match[1];
+    const maskedLabel = maskInlineCode(label);
+    const linkTextNode = LINK.replace?.(textNode, [
+      match[0],
+      maskedLabel,
+      ...match.slice(2),
+    ]);
     if (!linkTextNode) return linkTextNode;
+    if (maskedLabel !== label) {
+      // Lexical counts nested brackets in the label. Restore the literal code
+      // after it has resolved the link and any unmatched opening brackets.
+      linkTextNode.setTextContent(
+        label.slice(-linkTextNode.getTextContentSize())
+      );
+    }
     linkTextNode.setStyle(textNode.getStyle());
     const linkNode = linkTextNode.getParent();
     if ($isLinkNode(linkNode) && !isAllowedLinkUrl(linkNode.getURL())) {
@@ -83,9 +123,14 @@ const MARKDOWN_LINK: TextMatchTransformer = {
 };
 
 /** Lexical's own Markdown transformers; use these instead of its `TRANSFORMERS`. */
-export const STANDARD_TRANSFORMERS: Transformer[] = TRANSFORMERS.map((t) =>
-  t === LINK ? MARKDOWN_LINK : t
-);
+export const STANDARD_TRANSFORMERS: Transformer[] = [
+  ...TRANSFORMERS.map((transformer) => {
+    if (transformer === LINK) return MARKDOWN_LINK;
+    if (transformer === CODE) return MARKDOWN_CODE_BLOCK;
+    return transformer === INLINE_CODE ? NATIVE_INLINE_CODE : transformer;
+  }),
+  ESCAPED_MARKDOWN_PUNCTUATION,
+];
 
 export const EXTERNAL_STANDARD_TRANSFORMERS = STANDARD_TRANSFORMERS.filter(
   (transformer) => transformer !== HIGHLIGHT
