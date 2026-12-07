@@ -1,0 +1,19 @@
+checks/checks/python/crate_hex_split.py
+  s_f07a16199f7ebf::t_c7243cc28d0286 51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "407856a8267b932f5ddbfe0cc0043b3a8f14f6a5",
+  "prompts": {},
+  "sessions": {
+    "s_f07a16199f7ebf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "361b672c-61c9-4994-b05f-5498e08ef70f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
