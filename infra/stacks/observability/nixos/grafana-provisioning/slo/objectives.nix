@@ -200,10 +200,10 @@
       };
       availability = 99.9;
       latency = {
-        seconds = 0.256;
+        seconds = 4.096;
         percent = 99;
       };
-      measured = "35k requests a day; 3 5xx in 28 days; 99.44 % within 0.256 s. Built in its own repository; its traces use whatever service name it sends.";
+      measured = "46k requests a day; 6 5xx in 28 days (to 2026-12-07); 99.06 % within 0.256 s (98.22 % in the last 7 days), 99.85 % within 1.024 s, 99.96 % within 2.048 s, 99.99 % within 4.096 s. Its MCP proxy's first byte is the vendor's tool answer (p50 0.5 to 1 s, p99 3 to 5 s for GitHub and PostHog), so a tighter bound measures vendors, not Connect, and tightens as users move to it. Built in its own repository; its traces use whatever service name it sends.";
     }
     {
       service = "preview-gateway";
