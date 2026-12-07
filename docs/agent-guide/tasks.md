@@ -278,8 +278,8 @@ or a custom property holding one contact, company, document or project, split
 the same way: click the name to open the item (shift-click for a new split; an
 item already open in another split is focused instead), and use the caret to
 change it. People who can't edit get the name alone.
-The property pills beneath the task title place Due date before Project and
-Assignees. Due date has no `Due date:` prefix and uses a 12px desktop icon.
+The property pills beneath the task title run Due date, Project, then
+Assignees; the task's agent pill (or **Assign to agent**) comes next. Due date has no `Due date:` prefix and uses a 12px desktop icon.
 On touch devices, these pills use 16px Status, Priority, Due date, and Project
 icons, including empty values. The tags selector in that row has a 36px minimum
 touch height.
@@ -358,6 +358,10 @@ layouts. Narrow splits also show a close button when multiple splits are open. C
 the originating tab breadcrumb, a task tab, or a tag to return to the list.
 Shift-click a row or favorite to open it in a new split
 instead. Keyboard list navigation only moves focus; press Enter to open the focused task.
+Deleting a task from its own page leaves it the way Back does: to the list it
+replaced, or whatever its split showed before it. When nothing came before it,
+its split closes if others are open, and a lone split shows the task list.
+Neither the app's nor the browser's Back and Forward reopen it in any split.
 
 Status and Priority values use 12px icons beneath the opened task's title on
 desktop, 16px on touch, and 16px in the Properties side panel.
@@ -668,6 +672,20 @@ planned-session read leaves the pill and panel as they are without plans; a
 refused plan toasts. Writes trace as `time.session.plan` / `.remove` / `.log`
 with `time.surface` (`calendar.keyboard` for B, `calendar.popover`, `task.time`).
 With the flag off nothing about plans shows and no planned-session query runs.
+
+The calendar's Tasks section includes your open tasks with a due date or planned
+time, plus ones you add with its **+** (the Tasks header on a phone opens the
+picker sheet). Up to eight cached recent tasks appear before typing, in Quick
+Access order, excluding listed and known closed tasks. Typing switches to indexed
+search of open assigned tasks. Picking adds a task first without setting any time or date;
+its membership and newest-first order survive reloads per user on this browser.
+Added tasks precede dated tasks, which sort soonest due first. Adding keeps the
+current Show more/Show less choice. Five rows show initially,
+then **Show more**. Hover or focus an added undated, unplanned row to remove it from the list;
+on touch the remove control stays visible. This never deletes or edits the task.
+Saved membership is retained while a task is dated or completed: it appears once
+in its saved position, disappears while completed, and returns if reopened.
+Explicitly chosen tasks can remain unassigned; automatic dated rows stay assigned-to-me.
 
 On desktop, dragging a task from the calendar's Tasks section onto a time opens
 the slot popover with **Plan time** selected each time. Enter plans an hour;
@@ -1098,10 +1116,6 @@ group still labeled by its key resolves the name through the same authorized
 identity query as the Project column. Verify two
 projects and an unassigned task on desktop and mobile; changing or clearing a
 task’s Project must move it to the matching group without reloading.
-
-The synthetic project-grouping browser regression uses the production grouping
-logic and group headers, with HTTP replaced. Run from `apps/web`:
-`bunx playwright test --config src/features/tasks-view/browser-test/playwright.config.ts project-grouping.browser.e2e.ts`.
 
 With GraphQL caching enabled, previously loaded grouped task lists remain usable
 when their background refresh fails without an HTTP response. Load a Priority-grouped
@@ -1725,15 +1739,24 @@ Assigning a person to a project also adds them as a collaborator with edit acces
 Clearing the assignee leaves that access in place; the owner can remove it through
 Manage collaborators in Share. Removing a collaborator does not clear assignees.
 
-Project Assignees also offers the same agents as task Assignees. Choose an agent
-in the project composer, Overview property pills, project list, or Properties
-side panel; dismiss the picker to save. The picker explains that assigned agents
-automatically take on tasks created in or moved into the project. People and
-agents can remain assigned together. Existing agent permissions still apply:
-private agents run for their owner, and shared team agents run for team members.
-Assigning an agent to the project does not start work on tasks already in it.
-Removing the project agent stops assignment to future tasks; it does not cancel
-sessions already started for its tasks.
+Project Assignees also offers the same agents as task Assignees, in the menu's
+Agents section, and holds at most one agent. Choose one in the project composer,
+the Overview **Assign to agent** pill (or the agent's own pill), the project
+list, or the Properties side panel; dismiss the picker to save. Overview shows
+the agent as **<agent> project agent**, after the people's Assignees pill. When
+the save would give a project that has live (not deleted) tasks a new agent,
+the web app asks first, from every entry point (pills, Properties, the project
+list and the property command menu): **Add <agent> to <project>?**
+says it will work on every task created in or moved into the project from now
+on, using your AI allowance, and that the N tasks already there won't be
+assigned. **Add agent** saves; **Cancel** saves nothing. It is a modal on
+desktop and a full-width sheet on phones; a project with no tasks saves without
+asking. Existing agent permissions still apply: private agents run for their
+owner, and shared team agents run for team members.
+A task created in or moved into the project gets the project's agent only when
+it has no agent of its own; one with its own agent keeps it. Assigning an agent
+to the project does not touch tasks already in it. Removing or replacing the
+project agent changes no task and stops no session.
 For verification, create a task from the project's Tasks tab, then move another
 task into the project through `Add to project…`; both should start the assigned
 agent's normal task session and show its message in the task's Discussion.
@@ -1946,7 +1969,8 @@ keeping each surface's existing search placeholder, styling, and selected-first
 ordering when opening the picker. You are listed once, also without a team, so
 an account with no team can assign itself (and see the item under **My tasks**
 or **My projects**). Unsearched, it lists you, then team members, then people
-outside the team, then agents with Macro first. The Tasks Assignee filter shows
+outside the team; on a task or project (and in the task composer) agents follow
+in their own **Agents** section (below); elsewhere they follow the people with Macro first. The Tasks Assignee filter shows
 one **Me** row; other Assignee filters put **Unassigned** right after you. A search ranks names
 as the @ menu does, lists an agent only when its name or handle holds the typed
 words (not just their letters scattered), and never above a person whose name
@@ -1973,7 +1997,7 @@ is loading). The composer and bulk Set assignee have no single item, so they
 offer only the recent ones. When you have a team and the list is not being
 searched, the first of them gets an **Outside your team** heading (below the
 selections pinned at the top) and a line separates them from the agents that
-follow; a search ranks everyone as before, without the heading. Without a team
+follow (on a task or project, the Agents section); a search ranks everyone as before, without the heading. Without a team
 there is no heading. The people offered do not change while the picker is
 open: who can open the item is held from the first current answer (an older
 cached one shows until its refetch lands), so a later refetch waits for the
@@ -2005,10 +2029,42 @@ whole address can, that an address without an account offers Invite on an
 existing task and opens its Share, and that an existing outsider can be removed. Repeat with keyboard navigation and a touch picker
 sheet; Cancel still discards drafts and Done still applies them.
 
-The Assignees picker offers people and available agents together. Agent rows show
-their name and an `Agent` label; saved agents also show their `@handle`. Search by
-name or handle to find one. Built-in session agents follow the same availability
-as message mentions, alongside your own and team agents.
+On a task or project, and in the task composer, the Assignees menu lists
+**People**, then an **Agents** section headed by one muted line: "Agents start
+working as soon as you assign them, using your AI allowance." It offers only
+agents you can assign by the server's rule: live agents (they run sessions and
+aren't deleted) that are system agents or are owned by you or a team you are
+in; never another person's private agent, and never classic Macro. One function
+(`canAssignAgent` in `features/property/agent-assignee`) decides it for both
+menus; the built-in session agents also follow the same rollout as message
+mentions. The server refuses an agent you can't use; the menu offers a subset of the
+agents it allows (it also leaves out agents behind rollout flags and retired
+ones). The
+assigned agent's row says **Works automatically**; with one assigned, every
+other agent says **Replaces <name>**. A task or project holds at most one agent:
+picking another agent saves the people plus that agent in one write, and picking
+the assigned agent unassigns it. A task or project saved earlier with more
+than one agent keeps them while only people change. The server enforces both
+rules for every writer (the app, the SDK, AI tools): a write that would leave
+two agents is refused with "A task can have one agent: <name> is already
+assigned" (or "A project …"), and an agent the writer can't use with "You
+can't assign this agent". The app shows the server's message in a toast and
+keeps the saved value. Someone with no agent of their own
+or their team's also gets **Create an agent**, which opens the agent setup.
+Search by name or handle; matching agents stay in their section. On phones the
+menu is a touch sheet (People, then Agents) on the task page, a task opened in
+Tasks, a project or My week, and the project page.
+The task title row and the Properties Assignees row show the people in the
+Assignees pill and the agent in its own pill after it: **<agent> works
+automatically** in the title row, the second part muted, and the agent's whole
+name alone in the narrower Properties row. The agent shows its own picture, or
+without one its initial in the avatar a person without a photo gets; Macro,
+Cursor and Codex keep their marks. With no agent, someone
+who can edit sees a dashed **Assign to agent** pill. It opens a menu of agents
+alone, titled **Assign to agent** on phones: no People section, and a search
+finds agents only. The agent's own pill opens the whole menu at its Agents
+section. Lists, filters, search and grouping keep showing agents among
+the assignees.
 Select an agent in the task composer, then create the task to start its session.
 For an existing task, add an agent to Assignees and dismiss the picker to save and
 start the session. Discussion gains one message linking to the assigned agent's
@@ -2019,9 +2075,10 @@ unless explicitly asked. This also applies to task assignments inherited from a
 project. When the task belongs to a project the assigning user can view, the
 startup prompt links that project and tells the agent to read its current
 description before starting work. The assignment instructions and task details
-are private startup context; no message is posted as you. People and agents
-can remain assigned together. Removing an agent and saving, then assigning it
-again starts a new session; saving an unchanged assignment does not restart it.
+are private startup context; no message is posted as you. People can be
+assigned alongside the one agent. Unassigning or replacing an agent never stops its
+session. Removing an agent and saving, then assigning it again starts a new
+session; saving an unchanged assignment does not restart it.
 Work an agent teammate starts is held to fan-out limits. A chain of agent runs
 that a teammate's assignment started may be two runs deep: when an agent in the
 second run assigns a task to another agent, that agent posts "I didn't start on
@@ -2062,13 +2119,6 @@ the first succeeds: no success callback or refresh should run yet. Then reject
 the second request: the bulk save reports failure, the first task keeps its
 committed value, and only the second task rolls back. Repeat with both requests
 succeeding and with the first failing before the second succeeds.
-
-A self-contained browser regression uses the production list cell, mutation hooks,
-and worker/WASM cache with delayed fixture HTTP (no hosted task edits). From
-`apps/web`, run `just build-cache-wasm`, then
-`bunx playwright test -c src/features/tasks-view/browser-test/playwright.config.ts`.
-The harness defaults to port 3004; `TASK_PROPERTY_TEST_PORT` can select a verified
-same-worktree dev server.
 
 For multi-tab status checks, open the same task in several browser tabs
 and change status repeatedly in the visible tab. Hidden tabs defer cache-change

@@ -24,6 +24,6 @@ Limit a trigger to particular items, or use the activity you can access. A routi
 
 A routine runs with its creator's permissions. A call-ended trigger includes the participants and transcript, so the agent can work from the conversation.
 
-Agent and bot changes do not fire triggers. Historical email imports do not start new-email routines.
+Changes made by agents, bots and other routines fire triggers like a person's, with two exceptions: a change made by an agent working for you (one you asked, or one your own routine runs) doesn't start your routines, and a routine's own run never starts that routine again. To stop routines and agents from setting each other off forever, changes made by agents, bots and routines start any one routine at most 20 times an hour; a person's changes always start it. Historical email imports do not start new-email routines.
 
 Open the routine's **Run History** to see what ran and open the agent conversation.

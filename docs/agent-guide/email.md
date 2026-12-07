@@ -90,11 +90,6 @@ two more while on the list, then open the thread: the cards its cached copy
 first shows stay as they are, and the two new messages appear below them,
 expanded.
 
-For an isolated check without account data, open
-`/src/features/email-message/browser-test/motion.html` on the Vite server. It
-uses the real message card and collapse transition with local sample content;
-it does not exercise draft persistence or delivery.
-
 ## Email reminder delivery
 
 An email snooze returns its original conversation to the inbox and adds a
@@ -582,9 +577,7 @@ Hovering a sender's name in a Mail row or a collapsed thread message shows the
 sender's card. Clicking the name, or anywhere else on the row, opens that email
 or message; clicking inside the card (its actions, padding, or name) never
 opens the row underneath. On touch, tapping a collapsed message's sender
-picture opens the message. The backend-free desktop/phone regression is
-`bunx playwright test --config src/features/entity/browser-test/playwright.config.ts`
-from `apps/web`.
+picture opens the message.
 
 `Favorites`, directly below Inbox on desktop, lists starred Macro emails across
 Signal, Noise, and archived mail. It respects the selected inboxes and filters;
@@ -720,6 +713,14 @@ On touch devices, swiping a row left marks it done and swiping right opens
 that start within 40px of the left edge are left to swipe-back navigation.
 Search results use the same reserved column, with actions aligned to the first
 line; snippets, highlighted matches, and expanded hits remain unobstructed.
+
+When the open thread's row is trashed, the desktop reading pane follows the
+list cursor to the next surviving thread, including when the row disappears
+optimistically before the cursor moves. Trashing a different row leaves the
+open thread in place. With no surviving row, Trash clears the reader as header
+Delete does. Undo restores, focuses, and reveals the row without reopening it in the pane,
+also matching header Delete. Check row-menu, selected-row, and keyboard Trash
+with the reading pane enabled, then Undo.
 
 The list holds still while mail changes under it. Scrolled down, new mail or a
 thread marked done elsewhere above the viewport leaves the rows on screen where

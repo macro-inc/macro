@@ -10,8 +10,6 @@ paths:
   - "apps/web/src/components/app/PreviewPanel.tsx"
   - "apps/web/src/features/block-email/EmailBlockAdapter.tsx"
   - "apps/web/src/features/block-email/component/useEmailThreadTools.tsx"
-  - "apps/web/src/features/notifications-inbox/browser-test/keyboard-done.browser.e2e.ts"
-  - "apps/web/src/features/notifications-inbox/browser-test/notifications-view.tsx"
   - "apps/web/src/features/notifications-inbox/views/notifications-view.tsx"
   - "docs/agent-guide/notifications.md"
 severity: user-facing
@@ -51,10 +49,11 @@ User report, then code reading of the email block's done paths in a preview.
 
 ## Prevention
 
-`keyboard-done.browser.e2e.ts` marks rows done from the stand-in preview's
-Mark done. It checks that the inbox took each done and that the preview and
-the list's focus move to the next row. The real email block isn't mounted in
-that fixture, so the email's own wiring is covered by type-checking only.
+None automated. The fix first had a test in the Notifications browser harness
+(the preview's Mark done moving the preview and list focus on), but `main`
+removed that unwired harness while this PR was open, and no CI-wired suite
+mounts the Notifications view with a preview. The done reuses the row's Mark
+done, whose ordering and focus handling #12849 covered.
 
 ## Prior art
 
