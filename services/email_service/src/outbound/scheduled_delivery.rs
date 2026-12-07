@@ -309,8 +309,14 @@ impl ScheduledDeliveryRepo for ScheduledDeliveryAdapter {
                 if let (Some(message_db_id), Some(thread_db_id)) =
                     (message_to_send.db_id, message_to_send.thread_db_id)
                 {
-                    agent_attribution::context::scope(
-                        scheduled_message.agent_correlation_id,
+                    // The send's events stay part of the routine run's chain
+                    // that queued it, if one did.
+                    agent_attribution::context::scope_event(
+                        agent_attribution::context::EventAttribution {
+                            correlation_id: scheduled_message.agent_correlation_id,
+                            routine_id: None,
+                            cascade: claim.delivery.cascade,
+                        },
                         async {
                             let _ = ctx
                         .macro_event_broker

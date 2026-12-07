@@ -77,6 +77,10 @@ pub enum ProjectionEvent {
         /// Routine whose run wrote the action, from its signed token.
         #[serde(default)]
         routine_id: Option<Uuid>,
+        /// The routine run's cascade that wrote the action, from its signed
+        /// token, so routines the label starts know which run started them.
+        #[serde(default)]
+        cascade: Option<agent_attribution::Cascade>,
         #[serde(default)]
         labels_gained: Option<LabelsGained>,
         #[serde(default)]
@@ -119,6 +123,13 @@ impl ProjectionEvent {
     fn routine_id(&self) -> Option<Uuid> {
         match self {
             Self::Organization { routine_id, .. } => *routine_id,
+            _ => None,
+        }
+    }
+
+    fn cascade(&self) -> Option<agent_attribution::Cascade> {
+        match self {
+            Self::Organization { cascade, .. } => *cascade,
             _ => None,
         }
     }
@@ -377,6 +388,7 @@ impl<R: MailboxProjectionRepository, E: MailboxProjectionEffects> MailboxProject
         let attribution = agent_attribution::context::Attribution {
             correlation_id: lease.event.agent_correlation_id(),
             routine_id: lease.event.routine_id(),
+            cascade: lease.event.cascade(),
             ..Default::default()
         };
         if lease.unfinished_claims >= UNFINISHED_CLAIM_LIMIT {

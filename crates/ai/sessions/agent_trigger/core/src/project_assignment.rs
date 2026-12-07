@@ -38,6 +38,12 @@ pub struct ProjectTaskAdded {
     /// agent teammate's chain the assignments the task inherits carry it on,
     /// so the sessions they start know which session caused them.
     pub correlation: Option<Uuid>,
+    /// The routine whose run set the property, from its event's envelope.
+    pub routine_id: Option<Uuid>,
+    /// The routine run's cascade that set the property, from its event's
+    /// envelope. The assignments the task inherits carry it on, so routines
+    /// they trigger know which run started them.
+    pub cascade: Option<agent_attribution::Cascade>,
 }
 
 impl ProjectTaskAdded {
@@ -72,7 +78,24 @@ impl ProjectTaskAdded {
             project_id,
             actor,
             correlation,
+            routine_id: None,
+            cascade: None,
         })
+    }
+
+    /// This addition as made by `routine_id`'s run in `cascade`, as its
+    /// event's envelope says.
+    #[must_use]
+    pub fn caused_by(
+        self,
+        routine_id: Option<Uuid>,
+        cascade: Option<agent_attribution::Cascade>,
+    ) -> Self {
+        Self {
+            routine_id,
+            cascade,
+            ..self
+        }
     }
 }
 
@@ -277,10 +300,16 @@ impl<P: ProjectAgentInheritance, I: ProjectMemberships, A: ProjectAssignmentAcce
         // In an agent teammate's chain, inherited under the invocation that
         // moved the task: the assignment event this publishes names it, as a
         // write the agent made itself would, so the session it starts is
-        // counted in that chain. Other moves inherit as a plain write.
+        // counted in that chain. Other moves inherit as a plain write. A
+        // routine run's move keeps its routine and cascade, so the inherited
+        // assignment neither restarts that routine nor leaves its chain.
         let correlation = fanout.teammate_invocation(added.correlation).await?;
-        let inherited = agent_attribution::context::scope(
-            correlation,
+        let inherited = agent_attribution::context::scope_event(
+            agent_attribution::context::EventAttribution {
+                correlation_id: correlation,
+                routine_id: added.routine_id,
+                cascade: added.cascade,
+            },
             self.properties.inherit(&project, &task),
         )
         .await;

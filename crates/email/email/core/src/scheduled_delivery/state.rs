@@ -20,6 +20,10 @@ pub struct ProviderAcceptance {
 pub struct DeliveryClaim {
     /// Scheduled message identity and attribution.
     pub schedule: ScheduledMessage,
+    /// The routine run's cascade of the request that queued the send, if a
+    /// run's work queued it: the send signs it on the mail and restores it
+    /// for the events it publishes.
+    pub cascade: Option<agent_attribution::Cascade>,
     /// Ownership required by every subsequent transition.
     pub token: DeliveryClaimToken,
     /// Stable RFC 5322 Message-ID; absent for uncertain pre-upgrade submissions.
@@ -48,6 +52,8 @@ pub struct ScheduleFacts {
     pub actor_id: Option<String>,
     /// Persisted agent attribution.
     pub agent_correlation_id: Option<Uuid>,
+    /// Persisted routine run cascade.
+    pub cascade: Option<agent_attribution::Cascade>,
     /// Existing ownership token, if this is a managed claim.
     pub delivery_claim_id: Option<Uuid>,
     /// Whether provider submission began.
@@ -219,6 +225,7 @@ pub async fn claim_delivery(
             actor_id: schedule.actor_id,
             agent_correlation_id: schedule.agent_correlation_id,
         },
+        cascade: schedule.cascade,
         token,
         message_id_header: header,
         requires_reconciliation: reconcile,

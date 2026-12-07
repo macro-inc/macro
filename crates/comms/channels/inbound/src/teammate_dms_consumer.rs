@@ -213,7 +213,7 @@ where
                 let kafka_message = &**message.inner();
                 match message.decode_payload() {
                     Ok(DeclaredMacroEvent::TeamsMacroEventForDms(event)) => {
-                        agent_attribution::context::scope(event.event().agent_correlation_id, handle_with_retry(
+                        agent_attribution::context::scope_event(event.event().attribution(), handle_with_retry(
                             &channels,
                             &event.event().event,
                             kafka_message.partition(),

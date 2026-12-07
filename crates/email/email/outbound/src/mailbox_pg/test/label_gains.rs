@@ -251,8 +251,10 @@ async fn a_routines_or_agents_category_is_marked_automated(db: PgPool) {
     mailbox.gains().await;
 
     let routine = Uuid::now_v7();
+    let cascade = agent_attribution::Cascade::root(Uuid::now_v7(), routine);
     let run = Attribution {
         routine_id: Some(routine),
+        cascade: Some(cascade),
         program: true,
         ..Attribution::default()
     };
@@ -265,6 +267,7 @@ async fn a_routines_or_agents_category_is_marked_automated(db: PgPool) {
     .await
     .unwrap();
     assert_eq!(payload["routine_id"], serde_json::json!(routine));
+    assert_eq!(payload["cascade"], serde_json::json!(cascade));
     assert!(mailbox.gains().await[0].1.automated);
 
     as_program(mailbox.categorize("Travel")).await;

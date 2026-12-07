@@ -8,6 +8,7 @@ pub struct ScheduleFacts {
     pub processing: bool,
     pub actor_id: Option<String>,
     pub agent_correlation_id: Option<Uuid>,
+    pub cascade: Option<agent_attribution::Cascade>,
     pub delivery_claim_id: Option<Uuid>,
     pub delivery_started_at: Option<chrono::DateTime<chrono::Utc>>,
     pub delivery_message_id: Option<String>,
@@ -108,7 +109,8 @@ pub async fn schedule_facts(
     lease_seconds: i32,
 ) -> anyhow::Result<Option<ScheduleFacts>> {
     let row = sqlx::query!(
-        r#"SELECT send_time, sent, processing, actor_id, agent_correlation_id, delivery_claim_id,
+        r#"SELECT send_time, sent, processing, actor_id, agent_correlation_id,
+                  cascade AS "cascade: sqlx::types::Json<agent_attribution::Cascade>", delivery_claim_id,
                   delivery_started_at, delivery_message_id, delivery_provider_id,
                   delivery_provider_thread_id, delivery_status, approved_attachments,
                   (send_time <= NOW() AND NOT sent AND delivery_status <> 'failed'
@@ -123,6 +125,7 @@ pub async fn schedule_facts(
         processing: row.processing,
         actor_id: row.actor_id,
         agent_correlation_id: row.agent_correlation_id,
+        cascade: row.cascade.map(|cascade| cascade.0),
         delivery_claim_id: row.delivery_claim_id,
         delivery_started_at: row.delivery_started_at,
         delivery_message_id: row.delivery_message_id,

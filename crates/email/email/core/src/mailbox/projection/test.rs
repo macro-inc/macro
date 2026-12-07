@@ -424,14 +424,16 @@ async fn imports_and_older_generations_report_no_categories() {
 #[tokio::test]
 async fn a_category_written_in_macro_keeps_who_wrote_it() {
     let routine = Uuid::now_v7();
+    let cascade = agent_attribution::Cascade::root(Uuid::now_v7(), routine);
     let event = serde_json::json!({
         "kind": "organization", "thread_id": Uuid::now_v7(), "actor": "macro|owner@example.com",
         "action": {"kind": "category", "value": {"name": "Finance", "present": true}},
-        "routine_id": routine, "labels_gained": gained(Uuid::now_v7(), true),
+        "routine_id": routine, "cascade": cascade, "labels_gained": gained(Uuid::now_v7(), true),
     });
     let reported = gains(event, context(), true).await;
     assert_eq!(reported.len(), 1);
     assert_eq!(reported[0].0.routine_id, Some(routine));
+    assert_eq!(reported[0].0.cascade, Some(cascade));
     let EmailTopicEvent::ThreadLabelsUpdated(metadata) = &reported[0].0.event else {
         unreachable!()
     };

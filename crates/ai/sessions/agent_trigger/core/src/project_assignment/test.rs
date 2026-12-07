@@ -236,6 +236,42 @@ async fn another_agent_s_addition_inherits_as_a_plain_write() {
     assert_eq!(inherited_under(false).await, None);
 }
 
+/// A routine run's move inherits its assignments inside the run's chain:
+/// the assignment event names the same routine and cascade.
+#[tokio::test]
+async fn a_routine_run_s_addition_inherits_under_its_cascade() {
+    let project = InitiativeId::generate();
+    let routine = Uuid::now_v7();
+    let cascade = agent_attribution::Cascade::root(Uuid::now_v7(), routine);
+    let mut access = MockProjectAssignmentAccess::new();
+    access.expect_receipts().once().returning(allowed_receipts);
+    let current = std::sync::Arc::new(std::sync::Mutex::new(None));
+    let seen = current.clone();
+    let mut properties = MockProjectAgentInheritance::new();
+    properties.expect_inherit().once().returning(move |_, _| {
+        let seen = seen.clone();
+        Box::pin(async move {
+            *seen.lock().unwrap() = Some((
+                agent_attribution::context::current_routine(),
+                agent_attribution::context::current_cascade(),
+            ));
+            Ok(())
+        })
+    });
+    let addition = ProjectTaskAdded::from_update(&update(None, Some(project)), None)
+        .unwrap()
+        .caused_by(Some(routine), Some(cascade));
+
+    ProjectAssignmentService::new(properties, current_membership(Some(project)), access)
+        .process(&addition, &chain_of(Uuid::now_v7(), false))
+        .await
+        .unwrap();
+    assert_eq!(
+        *current.lock().unwrap(),
+        Some((Some(routine), Some(cascade)))
+    );
+}
+
 #[tokio::test]
 async fn superseded_additions_are_skipped() {
     let project = InitiativeId::generate();

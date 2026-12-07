@@ -31,6 +31,7 @@ impl Fake {
                 processing: false,
                 actor_id: Some("actor".into()),
                 agent_correlation_id: Some(Uuid::from_u128(3)),
+                cascade: None,
                 delivery_claim_id: None,
                 delivery_started_at: None,
                 delivery_message_id: None,

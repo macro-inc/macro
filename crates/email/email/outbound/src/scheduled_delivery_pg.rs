@@ -46,6 +46,7 @@ impl ClaimTransaction for PgClaimTransaction {
                 processing: row.processing,
                 actor_id: row.actor_id,
                 agent_correlation_id: row.agent_correlation_id,
+                cascade: row.cascade,
                 delivery_claim_id: row.delivery_claim_id,
                 delivery_started_at: row.delivery_started_at,
                 delivery_message_id: row.delivery_message_id,

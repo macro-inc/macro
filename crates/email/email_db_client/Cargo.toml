@@ -5,6 +5,7 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
+agent_attribution = { workspace = true }
 anyhow = { workspace = true }
 chrono = { workspace = true }
 doppleganger = { workspace = true }
