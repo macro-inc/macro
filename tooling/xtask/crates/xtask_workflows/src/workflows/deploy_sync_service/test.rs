@@ -31,8 +31,8 @@ fn script_command(name: &str, dir: &Path, path: &str) -> Command {
     command
 }
 
-/// Runs the state script with a fake `npx` and returns (`unchanged`, `wait_seconds`, success).
-fn worker_state(key: &str, status: &str, view: &str) -> (String, i64, bool) {
+/// Runs the state script with a fake `npx` and returns (`unchanged`, success).
+fn worker_state(key: &str, status: &str, view: &str) -> (String, bool) {
     let dir = tempfile::tempdir().unwrap();
     write_executable(
         &dir.path().join("npx"),
@@ -49,79 +49,48 @@ fn worker_state(key: &str, status: &str, view: &str) -> (String, i64, bool) {
         .output()
         .unwrap();
     let written = std::fs::read_to_string(output_path).unwrap();
-    let value = |name: &str| {
-        written
-            .lines()
-            .find_map(|line| line.strip_prefix(&format!("{name}=")).map(str::to_string))
-            .unwrap_or_default()
-    };
-    (
-        value("unchanged"),
-        value("wait_seconds").parse().unwrap_or(-1),
-        output.status.success(),
-    )
+    let unchanged = written
+        .lines()
+        .find_map(|line| line.strip_prefix("unchanged=").map(str::to_string))
+        .unwrap_or_default();
+    (unchanged, output.status.success())
 }
 
-fn status_at(seconds_ago: i64) -> String {
-    let created_on = String::from_utf8(
-        Command::new("date")
-            .args(["-u", "-d", &format!("{seconds_ago} seconds ago"), "+%FT%TZ"])
-            .output()
-            .unwrap()
-            .stdout,
-    )
-    .unwrap();
-    format!(
-        "echo '{{\"created_on\":\"{}\",\"versions\":[{{\"version_id\":\"v1\",\"percentage\":100}}]}}'",
-        created_on.trim()
-    )
-}
+const LIVE_STATUS: &str = "echo '{\"created_on\":\"2026-01-01T00:00:00Z\",\"versions\":[{\"version_id\":\"v1\",\"percentage\":100}]}'";
 
 const MATCHING_VIEW: &str = "echo '{\"annotations\":{\"workers/message\":\"inputs:abc\"}}'";
 
 #[test]
-fn matching_inputs_skip_deployment_once_the_deferral_has_passed() {
-    let (unchanged, wait, ok) = worker_state("abc", &status_at(3600), MATCHING_VIEW);
+fn matching_inputs_skip_deployment() {
+    let (unchanged, ok) = worker_state("abc", LIVE_STATUS, MATCHING_VIEW);
     assert!(ok);
     assert_eq!(unchanged, "true");
-    assert_eq!(wait, 0);
 }
 
 #[test]
-fn matching_inputs_wait_out_what_remains_of_a_recent_deployment() {
-    // A run cancelled during its wait must not unblock clients early.
-    let (unchanged, wait, ok) = worker_state("abc", &status_at(100), MATCHING_VIEW);
-    assert!(ok);
-    assert_eq!(unchanged, "true");
-    assert!((190..=200).contains(&wait), "waited {wait}");
-}
-
-#[test]
-fn anything_but_a_clear_match_deploys_and_waits_in_full() {
+fn anything_but_a_clear_match_deploys() {
     let two_versions = "echo '{\"created_on\":\"2026-01-01T00:00:00Z\",\"versions\":[{\"version_id\":\"a\",\"percentage\":50},{\"version_id\":\"b\",\"percentage\":50}]}'";
     let partial = "echo '{\"created_on\":\"2026-01-01T00:00:00Z\",\"versions\":[{\"version_id\":\"a\",\"percentage\":10}]}'";
-    let old = status_at(3600);
     for (name, key, status, view) in [
-        ("different inputs", "other", old.as_str(), MATCHING_VIEW),
-        ("no key", "", old.as_str(), MATCHING_VIEW),
+        ("different inputs", "other", LIVE_STATUS, MATCHING_VIEW),
+        ("no key", "", LIVE_STATUS, MATCHING_VIEW),
         ("status fails", "abc", "exit 1", MATCHING_VIEW),
         ("status is not JSON", "abc", "echo nope", MATCHING_VIEW),
         ("no deployment", "abc", "echo null", MATCHING_VIEW),
         ("gradual rollout", "abc", two_versions, MATCHING_VIEW),
         ("partial rollout", "abc", partial, MATCHING_VIEW),
-        ("view fails", "abc", old.as_str(), "exit 1"),
+        ("view fails", "abc", LIVE_STATUS, "exit 1"),
         (
             "no message",
             "abc",
-            old.as_str(),
+            LIVE_STATUS,
             "echo '{\"annotations\":{}}'",
         ),
-        ("no annotations", "abc", old.as_str(), "echo '{}'"),
+        ("no annotations", "abc", LIVE_STATUS, "echo '{}'"),
     ] {
-        let (unchanged, wait, ok) = worker_state(key, status, view);
+        let (unchanged, ok) = worker_state(key, status, view);
         assert!(ok, "{name}: a read failure must not fail the job");
         assert_eq!(unchanged, "false", "{name}");
-        assert_eq!(wait, 300, "{name}");
     }
 }
 
