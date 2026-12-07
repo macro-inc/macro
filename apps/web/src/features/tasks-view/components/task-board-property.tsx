@@ -1,7 +1,4 @@
-import {
-  resolveTaskStatusId,
-  TaskStatusIcon,
-} from '@core/component/TaskStatusIcon';
+import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
 import { UserIcon } from '@core/component/UserIcon';
 import CalendarIcon from '@icon/system/regular/calendar.svg';
 import ProjectIcon from '@icon/system/regular/cube.svg';
@@ -9,10 +6,13 @@ import { Property } from '@property';
 import { PropertyValueIcon } from '@property/component/propertyValue/PropertyValueIcon';
 import { UserFilterActions } from '@property/component/UserFilterActions';
 import type { PropertySaveFn } from '@property/core/context';
-import { isOpenStatus } from '@property/core/task-dependencies';
 import { PropertyEmptyIcon } from '@property/extractors/PropertyEmpty';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property as PropertyValue } from '@property/types';
+import {
+  builtinStatusCategory,
+  isClosedCategory,
+} from '@property/utils/task-status';
 import {
   getEntityValues,
   getSelectValues,
@@ -113,6 +113,13 @@ export function TaskBoardProperty(props: {
         const hasSelectIcon = () => getSelectValues(shown()).length > 0;
         const showProjectIcon = () =>
           props.iconOnly || getEntityValues(shown()).length !== 1;
+        const statusOption = () =>
+          shown().options?.find(
+            (option) => option.id === getSelectValues(shown())[0]
+          );
+        const statusCategory = () =>
+          statusOption()?.status?.category ??
+          builtinStatusCategory(getSelectValues(shown())[0]);
 
         return (
           <>
@@ -179,15 +186,14 @@ export function TaskBoardProperty(props: {
                     <TaskDependencyHoverCard
                       taskId={props.taskId}
                       disabled={
-                        !props.blocked ||
-                        !isOpenStatus(
-                          resolveTaskStatusId(getSelectValues(shown())[0])
-                        )
+                        !props.blocked || isClosedCategory(statusCategory())
                       }
                       class="size-3 shrink-0"
                     >
                       <TaskStatusIcon
                         statusId={getSelectValues(shown())[0]}
+                        category={statusCategory()}
+                        color={statusOption()?.color ?? undefined}
                         blocked={props.blocked}
                         size="fill"
                         badgeSize="sm"
