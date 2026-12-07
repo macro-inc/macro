@@ -589,7 +589,7 @@ fn fixture_check_goldens_name_their_own_host() {
                 redirect.starts_with(&format!("{base}/v1/oauth/callback")),
                 "{origin} {app_id}: {redirect}"
             );
-            if app.client == connector_defs::ConnectClient::Cimd && app.app_id != "zendesk" {
+            if app.client == connector_defs::ConnectClient::Cimd {
                 let client = param(&golden, "client_id").unwrap_or_default();
                 assert!(
                     client.starts_with(&format!("{origin}/v1/oauth/")),

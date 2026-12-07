@@ -1,5 +1,8 @@
 # Airtable's MCP server, https://mcp.airtable.com/mcp (Connect app `airtable`), signed in by MCP
 # authorization; Connect's client was dynamic client registration (DCR).
+# Airtable's authorization server also takes CIMD, so hook `mcp_dcr`
+# (connector-mcp) keeps DCR: as Connect's registry says, and as the
+# migrated grants' registrations are.
 id: airtable-mcp
 name: Airtable
 connect:
@@ -15,3 +18,5 @@ identify:
   request: POST /
   account_id: /result/serverInfo/name
   label: /result/serverInfo/name
+hooks:
+  connect: mcp_dcr
