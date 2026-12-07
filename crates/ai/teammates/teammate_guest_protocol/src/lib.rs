@@ -5,6 +5,7 @@
 //! daemon"). Kept to serde, strum and url so the daemon's build stays small.
 #![deny(missing_docs)]
 
+pub mod browser;
 pub mod command;
 pub mod frame;
 pub mod runtime;

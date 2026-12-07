@@ -8900,6 +8900,10 @@ export type DocumentUpdatedMetadata = {
      */
     document_name?: string | null;
     file_type?: null | FileTypeUpdate;
+    /**
+     * Task discriminator for neighbor fanout; absent on older publishers.
+     */
+    is_task?: boolean | null;
     on_behalf_of?: null | MacroUserIdStr;
     /**
      * The owner of the document.
@@ -19819,7 +19823,7 @@ export type PasswordPatchItem = {
 };
 
 /**
- * Grant capability.
+ * Grant capability; stored and sent as its snake_case name.
  */
 export type PasswordPermission = 'view' | 'edit';
 

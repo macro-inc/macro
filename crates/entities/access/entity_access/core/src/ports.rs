@@ -7,7 +7,7 @@ use crate::models::{
     AccessError, AccessLevel, AgentSessionParent, BotAccessScope, BotId, CallChannelInfo,
     CallListReach, ChannelRoleResult, CrmEntityAccess, CrmPermissionWithTeam, EditAccessLevel,
     EmailThreadsAccess, EntityAccessReceipt, EntityAudience, EntityPermission,
-    EntityShareProvenance, ImportAccess, RequiredPermission, TeamRole, UserTeamInfo,
+    EntityShareProvenance, ImportAccess, MergedCrmIds, RequiredPermission, TeamRole, UserTeamInfo,
     ViewAccessLevel,
 };
 #[cfg(feature = "explain_binary")]
@@ -385,6 +385,13 @@ pub trait AccessRepository: Clone + Send + Sync + 'static {
         &self,
         contact_ids: &[Uuid],
     ) -> impl Future<Output = Result<HashMap<Uuid, Uuid>, AccessError>> + Send;
+
+    /// Retired company/contact ids whose current records are in `entities`.
+    /// This inverse alias lookup grants nothing.
+    fn get_merged_crm_history_ids(
+        &self,
+        entities: &[(EntityType, String)],
+    ) -> impl Future<Output = Result<MergedCrmIds, AccessError>> + Send;
 
     /// Get the access level a user has for a CRM contact, with the contact's
     /// owning `team_id` (its parent company's team).
@@ -767,6 +774,56 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
         }
     }
 
+    /// The CRM keys among `entities` whose recorded activity the user can see
+    /// now. A company or contact merged into another keeps its activity under
+    /// its old id, visible while the record it was merged into is: access is
+    /// checked on that record's id only, as [`Self::current_entity_id`] asks.
+    fn visible_crm_history(
+        &self,
+        user: &MacroUserId<Lowercase<'_>>,
+        entities: &[(EntityType, String)],
+    ) -> impl Future<Output = Result<HashSet<(EntityType, String)>, AccessError>> + Send {
+        async move {
+            let merged = self.merged_crm_entity_ids(entities).await?;
+            let now: Vec<_> = entities
+                .iter()
+                .map(|(kind, id)| (*kind, merged.current(*kind, id)))
+                .collect::<HashSet<_>>()
+                .into_iter()
+                .collect();
+            let visible = self.visible_crm_entities(user, &now).await?;
+            Ok(entities
+                .iter()
+                .filter(|(kind, id)| visible.contains(&(*kind, merged.current(*kind, id))))
+                .cloned()
+                .collect())
+        }
+    }
+
+    /// Sources for a current CRM record's history, including its own id.
+    /// Authorize the requested records exactly before finding their retired
+    /// ids: an old id alone must never open a record's history.
+    fn visible_crm_history_sources(
+        &self,
+        user: &MacroUserId<Lowercase<'_>>,
+        entities: &[(EntityType, String)],
+    ) -> impl Future<Output = Result<MergedCrmIds, AccessError>> + Send {
+        async move {
+            let visible: Vec<_> = self
+                .visible_crm_entities(user, entities)
+                .await?
+                .into_iter()
+                .collect();
+            let mut sources = self.merged_crm_history_ids(&visible).await?;
+            for (kind, id) in visible {
+                if let Ok(id) = id.parse() {
+                    sources.insert(kind, id, id);
+                }
+            }
+            Ok(sources)
+        }
+    }
+
     /// Mint view receipts for a distinct batch of email thread IDs.
     ///
     /// Implementations may override this to share authorization work across
@@ -1041,6 +1098,45 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
         _contact_ids: &[Uuid],
     ) -> impl Future<Output = Result<HashMap<Uuid, Uuid>, AccessError>> + Send {
         async { Ok(HashMap::new()) }
+    }
+
+    /// What the company and contact ids among `entities` name now, in one
+    /// lookup per kind; see [`Self::current_entity_id`]. Grants nothing.
+    fn merged_crm_entity_ids(
+        &self,
+        entities: &[(EntityType, String)],
+    ) -> impl Future<Output = Result<MergedCrmIds, AccessError>> + Send {
+        async move {
+            let mut merged = MergedCrmIds::default();
+            for kind in [EntityType::CrmCompany, EntityType::CrmContact] {
+                let ids: Vec<Uuid> = entities
+                    .iter()
+                    .filter(|(wanted, _)| *wanted == kind)
+                    .filter_map(|(_, id)| id.parse().ok())
+                    .collect();
+                if ids.is_empty() {
+                    continue;
+                }
+                let found = if kind == EntityType::CrmCompany {
+                    self.merged_crm_company_ids(&ids).await?
+                } else {
+                    self.merged_crm_contact_ids(&ids).await?
+                };
+                for (retired, current) in found {
+                    merged.insert(kind, retired, current);
+                }
+            }
+            Ok(merged)
+        }
+    }
+
+    /// Retired ids merged into the requested current records. Grants nothing;
+    /// use [`Self::visible_crm_history_sources`] for a viewer's entity panel.
+    fn merged_crm_history_ids(
+        &self,
+        _entities: &[(EntityType, String)],
+    ) -> impl Future<Output = Result<MergedCrmIds, AccessError>> + Send {
+        async { Ok(MergedCrmIds::default()) }
     }
 
     /// The id of the entity an id names now: for a company or contact merged

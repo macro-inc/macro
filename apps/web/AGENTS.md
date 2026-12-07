@@ -39,7 +39,7 @@ Run from `apps/web` unless noted (`bun` is the package manager and runner):
 
 | Path | Contents |
 | --- | --- |
-| `src/features/` | Product features (`core/`, `primitives/`, `components/`, `views/`, `queries/`). Reference: `entity`, `channel`, `block-md`, `next-soup`. Avoid copying legacy `block-channel`, `block-pdf`. |
+| `src/features/` | Layered features; reference `entity`, `channel`, `block-md`, `next-soup`. [Task properties](src/features/property/README.md). Avoid legacy `block-channel` and `block-pdf`. |
 | `src/components/` | Shared primitives (`ui/`), shells (`view-shell/`), split/mobile shell (`app/`). |
 | `src/routes/` | Route table and agent-open route declarations (`src/routes/AGENTS.md`). |
 | `src/lib/` | Queries (`queries/`), service clients (`service-clients/`), auth (`core/auth/`), GraphQL cache (`graphql-cache/`), native IPC (`tauri/`). |

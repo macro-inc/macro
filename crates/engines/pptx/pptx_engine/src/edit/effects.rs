@@ -12,7 +12,8 @@ use super::shapes::find;
 use super::xmlutil::{R_PR_ORDER, SP_PR_ORDER, color_element, ensure_sp_pr};
 use crate::error::{Error, Result};
 use crate::inspect::{
-    EffectsOutline, GlowOutline, ReflectionOutline, ShadowOutline, SoftEdgeOutline,
+    self, EffectsOutline, GlowOutline, ReflectionOutline, ShadowKind, ShadowOutline,
+    SoftEdgeOutline,
 };
 use crate::model::color::{Rgba, is_color_element};
 use crate::model::fill::{Effects, Reflection, Shadow};
@@ -847,9 +848,13 @@ fn shadow_outline(s: &Shadow, inner: bool) -> ShadowOutline {
                 })
                 && near(p.alpha, s.color.a, 0.01)
         })
-        .map(|p| p.name);
+        .map(|p| inspect::ShadowPreset::from_name(p.name));
     ShadowOutline {
-        kind: if inner { "inner" } else { "outer" },
+        kind: if inner {
+            ShadowKind::Inner
+        } else {
+            ShadowKind::Outer
+        },
         preset,
         color: hex(s.color),
         transparency: round(1.0 - s.color.a),
@@ -870,7 +875,7 @@ fn reflection_outline(r: &Reflection) -> ReflectionOutline {
                 && near(p.size / 100.0, r.end_pos, 0.005)
                 && near(p.dist, r.dist, 0.05)
         })
-        .map(|p| p.name);
+        .map(|p| inspect::ReflectionPreset::from_name(p.name));
     ReflectionOutline {
         preset,
         transparency: round(1.0 - r.start_alpha),
