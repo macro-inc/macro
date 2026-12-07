@@ -53,6 +53,7 @@ mod code_check_cloud_storage;
 mod code_check_conventions;
 mod code_check_infra;
 mod code_check_repository;
+mod code_check_secrets;
 mod code_check_transcription;
 pub mod composite;
 mod connectors_e2e;
@@ -347,6 +348,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "code_check_repository",
         file_name: "code_check_repository.yml",
         render_yaml: || render_gh_workflow(code_check_repository::code_check_repository)(),
+    },
+    WorkflowFile {
+        slug: "code_check_secrets",
+        file_name: "code_check_secrets.yml",
+        render_yaml: || render_gh_workflow(code_check_secrets::code_check_secrets)(),
     },
     WorkflowFile {
         slug: "deploy_ai_editing_worker",

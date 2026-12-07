@@ -725,6 +725,12 @@ jobs:
     if: needs.start.outputs.run == 'true'
     name: Repository checks
     uses: ./.github/workflows/code_check_repository.yml
+  secret-scan:
+    needs:
+      - start
+    if: needs.start.outputs.run == 'true'
+    name: Secret scan
+    uses: ./.github/workflows/code_check_secrets.yml
   conventions:
     needs:
       - start
@@ -837,6 +843,7 @@ jobs:
       - transcription
       - infra
       - repository-checks
+      - secret-scan
       - conventions
       - cargo-deny
       - workspace-dependencies

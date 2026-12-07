@@ -1,4 +1,5 @@
-# Gitleaks, run on every commit by tooling/pii/scan.py: its default rules,
+# Gitleaks, run on every commit by tooling/pii/scan.py and over each PR's
+# commits by PR CI's `Secret scan` (code_check_secrets.rs): its default rules,
 # plus the false positives below.
 [extend]
 useDefault = true
