@@ -59,10 +59,11 @@ pub fn caps(name: &str) -> Caps {
 ///   (`from_def`'s vendors issue reusable refresh tokens and hour-long
 ///   tokens for OAuth and MCP, mint installation tokens again, and re-run
 ///   client credentials);
-/// - revokes upstream: an OAuth definition with a `revoke_url`, or an MCP
+/// - revokes upstream: an OAuth definition with a `revoke_url` (unless its
+///   revoker hook is `revoke_never`) or the `github_revoke` hook, or an MCP
 ///   server (its authorization server revokes);
-/// - separate accounts: anything but an MCP server, whose account is the
-///   server itself.
+/// - separate accounts: anything but an MCP server (`mcp_oauth`, or OAuth
+///   code with an `mcp_endpoint`), whose account is the server itself.
 ///
 /// Panics on an unresolved definition (no `connect`).
 pub fn for_def(def: &ProviderDef) -> Caps {
@@ -70,8 +71,21 @@ pub fn for_def(def: &ProviderDef) -> Caps {
         .connect
         .as_ref()
         .unwrap_or_else(|| panic!("{}: no connect; resolve the definition first", def.id.0));
+    // An MCP server's account is the server itself: one connection per
+    // user per server, whoever signs in.
+    let mcp_server = def.api.as_ref().is_some_and(|a| a.mcp_endpoint.is_some());
+    let revoker = def.hooks.get("revoker").map(String::as_str);
     let (consent_page, refreshes, revokes_upstream, separate_accounts) = match connect {
-        ConnectDef::Oauth2Code { revoke_url, .. } => (true, true, revoke_url.is_some(), true),
+        ConnectDef::Oauth2Code { revoke_url, .. } => (
+            true,
+            true,
+            match revoker {
+                Some("revoke_never") => false,
+                Some("github_revoke") => true,
+                _ => revoke_url.is_some(),
+            },
+            !mcp_server,
+        ),
         ConnectDef::AppInstall { .. } => (true, true, false, true),
         ConnectDef::Form { credential, .. } => (
             false,

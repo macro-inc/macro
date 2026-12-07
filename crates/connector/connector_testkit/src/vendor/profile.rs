@@ -50,7 +50,16 @@ pub(super) struct OAuth {
     pub(super) token_path: Vec<String>,
     /// Config to put in the token response: key → JSON pointer.
     pub(super) token_config: Vec<(String, String)>,
+    /// Token requests come as a JSON object, not a form (hooks
+    /// `token_request: json_basic_token` and `json_post_token`).
+    pub(super) json_token: bool,
+    /// The method revocations come with: `POST`, or `DELETE` (hooks
+    /// `revoker: meta_revoke` and `github_revoke`).
+    pub(super) revoke_method: http::Method,
 }
+
+/// Where GitHub deletes an OAuth app's grant (hook `revoker: github_revoke`).
+const GITHUB_REVOKE: &str = "https://api.github.com/applications/{client_id}/token";
 
 /// A GitHub-App-style install with app-minted installation tokens.
 #[derive(Clone, Debug)]
@@ -161,6 +170,10 @@ pub(super) struct Api {
     /// Headers every call must carry with exactly this value.
     pub(super) headers: Vec<(String, String)>,
     pub(super) identify: Option<Identify>,
+    /// An own-client MCP server's endpoint path under the base URL
+    /// (`oauth2_code` with `api.mcp_endpoint`): JSON-RPC there, and a
+    /// request to `/` is sent there.
+    pub(super) mcp_endpoint: Option<String>,
 }
 
 /// Where an API call carries its credential.
@@ -293,10 +306,11 @@ impl Profile {
             }
             return Ok(p);
         }
-        if api_def.mcp_endpoint.is_some() {
+        if api_def.mcp_endpoint.is_some() && !matches!(connect, ConnectDef::Oauth2Code { .. }) {
             return Err(at(
                 "api.mcp_endpoint",
-                "the fake vendor serves an MCP endpoint only for connect `mcp_oauth`".into(),
+                "the fake vendor serves an MCP endpoint only for connect `mcp_oauth` or `oauth2_code`"
+                    .into(),
             ));
         }
         let api = api(api_def, identify_def).map_err(|e| at("api", e))?;
@@ -323,12 +337,29 @@ impl Profile {
                 if token_path.iter().any(String::is_empty) {
                     return Err(at("connect.token_path", "empty segment".into()));
                 }
-                Kind::OAuth(OAuth {
-                    token: url("connect.token_url", token_url)?,
-                    revoke: revoke_url
+                let revoker = def.hooks.get("revoker").map(String::as_str);
+                let revoke = match revoker {
+                    Some("revoke_never") => None,
+                    Some("github_revoke") => Some(url("hooks.revoker", GITHUB_REVOKE)?),
+                    _ => revoke_url
                         .as_deref()
                         .map(|r| url("connect.revoke_url", r))
                         .transpose()?,
+                };
+                let json_token = matches!(
+                    def.hooks.get("token_request").map(String::as_str),
+                    Some("json_basic_token" | "json_post_token")
+                );
+                let revoke_method = if matches!(revoker, Some("meta_revoke" | "github_revoke")) {
+                    http::Method::DELETE
+                } else {
+                    http::Method::POST
+                };
+                Kind::OAuth(OAuth {
+                    token: url("connect.token_url", token_url)?,
+                    revoke,
+                    json_token,
+                    revoke_method,
                     authorize,
                     params: required,
                     ask_first: ask_first.iter().map(FieldSpec::from).collect(),
@@ -412,6 +443,10 @@ impl Profile {
         if def.hooks.get("classify").map(String::as_str) == Some("slack_ok_false") {
             p.dead = DeadStyle::SlackOkFalse;
         }
+        // Atlassian's JSON token requests carry the client in the body.
+        if def.hooks.get("token_request").map(String::as_str) == Some("json_post_token") {
+            p.client_auth = ClientAuth::Post;
+        }
         Ok(p)
     }
 
@@ -437,10 +472,10 @@ impl Profile {
             .identify
             .as_ref()
             .ok_or_else(|| unresolved("identify"))?;
-        if api_def.mcp_endpoint.is_some() {
+        if api_def.mcp_endpoint.is_some() && !matches!(self.kind, Kind::OAuth(_)) {
             return Err(at(
                 "api.mcp_endpoint",
-                "the fake vendor serves an MCP endpoint only for connect `mcp_oauth`".into(),
+                "the fake vendor serves an alias's MCP endpoint only on an OAuth code app".into(),
             ));
         }
         let api = api(api_def, identify_def).map_err(|e| at("api", e))?;
@@ -605,11 +640,12 @@ impl Profile {
         };
         match &self.kind {
             Kind::OAuth(o) => {
-                for u in [Some(&o.authorize), Some(&o.token), o.revoke.as_ref()]
-                    .into_iter()
-                    .flatten()
-                {
+                for u in [&o.authorize, &o.token] {
                     u.vars().for_each(&mut add);
+                }
+                // GitHub's revoke path names the client, not an account value.
+                if let Some(r) = &o.revoke {
+                    r.vars().filter(|v| *v != "client_id").for_each(&mut add);
                 }
                 o.token_config.iter().for_each(|(k, _)| add(k));
             }
@@ -752,7 +788,12 @@ fn api(d: &ApiDef, id: &IdentifyDef) -> Result<Api, String> {
             .iter()
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect(),
-        identify: Some(identify(id)?),
+        // An MCP server answers `server/discover` instead of an identify request.
+        identify: match d.mcp_endpoint {
+            Some(_) => None,
+            None => Some(identify(id)?),
+        },
+        mcp_endpoint: d.mcp_endpoint.clone(),
     })
 }
 

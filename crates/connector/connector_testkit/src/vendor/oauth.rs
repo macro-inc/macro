@@ -126,7 +126,51 @@ pub(super) fn form_body(seen: &Seen) -> Result<BTreeMap<String, String>, OAuthEr
     wire::pairs(&seen.body).map_err(|e| error(400, "invalid_request", e))
 }
 
+/// A JSON body of string fields, as Notion's and Atlassian's token
+/// endpoints take (hooks `json_basic_token`, `json_post_token`).
+pub(super) fn json_body(seen: &Seen) -> Result<BTreeMap<String, String>, OAuthError> {
+    if !wire::content_type_is(seen, wire::JSON) {
+        return Err(error(
+            400,
+            "invalid_request",
+            "the body must be application/json",
+        ));
+    }
+    let Ok(Value::Object(fields)) = serde_json::from_slice::<Value>(&seen.body) else {
+        return Err(error(
+            400,
+            "invalid_request",
+            "the body is not a JSON object",
+        ));
+    };
+    fields
+        .into_iter()
+        .map(|(k, v)| match v {
+            Value::String(s) => Ok((k, s)),
+            _ => Err(error(
+                400,
+                "invalid_request",
+                format!("`{k}` is not a string"),
+            )),
+        })
+        .collect()
+}
+
+/// A token request's fields: JSON where the vendor takes JSON, else a form.
+fn token_body(seen: &Seen, json: bool) -> Result<BTreeMap<String, String>, OAuthError> {
+    if json {
+        json_body(seen)
+    } else {
+        form_body(seen)
+    }
+}
+
 impl State {
+    /// Whether vendor `v`'s token endpoint takes JSON bodies.
+    fn json_token(&self, v: usize) -> bool {
+        matches!(&self.vendors[v].profile.kind, Kind::OAuth(o) if o.json_token)
+    }
+
     pub(super) fn rules(&self, v: usize) -> Rules {
         let profile = &self.vendors[v].profile;
         let mut rules = Rules {
@@ -290,7 +334,7 @@ impl State {
         scope: &Vars,
         rules: &Rules,
     ) -> Response<Bytes> {
-        let res = form_body(seen).and_then(|form| {
+        let res = token_body(seen, self.json_token(v)).and_then(|form| {
             let client = self.authenticate(v, &presented(seen, &form)?)?;
             match form.get("grant_type").map(String::as_str) {
                 Some("authorization_code") => self.exchange_code(v, &form, &client, scope, rules),
@@ -495,8 +539,12 @@ impl State {
         rules: &Rules,
     ) -> Response<Bytes> {
         let res = (|| {
+            // A form (RFC 7009), a JSON object (Notion's `token`, GitHub's
+            // `access_token`), or nothing but a Bearer header.
             let form = if seen.body.is_empty() {
                 BTreeMap::new()
+            } else if wire::content_type_is(seen, wire::JSON) {
+                json_body(seen)?
             } else {
                 form_body(seen)?
             };
@@ -506,6 +554,7 @@ impl State {
             }
             let token = form
                 .get("token")
+                .or_else(|| form.get("access_token"))
                 .cloned()
                 .or_else(|| wire::bearer(seen).map(str::to_owned))
                 .ok_or_else(|| error(400, "invalid_request", "no token"))?;

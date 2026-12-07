@@ -236,7 +236,9 @@ identify: { request: GET /, account_id: /Account, label: /Arn }
             .contains("resolve"),
         "an alias's profile comes from its resolved definition"
     );
-    let mut rest_mcp = oauth_code().def.unwrap();
+    // An MCP endpoint is played for MCP authorization and OAuth code (an
+    // own-client MCP server), not for a typed key.
+    let mut rest_mcp = api_key().def.unwrap();
     if let Some(api) = rest_mcp.api.as_mut() {
         api.mcp_endpoint = Some("/mcp".into());
     }

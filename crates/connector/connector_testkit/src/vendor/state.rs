@@ -548,17 +548,21 @@ impl State {
     fn dispatch(&mut self, v: usize, seen: &Seen) -> Response<Bytes> {
         let profile = Arc::clone(&self.vendors[v].profile);
         if let Some(f) = profile.fixed.iter().find(|f| f.matches(&seen.url)) {
+            // The fixed answer's own Content-Type, if it names one, replaces
+            // the default instead of being sent beside it.
+            let is_type = |k: &str| k.eq_ignore_ascii_case(http::header::CONTENT_TYPE.as_str());
+            let content_type = f
+                .headers
+                .iter()
+                .find(|(k, _)| is_type(k))
+                .map_or("application/octet-stream", |(_, v)| v.as_str());
             let headers: Vec<(&str, String)> = f
                 .headers
                 .iter()
+                .filter(|(k, _)| !is_type(k))
                 .map(|(k, val)| (k.as_str(), val.clone()))
                 .collect();
-            return wire::answer(
-                f.status,
-                &headers,
-                "application/octet-stream",
-                f.body.clone(),
-            );
+            return wire::answer(f.status, &headers, content_type, f.body.clone());
         }
         let post = seen.method == http::Method::POST;
         match &profile.kind {
@@ -573,7 +577,7 @@ impl State {
                 }
                 if let Some(vars) = o.revoke.as_ref().and_then(|r| r.matches(&seen.url)) {
                     let _ = vars;
-                    return if post {
+                    return if seen.method == o.revoke_method {
                         let rules = self.rules(v);
                         self.revoke_endpoint(v, seen, &rules)
                     } else {

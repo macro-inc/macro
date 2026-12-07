@@ -203,53 +203,7 @@ impl State {
         if let Some(bad) = &self.vendors[v].misbehave {
             return misbehaving(bad, Some(&metadata));
         }
-        let rpc_error = |id: Value, code: i64, message: &str| {
-            wire::json(
-                200,
-                &json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }),
-            )
-        };
-        let Ok(req) = serde_json::from_slice::<Value>(&seen.body) else {
-            return wire::json(
-                400,
-                &json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "Parse error" } }),
-            );
-        };
-        let method = req.get("method").and_then(Value::as_str);
-        if req.get("jsonrpc").and_then(Value::as_str) != Some("2.0") || method.is_none() {
-            return wire::json(
-                400,
-                &json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32600, "message": "Invalid Request" } }),
-            );
-        }
-        let Some(id) = req.get("id").cloned() else {
-            return wire::answer(202, &[], wire::JSON, Bytes::new());
-        };
-        let host = m.server.host_str().unwrap_or_default();
-        let result = match method.unwrap_or_default() {
-            "server/discover" | "initialize" => json!({
-                "protocolVersion": PROTOCOL_VERSION,
-                "serverInfo": { "name": host, "version": "1.0.0" },
-                "capabilities": { "tools": {} },
-            }),
-            "tools/list" => json!({ "tools": [{
-                "name": "echo",
-                "description": "Echoes its arguments",
-                "inputSchema": { "type": "object" },
-            }]}),
-            "tools/call" => {
-                let args = req
-                    .pointer("/params/arguments")
-                    .cloned()
-                    .unwrap_or(json!({}));
-                json!({ "content": [{ "type": "text", "text": args.to_string() }], "isError": false })
-            }
-            _ => return rpc_error(id, -32601, "Method not found"),
-        };
-        wire::json(
-            200,
-            &json!({ "jsonrpc": "2.0", "id": id, "result": result }),
-        )
+        rpc_answer(m.server.host_str().unwrap_or_default(), seen)
     }
 
     /// The document an authorize request at a CIMD server names by its
@@ -331,4 +285,55 @@ impl State {
         });
         Ok(())
     }
+}
+
+/// The JSON-RPC answer of an MCP server named `host` to an authorized
+/// request: `server/discover`/`initialize`, `tools/list`, `tools/call`.
+pub(super) fn rpc_answer(host: &str, seen: &Seen) -> Response<Bytes> {
+    let rpc_error = |id: Value, code: i64, message: &str| {
+        wire::json(
+            200,
+            &json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }),
+        )
+    };
+    let Ok(req) = serde_json::from_slice::<Value>(&seen.body) else {
+        return wire::json(
+            400,
+            &json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32700, "message": "Parse error" } }),
+        );
+    };
+    let method = req.get("method").and_then(Value::as_str);
+    if req.get("jsonrpc").and_then(Value::as_str) != Some("2.0") || method.is_none() {
+        return wire::json(
+            400,
+            &json!({ "jsonrpc": "2.0", "id": null, "error": { "code": -32600, "message": "Invalid Request" } }),
+        );
+    }
+    let Some(id) = req.get("id").cloned() else {
+        return wire::answer(202, &[], wire::JSON, Bytes::new());
+    };
+    let result = match method.unwrap_or_default() {
+        "server/discover" | "initialize" => json!({
+            "protocolVersion": PROTOCOL_VERSION,
+            "serverInfo": { "name": host, "version": "1.0.0" },
+            "capabilities": { "tools": {} },
+        }),
+        "tools/list" => json!({ "tools": [{
+            "name": "echo",
+            "description": "Echoes its arguments",
+            "inputSchema": { "type": "object" },
+        }]}),
+        "tools/call" => {
+            let args = req
+                .pointer("/params/arguments")
+                .cloned()
+                .unwrap_or(json!({}));
+            json!({ "content": [{ "type": "text", "text": args.to_string() }], "isError": false })
+        }
+        _ => return rpc_error(id, -32601, "Method not found"),
+    };
+    wire::json(
+        200,
+        &json!({ "jsonrpc": "2.0", "id": id, "result": result }),
+    )
 }
