@@ -16,10 +16,11 @@ environment you name. The config holds `TEAMMATES_OPERATOR_KEY`. Never print it.
 
 ```sh
 cargo build -p teammates_admin
-alias teammates_admin="doppler run --project agent-harness-service --config dev -- \
-  $PWD/target/debug/teammates_admin"
-teammates_admin --env dev status
+export PATH="$PWD/target/debug:$PATH"
+doppler run --project agent-harness-service --config dev -- teammates_admin --env dev status
 ```
+
+Use the same Doppler prefix for the control-plane examples below.
 
 - `--env local|dev|prod` is required: nothing defaults to an environment. Use
   the matching config (`dev` or `prd`).
