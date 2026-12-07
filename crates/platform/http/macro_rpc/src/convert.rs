@@ -122,24 +122,43 @@ pub fn narrow<Narrow: TryFrom<u32>>(
     Narrow::try_from(value).map_err(|_| invalid(field, format!("{value} is out of range")))
 }
 
-/// A time as `google.protobuf.Timestamp`.
-pub fn timestamp(value: DateTime<Utc>) -> prost_types::Timestamp {
-    prost_types::Timestamp {
-        seconds: value.timestamp(),
-        // Below 10^9, so it fits.
-        nanos: i32::try_from(value.timestamp_subsec_nanos()).unwrap_or(i32::MAX),
-    }
-}
-
+/// The earliest `google.protobuf.Timestamp.seconds`: 0001-01-01T00:00:00Z.
+const MIN_SECONDS: i64 = -62_135_596_800;
+/// The latest `google.protobuf.Timestamp.seconds`: 9999-12-31T23:59:59Z.
+const MAX_SECONDS: i64 = 253_402_300_799;
 /// The largest `google.protobuf.Timestamp.nanos`.
 const MAX_NANOS: u32 = 999_999_999;
 
-/// A required `google.protobuf.Timestamp` as a time.
+/// A time as `google.protobuf.Timestamp`. A time outside the years
+/// 0001–9999 that protobuf allows is clamped to the nearest end, and a
+/// leap second (chrono's nanos of 10^9 and up) is read as the last
+/// nanosecond before it, so the timestamp is always valid.
+pub fn timestamp(value: DateTime<Utc>) -> prost_types::Timestamp {
+    let (seconds, nanos) = match value.timestamp() {
+        seconds if seconds < MIN_SECONDS => (MIN_SECONDS, 0),
+        seconds if seconds > MAX_SECONDS => (MAX_SECONDS, MAX_NANOS),
+        seconds => (seconds, value.timestamp_subsec_nanos().min(MAX_NANOS)),
+    };
+    prost_types::Timestamp {
+        seconds,
+        // At most 999_999_999, so it fits.
+        nanos: i32::try_from(nanos).unwrap_or(i32::MAX),
+    }
+}
+
+/// A required `google.protobuf.Timestamp` as a time: refused outside the
+/// years 0001–9999 or with nanos protobuf does not allow.
 pub fn date_time(
     value: Option<prost_types::Timestamp>,
     field: &'static str,
 ) -> Result<DateTime<Utc>, ConversionError> {
     let value = required(value, field)?;
+    if !(MIN_SECONDS..=MAX_SECONDS).contains(&value.seconds) {
+        return Err(invalid(
+            field,
+            format!("seconds {} outside the years 0001-9999", value.seconds),
+        ));
+    }
     let nanos = u32::try_from(value.nanos).map_err(|_| invalid(field, "negative nanos"))?;
     // chrono reads 10^9 and up as a leap second; protobuf allows none.
     if nanos > MAX_NANOS {

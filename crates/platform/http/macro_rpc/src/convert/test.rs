@@ -102,6 +102,62 @@ fn a_timestamp_with_a_leap_second_of_nanos_is_refused() {
     );
 }
 
+#[test]
+fn a_timestamp_outside_the_years_protobuf_allows_is_refused() {
+    let year_10000 = prost_types::Timestamp {
+        seconds: 253_402_300_800,
+        nanos: 0,
+    };
+    let year_0 = prost_types::Timestamp {
+        seconds: -62_135_596_801,
+        nanos: 0,
+    };
+
+    assert_eq!(
+        date_time(Some(year_10000), "created_at"),
+        Err(ConversionError::Invalid {
+            field: "created_at",
+            reason: "seconds 253402300800 outside the years 0001-9999".to_owned(),
+        })
+    );
+    assert_eq!(
+        date_time(Some(year_0), "created_at"),
+        Err(ConversionError::Invalid {
+            field: "created_at",
+            reason: "seconds -62135596801 outside the years 0001-9999".to_owned(),
+        })
+    );
+}
+
+#[test]
+fn the_encoder_only_writes_timestamps_protobuf_allows() {
+    let year_10000: DateTime<Utc> = "+10000-01-01T00:00:00Z".parse().unwrap();
+    let year_0: DateTime<Utc> = "0000-06-01T00:00:00Z".parse().unwrap();
+    let leap_second = DateTime::from_timestamp(59, 1_500_000_000).unwrap();
+
+    assert_eq!(
+        timestamp(year_10000),
+        prost_types::Timestamp {
+            seconds: 253_402_300_799,
+            nanos: 999_999_999,
+        }
+    );
+    assert_eq!(
+        timestamp(year_0),
+        prost_types::Timestamp {
+            seconds: -62_135_596_800,
+            nanos: 0,
+        }
+    );
+    assert_eq!(
+        timestamp(leap_second),
+        prost_types::Timestamp {
+            seconds: 59,
+            nanos: 999_999_999,
+        }
+    );
+}
+
 #[derive(Debug, PartialEq)]
 struct Shelf(u8);
 
