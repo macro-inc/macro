@@ -13,13 +13,14 @@ use sha2::{Digest, Sha256};
 use url::Url;
 
 use super::build::{Inputs, Problem, build};
-use super::call::{QuerySigner, bearer_challenge, challenges, standard_verdict};
+use super::call::{QuerySigner, standard_verdict};
 use super::hooks::{Hook, Hooks};
 use super::oauth::{RefreshToken, Rfc7009, TokenEndpoint, TokenStyle};
 use super::sigv4::{Sigv4Signer, hex, hmac};
 use super::template::{HostPattern, UrlTemplate};
 use super::*;
 use crate::conventions::{ISSUING_CLIENT_KEY, session_of_state};
+use crate::mcp::challenge::bearer;
 use crate::model::{
     Body, ClientAuth, ClientId, ClientSet, ConnectionId, Credential, FlowState, Input, MacroUserId,
     OAuthClient, ProviderKind, Scope, Secret, SessionId, Step,
@@ -1030,9 +1031,9 @@ fn www_authenticate_with_several_challenges_and_escapes_parses() {
             r#"Basic realm="a, b", Bearer error="invalid_token", error_description="say \"hi\"""#,
         )],
     );
-    let p = bearer_challenge(&h.headers).expect("a bearer challenge");
-    assert_eq!(p["error"], "invalid_token");
-    assert_eq!(p["error_description"], r#"say "hi""#);
+    let c = bearer(&h.headers).expect("a bearer challenge");
+    assert_eq!(c.param("error"), Some("invalid_token"));
+    assert_eq!(c.param("error_description"), Some(r#"say "hi""#));
     for junk in [
         "",
         "Bearer",
@@ -1041,7 +1042,9 @@ fn www_authenticate_with_several_challenges_and_escapes_parses() {
         "Negotiate abc==",
         "\\",
     ] {
-        let _ = challenges(junk); // never panics or loops
+        // Never panics or loops; junk is no expiry or scope signal.
+        let h = head(401, &[("www-authenticate", junk)]);
+        assert_eq!(standard_verdict(&h), Verdict::Expired, "{junk:?}");
     }
 }
 

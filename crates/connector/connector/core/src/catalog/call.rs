@@ -2,19 +2,16 @@
 //! is put on (the signers), and what the answer says about the connection
 //! (`StandardClassify`).
 
-use std::collections::BTreeMap;
-
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use bytes::Bytes;
-use http::header::{
-    AUTHORIZATION, HeaderMap, HeaderName, HeaderValue, RETRY_AFTER, WWW_AUTHENTICATE,
-};
+use http::header::{AUTHORIZATION, HeaderMap, HeaderName, HeaderValue, RETRY_AFTER};
 use url::Url;
 
 use super::invalid;
 use super::template::{UrlTemplate, check_caller_path};
-use crate::model::{ConnectionConfig, Credential, Error, Result, Scope};
+use crate::mcp::challenge::bearer;
+use crate::model::{ConnectionConfig, Credential, Error, Result};
 use crate::provider::{Classify, Endpoints, Signer, Verdict};
 
 /// What `Retry-After` defaults to when a rate limit names none.
@@ -276,23 +273,12 @@ impl Classify for StandardClassify {
 }
 
 pub(crate) fn standard_verdict(head: &http::response::Parts) -> Verdict {
-    let bearer = bearer_challenge(&head.headers);
-    let error = bearer
-        .as_ref()
-        .and_then(|p| p.get("error"))
-        .map(String::as_str);
-    let scopes = || {
-        let s = bearer
-            .as_ref()
-            .and_then(|p| p.get("scope"))
-            .map(String::as_str)
-            .unwrap_or_default();
-        s.split_whitespace()
-            .map(|s| Scope(s.into()))
-            .collect::<Vec<_>>()
-    };
+    let bearer = bearer(&head.headers);
+    let error = bearer.as_ref().and_then(|c| c.param("error"));
     match head.status.as_u16() {
-        401 | 403 if error == Some("insufficient_scope") => Verdict::MissingScope(scopes()),
+        401 | 403 if error == Some("insufficient_scope") => {
+            Verdict::MissingScope(bearer.map(|c| c.scopes()).unwrap_or_default())
+        }
         401 => Verdict::Expired,
         429 => Verdict::RateLimited {
             retry_after_secs: retry_after(&head.headers),
@@ -307,95 +293,4 @@ pub(crate) fn retry_after(h: &HeaderMap) -> u64 {
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.trim().parse().ok())
         .unwrap_or(DEFAULT_RETRY_AFTER_SECS)
-}
-
-/// The parameters of the `Bearer` challenge, if any `WWW-Authenticate` has one.
-pub(crate) fn bearer_challenge(h: &HeaderMap) -> Option<BTreeMap<String, String>> {
-    h.get_all(WWW_AUTHENTICATE)
-        .iter()
-        .filter_map(|v| v.to_str().ok())
-        .flat_map(challenges)
-        .find(|(scheme, _)| scheme == "bearer")
-        .map(|(_, params)| params)
-}
-
-/// Parses `Basic realm="a", Bearer error="invalid_token", scope="x y"` into
-/// challenges (RFC 9110 §11.6.1). Lenient: junk ends the parse, never loops.
-pub(crate) fn challenges(s: &str) -> Vec<(String, BTreeMap<String, String>)> {
-    let b = s.as_bytes();
-    let (mut i, mut out) = (0, Vec::new());
-    loop {
-        while b.get(i).is_some_and(|c| matches!(c, b' ' | b'\t' | b',')) {
-            i += 1;
-        }
-        let scheme = token(b, &mut i);
-        if scheme.is_empty() {
-            break;
-        }
-        let mut params = BTreeMap::new();
-        loop {
-            let save = i;
-            skip_ws(b, &mut i);
-            let name = token(b, &mut i);
-            skip_ws(b, &mut i);
-            if name.is_empty() || b.get(i) != Some(&b'=') {
-                i = save;
-                break;
-            }
-            i += 1;
-            skip_ws(b, &mut i);
-            let value = if b.get(i) == Some(&b'"') {
-                quoted(b, &mut i)
-            } else {
-                token(b, &mut i)
-            };
-            params.insert(name.to_ascii_lowercase(), value);
-            skip_ws(b, &mut i);
-            if b.get(i) == Some(&b',') {
-                i += 1;
-            } else {
-                break;
-            }
-        }
-        out.push((scheme.to_ascii_lowercase(), params));
-    }
-    out
-}
-
-fn skip_ws(b: &[u8], i: &mut usize) {
-    while b.get(*i).is_some_and(|c| matches!(c, b' ' | b'\t')) {
-        *i += 1;
-    }
-}
-
-fn token(b: &[u8], i: &mut usize) -> String {
-    let start = *i;
-    while b
-        .get(*i)
-        .is_some_and(|c| c.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(c))
-    {
-        *i += 1;
-    }
-    String::from_utf8_lossy(b.get(start..*i).unwrap_or_default()).into_owned()
-}
-
-fn quoted(b: &[u8], i: &mut usize) -> String {
-    let mut out = Vec::new();
-    *i += 1; // opening quote
-    while let Some(&c) = b.get(*i) {
-        if c == b'"' {
-            break;
-        }
-        let c = match (c, b.get(*i + 1)) {
-            (b'\\', Some(&next)) => {
-                *i += 1;
-                next
-            }
-            _ => c,
-        };
-        out.push(c);
-        *i += 1;
-    }
-    *i = (*i + 1).min(b.len()); // closing quote, if there is one
-    String::from_utf8_lossy(&out).into_owned()
 }
