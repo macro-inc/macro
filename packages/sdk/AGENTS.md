@@ -34,7 +34,7 @@ TSDoc is agent-facing. Endpoint wrappers: `add-sdk-endpoint` and
   area rules in `@agent` blocks, never in `crates/ai/sessions/agent_prompts`.
 - Programs are untyped JS: create-style methods call `rejectUnknownOptions`;
   auto-paginating iterators use `iterate`.
-- `Task.setStatus` accepts `backlog` and `duplicate` through the property writer; the server validates IDs. Explicit Status wins on creation; omission defaults to Not Started.
+- `Task.setStatus` accepts `backlog` and `duplicate` through the property writer; the server validates IDs. Creation preserves Status or defaults to Not Started.
 - Handles serialize identity or loaded detail, never clients or tokens;
   `withListed` seeds only fields meaning the same as detail's.
 - Sandboxes reach only Macro hosts: file bytes go through storage and the
