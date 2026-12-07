@@ -274,7 +274,16 @@ export function ForYouView(props: {
       .map((entry) => entry.suggestion.id);
   const allExpanded = () =>
     expandable().every((id) => expandedIds().includes(id));
-  const toggleAll = () => setExpandedIds(allExpanded() ? [] : expandable());
+  // Only the rows shown: what was opened in another list stays as it was.
+  const toggleAll = () => {
+    const shown = expandable();
+    const open = !allExpanded();
+    setExpandedIds((ids) => {
+      const others = ids.filter((id) => !shown.includes(id));
+
+      return open ? [...others, ...shown] : others;
+    });
+  };
 
   // Rows are kept by suggestion id, so a feed read or a busy flag updates a
   // row in place: focus stays, and the scroll to the one asked for runs once.
@@ -488,7 +497,6 @@ export function ForYouView(props: {
               <Button
                 variant="ghost"
                 size="sm"
-                aria-pressed={allExpanded()}
                 onClick={toggleAll}
                 data-suggestions-expand-all
               >

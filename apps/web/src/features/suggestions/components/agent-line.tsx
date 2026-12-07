@@ -20,7 +20,7 @@ type AgentWork = {
 };
 
 /** The work a suggestion offers: a run, a chat, a drafted reply or a routine. */
-function workOf(suggestion: Suggestion): AgentWork | undefined {
+function agentWork(suggestion: Suggestion): AgentWork | undefined {
   if (suggestion.kind === 'prompt') {
     return {
       icon: SparkleIcon,
@@ -38,18 +38,19 @@ function workOf(suggestion: Suggestion): AgentWork | undefined {
   }
   if (!suggestion.draft) return undefined;
 
-  const drafted = t('suggestions.replyDrafted');
   return {
     icon: EnvelopeIcon,
     text: suggestion.draft.preview
-      ? `${drafted} · ${suggestion.draft.preview}`
-      : drafted,
+      ? t('suggestions.replyDraftedPreview', {
+          preview: suggestion.draft.preview,
+        })
+      : t('suggestions.replyDrafted'),
   };
 }
 
 /** Whether a row has work for Macro that waits on the person, or runs. */
 export function hasAgentLine(entry: FeedEntry): boolean {
-  return waits(entry) && !!workOf(entry.suggestion);
+  return waits(entry) && !!agentWork(entry.suggestion);
 }
 
 /** Asked to stop and not yet stopped. */
@@ -74,7 +75,7 @@ export function AgentLine(props: {
   onDetails(): void;
 }) {
   const suggestion = () => props.entry.suggestion;
-  const work = () => workOf(suggestion());
+  const work = () => agentWork(suggestion());
   // Starting a run is the line's main action; the rest open something.
   const runs = () => {
     const shown = suggestion();

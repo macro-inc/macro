@@ -443,6 +443,10 @@ test('pressing a waiting row opens it in place, with its summary, what it is abo
   await expect(page.locator('[data-suggestion-expanded]')).toHaveCount(1);
   await page.screenshot({ path: testInfo.outputPath('expanded.png') });
 
+  // What it opened to is text to read and select: pressing it closes nothing.
+  await review.locator('[data-suggestion-summary]').click();
+  await expect(review).toHaveAttribute('data-suggestion-expanded', '');
+
   // Open looks at its item; only the circle finishes it.
   await button(review, 'Open').click();
   await expect(requests(page)).toContainText('open document document-2');
@@ -475,18 +479,16 @@ test('Expand all opens every waiting row, and Collapse all closes them', async (
   const all = page.locator('[data-suggestions-expand-all]');
   const open = page.locator('[data-suggestion-expanded]');
   await expect(all).toHaveText('Expand all');
-  await expect(all).toHaveAttribute('aria-pressed', 'false');
 
   await all.click();
   await expect(open).toHaveCount(9);
   await expect(all).toHaveText('Collapse all');
-  await expect(all).toHaveAttribute('aria-pressed', 'true');
   // A row with work for Macro keeps its line under what opened.
-  const run = row(page, 'suggestion-background');
-  await expect(run.locator('[data-suggestion-summary]')).toHaveText(
+  const posts = row(page, 'suggestion-background');
+  await expect(posts.locator('[data-suggestion-summary]')).toHaveText(
     'The team posts one every Friday; this week has none.'
   );
-  await expect(button(agentLine(run), 'Run')).toBeVisible();
+  await expect(button(agentLine(posts), 'Run')).toBeVisible();
   await page.screenshot({ path: testInfo.outputPath('expanded-all.png') });
 
   // One row closed, and it offers to open them all again.
@@ -500,7 +502,19 @@ test('Expand all opens every waiting row, and Collapse all closes them', async (
   await expect(open).toHaveCount(0);
   await expect(all).toHaveText('Expand all');
 
-  // A settled row has nothing to open, so it doesn't hold Expand all back.
+  // Another list's Expand all and Collapse all leave a row opened here alone.
+  const run = row(page, 'suggestion-background');
+  await expand(run);
+  await sidebarList(page, 'toDo').click();
+  await all.click();
+  await expect(open).toHaveCount(3);
+  await all.click();
+  await expect(open).toHaveCount(0);
+  await sidebarList(page, 'today').click();
+  await expect(open).toHaveCount(1);
+  await expect(run).toHaveAttribute('data-suggestion-expanded', '');
+
+  // Done rows have nothing to open, so their list has no Expand all.
   await sidebarList(page, 'done').click();
   await expect(all).toHaveCount(0);
 });
@@ -1266,9 +1280,11 @@ test('marking done or dismissing from the keyboard leaves focus on Undo', async 
   page,
 }) => {
   await page.goto('/');
+  // From the row's circle, which leaves the row with what it did.
   const review = row(page, 'suggestion-review');
-  await review.locator('[data-suggestion-menu]').press('Enter');
-  await page.getByRole('menuitem', { name: 'Mark done' }).press('Enter');
+  await button(review.locator('[data-suggestion-check]'), 'Mark done').press(
+    'Enter'
+  );
   await expect(review).toHaveAttribute('data-suggestion-state', 'markedDone');
   await expect(button(review, 'Undo')).toBeFocused();
 
@@ -1278,7 +1294,6 @@ test('marking done or dismissing from the keyboard leaves focus on Undo', async 
   await expect(composer).toHaveAttribute('data-suggestion-state', 'dismissed');
   await expect(button(composer, 'Undo')).toBeFocused();
 
-  // From the row's circle, which leaves the row with what it did.
   const quiet = row(page, 'suggestion-quiet');
   await button(quiet.locator('[data-suggestion-check]'), 'Dismiss').press(
     'Enter'

@@ -1,28 +1,15 @@
 import { t } from '@app/lib/i18n';
 import CheckCircleIcon from '@icon/system/fill/check-circle-fill.svg';
 import CircleIcon from '@icon/system/regular/circle.svg';
-import { Button, Spinner } from '@ui';
+import { Button } from '@ui';
 import { Match, Switch } from 'solid-js';
-import type { FeedEntry } from '../core/lists';
-import { doneWhenTakenUp } from '../core/suggestion';
+import { checkAction, type FeedEntry } from '../core/lists';
 import { SuggestionGlyph } from './suggestion-tile';
 
 /**
- * Whether one press of a row's circle can finish it: the server marks done
- * only what taking up finishes. A run that hasn't started and a reply still
- * unanswered are dismissed instead; a routine idea, which can't come back,
- * has no circle.
- */
-function checkAction(entry: FeedEntry): 'done' | 'dismiss' | undefined {
-  if (entry.state !== 'open' && entry.state !== 'failed') return undefined;
-  if (entry.suggestion.kind === 'routine') return undefined;
-
-  return doneWhenTakenUp(entry.suggestion) ? 'done' : 'dismiss';
-}
-
-/**
  * The start of a row: a circle that finishes it in one press while it waits,
- * else how it stands: running, finished, or its kind's glyph once dismissed.
+ * a check once it is finished, else its kind's glyph (a run under way says so
+ * on its agent line; a routine idea and a dismissed row have nothing to press).
  */
 export function RowCheck(props: {
   entry: FeedEntry;
@@ -48,9 +35,6 @@ export function RowCheck(props: {
           <SuggestionGlyph suggestion={props.entry.suggestion} class="size-4" />
         }
       >
-        <Match when={props.entry.state === 'running'}>
-          <Spinner size="sm" decorative class="size-4" />
-        </Match>
         <Match when={settled()}>
           <CheckCircleIcon class="size-6 text-success" aria-hidden="true" />
         </Match>

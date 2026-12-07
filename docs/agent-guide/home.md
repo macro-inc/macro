@@ -373,11 +373,11 @@ A row that waits or runs opens in place when pressed (its caret, **Show
 more** / **Show less**, does the same): its whole summary, the items it is
 about as pills in one line that scrolls sideways (each opens), and **Open**,
 which opens the first of them. **Expand all** in the page's top bar opens
-every waiting row, and reads **Collapse all** once they are. The circle
+every waiting row shown, and reads **Collapse all** once they are. The circle
 finishes the row in one press: **Mark done** where taking it up finishes it,
-else **Dismiss** (a run not started, a reply); a routine idea has none. A
-closed row's age sits on the right, and pointing at the row or focusing in
-it swaps the age for a **…** menu.
+else **Dismiss** (a run not started, a reply); a run under way and a routine
+idea have none. A To do row's age sits on the right, and pointing at the row
+or focusing in it swaps the age for a **…** menu.
 
 Work Macro would do stays in view on a line under the row, open or closed:
 what a run sends first, then its prompt cut to one line (or when a routine
@@ -405,8 +405,8 @@ chat** puts a run's prompt there without starting it. **Turn on** saves a
 routine switched on in one click: the row reads "<name> is on" with a green
 dot and when it runs, **Edit** and its switch, and a toast offers **View
 routine**. Switched off there, it reads "<name> is off" with a grey dot. A
-To do row names the item it is about, who wrote, whether a reply is drafted,
-and how long it has waited. A reply stays open until the person replies on
+To do row names the item it is about, who wrote, and how long it has waited;
+a drafted reply is on the line under it. A reply stays open until the person replies on
 its thread, however often it is opened, and has no **Mark done**. A drafted
 reply deleted in Mail, from its composer or the Drafts list, stops showing as
 drafted at once, and one sent from Mail moves its row to Done once delivered,

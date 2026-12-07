@@ -1,6 +1,6 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { onElementConnect } from '@core/util/onElementConnect';
-import CaretDownIcon from '@icon/system/regular/caret-down.svg';
+import CaretUpIcon from '@icon/system/regular/caret-up.svg';
 import { Button, cn, Item, ToggleSwitch } from '@ui';
 import { CollapseTransition } from '@ui/components/CollapseTransition';
 import {
@@ -472,12 +472,11 @@ function StateEnd(props: SuggestionRowProps & { actions(): RowActions }) {
     handoff?.take(element, () => !props.entry.busy);
   const suggestion = () => props.entry.suggestion;
   const routineId = () => savedRoutineId(suggestion());
-  // A reply with nothing drafted has no agent line to take it up from, and
-  // taking it up doesn't finish it: its Open is that, not a look at its item.
+  // A row with no agent line that taking up doesn't finish (a reply with
+  // nothing drafted) is taken up from the opened row: its button is its main
+  // action, not a look at its item.
   const takesOn = () =>
-    suggestion().kind === 'entity' &&
-    !hasAgentLine(props.entry) &&
-    !doneWhenTakenUp(suggestion());
+    !hasAgentLine(props.entry) && !doneWhenTakenUp(suggestion());
 
   return (
     <Switch>
@@ -576,22 +575,32 @@ function StateEnd(props: SuggestionRowProps & { actions(): RowActions }) {
           }
           after={
             <>
-              <Show when={props.expanded && suggestion().about[0]}>
-                {(target) => (
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    loading={takesOn() && props.entry.busy}
-                    onClick={() =>
-                      takesOn()
-                        ? props.actions().primary.run()
-                        : props.onOpenAbout(target())
-                    }
-                    data-suggestion-open-about
-                  >
-                    {t('suggestions.openItem')}
-                  </Button>
-                )}
+              <Show when={props.expanded}>
+                <Switch>
+                  <Match when={takesOn()}>
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      loading={props.entry.busy}
+                      onClick={() => props.actions().primary.run()}
+                      data-suggestion-take-up
+                    >
+                      {props.actions().primary.label}
+                    </Button>
+                  </Match>
+                  <Match when={suggestion().about[0]}>
+                    {(target) => (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => props.onOpenAbout(target())}
+                        data-suggestion-open-about
+                      >
+                        {t('suggestions.openItem')}
+                      </Button>
+                    )}
+                  </Match>
+                </Switch>
               </Show>
               <Button
                 variant="ghost"
@@ -605,7 +614,7 @@ function StateEnd(props: SuggestionRowProps & { actions(): RowActions }) {
                 onClick={() => props.onExpandedChange(!props.expanded)}
                 data-suggestion-expand
               >
-                <CaretDownIcon
+                <CaretUpIcon
                   class={cn(
                     'size-4 transition-transform',
                     props.expanded && 'rotate-180'
@@ -669,7 +678,9 @@ export function SuggestionRow(props: SuggestionRowProps) {
   // A done or finished row opens its dialog too, with Open as its one action.
   const settledDialog = () =>
     props.entry.state === 'done' || props.entry.state === 'finished';
-  const opensDialog = () => agent() || settledDialog();
+  // Mounted for every waiting row, though only its agent line opens it: work
+  // that leaves while it is open (a draft sent elsewhere) keeps it open.
+  const opensDialog = () => waiting() || settledDialog();
   const dialogActions = () =>
     closingFirst(
       settledDialog()
@@ -691,12 +702,20 @@ export function SuggestionRow(props: SuggestionRowProps) {
 
     return settledPress(props);
   };
-  // The whole row presses as its title does; its own controls, and anything
-  // portaled from it (its menu, its dialog), keep their clicks.
+  // The row's head presses as its title does. Its own controls, anything
+  // portaled from it (its menu, its dialog), what it opened to (text to
+  // select, pills) and its agent line keep their clicks.
   const pressRow = (event: MouseEvent) => {
     const target = event.target;
     if (!(target instanceof Element) || !row?.contains(target)) return;
-    if (target.closest('button, a, input, [role="switch"]')) return;
+    if (!target.closest('[data-suggestion-head]')) return;
+    if (
+      target.closest(
+        'button, a, input, [role="switch"], [data-suggestion-body]'
+      )
+    ) {
+      return;
+    }
     press()?.();
   };
   // A failed action or a rewrite says so on the row's line, open or not.
@@ -779,7 +798,10 @@ export function SuggestionRow(props: SuggestionRowProps) {
               <StateLine {...props} />
             </Show>
             <CollapseTransition open={expanded()}>
-              <div class="flex min-w-0 flex-col gap-2.5 pb-1.5">
+              <div
+                class="flex min-w-0 flex-col gap-2.5 pb-1.5"
+                data-suggestion-body
+              >
                 <p
                   class="line-clamp-3 text-[13px] leading-[18px] wrap-break-word text-ink-muted"
                   data-suggestion-summary

@@ -68,6 +68,7 @@ export default {
     other: '{{count}} hours',
   },
   replyDrafted: 'A reply is drafted',
+  replyDraftedPreview: 'A reply is drafted · {{preview}}',
   draftedByMacro: 'Drafted by Macro',
   openDraftSuggestion: 'Open in For you',
   draftedFromThread: 'from this thread',
