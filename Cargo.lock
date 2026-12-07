@@ -11234,6 +11234,7 @@ dependencies = [
 name = "email_reply_writer_inbound"
 version = "0.1.0"
 dependencies = [
+ "ai_admission",
  "axum",
  "email_reply_writer_core",
  "macro_authorization_core",
@@ -29379,6 +29380,7 @@ dependencies = [
 name = "universal_input_inbound"
 version = "0.1.0"
 dependencies = [
+ "ai_admission",
  "ai_billing_core",
  "ai_usage_core",
  "axum",
