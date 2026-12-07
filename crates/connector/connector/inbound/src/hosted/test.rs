@@ -438,6 +438,41 @@ async fn a_partitioned_client_metadata_document_is_served_byte_for_byte() {
 }
 
 #[tokio::test]
+async fn the_installed_page_is_static_html_with_the_hosted_headers() {
+    let stub = Arc::new(Stub::default());
+    let response = send(
+        public_router(edge(&stub)),
+        Request::get("/installed").body(Body::empty()).unwrap(),
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(
+        response.headers()[header::CONTENT_TYPE],
+        "text/html; charset=utf-8"
+    );
+    assert_security_headers(&response);
+    let csp = response.headers()[header::CONTENT_SECURITY_POLICY]
+        .to_str()
+        .unwrap()
+        .to_owned();
+    let html = text(response).await;
+    assert!(html.contains("<h1>Installed</h1>"), "{html}");
+    assert!(
+        html.contains("You can close this tab and return to Macro."),
+        "{html}"
+    );
+    let style = html
+        .split("<style>")
+        .nth(1)
+        .and_then(|rest| rest.split("</style>").next())
+        .unwrap();
+    let hash = STANDARD.encode(Sha256::digest(style.as_bytes()));
+    assert!(csp.contains(&format!("style-src 'sha256-{hash}'")), "{csp}");
+    assert!(stub.seen().is_empty(), "no port is called");
+}
+
+#[tokio::test]
 async fn the_public_router_serves_none_of_the_private_api() {
     let stub = Arc::new(Stub::default());
     let router = public_router(edge(&stub));

@@ -58,6 +58,14 @@ struct ContinuePage<'a> {
     url: &'a str,
 }
 
+/// Where an install started from a vendor's marketplace listing ends
+/// (`HostedFlow::callback` sends a stateless callback here).
+#[derive(Template)]
+#[template(path = "installed.html")]
+struct InstalledPage<'a> {
+    css: &'a str,
+}
+
 /// How a screen was reached, which decides how a redirect is sent.
 #[derive(Clone, Copy)]
 enum Arrival {
@@ -140,6 +148,11 @@ pub(crate) async fn callback(
     let span = tracing::info_span!("connector.hosted.callback", connector.outcome = Empty);
     let screen = traced(span, state.hosted.callback(query)).await;
     screen_response(screen, Arrival::Callback)
+}
+
+/// `GET /installed`: the end of a marketplace install. Static; no port call.
+pub(crate) async fn installed() -> Response {
+    render(&InstalledPage { css: PAGE_CSS })
 }
 
 /// `GET /v1/oauth/client-metadata.json`: the document for the request's

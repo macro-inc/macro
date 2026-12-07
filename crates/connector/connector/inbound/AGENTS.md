@@ -30,6 +30,8 @@ are documented in `src/lib.rs`'s crate docs; keep them current.
   a test checks the rendered `<style>` matches.
 - Never record the user (an email), tokens, bodies, the callback query or a
   session ID in spans; routes name it `{session_code}` so `url.path` redacts it.
+- `GET /installed` (`core::service::INSTALLED_PATH`) is a static page where a
+  marketplace install's stateless callback lands; it calls no port.
 - The housekeeping trigger is not here yet.
 - No `/v1/oauth/callback/{partition}`: only new consents use a `redirect_uri`,
   and they use the shared callback; migrated per-customer DCR grants (paypal,

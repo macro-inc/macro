@@ -42,6 +42,7 @@
 //! | `GET /connect/{session}` | `HostedFlow::page(Input::Start)` |
 //! | `POST /connect/{session}`, a urlencoded form | `HostedFlow::page(Input::Form)`, every value a `Secret` |
 //! | `GET /v1/oauth/callback` | `HostedFlow::callback(query)` |
+//! | `GET /installed` | none: a static page ("Installed. You can close this tab and return to Macro."), where a marketplace install's stateless callback lands |
 //! | `GET /v1/oauth/client-metadata.json` | [`ClientMetadata`] for the request's `Host` (or HTTP/2 authority), byte for byte, as `application/json` |
 //! | `GET /v1/oauth/clients/{partition}/client-metadata.json` | the same for one of Macro Connect's per-customer CIMD clients (migrated grants hold that URL as their client ID) |
 //!
@@ -51,7 +52,7 @@
 //! to the form page's `form-action 'self'`, which would block the provider's
 //! consent page and Macro's callback, so a post gets a page that navigates by
 //! meta refresh. A redirect to a non-http(s) URL is `Unavailable`. The hosted
-//! page and callback, errors included, carry `Cache-Control: no-store`,
+//! page, callback and installed page, errors included, carry `Cache-Control: no-store`,
 //! `Referrer-Policy: no-referrer`, `X-Frame-Options: DENY`,
 //! `X-Content-Type-Options: nosniff` and a CSP of `default-src 'none'`,
 //! `form-action 'self'`, `frame-ancestors 'none'`, `base-uri 'none'`, with the
@@ -83,7 +84,7 @@ use bytes::Bytes;
 use connector_core::model::Result;
 use connector_core::ports::inbound::{Connect, Connections, HostedFlow, Proxy};
 use connector_core::ports::outbound::MacroTokens;
-use connector_core::service::ConnectorService;
+use connector_core::service::{ConnectorService, INSTALLED_PATH};
 
 pub use connector_core as core;
 
@@ -197,6 +198,7 @@ pub fn public_router(state: EdgeState) -> Router {
             get(hosted::open).post(hosted::submit),
         )
         .route("/v1/oauth/callback", get(hosted::callback))
+        .route(INSTALLED_PATH, get(hosted::installed))
         .route_layer(axum::middleware::map_response(hosted::security_headers));
 
     Router::new()
