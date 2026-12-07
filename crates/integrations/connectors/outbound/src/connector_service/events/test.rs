@@ -179,3 +179,51 @@ async fn unknown_provider_is_quiet(pool: PgPool) {
     );
     assert!(stored(&pool).await.is_empty());
 }
+
+/// A connection the confirmed flow stored was announced then: its
+/// `Connected` event updates it quietly, so the connected hooks fire once.
+/// One first heard of in the event is announced.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn connected_announces_only_a_connection_the_flow_did_not_store(pool: PgPool) {
+    use crate::connector_connections::OnExisting;
+
+    let repo = ConnectorConnectionsRepo::new(pool.clone());
+    repo.upsert(
+        &ConnectorConnectionRow {
+            connection_id: "conn_confirmed".to_owned(),
+            user: owner(),
+            provider_id: "notion-mcp".to_owned(),
+            app_slug: "notion".to_owned(),
+            account_label: "owner@example.com".to_owned(),
+            status: ConnectionStatus::Active,
+            enabled: true,
+            name: "Notion".to_owned(),
+            connected_at: chrono::Utc::now(),
+        },
+        OnExisting::TurnOn,
+    )
+    .await
+    .unwrap();
+    let events = events(&pool);
+
+    assert_eq!(
+        events
+            .apply("event_confirmed", connected("conn_confirmed"))
+            .await
+            .unwrap(),
+        EventEffect::Quiet
+    );
+    assert_eq!(
+        events
+            .apply("event_fresh", connected("conn_fresh"))
+            .await
+            .unwrap(),
+        EventEffect::Connected {
+            user: owner(),
+            key: notion()
+        }
+    );
+}

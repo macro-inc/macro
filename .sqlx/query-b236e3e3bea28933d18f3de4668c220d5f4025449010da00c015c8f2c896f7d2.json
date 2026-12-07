@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                            SELECT EXISTS (\n                                SELECT 1 FROM connector_connections\n                                WHERE user_id = $1 AND app_slug = ANY($2)\n                            ) AS \"remains!\"\n                            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "remains!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b236e3e3bea28933d18f3de4668c220d5f4025449010da00c015c8f2c896f7d2"
+}

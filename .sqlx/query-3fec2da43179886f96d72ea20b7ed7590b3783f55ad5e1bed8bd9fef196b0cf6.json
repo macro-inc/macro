@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        INSERT INTO connector_connections\n            (connection_id, user_id, provider_id, app_slug, account_label,\n             status, enabled, name, created_at)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $10)\n        ON CONFLICT (connection_id) DO UPDATE\n        SET provider_id = EXCLUDED.provider_id,\n            app_slug = EXCLUDED.app_slug,\n            account_label = EXCLUDED.account_label,\n            status = EXCLUDED.status,\n            enabled = connector_connections.enabled OR $9,\n            created_at = CASE WHEN $9 THEN EXCLUDED.created_at\n                              ELSE connector_connections.created_at END,\n            updated_at = NOW()\n        WHERE connector_connections.user_id = EXCLUDED.user_id\n        RETURNING connection_id, user_id, provider_id, app_slug, account_label,\n                  status, enabled, name, created_at\n        ",
+  "query": "\n        INSERT INTO connector_connections\n            (connection_id, user_id, provider_id, app_slug, account_label,\n             status, enabled, name, created_at)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $10)\n        ON CONFLICT (connection_id) DO UPDATE\n        SET provider_id = EXCLUDED.provider_id,\n            app_slug = EXCLUDED.app_slug,\n            account_label = EXCLUDED.account_label,\n            status = EXCLUDED.status,\n            enabled = connector_connections.enabled OR $9,\n            created_at = CASE WHEN $9 THEN EXCLUDED.created_at\n                              ELSE connector_connections.created_at END,\n            updated_at = NOW()\n        WHERE connector_connections.user_id = EXCLUDED.user_id\n        RETURNING connection_id, user_id, provider_id, app_slug, account_label,\n                  status, enabled, name, created_at, (xmax = 0) AS \"inserted!\"\n        ",
   "describe": {
     "columns": [
       {
@@ -47,6 +47,11 @@
         "ordinal": 8,
         "name": "created_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "inserted!",
+        "type_info": "Bool"
       }
     ],
     "parameters": {
@@ -72,8 +77,9 @@
       false,
       false,
       false,
-      false
+      false,
+      null
     ]
   },
-  "hash": "23c6085fec68b07283fcf82561fa8e26833d7bdcc06b949c942fcbbfa94ff112"
+  "hash": "3fec2da43179886f96d72ea20b7ed7590b3783f55ad5e1bed8bd9fef196b0cf6"
 }

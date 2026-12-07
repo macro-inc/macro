@@ -5,7 +5,6 @@ use crate::connector_connections::{
     Applied, ConnectionStatus, ConnectorConnectionRow, ConnectorConnectionsRepo, EventChange,
 };
 use connector_core::model::ProviderId;
-use connectors_core::catalog;
 use connectors_core::models::{ConnectorId, ConnectorKey};
 use connectors_core::service_events::{EventEffect, ServiceEvent, ServiceEvents};
 use rootcause::Report;
@@ -97,11 +96,16 @@ impl ServiceEvents for RepoServiceEvents {
                     .await?
                 {
                     Applied::Repeated => EventEffect::Repeated,
-                    Applied::Now { row: Some(_) } => EventEffect::Connected {
+                    // A connection the confirmed flow already stored was
+                    // announced when it was stored: only one first heard of
+                    // here is announced now.
+                    Applied::Inserted(_) => EventEffect::Connected {
                         user,
                         key: ConnectorKey::App(app),
                     },
-                    Applied::Now { row: None } => EventEffect::Quiet,
+                    Applied::Updated(_) | Applied::Untouched | Applied::Removed { .. } => {
+                        EventEffect::Quiet
+                    }
                 }
             }
             ServiceEvent::StatusChanged {
@@ -117,7 +121,10 @@ impl ServiceEvents for RepoServiceEvents {
                 };
                 match self.repo.apply_event(event_id, &change).await? {
                     Applied::Repeated => EventEffect::Repeated,
-                    Applied::Now { .. } => EventEffect::Quiet,
+                    Applied::Inserted(_)
+                    | Applied::Updated(_)
+                    | Applied::Removed { .. }
+                    | Applied::Untouched => EventEffect::Quiet,
                 }
             }
             ServiceEvent::Disconnected {
@@ -131,25 +138,20 @@ impl ServiceEvents for RepoServiceEvents {
                 };
                 match self.repo.apply_event(event_id, &change).await? {
                     Applied::Repeated => EventEffect::Repeated,
-                    Applied::Now { row: None } => EventEffect::Quiet,
-                    Applied::Now { row: Some(gone) } => {
+                    Applied::Removed {
+                        row: gone,
+                        app_remains: false,
+                    } => {
                         let app = ConnectorId::parse(&gone.app_slug).map_err(Report::new)?;
-                        let slugs = catalog::slugs_of(&app);
-                        let remaining = self
-                            .repo
-                            .list(&user)
-                            .await?
-                            .into_iter()
-                            .any(|row| slugs.contains(&row.app_slug.as_str()));
-                        if remaining {
-                            EventEffect::Quiet
-                        } else {
-                            EventEffect::Removed {
-                                user,
-                                key: ConnectorKey::App(app),
-                            }
+                        EventEffect::Removed {
+                            user,
+                            key: ConnectorKey::App(app),
                         }
                     }
+                    Applied::Removed { .. }
+                    | Applied::Inserted(_)
+                    | Applied::Updated(_)
+                    | Applied::Untouched => EventEffect::Quiet,
                 }
             }
         };

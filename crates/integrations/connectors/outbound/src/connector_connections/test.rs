@@ -154,7 +154,7 @@ async fn another_users_connection_is_untouched(pool: PgPool) {
         )
         .await
         .unwrap(),
-        Applied::Now { row: None }
+        Applied::Untouched
     );
 
     assert_eq!(
@@ -223,9 +223,7 @@ async fn events_apply_once_per_id(pool: PgPool) {
 
     assert_eq!(
         repo.apply_event("event_1", &connected).await.unwrap(),
-        Applied::Now {
-            row: Some(row(OWNER, "conn", "linear"))
-        }
+        Applied::Inserted(row(OWNER, "conn", "linear"))
     );
     assert_eq!(
         repo.apply_event("event_1", &connected).await.unwrap(),
@@ -238,8 +236,9 @@ async fn events_apply_once_per_id(pool: PgPool) {
     };
     assert_eq!(
         repo.apply_event("event_2", &disconnected).await.unwrap(),
-        Applied::Now {
-            row: Some(row(OWNER, "conn", "linear"))
+        Applied::Removed {
+            row: row(OWNER, "conn", "linear"),
+            app_remains: false,
         }
     );
     // The first event delivered again must not bring the connection back.
@@ -265,7 +264,7 @@ async fn status_events_and_reconnect_events_keep_the_toggle(pool: PgPool) {
         .await
         .unwrap();
 
-    let Applied::Now { row: Some(changed) } = repo
+    let Applied::Updated(changed) = repo
         .apply_event(
             "event_status",
             &EventChange::StatusChanged {
@@ -282,9 +281,7 @@ async fn status_events_and_reconnect_events_keep_the_toggle(pool: PgPool) {
     assert_eq!(changed.status, ConnectionStatus::NeedsReauth);
     assert!(!changed.enabled);
 
-    let Applied::Now {
-        row: Some(reconnected),
-    } = repo
+    let Applied::Updated(reconnected) = repo
         .apply_event(
             "event_connected",
             &EventChange::Connected(row(OWNER, "conn", "linear")),
@@ -327,4 +324,60 @@ async fn old_event_ids_are_pruned(pool: PgPool) {
             .await
             .unwrap();
     assert_eq!(kept, ["new", "recent"]);
+}
+
+/// A `Connected` event inserts a connection nobody stored, and only updates
+/// one the confirmed flow stored first; a `Disconnected` event says, from
+/// the same transaction, whether another connection to the app remains.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn events_say_whether_they_inserted_and_what_remains(pool: PgPool) {
+    let repo = ConnectorConnectionsRepo::new(pool);
+    repo.upsert(&row(OWNER, "conn_a", "slack"), OnExisting::TurnOn)
+        .await
+        .unwrap();
+
+    assert!(matches!(
+        repo.apply_event(
+            "event_1",
+            &EventChange::Connected(row(OWNER, "conn_a", "slack"))
+        )
+        .await
+        .unwrap(),
+        Applied::Updated(_)
+    ));
+    assert!(matches!(
+        repo.apply_event(
+            "event_2",
+            &EventChange::Connected(row(OWNER, "conn_b", "slack_v2"))
+        )
+        .await
+        .unwrap(),
+        Applied::Inserted(_)
+    ));
+
+    let disconnect = |id: &str| EventChange::Disconnected {
+        user: user(OWNER),
+        connection_id: id.to_owned(),
+    };
+    assert!(matches!(
+        repo.apply_event("event_3", &disconnect("conn_a"))
+            .await
+            .unwrap(),
+        Applied::Removed {
+            app_remains: true,
+            ..
+        }
+    ));
+    assert!(matches!(
+        repo.apply_event("event_4", &disconnect("conn_b"))
+            .await
+            .unwrap(),
+        Applied::Removed {
+            app_remains: false,
+            ..
+        }
+    ));
 }

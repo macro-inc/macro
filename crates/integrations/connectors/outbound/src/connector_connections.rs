@@ -118,13 +118,22 @@ pub(crate) enum EventChange {
 /// What applying one event did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) enum Applied {
-    /// The event was applied now. `row` is the connection as stored after
-    /// it (for `Connected`), or as it was before it went (`Disconnected`);
-    /// `None` when the event named no row this user holds.
-    Now {
-        /// The row the event touched.
-        row: Option<ConnectorConnectionRow>,
+    /// A `Connected` event stored a connection Macro didn't hold yet (no
+    /// confirmed flow stored it first).
+    Inserted(ConnectorConnectionRow),
+    /// The event changed a connection the user already held: as it is now.
+    Updated(ConnectorConnectionRow),
+    /// A `Disconnected` event removed this connection, as it was;
+    /// `app_remains` says whether the user still holds another connection
+    /// to its app, read in the same transaction.
+    Removed {
+        /// The connection as it was.
+        row: ConnectorConnectionRow,
+        /// Whether another connection to the app remains.
+        app_remains: bool,
     },
+    /// The event named no connection this user holds: nothing changed.
+    Untouched,
     /// The event's id was applied before: nothing changed.
     Repeated,
 }
@@ -225,7 +234,7 @@ impl ConnectorConnectionsRepo {
         let mut transaction = self.pool.begin().await.map_err(Report::new)?;
         let stored = upsert_in(&mut transaction, row, on_existing).await?;
         transaction.commit().await.map_err(Report::new)?;
-        Ok(stored)
+        Ok(stored.map(|(row, _inserted)| row))
     }
 
     /// Turn the user's connections under `slugs` on or off. Returns how
@@ -334,9 +343,13 @@ impl ConnectorConnectionsRepo {
             return Ok(Applied::Repeated);
         }
 
-        let row = match change {
+        let applied = match change {
             EventChange::Connected(row) => {
-                upsert_in(&mut transaction, row, OnExisting::KeepToggle).await?
+                match upsert_in(&mut transaction, row, OnExisting::KeepToggle).await? {
+                    Some((row, true)) => Applied::Inserted(row),
+                    Some((row, false)) => Applied::Updated(row),
+                    None => Applied::Untouched,
+                }
             }
             EventChange::StatusChanged {
                 user,
@@ -358,21 +371,20 @@ impl ConnectorConnectionsRepo {
                 .fetch_optional(&mut *transaction)
                 .await
                 .map_err(Report::new)?;
-                updated
-                    .map(|row| {
-                        stored_row(
-                            row.connection_id,
-                            &row.user_id,
-                            row.provider_id,
-                            row.app_slug,
-                            row.account_label,
-                            &row.status,
-                            row.enabled,
-                            row.name,
-                            row.created_at,
-                        )
-                    })
-                    .transpose()?
+                match updated {
+                    Some(row) => Applied::Updated(stored_row(
+                        row.connection_id,
+                        &row.user_id,
+                        row.provider_id,
+                        row.app_slug,
+                        row.account_label,
+                        &row.status,
+                        row.enabled,
+                        row.name,
+                        row.created_at,
+                    )?),
+                    None => Applied::Untouched,
+                }
             }
             EventChange::Disconnected {
                 user,
@@ -391,9 +403,10 @@ impl ConnectorConnectionsRepo {
                 .fetch_optional(&mut *transaction)
                 .await
                 .map_err(Report::new)?;
-                deleted
-                    .map(|row| {
-                        stored_row(
+                match deleted {
+                    None => Applied::Untouched,
+                    Some(row) => {
+                        let row = stored_row(
                             row.connection_id,
                             &row.user_id,
                             row.provider_id,
@@ -403,9 +416,35 @@ impl ConnectorConnectionsRepo {
                             row.enabled,
                             row.name,
                             row.created_at,
+                        )?;
+                        // Read before the commit, so the removal and what
+                        // it leaves are one answer: a retry is `Repeated`
+                        // and could never ask again.
+                        let slugs: Vec<String> =
+                            connectors_core::models::ConnectorId::parse(&row.app_slug)
+                                .map(|app| {
+                                    connectors_core::catalog::slugs_of(&app)
+                                        .into_iter()
+                                        .map(str::to_owned)
+                                        .collect()
+                                })
+                                .unwrap_or_else(|_| vec![row.app_slug.clone()]);
+                        let app_remains = sqlx::query_scalar!(
+                            r#"
+                            SELECT EXISTS (
+                                SELECT 1 FROM connector_connections
+                                WHERE user_id = $1 AND app_slug = ANY($2)
+                            ) AS "remains!"
+                            "#,
+                            user.as_ref(),
+                            &slugs,
                         )
-                    })
-                    .transpose()?
+                        .fetch_one(&mut *transaction)
+                        .await
+                        .map_err(Report::new)?;
+                        Applied::Removed { row, app_remains }
+                    }
+                }
             }
         };
 
@@ -429,7 +468,7 @@ impl ConnectorConnectionsRepo {
         .map_err(Report::new)?;
 
         transaction.commit().await.map_err(Report::new)?;
-        Ok(Applied::Now { row })
+        Ok(applied)
     }
 }
 
@@ -438,7 +477,7 @@ async fn upsert_in(
     transaction: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     row: &ConnectorConnectionRow,
     on_existing: OnExisting,
-) -> Result<Option<ConnectorConnectionRow>, Report> {
+) -> Result<Option<(ConnectorConnectionRow, bool)>, Report> {
     let turn_on = on_existing == OnExisting::TurnOn;
     let stored = sqlx::query!(
         r#"
@@ -457,7 +496,7 @@ async fn upsert_in(
             updated_at = NOW()
         WHERE connector_connections.user_id = EXCLUDED.user_id
         RETURNING connection_id, user_id, provider_id, app_slug, account_label,
-                  status, enabled, name, created_at
+                  status, enabled, name, created_at, (xmax = 0) AS "inserted!"
         "#,
         row.connection_id,
         row.user.as_ref(),
@@ -474,6 +513,8 @@ async fn upsert_in(
     .await
     .map_err(Report::new)?;
 
+    // `xmax = 0` holds for a row this statement inserted, not one it
+    // updated on conflict.
     stored
         .map(|row| {
             stored_row(
@@ -487,6 +528,7 @@ async fn upsert_in(
                 row.name,
                 row.created_at,
             )
+            .map(|stored| (stored, row.inserted))
         })
         .transpose()
 }
