@@ -6,8 +6,8 @@ area: "agents"
 crates:
   - "web"
 paths:
+  - "docs/agent-guide/ai-chat.md"
   - "apps/web/src/features/block-agent/agent-session-provider.tsx"
-  - "apps/web/src/features/block-agent/browser-test/session.ts"
   - "apps/web/src/features/block-agent/component/Transcript.tsx"
   - "apps/web/src/features/block-agent/components/undelivered-prompt-status.tsx"
   - "apps/web/src/features/block-agent/context/AgentSessionContext.tsx"

@@ -2561,6 +2561,17 @@ must stay hidden; subsequent live messages must still appear.
   each once, in that order. A refused steer brings its row back labelled `Not sent`; it
   stays queued and can be steered again. Typed composer text still takes priority and Enter
   queues that new prompt normally.
+- A prompt sent while no turn runs shows at once as a bubble with `Sending` under it
+  until the log confirms it. If the server answered it as sent but the log never
+  confirms it, the tab gives it up, either when a later turn is confirmed instead
+  or after the stall window (5 minutes). The tab rereads the log, takes the bubble
+  out of the open turn (so the session no longer reads as busy and Stop no longer
+  shows), and shows the prompt at the foot of the transcript with `Not delivered`,
+  `Retry` and a dismiss (`X`) button. Retry sends it again as a new prompt and puts
+  it back if that send fails. If the log confirms it late, the row goes away. Only
+  the tab that sent it shows the row, and a reload clears it. The prompt's
+  telemetry span ends `undelivered` when a later turn gave it away, and `stalled`
+  when the stall window did.
 - The stop button cancels only the **current** turn. The queue keeps draining: the next
   queued prompt starts a new turn. To fully quiesce a session, remove the queued
   entries, then stop.
