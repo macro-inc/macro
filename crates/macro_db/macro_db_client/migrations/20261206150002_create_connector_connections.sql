@@ -32,9 +32,9 @@ CREATE TABLE connector_connections (
 CREATE INDEX connector_connections_user_id_idx
     ON connector_connections (user_id);
 
--- The users holding an app, for background syncs.
-CREATE INDEX connector_connections_enabled_app_slug_idx
-    ON connector_connections (app_slug) WHERE enabled;
+-- The users holding an app, for background syncs, in user order.
+CREATE INDEX connector_connections_enabled_app_slug_user_id_idx
+    ON connector_connections (app_slug, user_id) WHERE enabled;
 
 -- The connector service's event deliveries already applied, so a retried
 -- delivery (the same event id) changes nothing. Pruned by age.

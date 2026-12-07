@@ -407,7 +407,9 @@ impl ConnectorConnectionsRepo {
                 SELECT event_id
                 FROM connector_events_applied
                 WHERE applied_at < NOW() - make_interval(days => $1)
+                ORDER BY applied_at
                 LIMIT $2
+                FOR UPDATE SKIP LOCKED
             )
             "#,
             APPLIED_EVENTS_KEPT_DAYS,
