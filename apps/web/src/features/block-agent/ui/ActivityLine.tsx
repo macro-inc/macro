@@ -1,6 +1,7 @@
+import { createLiveInterval } from '@components/app/split-layout/pane-activity';
 import { Key } from '@solid-primitives/keyed';
 import { cn } from '@ui/utils/classname';
-import { createMemo, createSignal, on, onCleanup, onMount } from 'solid-js';
+import { createMemo, createSignal, on } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { TextShimmer } from './TextShimmer';
 import { WorkingDots } from './WorkingDots';
@@ -35,10 +36,8 @@ const CYCLE_MS = 2000;
  */
 export function ActivityLine(props: ActivityLineProps) {
   const [tick, setTick] = createSignal(0);
-  onMount(() => {
-    const timer = setInterval(() => setTick((count) => count + 1), CYCLE_MS);
-    onCleanup(() => clearInterval(timer));
-  });
+  // Stops in a background tab; the line moves on once when it shows again.
+  createLiveInterval(() => setTick((count) => count + 1), CYCLE_MS);
   const running = () => props.steps.filter((step) => step.status === 'running');
   const runningIds = createMemo(() =>
     running()

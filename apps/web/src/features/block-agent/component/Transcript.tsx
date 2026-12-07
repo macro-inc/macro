@@ -7,6 +7,7 @@ import {
 } from '@channel/Channel/ThreadList';
 import { FloatRegions } from '@components/app/mobile/float-regions/float-region-state';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
+import { keepPaneMounted } from '@components/app/split-layout/pane-activity';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import {
   createEffect,
@@ -47,6 +48,8 @@ export function Transcript(props: { searchTarget?: AgentMessageTarget }) {
     return state === 'starting' || state === 'running' || state === 'blocked';
   };
   const liveTurn = () => liveTurnMessage(messages(), working());
+  // A running turn keeps its background tab mounted past the idle limit.
+  keepPaneMounted(working);
   const initialTarget = props.searchTarget;
   const initialSessionId = sessionId();
   const splitPanel = useSplitPanel();

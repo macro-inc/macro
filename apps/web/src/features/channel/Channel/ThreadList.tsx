@@ -1,3 +1,7 @@
+import {
+  holdWhileParked,
+  usePaneLive,
+} from '@components/app/split-layout/pane-activity';
 import { CustomScrollbar } from '@core/component/CustomScrollbar';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import {
@@ -153,10 +157,15 @@ export function ThreadList(props: ThreadListProps) {
   const [viewportSize, setViewportSize] = createSignal(0);
   const [holding, setHolding] = createSignal(false);
   const insets = () => props.insets ?? NO_SCROLL_INSETS;
+  // In a background tab the list keeps the rows it had: new rows would mount,
+  // be measured, and move the scroll, each forcing layout of a hidden list.
+  // It catches up in one batch when the tab shows again.
+  const live = usePaneLive();
+  const heldKeys = holdWhileParked(() => props.keys(), live);
   // Capture each key array so the previous virtualizer options still describe
   // the previous page while TanStack resolves its prepend anchor.
   const getItemKey = createMemo(() => {
-    const keys = [...props.keys()];
+    const keys = [...heldKeys()];
     return (index: number) => keys[index];
   });
   let trackReadingGap = false;
@@ -188,7 +197,7 @@ export function ThreadList(props: ThreadListProps) {
   // it lands at the same distance from the top in whatever window is loaded.
   // Without the anchor in the window, fall back to the saved offset.
   const restoredOffset = (restored: ThreadListScrollSnapshot) => {
-    const keys = props.keys();
+    const keys = heldKeys();
     const index = restored.anchor ? keys.indexOf(restored.anchor.key) : -1;
     if (!restored.anchor || index < 0) return restored.scrollOffset;
     let start = insets().start;
@@ -274,7 +283,7 @@ export function ThreadList(props: ThreadListProps) {
   };
 
   const lifecycle = createScrollLifecycle({
-    hasLayout: () => viewportSize() > 0 && props.keys().length > 0,
+    hasLayout: () => viewportSize() > 0 && heldKeys().length > 0,
     waitForElement: initialPosition.type === 'element',
     positionInitial: () => {
       // Restored history has already been positioned by initialOffset. Replaying
@@ -343,10 +352,10 @@ export function ThreadList(props: ThreadListProps) {
     // Do not consume initialOffset against an empty query result. Enabling
     // with the first page lets TanStack render the latest rows immediately.
     get enabled() {
-      return props.keys().length > 0;
+      return heldKeys().length > 0;
     },
     get count() {
-      return props.keys().length;
+      return heldKeys().length;
     },
     getScrollElement: () => scrollEl() ?? null,
     get getItemKey() {
@@ -444,9 +453,7 @@ export function ThreadList(props: ThreadListProps) {
     get rangeExtractor() {
       historyPass();
       const index =
-        props.targetId === undefined
-          ? -1
-          : props.keys().indexOf(props.targetId);
+        props.targetId === undefined ? -1 : heldKeys().indexOf(props.targetId);
       return (range: Range) => {
         const indexes = withMeasuredHistory(range);
         if (index < 0 || index >= range.count || indexes.includes(index))
@@ -632,6 +639,8 @@ export function ThreadList(props: ThreadListProps) {
   // row by row interleaves reads with sizer and scroll writes, which forces a
   // full layout of the list per row.
   function flushRowMeasurements() {
+    // Reading a parked row's size forces layout; measure when shown instead.
+    if (!live()) return;
     const rows = [...pendingRows].filter((row) => row.isConnected);
     pendingRows.clear();
     for (const row of rows) {
@@ -658,6 +667,11 @@ export function ThreadList(props: ThreadListProps) {
     pendingRows.add(row);
     if (pendingRows.size === 1) queueMicrotask(flushRowMeasurements);
   };
+  createEffect(
+    on(live, (isLive) => {
+      if (isLive && pendingRows.size > 0) flushRowMeasurements();
+    })
+  );
 
   virtualizer.shouldAdjustScrollPositionOnItemSizeChange = (
     item,
@@ -718,7 +732,7 @@ export function ThreadList(props: ThreadListProps) {
     id: string,
     align: ScrollAlignment = 'center'
   ): boolean => {
-    const index = props.keys().indexOf(id);
+    const index = heldKeys().indexOf(id);
     if (index < 0) return false;
     cancelReflow();
     scrollCompensation?.finish();
@@ -736,7 +750,7 @@ export function ThreadList(props: ThreadListProps) {
   const navigation: ThreadListNavigation = {
     requestLayoutUpdate: scheduleScrollState,
     scrollToLatest: (behavior) => {
-      if (!canNavigate() || !props.keys().length) return false;
+      if (!canNavigate() || !heldKeys().length) return false;
       cancelReflow();
       lifecycle.send('navigate');
       setHolding(false);
@@ -747,7 +761,7 @@ export function ThreadList(props: ThreadListProps) {
       return true;
     },
     scrollToMessage: (id, options) => {
-      if (!canNavigate() || !props.keys().includes(id)) return false;
+      if (!canNavigate() || !heldKeys().includes(id)) return false;
       lifecycle.send('navigate');
       setHolding(false);
       if (options?.userIntent) scrollIntent.markUserIntent(options.userIntent);
@@ -860,9 +874,9 @@ export function ThreadList(props: ThreadListProps) {
     if (
       nearTop &&
       (hasUserIntent || scrollCompensation) &&
-      nearTopKey !== props.keys()[0]
+      nearTopKey !== heldKeys()[0]
     ) {
-      nearTopKey = props.keys()[0];
+      nearTopKey = heldKeys()[0];
       props.onScrollNearTop?.();
     } else if (!nearTop) nearTopKey = undefined;
     if (nearBottom && !nearBottomFired && hasUserIntent) {

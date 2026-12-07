@@ -1,5 +1,6 @@
 /** Prose from the user or the agent, rendered as static markdown. */
 
+import { holdWhileParked } from '@components/app/split-layout/pane-activity';
 import { StaticMarkdown } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { channelTheme } from '@core/component/LexicalMarkdown/theme';
 import { createMemo, onCleanup, onMount } from 'solid-js';
@@ -19,11 +20,14 @@ export function TextPart(props: {
   observeRender?: (element: HTMLElement) => (() => void) | undefined;
 }) {
   // Memoized so an `inFlight` flip that leaves the text unchanged does not
-  // rebuild the markdown DOM and reload its images.
-  const markdown = createMemo(() =>
-    props.inFlight || props.hideIncompleteXml
-      ? hideIncompleteMacroXml(props.text)
-      : props.text
+  // rebuild the markdown DOM and reload its images. Held in a background tab:
+  // each streamed chunk would otherwise reparse the markdown nobody sees.
+  const markdown = createMemo(
+    holdWhileParked(() =>
+      props.inFlight || props.hideIncompleteXml
+        ? hideIncompleteMacroXml(props.text)
+        : props.text
+    )
   );
   let content!: HTMLDivElement;
   onMount(() => {

@@ -51,7 +51,12 @@ describe('holdWhileParked', () => {
   });
 
   it('reads the source when it first mounts parked', () => {
-    const held = inRoot(() => holdWhileParked(() => 'first', () => false));
+    const held = inRoot(() =>
+      holdWhileParked(
+        () => 'first',
+        () => false
+      )
+    );
     expect(held()).toBe('first');
   });
 });

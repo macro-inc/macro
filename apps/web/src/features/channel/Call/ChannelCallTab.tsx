@@ -1,5 +1,6 @@
 import { useChannelTab } from '@channel/Channel/ChannelTabContext';
 import { SplitHeaderRight } from '@components/app/split-layout/components/SplitHeader';
+import { keepPaneMounted } from '@components/app/split-layout/pane-activity';
 import { UserGroup } from '@core/component/UserGroup';
 import { useChannel } from '@core/context/channels';
 import { isMobile } from '@core/mobile/isMobile';
@@ -148,6 +149,8 @@ export function ChannelCallTab(props: {
   const isInSelectedCall = () =>
     call.isInThisChannel() &&
     (!props.callId || call.callCtx.activeCallId() === props.callId);
+  // The call itself is global; its tab stays mounted while in it.
+  keepPaneMounted(isInSelectedCall);
 
   // Another control can connect this session; retire failures at that media transition.
   createEffect(
