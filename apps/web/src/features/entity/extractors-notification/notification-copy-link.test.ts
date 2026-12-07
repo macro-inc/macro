@@ -1,12 +1,14 @@
 const mocks = vi.hoisted(() => ({
   writeText: vi.fn<(text: string) => Promise<void>>(),
+  writeClipboardData:
+    vi.fn<(data: Record<string, string | undefined>) => Promise<boolean>>(),
   success: vi.fn(),
   failure: vi.fn(),
   channelParams: vi.fn<() => { params?: Record<string, string> }>(() => ({})),
 }));
 
-vi.mock('@app/features/calendar-view/copy-event-mention', () => ({
-  copyCalendarEventMentionTarget: vi.fn(),
+vi.mock('@core/util/dataTransfer', () => ({
+  writeClipboardData: mocks.writeClipboardData,
 }));
 vi.mock('@components/app/split-layout/componentRegistry', () => ({
   resolveComponent: vi.fn(() => ({ type: 'mock-component' })),
@@ -31,7 +33,6 @@ vi.mock('@notifications', () => ({
   getChannelNotificationParams: mocks.channelParams,
 }));
 
-import { copyCalendarEventMentionTarget } from '@app/features/calendar-view/copy-event-mention';
 import {
   createRoutesManifest,
   decodePane,
@@ -214,7 +215,10 @@ it('links a password request to Passwords', async () => {
 
 const copied = () => mocks.writeText.mock.calls[0]![0];
 
-const commentMention = (fileType?: string, subType?: 'task') =>
+const commentMention = (
+  fileType?: string,
+  subType?: 'task' | 'initiative_description'
+) =>
   ({
     entity_id: 'doc-1',
     entity_type: 'document',
@@ -319,6 +323,16 @@ it.each([
   ['the file type it names', commentMention('pdf'), 'pdf'],
   ['the task it names', commentMention('md', 'task'), 'task'],
   [
+    'a project description by its file type',
+    commentMention('md', 'initiative_description'),
+    'md',
+  ],
+  [
+    'a project description without a file type as markdown',
+    commentMention(undefined, 'initiative_description'),
+    'md',
+  ],
+  [
     'a task assignment',
     {
       entity_id: 'doc-1',
@@ -410,12 +424,20 @@ it('copies a pinged calendar event as the calendar copies it', async () => {
     status: 'confirmed',
   } as EntityData;
 
-  vi.mocked(copyCalendarEventMentionTarget).mockResolvedValue(true);
+  mocks.writeClipboardData.mockResolvedValue(true);
   expect(hasNotificationLink(ping, entity)).toBe(true);
   expect(await copyNotificationLink(ping, entity)).toBe(true);
-  expect(copyCalendarEventMentionTarget).toHaveBeenCalledWith(
-    { eventId: 'event-1', title: 'Standup' },
-    { silent: true }
-  );
+  const data = mocks.writeClipboardData.mock.calls[0]![0];
+  const link = new URL(data['text/plain']!);
+  expect(link.pathname).toMatch(/^\/app\/calendar\/(month|week|day)$/);
+  expect(link.searchParams.get('s0.calendar.eventId')).toBe('event-1');
+  const mention = new DOMParser()
+    .parseFromString(data['text/html']!, 'text/html')
+    .querySelector('span');
+  expect(mention?.getAttribute('data-document-id')).toBe('event-1');
+  expect(mention?.getAttribute('data-document-name')).toBe('Standup');
+  expect(mention?.getAttribute('data-block-name')).toBe('calendar');
+  expect(mention?.getAttribute('data-document-mention')).toBe('true');
+  expect(mocks.success).not.toHaveBeenCalled();
   expect(mocks.writeText).not.toHaveBeenCalled();
 });

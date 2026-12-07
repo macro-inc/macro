@@ -147,7 +147,9 @@ function notificationRouteType(notification: UnifiedNotification): string {
     content && 'fileType' in content ? content.fileType : undefined;
   const subType = content && 'subType' in content ? content.subType : undefined;
   const subTypeName = typeof subType === 'string' ? subType : subType?.type;
-  return fileTypeToBlockName(subTypeName ?? fileType ?? 'md');
+  const blockSubType =
+    subTypeName === 'initiative_description' ? undefined : subTypeName;
+  return fileTypeToBlockName(blockSubType ?? fileType ?? 'md');
 }
 
 async function copyText(text: string) {

@@ -10,6 +10,11 @@ paths:
   - "apps/web/src/features/next-soup/actions/entity-url.ts"
   - "apps/web/src/features/notifications-inbox/create-app-row-menu.ts"
   - "apps/web/src/features/entity/extractors-notification/notification-copy-link.test.ts"
+  - "apps/web/src/features/entity/extractors-notification/notification-row.tsx"
+  - "apps/web/src/features/entity/extractors-notification/notification-stacks.tsx"
+  - "apps/web/src/features/next-soup/actions/make-copy-link-action.ts"
+  - "docs/agent-guide/notifications.md"
+  - "postmortems/2026/2026-12-07-pr14446-copy-links-that-open-the-item-instead-of-home.md"
 severity: user-facing
 source: written
 ---
@@ -53,10 +58,13 @@ a review of the fix found the Customers and calendar event ones.
 
 ## Prevention
 
-The unit tests decode every copied link with the app's own route decoders and
-assert the route and id, for markdown, task, PDF, email, channel and
-Customers links, with and without the row's item, and an event ping is copied
-through the calendar; eleven of them fail against the old builder.
+The unit tests decode copied links with the app's own route decoders and
+assert the route and id: markdown, task, PDF and email with and without the
+row's item, and channel and Customers links with it. Project descriptions
+without a row item use their file type or fall back to markdown. An event
+ping is copied through the calendar, whose tests cover the deep link and
+mention payload. Eleven cases fail against the old builder; two more catch
+the project-description fallback found during review.
 
 ## Prior art
 
