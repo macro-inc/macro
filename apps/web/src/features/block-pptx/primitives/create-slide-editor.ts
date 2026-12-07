@@ -499,6 +499,8 @@ export function createSlideEditor(options: SlideEditorOptions) {
     });
   }
 
+  let selectionRevision = 0;
+
   /**
    * Pointer down on the slide (not on a handle). `clicks` counts a double
    * (2) or triple (3) click: in text being edited they select the word or
@@ -516,6 +518,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
       // Shift extends by characters, however quickly it follows a press.
       const unit = opts.shift ? 'char' : unitForClicks(opts.clicks);
       if (inside && !edit.layout && loadingShape === edit.shape) {
+        selectionRevision++;
         // A Shift-click extends the press editing started from; any other
         // press (the third of a fast triple-click) replaces it.
         pendingPress =
@@ -527,6 +530,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
       if (inside && edit.layout) {
         const pos = positionAt(edit.layout, at);
         if (pos) {
+          selectionRevision++;
           if (opts.shift) {
             setEditingSelection({ anchor: edit.selection.anchor, focus: pos });
             textDrag = {
@@ -541,6 +545,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
         }
         return;
       }
+      selectionRevision++;
       stopEditing();
     }
     const hit = hitTest(shapes(), at);
@@ -584,16 +589,19 @@ export function createSlideEditor(options: SlideEditorOptions) {
     const edit = editing();
     if (edit && !edit.layout && pendingPress?.pressed) {
       // Applied once the layout lands (`firstSelection`).
+      selectionRevision++;
       if (pendingPress.extend) pendingPress.extend = at;
       else pendingPress.to = at;
       return;
     }
     if (edit && textDrag && edit.layout) {
       const pos = positionAt(edit.layout, at);
-      if (pos)
+      if (pos) {
+        selectionRevision++;
         setEditingSelection(
           extendSelection(edit.layout, textDrag.start, pos, textDrag.unit)
         );
+      }
       return;
     }
     const d = drag();
@@ -1280,7 +1288,10 @@ export function createSlideEditor(options: SlideEditorOptions) {
   ) {
     // Runs in turn with the other text commands, once editing has started
     // and the text typed before it is laid out (the move reads the layout).
+    const revision = selectionRevision;
     return inTurn(async () => {
+      // A later click or drag may have set the selection during the wait.
+      if (selectionRevision !== revision) return;
       const edit = editing();
       if (!edit?.layout) return;
       const { layout, selection } = edit;
@@ -1355,6 +1366,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
 
   /** Selects a range of the text being edited. */
   function selectText(anchor: TextPos, focus: TextPos) {
+    selectionRevision++;
     setEditingSelection({ anchor, focus });
   }
 
