@@ -4,6 +4,15 @@ use crate::service::testing::{
     Harness, RefreshPlan, Setup, T0, TTL, WEB_CALLBACK, get, provider, user,
 };
 
+/// Makes the refresher answer `plan` for one account's tokens.
+fn plan_for(h: &Harness, account: &str, plan: RefreshPlan) {
+    h.refresher
+        .by_account
+        .lock()
+        .unwrap()
+        .insert(account.into(), plan);
+}
+
 #[tokio::test]
 async fn refresh_due_refreshes_only_what_expires_within_the_horizon() {
     let h = Harness::new();
@@ -55,9 +64,10 @@ async fn refresh_due_skips_reauth_and_unrefreshable_connections() {
         refresher: false,
         ..Setup::default()
     });
-    h.stored(&ada, "c1", "alice-1", Some(T0 + 10)).await;
+    let id = h.stored(&ada, "c1", "alice-1", Some(T0 + 10)).await;
     assert_eq!(h.service.refresh_due(600, 10).await, Ok(0));
     assert!(h.events().is_empty());
+    assert_eq!(h.repo.row(&id).connection.status, Status::Active);
 }
 
 #[tokio::test]
@@ -171,4 +181,171 @@ async fn refresh_due_rechecks_the_row_it_reads() {
     *h.repo.on_get.lock().unwrap() = Some((1, Box::new(|row| row.expires_at = Some(T0 + TTL))));
     assert_eq!(h.service.refresh_due(600, 10).await, Ok(0));
     assert_eq!(h.refreshes(), 0);
+}
+
+#[tokio::test]
+async fn rows_it_cannot_refresh_back_off_and_never_starve_the_rest() {
+    let h = Harness::new();
+    let ada = user("ada");
+    plan_for(&h, "down", RefreshPlan::Unavailable);
+    let stuck: Vec<_> = futures::future::join_all((0..3).map(|i| {
+        let ada = ada.clone();
+        let h = &h;
+        async move {
+            h.stored(
+                &ada,
+                &format!("d{i}"),
+                &format!("down{i}-1"),
+                Some(T0 + 10 + i),
+            )
+            .await
+        }
+    }))
+    .await;
+    // `down0`… are different accounts; all of them fail.
+    for i in 0..3 {
+        plan_for(&h, &format!("down{i}"), RefreshPlan::Unavailable);
+    }
+    let healthy = h.stored(&ada, "ok", "alice-1", Some(T0 + 100)).await;
+    // Round one: the two oldest fail and back off.
+    assert_eq!(h.service.refresh_due(600, 2).await, Ok(0));
+    // Round two skips them: the third fails, then the healthy row refreshes.
+    assert_eq!(h.service.refresh_due(600, 2).await, Ok(1));
+    assert_eq!(h.token_of(&healthy).await, "alice-2");
+    assert_eq!(h.refreshes(), 4);
+    for id in &stuck {
+        let row = h.repo.row(id);
+        assert_eq!((row.connection.status, row.version), (Status::Active, 1));
+    }
+    assert!(h.events().is_empty(), "an outage marks nothing");
+    // Still in backoff: nothing is tried.
+    assert_eq!(h.service.refresh_due(600, 2).await, Ok(0));
+    assert_eq!(h.refreshes(), 4);
+}
+
+#[tokio::test]
+async fn a_backed_off_row_is_tried_again_later_with_a_doubling_wait() {
+    let h = Harness::new();
+    let ada = user("ada");
+    let id = h.stored(&ada, "c1", "alice-1", Some(T0 + 10)).await;
+    *h.refresher.plan.lock().unwrap() = RefreshPlan::Unavailable;
+    let tries_at = |t: u64| {
+        let h = &h;
+        async move {
+            h.set_now(t);
+            let before = h.refreshes();
+            h.service.refresh_due(600, 10).await.unwrap();
+            h.refreshes() - before
+        }
+    };
+    assert_eq!(tries_at(T0).await, 1);
+    assert_eq!(tries_at(T0 + 59).await, 0);
+    assert_eq!(
+        tries_at(T0 + 60).await,
+        1,
+        "a minute after the first failure"
+    );
+    assert_eq!(tries_at(T0 + 60 + 119).await, 0);
+    assert_eq!(tries_at(T0 + 60 + 120).await, 1, "then two minutes");
+    // Once it succeeds, its backoff is gone.
+    *h.refresher.plan.lock().unwrap() = RefreshPlan::Rotate;
+    assert_eq!(tries_at(T0 + 180 + 240).await, 1);
+    assert_eq!(h.token_of(&id).await, "alice-2");
+    assert_eq!(h.repo.row(&id).connection.status, Status::Active);
+}
+
+#[test]
+fn the_backoff_doubles_up_to_its_cap() {
+    let waits: Vec<u64> = (1..=8).map(super::backoff_secs).collect();
+    assert_eq!(waits, [60, 120, 240, 480, 960, 1_800, 1_800, 1_800]);
+    assert_eq!(super::backoff_secs(u32::MAX), 1_800);
+}
+
+#[tokio::test]
+async fn rows_with_no_refresher_back_off_too() {
+    let h = Harness::with(Setup {
+        refresher: false,
+        ..Setup::default()
+    });
+    let ada = user("ada");
+    h.stored(&ada, "c1", "alice-1", Some(T0 + 10)).await;
+    h.stored(&ada, "c2", "bob-1", Some(T0 + 20)).await;
+    assert_eq!(h.service.refresh_due(600, 1).await, Ok(0));
+    let gets = h.repo.gets.load(std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(h.service.refresh_due(600, 1).await, Ok(0));
+    assert_eq!(
+        h.repo.gets.load(std::sync::atomic::Ordering::SeqCst),
+        gets + 1,
+        "the second round reads the next row, not the first again"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stalled_provider_does_not_hold_a_healthy_row_past_one_round() {
+    let h = Harness::new();
+    let ada = user("ada");
+    for i in 0..10 {
+        let account = format!("slow{i}");
+        plan_for(&h, &account, RefreshPlan::Stall(30));
+        h.stored(
+            &ada,
+            &format!("s{i}"),
+            &format!("{account}-1"),
+            Some(T0 + i),
+        )
+        .await;
+    }
+    let healthy = h.stored(&ada, "ok", "alice-1", Some(T0 + 100)).await;
+    let started = tokio::time::Instant::now();
+    assert_eq!(h.service.refresh_due(600, 100).await, Ok(1));
+    assert_eq!(h.token_of(&healthy).await, "alice-2");
+    let took = started.elapsed().as_secs();
+    assert!(
+        took <= 60,
+        "ten 30 s stalls ran a few at a time, not in turn: {took} s"
+    );
+}
+
+#[tokio::test]
+async fn a_token_with_no_way_to_refresh_is_used_until_it_expires() {
+    // A token with an expiry and no refresh token: the refresher answers
+    // `Revoked`. The sweep leaves it alone until it has expired.
+    let h = Harness::new();
+    let ada = user("ada");
+    let id = h
+        .stored_without_refresh(&ada, "c1", "alice-1", Some(T0 + 100))
+        .await;
+    *h.refresher.plan.lock().unwrap() = RefreshPlan::Revoked;
+    assert_eq!(h.service.refresh_due(600, 10).await, Ok(0));
+    assert_eq!(h.repo.row(&id).connection.status, Status::Active);
+    assert!(h.events().is_empty());
+    // Calls go on with it meanwhile, even inside the early-refresh window.
+    h.set_now(T0 + 50);
+    let res = h.service.call(&ada, &id, get("/v1/x")).await.unwrap();
+    assert_eq!(res.status(), 200);
+    assert_eq!(h.repo.row(&id).connection.status, Status::Active);
+    // Once it has expired, the next sweep marks it.
+    h.set_now(T0 + 100 + 3_600);
+    assert_eq!(h.service.refresh_due(600, 10).await, Ok(0));
+    assert_eq!(h.repo.row(&id).connection.status, Status::NeedsReauth);
+    assert_eq!(h.events().len(), 1);
+}
+
+#[tokio::test]
+async fn a_vault_outage_during_the_sweep_marks_nothing_and_backs_off() {
+    let h = Harness::new();
+    let ada = user("ada");
+    let id = h.stored(&ada, "c1", "alice-1", Some(T0 + 10)).await;
+    h.vault
+        .broken
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(h.service.refresh_due(600, 10).await, Ok(0));
+    assert_eq!(h.repo.row(&id).connection.status, Status::Active);
+    assert!(h.events().is_empty());
+    h.vault
+        .broken
+        .store(false, std::sync::atomic::Ordering::SeqCst);
+    assert_eq!(h.service.refresh_due(600, 10).await, Ok(0), "backed off");
+    h.set_now(T0 + 60);
+    assert_eq!(h.service.refresh_due(600, 10).await, Ok(1));
 }

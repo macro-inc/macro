@@ -292,12 +292,78 @@ async fn a_credential_that_does_not_open_is_needs_reauth_and_changes_nothing() {
     let h = Harness::new();
     let ada = user("ada");
     let id = h.stored(&ada, "c1", "alice-1", None).await;
-    h.vault.broken.store(true, Ordering::SeqCst);
+    h.repo.rows.lock().unwrap().get_mut(&id).unwrap().sealed =
+        crate::model::Sealed(b"tampered".to_vec());
     let res = h.service.call(&ada, &id, get("/v1/x")).await;
     assert_eq!(res.map(|r| r.status()), Err(Error::NeedsReauth(id.clone())));
     assert!(h.http.seen().is_empty());
     assert_eq!(h.repo.row(&id).connection.status, Status::Active);
     assert!(h.events().is_empty());
+}
+
+#[tokio::test]
+async fn a_vault_outage_is_unavailable_and_changes_nothing() {
+    let h = Harness::new();
+    let ada = user("ada");
+    let id = h.stored(&ada, "c1", "alice-1", None).await;
+    h.vault.broken.store(true, Ordering::SeqCst);
+    let res = h.service.call(&ada, &id, get("/v1/x")).await;
+    assert_eq!(res.map(|r| r.status()), Err(Error::Unavailable));
+    assert!(h.http.seen().is_empty());
+    let row = h.repo.row(&id);
+    assert_eq!((row.connection.status, row.version), (Status::Active, 1));
+    assert!(h.events().is_empty());
+    h.vault.broken.store(false, Ordering::SeqCst);
+    let res = h.service.call(&ada, &id, get("/v1/x")).await;
+    assert_eq!(res.map(|r| r.status()), Ok(http::StatusCode::OK));
+}
+
+#[tokio::test]
+async fn an_early_refresh_that_fails_uses_the_token_until_it_expires() {
+    // A provider that is down, and a token with no refresh token.
+    for (plan, refresh) in [
+        (RefreshPlan::Unavailable, true),
+        (RefreshPlan::Revoked, false),
+    ] {
+        let h = Harness::new();
+        let ada = user("ada");
+        let id = if refresh {
+            h.stored(&ada, "c1", "alice-1", Some(T0 + 60)).await
+        } else {
+            h.stored_without_refresh(&ada, "c1", "alice-1", Some(T0 + 60))
+                .await
+        };
+        *h.refresher.plan.lock().unwrap() = plan;
+        let res = h.service.call(&ada, &id, get("/v1/x")).await;
+        assert_eq!(
+            res.map(|r| r.status()),
+            Ok(http::StatusCode::OK),
+            "{plan:?}"
+        );
+        assert_eq!(h.refreshes(), 1);
+        assert_eq!(
+            h.http.seen()[0].headers[http::header::AUTHORIZATION],
+            "Bearer alice-1"
+        );
+        let row = h.repo.row(&id);
+        assert_eq!((row.connection.status, row.version), (Status::Active, 1));
+        assert!(h.events().is_empty());
+    }
+}
+
+#[tokio::test]
+async fn a_401_before_expiry_that_cannot_refresh_means_reauth() {
+    let h = Harness::new();
+    let ada = user("ada");
+    let id = h
+        .stored_without_refresh(&ada, "c1", "alice-1", Some(T0 + 1_000))
+        .await;
+    h.http.live.lock().unwrap().clear();
+    *h.refresher.plan.lock().unwrap() = RefreshPlan::Revoked;
+    let res = h.service.call(&ada, &id, get("/v1/x")).await;
+    assert_eq!(res.map(|r| r.status()), Err(Error::NeedsReauth(id.clone())));
+    assert_eq!(h.repo.row(&id).connection.status, Status::NeedsReauth);
+    assert_eq!(h.events().len(), 1);
 }
 
 #[tokio::test]

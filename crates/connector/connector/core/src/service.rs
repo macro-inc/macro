@@ -10,11 +10,12 @@
 //!   what a revoked grant does to its connection.
 //! - `metadata`: the Client ID Metadata Document per public host.
 
-use std::sync::Arc;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex};
 
 use url::Url;
 
-use crate::model::ProviderId;
+use crate::model::{ConnectionId, ProviderId};
 use crate::ports::outbound::{
     Audit, ClientRegistry, Clock, ConnectionRepo, Events, Ids, RefreshLock, Secrets, SessionRepo,
     Transport, Vault,
@@ -127,6 +128,10 @@ pub struct ConnectorService {
     ports: Ports,
     catalog: Arc<dyn Catalog>,
     config: ServiceConfig,
+    /// Connections the refresh sweep couldn't refresh, and when it tries
+    /// each again (`housekeeping`). Per instance and in memory: losing it
+    /// on a restart only means one early retry.
+    backoff: Mutex<HashMap<ConnectionId, housekeeping::Backoff>>,
 }
 
 impl ConnectorService {
@@ -135,6 +140,7 @@ impl ConnectorService {
             ports,
             catalog,
             config,
+            backoff: Mutex::default(),
         }
     }
 }

@@ -372,8 +372,10 @@ impl SessionRepo for MemSessions {
     }
 }
 
-/// Sealed bytes are user, connection, kind, access and expiry, one per line; opening checks the
-/// binding. `broken` makes every open fail.
+/// Sealed bytes are user, connection, kind (`key`, `token`, or `bare`: a token with no refresh
+/// token), access and expiry, one per line; opening checks the
+/// binding, and bytes that don't open are `NeedsReauth`, as a real vault answers. `broken` makes
+/// every open fail `Unavailable` (a vault outage).
 #[derive(Default)]
 pub struct PlainVault {
     pub broken: std::sync::atomic::AtomicBool,
@@ -384,10 +386,10 @@ impl Vault for PlainVault {
     async fn seal(&self, user: &MacroUserId, id: &ConnectionId, c: &Credential) -> Result<Sealed> {
         let access = access_of(c).unwrap_or_default();
         let exp = c.expires_at().map(|t| t.to_string()).unwrap_or_default();
-        let kind = if matches!(c, Credential::Key(_)) {
-            "key"
-        } else {
-            "token"
+        let kind = match c {
+            Credential::Key(_) => "key",
+            Credential::Token { refresh: None, .. } => "bare",
+            _ => "token",
         };
         Ok(Sealed(
             format!("{user}\n{}\n{kind}\n{access}\n{exp}", id.0).into_bytes(),
@@ -397,16 +399,22 @@ impl Vault for PlainVault {
         if self.broken.load(Ordering::SeqCst) {
             return Err(Error::Unavailable);
         }
-        let text = String::from_utf8(s.0.clone()).map_err(|_| Error::Unavailable)?;
+        let unusable = || Error::NeedsReauth(id.clone());
+        let text = String::from_utf8(s.0.clone()).map_err(|_| unusable())?;
         let parts: Vec<&str> = text.split('\n').collect();
         let [u, c, kind, access, exp] = parts[..] else {
-            return Err(Error::Unavailable);
+            return Err(unusable());
         };
         if u != user.to_string() || c != id.0 {
-            return Err(Error::Unavailable);
+            return Err(unusable());
         }
         Ok(match kind {
             "key" => Credential::Key(Secret(access.into())),
+            "bare" => Credential::Token {
+                access: Secret(access.into()),
+                refresh: None,
+                expires_at: exp.parse().ok(),
+            },
             _ => token(access, exp.parse().ok()),
         })
     }
@@ -597,11 +605,16 @@ pub enum RefreshPlan {
     Revoked,
     /// The provider refused Macro's client (`invalid_client`) or was down.
     Unavailable,
+    /// The provider hangs this many seconds, then fails as `Unavailable`.
+    Stall(u64),
 }
 
 /// Counts refreshes, rotates `alice-1` to `alice-2`, records the config.
 pub struct FakeRefresher {
     pub plan: Mutex<RefreshPlan>,
+    /// Plans for one account (the token's part before its last `-`),
+    /// overriding `plan`.
+    pub by_account: Mutex<BTreeMap<String, RefreshPlan>>,
     pub calls: AtomicUsize,
     pub configs: Mutex<Vec<ConnectionConfig>>,
     pub http: Arc<FakeHttp>,
@@ -620,7 +633,12 @@ impl Refresher for FakeRefresher {
         self.configs.lock().unwrap().push(config.clone());
         // Let racing requests reach the lock while this one is inside.
         tokio::task::yield_now().await;
-        let plan = *self.plan.lock().unwrap();
+        let account = access_of(c)
+            .and_then(|a| a.rsplit_once('-'))
+            .map(|(a, _)| a);
+        let plan = account
+            .and_then(|a| self.by_account.lock().unwrap().get(a).copied())
+            .unwrap_or(*self.plan.lock().unwrap());
         match plan {
             RefreshPlan::Rotate => {
                 let old = access_of(c).ok_or(Error::Unavailable)?;
@@ -633,6 +651,10 @@ impl Refresher for FakeRefresher {
             }
             RefreshPlan::Revoked => Ok(Refreshed::Revoked),
             RefreshPlan::Unavailable => Err(Error::Unavailable),
+            RefreshPlan::Stall(secs) => {
+                tokio::time::sleep(std::time::Duration::from_secs(secs)).await;
+                Err(Error::Unavailable)
+            }
         }
     }
 }
@@ -878,6 +900,7 @@ impl Harness {
         let clock = Arc::new(At(AtomicU64::new(T0)));
         let refresher = Arc::new(FakeRefresher {
             plan: Mutex::new(RefreshPlan::Rotate),
+            by_account: Mutex::default(),
             calls: AtomicUsize::new(0),
             configs: Mutex::new(Vec::new()),
             http: http.clone(),
@@ -971,13 +994,37 @@ impl Harness {
         access: &str,
         expires_at: Option<u64>,
     ) -> ConnectionId {
+        self.stored_credential(user, id, access, token(access, expires_at))
+            .await
+    }
+
+    /// `stored`, for a token with no refresh token.
+    pub async fn stored_without_refresh(
+        &self,
+        user: &MacroUserId,
+        id: &str,
+        access: &str,
+        expires_at: Option<u64>,
+    ) -> ConnectionId {
+        let credential = Credential::Token {
+            access: Secret(access.into()),
+            refresh: None,
+            expires_at,
+        };
+        self.stored_credential(user, id, access, credential).await
+    }
+
+    async fn stored_credential(
+        &self,
+        user: &MacroUserId,
+        id: &str,
+        access: &str,
+        credential: Credential,
+    ) -> ConnectionId {
         let id = ConnectionId(id.into());
         self.http.make_live(access);
-        let sealed = self
-            .vault
-            .seal(user, &id, &token(access, expires_at))
-            .await
-            .unwrap();
+        let expires_at = credential.expires_at();
+        let sealed = self.vault.seal(user, &id, &credential).await.unwrap();
         self.repo.insert(StoredConnection {
             connection: Connection {
                 id: id.clone(),

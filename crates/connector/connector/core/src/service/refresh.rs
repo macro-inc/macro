@@ -7,6 +7,15 @@
 //! instead: with rotating refresh tokens a second refresh would spend a token
 //! that is already spent and look like a revocation. The new credential is
 //! saved with a compare-and-swap on the version read.
+//!
+//! A token with an expiry and no refresh token can't be refreshed, but it
+//! works until it expires. A refresh started because it is about to expire
+//! (`Why::Due`) that the refresher refuses therefore changes nothing while
+//! the token still works: it is used until it expires or the provider
+//! refuses it (a 401, `Why::Refused`), and only then is the connection
+//! marked. A refused refresh token (`invalid_grant`) is marked at once.
+
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use tracing::Instrument;
 
@@ -16,6 +25,20 @@ use crate::model::{
     ConnectionId, Credential, Error, Event, MacroUserId, Result, Status, StoredConnection,
 };
 use crate::provider::{ProviderSpec, Refreshed};
+
+/// Why a refresh runs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Why {
+    /// The token expires soon (a call refreshing early, or the sweep).
+    Due,
+    /// The provider refused the token (a 401).
+    Refused,
+}
+
+/// Whether a credential expiring at `expires_at` still works at `now`.
+pub(super) fn still_valid(expires_at: Option<u64>, now: u64) -> bool {
+    expires_at.is_some_and(|t| t > now)
+}
 
 /// A credential fresh enough to use, and the row version it belongs to.
 pub(super) struct Fresh {
@@ -30,14 +53,17 @@ impl ConnectorService {
     /// `old` is the credential this request holds and `version` the row
     /// version it came from.
     /// `NeedsReauth` (connection marked, Macro told) when the provider says
-    /// the grant is gone or the spec can't refresh; any other error changes
-    /// nothing.
+    /// the grant is gone or the spec can't refresh, unless `why` is `Due`
+    /// and `old` is a token with no refresh token that hasn't expired yet:
+    /// that is `Unavailable` ("can't refresh yet") and changes nothing. Any
+    /// other error changes nothing.
     pub(super) async fn refresh(
         &self,
         spec: &ProviderSpec,
         read: &StoredConnection,
         version: u64,
         old: &Credential,
+        why: Why,
     ) -> Result<Fresh> {
         let user = &read.connection.user;
         let id = &read.connection.id;
@@ -47,9 +73,23 @@ impl ConnectorService {
             provider = %read.connection.provider.0,
             outcome = tracing::field::Empty,
         );
+        // The grant can't be renewed. Mark it, unless it is a token with no
+        // refresh token that still works and nothing has refused yet.
+        let deferred = AtomicBool::new(false);
+        let cannot_refresh = || async {
+            let unrenewable = matches!(old, Credential::Token { refresh: None, .. });
+            if why == Why::Due
+                && unrenewable
+                && still_valid(old.expires_at(), self.ports.clock.now())
+            {
+                deferred.store(true, Ordering::Relaxed);
+                return Error::Unavailable;
+            }
+            self.needs_reauth(user, id, version).await
+        };
         let res = async {
             let Some(refresher) = &spec.refresher else {
-                return Err(self.needs_reauth(user, id, version).await);
+                return Err(cannot_refresh().await);
             };
             let _guard = self.ports.refresh_lock.acquire(id).await?;
             let latest = self.ports.connections.get(user, id).await?;
@@ -84,9 +124,7 @@ impl ConnectorService {
                         refreshed: true,
                     })
                 }
-                Ok(Refreshed::Revoked) | Err(Error::NeedsReauth(_)) => {
-                    Err(self.needs_reauth(user, id, version).await)
-                }
+                Ok(Refreshed::Revoked) | Err(Error::NeedsReauth(_)) => Err(cannot_refresh().await),
                 Err(e) => Err(e),
             }
         }
@@ -98,15 +136,18 @@ impl ConnectorService {
             }) => "refreshed",
             Ok(_) => "reused",
             Err(Error::NeedsReauth(_)) => "revoked",
+            Err(_) if deferred.load(Ordering::Relaxed) => "deferred",
             Err(_) => "failed",
         };
         span.record("outcome", outcome);
         res
     }
 
-    /// Opens a row's credential. A credential that doesn't open can't be
-    /// used: the user has to connect again (`NeedsReauth`). The row is left
-    /// as it is, since a vault outage is not a revocation.
+    /// Opens a row's credential. A vault that can't answer now
+    /// (`Unavailable`: KMS throttled or down) is `Unavailable`, safe to
+    /// retry. A credential that doesn't open for any other reason can't be
+    /// used: the user has to connect again (`NeedsReauth`). Either way the
+    /// row is left as it is and Macro isn't told: neither is a revocation.
     pub(super) async fn open(&self, row: &StoredConnection) -> Result<Credential> {
         let (user, id) = (&row.connection.user, &row.connection.id);
         self.ports
@@ -115,7 +156,10 @@ impl ConnectorService {
             .await
             .map_err(|e| {
                 tracing::warn!(connection = %id.0, error = super::error_kind(&e), "connector.vault_open_failed");
-                Error::NeedsReauth(id.clone())
+                match e {
+                    Error::Unavailable => Error::Unavailable,
+                    _ => Error::NeedsReauth(id.clone()),
+                }
             })
     }
 

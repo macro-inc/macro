@@ -15,6 +15,7 @@ use tracing::Instrument;
 use url::Url;
 
 use super::ConnectorService;
+use super::refresh::{Why, still_valid};
 use crate::conventions::with_issuing_client;
 use crate::model::{
     AuditEntry, Body, BoxError, ConnectionId, ERROR_HEADER, Error, MacroUserId, Result, Status,
@@ -120,8 +121,17 @@ impl ConnectorService {
             .saturating_add(self.config.refresh_early_secs);
         let due = row.expires_at.is_some_and(|t| t <= horizon);
         if due && spec.refresher.is_some() {
-            let fresh = self.refresh(&spec, &row, version, &credential).await?;
-            (credential, version) = (fresh.credential, fresh.version);
+            match self
+                .refresh(&spec, &row, version, &credential, Why::Due)
+                .await
+            {
+                Ok(fresh) => (credential, version) = (fresh.credential, fresh.version),
+                // Can't refresh now (provider down, or a token with no
+                // refresh token): it still works, so use it until it expires.
+                Err(Error::Unavailable)
+                    if still_valid(credential.expires_at(), self.ports.clock.now()) => {}
+                Err(e) => return Err(e),
+            }
         }
 
         for attempt in 1..=ATTEMPTS {
@@ -143,7 +153,9 @@ impl ConnectorService {
                 Verdict::Expired if attempt < ATTEMPTS && spec.refresher.is_some() => {
                     // Nothing reached the caller; dropping the body cancels it upstream.
                     drop(body);
-                    let fresh = self.refresh(&spec, &row, version, &credential).await?;
+                    let fresh = self
+                        .refresh(&spec, &row, version, &credential, Why::Refused)
+                        .await?;
                     (credential, version) = (fresh.credential, fresh.version);
                 }
                 Verdict::Expired | Verdict::Revoked => {
