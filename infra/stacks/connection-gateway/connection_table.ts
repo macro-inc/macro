@@ -23,6 +23,9 @@ export const getConnectionGatewayTable = (): {
           projectionType: 'ALL',
         },
       ] as aws.types.input.dynamodb.TableGlobalSecondaryIndex[],
+      // The gateway stamps every row and refreshes it while the socket is
+      // open, so rows an instance left behind are deleted.
+      ttl: { attributeName: 'expires_at' },
     }
   );
 

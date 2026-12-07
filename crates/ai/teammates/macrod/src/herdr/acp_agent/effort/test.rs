@@ -38,14 +38,16 @@ async fn startup_settings(delayed: bool) {
     inner.home = Some(root.path().to_owned());
     // Settings must arrive from the foreground path while the observer is blocked.
     adapter.shutdown.cancel();
-    let created = adapter.new_session(&json!({"cwd":root.path()})).unwrap();
+    let created = adapter
+        .new_session(serde_json::from_value(json!({"cwd":root.path(),"mcpServers":[]})).unwrap())
+        .unwrap();
     assert_eq!(created["configOptions"].as_array().unwrap().len(), 1);
     assert!(
         !root.path().join("started").exists(),
         "model discovery must remain lazy"
     );
     let id = created["sessionId"].as_str().unwrap().to_owned();
-    let session = adapter.session(&json!({"sessionId":id})).unwrap();
+    let session = adapter.session(&SessionId::new(id.clone())).unwrap();
     session.prompt_pending.store(true, Ordering::SeqCst);
     let prompt = tokio_util::task::AbortOnDropHandle::new(tokio::spawn(async move {
         adapter
@@ -184,7 +186,7 @@ fn advanced_effort_requires_the_explicit_requested_level() {
     );
 }
 
-async fn run_command(text: &str, fail: bool) -> (Result<Value, RpcError>, Vec<Value>, String) {
+async fn run_command(text: &str, fail: bool) -> (Result<Value, Error>, Vec<Value>, String) {
     run_request(Request::Prompt(text), fail).await
 }
 
@@ -198,7 +200,7 @@ enum Request<'a> {
 async fn run_request(
     request: Request<'_>,
     fail: bool,
-) -> (Result<Value, RpcError>, Vec<Value>, String) {
+) -> (Result<Value, Error>, Vec<Value>, String) {
     let root = tempfile::tempdir().unwrap();
     let id = uuid::Uuid::new_v4().to_string();
     save_transcript(root.path(), &id);
@@ -246,7 +248,10 @@ async fn run_request(
     inner.home = Some(root.path().to_owned());
     adapter.shutdown.cancel();
     let loaded = adapter
-        .load_session(&json!({"sessionId":id,"cwd":root.path()}))
+        .load_session(
+            serde_json::from_value(json!({"sessionId":id,"cwd":root.path(),"mcpServers":[]}))
+                .unwrap(),
+        )
         .await
         .unwrap();
     assert_eq!(loaded["configOptions"][1]["id"], CONFIG_ID);
@@ -259,7 +264,7 @@ async fn run_request(
         ])
     );
     // Production holds this flag during every session/prompt, including commands.
-    let session = adapter.session(&json!({"sessionId":id})).unwrap();
+    let session = adapter.session(&SessionId::new(id.clone())).unwrap();
     session
         .prompt_pending
         .store(!matches!(request, Request::Select(_)), Ordering::SeqCst);
@@ -277,7 +282,10 @@ async fn run_request(
             "session/set_config_option",
             json!({"sessionId":id,"configId":CONFIG_ID,"value":value}),
         ),
-        Request::Observe => ("session/load", json!({"sessionId":id,"cwd":root.path()})),
+        Request::Observe => (
+            "session/load",
+            json!({"sessionId":id,"cwd":root.path(),"mcpServers":[]}),
+        ),
     };
     if matches!(request, Request::Observe) {
         session.prompt_pending.store(false, Ordering::SeqCst);

@@ -50,7 +50,7 @@ source: written
 
 # fix(calendar): show the phone calendar menu in one language
 
-[#13729](https://github.com/macro-inc/macro/pull/13729), merged YYYY-MM-DD.
+[#13729](https://github.com/macro-inc/macro/pull/13729), merged 2026-12-04.
 
 ## Symptom
 
