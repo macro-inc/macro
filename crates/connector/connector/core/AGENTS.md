@@ -29,3 +29,7 @@ Submodules are listed in each module's `//!` docs.
   metadata document; there is no `/v1/oauth/callback/{partition}` route. New
   consents use the shared callback and registrations; migrated grants on
   partitioned clients (paypal, webflow) refresh without a `redirect_uri`.
+
+## Checks
+
+- `cargo test -p connector_core`; surviving mutants and known test gaps: [`MUTANTS.md`](MUTANTS.md).
