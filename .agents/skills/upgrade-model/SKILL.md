@@ -42,8 +42,8 @@ line (Opus, Sonnet, Haiku, Fable, GPT Astra, Sol, Luna, Gemini Hydrogen): its
 Suggested rows are release channels (`constant/model-channels.ts`) that follow
 the newest member of each line in the harness's live catalog, and browser-saved
 channel choices move to it. A new line becomes a Suggested row with one
-`MODEL_CHANNELS` entry. Retiring a release still needs `RETIRED_MODELS` for
-pinned and server-saved ids.
+`MODEL_CHANNELS` entry, and the same channel in the backend's
+`ModelChannel` (below).
 
 Check the pricing setup under `crates/billing/ai_billing` and MacroDB pricing migrations;
 a new provider ID needs the corresponding pricing configuration.
@@ -64,8 +64,8 @@ agent, session or routine saved on a retired id as its replacement
 (`currentModelId`).
 Saved selections keep the retired id: routines (`scheduled_action.task`, both a
 legacy task's `model` and each agent step's `model` under `steps`) and in-memory
-agents (`agent_configs.default_model`) are read through the mapping, so keep a
-mapping row for as long as saved rows can name its id. Don't rewrite them in a
+agents (`agent_configs.default_model`) are read through the channel mapping, so keep a
+`LEGACY_LINES` row for as long as saved rows can name its id. Don't rewrite them in a
 migration: the tables grow with use, migrations run before code that knows the
 new id deploys, and raising a routine's `configuration_revision` supersedes its
 queued event runs. A rewrite is a batched job that leaves the revision alone.

@@ -71,13 +71,14 @@ had retired. The `ConfigureAgent` tool description also suggested
 
 ## Fix
 
-`RETIRED_MODELS` moved from `ai_chat_core` into `agent_loop`, next to the
-router, as the one list of retired `provider/model` ids for every provider. Each
-row says whether its provider stopped serving it or only Macro's catalog
-dropped it. `current_model` maps both to their replacement; the router refuses
-provider-retired ids with `AgentError::RetiredModel`, and the Anthropic session
-gateway names the replacement. The Claude models Anthropic retired are now rows.
-The tool description example is now `claude-sonnet-5-5`.
+`agent_loop` gained backend model release channels, the same lines as the web
+selector's registry. A model's channel and release are read from its id. A
+release below its channel's provider floor is retired upstream: the router
+refuses it with `AgentError::RetiredModel`, and the Anthropic session gateway
+names the channel's current allowed release. A saved selection missing from
+`CHAT_MODELS` runs on its channel's current release there, which replaces the
+`RETIRED_MODELS` id table. The tool description example is now
+`claude-sonnet-5-5`.
 
 ## How it was found
 
@@ -88,13 +89,13 @@ local database showed the agent created with that model through `POST /agents`.
 
 ## Prevention
 
-Tests cover the table (unique ids, every replacement offered and not itself
-retired), the router refusing provider-retired ids while catalog-retired ones
-still route, and the gateway refusing them without calling Anthropic. The
-`upgrade-model` skill now says to add a `Provider` row when a provider retires
-a model.
+Tests cover reading ids as channel releases (dated snapshots, `-latest`,
+variants), the provider floors, the catalog mapping, the router refusing
+retired releases while dropped-but-served ones still route, and the gateway
+refusing them without calling Anthropic. The `upgrade-model` skill now says to
+raise a channel's provider floor when a provider retires releases.
 
 ## Prior art
 
 - [#8327](https://github.com/macro-inc/macro/pull/8327): moved routines and agents off retired Claude models with a one-off migration; saved ids came back, so this maps them at read time instead.
-- [#12000](https://github.com/macro-inc/macro/pull/12000): added `RETIRED_MODELS` and read-time mapping for models Macro retired from its catalog; this moves that table next to the router and adds the models providers retired.
+- [#12000](https://github.com/macro-inc/macro/pull/12000): added `RETIRED_MODELS` and read-time mapping for models Macro retired from its catalog; this replaces that table with release channels and adds provider retirement.
