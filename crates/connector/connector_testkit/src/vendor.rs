@@ -525,6 +525,15 @@ impl Controls {
         self.with(|s, v| s.revoke_account(v, account));
     }
 
+    /// The vendor changes the secret of its current client (and of every
+    /// retired one), so the secret Macro holds is refused at the token
+    /// endpoint with `401 invalid_client`: Macro's own credential is wrong,
+    /// not the user's grant. Grants and their tokens live on.
+    pub fn rotate_client_secret(&self) {
+        let _ = &self.vendor;
+        todo!("Controls::rotate_client_secret")
+    }
+
     /// Turns refresh-token rotation on or off from now on.
     pub fn set_rotation(&self, on: bool) {
         self.with(|s, v| s.vendors[v].rotating = on);

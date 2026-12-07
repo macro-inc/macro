@@ -12,7 +12,7 @@ use url::Url;
 
 use crate::model::{
     Body, ConnectOptions, ConnectSession, ConnectTarget, Connection, ConnectionId, Input,
-    MacroUserId, Provider, Result, Screen, SessionId, SessionOutcome,
+    MacroUserId, Provider, ProviderId, Result, Screen, SessionId, SessionOutcome,
 };
 use crate::ports::inbound::{Connect, Connections, HostedFlow, Housekeeping, Proxy};
 use crate::ports::outbound::{
@@ -45,6 +45,10 @@ pub struct ServiceConfig {
     /// and the Client ID Metadata Document (`/v1/oauth/client-metadata.json`)
     /// live under it; vendors hold those URLs byte for byte.
     pub public_origin: Url,
+    /// Other public hosts the same deployment answers on. Dev serves both
+    /// `connect.dev.macro.com` and the legacy `connect-dev.macro.com`, and
+    /// some vendors hold the legacy callback.
+    pub alias_origins: Vec<AliasOrigin>,
     /// Origins `ConnectOptions::callback_url` may use: Macro's web app.
     pub callback_origins: Vec<Url>,
     /// How long a connect session stays usable.
@@ -53,11 +57,23 @@ pub struct ServiceConfig {
     pub refresh_early_secs: u64,
 }
 
+/// Another public host of the same deployment.
+#[derive(Clone, Debug)]
+pub struct AliasOrigin {
+    /// e.g. `https://connect-dev.macro.com`.
+    pub origin: Url,
+    /// Providers whose registered OAuth callback (`redirect_uri`) is
+    /// `{origin}/v1/oauth/callback` instead of the public origin's (dev's
+    /// slack and dialpad).
+    pub callback_for: Vec<ProviderId>,
+}
+
 impl ServiceConfig {
-    /// Ten-minute sessions; refresh two minutes early.
+    /// One public origin, no aliases; ten-minute sessions; refresh two minutes early.
     pub fn new(public_origin: Url, callback_origins: Vec<Url>) -> Self {
         ServiceConfig {
             public_origin,
+            alias_origins: Vec::new(),
             callback_origins,
             session_ttl_secs: 600,
             refresh_early_secs: 120,
@@ -82,10 +98,14 @@ impl ConnectorService {
     }
 
     /// The Client ID Metadata Document the edge serves at
-    /// `/v1/oauth/client-metadata.json`, byte for byte. Its URL is the
-    /// service's client ID at every authorization server that supports CIMD.
-    /// No inbound port carries it yet, so it is an inherent method.
-    pub fn client_metadata_document(&self) -> Bytes {
+    /// `https://{host}/v1/oauth/client-metadata.json`, byte for byte, for
+    /// `host` (the request's `Host`: the public origin's or an alias's). Its
+    /// URL is the service's client ID at every authorization server that
+    /// supports CIMD, so each host's document names that host. `NotFound` for
+    /// a host the deployment doesn't serve. No inbound port carries it yet, so
+    /// it is an inherent method.
+    pub fn client_metadata_document(&self, host: &str) -> Result<Bytes> {
+        let _ = host;
         let _ = (&self.ports, &self.catalog, &self.config);
         todo!("ConnectorService::client_metadata_document")
     }

@@ -7,4 +7,6 @@ deployed on its own, on its own infrastructure, and shares Macro's Rust code.
 Layer: `domain` in [`.config/layers.toml`](../../.config/layers.toml), which
 lists what this group may depend on. `cargo x deps` reports edges that break it.
 
-Crates: [`connector`](connector/AGENTS.md).
+Crates: [`connector`](connector/AGENTS.md), and
+[`connector_testkit`](connector_testkit/AGENTS.md) (test doubles and the
+service suites; a dev-dependency only, never a normal one).

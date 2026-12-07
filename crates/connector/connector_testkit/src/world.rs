@@ -173,7 +173,9 @@ impl World {
             if url.as_str() != metadata_url.as_str() {
                 return None;
             }
-            weak.upgrade().map(|s| s.client_metadata_document())
+            let host = url.host_str()?;
+            weak.upgrade()
+                .and_then(|s| s.client_metadata_document(host).ok())
         }));
 
         World {

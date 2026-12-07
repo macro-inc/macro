@@ -18,6 +18,7 @@ use connector_testkit::modes;
 use connector_testkit::vendor::Consent;
 use connector_testkit::world::flow::{is_refused, query};
 use connector_testkit::world::{CALLBACK_PATH, CLIENT_METADATA_PATH, ORIGINS};
+use url::Url;
 
 const SEED: u64 = 0x0b1;
 
@@ -160,7 +161,8 @@ async fn the_hosted_page_is_connect_and_the_session_id_on_every_host() {
 async fn the_client_metadata_document_is_byte_identical_on_every_host() {
     for origin in ORIGINS {
         let world = World::new(SEED, origin, vec![modes::mcp_cimd()]);
-        let served = world.service.client_metadata_document();
+        let host = Url::parse(origin).unwrap().host_str().unwrap().to_owned();
+        let served = world.service.client_metadata_document(&host).unwrap();
         assert_eq!(
             String::from_utf8_lossy(&served),
             fixture(origin, "client-metadata.json"),
