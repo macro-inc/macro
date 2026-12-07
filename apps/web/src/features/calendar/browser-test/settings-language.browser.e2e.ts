@@ -64,6 +64,30 @@ for (const { locale, messages } of LANGUAGES) {
         countdown.getByRole('switch', { name: words.meetingCountdown })
       ).toBeVisible();
       await expect(countdown.getByRole('heading')).toHaveCount(0);
+      const accounts = main.locator(
+        '[data-settings-target="calendar-accounts"]'
+      );
+      await expect(accounts).toHaveCount(1);
+      await expect(accounts).toContainText(words.calendarAccounts);
+      const timeZone = main.locator('[data-settings-target="your-time-zone"]');
+      await expect(timeZone).toHaveCount(1);
+      await expect(
+        timeZone.getByRole('button', { name: words.yourTimeZone })
+      ).toBeVisible();
+      const askTimeZone = main.locator(
+        '[data-settings-target="ask-when-this-device-is-in-another-time-zone"]'
+      );
+      await expect(askTimeZone).toHaveCount(1);
+      await expect(
+        askTimeZone.getByRole('switch', {
+          name: words.askWhenDeviceTimeZoneDiffers,
+        })
+      ).toBeVisible();
+      const sharing = main.locator('[data-settings-target="team-sharing"]');
+      await expect(sharing).toHaveCount(1);
+      await expect(
+        sharing.getByRole('heading', { name: words.teamSharing })
+      ).toBeVisible();
 
       await main
         .getByRole('button', {
