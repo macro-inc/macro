@@ -1,7 +1,7 @@
 import { expect, type Locator } from '@playwright/test';
-import de from '../../../lib/i18n/locales/de';
-import en from '../../../lib/i18n/locales/en';
-import ja from '../../../lib/i18n/locales/ja';
+import de from '../locales/de';
+import en from '../locales/en';
+import ja from '../locales/ja';
 
 export const LANGUAGES = [
   { locale: 'de-DE', messages: de },

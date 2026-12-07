@@ -9,7 +9,7 @@ import {
   expectNoEnglish,
   LANGUAGES,
   wordsIn,
-} from '../../../../../../../features/calendar/browser-test/language';
+} from '../../../../../../i18n/browser-test/language';
 import de from '../../../../../../i18n/locales/de';
 import en from '../../../../../../i18n/locales/en';
 import {

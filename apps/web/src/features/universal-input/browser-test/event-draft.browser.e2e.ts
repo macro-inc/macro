@@ -1,10 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
-import de from '../../../lib/i18n/locales/de';
 import {
   durationIn,
   expectNoEnglish,
   wordsIn,
-} from '../../calendar/browser-test/language';
+} from '../../../lib/i18n/browser-test/language';
+import de from '../../../lib/i18n/locales/de';
 
 const german = wordsIn(de).calendar;
 
