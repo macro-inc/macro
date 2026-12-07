@@ -88,6 +88,13 @@ pub trait GithubPullRequestService: Send + Sync + 'static {
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> impl Future<Output = Result<StoredGithubPullRequest, GithubPullRequestError>> + Send;
+
+    /// [`Self::get_pull_request`] without the stack and linked Macro users, for callers that
+    /// read only the pull request's identity and bodies: two primary-key reads.
+    fn get_pull_request_content(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+    ) -> impl Future<Output = Result<StoredGithubPullRequest, GithubPullRequestError>> + Send;
 }
 
 /// Initializes missing typed rows from identity-verified source records; never refreshes existing rows.

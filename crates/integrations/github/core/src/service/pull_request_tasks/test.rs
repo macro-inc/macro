@@ -416,6 +416,13 @@ impl GithubPullRequestService for FakePullRequests {
     ) -> Result<StoredGithubPullRequest, GithubPullRequestError> {
         unimplemented!("linking does not read records")
     }
+
+    async fn get_pull_request_content(
+        &self,
+        _receipt: EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<StoredGithubPullRequest, GithubPullRequestError> {
+        unimplemented!("linking does not read records")
+    }
 }
 
 /// Records who each saved record was sent to.

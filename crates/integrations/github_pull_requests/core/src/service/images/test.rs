@@ -115,6 +115,13 @@ impl GithubPullRequestService for StubPullRequests {
     ) -> Result<StoredGithubPullRequest, GithubPullRequestError> {
         Ok(self.stored.clone())
     }
+
+    async fn get_pull_request_content(
+        &self,
+        _receipt: EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<StoredGithubPullRequest, GithubPullRequestError> {
+        Ok(self.stored.clone())
+    }
 }
 
 fn stored_pull_request(
