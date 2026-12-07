@@ -12,7 +12,6 @@ crates:
   - "email_e2e"
   - "crm"
 paths:
-  - "crates/ai/sessions/agent_session/AGENTS.md"
   - "crates/aws/sqs_client/src/email.rs"
   - "crates/aws/sqs_client/src/lib.rs"
   - "crates/databases/crm/core/AGENTS.md"

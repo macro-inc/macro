@@ -1,7 +1,8 @@
 # agent_session
 
-Agent sessions: lifecycle, controls, sharing, log/queue, naming, archiving.
-Runtimes: `agent_harness`/`agent_inmem`; log fold: `crates/ai/folds/agent_fold`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md), [`cli`](cli/AGENTS.md).
+Agent session lifecycle, control, sharing, log, queue, naming and archiving.
+Runtimes: `agent_harness`/`agent_inmem`. Log fold: `crates/ai/folds/agent_fold`.
+Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md), [`cli`](cli/AGENTS.md).
 
 ## Gotchas
 
@@ -40,9 +41,10 @@ Runtimes: `agent_harness`/`agent_inmem`; log fold: `crates/ai/folds/agent_fold`.
 - Persist `AcpReady` through the fenced log before opening or restoring on an
   already-initialized shared runtime.
 - Session activity hides whole property events without current definition access.
-- Check merged CRM old-id rows as the survivor (`visible_crm_history`).
+- A merged CRM record's old-id rows check as its survivor (`visible_crm_history`).
 - Activity summaries read only reader-visible labels;
   `disable-agent-activity-summary` is the kill switch.
+- An agent without HTTP MCP that refuses its MCP servers is opened again without them.
 
 Docs: [notifications](../../../../docs/design/agent-session-notifications.md),
 [alerts runbook](../../../../docs/runbooks/agent-sessions.md).

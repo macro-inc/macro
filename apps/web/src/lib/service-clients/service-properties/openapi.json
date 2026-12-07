@@ -535,7 +535,14 @@
             }
           },
           "400": {
-            "description": "Invalid request, a property is not multi-select, or an option does not belong to its property"
+            "description": "Invalid request, invalid options, or DEPENDENCY_OPTION_DELTA_UNSUPPORTED for Blocked by/Blocking. Use PUT /properties/entities/{entity_type}/{entity_id}/{property_id} with add_ids/remove_ids for dependencies.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "403": {
             "description": "No edit access to the entity"
@@ -790,7 +797,14 @@
             }
           },
           "400": {
-            "description": "Invalid request, the property is not multi-select, or an option does not belong to the property"
+            "description": "Invalid request, invalid options, or DEPENDENCY_OPTION_DELTA_UNSUPPORTED for Blocked by/Blocking. Use PUT /properties/entities/{entity_type}/{entity_id}/{property_id} with add_ids/remove_ids for dependencies.",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
           },
           "401": {
             "description": "Unauthenticated"
