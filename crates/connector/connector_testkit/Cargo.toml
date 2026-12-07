@@ -21,7 +21,7 @@ rsa = { workspace = true }
 serde_json = { workspace = true }
 serde_yaml = { workspace = true }
 sha2 = { workspace = true }
-tokio = { workspace = true, features = ["sync", "time"] }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
 url = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 

@@ -437,6 +437,17 @@ impl State {
         self.vendors[v].accounts[a].installed = false;
     }
 
+    /// Gives every client of vendor `v` that has a secret a new one; the
+    /// old secret stops authenticating. Codes, grants and tokens are untouched.
+    pub(super) fn rotate_client_secrets(&mut self, v: usize) {
+        let canaries = self.canaries.clone();
+        for client in &mut self.vendors[v].clients {
+            if client.secret.is_some() {
+                client.secret = Some(canaries.mint("client_secret"));
+            }
+        }
+    }
+
     pub(super) fn expire_tokens(&mut self, v: usize) {
         let now = self.now();
         let grants = &self.grants;
@@ -488,6 +499,33 @@ impl State {
 
     pub(super) fn route_page(&self, url: &Url) -> Option<usize> {
         self.route(url)
+    }
+
+    /// Whether `seen` is a POST to an endpoint that issues tokens or
+    /// clients: an OAuth token endpoint (codes, refresh tokens), a
+    /// client-credentials token endpoint, an app's installation or user
+    /// token endpoint, or an MCP authorization server's `/token` or
+    /// `/register`.
+    pub(super) fn issues_tokens(&self, seen: &Seen) -> bool {
+        if seen.method != http::Method::POST {
+            return false;
+        }
+        let Some(v) = self.route(&seen.url) else {
+            return false;
+        };
+        let url = &seen.url;
+        match &self.vendors[v].profile.kind {
+            Kind::OAuth(o) => o.token.matches(url).is_some(),
+            Kind::App(a) => a.token.matches(url).is_some() || a.user_token.matches(url).is_some(),
+            Kind::Form(f) => {
+                matches!(&f.credential, FormCred::ClientCredentials(t) if t.matches(url).is_some())
+            }
+            Kind::Mcp(m) => {
+                url.host_str() != m.server.host_str()
+                    && matches!(url.path(), "/token" | "/register")
+            }
+            Kind::Site => false,
+        }
     }
 
     pub(super) fn handle(&mut self, seen: &Seen) -> Handled {
