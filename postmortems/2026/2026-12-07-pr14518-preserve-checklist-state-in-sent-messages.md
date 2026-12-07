@@ -13,6 +13,7 @@ paths:
   - "apps/web/src/features/email-compose/primitives/prepare-email-body.test.ts"
   - "apps/web/src/features/email-compose/primitives/prepare-email-body.ts"
   - "apps/web/src/lib/core/component/LexicalMarkdown/utils/setEditorStateFromHtml.ts"
+  - "apps/web/tests/email-e2e/ways-compose2-editor.spec.ts"
   - "crates/email/email_utils/src/sanitizer.rs"
   - "crates/email/email_utils/src/sanitizer/test.rs"
   - "docs/agent-guide/email.md"
@@ -68,7 +69,9 @@ clipboard export. Service and composer regressions fail when marker conversion
 is disabled; the composer test reimports sanitized state and exports again. A quoted-reply
 regression fails with duplicate glyphs when its separate editable import omits
 marker restoration. Reply/forward regressions keep CSS out of plain text;
-sibling and nested list regressions pin item separators.
+sibling and nested list regressions pin item separators. The provider browser
+scenario asserts both visible checkbox markers in the sent HTML, including
+their checked and unchecked data attributes.
 Sanitizer tests pin list metadata preservation, script stripping, and visible
 markers without editor metadata in received mail. The checklist-type assertion
 failed before the allowlist correction.
