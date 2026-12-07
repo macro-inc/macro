@@ -358,6 +358,10 @@ layouts. Narrow splits also show a close button when multiple splits are open. C
 the originating tab breadcrumb, a task tab, or a tag to return to the list.
 Shift-click a row or favorite to open it in a new split
 instead. Keyboard list navigation only moves focus; press Enter to open the focused task.
+Deleting a task from its own page leaves it the way Back does: to the list it
+replaced, or whatever its split showed before it. When nothing came before it,
+its split closes if others are open, and a lone split shows the task list.
+Neither the app's nor the browser's Back and Forward reopen it in any split.
 
 Status and Priority values use 12px icons beneath the opened task's title on
 desktop, 16px on touch, and 16px in the Properties side panel.
