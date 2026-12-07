@@ -133,10 +133,7 @@ fn a_computer_without_its_required_parts_is_refused() {
     ));
     assert!(matches!(
         Computer::try_from(too_many_vcpus),
-        Err(ConversionError::Invalid {
-            field: "resources.vcpus",
-            ..
-        })
+        Err(ConversionError::Invalid { field: "vcpus", .. })
     ));
 }
 
@@ -210,9 +207,7 @@ fn golden_usage_survives_the_round_trip_and_one_without_its_golden_is_refused() 
     );
     assert_eq!(
         GoldenUsage::try_from(without_golden),
-        Err(ConversionError::Missing {
-            field: "usage.golden"
-        })
+        Err(ConversionError::Missing { field: "golden" })
     );
 }
 
@@ -235,10 +230,7 @@ fn a_golden_key_out_of_range_or_with_a_bad_image_is_refused() {
     assert!(GoldenKey::try_from(key).is_ok());
     assert!(matches!(
         GoldenKey::try_from(too_many_vcpus),
-        Err(ConversionError::Invalid {
-            field: "key.vcpus",
-            ..
-        })
+        Err(ConversionError::Invalid { field: "vcpus", .. })
     ));
     assert!(matches!(
         GoldenKey::try_from(bad_image),
@@ -313,9 +305,7 @@ fn a_host_with_inverted_limits_or_no_slots_is_refused() {
     );
     assert_eq!(
         HostInfo::try_from(golden_without_state),
-        Err(ConversionError::Missing {
-            field: "golden.state"
-        })
+        Err(ConversionError::Missing { field: "state" })
     );
 }
 
@@ -561,9 +551,7 @@ fn holdings_and_every_replication_state_survive_the_round_trip() {
     }
     assert_eq!(
         Replication::try_from(proto::Replication::default()),
-        Err(ConversionError::Missing {
-            field: "replication.state"
-        })
+        Err(ConversionError::Missing { field: "state" })
     );
 }
 

@@ -72,7 +72,9 @@ It replaced the host's REST API in one cutover, with no REST fallback.
     `google.rpc.ErrorInfo` reason: no reason tables.
 - **Conversions.**
   - Build full struct literals, so the compiler catches a dropped field.
-  - Proto3 has no required fields, so check them with `macro_rpc::convert::required`.
+  - Proto3 has no required fields, so check them with `required!(message.field)`
+    (or `required_into!`; `narrow!` and `date_time!` likewise), which labels a
+    failure with the field's name.
   - Use `enumeration` for enums, so an unknown value is refused, and `narrow`
     for integer widths.
   - A bad message is answered with `INVALID_ARGUMENT` (`error::invalid_argument`).

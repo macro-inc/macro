@@ -106,9 +106,8 @@ where
         &self,
         request: Request<proto::SetHostLimitsRequest>,
     ) -> Result<Response<proto::SetHostLimitsResponse>, Status> {
-        let limits = macro_rpc::convert::required(request.into_inner().limits, "limits")
-            .and_then(TryInto::try_into)
-            .map_err(malformed)?;
+        let request = request.into_inner();
+        let limits = macro_rpc::required_into!(request.limits).map_err(malformed)?;
         self.control.set_host_limits(limits).await.map_err(status)?;
         Ok(Response::new(proto::SetHostLimitsResponse {}))
     }
@@ -127,9 +126,8 @@ where
         &self,
         request: Request<proto::BuildGoldenRequest>,
     ) -> Result<Response<proto::BuildGoldenResponse>, Status> {
-        let key = macro_rpc::convert::required(request.into_inner().key, "key")
-            .and_then(TryInto::try_into)
-            .map_err(malformed)?;
+        let request = request.into_inner();
+        let key = macro_rpc::required_into!(request.key).map_err(malformed)?;
         let golden = self.control.build_golden(key).await.map_err(status)?;
         Ok(Response::new(proto::BuildGoldenResponse {
             golden: Some(golden.into()),
@@ -150,9 +148,8 @@ where
         &self,
         request: Request<proto::DeleteGoldenRequest>,
     ) -> Result<Response<proto::DeleteGoldenResponse>, Status> {
-        let key = macro_rpc::convert::required(request.into_inner().key, "key")
-            .and_then(TryInto::try_into)
-            .map_err(malformed)?;
+        let request = request.into_inner();
+        let key = macro_rpc::required_into!(request.key).map_err(malformed)?;
         self.control.delete_golden(key).await.map_err(status)?;
         Ok(Response::new(proto::DeleteGoldenResponse {}))
     }

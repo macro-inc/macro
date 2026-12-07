@@ -18,9 +18,10 @@ use firecracker_host_api::{
     ReplaceSystemDisk, SetEnrollment, Sha256Digest, SourceUrl, StageImage, StagedImage, Usage,
 };
 use macro_rpc::convert::{
-    ConversionError, date_time, enumeration, invalid, narrow, optional_date_time, required,
-    timestamp,
+    ConversionError, enumeration, invalid, narrow, optional_date_time, required, timestamp,
 };
+
+use macro_rpc::{date_time, narrow, required, required_into};
 
 use crate::generated as proto;
 use crate::service::{ExecInput, ExecOutput};
@@ -199,7 +200,7 @@ impl TryFrom<proto::ComputerResources> for ComputerResources {
 
     fn try_from(resources: proto::ComputerResources) -> Result<Self, Self::Error> {
         Ok(Self {
-            vcpus: narrow(resources.vcpus, "resources.vcpus")?,
+            vcpus: narrow!(resources.vcpus)?,
             memory_mib: resources.memory_mib,
             root_disk_gib: resources.root_disk_gib,
             home_disk_gib: resources.home_disk_gib,
@@ -323,10 +324,10 @@ impl TryFrom<proto::Computer> for Computer {
                 .map(|image| guest_image(&image, "previous_image"))
                 .transpose()?,
             role: computer_role(computer.role)?,
-            resources: required(computer.resources, "resources")?.try_into()?,
+            resources: required_into!(computer.resources)?,
             state: power_state(computer.state)?,
             enrollment_present: computer.enrollment_present,
-            created_at: date_time(computer.created_at, "created_at")?,
+            created_at: date_time!(computer.created_at)?,
             usage: computer.usage.map(Into::into),
             restore_pending: computer.restore_pending,
             last_launch: computer.last_launch.map(TryInto::try_into).transpose()?,
@@ -369,7 +370,7 @@ impl TryFrom<proto::CreateComputerRequest> for (ComputerId, CreateComputer) {
             pairing_id: pairing_id(&request.pairing_id)?,
             image: guest_image(&request.image, "image")?,
             role: computer_role(request.role)?,
-            resources: required(request.resources, "resources")?.try_into()?,
+            resources: required_into!(request.resources)?,
             enrollment: enrollment(&request.enrollment_json)?,
             start: request.start,
             return_when_resumed: request.return_when_resumed,
@@ -432,7 +433,7 @@ impl TryFrom<proto::GoldenKey> for GoldenKey {
     fn try_from(key: proto::GoldenKey) -> Result<Self, Self::Error> {
         Ok(Self {
             image: guest_image(&key.image, "key.image")?,
-            vcpus: narrow(key.vcpus, "key.vcpus")?,
+            vcpus: narrow!(key.vcpus)?,
             memory_mib: key.memory_mib,
         })
     }
@@ -462,17 +463,17 @@ impl TryFrom<proto::GoldenImage> for GoldenImage {
     type Error = ConversionError;
 
     fn try_from(golden: proto::GoldenImage) -> Result<Self, Self::Error> {
-        let state = match required(golden.state, "golden.state")? {
+        let state = match required!(golden.state)? {
             proto::golden_image::State::Building(_) => GoldenState::Building,
             proto::golden_image::State::Ready(ready) => GoldenState::Ready {
-                created_at: date_time(ready.created_at, "golden.ready.created_at")?,
+                created_at: date_time!(ready.created_at)?,
             },
             proto::golden_image::State::Failed(failed) => GoldenState::Failed {
                 message: failed.message,
             },
         };
         Ok(Self {
-            key: required(golden.key, "golden.key")?.try_into()?,
+            key: required_into!(golden.key)?,
             state,
         })
     }
@@ -498,7 +499,7 @@ impl TryFrom<proto::GoldenUsage> for GoldenUsage {
     type Error = ConversionError;
 
     fn try_from(usage: proto::GoldenUsage) -> Result<Self, Self::Error> {
-        let golden = GoldenImage::try_from(required(usage.golden, "usage.golden")?)?;
+        let golden: GoldenImage = required_into!(usage.golden)?;
         Ok(Self {
             key: golden.key,
             state: golden.state,
@@ -564,7 +565,7 @@ impl TryFrom<proto::Host> for HostInfo {
     type Error = ConversionError;
 
     fn try_from(host: proto::Host) -> Result<Self, Self::Error> {
-        let network_slots = required(host.network_slots, "network_slots")?;
+        let network_slots = required!(host.network_slots)?;
         Ok(Self {
             name: host.name,
             firecracker_version: host.firecracker_version,
@@ -700,7 +701,7 @@ impl TryFrom<proto::StagedImage> for StagedImage {
     type Error = ConversionError;
 
     fn try_from(staged: proto::StagedImage) -> Result<Self, Self::Error> {
-        let state = match required(staged.state, "image.state")? {
+        let state = match required!(staged.state)? {
             proto::staged_image::State::Ready(ready) => ImageState::Ready {
                 files: ready.files.map(|ready| digests(ready.files)).transpose()?,
             },
@@ -738,7 +739,7 @@ impl TryFrom<proto::ExpectMoveRequest> for (ComputerId, ExpectMove) {
     fn try_from(request: proto::ExpectMoveRequest) -> Result<Self, Self::Error> {
         let expect = ExpectMove {
             ticket: MoveTicket::new(request.ticket),
-            expires_at: date_time(request.expires_at, "expires_at")?,
+            expires_at: date_time!(request.expires_at)?,
         };
         Ok((computer_id(&request.computer_id)?, expect))
     }
@@ -849,7 +850,7 @@ impl TryFrom<proto::Replication> for Replication {
     type Error = ConversionError;
 
     fn try_from(replication: proto::Replication) -> Result<Self, Self::Error> {
-        let state = match required(replication.state, "replication.state")? {
+        let state = match required!(replication.state)? {
             proto::replication::State::Idle(_) => ReplicationState::Idle,
             proto::replication::State::Running(_) => ReplicationState::Running,
             proto::replication::State::Done(_) => ReplicationState::Done,
@@ -931,7 +932,7 @@ impl TryFrom<proto::ExecRequest> for ExecMessage {
     type Error = ConversionError;
 
     fn try_from(message: proto::ExecRequest) -> Result<Self, Self::Error> {
-        Ok(match required(message.frame, "frame")? {
+        Ok(match required!(message.frame)? {
             proto::exec_request::Frame::Start(start) => {
                 let request = ExecRequest {
                     argv: start.argv,
@@ -978,7 +979,7 @@ impl TryFrom<proto::ExecResponse> for ExecOutput {
     type Error = ConversionError;
 
     fn try_from(message: proto::ExecResponse) -> Result<Self, Self::Error> {
-        Ok(match required(message.frame, "frame")? {
+        Ok(match required!(message.frame)? {
             proto::exec_response::Frame::Stdout(bytes) => Self::Stdout(bytes),
             proto::exec_response::Frame::Stderr(bytes) => Self::Stderr(bytes),
             proto::exec_response::Frame::Exited(code) => Self::Exited(code),

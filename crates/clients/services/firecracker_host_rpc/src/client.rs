@@ -20,7 +20,8 @@ use futures::stream::BoxStream;
 use macro_rpc::client::{
     ConnectError, Endpoint, Idempotency, Method, TracedChannel, bidirectional, traced, unary,
 };
-use macro_rpc::convert::{ConversionError, required};
+use macro_rpc::convert::ConversionError;
+use macro_rpc::required_into;
 use tokio::time::Instant;
 use tonic::transport::Channel;
 use tonic_health::pb::health_check_response::ServingStatus;
@@ -189,7 +190,7 @@ impl HostControl for HostRpcClient {
             },
         )
         .await?;
-        Ok(required(answer.host, "host")?.try_into()?)
+        Ok(required_into!(answer.host)?)
     }
 
     async fn set_host_limits(&self, limits: HostLimits) -> Result<(), HostRpcError> {
@@ -238,7 +239,7 @@ impl HostControl for HostRpcClient {
             },
         )
         .await?;
-        Ok(required(answer.golden, "golden")?.try_into()?)
+        Ok(required_into!(answer.golden)?)
     }
 
     async fn golden_usage(&self) -> Result<Vec<GoldenUsage>, HostRpcError> {
@@ -300,7 +301,7 @@ impl HostControl for HostRpcClient {
             },
         )
         .await?;
-        Ok(required(answer.image, "image")?.try_into()?)
+        Ok(required_into!(answer.image)?)
     }
 
     async fn computers(&self) -> Result<Vec<Computer>, HostRpcError> {
