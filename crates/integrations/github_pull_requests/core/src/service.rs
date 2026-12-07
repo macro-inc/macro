@@ -4,9 +4,11 @@
 mod test;
 
 mod changes;
+mod images;
 mod index;
 
 pub use changes::{GithubPullRequestChangesServiceImpl, GithubPullRequestChangesetStore};
+pub use images::GithubPullRequestImagesServiceImpl;
 
 use std::sync::Arc;
 use uuid::Uuid;

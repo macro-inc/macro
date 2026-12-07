@@ -11,12 +11,13 @@ use item_filters::ast::{LiteralTree, github_pull_request::GithubPullRequestLiter
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::models::{
-    EnrichedGithubPullRequest, GithubPullRequestChangesError, GithubPullRequestChangeset,
-    GithubPullRequestDiff, GithubPullRequestDiffError, GithubPullRequestError,
-    GithubPullRequestFacets, GithubPullRequestRow, GithubPullRequestSortDirection,
+    EnrichedGithubPullRequest, GithubAttachmentId, GithubPullRequestChangesError,
+    GithubPullRequestChangeset, GithubPullRequestDiff, GithubPullRequestDiffError,
+    GithubPullRequestError, GithubPullRequestFacets, GithubPullRequestImage,
+    GithubPullRequestImageError, GithubPullRequestRow, GithubPullRequestSortDirection,
     GithubPullRequestStackUpdate, GithubPullRequestWrite, GithubRepositoryIdentity,
-    PullRequestIndexOutcome, PullRequestIndexRecord, PullRequestIndexSummary, PullRequestRef,
-    StoredGithubPullRequest, UpsertGithubPullRequest, UpsertedGithubPullRequest,
+    PullRequestBody, PullRequestIndexOutcome, PullRequestIndexRecord, PullRequestIndexSummary,
+    PullRequestRef, StoredGithubPullRequest, UpsertGithubPullRequest, UpsertedGithubPullRequest,
 };
 
 /// Stores GitHub pull requests as foreign entity records, one record per source.
@@ -344,6 +345,32 @@ pub trait GithubPullRequestChanges: Send + Sync + 'static {
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         changeset: uuid::Uuid,
     ) -> impl Future<Output = Result<String, GithubPullRequestChangesError>> + Send;
+}
+
+/// Reads attachment images from GitHub, which serves a private repository's attachments only to
+/// someone with access to it.
+pub trait GithubPullRequestImageReader: Send + Sync + 'static {
+    /// The image of `attachment` in `body` of `pull_request`, read through the GitHub App on
+    /// `user`'s behalf. [`GithubPullRequestImageError::NotFound`] when GitHub renders no image
+    /// for the attachment in that body.
+    fn read(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        pull_request: &PullRequestRef,
+        body: PullRequestBody,
+        attachment: GithubAttachmentId,
+    ) -> impl Future<Output = Result<GithubPullRequestImage, GithubPullRequestImageError>> + Send;
+}
+
+/// A pull request's attachment images, for callers with view access to one of its records.
+pub trait GithubPullRequestImages: Send + Sync + 'static {
+    /// The image `url` names, which must be an attachment in the description, a comment or a
+    /// review of the pull request behind the record `receipt` grants view access to.
+    fn image(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        url: &str,
+    ) -> impl Future<Output = Result<GithubPullRequestImage, GithubPullRequestImageError>> + Send;
 }
 
 /// Aggregate views over the GitHub pull requests a caller can see.

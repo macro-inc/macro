@@ -20,11 +20,13 @@ foreign_entity_core = { workspace = true, default-features = false }
 git_patch = { workspace = true }
 item_filters = {workspace = true, default-features = false}
 macro_user_id = { workspace = true }
+nom = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+upstream_error = { workspace = true, default-features = false }
 url = { workspace = true }
 utoipa = { workspace = true, optional = true }
 uuid = { workspace = true }

@@ -12,7 +12,9 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 - `pg_github_sync_repo`: PostgreSQL implementation of the `GithubSyncRepo` port.
 - `pg_installation_claims`: Installation claims read from MacroDB.
 - `pull_request_diff`: Read a GitHub pull request's metadata and its diff with a repository-scoped App token.
+- `pull_request_images`: Read a pull request's attachment images through the signed URLs in a body's rendered HTML, with a repository-scoped App token.
 - `pull_request_metadata`: Shared GitHub pull request metadata fetcher.
+- `throttling`: Tells GitHub throttling from a real refusal.
 - `connection_gateway_realtime`: Forward saved PR entities through the connection gateway.
 
 ## Checks
