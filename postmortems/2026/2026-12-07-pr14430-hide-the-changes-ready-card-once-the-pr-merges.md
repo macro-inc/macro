@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14430
 title: "fix(changes): hide the changes-ready card once the PR merges or closes"
 date: 2026-12-07
 area: "changes"
@@ -19,14 +19,14 @@ paths:
   - "apps/web/src/features/changes/README.md"
   - "apps/web/src/features/changes/tests/mock-context.ts"
   - "apps/web/src/features/changes/views/ChangesControls.tsx"
-  - "postmortems/2026/2026-12-07-pr0-hide-the-changes-ready-card-once-the-pr-merges.md"
+  - "postmortems/2026/2026-12-07-pr14430-hide-the-changes-ready-card-once-the-pr-merges.md"
 severity: user-facing
 source: written
 ---
 
 # fix(changes): hide the changes-ready card once the PR merges or closes
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14430](https://github.com/macro-inc/macro/pull/14430), pending merge.
 
 ## Symptom
 
