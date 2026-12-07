@@ -4,7 +4,7 @@
 # targets, only in the ALB's zones), on its own RDS Postgres. The AWS layer
 # (../aws/) makes the database, the bucket, the `forgejo/*` secrets, the
 # target group, the listener rule, DNS and the certificate; the runners and
-# KEDA are forgejo-runners.nix's.
+# KEDA are in modules/forgejo-runners/.
 #
 # - Repositories live on a 50 GiB gp3 volume (one zone, so one replica,
 #   replaced rather than rolled). Everything else Forgejo stores (LFS,
@@ -263,7 +263,7 @@ let
         uid = "forgejo-runner-jobs-waiting";
         title = "Forgejo Actions jobs waiting for a runner";
         # Forgejo exports no Actions metrics. KEDA's ScaledJob reads the
-        # organization's waiting and running jobs (forgejo-runners); each
+        # organization's waiting and running jobs (modules/forgejo-runners/); each
         # runner pod runs one job, so jobs minus runner containers running
         # (cAdvisor, which sees a container only once it started: a Pending
         # pod counts as waiting) is the jobs waiting. Above 0 for 10 minutes
