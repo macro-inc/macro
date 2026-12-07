@@ -7,8 +7,6 @@ crates:
   - "web"
 paths:
   - "apps/web/patches"
-  - "apps/web/src/components/app/tab-layout/browser-test/closed-tab-memory.browser.e2e.ts"
-  - "apps/web/src/components/app/tab-layout/browser-test/fixture.tsx"
   - "apps/web/src/lib/queries/solid-query-cache-listeners.test.ts"
   - "apps/web/src/lib/urql-solid/query-observer.test.ts"
   - "apps/web/src/lib/urql-solid/query-observer.ts"
@@ -44,7 +42,6 @@ Heap snapshots of the desktop app's web build, after closing six tabs: the retai
 ## Prevention
 
 - `solid-query-cache-listeners.test.ts` pairs each patched hook with an unpatched writer or listener, so removing any one hook's `untrack` fails exactly one case: a live view re-runs on another view's filter change and keeps a disposed reader's memos as sources.
-- The tab-layout browser suite's `closed-tab-memory.browser.e2e.ts` forces a GC after closing tabs and expects no detached documents.
 - `query-observer.test.ts` fails when the operation outlives a throwing listener, and when a source that ends inside `subscribe` resolves a refetch the listener failed.
 
 ## Prior art
