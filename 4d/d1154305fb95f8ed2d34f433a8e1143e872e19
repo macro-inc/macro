@@ -1,0 +1,79 @@
+crates/connector/connector_testkit/src/world.rs
+  s_95879a14e34b37::t_57127cda78f0a5 17,29,106-107,116-123,197,199-211,213-216,221
+crates/connector/connector_testkit/AGENTS.md
+  s_95879a14e34b37::t_15e4ef9f1df144 28-33
+crates/connector/connector_testkit/src/modes/test.rs
+  s_95879a14e34b37::t_9ad5623b6aae27 313-315,571-592,597-618
+  s_95879a14e34b37::t_71c3d65a4ea7eb 29,31-32,35-36,43,51-54,59-64,69-134,140-146,151-155,159-162,168,175-197,203,218,225-227,232-242,248-251,336-338,471,474-476,482,504,511,515,518,535-536,555,619
+  s_95879a14e34b37::t_2e866a82697149 37-41,55-58,65-68,135-139,147-150,163-166,198-202,243-247,252-256,516,593-596
+  s_95879a14e34b37::t_5216eb69c6bef3 204
+crates/connector/connector_testkit/src/world/legacy.rs
+  s_95879a14e34b37::t_1bd925895c0216 42,45,54
+crates/connector/connector_testkit/src/world/caps.rs
+  s_95879a14e34b37::t_b269758d1ebb9f 45-46,51-53,66-67,69-73,82
+crates/connector/connector_testkit/fixtures/modes/api_key.yaml
+  s_95879a14e34b37::t_3138f570373935 10
+crates/connector/connector_testkit/fixtures/modes/shop_scoped.yaml
+  s_95879a14e34b37::t_3138f570373935 16
+crates/connector/connector_testkit/fixtures/modes/client_credentials.yaml
+  s_95879a14e34b37::t_3138f570373935 14
+crates/connector/connector_testkit/fixtures/modes/oauth_pkce_rotating.yaml
+  s_95879a14e34b37::t_3138f570373935 3,21-22
+crates/connector/connector_testkit/src/world/call.rs
+  s_95879a14e34b37::t_1bd925895c0216 226-239
+  s_95879a14e34b37::t_b269758d1ebb9f 7,109-111,129-145,147-148,150-151,153-155,165-178,180-187,189,191-194,196,199-200,205-223,225
+  s_95879a14e34b37::t_07fab663d7baa8 224
+crates/connector/connector_testkit/fixtures/definitions/notion.yaml
+  s_95879a14e34b37::t_3138f570373935 12
+crates/connector/connector_testkit/fixtures/modes/nested_token.yaml
+  s_95879a14e34b37::t_3138f570373935 17
+crates/connector/connector_testkit/fixtures/definitions/shopify.yaml
+  s_95879a14e34b37::t_3138f570373935 13
+crates/connector/connector_testkit/fixtures/definitions/slack.yaml
+  s_95879a14e34b37::t_3138f570373935 19
+crates/connector/connector_testkit/fixtures/modes/oauth_alias.yaml
+  s_95879a14e34b37::t_8913ea1844ad92 1-9
+crates/connector/connector_testkit/fixtures/modes/basic.yaml
+  s_95879a14e34b37::t_3138f570373935 12
+crates/connector/connector_testkit/fixtures/modes/oauth_code.yaml
+  s_95879a14e34b37::t_3138f570373935 11
+crates/connector/connector_testkit/fixtures/modes/mcp_catalog.yaml
+  s_95879a14e34b37::t_8913ea1844ad92 1-17
+crates/connector/connector_testkit/src/adapters/secrets.rs
+  s_95879a14e34b37::t_0203b56108065e 29-38
+crates/connector/connector_testkit/src/modes.rs
+  s_95879a14e34b37::t_b9157283eb2195 4-9,20-27,29,47-49,51-54,68-69,74,84,90-163,257-279,303-304
+crates/connector/connector_testkit/src/world/journey.rs
+  s_95879a14e34b37::t_1bd925895c0216 15,111,297-298,301,335-336,395,418-422,424-428,431-434,436,441,446-447,450-451,462-464,522-537
+crates/connector/connector_testkit/fixtures/modes/app_install.yaml
+  s_95879a14e34b37::t_3138f570373935 13
+crates/connector/connector_testkit/src/vendor.rs
+  s_95879a14e34b37::t_50acd757401690 12-13,33-37,68-75,109-114
+  s_95879a14e34b37::t_c5c12067861d3c 431-432
+crates/connector/connector_testkit/src/vendor/profile.rs
+  s_95879a14e34b37::t_85d2dcf02bddb0 9,140-141,144-149,151-153,233,237,250-260,268-277,281-287,289,311,325,332-343,347,356,358,368,383,385,387-389,403-456,479,489,569-571,612-615,647-707,709,711,728-731,733,738
+crates/connector/connector_testkit/src/vendor/state.rs
+  s_95879a14e34b37::t_10ab877bee35ce 18,624-639,641-642,646-648
+crates/connector/connector_testkit/src/vendor/template.rs
+  s_95879a14e34b37::t_e6c5be0576daf0 146-148,212-225
+crates/connector/connector_testkit/src/vendor/template/test.rs
+  s_95879a14e34b37::t_b50ec494957485 54-56,68-79
+crates/connector/connector_testkit/src/vendor/test.rs
+  s_95879a14e34b37::t_b1455c4053c56f 2089,2117-2119,2144-2196
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4dd1154305fb95f8ed2d34f433a8e1143e872e19",
+  "prompts": {},
+  "sessions": {
+    "s_95879a14e34b37": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "11d30e20-a47d-468a-95e2-a7dc17f8cb2d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
