@@ -96,14 +96,14 @@ async fn an_environment_is_required_before_dispatch() {
 }
 
 #[test]
-fn status_formats_only_the_index_fields_safe_for_operator_output() {
+fn status_includes_decision_metadata_in_json_and_table() {
     let decided_at = "2026-12-07T12:30:00Z".parse().unwrap();
     let answer = IndexedMigration {
         number: MigrationNumber::new(12).unwrap(),
         status: MigrationStatus::Declined,
         decided_at,
         decided_by: Some("internal actor note".to_owned()),
-        reason: Some("internal decision note".to_owned()),
+        reason: Some("declined\nreview later".to_owned()),
         commit_sha: None,
         manifest_blob: "example-blob".to_owned(),
     };
@@ -111,12 +111,24 @@ fn status_formats_only_the_index_fields_safe_for_operator_output() {
 
     assert_eq!(
         serde_json::to_value(&row).unwrap(),
-        serde_json::json!({"number":12,"status":"declined","decided_at":"2026-12-07T12:30:00Z"})
+        serde_json::json!({
+            "number": 12,
+            "status": "declined",
+            "decidedAt": "2026-12-07T12:30:00Z",
+            "decidedBy": "internal actor note",
+            "reason": "declined\nreview later"
+        })
     );
-    assert_eq!(
-        status_table(&[row]),
-        "MIGRATION  STATUS    DECIDED AT\n12         declined  2026-12-07T12:30:00+00:00"
+    let table = status_table(&[row]);
+    let mut lines = table.lines();
+    assert!(lines.next().unwrap().contains("DECIDED BY"));
+    assert!(
+        lines
+            .next()
+            .unwrap()
+            .ends_with(r"internal actor note  declined\nreview later")
     );
+    assert_eq!(lines.next(), None);
 }
 
 #[test]
@@ -142,5 +154,36 @@ fn maps_status_failures_without_printing_response_content() {
             .report
             .to_string()
             .contains("internal response note")
+    );
+}
+
+#[test]
+fn maps_an_invalid_internal_credential_to_invalid() {
+    let failure = client_failure(AgentGitClientError::InvalidInternalCredential);
+    assert_eq!(failure.exit, Exit::Invalid);
+}
+
+#[tokio::test]
+async fn key_file_read_failure_names_the_path() {
+    let temp = tempfile::tempdir().unwrap();
+    let key_file = temp.path().join("missing-test-key");
+    let failure = run(
+        BrainMigrationCommand::Unanswered {
+            number: MigrationNumber::new(12).unwrap(),
+            limit: 100,
+            internal_api_key_file: key_file.clone(),
+        },
+        Context {
+            env: Env::Local.into(),
+            json: false,
+        },
+    )
+    .await
+    .unwrap_err();
+    assert!(
+        failure
+            .report
+            .to_string()
+            .contains(key_file.to_str().unwrap())
     );
 }

@@ -52,7 +52,12 @@ pub(crate) async fn run(command: BrainMigrationCommand, context: Context) -> Out
             ..
         } => internal_api_key_file,
     };
-    let key = std::fs::read_to_string(key_file).map_err(Failure::failed)?;
+    let key = std::fs::read_to_string(key_file).map_err(|error| {
+        Failure::new(
+            Exit::Failed,
+            rootcause::report!("read internal API key file {}: {error}", key_file.display()),
+        )
+    })?;
     let url = AgentGitServiceUrl::default_for_environment(context.env);
     let client = AgentGitClient::new(
         url.as_str().trim_end_matches('/').to_owned(),
@@ -97,9 +102,10 @@ fn client_failure(error: AgentGitClientError) -> Failure {
         AgentGitClientError::TeamMismatch => {
             Failure::new(Exit::Conflict, rootcause::report!("{error}"))
         }
-        AgentGitClientError::Request(_) | AgentGitClientError::InvalidInternalCredential => {
-            Failure::failed(error)
+        AgentGitClientError::InvalidInternalCredential => {
+            Failure::new(Exit::Invalid, rootcause::report!("{error}"))
         }
+        AgentGitClientError::Request(_) => Failure::failed(error),
     }
 }
 
@@ -108,10 +114,13 @@ fn parse_agent(value: &str) -> Result<MacroUserIdStr<'static>, &'static str> {
 }
 
 #[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
 struct StatusRow {
     number: MigrationNumber,
     status: MigrationStatus,
     decided_at: DateTime<Utc>,
+    decided_by: Option<String>,
+    reason: Option<String>,
 }
 
 impl From<IndexedMigration> for StatusRow {
@@ -120,6 +129,8 @@ impl From<IndexedMigration> for StatusRow {
             number: answer.number,
             status: answer.status,
             decided_at: answer.decided_at,
+            decided_by: answer.decided_by,
+            reason: answer.reason,
         }
     }
 }
@@ -132,10 +143,15 @@ fn status_table(rows: &[StatusRow]) -> String {
                 row.number.to_string(),
                 row.status.to_string(),
                 row.decided_at.to_rfc3339(),
+                table::or_dash(row.decided_by.as_deref().map(str::escape_debug)),
+                table::or_dash(row.reason.as_deref().map(str::escape_debug)),
             ]
         })
         .collect();
-    table::render(&["MIGRATION", "STATUS", "DECIDED AT"], &rows)
+    table::render(
+        &["MIGRATION", "STATUS", "DECIDED AT", "DECIDED BY", "REASON"],
+        &rows,
+    )
 }
 
 fn unanswered_lines(agents: &[MacroUserIdStr<'static>]) -> String {

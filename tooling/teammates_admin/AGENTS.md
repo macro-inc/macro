@@ -31,7 +31,7 @@ workspace-hack).
 
 - One environment per run, from its own Doppler config; never accept a second environment's
   credentials. Running against prod needs explicit permission.
-- Print ids, times and counts only: never mail, prompts, secrets, guest frames or content.
+- Print ids, times, counts and brain migration decision metadata. Never print mail, prompts, secrets, guest frames or raw brain files.
 - A destructive command refuses anything this environment doesn't own and proceeds only after
   `confirm::typed` with the exact id.
 - Read only the config an area needs, so one missing secret never blocks another area.

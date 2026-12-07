@@ -56,7 +56,7 @@ teammates_admin --env dev brain-migrations status 'macro|agent@example.com' --in
 teammates_admin --env dev brain-migrations unanswered 12 --internal-api-key-file /path/to/key
 ```
 
-`status` prints the migration number, decision and time. `unanswered`
+`status` prints the migration number, decision, time, decision maker and reason. `unanswered`
 prints one ID per line. Add `--json` for an array of results.
 
 ## Areas

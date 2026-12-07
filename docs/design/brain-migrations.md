@@ -139,7 +139,7 @@ Run the read-only commands through
 `--internal-api-key-file <path>` to either verb with the selected
 environment's internal API key.
 
-- `status <agent>` prints the migration number, status and decision time.
+- `status <agent>` prints the migration number, status, decision time, decision maker and reason.
 - `unanswered <NN> [--limit N]` prints one ID per line for teammates who haven't answered.
 
 Pass `--json` for scripted output. See the [operator guide](../runbooks/teammates-admin.md#brain-migrations).

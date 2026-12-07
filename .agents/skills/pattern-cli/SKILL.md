@@ -6,7 +6,7 @@ description: Build or port a Rust CLI with typed clap arguments, explicit operat
 # Rust CLI pattern
 
 - Derive clap `Parser`, `Subcommand` and `ValueEnum`. Match closed choices exhaustively. Parse domain IDs, URLs and paths at the boundary. Forward child argv as OS strings.
-- Require `--env <dev|prod>` for production-capable operator commands. Resolve the target from typed config before connecting. Require confirmation or `--yes` for destructive actions and production writes.
+- Require `--env <dev|prod>` for production-capable operator commands. Resolve the typed target with `default_for_environment(env)` or `new_for_environment(env)`. Avoid `XServiceUrl::new()` because it can fall back to prod. Require confirmation or `--yes` for destructive actions and production writes.
 - Send results to stdout. Send prompts, progress and tracing to stderr. Offer `--json` for scripted results and preserve existing protocol output.
 - Export telemetry with the repo's OpenTelemetry layers or `opentelemetry-otlp`. Configure a CLI's tracing subscriber to write to stderr. Get the collector endpoint from typed config. Never encode OTLP by hand or hardcode the collector host.
 - Map a small outcome enum to `ExitCode`. Keep clap's help and error codes and preserve child exit status for wrappers.
