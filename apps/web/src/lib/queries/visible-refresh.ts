@@ -1,6 +1,6 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import { makeEventListener } from '@solid-primitives/event-listener';
-import { type Accessor, untrack } from 'solid-js';
+import { type Accessor, createEffect, on, untrack } from 'solid-js';
 
 const REFRESH_INTERVAL_MS = 250;
 /** For refreshes that rebuild account-wide state, such as the channel index. */
@@ -130,25 +130,43 @@ export function createVisibleRefresh(
 /**
  * Runs immediately while visible, with no throttle. A hidden tab keeps one dirty
  * bit and runs once when it becomes visible, for a source whose own reads
- * already coalesce.
+ * already coalesce. With `live` (a view's `usePaneLive`), a view in a parked
+ * desktop tab counts as hidden too, and runs once when its tab shows; call it
+ * under that view's owner.
  *
  * The caller must dispose it.
  */
-export function createHiddenDeferral(run: () => void): {
+export function createHiddenDeferral(
+  run: () => void,
+  options: { live?: Accessor<boolean> } = {}
+): {
   request: () => void;
   dispose: () => void;
 } {
+  const { live } = options;
   let deferred = false;
-  const dispose = makeEventListener(document, 'visibilitychange', () => {
-    if (!deferred || document.visibilityState === 'hidden') return;
+  let disposed = false;
+  const hidden = () =>
+    document.visibilityState === 'hidden' || (live ? !untrack(live) : false);
+  const catchUp = () => {
+    if (disposed || !deferred || hidden()) return;
     deferred = false;
     run();
-  });
+  };
+  const removeListener = makeEventListener(
+    document,
+    'visibilitychange',
+    catchUp
+  );
+  if (live) createEffect(on(live, catchUp, { defer: true }));
   return {
     request: () => {
-      deferred = document.visibilityState === 'hidden';
+      deferred = hidden();
       if (!deferred) run();
     },
-    dispose,
+    dispose: () => {
+      disposed = true;
+      removeListener();
+    },
   };
 }

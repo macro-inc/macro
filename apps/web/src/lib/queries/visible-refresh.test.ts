@@ -1,4 +1,4 @@
-import { createSignal } from 'solid-js';
+import { createRoot, createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
   createHiddenDeferral,
@@ -144,4 +144,50 @@ it('stays quiet when shown with nothing deferred or after disposal', () => {
   setVisibility('visible');
   dispatch();
   expect(run).not.toHaveBeenCalled();
+});
+
+it('a view in a parked tab defers its requests and runs once with the latest on show', async () => {
+  const [live, setLive] = createSignal(true);
+  let latest = 0;
+  const seen: number[] = [];
+  const { deferral, dispose } = createRoot((dispose) => ({
+    deferral: createHiddenDeferral(() => seen.push(latest), { live }),
+    dispose,
+  }));
+  latest = 1;
+  deferral.request();
+  expect(seen).toEqual([1]);
+
+  setLive(false);
+  for (latest = 2; latest <= 5; latest += 1) deferral.request();
+  latest = 5;
+  await Promise.resolve();
+  expect(seen).toEqual([1]);
+
+  setLive(true);
+  expect(seen).toEqual([1, 5]);
+  // Nothing further deferred: showing again runs nothing.
+  setLive(false);
+  setLive(true);
+  expect(seen).toEqual([1, 5]);
+  deferral.dispose();
+  dispose();
+});
+
+it('a parked view in a hidden document waits for both', () => {
+  const [live, setLive] = createSignal(false);
+  const run = vi.fn();
+  const { deferral, dispose } = createRoot((dispose) => ({
+    deferral: createHiddenDeferral(run, { live }),
+    dispose,
+  }));
+  deferral.request();
+  setVisibility('hidden');
+  setLive(true);
+  expect(run).not.toHaveBeenCalled();
+  setVisibility('visible');
+  dispatch();
+  expect(run).toHaveBeenCalledOnce();
+  deferral.dispose();
+  dispose();
 });

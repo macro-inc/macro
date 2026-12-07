@@ -1,4 +1,5 @@
 import { usePending } from '@app/observability/flow';
+import { usePaneLive } from '@components/app/split-layout/pane-activity';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   type Accessor,
@@ -99,6 +100,8 @@ export function createPredicateQuery<T extends object>(options: {
    * holds no `soup.cache` phase of the flow. */
   pendingPhase?: false;
 }) {
+  // A view in a parked desktop tab reads once when its tab shows.
+  const live = usePaneLive();
   const [data, setData] = createSignal<LiveQuerySnapshot<T>>();
   const [status, setStatus] = createSignal<PredicateQueryStatus>('idle');
   const [error, setError] = createSignal<unknown>();
@@ -308,9 +311,10 @@ export function createPredicateQuery<T extends object>(options: {
         if (!running) runPromise = run();
       };
       requestRefresh = refresh;
-      // Every open tab shares one cache engine. A hidden tab keeps a dirty bit
-      // instead of reading on each revision; initial and explicit reads still run.
-      const deferral = createHiddenDeferral(refresh);
+      // Every open tab shares one cache engine. A hidden tab (or a parked
+      // desktop tab's view) keeps a dirty bit instead of reading on each
+      // revision; initial and explicit reads still run.
+      const deferral = createHiddenDeferral(refresh, { live });
       const unsubscribeChanges = host.onCacheChanged(
         (revision, changes) => {
           if (

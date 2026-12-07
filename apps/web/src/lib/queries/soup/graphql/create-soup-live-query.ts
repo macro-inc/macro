@@ -1,5 +1,6 @@
 import { usePendingEntityAppearance } from '@app/features/entity-appearance/queries/pending-appearance';
 import { usePending } from '@app/observability/flow';
+import { usePaneLive } from '@components/app/split-layout/pane-activity';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import type { CombinedError } from '@urql/core';
@@ -323,6 +324,8 @@ export function createSoupLiveQuery(
   options: Accessor<SoupLiveQueryOptions> = () => ({}),
   hooks: SoupLiveQueryHooks = {}
 ) {
+  // A list in a parked desktop tab evaluates once when its tab shows.
+  const paneLive = usePaneLive();
   const pendingDeleteKeys = usePendingGraphqlSoupDeleteKeys();
   const pendingAppearance = usePendingEntityAppearance();
   const offline = createBrowserOfflineSignal();
@@ -594,13 +597,17 @@ export function createSoupLiveQuery(
         on(cacheHostActive, (active) => {
           if (!active) return;
           let latestRevision: CacheRevision | undefined;
-          // Every open tab shares one cache engine. A hidden tab keeps a dirty bit
-          // instead of evaluating this list on each revision or engine replacement.
-          const deferral = createHiddenDeferral(() => {
-            if (latestRevision !== undefined)
-              setCurrentCacheRevision(latestRevision);
-            else fireAndForget(observeCurrentRevision(), 'soup-live-query');
-          });
+          // Every open tab shares one cache engine. A hidden tab (or a parked
+          // desktop tab's view) keeps a dirty bit instead of evaluating this
+          // list on each revision or engine replacement.
+          const deferral = createHiddenDeferral(
+            () => {
+              if (latestRevision !== undefined)
+                setCurrentCacheRevision(latestRevision);
+              else fireAndForget(observeCurrentRevision(), 'soup-live-query');
+            },
+            { live: paneLive }
+          );
           onGenerationReset = () => {
             latestRevision = undefined;
             deferral.request();
