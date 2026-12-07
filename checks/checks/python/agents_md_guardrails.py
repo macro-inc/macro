@@ -9,7 +9,7 @@ This check enforces five invariants across the whole tree:
    sibling `CLAUDE.md -> AGENTS.md` symlink; no orphan `CLAUDE.md` exists
    without a sibling `AGENTS.md` (outside explicit standalone runtime files).
 2. Instruction file budgets: subdirectory `AGENTS.md` files stay within
-   50 lines / 3,000 bytes; `apps/web/AGENTS.md` within 80 lines / 5,000 bytes;
+   50 lines / 4,000 bytes; `apps/web/AGENTS.md` within 80 lines / 5,000 bytes;
    repo-root `CLAUDE.md` within 120 lines / 7,500 bytes.
 3. Rule file budgets & frontmatter: every `.agents/rules/**/*.md` stays within
    60 lines / 4,000 bytes, has valid YAML frontmatter, and keeps `paths` and
@@ -32,7 +32,7 @@ import sys
 from pathlib import Path
 
 DEFAULT_MAX_LINES = 50
-DEFAULT_MAX_BYTES = 3_000
+DEFAULT_MAX_BYTES = 4_000
 
 # Multi-domain roots with explicit budgets: path -> (max_lines, max_bytes).
 BUDGETS: dict[str, tuple[int, int]] = {

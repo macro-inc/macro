@@ -70,13 +70,13 @@ class AgentsMdGuardrails(unittest.TestCase):
         code, out = self.run_check()
         self.assertEqual(code, 1)
         self.assertIn("crates/good/AGENTS.md: 53 lines", out)
-        self.assertIn("50 lines / 3,000 bytes", out)
+        self.assertIn("50 lines / 4,000 bytes", out)
 
     def test_exceeding_subdir_byte_budget_on_few_lines_fails(self) -> None:
-        (self.root / "crates/good/AGENTS.md").write_text("# good\n\n" + ("x" * 3100) + "\n")
+        (self.root / "crates/good/AGENTS.md").write_text("# good\n\n" + ("x" * 4100) + "\n")
         code, out = self.run_check()
         self.assertEqual(code, 1)
-        self.assertIn("crates/good/AGENTS.md: 3 lines / 3,109 bytes exceeds budget", out)
+        self.assertIn("crates/good/AGENTS.md: 3 lines / 4,109 bytes exceeds budget", out)
 
     def test_root_and_web_root_budgets_enforced(self) -> None:
         (self.root / "CLAUDE.md").write_text("# Root\n" + "".join(f"- {i}\n" for i in range(125)))
