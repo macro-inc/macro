@@ -1,10 +1,10 @@
 # `agent-browser <applied> <forwarder port> <chromium> <args...>`:
 # the agent's Chromium, started as root's snapshot <applied> says
 # (files/agent-browser-check, written just before; neither the sandbox nor
-# the browser network's user can write it). It always starts.
+# gost's user can write it). It always starts.
 #
 # - `{"agent": false}`: no agent on this computer; Chromium as given.
-# - `residential`: Chromium through `agent-browser-net`'s forwarder on
+# - `residential`: Chromium through the guest daemon's forwarder (gost) on
 #   127.0.0.1:<port>, which holds the proxy's credentials (Chromium never
 #   sees them), Macro's hosts bypassed, no QUIC, no WebRTC UDP outside the
 #   proxy, and the country's time zone and locale.

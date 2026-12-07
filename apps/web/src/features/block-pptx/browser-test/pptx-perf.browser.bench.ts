@@ -13,7 +13,10 @@ import { fileURLToPath } from 'node:url';
 import { test } from '@playwright/test';
 
 const CORPUS = fileURLToPath(
-  new URL('../../../../../../crates/pptx_engine/tests/corpus/', import.meta.url)
+  new URL(
+    '../../../../../../crates/engines/pptx/pptx_engine/tests/corpus/',
+    import.meta.url
+  )
 );
 
 function decks(): string[] {

@@ -5,12 +5,12 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use feature_flags::FeatureFlags;
-use macro_authorization::{AccountHolderOrInternal, MacroAuthorizationExtractor};
+use feature_flags_core::FeatureFlags;
+use macro_authorization_inbound::{AccountHolderOrInternal, MacroAuthorizationExtractor};
 use macro_middleware::tracking::ClientIp;
 use macro_user_id::user_id::MacroUserIdStr;
-use model::response::ErrorResponse;
 use serde_utils::urlencode::UrlEncoded;
+use shared_types::response::ErrorResponse;
 use url::Url;
 
 use crate::api::{
@@ -287,7 +287,7 @@ async fn connection_providers(
                     .await
                     .inspect_err(|_| tracing::warn!("IMAP connection rollout unavailable"))
                     .is_ok_and(|snapshot| {
-                        snapshot.is_enabled(models_email::service::link::IMAP_CONNECTIONS_FLAG)
+                        snapshot.is_enabled(email_types::service::link::IMAP_CONNECTIONS_FLAG)
                     }),
                 None => false,
             }
