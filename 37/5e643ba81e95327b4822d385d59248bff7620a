@@ -1,0 +1,51 @@
+tooling/xtask/crates/xtask_local/src/local/connector.rs
+  s_2a3e5fa0ce1a19::t_f7ca00d661b7fd 1-4,6-13,15-20,27-28,34,40,43-48,50-52,56-67,69-76,83-92,94-99,105-107,109-110,113-119,122-125,129-131,134-136,141-149,151-152,154-155,157-185,187-207,212-225,229-230,233-238,248,251,253,256-263,265-267,269-285,287,290-293,302,304,341-351,353-365,367,370,372
+tooling/xtask/crates/xtask_local/src/local/inventory.rs
+  s_2a3e5fa0ce1a19::t_ff63959c24dc3f 338-341,345
+tooling/xtask/crates/xtask_local/src/local/proxy/test.rs
+  s_2a3e5fa0ce1a19::t_b9b10451d1e716 594,601
+  s_2a3e5fa0ce1a19::t_6749f92cd10596 603,609
+tooling/xtask/crates/xtask_local/src/local/stack/test.rs
+  s_2a3e5fa0ce1a19::t_5644c04a8e54b7 19-22
+tooling/xtask/crates/xtask_local/src/local/resources.rs
+  s_2a3e5fa0ce1a19::t_ff63959c24dc3f 71-73
+tooling/xtask/crates/xtask_local/Cargo.toml
+  s_2a3e5fa0ce1a19::t_9bbba5fee9509b 29,31
+tooling/xtask/crates/xtask_local/src/local/localstack.rs
+  s_2a3e5fa0ce1a19::t_ff63959c24dc3f 75-78,115-116,127
+tooling/xtask/crates/xtask_local/src/local/stack.rs
+  s_2a3e5fa0ce1a19::t_5644c04a8e54b7 129
+tooling/xtask/crates/xtask_local/src/local/connector/test.rs
+  s_2a3e5fa0ce1a19::t_f39e38554f47d1 15-17,19,21-22,24-29,31-32,34-42,44-45,47,49-50,53-54,57-58,61-62,64-68,71,73-81,83-89,92-93,95,97-101,103-110,112-115,119,121-129
+tooling/xtask/crates/xtask_local/src/local/summary.rs
+  s_2a3e5fa0ce1a19::t_5644c04a8e54b7 179-180,182-183
+tooling/xtask/crates/xtask_local/src/local/gen_compose.rs
+  s_2a3e5fa0ce1a19::t_ff63959c24dc3f 122,130,192
+tooling/xtask/crates/xtask_local/src/local/env_layer.rs
+  s_2a3e5fa0ce1a19::t_ff63959c24dc3f 40-41,86-87,105,278
+  s_2a3e5fa0ce1a19::t_b01351ded13210 52
+tooling/xtask/crates/xtask_local/src/local/inventory/test.rs
+  s_2a3e5fa0ce1a19::t_f983c818fcc72b 7
+tooling/xtask/crates/xtask_local/src/local.rs
+  s_2a3e5fa0ce1a19::t_9bbba5fee9509b 1952
+tooling/xtask/crates/xtask_local/src/local/proxy.rs
+  s_2a3e5fa0ce1a19::t_ff63959c24dc3f 283-284,286
+Cargo.lock
+  s_2a3e5fa0ce1a19::t_c8e4f7ef0b6509 32112,32138
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "375e643ba81e95327b4822d385d59248bff7620a",
+  "prompts": {},
+  "sessions": {
+    "s_2a3e5fa0ce1a19": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d5935845-3f33-4ef1-b990-2d178f7d49e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
