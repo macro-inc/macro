@@ -1,8 +1,5 @@
 import { expect, type Page, test } from '@playwright/test';
-import {
-  openFixture,
-  serveFromNode,
-} from './serve-from-node';
+import { openFixture, serveFromNode } from './serve-from-node';
 
 test.beforeEach(({ page }) => serveFromNode(page));
 
