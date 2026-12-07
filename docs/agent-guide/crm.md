@@ -100,8 +100,7 @@ uses bounded contact pages in the desktop submenu and mobile drawer; Me and
 persisted/unknown selections are independent of the suggestion pages. Further
 pages list below the earlier ones as the end scrolls into view, and Only affects creators without clearing other
 facets or the fixed CRM association.
-Desktop/phone regression: `src/lib/core/internal/browser-test/list-filters.browser.e2e.ts`
-with stand-in data. Sales Email, Sales Notes and Sales Calls support
+Sales Email, Sales Notes and Sales Calls support
 last-updated/created/viewed sorting, newest/oldest direction, and date/none grouping.
 Sales Email defaults to last-update date groups; Sales Notes and Sales Calls start ungrouped. Date
 headings use the selected sort field and viewer-local time. Filter controls share one
@@ -263,11 +262,7 @@ stay in Notifications as notifications about the company that stays and open
 it at their message. The same
 merge is available through `POST /crm/merges/preview` then `POST /crm/merges`,
 the SDK's `crm.merges`, and the agent's PreviewMerge and MergeRecords tools.
-Verify with two throwaway companies on desktop and at phone width. The dialog's
-unanswered review and confirm, a refused review, keyboard focus and where it
-lands after closing, and a confirm held offline or online have a backend-free
-desktop/phone regression over scripted answers:
-`bunx playwright test --config src/features/crm/browser-test/playwright.config.ts merge-review.browser.e2e.ts`.
+Verify with two throwaway companies on desktop and at phone width.
 
 Duplicate people merge the same way from a People list: Merge in the selection
 toolbar, Merge people (several selected) or Merge with… (one) in a row's menu,
@@ -315,12 +310,6 @@ record navigation. Switch tabs and check the first title/search control is
 visible and tappable. Scroll to the end to check content clears the dock. Repeat
 at tablet width; desktop retains its usual spacing. An embedded record header
 consumes the top inset once, so its content must not add it again.
-
-The account-free browser layout regression is
-`bunx playwright test --config src/features/crm/browser-test/playwright.config.ts mobile-insets.browser.e2e.ts`
-from `apps/web`. It mounts the production layout components with local content
-at phone, tablet, and desktop sizes; authenticated route and native-device
-checks remain separate.
 
 On desktop, clicking a company or a person in the list (or pressing Enter on a
 focused row) opens its details inside the CRM workspace, keeping the left
@@ -520,20 +509,7 @@ Verify successful changes update open People, Companies, Team and ordinary Cmd-K
 late responses must not reintroduce archived rows or hide restored rows with an
 old empty page. Returning to a cached company
 must show confirmed embedded contacts. Failed reads after a successful save must not
-claim the save failed. Run the actual-control desktop/phone fixture with
-`bunx playwright test --config src/features/crm/browser-test/archive/playwright.config.ts`.
-
-The archived-People discovery check is
-`bunx playwright test --config src/features/crm/browser-test/people/playwright.config.ts`
-from `apps/web`. It covers desktop/phone discovery, server-side search and cursor
-paging, query errors, unfiled records, hidden-parent behavior, rejected writes,
-member filter injection, and account/team/list transitions with synthetic data.
-
-The backend-free browser check is
-`bunx playwright test --config src/features/crm/browser-test/playwright.config.ts visibility.browser.e2e.ts`
-from `apps/web`. It exercises cancellation, pending/error handling, restoration,
-permissions, and changing records with an open confirmation on desktop, phone,
-and tablet.
+claim the save failed.
 
 Their information panel is the same floating bubble. On a pane at least 960px
 wide it opens beside the record on each visit and the overview pads so the
@@ -1140,9 +1116,7 @@ Trash with the rest, and the toast counts it. Sharing again leaves the Trash alo
 changes the blacklists. The SDK has the same through `crm.sharedMailboxes`
 and `crm.trash`.
 
-Verify with `bunx playwright test --config src/features/crm/browser-test/privacy/playwright.config.ts removal.browser.e2e.ts`
-from `apps/web` (desktop and phone, in-memory removals; CI doesn't run it). On a
-local stack, seed sources for a mailbox, stop sharing, remove, and restore one
+On a local stack, seed sources for a mailbox, stop sharing, remove, and restore one
 company and then all; use made-up `example.*` domains and never a real mailbox.
 
 ### Exclude one thread from CRM

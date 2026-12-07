@@ -1,5 +1,4 @@
 import type { SoupGroupHeaderRow } from '@app/features/soup';
-import { UserIcon } from '@core/component/UserIcon';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -10,6 +9,7 @@ import { useListLayout } from '@entity/composed/list-entity/shared';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import ProjectIcon from '@icon/system/regular/cube.svg';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property';
+import { AssigneeAvatar } from '@property/agent-assignee/AgentPortrait';
 import { EntityDisplayName } from '@property/component/EntityDisplayName';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { PropertyEmptyIcon } from '@property/extractors/PropertyEmpty';
@@ -186,7 +186,7 @@ export function TaskGroupHeader(props: {
                       />
                     </Match>
                     <Match when={props.groupBy === 'assignee'}>
-                      <UserIcon
+                      <AssigneeAvatar
                         id={props.row.groupId}
                         size="sm"
                         suppressClick

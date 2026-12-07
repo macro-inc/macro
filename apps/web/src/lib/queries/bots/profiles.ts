@@ -152,3 +152,17 @@ export function useLiveBotSender(
     };
   };
 }
+
+/**
+ * An agent's name for a principal (`bot|<uuid>`), read once outside a
+ * component, such as for a question asked after a drag; "Agent" when it
+ * can't be read.
+ */
+export async function agentDisplayName(principalId: string): Promise<string> {
+  const firstParty = firstPartyBotName(principalId);
+  if (firstParty) return firstParty;
+  const profile = await botProfileLoader
+    .load(principalId.replace(/^bot\|/, ''))
+    .catch(() => null);
+  return profile?.name ?? 'Agent';
+}

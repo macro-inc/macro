@@ -63301,6 +63301,10 @@
             "type": ["string", "null"],
             "format": "uuid",
             "description": "Root identifier for a reply; absent for a root."
+          },
+          "triggered_by": {
+            "type": ["string", "null"],
+            "description": "User whose invocation produced a bot's attachments: the message's\n`triggered_by` when its own bot sender added them."
           }
         }
       },
@@ -63691,6 +63695,10 @@
             "type": ["string", "null"],
             "format": "uuid",
             "description": "Root identifier for a reply; absent for a root."
+          },
+          "triggered_by": {
+            "type": ["string", "null"],
+            "description": "User whose invocation produced a bot's post; absent for a person's\npost, an autonomous bot's, and facts published before it was added."
           }
         }
       },
@@ -63971,6 +63979,10 @@
           "sender": {
             "$ref": "#/components/schemas/ChannelSender",
             "description": "Author, including bot principals."
+          },
+          "silent": {
+            "type": "boolean",
+            "description": "Posted without notifying anyone (`PostMessageNotificationPolicy::Silent`).\nAn agent's silent post is not news yet: a placeholder or a step on the\nway, whose finished reply arrives later as `completed_reply`."
           },
           "thread_id": {
             "type": ["string", "null"],
@@ -76239,6 +76251,11 @@
                 "format": "date-time",
                 "description": "Creation timestamp."
               },
+              "folderId": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "Backing Drive folder id (`\"Project\".id`), when provisioned."
+              },
               "id": {
                 "type": "string",
                 "format": "uuid",
@@ -76251,6 +76268,11 @@
               "ownerId": {
                 "type": "string",
                 "description": "Initiative owner."
+              },
+              "parentFolderId": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "Immediate parent Drive folder id (`\"Project\".parentId`), when nested."
               },
               "updatedAt": {
                 "type": "string",
@@ -76707,6 +76729,17 @@
             "type": "object",
             "required": ["id", "name", "ownerId", "createdAt", "updatedAt"],
             "properties": {
+              "appearance": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EntityAppearance",
+                    "description": "Entity-owned icon and color overrides (populated from the linked initiative for backing folders)."
+                  }
+                ]
+              },
               "createdAt": {
                 "type": "string",
                 "format": "date-time",
@@ -76721,6 +76754,11 @@
                 "type": "string",
                 "format": "uuid",
                 "description": "The id of the project"
+              },
+              "initiativeId": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "Linked initiative (user-facing Project) id when this folder backs a Project."
               },
               "name": {
                 "type": "string",
