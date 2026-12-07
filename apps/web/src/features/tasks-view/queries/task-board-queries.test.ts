@@ -1,6 +1,7 @@
 import { createSoupEntityRow } from '@app/features/soup/collection/rows';
 import { PROPERTY_OPTION_IDS } from '@property/constants';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import type { PropertyOption } from '@property/types';
 import { createRoot } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createDateBucketBoundaries } from '../core/task-due-date';
@@ -89,6 +90,46 @@ it('allows task editing without a permission prefetch and keeps missing-row guar
     false
   );
   expect(fixture.projectIds).toEqual([]);
+});
+
+it('rejects status destinations that the status picker cannot assign', async () => {
+  const future: PropertyOption = {
+    id: 'f0000000-0000-4000-8000-000000000001',
+    property_definition_id: SYSTEM_PROPERTY_IDS.STATUS,
+    display_order: 5,
+    value: { type: 'string', value: 'Future status' },
+    status: { category: 'started' },
+    color: null,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  };
+  fixture.definitions = {
+    isSuccess: true,
+    data: [
+      {
+        definition: boardProperty(
+          SYSTEM_PROPERTY_IDS.STATUS,
+          null,
+          'SELECT_STRING'
+        ).definition,
+        property_options: [future],
+      },
+    ],
+  };
+  const source = setup();
+
+  expect(source.actions.canMoveTo('status', future.id)).toBe(false);
+  await expect(
+    source.actions.save(
+      {
+        id: 'one',
+        fromLane: PROPERTY_OPTION_IDS.STATUS.NOT_STARTED,
+        toLane: future.id,
+      },
+      'status'
+    )
+  ).rejects.toThrow('no longer editable');
+  expect(fixture.save).not.toHaveBeenCalled();
 });
 
 it('blocks overlapping property writes and restores editability when a write fails', async () => {
