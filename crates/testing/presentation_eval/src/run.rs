@@ -45,6 +45,17 @@ const PRICES: &[(&str, f64, f64, f64, f64)] = &[
     ("claude-opus-5-5", 4.0, 20.0, 0.20, 5.0),
 ];
 
+/// Dollars a run is assumed to have cost when the agent loop metered none
+/// of it: it records a prompt's usage when the prompt ends, so a run that
+/// fails mid-prompt (such as at the turn limit) reports none. Counted toward
+/// `--max-cost` so the cap holds; reported separately.
+const UNMETERED_RUN_ESTIMATE_USD: f64 = 0.75;
+
+/// Turns a run may take, as a multiple of its tool-call budget. The budget
+/// itself is a check (`tool_budget`); stopping the loop at it would lose the
+/// run's usage.
+const TURN_LIMIT_FACTOR: usize = 3;
+
 /// The billed tokens of one model call, as the agent loop meters them.
 #[derive(Clone, Copy, Debug, Default, Serialize, PartialEq, Eq)]
 pub struct Billed {
@@ -196,6 +207,9 @@ pub struct CaseRun {
     /// What judging the reply (`reply_says` checks) cost, in dollars.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reply_judge_cost_usd: Option<f64>,
+    /// The agent loop metered none of the run (it failed mid-prompt);
+    /// `--max-cost` counts it at an estimate.
+    pub unmetered: bool,
 }
 
 /// A whole run.
@@ -211,6 +225,9 @@ pub struct Report {
     pub runs: usize,
     /// Dollars, when known.
     pub cost_usd: f64,
+    /// Runs the agent loop metered none of, each counted toward `--max-cost`
+    /// at an estimate.
+    pub unmetered_runs: usize,
     /// Median seconds per run.
     pub median_seconds: f64,
     /// Every run.
@@ -270,7 +287,7 @@ async fn run_case(
     let tally = Arc::new(Tally::default());
     let mut agent_loop = AgentLoop::new(tally.clone())
         .with_model(model)
-        .with_max_turns(case.budget.max_tool_calls as usize + 1)
+        .with_max_turns(case.budget.max_tool_calls as usize * TURN_LIMIT_FACTOR + 1)
         .with_genai_telemetry(false);
     if is_gemini_model(model) {
         agent_loop = agent_loop.with_gemini_replay(GeminiReplaySession::new(Vec::new()), None)?;
@@ -343,8 +360,23 @@ async fn run_case(
             Vec::new()
         }
     };
+    let mut checks = checks;
+    if !checks.is_empty() {
+        let used = calls.len();
+        let allowed = case.budget.max_tool_calls as usize;
+        checks.push(CheckResult {
+            kind: "tool_budget".to_owned(),
+            passed: used <= allowed,
+            detail: if used <= allowed {
+                String::new()
+            } else {
+                format!("{used} tool calls, budget {allowed}")
+            },
+        });
+    }
     let passed = error.is_none() && !checks.is_empty() && checks.iter().all(|c| c.passed);
     let billed: Vec<Billed> = tally.0.lock().map(|c| c.clone()).unwrap_or_default();
+    let unmetered = billed.is_empty() && input == 0 && output == 0;
     let run = CaseRun {
         id: case.id.clone(),
         passed,
@@ -380,6 +412,7 @@ async fn run_case(
         reply: reply.trim().to_owned(),
         judge: None,
         reply_judge_cost_usd: None,
+        unmetered,
     };
     let golden = Golden {
         model: model.to_owned(),
@@ -452,6 +485,7 @@ pub async fn run_cases(options: RunOptions) -> anyhow::Result<bool> {
         passed: 0,
         runs: 0,
         cost_usd: 0.0,
+        unmetered_runs: 0,
         median_seconds: 0.0,
         cases: Vec::new(),
         skipped: Vec::new(),
@@ -470,7 +504,9 @@ pub async fn run_cases(options: RunOptions) -> anyhow::Result<bool> {
             Err(e) => return Err(e.into()),
         };
         for _ in 0..options.repeat {
-            let spent = report.cost_usd + report.judged.as_ref().map_or(0.0, |j| j.cost_usd);
+            let spent = report.cost_usd
+                + report.judged.as_ref().map_or(0.0, |j| j.cost_usd)
+                + report.unmetered_runs as f64 * UNMETERED_RUN_ESTIMATE_USD;
             if spent >= options.max_cost {
                 eprintln!("stopping: ${spent:.2} spent");
                 break 'cases;
@@ -543,6 +579,7 @@ pub async fn run_cases(options: RunOptions) -> anyhow::Result<bool> {
             report.runs += 1;
             report.passed += usize::from(run.passed);
             report.cost_usd += run.cost_usd.unwrap_or(0.0);
+            report.unmetered_runs += usize::from(run.unmetered);
             report.cases.push(run);
         }
     }
