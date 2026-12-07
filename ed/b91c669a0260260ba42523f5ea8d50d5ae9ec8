@@ -1,0 +1,22 @@
+crates/connector/connector/outbound/src/postgres/sessions.rs
+  s_849bd55d69b38b::t_689d3196610ac1 22-24,63,97,126,142,168,173
+crates/connector/connector/outbound/src/postgres.rs
+  s_849bd55d69b38b::t_689d3196610ac1 24,31-38
+  s_849bd55d69b38b::t_8a9093ef88d2d2 39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "edb91c669a0260260ba42523f5ea8d50d5ae9ec8",
+  "prompts": {},
+  "sessions": {
+    "s_849bd55d69b38b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c95e18cf-c7b8-442f-950d-834f0f1ec191",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
