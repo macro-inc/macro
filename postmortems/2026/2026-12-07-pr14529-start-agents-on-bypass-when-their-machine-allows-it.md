@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14529
 title: "fix(agents): start agents on bypass when their machine allows it"
 date: 2026-12-07
 area: "agents"
@@ -18,7 +18,7 @@ source: written
 
 # fix(agents): start agents on bypass when their machine allows it
 
-[#0](https://github.com/macro-inc/macro/pull/0).
+[#14529](https://github.com/macro-inc/macro/pull/14529).
 
 ## Symptom
 
