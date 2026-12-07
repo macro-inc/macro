@@ -32,6 +32,17 @@ pub struct CatalogApp {
     pub categories: Vec<String>,
 }
 
+/// Which apps a catalog search covers.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum CatalogScope {
+    /// Every app the user can connect, through any source.
+    #[default]
+    All,
+    /// Only apps a native source serves (an overlaid vendor MCP server, or
+    /// GitHub's account link): never the hosted directory or Macro Connect.
+    Native,
+}
+
 /// One page of the catalog, most popular first.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CatalogPage {
@@ -97,11 +108,12 @@ pub trait AppDirectory: Send + Sync {
 
 /// Browsing the catalog of connectable apps.
 pub trait ConnectorCatalogService: Send + Sync + 'static {
-    /// A page of apps matching `search` by name, or of every app. `limit`
-    /// is clamped to 1..=50 and defaults to 20.
+    /// A page of apps in `scope` matching `search` by name, or of every
+    /// app in it. `limit` is clamped to 1..=50 and defaults to 20.
     fn search(
         &self,
         user: &MacroUserIdStr<'static>,
+        scope: CatalogScope,
         search: Option<&str>,
         cursor: Option<&str>,
         limit: Option<u32>,
@@ -119,6 +131,7 @@ pub trait ConnectorCatalogService: Send + Sync + 'static {
 /// The catalog over a directory, with statuses from the connection rules.
 pub struct Catalog<C> {
     directory: Arc<dyn AppDirectory>,
+    native: Arc<dyn AppDirectory>,
     connections: C,
 }
 
@@ -126,6 +139,7 @@ impl<C: Clone> Clone for Catalog<C> {
     fn clone(&self) -> Self {
         Self {
             directory: self.directory.clone(),
+            native: self.native.clone(),
             connections: self.connections.clone(),
         }
     }
@@ -133,11 +147,21 @@ impl<C: Clone> Clone for Catalog<C> {
 
 impl<C> Catalog<C> {
     /// The catalog over `directory`, asking `connections` for statuses.
+    /// `directory` also answers [`CatalogScope::Native`] until
+    /// [`Self::with_native`] names the native-only directory.
     pub fn new(directory: Arc<dyn AppDirectory>, connections: C) -> Self {
         Self {
+            native: directory.clone(),
             directory,
             connections,
         }
+    }
+
+    /// The directory that answers [`CatalogScope::Native`].
+    #[must_use]
+    pub fn with_native(mut self, native: Arc<dyn AppDirectory>) -> Self {
+        self.native = native;
+        self
     }
 }
 
@@ -146,13 +170,18 @@ impl<C: McpConnectionsService> ConnectorCatalogService for Catalog<C> {
     async fn search(
         &self,
         user: &MacroUserIdStr<'static>,
+        scope: CatalogScope,
         search: Option<&str>,
         cursor: Option<&str>,
         limit: Option<u32>,
     ) -> Result<CatalogPage> {
         let search = search.map(str::trim).filter(|search| !search.is_empty());
         let limit = limit.unwrap_or(DEFAULT_PAGE_SIZE).clamp(1, MAX_PAGE_SIZE);
-        let page = self.directory.search(user, search, cursor, limit).await?;
+        let directory = match scope {
+            CatalogScope::All => &self.directory,
+            CatalogScope::Native => &self.native,
+        };
+        let page = directory.search(user, search, cursor, limit).await?;
         tracing::Span::current().record("apps", page.apps.len());
 
         Ok(page)

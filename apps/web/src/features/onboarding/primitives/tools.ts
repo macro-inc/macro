@@ -1,13 +1,13 @@
 import {
+  ONBOARDING_FEATURED_TOOLS,
   ONBOARDING_HIDDEN_TOOLS,
-  ONBOARDING_PRIORITY_TOOLS,
 } from '../core/tools';
 
 const priority = new Map<string, number>(
-  ONBOARDING_PRIORITY_TOOLS.map(([slug], index) => [slug, index])
+  ONBOARDING_FEATURED_TOOLS.map(({ slug }, index) => [slug, index])
 );
 
-/** Keep the rest in directory order, with one card per provider on every page. */
+/** Keep the rest in catalog order, with one card per provider on every page. */
 export function orderOnboardingTools<T extends { slug: string }>(
   tools: readonly T[]
 ): T[] {

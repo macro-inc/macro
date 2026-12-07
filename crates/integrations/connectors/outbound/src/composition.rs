@@ -238,12 +238,20 @@ pub fn compose(
 
     let overlays = SharedOverlays(Arc::new(PgOverlayCatalog::new(pool)));
     let flag = SharedFlag(Arc::new(CachedMacroConnectEnabledFlag::new(flags)));
+    let shipped = Arc::new(ShippedMetadata::load()?);
     let native_directory = NativeAppDirectory::new(
         overlays.clone(),
         flag.clone(),
         connect_catalog,
-        Arc::new(ShippedMetadata::load()?),
+        Arc::clone(&shipped),
     );
+    // The native scope: overlaid apps and GitHub, without Connect's apps.
+    let native_only: Arc<dyn AppDirectory> = Arc::new(NativeAppDirectory::new(
+        overlays.clone(),
+        flag.clone(),
+        None,
+        shipped,
+    ));
     let directory: Arc<dyn AppDirectory> = match &pipedream {
         Some(client) => Arc::new(MergedAppDirectory::new(
             native_directory,
@@ -260,7 +268,7 @@ pub fn compose(
     );
 
     Ok(Composed {
-        catalog: Catalog::new(directory, connectors.clone()),
+        catalog: Catalog::new(directory, connectors.clone()).with_native(native_only),
         sign_ins: ServerSignIns::new(Arc::new(sign_in), overlays),
         connectors,
     })

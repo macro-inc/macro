@@ -168,14 +168,17 @@ async fn search_trims_the_query_and_clamps_the_page_size() {
     let owner = user("owner");
 
     catalog
-        .search(&owner, Some("  "), None, None)
+        .search(&owner, CatalogScope::All, Some("  "), None, None)
         .await
         .unwrap();
     catalog
-        .search(&owner, Some(" lin "), None, Some(500))
+        .search(&owner, CatalogScope::All, Some(" lin "), None, Some(500))
         .await
         .unwrap();
-    catalog.search(&owner, None, None, Some(0)).await.unwrap();
+    catalog
+        .search(&owner, CatalogScope::All, None, None, Some(0))
+        .await
+        .unwrap();
 
     assert_eq!(
         *directory.searches.lock().unwrap(),
@@ -184,5 +187,25 @@ async fn search_trims_the_query_and_clamps_the_page_size() {
             (Some("lin".to_owned()), MAX_PAGE_SIZE),
             (None, 1),
         ]
+    );
+}
+
+#[tokio::test]
+async fn the_native_scope_searches_only_the_native_directory() {
+    let fake = FakeConnectors::new();
+    let all = FakeDirectory::new(0);
+    let native = FakeDirectory::new(0);
+    let catalog = catalog(&fake, all.clone()).with_native(native.clone());
+    let owner = user("owner");
+
+    catalog
+        .search(&owner, CatalogScope::Native, Some("lin"), None, None)
+        .await
+        .unwrap();
+
+    assert!(all.searches.lock().unwrap().is_empty());
+    assert_eq!(
+        *native.searches.lock().unwrap(),
+        vec![(Some("lin".to_owned()), DEFAULT_PAGE_SIZE)]
     );
 }

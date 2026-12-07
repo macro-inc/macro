@@ -1,4 +1,5 @@
 export {
+  type CatalogScope,
   type ConnectorCatalogSearch,
   createConnectorCatalogSearch,
   useConnectorCatalogIconsQuery,

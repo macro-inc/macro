@@ -71,7 +71,7 @@ async fn a_server_added_through_the_composed_services_is_usable(pool: PgPool) {
     fixtures(path = "../../fixtures", scripts("users"))
 )]
 async fn the_routes_get_a_catalog_and_sign_ins_over_the_same_services(pool: PgPool) {
-    use connectors_core::discovery::ConnectorCatalogService;
+    use connectors_core::discovery::{CatalogScope, ConnectorCatalogService};
     use connectors_core::sign_in::ServerSignInService;
 
     let (config, redis, auth_service) = setup();
@@ -82,7 +82,7 @@ async fn the_routes_get_a_catalog_and_sign_ins_over_the_same_services(pool: PgPo
     // with its shipped name, description, icon and categories.
     let page = composed
         .catalog
-        .search(&owner, Some("airtable"), None, None)
+        .search(&owner, CatalogScope::All, Some("airtable"), None, None)
         .await
         .unwrap();
     let airtable = page
@@ -96,11 +96,18 @@ async fn the_routes_get_a_catalog_and_sign_ins_over_the_same_services(pool: PgPo
     assert!(!airtable.categories.is_empty());
     let browsed = composed
         .catalog
-        .search(&owner, None, None, Some(50))
+        .search(&owner, CatalogScope::All, None, None, Some(50))
         .await
         .unwrap();
     assert_eq!(browsed.apps.len(), 50);
     assert!(browsed.next_cursor.is_some());
+    // The native scope lists the same native apps, GitHub's link among them.
+    let native = composed
+        .catalog
+        .search(&owner, CatalogScope::Native, Some("git"), None, None)
+        .await
+        .unwrap();
+    assert!(native.apps.iter().any(|app| app.id == ConnectorId::github()));
     // The account link's GitHub is in it; an app only Pipedream serves is
     // not, since nothing could connect it.
     let github = composed

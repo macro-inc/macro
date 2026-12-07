@@ -19,4 +19,10 @@ export type BrowseConnectorCatalogParams = {
    * @minimum 0
    */
   limit?: number;
+  /**
+ * List only apps Macro serves natively (the vendor's own MCP server,
+or GitHub's account link), never through the hosted directory or
+Macro Connect.
+ */
+  native?: boolean;
 };

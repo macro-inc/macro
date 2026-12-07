@@ -4,62 +4,77 @@ export const ONBOARDING_HIDDEN_TOOLS: ReadonlySet<string> = new Set([
   'google_calendar',
 ]);
 
-/** Exact directory slugs and display names, in our preferred browse order. */
-export const ONBOARDING_PRIORITY_TOOLS = [
-  ['linear', 'Linear'],
-  ['notion', 'Notion'],
-  ['slack', 'Slack'],
-  // Common startup workflows.
-  ['posthog', 'PostHog'],
-  ['stripe', 'Stripe'],
-  ['github', 'GitHub'],
-  ['figma', 'Figma'],
-  ['intercom', 'Intercom'],
-  ['hubspot', 'HubSpot'],
-  ['airtable_oauth', 'Airtable'],
-  // Small-business operations.
-  ['quickbooks', 'QuickBooks'],
-  ['xero_accounting_api', 'Xero'],
-  ['shopify', 'Shopify'],
-  ['mailchimp', 'Mailchimp'],
-  ['zendesk', 'Zendesk'],
-  ['calendly_v2', 'Calendly'],
-  ['asana', 'Asana'],
-  ['trello', 'Trello'],
-] as const;
-
-/** Macro owns GitHub account linking; this entry does not depend on Pipedream. */
+/** Macro owns GitHub account linking; this entry does not depend on the catalog. */
 export const NATIVE_GITHUB_TOOL = {
   slug: 'github',
   name: 'GitHub',
   iconUrl: null,
 };
 
-/** Pipedream directory metadata verified against the production catalog 2026-10-12.
- * Refresh when changing featured apps; normal browse/search metadata remains live. */
-const FEATURED_ICONS: Readonly<Record<string, string>> = {
-  posthog: 'https://assets.pipedream.net/s.v0/app_mo7h7A/logo/orig',
-  notion: 'https://assets.pipedream.net/s.v0/app_X7Lhxr/logo/orig',
-  linear: 'https://assets.pipedream.net/s.v0/app_X7Lh0L/logo/orig',
-  stripe: 'https://assets.pipedream.net/s.v0/app_OD5hrX/logo/orig',
-  slack: 'https://assets.pipedream.net/s.v0/app_M0hv7G/logo/orig',
-  intercom: 'https://assets.pipedream.net/s.v0/app_1pbh0B/logo/orig',
-  figma: 'https://assets.pipedream.net/s.v0/app_OkrhRR/logo/orig',
-  hubspot: 'https://assets.pipedream.net/s.v0/app_OkrhlP/logo/orig',
-  mailchimp: 'https://assets.pipedream.net/s.v0/app_mE7h2q/logo/orig',
-  shopify: 'https://assets.pipedream.net/s.v0/app_X7Lhpm/logo/orig',
-  airtable_oauth: 'https://assets.pipedream.net/s.v0/app_XBxhAl/logo/orig',
-  xero_accounting_api: 'https://assets.pipedream.net/s.v0/app_1dBh9j/logo/orig',
-  zendesk: 'https://assets.pipedream.net/s.v0/app_1pbhGX/logo/orig',
-  asana: 'https://assets.pipedream.net/s.v0/app_OVWhPX/logo/orig',
-  calendly_v2: 'https://assets.pipedream.net/s.v0/app_Oz6h0D/logo/orig',
-  quickbooks: 'https://assets.pipedream.net/s.v0/app_m02hWG/logo/orig',
-  trello: 'https://assets.pipedream.net/s.v0/app_168hnX/logo/orig',
-};
-export const ONBOARDING_FEATURED_TOOLS = ONBOARDING_PRIORITY_TOOLS.map(
-  ([slug, name]) => ({
-    slug,
-    name,
-    iconUrl: FEATURED_ICONS[slug] ?? null,
-  })
-);
+/**
+ * Apps shown first, before the native catalog loads, in our preferred browse
+ * order. Every one is an app Macro serves natively (its vendor's own MCP
+ * server, or GitHub's account link), never through a hosted directory or
+ * Macro Connect. Names and icons are the native catalog's
+ * (`native_apps.json` in the connectors crate); a test keeps them equal.
+ */
+export const ONBOARDING_FEATURED_TOOLS: readonly {
+  slug: string;
+  name: string;
+  iconUrl: string | null;
+}[] = [
+  {
+    slug: 'linear',
+    name: 'Linear',
+    iconUrl: 'https://linear.app/static/apple-touch-icon.png?v=2',
+  },
+  {
+    slug: 'notion',
+    name: 'Notion',
+    iconUrl: 'https://www.notion.com/front-static/logo-ios.png',
+  },
+  NATIVE_GITHUB_TOOL,
+  // Common startup workflows.
+  { slug: 'posthog', name: 'PostHog', iconUrl: null },
+  {
+    slug: 'stripe',
+    name: 'Stripe',
+    iconUrl:
+      'https://images.stripeassets.com/fzn2n1nzq965/4vVgZi0ZMoEzOhkcv7EVwK/8cce6fdcf2733b2ec8e99548908847ed/favicon.png?w=180&h=180',
+  },
+  { slug: 'sentry', name: 'Sentry', iconUrl: 'https://sentry.io/favicon.ico' },
+  {
+    slug: 'airtable_oauth',
+    name: 'Airtable',
+    iconUrl: 'https://www.airtable.com/favicon.ico',
+  },
+  // Small-business operations.
+  {
+    slug: 'monday',
+    name: 'monday.com',
+    iconUrl:
+      'https://cdn.prod.website-files.com/656da6fea306219773d04208/65af6bd6e742d497b5f23f69_645898132bbaac20f1963919_256x256.png',
+  },
+  {
+    slug: 'zendesk',
+    name: 'Zendesk',
+    iconUrl:
+      'https://d1eipm3vz40hy0.cloudfront.net/images/logos/favicons/zendesk-icon-57.png',
+  },
+  {
+    slug: 'calendly_v2',
+    name: 'Calendly',
+    iconUrl: 'https://calendly.com/media/favicon/apple-touch-icon.png',
+  },
+  {
+    slug: 'trello',
+    name: 'Trello',
+    iconUrl: 'https://www.trello.com/favicon.ico',
+  },
+  {
+    slug: 'dropbox',
+    name: 'Dropbox',
+    iconUrl:
+      'https://cfl.dropboxstatic.com/static/metaserver/static/images/favicon.ico',
+  },
+];

@@ -576,3 +576,22 @@ async fn the_catalog_lists_apps_by_key() {
         })
     );
 }
+
+#[tokio::test]
+async fn the_native_catalog_lists_only_native_apps() {
+    let harness = harness(&FakeConnectors::new());
+
+    let (status, page) = harness
+        .send("GET", "/connectors/catalog?native=true", "owner", None)
+        .await;
+
+    assert_eq!(status, StatusCode::OK);
+    let slugs: Vec<_> = page["apps"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|app| app["slug"].clone())
+        .collect();
+    assert_eq!(slugs, vec![json!("linear")]);
+    assert_eq!(page["nextCursor"], json!(null));
+}

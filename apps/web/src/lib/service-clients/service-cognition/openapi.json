@@ -1245,6 +1245,15 @@
               "format": "int32",
               "minimum": 0
             }
+          },
+          {
+            "name": "native",
+            "in": "query",
+            "description": "List only apps Macro serves natively (the vendor's own MCP server,\nor GitHub's account link), never through the hosted directory or\nMacro Connect.",
+            "required": false,
+            "schema": {
+              "type": "boolean"
+            }
           }
         ],
         "responses": {

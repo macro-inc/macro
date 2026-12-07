@@ -4,7 +4,8 @@ export const connectorKeys = createQueryKeys('connectors', {
   list: null,
   /** An account the viewer manages (an agent teammate), by its user id. */
   managed: (account: string) => [account],
-  catalog: (search: string) => [search],
+  /** `native` lists only apps Macro serves natively. */
+  catalog: (search: string, native: boolean) => [search, native],
   catalogIcons: null,
 });
 

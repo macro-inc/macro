@@ -3715,6 +3715,12 @@ export type BrowseConnectorCatalogData = {
          * Page size, 1 to 50 (default 20).
          */
         limit?: number;
+        /**
+         * List only apps Macro serves natively (the vendor's own MCP server,
+         * or GitHub's account link), never through the hosted directory or
+         * Macro Connect.
+         */
+        native?: boolean;
     };
     url: '/connectors/catalog';
 };

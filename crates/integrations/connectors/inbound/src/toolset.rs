@@ -9,7 +9,7 @@ use ai_toolset::{
     ToolCallError, ToolResult,
 };
 use async_trait::async_trait;
-use connectors_core::discovery::ConnectorCatalogService;
+use connectors_core::discovery::{CatalogScope, ConnectorCatalogService};
 use connectors_core::models::{AddedBy, ConnectorId, ConnectorsError, ServerUrl};
 use connectors_core::service::ConnectionManagementService;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -184,7 +184,13 @@ impl DiscoverConnectors {
                     ));
                 }
                 let page = catalog
-                    .search(user, Some(query), None, Some(SEARCH_PAGE_SIZE))
+                    .search(
+                        user,
+                        CatalogScope::All,
+                        Some(query),
+                        None,
+                        Some(SEARCH_PAGE_SIZE),
+                    )
                     .await
                     .map_err(|error| tool_error(error, "Could not search the catalog."))?;
                 DiscoveryResult::Search {

@@ -1,12 +1,20 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import { createConnectorCatalogSearch } from '@queries/connectors';
-import { NATIVE_GITHUB_TOOL, ONBOARDING_FEATURED_TOOLS } from '../core/tools';
+import { ONBOARDING_FEATURED_TOOLS } from '../core/tools';
 
-/** Stable featured metadata plus one paginated, searchable live directory. */
+const FEATURED_SLUGS: ReadonlySet<string> = new Set(
+  ONBOARDING_FEATURED_TOOLS.map((tool) => tool.slug)
+);
+
+/**
+ * Stable featured apps plus one paginated, searchable catalog of the apps
+ * Macro serves natively: onboarding never offers an app that would connect
+ * through a hosted directory or Macro Connect.
+ */
 export function createOnboardingToolCatalog() {
-  const catalog = createConnectorCatalogSearch(
-    () => new Set<string>([NATIVE_GITHUB_TOOL.slug])
-  );
+  // Featured apps keep their own entry, so the catalog's copy of one never
+  // shows beside it, on a search either.
+  const catalog = createConnectorCatalogSearch(() => FEATURED_SLUGS, 'native');
   return {
     search: catalog.searchInput,
     setSearch: catalog.onSearchInput,
@@ -19,14 +27,11 @@ export function createOnboardingToolCatalog() {
         : ONBOARDING_FEATURED_TOOLS;
       return [
         ...featured,
-        ...catalog
-          .entries()
-          .filter((entry) => entry.slug !== NATIVE_GITHUB_TOOL.slug)
-          .map((entry) => ({
-            slug: entry.slug,
-            name: entry.name,
-            iconUrl: entry.iconUrl ?? null,
-          })),
+        ...catalog.entries().map((entry) => ({
+          slug: entry.slug,
+          name: entry.name,
+          iconUrl: entry.iconUrl ?? null,
+        })),
       ];
     },
     fetching: () => catalog.query.isFetching,

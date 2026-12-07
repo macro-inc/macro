@@ -4,34 +4,32 @@ import { orderOnboardingTools } from './tools';
 const tools = (slugs: string[]) => slugs.map((slug) => ({ slug }));
 
 describe('onboarding tool ordering', () => {
-  it('puts the three pinned apps, startup apps, and business apps before infrastructure', () => {
+  it('puts the pinned apps, startup apps, and business apps before the rest', () => {
     expect(
       orderOnboardingTools(
         tools([
-          'supabase',
-          'mysql',
-          'quickbooks',
+          'webflow',
+          'paypal',
+          'zendesk',
           'stripe',
           'notion',
-          'slack',
           'posthog',
           'linear',
           'github',
-          'shopify',
+          'trello',
           'unknown_app',
         ])
       ).map((tool) => tool.slug)
     ).toEqual([
       'linear',
       'notion',
-      'slack',
+      'github',
       'posthog',
       'stripe',
-      'github',
-      'quickbooks',
-      'shopify',
-      'supabase',
-      'mysql',
+      'zendesk',
+      'trello',
+      'webflow',
+      'paypal',
       'unknown_app',
     ]);
   });
@@ -40,14 +38,14 @@ describe('onboarding tool ordering', () => {
     expect(
       orderOnboardingTools(
         tools([
-          'slack',
+          'sentry',
           'linear',
           'stripe',
           'gmail',
           'google_sheets',
           'google_drive',
           'google_calendar',
-          'slack',
+          'sentry',
           'linear',
           'stripe',
           'mysql',
@@ -56,8 +54,8 @@ describe('onboarding tool ordering', () => {
       ).map((tool) => tool.slug)
     ).toEqual([
       'linear',
-      'slack',
       'stripe',
+      'sentry',
       'google_sheets',
       'google_drive',
       'mysql',

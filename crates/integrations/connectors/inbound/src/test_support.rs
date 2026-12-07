@@ -134,9 +134,45 @@ impl AppDirectory for TwoApps {
     }
 }
 
+/// The native-only directory: `linear` alone.
+pub(crate) struct NativeLinear;
+
+#[async_trait::async_trait]
+impl AppDirectory for NativeLinear {
+    async fn search(
+        &self,
+        _user: &MacroUserIdStr<'static>,
+        _search: Option<&str>,
+        _cursor: Option<&str>,
+        _limit: u32,
+    ) -> Result<CatalogPage, Report> {
+        Ok(CatalogPage {
+            apps: vec![entry("linear", "Linear")],
+            next_cursor: None,
+        })
+    }
+
+    async fn retrieve(
+        &self,
+        _user: &MacroUserIdStr<'static>,
+        app: &ConnectorId,
+    ) -> Result<Option<CatalogApp>, Report> {
+        Ok((app.as_str() == "linear").then(|| entry("linear", "Linear")))
+    }
+
+    async fn tools(
+        &self,
+        _user: &MacroUserIdStr<'static>,
+        _app: &ConnectorId,
+    ) -> Result<Vec<AppTool>, Report> {
+        Ok(Vec::new())
+    }
+}
+
 /// The services and the catalog over `fake`.
 pub(crate) fn services(fake: &FakeConnectors) -> (Connectors, Catalog<Connectors>) {
     let connectors = fake.build();
-    let catalog = Catalog::new(Arc::new(TwoApps), connectors.clone());
+    let catalog =
+        Catalog::new(Arc::new(TwoApps), connectors.clone()).with_native(Arc::new(NativeLinear));
     (connectors, catalog)
 }

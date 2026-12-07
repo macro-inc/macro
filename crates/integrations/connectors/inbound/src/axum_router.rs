@@ -18,7 +18,7 @@ use axum::{
     response::IntoResponse,
     routing::{get, post},
 };
-use connectors_core::discovery::ConnectorCatalogService;
+use connectors_core::discovery::{CatalogScope, ConnectorCatalogService};
 use connectors_core::models::{
     AddedBy, AgentAccount, ConnectingFor, ConnectorKey, ConnectorsError, ServerUrl,
     is_agent_account,
@@ -434,6 +434,11 @@ where
         .catalog
         .search(
             user,
+            if params.native == Some(true) {
+                CatalogScope::Native
+            } else {
+                CatalogScope::All
+            },
             params.search.as_deref(),
             params.cursor.as_deref(),
             params.limit,
