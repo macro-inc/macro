@@ -468,6 +468,7 @@ impl Modify for StableTags {
         documents_inbound::axum_router::spreadsheet::edit_spreadsheet_handler,
         documents_inbound::axum_router::spreadsheet::ai_edit_spreadsheet_handler,
         documents_inbound::axum_router::presentation::read_presentation_handler,
+        documents_inbound::axum_router::presentation::read_presentation_structure_handler,
         documents_inbound::axum_router::presentation::edit_presentation_handler,
         documents_inbound::axum_router::presentation::copy_presentation_handler,
         documents_inbound::axum_router::presentation::render_presentation_handler,
