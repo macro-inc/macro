@@ -44,6 +44,12 @@ Doppler. Its name derives from the type name (`CalendarServiceUrl` →
 `local` defaults are host ports and do not work inside Docker; in-network
 overrides live in `xtask_local`'s `local_env.rs`.
 
+## Private gRPC endpoints
+
+`SearchProcessingRpcUrl` resolves to the private search processing listener
+on port 8446. Its client verifies the expected URI SAN from
+`SearchProcessingRpcIdentity`. Both values are Rust-only.
+
 ## The hand-copied table
 
 A new or changed service URL updates every copy:

@@ -418,6 +418,24 @@ service_url! {
 }
 
 service_url! {
+    /// The private mTLS endpoint for search processing backfills.
+    pub struct SearchProcessingRpcUrl {
+        local: "https://localhost:8446",
+        dev: "https://search-processing-rpc.dev.internal.macro.com:8446",
+        prod: "https://search-processing-rpc.internal.macro.com:8446",
+    }
+}
+
+service_url! {
+    /// The URI SAN expected on the search processing certificate.
+    pub struct SearchProcessingRpcIdentity {
+        local: "spiffe://macro.com/local/search-processing-service",
+        dev: "spiffe://macro.com/dev/search-processing-service",
+        prod: "spiffe://macro.com/prd/search-processing-service",
+    }
+}
+
+service_url! {
     /// Browser-facing static file base that file links are stamped with.
     /// `StaticFileServiceUrl` is the address services call; on a local
     /// stack the two differ, since containers reach the service
@@ -492,6 +510,10 @@ pub struct ServiceUrls {
     pub convert_service_url: ConvertServiceUrl,
     /// Search processing service API URL.
     pub search_processing_service_url: SearchProcessingServiceUrl,
+    /// Search processing backfill RPC endpoint.
+    pub search_processing_rpc_url: SearchProcessingRpcUrl,
+    /// Expected identity of the search processing RPC listener.
+    pub search_processing_rpc_identity: SearchProcessingRpcIdentity,
     /// Connection gateway HTTP API URL.
     pub connection_gateway_url: ConnectionGatewayUrl,
     /// Connection gateway WebSocket URL.
@@ -567,6 +589,10 @@ impl ServiceUrls {
             search_processing_service_url: SearchProcessingServiceUrl::new_for_environment(
                 environment,
             )?,
+            search_processing_rpc_url: SearchProcessingRpcUrl::new_for_environment(environment)?,
+            search_processing_rpc_identity: SearchProcessingRpcIdentity::new_for_environment(
+                environment,
+            )?,
             connection_gateway_url: ConnectionGatewayUrl::new_for_environment(environment)?,
             connection_gateway_websocket_url: ConnectionGatewayWebsocketUrl::new_for_environment(
                 environment,
@@ -609,6 +635,10 @@ impl ServiceUrls {
             ),
             convert_service_url: ConvertServiceUrl::default_for_environment(environment),
             search_processing_service_url: SearchProcessingServiceUrl::default_for_environment(
+                environment,
+            ),
+            search_processing_rpc_url: SearchProcessingRpcUrl::default_for_environment(environment),
+            search_processing_rpc_identity: SearchProcessingRpcIdentity::default_for_environment(
                 environment,
             ),
             connection_gateway_url: ConnectionGatewayUrl::default_for_environment(environment),

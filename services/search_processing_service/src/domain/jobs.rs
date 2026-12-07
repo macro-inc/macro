@@ -32,6 +32,7 @@ use ensure_exists::EnsureExists;
 use ensure_exists::dynamodb::{CreateTableErr, DefineTable, DynamoClientWrapper};
 use serde::Serialize;
 use tokio_util::sync::CancellationToken;
+use tracing::Instrument as _;
 use uuid::Uuid;
 
 use super::models::{BackfillError, BackfillReceipt};
@@ -44,6 +45,10 @@ pub struct JobId(String);
 impl JobId {
     pub fn new() -> Self {
         Self(Uuid::new_v4().to_string())
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
     }
 }
 
@@ -365,15 +370,64 @@ pub struct BackfillJobs {
     /// across pods (we have no cancel endpoint, and the token is the only
     /// mechanism `drain_source` checks). Entries are removed on `finish`.
     local_cancels: Arc<Mutex<HashMap<JobId, CancellationToken>>>,
+    local_shutdown: CancellationToken,
     ttl: Duration,
 }
 
 impl BackfillJobs {
+    /// Register a backfill and start its worker. Both transports return the
+    /// shared registry receipt as soon as the job has been scheduled.
+    pub async fn spawn<F, Fut>(&self, entity: &'static str, run: F) -> anyhow::Result<JobId>
+    where
+        F: FnOnce(Arc<JobProgress>, CancellationToken) -> Fut + Send + 'static,
+        Fut: std::future::Future<Output = Result<BackfillReceipt, BackfillError>> + Send,
+    {
+        let handle = self.start(entity).await.inspect_err(|error| {
+            tracing::error!(
+                ?error,
+                entity,
+                "failed to allocate backfill job in registry"
+            );
+        })?;
+        let id = handle.id.clone();
+        let id_for_task = handle.id;
+        let jobs_for_task = self.clone();
+
+        tracing::info!(job_id = %id, entity, "spawning backfill");
+
+        let span = tracing::info_span!("backfill.run", job_id = %id, entity);
+        tokio::spawn(async move {
+            let result = run(handle.progress, handle.cancel).await;
+            match &result {
+                Err(e) => {
+                    tracing::error!(job_id = %id_for_task, entity, error = ?e, "backfill failed");
+                }
+                Ok(receipt) if receipt.not_queued > 0 => {
+                    tracing::error!(
+                        job_id = %id_for_task,
+                        entity,
+                        enqueued = receipt.enqueued,
+                        not_queued = receipt.not_queued,
+                        "backfill left messages off the search event queue"
+                    );
+                }
+                Ok(receipt) => {
+                    tracing::info!(job_id = %id_for_task, entity, enqueued = receipt.enqueued, "backfill completed");
+                }
+            }
+            if let Err(e) = jobs_for_task.finish(&id_for_task, result).await {
+                tracing::error!(job_id = %id_for_task, error=?e, "failed to record backfill terminal status in registry");
+            }
+        }.instrument(span));
+        Ok(id)
+    }
+
     pub fn new(client: Client, table: impl Into<Arc<str>>, ttl: Duration) -> Self {
         Self {
             client,
             table: table.into(),
             local_cancels: Arc::new(Mutex::new(HashMap::new())),
+            local_shutdown: CancellationToken::new(),
             ttl,
         }
     }
@@ -418,7 +472,7 @@ impl BackfillJobs {
             .send()
             .await?;
 
-        let cancel = CancellationToken::new();
+        let cancel = self.local_shutdown.child_token();
         self.local_cancels
             .lock()
             .unwrap()
@@ -556,10 +610,7 @@ impl BackfillJobs {
     /// mid-publish when the runtime exits. Cancellation does not propagate
     /// across pods — that'd require a cancel endpoint we don't have.
     pub fn cancel_all_local(&self) {
-        let guard = self.local_cancels.lock().unwrap();
-        for cancel in guard.values() {
-            cancel.cancel();
-        }
+        self.local_shutdown.cancel();
     }
 }
 

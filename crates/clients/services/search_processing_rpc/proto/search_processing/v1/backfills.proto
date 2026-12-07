@@ -1,0 +1,44 @@
+syntax = "proto3";
+
+package search_processing.v1;
+
+service Backfills {
+  // Starts a job and returns its receipt. This RPC is non-idempotent.
+  rpc StartChannelBackfill(StartChannelBackfillRequest) returns (StartChannelBackfillResponse);
+  rpc GetBackfillStatus(GetBackfillStatusRequest) returns (GetBackfillStatusResponse);
+}
+
+message StartChannelBackfillRequest {
+  // Explicit scope of one to 50 channel UUIDs. An empty scope is invalid.
+  repeated string channel_ids = 1;
+  DeletionFilter deletion_filter = 2;
+}
+
+enum DeletionFilter {
+  DELETION_FILTER_UNSPECIFIED = 0;
+  DELETION_FILTER_ANY = 1;
+  DELETION_FILTER_ACTIVE = 2;
+  DELETION_FILTER_DELETED = 3;
+}
+
+message StartChannelBackfillResponse {
+  optional string job_id = 1;
+}
+
+message GetBackfillStatusRequest {
+  optional string job_id = 1;
+}
+
+message GetBackfillStatusResponse {
+  optional string job_id = 1;
+  BackfillStatus status = 2;
+}
+
+enum BackfillStatus {
+  BACKFILL_STATUS_UNSPECIFIED = 0;
+  BACKFILL_STATUS_RUNNING = 1;
+  BACKFILL_STATUS_COMPLETED = 2;
+  BACKFILL_STATUS_FAILED = 3;
+  BACKFILL_STATUS_CANCELLED = 4;
+  BACKFILL_STATUS_STOPPED = 5;
+}

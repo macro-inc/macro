@@ -27,6 +27,7 @@ lists what it may depend on. `cargo x deps` reports edges that break it.
 | [`services/lexical_client`](services/lexical_client/AGENTS.md) | Belongs to Documents: the Rust-side HTTP client for `lexical_service`, plus a parser for Lexical's markdown subset, used by any backend crate that needs to read or … |
 | [`services/macro_cache_client`](services/macro_cache_client/AGENTS.md) | Belongs to shared infrastructure (authentication): Redis-backed rate limiters for auth-adjacent flows, one module per limited action, each gated behind its own Cargo … |
 | [`services/macro_sha_count_client`](services/macro_sha_count_client/AGENTS.md) | Part of document/file storage. |
+| [`services/search_processing_rpc`](services/search_processing_rpc/) | Typed mTLS client and server contract for scoped search backfills. |
 | [`services/search_service_client`](services/search_service_client/) | Part of the Search feature. |
 | [`services/static_file_service_client`](services/static_file_service_client/AGENTS.md) | Shared infrastructure for attachments and uploads — the HTTP client for the static file service (SFS): put, get, and delete a file by key over … |
 | [`services/sync_service_client`](services/sync_service_client/AGENTS.md) | Part of the Documents (collaborative editing/sync) feature — the HTTP client for the deployed sync service (`services/sync_service`, a Cloudflare Durable Object) … |

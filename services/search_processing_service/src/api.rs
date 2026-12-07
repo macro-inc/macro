@@ -13,6 +13,7 @@ mod internal;
 
 // Misc
 pub(crate) mod context;
+mod rpc;
 mod swagger;
 
 #[cfg(test)]
@@ -24,8 +25,12 @@ pub async fn setup_and_serve(
     state: ApiContext,
     shutdown_token: CancellationToken,
 ) -> anyhow::Result<()> {
+    let rpc = rpc::Listener::start(&state, shutdown_token.clone()).await?;
+    let jobs = state.backfill_jobs.clone();
     let server_result = serve(state, shutdown_token.clone()).await;
     shutdown_token.cancel();
+    rpc.drain().await;
+    jobs.cancel_all_local();
     server_result
 }
 

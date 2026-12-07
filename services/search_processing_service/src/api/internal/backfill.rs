@@ -336,10 +336,7 @@ async fn status(
     }
 }
 
-/// Allocate a job slot in the registry, hand the progress + cancel token
-/// to the worker future the caller built, spawn it, and return
-/// `202 Accepted` with the job id. The worker future captures the request
-/// body so the HTTP body reference doesn't outlive the handler.
+/// Adapt the shared job receipt and registry error for HTTP operators.
 async fn spawn_backfill<S, F, Fut>(
     service: Arc<S>,
     jobs: BackfillJobs,
@@ -362,46 +359,15 @@ where
             >,
         > + Send,
 {
-    let handle = match jobs.start(entity).await {
-        Ok(h) => h,
-        Err(e) => {
-            tracing::error!(error=?e, entity, "failed to allocate backfill job in registry");
-            return (StatusCode::INTERNAL_SERVER_ERROR, "registry unavailable").into_response();
+    match jobs
+        .spawn(entity, move |progress, cancel| {
+            run(service, progress, cancel)
+        })
+        .await
+    {
+        Ok(job_id) => {
+            (StatusCode::ACCEPTED, axum::Json(AcceptedReceipt { job_id })).into_response()
         }
-    };
-    let id = handle.id.clone();
-    let id_for_task = handle.id.clone();
-    let jobs_for_task = jobs.clone();
-
-    tracing::info!(job_id = %id, entity, "spawning backfill");
-
-    tokio::spawn(async move {
-        let result = run(service, handle.progress, handle.cancel).await;
-        match &result {
-            Err(e) => {
-                tracing::error!(job_id = %id_for_task, entity, error = ?e, "backfill failed");
-            }
-            Ok(receipt) if receipt.not_queued > 0 => {
-                tracing::error!(
-                    job_id = %id_for_task,
-                    entity,
-                    enqueued = receipt.enqueued,
-                    not_queued = receipt.not_queued,
-                    "backfill left messages off the search event queue"
-                );
-            }
-            Ok(receipt) => {
-                tracing::info!(job_id = %id_for_task, entity, enqueued = receipt.enqueued, "backfill completed");
-            }
-        }
-        if let Err(e) = jobs_for_task.finish(&id_for_task, result).await {
-            tracing::error!(job_id = %id_for_task, error=?e, "failed to record backfill terminal status in registry");
-        }
-    });
-
-    (
-        StatusCode::ACCEPTED,
-        axum::Json(AcceptedReceipt { job_id: id }),
-    )
-        .into_response()
+        Err(_) => (StatusCode::INTERNAL_SERVER_ERROR, "registry unavailable").into_response(),
+    }
 }

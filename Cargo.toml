@@ -211,6 +211,7 @@ members = [
   "crates/clients/services/computer_wake_client",
   "crates/clients/services/connect_client",
   "crates/clients/services/firecracker_host_api",
+  "crates/clients/services/search_processing_rpc",
   "crates/clients/vendors/gmail_client",
   "crates/clients/vendors/loops_client",
   "crates/clients/vendors/openbao_client",
@@ -903,6 +904,7 @@ tungstenite-signal = { package = "tungstenite", version = "0.27", default-featur
 tokio-util = "0.7.13"
 tokio-vsock = "0.7.2"
 tonic = { version = "0.14.6", default-features = false }
+tonic-prost = { version = "0.14.6", default-features = false }
 tonic-health = { version = "0.14.6", default-features = false }
 tonic-prost-build = { version = "0.14.6", default-features = false }
 tonic-reflection = { version = "0.14.6", default-features = false }
@@ -1432,6 +1434,9 @@ passwords_inbound = { path = "crates/passwords/passwords/inbound", default-featu
 passwords_outbound = { path = "crates/passwords/passwords/outbound", default-features = false }
 permissions_types = { path = "crates/types/models/permissions_types" }
 pg_conflict_retry = { path = "crates/platform/db/pg_conflict_retry" }
+macro_rpc = { path = "crates/platform/http/macro_rpc" }
+macro_rpc_build = { path = "crates/platform/http/macro_rpc_build" }
+search_processing_rpc = { path = "crates/clients/services/search_processing_rpc" }
 pinned_tls = { path = "crates/platform/http/pinned_tls" }
 pptx_engine = { package = "pptx_native_engine", path = "crates/engines/pptx/pptx_engine", default-features = false }
 predicate-index = { path = "crates/local_cache/predicate_index" }

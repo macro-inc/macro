@@ -55,6 +55,8 @@ fn convert_service_url_has_no_trailing_slash() {
 #[test]
 fn search_processing_service_url_parses() {
     assert_parses_for_all_environments(SearchProcessingServiceUrl::default_for_environment);
+    assert_parses_for_all_environments(SearchProcessingRpcUrl::default_for_environment);
+    assert_parses_for_all_environments(SearchProcessingRpcIdentity::default_for_environment);
 }
 
 #[test]

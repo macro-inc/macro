@@ -1,0 +1,32 @@
+[package]
+edition = "2024"
+name = "search_processing_rpc"
+publish = false
+version = "0.1.0"
+description = "Typed internal RPC contract for search processing backfills."
+
+[dependencies]
+macro_rpc = { workspace = true }
+prost = { workspace = true }
+service_urls = { workspace = true }
+strum = { workspace = true, features = ["derive"] }
+thiserror = { workspace = true }
+tonic = { workspace = true, features = ["codegen"] }
+tonic-prost = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+zeroize = { workspace = true }
+
+[build-dependencies]
+macro_rpc_build = { workspace = true }
+
+[dev-dependencies]
+hyper-util = { workspace = true, features = ["tokio"] }
+proptest = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "rt"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tower = { workspace = true }
+
+[package.metadata.cargo-shear]
+ignored = ["prost", "tonic-prost"] # Used by the generated code.
