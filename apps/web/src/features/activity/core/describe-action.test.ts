@@ -146,7 +146,11 @@ describe('describeRun', () => {
   it('carries no count for a single', () => {
     expect(
       describeRun({ kind: 'single', event: event('a', { kind: 'edited' }) })
-    ).toEqual({ action: { kind: 'edited' }, countLabel: undefined });
+    ).toEqual({
+      action: { kind: 'edited' },
+      countLabel: undefined,
+      countShort: undefined,
+    });
   });
 
   it('counts a run in times', () => {
@@ -160,7 +164,11 @@ describe('describeRun', () => {
         first: events[0],
         last: events[events.length - 1],
       })
-    ).toEqual({ action: { kind: 'edited' }, countLabel: '5 times' });
+    ).toEqual({
+      action: { kind: 'edited' },
+      countLabel: '5 times',
+      countShort: '×5',
+    });
   });
 
   it('counts a property run in changes and reads the net change', () => {
@@ -191,6 +199,7 @@ describe('describeRun', () => {
         to: 'C',
       },
       countLabel: '2 changes',
+      countShort: '×2',
     });
   });
 
@@ -222,6 +231,7 @@ describe('describeRun', () => {
         source: 'timer',
       },
       countLabel: '2 entries',
+      countShort: '×2',
     });
   });
 });
