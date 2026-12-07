@@ -28,7 +28,7 @@ Run from `apps/web` unless noted (`bun` is the package manager and runner):
   modules at file top so collection pays cold-cache load.
 - **Browser suites (repo root):** `just test-functional` (built bundle),
   `just test-email-rendering`, `just email-e2e-browser`,
-  `just test-channels-e2e <instance>`, `just test-database-browser`.
+  `just test-channels-e2e <instance>`, `just test-pptx-browser`, `just test-signup-browser`.
   Add browser specs to CI-wired suites under `tests/` (FE-81). Keep harnesses
   out of `src/`. Use `just run_local` or `local-preview` to verify the app.
 - **Nix hashes:** Refresh `nix-support/node_modules-hashes.json` (Linux and
