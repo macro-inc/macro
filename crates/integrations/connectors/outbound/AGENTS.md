@@ -4,7 +4,7 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 
 ## Map
 
-- `app_directory`: The catalog's directory over the hosted app directory.
+- `app_directory`: The catalog's directories: the native catalog (overlaid apps, GitHub, Connect's apps; metadata in `native_apps.json`), the hosted app directory, and the two merged.
 - `composition`: Builds the services from configuration: the only constructor of the adapters.
 - `fake`: A fake of the services over in-memory sources, for tests (feature `test-fakes`).
 - `github_link`: GitHub, connected by the user's Macro account link.

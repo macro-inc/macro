@@ -21,8 +21,8 @@ export function PhoneClockPill(props: {
   return (
     <Button
       variant="value"
-      size="field"
-      class="w-[110px] justify-start px-3 font-normal"
+      size="md"
+      class="h-9 min-h-0 w-[110px] justify-start px-3 py-0 text-base font-normal"
       data-phone-time-control={props.endpoint}
       aria-label={props.label}
       aria-expanded={props.expanded}

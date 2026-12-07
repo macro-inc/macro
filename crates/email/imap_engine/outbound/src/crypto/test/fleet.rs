@@ -35,7 +35,15 @@ async fn kms_configuration_drift_never_parks_a_fleet_and_corruption_needs_a_good
             let ciphertext = STANDARD
                 .decode(request["CiphertextBlob"].as_str().unwrap())
                 .unwrap();
-            let rejected = mismatch.load(Ordering::Acquire) || ciphertext.last() == Some(&255);
+            let error_code = if mismatch.load(Ordering::Acquire) {
+                Some("InvalidCiphertextException")
+            } else {
+                match ciphertext.last() {
+                    Some(255) => Some("InvalidCiphertextException"),
+                    Some(254) => Some("AccessDeniedException"),
+                    _ => None,
+                }
+            };
             let login = Login {
                 endpoint: Endpoint {
                     host: "mail.example.com".into(),
@@ -65,12 +73,21 @@ async fn kms_configuration_drift_never_parks_a_fleet_and_corruption_needs_a_good
                 smtp: login,
             })
             .unwrap();
-            let response = if rejected {
-                serde_json::json!({"__type": "InvalidCiphertextException", "message": "synthetic failure"})
-            } else {
-                serde_json::json!({"KeyId": "arn:aws:kms:us-east-1:000000000000:key/synthetic", "Plaintext": STANDARD.encode(plaintext)})
-            }.to_string();
-            let status = if rejected { 400 } else { 200 };
+            let (status, response) = match (error_code, ciphertext.last()) {
+                (Some(code), _) => (
+                    400,
+                    serde_json::json!({"__type": code, "message": "synthetic failure"}),
+                ),
+                (None, Some(253)) => (200, serde_json::json!({})),
+                (None, _) => (
+                    200,
+                    serde_json::json!({
+                        "KeyId": "arn:aws:kms:us-east-1:000000000000:key/synthetic",
+                        "Plaintext": STANDARD.encode(plaintext),
+                    }),
+                ),
+            };
+            let response = response.to_string();
             socket.get_mut().write_all(format!("HTTP/1.1 {status} Synthetic\r\nContent-Type: application/x-amz-json-1.1\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{response}", response.len()).as_bytes()).await.unwrap();
             socket.get_mut().flush().await.unwrap();
         }
@@ -97,6 +114,14 @@ async fn kms_configuration_drift_never_parks_a_fleet_and_corruption_needs_a_good
     let ids: Vec<_> = (0..25).map(|_| Uuid::now_v7()).collect();
     for id in &ids {
         assert!(cipher.decrypt(*id, "owner", &[1]).await.is_ok());
+    }
+    // The known-good blob still opens, but policy failures and incomplete
+    // KMS responses must stay unavailable rather than marking the row damaged.
+    for ciphertext in [&[1, 254][..], &[1, 253][..]] {
+        assert!(matches!(
+            cipher.decrypt(ids[0], "owner", ciphertext).await,
+            Err(Error::CredentialsUnavailable)
+        ));
     }
     context_mismatch.store(true, Ordering::Release);
     for id in &ids {
