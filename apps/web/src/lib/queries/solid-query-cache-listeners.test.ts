@@ -13,7 +13,7 @@ import {
   createMemo,
   createRoot,
   createSignal,
-  getListener,
+  type getListener,
   getOwner,
   type Owner,
 } from 'solid-js';
