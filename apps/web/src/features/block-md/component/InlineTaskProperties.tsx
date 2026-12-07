@@ -61,7 +61,7 @@ export function InlineTaskProperties() {
   const { displayName: documentName } = useMarkdownName();
   const entityType = documentKind === 'task' ? 'TASK' : 'DOCUMENT';
 
-  const { properties, refetch, addProperty, removeProperty } =
+  const { properties, isLoading, refetch, addProperty, removeProperty } =
     useEntityProperties(blockId, entityType, false);
   // With start dates, a task's Start Date pill sits right before its Due Date
   // pill, and the two pin together through the due date's pin.
@@ -262,9 +262,12 @@ export function InlineTaskProperties() {
             class={documentKind === 'task' ? 'touch:min-h-9' : undefined}
             showAddButton={documentKind === 'document' && canEdit()}
           />
+          {/* Wait for the properties so the pills mount once: beside an inline
+              Status, or here when Status is not inline. */}
           <Show
             when={
               documentKind === 'task' &&
+              !isLoading() &&
               !inlineProperties().some(
                 (property) =>
                   property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS

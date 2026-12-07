@@ -4,7 +4,8 @@ import { Telemetry } from '@macro-inc/observability';
 import { isCurrentQueryAccount } from '@queries/auth/account-scope';
 import { taskPolicyChange } from '@queries/properties/task-policy-changes';
 import {
-  TaskDependenciesDocument,
+  EntityPropertiesDocument,
+  type TaskDependencyStateFieldsFragment,
   TaskDependencyStatesDocument,
 } from '@service-storage/graphql/generated/graphql';
 import {
@@ -19,6 +20,7 @@ import {
   indexArray,
   on,
   onCleanup,
+  untrack,
 } from 'solid-js';
 import { validate as validateUuid } from 'uuid';
 import {
@@ -28,15 +30,22 @@ import {
 } from '../core/task-dependencies';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 
-/** Task detail reads share the normalized dependency record used by list rows. */
+/**
+ * Task readers share the task's EntityProperties read, which the open task
+ * already makes: it carries the task's dependency state and the states of its
+ * visible blockers and readable dependents. A reader answers from the cache
+ * and asks the network only when nothing has read the task yet.
+ */
 export function createTaskDependencyQuery(taskId: Accessor<string>) {
   const [policyRefreshPaused, setPolicyRefreshPaused] = createSignal(false);
+  // The task whose completion policy changed; its readers read it again.
+  const [policyRefreshTask, setPolicyRefreshTask] = createSignal<string>();
   let disposed = false;
   onCleanup(() => {
     disposed = true;
   });
   const query = createLiveQuery(
-    TaskDependenciesDocument,
+    EntityPropertiesDocument,
     () =>
       taskId()
         ? {
@@ -46,7 +55,8 @@ export function createTaskDependencyQuery(taskId: Accessor<string>) {
     () => ({
       client: getGraphqlSoupClient(),
       enabled: !policyRefreshPaused(),
-      requestPolicy: 'cache-and-network',
+      requestPolicy:
+        policyRefreshTask() === taskId() ? 'cache-and-network' : 'cache-first',
       keepPreviousData: false,
       select: (data) => {
         const entity = data.user.soupEntity;
@@ -62,6 +72,7 @@ export function createTaskDependencyQuery(taskId: Accessor<string>) {
         // Release every shared primary subscription before reading again, so
         // urql cannot join the refresh onto a request sent before the write.
         setPolicyRefreshPaused(true);
+        setPolicyRefreshTask(taskId());
         queueMicrotask(() => {
           // Release this reader's pause even if its current session changed.
           if (!disposed) setPolicyRefreshPaused(false);
@@ -71,6 +82,54 @@ export function createTaskDependencyQuery(taskId: Accessor<string>) {
     )
   );
   return query;
+}
+
+type TaskDependencyQuery = ReturnType<typeof createTaskDependencyQuery>;
+
+/**
+ * States of a task's related tasks. The task's own read lists its visible
+ * blockers and readable dependents; a reference absent from those lists when
+ * they arrived belongs to a task the viewer cannot read. Only a reference that
+ * appears later, added by a write, is read on its own.
+ */
+export function createRelatedTaskStates(
+  taskId: Accessor<string>,
+  query: TaskDependencyQuery,
+  ids: Accessor<readonly string[]>
+) {
+  const listed = createMemo(() => {
+    const entity = query.error ? undefined : query.data;
+    return new Map<string, TaskDependencyStateFieldsFragment>(
+      [...(entity?.blockerTasks ?? []), ...(entity?.dependentTasks ?? [])].map(
+        (state) => [state.id, state] as const
+      )
+    );
+  });
+  // The references the lists answered for, taken when the lists change.
+  const answered = createMemo<{ key: string; ids: ReadonlySet<string> }>(
+    (previous) => {
+      if (!query.data) return { key: '', ids: new Set() };
+      const key = [taskId(), ...[...listed().keys()].sort()].join(' ');
+      return previous.key === key
+        ? previous
+        : { key, ids: new Set(untrack(ids)) };
+    },
+    { key: '', ids: new Set() }
+  );
+  const added = createTaskDependencyStatesSource(() =>
+    ids().filter((id) => !listed().has(id) && !answered().ids.has(id))
+  );
+  const states = createMemo(() => {
+    const merged = new Map(listed());
+    for (const [id, state] of added.states()) merged.set(id, state);
+    return merged;
+  });
+  return {
+    states,
+    pending: () => added.pending(),
+    error: () => added.error(),
+    refresh: () => added.refresh(),
+  };
 }
 
 /** Search pages hydrate facts in bounded batches, not one request per task row. */
@@ -126,7 +185,7 @@ export function createTaskDependencyStatesSource(
     },
   };
 }
-/** One normalized primary record and bounded, authorized related-state batches. */
+/** One normalized primary record with its related states from the same read. */
 export function createTaskDependencyModel(
   taskId: Accessor<string>,
   direction?: 'blockers' | 'dependents'
@@ -142,7 +201,7 @@ export function createTaskDependencyModel(
       ? value.references
       : [];
   };
-  const related = createTaskDependencyStatesSource(() => {
+  const related = createRelatedTaskStates(taskId, query, () => {
     const ids: string[] = [];
     if (direction !== 'dependents') {
       ids.push(
