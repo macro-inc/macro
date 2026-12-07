@@ -15,8 +15,8 @@ use crate::native::server_access::{
 };
 use crate::native::server_directory::{self as native_service, AddServerError, ServerDirectory};
 use connectors_core::models::{
-    AddedBy, ConnectCompletion, ConnectStep, ConnectingFor, ConnectorId, ConnectorKey, ServerUrl,
-    Upstream,
+    AddedBy, ConnectCompletion, ConnectStep, ConnectingFor, ConnectorId, ConnectorKey, Revocation,
+    ServerUrl, Upstream,
 };
 use connectors_core::ports::{
     GrantState, McpConnection, Source, SourceConnection, SourceKind, SourceRefusal,
@@ -301,16 +301,20 @@ where
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
-    ) -> Result<(), Report> {
+    ) -> Result<Revocation, Report> {
+        // The grant lives only in the row; deleting it revokes nothing at
+        // the server, which keeps its own record until the user revokes it
+        // there.
         let record = match self.row(user, key).await {
             Ok(record) => record,
-            Err(error) if is_not_found(&error) => return Ok(()),
+            Err(error) if is_not_found(&error) => return Ok(Revocation::NotRevocable),
             Err(error) => return Err(error),
         };
         self.store
             .delete(user, &record.url)
             .await
-            .map_err(|error| anyhow::Error::from(error).into_rootcause())
+            .map_err(|error| anyhow::Error::from(error).into_rootcause())?;
+        Ok(Revocation::NotRevocable)
     }
 
     /// Closing is removing: the grant lives only in the deleted row, with no
@@ -320,7 +324,7 @@ where
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<(), Report> {
-        self.remove(user, key).await
+        self.remove(user, key).await.map(|_| ())
     }
 }
 

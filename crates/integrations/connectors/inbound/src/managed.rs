@@ -13,7 +13,7 @@ use crate::axum_router::{
 };
 use crate::dto::{
     AddServerRequest, ConnectStepResponse, ConnectorResponse, ManagedConnectorPath,
-    UpdateConnectorRequest,
+    RemovedConnectorResponse, UpdateConnectorRequest,
 };
 use axum::{
     Json, Router,
@@ -339,7 +339,7 @@ where
     operation_id = "remove_managed_connector",
     params(ManagedConnectorPath),
     responses(
-        (status = 204),
+        (status = 200, body = RemovedConnectorResponse, description = "Removed; says whether its grant was revoked at the app"),
         (status = 400, body = ErrorResponse),
         (status = 401, body = String),
         (status = 403, body = ErrorResponse, description = "Not a person in the app"),
@@ -354,7 +354,7 @@ pub async fn remove_managed_connector<S, C, Auth>(
     authorization: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     headers: HeaderMap,
     Path(path): Path<ManagedConnectorPath>,
-) -> Result<StatusCode, ConnectorsHttpError>
+) -> Result<Json<RemovedConnectorResponse>, ConnectorsHttpError>
 where
     S: ConnectionManagementService,
     C: ConnectorCatalogService,

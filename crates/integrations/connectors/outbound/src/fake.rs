@@ -13,7 +13,7 @@ use crate::mcp_runtime::RmcpRuntime;
 use connectors_core::catalog::Overlays;
 use connectors_core::discovery::Catalog;
 use connectors_core::models::{
-    ApiBytesResponse, ApiResponse, ConnectorId, ConnectorKey, ServerUrl, Surfaces,
+    ApiBytesResponse, ApiResponse, ConnectorId, ConnectorKey, Revocation, ServerUrl, Surfaces,
 };
 use connectors_core::ports::{
     ConnectorServiceFlagReader, GrantState, OverlayCatalog, Source, SourceKind,
@@ -56,6 +56,7 @@ pub struct FakeConnection {
     account: String,
     names_account: bool,
     account_label: Option<String>,
+    revocation: Revocation,
 }
 
 #[derive(Clone, Debug)]
@@ -92,7 +93,14 @@ impl FakeConnection {
             account: source::DEFAULT_ACCOUNT.to_owned(),
             names_account: true,
             account_label: None,
+            revocation: Revocation::Revoked,
         }
+    }
+
+    /// What removing it does to its grant at the app (default revoked).
+    pub fn revoking(mut self, revocation: Revocation) -> Self {
+        self.revocation = revocation;
+        self
     }
 
     /// The vendor account it is signed in to, as its source labels it
@@ -394,6 +402,7 @@ impl FakeConnectors {
         row.account = connection.account.clone();
         row.names_account = connection.names_account;
         row.account_label = connection.account_label.clone();
+        row.revocation = connection.revocation;
 
         row
     }

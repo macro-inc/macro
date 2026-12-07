@@ -28,13 +28,13 @@ use apps::ProviderCatalog;
 use bytes::Bytes;
 use connector_core::model::{
     Body, Caller, ConnectOptions, ConnectTarget, Connection, ConnectionId, Error as ServiceError,
-    Provider, Secret, SessionId, Status,
+    Provider, RevokeOutcome, Secret, SessionId, Status,
 };
 use connector_core::ports::inbound::{Connect, Connections, Proxy};
 use connectors_core::catalog;
 use connectors_core::models::{
     ApiBytesResponse, ApiRequest, ApiResponse, ConnectCompletion, ConnectStep, ConnectingFor,
-    ConnectorId, ConnectorKey, Surfaces, Upstream,
+    ConnectorId, ConnectorKey, Revocation, Surfaces, Upstream,
 };
 use connectors_core::ports::{
     ApiConnection, GrantState, McpConnection, Source, SourceConnection, SourceKind, SourceRefusal,
@@ -318,42 +318,58 @@ impl ConnectorServiceSource {
     }
 
     /// Disconnect each of the user's connections to the app at the service,
-    /// then delete its row. Under `Revocation::Required` a failed disconnect
-    /// keeps that row and fails; otherwise it is logged and the row goes.
+    /// then delete its row, and say what became of the grants at the app.
+    /// When `required` (closing an account), a failed disconnect keeps that
+    /// row and fails; otherwise it is logged, the row goes, and the grant
+    /// counts as not revoked.
     async fn remove_revoking(
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
         required: bool,
-    ) -> Result<(), Report> {
+    ) -> Result<Revocation, Report> {
         let app = app_of(key)?;
         let rows = self.rows_for(user, app).await?;
         if rows.is_empty() {
             return Err(refusal(SourceRefusal::NotFound(key.clone())));
         }
+        let mut revocation = Revocation::Revoked;
         for row in rows {
             let disconnected = match self
                 .service
                 .disconnect(user, &ConnectionId(row.connection_id.clone()))
                 .await
             {
-                // What became of the grant upstream reaches Macro on the
-                // `Disconnected` event.
-                Ok(_) | Err(ServiceError::NotFound) => Ok(()),
+                Ok(outcome) => Ok(revocation_of(outcome)),
+                // Already gone at the service: so is its grant.
+                Err(ServiceError::NotFound) => Ok(Revocation::Revoked),
                 Err(error) => Err(Report::new(error).into_dynamic()),
             };
-            match (disconnected, required) {
-                (Ok(()), _) => {}
+            let removed = match (disconnected, required) {
+                (Ok(removed), _) => removed,
                 (Err(error), true) => return Err(error),
-                (Err(error), false) => tracing::warn!(
-                    error = ?error,
-                    connection_id = %row.connection_id,
-                    "could not disconnect at the connector service; removing the row anyway"
-                ),
-            }
+                (Err(error), false) => {
+                    tracing::warn!(
+                        error = ?error,
+                        connection_id = %row.connection_id,
+                        "could not disconnect at the connector service; removing the row anyway"
+                    );
+                    Revocation::Failed
+                }
+            };
+            revocation = revocation.and(removed);
             self.repo.delete(user, &row.connection_id).await?;
         }
-        Ok(())
+        Ok(revocation)
+    }
+}
+
+/// What the service did to a grant, as the connectors say it.
+fn revocation_of(outcome: RevokeOutcome) -> Revocation {
+    match outcome {
+        RevokeOutcome::Revoked => Revocation::Revoked,
+        RevokeOutcome::NotRevocable => Revocation::NotRevocable,
+        RevokeOutcome::Failed => Revocation::Failed,
     }
 }
 
@@ -548,7 +564,7 @@ impl Source<McpServer> for ConnectorServiceSource {
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
-    ) -> Result<(), Report> {
+    ) -> Result<Revocation, Report> {
         self.remove_revoking(user, key, false).await
     }
 
@@ -559,7 +575,7 @@ impl Source<McpServer> for ConnectorServiceSource {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<(), Report> {
-        self.remove_revoking(user, key, true).await
+        self.remove_revoking(user, key, true).await.map(|_| ())
     }
 }
 

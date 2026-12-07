@@ -4,7 +4,7 @@ use crate::dto::{ImportSurface, key_string};
 use crate::test_support::{INTERNAL_KEY, NameIsToken, authorization, services, user};
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
-use connectors_core::models::{ConnectorId, ServerUrl};
+use connectors_core::models::{ConnectorId, Revocation, ServerUrl};
 use connectors_outbound::fake::{FakeConnection, FakeConnectors};
 use serde_json::{Value, json};
 use std::sync::Mutex;
@@ -313,10 +313,11 @@ async fn disable_rename_and_remove_round_trip() {
     assert_eq!(linear["status"], "connected");
     assert_eq!(linear["name"], "Work Linear");
 
-    let (status, _) = harness
+    let (status, removed) = harness
         .send("DELETE", "/connectors/app/linear", "owner", None)
         .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(removed, json!({"revocation": "revoked"}));
     assert!(harness.find("owner", "app/linear").await.is_none());
     assert_eq!(harness.removed.lock().unwrap().len(), 1);
 }
@@ -375,7 +376,7 @@ async fn a_server_round_trips_by_its_key() {
     let (status, _) = harness
         .send("DELETE", &format!("/connectors/{key}"), "owner", None)
         .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
     assert!(harness.list("owner").await.is_empty());
 }
 
@@ -467,7 +468,7 @@ async fn removing_github_unlinks_the_account() {
         .send("DELETE", "/connectors/app/github", "owner", None)
         .await;
 
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
     assert!(harness.find("owner", "app/github").await.is_none());
     assert_eq!(
         *harness.removed.lock().unwrap(),
@@ -577,4 +578,31 @@ async fn the_catalog_lists_apps_by_key() {
             "categories": ["Productivity"],
         })
     );
+}
+
+/// Removing says what became of the grant at the app, so the user can be
+/// told to revoke it there when Macro could not.
+#[tokio::test]
+async fn removing_says_whether_the_grant_was_revoked() {
+    let owner = user("owner");
+    let fake = FakeConnectors::new()
+        .with_catalog_app("notion")
+        .with_catalog_app("linear")
+        .with_connection(
+            &owner,
+            FakeConnection::app("notion").revoking(Revocation::NotRevocable),
+        )
+        .with_connection(
+            &owner,
+            FakeConnection::app("linear").revoking(Revocation::Failed),
+        );
+    let harness = harness(&fake);
+
+    for (key, revocation) in [("app/notion", "notRevocable"), ("app/linear", "failed")] {
+        let (status, removed) = harness
+            .send("DELETE", &format!("/connectors/{key}"), "owner", None)
+            .await;
+        assert_eq!(status, StatusCode::OK, "{key}");
+        assert_eq!(removed, json!({"revocation": revocation}), "{key}");
+    }
 }

@@ -201,3 +201,21 @@ fn a_flagged_import_changes_surface_only_for_users_with_its_flag_on() {
     assert!(!on.available(&mcp_only));
     assert!(on.available(&connector("hubspot", Surfaces::new(true, false))));
 }
+
+/// A removal says what became of the grant, in the API's casing.
+#[test]
+fn a_removal_names_what_became_of_the_grant() {
+    use connectors_core::models::Revocation;
+
+    for (revocation, shown) in [
+        (Revocation::Revoked, "revoked"),
+        (Revocation::NotRevocable, "notRevocable"),
+        (Revocation::Failed, "failed"),
+    ] {
+        let body = serde_json::to_value(RemovedConnectorResponse {
+            revocation: revocation.into(),
+        })
+        .unwrap();
+        assert_eq!(body, json!({ "revocation": shown }));
+    }
+}

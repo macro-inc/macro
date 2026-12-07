@@ -62,3 +62,15 @@ fn a_sources_refusal_answers_as_the_error_it_means() {
         ConnectorsError::Internal(_)
     ));
 }
+
+/// Removals that span sources answer the one leaving the user the most to do.
+#[test]
+fn revocations_combine_to_the_one_left_to_do() {
+    use crate::models::Revocation::{Failed, NotRevocable, Revoked};
+
+    assert_eq!(Revoked.and(Revoked), Revoked);
+    assert_eq!(Revoked.and(NotRevocable), NotRevocable);
+    assert_eq!(NotRevocable.and(Revoked), NotRevocable);
+    assert_eq!(NotRevocable.and(Failed), Failed);
+    assert_eq!(Failed.and(Revoked), Failed);
+}

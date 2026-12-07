@@ -4,7 +4,7 @@
 use connectors_core::catalog::Overlays;
 use connectors_core::models::{
     AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectCompletion, ConnectStep,
-    ConnectingFor, ConnectorId, ConnectorKey, ServerUrl, Surfaces, Upstream,
+    ConnectingFor, ConnectorId, ConnectorKey, Revocation, ServerUrl, Surfaces, Upstream,
 };
 use connectors_core::ports::{
     ApiConnection, GrantState, McpConnection, ServerDirectory, Source, SourceConnection,
@@ -61,6 +61,8 @@ pub(crate) struct FakeRow {
     pub(crate) names_account: bool,
     /// The vendor account it is signed in to, as the source labels it.
     pub(crate) account_label: Option<String>,
+    /// What removing it does to its grant at the app.
+    pub(crate) revocation: Revocation,
 }
 
 /// Answers an API call from what it asks for, as a model of a vendor API.
@@ -97,6 +99,7 @@ impl FakeRow {
             account: DEFAULT_ACCOUNT.to_owned(),
             names_account: true,
             account_label: None,
+            revocation: Revocation::Revoked,
         }
     }
 }
@@ -310,17 +313,19 @@ impl Source<McpServer> for FakeSource {
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
-    ) -> Result<(), rootcause::Report> {
+    ) -> Result<Revocation, rootcause::Report> {
         let mut store = lock(&self.store);
-        let before = store.rows.len();
+        let revocation = store
+            .rows
+            .iter()
+            .find(|row| self.is_mine(row, user) && row.key == *key)
+            .map(|row| row.revocation)
+            .ok_or_else(|| Self::not_found(key))?;
         store
             .rows
             .retain(|row| !(self.is_mine(row, user) && row.key == *key));
-        if store.rows.len() == before {
-            return Err(Self::not_found(key));
-        }
 
-        Ok(())
+        Ok(revocation)
     }
 
     /// Closing is removing: the fake holds no provider grant.
@@ -329,7 +334,7 @@ impl Source<McpServer> for FakeSource {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<(), rootcause::Report> {
-        self.remove(user, key).await
+        self.remove(user, key).await.map(|_| ())
     }
 }
 

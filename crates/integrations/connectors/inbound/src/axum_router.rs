@@ -7,7 +7,7 @@
 
 use crate::dto::{
     AddServerRequest, CatalogPageResponse, CatalogParams, ConnectStepResponse, ConnectorPath,
-    ConnectorResponse, Importable, InvalidKey, UpdateConnectorRequest,
+    ConnectorResponse, Importable, InvalidKey, RemovedConnectorResponse, UpdateConnectorRequest,
 };
 use crate::managed::ManagedAccounts;
 use crate::{ConnectorHook, fire};
@@ -655,7 +655,7 @@ where
     operation_id = "remove_connector",
     params(ConnectorPath),
     responses(
-        (status = 204),
+        (status = 200, body = RemovedConnectorResponse, description = "Removed; says whether its grant was revoked at the app"),
         (status = 400, body = ErrorResponse),
         (status = 401, body = String),
         (status = 403, body = ErrorResponse, description = "Someone else manages this account's connections"),
@@ -663,14 +663,14 @@ where
         (status = 500, body = ErrorResponse),
     )
 )]
-/// Remove a connection, revoking it where its provider can. Removing GitHub
-/// unlinks the account.
+/// Remove a connection, revoking it where its provider can, and say whether
+/// it did. Removing GitHub unlinks the account.
 #[tracing::instrument(skip_all, err)]
 pub async fn remove_connector<S, C, Auth>(
     State(state): State<ConnectorsRouterState<S, C, Auth>>,
     authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     Path(path): Path<ConnectorPath>,
-) -> Result<StatusCode, ConnectorsHttpError>
+) -> Result<Json<RemovedConnectorResponse>, ConnectorsHttpError>
 where
     S: ConnectionManagementService,
     C: ConnectorCatalogService,
@@ -686,15 +686,17 @@ pub(crate) async fn remove_for<S, C, Auth>(
     state: &ConnectorsRouterState<S, C, Auth>,
     user: &MacroUserIdStr<'static>,
     path: &ConnectorPath,
-) -> Result<StatusCode, ConnectorsHttpError>
+) -> Result<Json<RemovedConnectorResponse>, ConnectorsHttpError>
 where
     S: ConnectionManagementService,
 {
     let key = path.key()?;
-    state.connectors.remove(user, &key).await?;
+    let revocation = state.connectors.remove(user, &key).await?;
     fire(state.on_removed.as_ref(), user, std::slice::from_ref(&key)).await;
 
-    Ok(StatusCode::NO_CONTENT)
+    Ok(Json(RemovedConnectorResponse {
+        revocation: revocation.into(),
+    }))
 }
 
 /// Remove every connection an agent teammate's account holds, revoking each

@@ -9,7 +9,7 @@
 use crate::catalog::Overlays;
 use crate::models::{
     AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectCompletion, ConnectStep,
-    ConnectingFor, ConnectorId, ConnectorKey, ServerUrl, Surfaces, Upstream,
+    ConnectingFor, ConnectorId, ConnectorKey, Revocation, ServerUrl, Surfaces, Upstream,
 };
 use crate::tokens::CallContext;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -210,12 +210,13 @@ pub trait Source<Server: Send + Sync + 'static>: Send + Sync {
     ) -> Result<(), rootcause::Report>;
 
     /// Remove the user's connection to `key`, revoking it where the source
-    /// can (removing GitHub unlinks the account).
+    /// can (removing GitHub unlinks the account), and say what became of
+    /// its grant at the app.
     async fn remove(
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
-    ) -> Result<(), rootcause::Report>;
+    ) -> Result<Revocation, rootcause::Report>;
 
     /// Remove the connection as [`remove`](Self::remove) does, for closing
     /// the account: where this source revokes with a provider, a revocation

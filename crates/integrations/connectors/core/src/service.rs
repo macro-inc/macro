@@ -7,8 +7,8 @@ use crate::catalog::{Overlays, ServiceSupport};
 use crate::models::{
     AddedBy, AgentAccount, ApiBytesResponse, ApiHandle, ApiRequest, ApiResponse, ClosedConnections,
     ConnectCompletion, ConnectStep, ConnectingFor, Connector, ConnectorId, ConnectorKey,
-    ConnectorsError, McpConnections, McpHandle, Permitted, Result, ServerUrl, Sought, Status,
-    Surfaces, Upstream,
+    ConnectorsError, McpConnections, McpHandle, Permitted, Result, Revocation, ServerUrl, Sought,
+    Status, Surfaces, Upstream,
 };
 use crate::ports::{
     ConnectorServiceFlagReader, DialedServer, McpRuntime, OverlayCatalog, ServerDirectory, Source,
@@ -167,12 +167,13 @@ pub trait ConnectionManagementService: Send + Sync + 'static {
         name: &str,
     ) -> impl Future<Output = Result<()>> + Send;
 
-    /// Remove a connection. Removing GitHub unlinks the account.
+    /// Remove a connection, and say what became of its grant at the app.
+    /// Removing GitHub unlinks the account.
     fn remove(
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
-    ) -> impl Future<Output = Result<()>> + Send;
+    ) -> impl Future<Output = Result<Revocation>> + Send;
 
     /// Remove every connection an agent account holds in every source,
     /// revoking each where its source can, and answer what was removed.
@@ -975,16 +976,23 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
         Ok(())
     }
 
-    #[tracing::instrument(name = "connectors.remove", skip(self, user), err)]
-    async fn remove(&self, user: &MacroUserIdStr<'static>, key: &ConnectorKey) -> Result<()> {
+    #[tracing::instrument(name = "connectors.remove", skip(self, user), err, fields(revocation = tracing::field::Empty))]
+    async fn remove(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+    ) -> Result<Revocation> {
+        let mut revocation = Revocation::Revoked;
         for (source, source_key) in self.holding(user, key).await? {
-            source
+            let removed = source
                 .remove(user, &source_key)
                 .await
                 .map_err(refusal_error)?;
+            revocation = revocation.and(removed);
         }
+        tracing::Span::current().record("revocation", tracing::field::debug(revocation));
 
-        Ok(())
+        Ok(revocation)
     }
 
     #[tracing::instrument(

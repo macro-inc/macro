@@ -952,5 +952,37 @@ impl From<rootcause::Report> for ConnectorsError {
     }
 }
 
+/// What removing a connection did to its grant at the app. Deleting Macro's
+/// copy never revokes it on its own (CS-72), so the user is told which.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Revocation {
+    /// The app ended the grant (or it was already gone).
+    Revoked,
+    /// Nothing can revoke it from Macro: the grant stays alive at the app
+    /// until the user revokes it there.
+    NotRevocable,
+    /// The app refused the revoke or could not be reached: the grant may
+    /// still be alive there.
+    Failed,
+}
+
+impl Revocation {
+    /// What two removals did together: the one that leaves the user more to
+    /// do (failed, then not revocable, then revoked).
+    #[must_use]
+    pub fn and(self, other: Self) -> Self {
+        let rank = |revocation: Self| match revocation {
+            Self::Revoked => 0,
+            Self::NotRevocable => 1,
+            Self::Failed => 2,
+        };
+        if rank(other) > rank(self) {
+            other
+        } else {
+            self
+        }
+    }
+}
+
 /// The result of a connectors service call.
 pub type Result<T, E = ConnectorsError> = std::result::Result<T, E>;

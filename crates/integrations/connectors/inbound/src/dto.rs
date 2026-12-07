@@ -20,7 +20,7 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use connectors_core::discovery::CatalogApp;
 use connectors_core::models::{
     ConnectStep, Connector, ConnectorId, ConnectorKey, InvalidConnectorId, InvalidServerUrl,
-    ServerUrl,
+    Revocation, ServerUrl,
 };
 pub use connectors_core::tools::ConnectorStatus;
 use serde::{Deserialize, Serialize};
@@ -285,6 +285,40 @@ impl ConnectorResponse {
             account_label: connector.account_label().map(str::to_owned),
         }
     }
+}
+
+/// What removing a connection did to its grant at the app: deleting Macro's
+/// copy never revokes it on its own, so the user is told which.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub enum RevocationResponse {
+    /// The app ended the grant.
+    Revoked,
+    /// Macro can't revoke it: it stays alive at the app until the user
+    /// revokes it in the app's settings.
+    NotRevocable,
+    /// The app refused the revoke or couldn't be reached: the grant may
+    /// still be alive there.
+    Failed,
+}
+
+impl From<Revocation> for RevocationResponse {
+    fn from(revocation: Revocation) -> Self {
+        match revocation {
+            Revocation::Revoked => Self::Revoked,
+            Revocation::NotRevocable => Self::NotRevocable,
+            Revocation::Failed => Self::Failed,
+        }
+    }
+}
+
+/// A removed connection, and what became of its grant at the app.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = RemovedConnector)]
+pub struct RemovedConnectorResponse {
+    /// What became of its grant at the app.
+    pub revocation: RevocationResponse,
 }
 
 /// What the user must do next to connect. It never says whose flow it is.

@@ -19,8 +19,8 @@ use crate::native::models::{
 use crate::native::ports::McpServerStore;
 use crate::native::source::is_github;
 use connectors_core::models::{
-    ConnectCompletion, ConnectStep, ConnectingFor, ConnectorId, ConnectorKey, ServerUrl, Surfaces,
-    Upstream,
+    ConnectCompletion, ConnectStep, ConnectingFor, ConnectorId, ConnectorKey, Revocation,
+    ServerUrl, Surfaces, Upstream,
 };
 use connectors_core::ports::{
     GrantState, McpConnection, Source, SourceConnection, SourceKind, SourceRefusal,
@@ -295,7 +295,7 @@ where
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
-    ) -> Result<(), Report> {
+    ) -> Result<Revocation, Report> {
         Self::github_key(key)?;
         self.link.unlink(user).await?;
         if let Some(row) = self.toggle(user).await? {
@@ -304,7 +304,9 @@ where
                 .await
                 .map_err(|error| anyhow::Error::from(error).into_rootcause())?;
         }
-        Ok(())
+        // Unlinking deletes Macro's link; the authorization stays at GitHub
+        // until the user revokes it there.
+        Ok(Revocation::NotRevocable)
     }
 
     /// Closing is removing: unlinking already fails when GitHub's unlink does,
@@ -314,7 +316,7 @@ where
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<(), Report> {
-        self.remove(user, key).await
+        self.remove(user, key).await.map(|_| ())
     }
 }
 

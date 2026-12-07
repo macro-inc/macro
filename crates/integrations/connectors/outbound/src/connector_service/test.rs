@@ -70,6 +70,9 @@ struct FakeState {
     begun: Vec<(ConnectTarget, Url)>,
     disconnected: Vec<String>,
     failing_disconnects: bool,
+    /// What disconnecting a connection did to its grant, by id (default
+    /// revoked).
+    revokes: std::collections::HashMap<String, connector_core::model::RevokeOutcome>,
     proxied: Vec<(String, http::Request<Bytes>)>,
     answer: Option<Result<(u16, Vec<u8>), ServiceError>>,
 }
@@ -149,7 +152,11 @@ impl Connections for FakeService {
             return Err(ServiceError::Unavailable);
         }
         state.disconnected.push(id.0.clone());
-        Ok(connector_core::model::RevokeOutcome::Revoked)
+        Ok(state
+            .revokes
+            .get(&id.0)
+            .copied()
+            .unwrap_or(connector_core::model::RevokeOutcome::Revoked))
     }
 }
 
@@ -727,10 +734,16 @@ async fn remove_disconnects_then_deletes(pool: PgPool) {
     let source = source(&pool, &service);
     let repo = ConnectorConnectionsRepo::new(pool.clone());
 
-    source
+    // The app's two grants: one revoked, one the provider can't revoke.
+    service.state().revokes.insert(
+        "conn_rest".to_owned(),
+        connector_core::model::RevokeOutcome::NotRevocable,
+    );
+    let notion = source
         .remove(&owner(), &ConnectorKey::App(app("notion")))
         .await
         .unwrap();
+    assert_eq!(notion, Revocation::NotRevocable);
     assert_eq!(service.state().disconnected, ["conn_mcp", "conn_rest"]);
     assert_eq!(repo.list(&owner()).await.unwrap().len(), 1);
 
@@ -738,7 +751,11 @@ async fn remove_disconnects_then_deletes(pool: PgPool) {
     let linear = ConnectorKey::App(app("linear"));
     assert!(source.close(&owner(), &linear).await.is_err());
     assert_eq!(repo.list(&owner()).await.unwrap().len(), 1);
-    source.remove(&owner(), &linear).await.unwrap();
+    // The service never heard: the grant may well be alive.
+    assert_eq!(
+        source.remove(&owner(), &linear).await.unwrap(),
+        Revocation::Failed
+    );
     assert!(repo.list(&owner()).await.unwrap().is_empty());
 
     let gone = source.remove(&owner(), &linear).await.unwrap_err();

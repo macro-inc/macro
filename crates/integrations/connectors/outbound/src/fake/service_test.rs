@@ -242,7 +242,7 @@ impl Source<McpServer> for Down {
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
-    ) -> Result<(), rootcause::Report> {
+    ) -> Result<Revocation, rootcause::Report> {
         if self.removal_down {
             return Err(rootcause::report!("revocation down"));
         }
@@ -255,7 +255,7 @@ impl Source<McpServer> for Down {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<(), rootcause::Report> {
-        self.remove(user, key).await
+        self.remove(user, key).await.map(|_| ())
     }
 }
 
