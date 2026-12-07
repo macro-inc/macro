@@ -1,0 +1,24 @@
+# Zendesk's MCP server, https://{subdomain}.zendesk.com/mcp (Connect app
+# `zendesk`), one per Zendesk account, signed in by MCP authorization. The
+# connect page asks for the subdomain first (hook `zendesk_subdomain`, built
+# with the MCP connect); Connect asked it as the app's `[tenant]`.
+# Connect also required each account's own OAuth client (`byo = "required"`):
+# Zendesk hasn't approved the service's CIMD client. That doesn't fit the
+# format (GAPS.md), so this connects only once Zendesk accepts CIMD.
+id: zendesk-mcp
+name: Zendesk
+connect:
+  kind: mcp_oauth
+  scopes: [read, write]
+api:
+  base_url: https://{subdomain}.zendesk.com
+  mcp_endpoint: /mcp
+  auth: { kind: bearer }
+# MCP has no "who am I": the account is the server itself, proven by one
+# server/discover call at the endpoint.
+identify:
+  request: POST /
+  account_id: /result/serverInfo/name
+  label: /result/serverInfo/name
+hooks:
+  connect: zendesk_subdomain

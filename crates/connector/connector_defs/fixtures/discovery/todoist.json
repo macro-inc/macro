@@ -1,0 +1,97 @@
+{
+  "mcp_url": "https://ai.todoist.net/mcp",
+  "protected_resource": {
+    "resource": "https://ai.todoist.net/mcp",
+    "authorization_servers": [
+      "https://todoist.com"
+    ],
+    "bearer_methods_supported": [
+      "header"
+    ],
+    "scopes_supported": [
+      "data:read_write"
+    ]
+  },
+  "authorization_server": {
+    "authorization_endpoint": "https://todoist.com/oauth/authorize",
+    "client_id_metadata_document_supported": true,
+    "client_metadata_supported": [
+      "client_name",
+      "client_uri",
+      "logo_uri",
+      "redirect_uris",
+      "scope",
+      "grant_types",
+      "response_types",
+      "token_endpoint_auth_method"
+    ],
+    "client_registration_types_supported": [
+      "dynamic"
+    ],
+    "code_challenge_methods_supported": [
+      "S256"
+    ],
+    "grant_types_supported": [
+      "authorization_code",
+      "refresh_token"
+    ],
+    "issuer": "https://todoist.com",
+    "registration_endpoint": "https://todoist.com/oauth/register",
+    "registration_types_supported": [
+      "dynamic"
+    ],
+    "resource_parameter_supported": true,
+    "response_types_supported": [
+      "code"
+    ],
+    "revocation_endpoint": "https://todoist.com/api/v1/revoke",
+    "scopes_supported": [
+      "task:add",
+      "data:read",
+      "data:read_write",
+      "data:delete",
+      "project:delete",
+      "backups:read",
+      "billing:read",
+      "billing:read_write",
+      "user:read",
+      "user:write",
+      "workspaces:read",
+      "workspaces:write",
+      "comms:channels:read",
+      "comms:channels:write",
+      "comms:channels:delete",
+      "comms:content:read",
+      "comms:content:write",
+      "comms:content:delete",
+      "comms:messages:read",
+      "comms:messages:write",
+      "comms:messages:delete",
+      "automations:automations:read",
+      "automations:automations:write",
+      "automations:automations:execute",
+      "automations:workspaces:read",
+      "automations:workspaces:write",
+      "automations:workspaces:execute",
+      "automations:connections:read",
+      "automations:connections:write",
+      "automations:connections:execute",
+      "automations:actions:execute",
+      "automations:chat:read",
+      "automations:chat:write",
+      "automations:notifications:read",
+      "automations:notifications:write",
+      "automations:settings:read",
+      "automations:settings:write",
+      "automations:webhooks:read",
+      "automations:webhooks:write"
+    ],
+    "token_endpoint": "https://todoist.com/oauth/access_token",
+    "token_endpoint_auth_methods_supported": [
+      "client_secret_basic",
+      "client_secret_post",
+      "none"
+    ],
+    "userinfo_endpoint": "https://todoist.com/api/v1/user"
+  }
+}

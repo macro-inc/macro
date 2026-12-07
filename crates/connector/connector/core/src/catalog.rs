@@ -19,7 +19,6 @@
 //! - `hooks`: the hook registry and the built-in hooks.
 //! - `alias`: filling an alias's sections from its parent.
 //! - `build`: validation and the builder.
-//! - `mcp_route`: the stub MCP routes, until `crate::mcp` lands.
 
 mod alias;
 mod build;
@@ -28,15 +27,14 @@ mod connect;
 mod github;
 mod hooks;
 mod identify;
-mod mcp_route;
 mod oauth;
 mod sigv4;
 mod template;
 #[cfg(test)]
 mod test;
 
+use crate::mcp::Mcp;
 pub use build::ApiParts;
-pub use mcp_route::Mcp;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};

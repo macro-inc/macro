@@ -1,0 +1,18 @@
+# Trello's MCP server, https://mcp.trello.com/v1 (Connect app `trello`), signed in by MCP
+# authorization; Connect's client was the service's Client ID Metadata Document (CIMD).
+# Trello signs in through Atlassian's authorization server.
+id: trello-mcp
+name: Trello
+connect:
+  kind: mcp_oauth
+  scopes: [offline_access, read:me, read:account, read:board:trello, write:board:trello, read:organization:trello, write:organization:trello, read:member:trello, read:member.inbox:trello, write:member.inbox:trello, read:member.planner:trello, write:member.planner:trello]
+api:
+  base_url: https://mcp.trello.com
+  mcp_endpoint: /v1
+  auth: { kind: bearer }
+# MCP has no "who am I": the account is the server itself, proven by one
+# server/discover call at the endpoint.
+identify:
+  request: POST /
+  account_id: /result/serverInfo/name
+  label: /result/serverInfo/name

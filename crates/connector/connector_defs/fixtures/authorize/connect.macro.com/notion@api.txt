@@ -1,0 +1,1 @@
+https://api.notion.com/v1/oauth/authorize?response_type=code&client_id={client_id}&redirect_uri=https%3A%2F%2Fconnect.macro.com%2Fv1%2Foauth%2Fcallback&state={state}&owner=user

@@ -1,0 +1,38 @@
+# Google Search Console's MCP server, https://searchconsole.googleapis.com/mcp (Connect app `google_search_console`), on Macro's own
+# OAuth client: Connect's Google project macro-connect ("Macro Connect" web client),
+# shared by dev and prod; unverified (100-user cap).
+#
+# Authorize as Connect does (rmcp): PKCE, and `resource` = the server URL;
+# the endpoints are the ones its discovery returns (Connect's recorded
+# metadata, tests/vendor_observations/google_search_console). The same Google token also
+# reaches the REST API, listed in allowed_hosts.
+# Disconnect never revokes: a Google revoke ends the user's grant for every client of the project,
+# and dev shares this Google app with prod.
+id: google-search-console-mcp
+name: Google Search Console
+connect:
+  kind: oauth2_code
+  authorize_url: https://accounts.google.com/o/oauth2/v2/auth
+  token_url: https://oauth2.googleapis.com/token
+  scopes:
+    - openid
+    - https://www.googleapis.com/auth/webmasters.readonly
+  pkce: true
+  params:
+    access_type: offline
+    prompt: consent
+    resource: https://searchconsole.googleapis.com/mcp
+api:
+  base_url: https://searchconsole.googleapis.com
+  allowed_hosts: [searchconsole.googleapis.com, www.googleapis.com]
+  mcp_endpoint: /mcp
+  auth: { kind: bearer }
+# MCP has no "who am I": the account is the server itself, proven by one
+# server/discover call at the endpoint.
+identify:
+  request: POST /
+  account_id: /result/serverInfo/name
+  label: /result/serverInfo/name
+hooks:
+  classify: google_rate_limit
+  revoker: revoke_never

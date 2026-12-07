@@ -9,8 +9,11 @@
 //! - `catalog`: `DefinitionCatalog`, which builds specs from definitions.
 //! - `conventions`: the OAuth `state` shape and the issuing-client config key
 //!   the pipelines, catalog and MCP share.
+//! - `mcp`: MCP authorization: specs for servers named by URL and for
+//!   `mcp_oauth` definitions.
 pub mod catalog;
 pub mod conventions;
+pub mod mcp;
 pub mod model;
 pub mod ports;
 pub mod provider;

@@ -1,0 +1,34 @@
+# Google Forms's REST API (Connect app `google_forms`, an API connector whose MCP tools
+# Connect served itself), on Macro's own OAuth client: Connect's Google project macro-connect ("Macro Connect" web client),
+# shared by dev and prod; unverified (100-user cap).
+# Google's REST APIs share www.googleapis.com; per-API hosts are allowed hosts.
+# Disconnect never revokes: a Google revoke ends the user's grant for every
+# client of the project, and dev shares this Google app with prod.
+id: google-forms
+name: Google Forms
+connect:
+  kind: oauth2_code
+  authorize_url: https://accounts.google.com/o/oauth2/v2/auth
+  token_url: https://oauth2.googleapis.com/token
+  scopes:
+    - openid
+    - https://www.googleapis.com/auth/forms.body
+    - https://www.googleapis.com/auth/forms.responses.readonly
+    - https://www.googleapis.com/auth/drive.metadata.readonly
+  params:
+    access_type: offline
+    prompt: consent
+api:
+  base_url: https://www.googleapis.com
+  allowed_hosts: [forms.googleapis.com]
+  auth: { kind: bearer }
+# OpenID Connect userinfo (developers.google.com/identity/openid-connect/openid-connect#obtaininguserprofileinformation):
+# `sub` is the stable Google account ID. The grant has `openid` but not
+# `email`, so the label is usually the ID itself.
+identify:
+  request: GET /oauth2/v3/userinfo
+  account_id: /sub
+  label: /email
+hooks:
+  classify: google_rate_limit
+  revoker: revoke_never

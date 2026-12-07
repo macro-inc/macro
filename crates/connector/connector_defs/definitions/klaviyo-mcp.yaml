@@ -1,0 +1,17 @@
+# Klaviyo's MCP server, https://mcp.klaviyo.com/mcp (Connect app `klaviyo`), signed in by MCP
+# authorization; Connect's client was the service's Client ID Metadata Document (CIMD).
+# Connect gave each customer its own CIMD client here; see GAPS.md.
+id: klaviyo-mcp
+name: Klaviyo
+connect:
+  kind: mcp_oauth
+api:
+  base_url: https://mcp.klaviyo.com
+  mcp_endpoint: /mcp
+  auth: { kind: bearer }
+# MCP has no "who am I": the account is the server itself, proven by one
+# server/discover call at the endpoint.
+identify:
+  request: POST /
+  account_id: /result/serverInfo/name
+  label: /result/serverInfo/name

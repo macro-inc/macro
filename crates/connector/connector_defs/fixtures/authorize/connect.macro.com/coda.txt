@@ -1,0 +1,1 @@
+https://id.superhuman.com/tokens/v4/api/oauth2/authorize?response_type=code&client_id={client_id}&state={state}&code_challenge={code_challenge}&code_challenge_method=S256&redirect_uri=https%3A%2F%2Fconnect.macro.com%2Fv1%2Foauth%2Fcallback&scope=mcp%3Aall+offline_access&resource=https%3A%2F%2Fdocs.superhuman.com%2Fapis%2Fmcp

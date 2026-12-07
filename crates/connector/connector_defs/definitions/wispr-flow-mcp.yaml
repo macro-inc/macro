@@ -1,0 +1,17 @@
+# Wispr Flow's MCP server, https://api.wisprflow.ai/connect/mcp (Connect app `wispr_flow`), signed in by MCP
+# authorization; Connect's client was the service's Client ID Metadata Document (CIMD).
+id: wispr-flow-mcp
+name: Wispr Flow
+connect:
+  kind: mcp_oauth
+  scopes: [openid, offline_access]
+api:
+  base_url: https://api.wisprflow.ai
+  mcp_endpoint: /connect/mcp
+  auth: { kind: bearer }
+# MCP has no "who am I": the account is the server itself, proven by one
+# server/discover call at the endpoint.
+identify:
+  request: POST /
+  account_id: /result/serverInfo/name
+  label: /result/serverInfo/name

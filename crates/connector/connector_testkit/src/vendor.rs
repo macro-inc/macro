@@ -109,7 +109,9 @@
 //! MCP ([`Profile::mcp`]; a catalog MCP provider, connect `mcp_oauth`, is
 //! the server at `api.base_url` + `api.mcp_endpoint`, whose authorization
 //! server takes CIMD clients unless the test says otherwise, see
-//! [`Profile::mcp_registration`]): the server answers JSON-RPC only at that
+//! [`Profile::mcp_registration`]; its authorize requests must carry the
+//! definition's `params` exactly and ask for every one of its `scopes`,
+//! which `scopes_supported` lists too): the server answers JSON-RPC only at that
 //! endpoint, so a proxied request to `/` must be sent there. It answers an
 //! unauthenticated POST with
 //! 401 `WWW-Authenticate: Bearer resource_metadata="<url>", scope="mcp:read"`;

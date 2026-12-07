@@ -1,0 +1,58 @@
+{
+  "mcp_url": "https://mcp.trello.com/v1",
+  "protected_resource": {
+    "resource": "https://mcp.trello.com/v1",
+    "authorization_servers": [
+      "https://auth.atlassian.com/VCeDsk8ZHncYF1g234fKtc4lNipbBhu3"
+    ],
+    "bearer_methods_supported": [
+      "header"
+    ],
+    "scopes_supported": [
+      "offline_access",
+      "read:me",
+      "read:account",
+      "read:board:trello",
+      "write:board:trello",
+      "read:organization:trello",
+      "write:organization:trello",
+      "read:member:trello",
+      "read:member.inbox:trello",
+      "write:member.inbox:trello",
+      "read:member.planner:trello",
+      "write:member.planner:trello"
+    ],
+    "resource_documentation": "https://www.atlassian.com/platform/remote-mcp-server"
+  },
+  "authorization_server": {
+    "authorization_endpoint": "https://auth.atlassian.com/authorize",
+    "client_id_metadata_document_supported": true,
+    "code_challenge_methods_supported": [
+      "S256"
+    ],
+    "grant_types_supported": [
+      "authorization_code",
+      "client_credentials",
+      "refresh_token",
+      "urn:ietf:params:oauth:grant-type:token-revoke",
+      "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      "urn:ietf:params:oauth:grant-type:token-exchange"
+    ],
+    "issuer": "https://auth.atlassian.com/VCeDsk8ZHncYF1g234fKtc4lNipbBhu3",
+    "jwks_uri": "https://auth.atlassian.com/.well-known/jwks.json",
+    "pushed_authorization_request_endpoint": "https://auth.atlassian.com/oauth/par",
+    "registration_endpoint": "https://auth.atlassian.com/VCeDsk8ZHncYF1g234fKtc4lNipbBhu3/dcr/register",
+    "response_types_supported": [
+      "code",
+      "token"
+    ],
+    "revocation_endpoint": "https://auth.atlassian.com/oauth/revoke",
+    "token_endpoint": "https://auth.atlassian.com/oauth/token",
+    "token_endpoint_auth_methods_supported": [
+      "none",
+      "client_secret_post",
+      "client_secret_basic",
+      "private_key_jwt"
+    ]
+  }
+}
