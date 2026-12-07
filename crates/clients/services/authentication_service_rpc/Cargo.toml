@@ -22,6 +22,7 @@ tonic-prost = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+zeroize = { workspace = true }
 
 [build-dependencies]
 macro_rpc_build = { workspace = true }
