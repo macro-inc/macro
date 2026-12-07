@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT\n            (ct.hidden OR c.hidden IS TRUE) AS \"hidden!\",\n            ct.team_id AS \"team_id!\",\n            tu.team_role AS \"role!: TeamRole\"\n        FROM crm_contacts ct\n        LEFT JOIN crm_companies c\n            ON c.id = ct.company_id\n        JOIN team_user tu\n            ON tu.team_id = ct.team_id\n           AND tu.user_id = $1\n           AND (tu.crm_access OR tu.team_role <> 'member')\n        WHERE ct.id = $2\n        ",
+  "query": "\n        SELECT\n            c.hidden AS \"hidden!\",\n            c.team_id AS \"team_id!\",\n            tu.team_role AS \"role!: TeamRole\"\n        FROM crm_companies c\n        JOIN team_user tu\n            ON tu.team_id = c.team_id\n           AND tu.user_id = $1\n           AND (tu.crm_access OR tu.team_role <> 'member')\n        WHERE c.id = $2\n          AND (c.visibility = 'team' OR c.user_id = $1)\n        ",
   "describe": {
     "columns": [
       {
@@ -37,10 +37,10 @@
       ]
     },
     "nullable": [
-      null,
+      false,
       false,
       false
     ]
   },
-  "hash": "c066c5a7e490d86e4e77ced466506a7ce05281110c60da96bac91056babe819d"
+  "hash": "76c60aa802310098e797344590357baab4f1d95ba9864769a40a81eea81102f1"
 }

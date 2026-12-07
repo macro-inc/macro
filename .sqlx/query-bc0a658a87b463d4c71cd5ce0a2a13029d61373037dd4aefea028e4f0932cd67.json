@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT\n            tu.team_id AS \"member_team_id?\",\n            tu.team_role AS \"team_role?: crate::sql_types::TeamRole\",\n            (tu.crm_access OR tu.team_role <> 'member') AS \"crm_allowed?\",\n            c.team_id AS \"company_team_id?\",\n            c.hidden AS \"hidden?\"\n        FROM (SELECT 1) AS one\n        LEFT JOIN team_user tu ON tu.user_id = $1\n        LEFT JOIN crm_companies c ON c.id = $2\n        ",
+  "query": "\n        SELECT\n            tu.team_id AS \"member_team_id?\",\n            tu.team_role AS \"team_role?: crate::sql_types::TeamRole\",\n            (tu.crm_access OR tu.team_role <> 'member') AS \"crm_allowed?\",\n            c.team_id AS \"company_team_id?\",\n            c.hidden AS \"hidden?\"\n        FROM (SELECT 1) AS one\n        LEFT JOIN team_user tu ON tu.user_id = $1\n        LEFT JOIN crm_companies c ON c.id = $2\n            AND (c.visibility = 'team' OR c.user_id = $1)\n        ",
   "describe": {
     "columns": [
       {
@@ -54,5 +54,5 @@
       true
     ]
   },
-  "hash": "a9cd2641fe503a99e4ffd41ccce950bebded29f2a3ab981670966dd911d318f3"
+  "hash": "bc0a658a87b463d4c71cd5ce0a2a13029d61373037dd4aefea028e4f0932cd67"
 }
