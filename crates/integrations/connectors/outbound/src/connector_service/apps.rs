@@ -53,8 +53,12 @@ const PROVIDER_APPS: &[(&str, &str)] = &[
 /// REST providers whose token also serves the vendor's own MCP server, with
 /// that server's endpoint: one consent covers both, and the service's proxy
 /// reaches the server as a base-URL override (its host is in the provider's
-/// `allowed_hosts`). Linear's definition says so; no other provider's does.
-const API_MCP_SERVERS: &[(&str, &str)] = &[("linear", "https://mcp.linear.app/mcp")];
+/// `allowed_hosts`). Linear's and Google Drive's definitions say so (Connect's
+/// `serves_mcp`); no other provider's does.
+const API_MCP_SERVERS: &[(&str, &str)] = &[
+    ("google-drive", "https://drivemcp.googleapis.com/mcp/v1"),
+    ("linear", "https://mcp.linear.app/mcp"),
+];
 
 /// The vendor MCP server a REST provider's token also serves, if any
 /// ([`API_MCP_SERVERS`]).

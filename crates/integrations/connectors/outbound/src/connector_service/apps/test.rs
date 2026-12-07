@@ -148,3 +148,18 @@ fn a_rest_provider_serving_mcp_gives_its_app_mcp() {
     );
     assert_eq!(api_mcp_server(&ProviderId("notion".to_owned())), None);
 }
+
+/// Google Drive's REST token also serves Google's Drive MCP server, as in
+/// Connect: the app has MCP and its API from its one REST provider, so the
+/// importer keeps reading the same connection.
+#[test]
+fn google_drive_rest_provider_serves_googles_drive_mcp() {
+    let catalog = vec![provider("google-drive", ProviderKind::Api)];
+    let drive = ConnectorId::parse("google_drive").unwrap();
+
+    assert_eq!(surfaces(&drive, &catalog), Some(Surfaces::new(true, true)));
+    assert_eq!(
+        api_mcp_server(&ProviderId("google-drive".to_owned())).map(String::from),
+        Some("https://drivemcp.googleapis.com/mcp/v1".to_owned())
+    );
+}

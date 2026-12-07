@@ -221,7 +221,7 @@ impl ConnectorServiceSource {
         let primary = mcp_row.or(api_row)?;
         let key = ConnectorKey::App(app);
         // Without an MCP provider connection, a REST one whose token also
-        // serves the vendor's MCP server (Linear) answers MCP through it.
+        // serves the vendor's MCP server (Linear, Google Drive) answers MCP through it.
         let mcp_over_api = match mcp_row {
             Some(_) => None,
             None => api_row.and_then(|row| {
