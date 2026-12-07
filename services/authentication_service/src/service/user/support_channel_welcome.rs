@@ -1,16 +1,16 @@
 use std::future::Future;
 
-use channels::domain::models::Sender;
-use entity_access::domain::{models::EntityType, ports::EntityAccessService};
+use channels_core::models::Sender;
 use macro_user_id::user_id::MacroUserIdStr;
 use mention_utils::serialize::user_mention;
-use messages::domain::{
-    api::MessageCommands,
-    models::{MessageAttribution, PostMessage, PostMessageNotificationPolicy, SimpleMention},
-    service::MessageWrite,
-};
 use rootcause::{Report, prelude::ResultExt};
 use uuid::Uuid;
+use {entity_access_core::models::EntityType, entity_access_core::ports::EntityAccessService};
+use {
+    messages_core::api::MessageCommands, messages_core::models::MessageAttribution,
+    messages_core::models::PostMessage, messages_core::models::PostMessageNotificationPolicy,
+    messages_core::models::SimpleMention, messages_core::service::MessageWrite,
+};
 
 #[cfg(test)]
 mod test;

@@ -1,10 +1,10 @@
 //! Owner-only server and folder settings adapters.
 use super::imap_connection::{ImapConnectionClient, PgImapConnections};
-use email::domain::{
+use email_core::{
     mailbox::{imap_connection::ImapConnectionError, imap_settings::*},
     models::SenderDisplayName,
 };
-use imap_engine::domain::models::Binding;
+use imap_engine_core::models::Binding;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
@@ -51,10 +51,10 @@ impl ImapSettingsAccessRepository for PgImapConnections {
                 active: row.active,
                 binding: Binding {
                     link_id: link,
-                    sync_generation: imap_engine::domain::models::SyncGeneration::new(
+                    sync_generation: imap_engine_core::models::SyncGeneration::new(
                         row.sync_generation,
                     ),
-                    grant_generation: imap_engine::domain::models::GrantGeneration::new(
+                    grant_generation: imap_engine_core::models::GrantGeneration::new(
                         row.grant_generation,
                     ),
                 },

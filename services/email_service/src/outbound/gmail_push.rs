@@ -2,8 +2,7 @@
 
 use super::persistence_error::InboxPersistenceError;
 use anyhow::Context;
-use email::domain::mailbox::{catalog::InboxAddressLookup, gmail_push::*};
-use models_email::{
+use email_types::{
     gmail::inbox_sync::{
         GmailMessagePayload, GooglePublicKeys, InboxSyncOperation, InboxSyncPubsubMessage,
         JwtVerificationError, KeyMap,
@@ -12,6 +11,7 @@ use models_email::{
 };
 use std::sync::Arc;
 use uuid::Uuid;
+use {email_core::mailbox::catalog::InboxAddressLookup, email_core::mailbox::gmail_push::*};
 
 pub struct GooglePushKeyCache(pub Arc<crate::util::redis::RedisClient>);
 

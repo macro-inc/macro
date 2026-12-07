@@ -9,10 +9,10 @@ use axum::{
     response::{IntoResponse, Response},
     routing::post,
 };
-use email::domain::mailbox::watches::{WatchHint, WatchNotification};
-use email_api_client::domain::models::ProviderId;
+use email_api_client_core::models::ProviderId;
 use serde::Deserialize;
 use uuid::Uuid;
+use {email_core::mailbox::watches::WatchHint, email_core::mailbox::watches::WatchNotification};
 
 #[cfg(test)]
 mod test;
@@ -75,7 +75,7 @@ async fn handler(
         _ => return StatusCode::BAD_REQUEST.into_response(),
     };
     // The email e2e coverage list reads the webhook's cases from this match
-    // (`crates/email_e2e/coverage/sources.toml`), so it stays in the handler.
+    // (`crates/testing/email_e2e/coverage/sources.toml`), so it stays in the handler.
     let notifications = batch
         .value
         .into_iter()

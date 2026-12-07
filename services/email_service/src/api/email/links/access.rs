@@ -1,8 +1,8 @@
 use crate::outbound::persistence_error::InboxPersistenceError;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Json, Response};
-use email::domain::mailbox::catalog::InboxAccessError;
-use model::response::ErrorResponse;
+use email_core::mailbox::catalog::InboxAccessError;
+use shared_types::response::ErrorResponse;
 use thiserror::Error;
 
 /// Error shared by the per-inbox action handlers (delete, resync). Carries
@@ -45,9 +45,9 @@ impl IntoResponse for InboxActionError {
     }
 }
 
-impl From<email::domain::mailbox::lifecycle::InboxLifecycleError> for InboxActionError {
-    fn from(error: email::domain::mailbox::lifecycle::InboxLifecycleError) -> Self {
-        use email::domain::mailbox::lifecycle::InboxLifecycleError;
+impl From<email_core::mailbox::lifecycle::InboxLifecycleError> for InboxActionError {
+    fn from(error: email_core::mailbox::lifecycle::InboxLifecycleError) -> Self {
+        use email_core::mailbox::lifecycle::InboxLifecycleError;
         match error {
             InboxLifecycleError::NotFound => Self::NotFound,
             InboxLifecycleError::Forbidden => Self::Forbidden,

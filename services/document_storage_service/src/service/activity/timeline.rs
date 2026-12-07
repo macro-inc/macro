@@ -1,11 +1,11 @@
 //! Best-effort realtime delivery is isolated from durable activity ingestion.
-use activity::domain::timeline::TimelineActivity;
+use activity_core::timeline::TimelineActivity;
 use connection_gateway_client::client::ConnectionGatewayClient;
 use futures::StreamExt;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
-use messages::domain::delivery::{MessageAudienceAccess, MessageRealtime};
-use messages::domain::models::MessageParent;
-use messages::domain::timeline_updates::{
+use messages_core::delivery::{MessageAudienceAccess, MessageRealtime};
+use messages_core::models::MessageParent;
+use messages_core::timeline_updates::{
     ChannelActivityUpdates, ChannelTimelineAudience, ChannelTimelineUpdatePublisher,
 };
 use opentelemetry::trace::TraceContextExt as _;
@@ -76,7 +76,7 @@ pub(crate) struct ChannelParticipantAudience<R>(pub(crate) R);
 #[error("failed to read channel participants: {0:#}")]
 pub(crate) struct ParticipantReadError(anyhow::Error);
 
-impl<R: channels::domain::ports::ChannelRepo> ChannelTimelineAudience
+impl<R: channels_core::ports::ChannelRepo> ChannelTimelineAudience
     for ChannelParticipantAudience<R>
 {
     type Err = ParticipantReadError;
@@ -107,15 +107,15 @@ struct Delivery<R, A, CA, P> {
     channel_updates: ChannelActivityUpdates<CA, P>,
 }
 
-impl activity::domain::ports::ActivityRealtimePublisher for TimelinePublisher {
-    async fn publish_recorded(&self, activities: &[activity::Activity]) {
+impl activity_core::ports::ActivityRealtimePublisher for TimelinePublisher {
+    async fn publish_recorded(&self, activities: &[activity_core::Activity]) {
         self.publish_recorded_with_receipts(activities, &[]).await;
     }
 
     async fn publish_recorded_with_receipts(
         &self,
-        activities: &[activity::Activity],
-        receipts: &[activity::domain::ports::ActivityReceipt],
+        activities: &[activity_core::Activity],
+        receipts: &[activity_core::ports::ActivityReceipt],
     ) {
         let sequences: HashMap<_, _> = receipts
             .iter()
@@ -123,7 +123,7 @@ impl activity::domain::ports::ActivityRealtimePublisher for TimelinePublisher {
             .collect();
         // The messages domain decides which timeline, if any, shows a fact.
         let timeline = activities.iter().filter_map(|event| {
-            let parent = messages::domain::ports::timeline_parent(event)?;
+            let parent = messages_core::ports::timeline_parent(event)?;
             Some((
                 parent,
                 vec![TimelineActivityEvent {
@@ -150,7 +150,7 @@ impl activity::domain::ports::ActivityRealtimePublisher for TimelinePublisher {
     }
 
     /// Purges accompany entity deletion; no timeline remains to update.
-    async fn publish_purged(&self, _purged: &activity::PurgedActivity) {}
+    async fn publish_purged(&self, _purged: &activity_core::PurgedActivity) {}
 }
 
 fn by_parent(
@@ -288,7 +288,7 @@ async fn deliver_to_viewers<R: MessageRealtime, A: MessageAudienceAccess>(
             serde_json::json!({ "parent": parent, "activities": activities }),
             viewers
                 .into_iter()
-                .map(|user| model_entity::EntityType::User.with_entity_string(user))
+                .map(|user| entity_kind::EntityType::User.with_entity_string(user))
                 .collect(),
         )
         .await
