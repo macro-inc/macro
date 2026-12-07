@@ -724,7 +724,8 @@ fn an_artifact_page_deletes_nothing_for_good() {
         // Undoing or cancelling something not yet done: a scheduled send, a
         // queued prompt, the person's own access request, a pairing, a
         // login, a preview, a meeting's preparation, a replacement, an
-        // import, a routine draft. Invitations and join
+        // import, a routine draft, a teammate mailbox's queued send.
+        // Invitations and join
         // links reach other people and are refused
         // (`TEAM_MEMBERSHIP_CHANGES`).
         "email.deleteScheduledDraft",
@@ -738,12 +739,17 @@ fn an_artifact_page_deletes_nothing_for_good() {
         "calendar.discardCalendarReplacement",
         "cognition.declineImportEntity",
         "scheduled-action.discardRoutineDraftJob",
+        "email.cancelAgentMailboxQueuedSend",
         // Links and settings the person can set again: a session's links, a
-        // connector, inbox sync and calendar, notification subscriptions, a
-        // blocked domain, a template's sharing, and webhooks, whose removal
-        // stops data going out.
+        // connector (their own or a teammate's), inbox sync and calendar,
+        // notification subscriptions, a blocked domain, a template's sharing,
+        // a contact's LinkedIn profile, the hosts an agent pinned for a
+        // password, and webhooks, whose removal stops data going out.
         "agent-harness.unlinkAgentSessionPullRequest",
         "cognition.removeConnector",
+        "cognition.removeManagedConnector",
+        "storage.removeCrmContactLinkedin",
+        "storage.passwordsClearCredentialUse",
         "email.cancelBackfillGmail",
         "email.disableSync",
         "email.disableLinkCalendar",
@@ -755,6 +761,8 @@ fn an_artifact_page_deletes_nothing_for_good() {
         "scheduled-action.unshareScheduledActionTemplate",
         "storage.deleteDatabaseWebhook",
         "storage.deleteWebhook",
+        // CRM records removed from a mailbox, which go to the CRM Trash.
+        "storage.removeCrmMailboxRecords",
         // A bot leaving a channel; a page's credential is no bot's.
         "storage.removeBotFromChannelByBot",
         // Refused by their routes to every scoped credential

@@ -252,7 +252,8 @@ const SENDS: &[(&str, &str)] = &[
 /// deleting what a person keeps that has no trash to restore it from (files,
 /// initiatives, call records, collaborative surfaces, agent sessions,
 /// routines, passwords and their one-time codes, property definitions, saved
-/// views, templates, time entries, drafts, messages, external chats,
+/// views, task and project templates, time entries and planned sessions,
+/// drafts, messages, external chats,
 /// connected inboxes, stored API keys and Codex sign-ins, the team's CRM
 /// stages, the account, the team and its agents). A page at "Can use" may
 /// move things to the trash but never makes these. Paths as the SDK sends
@@ -280,7 +281,9 @@ const PERMANENT_DELETES: &[(&str, &str)] = &[
     ("DELETE", "/saved_views/{id}"),
     ("DELETE", "/saved_views/definitions/{id}"),
     ("DELETE", "/task_templates/{id}"),
+    ("DELETE", "/project_templates/{id}"),
     ("DELETE", "/time/entries/{id}"),
+    ("DELETE", "/time/planned/{id}"),
     ("DELETE", "/email/drafts/{id}"),
     ("DELETE", "/email/links/{id}"),
     ("DELETE", "/messages/{type}/{id}/items/{id}"),
