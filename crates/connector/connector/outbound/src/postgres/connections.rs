@@ -96,6 +96,7 @@ struct StoredRow {
     sealed: Vec<u8>,
     client_id: Option<String>,
     expires_at: Option<i64>,
+    issued_at: Option<i64>,
     version: i64,
 }
 
@@ -107,6 +108,7 @@ impl StoredRow {
             sealed: Sealed(self.sealed),
             client: self.client_id.map(ClientId),
             expires_at: self.expires_at.map(|at| from_db_secs(op, at)).transpose()?,
+            issued_at: self.issued_at.map(|at| from_db_secs(op, at)).transpose()?,
             version: u64::try_from(self.version).map_err(|_| corrupt(op, "version"))?,
         })
     }
@@ -120,7 +122,7 @@ impl ConnectionRepo for PgConnectionRepo {
     async fn get(&self, user: &MacroUserId, id: &ConnectionId) -> Result<StoredConnection> {
         const OP: &str = "connections.get";
         let row: Option<StoredRow> = sqlx::query_as(&format!(
-            "SELECT {CONNECTION_COLUMNS}, config, sealed, client_id, expires_at, version \
+            "SELECT {CONNECTION_COLUMNS}, config, sealed, client_id, expires_at, issued_at, version \
              FROM connections WHERE id = $1 AND user_id = $2"
         ))
         .bind(&id.0)
@@ -159,14 +161,15 @@ impl ConnectionRepo for PgConnectionRepo {
     async fn upsert(&self, row: StoredConnection) -> Result<StoredConnection> {
         const OP: &str = "connections.upsert";
         let expires_at = row.expires_at.map(to_db_secs).transpose()?;
+        let issued_at = row.issued_at.map(to_db_secs).transpose()?;
         let c = &row.connection;
         // A clash on `id` alone (another account's row) isn't the conflict
         // target, so it raises a unique violation and changes nothing.
         let (id, version): (String, i64) = sqlx::query_as(
             "INSERT INTO connections \
                (id, user_id, provider, account_id, account_label, scopes, status, config, \
-                sealed, client_id, expires_at, version) \
-             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12) \
+                sealed, client_id, expires_at, issued_at, version) \
+             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13) \
              ON CONFLICT (user_id, provider, account_id) DO UPDATE SET \
                account_label = EXCLUDED.account_label, \
                scopes = EXCLUDED.scopes, \
@@ -175,6 +178,7 @@ impl ConnectionRepo for PgConnectionRepo {
                sealed = EXCLUDED.sealed, \
                client_id = EXCLUDED.client_id, \
                expires_at = EXCLUDED.expires_at, \
+               issued_at = EXCLUDED.issued_at, \
                version = connections.version + 1, \
                updated_at = now() \
              RETURNING id, version",
@@ -190,6 +194,7 @@ impl ConnectionRepo for PgConnectionRepo {
         .bind(&row.sealed.0)
         .bind(row.client.as_ref().map(|c| c.0.as_str()))
         .bind(expires_at)
+        .bind(issued_at)
         .bind(FIRST_VERSION)
         .fetch_one(&self.pool)
         .await
@@ -216,6 +221,7 @@ impl ConnectionRepo for PgConnectionRepo {
         version: u64,
         sealed: Sealed,
         expires_at: Option<u64>,
+        issued_at: Option<u64>,
     ) -> Result<bool> {
         const OP: &str = "connections.swap_sealed";
         let Ok(version) = i64::try_from(version) else {
@@ -223,9 +229,11 @@ impl ConnectionRepo for PgConnectionRepo {
             return Ok(false);
         };
         let expires_at = expires_at.map(to_db_secs).transpose()?;
+        let issued_at = issued_at.map(to_db_secs).transpose()?;
         let done = sqlx::query(
             "UPDATE connections \
-             SET sealed = $4, expires_at = $5, version = version + 1, updated_at = now() \
+             SET sealed = $4, expires_at = $5, issued_at = $6, version = version + 1, \
+                 updated_at = now() \
              WHERE id = $1 AND user_id = $2 AND version = $3",
         )
         .bind(&id.0)
@@ -233,6 +241,7 @@ impl ConnectionRepo for PgConnectionRepo {
         .bind(version)
         .bind(&sealed.0)
         .bind(expires_at)
+        .bind(issued_at)
         .execute(&self.pool)
         .await
         .map_err(|e| db_error(OP, e))?;

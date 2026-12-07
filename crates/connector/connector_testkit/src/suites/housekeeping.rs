@@ -1,7 +1,9 @@
 //! Housekeeping: the scheduler's two jobs.
 //!
 //! `refresh_due` refreshes exactly the active connections whose token
-//! expires within the horizon, oldest first and at most `limit`, returns how
+//! expires within the horizon (or is past half its lifetime, when that is
+//! sooner: a short-lived token isn't refreshed every round), oldest first
+//! and at most `limit`, returns how
 //! many it refreshed, skips connections that need reauth or never expire,
 //! turns `invalid_grant` into `NeedsReauth` (and tells Macro), and keeps an
 //! idle grant on rotating refresh tokens alive indefinitely.
@@ -56,13 +58,14 @@ pub async fn refresh_due_refreshes_only_connections_expiring_within_the_horizon(
     let ada = World::user("ada");
     let early = world.connect_ok(&ada, &mode, "alice").await;
     let ttl = ttl(&world, &early);
-    world.clock.advance(600);
+    world.clock.advance(ttl / 2 + 200);
     let late = world.connect_ok(&ada, &mode, "bob").await;
     let (early_row, late_row) = (row(&world, &early.id), row(&world, &late.id));
 
     let before = world.vendor.stats(&mode.profile.name);
-    // `early` expires in ttl - 600, `late` in ttl: only `early` is due.
-    let refreshed = world.service.refresh_due(ttl - 300, 10).await;
+    // `early` expires in ttl/2 - 200, `late` in ttl: with a horizon of half
+    // their lifetime, only `early` is due.
+    let refreshed = world.service.refresh_due(ttl / 2, 10).await;
     assert_eq!(refreshed, Ok(1));
     let after = world.vendor.stats(&mode.profile.name);
     assert_eq!(after.refreshes - before.refreshes, 1);
@@ -75,6 +78,35 @@ pub async fn refresh_due_refreshes_only_connections_expiring_within_the_horizon(
     let late_new = row(&world, &late.id);
     assert_eq!(late_new.version, late_row.version, "not due, not touched");
     assert_eq!(late_new.expires_at, late_row.expires_at);
+    world.assert_no_canary_leaked();
+}
+
+/// A token shorter-lived than the horizon (six minutes against fifteen, as
+/// Coda's) is refreshed at about half its life, not on every round: a sweep
+/// every minute for eight minutes refreshes it twice, and it never expires
+/// on the way.
+pub async fn refresh_due_refreshes_a_short_lived_token_at_half_its_life(imp: &dyn Implementation) {
+    const LIFETIME: u64 = 360;
+    const HORIZON: u64 = 900;
+    const ROUND: u64 = 60;
+    let mut mode = modes::oauth_pkce_rotating();
+    mode.profile = mode.profile.token_ttl(Some(LIFETIME));
+    let world = World::new(imp, SEED, PROD_ORIGIN, vec![mode.clone()]).await;
+    let ada = World::user("ada");
+    let conn = world.connect_ok(&ada, &mode, "alice").await;
+    assert_eq!(ttl(&world, &conn), LIFETIME);
+
+    let before = world.vendor.stats(&mode.profile.name);
+    let mut swept = 0;
+    for _ in 0..8 {
+        world.clock.advance(ROUND);
+        swept += world.service.refresh_due(HORIZON, 10).await.expect("round");
+        let expires_at = row(&world, &conn.id).expires_at.expect("expires");
+        assert!(expires_at > world.clock.now(), "the token never lapses");
+    }
+    let refreshes = world.vendor.stats(&mode.profile.name).refreshes - before.refreshes;
+    assert_eq!((swept, refreshes), (2, 2), "about once per half lifetime");
+    assert_eq!(row(&world, &conn.id).connection.status, Status::Active);
     world.assert_no_canary_leaked();
 }
 

@@ -111,6 +111,7 @@ impl ConnectionRepo for MemConnectionRepo {
         version: u64,
         sealed: Sealed,
         expires_at: Option<u64>,
+        issued_at: Option<u64>,
     ) -> Result<bool> {
         let mut rows = self.lock();
         let row = owned(&mut rows, user, id)?;
@@ -119,6 +120,7 @@ impl ConnectionRepo for MemConnectionRepo {
         }
         row.sealed = sealed;
         row.expires_at = expires_at;
+        row.issued_at = issued_at;
         row.version += 1;
         Ok(true)
     }

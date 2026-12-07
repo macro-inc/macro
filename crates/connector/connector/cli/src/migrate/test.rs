@@ -681,7 +681,8 @@ async fn a_rerun_changes_nothing_and_never_overwrites_a_refreshed_grant() {
                 &row.connection.id,
                 row.version,
                 sealed,
-                fresh.expires_at()
+                fresh.expires_at(),
+                None,
             )
             .await
             .expect("swap")
@@ -722,6 +723,7 @@ async fn an_account_the_user_connected_again_in_the_new_service_wins() {
         sealed: connector_core::model::Sealed(b"theirs".to_vec()),
         client: Some(ClientId(GMAIL_CURRENT.into())),
         expires_at: None,
+        issued_at: None,
         version: 1,
     };
     theirs = store.connections.upsert(theirs).await.expect("upsert");

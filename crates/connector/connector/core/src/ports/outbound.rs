@@ -32,7 +32,8 @@ pub trait ConnectionRepo: Send + Sync {
     /// Insert, or update the row with the same (user, provider, account): a
     /// reconnect keeps its `ConnectionId`. Returns the stored connection.
     async fn upsert(&self, row: StoredConnection) -> Result<StoredConnection>;
-    /// Replace the sealed credential only if the row is still at `version`.
+    /// Replace the sealed credential, with its `expires_at` and
+    /// `issued_at`, only if the row is still at `version`.
     /// Returns false (and changes nothing) if someone else wrote first.
     async fn swap_sealed(
         &self,
@@ -41,6 +42,7 @@ pub trait ConnectionRepo: Send + Sync {
         version: u64,
         sealed: Sealed,
         expires_at: Option<u64>,
+        issued_at: Option<u64>,
     ) -> Result<bool>;
     async fn set_status(&self, user: &MacroUserId, id: &ConnectionId, status: Status)
     -> Result<()>;

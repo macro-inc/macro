@@ -636,6 +636,7 @@ impl ConnectorService {
                 sealed,
                 client,
                 expires_at,
+                issued_at: Some(self.ports.clock.now()),
                 version: 1,
             })
             .await?;
@@ -658,7 +659,7 @@ impl ConnectorService {
         if self
             .ports
             .connections
-            .swap_sealed(user, id, row.version, sealed, expires_at)
+            .swap_sealed(user, id, row.version, sealed, expires_at, row.issued_at)
             .await?
         {
             Ok(())

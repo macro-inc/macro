@@ -21,7 +21,7 @@ use tracing::Instrument;
 use url::Url;
 
 use super::ConnectorService;
-use super::refresh::{Why, still_valid};
+use super::refresh::{Why, due_at, still_valid};
 use crate::conventions::with_issuing_client;
 use crate::model::{
     AuditEntry, Body, BoxError, Caller, ConnectionId, ERROR_HEADER, Error, MacroUserId, Result,
@@ -131,12 +131,10 @@ impl ConnectorService {
         // 3. Fresh: refresh early rather than wait for a 401.
         let mut credential = self.open(&row).await?;
         let mut version = row.version;
-        let horizon = self
-            .ports
-            .clock
-            .now()
-            .saturating_add(self.config.refresh_early_secs);
-        let due = row.expires_at.is_some_and(|t| t <= horizon);
+        let now = self.ports.clock.now();
+        let due = row
+            .expires_at
+            .is_some_and(|t| due_at(t, row.issued_at, self.config.refresh_early_secs) <= now);
         if due && spec.refresher.is_some() {
             match self
                 .refresh(&spec, &row, version, &credential, Why::Due)

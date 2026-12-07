@@ -606,6 +606,7 @@ impl<K: Kms> Planner<'_, K> {
             sealed: connector_core::model::Sealed(Vec::new()),
             client,
             expires_at: stored_expiry,
+            issued_at: None,
             version: 1,
         };
         Ok(Ok((stored, credential, dcr)))

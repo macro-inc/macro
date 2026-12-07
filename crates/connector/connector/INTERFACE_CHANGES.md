@@ -39,3 +39,11 @@ with why. Only the project manager makes them.
   importers and Granola send absolute URLs (`https://api.notion.com/v1/search`)
   through `Base-Url-Override`, and providers list no `allowed_hosts` for
   their own base host. Requested by the launch manager.
+- 2026-12-07: `StoredConnection::issued_at: Option<u64>` (when the sealed
+  credential was obtained; `None` when unknown) and
+  `ConnectionRepo::swap_sealed(.., expires_at, issued_at)`, stored by the
+  Postgres repo in a new nullable `connections.issued_at` column. Why: a
+  token living less than the sweep's horizon (Coda's, about six minutes,
+  against 900 s) was refreshed on every round; with its lifetime known it
+  is due at `min(horizon, lifetime / 2)` before expiry. Approved by the
+  launch manager.

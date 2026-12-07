@@ -242,6 +242,7 @@ macro_rules! housekeeping_suite {
     ($imp:expr) => {
         $crate::__suite_cases! { $imp; housekeeping;
             #[tokio::test] async refresh_due_refreshes_only_connections_expiring_within_the_horizon,
+            #[tokio::test] async refresh_due_refreshes_a_short_lived_token_at_half_its_life,
             #[tokio::test] async refresh_due_takes_at_most_limit_oldest_first_and_counts_them,
             #[tokio::test] async refresh_due_skips_connections_needing_reauth_and_ones_that_never_expire,
             #[tokio::test] async refresh_due_turns_invalid_grant_into_needs_reauth_and_tells_macro,

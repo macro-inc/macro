@@ -89,13 +89,14 @@ impl ConnectionRepo for BrokenRepo {
         version: u64,
         sealed: Sealed,
         expires_at: Option<u64>,
+        issued_at: Option<u64>,
     ) -> Result<bool> {
         let version = match self.flaw {
             RepoFlaw::NoVersionCheck => self.inner.get(user, id).await?.version,
             _ => version,
         };
         self.inner
-            .swap_sealed(user, id, version, sealed, expires_at)
+            .swap_sealed(user, id, version, sealed, expires_at, issued_at)
             .await
     }
 

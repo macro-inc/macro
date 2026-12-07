@@ -35,6 +35,19 @@ pub(super) enum Why {
     Refused,
 }
 
+/// When a token expiring at `expires_at` is due for a refresh `lead_secs`
+/// early: `lead_secs` before it expires, or half its lifetime before when
+/// that is shorter (a six-minute token is due three minutes in, not every
+/// time anyone looks). The lifetime runs from `issued_at`; without it,
+/// `lead_secs` alone decides.
+pub(super) fn due_at(expires_at: u64, issued_at: Option<u64>, lead_secs: u64) -> u64 {
+    let lead = match issued_at {
+        Some(issued) => lead_secs.min(expires_at.saturating_sub(issued) / 2),
+        None => lead_secs,
+    };
+    expires_at.saturating_sub(lead)
+}
+
 /// Whether a credential expiring at `expires_at` still works at `now`.
 pub(super) fn still_valid(expires_at: Option<u64>, now: u64) -> bool {
     expires_at.is_some_and(|t| t > now)
@@ -112,7 +125,14 @@ impl ConnectorService {
                     let swapped = self
                         .ports
                         .connections
-                        .swap_sealed(user, id, version, sealed, new.expires_at())
+                        .swap_sealed(
+                            user,
+                            id,
+                            version,
+                            sealed,
+                            new.expires_at(),
+                            Some(self.ports.clock.now()),
+                        )
                         .await?;
                     if !swapped {
                         // Lost a race despite the lock; the caller may retry.

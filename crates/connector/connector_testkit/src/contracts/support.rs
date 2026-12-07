@@ -199,6 +199,7 @@ pub(crate) fn same_row_but_version(a: &StoredConnection, b: &StoredConnection) -
         && a.sealed == b.sealed
         && a.client == b.client
         && a.expires_at == b.expires_at
+        && a.issued_at == b.issued_at
 }
 
 /// Whether two stored connections agree on every field.

@@ -185,6 +185,12 @@ pub struct StoredConnection {
     pub client: Option<ClientId>,
     /// Outside the seal, so the core can refresh early without decrypting.
     pub expires_at: Option<u64>,
+    /// When the sealed credential was obtained (Unix seconds); with
+    /// `expires_at`, the token's lifetime, so a short-lived token is
+    /// refreshed at half its life rather than as soon as it is within the
+    /// sweep's horizon. `None` when unknown (rows written before it was
+    /// kept, migrated grants): the horizon alone decides.
+    pub issued_at: Option<u64>,
     /// Bumped on every credential change; writes compare-and-swap on it.
     pub version: u64,
 }

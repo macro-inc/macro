@@ -1,8 +1,12 @@
 //! `Housekeeping`: background work a scheduler drives.
 //!
-//! `refresh_due` keeps idle grants alive: it refreshes tokens that expire
-//! within the horizon with the same single-flight refresh calls use, so a
-//! sweep racing calls still refreshes once. `expire_sessions` finishes
+//! `refresh_due` keeps idle grants alive: it refreshes tokens that are due
+//! (`refresh::due_at`: within the horizon of expiring, or past half their
+//! lifetime when that is sooner) with the same single-flight refresh calls
+//! use, so a sweep racing calls still refreshes once. `expiring` lists rows
+//! within the horizon; one there that isn't due yet (a short-lived token
+//! refreshed less than half its life ago) waits, like a backed-off row,
+//! until it is. `expire_sessions` finishes
 //! pending sessions past their expiry as `Expired`.
 //!
 //! A row the sweep can't refresh (provider down, Macro's client refused, no
@@ -15,7 +19,8 @@
 //!
 //! Each round's `connector.refresh_due` span carries
 //! `oldest_due_age_seconds`, housekeeping's lag: how long the oldest due
-//! token has been due (0 when none is). Monitors read it; renaming it
+//! token among the rows the round read or remembers has been due (0 when
+//! none is). Monitors read it; renaming it
 //! silences them.
 
 use async_trait::async_trait;
@@ -24,7 +29,7 @@ use std::sync::PoisonError;
 use tracing::Instrument;
 
 use super::ConnectorService;
-use super::refresh::Why;
+use super::refresh::{Why, due_at};
 use crate::conventions::with_issuing_client;
 use crate::model::{ConnectionId, Error, MacroUserId, Result, Status, StoredConnection};
 use crate::ports::inbound::Housekeeping;
@@ -38,15 +43,15 @@ const BACKOFF_BASE_SECS: u64 = 60;
 /// The longest wait between attempts on one row.
 const BACKOFF_CAP_SECS: u64 = 1_800;
 
-/// A row the sweep couldn't refresh.
+/// A row the sweep couldn't refresh, or that isn't due yet.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(super) struct Backoff {
-    /// Failed attempts in a row.
+    /// Failed attempts in a row (0 for a row waiting until it is due).
     failures: u32,
     /// Not tried again before this (Unix seconds).
     retry_at: u64,
-    /// The row's token expiry when last read, for the lag gauge.
-    expires_at: Option<u64>,
+    /// When the row's token was due when last read, for the lag gauge.
+    due_at: Option<u64>,
 }
 
 /// What one sweep attempt on a row came to.
@@ -58,6 +63,8 @@ enum Swept {
     Settled,
     /// Couldn't refresh it; it stays due. Back it off.
     Stuck,
+    /// Within the horizon but not due until then (half its lifetime left).
+    NotYet(u64),
 }
 
 #[async_trait]
@@ -83,12 +90,13 @@ impl Housekeeping for ConnectorService {
                 .connections
                 .expiring(before, limit.saturating_add(waiting))
                 .await?;
-            // `expiring` lists oldest first, backed-off rows included, so its
-            // first row is the oldest due one. Its expiry comes from the
-            // backoff (a row waiting) or from the sweep's own read of it (any
-            // other row is the first one swept): no extra read.
-            let oldest = expiring.first().map(|(_, id)| id.clone());
-            let oldest_waiting = oldest.as_ref().and_then(|id| self.waiting_expiry(id, now));
+            // When each listed row fell due, from the backoff (a row waiting)
+            // or from the sweep's own read of it: no extra read.
+            let remembered: Vec<Option<u64>> = expiring
+                .iter()
+                .map(|(_, id)| self.waiting_due(id, now))
+                .collect();
+            let listed = !expiring.is_empty();
             let due: Vec<_> = expiring
                 .into_iter()
                 .filter(|(_, id)| !self.in_backoff(id, now))
@@ -99,7 +107,7 @@ impl Housekeeping for ConnectorService {
             span.record("backed_off", waiting);
             let attempts: Vec<_> = due
                 .into_iter()
-                .map(|(user, id)| self.sweep_one(user, id, before))
+                .map(|(user, id)| self.sweep_one(user, id, now, horizon_secs))
                 .collect();
             let outcomes: Vec<(ConnectionId, Swept, Option<u64>)> = futures::stream::iter(attempts)
                 .buffer_unordered(REFRESH_CONCURRENCY)
@@ -115,27 +123,21 @@ impl Housekeeping for ConnectorService {
                 .count();
             span.record("refreshed", refreshed);
             span.record("stuck", stuck);
-            let oldest_expiry = match &oldest {
-                None => None,
-                Some(_) if oldest_waiting.is_some() => oldest_waiting,
-                Some(oldest) => outcomes
-                    .iter()
-                    .find(|(id, _, _)| id == oldest)
-                    .and_then(|(_, _, expires_at)| *expires_at),
-            };
+            let oldest_due = remembered
+                .into_iter()
+                .flatten()
+                .chain(outcomes.iter().filter_map(|(_, _, due)| *due))
+                .min();
             // Recorded on the round's span itself, which is current here.
-            match (&oldest, oldest_expiry) {
-                (None, _) => {
+            match (listed, oldest_due) {
+                (false, _) => {
                     round.record("oldest_due_age_seconds", 0);
                 }
-                (Some(_), Some(expires_at)) => {
-                    round.record(
-                        "oldest_due_age_seconds",
-                        due_age(expires_at, now, horizon_secs),
-                    );
+                (true, Some(due)) => {
+                    round.record("oldest_due_age_seconds", now.saturating_sub(due));
                 }
-                // The row couldn't be read: no gauge this round.
-                (Some(_), None) => {}
+                // No listed row could be read: no gauge this round.
+                (true, None) => {}
             }
             Ok(refreshed)
         }
@@ -171,16 +173,23 @@ impl Housekeeping for ConnectorService {
 }
 
 impl ConnectorService {
-    /// One sweep attempt on a row, noted in the backoff. Returns the row's
-    /// expiry as read (`None` when it couldn't be read).
+    /// One sweep attempt on a row, noted in the backoff. Returns when the
+    /// row's token fell due as read (`None` when it couldn't be read or has
+    /// no expiry).
     async fn sweep_one(
         &self,
         user: MacroUserId,
         id: ConnectionId,
-        before: u64,
+        now: u64,
+        horizon_secs: u64,
     ) -> (ConnectionId, Swept, Option<u64>) {
-        let (result, expires_at) = match self.ports.connections.get(&user, &id).await {
-            Ok(row) => (self.refresh_row(&row, before).await, row.expires_at),
+        let (result, due) = match self.ports.connections.get(&user, &id).await {
+            Ok(row) => {
+                let due = row
+                    .expires_at
+                    .map(|t| due_at(t, row.issued_at, horizon_secs));
+                (self.refresh_row(&row, due, now).await, due)
+            }
             Err(e) => (Err(e), None),
         };
         let swept = match result {
@@ -192,15 +201,34 @@ impl ConnectorService {
                 Swept::Stuck
             }
         };
-        self.note(&id, &swept, expires_at, self.ports.clock.now());
-        (id, swept, expires_at)
+        self.note(&id, &swept, due, self.ports.clock.now());
+        // A row waiting until it is due isn't due: no lag.
+        let due = if matches!(swept, Swept::NotYet(_)) {
+            None
+        } else {
+            due
+        };
+        (id, swept, due)
     }
 
-    /// Refreshes the row just read if it is still due before `before`.
-    async fn refresh_row(&self, row: &StoredConnection, before: u64) -> Result<Swept> {
-        let still_due = row.expires_at.is_some_and(|t| t < before);
-        if row.connection.status == Status::NeedsReauth || !still_due {
+    /// Refreshes the row just read, whose token is due at `due`, if it is
+    /// due by `now`.
+    async fn refresh_row(
+        &self,
+        row: &StoredConnection,
+        due: Option<u64>,
+        now: u64,
+    ) -> Result<Swept> {
+        let Some(due) = due else {
             return Ok(Swept::Settled);
+        };
+        if row.connection.status == Status::NeedsReauth {
+            return Ok(Swept::Settled);
+        }
+        // Due strictly before now: a token expiring exactly at the horizon
+        // waits a round.
+        if due >= now {
+            return Ok(Swept::NotYet(due));
         }
         let config = with_issuing_client(&row.config, row.client.as_ref());
         let spec = self.catalog.get(&row.connection.provider, &config).await?;
@@ -228,15 +256,16 @@ impl ConnectorService {
         backoff.values().filter(|b| b.retry_at > now).count()
     }
 
-    /// The expiry last read for `id` when it is waiting out a backoff at
-    /// `now`; `None` otherwise or when it was never read.
-    fn waiting_expiry(&self, id: &ConnectionId, now: u64) -> Option<u64> {
+    /// When `id`'s token fell due as last read, when it is waiting out a
+    /// backoff at `now` after failing to refresh; `None` otherwise (a row
+    /// waiting until it is due isn't due).
+    fn waiting_due(&self, id: &ConnectionId, now: u64) -> Option<u64> {
         self.backoff
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .get(id)
-            .filter(|b| b.retry_at > now)
-            .and_then(|b| b.expires_at)
+            .filter(|b| b.retry_at > now && b.failures > 0)
+            .and_then(|b| b.due_at)
     }
 
     fn in_backoff(&self, id: &ConnectionId, now: u64) -> bool {
@@ -248,12 +277,27 @@ impl ConnectorService {
     }
 
     /// Records one attempt: a stuck row waits twice as long as last time (up
-    /// to the cap); any other outcome clears its backoff.
-    fn note(&self, id: &ConnectionId, swept: &Swept, expires_at: Option<u64>, now: u64) {
+    /// to the cap), a row not due yet waits until it is; any other outcome
+    /// clears its backoff.
+    fn note(&self, id: &ConnectionId, swept: &Swept, due_at: Option<u64>, now: u64) {
         let mut backoff = self.backoff.lock().unwrap_or_else(PoisonError::into_inner);
-        if !matches!(swept, Swept::Stuck) {
-            backoff.remove(id);
-            return;
+        match swept {
+            Swept::Stuck => {}
+            Swept::NotYet(at) => {
+                backoff.insert(
+                    id.clone(),
+                    Backoff {
+                        failures: 0,
+                        retry_at: *at,
+                        due_at,
+                    },
+                );
+                return;
+            }
+            Swept::Refreshed | Swept::Settled => {
+                backoff.remove(id);
+                return;
+            }
         }
         let failures = backoff.get(id).map_or(0, |b| b.failures).saturating_add(1);
         backoff.insert(
@@ -261,18 +305,10 @@ impl ConnectorService {
             Backoff {
                 failures,
                 retry_at: now.saturating_add(backoff_secs(failures)),
-                expires_at,
+                due_at,
             },
         );
     }
-}
-
-/// How long a token expiring at `expires_at` has been due at `now`: due
-/// means it expires within the horizon, so it has been due since
-/// `expires_at - horizon`. Housekeeping's lag: a healthy sweep keeps the
-/// oldest under a round's interval.
-fn due_age(expires_at: u64, now: u64, horizon_secs: u64) -> u64 {
-    now.saturating_sub(expires_at.saturating_sub(horizon_secs))
 }
 
 /// The wait after `failures` failed attempts in a row: the base, doubled

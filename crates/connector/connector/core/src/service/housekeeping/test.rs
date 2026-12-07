@@ -351,11 +351,17 @@ async fn a_vault_outage_during_the_sweep_marks_nothing_and_backs_off() {
 }
 
 #[test]
-fn a_token_has_been_due_since_its_expiry_less_the_horizon() {
-    assert_eq!(super::due_age(T0 + 100, T0, 900), 800);
-    assert_eq!(super::due_age(T0 + 900, T0, 900), 0);
-    // Expired 100 s ago: due for the whole horizon and then some.
-    assert_eq!(super::due_age(T0 - 100, T0, 900), 1_000);
+fn a_token_is_due_at_the_lead_or_half_its_lifetime_whichever_is_later() {
+    use super::super::refresh::due_at;
+    // No issue time: the lead alone.
+    assert_eq!(due_at(T0 + 3_600, None, 900), T0 + 2_700);
+    // An hour-long token: the lead (15 min) is shorter than half its life.
+    assert_eq!(due_at(T0 + 3_600, Some(T0), 900), T0 + 2_700);
+    // A six-minute token: half its life, three minutes in.
+    assert_eq!(due_at(T0 + 360, Some(T0), 900), T0 + 180);
+    // Issued at or after its expiry: due when it expires.
+    assert_eq!(due_at(T0 + 10, Some(T0 + 20), 900), T0 + 10);
+    assert_eq!(due_at(100, None, 900), 0);
 }
 
 #[tokio::test]

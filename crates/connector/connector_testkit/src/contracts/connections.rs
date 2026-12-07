@@ -81,6 +81,7 @@ fn row(user: &MacroUserId, id: &str, provider: &str, account: &str) -> StoredCon
         sealed: Sealed(format!("sealed:{id}").into_bytes()),
         client: Some(ClientId("client-current".into())),
         expires_at: Some(LATER),
+        issued_at: Some(LATER - 3_600),
         version: 0,
     }
 }
@@ -200,10 +201,10 @@ async fn ownership<R: ConnectionRepo + ?Sized>(repo: &R) {
 
     let stolen = || Sealed(b"stolen".to_vec());
     let foreign = repo
-        .swap_sealed(&bob, &id, before.version, stolen(), Some(1))
+        .swap_sealed(&bob, &id, before.version, stolen(), Some(1), None)
         .await;
     let missing = repo
-        .swap_sealed(&bob, &nowhere, before.version, stolen(), Some(1))
+        .swap_sealed(&bob, &nowhere, before.version, stolen(), Some(1), None)
         .await;
     assert!(
         !matches!(foreign, Ok(true)),
@@ -405,7 +406,14 @@ async fn swap_sealed<R: ConnectionRepo + ?Sized>(repo: &R) {
     let v = start.version;
 
     let swapped = repo
-        .swap_sealed(&alice, &id, v, Sealed(b"second".to_vec()), Some(LATER + 1))
+        .swap_sealed(
+            &alice,
+            &id,
+            v,
+            Sealed(b"second".to_vec()),
+            Some(LATER + 1),
+            Some(LATER - 359),
+        )
         .await;
     assert_eq!(
         swapped,
@@ -416,16 +424,24 @@ async fn swap_sealed<R: ConnectionRepo + ?Sized>(repo: &R) {
     let mut expected = start.clone();
     expected.sealed = Sealed(b"second".to_vec());
     expected.expires_at = Some(LATER + 1);
+    expected.issued_at = Some(LATER - 359);
     expected.version = v + 1;
     assert!(
         same_row(&after, &expected),
-        "connection_repo/{CASE}: a swap replaces the sealed value and expiry, bumps the \
+        "connection_repo/{CASE}: a swap replaces the sealed value, expiry and issue time, bumps the \
          version by one and keeps the rest; got {after:?}, expected {expected:?}"
     );
 
     for stale in [v, v + 5] {
         let refused = repo
-            .swap_sealed(&alice, &id, stale, Sealed(b"stale".to_vec()), Some(1))
+            .swap_sealed(
+                &alice,
+                &id,
+                stale,
+                Sealed(b"stale".to_vec()),
+                Some(1),
+                Some(0),
+            )
             .await;
         assert_eq!(
             refused,
@@ -442,7 +458,7 @@ async fn swap_sealed<R: ConnectionRepo + ?Sized>(repo: &R) {
     }
 
     let cleared = repo
-        .swap_sealed(&alice, &id, v + 1, Sealed(b"third".to_vec()), None)
+        .swap_sealed(&alice, &id, v + 1, Sealed(b"third".to_vec()), None, None)
         .await;
     assert_eq!(
         cleared,
@@ -451,8 +467,11 @@ async fn swap_sealed<R: ConnectionRepo + ?Sized>(repo: &R) {
     );
     let after = stored(repo, CASE, &alice, &id).await;
     assert!(
-        after.expires_at.is_none() && after.version == v + 2 && after.sealed.0 == b"third",
-        "connection_repo/{CASE}: a swap with no expiry clears it; got {after:?}"
+        after.expires_at.is_none()
+            && after.issued_at.is_none()
+            && after.version == v + 2
+            && after.sealed.0 == b"third",
+        "connection_repo/{CASE}: a swap with no expiry or issue time clears them; got {after:?}"
     );
 }
 
@@ -464,12 +483,11 @@ async fn swap_race<R: ConnectionRepo + ?Sized>(repo: &R) {
     let candidates: Vec<Sealed> = (0..8)
         .map(|i| Sealed(format!("refreshed {i}").into_bytes()))
         .collect();
-    let results = join_all(
-        candidates
-            .iter()
-            .map(|s| repo.swap_sealed(&alice, id, start.version, s.clone(), Some(LATER + 2))),
-    )
-    .await;
+    let results =
+        join_all(candidates.iter().map(|s| {
+            repo.swap_sealed(&alice, id, start.version, s.clone(), Some(LATER + 2), None)
+        }))
+        .await;
     let winners: Vec<&Sealed> = results
         .iter()
         .zip(&candidates)
@@ -625,6 +643,7 @@ async fn expiring<R: ConnectionRepo + ?Sized>(repo: &R) {
             b_row.version,
             Sealed(b"refreshed".to_vec()),
             Some(LATER),
+            None,
         )
         .await;
     assert_eq!(

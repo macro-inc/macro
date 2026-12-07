@@ -816,6 +816,7 @@ pub async fn a_bad_value_in_a_stored_config_is_refused_at_every_call(imp: &dyn I
                 sealed,
                 client: Some(client.clone()),
                 expires_at: None,
+                issued_at: None,
                 version: 1,
             })
             .await

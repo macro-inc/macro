@@ -239,6 +239,7 @@ impl ConnectionRepo for MemRepo {
         version: u64,
         sealed: Sealed,
         expires_at: Option<u64>,
+        issued_at: Option<u64>,
     ) -> Result<bool> {
         let mut rows = self.rows.lock().unwrap();
         let row = rows
@@ -250,6 +251,7 @@ impl ConnectionRepo for MemRepo {
         }
         row.sealed = sealed;
         row.expires_at = expires_at;
+        row.issued_at = issued_at;
         row.version += 1;
         Ok(true)
     }
@@ -1058,6 +1060,7 @@ impl Harness {
             sealed,
             client: Some(ClientId("acme-client".into())),
             expires_at,
+            issued_at: None,
             version: 1,
         });
         id

@@ -186,6 +186,7 @@ impl World {
             sealed,
             client: Some(client.id.clone()),
             expires_at,
+            issued_at: None,
             version: 1,
         };
         self.connections
