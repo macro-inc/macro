@@ -140,10 +140,12 @@ export function createPrivateApi(args: {
     tags,
   });
 
-  // Only this account may connect, and each connection needs acceptance; the
-  // accepter below accepts the one consumer, so a deploy needs no console step.
+  // Only this account may connect, and its connections are accepted as they
+  // come: an accepter raced the endpoint's provisioning (AWS refused the
+  // accept as "still provisioning" and the provider never retried), so no
+  // acceptance step at all. The consumer group below is the access control.
   const endpointService = new aws.ec2.VpcEndpointService(name, {
-    acceptanceRequired: true,
+    acceptanceRequired: false,
     networkLoadBalancerArns: [loadBalancer.arn],
     allowedPrincipals: [pulumi.interpolate`arn:aws:iam::${accountId}:root`],
     tags: { ...tags, Name: name },
@@ -184,22 +186,20 @@ export function createPrivateApi(args: {
       tags,
     });
   }
-  const consumerEndpoint = new aws.ec2.VpcEndpoint(`${name}-consumer`, {
-    vpcId: sharedVpcId,
-    serviceName: endpointService.serviceName,
-    vpcEndpointType: 'Interface',
-    privateDnsEnabled: false,
-    subnetIds: coparse_api_vpc_filtered_subnets(
-      ZONES.map((zone) => zone.zoneName)
-    ),
-    securityGroupIds: [consumerSecurityGroup.id],
-    tags: { ...tags, Name: `${name}-consumer` },
-  });
-  const accepter = new aws.ec2.VpcEndpointConnectionAccepter(
-    `${name}-consumer`,
+  // `-endpoint`: dev's first endpoint was left pending acceptance; the new
+  // name replaces it with one the service accepts on creation.
+  const consumerEndpoint = new aws.ec2.VpcEndpoint(
+    `${name}-consumer-endpoint`,
     {
-      vpcEndpointServiceId: endpointService.id,
-      vpcEndpointId: consumerEndpoint.id,
+      vpcId: sharedVpcId,
+      serviceName: endpointService.serviceName,
+      vpcEndpointType: 'Interface',
+      privateDnsEnabled: false,
+      subnetIds: coparse_api_vpc_filtered_subnets(
+        ZONES.map((zone) => zone.zoneName)
+      ),
+      securityGroupIds: [consumerSecurityGroup.id],
+      tags: { ...tags, Name: `${name}-consumer` },
     }
   );
   new aws.route53.Record(`${name}-private`, {
@@ -232,6 +232,6 @@ export function createPrivateApi(args: {
     securityGroup,
     endpointServiceName: endpointService.serviceName,
     endpointDnsName: consumerEndpoint.dnsEntries[0].dnsName,
-    ready: [listener, accepter],
+    ready: [listener, consumerEndpoint],
   };
 }

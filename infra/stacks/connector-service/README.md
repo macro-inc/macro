@@ -98,9 +98,10 @@ Macro's services call `https://<privateHostname>` → interface endpoint in the 
 → PrivateLink → internal NLB (TLS, the stack's ACM certificate) → tasks on 8080.
 The endpoint's security group admits only agent_harness_service's and
 document_storage_service's groups (DSS's from its stack output, the harness's by its
-name, `agent-harness-service-sg-<stack>`). The endpoint service requires acceptance and
-the stack accepts its consumer (`VpcEndpointConnectionAccepter`), so a deploy needs no
-console step.
+name, `agent-harness-service-sg-<stack>`). The endpoint service admits only this
+account and accepts connections without an acceptance step: a `VpcEndpointConnectionAccepter`
+raced the endpoint's provisioning on dev's first deploy (refused "still provisioning", never
+retried), so the consumer group is the access control.
 
 ## Public edge
 

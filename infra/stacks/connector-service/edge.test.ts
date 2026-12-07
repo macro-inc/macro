@@ -254,13 +254,19 @@ describe('private API', () => {
     });
   });
 
-  test('PrivateLink needs acceptance, and the stack accepts its one consumer', () => {
+  test('PrivateLink admits only this account and accepts without an accepter', () => {
+    const endpointService = one(
+      'aws:ec2/vpcEndpointService:VpcEndpointService'
+    );
+    expect(endpointService.acceptanceRequired).toBe(false);
+    expect(endpointService.allowedPrincipals).toEqual([
+      expect.stringMatching(/^arn:aws:iam::\d+:root$/),
+    ]);
     expect(
-      one('aws:ec2/vpcEndpointService:VpcEndpointService').acceptanceRequired
-    ).toBe(true);
-    expect(
-      one('aws:ec2/vpcEndpointConnectionAccepter:VpcEndpointConnectionAccepter')
-    ).toMatchObject({ vpcEndpointId: 'connector-service-dev-consumer-id' });
+      ofType(
+        'aws:ec2/vpcEndpointConnectionAccepter:VpcEndpointConnectionAccepter'
+      )
+    ).toHaveLength(0);
   });
 
   test("the consumer endpoint admits only the harness's and DSS's groups, and dev's tunnel box", () => {
