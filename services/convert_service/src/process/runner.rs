@@ -17,6 +17,7 @@ pub async fn run_worker(
     worker: sqs_worker::SQSWorker,
     s3_client: s3_client::S3,
     lambda_client: lambda_client::Lambda,
+    db: sqlx::PgPool,
     slots: usize,
     shutdown: CancellationToken,
     conversions: TaskTracker,
@@ -29,6 +30,7 @@ pub async fn run_worker(
             let worker = worker.clone();
             let s3_client = s3_client.clone();
             let lambda_client = lambda_client.clone();
+            let db = db.clone();
             let slots = slots.clone();
             let shutdown = shutdown.clone();
             let conversions = conversions.clone();
@@ -42,11 +44,13 @@ pub async fn run_worker(
                         let worker = worker.clone();
                         let s3_client = s3_client.clone();
                         let lambda_client = lambda_client.clone();
+                        let db = db.clone();
                         async move {
                             let result = convert::process_message(
                                 &worker,
                                 &s3_client,
                                 &lambda_client,
+                                &db,
                                 &message,
                             )
                             .await;

@@ -25,7 +25,9 @@ documents with LibreOfficeKit, synchronously over HTTP or from SQS
   monitor; log expected outcomes below `error`.
 - The queue's visibility timeout (`infra/stacks/convert-service`) must stay
   above `conversion_timeout`; messages go to the DLQ after their second
-  receive.
+  receive (`CONVERT_MAX_RECEIVES = 2`), when a LibreOffice conversion failure
+  marks a pending `.docx` `failed`/`damaged` (never `ready`, already-failed,
+  legacy `.doc` upgrades, or S3/LOK-init/OOM/stop failures).
 - `/health` shares the worker's tokio runtime and the target group replaces a
   task after two timeouts: never block a runtime thread for a conversion;
   wait through `spawn_blocking`.

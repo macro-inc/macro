@@ -216,5 +216,40 @@ pub(crate) async fn get_docx_files_by_ids(
     Ok(documents)
 }
 
+/// Marks a pending Word document as failed with `damaged` after its final
+/// conversion attempt fails. Returns `true` when the row transitioned from
+/// `pending` to `failed`, and `false` when it was already `ready`, already
+/// `failed`, not a `.docx` document, or missing.
+#[tracing::instrument(
+    skip(db),
+    fields(document_id = %document_id, marked = tracing::field::Empty),
+    err
+)]
+pub(crate) async fn mark_pending_docx_damaged(
+    db: &sqlx::PgPool,
+    document_id: &str,
+) -> anyhow::Result<bool> {
+    let result = sqlx::query!(
+        r#"
+        UPDATE "Document"
+        SET "uploaded" = false,
+            "contentState" = 'failed',
+            "contentLocation" = NULL,
+            "contentFailure" = 'damaged',
+            "updatedAt" = NOW()
+        WHERE id = $1
+          AND "contentState" = 'pending'
+          AND "fileType" = 'docx'
+        "#,
+        document_id,
+    )
+    .execute(db)
+    .await?;
+
+    let marked = result.rows_affected() > 0;
+    tracing::Span::current().record("marked", marked);
+    Ok(marked)
+}
+
 #[cfg(test)]
 mod test;

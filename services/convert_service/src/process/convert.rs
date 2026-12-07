@@ -1,5 +1,5 @@
 use nix::{
-    libc::{_exit, exit},
+    libc::_exit,
     unistd::{ForkResult, fork},
 };
 use rs_libreoffice_bindings::Office;
@@ -27,14 +27,164 @@ use crate::{
 /// The LibreOffice user profile of one conversion, inside its job folder.
 const LOK_PROFILE_DIR: &str = "lok-profile";
 
+/// Zero-byte marker written inside the job folder once LibreOfficeKit finishes
+/// initializing in the child. If the child crashes or times out before this
+/// file exists, the failure happened during LOK startup rather than while
+/// converting the document.
+const LOK_READY_MARKER: &str = "lok-ready";
+
 /// LibreOfficeKit load options for every conversion. `Batch=true` cancels
 /// every dialog LibreOffice opens in the child from then on, which nothing
 /// there can answer: a damaged package otherwise waits on "repair this file?"
 /// until the conversion times out.
 const LOK_LOAD_OPTIONS: &str = "Batch=true";
 
+/// The convert queue's `maxReceiveCount` (`infra/stacks/convert-service/index.ts`).
+/// A conversion failure on this receive moves the message to the dead-letter
+/// queue next, so pending Word uploads are marked `damaged`.
+pub(crate) const CONVERT_MAX_RECEIVES: u32 = 2;
+
+/// Child exit status when LibreOffice failed to load or save the document.
+pub(super) const EXIT_CONVERSION_FAILED: i32 = 1;
+
+/// Child exit status when LibreOfficeKit failed to initialize before opening
+/// the document (for example a broken install or a full task disk).
+pub(super) const EXIT_LOK_INIT_FAILED: i32 = 2;
+
+/// Why a conversion attempt failed.
+///
+/// Only `ConversionFailed` can mark a document `damaged` on the final queue
+/// receive; S3, disk, LOK-init, OOM/stop-signal, and message errors belong to
+/// the host or caller, not the document.
+#[derive(Debug)]
+pub(crate) enum ConvertError {
+    /// After LibreOfficeKit initialized, the child timed out, exited with
+    /// [`EXIT_CONVERSION_FAILED`], or crashed with a signal while converting
+    /// the document.
+    ConversionFailed(anyhow::Error),
+    /// Anything outside LibreOffice failing on the document: bad message or
+    /// unsupported file types, S3 I/O, local filesystem/fork/wait errors,
+    /// LibreOfficeKit init failure (exit, crash, or timeout before loading the
+    /// document), or a child stopped by SIGTERM/SIGINT or an external SIGKILL
+    /// (such as the OOM killer).
+    Other(anyhow::Error),
+}
+
+impl ConvertError {
+    pub(super) fn is_conversion_failure(&self) -> bool {
+        matches!(self, Self::ConversionFailed(_))
+    }
+
+    pub(super) fn into_anyhow(self) -> anyhow::Error {
+        match self {
+            Self::ConversionFailed(err) | Self::Other(err) => err,
+        }
+    }
+}
+
+impl std::fmt::Display for ConvertError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::ConversionFailed(err) | Self::Other(err) => std::fmt::Display::fmt(err, f),
+        }
+    }
+}
+
+impl std::error::Error for ConvertError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            Self::ConversionFailed(err) | Self::Other(err) => err.source(),
+        }
+    }
+}
+
+/// Marks a pending Word document as permanently damaged after its final
+/// conversion failure.
+pub(crate) trait FailedDocumentStore: Send + Sync {
+    fn mark_pending_docx_damaged(
+        &self,
+        document_id: &str,
+    ) -> impl Future<Output = anyhow::Result<bool>> + Send;
+}
+
+impl FailedDocumentStore for sqlx::PgPool {
+    async fn mark_pending_docx_damaged(&self, document_id: &str) -> anyhow::Result<bool> {
+        crate::docx_files::mark_pending_docx_damaged(self, document_id).await
+    }
+}
+
 pub(super) fn is_docx_key(key: &str) -> bool {
     key.to_ascii_lowercase().ends_with(".docx")
+}
+
+/// Whether this SQS delivery is the last before the convert queue moves the
+/// message to its dead-letter queue.
+pub(super) fn is_last_receive(receive_count: Option<u32>) -> bool {
+    receive_count.is_some_and(|count| count >= CONVERT_MAX_RECEIVES)
+}
+
+/// The Word document id a conversion queue message belongs to when its failure
+/// leaves a `.docx` upload stuck in `pending`.
+///
+/// Matches:
+/// - DOCX → PDF (`{owner}/{document_id}/converted.pdf`), whether queued from
+///   an upload, a renamed `.doc` upgrade's second pass, or the backfill's
+///   `temp_files/{document_id}.docx` input;
+/// - a legacy `.doc` uploaded as `.docx` upgrading beside itself in the
+///   staging bucket (`{owner}/{document_id}/{bom_id}.upgraded[.{trace_id}].docx`).
+///
+/// Excludes legacy Office upgrades (`{owner}/{document_id}/upgraded.{docx|pptx|xlsx}`),
+/// which stay `ready` as their legacy type, and unrelated keys.
+pub(super) fn word_document_id_for_failure(req: &ConvertQueueMessage) -> Option<String> {
+    if let Ok(key) = s3_key::DocumentKey::from_s3_key(&req.to_key) {
+        return match key {
+            s3_key::DocumentKey::ConvertedPdf {
+                owner_segment,
+                document_id,
+            } if !owner_segment.is_empty() && !document_id.is_empty() => Some(document_id),
+            _ => None,
+        };
+    }
+
+    parse_upgraded_docx_staging_document_id(&req.to_key)
+}
+
+fn parse_upgraded_docx_staging_document_id(key: &str) -> Option<String> {
+    let mut segments = key.split('/');
+    let owner = segments.next()?;
+    let document_id = segments.next()?;
+    let file_name = segments.next()?;
+    if segments.next().is_some() || owner.is_empty() || document_id.is_empty() {
+        return None;
+    }
+
+    let mut parts = file_name.split('.');
+    parts.next()?.parse::<i64>().ok()?;
+    if parts.next()? != s3_key::UPGRADED_DOCUMENT_FILE_NAME {
+        return None;
+    }
+
+    match (parts.next(), parts.next(), parts.next()) {
+        (Some(ext), None, None) if ext.eq_ignore_ascii_case(s3_key::DOCX_EXTENSION) => {
+            Some(document_id.to_string())
+        }
+        (Some(trace_id), Some(ext), None)
+            if !trace_id.is_empty() && ext.eq_ignore_ascii_case(s3_key::DOCX_EXTENSION) =>
+        {
+            Some(document_id.to_string())
+        }
+        _ => None,
+    }
+}
+
+fn document_id_for_span(req: &ConvertQueueMessage) -> Option<String> {
+    if let Some(id) = word_document_id_for_failure(req) {
+        return Some(id);
+    }
+    s3_key::DocumentKey::from_s3_key(&req.to_key)
+        .ok()
+        .and_then(|key| key.document_id().map(str::to_owned))
+        .filter(|id| !id.is_empty())
 }
 
 /// Processes a message from the convert queue
@@ -44,22 +194,51 @@ pub(super) fn is_docx_key(key: &str) -> bool {
 /// never created does not error it, so a job that failed before creating its
 /// folder still shows that failure; any other cleanup failure logs an error
 /// and errors the span.
+pub async fn process_message(
+    worker: &sqs_worker::SQSWorker,
+    s3_client: &s3_client::S3,
+    lambda_client: &lambda_client::Lambda,
+    failed_documents: &impl FailedDocumentStore,
+    message: &aws_sdk_sqs::types::Message,
+) -> anyhow::Result<()> {
+    process_message_with(
+        worker,
+        failed_documents,
+        message,
+        async |job_id, req| convert(job_id, req, s3_client).await,
+        async |update| {
+            lambda_client
+                .invoke_event(&WEB_SOCKET_RESPONSE_LAMBDA, &update)
+                .await
+        },
+    )
+    .await
+}
+
 #[tracing::instrument(
+    name = "process_message",
     err(Debug),
-    skip(worker, s3_client, lambda_client, message),
+    skip(worker, failed_documents, message, run_conversion, send_job_update),
     fields(
         message_id = message.message_id,
         receive_count = sqs_worker::receive_count(message).map(i64::from),
         queue_wait_ms = sqs_worker::queue_wait(message, std::time::SystemTime::now())
             .map(|wait| i64::try_from(wait.as_millis()).unwrap_or(i64::MAX)),
+        document_id = tracing::field::Empty,
+        marked_damaged = tracing::field::Empty,
     )
 )]
-pub async fn process_message(
+pub(super) async fn process_message_with<RunConvert, SendUpdate>(
     worker: &sqs_worker::SQSWorker,
-    s3_client: &s3_client::S3,
-    lambda_client: &lambda_client::Lambda,
+    failed_documents: &impl FailedDocumentStore,
     message: &aws_sdk_sqs::types::Message,
-) -> anyhow::Result<()> {
+    run_conversion: RunConvert,
+    send_job_update: SendUpdate,
+) -> anyhow::Result<()>
+where
+    RunConvert: AsyncFnOnce(&str, &ConvertQueueMessage) -> Result<(), ConvertError>,
+    SendUpdate: AsyncFnOnce(DocxUploadJobResult<'_>) -> anyhow::Result<()>,
+{
     tracing::info!("processing message");
 
     let job_id = if let Some(attributes) = message.message_attributes.as_ref() {
@@ -94,22 +273,65 @@ pub async fn process_message(
         anyhow::bail!("message body not provided");
     };
 
+    let span = tracing::Span::current();
+    if let Some(document_id) = document_id_for_span(&req) {
+        span.record("document_id", document_id.as_str());
+    }
+
     tracing::info!(job_id=%job_id, message_body=?req, "message body");
 
-    let result = convert(&job_id, &req, s3_client).await;
+    let result = run_conversion(&job_id, &req).await;
 
     if let Err(e) = cleanup_folder(&job_id) {
         tracing::error!(error=?e, job_id=%job_id, "unable to cleanup folder");
     }
 
-    if let Some(update) = job_update(&job_id, &req, result.is_ok()) {
-        tracing::trace!(status=%update.status, "sending job update to lambda");
-        lambda_client
-            .invoke_event(&WEB_SOCKET_RESPONSE_LAMBDA, &update)
-            .await?;
+    // Mark the document before sending any failure job update so a client that
+    // reloads on the notification sees `failed`/`damaged` rather than `pending`,
+    // and a failed job-update call cannot skip the write on the last receive.
+    if result
+        .as_ref()
+        .is_err_and(ConvertError::is_conversion_failure)
+        && is_last_receive(sqs_worker::receive_count(message))
+        && let Some(document_id) = word_document_id_for_failure(&req)
+    {
+        match failed_documents
+            .mark_pending_docx_damaged(&document_id)
+            .await
+        {
+            Ok(marked) => {
+                span.record("marked_damaged", marked);
+                if marked {
+                    tracing::warn!(
+                        job_id = %job_id,
+                        document_id = %document_id,
+                        "marked pending Word document damaged after final conversion failure"
+                    );
+                } else {
+                    tracing::info!(
+                        job_id = %job_id,
+                        document_id = %document_id,
+                        "document was not a pending Word document; left unchanged after final conversion failure"
+                    );
+                }
+            }
+            Err(e) => {
+                tracing::error!(
+                    error = ?e,
+                    job_id = %job_id,
+                    document_id = %document_id,
+                    "unable to mark failed Word document damaged"
+                );
+            }
+        }
     }
 
-    result?;
+    if let Some(update) = job_update(&job_id, &req, result.is_ok()) {
+        tracing::trace!(status=%update.status, "sending job update to lambda");
+        send_job_update(update).await?;
+    }
+
+    result.map_err(ConvertError::into_anyhow)?;
 
     if let Err(e) = worker.cleanup_message(message).await {
         tracing::error!(error=?e, job_id=&job_id, "failed to cleanup message");
@@ -165,16 +387,19 @@ pub(super) fn job_update<'a>(
     })
 }
 
-pub async fn convert(
+pub(crate) async fn convert(
     job_id: &str,
     req: &ConvertQueueMessage,
     s3_client: &s3_client::S3,
-) -> anyhow::Result<()> {
-    let from_file_type = resolve_file_type(req.from_file_type, &req.from_key)?;
-    let to_file_type = resolve_file_type(req.to_file_type, &req.to_key)?;
+) -> Result<(), ConvertError> {
+    let from_file_type =
+        resolve_file_type(req.from_file_type, &req.from_key).map_err(ConvertError::Other)?;
+    let to_file_type =
+        resolve_file_type(req.to_file_type, &req.to_key).map_err(ConvertError::Other)?;
 
     let filter = get_lok_filter_from_file_types(&from_file_type, &to_file_type)
-        .context("unable to get lok filter")?;
+        .context("unable to get lok filter")
+        .map_err(ConvertError::Other)?;
 
     let directory = format!("./{}", job_id);
     let in_file_path = format!("{directory}/IN.{}", from_file_type.as_str());
@@ -184,15 +409,20 @@ pub async fn convert(
     let file_content = s3_client
         .get(&req.from_bucket, &req.from_key)
         .await
-        .context("unable to get object from S3")?;
+        .context("unable to get object from S3")
+        .map_err(ConvertError::Other)?;
 
     std::fs::create_dir(&directory)
-        .map_err(|e| anyhow::anyhow!("unable to create directory {}: {}", directory, e))?;
+        .map_err(|e| anyhow::anyhow!("unable to create directory {}: {}", directory, e))
+        .map_err(ConvertError::Other)?;
 
-    let mut file = File::create(&in_file_path).context("unable to create input file")?;
+    let mut file = File::create(&in_file_path)
+        .context("unable to create input file")
+        .map_err(ConvertError::Other)?;
 
     file.write_all(&file_content)
-        .context("unable to write to input file")?;
+        .context("unable to write to input file")
+        .map_err(ConvertError::Other)?;
 
     let max_wait = conversion_timeout(&from_file_type, &to_file_type);
     run_lok_conversion(
@@ -206,12 +436,15 @@ pub async fn convert(
     )
     .await?;
 
-    let file_content = std::fs::read(out_file_path).context("unable to read result file")?;
+    let file_content = std::fs::read(out_file_path)
+        .context("unable to read result file")
+        .map_err(ConvertError::Other)?;
 
     s3_client
         .put(&req.to_bucket, &req.to_key, &file_content)
         .await
-        .context("unable to upload file")?;
+        .context("unable to upload file")
+        .map_err(ConvertError::Other)?;
 
     Ok(())
 }
@@ -233,6 +466,50 @@ fn elapsed_ms(start: Instant) -> u64 {
     u64::try_from(start.elapsed().as_millis()).unwrap_or(u64::MAX)
 }
 
+pub(super) fn classify_child_status(
+    job_id: &str,
+    child: nix::unistd::Pid,
+    status: nix::sys::wait::WaitStatus,
+    timed_out: bool,
+    lok_ready: bool,
+) -> Result<(), ConvertError> {
+    use nix::sys::signal::Signal;
+    use nix::sys::wait::WaitStatus;
+
+    match status {
+        WaitStatus::Exited(_, 0) => {
+            tracing::debug!(job_id=%job_id, "pid {} completed", child);
+            Ok(())
+        }
+        // Check explicit host/init/stop outcomes before `timed_out`: because
+        // `waitid` uses `WNOWAIT`, a child that exited with `EXIT_LOK_INIT_FAILED`
+        // or died to SIGTERM/SIGINT right as the timeout fired keeps that status.
+        WaitStatus::Exited(_, EXIT_LOK_INIT_FAILED)
+        | WaitStatus::Signaled(_, Signal::SIGTERM | Signal::SIGINT, _) => {
+            tracing::error!(job_id=%job_id, status=?status, "conversion failed with non-zero status code");
+            Err(ConvertError::Other(anyhow::anyhow!("conversion failed")))
+        }
+        // An untimed-out SIGKILL comes from outside the conversion (such as
+        // the cgroup OOM killer); document crashes raise SIGSEGV/SIGABRT/etc.
+        WaitStatus::Signaled(_, Signal::SIGKILL, _) if !timed_out => {
+            tracing::error!(job_id=%job_id, status=?status, "conversion failed with non-zero status code");
+            Err(ConvertError::Other(anyhow::anyhow!("conversion failed")))
+        }
+        // Any crash or timeout before `Office::new` completed belongs to LOK
+        // initialization or the task disk, not the document.
+        status if !lok_ready => {
+            tracing::error!(job_id=%job_id, status=?status, "conversion failed with non-zero status code");
+            Err(ConvertError::Other(anyhow::anyhow!("conversion failed")))
+        }
+        status => {
+            tracing::error!(job_id=%job_id, status=?status, "conversion failed with non-zero status code");
+            Err(ConvertError::ConversionFailed(anyhow::anyhow!(
+                "conversion failed"
+            )))
+        }
+    }
+}
+
 /// Converts `in_file_path` to `out_file_path` with LibreOfficeKit in a forked
 /// child process, killing it after `max_wait`.
 ///
@@ -248,13 +525,16 @@ pub(crate) async fn run_lok_conversion(
     to_format: &str,
     filter: &str,
     max_wait: Duration,
-) -> anyhow::Result<()> {
+) -> Result<(), ConvertError> {
     let job_folder = Path::new(in_file_path)
         .parent()
         .map(std::path::absolute)
-        .context("input file should be inside a job folder")?
-        .context("unable to resolve job folder")?;
-    let user_installation = lok_user_installation(&job_folder)?;
+        .context("input file should be inside a job folder")
+        .map_err(ConvertError::Other)?
+        .context("unable to resolve job folder")
+        .map_err(ConvertError::Other)?;
+    let user_installation = lok_user_installation(&job_folder).map_err(ConvertError::Other)?;
+    let lok_ready_path = job_folder.join(LOK_READY_MARKER);
 
     let child = match unsafe { fork() } {
         Ok(ForkResult::Parent { child }) => {
@@ -263,7 +543,7 @@ pub(crate) async fn run_lok_conversion(
         }
         Ok(ForkResult::Child) => unsafe {
             tracing::info!(job_id=%job_id, "child process: initializing lok");
-            let result: anyhow::Result<()> = (|| {
+            let result: Result<(), (i32, anyhow::Error)> = (|| {
                 std::env::set_var("SAL_LOG", "");
                 // LibreOffice deletes its TMPDIR scratch files only in its own
                 // teardown, which a child killed at its timeout, crashed, or
@@ -274,21 +554,40 @@ pub(crate) async fn run_lok_conversion(
                 let started = Instant::now();
                 let office = Office::new(office_path)
                     .map_err(|e| anyhow::anyhow!(e))
-                    .context("unable to initialize lok")?;
+                    .context("unable to initialize lok")
+                    .map_err(|e| (EXIT_LOK_INIT_FAILED, e))?;
                 tracing::info!(job_id=%job_id, init_ms=elapsed_ms(started), "child process: lok initialized");
+                if let Err(e) =
+                    File::create(&lok_ready_path).context("unable to record lok ready marker")
+                {
+                    std::mem::forget(office);
+                    return Err((EXIT_LOK_INIT_FAILED, e));
+                }
 
                 let loading = Instant::now();
-                let document = office
+                let document = match office
                     .load_document_with_options(in_file_path, LOK_LOAD_OPTIONS)
                     .map_err(|e| anyhow::anyhow!(e))
-                    .context("unable to load document")?;
+                    .context("unable to load document")
+                {
+                    Ok(document) => document,
+                    Err(e) => {
+                        std::mem::forget(office);
+                        return Err((EXIT_CONVERSION_FAILED, e));
+                    }
+                };
                 tracing::info!(job_id=%job_id, load_ms=elapsed_ms(loading), "child process: document loaded");
 
                 let saving = Instant::now();
-                document
+                if let Err(e) = document
                     .save_as(out_file_path, to_format, filter)
                     .map_err(|e| anyhow::anyhow!(e))
-                    .context("unable to save document")?;
+                    .context("unable to save document")
+                {
+                    std::mem::forget(document);
+                    std::mem::forget(office);
+                    return Err((EXIT_CONVERSION_FAILED, e));
+                }
                 tracing::info!(job_id=%job_id, save_ms=elapsed_ms(saving), "child process: document saved");
 
                 // The child exits right after this, so skip LibreOffice's
@@ -302,17 +601,20 @@ pub(crate) async fn run_lok_conversion(
 
             match result {
                 // `_exit` skips LibreOffice's exit handlers, which can hang
-                // after the teardown skipped above.
+                // after a fork from a multithreaded process or after skipping
+                // teardown above.
                 Ok(_) => _exit(0),
-                Err(e) => {
+                Err((code, e)) => {
                     tracing::error!(job_id=%job_id, error=?e, "unable to convert");
-                    exit(1)
+                    let _ = std::io::stdout().flush();
+                    let _ = std::io::stderr().flush();
+                    _exit(code)
                 }
             }
         },
         Err(err) => {
             tracing::error!(job_id=%job_id, error=?err, "fork failed");
-            anyhow::bail!("fork failed");
+            return Err(ConvertError::Other(anyhow::anyhow!("fork failed")));
         }
     };
 
@@ -332,37 +634,33 @@ pub(crate) async fn run_lok_conversion(
                     nix::sys::wait::WaitPidFlag::WEXITED | nix::sys::wait::WaitPidFlag::WNOWAIT,
                 )
             });
-            let exited = match tokio::time::timeout(max_wait, &mut exited).await {
-                Ok(exited) => exited,
+            let (timed_out, exited) = match tokio::time::timeout(max_wait, &mut exited).await {
+                Ok(exited) => (false, exited),
                 Err(_) => {
                     tracing::error!(job_id=%job_id, wait_sites=%wait_sites::describe(child), "conversion timed out");
                     if let Err(e) = nix::sys::signal::kill(child, nix::sys::signal::Signal::SIGKILL)
                     {
                         tracing::error!(job_id=%job_id, error=?e, "failed to kill child process {}", child);
                     }
-                    exited.await
+                    (true, exited.await)
                 }
             };
             exited.context("waiting for the conversion child failed")??;
-            anyhow::Ok(nix::sys::wait::waitpid(child, None)?)
+            anyhow::Ok((timed_out, nix::sys::wait::waitpid(child, None)?))
         }
     };
 
     match tokio::spawn(wait.in_current_span())
         .await
-        .context("waiting for the conversion child failed")?
+        .context("waiting for the conversion child failed")
+        .map_err(ConvertError::Other)?
     {
-        Ok(nix::sys::wait::WaitStatus::Exited(_, 0)) => {
-            tracing::debug!(job_id=%job_id, "pid {} completed", child);
-            Ok(())
-        }
-        Ok(status) => {
-            tracing::error!(job_id=%job_id, status=?status, "conversion failed with non-zero status code");
-            anyhow::bail!("conversion failed");
+        Ok((timed_out, status)) => {
+            classify_child_status(job_id, child, status, timed_out, lok_ready_path.exists())
         }
         Err(e) => {
             tracing::error!(job_id=%job_id, error=?e, "unable to wait for the conversion child");
-            anyhow::bail!("conversion failed");
+            Err(ConvertError::Other(anyhow::anyhow!("conversion failed")))
         }
     }
 }

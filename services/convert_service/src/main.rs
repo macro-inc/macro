@@ -134,6 +134,7 @@ async fn main() -> anyhow::Result<()> {
             sqs_worker,
             s3_client,
             lambda_client,
+            db.clone(),
             slots,
             shutdown.clone(),
             tasks.clone(),

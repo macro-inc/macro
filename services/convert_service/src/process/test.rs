@@ -579,7 +579,12 @@ mod legacy_upgrade {
 
         let result = convert_in(dir.path(), input, from, to, max_wait);
 
-        assert!(result.is_err(), "a damaged {} converted", from.as_str());
+        let err = result.expect_err(&format!("a damaged {} converted", from.as_str()));
+        assert!(
+            err.downcast_ref::<crate::process::convert::ConvertError>()
+                .is_some_and(crate::process::convert::ConvertError::is_conversion_failure),
+            "damaged file must classify as a conversion failure: {err:?}"
+        );
         assert!(
             started.elapsed() < max_wait / 2,
             "a damaged {} took {:?} to fail",
@@ -850,12 +855,20 @@ mod process_message_span {
     //! the service's OTel layer uses, so a span's status here matches what
     //! Datadog counts as a span error.
 
-    use aws_sdk_sqs::types::{Message, MessageAttributeValue};
+    use aws_sdk_sqs::types::{Message, MessageAttributeValue, MessageSystemAttributeName};
     use opentelemetry::trace::{Status, TracerProvider as _};
     use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider, SpanData};
     use tracing_subscriber::layer::SubscriberExt as _;
 
-    use crate::process::convert::process_message;
+    use crate::process::convert::{CONVERT_MAX_RECEIVES, FailedDocumentStore, process_message};
+
+    struct NoopFailedDocuments;
+
+    impl FailedDocumentStore for NoopFailedDocuments {
+        async fn mark_pending_docx_damaged(&self, _: &str) -> anyhow::Result<bool> {
+            panic!("non-conversion failure must not mark a document damaged");
+        }
+    }
 
     fn s3() -> s3_client::S3 {
         let config = aws_sdk_s3::Config::builder()
@@ -922,7 +935,7 @@ mod process_message_span {
             let _guard =
                 tracing::subscriber::set_default(tracing_subscriber::registry().with(layer));
             tracing::callsite::rebuild_interest_cache();
-            process_message(&worker(), &s3(), &lambda(), message).await
+            process_message(&worker(), &s3(), &lambda(), &NoopFailedDocuments, message).await
         };
 
         let span = exporter
@@ -953,6 +966,48 @@ mod process_message_span {
             !events.contains(&"unable to cleanup folder"),
             "cleaning up a missing folder must not log an error: {events:?}"
         );
+    }
+
+    #[tokio::test]
+    async fn last_receive_non_conversion_failure_in_process_message_does_not_mark_damaged() {
+        let job_id = "process-message-span-last-receive-unsupported";
+        let message = Message::builder()
+            .message_id("message")
+            .message_attributes(
+                "job_id",
+                MessageAttributeValue::builder()
+                    .data_type("String")
+                    .string_value(job_id)
+                    .build()
+                    .unwrap(),
+            )
+            .attributes(
+                MessageSystemAttributeName::ApproximateReceiveCount,
+                CONVERT_MAX_RECEIVES.to_string(),
+            )
+            .body(
+                serde_json::json!({
+                    "job_id": job_id,
+                    "from_bucket": "from-bucket",
+                    "to_bucket": "to-bucket",
+                    "from_key": "macro|owner@example.com/doc-unsupported/1.txt",
+                    "to_key": "macro|owner@example.com/doc-unsupported/converted.pdf",
+                })
+                .to_string(),
+            )
+            .build();
+
+        // `NoopFailedDocuments` panics if called; `convert()` rejects `.txt -> .pdf`
+        // as `ConvertError::Other`, so the final receive must not mark damaged.
+        let (result, span) = run(&message).await;
+
+        assert!(result.is_err());
+        let doc_attr = span
+            .attributes
+            .iter()
+            .find(|kv| kv.key.as_str() == "document_id")
+            .map(|kv| kv.value.as_str().into_owned());
+        assert_eq!(doc_attr.as_deref(), Some("doc-unsupported"));
     }
 }
 
@@ -1201,5 +1256,803 @@ mod worker_slots {
         assert_eq!(*released.lock().unwrap(), 2);
         assert!(conversions.is_empty());
         assert_eq!(slots.available_permits(), 2);
+    }
+}
+
+mod failed_conversion_marking {
+    //! Marking a pending Word document `failed`/`damaged` on its final SQS
+    //! conversion failure, and keeping every guard intact.
+
+    use std::sync::{Arc, Mutex};
+
+    use aws_sdk_sqs::types::{Message, MessageAttributeValue, MessageSystemAttributeName};
+    use model_owner::Owner;
+    use nix::sys::signal::Signal;
+    use nix::sys::wait::WaitStatus;
+    use nix::unistd::Pid;
+    use opentelemetry::trace::TracerProvider as _;
+    use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider, SpanData};
+    use s3_key::{
+        UpgradedOfficeFormat, build_cloud_storage_bucket_document_key,
+        build_docx_staging_bucket_document_key, build_docx_staging_bucket_upgraded_key,
+        build_docx_to_pdf_converted_document_key, build_temp_docx_key,
+        build_upgraded_office_document_key,
+    };
+    use serde_json::json;
+    use shared_types::convert::ConvertQueueMessage;
+    use shared_types::document::FileType;
+    use sqlx::{Pool, Postgres};
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    use crate::process::convert::{
+        CONVERT_MAX_RECEIVES, ConvertError, EXIT_CONVERSION_FAILED, EXIT_LOK_INIT_FAILED,
+        FailedDocumentStore, classify_child_status, is_last_receive, process_message_with,
+        run_lok_conversion, word_document_id_for_failure,
+    };
+
+    fn worker() -> sqs_worker::SQSWorker {
+        let config = aws_sdk_sqs::Config::builder()
+            .behavior_version(aws_sdk_sqs::config::BehaviorVersion::latest())
+            .region(aws_sdk_sqs::config::Region::new("us-east-1"))
+            .build();
+        sqs_worker::SQSWorker::new(
+            aws_sdk_sqs::Client::from_conf(config),
+            "https://sqs.us-east-1.amazonaws.com/0/convert".to_string(),
+            1,
+            0,
+        )
+    }
+
+    fn sqs_message(req: &ConvertQueueMessage, receive_count: Option<u32>) -> Message {
+        let mut builder = Message::builder()
+            .message_id("msg-1")
+            .message_attributes(
+                "job_id",
+                MessageAttributeValue::builder()
+                    .data_type("String")
+                    .string_value(&req.job_id)
+                    .build()
+                    .unwrap(),
+            )
+            .body(serde_json::to_string(req).unwrap());
+        if let Some(count) = receive_count {
+            builder = builder.attributes(
+                MessageSystemAttributeName::ApproximateReceiveCount,
+                count.to_string(),
+            );
+        }
+        builder.build()
+    }
+
+    fn convert_msg(
+        from_key: String,
+        to_key: String,
+        from_file_type: Option<FileType>,
+        to_file_type: Option<FileType>,
+        notify_job: bool,
+    ) -> ConvertQueueMessage {
+        ConvertQueueMessage {
+            job_id: "job-7461-test".to_string(),
+            from_bucket: "from-bucket".to_string(),
+            to_bucket: "to-bucket".to_string(),
+            from_key,
+            to_key,
+            from_file_type,
+            to_file_type,
+            notify_job,
+        }
+    }
+
+    #[derive(Clone)]
+    struct RecordingStore {
+        events: Arc<Mutex<Vec<String>>>,
+        outcome: Result<bool, String>,
+    }
+
+    impl RecordingStore {
+        fn returning(outcome: Result<bool, &str>) -> Self {
+            Self {
+                events: Arc::new(Mutex::new(Vec::new())),
+                outcome: outcome.map_err(str::to_owned),
+            }
+        }
+    }
+
+    impl FailedDocumentStore for RecordingStore {
+        async fn mark_pending_docx_damaged(&self, document_id: &str) -> anyhow::Result<bool> {
+            self.events
+                .lock()
+                .unwrap()
+                .push(format!("mark:{document_id}"));
+            match &self.outcome {
+                Ok(marked) => Ok(*marked),
+                Err(message) => anyhow::bail!("{message}"),
+            }
+        }
+    }
+
+    async fn run_with_span(
+        store: &impl FailedDocumentStore,
+        message: &Message,
+        conversion: impl FnOnce() -> Result<(), ConvertError>,
+        events: Arc<Mutex<Vec<String>>>,
+    ) -> (anyhow::Result<()>, SpanData) {
+        let exporter = InMemorySpanExporter::default();
+        let provider = SdkTracerProvider::builder()
+            .with_simple_exporter(exporter.clone())
+            .build();
+        let layer = tracing_opentelemetry::layer()
+            .with_tracer(provider.tracer("test"))
+            .with_error_events_to_status(true);
+
+        let result = {
+            let _guard =
+                tracing::subscriber::set_default(tracing_subscriber::registry().with(layer));
+            tracing::callsite::rebuild_interest_cache();
+            process_message_with(
+                &worker(),
+                store,
+                message,
+                async |_, _| conversion(),
+                async |update| {
+                    let status = update.status.into_owned();
+                    events.lock().unwrap().push(format!("job_update:{status}"));
+                    Ok(())
+                },
+            )
+            .await
+        };
+
+        let span = exporter
+            .get_finished_spans()
+            .unwrap()
+            .into_iter()
+            .find(|span| span.name == "process_message")
+            .expect("process_message span");
+        (result, span)
+    }
+
+    fn span_attr(span: &SpanData, key: &str) -> Option<String> {
+        span.attributes
+            .iter()
+            .find(|kv| kv.key.as_str() == key)
+            .map(|kv| kv.value.as_str().into_owned())
+    }
+
+    #[test]
+    fn word_document_id_matches_every_docx_pipeline_key_shape() {
+        let doc_id = "33333333-3333-7333-8333-333333333333";
+        let owners = [
+            Owner::from_principal_str("macro|owner@example.com").unwrap(),
+            Owner::from_principal_str("bot|11111111-1111-1111-1111-111111111111").unwrap(),
+            Owner::from_principal_str("22222222-2222-2222-2222-222222222222").unwrap(),
+        ];
+
+        for owner in &owners {
+            // 1. Normal .docx upload -> converted.pdf
+            let upload = convert_msg(
+                build_docx_staging_bucket_document_key(owner, doc_id, 42),
+                build_docx_to_pdf_converted_document_key(owner, doc_id),
+                None,
+                None,
+                true,
+            );
+            assert_eq!(
+                word_document_id_for_failure(&upload).as_deref(),
+                Some(doc_id)
+            );
+
+            // 2. Backfill temp_files/{id}.docx -> converted.pdf
+            let backfill = convert_msg(
+                build_temp_docx_key(doc_id),
+                build_docx_to_pdf_converted_document_key(owner, doc_id),
+                None,
+                None,
+                false,
+            );
+            assert_eq!(
+                word_document_id_for_failure(&backfill).as_deref(),
+                Some(doc_id)
+            );
+
+            // 3. Renamed .doc uploaded as .docx -> upgraded staging key (with and without trace id)
+            for trace_id in [Some("4bf92f3577b34da6a3ce929d0e0e4736"), None] {
+                let upgraded_key =
+                    build_docx_staging_bucket_upgraded_key(owner, doc_id, 42, trace_id);
+                let upgrade = convert_msg(
+                    build_docx_staging_bucket_document_key(owner, doc_id, 42),
+                    upgraded_key.clone(),
+                    Some(FileType::Doc),
+                    Some(FileType::Docx),
+                    false,
+                );
+                assert_eq!(
+                    word_document_id_for_failure(&upgrade).as_deref(),
+                    Some(doc_id)
+                );
+
+                // 4. Second pass after renamed .doc upgrade -> converted.pdf
+                let pass2 = convert_msg(
+                    upgraded_key,
+                    build_docx_to_pdf_converted_document_key(owner, doc_id),
+                    None,
+                    None,
+                    true,
+                );
+                assert_eq!(
+                    word_document_id_for_failure(&pass2).as_deref(),
+                    Some(doc_id)
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn legacy_office_upgrades_and_unrelated_keys_are_excluded() {
+        let owner = Owner::from_principal_str("macro|owner@example.com").unwrap();
+        let doc_id = "33333333-3333-7333-8333-333333333333";
+
+        for (from, to, format) in [
+            (FileType::Doc, FileType::Docx, UpgradedOfficeFormat::Docx),
+            (FileType::Xls, FileType::Xlsx, UpgradedOfficeFormat::Xlsx),
+            (FileType::Ppt, FileType::Pptx, UpgradedOfficeFormat::Pptx),
+        ] {
+            let legacy = convert_msg(
+                build_cloud_storage_bucket_document_key(&owner, doc_id, 7),
+                build_upgraded_office_document_key(&owner, doc_id, format),
+                Some(from),
+                Some(to),
+                false,
+            );
+            assert_eq!(word_document_id_for_failure(&legacy), None);
+        }
+
+        for bad_to_key in [
+            "uploads/notes.pdf",
+            "//converted.pdf",
+            "macro|owner@example.com//converted.pdf",
+            "/doc-1/converted.pdf",
+            "macro|owner@example.com/doc-1/not-a-bom.upgraded.docx",
+            "macro|owner@example.com/doc-1/42.upgraded..docx",
+            "macro|owner@example.com/doc-1/42.upgraded.pdf",
+            "macro|owner@example.com/doc-1/42.upgraded.a.b.docx",
+            "macro|owner@example.com/doc-1/42.docx",
+        ] {
+            let req: ConvertQueueMessage = serde_json::from_value(json!({
+                "job_id": "job-1",
+                "from_bucket": "b",
+                "to_bucket": "b",
+                "from_key": "macro|owner@example.com/doc-1/42.docx",
+                "to_key": bad_to_key,
+            }))
+            .unwrap();
+            assert_eq!(
+                word_document_id_for_failure(&req),
+                None,
+                "unexpected match for {bad_to_key}"
+            );
+        }
+    }
+
+    #[test]
+    fn receive_count_marks_only_at_or_above_queue_max_receives() {
+        assert!(!is_last_receive(None));
+        assert!(!is_last_receive(Some(0)));
+        assert!(!is_last_receive(Some(1)));
+        assert!(is_last_receive(Some(CONVERT_MAX_RECEIVES)));
+        assert!(is_last_receive(Some(CONVERT_MAX_RECEIVES + 1)));
+    }
+
+    #[test]
+    fn child_exit_classification_separates_conversion_failures_from_host_errors() {
+        let pid = Pid::from_raw(1234);
+
+        assert!(classify_child_status("job", pid, WaitStatus::Exited(pid, 0), false, true).is_ok());
+        assert!(classify_child_status("job", pid, WaitStatus::Exited(pid, 0), true, true).is_ok());
+
+        // Document-caused conversion failures (after LOK initialized).
+        let conv = classify_child_status(
+            "job",
+            pid,
+            WaitStatus::Exited(pid, EXIT_CONVERSION_FAILED),
+            false,
+            true,
+        )
+        .unwrap_err();
+        assert!(conv.is_conversion_failure());
+
+        let timed_out = classify_child_status(
+            "job",
+            pid,
+            WaitStatus::Signaled(pid, Signal::SIGKILL, false),
+            true,
+            true,
+        )
+        .unwrap_err();
+        assert!(timed_out.is_conversion_failure());
+
+        for crash_signal in [Signal::SIGSEGV, Signal::SIGABRT] {
+            let crash = classify_child_status(
+                "job",
+                pid,
+                WaitStatus::Signaled(pid, crash_signal, false),
+                false,
+                true,
+            )
+            .unwrap_err();
+            assert!(crash.is_conversion_failure(), "{crash_signal:?}");
+        }
+
+        // Host / LOK-init / stop / OOM failures must not mark documents damaged.
+        for timed_out in [false, true] {
+            let lok_init = classify_child_status(
+                "job",
+                pid,
+                WaitStatus::Exited(pid, EXIT_LOK_INIT_FAILED),
+                timed_out,
+                false,
+            )
+            .unwrap_err();
+            assert!(!lok_init.is_conversion_failure());
+
+            for stop_signal in [Signal::SIGTERM, Signal::SIGINT] {
+                let stopped = classify_child_status(
+                    "job",
+                    pid,
+                    WaitStatus::Signaled(pid, stop_signal, false),
+                    timed_out,
+                    true,
+                )
+                .unwrap_err();
+                assert!(!stopped.is_conversion_failure());
+            }
+        }
+
+        // Untimed-out SIGKILL (e.g., cgroup OOM killer) is a host error.
+        let oom = classify_child_status(
+            "job",
+            pid,
+            WaitStatus::Signaled(pid, Signal::SIGKILL, false),
+            false,
+            true,
+        )
+        .unwrap_err();
+        assert!(!oom.is_conversion_failure());
+
+        // Crash or timeout during Office::new (before lok-ready marker exists).
+        let init_crash = classify_child_status(
+            "job",
+            pid,
+            WaitStatus::Signaled(pid, Signal::SIGABRT, false),
+            false,
+            false,
+        )
+        .unwrap_err();
+        assert!(!init_crash.is_conversion_failure());
+
+        let init_timeout = classify_child_status(
+            "job",
+            pid,
+            WaitStatus::Signaled(pid, Signal::SIGKILL, false),
+            true,
+            false,
+        )
+        .unwrap_err();
+        assert!(!init_timeout.is_conversion_failure());
+    }
+
+    #[tokio::test]
+    async fn nonexistent_lok_path_classifies_as_host_error_through_real_fork() {
+        let dir = tempfile::tempdir().unwrap();
+        let input = dir.path().join("IN.docx");
+        let output = dir.path().join("OUT.pdf");
+        std::fs::write(&input, b"not a real docx").unwrap();
+
+        let err = run_lok_conversion(
+            "lok-init-test",
+            "/nonexistent/libreoffice/program",
+            input.to_str().unwrap(),
+            output.to_str().unwrap(),
+            "pdf",
+            "writer_pdf_Export",
+            std::time::Duration::from_secs(10),
+        )
+        .await
+        .unwrap_err();
+
+        assert!(
+            !err.is_conversion_failure(),
+            "missing LOK install must classify as ConvertError::Other, got {err:?}"
+        );
+    }
+
+    #[tokio::test]
+    async fn first_receive_and_missing_receive_count_do_not_mark_damaged() {
+        let owner = Owner::from_principal_str("macro|owner@example.com").unwrap();
+        let req = convert_msg(
+            build_docx_staging_bucket_document_key(&owner, "doc-retry", 1),
+            build_docx_to_pdf_converted_document_key(&owner, "doc-retry"),
+            None,
+            None,
+            false,
+        );
+
+        for receive_count in [Some(1), None] {
+            let store = RecordingStore::returning(Ok(true));
+            let msg = sqs_message(&req, receive_count);
+            let (result, span) = run_with_span(
+                &store,
+                &msg,
+                || {
+                    Err(ConvertError::ConversionFailed(anyhow::anyhow!(
+                        "conversion failed"
+                    )))
+                },
+                store.events.clone(),
+            )
+            .await;
+
+            assert!(result.is_err());
+            assert!(store.events.lock().unwrap().is_empty());
+            assert_eq!(
+                span_attr(&span, "document_id").as_deref(),
+                Some("doc-retry")
+            );
+            assert_eq!(span_attr(&span, "marked_damaged"), None);
+        }
+    }
+
+    #[tokio::test]
+    async fn last_receive_conversion_failure_marks_damaged_before_job_update() {
+        let owner = Owner::from_principal_str("macro|owner@example.com").unwrap();
+        let req = convert_msg(
+            build_docx_staging_bucket_document_key(&owner, "doc-broken", 9),
+            build_docx_to_pdf_converted_document_key(&owner, "doc-broken"),
+            None,
+            None,
+            true,
+        );
+        let store = RecordingStore::returning(Ok(true));
+        let msg = sqs_message(&req, Some(CONVERT_MAX_RECEIVES));
+
+        let (result, span) = run_with_span(
+            &store,
+            &msg,
+            || {
+                Err(ConvertError::ConversionFailed(anyhow::anyhow!(
+                    "conversion failed"
+                )))
+            },
+            store.events.clone(),
+        )
+        .await;
+
+        assert!(
+            result.is_err(),
+            "last receive still returns Err for DLQ redrive"
+        );
+        assert_eq!(
+            *store.events.lock().unwrap(),
+            vec!["mark:doc-broken", "job_update:Failed"]
+        );
+        assert_eq!(
+            span_attr(&span, "document_id").as_deref(),
+            Some("doc-broken")
+        );
+        assert_eq!(span_attr(&span, "marked_damaged").as_deref(), Some("true"));
+    }
+
+    #[tokio::test]
+    async fn last_receive_renamed_doc_upgrade_and_backfill_failures_mark_damaged() {
+        let owner = Owner::from_principal_str("macro|owner@example.com").unwrap();
+        let cases = [
+            (
+                "doc-renamed",
+                convert_msg(
+                    build_docx_staging_bucket_document_key(&owner, "doc-renamed", 4),
+                    build_docx_staging_bucket_upgraded_key(
+                        &owner,
+                        "doc-renamed",
+                        4,
+                        Some("4bf92f3577b34da6a3ce929d0e0e4736"),
+                    ),
+                    Some(FileType::Doc),
+                    Some(FileType::Docx),
+                    false,
+                ),
+            ),
+            (
+                "doc-backfill",
+                convert_msg(
+                    build_temp_docx_key("doc-backfill"),
+                    build_docx_to_pdf_converted_document_key(&owner, "doc-backfill"),
+                    None,
+                    None,
+                    false,
+                ),
+            ),
+        ];
+
+        for (expected_id, req) in cases {
+            let store = RecordingStore::returning(Ok(true));
+            let msg = sqs_message(&req, Some(CONVERT_MAX_RECEIVES));
+            let (result, _) = run_with_span(
+                &store,
+                &msg,
+                || {
+                    Err(ConvertError::ConversionFailed(anyhow::anyhow!(
+                        "conversion failed"
+                    )))
+                },
+                store.events.clone(),
+            )
+            .await;
+
+            assert!(result.is_err());
+            assert_eq!(
+                *store.events.lock().unwrap(),
+                vec![format!("mark:{expected_id}")]
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn last_receive_infrastructure_and_legacy_doc_failures_do_not_mark_damaged() {
+        let owner = Owner::from_principal_str("macro|owner@example.com").unwrap();
+        let docx_req = convert_msg(
+            build_docx_staging_bucket_document_key(&owner, "doc-s3-err", 3),
+            build_docx_to_pdf_converted_document_key(&owner, "doc-s3-err"),
+            None,
+            None,
+            false,
+        );
+        let store = RecordingStore::returning(Ok(true));
+        let (result, _) = run_with_span(
+            &store,
+            &sqs_message(&docx_req, Some(CONVERT_MAX_RECEIVES)),
+            || {
+                Err(ConvertError::Other(anyhow::anyhow!(
+                    "unable to get object from S3"
+                )))
+            },
+            store.events.clone(),
+        )
+        .await;
+        assert!(result.is_err());
+        assert!(store.events.lock().unwrap().is_empty());
+
+        let legacy_req = convert_msg(
+            build_cloud_storage_bucket_document_key(&owner, "doc-legacy", 3),
+            build_upgraded_office_document_key(&owner, "doc-legacy", UpgradedOfficeFormat::Docx),
+            Some(FileType::Doc),
+            Some(FileType::Docx),
+            false,
+        );
+        let store = RecordingStore::returning(Ok(true));
+        let (result, _) = run_with_span(
+            &store,
+            &sqs_message(&legacy_req, Some(CONVERT_MAX_RECEIVES)),
+            || {
+                Err(ConvertError::ConversionFailed(anyhow::anyhow!(
+                    "conversion failed"
+                )))
+            },
+            store.events.clone(),
+        )
+        .await;
+        assert!(result.is_err());
+        assert!(store.events.lock().unwrap().is_empty());
+    }
+
+    #[tokio::test]
+    async fn a_db_error_while_marking_damaged_still_sends_job_update_and_returns_conversion_error()
+    {
+        let owner = Owner::from_principal_str("macro|owner@example.com").unwrap();
+        let req = convert_msg(
+            build_docx_staging_bucket_document_key(&owner, "doc-db-err", 5),
+            build_docx_to_pdf_converted_document_key(&owner, "doc-db-err"),
+            None,
+            None,
+            true,
+        );
+        let store = RecordingStore::returning(Err("connection refused"));
+        let msg = sqs_message(&req, Some(CONVERT_MAX_RECEIVES));
+
+        let (result, _) = run_with_span(
+            &store,
+            &msg,
+            || {
+                Err(ConvertError::ConversionFailed(anyhow::anyhow!(
+                    "conversion failed"
+                )))
+            },
+            store.events.clone(),
+        )
+        .await;
+
+        assert!(
+            result
+                .unwrap_err()
+                .to_string()
+                .contains("conversion failed")
+        );
+        assert_eq!(
+            *store.events.lock().unwrap(),
+            vec!["mark:doc-db-err", "job_update:Failed"]
+        );
+    }
+
+    #[tokio::test]
+    async fn send_job_update_error_still_marks_pending_docx_damaged_first() {
+        let owner = Owner::from_principal_str("macro|owner@example.com").unwrap();
+        let req = convert_msg(
+            build_docx_staging_bucket_document_key(&owner, "doc-ws-err", 6),
+            build_docx_to_pdf_converted_document_key(&owner, "doc-ws-err"),
+            None,
+            None,
+            true,
+        );
+        let store = RecordingStore::returning(Ok(true));
+        let msg = sqs_message(&req, Some(CONVERT_MAX_RECEIVES));
+
+        let exporter = InMemorySpanExporter::default();
+        let provider = SdkTracerProvider::builder()
+            .with_simple_exporter(exporter.clone())
+            .build();
+        let layer = tracing_opentelemetry::layer()
+            .with_tracer(provider.tracer("test"))
+            .with_error_events_to_status(true);
+
+        let result = {
+            let _guard =
+                tracing::subscriber::set_default(tracing_subscriber::registry().with(layer));
+            tracing::callsite::rebuild_interest_cache();
+            process_message_with(
+                &worker(),
+                &store,
+                &msg,
+                async |_, _| {
+                    Err(ConvertError::ConversionFailed(anyhow::anyhow!(
+                        "conversion failed"
+                    )))
+                },
+                async |_| Err(anyhow::anyhow!("lambda unavailable")),
+            )
+            .await
+        };
+
+        assert!(
+            result
+                .unwrap_err()
+                .to_string()
+                .contains("lambda unavailable")
+        );
+        assert_eq!(*store.events.lock().unwrap(), vec!["mark:doc-ws-err"]);
+        let span = exporter
+            .get_finished_spans()
+            .unwrap()
+            .into_iter()
+            .find(|span| span.name == "process_message")
+            .expect("process_message span");
+        assert_eq!(span_attr(&span, "marked_damaged").as_deref(), Some("true"));
+    }
+
+    #[tokio::test]
+    async fn already_transitioned_document_records_marked_damaged_false_without_error_event() {
+        let owner = Owner::from_principal_str("macro|owner@example.com").unwrap();
+        let req = convert_msg(
+            build_docx_staging_bucket_document_key(&owner, "doc-already-ready", 7),
+            build_docx_to_pdf_converted_document_key(&owner, "doc-already-ready"),
+            None,
+            None,
+            false,
+        );
+        let store = RecordingStore::returning(Ok(false));
+        let msg = sqs_message(&req, Some(CONVERT_MAX_RECEIVES));
+
+        let (result, span) = run_with_span(
+            &store,
+            &msg,
+            || {
+                Err(ConvertError::ConversionFailed(anyhow::anyhow!(
+                    "conversion failed"
+                )))
+            },
+            store.events.clone(),
+        )
+        .await;
+
+        assert!(result.is_err());
+        assert_eq!(
+            *store.events.lock().unwrap(),
+            vec!["mark:doc-already-ready"]
+        );
+        assert_eq!(
+            span_attr(&span, "document_id").as_deref(),
+            Some("doc-already-ready")
+        );
+        assert_eq!(span_attr(&span, "marked_damaged").as_deref(), Some("false"));
+        let events: Vec<_> = span.events.iter().map(|e| &*e.name).collect();
+        assert!(
+            !events.contains(&"unable to mark failed Word document damaged"),
+            "unexpected DB error event: {events:?}"
+        );
+    }
+
+    #[sqlx::test(
+        migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS",
+        fixtures(path = "../../fixtures", scripts("docx_files"))
+    )]
+    async fn process_message_transitions_pending_docx_in_postgres_only_on_last_receive(
+        pool: Pool<Postgres>,
+    ) -> anyhow::Result<()> {
+        sqlx::query!(
+            r#"
+            UPDATE "Document"
+            SET "contentState" = 'pending',
+                "contentLocation" = 'converted_pdf',
+                "contentFailure" = NULL,
+                "uploaded" = true
+            WHERE id = 'docx-a'
+            "#
+        )
+        .execute(&pool)
+        .await?;
+
+        let owner = Owner::from_principal_str("macro|owner@example.com").unwrap();
+        let req = convert_msg(
+            build_docx_staging_bucket_document_key(&owner, "docx-a", 2),
+            build_docx_to_pdf_converted_document_key(&owner, "docx-a"),
+            None,
+            None,
+            false,
+        );
+
+        let first = process_message_with(
+            &worker(),
+            &pool,
+            &sqs_message(&req, Some(1)),
+            async |_, _| {
+                Err(ConvertError::ConversionFailed(anyhow::anyhow!(
+                    "conversion failed"
+                )))
+            },
+            async |_| Ok(()),
+        )
+        .await;
+        assert!(first.is_err());
+
+        let after_first = sqlx::query!(
+            r#"SELECT "contentState", "contentFailure" FROM "Document" WHERE id = 'docx-a'"#
+        )
+        .fetch_one(&pool)
+        .await?;
+        assert_eq!(after_first.contentState, "pending");
+        assert_eq!(after_first.contentFailure, None);
+
+        let second = process_message_with(
+            &worker(),
+            &pool,
+            &sqs_message(&req, Some(CONVERT_MAX_RECEIVES)),
+            async |_, _| {
+                Err(ConvertError::ConversionFailed(anyhow::anyhow!(
+                    "conversion failed"
+                )))
+            },
+            async |_| Ok(()),
+        )
+        .await;
+        assert!(second.is_err());
+
+        let after_second = sqlx::query!(
+            r#"SELECT "uploaded", "contentState", "contentLocation", "contentFailure" FROM "Document" WHERE id = 'docx-a'"#
+        )
+        .fetch_one(&pool)
+        .await?;
+        assert!(!after_second.uploaded);
+        assert_eq!(after_second.contentState, "failed");
+        assert_eq!(after_second.contentLocation, None);
+        assert_eq!(after_second.contentFailure.as_deref(), Some("damaged"));
+        Ok(())
     }
 }
