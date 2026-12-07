@@ -1,0 +1,19 @@
+crates/integrations/connectors/outbound/src/app_directory/native_apps.json
+  s_adc94add9bbc64::t_06d114c24400e7 1982,2057,2747
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "31718ac52e05ed6f0ad688a339f3d602a374400f",
+  "prompts": {},
+  "sessions": {
+    "s_adc94add9bbc64": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "72a5e1ed-2430-4c68-bbab-6c5b59e96ec2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
