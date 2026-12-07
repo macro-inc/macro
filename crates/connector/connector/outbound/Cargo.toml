@@ -8,3 +8,23 @@ version = "0.1.0"
 async-trait = { workspace = true }
 connector_core = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+# Postgres repositories and webhook events (src/postgres, src/events).
+futures = { workspace = true }
+hex = { workspace = true }
+hmac = { workspace = true }
+http = { workspace = true }
+macro_tower_layers = { workspace = true }
+macro_uuid = { workspace = true }
+reqwest = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true, features = ["rt", "time"] }
+tracing = { workspace = true }
+url = { workspace = true }
+
+[dev-dependencies]
+# Postgres repositories and webhook events (src/postgres, src/events).
+axum = { workspace = true }
+connector_testkit = { workspace = true }
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "sync", "time"] }
