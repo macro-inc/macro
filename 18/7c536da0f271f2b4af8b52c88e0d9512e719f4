@@ -1,0 +1,21 @@
+crates/connector/connector/core/Cargo.toml
+  s_8dbcdf590cd233::t_2fc2eb20513833 10,12-14,16,19-20,22-24,26-29
+Cargo.lock
+  s_8dbcdf590cd233::t_1e040493079201 7661,7663-7665,7667,7670-7671,7673-7677
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "187c536da0f271f2b4af8b52c88e0d9512e719f4",
+  "prompts": {},
+  "sessions": {
+    "s_8dbcdf590cd233": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baf36743-cf1b-45b4-9f58-caa1e0760f3b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
