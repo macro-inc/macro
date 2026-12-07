@@ -1,6 +1,7 @@
 //! Scripts: what the emulator answers, and how a request picks its reply.
 
 use std::collections::BTreeMap;
+use std::num::NonZeroUsize;
 
 use lazy_regex::regex;
 use regex::Regex;
@@ -68,6 +69,21 @@ pub struct Reply {
     /// The tools the model calls, in order.
     #[serde(default)]
     pub calls: Vec<ToolCall>,
+    /// Streams the text in pieces over time, as a model does; without it a
+    /// stream carries the whole reply in one event.
+    #[serde(default)]
+    pub stream: Option<Pacing>,
+}
+
+/// How a streamed reply's text is paced: cut into `chunks` pieces of about
+/// equal length, one event each, `interval_ms` apart. Tool calls come with
+/// the last piece.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Pacing {
+    /// How many events the text is cut into.
+    pub chunks: NonZeroUsize,
+    /// The pause before each event after the first, in milliseconds.
+    pub interval_ms: u64,
 }
 
 /// A tool call of the model.
@@ -230,6 +246,7 @@ impl StoredScript {
                     args: filled(&call.args, &fill),
                 })
                 .collect(),
+            stream: reply.stream,
         })
     }
 }

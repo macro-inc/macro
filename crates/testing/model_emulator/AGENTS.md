@@ -26,8 +26,11 @@ local stack's `model_emulator` sidecar when there is no real Gemini key.
   `OVERRIDE_GOOGLE_GENERATIVE_AI_API_URL=<base>` and any API key value; a
   local stack sets this itself. A new local user is on the free plan, whose
   only model is Gemini, so local sessions hit the emulator.
+- A reply with `"stream": {"chunks": N, "interval_ms": M}` streams its text
+  as N events M ms apart (tool calls ride the last), like a model typing;
+  without it a stream is one event.
 - Not emulated: token counting, safety blocks, errors and rate limits,
-  multi-chunk streams, other providers; requests over 2 MB are refused.
+  other providers; requests over 2 MB are refused.
 
 ## Gotchas
 

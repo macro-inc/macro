@@ -7,7 +7,7 @@ use rig_core::providers::gemini;
 use rig_core::streaming::StreamedAssistantContent;
 use serde_json::{Value, json};
 
-use crate::{DEFAULT_REPLY, ModelEmulator, Reply, Script, ScriptName, ToolCall};
+use crate::{DEFAULT_REPLY, ModelEmulator, Pacing, Reply, Script, ScriptName, ToolCall};
 
 fn name(name: &str) -> ScriptName {
     ScriptName::try_from(name.to_owned()).unwrap()
@@ -63,10 +63,12 @@ async fn a_conversation_is_answered_its_scripts_replies_in_order() {
                             name: "Look".to_owned(),
                             args: json!({ "turn": "{{turn}}", "at": ["{{turn}}/inbox"] }),
                         }],
+                        stream: None,
                     },
                     Reply {
                         text: Some("Looked in turn {{turn}}.".to_owned()),
                         calls: Vec::new(),
+                        stream: None,
                     },
                 ],
                 captures: BTreeMap::from([(
@@ -130,6 +132,7 @@ async fn a_request_outside_a_scripted_conversation_gets_the_default_reply() {
                 replies: vec![Reply {
                     text: Some("Scripted.".to_owned()),
                     calls: Vec::new(),
+                    stream: None,
                 }],
                 captures: BTreeMap::new(),
             },
@@ -239,6 +242,7 @@ async fn rigs_gemini_client_streams_a_scripted_reply() {
                         name: "Look".to_owned(),
                         args: json!({ "at": "inbox" }),
                     }],
+                    stream: None,
                 }],
                 captures: BTreeMap::new(),
             },
@@ -275,5 +279,64 @@ async fn rigs_gemini_client_streams_a_scripted_reply() {
 
     assert_eq!(text, "Looking.");
     assert_eq!(calls, [("Look".to_owned(), json!({ "at": "inbox" }))]);
+    emulator.shutdown().await;
+}
+
+/// A paced reply reaches rig's Gemini client as several text deltas that add
+/// up to the scripted text, with the tool call at the end.
+#[tokio::test]
+async fn a_paced_reply_streams_its_text_in_pieces() {
+    let emulator = ModelEmulator::start().await.unwrap();
+    emulator
+        .set_script(
+            name("paced"),
+            Script {
+                replies: vec![Reply {
+                    text: Some("One two three four five six.".to_owned()),
+                    calls: vec![ToolCall {
+                        name: "Look".to_owned(),
+                        args: json!({ "at": "inbox" }),
+                    }],
+                    stream: Some(Pacing {
+                        chunks: std::num::NonZeroUsize::new(4).unwrap(),
+                        interval_ms: 1,
+                    }),
+                }],
+                captures: BTreeMap::new(),
+            },
+        )
+        .unwrap();
+    let client: gemini::Client = gemini::Client::builder()
+        .api_key("no-key")
+        .base_url(emulator.base_url())
+        .build()
+        .unwrap();
+    let model = client.completion_model("gemini-3.8-flash");
+
+    let mut stream = model
+        .completion_request("[[script:paced]] Look.")
+        .tool(ToolDefinition {
+            name: "Look".to_owned(),
+            description: "Looks.".to_owned(),
+            parameters: json!({ "type": "object", "properties": { "at": { "type": "string" } } }),
+        })
+        .stream()
+        .await
+        .unwrap();
+    let mut deltas = Vec::new();
+    let mut calls = Vec::new();
+    while let Some(part) = stream.next().await {
+        match part.unwrap() {
+            StreamedAssistantContent::Text(delta) => deltas.push(delta.text),
+            StreamedAssistantContent::ToolCall { tool_call, .. } => {
+                calls.push(tool_call.function.name);
+            }
+            _ => {}
+        }
+    }
+
+    assert_eq!(deltas.len(), 4);
+    assert_eq!(deltas.concat(), "One two three four five six.");
+    assert_eq!(calls, ["Look"]);
     emulator.shutdown().await;
 }

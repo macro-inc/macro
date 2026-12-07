@@ -36,7 +36,7 @@ use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-pub use script::{DEFAULT_REPLY, Reply, Script, ScriptError, ScriptName, ToolCall};
+pub use script::{DEFAULT_REPLY, Pacing, Reply, Script, ScriptError, ScriptName, ToolCall};
 
 use crate::script::StoredScript;
 
@@ -177,6 +177,7 @@ impl ModelEmulator {
         reply.unwrap_or_else(|| Reply {
             text: Some(DEFAULT_REPLY.to_owned()),
             calls: Vec::new(),
+            stream: None,
         })
     }
 

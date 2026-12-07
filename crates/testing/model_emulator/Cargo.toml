@@ -8,6 +8,7 @@ description = "Test support: a scripted stand-in for the Gemini GenerateContent 
 [dependencies]
 axum = { workspace = true }
 clap = { workspace = true }
+futures = { workspace = true }
 lazy-regex = { workspace = true }
 macro_entrypoint = { workspace = true }
 macro_env = { workspace = true }
@@ -15,13 +16,12 @@ regex = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "signal"] }
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "signal", "time"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 
 [dev-dependencies]
-futures = { workspace = true }
 reqwest = { workspace = true }
 rig-core = { workspace = true }
