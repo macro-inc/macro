@@ -102,7 +102,7 @@ host name; keep it equal to the fleet's host row so host metrics and spans join.
    install -Dm0600 <wg private key file> "$extra/var/lib/macro/wg.key"
    install -Dm0600 <datadog key file> "$extra/var/lib/macro/datadog-api-key"
    install -Dm0600 <metrics password file> "$extra/var/lib/macro/metrics-remote-write-password"
-   chmod 0700 "$extra/var/lib/macro"
+   chmod 0711 "$extra/var/lib/macro"   # the datadog user reads its key here
    nixos-anywhere --flake .#<host> --extra-files "$extra" \
      --ssh-option "ProxyCommand=gcloud compute start-iap-tunnel <host> 22 --listen-on-stdin --zone <zone>" \
      root@<host>

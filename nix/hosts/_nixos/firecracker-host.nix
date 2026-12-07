@@ -897,6 +897,13 @@ in
     })
 
     (lib.mkIf cfg.datadog.enable {
+      # The agent runs as `datadog` and reads its key itself: an unreadable
+      # key leaves DD_API_KEY empty and every payload is refused (403). Make
+      # the key's directory traversable and the key the agent's, at boot.
+      systemd.tmpfiles.rules = [
+        "z ${builtins.dirOf cfg.datadog.apiKeyFile} 0711 root root -"
+        "z ${cfg.datadog.apiKeyFile} 0400 datadog datadog -"
+      ];
       services.datadog-agent = {
         enable = true;
         # The OTLP receiver is a build tag nixpkgs leaves out.

@@ -206,7 +206,7 @@ extra=$(mktemp -d)
 install -Dm0600 <datadog key file> "$extra/var/lib/macro/datadog-api-key"
 # Only with alloy.enable:
 install -Dm0600 <metrics password file> "$extra/var/lib/macro/metrics-remote-write-password"
-chmod 0700 "$extra/var/lib/macro"
+chmod 0711 "$extra/var/lib/macro"   # the datadog user reads its key here
 nixos-anywhere --flake .#firecracker-prod-1 --extra-files "$extra" \
   --ssh-option "ProxyCommand=gcloud compute start-iap-tunnel firecracker-prod-1 22 --listen-on-stdin --zone us-east4-c" \
   root@firecracker-prod-1
