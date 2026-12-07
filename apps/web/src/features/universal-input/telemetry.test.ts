@@ -127,6 +127,41 @@ it('measures first usable fields after an invalid form becomes valid without a n
   telemetry.dispose();
 });
 
+it('marks fields a restored draft brought back with it apart from fresh inference', () => {
+  const root = new RecordedSpan('universal_input.draft');
+  vi.spyOn(Telemetry, 'span').mockReturnValue(root);
+  const telemetry = createInputTelemetry('command-menu');
+  for (const [revision, restoredInference] of [
+    [0, true],
+    [1, false],
+  ] as const) {
+    telemetry.observe({
+      event: 'changed',
+      draftId: 'opaque',
+      revision,
+      length: 42,
+      reason: 'text',
+      ...(restoredInference && { restoredInference }),
+    });
+    telemetry.observe({
+      event: 'ready',
+      draftId: 'opaque',
+      revision,
+      intent: 'search',
+      valid: true,
+    });
+  }
+  const ready = root.events.filter(
+    (span) => span.name === 'universal_input.fields_ready'
+  );
+  expect(ready.map((span) => span.attrs['input.restored_inference'])).toEqual([
+    true,
+    false,
+  ]);
+  expect(root.attrs['input.restored_inference']).toBe(true);
+  telemetry.dispose();
+});
+
 it('summarizes corrections, coalescing and completion with only bounded field metadata', () => {
   const telemetry = setup();
   telemetry.observe({

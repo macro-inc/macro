@@ -129,6 +129,33 @@ impl From<&BotAccessScope> for BotReceiptScope {
     }
 }
 
+/// What merged-away CRM company and contact ids name now: the record each was
+/// merged into. An id it doesn't hold names itself.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct MergedCrmIds(HashMap<(EntityType, Uuid), Uuid>);
+
+impl MergedCrmIds {
+    /// Consume the recorded source-to-current mappings without resolving again.
+    pub fn into_entries(self) -> impl Iterator<Item = (EntityType, Uuid, Uuid)> {
+        self.0
+            .into_iter()
+            .map(|((kind, source), current)| (kind, source, current))
+    }
+
+    /// Records that the `kind` id `retired` names `current` now.
+    pub fn insert(&mut self, kind: EntityType, retired: Uuid, current: Uuid) {
+        self.0.insert((kind, retired), current);
+    }
+
+    /// The id the `kind` id `id` names now.
+    pub fn current(&self, kind: EntityType, id: &str) -> String {
+        id.parse::<Uuid>()
+            .ok()
+            .and_then(|record| self.0.get(&(kind, record)))
+            .map_or_else(|| id.to_owned(), Uuid::to_string)
+    }
+}
+
 /// A user's resolved access to a CRM entity (company or contact) paired with
 /// the entity's owning team — both produced by the same ownership lookup, so
 /// the team is guaranteed to be the one that granted access (not the user's

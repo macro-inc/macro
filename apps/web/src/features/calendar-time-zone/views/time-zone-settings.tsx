@@ -22,6 +22,7 @@ export function DesktopTimeZoneSettings(props: {
       <SettingsCard>
         <SettingsRow
           label={t('calendar.yourTimeZone')}
+          target="Your time zone"
           description={
             props.timeZone.error
               ? t('calendar.timeZoneLoadFailed')
@@ -58,7 +59,10 @@ export function DesktopTimeZoneSettings(props: {
             </Match>
           </Switch>
         </SettingsRow>
-        <SettingsRow label={t('calendar.askWhenDeviceTimeZoneDiffers')}>
+        <SettingsRow
+          label={t('calendar.askWhenDeviceTimeZoneDiffers')}
+          target="Ask when this device is in another time zone"
+        >
           <ToggleSwitch
             size="md"
             label={t('calendar.askWhenDeviceTimeZoneDiffers')}

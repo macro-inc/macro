@@ -1,6 +1,6 @@
 # agent_session
 
-Session lifecycle, control, sharing, log, queue, naming and archiving.
+Session lifecycle, controls, sharing, log and queue.
 Runtimes use `agent_harness`/`agent_inmem`. Logs fold in `agent_fold_core`.
 Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md), [`cli`](cli/AGENTS.md).
 
@@ -27,14 +27,11 @@ Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](o
 - `modified_at` is list recency: bump it for user-visible work, requested
   metadata changes and warm claims, never runtime claims, recovery or system
   events. Wrap new list-field publishers in `SessionListRealtime`.
-- The harness publishes `opened` before sandbox provisioning so the session reaches Home.
-- Capture gateway viewers before hard deletion and send `deleted` after commit.
-  Authorize session and parent tracking candidates eight at a time. Soup deletes
-  through the harness lifecycle event.
-- The search indexing lease's `granted_at` is the database clock and versions
-  every index write; never use a process clock.
-- `ReadAgentSession` folds the full history; raw log limits break replay and
-  turn numbering.
+- Publish `opened` before sandbox provisioning so the session reaches Home.
+- Capture gateway viewers before hard deletion. Send `deleted` after commit.
+  Authorize session and parent trackers eight at a time. Soup deletes via lifecycle.
+- Use the search lease's database-clock `granted_at` to version every index write.
+- `ReadAgentSession` folds the full history. Raw log limits break replay and turn numbering.
 - `source` and `visibility` decide behavior; origin is descriptive. Only
   `agent_trigger`'s teammate depth limit reads `depth`.
 - Following never grants access; a non-billable session never claims a warm
@@ -43,6 +40,7 @@ Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](o
 - Persist `AcpReady` through the fenced log before opening or restoring on an
   already-initialized shared runtime.
 - Session activity hides whole property events without current definition access.
+- A merged CRM record's old-id rows check as its survivor (`visible_crm_history`).
 - Activity summaries read only reader-visible labels;
   `disable-agent-activity-summary` is the kill switch.
 
