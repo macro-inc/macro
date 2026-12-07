@@ -6,15 +6,24 @@
 //! certificates instead (`pinned_tls`).
 //!
 //! The server requires a client certificate that chains to the bundle. The
-//! client checks that the server's certificate chains to the bundle and is
-//! valid for the URL's host.
+//! client checks that the server's certificate chains to the bundle and
+//! names the service it means to reach as a URI SAN (its identity, e.g.
+//! `spiffe://macro.com/prd/authentication-service`), not the URL's host:
+//! callers dial a load balancer's name, which no leaf carries. Leaves are
+//! issued for both server and client use.
 
 use std::sync::Arc;
 
+use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
+use rustls::client::verify_server_cert_signed_by_trust_anchor;
+use rustls::crypto::WebPkiSupportedAlgorithms;
 use rustls::pki_types::pem::PemObject;
-use rustls::pki_types::{CertificateDer, PrivateKeyDer};
-use rustls::server::WebPkiClientVerifier;
-use rustls::{ClientConfig, RootCertStore, ServerConfig};
+use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
+use rustls::server::{ParsedCertificate, WebPkiClientVerifier};
+use rustls::{
+    CertificateError, ClientConfig, DigitallySignedStruct, RootCertStore, ServerConfig,
+    SignatureScheme,
+};
 
 #[cfg(test)]
 mod test;
@@ -77,19 +86,45 @@ fn roots(ca_bundle_pem: &str) -> Result<RootCertStore, InvalidCaCredentials> {
     Ok(roots)
 }
 
+/// The URI SANs of a DER certificate; none when it does not parse.
+pub(crate) fn uri_names(certificate: &[u8]) -> Vec<String> {
+    let Ok((_, certificate)) = x509_parser::parse_x509_certificate(certificate) else {
+        return Vec::new();
+    };
+    let Ok(Some(names)) = certificate.subject_alternative_name() else {
+        return Vec::new();
+    };
+    names
+        .value
+        .general_names
+        .iter()
+        .filter_map(|name| match name {
+            x509_parser::extensions::GeneralName::URI(uri) => Some((*uri).to_owned()),
+            _ => None,
+        })
+        .collect()
+}
+
 /// A client presenting `chain_pem` with `key_pem`, trusting a server whose
-/// certificate chains to `ca_bundle_pem` and is valid for the URL's host.
-/// ALPN offers h2.
+/// certificate chains to `ca_bundle_pem` and carries `server_identity` as a
+/// URI SAN. ALPN offers h2.
 pub fn client_config(
     ca_bundle_pem: &str,
     chain_pem: &str,
     key_pem: &str,
+    server_identity: &str,
 ) -> Result<ClientConfig, InvalidCaCredentials> {
     let (chain, key) = own_identity(chain_pem, key_pem)?;
     let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let verifier = ServerIdentity {
+        roots: roots(ca_bundle_pem)?,
+        identity: server_identity.to_owned(),
+        algorithms: provider.signature_verification_algorithms,
+    };
     let mut config = ClientConfig::builder_with_provider(provider)
         .with_safe_default_protocol_versions()?
-        .with_root_certificates(roots(ca_bundle_pem)?)
+        .dangerous()
+        .with_custom_certificate_verifier(Arc::new(verifier))
         .with_client_auth_cert(chain, key)?;
     config.alpn_protocols = vec![b"h2".to_vec()];
     Ok(config)
@@ -115,4 +150,61 @@ pub fn server_config(
         .with_single_cert(chain, key)?;
     config.alpn_protocols = vec![b"h2".to_vec()];
     Ok(config)
+}
+
+/// Trusts a server leaf that chains to `roots` (validity, key usage,
+/// signatures: webpki) and names `identity` as a URI SAN.
+#[derive(Debug)]
+struct ServerIdentity {
+    roots: RootCertStore,
+    identity: String,
+    algorithms: WebPkiSupportedAlgorithms,
+}
+
+impl ServerCertVerifier for ServerIdentity {
+    fn verify_server_cert(
+        &self,
+        end_entity: &CertificateDer<'_>,
+        intermediates: &[CertificateDer<'_>],
+        _server_name: &ServerName<'_>,
+        _ocsp_response: &[u8],
+        now: UnixTime,
+    ) -> Result<ServerCertVerified, rustls::Error> {
+        let parsed = ParsedCertificate::try_from(end_entity)?;
+        verify_server_cert_signed_by_trust_anchor(
+            &parsed,
+            &self.roots,
+            intermediates,
+            now,
+            self.algorithms.all,
+        )?;
+        if uri_names(end_entity.as_ref()).contains(&self.identity) {
+            return Ok(ServerCertVerified::assertion());
+        }
+        Err(rustls::Error::InvalidCertificate(
+            CertificateError::NotValidForName,
+        ))
+    }
+
+    fn verify_tls12_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        signature: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls12_signature(message, cert, signature, &self.algorithms)
+    }
+
+    fn verify_tls13_signature(
+        &self,
+        message: &[u8],
+        cert: &CertificateDer<'_>,
+        signature: &DigitallySignedStruct,
+    ) -> Result<HandshakeSignatureValid, rustls::Error> {
+        rustls::crypto::verify_tls13_signature(message, cert, signature, &self.algorithms)
+    }
+
+    fn supported_verify_schemes(&self) -> Vec<SignatureScheme> {
+        self.algorithms.supported_schemes()
+    }
 }

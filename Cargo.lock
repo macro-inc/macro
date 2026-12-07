@@ -18263,6 +18263,7 @@ dependencies = [
  "tower-http",
  "tracing",
  "workspace-hack",
+ "x509-parser",
  "zeroize",
 ]
 
@@ -31671,6 +31672,7 @@ dependencies = [
  "miniz_oxide",
  "mio 1.2.0",
  "nix 0.31.3",
+ "nom 7.1.3",
  "num",
  "num-bigint 0.4.8",
  "num-complex",

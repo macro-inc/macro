@@ -81,6 +81,10 @@ pub enum Credentials {
         certificate_pem: String,
         /// Its PEM private key.
         key_pem: Zeroizing<String>,
+        /// The service the server must be: a URI SAN of its leaf, e.g.
+        /// `spiffe://macro.com/prd/authentication-service`. The URL's host
+        /// is not checked.
+        server_identity: String,
     },
 }
 
@@ -122,7 +126,8 @@ pub fn channel(endpoint: &Endpoint) -> Result<Channel, ConnectError> {
             ca_bundle_pem,
             certificate_pem,
             key_pem,
-        } => crate::tls::client_config(ca_bundle_pem, certificate_pem, key_pem)?,
+            server_identity,
+        } => crate::tls::client_config(ca_bundle_pem, certificate_pem, key_pem, server_identity)?,
     };
     tls.alpn_protocols = vec![b"h2".to_vec()];
     let tls = tokio_rustls::TlsConnector::from(Arc::new(tls));

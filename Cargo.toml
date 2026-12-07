@@ -941,6 +941,7 @@ uuid = { version = "1.15.1", features = ["fast-rng", "serde", "v4", "v5", "v7"] 
 vt100 = "0.15.2"
 webpki-roots = "1.0.10"
 wiremock = "0.6.5"
+x509-parser = "0.18.1"
 zeroize = "1.8.2"
 zune-core = "0.5"
 zune-jpeg = { version = "0.5", default-features = false, features = ["std"] }

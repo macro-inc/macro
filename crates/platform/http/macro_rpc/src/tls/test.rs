@@ -1,7 +1,8 @@
 use std::time::Duration;
 
 use pretty_assertions::assert_eq;
-use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair};
+use rcgen::{BasicConstraints, CertificateParams, IsCa, Issuer, KeyPair, SanType};
+use rustls::pki_types::pem::PemObject;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use tonic_health::pb::HealthCheckRequest;
@@ -42,16 +43,24 @@ fn leaf(ca: &Ca, params: CertificateParams) -> Leaf {
     }
 }
 
-/// A server leaf for the loopback address the tests dial.
+const SERVER: &str = "spiffe://macro.com/test/server";
+const CLIENT: &str = "spiffe://macro.com/test/client";
+
+/// A leaf naming `identity` as its URI SAN, and no host.
+fn named(ca: &Ca, identity: &str) -> Leaf {
+    let mut params = CertificateParams::new(Vec::<String>::new()).unwrap();
+    params
+        .subject_alt_names
+        .push(SanType::URI(identity.try_into().unwrap()));
+    leaf(ca, params)
+}
+
 fn server_leaf(ca: &Ca) -> Leaf {
-    leaf(
-        ca,
-        CertificateParams::new(["127.0.0.1".to_owned()]).unwrap(),
-    )
+    named(ca, SERVER)
 }
 
 fn client_leaf(ca: &Ca) -> Leaf {
-    leaf(ca, CertificateParams::new(Vec::<String>::new()).unwrap())
+    named(ca, CLIENT)
 }
 
 /// A server on a loopback port presenting `server`, trusting `ca_bundle`.
@@ -77,15 +86,22 @@ async fn serve(
     address
 }
 
-/// Whether a health check from `client`, trusting `ca_bundle`, gets an
-/// answer from the server at `address`.
-async fn answered(address: std::net::SocketAddr, ca_bundle: &str, client: &Leaf) -> bool {
+/// Whether a health check from `client`, trusting `ca_bundle` and
+/// expecting the server to be `server_identity`, gets an answer from the
+/// server at `address`.
+async fn answered_as(
+    address: std::net::SocketAddr,
+    ca_bundle: &str,
+    client: &Leaf,
+    server_identity: &str,
+) -> bool {
     let endpoint = Endpoint {
         url: format!("https://{address}"),
         credentials: Credentials::CaSigned {
             ca_bundle_pem: ca_bundle.to_owned(),
             certificate_pem: client.certificate.clone(),
             key_pem: client.key.clone().into(),
+            server_identity: server_identity.to_owned(),
         },
         connect_timeout: Duration::from_secs(5),
     };
@@ -102,6 +118,10 @@ async fn answered(address: std::net::SocketAddr, ca_bundle: &str, client: &Leaf)
         }
         Err(_) => false,
     }
+}
+
+async fn answered(address: std::net::SocketAddr, ca_bundle: &str, client: &Leaf) -> bool {
+    answered_as(address, ca_bundle, client, SERVER).await
 }
 
 #[tokio::test]
@@ -140,6 +160,37 @@ async fn a_bundle_of_two_cas_trusts_leaves_of_either_while_the_ca_rotates() {
     assert!(answered(address, &both, &client_leaf(&new)).await);
 }
 
+#[tokio::test]
+async fn a_client_refuses_a_server_that_names_another_service() {
+    let ours = ca();
+    let tasks = TaskTracker::new();
+    let shutdown = CancellationToken::new();
+    let address = serve(&ours.certificate, &server_leaf(&ours), &tasks, &shutdown).await;
+
+    assert!(
+        !answered_as(
+            address,
+            &ours.certificate,
+            &client_leaf(&ours),
+            "spiffe://macro.com/test/elsewhere"
+        )
+        .await
+    );
+    // The leaf names no host: the URL's (127.0.0.1) is never checked.
+    assert!(answered(address, &ours.certificate, &client_leaf(&ours)).await);
+}
+
+#[test]
+fn uri_names_are_read_from_a_leaf() {
+    let ours = ca();
+    let der = rustls::pki_types::CertificateDer::from_pem_slice(
+        client_leaf(&ours).certificate.as_bytes(),
+    )
+    .unwrap();
+
+    assert_eq!(super::uri_names(der.as_ref()), vec![CLIENT.to_owned()]);
+}
+
 #[test]
 fn an_empty_bundle_or_a_missing_certificate_is_refused() {
     let ours = ca();
@@ -150,7 +201,7 @@ fn an_empty_bundle_or_a_missing_certificate_is_refused() {
         Err(super::InvalidCaCredentials::NoCa)
     ));
     assert!(matches!(
-        super::client_config(&ours.certificate, "", &server.key),
+        super::client_config(&ours.certificate, "", &server.key, SERVER),
         Err(super::InvalidCaCredentials::NoCertificate)
     ));
 }
