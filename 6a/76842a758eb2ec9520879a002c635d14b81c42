@@ -1,0 +1,19 @@
+docs/development/infrastructure.md
+  s_cdfbf7eafda8de::t_63f584ff134fdf 224-232
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6a76842a758eb2ec9520879a002c635d14b81c42",
+  "prompts": {},
+  "sessions": {
+    "s_cdfbf7eafda8de": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7ace2366-374f-4fb9-9c22-1601077dfc93",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
