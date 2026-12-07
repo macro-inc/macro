@@ -61,6 +61,11 @@ impl Overlays {
         self.servers.contains_key(app)
     }
 
+    /// Every overlaid app with its server, in no particular order.
+    pub fn iter(&self) -> impl Iterator<Item = (&ConnectorId, &ServerUrl)> {
+        self.servers.iter()
+    }
+
     /// The server `app` is overlaid at, if it is overlaid.
     pub(crate) fn server_of(&self, app: &ConnectorId) -> Option<&ServerUrl> {
         self.servers.get(app)

@@ -6,7 +6,7 @@
 //! Call one of them once per process, at startup: the flag's cache, the
 //! overlay table's cache live in what it builds.
 
-use crate::app_directory::{NoAppDirectory, ServiceAppDirectory};
+use crate::app_directory::ServiceAppDirectory;
 use crate::connector_connections::ConnectorConnectionsRepo;
 use crate::connector_service::events::RepoServiceEvents;
 use crate::connector_service::{ClientTokens, ConnectorServiceSettings, ConnectorServiceSource};
@@ -251,7 +251,13 @@ pub fn compose(
                     ))),
                 )
             }
-            None => (Arc::new(NoAppDirectory), None),
+            None => (
+                Arc::new(ServiceAppDirectory::without_service(
+                    flag.clone(),
+                    overlays.clone(),
+                )),
+                None,
+            ),
         };
 
     let connectors = Connectors::new(
