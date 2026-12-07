@@ -4,9 +4,14 @@ import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { emailToId, getShownEmailFor } from '@core/user';
 import { Entity, type EntityData } from '@entity';
 import CheckIcon from '@icon/system/regular/check.svg';
-import { useItemIdentity } from '@queries/preview';
-import { InlineCheckbox, Skeleton } from '@ui';
-import { createEffect, Show } from 'solid-js';
+import LockIcon from '@icon/system/regular/lock.svg';
+import {
+  isAccessiblePreviewItem,
+  isPreviewItemNoAccess,
+  useItemIdentityQuery,
+} from '@queries/preview';
+import { InlineCheckbox } from '@ui';
+import { createEffect, createMemo, Show } from 'solid-js';
 import type { CombinedEntity } from './entityUtils';
 import { OptionCheckBox } from './OptionCheckBox';
 
@@ -61,6 +66,22 @@ export function PropertyEntityRow(props: {
   onMouseEnter: () => void;
 }) {
   let row!: HTMLDivElement;
+  const taskIdentity = createMemo(() =>
+    props.dependencyTask
+      ? useItemIdentityQuery(() => ({ type: 'document', id: props.entity.id }))
+      : undefined
+  );
+  const taskUnavailable = () => {
+    const current = taskIdentity()?.data();
+    return current !== undefined && isPreviewItemNoAccess(current);
+  };
+  const taskName = () => {
+    const current = taskIdentity()?.data();
+    if (current && isAccessiblePreviewItem(current)) {
+      return current.name || t('entityActions.taskUntitled');
+    }
+    return getEntityName(props.entity) || t('entityActions.taskUntitled');
+  };
   // The virtualizer scrolls its own list, not a scroller around it.
   createEffect(() => {
     if (props.highlighted && props.keyboardMode)
@@ -138,7 +159,12 @@ export function PropertyEntityRow(props: {
                 />
               }
             >
-              <Entity.Icon entity={props.entity.data as EntityData} />
+              <Show
+                when={!taskUnavailable()}
+                fallback={<LockIcon class="size-4 text-ink-muted" />}
+              >
+                <Entity.Icon entity={props.entity.data as EntityData} />
+              </Show>
             </Show>
           </div>
           <span class="truncate min-w-0 max-w-full">
@@ -168,7 +194,12 @@ export function PropertyEntityRow(props: {
                   <Entity.Title entity={props.entity.data as EntityData} />
                 }
               >
-                <DependencyTaskTitle id={props.entity.id} />
+                <Show
+                  when={!taskUnavailable()}
+                  fallback={t('entityActions.taskUnavailable')}
+                >
+                  {taskName()}
+                </Show>
               </Show>
             </Show>
           </span>
@@ -183,24 +214,6 @@ export function PropertyEntityRow(props: {
     </>
   );
 }
-
-/** Dependency rows read the same authorized live title as task references. */
-function DependencyTaskTitle(props: { id: string }) {
-  const item = useItemIdentity(() => ({ type: 'document', id: props.id }));
-  return (
-    <Show
-      when={item()}
-      fallback={
-        <Skeleton.Root label={t('common.loading')} class="w-28 max-w-full">
-          <Skeleton.Line size="xs" />
-        </Skeleton.Root>
-      }
-    >
-      {(current) => <>{current().name || t('entityActions.taskUntitled')}</>}
-    </Show>
-  );
-}
-
 /** The row after the listed people for a typed address. */
 export type AddressRow = {
   email: string;
