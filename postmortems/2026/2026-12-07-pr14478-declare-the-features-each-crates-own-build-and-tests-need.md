@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14478
 title: "fix(cargo): declare the features each crate's own build and tests need"
 date: 2026-12-07
 area: "cargo"
@@ -42,7 +42,7 @@ source: written
 
 # fix(cargo): declare the features each crate's own build and tests need
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14478](https://github.com/macro-inc/macro/pull/14478), merged YYYY-MM-DD.
 
 ## Symptom
 
