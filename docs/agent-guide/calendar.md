@@ -300,8 +300,9 @@ response and a failed write followed by another click.
 Grid views mount seven stable slots on a wide virtual track. Slots leaving the
 three-page buffer are assigned new dates during scrolling, without changing
 scrollLeft. No finite-ring edge or settlement-only mount queue gates a swipe.
-When the calendar opens only the visible slot builds its grid; the others follow
-one per idle moment while the pager is still, nearest first. Next, Previous and
+When the calendar opens, and when its view changes, only the visible slot builds
+its grid; the others follow one per idle moment while the pager is still,
+nearest first. A view change keeps the date shown and the hour scrolled to. Next, Previous and
 Today build their slot before it paints; a swipe builds a slot on the first
 scroll sample that shows any of it. Every built
 slot renders its real dated grid throughout gestures and loading. FullCalendar
