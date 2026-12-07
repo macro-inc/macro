@@ -31,6 +31,9 @@
  * ```
  *
  * Each report reads as the same one-line row as a Claude Code task report.
+ * Only a message nobody sent is read this way: the fold records no user for
+ * a run Cursor started, and a person's prompt is never hidden for looking
+ * like one.
  */
 
 import type {
@@ -45,13 +48,15 @@ const NOTIFICATION =
 const NOTIFICATION_ONLY = new RegExp(
   String.raw`^\s*(?:${NOTIFICATION.source}\s*)+$`
 );
-/** What Cursor puts around a prompt it writes: when, and what to do next. */
-const TIMESTAMP = /^\s*<timestamp>[^<]*<\/timestamp>/;
-const USER_QUERY =
-  /<user_query>(?:(?!<\/?user_query\b)[\s\S])*<\/user_query>\s*$/;
-const SOURCE = /\bsource\s*=\s*"/;
-const TASK = /<task>((?:(?!<\/?task\b)[\s\S])*)<\/task>/g;
-const TASK_FIELD = /^(kind|status|title):[ \t]*(.*)$/gm;
+const SOURCE = /(?:^|\s)source\s*=\s*"/;
+/**
+ * A report of finished work: Cursor's timestamp, a sourceless notification
+ * and the follow-up it asks for. The notification runs to the last closing
+ * tag, because a task's detail is its own output and may quote one.
+ */
+const TASK_REPORT =
+  /^\s*(?:<timestamp>[^<]*<\/timestamp>\s*)?<system_notification>([\s\S]*)<\/system_notification>\s*(?:<user_query>(?:(?!<\/?user_query\b)[\s\S])*<\/user_query>\s*)?$/;
+const TASK_FIELD = /^(kind|status|title):[ \t]*(.*)$/;
 
 /** Cursor's status words, as the task statuses a report row knows. */
 function taskStatus(word: string | undefined): TaskStatus | null {
@@ -74,16 +79,7 @@ const OUTCOME: Record<TaskStatus, string> = {
   stopped: 'was stopped',
 };
 
-/**
- * One `<task>` report as a row. Only the fields before `detail:` are read:
- * the detail is the task's own output and may say anything.
- */
-function taskReport(body: string): MessagePart {
-  const head = body.split(/^detail:/m)[0] ?? '';
-  const fields: Record<string, string> = {};
-  for (const [, name, value] of head.matchAll(TASK_FIELD)) {
-    fields[name!] ??= value!.trim();
-  }
+function taskRow(fields: Record<string, string>): MessagePart {
   const status = taskStatus(fields.status);
   const subject = fields.kind === 'subagent' ? 'Subagent' : 'Background task';
   const title = fields.title ? ` "${fields.title}"` : '';
@@ -97,24 +93,62 @@ function taskReport(body: string): MessagePart {
 }
 
 /**
- * A text part as Cursor's notifications, or `undefined` when it is anything
- * else. A notification that names its source stays text, for the card; a
- * sourceless one is task reports, and one with none is not a notification.
+ * The rows for a notification's `<task>` reports. Only a task's fields
+ * before `detail:` are read, and a task ends at a `</task>` line followed by
+ * the next `<task>` or the end: the detail is the task's own output and may
+ * quote either tag.
  */
-function notificationParts(text: string): MessagePart[] | undefined {
-  const body = text.replace(TIMESTAMP, '').replace(USER_QUERY, '');
-  if (!NOTIFICATION_ONLY.test(body)) return undefined;
-  const parts: MessagePart[] = [];
-  for (const [whole, attributes, inner] of body.matchAll(NOTIFICATION)) {
-    if (SOURCE.test(attributes!)) {
-      parts.push({ kind: 'text', text: whole });
+function taskRows(body: string): MessagePart[] {
+  const lines = body.split('\n').map((line) => line.trim());
+  const next = (from: number) => lines.slice(from).find((line) => line !== '');
+  const rows: MessagePart[] = [];
+  let fields: Record<string, string> | undefined;
+  let inDetail = false;
+  for (const [index, line] of lines.entries()) {
+    if (!fields) {
+      if (line === '<task>') {
+        fields = {};
+        inDetail = false;
+      }
       continue;
     }
-    const reports = [...inner!.matchAll(TASK)].map(([, task]) =>
-      taskReport(task!)
-    );
-    if (reports.length === 0) return undefined;
-    parts.push(...reports);
+    const after = next(index + 1);
+    if (line === '</task>' && (after === undefined || after === '<task>')) {
+      rows.push(taskRow(fields));
+      fields = undefined;
+      continue;
+    }
+    if (inDetail) continue;
+    if (line.startsWith('detail:')) {
+      inDetail = true;
+      continue;
+    }
+    const field = TASK_FIELD.exec(line);
+    if (field) fields[field[1]!] ??= field[2]!.trim();
+  }
+  return fields ? [] : rows;
+}
+
+/**
+ * A text part as Cursor's notifications, or `undefined` when it is anything
+ * else. A notification that names its source stays text, for the card. A
+ * report of finished tasks becomes their rows, but only in a message nobody
+ * sent: a person's prompt is never hidden for looking like one.
+ */
+function notificationParts(
+  text: string,
+  nobodySent: boolean
+): MessagePart[] | undefined {
+  const report = nobodySent ? TASK_REPORT.exec(text) : null;
+  if (report) {
+    const rows = taskRows(report[1]!);
+    if (rows.length > 0) return rows;
+  }
+  if (!NOTIFICATION_ONLY.test(text)) return undefined;
+  const parts: MessagePart[] = [];
+  for (const [whole, attributes] of text.matchAll(NOTIFICATION)) {
+    if (!SOURCE.test(attributes!)) return undefined;
+    parts.push({ kind: 'text', text: whole });
   }
   return parts;
 }
@@ -130,10 +164,13 @@ export function notificationMessageParts(
   if (message.author.kind !== 'user' || message.parts.length === 0) {
     return undefined;
   }
+  const nobodySent = message.author.userId === null;
   const shown: MessagePart[] = [];
   for (const part of message.parts) {
     const parts =
-      part.kind === 'text' ? notificationParts(part.text) : undefined;
+      part.kind === 'text'
+        ? notificationParts(part.text, nobodySent)
+        : undefined;
     if (!parts) return undefined;
     shown.push(...parts);
   }
