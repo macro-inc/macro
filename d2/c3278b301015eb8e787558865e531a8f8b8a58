@@ -1,0 +1,119 @@
+crates/comms/messages/outbound/src/broker.rs
+  s_c0414ac0931ad5::t_05240bd2a06496 76,134-136
+  s_c0414ac0931ad5::t_9001a495c8f3c9 58-60,62,65-66
+  s_c0414ac0931ad5::t_8669579fccbe4d 63-64
+apps/docs/concepts/event-system.mdx
+  s_c0414ac0931ad5::t_45bce60c5dc459 27
+packages/sdk/README.md
+  s_c0414ac0931ad5::t_25168cc88a114b 647-650
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_c0414ac0931ad5::t_353edb0a7229cc 63162-63165,63841-63844
+apps/marketing/src/features/marketing/core/workspace-features.ts
+  s_c0414ac0931ad5::t_45bce60c5dc459 403
+crates/ai/routines/scheduled_action/core/src/event_runs/admission.rs
+  s_c0414ac0931ad5::t_7e09d114de767b 18,28,31-58,107-110,156-161,168-177,199-202,212-214,244-246,260-261,284
+  s_c0414ac0931ad5::t_a31117bceaf201 285
+crates/ai/routines/routines/core/src/lib.rs
+  s_c0414ac0931ad5::t_45bce60c5dc459 94-96
+apps/docs/product/routines.mdx
+  s_c0414ac0931ad5::t_45bce60c5dc459 87
+crates/testing/backend_integration_tests/tests/scheduled_action/event_routines.rs
+  s_c0414ac0931ad5::t_ed9557ff8c9c7c 248,618,944,960-961,965
+  s_c0414ac0931ad5::t_9a1526c39a13ea 249-250,606-617
+crates/ai/sessions/agent_trigger/core/src/conversations/test.rs
+  s_c0414ac0931ad5::t_ad9bc723d1e8d0 92
+crates/platform/telemetry/agent_correlation/AGENTS.md
+  s_c0414ac0931ad5::t_14f1210a6f9237 37-39
+crates/ai/sessions/agent_trigger/core/src/service/test.rs
+  s_c0414ac0931ad5::t_ad9bc723d1e8d0 97
+crates/ai/sessions/agent_trigger/core/src/broker_events/test.rs
+  s_c0414ac0931ad5::t_ad9bc723d1e8d0 39,152,459,481
+crates/ai/sessions/agent_harness/core/src/trigger_router/test.rs
+  s_c0414ac0931ad5::t_ad9bc723d1e8d0 93,483
+crates/ai/routines/scheduled_action/core/src/event_trigger.rs
+  s_c0414ac0931ad5::t_90e182682e23b8 1180,1216,1357-1361,1371-1375,1387,1401,1412,1420-1426,1435,1447-1464,1468,1501,1580,1595,1605,1614,1625-1626,1628-1630
+  s_c0414ac0931ad5::t_cbc2e5875f6e54 1256-1267,1269-1270,1272-1273,1275-1276,1278-1284,1288-1293,1295-1296,1298-1299,1301-1348
+  s_c0414ac0931ad5::t_05240bd2a06496 1285-1287
+  s_c0414ac0931ad5::t_fa90cc3d425155 1218-1219
+  s_c0414ac0931ad5::t_daf63e5b5af457 1190-1193,1200-1202,1206,1208-1211,1215,1217
+  s_c0414ac0931ad5::t_8e6b6ec027bc66 1268,1271,1274,1277,1294,1297,1300
+crates/comms/channels/core/src/activity/test.rs
+  s_c0414ac0931ad5::t_ad9bc723d1e8d0 30
+crates/ai/routines/scheduled_action/AGENTS.md
+  s_c0414ac0931ad5::t_04d6744067dbbb 24-25
+packages/sdk/generated/storage/types.gen.ts
+  s_c0414ac0931ad5::t_9ff24b219c7469 17250-17254,17673-17678
+packages/sdk/specs/storage.json
+  s_c0414ac0931ad5::t_0182cf148202de 63162-63165,63841-63844
+crates/comms/messages/core/src/events.rs
+  s_c0414ac0931ad5::t_05240bd2a06496 202-205
+  s_c0414ac0931ad5::t_9001a495c8f3c9 71-75,106
+apps/web/src/lib/service-clients/service-cognition/generated/tools/types.ts
+  s_c0414ac0931ad5::t_bac90e3b41da28 8737
+crates/ai/routines/scheduled_action/core/src/event_runs/test_support.rs
+  s_c0414ac0931ad5::t_b87cfb7e08db26 267-284
+crates/ai/sessions/agent_trigger/core/src/service/test/call.rs
+  s_c0414ac0931ad5::t_ad9bc723d1e8d0 6
+crates/ai/routines/scheduled_action/core/src/event_trigger/test/email_labels.rs
+  s_c0414ac0931ad5::t_afcf26b488ed35 107
+  s_c0414ac0931ad5::t_b0893acc8ab6ee 94,99-106,108-109,111-117
+crates/ai/sessions/agent_trigger/core/src/sources/test.rs
+  s_c0414ac0931ad5::t_ad9bc723d1e8d0 45,140
+crates/ai/teammates/macrod/src/trigger/test.rs
+  s_c0414ac0931ad5::t_ad9bc723d1e8d0 66
+packages/sdk/src/entities/routines/namespace.ts
+  s_c0414ac0931ad5::t_df15b1c58e3267 79-83,87,101
+services/search_processing_service/src/inbound/kafka_consumer/test.rs
+  s_c0414ac0931ad5::t_ad9bc723d1e8d0 903
+  s_c0414ac0931ad5::t_05240bd2a06496 996
+crates/ai/routines/scheduled_action/core/src/event_runs.rs
+  s_c0414ac0931ad5::t_b87cfb7e08db26 409-418
+crates/projects/tasks/task_date_firings/inbound/src/kafka_consumer.rs
+  s_c0414ac0931ad5::t_45bce60c5dc459 2-4
+postmortems/2026/2026-12-07-pr12505-let-agent-bot-and-routine-changes-start-routines.md
+  s_c0414ac0931ad5::t_7bbe5d230811ad 26
+  s_c0414ac0931ad5::t_57bbd8d5d20533 1-25,27-70
+crates/search/soup/soup_realtime/inbound/src/kafka_consumer/test.rs
+  s_c0414ac0931ad5::t_05240bd2a06496 974
+  s_c0414ac0931ad5::t_ad9bc723d1e8d0 878
+crates/integrations/webhook/core/src/ingestion/test.rs
+  s_c0414ac0931ad5::t_ad9bc723d1e8d0 848,1660,3031
+  s_c0414ac0931ad5::t_05240bd2a06496 923
+crates/comms/messages/outbound/src/broker/test.rs
+  s_c0414ac0931ad5::t_14cce62586cc27 190
+  s_c0414ac0931ad5::t_badcceee613173 191-227
+crates/ai/routines/scheduled_action/outbound/src/pg_event_run_repo/test.rs
+  s_c0414ac0931ad5::t_d6f7a1ac05dd0a 1291-1332
+.sqlx/query-95a06789aaf0d6726b22e4b26857d23c035857d0c0c17a13439fad843a012e20.json
+  s_c0414ac0931ad5::t_440979b8948358 1-24
+crates/ai/sessions/agent_trigger/outbound/src/jev_judge/test.rs
+  s_c0414ac0931ad5::t_ad9bc723d1e8d0 53
+crates/ai/routines/scheduled_action/core/src/event_runs/admission/test.rs
+  s_c0414ac0931ad5::t_cdf0cb239648be 169,612-772
+crates/ai/routines/routines/inbound/src/create_routine.md
+  s_c0414ac0931ad5::t_45bce60c5dc459 5
+crates/ai/sessions/agent_trigger/core/src/broker_events.rs
+  s_c0414ac0931ad5::t_ad9bc723d1e8d0 617
+crates/ai/routines/scheduled_action/core/src/event_trigger/test.rs
+  s_c0414ac0931ad5::t_60b5d869509267 177
+  s_c0414ac0931ad5::t_b0893acc8ab6ee 125-137,139-144,147-149,151,153-155,157-158,164-169,174-176,178-198,201-208,212-217,219-229,231-232,237-238,241-244,248-249,251-255,259,271-276,281,283-284,287-289,609-613,656,674-687,748-749,754-757,760-766
+crates/ai/routines/scheduled_action/outbound/src/pg_event_run_repo.rs
+  s_c0414ac0931ad5::t_7c6a8871434b18 737
+  s_c0414ac0931ad5::t_a167a6e6f0a0c4 260-285,731-736
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d2c3278b301015eb8e787558865e531a8f8b8a58",
+  "prompts": {},
+  "sessions": {
+    "s_c0414ac0931ad5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8fff99f9-c104-4129-afca-fc0ab9a8bc93",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}
