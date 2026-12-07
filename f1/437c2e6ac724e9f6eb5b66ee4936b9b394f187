@@ -1,0 +1,21 @@
+apps/web/tests/perf/desktop-tabs/README.md
+  s_044497820e8be9::t_68c43e08ea004e 22-26,45-46
+apps/web/tests/perf/desktop-tabs/run.ts
+  s_044497820e8be9::t_d42aacde515960 22,77-104,110
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f1437c2e6ac724e9f6eb5b66ee4936b9b394f187",
+  "prompts": {},
+  "sessions": {
+    "s_044497820e8be9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8e87d242-59b0-41ee-853b-d1c0e656ed00",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
