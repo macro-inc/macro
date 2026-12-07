@@ -91,8 +91,6 @@ pub struct GrantData {
     pub token_type: String,
     /// When the access token expires.
     pub expires_at: Option<DateTime<Utc>>,
-    /// The scopes granted.
-    pub scopes: Vec<String>,
 }
 
 impl std::fmt::Debug for GrantData {
@@ -111,8 +109,6 @@ struct GrantJson {
     refresh_token: Option<String>,
     token_type: String,
     expires_at: Option<DateTime<Utc>>,
-    #[serde(default)]
-    scopes: Vec<String>,
 }
 
 /// Opens Connect's envelopes with the key each row recorded.
@@ -192,7 +188,6 @@ impl<K: Kms> OldSeal<K> {
             refresh_token: json.refresh_token.map(Secret),
             token_type: json.token_type,
             expires_at: json.expires_at,
-            scopes: json.scopes,
         })
     }
 }

@@ -137,6 +137,7 @@ async fn own_app_grant_on_the_current_client_migrates() {
     let store = store();
     let report = run(kms, &old, &store, &opts(true)).await;
     assert_eq!(outcome(&report, 1), Outcome::Migrated);
+    assert_eq!(report.cimd_partition, None);
 
     let row = stored(&store, 1);
     let old_row = &old.connections[0];

@@ -176,6 +176,10 @@ pub struct Report {
     pub clients_carried: usize,
     /// DCR registrations the migrated rows need that were already there.
     pub clients_present: usize,
+    /// The customer's CIMD partition, when a migrated grant's client is its
+    /// per-customer document: the service must serve it
+    /// (`CONNECTOR_CIMD_PARTITIONS`).
+    pub cimd_partition: Option<String>,
 }
 
 impl Report {
@@ -341,6 +345,15 @@ async fn run<K: Kms>(
         }
         report.rows.push(entry);
     }
+
+    let partitioned = report.rows.iter().any(|r| {
+        !r.outcome.is_refusal()
+            && opts
+                .apps
+                .iter()
+                .any(|a| a.app_id == r.app_id && a.partition == Some(Partition::CimdDocument))
+    });
+    report.cimd_partition = partitioned.then(|| client_partition(opts.customer));
 
     let (carried, present) = carry_clients(ports, &planned, opts.apply).await?;
     report.clients_carried = carried;
