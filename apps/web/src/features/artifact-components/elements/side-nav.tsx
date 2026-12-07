@@ -25,7 +25,7 @@ export function defineSideNavItem() {
         active={props.active}
         disabled={props.disabled}
         icon={hasContent(icon()) ? () => place('icon') : undefined}
-        onSelect={() => emit('select')}
+        onSelect={() => emit('choose')}
       >
         {place()}
       </SideNav.Item>

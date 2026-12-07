@@ -26,8 +26,11 @@ export function defineNotificationStack() {
         for (const mutation of mutations)
           for (const node of mutation.removedNodes) {
             if (!(node instanceof Element) || !CARD_KEYS.has(node)) continue;
-            if (node.parentNode === null) {
-              // Leaves a copy behind while the card animates out.
+            // A card shown in the stack leaves a copy behind while it
+            // animates out; one never shown just goes.
+            const shown =
+              mutation.target instanceof HTMLElement && !mutation.target.hidden;
+            if (node.parentNode === null && shown) {
               const copy = node.cloneNode(true);
               if (copy instanceof HTMLElement) copy.inert = true;
               mutation.target.appendChild(copy);
@@ -59,7 +62,7 @@ export function defineNotificationStack() {
             if (expanded === props.expanded) return;
             set('expanded', expanded);
             // Collapsing because cards ran out is not the person's toggle.
-            if (cards().length > 1) emit('toggle');
+            if (cards().length > 1) emit('expandedchange');
           }}
         >
           {(card) => card}

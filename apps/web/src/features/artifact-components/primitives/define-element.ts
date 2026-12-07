@@ -57,6 +57,9 @@ export type ElementRender<Specs extends PropertySpecs> = (
 const DEFAULT_SLOT = '';
 
 /** What `focus()` on an element moves to: its first control. */
+/** What a list built from the element's children reads. */
+const OPTION_SELECTOR = 'option, optgroup, hr';
+
 const FOCUSABLE =
   'button:not([disabled]), input:not([disabled]):not([type=hidden]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"]), [contenteditable=true]';
 
@@ -239,6 +242,13 @@ export function defineElement<Specs extends PropertySpecs>(
       return false;
     }
 
+    /** A field Macro's component rendered, not the page's or another
+     * element's. */
+    #ownsField(target: EventTarget | null) {
+      if (!(target instanceof Element)) return false;
+      return target.closest(`[${SLOT_ATTRIBUTE}], [${UI_ATTRIBUTE}]`) === this;
+    }
+
     #ownNode(node: Node) {
       return node === this.#root || node === this.#parking;
     }
@@ -246,10 +256,14 @@ export function defineElement<Specs extends PropertySpecs>(
     #mount() {
       const root = document.createElement('div');
       root.style.display = 'contents';
-      // Inner native fields' `change` events stop here: the element sends its
-      // own, from itself, with the value it settled on. (`input` events are
-      // left alone; Solid listens for them on the document.)
-      root.addEventListener('change', (event) => event.stopPropagation());
+      // The `change` events of the element's own inner fields stop here: the
+      // element sends its own, from itself, with the value it settled on.
+      // The page's fields and other elements placed inside pass through.
+      // (`input` events are left alone; Solid listens for them on the
+      // document.)
+      root.addEventListener('change', (event) => {
+        if (this.#ownsField(event.target)) event.stopPropagation();
+      });
       this.#root = root;
       this.append(root);
       const context = this.#context();
@@ -274,8 +288,10 @@ export function defineElement<Specs extends PropertySpecs>(
       // The page may append, replace or set the text of the element's
       // children after it renders: what it adds goes to the slots, and the
       // rendered root stays.
-      this.#observer = new MutationObserver(() => {
+      this.#observer = new MutationObserver((records) => {
         const parking = this.#parking;
+        if (parking && records.some((record) => this.#changesSlot(record)))
+          this.#refreshSlots(parking);
         const added = [...this.childNodes].filter(
           (node) => !this.#ownNode(node)
         );
@@ -284,15 +300,56 @@ export function defineElement<Specs extends PropertySpecs>(
         this.#observer?.disconnect();
         if (!intact) {
           // The page replaced every child (`textContent = …`): every slot
-          // starts over.
+          // starts over, and the nodes it replaced leave the page.
           for (const setNodes of this.#setSlots.values()) setNodes([]);
+          parking?.replaceChildren();
           if (parking) this.append(parking);
           this.append(root);
         }
         if (added.length > 0) this.#assign(added);
-        this.#observer?.observe(this, { childList: true });
+        this.#observe();
       });
-      this.#observer.observe(this, { childList: true });
+      this.#observe();
+    }
+
+    /**
+     * The element's own children, and what the page does to the nodes it
+     * placed that are not shown: removing one, or changing an option.
+     */
+    #observe() {
+      this.#observer?.observe(this, { childList: true });
+      if (!this.#parking) return;
+      this.#observer?.observe(this.#parking, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        characterData: true,
+      });
+    }
+
+    /** The page removed a node it placed here, or changed an option that a
+     * list reads. Not the page's markup changing inside another element. */
+    #changesSlot(record: MutationRecord) {
+      if (record.target === this) return false;
+      if (record.target === this.#parking)
+        return [...record.removedNodes].some((node) => !node.isConnected);
+      const element =
+        record.target instanceof Element
+          ? record.target
+          : record.target.parentElement;
+      const option = element?.closest(OPTION_SELECTOR);
+      return option?.closest(`[${UI_ATTRIBUTE}]`) === this;
+    }
+
+    /** Slots drop the nodes the page removed, and lists read their options
+     * again. */
+    #refreshSlots(parking: HTMLElement) {
+      for (const [name, nodes] of this.#slots) {
+        const kept = nodes().filter(
+          (node) => node.isConnected || parking.contains(node)
+        );
+        this.#setSlots.get(name)?.(kept);
+      }
     }
 
     #unmount() {

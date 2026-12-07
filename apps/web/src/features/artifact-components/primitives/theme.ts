@@ -1,4 +1,4 @@
-import { UI_ATTRIBUTE } from '../core/markers';
+import { SLOT_ATTRIBUTE, UI_ATTRIBUTE } from '../core/markers';
 
 /**
  * The viewer's theme, from the page to the elements. The artifact runtime
@@ -75,8 +75,23 @@ const DERIVED: Record<string, string[]> = {
 // the same tokens on the elements from the app's inputs.
 const SELECTOR = `[${UI_ATTRIBUTE}]`.repeat(3);
 
-/** The bridge for the tokens the page has now. */
-export function themeBridge(): string {
+/** Every token the components' stylesheet sets, but the viewer's theme. */
+export function componentTokens(stylesheet: string): string[] {
+  const bridged = new Set([...PAGE_TOKENS, ...Object.values(DERIVED).flat()]);
+  const names = stylesheet.matchAll(/(--[\w-]+)\s*:/g);
+  return [...new Set([...names].map((match) => match[1] ?? ''))].filter(
+    (name) => name !== '' && !bridged.has(name)
+  );
+}
+
+/**
+ * The stylesheet for the page's theme now: each element takes the viewer's
+ * tokens the page has, and the page's own markup placed in an element takes
+ * back the page's value of every other token the components set (a radius,
+ * a text size), so it looks as it does outside. The page's own rules for
+ * that markup still win.
+ */
+export function themeBridge(tokens: string[]): string {
   const style = getComputedStyle(document.documentElement);
   const present = PAGE_TOKENS.filter(
     (token) => style.getPropertyValue(token).trim() !== ''
@@ -89,5 +104,9 @@ export function themeBridge(): string {
     declarations.push('color:var(--color-ink)');
   if (present.includes('--font-sans'))
     declarations.push('font-family:var(--font-sans)');
-  return `@layer macro-components{${SELECTOR}{${declarations.join(';')}}}`;
+  const restored = tokens.map((token) => {
+    const value = style.getPropertyValue(token).trim();
+    return `${token}:${value === '' ? 'initial' : value}`;
+  });
+  return `@layer macro-components{${SELECTOR}{${declarations.join(';')}}:where([${SLOT_ATTRIBUTE}]){${restored.join(';')}}}`;
 }

@@ -27,7 +27,7 @@ export const SIDE_NAV_ITEM_SPEC = elementSpec({
   tag: 'macro-side-nav-item',
   component: 'SideNav.Item',
   summary:
-    'One row of a `<macro-side-nav>`: a button. It does not mark itself active; set `active` on the chosen row when `select` fires.',
+    'One row of a `<macro-side-nav>`: a button. It does not mark itself active; set `active` on the chosen row when `choose` fires.',
   properties: {
     active: {
       kind: 'boolean',
@@ -39,6 +39,6 @@ export const SIDE_NAV_ITEM_SPEC = elementSpec({
     '': 'The label.',
     icon: 'A 16px icon before the label (e.g. an `<svg>`).',
   },
-  events: { select: 'A person chose the row (click, Enter or Space).' },
+  events: { choose: 'A person chose the row (click, Enter or Space).' },
   example: '<macro-side-nav-item active>Overview</macro-side-nav-item>',
 });

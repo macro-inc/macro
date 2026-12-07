@@ -17,9 +17,9 @@ export const PILL_BUTTON_SPEC = elementSpec({
     label: { kind: 'string', description: 'Accessible name.' },
     type: {
       kind: 'string',
-      values: ['button', 'submit', 'reset'],
+      values: ['button', 'reset'],
       description:
-        'Inside a `<form>`, `submit` submits it and `reset` resets it. Default `button`.',
+        '`reset` resets the `<form>` it is in. Default `button`. Artifact pages cannot submit forms: handle `click` and read the form with `new FormData(form)`.',
     },
   },
   slots: {

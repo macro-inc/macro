@@ -1,0 +1,35 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/__macro/styles/1.css">
+<script src="/__macro/components/1.js"></script>
+<style>
+  .token-box { border-radius: var(--radius-md); font-size: var(--text-sm); box-shadow: var(--shadow-menu); }
+</style>
+</head>
+<body>
+  <div id="outside" class="token-box">Outside</div>
+  <form id="form">
+    <macro-card heading="Settings">
+      <div id="inside" class="token-box">Inside</div>
+      <select id="native" name="native"><option value="a">A</option><option value="b">B</option></select>
+      <macro-select id="choice" name="choice" value="one" label="Choice">
+        <option value="one">One</option>
+        <option value="two">Two</option>
+        <option value="three">Three</option>
+      </macro-select>
+    </macro-card>
+    <fieldset id="fieldset">
+      <macro-switch id="switch" name="alerts">Alerts</macro-switch>
+    </fieldset>
+  </form>
+  <macro-dialog id="dialog" heading="Old"><p id="old-body">Old body</p></macro-dialog>
+  <script>
+    window.events = [];
+    document.getElementById('form').addEventListener('change', (event) =>
+      window.events.push(event.target.id)
+    );
+  </script>
+</body>
+</html>

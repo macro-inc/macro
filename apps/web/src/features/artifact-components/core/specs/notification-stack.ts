@@ -23,7 +23,8 @@ export const NOTIFICATION_STACK_SPEC = elementSpec({
       'The header above the stack, e.g. `<span slot="heading">3 updates</span>`.',
   },
   events: {
-    toggle: 'The person expanded or collapsed it; `expanded` holds which.',
+    expandedchange:
+      'The person expanded or collapsed it; `expanded` holds which.',
   },
   example:
     '<macro-notification-stack label="Updates">\n  <strong slot="heading">2 updates</strong>\n  <div style="padding:12px">Build passed.</div>\n  <div style="padding:12px">Review requested.</div>\n</macro-notification-stack>',

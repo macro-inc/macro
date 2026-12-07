@@ -45,7 +45,7 @@
     byId('dialog-done').addEventListener('click', () => byId('dialog').close());
     byId('dialog').addEventListener('close', () => record('dialog close'));
     byId('select').addEventListener('change', (event) => record('select ' + event.currentTarget.value));
-    byId('menu').addEventListener('select', (event) => record('menu ' + event.detail.value));
+    byId('menu').addEventListener('choose', (event) => record('menu ' + event.detail.value));
     byId('switch').addEventListener('change', (event) => record('switch ' + event.currentTarget.checked));
     byId('save').addEventListener('click', () => record('save click'));
   </script>

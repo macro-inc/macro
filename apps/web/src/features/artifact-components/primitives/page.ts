@@ -1,7 +1,7 @@
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createEffect, createRoot, createSignal } from 'solid-js';
 import { UI_ATTRIBUTE } from '../core/markers';
-import { themeBridge } from './theme';
+import { componentTokens, themeBridge } from './theme';
 
 /**
  * What the elements share on the page: Macro's stylesheet for them, the
@@ -37,9 +37,10 @@ function start(stylesheet: string) {
   const bridge = document.createElement('style');
   bridge.dataset.macroComponentsTheme = '';
   style.after(bridge);
+  const tokens = componentTokens(stylesheet);
   const follow = () => {
     setLight(readLight());
-    const next = themeBridge();
+    const next = themeBridge(tokens);
     if (bridge.textContent !== next) bridge.textContent = next;
   };
   follow();

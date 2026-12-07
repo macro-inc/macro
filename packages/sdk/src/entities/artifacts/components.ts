@@ -141,8 +141,8 @@ export interface MacroTooltipElement extends HTMLElement {
  * - `trigger`: Replaces the trigger button's content, e.g. an icon.
  *
  * Events (bubbling, from the element):
- * - `select`: The person chose an item; `detail.value` is its `value`.
- * - `toggle`: The menu opened or closed; `open` holds which.
+ * - `choose`: The person chose an item; `detail.value` is its `value`.
+ * - `openchange`: The menu opened or closed; `open` holds which.
  *
  * ```html
  * <macro-menu label="Export">
@@ -490,9 +490,9 @@ export interface MacroPillButtonElement extends HTMLElement {
    */
   label: string | undefined;
   /**
-   * Inside a `<form>`, `submit` submits it and `reset` resets it. Default `button`. Attribute `type`.
+   * `reset` resets the `<form>` it is in. Default `button`. Artifact pages cannot submit forms: handle `click` and read the form with `new FormData(form)`. Attribute `type`.
    */
-  type: 'button' | 'submit' | 'reset' | undefined;
+  type: 'button' | 'reset' | undefined;
 }
 
 /**
@@ -651,7 +651,7 @@ export interface MacroHoverCardElement extends HTMLElement {
  * - `heading`: The header above the stack, e.g. `<span slot="heading">3 updates</span>`.
  *
  * Events (bubbling, from the element):
- * - `toggle`: The person expanded or collapsed it; `expanded` holds which.
+ * - `expandedchange`: The person expanded or collapsed it; `expanded` holds which.
  *
  * ```html
  * <macro-notification-stack label="Updates">
@@ -1082,14 +1082,14 @@ export interface MacroSideNavGroupElement extends HTMLElement {
 }
 
 /**
- * `<macro-side-nav-item>`: One row of a `<macro-side-nav>`: a button. It does not mark itself active; set `active` on the chosen row when `select` fires.
+ * `<macro-side-nav-item>`: One row of a `<macro-side-nav>`: a button. It does not mark itself active; set `active` on the chosen row when `choose` fires.
  *
  * Slots:
  * - default: The label.
  * - `icon`: A 16px icon before the label (e.g. an `<svg>`).
  *
  * Events (bubbling, from the element):
- * - `select`: A person chose the row (click, Enter or Space).
+ * - `choose`: A person chose the row (click, Enter or Space).
  *
  * ```html
  * <macro-side-nav-item active>Overview</macro-side-nav-item>

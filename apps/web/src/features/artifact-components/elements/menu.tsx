@@ -13,7 +13,7 @@ export function defineMenu() {
     const sections = createMemo(() => optionSections(readOptions(slot()())));
     const trigger = slot('trigger');
     const choose = (option: ChildOption) =>
-      emit('select', { value: option.value });
+      emit('choose', { value: option.value });
     const Item = (itemProps: { option: ChildOption }) => (
       <Dropdown.Item
         disabled={itemProps.option.disabled}
@@ -27,7 +27,7 @@ export function defineMenu() {
         open={props.open}
         onOpenChange={(open) => {
           set('open', open);
-          emit('toggle');
+          emit('openchange');
         }}
         placement={props.placement ?? 'bottom-start'}
       >

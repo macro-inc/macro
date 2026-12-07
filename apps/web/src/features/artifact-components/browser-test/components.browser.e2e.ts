@@ -229,3 +229,84 @@ test('every catalogued example renders without errors, in both themes', async ({
     )
     .toBe('false');
 });
+
+test('the page’s markup inside an element keeps the page’s tokens', async ({
+  page,
+}) => {
+  const frame = await open(page, 'slots.html');
+  const look = await frame.evaluate(() =>
+    ['outside', 'inside'].map((id) => {
+      const style = getComputedStyle(document.getElementById(id) as Element);
+      return [style.borderRadius, style.fontSize, style.boxShadow].join(' ');
+    })
+  );
+  expect(look[1]).toBe(look[0]);
+});
+
+test('change events from the page’s fields and nested elements reach the page', async ({
+  page,
+}) => {
+  const frame = await open(page, 'slots.html');
+  await frame.locator('#native').selectOption('b');
+  await frame.locator('#choice button').click();
+  await frame.getByRole('option', { name: 'Two' }).click();
+  expect(await events(frame)).toEqual(['native', 'choice']);
+});
+
+test('a switch and a select reset with their form and follow a disabled fieldset', async ({
+  page,
+}) => {
+  const frame = await open(page, 'slots.html');
+  await frame.getByText('Alerts').click();
+  await frame.evaluate(() => {
+    Reflect.set(document.getElementById('choice') as Element, 'value', 'three');
+  });
+  const read = () =>
+    frame.evaluate(() => [
+      ...new FormData(document.getElementById('form') as HTMLFormElement),
+    ]);
+  expect(await read()).toEqual([
+    ['native', 'a'],
+    ['choice', 'three'],
+    ['alerts', 'on'],
+  ]);
+  await frame.evaluate(() =>
+    (document.getElementById('form') as HTMLFormElement).reset()
+  );
+  expect(await read()).toEqual([
+    ['native', 'a'],
+    ['choice', 'one'],
+  ]);
+  await frame.getByText('Alerts').click();
+  await frame.evaluate(() => {
+    (document.getElementById('fieldset') as HTMLFieldSetElement).disabled =
+      true;
+  });
+  expect(await read()).toEqual([
+    ['native', 'a'],
+    ['choice', 'one'],
+  ]);
+  await expect(frame.getByRole('switch', { name: 'Alerts' })).toBeDisabled();
+});
+
+test('replaced children leave the page, and removed options leave the list', async ({
+  page,
+}) => {
+  const frame = await open(page, 'slots.html');
+  await frame.evaluate(() => {
+    const dialog = document.getElementById('dialog') as HTMLElement;
+    dialog.innerHTML = '<p id="new-body">New body</p>';
+    document.querySelector('#choice option[value=two]')?.remove();
+  });
+  expect(
+    await frame.evaluate(() => [
+      document.getElementById('old-body')?.isConnected ?? false,
+      document.getElementById('new-body')?.isConnected ?? false,
+    ])
+  ).toEqual([false, true]);
+  await frame.locator('#choice button').click();
+  await expect(frame.getByRole('listbox').getByRole('option')).toHaveText([
+    'One',
+    'Three',
+  ]);
+});

@@ -39,8 +39,8 @@ export const MENU_SPEC = elementSpec({
     trigger: "Replaces the trigger button's content, e.g. an icon.",
   },
   events: {
-    select: 'The person chose an item; `detail.value` is its `value`.',
-    toggle: 'The menu opened or closed; `open` holds which.',
+    choose: 'The person chose an item; `detail.value` is its `value`.',
+    openchange: 'The menu opened or closed; `open` holds which.',
   },
   example:
     '<macro-menu label="Export">\n  <option value="csv">CSV</option>\n  <option value="pdf">PDF</option>\n  <hr>\n  <option value="delete">Delete…</option>\n</macro-menu>',
