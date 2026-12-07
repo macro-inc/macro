@@ -642,11 +642,6 @@ export const enableMicrosoftSignup = defineFlag({
   default: onInDev,
 });
 
-export const enableSoupGroupBy = defineFlag({
-  key: 'enable-soup-group-by',
-  default: onInDev,
-});
-
 /**
  * Typed search in the Search view: operators in its field with their
  * suggestions and tips, and the phone's operator pills. Off, the Search view
