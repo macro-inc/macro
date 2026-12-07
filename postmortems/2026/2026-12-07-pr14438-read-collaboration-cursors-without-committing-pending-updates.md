@@ -37,7 +37,7 @@ The database picker registered the first `CAN_UNDO`/`CAN_REDO` listeners. Its Es
 
 ## Prevention
 
-A large-undo browser test focuses the collaborative editor with both listeners registered. It expects one focus callback, at most two awareness updates and no overflow; before the fix it saw 743 callbacks. No CI job runs that suite, so it is a manual regression check, listed in the documents agent guide. The guide also states the rule: inside an update listener, read `editor.getEditorState()`, not `editor.read()`.
+A large-undo browser test focuses the collaborative editor, with the table selection bar mounted, and both listeners registered. It expects one focus callback, at most two awareness updates and no overflow; before the fix it saw 743 callbacks, and with only the bar's old read it saw 2 and an overflow. No CI job runs that suite, so it is a manual regression check, listed in the documents agent guide. The guide also states the rule: inside an update listener, read `editor.getEditorState()`, not `editor.read()`.
 
 ## Prior art
 

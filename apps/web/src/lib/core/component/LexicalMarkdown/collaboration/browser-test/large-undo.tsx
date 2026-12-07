@@ -35,6 +35,7 @@ import {
 import { okAsync } from 'neverthrow';
 import { createEffect, createSignal, onCleanup, Show } from 'solid-js';
 import { render } from 'solid-js/web';
+import { TableSelectionActionBar } from '../../component/misc/TableSelectionActionBar';
 import type { MarkdownEditorErrors } from '../../constants';
 import {
   createLexicalWrapper,
@@ -288,6 +289,8 @@ function Editor(props: {
           canEdit={() => true}
           editorError={editorError}
         />
+        {/* Its update listener reads the editor too, so the focus check covers it. */}
+        <TableSelectionActionBar />
       </div>
     </LexicalWrapperContext.Provider>
   );
