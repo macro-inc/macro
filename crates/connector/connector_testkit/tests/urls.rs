@@ -179,6 +179,9 @@ async fn the_client_metadata_document_is_byte_identical_on_every_host() {
     }
 }
 
+/// A callback with a `code` and no `state` names no flow of the service's:
+/// whatever it shows (the "Installed" page, below), the code is never
+/// exchanged and nothing is stored.
 #[tokio::test]
 async fn a_callback_without_state_never_exchanges_a_code() {
     let world = World::new(SEED, ORIGINS[0], vec![modes::oauth_code()]);
@@ -187,20 +190,24 @@ async fn a_callback_without_state_never_exchanges_a_code() {
     let res = world
         .arrive([("code".to_owned(), code)].into_iter().collect())
         .await;
-    assert!(is_refused(&res), "{res:?}");
+    assert!(
+        is_refused(&res)
+            || matches!(&res, Ok(Screen::Done { redirect })
+                if redirect.as_str() == format!("{}/installed", ORIGINS[0])),
+        "{res:?}"
+    );
     assert!(world.vendor.requests().is_empty(), "nothing was sent");
     assert_eq!(world.vendor.stats(&mode.profile.name).code_exchanges, 0);
+    assert!(world.connections.rows().is_empty(), "nothing was stored");
     world.assert_no_canary_leaked();
 }
 
 /// Macro Connect answers a callback with `code` and no `state` (an install
 /// started from a vendor's marketplace listing) with an "Installed" page.
-/// `HostedFlow::callback` returns a `Screen`, and `Screen` has no page of
-/// the service's own: `Done` always means "back to Macro's callback", which
-/// a stateless callback has no session for. Nearest compiling form: a
-/// redirect to the service's own `/installed` page.
+/// On today's types that is `Screen::Done` redirecting to the service's
+/// own `/installed` page (a stateless callback has no session, so no
+/// Macro callback to go back to).
 #[tokio::test]
-#[ignore = "needs interface change: a Screen for the service's own pages (Macro Connect's \"Installed\" page for a marketplace install's stateless callback)"]
 async fn a_marketplace_install_callback_shows_the_installed_page() {
     for origin in ORIGINS {
         let world = World::new(SEED, origin, vec![modes::app_install()]);
