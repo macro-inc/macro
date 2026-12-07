@@ -161,6 +161,13 @@ export function createAwareness<
     const decodedAwareness = decodeAwareness(awareness, selectionCodec);
     if (decodedAwareness) {
       setLocal(decodedAwareness);
+      return;
+    }
+    // Cleared (`updateLocalAwareness(undefined)`): the signal drops the
+    // selection too, so the engine sends the clear and nothing restores the
+    // withdrawn selection from it.
+    if (!awareness) {
+      setLocal((current) => ({ user: current.user, selection: undefined }));
     }
   };
 
