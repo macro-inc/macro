@@ -16,8 +16,9 @@ Document HTTP handlers, AI tools and attachment entry points over the core. Fami
 - The document router takes the `task_dedup_core` service interface. The
   document storage service supplies the PostgreSQL-backed pipeline.
 - `axum_router` remains a public module for the storage OpenAPI paths.
-- GraphQL task creates use `create_task::create_task_once` (leased per id,
-  ready set last).
+- GraphQL `createTask` uses `create_task::create_task_once` (leased per id,
+  ready set last). It is idempotent on its client UUIDv7: a replay returns the
+  task, a running create is `CREATE_IN_PROGRESS`, another holder `CONFLICT`.
 - `test_claims` decodes real JWTs only for tests; core claims stay private.
 - Wrap existing HTTP client handles with `documents_outbound::clients`
   where a core port is required.
