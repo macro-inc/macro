@@ -1,0 +1,54 @@
+crates/connector/connector/AGENTS.md
+  s_11112ef997af3e::t_0e60c1597ce52f 10-11,43-49
+crates/testing/connector_e2e/src/client.rs
+  s_35afbdf3ac3aaf::t_dce7e30114afbc 34-36
+services/connector_service/src/config/test.rs
+  s_35afbdf3ac3aaf::t_dce7e30114afbc 76-79,321
+crates/testing/connector_e2e/src/stack.rs
+  s_35afbdf3ac3aaf::t_dce7e30114afbc 37
+crates/connector/connector/outbound/AGENTS.md
+  s_11112ef997af3e::t_0e60c1597ce52f 11-13
+services/connector_service/src/config.rs
+  s_35afbdf3ac3aaf::t_dce7e30114afbc 20,248
+crates/connector/connector/outbound/src/tokens/test.rs
+  s_35afbdf3ac3aaf::t_dce7e30114afbc 173-176
+crates/connector/connector/core/src/service/call.rs
+  s_35afbdf3ac3aaf::t_dce7e30114afbc 21-22
+crates/connector/connector/inbound/AGENTS.md
+  s_11112ef997af3e::t_0e60c1597ce52f 20-24
+crates/connector/connector/cli/src/bin/connector/token.rs
+  s_35afbdf3ac3aaf::t_65562ed6f5f99a 86,89-90
+  s_11112ef997af3e::t_51a221f4212586 34-39,179-180,198,201
+crates/connector/connector_testkit/AGENTS.md
+  s_11112ef997af3e::t_0e60c1597ce52f 28-30
+crates/connector/connector/inbound/src/lib.rs
+  s_11112ef997af3e::t_0e60c1597ce52f 14-16,74
+crates/connector/connector_testkit/src/suites/caller.rs
+  s_35afbdf3ac3aaf::t_dce7e30114afbc 67-71
+crates/testing/connector_e2e/AGENTS.md
+  s_35afbdf3ac3aaf::t_f7eeb8fb84e14f 17-18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c6c2469770a790c167673048d7abc3e40c0db228",
+  "prompts": {},
+  "sessions": {
+    "s_11112ef997af3e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "08fa7d85-fb56-4882-ac40-f7c8a9fa589c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_35afbdf3ac3aaf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8f3d4ff8-da4e-4e2d-831d-f239a5a385cf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
