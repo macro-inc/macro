@@ -734,8 +734,9 @@ fn generate_api_types() -> Step<Run> {
 }
 
 /// `gen-api` covers the OpenAPI clients; the types specta writes from the
-/// wire types of the two browser wasm crates, the dynamic-UI view and the agent
-/// review types are regenerated here, so a Rust change cannot leave them behind.
+/// wire types of the three browser wasm crates, the dynamic-UI view and the
+/// agent review types are regenerated here, so a Rust change cannot leave them
+/// behind.
 fn check_specta_types() -> Step<Run> {
     Step::new("Check Specta Types")
         .run(indoc::indoc! {r#"
@@ -743,17 +744,18 @@ fn check_specta_types() -> Step<Run> {
             just gen-database-sql-types
             just gen-dynamic-ui-types
             just gen-agent-review-types
-            if ! git diff --exit-code -- src/lib/service-clients/service-agent-fold/generated src/lib/core/database-sql/generated src/features/dynamic-ui/generated ../../packages/lexical-core/generated src/lib/service-clients/service-agent-reviews/generated ../../packages/sdk/generated/agent-reviews; then
-              echo "Generated specta types are stale. Run 'just gen-agent-fold-types', 'just gen-database-sql-types', 'just gen-dynamic-ui-types' and 'just gen-agent-review-types' in apps/web and commit the result."
+            just gen-pptx-engine-types
+            changes=$(git status --porcelain -- src/lib/service-clients/service-agent-fold/generated src/lib/core/database-sql/generated src/features/dynamic-ui/generated ../../packages/lexical-core/generated src/lib/service-clients/service-agent-reviews/generated ../../packages/sdk/generated/agent-reviews src/lib/core/pptx-engine/generated)
+            if [ -n "$changes" ]; then
+              printf '%s\n' "$changes"
+              echo "Generated specta types are stale. Run 'just gen-agent-fold-types', 'just gen-database-sql-types', 'just gen-dynamic-ui-types', 'just gen-agent-review-types' and 'just gen-pptx-engine-types' in apps/web and commit the result."
               exit 1
             fi
         "#})
         .working_directory(xtask_paths::repo_dir!("apps/web"))
-        // Two of the four exporters come from the build step, built with the same
-        // feature resolution as the schema binaries. `cargo run -p` resolves the
-        // features of one package's dependencies, which recompiled 101 and 131
-        // crates for them. The other two need a `cli` feature that would change
-        // the libraries every schema binary links, so they keep `cargo run -p`.
+        // The agent fold and review exporters come from the schema build step
+        // and reuse its feature resolution. The other exporters build separately
+        // with their CLI or TypeScript features.
         .add_env((
             "SPECTA_BIN_DIR",
             format!("{}/target/debug", github().workspace()),
