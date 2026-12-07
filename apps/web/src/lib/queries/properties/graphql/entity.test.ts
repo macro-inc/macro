@@ -1,11 +1,13 @@
 import { enableWholeDayDates } from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { buildDueDateDefaultProperty } from '@entity/extractors-property/property-helpers';
+import { optimisticContextOf } from '@graphql-cache/exchange/optimistic';
 import { cacheSessionExchange } from '@graphql-cache/exchange/session-exchange';
 import type { CacheHost } from '@graphql-cache/host/types';
 import type { MutationSettlement } from '@graphql-cache/protocol';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { TraceContext } from '@macro-inc/observability';
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import { registerGraphqlSoupRevalidations } from '@queries/soup/graphql/active-queries';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
@@ -58,13 +60,14 @@ import {
   refetchGraphqlInitiativeProperties,
   toGraphqlSetPropertyValue,
 } from './entity';
+import { readUneditableDependencyTask } from './task-dependencies';
 
 type ControlledRequest = {
   operation: Operation;
   next: (result?: Pick<OperationResult, 'data' | 'error'>) => void;
 };
 
-function makeControlledClient() {
+function makeControlledClient(withSessionExchange = true) {
   const requests: ControlledRequest[] = [];
   const exchange: Exchange = () => (operations$) =>
     pipe(
@@ -88,7 +91,9 @@ function makeControlledClient() {
     );
   const client = createClient({
     url: 'https://example.test/graphql',
-    exchanges: [cacheSessionExchange, exchange],
+    exchanges: withSessionExchange
+      ? [cacheSessionExchange, exchange]
+      : [exchange],
   });
   graphqlClientState.current = client;
   return { client, requests };
@@ -126,6 +131,92 @@ afterEach(() => {
 const EMPTY_DATA = {
   user: { id: 'user-1', soupEntity: null },
 };
+
+it('keeps consecutive unsent dependency deltas as distinct commands', async () => {
+  const requests: ControlledRequest[] = [];
+  const uuids: string[] = [];
+  const exchange: Exchange = () => (operations) =>
+    pipe(
+      operations,
+      filter((operation) => operation.kind === 'mutation'),
+      mergeMap((operation) => {
+        const uuid = optimisticContextOf(operation)?.uuid;
+        if (!uuid) throw new Error('missing authored mutation identity');
+        uuids.push(uuid);
+        const subject = makeSubject<OperationResult>();
+        requests.push({
+          operation,
+          next: (result = {}) =>
+            subject.next({
+              operation,
+              ...result,
+              stale: false,
+              hasNext: false,
+            }),
+        });
+        const acknowledge = operation.context.normalizedCacheOptimisticEnqueued;
+        if (typeof acknowledge === 'function') acknowledge();
+        return subject.source;
+      })
+    );
+  graphqlClientState.current = createClient({
+    url: 'https://example.test/graphql',
+    exchanges: [exchange],
+  });
+  const save = createRoot((dispose) => {
+    onTestFinished(dispose);
+    return createGraphqlBulkSaveEntityPropertiesMutation();
+  });
+  const b = { entity_id: 'blocker-b', entity_type: 'TASK' as const };
+  const c = { entity_id: 'blocker-c', entity_type: 'TASK' as const };
+  const property = {
+    propertyId: 'assignment',
+    propertyDefinitionId: SYSTEM_PROPERTY_IDS.DEPENDS_ON,
+    displayName: 'Blocked by',
+    isMultiSelect: true,
+    owner: { scope: 'system' as const },
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+    valueType: 'ENTITY' as const,
+    value: [],
+  };
+  const pending = save.mutateAsync({
+    properties: [
+      {
+        entityType: 'TASK',
+        entityId: 'task',
+        property,
+        apiValues: { valueType: 'ENTITY', refs: [b] },
+      },
+      {
+        entityType: 'TASK',
+        entityId: 'task',
+        property: { ...property, value: [b] },
+        apiValues: { valueType: 'ENTITY', refs: [b, c] },
+      },
+    ],
+  });
+  await vi.waitFor(() => expect(requests).toHaveLength(2));
+  expect(new Set(uuids).size).toBe(2);
+  expect(requests[0].operation.variables?.input).toMatchObject({
+    addIds: ['blocker-b'],
+    removeIds: [],
+  });
+  expect(requests[1].operation.variables?.input).toMatchObject({
+    addIds: ['blocker-c'],
+    removeIds: [],
+  });
+  for (const request of requests)
+    request.next({
+      data: {
+        setTaskProperty: {
+          property: { id: 'assignment' },
+          effectsComplete: true,
+        },
+      },
+    });
+  await pending;
+});
 
 describe('buildEntityPropertiesInput', () => {
   it.each([
@@ -1069,6 +1160,17 @@ describe('createGraphqlBulkSaveEntityPropertiesMutation', () => {
         readQuery,
         inspectQuery: inspect,
         inspectQueryVariants: inspect,
+        readRecordsByKeys: vi.fn(async ({ keys }: { keys: string[] }) => ({
+          revision: '0',
+          records: keys.map((recordKey) => ({
+            recordKey,
+            record: {
+              __typename: typename,
+              id: recordKey.slice(recordKey.indexOf(':') + 1),
+              properties: [],
+            },
+          })),
+        })),
       } as unknown as CacheHost;
       const mutation = vi.fn(
         (
@@ -1263,7 +1365,7 @@ describe('createGraphqlBulkSaveEntityPropertiesMutation', () => {
     }
   );
 
-  it('links an unset task property even when global Soup inspection exceeds its budget', async () => {
+  it('saves an uncached task property without a strict parent patch', async () => {
     makeSettlementHost();
     graphqlClientState.host = {
       ...graphqlClientState.host,
@@ -1331,22 +1433,7 @@ describe('createGraphqlBulkSaveEntityPropertiesMutation', () => {
                 }),
               }),
             ],
-            linkPatches: [
-              expect.objectContaining({
-                recordRoot: {
-                  fragmentName: 'PropertyAssignmentParent',
-                  entityKey: 'GraphqlSoupDocument:task-1',
-                },
-                path: [{ field: 'properties' }],
-                operation: {
-                  kind: 'upsertByField',
-                  entityKey:
-                    'GraphqlProperty:optimistic-property:DOCUMENT:task-1:priority',
-                  whereField: 'propertyDefinitionId',
-                  equals: 'priority',
-                },
-              }),
-            ],
+            linkPatches: [],
           }),
         })
       );
@@ -1654,6 +1741,134 @@ describe('createGraphqlEntityPropertiesQuery', () => {
   });
 });
 
+describe('dependency denial diagnosis', () => {
+  it('names only a fresh visible view-only endpoint and omits hidden endpoints', async () => {
+    const { requests } = makeControlledClient();
+    const pending = readUneditableDependencyTask(
+      ['primary', 'view-only', 'hidden'],
+      cacheSessionGeneration.capture()
+    );
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0].operation.context.requestPolicy).toBe('network-only');
+    expect(requests[0].operation.variables?.input.initial.limit).toBe(3);
+    requests[0].next({
+      data: {
+        user: {
+          id: 'viewer',
+          soup: {
+            items: [
+              {
+                __typename: 'GraphqlSoupDocument',
+                id: 'primary',
+                documentName: 'Editable task',
+                viewerPermission: {
+                  __typename: 'GraphqlAccessLevelPermission',
+                  accessLevel: 'OWNER',
+                },
+              },
+              {
+                __typename: 'GraphqlSoupDocument',
+                id: 'view-only',
+                documentName: 'Read-only task',
+                viewerPermission: {
+                  __typename: 'GraphqlAccessLevelPermission',
+                  accessLevel: 'VIEW',
+                },
+              },
+            ],
+          },
+        },
+      },
+    });
+    await expect(pending).resolves.toBe('Read-only task');
+  });
+
+  it('keeps diagnosis batches bounded and continues past editable endpoints', async () => {
+    const { requests } = makeControlledClient();
+    const ids = Array.from({ length: 33 }, (_, i) => `task-${i}`);
+    const pending = readUneditableDependencyTask(
+      ids,
+      cacheSessionGeneration.capture()
+    );
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    expect(requests[0].operation.variables?.input.initial.limit).toBe(32);
+    requests[0].next({ data: { user: { id: 'viewer', soup: { items: [] } } } });
+    await vi.waitFor(() => expect(requests).toHaveLength(2));
+    expect(requests[1].operation.variables?.input.initial.limit).toBe(1);
+    requests[1].next({
+      data: {
+        user: {
+          id: 'viewer',
+          soup: {
+            items: [
+              {
+                __typename: 'GraphqlSoupDocument',
+                id: 'task-32',
+                displayName: 'Unavailable for editing',
+                viewerPermission: {
+                  __typename: 'GraphqlAccessLevelPermission',
+                  accessLevel: 'VIEW',
+                },
+              },
+            ],
+          },
+        },
+      },
+    });
+    await expect(pending).resolves.toBe('Unavailable for editing');
+  });
+
+  it('discards a visible name when its authorization generation changes during diagnosis', async () => {
+    const current = vi
+      .spyOn(cacheSessionGeneration, 'isCurrent')
+      .mockReturnValueOnce(true)
+      .mockReturnValueOnce(false);
+    onTestFinished(() => current.mockRestore());
+    const { requests } = makeControlledClient(false);
+    const pending = readUneditableDependencyTask(
+      ['task'],
+      cacheSessionGeneration.capture()
+    );
+    await vi.waitFor(() => expect(requests).toHaveLength(1));
+    requests[0].next({
+      data: {
+        user: {
+          id: 'viewer',
+          soup: {
+            items: [
+              {
+                __typename: 'GraphqlSoupDocument',
+                id: 'task',
+                documentName: 'Revoked name',
+                viewerPermission: {
+                  __typename: 'GraphqlAccessLevelPermission',
+                  accessLevel: 'VIEW',
+                },
+              },
+            ],
+          },
+        },
+      },
+    });
+    await expect(pending).resolves.toBeUndefined();
+  });
+});
+
+it('bounds failure diagnosis for historical oversized reference sets', async () => {
+  const { requests } = makeControlledClient();
+  const pending = readUneditableDependencyTask(
+    Array.from({ length: 1025 }, (_, index) => `task-${index}`),
+    cacheSessionGeneration.capture()
+  );
+  for (let batch = 0; batch < 32; batch++) {
+    await vi.waitFor(() => expect(requests).toHaveLength(batch + 1));
+    requests[batch].next({
+      data: { user: { id: 'viewer', soup: { items: [] } } },
+    });
+  }
+  await expect(pending).resolves.toBeUndefined();
+  expect(requests).toHaveLength(32);
+});
 it('sends a date with its time of day as dateWithTime and a whole day as date', () => {
   expect(
     toGraphqlSetPropertyValue({

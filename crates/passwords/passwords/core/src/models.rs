@@ -224,9 +224,21 @@ pub enum GranteeKind {
     /// One directory-admitted agent account; never matches human access.
     Agent,
 }
-/// Grant capability.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+/// Grant capability; stored and sent as its snake_case name.
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    utoipa::ToSchema,
+    strum::EnumString,
+    strum::IntoStaticStr,
+)]
 #[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
 #[schema(as=PasswordPermission)]
 pub enum Permission {
     /// Read metadata and request protected disclosure.

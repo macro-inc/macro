@@ -30,7 +30,6 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { type EntityData, isCrmCompanyEntity } from '@entity';
 import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
 import FileCsvIcon from '@icon/system/regular/file-csv.svg';
-import PlusIcon from '@icon/system/regular/plus.svg';
 import { Button, ButtonGroup, cn } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { Result } from 'neverthrow';
@@ -46,6 +45,12 @@ import {
 import { CrmAccessFallback } from '../components/access-denied';
 import { CrmListDialog } from '../components/company-list-dialog';
 import { CrmCreateMenu } from '../components/crm-create-menu';
+import {
+  CRM_DETAIL_FALLBACK_FLOAT_PRIORITY,
+  CRM_SETTINGS_FLOAT_PRIORITY,
+  CrmMobileCreatePill,
+  CrmWorkspaceMobileCreatePill,
+} from '../components/crm-mobile-create-pill';
 import { CrmMobileTabs } from '../components/crm-mobile-tabs';
 import { CrmSidebar } from '../components/crm-sidebar';
 import { CrmListError, CrmListSkeleton } from '../components/list-state';
@@ -54,6 +59,7 @@ import { PipelineDialog } from '../components/pipeline-dialog';
 import { PipelineSidebar } from '../components/pipeline-sidebar';
 import { useCrmContext } from '../context/crm-context';
 import { useCrmWorkspace } from '../context/workspace-context';
+import { crmWorkspaceMobileCreate } from '../core/mobile-create';
 import {
   CRM_ACTIVITY_TABS,
   CRM_RECORDS,
@@ -501,16 +507,6 @@ export function CrmWorkspaceView(props: {
             />
           </Show>
           <PeopleDisplayMenu visibility={view.peopleVisibility} />
-          <Show when={peopleActive()}>
-            <Button
-              variant="secondary"
-              class="ml-auto shrink-0"
-              onClick={() => openCreateContactModal()}
-            >
-              <PlusIcon class="size-4" />
-              New contact
-            </Button>
-          </Show>
         </div>
       </Show>
     </div>
@@ -775,9 +771,23 @@ export function CrmWorkspaceView(props: {
                 </Show>
               </Show>
             </MobileListLayout>
+            <CrmWorkspaceMobileCreatePill
+              mode={crmWorkspaceMobileCreate({
+                accessState: accessState(),
+                peopleActive: peopleActive(),
+                activityTab: activityTab(),
+                pipelineId: pipelineId(),
+                pipelineRecordType: activePipeline()?.recordType,
+              })}
+              onCreateCompany={openCreateCompanyModal}
+              onCreateContact={() => openCreateContactModal()}
+            />
           </>
         }
       >
+        <Show when={accessState() !== 'denied'}>
+          <CrmMobileCreatePill priority={CRM_DETAIL_FALLBACK_FLOAT_PRIORITY} />
+        </Show>
         <Show
           when={canAccess() && (!isTouchDevice() || !inlinePreviewLayout())}
         >
@@ -808,6 +818,9 @@ export function CrmWorkspaceView(props: {
               <div class="min-h-0 min-w-0 flex-1 [--mobile-content-inset-top:0px]">
                 <CrmSettings />
               </div>
+              <Show when={accessState() !== 'denied'}>
+                <CrmMobileCreatePill priority={CRM_SETTINGS_FLOAT_PRIORITY} />
+              </Show>
             </>
           }
         >
