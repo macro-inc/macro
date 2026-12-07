@@ -20,8 +20,7 @@ use std::time::{Duration, Instant};
 #[cfg(test)]
 mod test;
 
-/// The PostHog flag that puts a user on the connector service. The web
-/// reads the same key.
+/// The PostHog flag that puts a user on the connector service.
 const CONNECTOR_SERVICE_FLAG_KEY: &str = "connector-service";
 
 /// How long one user's answer is reused: every resolution asks.
