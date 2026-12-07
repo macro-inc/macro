@@ -1,7 +1,9 @@
 import type { IUser } from '@core/user';
 import type { CalendarAttendee } from '@service-storage/generated/schemas/calendarAttendee';
 import {
+  type EventEditorGuestOption,
   guestEmail,
+  initialGuestOptions,
   type SelectedEventEditorGuest,
 } from '../components/composer/event-form-model';
 
@@ -19,6 +21,31 @@ export function composerGuestUser(guest: SelectedEventEditorGuest): IUser {
     email: guestEmail(guest),
     name: composerGuestName(guest),
   };
+}
+
+/**
+ * The people the composer lists: the chosen guests, then the viewer's own
+ * attendee row, which the chosen list leaves out when someone else organizes
+ * (a guest can't remove themselves), so the viewer is still listed.
+ */
+export function shownComposerGuests(
+  selected: SelectedEventEditorGuest[],
+  attendees: readonly CalendarAttendee[] | undefined,
+  options: EventEditorGuestOption[]
+): SelectedEventEditorGuest[] {
+  const chosen = new Set(
+    selected.map((guest) => guestEmail(guest).toLowerCase())
+  );
+  const viewer = (attendees ?? [])
+    .filter(
+      (attendee) =>
+        attendee.isSelf &&
+        !attendee.isOrganizer &&
+        !chosen.has(attendee.email.toLowerCase())
+    )
+    .map((attendee) => attendee.email);
+  if (viewer.length === 0) return selected;
+  return [...selected, ...initialGuestOptions(viewer.join(', '), options)];
 }
 
 /** Whether anyone besides the organizer is invited. */

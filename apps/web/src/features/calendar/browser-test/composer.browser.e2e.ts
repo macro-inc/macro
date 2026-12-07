@@ -1186,3 +1186,125 @@ test.describe("a new event's Task tab", () => {
     await expect(search(composer)).toBeFocused();
   });
 });
+
+/**
+ * A meeting someone else organizes, on the viewer's calendar, whose organizer
+ * lets guests neither change it nor invite: the viewer and, with `another`,
+ * one more guest.
+ */
+function guestCopy(another: boolean) {
+  const item = organizedEvent({
+    id: 'event-partner',
+    title: 'Partner sync',
+    startsAt: '2030-01-03T15:00:00Z',
+    endsAt: '2030-01-03T16:00:00Z',
+    calendarIds: ['calendar-1'],
+  });
+  const attendee = (
+    email: string,
+    responseStatus: string,
+    flags: { isOrganizer?: boolean; isSelf?: boolean } = {}
+  ) => ({
+    email,
+    isOptional: false,
+    isOrganizer: flags.isOrganizer ?? false,
+    isSelf: flags.isSelf ?? false,
+    responseStatus,
+  });
+  Object.assign(item.event, {
+    organizerEmail: 'alex@example.com',
+    ownerId: 'macro|alex@example.com',
+    guestPolicy: {
+      canInviteOthers: false,
+      canModify: false,
+      canSeeOtherGuests: true,
+    },
+    viewerCan: {
+      editDetails: false,
+      inviteGuests: false,
+      removeGuests: false,
+      setGuestPolicy: false,
+      rsvp: true,
+      organize: false,
+    },
+    attendees: [
+      attendee('alex@example.com', 'accepted', { isOrganizer: true }),
+      attendee('viewer@example.com', 'needs_action', { isSelf: true }),
+      ...(another ? [attendee('sam@example.com', 'declined')] : []),
+    ],
+  });
+  return item;
+}
+
+test.describe("the guests of a meeting the viewer can't change", () => {
+  // Class web-cal-guest-list: when this fails, a guest opening the guest list
+  // of a meeting they can't change sees only that the organizer invites, not
+  // who is invited.
+  const CASES = [
+    {
+      name: 'one guest',
+      another: false,
+      people: [/alex@example\.com/, /viewer@example\.com/],
+      responses: ['Accepted', 'Awaiting response'],
+    },
+    {
+      name: 'two guests',
+      another: true,
+      people: [/alex@example\.com/, /sam@example\.com/, /viewer@example\.com/],
+      responses: ['Accepted', 'Declined', 'Awaiting response'],
+    },
+  ];
+
+  async function openGuests(page: Page, another: boolean) {
+    await answerCalendar(page, { events: [guestCopy(another)] });
+    await openFixture(page, '/composer.html');
+    await page.getByRole('button', { name: 'Partner sync' }).click();
+    const composer = page.getByRole('region', { name: 'Event composer' });
+    await expect(composer.getByLabel('Title')).toHaveValue('Partner sync');
+    await composer.getByRole('button', { name: /^\d+ guests/ }).click();
+    return composer;
+  }
+
+  async function expectGuests(
+    composer: Locator,
+    { people, responses }: (typeof CASES)[number]
+  ) {
+    const rows = composer
+      .getByRole('list', { name: 'Guests' })
+      .getByRole('listitem');
+    await expect(rows).toHaveText(people);
+    for (const [index, response] of responses.entries())
+      await expect(
+        rows.nth(index).getByRole('img', { name: response })
+      ).toBeVisible();
+    // One short line under the list says why it can't change, nothing more.
+    await expect(
+      composer.getByText('Only the organizer can invite guests.', {
+        exact: true,
+      })
+    ).toBeVisible();
+    await expect(composer.getByText(/forward the invitation/i)).toHaveCount(0);
+  }
+
+  for (const guests of CASES) {
+    test(`lists the organizer and ${guests.name}`, async ({ page }) => {
+      const composer = await openGuests(page, guests.another);
+      await expectGuests(composer, guests);
+    });
+  }
+
+  test.describe('on a phone', () => {
+    test.use({
+      viewport: { width: 390, height: 844 },
+      hasTouch: true,
+      isMobile: true,
+    });
+
+    for (const guests of CASES) {
+      test(`lists the organizer and ${guests.name}`, async ({ page }) => {
+        const composer = await openGuests(page, guests.another);
+        await expectGuests(composer, guests);
+      });
+    }
+  });
+});

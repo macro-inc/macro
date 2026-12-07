@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import type { EventTransparency } from '@service-calendar/generated/schemas/eventTransparency';
 import type { EventVisibility } from '@service-calendar/generated/schemas/eventVisibility';
 import type { CalendarUpdateScope } from '@service-email/client';
@@ -18,6 +19,7 @@ import {
 import { outOfOfficeNoticeFor } from '../components/composer/out-of-office';
 import { availableCalendarCalls } from '../core/calendar-call';
 import type { CalendarComposerOptions } from '../core/composer';
+import { shownComposerGuests } from '../core/composer-guests';
 import { DEFAULT_CALENDAR_SOURCE } from '../types';
 import { isTimedPointEvent } from '../utils/calendar-date';
 import { rezoneRecurrenceUntil } from '../utils/recurrence';
@@ -202,6 +204,14 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     get selected() {
       return controller.selectedGuests();
     },
+    /** Everyone the composer lists: the chosen guests and the viewer. */
+    get shown() {
+      return shownComposerGuests(
+        controller.selectedGuests(),
+        options.attendees,
+        controller.guestOptions()
+      );
+    },
     onChange: controller.setSelectedGuests,
     get disabled() {
       return formIsDisabled();
@@ -211,6 +221,16 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     },
     get readOnlyReason() {
       return options.guestsReadOnlyReason;
+    },
+    /**
+     * The one line under a guest list the viewer can't change: that it's
+     * hidden, or that only the organizer can invite.
+     */
+    get note() {
+      if (options.guestListHidden) return t('calendar.guestListHidden');
+      return options.guestsReadOnlyReason
+        ? t('calendar.guestInvitesRestricted')
+        : undefined;
     },
     get guestListHidden() {
       return options.guestListHidden;

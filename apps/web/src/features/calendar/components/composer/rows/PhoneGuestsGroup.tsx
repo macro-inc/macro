@@ -61,16 +61,16 @@ export function PhoneGuestsGroup(props: { defaultOpen?: boolean } = {}) {
               icon={<UsersIcon class="size-4" />}
               disabled={model.formIsDisabled()}
               title={
-                model.guests.selected.length
+                model.guests.shown.length
                   ? t('calendar.guestCount', {
-                      count: model.guests.selected.length,
+                      count: model.guests.shown.length,
                     })
                   : t('calendar.guestSummaryEmpty')
               }
               detail={
-                model.guests.selected.length ? summary.guestDetail() : undefined
+                model.guests.shown.length ? summary.guestDetail() : undefined
               }
-              empty={model.guests.selected.length === 0}
+              empty={model.guests.shown.length === 0}
               onOpen={reveal}
             />
           }
@@ -104,16 +104,11 @@ export function PhoneGuestsGroup(props: { defaultOpen?: boolean } = {}) {
             </Show>
             {/* No height while no one but the organizer is listed. */}
             <SheetRow class="min-h-0">
-              <ComposerGuestRows selected={model.guests.selected} sheet />
+              <ComposerGuestRows selected={model.guests.shown} sheet />
             </SheetRow>
-            <Show when={model.guests.guestListHidden}>
-              <p class="px-3 pb-2 text-xs text-ink-muted">
-                {t('calendar.guestListHidden')}
-              </p>
-            </Show>
-            <Show when={model.guests.readOnlyReason}>
-              {(reason) => (
-                <p class="px-3 pb-2 text-xs text-ink-muted">{reason()}</p>
+            <Show when={model.guests.note}>
+              {(note) => (
+                <p class="px-3 pb-2 text-xs text-ink-muted">{note()}</p>
               )}
             </Show>
           </div>
