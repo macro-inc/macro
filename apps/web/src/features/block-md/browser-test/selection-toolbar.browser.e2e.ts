@@ -575,6 +575,7 @@ for (const theme of ['light', 'dark']) {
     const capture = async (name: string) => {
       await page.screenshot({
         path: join(screenshotDir, `${theme}-${name}.png`),
+        animations: 'disabled',
       });
     };
 
