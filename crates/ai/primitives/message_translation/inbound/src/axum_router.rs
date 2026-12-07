@@ -124,7 +124,7 @@ where
     }
 }
 
-/// Mount `POST /translate/segments`.
+/// Mount `POST /translate`.
 pub fn translation_router<C, M, R, Auth, S>(
     state: TranslationRouterState<C, M, R, Auth>,
 ) -> Router<S>
@@ -136,11 +136,8 @@ where
     S: Send + Sync + Clone + 'static,
 {
     Router::new()
-        .route(
-            "/translate/segments",
-            post(translate_handler::<C, M, R, Auth>),
-        )
-        .layer(DefaultBodyLimit::max(256 * 1024))
+        .route("/translate", post(translate_handler::<C, M, R, Auth>))
+        .layer(DefaultBodyLimit::max(4 * 1024))
         .with_state(state)
 }
 
@@ -163,6 +160,11 @@ impl From<TranslationError> for TranslationFailure {
             TranslationError::Admission(error) => {
                 Self(admission_status(error), "ai_admission_denied")
             }
+            TranslationError::TooLong => Self(StatusCode::PAYLOAD_TOO_LARGE, "message_too_long"),
+            TranslationError::Preparation => Self(
+                StatusCode::SERVICE_UNAVAILABLE,
+                "translation_preparation_unavailable",
+            ),
             TranslationError::Provider => {
                 Self(StatusCode::BAD_GATEWAY, "translation_provider_failed")
             }
@@ -180,15 +182,15 @@ impl IntoResponse for TranslationFailure {
     }
 }
 
-/// Translate segments to an app locale; blocks are validated HTML or null for failed blocks, unless the content is already in the target language.
-#[utoipa::path(post, path = "/translate/segments", operation_id = "translate_message_segments", tag = "translation", request_body = TranslateRequest,
+/// Translate a stored message to an app locale: Markdown or sanitized HTML in the message's own format, or null when it is already in the target language.
+#[utoipa::path(post, path = "/translate", operation_id = "translate_message", tag = "translation", request_body = TranslateRequest,
     responses(
-        (status = 200, description = "Translations or null in input order, or already in the target language", body = TranslateResponse),
+        (status = 200, description = "The translated message, or already in the target language", body = TranslateResponse),
         (status = 400, body = TranslationErrorBody),
         (status = 401, description = "Unauthorized"),
         (status = 404, description = "Source message is missing, deleted, or inaccessible", body = TranslationErrorBody),
         (status = 402, body = TranslationErrorBody),
-        (status = 413, description = "Request exceeds 256 KiB", body = TranslationErrorBody),
+        (status = 413, description = "Request body too large, or message too long to translate", body = TranslationErrorBody),
         (status = 429, description = "Per-user hourly rate limit exceeded"),
         (status = 500, description = "Rate limiter unavailable"),
         (status = 502, body = TranslationErrorBody),

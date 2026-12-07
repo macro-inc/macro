@@ -7,12 +7,10 @@
 import type { TranslationMessage } from './translationMessage';
 
 /**
- * Message-scoped batch request. Each block is one leaf text block as keyed inline HTML.
+ * Translate one stored message; the client sends no content.
  */
 export interface TranslateRequest {
-  /** Keyed inline HTML blocks in display order. */
-  blocks: string[];
-  /** Source message, authorized afresh even when every block is cached. */
+  /** Source message, authorized afresh even when cached. */
   message: TranslationMessage;
   /** App locale code, such as `fr` or `zh-Hant`. */
   targetLanguage: string;

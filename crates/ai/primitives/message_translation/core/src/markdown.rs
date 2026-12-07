@@ -1,0 +1,304 @@
+//! Channel (and Macro-authored email) Markdown: placeholders out, translated
+//! parts checked against the original block shape, placeholders back in.
+//!
+//! Mention and link XML tags, code spans and blocks, images, bare URLs and
+//! link destinations become `<xN/>`; link labels stay translatable. Parts split
+//! at top-level block boundaries.
+use std::ops::Range;
+
+use nom::{
+    IResult, Parser,
+    branch::alt,
+    bytes::complete::tag,
+    character::complete::digit1,
+    combinator::{opt, recognize},
+    sequence::delimited,
+};
+use pulldown_cmark::{CodeBlockKind, Event, LinkType, Options, Parser as Markdown, Tag, TagEnd};
+
+use super::text::{has_letters, url_split};
+
+/// The extensions the app's Markdown import renders.
+fn options() -> Options {
+    Options::ENABLE_TABLES | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_TASKLISTS
+}
+
+/// One part sent to the translator.
+#[derive(Debug)]
+pub(crate) struct Part {
+    /// The payload, with placeholders.
+    pub payload: String,
+    /// False when nothing outside placeholders has a letter.
+    pub has_letters: bool,
+    placeholders: Vec<usize>,
+    shape: Vec<String>,
+}
+
+/// A prepared Markdown message.
+#[derive(Debug)]
+pub(crate) struct Prepared {
+    /// Parts in order.
+    pub parts: Vec<Part>,
+    /// Text before the first part, between parts and after the last.
+    gaps: Vec<String>,
+    originals: Vec<String>,
+}
+
+/// Placeholder ranges in `source`, outermost first, never overlapping.
+fn protected_ranges(source: &str) -> Vec<Range<usize>> {
+    let mut ranges = Vec::new();
+    let mut mention: Option<usize> = None;
+    let mut link: Option<(Range<usize>, usize)> = None;
+    for (event, range) in Markdown::new_ext(source, options()).into_offset_iter() {
+        if let Some((_, inner)) = link.as_mut()
+            && !matches!(event, Event::End(TagEnd::Link))
+        {
+            *inner = (*inner).max(range.end);
+        }
+        match event {
+            Event::Code(_) => ranges.push(range),
+            Event::Start(Tag::CodeBlock(CodeBlockKind::Fenced(_) | CodeBlockKind::Indented))
+            | Event::Start(Tag::Image { .. }) => ranges.push(range),
+            Event::Start(Tag::Link { link_type, .. }) => match link_type {
+                LinkType::Autolink | LinkType::Email => ranges.push(range),
+                LinkType::Inline => link = Some((range.clone(), range.start + 1)),
+                _ => {}
+            },
+            Event::End(TagEnd::Link) => {
+                // `[label](destination "title")`: the destination and title
+                // become one placeholder, the label stays.
+                if let Some((outer, inner)) = link.take()
+                    && source[..outer.end].ends_with(')')
+                    && let Some(open) = source[inner..outer.end].find("](")
+                {
+                    let start = inner + open + 2;
+                    if start < outer.end - 1 {
+                        ranges.push(start..outer.end - 1);
+                    }
+                }
+            }
+            Event::InlineHtml(html) | Event::Html(html) => {
+                let lower = html.trim_start().to_ascii_lowercase();
+                // Markup that reads as a placeholder is protected, so it cannot
+                // be taken for one.
+                if placeholder(&lower).is_ok() || lower.starts_with("</x") {
+                    ranges.push(range);
+                } else if lower.starts_with("</m-") {
+                    if let Some(start) = mention.take() {
+                        ranges.push(start..range.end);
+                    }
+                } else if lower.starts_with("<m-") {
+                    if lower.trim_end().ends_with("/>") {
+                        ranges.push(range);
+                    } else if mention.is_none() {
+                        mention = Some(range.start);
+                    }
+                }
+            }
+            Event::Text(_) if mention.is_none() => {
+                let text = &source[range.clone()];
+                let mut offset = range.start;
+                for (url, part) in url_split(text) {
+                    if url {
+                        ranges.push(offset..offset + part.len());
+                    }
+                    offset += part.len();
+                }
+            }
+            _ => {}
+        }
+    }
+    ranges.sort_by_key(|range| (range.start, std::cmp::Reverse(range.end)));
+    let mut kept: Vec<Range<usize>> = Vec::new();
+    for range in ranges {
+        if kept.last().is_none_or(|last| range.start >= last.end) && range.start < range.end {
+            kept.push(range);
+        }
+    }
+    kept
+}
+
+/// A placeholder token: `<xN/>`, `<xN />` or `<xN></xN>`.
+fn placeholder(input: &str) -> IResult<&str, usize> {
+    let (rest, digits) = alt((
+        delimited(tag("<x"), digit1, (opt(tag(" ")), tag("/>"))),
+        delimited(
+            tag("<x"),
+            digit1,
+            (tag("></x"), recognize(digit1), tag(">")),
+        ),
+    ))
+    .parse(input)?;
+    digits
+        .parse()
+        .map(|index| (rest, index))
+        .map_err(|_| nom::Err::Error(nom::error::Error::new(input, nom::error::ErrorKind::Digit)))
+}
+
+/// Placeholders in order, and the text with each replaced by `replace`.
+fn scan(
+    text: &str,
+    mut replace: impl FnMut(usize) -> Option<String>,
+) -> Option<(Vec<usize>, String)> {
+    let mut found = Vec::new();
+    let mut output = String::with_capacity(text.len());
+    let mut rest = text;
+    while !rest.is_empty() {
+        if let Ok((next, index)) = placeholder(rest) {
+            found.push(index);
+            output.push_str(&replace(index)?);
+            rest = next;
+        } else {
+            let length = rest.chars().next().map_or(1, char::len_utf8);
+            output.push_str(&rest[..length]);
+            rest = &rest[length..];
+        }
+    }
+    Some((found, output))
+}
+
+/// The block structure a translation must keep.
+fn shape(text: &str) -> Vec<String> {
+    let mut shape = Vec::new();
+    for event in Markdown::new_ext(text, options()) {
+        let name = match event {
+            Event::Start(tag) => match tag {
+                Tag::Paragraph => "p".to_owned(),
+                Tag::Heading { level, .. } => format!("{level:?}"),
+                Tag::BlockQuote(_) => "quote".to_owned(),
+                Tag::CodeBlock(_) => "code".to_owned(),
+                Tag::HtmlBlock => "html".to_owned(),
+                Tag::List(start) => if start.is_some() { "ol" } else { "ul" }.to_owned(),
+                Tag::Item => "li".to_owned(),
+                Tag::Table(columns) => format!("table{}", columns.len()),
+                Tag::TableHead => "thead".to_owned(),
+                Tag::TableRow => "tr".to_owned(),
+                Tag::TableCell => "td".to_owned(),
+                _ => continue,
+            },
+            Event::End(
+                TagEnd::Paragraph
+                | TagEnd::Heading(_)
+                | TagEnd::BlockQuote(_)
+                | TagEnd::CodeBlock
+                | TagEnd::HtmlBlock
+                | TagEnd::List(_)
+                | TagEnd::Item
+                | TagEnd::Table
+                | TagEnd::TableHead
+                | TagEnd::TableRow
+                | TagEnd::TableCell,
+            ) => "/".to_owned(),
+            Event::Rule => "hr".to_owned(),
+            Event::TaskListMarker(_) => "task".to_owned(),
+            _ => continue,
+        };
+        shape.push(name);
+    }
+    shape
+}
+
+/// Top-level block ranges of `text`.
+fn top_level_blocks(text: &str) -> Vec<Range<usize>> {
+    let mut blocks = Vec::new();
+    let mut depth = 0_usize;
+    for (event, range) in Markdown::new_ext(text, options()).into_offset_iter() {
+        match event {
+            Event::Start(_) => {
+                if depth == 0 {
+                    blocks.push(range);
+                }
+                depth += 1;
+            }
+            Event::End(_) => depth = depth.saturating_sub(1),
+            Event::Rule | Event::Html(_) if depth == 0 => blocks.push(range),
+            _ => {}
+        }
+    }
+    blocks
+}
+
+/// Replace protected ranges with placeholders and split into parts of at most
+/// `budget` characters at top-level block boundaries (a larger block goes alone).
+pub(crate) fn prepare(source: &str, budget: usize) -> Prepared {
+    let mut payload = String::with_capacity(source.len());
+    let mut originals = Vec::new();
+    let mut position = 0;
+    for range in protected_ranges(source) {
+        payload.push_str(&source[position..range.start]);
+        payload.push_str(&format!("<x{}/>", originals.len()));
+        originals.push(source[range.clone()].to_owned());
+        position = range.end;
+    }
+    payload.push_str(&source[position..]);
+
+    let mut groups: Vec<Range<usize>> = Vec::new();
+    for block in top_level_blocks(&payload) {
+        match groups.last_mut() {
+            Some(group)
+                if payload[group.start..block.end].chars().count() <= budget
+                    && block.start >= group.end =>
+            {
+                group.end = block.end;
+            }
+            _ => groups.push(block),
+        }
+    }
+    let mut gaps = Vec::with_capacity(groups.len() + 1);
+    let mut parts = Vec::with_capacity(groups.len());
+    let mut position = 0;
+    for group in &groups {
+        gaps.push(payload[position..group.start].to_owned());
+        let text = payload[group.clone()].to_owned();
+        let placeholders = scan(&text, |_| Some(String::new()))
+            .map(|(found, _)| found)
+            .unwrap_or_default();
+        let letters =
+            scan(&text, |_| Some(" ".to_owned())).is_some_and(|(_, plain)| has_letters(&plain));
+        parts.push(Part {
+            shape: shape(&text),
+            payload: text,
+            has_letters: letters,
+            placeholders,
+        });
+        position = group.end;
+    }
+    gaps.push(payload[position..].to_owned());
+    Prepared {
+        parts,
+        gaps,
+        originals,
+    }
+}
+
+impl Prepared {
+    fn restore(&self, text: &str) -> Option<(Vec<usize>, String)> {
+        scan(text, |index| self.originals.get(index).cloned())
+    }
+
+    /// The translated part with placeholders restored, when it keeps every
+    /// placeholder exactly once and the original block shape.
+    pub(crate) fn check(&self, part: usize, reply: &str) -> Option<String> {
+        let part = self.parts.get(part)?;
+        let (mut found, restored) = self.restore(reply)?;
+        found.sort_unstable();
+        let mut expected = part.placeholders.clone();
+        expected.sort_unstable();
+        (found == expected && shape(reply) == part.shape).then_some(restored)
+    }
+
+    /// The message with each part replaced by its checked translation, or its
+    /// original where `None`.
+    pub(crate) fn rebuild(&self, translations: &[Option<String>]) -> Option<String> {
+        let mut output = String::new();
+        for (index, part) in self.parts.iter().enumerate() {
+            output.push_str(&self.restore(self.gaps.get(index)?)?.1);
+            match translations.get(index).and_then(Option::as_ref) {
+                Some(translation) => output.push_str(translation),
+                None => output.push_str(&self.restore(&part.payload)?.1),
+            }
+        }
+        output.push_str(&self.restore(self.gaps.last()?)?.1);
+        Some(output)
+    }
+}

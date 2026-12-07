@@ -1076,6 +1076,9 @@ pub async fn build(
                 access: entity_access_service.clone(),
             },
         ),
+        Arc::new(message_translation_outbound::LexicalProtectedRegions(
+            lexical_client.clone(),
+        )),
     ));
     let router = api::build_router(ApiContext {
         db: db.clone(),

@@ -8,6 +8,8 @@ publish = false
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 agent_loop = { workspace = true }
 ai_usage_core = { workspace = true }
+async-trait = { workspace = true }
+lexical_client = { workspace = true }
 macro_user_id = { workspace = true }
 message_translation_core = { workspace = true }
 model_user = { workspace = true }

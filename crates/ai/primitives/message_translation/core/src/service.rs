@@ -1,4 +1,4 @@
-use std::{collections::HashMap, future::Future, str::FromStr, sync::Arc};
+use std::{str::FromStr, sync::Arc, time::Instant};
 
 use ai_billing_core::AiAdmissionService;
 use ai_usage_core::AiFeature;
@@ -11,16 +11,16 @@ use utoipa::ToSchema;
 use uuid::Uuid;
 
 use super::{
-    compact::{Compacted, compact},
-    translator::{TranslatedBlock, Translator},
-    validation::{normalized_text, source_contains, valid_translation},
+    html, markdown,
+    translator::{TranslatedPart, Translator},
 };
 
-/// Change this when the compact wire format sent to translators changes.
-const COMPACT_VERSION: &str = "1";
-// The shared budget in apps/web/src/features/message-translation/AGENTS.md. A
-// single block may exceed it: the client sends an oversized block alone.
-const MAX_BATCH_CHARACTERS: usize = 12_000;
+/// Change this whenever preparation, splitting or rebuild rules change.
+pub const PREPARATION_VERSION: &str = "1";
+/// Characters per provider request; a larger block goes alone.
+const MAX_PART_CHARACTERS: usize = 12_000;
+/// Parts per message, so one long email cannot fan out without bound.
+const MAX_PARTS: usize = 12;
 const MAX_CONCURRENT_MODEL_CALLS: usize = 4;
 
 /// The message whose currently accessible content is being translated.
@@ -56,46 +56,97 @@ impl TranslationMessage {
     }
 }
 
-/// Message-scoped batch request. Each block is one leaf text block as keyed inline HTML.
+/// Translate one stored message; the client sends no content.
 #[derive(Debug, Deserialize, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct TranslateRequest {
-    /// Source message, authorized afresh even when every block is cached.
+    /// Source message, authorized afresh even when cached.
     pub message: TranslationMessage,
-    /// Keyed inline HTML blocks in display order.
-    pub blocks: Vec<String>,
     /// App locale code, such as `fr` or `zh-Hant`.
     pub target_language: String,
 }
 
-/// Ordered results for one request.
-#[derive(Debug, Serialize, ToSchema)]
-#[serde(rename_all = "camelCase")]
-pub struct TranslateResponse {
-    /// True when the model found the content already in the target language;
-    /// every block is then null and the client keeps the original.
-    pub already_in_target: bool,
-    /// Validated HTML or null per block, in input order.
-    pub blocks: Vec<Option<String>>,
+/// The stored representation a message is translated from and rendered as.
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, ToSchema, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ContentFormat {
+    /// Message Markdown with the app's mention and link tags.
+    Markdown,
+    /// Sanitized email HTML.
+    Html,
 }
 
-/// Reads canonical stored text only after current message access succeeds.
+impl ContentFormat {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Markdown => "markdown",
+            Self::Html => "html",
+        }
+    }
+}
+
+/// The translated message, in the format it is stored and rendered in.
+#[derive(Debug, Deserialize, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TranslateResponse {
+    /// True when nothing needed translating; `content` is then null.
+    pub already_in_target: bool,
+    /// The format of `content`.
+    pub format: ContentFormat,
+    /// The translated Markdown or sanitized HTML.
+    pub content: Option<String>,
+}
+
+/// A message's stored content, read after current access succeeds.
+#[derive(Debug)]
+pub struct StoredContent {
+    /// Markdown for channel messages and Macro-authored or plain-text emails, HTML otherwise.
+    pub format: ContentFormat,
+    /// The stored content.
+    pub content: String,
+}
+
+/// Reads stored content only after current message access succeeds.
 #[async_trait::async_trait]
 pub trait TranslationSource: Send + Sync {
-    /// Return the source's stored display-text representations; reject missing or deleted messages.
+    /// Return the content to translate; reject missing or deleted messages.
     async fn load(
         &self,
         user: MacroUserIdStr<'static>,
         message: &TranslationMessage,
-    ) -> Result<Vec<String>, TranslationError>;
+    ) -> Result<StoredContent, TranslationError>;
 }
 
-/// A cache of individual translations. Keys are opaque SHA-256 digests.
+/// An email body with its signature, quoted history and hidden content
+/// replaced by `<x p="N"></x>`, originals in order.
+#[derive(Debug, Deserialize)]
+pub struct ProtectedHtml {
+    /// The body with placeholders.
+    pub html: String,
+    /// Original markup per placeholder.
+    pub regions: Vec<String>,
+}
+
+/// Finds the parts of an email that are never translated.
+#[async_trait::async_trait]
+pub trait ProtectedRegions: Send + Sync {
+    /// Replace protected regions with placeholders.
+    async fn protect(&self, html: &str) -> Result<ProtectedHtml, TranslationError>;
+}
+
+/// A cache of whole-message translations. Keys are opaque SHA-256 digests.
 pub trait TranslationCache: Send + Sync {
     /// Cache lookup, including an absent result.
-    fn get(&self, key: &str) -> impl Future<Output = Result<Option<String>, Self::Err>> + Send;
+    fn get(
+        &self,
+        key: &str,
+    ) -> impl std::future::Future<Output = Result<Option<String>, Self::Err>> + Send;
     /// Persist a translation with an expiry chosen by the adapter.
-    fn put(&self, key: &str, value: &str) -> impl Future<Output = Result<(), Self::Err>> + Send;
+    fn put(
+        &self,
+        key: &str,
+        value: &str,
+    ) -> impl std::future::Future<Output = Result<(), Self::Err>> + Send;
     /// Infrastructure error.
     type Err: std::error::Error + Send + Sync + 'static;
 }
@@ -103,7 +154,7 @@ pub trait TranslationCache: Send + Sync {
 /// Failures exposed without source, prompt, or response content.
 #[derive(Debug, thiserror::Error)]
 pub enum TranslationError {
-    /// Invalid bounds, block structure, source membership, or locale.
+    /// Invalid locale or request.
     #[error("invalid translation request")]
     InvalidRequest,
     /// Missing, deleted, or inaccessible source message.
@@ -112,10 +163,16 @@ pub enum TranslationError {
     /// The owning source service is unavailable.
     #[error("translation source unavailable")]
     Source,
+    /// The message is longer than one translation may be.
+    #[error("message too long to translate")]
+    TooLong,
+    /// The protected-region service is unavailable; nothing is translated without it.
+    #[error("translation preparation unavailable")]
+    Preparation,
     /// AI quota refusal.
     #[error(transparent)]
     Admission(#[from] ai_billing_core::AiAdmissionError),
-    /// Provider failure.
+    /// Provider failure, or a reply that stayed invalid after a retry.
     #[error("translation provider failed")]
     Provider,
     /// Cache unavailable.
@@ -123,240 +180,303 @@ pub enum TranslationError {
     Cache,
 }
 
-/// Authorized translation with per-block caching and one translator call per missed batch.
+/// A message ready for a translator.
+enum Prepared {
+    Markdown(markdown::Prepared),
+    Html(html::Prepared),
+}
+
+/// One part's accepted outcome.
+enum Outcome {
+    Same,
+    Markdown(String),
+    Html(html::Checked),
+}
+
+impl Prepared {
+    fn parts(&self) -> Vec<(&str, bool)> {
+        match self {
+            Self::Markdown(prepared) => prepared
+                .parts
+                .iter()
+                .map(|part| (part.payload.as_str(), part.has_letters))
+                .collect(),
+            Self::Html(prepared) => prepared
+                .parts
+                .iter()
+                .map(|part| (part.payload.as_str(), part.has_letters))
+                .collect(),
+        }
+    }
+
+    fn check(&self, part: usize, reply: &str) -> Option<Outcome> {
+        match self {
+            Self::Markdown(prepared) => prepared.check(part, reply).map(Outcome::Markdown),
+            Self::Html(prepared) => prepared.check(part, reply).map(Outcome::Html),
+        }
+    }
+
+    fn rebuild(&self, outcomes: Vec<Option<Outcome>>) -> Option<String> {
+        match self {
+            Self::Markdown(prepared) => prepared.rebuild(
+                &outcomes
+                    .into_iter()
+                    .map(|outcome| match outcome {
+                        Some(Outcome::Markdown(text)) => Some(text),
+                        _ => None,
+                    })
+                    .collect::<Vec<_>>(),
+            ),
+            Self::Html(prepared) => prepared.rebuild(
+                outcomes
+                    .into_iter()
+                    .map(|outcome| match outcome {
+                        Some(Outcome::Html(checked)) => Some(checked),
+                        _ => None,
+                    })
+                    .collect(),
+            ),
+        }
+    }
+}
+
+/// Authorized whole-message translation: cache, preparation, parts, checks, rebuild.
 pub struct TranslationService<C, T> {
     cache: C,
     translator: T,
     admission: Arc<dyn AiAdmissionService>,
     source: Arc<dyn TranslationSource>,
+    regions: Arc<dyn ProtectedRegions>,
     model_slots: Semaphore,
 }
 
 impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
-    /// Bind the cache, translator, admission service, and authorized source reader.
+    /// Bind the cache, translator, admission service, source reader and region finder.
     pub fn new(
         cache: C,
         translator: T,
         admission: Arc<dyn AiAdmissionService>,
         source: Arc<dyn TranslationSource>,
+        regions: Arc<dyn ProtectedRegions>,
     ) -> Self {
         Self {
             cache,
             translator,
             admission,
             source,
+            regions,
             model_slots: Semaphore::new(MAX_CONCURRENT_MODEL_CALLS),
         }
     }
 
-    /// Validate current access and source membership before any cache or model operation.
-    #[tracing::instrument(name = "translate.segments", skip_all, err, fields(
+    /// Authorize, then answer from the cache or translate the stored content.
+    #[tracing::instrument(name = "translation.translate", skip_all, err, fields(
         message_type = request.message.kind(),
         message_id = %request.message.id(),
-        block_count = request.blocks.len() as i64,
-        failed_blocks = tracing::field::Empty,
-        character_count = tracing::field::Empty,
         target_language = tracing::field::Empty,
         model = T::IDENTITY.model,
-        sent_characters = tracing::field::Empty,
-        skipped_blocks = tracing::field::Empty,
-        cache_hits = tracing::field::Empty,
-        cache_misses = tracing::field::Empty,
+        format = tracing::field::Empty,
+        cache_hit = tracing::field::Empty,
+        part_count = tracing::field::Empty,
+        characters_before = tracing::field::Empty,
+        characters_after = tracing::field::Empty,
+        placeholder_count = tracing::field::Empty,
+        provider_latency_ms = tracing::field::Empty,
         retries = tracing::field::Empty,
-        already_in_target = tracing::field::Empty
+        outcome = tracing::field::Empty,
     ))]
     pub async fn translate(
         &self,
         user: MacroUserIdStr<'static>,
         request: TranslateRequest,
     ) -> Result<TranslateResponse, TranslationError> {
+        let span = tracing::Span::current();
         let language = Language::from_str(&request.target_language)
             .map_err(|_| TranslationError::InvalidRequest)?;
-        let characters = request
-            .blocks
-            .iter()
-            .map(|block| block.chars().count())
-            .sum::<usize>();
-        let batch =
-            serde_json::to_string(&request.blocks).map_err(|_| TranslationError::InvalidRequest)?;
-        if request.blocks.len() > 1 && batch.encode_utf16().count() > MAX_BATCH_CHARACTERS {
-            return Err(TranslationError::InvalidRequest);
-        }
-        let source = self.source.load(user.clone(), &request.message).await?;
-        let sources = source
-            .iter()
-            .map(|text| normalized_text(text))
-            .collect::<Vec<_>>();
-        if !request
-            .blocks
-            .iter()
-            .all(|block| source_contains(block, &sources))
-        {
-            return Err(TranslationError::InvalidRequest);
-        }
-        let span = tracing::Span::current();
         span.record("target_language", language.as_str());
-        span.record("character_count", characters as i64);
-        let mut hits = 0_u64;
-        let mut retries = 0_u8;
-        let mut misses = Vec::new();
-        let mut results = vec![None; request.blocks.len()];
-        let mut failures = 0_usize;
-        let mut seen = HashMap::new();
-        let mut originals = Vec::with_capacity(request.blocks.len());
-        for (index, block) in request.blocks.iter().enumerate() {
-            let key = cache_key::<T>(&request.message, block, language)?;
-            if let Some(&original) = seen.get(&key) {
-                originals.push(original);
-                continue;
-            }
-            originals.push(index);
-            seen.insert(key.clone(), index);
-            if let Some(value) = self
-                .cache
-                .get(&key)
-                .await
-                .map_err(|_| TranslationError::Cache)?
-            {
-                results[index] = Some(value);
-                hits += 1;
-            } else {
-                misses.push((index, key));
-            }
+        let stored = self.source.load(user.clone(), &request.message).await?;
+        span.record("format", stored.format.as_str());
+        let key = cache_key::<T>(&request.message, &stored, language);
+        let cached = self
+            .cache
+            .get(&key)
+            .await
+            .map_err(|_| TranslationError::Cache)?
+            .and_then(|value| serde_json::from_str::<TranslateResponse>(&value).ok());
+        span.record("cache_hit", cached.is_some());
+        if let Some(response) = cached {
+            span.record("outcome", outcome_name(&response));
+            return Ok(response);
         }
-        span.record("cache_hits", hits as i64);
-        span.record("cache_misses", misses.len() as i64);
-        span.record("retries", retries as i64);
-        // Letterless blocks come back unchanged without a provider call.
-        let mut skipped = 0_u64;
-        let mut pending = Vec::with_capacity(misses.len());
-        for (index, key) in misses {
-            let compacted =
-                compact(&request.blocks[index]).ok_or(TranslationError::InvalidRequest)?;
-            if compacted.has_letters {
-                pending.push((index, key, compacted));
-            } else {
-                results[index] = Some(request.blocks[index].clone());
-                skipped += 1;
+
+        let prepared = match stored.format {
+            ContentFormat::Markdown => {
+                Prepared::Markdown(markdown::prepare(&stored.content, MAX_PART_CHARACTERS))
             }
-        }
-        span.record("skipped_blocks", skipped as i64);
-        if !pending.is_empty() {
-            let blocks = pending
+            ContentFormat::Html => {
+                let protected = self.regions.protect(&stored.content).await?;
+                Prepared::Html(
+                    html::prepare(&protected.html, &protected.regions, MAX_PART_CHARACTERS)
+                        .ok_or(TranslationError::TooLong)?,
+                )
+            }
+        };
+        let parts = prepared.parts();
+        span.record("part_count", parts.len() as i64);
+        span.record("characters_before", stored.content.chars().count() as i64);
+        span.record(
+            "characters_after",
+            parts
                 .iter()
-                .map(|(_, _, compacted)| compacted.html.clone())
-                .collect::<Vec<_>>();
-            span.record(
-                "sent_characters",
-                blocks
-                    .iter()
-                    .map(|block| block.chars().count())
-                    .sum::<usize>() as i64,
-            );
-            // The bound is shared by requests, not multiplied by each caller's batch size.
-            let _slot = self
-                .model_slots
-                .acquire()
-                .await
-                .map_err(|_| TranslationError::Provider)?;
-            let mut translated = None;
-            for attempt in 0..=1 {
-                self.admission
-                    .admit(&user, AiFeature::MessageTranslation)
-                    .await?;
-                let reply = self
-                    .translator
-                    .translate(user.clone(), &blocks, language)
+                .filter(|(_, letters)| *letters)
+                .map(|(payload, _)| payload.chars().count())
+                .sum::<usize>() as i64,
+        );
+        span.record(
+            "placeholder_count",
+            parts
+                .iter()
+                .map(|(payload, _)| payload.matches("<x").count())
+                .sum::<usize>() as i64,
+        );
+        if parts.len() > MAX_PARTS {
+            span.record("outcome", "too_long");
+            return Err(TranslationError::TooLong);
+        }
+
+        let started = Instant::now();
+        let results = futures::future::join_all(parts.iter().enumerate().map(
+            |(index, (payload, letters))| {
+                self.translate_part(
+                    &user,
+                    &prepared,
+                    index,
+                    payload,
+                    *letters,
+                    stored.format,
+                    language,
+                )
+            },
+        ))
+        .await;
+        span.record("provider_latency_ms", started.elapsed().as_millis() as i64);
+        let mut outcomes = Vec::with_capacity(results.len());
+        let mut retries = 0_u64;
+        for result in results {
+            let (outcome, retried) = result.inspect_err(|_| {
+                span.record("outcome", "failed");
+            })?;
+            retries += u64::from(retried);
+            outcomes.push(outcome);
+        }
+        span.record("retries", retries as i64);
+
+        let already_in_target = outcomes
+            .iter()
+            .all(|outcome| matches!(outcome, Outcome::Same));
+        let content = if already_in_target {
+            None
+        } else {
+            Some(
+                prepared
+                    .rebuild(outcomes.into_iter().map(Some).collect())
+                    .ok_or_else(|| {
+                        span.record("outcome", "failed");
+                        TranslationError::Provider
+                    })?,
+            )
+        };
+        let response = TranslateResponse {
+            already_in_target,
+            format: stored.format,
+            content,
+        };
+        span.record("outcome", outcome_name(&response));
+        let value = serde_json::to_string(&response).map_err(|_| TranslationError::Cache)?;
+        self.cache
+            .put(&key, &value)
+            .await
+            .map_err(|_| TranslationError::Cache)?;
+        Ok(response)
+    }
+
+    /// One part: no letters needs no call; otherwise up to two attempts, each
+    /// admitted and checked. Returns the outcome and whether it was retried.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "per-part state for one call site"
+    )]
+    async fn translate_part(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        prepared: &Prepared,
+        index: usize,
+        payload: &str,
+        letters: bool,
+        format: ContentFormat,
+        language: Language,
+    ) -> Result<(Outcome, bool), TranslationError> {
+        if !letters {
+            return Ok((Outcome::Same, false));
+        }
+        for attempt in 0..2 {
+            self.admission
+                .admit(user, AiFeature::MessageTranslation)
+                .await?;
+            // The bound is shared by requests, not multiplied by each message's parts.
+            let reply = {
+                let _slot = self
+                    .model_slots
+                    .acquire()
                     .await
                     .map_err(|_| TranslationError::Provider)?;
-                if let Some(reply) = reply.filter(|reply| reply.len() == blocks.len()) {
-                    translated = Some(reply);
-                    break;
-                }
-                if attempt == 0 {
-                    retries = 1;
-                    span.record("retries", retries as i64);
-                }
-            }
-            // An unusable reply leaves every block original. An invalid individual
-            // block does not discard its valid siblings or enter the cache.
-            // Content already in the target language is cached as itself, so a
-            // repeat request reports the same without a provider call.
-            let replies = translated
-                .map(|reply| reply.into_iter().map(Some).collect::<Vec<_>>())
-                .unwrap_or_else(|| pending.iter().map(|_| None).collect());
-            for ((index, key, compacted), reply) in pending.into_iter().zip(replies) {
-                let original = &request.blocks[index];
-                let valid = match reply {
-                    Some(TranslatedBlock::AlreadyInTarget { .. }) => Some(original.clone()),
-                    Some(TranslatedBlock::Translated { html, .. }) => {
-                        restored(&compacted, original, &html)
-                    }
-                    None => None,
-                };
-                if let Some(value) = valid {
-                    self.cache
-                        .put(&key, &value)
-                        .await
-                        .map_err(|_| TranslationError::Cache)?;
-                    results[index] = Some(value);
-                } else {
-                    failures += 1;
-                }
+                self.translator
+                    .translate(user.clone(), payload, format, language)
+                    .await
+                    .map_err(|_| TranslationError::Provider)?
+            };
+            let outcome = match reply {
+                Some(TranslatedPart::AlreadyInTarget) => Some(Outcome::Same),
+                Some(TranslatedPart::Translated(text)) if text == payload => Some(Outcome::Same),
+                Some(TranslatedPart::Translated(text)) => prepared.check(index, &text),
+                None => None,
+            };
+            if let Some(outcome) = outcome {
+                return Ok((outcome, attempt > 0));
             }
         }
-        for (index, original) in originals.into_iter().enumerate() {
-            if index != original {
-                results[index] = results[original].clone();
-            }
-        }
-        span.record("failed_blocks", failures as i64);
-        let already_in_target = results
-            .iter()
-            .zip(&request.blocks)
-            .all(|(result, block)| result.as_deref() == Some(block.as_str()));
-        span.record("already_in_target", already_in_target);
-        if already_in_target {
-            results.fill(None);
-        }
-        Ok(TranslateResponse {
-            already_in_target,
-            blocks: results,
-        })
+        Err(TranslationError::Provider)
     }
 }
 
-/// The reply with every index restored, when it keeps the original's key tree.
-/// An unchanged copy is the original itself, so it still reads as already in
-/// the target language.
-fn restored(compacted: &Compacted, original: &str, reply: &str) -> Option<String> {
-    if reply == compacted.html {
-        return Some(original.to_owned());
+fn outcome_name(response: &TranslateResponse) -> &'static str {
+    if response.already_in_target {
+        "already_in_target"
+    } else {
+        "translated"
     }
-    compacted
-        .restore(reply)
-        .filter(|value| valid_translation(original, value))
 }
 
 fn cache_key<T: Translator>(
     message: &TranslationMessage,
-    block: &str,
+    stored: &StoredContent,
     language: Language,
-) -> Result<String, TranslationError> {
-    let block = serde_json::to_string(block).map_err(|_| TranslationError::InvalidRequest)?;
+) -> String {
     let id = message.id().to_string();
+    let content = format!("{:x}", Sha256::digest(stored.content.as_bytes()));
     let mut digest = Sha256::new();
     for part in [
-        COMPACT_VERSION,
+        PREPARATION_VERSION,
         T::IDENTITY.model,
         T::IDENTITY.version,
         message.kind(),
         &id,
+        stored.format.as_str(),
         language.as_str(),
-        &block,
+        &content,
     ] {
         digest.update((part.len() as u64).to_be_bytes());
         digest.update(part.as_bytes());
     }
-    Ok(format!("message-translation:{:x}", digest.finalize()))
+    format!("message-translation:{:x}", digest.finalize())
 }

@@ -4,15 +4,18 @@
  * Document Cognition Service
  * OpenAPI spec version: 1.0.0
  */
-import type { TranslateResponseBlocksItem } from './translateResponseBlocksItem';
+
+import type { ContentFormat } from './contentFormat';
+import type { TranslateResponseContent } from './translateResponseContent';
 
 /**
- * Ordered results for one request.
+ * The translated message, in the format it is stored and rendered in.
  */
 export interface TranslateResponse {
-  /** True when the model found the content already in the target language;
-every block is then null and the client keeps the original. */
+  /** True when nothing needed translating; `content` is then null. */
   alreadyInTarget: boolean;
-  /** Validated HTML or null per block, in input order. */
-  blocks: TranslateResponseBlocksItem[];
+  /** The translated Markdown or sanitized HTML. */
+  content?: TranslateResponseContent;
+  /** The format of `content`. */
+  format: ContentFormat;
 }

@@ -3753,11 +3753,11 @@
         }
       }
     },
-    "/translate/segments": {
+    "/translate": {
       "post": {
         "tags": ["translation"],
-        "summary": "Translate segments to an app locale; blocks are validated HTML or null for failed blocks, unless the content is already in the target language.",
-        "operationId": "translate_message_segments",
+        "summary": "Translate a stored message to an app locale: Markdown or sanitized HTML in the message's own format, or null when it is already in the target language.",
+        "operationId": "translate_message",
         "requestBody": {
           "content": {
             "application/json": {
@@ -3770,7 +3770,7 @@
         },
         "responses": {
           "200": {
-            "description": "Translations or null in input order, or already in the target language",
+            "description": "The translated message, or already in the target language",
             "content": {
               "application/json": {
                 "schema": {
@@ -3813,7 +3813,7 @@
             }
           },
           "413": {
-            "description": "Request exceeds 256 KiB",
+            "description": "Request body too large, or message too long to translate",
             "content": {
               "application/json": {
                 "schema": {
@@ -5138,6 +5138,11 @@
           }
         ],
         "description": "What a key names, for display."
+      },
+      "ContentFormat": {
+        "type": "string",
+        "description": "The stored representation a message is translated from and rendered as.",
+        "enum": ["markdown", "html"]
       },
       "ConversationRecord": {
         "type": "object",
@@ -8812,19 +8817,12 @@
       },
       "TranslateRequest": {
         "type": "object",
-        "description": "Message-scoped batch request. Each block is one leaf text block as keyed inline HTML.",
-        "required": ["message", "blocks", "targetLanguage"],
+        "description": "Translate one stored message; the client sends no content.",
+        "required": ["message", "targetLanguage"],
         "properties": {
-          "blocks": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            },
-            "description": "Keyed inline HTML blocks in display order."
-          },
           "message": {
             "$ref": "#/components/schemas/TranslationMessage",
-            "description": "Source message, authorized afresh even when every block is cached."
+            "description": "Source message, authorized afresh even when cached."
           },
           "targetLanguage": {
             "type": "string",
@@ -8835,19 +8833,20 @@
       },
       "TranslateResponse": {
         "type": "object",
-        "description": "Ordered results for one request.",
-        "required": ["alreadyInTarget", "blocks"],
+        "description": "The translated message, in the format it is stored and rendered in.",
+        "required": ["alreadyInTarget", "format"],
         "properties": {
           "alreadyInTarget": {
             "type": "boolean",
-            "description": "True when the model found the content already in the target language;\nevery block is then null and the client keeps the original."
+            "description": "True when nothing needed translating; `content` is then null."
           },
-          "blocks": {
-            "type": "array",
-            "items": {
-              "type": ["string", "null"]
-            },
-            "description": "Validated HTML or null per block, in input order."
+          "content": {
+            "type": ["string", "null"],
+            "description": "The translated Markdown or sanitized HTML."
+          },
+          "format": {
+            "$ref": "#/components/schemas/ContentFormat",
+            "description": "The format of `content`."
           }
         }
       },

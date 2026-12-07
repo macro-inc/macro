@@ -6,7 +6,7 @@ use entity_access_core::{models::AccessError, ports::EntityAccessService};
 use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 use message_translation_core::{
-    TranslationError, TranslationMessage, TranslationSource, source_text,
+    ContentFormat, StoredContent, TranslationError, TranslationMessage, TranslationSource,
 };
 use messages_core::{
     api::MessageServiceApi, models::MessageParent, ports::MessageError, service::MessageView,
@@ -40,7 +40,7 @@ impl<E: MessageBodyReader, A: EntityAccessService> TranslationSource
         &self,
         user: MacroUserIdStr<'static>,
         message: &TranslationMessage,
-    ) -> Result<Vec<String>, TranslationError> {
+    ) -> Result<StoredContent, TranslationError> {
         match message {
             TranslationMessage::Channel { id } => {
                 let Some(MessageParent::Channel(parent)) =
@@ -66,7 +66,10 @@ impl<E: MessageBodyReader, A: EntityAccessService> TranslationSource
                 if message.deleted_at.is_some() {
                     return Err(TranslationError::NotFound);
                 }
-                Ok(vec![source_text::markdown_text(&message.content)])
+                Ok(StoredContent {
+                    format: ContentFormat::Markdown,
+                    content: message.content,
+                })
             }
             TranslationMessage::Email { id } => {
                 let body = self
@@ -77,18 +80,22 @@ impl<E: MessageBodyReader, A: EntityAccessService> TranslationSource
                         MessageBodyError::NotFound => TranslationError::NotFound,
                         MessageBodyError::Unavailable => TranslationError::Source,
                     })?;
-                let mut sources = Vec::new();
-                if let Some(text) = body.body_text {
-                    sources.push(source_text::markdown_text(&text));
-                    sources.push(text);
+                // The same representation the email view renders by default.
+                match (body.body_macro, body.body_html_sanitized, body.body_text) {
+                    (Some(markdown), _, _) => Ok(StoredContent {
+                        format: ContentFormat::Markdown,
+                        content: markdown,
+                    }),
+                    (None, Some(html), _) => Ok(StoredContent {
+                        format: ContentFormat::Html,
+                        content: html,
+                    }),
+                    (None, None, Some(text)) => Ok(StoredContent {
+                        format: ContentFormat::Markdown,
+                        content: text,
+                    }),
+                    (None, None, None) => Err(TranslationError::NotFound),
                 }
-                if let Some(html) = body.body_html_sanitized {
-                    sources.push(source_text::html_text(&html));
-                }
-                if let Some(markdown) = body.body_macro {
-                    sources.push(source_text::markdown_text(&markdown));
-                }
-                Ok(sources)
             }
         }
     }

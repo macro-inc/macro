@@ -1,10 +1,13 @@
 #![deny(missing_docs)]
-//! Display-only message translation: source authorization, validation,
-//! compaction, cache identity, batching and the translator and cache ports. No I/O.
-mod compact;
+//! Display-only message translation: authorized loading, cache, preparation
+//! (placeholders, indexed HTML, parts), validation and parse-based rebuild,
+//! behind the translator, source, region and cache ports. No I/O.
+mod html;
+mod markdown;
 mod service;
-pub mod source_text;
+mod text;
 mod translator;
-mod validation;
 pub use service::*;
 pub use translator::*;
+#[cfg(test)]
+mod test;

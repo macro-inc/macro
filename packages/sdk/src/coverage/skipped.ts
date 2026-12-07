@@ -249,7 +249,7 @@ export const cognitionExcluded = [
   'generateDatabaseQuery',
   'setPricingHandler',
   // Display-only message translation belongs to the web reader.
-  'translateMessageSegments',
+  'translateMessage',
   'updateToolCall',
   'updateToolResponse',
 ] as const satisfies readonly (keyof CognitionSdk)[];

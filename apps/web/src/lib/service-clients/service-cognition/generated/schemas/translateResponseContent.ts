@@ -5,4 +5,7 @@
  * OpenAPI spec version: 1.0.0
  */
 
-export type TranslateResponseBlocksItem = string | null;
+/**
+ * The translated Markdown or sanitized HTML.
+ */
+export type TranslateResponseContent = string | null;

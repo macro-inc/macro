@@ -682,6 +682,11 @@ export type ConnectorTarget = {
     url: string;
 };
 
+/**
+ * The stored representation a message is translated from and rendered as.
+ */
+export type ContentFormat = 'markdown' | 'html';
+
 export type ConversationRecord = {
     chat_id: string;
     messages: Array<MessageWithAttachments>;
@@ -2748,15 +2753,11 @@ export type TrackImportOutcome = 'staged' | 'recorded_imported' | 'already_impor
 export type TrackImportStatus = 'staged' | 'imported';
 
 /**
- * Message-scoped batch request. Each block is one leaf text block as keyed inline HTML.
+ * Translate one stored message; the client sends no content.
  */
 export type TranslateRequest = {
     /**
-     * Keyed inline HTML blocks in display order.
-     */
-    blocks: Array<string>;
-    /**
-     * Source message, authorized afresh even when every block is cached.
+     * Source message, authorized afresh even when cached.
      */
     message: TranslationMessage;
     /**
@@ -2766,18 +2767,21 @@ export type TranslateRequest = {
 };
 
 /**
- * Ordered results for one request.
+ * The translated message, in the format it is stored and rendered in.
  */
 export type TranslateResponse = {
     /**
-     * True when the model found the content already in the target language;
-     * every block is then null and the client keeps the original.
+     * True when nothing needed translating; `content` is then null.
      */
     alreadyInTarget: boolean;
     /**
-     * Validated HTML or null per block, in input order.
+     * The translated Markdown or sanitized HTML.
      */
-    blocks: Array<string | null>;
+    content?: string | null;
+    /**
+     * The format of `content`.
+     */
+    format: ContentFormat;
 };
 
 /**
@@ -5190,14 +5194,14 @@ export type StartManagedConnectorConnectResponses = {
 
 export type StartManagedConnectorConnectResponse = StartManagedConnectorConnectResponses[keyof StartManagedConnectorConnectResponses];
 
-export type TranslateMessageSegmentsData = {
+export type TranslateMessageData = {
     body: TranslateRequest;
     path?: never;
     query?: never;
-    url: '/translate/segments';
+    url: '/translate';
 };
 
-export type TranslateMessageSegmentsErrors = {
+export type TranslateMessageErrors = {
     400: TranslationErrorBody;
     /**
      * Unauthorized
@@ -5209,7 +5213,7 @@ export type TranslateMessageSegmentsErrors = {
      */
     404: TranslationErrorBody;
     /**
-     * Request exceeds 256 KiB
+     * Request body too large, or message too long to translate
      */
     413: TranslationErrorBody;
     /**
@@ -5224,16 +5228,16 @@ export type TranslateMessageSegmentsErrors = {
     503: TranslationErrorBody;
 };
 
-export type TranslateMessageSegmentsError = TranslateMessageSegmentsErrors[keyof TranslateMessageSegmentsErrors];
+export type TranslateMessageError = TranslateMessageErrors[keyof TranslateMessageErrors];
 
-export type TranslateMessageSegmentsResponses = {
+export type TranslateMessageResponses = {
     /**
-     * Translations or null in input order, or already in the target language
+     * The translated message, or already in the target language
      */
     200: TranslateResponse;
 };
 
-export type TranslateMessageSegmentsResponse = TranslateMessageSegmentsResponses[keyof TranslateMessageSegmentsResponses];
+export type TranslateMessageResponse = TranslateMessageResponses[keyof TranslateMessageResponses];
 
 export type FetchWebPageData = {
     body: WebFetch;
