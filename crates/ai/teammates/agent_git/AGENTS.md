@@ -3,7 +3,8 @@
 One bare git repo per agent teammate, served over smart HTTP behind Macro auth.
 Create seeds it from `packages/starter-agent/` (embedded by `build.rs`). Brain
 migrations are only indexed here after each push, never run; operator CLI:
-`cargo run -p agent_git_cli --bin brain-migrations`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md), [`cli`](cli/AGENTS.md).
+`cargo run -p agent_git_cli --bin brain-migrations -- --help` (requires
+`--env <dev|prod>` for reads). Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md), [`cli`](cli/AGENTS.md).
 
 ## Checks
 

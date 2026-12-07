@@ -5,12 +5,13 @@ version = "0.1.0"
 publish = false
 [[bin]]
 name = "brain-migrations"
-path = "src/bin/brain_migrations.rs"
+path = "src/bin/brain_migrations/main.rs"
 
 [dependencies]
 agent_git_core = {workspace = true }
 agent_git_outbound = {workspace = true, features = ["client"]}
 clap = {workspace = true, features = ["derive"]}
+macro_env = { workspace = true }
 macro_user_id = {workspace = true}
 rootcause = {workspace = true, features = ["compat-anyhow1"]}
 serde_json = {workspace = true}

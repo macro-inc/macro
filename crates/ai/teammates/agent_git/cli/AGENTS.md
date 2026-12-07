@@ -5,7 +5,9 @@ Command-line entry points that compose the agent git family layers. Family guide
 ## Start here
 
 - `Cargo.toml` lists the declared binary names.
-- `src/` contains the entry points and their command arguments.
+- `src/bin/` contains the composition roots and CLI inbound modules.
+- `brain-migrations` requires `--env <dev|prod>` and the selected environment's
+  internal API key file.
 
 ## Boundaries
 

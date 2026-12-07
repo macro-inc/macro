@@ -134,11 +134,14 @@ answered.
 
 ## CLI
 
-`brain-migrations` (`crates/ai/teammates/agent_git`, `--features cli`, internal key, one
-environment), read only:
+`cargo run -p agent_git_cli --bin brain-migrations -- --env <dev|prod>
+--internal-api-key-file <path> <command>` reads the selected deployment. Use
+the internal key for that deployment. The command uses the fixed agent git
+service URL selected by `--env`. Existing `ENVIRONMENT` and
+`OVERRIDE_AGENT_GIT_SERVICE_URL` settings leave that selection unchanged.
 
-- `status <agent>`: one teammate's answers.
-- `unanswered <NN> [--limit N]`: teammates that haven't answered.
+- `status <agent>` prints one teammate's answers as JSON.
+- `unanswered <NN> [--limit N]` prints one ID per line for teammates who haven't answered.
 
 There is no server-side request or remind: the runtime raises pending
 migrations itself.

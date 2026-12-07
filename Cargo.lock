@@ -872,6 +872,7 @@ dependencies = [
  "macro_authorization_inbound",
  "macro_authorization_outbound",
  "macro_db_migrator",
+ "macro_env",
  "macro_user_id",
  "opentelemetry",
  "opentelemetry_sdk",
