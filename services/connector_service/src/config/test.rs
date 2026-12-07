@@ -1,0 +1,336 @@
+use std::sync::{Mutex, MutexGuard};
+
+use macro_config::MacroConfigError;
+
+use super::*;
+
+const PARTITION: &str = "0123456789abcdef0123456789abcdef";
+
+/// Every variable `Config` reads, cleared for each loading test.
+const KEYS: &[&str] = &[
+    "APP_SECRETS_JSON",
+    "ENVIRONMENT",
+    "PORT",
+    "PUBLIC_PORT",
+    "CONNECTOR_DATABASE_URL",
+    "DATABASE_MAX_CONNECTIONS",
+    "REFRESH_LOCK_MAX_CONNECTIONS",
+    "CONNECTOR_KMS_KEY_ID",
+    "CONNECTOR_SECRET_IDS",
+    "CONNECTOR_LOCAL_SECRETS_FILE",
+    "CONNECTOR_CIMD_PARTITIONS",
+    "LOCAL_AWS_URL",
+    "SESSION_TTL_SECS",
+    "REFRESH_EARLY_SECS",
+    "REFRESH_INTERVAL_SECS",
+    "CONNECTOR_TEMPORARY_SKIP_CORE_CHECK",
+    "REFRESH_HORIZON_SECS",
+    "REFRESH_BATCH",
+    "EXPIRE_INTERVAL_SECS",
+    "DELIVER_INTERVAL_SECS",
+    "DELIVER_BATCH",
+];
+
+static ENV_LOCK: Mutex<()> = Mutex::new(());
+
+/// Holds the process environment for one test: clears `KEYS`, restores them
+/// on drop.
+struct Env {
+    saved: Vec<(&'static str, Option<String>)>,
+    _lock: MutexGuard<'static, ()>,
+}
+
+impl Env {
+    fn clear() -> Env {
+        let lock = ENV_LOCK
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner());
+        let saved = KEYS
+            .iter()
+            .map(|&key| {
+                let value = macro_env_var::maybe_read_env(key);
+                // SAFETY: ENV_LOCK serializes every test that touches the
+                // environment; no other test in this binary reads it.
+                unsafe { std::env::remove_var(key) };
+                (key, value)
+            })
+            .collect();
+        Env { saved, _lock: lock }
+    }
+
+    fn set(&self, key: &'static str, value: &str) {
+        // SAFETY: as in `clear`.
+        unsafe { std::env::set_var(key, value) };
+    }
+
+    /// The smallest environment a hosted deployment boots with.
+    fn hosted_minimum(&self) {
+        self.set("ENVIRONMENT", "dev");
+        self.set("CONNECTOR_DATABASE_URL", "postgres://fake/connector");
+        self.set("CONNECTOR_KMS_KEY_ID", "alias/fake-connector");
+        self.set("CONNECTOR_SECRET_IDS", r#"["connector/dev/service"]"#);
+    }
+}
+
+impl Drop for Env {
+    fn drop(&mut self) {
+        for (key, value) in self.saved.drain(..) {
+            // SAFETY: as in `clear`.
+            unsafe {
+                match value {
+                    Some(value) => std::env::set_var(key, value),
+                    None => std::env::remove_var(key),
+                }
+            }
+        }
+    }
+}
+
+fn missing(key: &'static str) -> String {
+    MacroConfigError::MissingRequiredValue(key).to_string()
+}
+
+#[test]
+fn a_missing_database_url_fails_naming_it() {
+    let env = Env::clear();
+    env.hosted_minimum();
+    // SAFETY: as in `Env::clear`.
+    unsafe { std::env::remove_var("CONNECTOR_DATABASE_URL") };
+
+    let error = Config::from_env().err().map(|e| e.to_string());
+    assert_eq!(error, Some(missing("CONNECTOR_DATABASE_URL")));
+}
+
+#[test]
+fn a_missing_kms_key_fails_naming_it() {
+    let env = Env::clear();
+    env.hosted_minimum();
+    // SAFETY: as in `Env::clear`.
+    unsafe { std::env::remove_var("CONNECTOR_KMS_KEY_ID") };
+
+    let error = Config::from_env().err().map(|e| e.to_string());
+    assert_eq!(error, Some(missing("CONNECTOR_KMS_KEY_ID")));
+}
+
+#[test]
+fn the_hosted_minimum_loads_with_defaults() {
+    let env = Env::clear();
+    env.hosted_minimum();
+
+    let settings = Config::from_env()
+        .expect("config loads")
+        .settings()
+        .expect("settings check");
+    assert!(matches!(settings.environment, Environment::Develop));
+    assert_eq!((settings.private_port, settings.public_port), (8080, 18080));
+    assert_eq!(
+        settings.secrets,
+        SecretsSource::Aws(vec!["connector/dev/service".to_owned()])
+    );
+    assert!(settings.cimd_partitions.is_empty());
+    assert!(!settings.skip_core_check);
+    assert_eq!(
+        settings.refresh,
+        Every {
+            interval: Duration::from_secs(60),
+            batch: 100
+        }
+    );
+}
+
+#[test]
+fn cimd_partitions_load_as_a_json_array() {
+    let env = Env::clear();
+    env.hosted_minimum();
+    env.set("CONNECTOR_CIMD_PARTITIONS", &format!(r#"["{PARTITION}"]"#));
+
+    let settings = Config::from_env()
+        .expect("config loads")
+        .settings()
+        .expect("settings check");
+    let partitions: Vec<&str> = settings
+        .cimd_partitions
+        .iter()
+        .map(CimdPartition::as_str)
+        .collect();
+    assert_eq!(partitions, vec![PARTITION]);
+}
+
+#[test]
+fn a_malformed_cimd_partition_fails_the_load() {
+    let env = Env::clear();
+    env.hosted_minimum();
+    env.set(
+        "CONNECTOR_CIMD_PARTITIONS",
+        r#"["0123456789ABCDEF0123456789ABCDEF"]"#,
+    );
+
+    let error = Config::from_env().err().map(|e| e.to_string());
+    assert!(
+        error
+            .as_deref()
+            .is_some_and(|e| e.contains("CONNECTOR_CIMD_PARTITIONS")),
+        "{error:?}"
+    );
+}
+
+#[test]
+fn cimd_partitions_are_32_lowercase_hex() {
+    assert!(CimdPartition::try_from(PARTITION.to_owned()).is_ok());
+    for bad in [
+        "",
+        "0123",
+        &PARTITION.to_uppercase(),
+        &format!("{PARTITION}0"),
+        "g123456789abcdef0123456789abcdef",
+    ] {
+        assert!(
+            matches!(
+                CimdPartition::try_from(bad.to_owned()),
+                Err(ConfigError::CimdPartition(text)) if text == bad
+            ),
+            "{bad}"
+        );
+    }
+}
+
+/// A config as loaded locally from a secrets file, for the checks below.
+fn local_config() -> Config {
+    Config {
+        environment: Environment::Local,
+        port: 8080,
+        public_port: 18080,
+        connector_database_url: ConnectorDatabaseUrl::new_testing("postgres://fake/connector"),
+        database_max_connections: 10,
+        refresh_lock_max_connections: 5,
+        connector_kms_key_id: ConnectorKmsKeyId::new_testing("alias/fake-connector"),
+        connector_secret_ids: None,
+        connector_local_secrets_file: Some(PathBuf::from("secrets.example.json")),
+        connector_cimd_partitions: Vec::new(),
+        local_aws_url: None,
+        session_ttl_secs: 600,
+        refresh_early_secs: 120,
+        refresh_interval_secs: 60,
+        connector_temporary_skip_core_check: false,
+        refresh_horizon_secs: 900,
+        refresh_batch: 100,
+        expire_interval_secs: 60,
+        deliver_interval_secs: 5,
+        deliver_batch: 100,
+    }
+}
+
+#[test]
+fn the_local_secrets_file_is_used_locally() {
+    let settings = local_config().settings().expect("settings check");
+    assert_eq!(
+        settings.secrets,
+        SecretsSource::LocalFile(PathBuf::from("secrets.example.json"))
+    );
+}
+
+#[test]
+fn the_local_secrets_file_is_refused_in_a_hosted_environment() {
+    for environment in [Environment::Develop, Environment::Production] {
+        let config = Config {
+            environment,
+            ..local_config()
+        };
+        assert!(matches!(
+            config.settings().err(),
+            Some(ConfigError::LocalSecretsInHostedEnvironment(_))
+        ));
+
+        // Even with Secrets Manager configured as well: never a fallback.
+        let config = Config {
+            environment,
+            connector_secret_ids: Some(vec!["connector/service".to_owned()]),
+            ..local_config()
+        };
+        assert!(matches!(
+            config.settings().err(),
+            Some(ConfigError::LocalSecretsInHostedEnvironment(_))
+        ));
+    }
+}
+
+#[test]
+fn exactly_one_secrets_source() {
+    let both = Config {
+        connector_secret_ids: Some(vec!["connector/service".to_owned()]),
+        ..local_config()
+    };
+    assert!(matches!(
+        both.settings().err(),
+        Some(ConfigError::TwoSecretsSources)
+    ));
+
+    let neither = Config {
+        connector_local_secrets_file: None,
+        connector_secret_ids: Some(Vec::new()),
+        ..local_config()
+    };
+    assert!(matches!(
+        neither.settings().err(),
+        Some(ConfigError::NoSecretsSource)
+    ));
+}
+
+#[test]
+fn localstack_and_the_core_check_skip_are_refused_in_a_hosted_environment() {
+    let hosted = || Config {
+        environment: Environment::Production,
+        connector_local_secrets_file: None,
+        connector_secret_ids: Some(vec!["connector/service".to_owned()]),
+        ..local_config()
+    };
+    assert!(hosted().settings().is_ok());
+
+    let localstack = Config {
+        local_aws_url: Some("http://localhost:4566".to_owned()),
+        ..hosted()
+    };
+    assert!(matches!(
+        localstack.settings().err(),
+        Some(ConfigError::LocalAwsInHostedEnvironment(
+            Environment::Production
+        ))
+    ));
+
+    let skip = Config {
+        connector_temporary_skip_core_check: true,
+        ..hosted()
+    };
+    assert!(matches!(
+        skip.settings().err(),
+        Some(ConfigError::SkipCoreCheckInHostedEnvironment(
+            Environment::Production
+        ))
+    ));
+
+    // Locally both are allowed.
+    let local = Config {
+        local_aws_url: Some("http://localhost:4566".to_owned()),
+        connector_temporary_skip_core_check: true,
+        ..local_config()
+    };
+    assert!(local.settings().is_ok_and(|s| s.skip_core_check));
+}
+
+#[test]
+fn the_ports_differ_and_intervals_are_positive() {
+    let same = Config {
+        public_port: 8080,
+        ..local_config()
+    };
+    assert!(matches!(same.settings().err(), Some(ConfigError::SamePort)));
+
+    let zero = Config {
+        deliver_interval_secs: 0,
+        ..local_config()
+    };
+    assert!(matches!(
+        zero.settings().err(),
+        Some(ConfigError::Zero("DELIVER_INTERVAL_SECS"))
+    ));
+}

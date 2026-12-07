@@ -22,3 +22,6 @@ copy a new URL needs.
   identities; never substitute the internal API routes in callbacks.
 - `McpChatgptServiceUrl` is the ChatGPT MCP Worker, a separate process; the
   harness's OAuth broker accepts its `/mcp` URL as a token resource.
+- `ConnectorPublicUrl` and `ConnectorLegacyPublicUrl` are the connector
+  service's registered OAuth identities (vendors hold its callback and CIMD
+  URLs); the legacy one equals the public one except in dev.

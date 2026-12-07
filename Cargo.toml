@@ -1149,6 +1149,7 @@ connection_gateway_models = { path = "crates/types/models/connection_gateway_mod
 connection_outbound = { path = "crates/comms/connection/outbound", default-features = false }
 connector_core = { path = "crates/connector/connector/core" }
 connector_defs = { path = "crates/connector/connector_defs" }
+connector_inbound = { path = "crates/connector/connector/inbound" }
 connector_outbound = { path = "crates/connector/connector/outbound" }
 connector_testkit = { path = "crates/connector/connector_testkit" }
 connectors_core = { path = "crates/integrations/connectors/core", default-features = false }
