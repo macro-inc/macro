@@ -27,6 +27,8 @@ normal dependency of a shipped crate). Family guide: [`connector`](../connector/
   service must match" in `src/vendor.rs`; change both together.
 - `Transport`'s contract runs on `FakeVendor` in the lib tests
   (`contracts::transport`), not in `tests/contracts.rs`.
+- The testkit installs the process-global tracing subscriber that canary scans
+  read (`Canaries::new`); set `RUST_LOG` to print logs, never install another.
 - No sleeps and no wall clock: time is `ManualClock`, randomness `SeededIds`.
 
 ## Checks
