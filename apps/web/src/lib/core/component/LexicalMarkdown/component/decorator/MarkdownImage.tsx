@@ -101,12 +101,17 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   const lexicalWrapper = useContext(LexicalWrapperContext);
   const editor = () => lexicalWrapper?.editor;
   const interactable = () => lexicalWrapper?.isInteractable() ?? false;
-  const canEdit = () => interactable() && (editor()?.isEditable() ?? false);
+  // Lexical's editability isn't reactive; the listener below keeps this in step.
+  const [editable, setEditable] = createSignal(editor()?.isEditable() ?? false);
+  const canEdit = () => interactable() && editable();
   const blockId = useMaybeBlockId();
   const blockName = useMaybeBlockName();
 
   const [viewerOpen, setViewerOpen] = createSignal(false);
   const [imageHover, setImageHover] = createSignal(false);
+  // Focus on the image or its toolbar, the keyboard's way to the read-only
+  // toolbar.
+  const [focused, setFocused] = createSignal(false);
   const [uploading, setUploading] = createSignal(props.srcType === 'local');
   const [imageDims, setImageDims] = createSignal<[number, number]>([
     props.width || 0,
@@ -266,6 +271,47 @@ export function MarkdownImage(props: ImageDecoratorProps) {
 
   const focusEditor = () =>
     editor()?.getRootElement()?.focus({ preventScroll: true });
+  // Escape from the toolbar returns to where the keyboard entered it.
+  const leaveToolbar = () => {
+    if (canEdit()) focusEditor();
+    else clipRef.focus({ preventScroll: true });
+  };
+  const focusToolbar = () => {
+    const button = toolbarRef?.querySelector<HTMLElement>(
+      'button:not([disabled])'
+    );
+    button?.focus();
+    return !!button;
+  };
+
+  onMount(() => {
+    const within = (target: EventTarget | null) =>
+      target instanceof Node &&
+      (containerRef.contains(target) || !!toolbarRef?.contains(target));
+    const onFocusIn = (e: FocusEvent) => setFocused(within(e.target));
+    // Focus leaving for nothing focusable sends no focusin.
+    const onFocusOut = (e: FocusEvent) => {
+      if (!e.relatedTarget) setFocused(false);
+    };
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    onCleanup(() => {
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
+    });
+  });
+
+  // Without edit rights the image takes focus itself: Tab moves into its
+  // toolbar (Comment, React, View larger) and Enter or Space opens it larger.
+  const onFrameKeyDown = (e: KeyboardEvent) => {
+    if (canEdit() || e.target !== clipRef) return;
+    if (e.key === 'Tab' && !e.shiftKey) {
+      if (focusToolbar()) e.preventDefault();
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      viewFull();
+    }
+  };
 
   const applyCrop = () => {
     const draft = cropDraft();
@@ -365,7 +411,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
     if (canEdit() && dismissed()) return false;
     if (popupOpen()) return true;
     if (canEdit()) return isSelectedAsNode();
-    return imageHover() && state() === 'ok';
+    return (imageHover() || focused()) && state() === 'ok';
   };
 
   const loadImage = () => {
@@ -430,12 +476,8 @@ export function MarkdownImage(props: ImageDecoratorProps) {
           KEY_TAB_COMMAND,
           (event) => {
             if (event.shiftKey || !$isOnlyThisNodeSelected()) return false;
-            const button = toolbarRef?.querySelector<HTMLElement>(
-              'button:not([disabled])'
-            );
-            if (!button) return false;
+            if (!focusToolbar()) return false;
             event.preventDefault();
-            button.focus();
             return true;
           },
           COMMAND_PRIORITY_HIGH
@@ -451,6 +493,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
           },
           COMMAND_PRIORITY_HIGH
         ),
+        e.registerEditableListener(setEditable),
         e.registerUpdateListener(({ editorState }) => {
           setSelectedAs(editorState.read($selectedAs));
           // Lexical can move the image's DOM into or out of a list.
@@ -458,6 +501,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
         })
       );
       setSelectedAs(e.getEditorState().read($selectedAs));
+      setEditable(e.isEditable());
 
       setTimeout(() => {
         e.dispatchCommand(ON_MEDIA_COMPONENT_MOUNT_COMMAND, [
@@ -584,9 +628,18 @@ export function MarkdownImage(props: ImageDecoratorProps) {
         <div
           ref={clipRef}
           data-image-frame
+          tabindex={!canEdit() && state() === 'ok' ? 0 : undefined}
+          role={!canEdit() && state() === 'ok' ? 'group' : undefined}
+          aria-label={
+            !canEdit() && state() === 'ok'
+              ? t('markdownImage.toolbarLabel')
+              : undefined
+          }
+          on:keydown={onFrameKeyDown}
           class={cn(
             'relative grid w-full place-items-center overflow-hidden rounded-[8px]',
             'hover:outline-1 hover:outline-edge-muted',
+            'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
             isSelectedAsNode() &&
               'outline-2 outline-offset-2 outline-accent hover:outline-2 hover:outline-accent',
             state() === 'error' && 'pattern-edge-muted pattern-diagonal-8',
@@ -731,7 +784,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
               cropping={!!cropDraft()}
               alt={props.alt}
               actions={toolbarActions()}
-              onEscape={focusEditor}
+              onEscape={leaveToolbar}
               onPopupOpenChange={setPopupOpen}
               onHoverChange={setHover}
             />
