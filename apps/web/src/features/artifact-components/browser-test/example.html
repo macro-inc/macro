@@ -1,0 +1,26 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/__macro/styles/1.css">
+<script src="/__macro/components/1.js"></script>
+</head>
+<body>
+<!-- The worked example in the SDK catalog (catalog.ts), verbatim. -->
+<form id="invite" class="stack">
+  <macro-text-field name="email" label="Email" type="email"></macro-text-field>
+  <macro-select name="role" label="Role" value="member">
+    <option value="member">Member</option>
+    <option value="admin">Admin</option>
+  </macro-select>
+  <macro-button id="send" variant="primary">Invite</macro-button>
+</form>
+<script>
+  window.events = [];
+  document.querySelector('#send').addEventListener('click', () => {
+    const data = new FormData(document.querySelector('#invite'));
+    window.events.push([...data.entries()]);
+  });
+</script>
+</body>
+</html>

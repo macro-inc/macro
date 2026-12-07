@@ -1,0 +1,53 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="/__macro/styles/1.css">
+<script src="/__macro/components/1.js"></script>
+<style>
+  body { padding: 24px; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+  <p id="plain">An ordinary paragraph with a <button id="own-button">native button</button> and <span id="own-span" class="flex rounded-full bg-accent p-4">a span with the app's class names</span>.</p>
+  <div class="row">
+    <macro-button id="save" variant="accent" tooltip="Saves the draft">Save</macro-button>
+    <macro-button id="disabled" disabled>Disabled</macro-button>
+    <macro-badge variant="success">Live</macro-badge>
+    <macro-switch id="switch" checked>Read receipts</macro-switch>
+  </div>
+  <div class="row">
+    <macro-select id="select" value="week" label="Range">
+      <option value="day">Day</option>
+      <option value="week">Week</option>
+      <option value="month" disabled>Month</option>
+      <option value="year">Year</option>
+    </macro-select>
+    <macro-menu id="menu" label="Export">
+      <option value="csv">CSV</option>
+      <option value="pdf">PDF</option>
+      <hr>
+      <optgroup label="Danger"><option value="delete">Delete…</option></optgroup>
+    </macro-menu>
+    <macro-tooltip id="tip" content="Updated hourly"><span>Revenue</span></macro-tooltip>
+    <macro-button id="open-dialog">Open dialog</macro-button>
+  </div>
+  <macro-dialog id="dialog" heading="Share">
+    <p id="dialog-body">Anyone with the link can view. <input id="dialog-input" placeholder="Email"></p>
+    <macro-button slot="footer" id="dialog-done" variant="accent">Done</macro-button>
+  </macro-dialog>
+  <script>
+    window.events = [];
+    const record = (entry) => window.events.push(entry);
+    const byId = (id) => document.getElementById(id);
+    byId('open-dialog').addEventListener('click', () => byId('dialog').show());
+    byId('dialog-done').addEventListener('click', () => byId('dialog').close());
+    byId('dialog').addEventListener('close', () => record('dialog close'));
+    byId('select').addEventListener('change', (event) => record('select ' + event.currentTarget.value));
+    byId('menu').addEventListener('select', (event) => record('menu ' + event.detail.value));
+    byId('switch').addEventListener('change', (event) => record('switch ' + event.currentTarget.checked));
+    byId('save').addEventListener('click', () => record('save click'));
+  </script>
+</body>
+</html>
