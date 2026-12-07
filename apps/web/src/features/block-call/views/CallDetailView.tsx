@@ -22,7 +22,6 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import ShareIcon from '@icon/share.svg';
 import DownloadIcon from '@icon/system/regular/download-simple.svg';
 import PhoneCallIcon from '@icon/system/regular/phone-call.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { useCallRecordQuery } from '@queries/call/call';
 import { optimisticUpdateSoupItemViewedAt } from '@queries/soup/cache';
 import type { CallRecord } from '@service-storage/generated/schemas/callRecord';
@@ -45,6 +44,7 @@ import {
   CallRecordingRoot,
   useRecordingPartPosition,
 } from '../component/CallRecording/CallRecordingRoot';
+import { CallDetailSkeleton } from '../component/call-detail-skeleton';
 import { CallSidePanelSections } from '../component/sidepanel/CallSidePanelSections';
 import type { CallTranscriptTarget } from '../constants';
 import { createRecordingDownload } from '../primitives/recording-download';
@@ -246,13 +246,7 @@ export function CallDetailContent(props: {
         fallback={
           <Switch>
             <Match when={props.query.status === 'pending'}>
-              <div class="grid size-full place-items-center text-ink-muted touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)">
-                <SpinnerIcon
-                  aria-hidden={false}
-                  aria-label={t('calls.detailLoadingRecording')}
-                  class="size-5 animate-spin"
-                />
-              </div>
+              <CallDetailSkeleton label={t('calls.detailLoadingRecording')} />
             </Match>
             <Match when={props.query.status === 'error'}>
               <div class="grid size-full place-items-center text-ink-muted touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)">
@@ -276,13 +270,7 @@ export function CallDetailContent(props: {
         {(data) => (
           <Suspense
             fallback={
-              <div class="grid size-full place-items-center text-ink-muted touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)">
-                <SpinnerIcon
-                  aria-hidden={false}
-                  aria-label={t('calls.detailLoadingRecording')}
-                  class="size-5 animate-spin"
-                />
-              </div>
+              <CallDetailSkeleton label={t('calls.detailLoadingRecording')} />
             }
           >
             <LoadedCallContent

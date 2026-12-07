@@ -4,10 +4,13 @@ use crate::{
 };
 use axum::extract::State;
 use axum::{http::StatusCode, response::IntoResponse};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::{
+use shared_types::{
     document::response::GetDocumentListResult,
     response::{GenericErrorResponse, GenericResponse},
+};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
 };
 
 /// Gets a list of all the user's documents so they are able to be searched on

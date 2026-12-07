@@ -79,14 +79,12 @@ for (const device of ['desktop', 'phone'] as const) {
         isMobile: true,
       });
 
-    /** The calendar row; the desktop folds it into the group its summary opens. */
+    /** The calendar row, folded on either device into the group its summary opens. */
     async function calendarRow(draft: Locator) {
-      if (device === 'desktop') {
-        await draft.getByRole('button', { name: /Add reminder/ }).click();
-        await expect(
-          draft.getByRole('button', { name: 'Reminder', exact: true })
-        ).toBeVisible();
-      }
+      await draft.getByRole('button', { name: /Add reminder/ }).click();
+      await expect(
+        draft.getByRole('button', { name: 'Reminder', exact: true })
+      ).toBeVisible();
       return draft.getByRole('button', { name: 'Calendar', exact: true });
     }
 

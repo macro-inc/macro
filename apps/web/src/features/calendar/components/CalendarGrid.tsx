@@ -51,7 +51,16 @@ import {
   taskDueFlagId,
   taskIdOfDueFlag,
 } from '../core/calendar-task';
+import { CALENDAR_SLOT_MINUTES } from '../core/composer-timing';
 import { DAY_DRAFT_ID, type DayDraftRangeBinding } from '../core/day-draft';
+import {
+  type CalendarTaskDrop,
+  type CalendarTaskDropPreview,
+  isTaskDropPreviewId,
+  TASK_DROP_DUE_ID,
+  TASK_DROP_SLOT_ID,
+  taskDropPreviewEvents,
+} from '../core/task-drop';
 import { useTimeGridOpeningScroll } from '../hooks/use-time-grid-opening-scroll';
 import { dispatchDayDraftTimeChange } from '../primitives/dispatch-day-draft-time-change';
 import {
@@ -72,6 +81,7 @@ import {
   isMultiDaySelectionPreview,
   multiDaySelectionRenderingPlugin,
 } from '../utils/fullcalendar-multi-day-selection';
+import { taskDayDragRenderingPlugin } from '../utils/fullcalendar-task-day-drag';
 import {
   CALENDAR_TIME_FORMAT_OPTIONS,
   formatCalendarTime,
@@ -85,7 +95,11 @@ import {
   SessionBlockContent,
   SessionDragPreview,
 } from './sessions/SessionBlockContent';
-import { TaskDueChip, TaskDueFlag } from './tasks/TaskDueChip';
+import {
+  TaskDueChip,
+  TaskDueFlag,
+  TaskDuePreviewChip,
+} from './tasks/TaskDueChip';
 import '../calendar.css';
 
 const TASK_DUE_RANK = 'taskDueRank';
@@ -210,6 +224,16 @@ function CalendarChipContent(props: CalendarChipContentProps) {
       </Match>
       <Match
         when={
+          props.renderProps.event.id === TASK_DROP_DUE_ID ||
+          (props.renderProps.event.allDay &&
+            draggedTaskOf(props.renderProps.event.extendedProps) !== undefined)
+        }
+      >
+        <TaskDuePreviewChip title={props.renderProps.event.title} />
+      </Match>
+      <Match
+        when={
+          props.renderProps.event.id === TASK_DROP_SLOT_ID ||
           draggedTaskOf(props.renderProps.event.extendedProps) !== undefined
         }
       >
@@ -308,8 +332,16 @@ export interface CalendarGridTaskSessions {
   /** A block's chip mounted, replacing the element it had. */
   mounted: (blockId: string, element: HTMLElement) => void;
   change: (blockId: string, change: CalendarGridSessionChange) => void;
-  /** A task from the Tasks list dropped on a time slot. */
-  plan: (taskId: string, start: Date) => void;
+}
+
+/** Tasks from the Tasks list dropped on the grid, and the drop waiting on a choice. */
+export interface CalendarGridTaskDrops {
+  /** A task dropped on a time, or on a day (the all-day row, or Month). */
+  drop: (drop: CalendarTaskDrop) => void;
+  /** The drop waiting for its choice, drawn where the choice would put it. */
+  pending: CalendarTaskDropPreview | undefined;
+  /** The waiting drop's slot mounted, for its choices to sit beside. */
+  mounted: (element: HTMLElement) => void;
 }
 
 export interface CalendarGridProps {
@@ -323,8 +355,11 @@ export interface CalendarGridProps {
   emphasizedEventIds?: ReadonlySet<string>;
   /** The unsaved phone Day-slot event is not part of persisted occurrence data. */
   dayDraft?: DayDraftRangeBinding;
+  /** The transient edited occurrence or new draft, never a persisted mutation target. */
+  composerPreviewId?: string;
   taskDues?: CalendarGridTaskDues;
   taskSessions?: CalendarGridTaskSessions;
+  taskDrops?: CalendarGridTaskDrops;
   eventTimeChangePending?: boolean;
   onDatesSet?: (info: DatesSetArg) => void;
   onEventInteractionChange?: (active: boolean) => void;
@@ -394,7 +429,11 @@ export function CalendarGrid(props: CalendarGridProps) {
       const emphasized = occurrenceIds.some((id) =>
         props.emphasizedEventIds?.has(id)
       );
+      const preview =
+        props.composerPreviewId !== undefined &&
+        occurrenceIds.includes(props.composerPreviewId);
       const classNames = [
+        ...(preview ? ['calendar-composer-preview'] : []),
         ...(emphasized ? ['calendar-event-emphasized'] : []),
         ...(event.eventType === 'out_of_office'
           ? ['calendar-event-out-of-office']
@@ -403,10 +442,10 @@ export function CalendarGrid(props: CalendarGridProps) {
       return {
         ...mapped,
         classNames: classNames.length > 0 ? classNames : undefined,
-        startEditable: props.onEventTimeChange ? mapped.startEditable : false,
-        durationEditable: props.onEventTimeChange
-          ? mapped.durationEditable
-          : false,
+        startEditable:
+          !preview && props.onEventTimeChange ? mapped.startEditable : false,
+        durationEditable:
+          !preview && props.onEventTimeChange ? mapped.durationEditable : false,
         extendedProps:
           occurrenceIds.length > 1
             ? { ...mapped.extendedProps, mergedOccurrenceIds: occurrenceIds }
@@ -489,8 +528,13 @@ export function CalendarGrid(props: CalendarGridProps) {
   );
   // A due flag sits in the all-day row of its day, whether or not the due
   // date has a time; nothing drags or resizes it.
+  const replacedDue = createMemo(() => {
+    const pending = props.taskDrops?.pending;
+    return pending?.choice === 'due' ? pending.taskId : undefined;
+  });
   const taskEvents = createMemo<EventInput[]>(() => {
     const tasks = props.taskDues?.tasks ?? [];
+    const replaced = replacedDue();
     return tasks.flatMap((task, index) => {
       const day = taskDueDay(task);
       if (!day) return [];
@@ -503,7 +547,10 @@ export function CalendarGrid(props: CalendarGridProps) {
           editable: false,
           startEditable: false,
           durationEditable: false,
-          classNames: ['calendar-task-due'],
+          classNames:
+            task.id === replaced
+              ? ['calendar-task-due', 'calendar-task-due-replaced']
+              : ['calendar-task-due'],
           extendedProps: { [TASK_DUE_RANK]: tasks.length - index },
         },
       ];
@@ -536,10 +583,15 @@ export function CalendarGrid(props: CalendarGridProps) {
     (current) => (eventInteractionActive() ? current : sessionEvents()),
     sessionEvents()
   );
+  const dropPreviewEvents = createMemo<EventInput[]>(() => {
+    const pending = props.taskDrops?.pending;
+    return pending ? taskDropPreviewEvents(pending) : [];
+  });
   const events = createMemo(() => [
     ...renderedEvents(),
     ...taskEvents(),
     ...renderedSessionEvents(),
+    ...dropPreviewEvents(),
     ...(props.dayDraft?.range()
       ? [
           {
@@ -555,6 +607,11 @@ export function CalendarGrid(props: CalendarGridProps) {
   ]);
   const handleEventClick = ({ el, event, jsEvent }: EventClickArg) => {
     jsEvent.preventDefault();
+    if (
+      props.composerPreviewId !== undefined &&
+      calendarEventRenderIds(event).includes(props.composerPreviewId)
+    )
+      return;
     if (isSessionBlockId(event.id)) {
       props.taskSessions?.select(event.id, el);
       return;
@@ -594,6 +651,7 @@ export function CalendarGrid(props: CalendarGridProps) {
         interactionPlugin,
         timeGridPlugin,
         multiDaySelectionRenderingPlugin,
+        taskDayDragRenderingPlugin,
         dayDraftSelectionPlugin,
       ]}
       initialView={initialView}
@@ -635,19 +693,16 @@ export function CalendarGrid(props: CalendarGridProps) {
               props.eventTimeChangePending !== true;
       }}
       dropAccept={(element) =>
-        props.taskSessions?.canPlan === true &&
-        element.matches('[data-calendar-task]')
-      }
-      selectAllow={(span, dragged) =>
-        !(
-          span.allDay &&
-          dragged &&
-          draggedTaskOf(dragged.extendedProps) !== undefined
-        )
+        props.taskDrops !== undefined && element.matches('[data-calendar-task]')
       }
       drop={(info) => {
         const taskId = info.draggedEl.dataset.calendarTask;
-        if (taskId && !info.allDay) props.taskSessions?.plan(taskId, info.date);
+        if (taskId)
+          props.taskDrops?.drop({
+            taskId,
+            date: info.date,
+            allDay: info.allDay,
+          });
       }}
       eventResizableFromStart
       eventDragStart={handleEventInteractionStart}
@@ -687,7 +742,7 @@ export function CalendarGrid(props: CalendarGridProps) {
       // A zero-distance selection lets a click create one snapped time slot,
       // while pointer movement still supports selecting a longer range.
       selectMinDistance={0}
-      snapDuration="00:30:00"
+      snapDuration={{ minutes: CALENDAR_SLOT_MINUTES }}
       select={(selection) => props.selection.onDateSelect?.(selection)}
       dateClick={(selection) => props.selection.onDateClick?.(selection)}
       eventClick={
@@ -696,6 +751,10 @@ export function CalendarGrid(props: CalendarGridProps) {
           : undefined
       }
       eventDidMount={({ el, event, isMirror }) => {
+        if (isTaskDropPreviewId(event.id)) {
+          if (event.id === TASK_DROP_SLOT_ID) props.taskDrops?.mounted(el);
+          return;
+        }
         if (isSessionBlockId(event.id)) {
           if (!isMirror) props.taskSessions?.mounted(event.id, el);
           return;
@@ -729,6 +788,7 @@ export function CalendarGrid(props: CalendarGridProps) {
         if (
           taskIdOfDueFlag(event.id) !== undefined ||
           isSessionBlockId(event.id) ||
+          isTaskDropPreviewId(event.id) ||
           draggedTaskOf(event.extendedProps) !== undefined ||
           isMirror ||
           isMultiDaySelectionPreview(event) ||

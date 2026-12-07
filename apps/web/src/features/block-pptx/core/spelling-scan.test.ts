@@ -45,7 +45,14 @@ function slide(
   index: number,
   shapes: ShapeOutline[]
 ): SlideOutline {
-  return { id, index, layout: 'Blank', hidden: false, shapes };
+  return {
+    id,
+    index,
+    layout: 'Blank',
+    hidden: false,
+    background: { kind: 'none', own: false },
+    shapes,
+  };
 }
 
 const table = shape(9, [], {
@@ -121,6 +128,7 @@ describe('deck walk', () => {
   const deck = {
     width: 960,
     height: 540,
+    masters: [],
     slides: [
       slide(256, 0, [shape(2, ['Teh report'])]),
       slide(257, 1, [shape(2, ['is redy']), table]),
@@ -177,6 +185,8 @@ describe('word geometry', () => {
         top: 0,
         baseline: 14,
         bottom: 18,
+        textTop: 0,
+        textBottom: 18,
         stops: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((index) => ({
           index,
           x: index * 8,

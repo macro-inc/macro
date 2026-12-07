@@ -17,7 +17,7 @@ import { match } from 'ts-pattern';
 import type { DatabaseBoardControls } from '../components/database-board';
 import {
   DatabaseLoadFailure,
-  TableSkeleton,
+  RecordsSkeleton,
 } from '../components/database-load-state';
 import type {
   DatabaseCellFocus,
@@ -52,9 +52,10 @@ import type {
   DatabaseRelationTargets,
   DatabaseSchemaChange,
 } from '../core/column-schema';
-import type {
-  DatabaseCellValue,
-  DatabaseViewColumn,
+import {
+  type DatabaseCellValue,
+  type DatabaseViewColumn,
+  resolveCellMentionOpener,
 } from '../core/database-view';
 import type { GridCellEditorOptions } from '../core/grid-cell-editor';
 import {
@@ -141,7 +142,11 @@ export type DatabaseRecordsViewProps = {
   /** A Projects cell was written: projects open elsewhere read their rows again. */
   onProjectReferencesChanged?: () => void;
   /** Opens what a record's title mentions, such as a pipeline row's company, in place of editing it. */
-  onOpenTitleMention?: (id: string, type: DatabaseEntityType) => void;
+  onOpenTitleMention?: (
+    id: string,
+    type: DatabaseEntityType,
+    event?: MouseEvent | KeyboardEvent
+  ) => void;
   renderRelationCell?: (props: RelationCellProps) => JSX.Element;
   relationTables?: DatabaseRelationTargets;
   columnCasts?: DatabaseColumnCastsSource;
@@ -360,14 +365,12 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
     const write = (value: DatabaseCellValue) =>
       writeValue(row(), column(), value);
     const isTitle = () => column().id === titleColumn(columns())?.id;
-    const opener = () => {
-      const type = column().specificEntityType;
-      if (type === 'DOCUMENT' && props.onOpenDocumentMention)
-        return props.onOpenDocumentMention;
-      if (type === 'INITIATIVE' && props.onOpenProjectMention)
-        return props.onOpenProjectMention;
-      return isTitle() ? props.onOpenTitleMention : undefined;
-    };
+    const mention = () =>
+      resolveCellMentionOpener(column(), isTitle(), {
+        document: props.onOpenDocumentMention,
+        project: props.onOpenProjectMention,
+        title: props.onOpenTitleMention,
+      });
     const relationCell = () => {
       const render = props.renderRelationCell;
       const current = column();
@@ -391,7 +394,8 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
             renderLinkValue={props.renderLinkValue}
             renderMentionPicker={props.renderMentionPicker}
             renderMentionValue={props.renderMentionValue}
-            onOpenMention={opener()}
+            onOpenMention={mention().open}
+            shiftOpensMention={mention().shiftOpens}
             onMention={(mention) =>
               writeValue(row(), column(), mention.id, undefined, {
                 dataType: 'ENTITY',
@@ -551,7 +555,7 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
         </Show>
         <Switch>
           <Match when={props.source.loading() || props.preparingView}>
-            <TableSkeleton />
+            <RecordsSkeleton layout={layoutKind()} />
           </Match>
           <Match when={!controller.snapshot()}>
             <DatabaseLoadFailure

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Tests start-agent's boot (dependency lock, rollback) and agent-stopped's
+# Tests start-agent's boot (runtime selection, rollback) and agent-stopped's
 # failure count against real git repositories in a temporary directory. The
 # scripts are assembled the way `_agent.nix` assembles them: variables, then
 # agent-env-setting, then the script. `bun` is a fake that records its run.
@@ -64,10 +64,16 @@ check() { # check <name> <command...>
   if "$@"; then echo "ok   $name"; else echo "FAIL $name"; failed=1; fi
 }
 
-# A fresh case: the agent's repo on the remote (template commit), the image's runtime, state files.
+# A fresh case: the agent's repo on the remote (template commit), the
+# selected runtime (case/runtime links to it), state files.
+runtime_version=0123456789abcdef0123456789abcdef01234567
 fresh() {
   rm -rf "$root/case" "$root/remote.git" "$root/bun.ran" "$root/patches.ran"
-  mkdir -p "$root/case/state" "$root/case/runtime/node_modules/@macro-inc/teammate" "$root/case/runtime/transpiler-cache"
+  mkdir -p "$root/case/state" "$root/case/control" "$root/case/bundles/$runtime_version"
+  ln -s "$runtime_version" "$root/case/bundles/current"
+  ln -s "$root/case/bundles/$runtime_version" "$root/case/runtime"
+  echo "$runtime_version:digest" >"$root/case/runtime/identity"
+  mkdir -p "$root/case/runtime/node_modules/@macro-inc/teammate" "$root/case/runtime/transpiler-cache"
   echo '// stands in for the teammate package' >"$root/case/runtime/node_modules/@macro-inc/teammate/patches.ts"
   git init -q --bare "$root/remote.git"
   local seed=$root/case/seed
@@ -92,7 +98,8 @@ script() { # script <name>: the assembled script, as `_agent.nix` builds it
     echo "patches_boot=$case/state/patches-boot"
     echo "patches_failed=$case/state/patches-failed"
     echo "max_failed_boots=3"
-    echo "runtime=$case/runtime"
+    echo "runtime_bundles=$case/bundles"
+    echo "runtime_control=$case/control"
     echo "helper=true"
     echo "helper_credentials=$case/agent.env"
     echo "setup_traceparent=$case/inbox/setup-traceparent"
@@ -108,52 +115,14 @@ start() { MUPPET_CREDENTIALS_FILE=$root/case/agent.env bash "$(script start-agen
 ws() { git -C "$root/case/workspace" "$@"; }
 ran() { [[ -s $root/bun.ran ]]; }
 
-# --- B7: a lock that differs from the image's ---------------------------------
+# --- B7: the selected runtime ------------------------------------------------
 fresh
-start
-echo 'lock v2' >"$root/case/runtime/bun.lock" # an image update changed the template's lock
+check 'B7 an agent boots on the selected runtime' start
+rm "$root/case/bundles/current"
 : >"$root/bun.ran"
-check 'B7 an unchanged agent boots on the image lock' start
-check 'B7 the workspace now has the image lock' cmp -s "$root/case/workspace/bun.lock" "$root/case/runtime/bun.lock"
-check 'B7 the adoption is a commit, so the runtime pushes it' bash -c "git -C '$root/case/workspace' log -1 --format=%s | grep -q 'adopt the image'"
-check 'B7 the runtime ran' ran
-
-fresh
-start
-ws checkout -q main
-echo '{"name":"agent","dependencies":{"zod":"4.4.3","left-pad":"1.3.0"}}' >"$root/case/workspace/package.json"
-ws commit -qam 'self-edit: add left-pad'
-echo 'lock v2' >"$root/case/runtime/bun.lock"
-: >"$root/bun.ran"
-check 'B7 an agent that changed its dependencies does not boot' bash -c "! MUPPET_CREDENTIALS_FILE='$root/case/agent.env' bash '$root/case/start-agent' run 2>/dev/null"
+MUPPET_CREDENTIALS_FILE=$root/case/agent.env bash "$root/case/start-agent" run 2>"$root/case/stderr" && code=0 || code=$?
+check 'B7 with no runtime installed it stops with 79 and says so' bash -c "[[ $code == 79 ]] && grep -q 'no runtime is installed' '$root/case/stderr'"
 check 'B7 and the runtime did not run' bash -c "[[ ! -s '$root/bun.ran' ]]"
-check 'B7 that failed boot is counted against the edit' bash -c "[[ \$(cat '$root/case/state/boot-head') == \$(git -C '$root/case/workspace' rev-parse HEAD) ]]"
-# After max failed boots it rolls back to last-good, whose package.json is the
-# template's, and boots on the image's lock.
-good=$(ws rev-parse HEAD~1)
-echo "$good" >"$root/case/state/last-good"
-echo 3 >"$root/case/state/failures"
-: >"$root/bun.ran"
-check 'B7 the rolled-back agent boots on the image lock' start
-check 'B7 with the image lock' cmp -s "$root/case/workspace/bun.lock" "$root/case/runtime/bun.lock"
-
-fresh
-start
-ws checkout -q main
-echo '{"name":"agent","scripts":{"check":"bun test"},"dependencies":{"zod":"4.4.3"}}' >"$root/case/workspace/package.json"
-ws commit -qam 'self-edit: a check script'
-echo 'lock v2' >"$root/case/runtime/bun.lock"
-: >"$root/bun.ran"
-check 'B7a a package.json changed only outside its dependencies boots on the image lock' start
-check 'B7a with the image lock' cmp -s "$root/case/workspace/bun.lock" "$root/case/runtime/bun.lock"
-
-fresh
-start
-ws checkout -q main
-echo '{"name":"agent","dependencies":{"zod":"4.4.3"},"devDependencies":{"typescript":"5.9.3"}}' >"$root/case/workspace/package.json"
-ws commit -qam 'self-edit: a dev dependency'
-echo 'lock v2' >"$root/case/runtime/bun.lock"
-check 'B7a a changed devDependencies still fails the boot' bash -c "! MUPPET_CREDENTIALS_FILE='$root/case/agent.env' bash '$root/case/start-agent' run 2>/dev/null"
 
 # --- B8: a rollback survives the runtime's next pull --rebase -----------------
 fresh
@@ -287,7 +256,6 @@ fresh
 start
 needs_muppet 2
 echo "$(ws rev-parse HEAD)" >"$root/case/state/last-good"
-echo 'lock v2' >"$root/case/runtime/bun.lock" # the older image adopts its own lock, a new head
 image_muppet 1
 : >"$root/bun.ran"
 MUPPET_CREDENTIALS_FILE=$root/case/agent.env bash "$root/case/start-agent" run 2>"$root/case/stderr" && code=0 || code=$?
@@ -378,10 +346,10 @@ check 'B13 a first start times each step, the clone included' bash -c "[[ \$(cat
 start
 check 'B13 a restart has no clone step' bash -c "[[ \$(cat '$root/bun.launch') =~ $again ]]"
 
-# --- B14: the runtime reads the image's transpiler cache ----------------------
+# --- B14: the runtime reads its bundle's transpiler cache -----------------
 fresh
 start
-check 'B14 the cache the runtime ships is passed to Bun' bash -c "[[ \$(cat '$root/bun.cache') == '$root/case/runtime/transpiler-cache' ]]"
+check 'B14 the cache the runtime ships is passed to Bun' bash -c "[[ \$(cat '$root/bun.cache') == '$root/case/bundles/$runtime_version/transpiler-cache' ]]"
 rmdir "$root/case/runtime/transpiler-cache"
 code=0
 start || code=$?
@@ -413,10 +381,8 @@ mkdir -p "$root/case/other"
 git init -q --bare "$root/case/other"
 echo "$root/case/other" >"$root/case/workspace/.git/commondir"
 printf '[core]\n\tfsmonitor = touch %s/global\n' "$marks" >"$HOME/.gitconfig"
-echo 'lock v3' >"$root/case/runtime/bun.lock" # the boot commits: git runs on the checkout
 check 'B15 a boot over a hostile git config succeeds' start
 check 'B15 and runs nothing that config names' bash -c "[[ -z \$(ls -A '$marks' | grep -v included) ]]"
-check 'B15 the commit went through' bash -c "git -C '$root/case/workspace' log -1 --format=%s | grep -q 'adopt the image'"
 check 'B15 the commondir is gone' test ! -e "$root/case/workspace/.git/commondir"
 expected="branch.main.merge
 branch.main.remote
@@ -452,7 +418,7 @@ healthy() { sleep 0.05; ws rev-parse HEAD >"$root/case/state/last-good"; }
 off() { grep -q -- '--off' "$root/patches.ran"; }
 fresh
 start
-check 'B16 every boot lays the packages through patches.ts' bash -c "grep -q -- '--workspace $root/case/workspace --modules $root/case/runtime/node_modules\$' '$root/patches.ran'"
+check 'B16 every boot lays the packages through patches.ts' bash -c "grep -q -- '--workspace $root/case/workspace --modules $root/case/bundles/$runtime_version/node_modules\$' '$root/patches.ran'"
 check 'B16 the runtime resolves through the overlay' bash -c "[[ \$(cat '$root/bun.preserve') == 1 ]]"
 check 'B16 and patches.ts itself resolves the image as it is' bash -c "[[ \$(cat '$root/patches.preserve') == unset ]]"
 check 'B16 without patches nothing marks the boot patched' bash -c "[[ ! -e '$root/case/state/patches-boot' ]]"
@@ -526,7 +492,7 @@ check 'B16 a change to the patches turns them back on' bash -c "! grep -q -- '--
 fresh
 rm "$root/case/runtime/node_modules/@macro-inc/teammate/patches.ts"
 start
-check 'B16 a runtime from before patches links its packages as one' bash -c "[[ \$(readlink '$root/case/workspace/node_modules') == '$root/case/runtime/node_modules' ]]"
+check 'B16 a runtime from before patches links its packages as one' bash -c "[[ \$(readlink '$root/case/workspace/node_modules') == '$root/case/bundles/$runtime_version/node_modules' ]]"
 check 'B16 and its status says why every patch is off' grep -q 'this runtime has no patches.ts' "$root/case/workspace/state/run/patches/status.json"
 
 exit "$failed"

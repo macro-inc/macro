@@ -5,9 +5,11 @@ import XIcon from '@icon/system/regular/x.svg';
 import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEntitySelector';
 import { Button } from '@ui';
 import { type Accessor, createMemo, For, type JSX, Show } from 'solid-js';
+import { BusyIndicator } from '../BusyIndicator';
 import {
   type EventEditorGuestOption,
   guestEmail,
+  initialGuestOptions,
   type SelectedEventEditorGuest,
 } from './event-form-model';
 
@@ -87,6 +89,12 @@ export function EventGuestPicker(props: {
   onClose: () => void;
   /** Fill a sized container, such as a sheet, rather than a popover's height. */
   fillHeight?: boolean;
+  /** The people pickers' phone sheet layout: a filled search over the list. */
+  sheet?: boolean;
+  /** Marks a listed person busy during the event. */
+  busy?: (id: string) => boolean;
+  /** Called for each listed person while their row is on screen. */
+  onRowShown?: (id: string) => void;
 }) {
   const known = () => [...(props.excluded ?? []), ...props.selected];
   const users = createMemo((): IUser[] => {
@@ -103,6 +111,7 @@ export function EventGuestPicker(props: {
 
   return (
     <PropertyEntitySelector
+      presentation={props.sheet ? 'sheet' : undefined}
       config={{
         isMultiSelect: true,
         placeholder: t('calendar.guestSearchPlaceholder'),
@@ -111,6 +120,8 @@ export function EventGuestPicker(props: {
         additionalUsers: users,
         excludedIds,
         allowCustomEmail: true,
+        // Every row shows the app's menu checkbox, as the filter menus do.
+        visibleCheckboxes: true,
         fillHeight: props.fillHeight,
       }}
       selectedOptions={() => new Set(props.selected.map(guestKey))}
@@ -133,6 +144,29 @@ export function EventGuestPicker(props: {
         );
       }}
       onClose={props.onClose}
+      onPasteText={(text) => {
+        // A pasted list adds every address in it; a single one is a search.
+        if (!/[,;\s]/.test(text.trim())) return false;
+        const listed = new Set(known().map(guestKey));
+        const added = initialGuestOptions(text, props.options()).filter(
+          (guest) => !listed.has(guestKey(guest))
+        );
+        if (added.length === 0) return false;
+        props.onChange([...props.selected, ...added]);
+        return true;
+      }}
+      rowAccessory={
+        props.busy &&
+        ((entity) => {
+          props.onRowShown?.(entity.id);
+          return (
+            <BusyIndicator
+              busy={props.busy?.(entity.id) === true}
+              reserveSpace
+            />
+          );
+        })
+      }
     />
   );
 }

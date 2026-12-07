@@ -341,6 +341,23 @@ it('does not nest buttons inside the dismiss button', () => {
   expect(close.querySelector('button')).toBeNull();
 });
 
+it('remembers an explicit dismissal when the toast region remounts', () => {
+  const first = render(() => <ToastRegion />);
+  toast.custom({ title: 'Dismissed prompt' }, { persistent: true });
+  toast.custom({ title: 'Unanswered prompt' }, { persistent: true });
+
+  const dismissed = screen
+    .getByText('Dismissed prompt')
+    .closest('[data-macro-toast]');
+  expect(dismissed).not.toBeNull();
+  fireEvent.click(dismissed!.querySelector('button')!);
+  first.unmount();
+
+  render(() => <ToastRegion />);
+  expect(screen.queryByText('Dismissed prompt')).toBeNull();
+  expect(screen.getByText('Unanswered prompt')).toBeTruthy();
+});
+
 it('keeps only the latest transient notice on mobile', () => {
   mobile.value = true;
   render(() => <ToastRegion />);

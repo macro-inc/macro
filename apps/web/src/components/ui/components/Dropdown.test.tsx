@@ -6,8 +6,10 @@ import {
   screen,
   waitFor,
 } from '@solidjs/testing-library';
+import { createSignal } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import { Dropdown } from './Dropdown';
+import { Layer } from './Layer';
 
 afterEach(cleanup);
 
@@ -126,3 +128,124 @@ it.each([
     expect(unowned).toEqual([]);
   }
 );
+
+// Portal ancestry, unlike visual z-order, is observable without a layout engine.
+it('keeps nested submenu portals in the root menu host', async () => {
+  const [open, setOpen] = createSignal(true);
+  const host = document.createElement('div');
+  document.body.append(host);
+  const nextHost = document.createElement('div');
+  document.body.append(nextHost);
+  const [mount, setMount] = createSignal(host);
+  const detachedHost = document.createElement('div');
+  try {
+    render(() => (
+      <Dropdown open={open()} modal={false}>
+        <Dropdown.Trigger>Actions</Dropdown.Trigger>
+        <Dropdown.Content mount={mount()} aria-label="Root actions">
+          <Dropdown.Sub open={open()}>
+            <Dropdown.SubTrigger>More actions</Dropdown.SubTrigger>
+            <Dropdown.SubContent aria-label="More actions">
+              <Dropdown.Sub open={open()}>
+                <Dropdown.SubTrigger>Nested actions</Dropdown.SubTrigger>
+                <Dropdown.SubContent aria-label="Nested actions">
+                  <Dropdown.Item>Last action</Dropdown.Item>
+                </Dropdown.SubContent>
+              </Dropdown.Sub>
+            </Dropdown.SubContent>
+          </Dropdown.Sub>
+        </Dropdown.Content>
+      </Dropdown>
+    ));
+    expect(
+      screen
+        .getByRole('menu', { name: 'Actions', hidden: true })
+        .closest('[data-layer]')
+        ?.getAttribute('data-depth')
+    ).toBe('2');
+    expect(
+      screen
+        .getByRole('menu', { name: 'More actions', hidden: true })
+        .closest('[data-layer]')
+        ?.getAttribute('data-depth')
+    ).toBe('3');
+    await waitFor(() => {
+      expect(
+        host.contains(screen.getByRole('menu', { name: 'More actions' }))
+      ).toBe(true);
+      expect(
+        host.contains(screen.getByRole('menu', { name: 'Nested actions' }))
+      ).toBe(true);
+    });
+    setOpen(false);
+    expect(
+      screen
+        .getByRole('button', { name: 'Actions', hidden: true })
+        .getAttribute('aria-expanded')
+    ).toBe('false');
+    setOpen(true);
+    await waitFor(() =>
+      expect(
+        host.contains(screen.getByRole('menu', { name: 'Nested actions' }))
+      ).toBe(true)
+    );
+    setMount(nextHost);
+    await waitFor(() => {
+      expect(
+        nextHost.contains(screen.getByRole('menu', { name: 'More actions' }))
+      ).toBe(true);
+      expect(
+        nextHost.contains(screen.getByRole('menu', { name: 'Nested actions' }))
+      ).toBe(true);
+    });
+    setMount(detachedHost);
+    await Promise.resolve();
+    document.body.append(detachedHost);
+    await waitFor(() =>
+      expect(
+        detachedHost.contains(
+          screen.getByRole('menu', { name: 'Nested actions' })
+        )
+      ).toBe(true)
+    );
+  } finally {
+    cleanup();
+    host.remove();
+    nextHost.remove();
+    detachedHost.remove();
+  }
+});
+
+// The portal must retain and update the opener's logical Layer context.
+it('keeps portaled menus one layer above a changing opener and honors overrides', async () => {
+  const [depth, setDepth] = createSignal<0 | 3>(3);
+  const [override, setOverride] = createSignal<2>();
+  render(() => (
+    <Layer depth={depth()}>
+      <Dropdown open modal={false}>
+        <Dropdown.Trigger>Layered actions</Dropdown.Trigger>
+        <Dropdown.Content depth={override()} aria-label="Layered actions">
+          <Dropdown.Sub open>
+            <Dropdown.SubTrigger>More layered actions</Dropdown.SubTrigger>
+            <Dropdown.SubContent aria-label="More layered actions">
+              <Dropdown.Item>Nested action</Dropdown.Item>
+            </Dropdown.SubContent>
+          </Dropdown.Sub>
+        </Dropdown.Content>
+      </Dropdown>
+    </Layer>
+  ));
+  const menuDepth = (name: string) =>
+    screen
+      .getByRole('menu', { name })
+      .closest('[data-layer]')
+      ?.getAttribute('data-depth');
+  await waitFor(() => expect(menuDepth('Layered actions')).toBe('4'));
+  expect(menuDepth('More layered actions')).toBe('4');
+  setDepth(0);
+  await waitFor(() => expect(menuDepth('Layered actions')).toBe('1'));
+  expect(menuDepth('More layered actions')).toBe('2');
+  setOverride(2);
+  await waitFor(() => expect(menuDepth('Layered actions')).toBe('2'));
+  expect(menuDepth('More layered actions')).toBe('3');
+});

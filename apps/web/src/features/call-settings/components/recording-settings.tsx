@@ -1,7 +1,7 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
 import type { CallRecordingSettings } from '@service-call/client';
 import { Button, ToggleSwitch } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Match, Show, Switch } from 'solid-js';
 import {
   SettingsCard,
@@ -58,7 +58,12 @@ export function RecordingSettings(props: {
               )}
             </Match>
             <Match when={props.pending}>
-              <ListSkeleton.Bar class="h-6 w-11 rounded-full" />
+              <Skeleton.Root
+                label="Loading recording setting"
+                class="inline-flex"
+              >
+                <Skeleton.Box radius="full" class="h-6 w-11" />
+              </Skeleton.Root>
             </Match>
           </Switch>
         </SettingsRow>

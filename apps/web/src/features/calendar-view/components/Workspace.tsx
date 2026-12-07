@@ -1,12 +1,19 @@
 import { ViewShell } from '@app/components/view-shell';
+import { getPreferredCalendarPeriodView } from '@app/features/calendar/calendar-preferences';
+import { CalendarGridSkeleton } from '@app/features/calendar/components/CalendarGridSkeleton';
 import {
   type CalendarPageId,
   CalendarPagerContextProvider,
   useCalendarPager,
 } from '@app/features/calendar/components/CalendarPagerContext';
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
+import { StagedCalendarPages } from '@app/features/calendar/components/StagedCalendarPages';
 import { useCalendarComposerHost } from '@app/features/calendar/context/calendar-composer-host-context';
+import { useCalendarNavigation } from '@app/features/calendar/context/calendar-navigation-context';
+import { createComposerPreviewNavigation } from '@app/features/calendar/core/composer-preview';
+import type { ComposerRecovery } from '@app/features/calendar/core/composer-session';
 import { CALENDAR_GRID_FULL_HEADER_WIDTH } from '@app/features/calendar/primitives/create-calendar-composer-pinning';
+import type { CalendarPeriodView } from '@app/features/calendar/types';
 import { ViewTour } from '@app/features/tours/ViewTour';
 import { t } from '@app/lib/i18n';
 import { createSizeBreakpoints } from '@app/util/create-size-breakpoints';
@@ -24,7 +31,6 @@ import {
   createEffect,
   createMemo,
   createSignal,
-  For,
   type JSX,
   Match,
   on,
@@ -56,6 +62,12 @@ import { Header } from './Header';
 import { Page } from './Page';
 import { SetupStatus } from './SetupStatus';
 
+function periodDayCount(period: CalendarPeriodView) {
+  if (period === 'timeGridDay') return 1;
+  if (period === 'timeGridThreeDay') return 3;
+  return 7;
+}
+
 /** One period's grid, starting beside what the active page shows by then. */
 function CalendarPeriodPage(props: {
   id: CalendarPageId;
@@ -66,7 +78,13 @@ function CalendarPeriodPage(props: {
   const initialDate = calendarPager.initialDateFor(props.id);
 
   return (
-    <Suspense>
+    <Suspense
+      fallback={
+        <CalendarGridSkeleton
+          dayCount={periodDayCount(getPreferredCalendarPeriodView())}
+        />
+      }
+    >
       <Page
         id={props.id}
         initialDate={initialDate}
@@ -169,16 +187,14 @@ function CalendarPages() {
               : undefined,
           }}
         >
-          <For each={calendarPager.pager.pages()}>
-            {(page) => (
-              <SnapPager.Page page={page} inert={pageIsInert(page.key)}>
-                <CalendarPeriodPage
-                  id={page.key}
-                  useNarrowDayHeaders={useNarrowDayHeaders()}
-                />
-              </SnapPager.Page>
+          <StagedCalendarPages inert={pageIsInert}>
+            {(id) => (
+              <CalendarPeriodPage
+                id={id}
+                useNarrowDayHeaders={useNarrowDayHeaders()}
+              />
             )}
-          </For>
+          </StagedCalendarPages>
         </SnapPager.Viewport>
         <Show when={viewport()}>
           {(boundary) => (
@@ -226,10 +242,30 @@ function CalendarPageContent(props: { agenda: boolean }) {
 function WorkspaceContent(props: {
   headerLeading?: JSX.Element;
   agenda: boolean;
+  claimPreviewNavigation: ReturnType<typeof createComposerPreviewNavigation>;
 }) {
   const panel = useSplitPanelOrThrow();
   const composerHost = useCalendarComposerHost();
   const composerPinned = () => composerHost?.leftPanelPinned() ?? false;
+  const navigation = useCalendarNavigation();
+  const rangeReady = createMemo(() => Boolean(navigation.displayRange()));
+  createEffect(
+    on(
+      () =>
+        [
+          composerHost?.previewOwner(),
+          composerHost?.preview()?.start,
+          rangeReady(),
+        ] as const,
+      ([owner, start, ready]) => {
+        if (!owner || !start || !ready) return;
+        const range = navigation.displayRange();
+        if (!range || !props.claimPreviewNavigation(owner, start)) return;
+        const date = new Date(start.length === 10 ? `${start}T00:00` : start);
+        if (date < range.start || date >= range.end) navigation.gotoDate(date);
+      }
+    )
+  );
 
   // An inline preview keeps its host's name.
   useSplitDisplayName(() => (panel.isInlinePreview ? undefined : 'Calendar'));
@@ -281,7 +317,10 @@ function WorkspaceContent(props: {
   );
 }
 
-export function Workspace(props: { headerLeading?: JSX.Element }) {
+export function Workspace(props: {
+  headerLeading?: JSX.Element;
+  recovery?: ComposerRecovery;
+}) {
   const calendarView = useCalendarView();
   const panel = useSplitPanelOrThrow();
   const stored = CalendarViewportSnapshotSchema.safeParse(
@@ -323,15 +362,21 @@ export function Workspace(props: { headerLeading?: JSX.Element }) {
     calendarView.closeEventDetails();
     calendarView.setPeriodView('agenda');
   };
+  // Grid and Agenda remount their content, but a draft move is claimed only once.
+  const claimPreviewNavigation = createComposerPreviewNavigation();
 
   return (
     <CalendarViewportProvider value={viewport}>
-      <CalendarComposerHost>
+      <CalendarComposerHost recovery={props.recovery}>
         <Show
           when={gridView()}
           fallback={
             <AgendaNavigation date={date()} onDateChange={setDate}>
-              <WorkspaceContent headerLeading={props.headerLeading} agenda />
+              <WorkspaceContent
+                headerLeading={props.headerLeading}
+                agenda
+                claimPreviewNavigation={claimPreviewNavigation}
+              />
             </AgendaNavigation>
           }
         >
@@ -349,6 +394,7 @@ export function Workspace(props: { headerLeading?: JSX.Element }) {
                 <WorkspaceContent
                   headerLeading={props.headerLeading}
                   agenda={false}
+                  claimPreviewNavigation={claimPreviewNavigation}
                 />
               </CalendarGridNavigation>
             </CalendarPagerContextProvider>

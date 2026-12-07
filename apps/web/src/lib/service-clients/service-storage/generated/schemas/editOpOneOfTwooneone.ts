@@ -4,19 +4,19 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+
 import type { EditOpOneOfTwooneoneOp } from './editOpOneOfTwooneoneOp';
+import type { GuideSpec } from './guideSpec';
 
 /**
- * Renames a slide layout, or a slide master (a master's name is its
-theme's name, as PowerPoint shows it).
+ * Replaces the deck's drawing guides (PowerPoint's View ▸ Guides): the
+dashed lines shown over every slide for lining shapes up, which
+shapes snap to while dragged. Pass the whole list (the deck outline's
+`guides`, changed); an empty list removes every guide. Guides that
+slide layouts and masters define are not affected.
  */
 export type EditOpOneOfTwooneone = {
-  /**
-   * Layout or master id.
-   * @minimum 0
-   */
-  layout: number;
-  /** New name. */
-  name: string;
+  /** The guides, in order. */
+  guides: GuideSpec[];
   op: EditOpOneOfTwooneoneOp;
 };

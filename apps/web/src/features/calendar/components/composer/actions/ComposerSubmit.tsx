@@ -1,7 +1,6 @@
 import { t } from '@app/lib/i18n';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import type { CalendarUpdateScope } from '@service-email/client';
-import { Button, Dropdown } from '@ui';
+import { Button, Dropdown, Spinner } from '@ui';
 import { Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 
@@ -48,12 +47,12 @@ function ComposerSubmitButton(props: { fullWidth?: boolean; f3?: boolean }) {
   const size = () =>
     props.fullWidth ? 'sheet' : props.f3 ? 'field' : undefined;
   const disabled = () =>
-    model.formIsDisabled() ||
-    !model.canSave() ||
+    model.options.disabled === true ||
+    (!model.options.pending && !model.canSave()) ||
     model.conferenceRemovalPending();
   const content = () => (
     <Show when={model.options.pending} fallback={label()}>
-      <SpinnerIcon class="size-4 animate-spin" />
+      <Spinner size="sm" decorative />
     </Show>
   );
   return (
