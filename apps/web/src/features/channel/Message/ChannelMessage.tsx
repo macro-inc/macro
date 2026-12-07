@@ -151,7 +151,7 @@ function RegularMessageLayout(props: {
         {/* In a narrow card (a document comment) the session link wraps to
             its own line rather than running past the card's edge. */}
         <div class="flex flex-wrap items-baseline gap-x-1 gap-y-0.5 min-w-0">
-          <div class="flex items-center gap-1 min-w-0">
+          <div class="flex items-baseline gap-1 min-w-0">
             <Message.SenderName />
             <Message.AgentBadge />
             <Message.Timestamp class="shrink-0" />
@@ -212,14 +212,14 @@ function GroupedMessageLayout(props: {
             class="min-w-0 flex-1"
             translation={props.translation}
           />
-          <div class="flex items-center gap-2 shrink-0">
-            <Show when={!isEditingMessage(props.messageEditor, message().id)}>
-              <Message.Translation translation={props.translation}>
-                <Message.Timestamp />
-              </Message.Translation>
-            </Show>
-            <Message.AgentSessionLink class="mt-0.5" />
-          </div>
+          <Show when={!isEditingMessage(props.messageEditor, message().id)}>
+            <Message.Translation translation={props.translation}>
+              <Message.Timestamp />
+            </Message.Translation>
+          </Show>
+          {/* No sender line to sit on: the link takes the top right of the
+              content row instead. */}
+          <Message.AgentSessionLink class="mt-0.5" />
         </div>
       </Message.Slot>
       <Message.Slot

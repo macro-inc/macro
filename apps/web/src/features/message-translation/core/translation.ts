@@ -16,3 +16,11 @@ export type TranslateMessage = (
   language: string,
   signal: AbortSignal
 ) => Promise<Result<TranslationReply, TranslationError>>;
+
+/** What a surface reads from one message's translation. */
+export type TranslationHandle = {
+  visible: () => boolean;
+  pending: () => boolean;
+  translated: () => boolean;
+  toggle: (event?: Event) => Promise<void>;
+};

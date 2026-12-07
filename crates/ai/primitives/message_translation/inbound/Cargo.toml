@@ -16,3 +16,6 @@ rate_limit_inbound = { workspace = true, default-features = false }
 rootcause = { workspace = true }
 serde = { workspace = true }
 utoipa = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }

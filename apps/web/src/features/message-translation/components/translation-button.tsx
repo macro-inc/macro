@@ -1,6 +1,6 @@
 import { t } from '@app/lib/i18n';
 import TranslateIcon from '@icon/system/regular/translate.svg';
-import { Button } from '@ui';
+import { Button, cn } from '@ui';
 
 export function TranslationButton(props: {
   pending: boolean;
@@ -20,7 +20,7 @@ export function TranslationButton(props: {
       aria-pressed={props.translated}
       data-message-translation
       loading={props.pending}
-      class="align-middle shrink-0"
+      class={cn('align-middle shrink-0', props.surface === 'email' && 'mr-0.5')}
       onPointerDown={(event) => event.stopPropagation()}
       onKeyDown={(event) => event.stopPropagation()}
       onClick={(event) => {

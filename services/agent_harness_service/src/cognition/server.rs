@@ -1078,6 +1078,10 @@ pub async fn build(
         Arc::new(message_translation_outbound::LexicalTextMasking(
             lexical_client.clone(),
         )),
+        // Without a PostHog key translation stays off.
+        Arc::new(message_translation_outbound::FlagTranslationRollout(
+            feature_flags.clone(),
+        )),
     ));
     let router = api::build_router(ApiContext {
         db: db.clone(),

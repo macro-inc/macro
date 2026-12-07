@@ -5208,7 +5208,7 @@ export type TranslateMessageErrors = {
      */
     401: unknown;
     /**
-     * Source message is missing, deleted, or inaccessible
+     * Translation is off for the caller, or the source message is missing, deleted, or inaccessible
      */
     404: TranslationErrorBody;
     /**

@@ -9,6 +9,7 @@ workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 agent_loop = { workspace = true }
 ai_usage_core = { workspace = true }
 async-trait = { workspace = true }
+feature_flags_core = { workspace = true, default-features = false }
 lexical_client = { workspace = true }
 macro_user_id = { workspace = true }
 message_translation_core = { workspace = true }
@@ -16,3 +17,8 @@ model_user = { workspace = true }
 redis = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+feature_flags_core = { workspace = true, features = ["test-utils"] }
+tokio = { workspace = true, features = ["macros", "rt"] }

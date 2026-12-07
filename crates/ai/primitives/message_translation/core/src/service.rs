@@ -155,6 +155,17 @@ pub trait TextMasking: Send + Sync {
     ) -> Result<Unmasked, TranslationError>;
 }
 
+/// The flag key the web client and this service share.
+pub const TRANSLATION_FLAG: &str = "enable-message-translation";
+
+/// Whether translation is turned on for a user. Fails closed: an adapter
+/// answers `false` when it cannot tell.
+#[async_trait::async_trait]
+pub trait TranslationRollout: Send + Sync {
+    /// True only when [`TRANSLATION_FLAG`] is on for `user`.
+    async fn enabled(&self, user: &MacroUserIdStr<'static>) -> bool;
+}
+
 /// A cache of whole-message translations. Keys are opaque SHA-256 digests.
 pub trait TranslationCache: Send + Sync {
     /// Cache lookup, including an absent result.
@@ -175,6 +186,9 @@ pub trait TranslationCache: Send + Sync {
 /// Failures exposed without source, prompt, or response content.
 #[derive(Debug, thiserror::Error)]
 pub enum TranslationError {
+    /// Translation is turned off for this user; reported as not found.
+    #[error("translation not available")]
+    Disabled,
     /// Invalid locale or request.
     #[error("invalid translation request")]
     InvalidRequest,
@@ -201,27 +215,31 @@ pub struct TranslationService<C, T> {
     translator: T,
     source: Arc<dyn TranslationSource>,
     masking: Arc<dyn TextMasking>,
+    rollout: Arc<dyn TranslationRollout>,
     model_slots: Semaphore,
 }
 
 impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
-    /// Bind the cache, translator, source reader and masker.
+    /// Bind the cache, translator, source reader, masker and rollout gate.
     pub fn new(
         cache: C,
         translator: T,
         source: Arc<dyn TranslationSource>,
         masking: Arc<dyn TextMasking>,
+        rollout: Arc<dyn TranslationRollout>,
     ) -> Self {
         Self {
             cache,
             translator,
             source,
             masking,
+            rollout,
             model_slots: Semaphore::new(MAX_CONCURRENT_MODEL_CALLS),
         }
     }
 
-    /// Authorize, then answer from the cache or translate the stored content.
+    /// Check the rollout and authorize, then answer from the cache or
+    /// translate the stored content.
     #[tracing::instrument(name = "translation.translate", skip_all, err, fields(
         message_type = request.message.kind(),
         message_id = %request.message.id(),
@@ -243,6 +261,10 @@ impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
         request: TranslateRequest,
     ) -> Result<TranslateResponse, TranslationError> {
         let span = tracing::Span::current();
+        if !self.rollout.enabled(&user).await {
+            span.record("outcome", "disabled");
+            return Err(TranslationError::Disabled);
+        }
         let language = Language::from_str(&request.target_language)
             .map_err(|_| TranslationError::InvalidRequest)?;
         span.record("target_language", language.as_str());

@@ -144,7 +144,7 @@ export function Replies(props: RepliesProps) {
                         >
                           <div
                             class={cn(
-                              'flex items-center gap-1.5 min-w-0',
+                              'flex items-baseline gap-1.5 min-w-0',
                               props.onOpenMessage && 'pr-28'
                             )}
                           >
@@ -158,17 +158,27 @@ export function Replies(props: RepliesProps) {
                         </Message.Slot>
                       </Show>
                       <Message.Slot placement="content">
-                        <div class="flex items-start gap-3 min-w-0">
-                          <Message.Content
-                            class="min-w-0 flex-1"
-                            translation={translation}
-                          />
-                          <Show when={meta()?.isGroupedWithPrevious}>
+                        {/* A grouped reply has no header for the control, so
+                            it sits beside the body, with the timestamp. */}
+                        <Show
+                          when={
+                            meta()?.isGroupedWithPrevious &&
+                            translation.visible()
+                          }
+                          fallback={
+                            <Message.Content translation={translation} />
+                          }
+                        >
+                          <div class="flex items-start gap-3 min-w-0">
+                            <Message.Content
+                              class="min-w-0 flex-1"
+                              translation={translation}
+                            />
                             <Message.Translation translation={translation}>
                               <Message.Timestamp />
                             </Message.Translation>
-                          </Show>
-                        </div>
+                          </div>
+                        </Show>
                       </Message.Slot>
                       <Message.Slot
                         placement="footer"

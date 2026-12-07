@@ -4,4 +4,4 @@ The inbound adapter: the authenticated, rate-limited `POST /translate` route. Fa
 
 ## Map
 
-- `axum_router`: authenticates the acting user and applies the per-user hourly limit; the service decides entity access.
+- `axum_router`: authenticates the acting user and applies the per-user hourly limit; the service decides rollout and entity access; `Disabled` maps to 404 `not_found`.

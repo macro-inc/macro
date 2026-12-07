@@ -5,10 +5,19 @@ import {
   shouldOfferTranslation,
 } from '@app/features/message-translation/core/detect-language';
 import type { TranslationReply } from '@app/features/message-translation/core/translation';
+import {
+  createMessageTranslation,
+  TranslatableMarkdown,
+  translationFeatureLoaded,
+} from '@app/features/message-translation/message-translation';
 import { createTranslation } from '@app/features/message-translation/primitives/create-translation';
 import { emailDetectionText } from '@app/features/message-translation/primitives/language-detection';
+import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
+import { PosthogProvider } from '@app/lib/analytics/posthog';
+import { StaticMarkdown } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
+import { cleanup, render } from '@solidjs/testing-library';
 import { ok, type Result } from 'neverthrow';
-import { createRoot, createSignal } from 'solid-js';
+import { createComponent, createRoot, createSignal, type JSX } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import { splitMarkdownSections } from './markdown-sections';
 
@@ -282,5 +291,59 @@ describe('message translation', () => {
     expect(shown).toEqual([]);
     expect(translation.translated()).toBe(false);
     dispose();
+  });
+});
+
+describe('message translation with its flag off', () => {
+  // An unstarted PostHog client answers at once with every flag off, as a
+  // build without PostHog does.
+  const withFlags = (children: () => JSX.Element) =>
+    createComponent(AnalyticsContextProvider, {
+      get children() {
+        return createComponent(PosthogProvider, {
+          get children() {
+            return children();
+          },
+        });
+      },
+    });
+
+  it('renders the stored body, no control, and never detects or requests', async () => {
+    const fetch = vi.spyOn(globalThis, 'fetch');
+    const idle = vi.spyOn(globalThis, 'setTimeout');
+    const markdown = `${FRENCH}\n\n**Merci**`;
+    let translation!: ReturnType<typeof createMessageTranslation>;
+    const flagged = render(() =>
+      withFlags(() => {
+        translation = createMessageTranslation({
+          message: () => ({ id: 'message', content: markdown }),
+          enabled: () => true,
+        });
+        return createComponent(TranslatableMarkdown, {
+          markdown,
+          surface: 'email',
+          messageId: 'message',
+          target: 'internal',
+        });
+      })
+    );
+    const plain = render(() =>
+      createComponent(StaticMarkdown, { markdown, target: 'internal' })
+    );
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(flagged.container.innerHTML).toBe(plain.container.innerHTML);
+    expect(
+      flagged.container.querySelector('[data-message-translation]')
+    ).toBeNull();
+    expect(translationFeatureLoaded()).toBe(false);
+    expect(translation.visible()).toBe(false);
+    await translation.toggle();
+    expect(translation.translatedMarkdown()).toBeUndefined();
+    expect(fetch).not.toHaveBeenCalled();
+    // Detection would wait for an idle slot (a 50 ms timer in jsdom).
+    expect(idle.mock.calls.some(([, delay]) => delay === 50)).toBe(false);
+    fetch.mockRestore();
+    idle.mockRestore();
+    cleanup();
   });
 });

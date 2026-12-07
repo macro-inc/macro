@@ -3793,7 +3793,7 @@
             "description": "Unauthorized"
           },
           "404": {
-            "description": "Source message is missing, deleted, or inaccessible",
+            "description": "Translation is off for the caller, or the source message is missing, deleted, or inaccessible",
             "content": {
               "application/json": {
                 "schema": {

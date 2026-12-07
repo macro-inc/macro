@@ -20841,6 +20841,8 @@
       "crates/billing/ai_usage/core",
       "crates/clients/services/lexical_client",
       "crates/email/email_utils",
+      "crates/platform/config/feature_flags",
+      "crates/platform/config/feature_flags/core",
       "crates/platform/config/macro_env",
       "crates/platform/config/macro_env_var",
       "crates/platform/config/service_urls",

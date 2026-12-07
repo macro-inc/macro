@@ -1,41 +1,11 @@
-import { StaticMarkdown } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { type Accessor, type ComponentProps, type JSX, Show } from 'solid-js';
+import { type Accessor, Show } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { TranslationButton } from '../components/translation-button';
-import type { MessageTranslation } from '../primitives/create-message-translation';
-import type { createTranslation } from '../primitives/create-translation';
-
-/** Show original renders the stored Markdown; translated, the server's Markdown. */
-export function TranslatedMessageBody(
-  props: ComponentProps<typeof StaticMarkdown> & {
-    translation?: MessageTranslation;
-  }
-) {
-  return (
-    <StaticMarkdown
-      {...props}
-      markdown={props.translation?.translatedMarkdown() ?? props.markdown}
-    />
-  );
-}
-
-export function MessageTranslationAction(props: {
-  translation?: ReturnType<typeof createTranslation>;
-  children?: JSX.Element;
-}) {
-  return (
-    <Show when={props.translation?.visible()}>
-      <span class="inline-flex items-center gap-1 align-middle shrink-0">
-        {props.children}
-        <TranslationControl translation={props.translation} surface="channel" />
-      </span>
-    </Show>
-  );
-}
+import type { TranslationHandle } from '../core/translation';
 
 export function TranslationControl(props: {
-  translation?: ReturnType<typeof createTranslation>;
+  translation?: TranslationHandle;
   surface: 'channel' | 'email';
   controlMount?: Accessor<HTMLElement | undefined>;
 }) {

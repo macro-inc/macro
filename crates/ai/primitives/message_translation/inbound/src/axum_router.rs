@@ -153,6 +153,8 @@ pub struct TranslationFailure(StatusCode, &'static str);
 impl From<TranslationError> for TranslationFailure {
     fn from(error: TranslationError) -> Self {
         match error {
+            // Off for this user: the route answers as if it did not exist.
+            TranslationError::Disabled => Self(StatusCode::NOT_FOUND, "not_found"),
             TranslationError::InvalidRequest => Self(StatusCode::BAD_REQUEST, "invalid_request"),
             TranslationError::NotFound => Self(StatusCode::NOT_FOUND, "source_not_found"),
             TranslationError::Source => Self(StatusCode::SERVICE_UNAVAILABLE, "source_unavailable"),
@@ -180,7 +182,7 @@ impl IntoResponse for TranslationFailure {
         (status = 200, description = "The translated message, or already in the target language", body = TranslateResponse),
         (status = 400, body = TranslationErrorBody),
         (status = 401, description = "Unauthorized"),
-        (status = 404, description = "Source message is missing, deleted, or inaccessible", body = TranslationErrorBody),
+        (status = 404, description = "Translation is off for the caller, or the source message is missing, deleted, or inaccessible", body = TranslationErrorBody),
         (status = 413, description = "Request body too large, or message too long to translate", body = TranslationErrorBody),
         (status = 429, description = "Per-user hourly rate limit exceeded"),
         (status = 500, description = "Rate limiter unavailable"),
@@ -216,3 +218,6 @@ where
             .await?,
     ))
 }
+
+#[cfg(test)]
+mod test;

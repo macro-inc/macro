@@ -58,7 +58,7 @@ export function ParentMessage(props: ParentMessageProps) {
                 >
                   <div
                     class={cn(
-                      'flex items-center gap-1.5 min-w-0',
+                      'flex items-baseline gap-1.5 min-w-0',
                       props.onOpenMessage && 'pr-28'
                     )}
                   >

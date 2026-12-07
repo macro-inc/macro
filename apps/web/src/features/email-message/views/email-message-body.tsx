@@ -1,8 +1,8 @@
 import {
+  createEmailTranslation,
   TranslatableMarkdown,
   TranslationControl,
 } from '@app/features/message-translation/message-translation';
-import { createEmailTranslation } from '@app/features/message-translation/primitives/create-email-translation';
 import { channelTheme } from '@core/component/LexicalMarkdown/theme';
 import DotsThree from '@icon/system/regular/dots-three.svg';
 import { Button, cn } from '@ui';

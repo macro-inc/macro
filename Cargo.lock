@@ -18741,6 +18741,7 @@ dependencies = [
  "rate_limit_inbound",
  "rootcause",
  "serde",
+ "tokio",
  "utoipa",
  "workspace-hack",
 ]
@@ -18752,6 +18753,7 @@ dependencies = [
  "agent_loop",
  "ai_usage_core",
  "async-trait",
+ "feature_flags_core",
  "lexical_client",
  "macro_user_id",
  "message_translation_core",
@@ -18759,6 +18761,8 @@ dependencies = [
  "redis",
  "serde",
  "serde_json",
+ "tokio",
+ "tracing",
  "workspace-hack",
 ]
 

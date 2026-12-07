@@ -82,6 +82,21 @@ impl TranslationSource for Source {
     }
 }
 
+/// Translation on or off for everyone, counting checks.
+#[derive(Default)]
+struct Rollout {
+    off: bool,
+    checks: AtomicUsize,
+}
+
+#[async_trait::async_trait]
+impl TranslationRollout for Rollout {
+    async fn enabled(&self, _user: &MacroUserIdStr<'static>) -> bool {
+        self.checks.fetch_add(1, Ordering::SeqCst);
+        !self.off
+    }
+}
+
 /// One part per paragraph; a reply containing `BAD` fails the check.
 #[derive(Default)]
 struct Paragraphs {
@@ -190,6 +205,7 @@ fn build<C: TranslationCache>(
             },
             Arc::new(source),
             masking,
+            Arc::new(Rollout::default()),
         ),
         calls,
     )
@@ -420,5 +436,30 @@ async fn an_oversized_part_is_too_long_before_any_call() {
         service.translate(user(), channel()).await,
         Err(TranslationError::TooLong)
     ));
+    assert_eq!(calls.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn turned_off_for_the_caller_reads_and_translates_nothing() {
+    let masking = Arc::new(Paragraphs::default());
+    let rollout = Arc::new(Rollout {
+        off: true,
+        ..Rollout::default()
+    });
+    let calls = Arc::new(AtomicUsize::new(0));
+    let service = TranslationService::new(
+        MemoryCache::default(),
+        Fake {
+            calls: calls.clone(),
+            reply: translated,
+        },
+        Arc::new(Source(ContentFormat::Markdown, "Hello".to_owned())),
+        masking.clone(),
+        rollout.clone(),
+    );
+    let error = service.translate(user(), channel()).await.unwrap_err();
+    assert!(matches!(error, TranslationError::Disabled));
+    assert_eq!(rollout.checks.load(Ordering::SeqCst), 1);
+    assert!(masking.formats.lock().unwrap().is_empty());
     assert_eq!(calls.load(Ordering::SeqCst), 0);
 }

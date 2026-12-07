@@ -37,7 +37,7 @@ pub async fn complete<M: ToString>(
     recorder: &dyn UsageRecorder,
     ctx: UsageContext,
 ) -> anyhow::Result<String> {
-    complete_with_params(
+    complete_once(
         model,
         system_prompt,
         user_message,
@@ -55,6 +55,28 @@ pub async fn complete<M: ToString>(
 // error category instead of letting this span log the raw provider error.
 #[tracing::instrument(skip_all)]
 pub async fn complete_with_params<M: ToString>(
+    model: M,
+    system_prompt: &str,
+    user_message: &str,
+    additional_params: Option<serde_json::Value>,
+    suppress_content_telemetry: bool,
+    recorder: &dyn UsageRecorder,
+    ctx: UsageContext,
+) -> anyhow::Result<String> {
+    complete_once(
+        model,
+        system_prompt,
+        user_message,
+        additional_params,
+        suppress_content_telemetry,
+        recorder,
+        ctx,
+    )
+    .await
+}
+
+/// The body of [`complete`] and [`complete_with_params`], under each one's own span.
+async fn complete_once<M: ToString>(
     model: M,
     system_prompt: &str,
     user_message: &str,
