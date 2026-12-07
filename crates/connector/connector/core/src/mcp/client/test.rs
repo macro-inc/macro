@@ -28,15 +28,9 @@ async fn two_first_connects_at_once_both_use_the_winner() {
             );
             tokio::spawn(async move {
                 barrier.wait().await;
-                client_for(
-                    registry.as_ref(),
-                    world.as_ref(),
-                    &u(CIMD),
-                    &u(CALLBACK),
-                    &auth,
-                )
-                .await
-                .unwrap()
+                client_for(registry.as_ref(), world.as_ref(), &u(CALLBACK), &auth)
+                    .await
+                    .unwrap()
             })
         })
         .collect();
@@ -64,7 +58,7 @@ async fn a_current_client_is_reused_and_cimd_needs_none() {
     };
     registry.add(ISS, operator, true);
     let auth = metadata(&world).await;
-    let client = client_for(&registry, &world, &u(CIMD), &u(CALLBACK), &auth)
+    let client = client_for(&registry, &world, &u(CALLBACK), &auth)
         .await
         .unwrap();
     assert_eq!(client.id.0, "operator-1");
@@ -72,7 +66,7 @@ async fn a_current_client_is_reused_and_cimd_needs_none() {
 
     let mut cimd = auth.clone();
     cimd.client_id_metadata_document_supported = true;
-    let client = client_for(&registry, &world, &u(CIMD), &u(CALLBACK), &cimd)
+    let client = client_for(&registry, &world, &u(CALLBACK), &cimd)
         .await
         .unwrap();
     assert_eq!(
@@ -99,7 +93,7 @@ async fn registration_refusals_and_outages() {
         );
         let auth = metadata(&world).await;
         let registry = Registry::default();
-        let res = client_for(&registry, &world, &u(CIMD), &u(CALLBACK), &auth).await;
+        let res = client_for(&registry, &world, &u(CALLBACK), &auth).await;
         if want_invalid {
             assert!(matches!(res, Err(Error::Invalid(_))), "{status}: {res:?}");
         } else {
@@ -131,7 +125,7 @@ async fn a_public_registration_and_a_post_registration() {
             (201, answer.into()),
         );
         let auth = metadata(&world).await;
-        let client = client_for(&Registry::default(), &world, &u(CIMD), &u(CALLBACK), &auth)
+        let client = client_for(&Registry::default(), &world, &u(CALLBACK), &auth)
             .await
             .unwrap();
         assert_eq!(client.auth, want, "{answer}");
@@ -147,15 +141,15 @@ async fn the_issuing_client_is_looked_up_by_id() {
         auth: ClientAuth::Basic,
     };
     registry.add(ISS, old, false);
-    let found = issuing_client(&registry, &u(CIMD), ISS, &ClientId("old".into()))
+    let found = issuing_client(&registry, ISS, &ClientId("old".into()))
         .await
         .unwrap();
     assert_eq!(found.map(|c| c.id.0), Some("old".to_owned()));
-    let gone = issuing_client(&registry, &u(CIMD), ISS, &ClientId("new".into()))
+    let gone = issuing_client(&registry, ISS, &ClientId("new".into()))
         .await
         .unwrap();
     assert!(gone.is_none());
-    let cimd = issuing_client(&registry, &u(CIMD), ISS, &ClientId(CIMD.into()))
+    let cimd = issuing_client(&registry, ISS, &ClientId(CIMD.into()))
         .await
         .unwrap();
     assert_eq!(cimd.map(|c| c.auth), Some(ClientAuth::None));

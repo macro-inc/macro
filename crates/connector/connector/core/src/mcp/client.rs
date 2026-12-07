@@ -17,30 +17,48 @@ use super::CLIENT_NAME;
 use super::discovery::{AuthServerMetadata, https};
 use crate::model::{ClientAuth, ClientId, Error, OAuthClient, Result, Secret};
 use crate::ports::outbound::{ClientRegistry, Transport};
+use crate::service::CLIENT_METADATA_PATH;
 
 const BASIC: &str = "client_secret_basic";
 const POST: &str = "client_secret_post";
 const NONE: &str = "none";
 
-/// The public client a Client ID Metadata Document describes.
-pub(crate) fn cimd_client(cimd_client_id: &Url) -> OAuthClient {
+/// The service's client ID at an authorization server that takes Client ID
+/// Metadata Documents: the document's URL on the flow's callback origin.
+pub(crate) fn cimd_client(callback: &Url) -> OAuthClient {
+    let mut url = callback.clone();
+    url.set_path(CLIENT_METADATA_PATH);
+    url.set_query(None);
+    url.set_fragment(None);
+    public(ClientId(url.to_string()))
+}
+
+fn public(id: ClientId) -> OAuthClient {
     OAuthClient {
-        id: ClientId(cimd_client_id.to_string()),
+        id,
         secret: None,
         auth: ClientAuth::None,
     }
+}
+
+/// Whether `id` is one of the service's metadata-document URLs: a public
+/// client with nothing in the registry. Treating some other https URL with
+/// that path as public only means no secret goes with it.
+fn is_cimd(id: &ClientId) -> bool {
+    Url::parse(&id.0).is_ok_and(|u| {
+        u.scheme() == "https" && u.path() == CLIENT_METADATA_PATH && u.query().is_none()
+    })
 }
 
 /// Picks or registers the client new grants at `auth` use.
 pub(crate) async fn client_for(
     registry: &dyn ClientRegistry,
     http: &dyn Transport,
-    cimd_client_id: &Url,
     callback: &Url,
     auth: &AuthServerMetadata,
 ) -> Result<OAuthClient> {
     if auth.client_id_metadata_document_supported {
-        return Ok(cimd_client(cimd_client_id));
+        return Ok(cimd_client(callback));
     }
     let issuer = https("issuer", &auth.issuer)?;
     if let Some(client) = registry.current(&issuer).await? {
@@ -58,16 +76,15 @@ pub(crate) async fn client_for(
     registry.put_if_absent(&issuer, registered).await
 }
 
-/// The client a grant was issued to, by ID: the CIMD client, or one in the
+/// The client a grant was issued to, by ID: a CIMD client, or one in the
 /// registry under `issuer` (current or replaced). `None` when it is gone.
 pub(crate) async fn issuing_client(
     registry: &dyn ClientRegistry,
-    cimd_client_id: &Url,
     issuer: &str,
     id: &ClientId,
 ) -> Result<Option<OAuthClient>> {
-    if id.0 == cimd_client_id.as_str() {
-        return Ok(Some(cimd_client(cimd_client_id)));
+    if is_cimd(id) {
+        return Ok(Some(public(id.clone())));
     }
     let issuer = https("issuer", issuer)?;
     registry.get(&issuer, id).await

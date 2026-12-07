@@ -174,7 +174,7 @@ async fn grant_client(
     config: &ConnectionConfig,
 ) -> Result<Option<OAuthClient>> {
     match issuing_client_id(config) {
-        Some(id) => issuing_client(deps.clients.as_ref(), &deps.cimd_client_id, issuer, &id).await,
+        Some(id) => issuing_client(deps.clients.as_ref(), issuer, &id).await,
         None => {
             let issuer = super::discovery::https("issuer", issuer)?;
             deps.clients.current(&issuer).await

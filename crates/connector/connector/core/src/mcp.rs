@@ -34,7 +34,6 @@ mod fakes;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use bytes::Bytes;
 use url::Url;
 
 use crate::catalog::CatalogEnv;
@@ -61,10 +60,6 @@ pub const ISSUER: &str = "issuer";
 /// The client the grant was issued to: the pipelines' issuing-client key.
 pub const CLIENT_ID: &str = crate::conventions::ISSUING_CLIENT_KEY;
 
-/// Where the service hosts its Client ID Metadata Document, under its public origin.
-const CLIENT_METADATA_PATH: &str = "/v1/oauth/client-metadata.json";
-/// The service's OAuth callback, under its public origin.
-const CALLBACK_PATH: &str = "/v1/oauth/callback";
 /// The `hooks` entry naming a definition's connect variant.
 const CONNECT_HOOK: &str = "connect";
 /// Asks for the Zendesk subdomain before MCP authorization.
@@ -72,15 +67,13 @@ const ZENDESK_SUBDOMAIN: &str = "zendesk_subdomain";
 const ZENDESK_SUBDOMAIN_LABEL: &str = "Zendesk subdomain";
 const ZENDESK_SUBDOMAIN_NOTE: &str =
     "The first part of your Zendesk address: for yourcompany.zendesk.com, enter yourcompany.";
-/// The name authorization servers show on consent screens.
+/// The name authorization servers show on consent screens (the CIMD
+/// document `service::metadata` serves says the same).
 const CLIENT_NAME: &str = "Macro Connect";
 
 /// What every MCP part shares. Cheap to clone.
 #[derive(Clone)]
 pub(crate) struct McpDeps {
-    /// The service's client ID at every authorization server that takes
-    /// Client ID Metadata Documents: the document's URL.
-    pub(crate) cimd_client_id: Url,
     pub(crate) discovery: Arc<Discovery>,
     pub(crate) clients: Arc<dyn ClientRegistry>,
     pub(crate) clock: Arc<dyn Clock>,
@@ -93,13 +86,13 @@ pub struct Mcp {
 }
 
 impl Mcp {
-    /// Takes the client registry and clock from `env`, and derives the CIMD
-    /// client ID from its public origin. No secrets are needed.
+    /// Takes the client registry and clock from `env`. No secrets are
+    /// needed. The CIMD client ID follows each flow's own callback origin
+    /// (`{origin}/v1/oauth/client-metadata.json`), so an alias origin's
+    /// flows use its own document.
     pub fn new(env: &CatalogEnv) -> Result<Mcp> {
-        let cimd_client_id = at_origin(&env.public_origin, CLIENT_METADATA_PATH)?;
         Ok(Mcp {
             deps: McpDeps {
-                cimd_client_id,
                 discovery: Arc::new(Discovery::new(env.clock.clone())),
                 clients: env.clients.clone(),
                 clock: env.clock.clone(),
@@ -232,47 +225,6 @@ fn scope_infos(descriptions: &BTreeMap<String, String>) -> Vec<ScopeInfo> {
             description: description.clone(),
         })
         .collect()
-}
-
-/// `path` on `origin`'s scheme, host and port.
-fn at_origin(origin: &Url, path: &str) -> Result<Url> {
-    if origin.cannot_be_a_base() || origin.host_str().is_none() {
-        return Err(Error::Invalid(format!(
-            "the service's public origin is not a URL with a host: {origin}"
-        )));
-    }
-    let mut url = origin.clone();
-    url.set_path(path);
-    url.set_query(None);
-    url.set_fragment(None);
-    Ok(url)
-}
-
-/// The service's Client ID Metadata Document URL for `public_origin`: its
-/// client ID at every authorization server that takes such documents.
-pub fn client_metadata_url(public_origin: &Url) -> Result<Url> {
-    at_origin(public_origin, CLIENT_METADATA_PATH)
-}
-
-/// The Client ID Metadata Document served at [`client_metadata_url`],
-/// byte for byte: compact JSON, keys sorted. Static: nothing in it comes from
-/// a request. A public client (a published document can't hold a secret);
-/// PKCE protects the code.
-pub fn client_metadata_document(public_origin: &Url) -> Result<Bytes> {
-    let client_id = client_metadata_url(public_origin)?;
-    let callback = at_origin(public_origin, CALLBACK_PATH)?;
-    // Built in key order: serde_json keeps insertion order in this workspace.
-    let doc = serde_json::json!({
-        "client_id": client_id.as_str(),
-        "client_name": CLIENT_NAME,
-        "grant_types": ["authorization_code", "refresh_token"],
-        "redirect_uris": [callback.as_str()],
-        "response_types": ["code"],
-        "token_endpoint_auth_method": "none",
-    });
-    serde_json::to_vec(&doc)
-        .map(Bytes::from)
-        .map_err(|_| Error::Unavailable)
 }
 
 #[cfg(test)]

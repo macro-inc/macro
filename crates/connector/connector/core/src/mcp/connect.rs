@@ -141,7 +141,6 @@ impl McpConnect {
         let client = client_for(
             self.deps.clients.as_ref(),
             ctx.http,
-            &self.deps.cimd_client_id,
             ctx.callback,
             &found.auth,
         )
@@ -237,19 +236,14 @@ impl McpConnect {
             .ok_or_else(|| Error::Invalid("no authorization code".into()))?;
 
         let client_id = ClientId(p.client_id.clone());
-        let client = issuing_client(
-            self.deps.clients.as_ref(),
-            &self.deps.cimd_client_id,
-            &p.issuer,
-            &client_id,
-        )
-        .await?
-        .ok_or_else(|| {
-            Error::Invalid(format!(
-                "Macro's registration at {} is gone; connect again",
-                p.issuer
-            ))
-        })?;
+        let client = issuing_client(self.deps.clients.as_ref(), &p.issuer, &client_id)
+            .await?
+            .ok_or_else(|| {
+                Error::Invalid(format!(
+                    "Macro's registration at {} is gone; connect again",
+                    p.issuer
+                ))
+            })?;
         let token_endpoint = https("token_endpoint", &p.token_endpoint)?;
         let outcome = token_request(
             ctx.http,

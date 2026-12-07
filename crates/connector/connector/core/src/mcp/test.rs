@@ -1,4 +1,4 @@
-use super::fakes::{CIMD, ORIGIN, SERVER, env, u};
+use super::fakes::{SERVER, env, u};
 use super::oauth::s256;
 use super::*;
 
@@ -8,16 +8,6 @@ fn pkce_matches_rfc_7636_appendix_b() {
         s256("dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk"),
         "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM"
     );
-}
-
-#[test]
-fn the_metadata_document_names_itself_and_holds_no_secret() {
-    let doc = client_metadata_document(&u(ORIGIN)).unwrap();
-    assert_eq!(
-        std::str::from_utf8(&doc).unwrap(),
-        r#"{"client_id":"https://connect.macro.example/v1/oauth/client-metadata.json","client_name":"Macro Connect","grant_types":["authorization_code","refresh_token"],"redirect_uris":["https://connect.macro.example/v1/oauth/callback"],"response_types":["code"],"token_endpoint_auth_method":"none"}"#
-    );
-    assert_eq!(client_metadata_url(&u(ORIGIN)).unwrap().as_str(), CIMD);
 }
 
 #[test]
