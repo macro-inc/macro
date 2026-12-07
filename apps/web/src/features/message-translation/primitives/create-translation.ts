@@ -1,7 +1,6 @@
 import { startUiOperation } from '@app/observability/ui-operation';
 import { createSolidMachine } from '@macro-inc/machine/solid';
-import type { Span } from '@macro-inc/observability';
-import { fromPromise, ok, type Result } from 'neverthrow';
+import { err, fromPromise, ok } from 'neverthrow';
 import {
   type Accessor,
   createMemo,
@@ -12,9 +11,9 @@ import {
 import type { TranslationCapabilities } from '../context/translation-capabilities';
 import { offerReason } from '../core/detect-language';
 import type {
+  ContentFormat,
   TranslationError,
   TranslationMessage,
-  TranslationTarget,
 } from '../core/translation';
 import {
   type TranslationCommand,
@@ -22,7 +21,6 @@ import {
   type TranslationState,
   translationMachine,
 } from '../core/translation-machine';
-import { blockBatches } from '../queries/translate-segments';
 import {
   cachedDetection,
   type Detection,
@@ -30,85 +28,20 @@ import {
   scheduleDetection,
 } from './language-detection';
 
-type Translations = (string | null)[];
-type BatchesResult = { alreadyInTarget: boolean; translations: Translations };
-
 type TranslationOptions = TranslationCapabilities & {
   surface: 'channel' | 'email';
+  /** The format this surface renders; a reply in another format fails. */
+  format: ContentFormat;
   enabled: Accessor<boolean>;
   content: Accessor<string>;
   message: Accessor<TranslationMessage | undefined>;
   /** Prose to detect the message language from, read in idle time. */
   detectionText: () => string;
-  /** Built lazily on the first Translate. */
-  prepare: () => TranslationTarget | Promise<TranslationTarget>;
+  /** Show the translated content, or the original when undefined. */
+  show: (content: string | undefined) => void;
 };
 
 const unavailable = (): TranslationError => ({ kind: 'unavailable' });
-
-function countFailures(translations: readonly (string | null)[]) {
-  return translations.filter((translation) => translation === null).length;
-}
-
-/** Content-free counts; exclusions are keyed by registry rule id. */
-function targetAttributes(target: TranslationTarget | undefined) {
-  const attributes: Record<string, number> = {
-    'translation.block_count': target?.blocks.length ?? 0,
-    'translation.character_count':
-      target?.blocks.reduce((sum, block) => sum + block.length, 0) ?? 0,
-  };
-  for (const [id, counts] of Object.entries(target?.exclusions ?? {})) {
-    attributes[`translation.excluded.${id}.skip`] = counts.skip;
-    attributes[`translation.excluded.${id}.atom`] = counts.atom;
-  }
-  return attributes;
-}
-
-/** One span per request; each batch is applied as it arrives, so long messages fill in. */
-async function runBatches(
-  target: TranslationTarget,
-  span: Span,
-  translate: (
-    blocks: string[]
-  ) => ReturnType<TranslationCapabilities['translate']>,
-  isCurrent: () => boolean
-): Promise<Result<BatchesResult, TranslationError>> {
-  const completed: Translations = [];
-  let everyBatchSame = true;
-  for (const batch of blockBatches(target.blocks)) {
-    const batchSpan = span.span('message.translate.batch');
-    batchSpan.setAttr('translation.block_count', batch.length);
-    const result = await batchSpan.run(() =>
-      fromPromise(translate(batch), unavailable).andThen((result) => result)
-    );
-    if (result.isOk()) {
-      batchSpan.setAttr(
-        'translation.failed_blocks',
-        countFailures(result.value.translations)
-      );
-      batchSpan.setAttr(
-        'translation.already_in_target',
-        result.value.alreadyInTarget
-      );
-    } else batchSpan.error('Translation request failed');
-    batchSpan.end();
-    if (!isCurrent() || result.isErr())
-      return result.map(() => ({
-        alreadyInTarget: false,
-        translations: completed,
-      }));
-    // The flag covers one request: the message is already in the target only
-    // when every batch says so; otherwise those blocks stay original.
-    const { alreadyInTarget, translations } = result.value;
-    everyBatchSame &&= alreadyInTarget;
-    completed.push(...(alreadyInTarget ? batch.map(() => null) : translations));
-    if (!alreadyInTarget) target.apply(completed);
-  }
-  return ok({
-    alreadyInTarget: everyBatchSame && completed.length > 0,
-    translations: completed,
-  });
-}
 
 export function createTranslation(options: TranslationOptions) {
   // The memo owns one content/account/locale lifetime. Disposing its machine
@@ -131,11 +64,10 @@ export function createTranslation(options: TranslationOptions) {
       const detected = detection();
       return detected ? offerReason(detected.language, language) : undefined;
     };
-    const offered = () => eligible && reason() === 'different-language';
-    const [target, setTarget] = createSignal<TranslationTarget>();
+    const visible = () => eligible && reason() === 'different-language';
     let trigger: Event | undefined;
     let request = Promise.resolve();
-    onCleanup(() => untrack(target)?.restore());
+    onCleanup(() => options.show(undefined));
 
     const startOperation = (name: string, cached: boolean) => {
       const operation = startUiOperation(name, {
@@ -149,7 +81,7 @@ export function createTranslation(options: TranslationOptions) {
           'translation.detected_language':
             untrack(detection)?.language ?? 'undetected',
           'translation.offer': untrack(reason) ?? 'undetected',
-          ...targetAttributes(untrack(target)),
+          'translation.character_count': untrack(options.content).length,
         },
       });
       if (message) operation.span.setAttr('message.id', message.id);
@@ -174,58 +106,41 @@ export function createTranslation(options: TranslationOptions) {
           let current = true;
           let settled = false;
 
-          const load = async () => {
-            const prepared =
-              untrack(target) ?? (await operation.span.run(options.prepare));
-            if (!current)
-              return ok<BatchesResult>({
-                alreadyInTarget: false,
-                translations: [],
-              });
-            setTarget(prepared);
-            for (const [name, value] of Object.entries(
-              targetAttributes(prepared)
-            ))
-              operation.span.setAttr(name, value);
-            return runBatches(
-              prepared,
-              operation.span,
-              (batch) =>
-                options.translate(message, batch, language, controller.signal),
-              () => current
-            );
-          };
-
           const finish = async () => {
-            const result = (await fromPromise(load(), unavailable)).andThen(
-              (result) => result
-            );
+            const result = (
+              await fromPromise(
+                operation.span.run(() =>
+                  options.translate(message, language, controller.signal)
+                ),
+                unavailable
+              )
+            )
+              .andThen((result) => result)
+              .andThen((reply) =>
+                reply.alreadyInTarget || reply.format === options.format
+                  ? ok(reply)
+                  : err<never, TranslationError>({ kind: 'invalid-response' })
+              );
             if (!current) return;
             settled = true;
             if (result.isErr()) {
-              untrack(target)?.restore();
+              operation.span.setAttr('translation.error', result.error.kind);
               operation.span.error('Translation request failed');
               operation.finish('error');
               dispatch({ t: 'failed' });
               options.onError(result.error);
               return;
             }
-            if (result.value.alreadyInTarget) {
-              untrack(target)?.restore();
+            const reply = result.value;
+            if (reply.alreadyInTarget) {
               operation.span.setAttr('translation.already_in_target', true);
               operation.afterPaint();
               dispatch({ t: 'failed' });
               options.onAlreadyInTarget(language);
               return;
             }
-            operation.span.setAttr(
-              'translation.failed_blocks',
-              countFailures(result.value.translations)
-            );
-            dispatch({
-              t: 'completed',
-              translations: result.value.translations,
-            });
+            options.show(reply.content);
+            dispatch({ t: 'completed', content: reply.content });
             operation.afterPaint();
           };
 
@@ -244,14 +159,11 @@ export function createTranslation(options: TranslationOptions) {
           restoring ? 'message.show_original' : 'message.translate',
           !restoring
         );
-        if (command.t === 'restore') untrack(target)?.restore();
-        else untrack(target)?.apply(command.translations);
+        options.show(command.t === 'restore' ? undefined : command.content);
         operation.afterPaint();
       },
     });
 
-    // A message whose text is all excluded has nothing to offer once prepared.
-    const visible = () => offered() && target()?.blocks.length !== 0;
     return {
       visible,
       pending: () => machine.matches('loading') !== undefined,

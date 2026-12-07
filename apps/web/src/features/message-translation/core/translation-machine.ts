@@ -1,18 +1,18 @@
 import type { MachineDef } from '@macro-inc/machine';
 
 export type TranslationState =
-  | { t: 'original'; translations?: readonly (string | null)[] }
+  | { t: 'original'; content?: string }
   | { t: 'loading' }
-  | { t: 'translated'; translations: readonly (string | null)[] };
+  | { t: 'translated'; content: string };
 
 export type TranslationEvent =
   | { t: 'toggle' }
-  | { t: 'completed'; translations: readonly (string | null)[] }
+  | { t: 'completed'; content: string }
   | { t: 'failed' };
 
 export type TranslationCommand =
   | { t: 'restore' }
-  | { t: 'apply-cached'; translations: readonly (string | null)[] };
+  | { t: 'apply-cached'; content: string };
 
 /** Requests belong to loading; ignored toggles never restart its scope. */
 export const translationMachine: MachineDef<
@@ -23,17 +23,17 @@ export const translationMachine: MachineDef<
   original: {
     on: (state, event) => {
       if (event.t !== 'toggle') return;
-      if (!state.translations) return { state: { t: 'loading' } };
+      if (state.content === undefined) return { state: { t: 'loading' } };
       return {
-        state: { t: 'translated', translations: state.translations },
-        commands: [{ t: 'apply-cached', translations: state.translations }],
+        state: { t: 'translated', content: state.content },
+        commands: [{ t: 'apply-cached', content: state.content }],
       };
     },
   },
   loading: {
     on: (_state, event) => {
       if (event.t === 'completed')
-        return { state: { t: 'translated', translations: event.translations } };
+        return { state: { t: 'translated', content: event.content } };
       if (event.t === 'failed') return { state: { t: 'original' } };
     },
   },
@@ -41,7 +41,7 @@ export const translationMachine: MachineDef<
     on: (state, event) => {
       if (event.t !== 'toggle') return;
       return {
-        state: { t: 'original', translations: state.translations },
+        state: { t: 'original', content: state.content },
         commands: [{ t: 'restore' }],
       };
     },

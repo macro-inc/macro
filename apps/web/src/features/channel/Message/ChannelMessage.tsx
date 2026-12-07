@@ -246,6 +246,9 @@ export function ChannelMessage(props: ChannelMessageProps) {
       ...props.message,
       content: splitMessageContent(props.message).body,
     }),
+    // The server translates the stored message; show its body as above.
+    display: (content) =>
+      splitMessageContent({ ...props.message, content }).body,
     enabled: () =>
       props.message.parent?.type === 'channel' &&
       !props.message.deleted_at &&

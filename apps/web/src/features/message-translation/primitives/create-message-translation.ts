@@ -1,7 +1,6 @@
 import { type Accessor, createMemo, createSignal } from 'solid-js';
 import { createTranslation } from './create-translation';
 import { createTranslationCapabilities } from './translation-capabilities';
-import { prepareMessageTranslation } from './translation-editor';
 
 type Message = {
   id: string;
@@ -13,8 +12,10 @@ export function createMessageTranslation(options: {
   message: Accessor<Message>;
   enabled: Accessor<boolean>;
   surface?: 'channel' | 'email';
+  /** The part of a translated message the row renders, as it renders the original. */
+  display?: (markdown: string) => string;
 }) {
-  const [translatedState, setTranslatedState] = createSignal<string>();
+  const [translatedMarkdown, setTranslatedMarkdown] = createSignal<string>();
   const content = createMemo(() => options.message().content);
   const translation = createMemo(() => {
     if (!options.enabled()) return;
@@ -22,6 +23,7 @@ export function createMessageTranslation(options: {
     return createTranslation({
       ...capabilities,
       surface: options.surface ?? 'channel',
+      format: 'markdown',
       content,
       enabled,
       message: () => ({
@@ -29,7 +31,12 @@ export function createMessageTranslation(options: {
         id: options.message().id,
       }),
       detectionText: content,
-      prepare: () => prepareMessageTranslation(content(), setTranslatedState),
+      show: (markdown) =>
+        setTranslatedMarkdown(
+          markdown === undefined
+            ? undefined
+            : (options.display?.(markdown) ?? markdown)
+        ),
     });
   });
   return {
@@ -38,7 +45,8 @@ export function createMessageTranslation(options: {
     translated: () => translation()?.translated() ?? false,
     toggle: (event?: Event) =>
       translation()?.toggle(event) ?? Promise.resolve(),
-    translatedState,
+    /** The server's translation of the stored Markdown, while shown. */
+    translatedMarkdown,
   };
 }
 

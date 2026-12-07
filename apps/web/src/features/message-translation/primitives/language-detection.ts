@@ -1,12 +1,29 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import {
+  type HtmlTree,
+  isHidden,
+  isQuoteContainer,
+  isSignature,
+  outlookHistoryIndex,
+  signatureDelimiterIndex,
+} from '@macro-inc/email-renderer';
 import { fromPromise } from 'neverthrow';
 import { detectLanguage, type LanguageDetector } from '../core/detect-language';
-import { emailExclusionRules } from '../core/email-exclusions';
 
 export type Detection = { language: string | undefined };
 
 const MAX_CACHED = 2_000;
-const NON_TEXT = new Set(['script', 'style', 'template']);
+const NON_TEXT =
+  'script,style,template,svg,math,textarea,code,pre,kbd,samp,[aria-hidden="true"]';
+const tree: HtmlTree<Node> = {
+  children: (node) => node.childNodes,
+  tag: (node) =>
+    node instanceof Element ? node.tagName.toLowerCase() : undefined,
+  text: (node) =>
+    node.nodeType === Node.TEXT_NODE ? (node.textContent ?? '') : undefined,
+  attr: (node, name) =>
+    node instanceof Element ? node.getAttribute(name) : undefined,
+};
 const detections = new Map<string, Detection>();
 let detector: Promise<LanguageDetector> | undefined;
 let loadedDetector: LanguageDetector | undefined;
@@ -88,19 +105,33 @@ export function scheduleDetection(
   };
 }
 
-/** Visible email prose: signatures, quoted history, hidden text and code removed. */
+/**
+ * Visible email prose: signatures, quoted history, hidden text and code
+ * removed, by the same `@macro-inc/email-renderer` rules the server's
+ * translation regions use.
+ */
 export function emailDetectionText(html: string): string {
   const body = new DOMParser().parseFromString(html, 'text/html').body;
-  for (const element of [...body.querySelectorAll('*')]) {
-    if (!element.isConnected) continue;
-    if (NON_TEXT.has(element.localName)) {
-      element.remove();
-      continue;
+  const prune = (parent: Node) => {
+    const starts = [
+      signatureDelimiterIndex(tree, parent),
+      outlookHistoryIndex(tree, parent),
+    ].filter((index) => index >= 0);
+    const children = [...parent.childNodes];
+    const end = starts.length ? Math.min(...starts) : children.length;
+    for (const [index, child] of children.entries()) {
+      if (
+        index >= end ||
+        (child instanceof Element &&
+          (child.matches(NON_TEXT) ||
+            isSignature(tree, child) ||
+            isQuoteContainer(tree, child, false) ||
+            isHidden(tree, child)))
+      )
+        child.remove();
+      else prune(child);
     }
-    const rule = emailExclusionRules.find((candidate) =>
-      candidate.match(element)
-    );
-    if (rule && (rule.mode === 'skip' || rule.id === 'code')) element.remove();
-  }
+  };
+  prune(body);
   return body.textContent ?? '';
 }

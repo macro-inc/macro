@@ -120,6 +120,9 @@ function TranscriptContent() {
                   ...item.message,
                   content: splitMessageContent(item.message).body,
                 }),
+                // The server translates the stored message; show its body as above.
+                display: (content) =>
+                  splitMessageContent({ ...item.message, content }).body,
                 enabled: () =>
                   item.message.parent?.type === 'channel' &&
                   !item.message.deleted_at,

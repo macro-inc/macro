@@ -91,6 +91,9 @@ export function CallRecordingChat(props: {
                   ...message,
                   content: splitMessageContent(message).body,
                 }),
+                // The server translates the stored message; show its body as above.
+                display: (content) =>
+                  splitMessageContent({ ...message, content }).body,
                 enabled: () =>
                   message.parent?.type === 'channel' && !message.deleted_at,
               });

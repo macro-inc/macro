@@ -1,24 +1,26 @@
 # message_translation
 
-Display-only, message-scoped translation hosted by cognition. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
+Display-only, whole-message translation hosted by cognition. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Scope
 
-- `core` `service.rs` owns everything provider-independent: authorization, bounds, validation, compaction, cache identity, deduplication, batching, retries, admission, ordered results.
-- `TranslationSource` resolves the real parent and current access via the owning message/email services; repeat on cache hits so deleted or inaccessible messages reuse nothing.
-- `core` `validation.rs`: each request block is strictly the client wire format and its text runs between placeholders occur in order in one stored source, so the endpoint is not a free translator; restored replies keep every key exactly once with the same tag, link ancestor and non-empty link contents.
-- `core` `compact.rs` turns a block into what the translator sees: indexed `<a i>` links and `<x i/>` placeholders for atoms and URLs, no other attributes, collapsed whitespace. It restores replies by index and fails a block whose indexes differ. Letterless blocks return unchanged without a call.
-- Plug in a provider by implementing `Translator` (compact HTML in; translated HTML or already-in-target, plus the detected language if known, out) in `outbound` and wiring it in cognition. Gemini is the only adapter.
-- `inbound` `axum_router.rs` authenticates and rate-limits per user; never decides entity access.
-- Cognition mounts `/translate/segments`; `agent_harness_service` owns OpenAPI. Requests are `{message, blocks, targetLanguage}`, replies `{alreadyInTarget, blocks}`. Already-in-target blocks are cached as themselves. Enforce the [feature budget](../../../../apps/web/src/features/message-translation/AGENTS.md#contract) before source reads; a single block may exceed it.
-- Send uncached blocks in one batch. Retry an unusable reply once. Return validated HTML or `null` per block, in input order; never cache failures or discard valid siblings.
-- Share the four-call bound across requests; admit, meter each attempt.
-- `translate.segments` records IDs, counts, sent characters, skipped blocks, locale, model, cache hits/misses, retries, `already_in_target`; no content.
+- `POST /translate {message: {type, id}, targetLanguage}` → `{alreadyInTarget, format, content}`. The client sends nothing else; `agent_harness_service` owns OpenAPI.
+- `TranslationSource` checks access and loads the stored content on every request, cache hits included: channel Markdown; email `body_macro` (Markdown), else sanitized HTML, else `body_text` (Markdown), the order the email view renders.
+- Email HTML first goes to the lexical service's `/email/translation-regions` (`ProtectedRegions`), which swaps signatures, quoted history and hidden content for `<x p="N">`. They are never sent and come back verbatim. If the service is down, the translation fails.
+- `core` prepares, checks and rebuilds; `TranslationService` owns everything provider-independent (bounds, cache, parts, at most 4 concurrent calls, one retry per part, admission and metering per attempt). A part that fails twice fails the message. `alreadyInTarget` only when every part says so; a message with no letters outside placeholders gets it without a call.
+- Rebuilds parse the reply with a real parser and write only original tags, attributes and placeholders, so a reply can change text but never layout. Email output is sanitized again.
+- `translation.translate` records kind, id, format, cache hit, parts, characters before/after, placeholders, provider latency, retries and outcome; no content.
 
-## Add a node
+## Providers
 
-Node rules live in the web feature's registry; see its [AGENTS.md](../../../../apps/web/src/features/message-translation/AGENTS.md#add-a-node-or-rule). The client wire format is fixed: text, attribute-free b/strong/i/em/s/del/strike/u, `span[k]` placeholders and `a[k]` links. Bump `COMPACT_VERSION` when the compact format changes, and a translator's `IDENTITY.version` when its prompt or parsing does.
+Gemini is the only `Translator`: one part (Markdown or the compact HTML of `core/html.rs`, both with `<xN/>` placeholders) in, translated text or already-in-target out. A future Google Cloud Translation adapter would implement the same port in `outbound`:
+
+- HTML: send the part as `text/html`, turning `<xN/>` into `<span translate="no">` and back; the rebuild check stays as is.
+- Markdown: render to HTML with the lexical service's `/html`, translate as above, and convert back with a new HTML→Markdown lexical endpoint.
+- Its detected source language can answer already-in-target.
+
+No config, URL or Doppler key exists for it yet.
 
 ## Checks
 
-Run `cargo check -p message_translation_{core,inbound,outbound}`, `cargo test -p agent_loop -p ai_usage_core` (SQLX_OFFLINE unset). Exercise authorization, deletion, stored-source checks, bad keys, batching, partial failure, cache hits through cognition without persisting output. Extend existing tests only.
+Run `cargo test -p message_translation_core` (fixtures through good and bad fake translators, the service flow, characters sent) and clippy on the three layers. Bump `PREPARATION_VERSION` when preparation changes and a translator's `IDENTITY.version` when its prompt or parsing does.

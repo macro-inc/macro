@@ -20,9 +20,10 @@ export function EmailMessageBody(props: EmailMessageBodyProps) {
   const translation = createEmailTranslation({
     html: () => props.message.body_html_sanitized ?? '',
     messageId: () => props.message.db_id,
+    // The server translates the representation the default view shows: the
+    // Macro body when there is one, so its full HTML view has no control.
     enabled: () =>
-      props.translationEnabled !== false &&
-      (showFullHTML() || !props.message.body_macro),
+      props.translationEnabled !== false && !props.message.body_macro,
     onChange: setTranslatedHtml,
   });
   // Thread refreshes replace message objects. Read the plain-text body by

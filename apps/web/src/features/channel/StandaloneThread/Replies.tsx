@@ -94,6 +94,9 @@ export function Replies(props: RepliesProps) {
                   ...replyMessage(),
                   content: splitMessageContent(replyMessage()).body,
                 }),
+                // The server translates the stored message; show its body as above.
+                display: (content) =>
+                  splitMessageContent({ ...replyMessage(), content }).body,
                 enabled: () =>
                   replyMessage().parent?.type === 'channel' &&
                   !replyMessage().deleted_at,

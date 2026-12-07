@@ -1,9 +1,9 @@
 import type { Accessor } from 'solid-js';
 import { createTranslation } from './create-translation';
-import { htmlTranslationTarget } from './html-target';
 import { emailDetectionText } from './language-detection';
 import { createTranslationCapabilities } from './translation-capabilities';
 
+/** The translated sanitized HTML goes to the existing email body renderer. */
 export function createEmailTranslation(options: {
   html: Accessor<string>;
   messageId: Accessor<string | undefined>;
@@ -14,6 +14,7 @@ export function createEmailTranslation(options: {
   return createTranslation({
     ...capabilities,
     surface: 'email',
+    format: 'html',
     content: options.html,
     enabled: () => enabled() && options.enabled(),
     message: () => {
@@ -21,6 +22,6 @@ export function createEmailTranslation(options: {
       return id ? { type: 'email', id } : undefined;
     },
     detectionText: () => emailDetectionText(options.html()),
-    prepare: () => htmlTranslationTarget(options.html(), options.onChange),
+    show: options.onChange,
   });
 }

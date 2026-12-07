@@ -29,6 +29,9 @@ export function ParentMessage(props: ParentMessageProps) {
             ...parentMsg(),
             content: splitMessageContent(parentMsg()).body,
           }),
+          // The server translates the stored message; show its body as above.
+          display: (content) =>
+            splitMessageContent({ ...parentMsg(), content }).body,
           enabled: () =>
             parentMsg().parent?.type === 'channel' && !parentMsg().deleted_at,
         });

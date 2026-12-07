@@ -2,14 +2,15 @@ import { SERVER_HOSTS } from '@core/constant/servers';
 import { fetchWithToken } from '@core/util/fetchWithToken';
 import type { SafeFetchInit } from '@core/util/safeFetch';
 import type { TranslateRequest } from './generated/schemas/translateRequest';
+import type { TranslateResponse } from './generated/schemas/translateResponse';
 
-/** Display-only translation; the server validates and caches each keyed block. */
-export function translateSegments(
+/** Display-only translation of a stored message; the server loads, checks and caches it. */
+export function translateMessage(
   request: TranslateRequest,
   init: Pick<SafeFetchInit, 'signal'>
 ) {
-  return fetchWithToken<unknown[]>(
-    `${SERVER_HOSTS['cognition-service']}/translate/segments`,
+  return fetchWithToken<TranslateResponse>(
+    `${SERVER_HOSTS['cognition-service']}/translate`,
     {
       method: 'POST',
       body: JSON.stringify(request),

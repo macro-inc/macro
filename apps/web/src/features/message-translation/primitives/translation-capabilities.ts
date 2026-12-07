@@ -5,7 +5,7 @@ import { enableMessageTranslation } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { captureQueryAccount } from '@queries/auth/account-scope';
 import type { TranslationCapabilities } from '../context/translation-capabilities';
-import { translateSegments } from '../queries/translate-segments';
+import { translateMessage } from '../queries/translate-message';
 
 export function createTranslationCapabilities() {
   const flag = useFeatureFlag(enableMessageTranslation);
@@ -16,7 +16,7 @@ export function createTranslationCapabilities() {
       const account = captureQueryAccount(userId());
       return account ? `${account.userId}:${account.session}` : undefined;
     },
-    translate: translateSegments,
+    translate: translateMessage,
     onError: () =>
       toast.failure(t('common.translationFailed'), {
         subtext: t('common.translationFailedDescription'),

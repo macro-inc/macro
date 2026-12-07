@@ -1,7 +1,4 @@
-import {
-  StaticLexical,
-  StaticMarkdown,
-} from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
+import { StaticMarkdown } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { type Accessor, type ComponentProps, type JSX, Show } from 'solid-js';
 import { Portal } from 'solid-js/web';
@@ -9,27 +6,17 @@ import { TranslationButton } from '../components/translation-button';
 import type { MessageTranslation } from '../primitives/create-message-translation';
 import type { createTranslation } from '../primitives/create-translation';
 
+/** Show original renders the stored Markdown; translated, the server's Markdown. */
 export function TranslatedMessageBody(
   props: ComponentProps<typeof StaticMarkdown> & {
     translation?: MessageTranslation;
   }
 ) {
   return (
-    <Show
-      when={props.translation?.translatedState()}
-      fallback={<StaticMarkdown {...props} />}
-    >
-      {(state) => (
-        <div ref={props.rootRef}>
-          <StaticLexical
-            serializedState={state()}
-            theme={props.theme}
-            singleLine={props.singleLine}
-            promptBlocks={props.promptBlocks}
-          />
-        </div>
-      )}
-    </Show>
+    <StaticMarkdown
+      {...props}
+      markdown={props.translation?.translatedMarkdown() ?? props.markdown}
+    />
   );
 }
 

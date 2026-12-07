@@ -1,28 +1,20 @@
 # message-translation
 
-Display-only channel/email translation behind `enable-message-translation`.
+Display-only channel/email translation behind `enable-message-translation`. The server does the work; see [`message_translation`](../../../../../crates/ai/primitives/message_translation/AGENTS.md).
 
 ## Map
 
-- `core/translation-nodes.ts`: the Lexical node registry (`translate | atom | skip`), also the exclusion list counted per rule id. `core/email-exclusions.ts` holds the email rules in the same `{id, match, mode}` shape, reusing `@macro-inc/email-renderer` detectors.
-- `core/translation-html.ts`: `normalize`, the one wire format (text, format tags, empty `span[k]`, `a[k]`) for outgoing exports, model replies and email. It builds fresh nodes, never inserting parsed DOM.
-- `primitives/translation-editor.ts`: parse Markdown and citations as StaticMarkdown does, export once with `html.export` overrides keying leaf blocks (`data-block`), links and atoms by node key, and rebuild with `html.import` overrides mapping keys to original nodes.
-- `primitives/html-target.ts`: the same shape on a detached copy of sanitized email HTML; the translated copy goes to the existing email renderer, never live shadow DOM.
-- `primitives/create-translation.ts`: availability, cancellation, batches, apply, telemetry. `create-message-translation.ts` owns a row's state, passed to its action and body by props.
+- `core/detect-language.ts`, `primitives/language-detection.ts`: idle-time detection with lazy `eld/extrasmall`, memoized per message id and content hash; never over the network or in the main bundle. `emailDetectionText` drops signatures, quoted history, hidden text and code with the `@macro-inc/email-renderer` rules.
+- `primitives/create-translation.ts`: offer, request, cancellation, toggling and telemetry. `create-message-translation.ts` owns a row's translated Markdown; `create-email-translation.ts` hands translated HTML to the email body renderer.
+- `queries/translate-message.ts`: `POST /translate` with the message kind/id and target language only.
 
 ## Contract
 
-- A unit is a leaf text block (all children inline); blocks without letters are not sent. Email wraps loose inline runs beside blocks in a neutral span and sends inline elements other than bare format tags as keyed links, one per wrapper chain, never nested (parsers split nested anchors).
-- Detect in idle time with lazy `eld/extrasmall` (`core/detect-language.ts`, `primitives/language-detection.ts`), memoized per message id and content hash; never over the network or in the main bundle. Offer per `shouldOfferTranslation`. `alreadyInTarget` restores the original with a toast.
-- Send message kind/id; the server checks access and stored source and validates replies. A null block keeps its original.
-- Render one `StaticLexical` or `StaticMarkdown`; Show original renders the original Markdown or email string.
-- Budget: batches fill to 12,000 UTF-16 units of compact block-array JSON (`MAX_BATCH_CHARACTERS`, client and server); a larger block goes alone and the server accepts it.
+- Offer per `shouldOfferTranslation`. `alreadyInTarget` keeps the original with a toast; a failure or a reply in a format the surface does not render keeps it with an error toast.
+- Channel rows render the translated Markdown through `StaticMarkdown`, after the same `display` transform as the original (agent session chrome); Show original renders the stored Markdown.
+- Email renders the format the server translates: Macro Markdown when the message has `body_macro` (so its full HTML view has no control), otherwise the translated sanitized HTML through the existing email body view.
 - Cancel and restore on content, message, session or locale change and unmount. Controls sit beside timestamps or before each email's Reply; invitation controls hide with their body.
-
-## Add a node or rule
-
-New Lexical nodes need nothing: unlisted inline nodes are atoms, block decorators skip, and element blocks are containers (leaf blocks when all children are inline). Add a type-keyed rule to `translationNodeRules` only to translate an inline node's text (as for links), make text an atom (inline code), or skip an element block (code). Email rules go in `emailExclusionRules` (first match wins).
 
 ## Checks
 
-Run web checks and the translation tests in `LexicalMarkdown/utils/markdown-sections.test.ts` (extend only): restoration, null blocks, links/atoms, defaults, exclusions.
+Run web checks and the translation tests in `LexicalMarkdown/utils/markdown-sections.test.ts` (extend only): offering, detection text, show/restore, replaced messages, already-in-target, format mismatch.
