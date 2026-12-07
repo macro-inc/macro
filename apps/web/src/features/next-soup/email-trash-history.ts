@@ -2,6 +2,7 @@ import { isRecord } from '@app/lib/split-router';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import type { SplitContent } from '@components/app/split-layout/layoutManager';
 import { globalRemoveFromSplitHistory } from '@components/app/split-layout/layoutUtils';
+import { fireAndForget } from '@core/util/fireAndForget';
 
 /** The thread an entry shows beside Mail's list, where its content is Mail's view. */
 function mailThreadId(content: SplitContent): string | undefined {
@@ -29,9 +30,35 @@ export function removeTrashedEmailsFromHistory(
   if (!splitManager) return () => {};
 
   const ids = new Set(threadIds);
-  return globalRemoveFromSplitHistory(splitManager, (content) => {
+  let released = false;
+  const shownThreads = new Set<string>();
+  const predicate = (content: SplitContent) => {
     if (ids.has(content.id)) return true;
     const threadId = mailThreadId(content);
-    return threadId !== undefined && ids.has(threadId);
-  });
+    return (
+      threadId !== undefined && ids.has(threadId) && !shownThreads.has(threadId)
+    );
+  };
+
+  async function removeAfterNavigation() {
+    // Give the caller's leave navigation a chance to start. Removing entries
+    // cancels navigation in flight, so wait for it to commit before pruning.
+    await Promise.resolve();
+    await splitManager.settled();
+    if (released) return;
+
+    // Mail follows its list cursor after a debounce. Preserve the shown thread
+    // until that follow replaces it, rather than pulling the pane out of Mail.
+    for (const split of splitManager.splits()) {
+      const threadId = mailThreadId(split.content);
+      if (threadId !== undefined) shownThreads.add(threadId);
+    }
+    globalRemoveFromSplitHistory(splitManager, predicate);
+  }
+  fireAndForget(removeAfterNavigation(), 'email.trash.history');
+
+  return () => {
+    released = true;
+    splitManager.releaseHistoryRemoval(predicate);
+  };
 }

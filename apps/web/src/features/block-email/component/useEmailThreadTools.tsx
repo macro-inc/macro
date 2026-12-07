@@ -231,8 +231,6 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
         'email-thread-tools'
       );
     }
-    // After leaving the thread: dropping the entry a pane shows cancels the
-    // navigation it has in flight.
     const releaseHistory = removeTrashedEmailsFromHistory([thread.db_id]);
 
     const toastId = toast.success('Moved to Trash', {
