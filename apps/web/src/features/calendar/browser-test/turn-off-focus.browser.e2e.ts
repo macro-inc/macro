@@ -74,6 +74,7 @@ test.describe('the phone Calendar settings turn-off confirmation', () => {
     await expect(turnOff).toBeFocused();
 
     await page.keyboard.press('Enter');
+    await expect(confirm).toBeFocused();
     await expect(confirm).not.toHaveAttribute('data-transitioning');
     await confirm.getByRole('button', { name: 'Cancel' }).focus();
     await page.keyboard.press('Enter');
