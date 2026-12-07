@@ -388,6 +388,9 @@ pub(crate) fn task_property_error(
             Some(PropertiesErr::DependencyCycle) => Some("DEPENDENCY_CYCLE"),
             Some(PropertiesErr::DependencySelfReference) => Some("DEPENDENCY_SELF_REFERENCE"),
             Some(PropertiesErr::DependencyAccessDenied) => Some("DEPENDENCY_FORBIDDEN"),
+            Some(PropertiesErr::DependencyOptionDeltaUnsupported) => {
+                Some("DEPENDENCY_OPTION_DELTA_UNSUPPORTED")
+            }
             _ => None,
         }
     });

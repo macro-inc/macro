@@ -55,8 +55,10 @@ pub struct ComputerRecord {
     pub control_plane_id: ControlPlaneId,
     /// Enrollment generation from the create.
     pub generation: EnrollmentGeneration,
-    /// The pairing the current enrollment claims.
-    pub pairing_id: PairingId,
+    /// The harness pairing the current enrollment claims; none on an
+    /// agent's computer.
+    #[serde(default)]
+    pub pairing_id: Option<PairingId>,
     /// Image of the system disk the VM boots: the one it was created from
     /// until a system disk replacement.
     pub image: GuestImage,

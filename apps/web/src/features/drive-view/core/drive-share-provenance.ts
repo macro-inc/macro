@@ -1,3 +1,5 @@
+import { match } from 'ts-pattern';
+
 /** Shared with me's share-source filter: every share, or one kind. */
 export type DriveShareScope = 'all' | 'direct' | 'team_or_channel';
 
@@ -38,6 +40,38 @@ export function driveShareProvenanceLabel(
     default:
       return undefined;
   }
+}
+
+/** The chip a redesign row shows for how it was shared. */
+export type DriveShareProvenanceChip =
+  | { kind: 'direct' }
+  | { kind: 'channel'; name: string }
+  | { kind: 'team'; name: string | undefined };
+
+/**
+ * The chip for a redesign row's share, or none. A direct message shows none,
+ * and so does a group chat: a channel with no name of its own. An item shared
+ * both in a direct message and a channel shows none either: the server
+ * answers with the most direct grant, the direct message. A kind from a newer
+ * server shows none.
+ */
+export function driveShareProvenanceChip(
+  provenance: DriveShareProvenance | undefined
+): DriveShareProvenanceChip | undefined {
+  if (!provenance) return undefined;
+  return match(provenance.kind)
+    .returnType<DriveShareProvenanceChip | undefined>()
+    .with('direct', () => ({ kind: 'direct' }))
+    .with('dm', () => undefined)
+    .with('channel', () => {
+      const name = provenance.channelName?.trim();
+      return name ? { kind: 'channel', name } : undefined;
+    })
+    .with('team', () => ({
+      kind: 'team',
+      name: provenance.teamName?.trim() || undefined,
+    }))
+    .exhaustive(() => undefined);
 }
 
 export const DRIVE_SHARE_SOURCE_FACET_ID = 'share-source';

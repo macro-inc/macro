@@ -28,7 +28,7 @@ source: written
 
 # fix(mail): let the browser's Back reach a thread whose Trash was undone
 
-[#13824](https://github.com/macro-inc/macro/pull/13824), not yet merged.
+[#13824](https://github.com/macro-inc/macro/pull/13824), merged 2026-12-07.
 
 ## Symptom
 
