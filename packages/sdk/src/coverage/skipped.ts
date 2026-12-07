@@ -331,7 +331,10 @@ export const notificationBacklog =
   [] as const satisfies readonly (keyof NotificationSdk)[];
 
 export const propertiesExcluded = [
+  // Task completion policy controls belong to the app's Settings page.
+  'getTaskSettings',
   'mergeTag',
+  'patchTaskSettings',
   'promoteTag',
 ] as const satisfies readonly (keyof PropertiesSdk)[];
 

@@ -29,6 +29,7 @@ Document models, receipts-based access policy, lifecycle services, content workf
 - Enable `schema` for OpenAPI models used by HTTP adapters. `ai_tools`
   enables it for tool payloads.
 - Service tests use their owning port mocks, never real HTTP clients.
+- Suppress inherited link defaults for unshared tasks; preserve explicit link choices and project grants.
 
 ## Checks
 

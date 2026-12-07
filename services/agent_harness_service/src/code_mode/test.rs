@@ -369,6 +369,8 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "email.resyncLink",
         "email.updateThreadProject",
         "email.updateThreadState",
+        // Registers only the caller's expected mail; no mail or channel content is shared.
+        "email.expectAgentMailboxMail",
         "storage.setCrmContactEmail",
         "storage.addCrmContactEmail",
         "storage.removeCrmContactEmail",
