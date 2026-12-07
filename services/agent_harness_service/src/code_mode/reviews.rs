@@ -97,6 +97,14 @@ fn start_error(
                 label = source.label()
             ))
         }
+        // Refused before anything about the plan changed: Macro can't read
+        // the source's API through any connection.
+        import_core::ports::ImportError::SourceUnavailable(source) => {
+            CodeModeError::NotApprovable(format!(
+                "The import was not started: importing from {label} isn't available, since Macro can't read {label}'s data through the user's connections yet. Nothing was imported; tell the user plainly, do not retry, and do not ask them to connect {label} for it.",
+                label = source.label()
+            ))
+        }
         // Failed before anything about the plan changed: approving again is
         // safe. Said from the failure's kind; the detail stays in the trace.
         import_core::ports::ImportError::NotStarted(error) => {

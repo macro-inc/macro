@@ -45,9 +45,6 @@ import also keeps an `import_run`. Live links → `crates/entities/foreign_entit
   `import_entity_notion_review_sources_idx`, or it scans the user's ledger.
 - Hosts register each reader (`with_notion_connections`, `with_crm_writer`, ...); a
   missing one answers "not connected". Source MCP tools come from `service::source_tools`.
-- `check_rolled_out` also asks `SourceApiAccess` (`with_source_api_access`): a source
-  whose app the connector catalog lists for MCP only is `SourceUnavailable`, never
-  "connect it", since connecting would not give API access.
 
 Runbooks: `docs/runbooks/slack-archive-import.md`,
 `docs/runbooks/slack-live-channel-import.md`.
