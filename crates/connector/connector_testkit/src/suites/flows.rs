@@ -535,6 +535,61 @@ pub async fn an_mcp_server_that_names_the_account_gives_each_account_its_connect
     world.assert_no_canary_leaked();
 }
 
+/// The proxy limits calls per connection and per user (token buckets on
+/// the service's clock): past the burst a call is `RateLimited` with how
+/// long to wait, reaches no vendor, and the bucket refills with time. A
+/// refused connection costs the user nothing; other users have their own.
+pub async fn the_proxy_rate_limits_each_connection_and_each_user(imp: &dyn Implementation) {
+    use connector_core::service::{RateLimit, RateLimits};
+    let mut env = crate::world::Env::new(SEED, PROD_ORIGIN, vec![modes::oauth_code()]);
+    env.config.rate_limits = RateLimits {
+        per_user: RateLimit {
+            burst: 3,
+            per_sec: 1,
+        },
+        per_connection: RateLimit {
+            burst: 2,
+            per_sec: 1,
+        },
+    };
+    let world = World::build(imp, env).await;
+    let mode = world.mode("oauth_code").clone();
+    let (ada, ben) = (World::user("ada"), World::user("ben"));
+    let a = world.connect_ok(&ada, &mode, "alice").await;
+    let b = world.connect_ok(&ada, &mode, "bob").await;
+    let c = world.connect_ok(&ben, &mode, "alice").await;
+    let calls = || world.vendor.stats(&mode.profile.name).api_calls;
+    let limited = Err(Error::RateLimited {
+        retry_after_secs: 1,
+    });
+
+    let before = calls();
+    for _ in 0..2 {
+        assert_eq!(
+            world.call_api(&ada, &a.id, &mode).await.map(|r| r.status),
+            Ok(http::StatusCode::OK)
+        );
+    }
+    let res = world.call_api(&ada, &a.id, &mode).await.map(|r| r.status);
+    assert_eq!(res, limited.clone(), "the connection's burst is spent");
+    assert_eq!(calls() - before, 2, "a limited call reaches no vendor");
+
+    assert!(
+        world.call_api(&ada, &b.id, &mode).await.is_ok(),
+        "ada's third"
+    );
+    let res = world.call_api(&ada, &b.id, &mode).await.map(|r| r.status);
+    assert_eq!(res, limited, "ada's burst is spent, whichever connection");
+    assert!(
+        world.call_api(&ben, &c.id, &mode).await.is_ok(),
+        "ben has his own"
+    );
+
+    world.clock.advance(1);
+    assert!(world.call_api(&ada, &a.id, &mode).await.is_ok(), "refilled");
+    world.assert_no_canary_leaked();
+}
+
 /// The parent and its alias: the alias's vendor is the parent's.
 async fn alias_world(imp: &dyn Implementation) -> (World, Mode, Mode) {
     let world = world(

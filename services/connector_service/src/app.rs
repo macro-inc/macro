@@ -265,6 +265,7 @@ fn service_config(settings: &Settings) -> Result<ServiceConfig, Report> {
         callback_origins,
         session_ttl_secs: settings.session_ttl_secs,
         refresh_early_secs: settings.refresh_early_secs,
+        rate_limits: settings.rate_limits,
         cimd_partitions: settings
             .cimd_partitions
             .iter()

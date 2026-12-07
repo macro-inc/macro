@@ -331,6 +331,10 @@ fn local_config() -> Config {
         expire_interval_secs: 60,
         deliver_interval_secs: 5,
         deliver_batch: 100,
+        rate_user_burst: 200,
+        rate_user_per_sec: 20,
+        rate_connection_burst: 100,
+        rate_connection_per_sec: 10,
     }
 }
 

@@ -41,7 +41,11 @@ Tuning, with defaults: `DATABASE_MAX_CONNECTIONS` 10,
 `REFRESH_LOCK_MAX_CONNECTIONS` 20 (the lock's own pool: one per connection
 refreshing at once), `SESSION_TTL_SECS` 600, `REFRESH_EARLY_SECS` 120,
 `REFRESH_INTERVAL_SECS` 60, `REFRESH_HORIZON_SECS` 900, `REFRESH_BATCH` 100,
-`EXPIRE_INTERVAL_SECS` 60, `DELIVER_INTERVAL_SECS` 5, `DELIVER_BATCH` 100.
+`EXPIRE_INTERVAL_SECS` 60, `DELIVER_INTERVAL_SECS` 5, `DELIVER_BATCH` 100,
+and the proxy's rate limits per instance (token buckets: past the burst a
+call is 429 with `Retry-After`; a rate of 0 turns one off):
+`RATE_USER_BURST` 200, `RATE_USER_PER_SEC` 20, `RATE_CONNECTION_BURST` 100,
+`RATE_CONNECTION_PER_SEC` 10.
 
 ## Migrating
 

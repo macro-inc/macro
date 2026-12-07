@@ -9,6 +9,7 @@
 //! - `refresh`: the single-flight refresh `call` and `housekeeping` share, and
 //!   what a revoked grant does to its connection.
 //! - `metadata`: the Client ID Metadata Document per public host.
+//! - `limits`: the proxy's per-user and per-connection rate limits.
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
@@ -22,10 +23,13 @@ use crate::ports::outbound::{
 };
 use crate::provider::Catalog;
 
+pub use limits::{RateLimit, RateLimits};
+
 mod call;
 mod connect;
 mod housekeeping;
 mod lifecycle;
+mod limits;
 mod metadata;
 mod refresh;
 #[cfg(test)]
@@ -95,6 +99,8 @@ pub struct ServiceConfig {
     /// client per customer at apps where a new consent ends the vendor
     /// user's older grants to the same client. 32 lowercase hex digits each.
     pub cimd_partitions: Vec<String>,
+    /// `Proxy::call`'s rate limits, per user and per connection.
+    pub rate_limits: RateLimits,
 }
 
 /// Another public host of the same deployment.
@@ -109,7 +115,8 @@ pub struct AliasOrigin {
 }
 
 impl ServiceConfig {
-    /// One public origin, no aliases; ten-minute sessions; refresh two minutes early.
+    /// One public origin, no aliases; ten-minute sessions; refresh two minutes
+    /// early; the default rate limits.
     pub fn new(public_origin: Url, callback_origins: Vec<Url>) -> Self {
         ServiceConfig {
             public_origin,
@@ -119,6 +126,7 @@ impl ServiceConfig {
             session_ttl_secs: 600,
             refresh_early_secs: 120,
             cimd_partitions: Vec::new(),
+            rate_limits: RateLimits::default(),
         }
     }
 }
@@ -132,6 +140,8 @@ pub struct ConnectorService {
     /// each again (`housekeeping`). Per instance and in memory: losing it
     /// on a restart only means one early retry.
     backoff: Mutex<HashMap<ConnectionId, housekeeping::Backoff>>,
+    /// The proxy's rate limits (`limits`), per instance.
+    limiter: limits::Limiter,
 }
 
 impl ConnectorService {
@@ -139,6 +149,7 @@ impl ConnectorService {
         ConnectorService {
             ports,
             catalog,
+            limiter: limits::Limiter::new(config.rate_limits),
             config,
             backoff: Mutex::default(),
         }

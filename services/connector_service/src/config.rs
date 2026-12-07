@@ -16,6 +16,7 @@ mod test;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use connector_core::service::{RateLimit, RateLimits};
 use connector_outbound::system::{CallbackForward, SessionPrefix};
 use connector_token::{KeyError, PublicKey, Verifier};
 pub use macro_env::Environment;
@@ -114,6 +115,18 @@ pub struct Config {
     /// Outbox rows a delivery round takes.
     #[macro_config_default(100)]
     pub deliver_batch: usize,
+    /// Proxied calls one user may burst to, per instance.
+    #[macro_config_default(200)]
+    pub rate_user_burst: u32,
+    /// Proxied calls a second one user gets back, per instance (0: no limit).
+    #[macro_config_default(20)]
+    pub rate_user_per_sec: u32,
+    /// Proxied calls one connection may burst to, per instance.
+    #[macro_config_default(100)]
+    pub rate_connection_burst: u32,
+    /// Proxied calls a second one connection gets back, per instance (0: no limit).
+    #[macro_config_default(10)]
+    pub rate_connection_per_sec: u32,
 }
 
 impl Config {
@@ -210,6 +223,7 @@ pub struct Settings {
     pub session_ttl_secs: u64,
     pub refresh_early_secs: u64,
     pub refresh_horizon_secs: u64,
+    pub rate_limits: RateLimits,
     pub refresh: Every,
     pub expire: Every,
     pub deliver: Every,
@@ -330,6 +344,16 @@ impl Config {
             session_ttl_secs: self.session_ttl_secs,
             refresh_early_secs: self.refresh_early_secs,
             refresh_horizon_secs: self.refresh_horizon_secs,
+            rate_limits: RateLimits {
+                per_user: RateLimit {
+                    burst: self.rate_user_burst,
+                    per_sec: self.rate_user_per_sec,
+                },
+                per_connection: RateLimit {
+                    burst: self.rate_connection_burst,
+                    per_sec: self.rate_connection_per_sec,
+                },
+            },
             refresh,
             expire,
             deliver,

@@ -100,6 +100,12 @@ impl ConnectorService {
         let span = tracing::Span::current();
         let user = &caller.user;
 
+        // 0. Limits, before anything is read or opened: they also cap how
+        //    often one caller makes the vault decrypt.
+        self.limiter
+            .take(user.as_ref(), &id.0, self.ports.clock.now())
+            .inspect_err(|_| tracing::info!("connector.call_rate_limited"))?;
+
         // 1. Load: NotFound unless the connection is this user's.
         let row = self.ports.connections.get(user, id).await?;
         if row.connection.status == Status::NeedsReauth {
