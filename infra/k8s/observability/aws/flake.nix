@@ -43,6 +43,7 @@
               ./modules/pod-identity.nix
               ./modules/buckets.nix
               ./modules/rds.nix
+              ./modules/forgejo.nix
               ./modules/edge.nix
               ./modules/alarms.nix
               ./modules/firehose.nix

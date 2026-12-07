@@ -33,6 +33,72 @@ let
 
   nodeGroups = map (name: "aws_eks_node_group.${name}") (lib.attrNames cluster.nodeGroups);
 
+  # Groups the cluster-autoscaler sizes, and groups with their own disk size
+  # (their own launch template; the others share `node`).
+  autoscaledGroups = lib.filterAttrs (_: group: group ? autoscaled) cluster.nodeGroups;
+  ownDiskGroups = lib.filterAttrs (_: group: group ? diskGiB) cluster.nodeGroups;
+  launchTemplate = name: if ownDiskGroups ? ${name} then name else "node";
+  nodeRole = group: if group.role or null == "ci" then "ci_node" else "node";
+
+  # IMDSv2 with hop limit 1: pods can't reach the node's instance role.
+  mkLaunchTemplate = name: diskGiB: {
+    inherit name;
+    update_default_version = true;
+    metadata_options = {
+      http_endpoint = "enabled";
+      http_tokens = "required";
+      http_put_response_hop_limit = 1;
+    };
+    block_device_mappings = [
+      {
+        device_name = "/dev/xvda";
+        ebs = {
+          volume_type = "gp3";
+          volume_size = diskGiB;
+          encrypted = true;
+          delete_on_termination = true;
+        };
+      }
+    ];
+    tag_specifications = [
+      {
+        resource_type = "instance";
+        tags = settings.tags // {
+          Name = name;
+        };
+      }
+      {
+        resource_type = "volume";
+        tags = settings.tags;
+      }
+    ];
+  };
+
+  # The cluster-autoscaler's view of an autoscaled group's Auto Scaling
+  # group: the discovery tag it finds the group by, and, to scale from zero
+  # (no node to copy from), the labels and taints a new node will have.
+  autoscalerTags =
+    group:
+    {
+      "macro.com/cluster-autoscaler" = group.autoscaled;
+    }
+    // lib.mapAttrs' (
+      key: value: lib.nameValuePair "k8s.io/cluster-autoscaler/node-template/label/${key}" value
+    ) (group.labels or { })
+    // lib.listToAttrs (
+      map (
+        taint:
+        lib.nameValuePair "k8s.io/cluster-autoscaler/node-template/taint/${taint.key}" "${taint.value}:${
+          {
+            NO_SCHEDULE = "NoSchedule";
+            NO_EXECUTE = "NoExecute";
+            PREFER_NO_SCHEDULE = "PreferNoSchedule";
+          }
+          .${taint.effect}
+        }"
+      ) (group.taints or [ ])
+    );
+
   # Created before the nodes so they join with networking and Pod Identity.
   beforeNodes = [
     "aws_eks_addon.vpc_cni"
@@ -79,6 +145,12 @@ in
       };
       node = {
         name = "observability-k8s-node";
+        assume_role_policy = builtins.toJSON (iam.trust "ec2.amazonaws.com" [ "sts:AssumeRole" ]);
+      };
+      # Nodes that run untrusted CI jobs (node group role "ci"): the kubelet,
+      # the VPC CNI and image pulls only, no SSM.
+      ci_node = {
+        name = "observability-k8s-ci-node";
         assume_role_policy = builtins.toJSON (iam.trust "ec2.amazonaws.com" [ "sts:AssumeRole" ]);
       };
       # Cluster admin for IAM users tagged `settings.cluster.adminTag`. Only
@@ -134,6 +206,9 @@ in
       node_cni = attach "node" "AmazonEKS_CNI_Policy";
       node_ecr = attach "node" "AmazonEC2ContainerRegistryPullOnly";
       node_ssm = attach "node" "AmazonSSMManagedInstanceCore";
+      ci_node_worker = attach "ci_node" "AmazonEKSWorkerNodePolicy";
+      ci_node_cni = attach "ci_node" "AmazonEKS_CNI_Policy";
+      ci_node_ecr = attach "ci_node" "AmazonEC2ContainerRegistryPullOnly";
     };
 
     aws_eks_cluster.observability = {
@@ -196,72 +271,97 @@ in
       };
     };
 
-    # IMDSv2 with hop limit 1: pods can't reach the node's instance role.
-    aws_launch_template.node = {
-      name = "observability-k8s-node";
-      update_default_version = true;
-      metadata_options = {
-        http_endpoint = "enabled";
-        http_tokens = "required";
-        http_put_response_hop_limit = 1;
-      };
-      block_device_mappings = [
-        {
-          device_name = "/dev/xvda";
-          ebs = {
-            volume_type = "gp3";
-            volume_size = cluster.nodes.diskGiB;
-            encrypted = true;
-            delete_on_termination = true;
-          };
-        }
-      ];
-      tag_specifications = [
-        {
-          resource_type = "instance";
-          tags = settings.tags // {
-            Name = "observability-k8s-node";
-          };
-        }
-        {
-          resource_type = "volume";
-          tags = settings.tags;
-        }
-      ];
-    };
+    aws_launch_template = {
+      node = mkLaunchTemplate "observability-k8s-node" cluster.nodes.diskGiB;
+    }
+    // lib.mapAttrs (
+      name: group: mkLaunchTemplate "observability-k8s-${name}" group.diskGiB
+    ) ownDiskGroups;
 
     # One node per AZ in each group: a group spans the three private subnets
     # and its Auto Scaling group balances across them. Updates surge a new node
     # before draining an old one, one at a time.
-    aws_eks_node_group = lib.mapAttrs (name: group: {
-      cluster_name = ref "aws_eks_cluster.observability.name";
-      node_group_name = name;
-      node_role_arn = ref "aws_iam_role.node.arn";
-      # Nodes follow the control plane in the same apply, one at a time.
-      version = ref "aws_eks_cluster.observability.version";
-      subnet_ids = ref "local.private_subnet_ids";
-      ami_type = cluster.nodes.amiType;
-      capacity_type = "ON_DEMAND";
-      instance_types = [ group.instanceType ];
-      scaling_config = {
-        desired_size = group.count;
-        min_size = group.count;
-        max_size = group.count * 2;
-      };
-      update_config.max_unavailable = 1;
-      launch_template = {
-        id = ref "aws_launch_template.node.id";
-        version = ref "aws_launch_template.node.latest_version";
-      };
-      depends_on = beforeNodes ++ [
-        # Until these exist the new subnets use the main route table: no NAT.
-        "aws_route_table_association.private_b"
-        "aws_route_table_association.private_c"
-        "aws_iam_role_policy_attachment.node_worker"
-        "aws_iam_role_policy_attachment.node_cni"
-        "aws_iam_role_policy_attachment.node_ecr"
-        "aws_iam_role_policy_attachment.node_ssm"
-      ];
-    }) cluster.nodeGroups;
+    aws_eks_node_group = lib.mapAttrs (
+      name: group:
+      {
+        cluster_name = ref "aws_eks_cluster.observability.name";
+        node_group_name = name;
+        node_role_arn = ref "aws_iam_role.${nodeRole group}.arn";
+        # Nodes follow the control plane in the same apply, one at a time.
+        version = ref "aws_eks_cluster.observability.version";
+        subnet_ids = ref "local.private_subnet_ids";
+        ami_type = group.amiType or cluster.nodes.amiType;
+        capacity_type = "ON_DEMAND";
+        instance_types = [ group.instanceType ];
+        scaling_config =
+          if group ? autoscaled then
+            {
+              desired_size = group.min;
+              min_size = group.min;
+              max_size = group.max;
+            }
+          else
+            {
+              desired_size = group.count;
+              min_size = group.count;
+              max_size = group.count * 2;
+            };
+        update_config.max_unavailable = 1;
+        launch_template = {
+          id = ref "aws_launch_template.${launchTemplate name}.id";
+          version = ref "aws_launch_template.${launchTemplate name}.latest_version";
+        };
+        depends_on =
+          beforeNodes
+          ++ [
+            # Until these exist the new subnets use the main route table: no NAT.
+            "aws_route_table_association.private_b"
+            "aws_route_table_association.private_c"
+          ]
+          ++ (
+            if nodeRole group == "ci_node" then
+              [
+                "aws_iam_role_policy_attachment.ci_node_worker"
+                "aws_iam_role_policy_attachment.ci_node_cni"
+                "aws_iam_role_policy_attachment.ci_node_ecr"
+              ]
+            else
+              [
+                "aws_iam_role_policy_attachment.node_worker"
+                "aws_iam_role_policy_attachment.node_cni"
+                "aws_iam_role_policy_attachment.node_ecr"
+                "aws_iam_role_policy_attachment.node_ssm"
+              ]
+          );
+      }
+      // lib.optionalAttrs (group ? labels) { inherit (group) labels; }
+      // lib.optionalAttrs (group ? taints) { taint = group.taints; }
+      # The cluster-autoscaler owns the size of an autoscaled group.
+      // lib.optionalAttrs (group ? autoscaled) {
+        lifecycle.ignore_changes = [ "scaling_config[0].desired_size" ];
+      }
+    ) cluster.nodeGroups;
+
+    # EKS doesn't copy a node group's tags to its Auto Scaling group; these
+    # go on the group itself (not its instances) for the cluster-autoscaler.
+    aws_autoscaling_group_tag = lib.concatMapAttrs (
+      name: group:
+      lib.mapAttrs' (
+        key: value:
+        lib.nameValuePair
+          "${name}_${
+            lib.replaceStrings [ "/" "." "-" ] [ "_" "_" "_" ] (
+              lib.removePrefix "k8s.io/cluster-autoscaler/" key
+            )
+          }"
+          {
+            autoscaling_group_name = ref "aws_eks_node_group.${name}.resources[0].autoscaling_groups[0].name";
+            tag = {
+              inherit key value;
+              propagate_at_launch = false;
+            };
+          }
+      ) (autoscalerTags group)
+    ) autoscaledGroups;
   };
 }

@@ -5,7 +5,9 @@
 # stack's rule (priority 1) wins until it drops those names (README "The
 # switch"). The switched hostnames' DNS records and certificate stay the
 # stack's; a host with `own` gets its own here: a DNS-validated certificate
-# added to the stack's listener and an alias record to the ALB.
+# added to the stack's listener and an alias record to the ALB. A host with its
+# own `port` (Forgejo) is served by its own pods on that port, not the edge,
+# and gets its own security group rules.
 { lib, settings, ... }:
 let
   inherit (lib.tf) ref;
@@ -13,6 +15,8 @@ let
   forHosts = f: lib.mapAttrs f hosts;
   ownHosts = lib.filterAttrs (_: host: host.own or false) hosts;
   forOwnHosts = f: lib.mapAttrs f ownHosts;
+  directHosts = lib.filterAttrs (_: host: host ? port) hosts;
+  clusterSg = ref "aws_eks_cluster.observability.vpc_config[0].cluster_security_group_id";
   zoneId = ref "data.aws_route53_zone.public.zone_id";
   validation = name: field: ref "one(aws_acm_certificate.${name}.domain_validation_options).${field}";
 in
@@ -67,12 +71,12 @@ in
       _: host: {
         name = host.targetGroup;
         target_type = "ip";
-        port = edge.port;
+        port = host.port or edge.port;
         protocol = "HTTP";
         vpc_id = ref "data.aws_vpc.observability.id";
         deregistration_delay = 30;
         health_check = {
-          path = edge.healthPath;
+          path = host.healthPath or edge.healthPath;
           matcher = "200";
           interval = 15;
           healthy_threshold = 2;
@@ -99,22 +103,48 @@ in
 
     # The ALB's security group allows egress only to what is listed; this adds
     # the cluster on the edge port, as the stack does for the host on 8080.
-    aws_vpc_security_group_egress_rule.alb_to_edge = {
-      security_group_id = ref "local.alb_security_group_id";
-      referenced_security_group_id = ref "aws_eks_cluster.observability.vpc_config[0].cluster_security_group_id";
-      ip_protocol = "tcp";
-      from_port = edge.port;
-      to_port = edge.port;
-      description = "ALB to the EKS edge nginx pods";
-    };
+    aws_vpc_security_group_egress_rule = {
+      alb_to_edge = {
+        security_group_id = ref "local.alb_security_group_id";
+        referenced_security_group_id = clusterSg;
+        ip_protocol = "tcp";
+        from_port = edge.port;
+        to_port = edge.port;
+        description = "ALB to the EKS edge nginx pods";
+      };
+    }
+    // lib.mapAttrs' (
+      name: host:
+      lib.nameValuePair "alb_to_${name}" {
+        security_group_id = ref "local.alb_security_group_id";
+        referenced_security_group_id = clusterSg;
+        ip_protocol = "tcp";
+        from_port = host.port;
+        to_port = host.port;
+        description = "ALB to the EKS ${name} pods";
+      }
+    ) directHosts;
     # Pods use the cluster security group (no security groups for pods).
-    aws_vpc_security_group_ingress_rule.edge_from_alb = {
-      security_group_id = ref "aws_eks_cluster.observability.vpc_config[0].cluster_security_group_id";
-      referenced_security_group_id = ref "local.alb_security_group_id";
-      ip_protocol = "tcp";
-      from_port = edge.port;
-      to_port = edge.port;
-      description = "Edge nginx pods from the observability ALB";
-    };
+    aws_vpc_security_group_ingress_rule = {
+      edge_from_alb = {
+        security_group_id = clusterSg;
+        referenced_security_group_id = ref "local.alb_security_group_id";
+        ip_protocol = "tcp";
+        from_port = edge.port;
+        to_port = edge.port;
+        description = "Edge nginx pods from the observability ALB";
+      };
+    }
+    // lib.mapAttrs' (
+      name: host:
+      lib.nameValuePair "${name}_from_alb" {
+        security_group_id = clusterSg;
+        referenced_security_group_id = ref "local.alb_security_group_id";
+        ip_protocol = "tcp";
+        from_port = host.port;
+        to_port = host.port;
+        description = "EKS ${name} pods from the observability ALB";
+      }
+    ) directHosts;
   };
 }

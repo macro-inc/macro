@@ -53,6 +53,35 @@ in
     grafana_db_secret_arn = out "RDS-managed Secrets Manager secret holding Grafana's database username and password." (
       ref "aws_db_instance.grafana.master_user_secret[0].secret_arn"
     );
+    forgejo_db_address = out "Forgejo's Postgres host (port 5432, TLS required)." (
+      ref "aws_db_instance.forgejo.address"
+    );
+    forgejo_db_name = out "Forgejo's database name and user." settings.forgejo.db.name;
+    forgejo_db_secret_arn = out "RDS-managed Secrets Manager secret holding Forgejo's database username and password." (
+      ref "aws_db_instance.forgejo.master_user_secret[0].secret_arn"
+    );
+    forgejo_bucket = out "Forgejo's object storage bucket." (ref "aws_s3_bucket.forgejo.bucket");
+    forgejo_target_group_name = out "Target group the forgejo Service binds to (TargetGroupBinding)." (
+      ref "aws_lb_target_group.forgejo.name"
+    );
+    forgejo_target_group_arn = out "ARN of the Forgejo target group." (
+      ref "aws_lb_target_group.forgejo.arn"
+    );
+    forgejo_secret_arns =
+      out "Forgejo's hand-set secrets, by name (values set by hand, README \"Forgejo\")."
+        (
+          lib.listToAttrs (
+            map (
+              name:
+              lib.nameValuePair name (
+                ref "aws_secretsmanager_secret.forgejo_${lib.replaceStrings [ "-" ] [ "_" ] name}.arn"
+              )
+            ) settings.forgejo.secrets
+          )
+        );
+    ci_node_group_name = out "The CI node group (Forgejo runners), sized by the cluster-autoscaler." (
+      ref "aws_eks_node_group.ci.node_group_name"
+    );
     observability_secret_arn = out "The host's secret bundle, read by External Secrets." (
       ref "data.aws_secretsmanager_secret.observability.arn"
     );

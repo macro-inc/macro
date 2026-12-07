@@ -1,6 +1,7 @@
 # CloudWatch alarms on the cluster's target groups, to the stack's alarm topic:
 # the outside check that doesn't depend on anything in the cluster. Created at
-# the switch (`settings.switched`), when the target groups start serving.
+# the switch (`settings.switched`), when the target groups start serving; a
+# host with `alarms = false` (Forgejo before it serves) has none yet.
 { lib, settings, ... }:
 let
   inherit (lib.tf) ref;
@@ -21,7 +22,9 @@ let
     // extra;
   perHost =
     suffix: f:
-    lib.mapAttrs' (name: host: lib.nameValuePair "${name}_${suffix}" (f name host)) settings.hosts;
+    lib.mapAttrs' (name: host: lib.nameValuePair "${name}_${suffix}" (f name host)) (
+      lib.filterAttrs (_: host: host.alarms or true) settings.hosts
+    );
 in
 {
   resource.aws_cloudwatch_metric_alarm = lib.optionalAttrs settings.switched (
@@ -29,7 +32,9 @@ in
       name: host:
       alarm name {
         alarm_name = "observability-k8s-${name}-healthy";
-        alarm_description = "No healthy edge nginx pod behind ${host.hostname}.";
+        alarm_description = "No healthy ${
+          if host ? port then "${name} pod" else "edge nginx pod"
+        } behind ${host.hostname}.";
         metric_name = "HealthyHostCount";
         statistic = "Minimum";
         comparison_operator = "LessThanThreshold";
