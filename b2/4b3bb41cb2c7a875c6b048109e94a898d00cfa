@@ -1,0 +1,93 @@
+crates/connector/connector/inbound/src/private/test.rs
+  s_632e12ea850c18::t_b04646184f92d1 1-308
+crates/connector/connector/inbound/src/proxy/test.rs
+  s_632e12ea850c18::t_b04646184f92d1 1-355
+crates/connector/connector/inbound/src/test.rs
+  s_632e12ea850c18::t_b04646184f92d1 1-352
+crates/connector/connector/inbound/Cargo.toml
+  s_632e12ea850c18::t_b04646184f92d1 9-13,15-31
+crates/connector/connector/outbound/src/postgres/test.rs
+  s_632e12ea850c18::t_b04646184f92d1 1-421
+crates/connector/connector/inbound/src/hosted.rs
+  s_632e12ea850c18::t_b04646184f92d1 1-246
+crates/connector/connector/outbound/AGENTS.md
+  s_632e12ea850c18::t_a0138eb1900773 12,49
+  s_632e12ea850c18::t_b04646184f92d1 13-48
+  s_632e12ea850c18::t_717ea4be879429 7-11
+crates/connector/connector/outbound/src/postgres/lock.rs
+  s_632e12ea850c18::t_b04646184f92d1 1-148
+crates/connector/connector/outbound/migrations/20261207010843_connector_tables.sql
+  s_632e12ea850c18::t_b04646184f92d1 1-122
+crates/connector/connector/inbound/src/lib.rs
+  s_632e12ea850c18::t_b04646184f92d1 1-86,88-213
+crates/connector/connector/outbound/Cargo.toml
+  s_632e12ea850c18::t_d4b3ef0225201d 11-16,40
+  s_632e12ea850c18::t_b04646184f92d1 28-36,47-48
+crates/connector/connector_testkit/src/world/caps.rs
+  s_632e12ea850c18::t_b04646184f92d1 82
+crates/connector/connector/outbound/src/postgres/connections.rs
+  s_632e12ea850c18::t_b04646184f92d1 1-306
+crates/connector/connector/inbound/AGENTS.md
+  s_632e12ea850c18::t_b04646184f92d1 3-37
+crates/connector/connector/core/src/provider_def.rs
+  s_632e12ea850c18::t_b04646184f92d1 77-85
+crates/connector/connector/inbound/templates/page.css
+  s_632e12ea850c18::t_b04646184f92d1 1-7
+crates/connector/connector/outbound/src/events/delivery.rs
+  s_632e12ea850c18::t_b04646184f92d1 1-280
+crates/connector/connector/outbound/src/postgres/audit.rs
+  s_632e12ea850c18::t_b04646184f92d1 1-61
+crates/connector/connector/inbound/src/error.rs
+  s_632e12ea850c18::t_b04646184f92d1 1-65
+crates/connector/connector/inbound/src/private.rs
+  s_632e12ea850c18::t_b04646184f92d1 1-209
+crates/connector/connector/outbound/src/postgres/clients.rs
+  s_632e12ea850c18::t_b04646184f92d1 1-217
+crates/connector/connector_testkit/src/world/journey.rs
+  s_632e12ea850c18::t_b04646184f92d1 451,464
+crates/connector/connector/inbound/templates/continue.html
+  s_632e12ea850c18::t_b04646184f92d1 1-17
+crates/connector/connector/outbound/src/events/test.rs
+  s_632e12ea850c18::t_b04646184f92d1 1-362
+crates/connector/connector/inbound/templates/form.html
+  s_632e12ea850c18::t_b04646184f92d1 1-25
+crates/connector/connector/outbound/src/events.rs
+  s_632e12ea850c18::t_b04646184f92d1 1-132
+.github/workspace-dep-closures.json
+  s_632e12ea850c18::t_b04646184f92d1 9478,9492
+crates/connector/connector_testkit/src/modes/test.rs
+  s_632e12ea850c18::t_b04646184f92d1 182,471
+crates/connector/connector/inbound/src/proxy.rs
+  s_632e12ea850c18::t_b04646184f92d1 1-212
+crates/connector/connector/outbound/src/lib.rs
+  s_632e12ea850c18::t_9f0c6d0b3f06ca 13
+  s_632e12ea850c18::t_b04646184f92d1 14-16
+crates/connector/connector/AGENTS.md
+  s_632e12ea850c18::t_b04646184f92d1 30-34
+crates/connector/connector/outbound/src/postgres.rs
+  s_632e12ea850c18::t_b04646184f92d1 1-116
+crates/connector/connector/inbound/src/hosted/test.rs
+  s_632e12ea850c18::t_b04646184f92d1 1-416
+crates/connector/connector/outbound/src/postgres/sessions.rs
+  s_632e12ea850c18::t_b04646184f92d1 1-203
+Cargo.lock
+  s_632e12ea850c18::t_ac214edf0b4ce0 7682-7687,7689-7702,7715,7719,7721-7723,7727,7730,7734,7739
+crates/connector/connector_testkit/src/vendor/profile.rs
+  s_632e12ea850c18::t_3e313b791ccbdf 275,385
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b24b3bb41cb2c7a875c6b048109e94a898d00cfa",
+  "prompts": {},
+  "sessions": {
+    "s_632e12ea850c18": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "557f7d87-01de-45f7-9919-0a005a7d29ac",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
