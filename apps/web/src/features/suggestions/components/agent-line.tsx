@@ -63,9 +63,9 @@ export function stopping(suggestion: Suggestion): boolean {
 }
 
 /**
- * The line under a row for the work Macro would do: what a run sends first,
- * so it is read before Run, which is the approval, then its prompt cut to one
- * line, or how its run stands. Pressing the text opens the whole of it in
+ * The line under a row for the work Macro would do: what a run sends first
+ * and in full, so it is read before Run, which is the approval, then its
+ * prompt cut to one line, or how its run stands. Pressing the text opens the whole of it in
  * the row's dialog; the button takes it up, or stops its run.
  */
 export function AgentLine(props: {
@@ -117,7 +117,7 @@ export function AgentLine(props: {
               <button
                 type="button"
                 class={cn(
-                  'min-w-0 truncate rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-edge-focus',
+                  'flex min-w-0 flex-1 flex-wrap rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-edge-focus',
                   props.entry.state === 'failed'
                     ? 'text-failure'
                     : 'text-ink-muted not-touch:hover:text-ink'
@@ -126,26 +126,32 @@ export function AgentLine(props: {
                 onClick={props.onDetails}
                 data-suggestion-details
               >
+                {/* Never cut: it wraps, and the rest moves under it. */}
                 <Show when={work().sends}>
                   {(sends) => (
                     <>
-                      <span class="text-ink" data-suggestion-sends>
+                      <span
+                        class="min-w-0 wrap-break-word text-ink"
+                        data-suggestion-sends
+                      >
                         {sends()}
                       </span>
-                      {' · '}
+                      <span class="whitespace-pre">{' · '}</span>
                     </>
                   )}
                 </Show>
-                <Switch fallback={work().text}>
-                  <Match when={props.entry.state === 'running'}>
-                    {stopping(suggestion())
-                      ? t('suggestions.stoppingNow')
-                      : t('suggestions.runningNow')}
-                  </Match>
-                  <Match when={props.entry.state === 'failed'}>
-                    {t('suggestions.runFailed')}
-                  </Match>
-                </Switch>
+                <span class="min-w-24 flex-1 truncate">
+                  <Switch fallback={work().text}>
+                    <Match when={props.entry.state === 'running'}>
+                      {stopping(suggestion())
+                        ? t('suggestions.stoppingNow')
+                        : t('suggestions.runningNow')}
+                    </Match>
+                    <Match when={props.entry.state === 'failed'}>
+                      {t('suggestions.runFailed')}
+                    </Match>
+                  </Switch>
+                </span>
               </button>
             </Cut>
           </span>

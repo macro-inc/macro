@@ -312,6 +312,52 @@ test('a linked row that a feed read moves to another section is not scrolled to 
   expect(await top()).toBe(0);
 });
 
+test('a dialog stays open when a feed read moves its row to another section', async ({
+  page,
+}) => {
+  await page.goto('/?scenario=cached');
+  const quiet = row(page, 'suggestion-quiet');
+  const dialog = await openDialog(page, quiet);
+  // Read the feed under the open dialog: it ranks the row higher.
+  await page.evaluate(() => {
+    for (const element of document.querySelectorAll('footer button')) {
+      if (element.textContent?.trim() === 'Read feed') {
+        element.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      }
+    }
+  });
+  await expect(
+    page.locator(
+      '[data-suggestion-group="medium"] [data-suggestion="suggestion-quiet"]'
+    )
+  ).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByRole('heading', { level: 2 })).toHaveText(
+    'Research the vendor before the call'
+  );
+  await button(dialog, 'Close').click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test('what a run sends is never cut on its line: in a narrow pane it wraps beside Run', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 400, height: 900 });
+  await page.goto('/');
+  const run = row(page, 'suggestion-background');
+  const sends = run.locator('[data-suggestion-sends]');
+  await expect(sends).toHaveText('Posts the weekly status summary in #ops');
+  const shape = await sends.evaluate((element) => ({
+    cut: element.scrollWidth > element.clientWidth,
+    height: element.getBoundingClientRect().height,
+    lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight),
+  }));
+  expect(shape.cut).toBe(false);
+  // Too long for one line here, so it takes a second.
+  expect(shape.height).toBeGreaterThan(shape.lineHeight);
+  await expect(button(agentLine(run), 'Run')).toBeInViewport();
+});
+
 test('reading the feed again leaves a topic where it was scrolled to', async ({
   page,
 }) => {

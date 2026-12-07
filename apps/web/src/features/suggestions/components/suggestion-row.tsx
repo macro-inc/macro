@@ -6,7 +6,6 @@ import { CollapseTransition } from '@ui/components/CollapseTransition';
 import {
   createContext,
   createEffect,
-  createSignal,
   type JSX,
   Match,
   onCleanup,
@@ -38,6 +37,12 @@ export type SuggestionRowProps = {
   /** A row that waits or runs shows its whole summary and its items. */
   expanded: boolean;
   onExpandedChange(expanded: boolean): void;
+  /**
+   * Whether its dialog is open. The view holds it, as it does `expanded`, so
+   * a row made anew when a feed read moves it to another section keeps both.
+   */
+  dialogOpen: boolean;
+  onDialogOpenChange(open: boolean): void;
   /**
    * Take it up: run it, open its chat or item, or turn its routine on.
    * `suggestion` is the one the person pressed it on, whose version is what
@@ -643,7 +648,8 @@ function StateEnd(props: SuggestionRowProps & { actions(): RowActions }) {
 export function SuggestionRow(props: SuggestionRowProps) {
   let row: HTMLDivElement | undefined;
   const handoff = createFocusHandoff(() => row);
-  const [dialogOpen, setDialogOpen] = createSignal(false);
+  const dialogOpen = () => props.dialogOpen;
+  const setDialogOpen = (open: boolean) => props.onDialogOpenChange(open);
   // What the dialog was closed to do, run once it has handed focus back.
   let afterClose: (() => void) | undefined;
   const closeThen = (run: () => void) => {
@@ -803,7 +809,7 @@ export function SuggestionRow(props: SuggestionRowProps) {
                 data-suggestion-body
               >
                 <p
-                  class="line-clamp-3 text-[13px] leading-[18px] wrap-break-word text-ink-muted"
+                  class="text-[13px] leading-[18px] wrap-break-word text-ink-muted"
                   data-suggestion-summary
                 >
                   {routineSentence(props.entry.suggestion) ??

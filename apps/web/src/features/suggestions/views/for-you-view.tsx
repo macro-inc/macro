@@ -266,6 +266,14 @@ export function ForYouView(props: {
 
       return expanded ? [...others, id] : others;
     });
+  // The row whose dialog is open, held here for the same reason.
+  const [dialogId, setDialogId] = createSignal<string>();
+  const setDialogOpen = (id: string, open: boolean) =>
+    setDialogId((shown) => {
+      if (open) return id;
+
+      return shown === id ? undefined : shown;
+    });
   // The rows shown that can open: the ones that wait or run.
   const expandable = () =>
     groups()
@@ -358,6 +366,10 @@ export function ForYouView(props: {
         expanded={expandedIds().includes(entry().suggestion.id)}
         onExpandedChange={(expanded) =>
           setExpanded(entry().suggestion.id, expanded)
+        }
+        dialogOpen={dialogId() === entry().suggestion.id}
+        onDialogOpenChange={(open) =>
+          setDialogOpen(entry().suggestion.id, open)
         }
         onAccept={(suggestion) =>
           fireAndForget(accept(suggestion), 'suggestions.accept')
