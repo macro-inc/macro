@@ -8,11 +8,11 @@
  * shown for a new summary.
  */
 
-import { usePaneLive } from '@components/app/split-layout/pane-activity';
 import { throwOnErr } from '@core/util/result';
 import { agentHarnessServiceClient } from '@service-agent-harness/client';
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
+import { usePanePoll } from '../pane-poll';
 import { invalidateAgentSessionChanges } from './changes-sync';
 import { agentSessionChangesKeys } from './keys';
 
@@ -44,7 +44,9 @@ export function useAgentSessionChangesQuery(
   sessionId: Accessor<string | undefined>
 ) {
   // Polls only while the view's pane is on screen (not a background tab).
-  const live = usePaneLive();
+  const live = usePanePoll(
+    () => agentSessionChangesKeys.summary(sessionId() ?? '').queryKey
+  );
   return useQuery(() => agentSessionChangesQueryOptions(sessionId(), live()));
 }
 

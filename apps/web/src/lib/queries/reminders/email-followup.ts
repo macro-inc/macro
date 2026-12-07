@@ -1,4 +1,3 @@
-import { usePaneLive } from '@components/app/split-layout/pane-activity';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import { storageServiceClient } from '@service-storage/client';
@@ -12,6 +11,7 @@ import {
 } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import { queryClient } from '../client';
+import { usePanePoll } from '../pane-poll';
 import { refreshEmailFollowup } from './email-refresh';
 import { reminderKeys } from './keys';
 
@@ -55,7 +55,7 @@ export function emailFollowupQueryOptions(threadId: string, live = true) {
 
 export function useEmailFollowupQuery(threadId: Accessor<string>) {
   // Polls only while the view's pane is on screen (not a background tab).
-  const live = usePaneLive();
+  const live = usePanePoll(() => reminderKeys.email(threadId()).queryKey);
   return useQuery(() => emailFollowupQueryOptions(threadId(), live()));
 }
 

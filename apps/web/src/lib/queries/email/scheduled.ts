@@ -1,9 +1,9 @@
-import { usePaneLive } from '@components/app/split-layout/pane-activity';
 import { throwOnErr } from '@core/util/result';
 import { emailClient } from '@service-email/client';
 import type { Message } from '@service-email/generated/schemas';
 import { queryOptions, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
+import { usePanePoll } from '../pane-poll';
 import { emailKeys } from './keys';
 
 const SCHEDULED_PAGE_SIZE = 100;
@@ -65,7 +65,9 @@ export function useScheduledMessagesQuery(
   enabled: Accessor<boolean>
 ) {
   // Polls only while the view's pane is on screen (not a background tab).
-  const live = usePaneLive();
+  const live = usePanePoll(
+    () => emailKeys.scheduledMessages([...linkIds()].sort()).queryKey
+  );
   return useQuery(() =>
     scheduledMessagesQueryOptions(linkIds(), enabled(), live())
   );

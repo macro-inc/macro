@@ -1,8 +1,8 @@
-import { usePaneLive } from '@components/app/split-layout/pane-activity';
 import { throwOnErr } from '@core/util/result';
 import { agentHarnessServiceClient } from '@service-agent-harness/client';
 import { queryOptions, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
+import { usePanePoll } from '../pane-poll';
 import { agentCodeExecutionKeys } from './keys';
 
 /** Poll while execution is running, including the brief create-to-persist race. */
@@ -11,7 +11,10 @@ export function useAgentCodeExecutionQuery(
   executionId: Accessor<string | undefined>
 ) {
   // Polls only while the view's pane is on screen (not a background tab).
-  const live = usePaneLive();
+  const live = usePanePoll(
+    () =>
+      agentCodeExecutionKeys.detail(sessionId(), executionId() ?? '').queryKey
+  );
   return useQuery(() =>
     agentCodeExecutionQueryOptions(sessionId(), executionId(), live())
   );

@@ -80,7 +80,8 @@ export function createLiveInterval(
   ms: number,
   live: Accessor<boolean> = usePaneLive()
 ): void {
-  let missed = false;
+  // Mounted parked, it ticks once on its first show too.
+  let missed = !untrack(live);
   createEffect(() => {
     if (!live()) return;
     if (missed) {

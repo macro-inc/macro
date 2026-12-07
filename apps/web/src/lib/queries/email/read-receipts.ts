@@ -1,4 +1,3 @@
-import { usePaneLive } from '@components/app/split-layout/pane-activity';
 import { throwOnErr } from '@core/util/result';
 import { emailClient } from '@service-email/client';
 import type {
@@ -7,6 +6,7 @@ import type {
 } from '@service-email/generated/schemas';
 import { useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
+import { usePanePoll } from '../pane-poll';
 import { emailKeys } from './keys';
 
 /** The viewer's tracked sent messages in one thread, keyed by message id. */
@@ -41,7 +41,9 @@ export function useThreadReadReceiptsQuery(
   enabled: Accessor<boolean>
 ) {
   // Polls only while the view's pane is on screen (not a background tab).
-  const live = usePaneLive();
+  const live = usePanePoll(
+    () => emailKeys.threadReadReceipts(threadId()).queryKey
+  );
   return useQuery(() =>
     threadReadReceiptsQueryOptions(threadId(), enabled(), live())
   );
