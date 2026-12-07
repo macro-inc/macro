@@ -279,6 +279,15 @@ sup > .md-superscript {
   display: contents;
 }
 
+/* Space a pending embed's placeholder draws over (PendingEmbedPlaceholder). */
+[data-pending-embed='replace'] {
+  min-height: 72px;
+}
+
+[data-pending-embed='after'] {
+  padding-bottom: calc(72px + 0.5rem);
+}
+
 .md-code-box {
   position: relative;
   max-width: 100%;
@@ -760,13 +769,4 @@ mark {
   .md-folded {
     display: none !important;
   }
-}
-
-/* Space a pending embed's placeholder draws over (PendingEmbedPlaceholder). */
-[data-pending-embed='replace'] {
-  min-height: 72px;
-}
-
-[data-pending-embed='after'] {
-  padding-bottom: calc(72px + 0.5rem);
 }

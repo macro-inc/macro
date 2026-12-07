@@ -15,7 +15,6 @@ export default {
   missingCompany: 'Missing company',
   missingContact: 'Missing contact',
   missingDatabase: 'Missing database',
-  missingCall: 'Missing call',
   // Stand-in for a database the person is still choosing, and its picker.
   pendingDatabaseTitle: 'New database',
   pendingDatabaseHint: 'Pick a source, or press Esc to remove',
@@ -30,4 +29,6 @@ export default {
   databasePickerLoadFailed: 'Your databases could not be loaded.',
   databasePickerCreateFailed: 'Your database could not be created. Try again.',
   databasePickerEmbedFailed: 'The database could not be inserted. Try again.',
+  // More placeholder kinds, as above.
+  missingCall: 'Missing call',
 };
