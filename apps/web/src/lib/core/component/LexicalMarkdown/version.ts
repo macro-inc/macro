@@ -40,6 +40,7 @@
  * Version 9.3 - Nov 2026. AgentActivityNode rows carry an optional `card`: a view the agent presented.
  * Version 10.0 - Nov 2026. Added AccountManagerRequestNode: a DM card for one account manager request, holding only its grant id.
  * Version 11.0 - Nov 2026. Added DetailsNode and DetailsSummaryNode: GitHub `<details>` sections, registered only by the read-only renderer.
- * Version 11.1 - Dec 2026. ImageNode stores optional `align` (left | center | right; absent keeps the default) and a non-destructive `crop`.
+ * Version 11.1 - Dec 2026. Text nodes store named text and highlight colors in `style`; paragraphs and headings store center or right alignment in `format`.
+ * Version 11.2 - Dec 2026. ImageNode stores optional `align` (left | center | right; absent keeps the default) and a non-destructive `crop`.
  */
-export const MARKDOWN_VERSION_COUNTER = 11.1;
+export const MARKDOWN_VERSION_COUNTER = 11.2;

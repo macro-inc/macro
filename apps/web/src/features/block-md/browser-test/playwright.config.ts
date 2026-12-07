@@ -1,7 +1,10 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig, devices } from '@playwright/test';
 
-const PORT = process.env.WIDE_MODE_TEST_PORT ?? '3531';
+const PORT =
+  process.env.WIDE_MODE_TEST_PORT ??
+  process.env.MARKDOWN_PREVIEW_TEST_PORT ??
+  '3531';
 export default defineConfig({
   testDir: fileURLToPath(new URL('.', import.meta.url)),
   testMatch: '*.browser.e2e.ts',
