@@ -269,7 +269,7 @@ Each step updates the docs it makes stale: `tooling/teammates_admin/AGENTS.md`
 
 ## The teammate guest daemon
 
-Status: built through step 8 (2026-12-05).
+Status: built (2026-12-07).
 The control plane above is how operators reach
 the harness; this is how the harness reaches an agent teammate's computer.
 
@@ -519,8 +519,7 @@ but no agent computer depends on it.
 7. `screen`, `clipboard` and `home` commands; the exec scripts go.
 8. `browser.lease`; `agent-browser-net` and the browser network key go. (Done.)
 9. Delete what the cut-over left: the inbox and apply units, the updater script, macrod's
-   agent-only paths in the harness. (Done with the cut-over, but for macrod's own
-   `ApplyAgent` handling and the unclaimed harness pairing an agent's enrollment still carries.)
+   agent-only paths in the harness. (Done: the cut-over deleted most of it, step 9 the rest.)
 
 ### As built: the guest's runtime commands (step 4, guest side, dark)
 
@@ -877,6 +876,51 @@ sign-ins and restarting the daemon.
   the agent's reach, a pool that is down, an expiry, `none`, gost stopping
   with the daemon) and `macro-box` (the unit, switcher and browser on each
   published network).
+
+### As built: the final deletions (step 9)
+
+- **`ApplyAgent` is gone.** `ToRuntimeMessage::ApplyAgent`, its
+  `AgentEnvironment` and the `apply-agent` accept entry left
+  `agent_runtime_protocol`; macrod no longer stages an environment into
+  `/run/macro-agent-inbox` (`agent_env.rs`), advertises the message, or
+  writes `/var/lib/macrod/runtime-bucket-url` (only the deleted updater read
+  it; the daemon writes its own). The boot-path VM test's fake backend no
+  longer sends it. A person's macrod is otherwise unchanged.
+- **No harness pairing on an agent's computer.** `Enrollment` carries an
+  `EnrollmentClaim`, flattened and tagged by `role`: a person's
+  `pairing_id` and `device_secret`, as macrod reads them, or an agent's
+  `guest_secret`. An agent's enrollment creates its team harness
+  (`HarnessService::create_hosted_harness`, the harness row and team grant
+  under the computer's lock, no `harness_pairing_requests` row), which
+  `harness_id`, the screen and agent bindings still use; a person's keeps
+  `create_hosted_pairing`. The pairing routes stay: people's computers and
+  paired machines use them. Pairings already issued to agent computers were
+  never claimed and expire with every unclaimed pairing.
+- **The fleet asks the right claim.** `FleetEnrollment::claimed` takes the
+  pairing the fleet recorded, if any: a person's computer asks whether it
+  was claimed, an agent's whether its guest claimed this generation
+  (`ComputerRepo::guest_claimed`, `hosted_runtime_guest_claim.claimed_at`).
+  Before, an agent's never-claimed pairing made every create retry issue a
+  new secret, even to a daemon that had claimed. The Firecracker host API's
+  `pairingId` is optional (absent on an agent's computer), and the host
+  agent's and DockerFleet's enrollment restart restarts
+  `teammate-guest.service` on an agent's computer rather than macrod's units.
+- **The hello** reads the Home Manager status through `agent_home`'s safe
+  open (one `openat` per component, `O_NOFOLLOW`, `O_NONBLOCK`, regular files
+  only, 64 bytes), so a FIFO or symlink the agent plants reads as no
+  generation, and reports `build.commit`: `.#macro-box-teammate-guest`
+  passes the flake's rev as `MACRO_SOURCE_COMMIT`, or its `-dirty` rev from a
+  dirty tree (a plain `cargo build` still says `unknown`).
+- **Rollout.** No protocol bump and no change to the daemon's stored state:
+  no recreate. Host agents first (an older one refuses a create without
+  `pairingId`), then the harness, then an image upgrade for the hello and
+  macrod. Verified by unit tests, `macro-box-guest` (a FIFO and a symlinked
+  status, the stamped commit) and `macro-box` (a person's computer has no
+  inbox, agent environment or runtime bucket record).
+- **Kept.** `/var/lib/macrod` keeps its name on an agent's computer
+  (`agent.env`, the runtime bucket origin): it is on the data disk, so a
+  rename is a stored-state change. The browser lease, `macro-browser-net`,
+  gost and `browser_proxies` wait on a separate decision.
 
 ## Related
 
