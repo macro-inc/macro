@@ -10,7 +10,7 @@ MCP client ──OAuth────▶ │ /register /authorize /token   resource
                    FusionAuth token                                   Macro API token (kid=macro,
                                │                                        bot + agent_via=<client name>)
                                ▼                                              ▼
-        McpPublicUrl/mcp: public MCP                     McpChatgptServiceUrl/mcp: services/mcp-chatgpt-worker
+        McpPublicUrl/mcp: public MCP                     McpChatgptServiceUrl/mcp: services/mcp_chatgpt_service
         code mode: ExecuteCode,                          SDK-generated tools (packages/sdk-mcp):
         DescribeCodeTools, ReadCodeDocs                  <entity>_read | _write | _delete, `op` union
                                │                                              │

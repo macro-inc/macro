@@ -9,7 +9,7 @@ import {
   scheduler,
 } from '@macro-inc/muppet/utilities/schedules';
 import { spanRing } from '@macro-inc/muppet/utilities/telemetry';
-import { budgeted, fileLedger, recordSpend } from '../../../agent/budget.ts';
+import { roles } from '../../../agent/roles.ts';
 import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { config as makeConfig } from '../../../context/config.ts';
 import { memoryCredentials } from '../../../context/credentials.ts';
@@ -20,21 +20,28 @@ import type { Ran, Shell } from '../../../context/shell.ts';
 import { state as makeState } from '../../../context/state.ts';
 import { watchedRing } from '../../../context/telemetry.ts';
 import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
+import { MacroUserId } from '../../../context/user-id.ts';
 import { heartbeatHandlers } from '../../../events/handlers/heartbeat.ts';
+import { type Body, textOf } from '../../chat/macro.ts';
+import type { Receipt } from '../../chat/receipts.ts';
 import { logs, paths } from '../config.ts';
-import type { HeartbeatContext } from '../context.ts';
+import { gitOf, type HeartbeatContext } from '../context.ts';
 import { heartbeatCapabilities } from '../index.ts';
 import { lateRequest } from '../prompt.ts';
-import { tick } from '../schedules.ts';
+import { restartCheck, tick } from '../schedules.ts';
 import type { StuckCheck } from '../stuck.ts';
 
 const root = '/agent';
 const owner = 'macro|owner@example.com';
+const ownerDm = 'dm-owner';
 const ok = (stdout = ''): Ran => ({ code: 0, stdout, stderr: '' });
 const no: Ran = { code: 1, stdout: '', stderr: '' };
 
 /** The agent with a stand-in for itself, for Macro, for git, and firings pushed by hand. */
-const setup = (trace: Trace = passthrough) => {
+const setup = (
+  trace: Trace = passthrough,
+  over: Partial<HeartbeatContext['heartbeat']> = {}
+) => {
   const disk = memoryDisk();
   const clock = fixedClock('2026-11-09T15:00:00Z');
   const config = makeConfig({
@@ -43,14 +50,13 @@ const setup = (trace: Trace = passthrough) => {
     home: '/home/owner',
     join,
     settings: {
-      owner,
-      me: 'macro|agent@example.com',
+      owner: MacroUserId.parse(owner),
+      me: MacroUserId.parse('macro|agent@example.com'),
       name: 'Agent',
       email: 'agent@example.com',
-      timeZone: 'America/New_York',
-      model: { provider: 'anthropic', id: 'claude-opus-5-5' },
-      thinking: 'low',
     },
+    roles: roles(undefined, 'config/models.json'),
+    timeZone: () => 'America/New_York',
   });
   const state = makeState({ root, join });
   const ran: string[] = [];
@@ -103,9 +109,11 @@ const setup = (trace: Trace = passthrough) => {
     effects: unrecorded,
     sandbox: [],
     browserEndpoint: 'http://127.0.0.1:9223',
+    side: { kind: 'script' },
   };
   const lock = { held: false };
   const heartbeat: HeartbeatContext['heartbeat'] = {
+    git: gitOf(base),
     paths: paths({ state, join }),
     stateRoot: join(root, 'state'),
     buckets: {
@@ -130,17 +138,48 @@ const setup = (trace: Trace = passthrough) => {
     sections: [async () => watched.section],
     prune: [],
     restart: undefined,
+    busy: [],
+    startedAt: Temporal.Instant.from('2026-11-09T15:00:00Z'),
+    booted: Promise.resolve(undefined),
+    restartSaid: new Map(),
     awake: new Map(),
+    ...over,
   };
 
-  const wakes: { request: string; end: (woke: Woke) => void }[] = [];
+  const wakes: {
+    request: string;
+    end: (woke: Woke) => void;
+    /** The wake's script posts in the owner's DM, leaving its receipt. */
+    dmOwner: () => void;
+  }[] = [];
+  /** Each wake's id, by the event's payload, and what each wake sent. */
+  const wakeIds = new WeakMap<object, string>();
+  const receipts = new Map<string, Receipt[]>();
   const agent: Agent = {
-    wake: ({ request }) =>
+    wake: ({ request, event }) =>
       new Promise<Woke>((end) => {
-        wakes.push({ request, end });
+        const id = `wake-${wakes.length + 1}`;
+        if (typeof event.payload === 'object' && event.payload !== null)
+          wakeIds.set(event.payload, id);
+        wakes.push({
+          request,
+          end,
+          dmOwner: () =>
+            receipts.set(id, [
+              ...(receipts.get(id) ?? []),
+              {
+                kind: 'post',
+                channelId: ownerDm,
+                messageId: 'hello',
+                at: '2026-11-09T15:00:01Z',
+              },
+            ]),
+        });
       }),
   };
   const sent: string[] = [];
+  /** Macro's chat, which a test can take down. */
+  const macro = { down: false };
   const schedules = scheduler({
     store: memoryStore(),
     clock,
@@ -163,10 +202,28 @@ const setup = (trace: Trace = passthrough) => {
     })
     .decorate({
       chat: {
-        dm: async (userId: string, text: string) => {
-          sent.push(`${userId}: ${text}`);
-          return { channelId: 'c', messageId: 'm' };
+        dm: async (userId: string, text: Body) => {
+          if (macro.down) throw new Error('Macro is unreachable');
+          sent.push(`${userId}: ${textOf(text)}`);
+          return { channelId: ownerDm, messageId: 'm' };
         },
+        dmChannel: async (userId: string) => {
+          if (macro.down) throw new Error('Macro is unreachable');
+          if (userId !== owner) throw new Error(`no DM with ${userId}`);
+          return ownerDm;
+        },
+      },
+      receipts: {
+        of: async (id: string) => receipts.get(id) ?? [],
+        clear: async (id: string) => {
+          receipts.delete(id);
+        },
+      },
+      wakes: {
+        of: (payload: unknown) =>
+          typeof payload === 'object' && payload !== null
+            ? wakeIds.get(payload)
+            : undefined,
       },
     })
     .use(heartbeatCapabilities)
@@ -225,6 +282,7 @@ const setup = (trace: Trace = passthrough) => {
     schedules,
     wakes,
     sent,
+    macro,
     fire,
     settle,
     logged,
@@ -291,53 +349,18 @@ test("with no remote nothing is pulled or pushed, nothing is asked of GitHub, an
   await box.stop();
 });
 
-test('a wake refused for the budget tells the owner once, and commits nothing', async () => {
+test('a wake refused for the budget commits nothing, and the heartbeat says nothing of it', async () => {
   const box = setup();
-  const disk = memoryDisk();
-  const clock = fixedClock('2026-11-09T15:00:00Z');
-  const ledger = fileLedger({ disk, join, directory: '/budget' });
-  await recordSpend({ ledger, clock, timeZone: 'UTC' })({
-    event: 'x',
-    cost_usd: 1,
-  });
-  const over = budgeted({
-    agent: { wake: async () => ({ kind: 'done', reply: '' }) },
-    ledger,
-    caps: { perDayUsd: 1 },
-    clock,
-    timeZone: 'UTC',
-  });
-  const refusals = await Promise.all(
-    [0, 1].map(async () => {
-      const woke = await over.wake({
-        request: '',
-        systemPrompt: '',
-        event: { name: 'schedules', payload: {} },
-        state: {
-          code: {
-            catalog: '',
-            script: { file: '', name: '' },
-            execute: async () => ({ kind: 'failed', error: '', logs: '' }),
-            describe: async () => '',
-          },
-        },
-      });
-      return woke.kind === 'failed' ? woke.error : '';
-    })
-  );
-
   box.watched.section = '## Leftovers\n- a';
   await box.fire(tick);
   const before = box.commits().length;
-  box.wakes[0]?.end({ kind: 'failed', error: refusals[0] ?? '' });
+  box.wakes[0]?.end({
+    kind: 'failed',
+    reason: 'budget',
+    error: 'over the daily cap',
+  });
   await box.settle();
-  await box.fire('standing', { wake: 'again' });
-  await box.settle();
-  box.wakes[1]?.end({ kind: 'failed', error: refusals[1] ?? '' });
-  await box.settle();
-  const told = box.sent.filter((line) => line.startsWith(`${owner}: `));
-  expect(told).toHaveLength(1);
-  expect(told[0]).toContain('daily cap');
+  expect(box.sent.filter((line) => line.startsWith(`${owner}: `))).toEqual([]);
   expect(box.commits()).toHaveLength(before);
   await box.stop();
 });
@@ -437,6 +460,68 @@ test('the job scan, or a check on a job, is left to the later area', async () =>
   await box.stop();
 });
 
+test('the restart check restarts onto a landing once nothing runs, logging its decisions in the heartbeat log and not a line a minute', async () => {
+  const restarts: string[] = [];
+  const running = { wakes: '1 wake running' as string | undefined };
+  const box = setup(passthrough, {
+    restart: async () => {
+      restarts.push('restart');
+    },
+    busy: [async () => running.wakes],
+    // Started well before the landing, so the guard doesn't hold it.
+    startedAt: Temporal.Instant.from('2026-11-09T14:00:00Z'),
+  });
+  await box.disk.write(
+    box.heartbeat.paths.restart,
+    JSON.stringify({
+      pending: {
+        sha: 'b'.repeat(40),
+        branch: 'feat',
+        since: '2026-11-09T14:59:00Z',
+        at: '2026-11-09T14:59:00Z',
+      },
+    })
+  );
+
+  await box.fire(restartCheck);
+  await box.settle();
+  expect(restarts).toEqual([]);
+  running.wakes = undefined;
+  await box.fire(restartCheck);
+  await box.settle();
+  expect(restarts).toEqual(['restart']);
+  expect(await box.logged(logs.heartbeat)).toEqual([
+    expect.objectContaining({
+      line: 'restart: onto bbbbbbbbbbbb waits: 1 wake running',
+    }),
+    expect.objectContaining({
+      line: 'restart: onto bbbbbbbbbbbb, nothing running',
+    }),
+  ]);
+  expect(await box.logged(logs.schedules)).toEqual([]);
+  expect(box.wakes).toEqual([]);
+  await box.stop();
+});
+
+test('unsupervised, the restart check does nothing', async () => {
+  const box = setup();
+  await box.disk.write(
+    box.heartbeat.paths.restart,
+    JSON.stringify({
+      pending: {
+        sha: 'b'.repeat(40),
+        branch: 'feat',
+        since: '2026-11-09T14:59:00Z',
+        at: '2026-11-09T14:59:00Z',
+      },
+    })
+  );
+  await box.fire(restartCheck);
+  await box.settle();
+  expect(await box.logged(logs.heartbeat)).toEqual([]);
+  await box.stop();
+});
+
 test('a wake whose schedule names no trace, or a malformed one, still runs, in a trace of its own', async () => {
   const recording = recordingTrace();
   const box = setup(recording.trace);
@@ -473,5 +558,193 @@ test('a failed scheduled wake marks its span failed with the category only', asy
   box.wakes[0]?.end({ kind: 'failed', error: 'the secret text of an error' });
   await box.settle();
   expect(failed).toEqual(['error']);
+  await box.stop();
+});
+
+const hello = {
+  fallback: 'Hi, I am your new agent.',
+  tries: 2,
+  deliveredFile: '/state/memory/identity/introduced',
+} as const;
+
+/** A trace that records each span, and the category of each failed one. */
+const failingTrace = () => {
+  const failed: string[] = [];
+  const recording = recordingTrace();
+  const trace: Trace = (name, run, parent) =>
+    recording.trace(
+      name,
+      (span) => run({ ...span, fail: (category) => failed.push(category) }),
+      parent
+    );
+  return { trace, spans: recording.spans, failed };
+};
+
+/** The schedule's next firing as the scheduler holds it: when, and which try. */
+const pending = async (box: ReturnType<typeof setup>) =>
+  (await box.schedules.list()).map(({ name, schedule }) => ({
+    name,
+    at: 'at' in schedule ? schedule.at : undefined,
+    attempt: (schedule.data as { owesOwnerDm?: { attempt: number } })
+      .owesOwnerDm?.attempt,
+  }));
+
+test('a wake that owes the owner a DM and posts it is done, and its schedule leaves', async () => {
+  const recording = recordingTrace();
+  const box = setup(recording.trace);
+  await box.schedules.set('introduce', { at: '2026-11-09T15:00:00Z' });
+  await box.fire('introduce', {
+    wake: 'say hello',
+    owesOwnerDm: { ...hello, attempt: 1 },
+  });
+  await box.settle();
+  box.wakes[0]?.dmOwner();
+  box.wakes[0]?.end({ kind: 'done', reply: '' });
+  await box.settle();
+
+  expect(await box.schedules.list()).toEqual([]);
+  expect(box.sent).toEqual([]);
+  expect(await box.disk.read(hello.deliveredFile)).toBe(
+    '2026-11-09T15:00:00Z\n'
+  );
+  const [wake] = recording.spans.filter(
+    ({ name }) => name === 'agent.scheduled_wake'
+  );
+  expect(wake?.attributes).toMatchObject({
+    'agent.schedule.outcome': 'done',
+    'agent.schedule.owner_dm': 'posted',
+    'agent.schedule.attempt': 1,
+  });
+  await box.stop();
+});
+
+test('a wake that owes the owner a DM has its next try set before it runs, so a restart mid-wake still leaves one', async () => {
+  const box = setup();
+  await box.schedules.set('introduce', { at: '2026-11-09T15:00:00Z' });
+  await box.fire('introduce', {
+    wake: 'say hello',
+    owesOwnerDm: { ...hello, attempt: 1 },
+  });
+  await box.settle();
+  // Still running: the next try waits until after any wake could have ended.
+  expect(await pending(box)).toEqual([
+    { name: 'introduce', at: '2026-11-09T17:01:00Z', attempt: 2 },
+  ]);
+  box.wakes[0]?.dmOwner();
+  box.wakes[0]?.end({ kind: 'done', reply: '' });
+  await box.settle();
+  expect(await pending(box)).toEqual([]);
+  await box.stop();
+});
+
+test('a wake that owes the owner a DM and ends without one is not done: it is tried again, then the owner gets the fallback with no model', async () => {
+  const traced = failingTrace();
+  const box = setup(traced.trace);
+  await box.schedules.set('introduce', { at: '2026-11-09T15:00:00Z' });
+  await box.fire('introduce', {
+    wake: 'say hello',
+    owesOwnerDm: { ...hello, attempt: 1 },
+  });
+  await box.settle();
+  // The wake says it is done, but nothing reached the owner.
+  box.wakes[0]?.end({ kind: 'done', reply: '' });
+  await box.settle();
+  expect(await pending(box)).toEqual([
+    { name: 'introduce', at: '2026-11-09T15:01:00Z', attempt: 2 },
+  ]);
+
+  // The last try fails outright: the fallback is next, in a minute.
+  const [second] = await box.schedules.list();
+  await box.fire('introduce', second?.schedule.data);
+  await box.settle();
+  box.wakes[1]?.end({ kind: 'failed', error: 'the model was unreachable' });
+  await box.settle();
+  expect(await pending(box)).toEqual([
+    { name: 'introduce', at: '2026-11-09T15:01:00Z', attempt: 3 },
+  ]);
+  expect(box.sent.filter((line) => line.startsWith(owner))).toEqual([]);
+  expect(await box.disk.exists(hello.deliveredFile)).toBe(false);
+
+  const [last] = await box.schedules.list();
+  await box.fire('introduce', last?.schedule.data);
+  await box.settle();
+  expect(box.wakes).toHaveLength(2);
+  expect(box.sent.filter((line) => line.startsWith(owner))).toEqual([
+    `${owner}: ${hello.fallback}`,
+  ]);
+  expect(await box.disk.exists(hello.deliveredFile)).toBe(true);
+  expect(await box.schedules.list()).toEqual([]);
+
+  expect(
+    traced.spans
+      .filter(({ name }) => name === 'agent.scheduled_wake')
+      .map(({ attributes }) => attributes)
+  ).toEqual([
+    expect.objectContaining({
+      'agent.schedule.outcome': 'done',
+      'agent.schedule.owner_dm': 'none',
+      'agent.schedule.attempt': 1,
+    }),
+    expect.objectContaining({
+      'agent.schedule.outcome': 'failed',
+      'agent.schedule.owner_dm': 'none',
+      'agent.schedule.attempt': 2,
+    }),
+  ]);
+  expect(
+    traced.spans.filter(({ name }) => name === 'agent.schedule.owner_fallback')
+  ).toHaveLength(1);
+  expect(traced.failed).toEqual(['error']);
+  await box.stop();
+});
+
+test('when Macro fails the check after the wake, the try set before it stands, and a fallback that cannot be sent is tried again', async () => {
+  const traced = failingTrace();
+  const box = setup(traced.trace);
+  await box.schedules.set('introduce', { at: '2026-11-09T15:00:00Z' });
+  await box.fire('introduce', {
+    wake: 'say hello',
+    owesOwnerDm: { ...hello, attempt: 2 },
+  });
+  await box.settle();
+  box.macro.down = true;
+  box.wakes[0]?.end({ kind: 'done', reply: '' });
+  await box.settle();
+  expect(await pending(box)).toEqual([
+    { name: 'introduce', at: '2026-11-09T17:01:00Z', attempt: 3 },
+  ]);
+  expect(traced.failed).toEqual(['owner_dm_check']);
+
+  const [fallback] = await box.schedules.list();
+  await box.fire('introduce', fallback?.schedule.data);
+  await box.settle();
+  expect(await pending(box)).toEqual([
+    { name: 'introduce', at: '2026-11-09T15:01:00Z', attempt: 3 },
+  ]);
+  expect(traced.failed).toEqual(['owner_dm_check', 'owner_fallback_send']);
+
+  box.macro.down = false;
+  const [again] = await box.schedules.list();
+  await box.fire('introduce', again?.schedule.data);
+  await box.settle();
+  expect(box.sent.filter((line) => line.startsWith(owner))).toEqual([
+    `${owner}: ${hello.fallback}`,
+  ]);
+  expect(await box.schedules.list()).toEqual([]);
+  await box.stop();
+});
+
+test('a wake that owes the owner a DM they already have is not run again, and its schedule leaves', async () => {
+  const box = setup();
+  await box.disk.write(hello.deliveredFile, '2026-11-09T14:59:00Z\n');
+  await box.schedules.set('introduce', { at: '2026-11-09T15:00:00Z' });
+  await box.fire('introduce', {
+    wake: 'say hello',
+    owesOwnerDm: { ...hello, attempt: 3 },
+  });
+  await box.settle();
+  expect(box.wakes).toEqual([]);
+  expect(box.sent.filter((line) => line.startsWith(owner))).toEqual([]);
+  expect(await box.schedules.list()).toEqual([]);
   await box.stop();
 });

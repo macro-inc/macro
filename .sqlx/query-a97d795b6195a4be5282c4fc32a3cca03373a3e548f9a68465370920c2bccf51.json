@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT w.user_id, w.browser_proxy_country, w.browser_last_proxy_id,\n                   newest.kind AS \"newest_kind?\", newest.reason AS \"newest_reason?\"\n            FROM (\n                SELECT user_id, browser_proxy_country, browser_last_proxy_id, browser_proxy_waiting_since\n                FROM team_agents t\n                WHERE t.browser_proxy_waiting_since IS NOT NULL\n                  AND t.browser_network_asked_at > $1\n                  AND NOT EXISTS (\n                      SELECT 1 FROM agent_browser_proxies p WHERE p.lease_agent_id = t.user_id\n                  )\n                ORDER BY t.browser_proxy_waiting_since, t.user_id\n                LIMIT $2\n                -- Served as they are now: a country change or removal\n                -- waits for this change, or is seen by it.\n                FOR UPDATE OF t\n            ) w\n            LEFT JOIN LATERAL (\n                SELECT e.kind, e.reason\n                FROM agent_browser_network_events e\n                WHERE e.agent_id = w.user_id\n                ORDER BY e.at DESC, e.id DESC\n                LIMIT 1\n            ) newest ON true\n            ORDER BY w.browser_proxy_waiting_since, w.user_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "browser_proxy_country",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "browser_last_proxy_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "newest_kind?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "newest_reason?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "a97d795b6195a4be5282c4fc32a3cca03373a3e548f9a68465370920c2bccf51"
+}

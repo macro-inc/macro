@@ -170,6 +170,9 @@ const agentRequests: AgentRequestSource = {
       return err('failed');
     return ok(itemId === AGENT_ITEM ? [agentState] : []);
   },
+  async forAgent() {
+    return ok([agentState]);
+  },
   async resolve(itemId, requestId, decision) {
     if (concurrentReview) {
       concurrentReview = false;
@@ -242,8 +245,9 @@ const focus = focusFromParams(
 const UNREACHABLE_FOLDER = 'Unreachable folder';
 let folderCreateFailed = false;
 let folderCreateAttempts = 0;
-const createFolder = source.createFolder;
-source.createFolder = async (name, parentId) => {
+const { metadata } = source;
+const createFolder = metadata.createFolder;
+metadata.createFolder = async (name, parentId) => {
   if (name === UNREACHABLE_FOLDER) {
     folderCreateAttempts += 1;
     document.body.dataset.folderCreateAttempts = String(folderCreateAttempts);
@@ -256,14 +260,14 @@ source.createFolder = async (name, parentId) => {
 };
 // Count metadata mutations so pointer tests can distinguish cancellation from a no-op tree.
 let folderMoves = 0;
-const moveFolder = source.moveFolder;
-source.moveFolder = async (id, parentId) => {
+const moveFolder = metadata.moveFolder;
+metadata.moveFolder = async (id, parentId) => {
   document.body.dataset.folderMoves = String(++folderMoves);
   return moveFolder(id, parentId);
 };
 let itemMoves = 0;
-const moveItem = source.move;
-source.move = async (item, folderId) => {
+const moveItem = metadata.move;
+metadata.move = async (item, folderId) => {
   document.body.dataset.itemMoves = String(++itemMoves);
   return moveItem(item, folderId);
 };
@@ -277,6 +281,7 @@ const View = () => (
         value={{
           scope: FIXTURE_SCOPE,
           source,
+          metadata: source.metadata,
           recipients: () => [
             { id: 'fixture-person', name: 'Avery Lee', kind: 'user' },
             { id: 'fixture-team', name: 'Product team', kind: 'team' },

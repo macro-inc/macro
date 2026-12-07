@@ -48,6 +48,7 @@ it('keeps a newly discovered external dependency excluded while refreshing its s
     writing: 0,
     failures: [],
     crm: null,
+    drive: null,
   };
   const [entries, setEntries] = createSignal<ImportPlanEntry[]>([]);
   const actions = {

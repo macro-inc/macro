@@ -1,5 +1,7 @@
+import type { SplitHandle } from '@components/app/split-layout/layoutManager';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { createSuggestionActions } from './suggestion-actions';
+import { createSuggestionActions, openSuggestion } from './suggestion-actions';
 
 const preview = vi.hoisted(() => ({
   item: {} as Record<string, unknown>,
@@ -19,6 +21,9 @@ vi.mock('@app/features/chat/ChatWithAgentButton', () => ({
 }));
 vi.mock('@app/features/projects/project-content', () => ({
   projectHostedContent: vi.fn(),
+}));
+vi.mock('@core/mobile/isTouchDevice', () => ({
+  isTouchDevice: vi.fn(() => false),
 }));
 
 function host() {
@@ -75,6 +80,138 @@ describe('opening a suggestion’s document', () => {
         { type: 'md', id: 'document-1' },
         { activate: true, preferNewSplit: true }
       )
+    );
+  });
+});
+
+describe('opening a drafted reply’s suggestion', () => {
+  const forYou = { type: 'component', id: 'for-you' };
+  const threadSplit = { id: 'thread-split' } as SplitHandle;
+  const forYouSplit = { id: 'for-you-split' } as SplitHandle;
+  // The For you split, unless it is the split left out.
+  const showingForYou = (exclude?: string) =>
+    exclude === forYouSplit.id ? undefined : forYouSplit;
+  const newSplit = (search: object) => ({
+    activate: true,
+    preferNewSplit: true,
+    focusShownPane: false,
+    search: { forYou: search },
+  });
+
+  beforeEach(() => {
+    vi.mocked(isTouchDevice).mockReturnValue(false);
+  });
+
+  it('shows an open suggestion first on Today, in a new split', () => {
+    const openWithSplit = vi.fn();
+
+    openSuggestion(
+      { openWithSplit },
+      { id: 'suggestion-1', status: 'open' },
+      { paneShowing: () => undefined, activeSplit: () => threadSplit },
+      threadSplit
+    );
+
+    expect(openWithSplit).toHaveBeenCalledWith(
+      forYou,
+      newSplit({ suggestion: ['suggestion-1'] })
+    );
+  });
+
+  it('shows a done suggestion first on Done, the only list that has it', () => {
+    const openWithSplit = vi.fn();
+
+    openSuggestion(
+      { openWithSplit },
+      { id: 'suggestion-1', status: 'done' },
+      { paneShowing: () => undefined, activeSplit: () => threadSplit },
+      threadSplit
+    );
+
+    expect(openWithSplit).toHaveBeenCalledWith(
+      forYou,
+      newSplit({ view: ['done'], suggestion: ['suggestion-1'] })
+    );
+  });
+
+  it('brings up a For you another split shows, which takes the keyboard', () => {
+    const openWithSplit = vi.fn();
+    const paneShowing = vi.fn((_content: unknown, exclude?: string) =>
+      showingForYou(exclude)
+    );
+
+    openSuggestion(
+      { openWithSplit },
+      { id: 'suggestion-1', status: 'open' },
+      { paneShowing, activeSplit: () => forYouSplit },
+      threadSplit
+    );
+
+    // The thread's split is the one left out, not the active one.
+    expect(paneShowing).toHaveBeenCalledWith(forYou, 'thread-split');
+    expect(openWithSplit).toHaveBeenCalledWith(forYou, {
+      activate: true,
+      preferNewSplit: false,
+      focusShownPane: true,
+      search: { forYou: { suggestion: ['suggestion-1'] } },
+    });
+  });
+
+  it('leaves out the active split when the open has no split of its own', () => {
+    const openWithSplit = vi.fn();
+    const paneShowing = vi.fn((_content: unknown, exclude?: string) =>
+      showingForYou(exclude)
+    );
+
+    openSuggestion(
+      { openWithSplit },
+      { id: 'suggestion-1', status: 'open' },
+      { paneShowing, activeSplit: () => threadSplit }
+    );
+
+    expect(paneShowing).toHaveBeenCalledWith(forYou, 'thread-split');
+    expect(openWithSplit).toHaveBeenCalledWith(
+      forYou,
+      expect.objectContaining({ preferNewSplit: false, focusShownPane: true })
+    );
+  });
+
+  it('opens as before from For you’s own split, which doesn’t count as showing it', () => {
+    const openWithSplit = vi.fn();
+
+    openSuggestion(
+      { openWithSplit },
+      { id: 'suggestion-1', status: 'open' },
+      {
+        paneShowing: (_content, exclude) => showingForYou(exclude),
+        activeSplit: () => forYouSplit,
+      },
+      forYouSplit
+    );
+
+    expect(openWithSplit).toHaveBeenCalledWith(
+      forYou,
+      newSplit({ suggestion: ['suggestion-1'] })
+    );
+  });
+
+  it('opens as before on touch, where stacked panes keep pushing For you', () => {
+    vi.mocked(isTouchDevice).mockReturnValue(true);
+    const openWithSplit = vi.fn();
+
+    openSuggestion(
+      { openWithSplit },
+      { id: 'suggestion-1', status: 'open' },
+      {
+        paneShowing: (_content, exclude) => showingForYou(exclude),
+        activeSplit: () => threadSplit,
+      },
+      threadSplit
+    );
+
+    expect(openWithSplit).toHaveBeenCalledWith(
+      forYou,
+      newSplit({ suggestion: ['suggestion-1'] })
     );
   });
 });

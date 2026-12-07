@@ -9,6 +9,7 @@ import { behavior, type Wake } from '@macro-inc/muppet/core/behavior';
 import type { Source } from '@macro-inc/muppet/core/event';
 import type { Started } from '@macro-inc/muppet/utilities/boot';
 import type { Fired, Schedules } from '@macro-inc/muppet/utilities/schedules';
+import { ensureInternal } from '../../capabilities/heartbeat/schedules.ts';
 import { settings } from '../../capabilities/migrations/config.ts';
 import type { MigrationsContext } from '../../capabilities/migrations/index.ts';
 import {
@@ -25,24 +26,22 @@ const checkSpan = 'agent.migration.check';
 
 type Needs = MigrationsContext &
   Pick<Base, 'log'> & {
-    readonly schedules: Pick<Schedules, 'set' | 'list'>;
+    readonly schedules: Pick<Schedules, 'set' | 'list' | 'pause'>;
   };
 
 /** Makes sure the daily check exists, leaving it alone if it does. */
 export const ensureCheck = async (
-  schedules: Pick<Schedules, 'set' | 'list'>
+  schedules: Pick<Schedules, 'set' | 'list' | 'pause'>
 ): Promise<void> => {
-  if ((await schedules.list()).some(({ name }) => name === settings.schedule))
-    return;
-  const set = await schedules.set(settings.schedule, {
+  await ensureInternal(schedules, settings.schedule, {
     every: settings.every,
     why: 'Looks for brain migrations the runtime carries that you have not answered.',
   });
-  if (set.kind === 'invalid') throw new Error(set.error);
 };
 
-/** Checks, in a span, logging (never throwing) when it can't. */
+/** Checks, in a span, logging (never throwing) when it can't; first tells the owner what is still to be told. */
 const checked = async (context: Needs): Promise<void> => {
+  await context.migrations.tell.flush();
   try {
     await context.trace(checkSpan, async (span) => {
       const raised = await check(context);
@@ -69,7 +68,11 @@ const wakeFor = async (
         'agent.migration.ask_owner_now',
         raised.pending.filter(({ askOwnerNow }) => askOwnerNow).length
       );
-      const woke = await context.wake(availablePrompt(raised));
+      // What the agent answers on its own in this wake goes to its owner
+      // as one DM when the wake ends.
+      const woke = await context.migrations.tell.during(() =>
+        context.wake(availablePrompt(raised))
+      );
       recordOutcome(span, 'agent.migration', woke);
     });
   } catch (error) {

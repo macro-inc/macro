@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { soupPage } from '../tests/wire';
+import { entityActivityInput } from './entity-query';
 import { createdEvent } from './fixtures';
 import { selectEntityActivity } from './select-entity-activity';
 
@@ -55,5 +56,22 @@ describe('selectEntityActivity', () => {
         },
       ],
     });
+  });
+});
+
+describe('entityActivityInput', () => {
+  it('finds a CRM contact through its opt-in filter, and a company by its own', () => {
+    const contact = entityActivityInput('CONTACT', 'maya')?.initial?.filters;
+    expect(contact?.crmContactFilter).toEqual({ literal: { id: 'maya' } });
+    expect(contact?.crmCompanyFilter).toEqual({
+      literal: { id: '00000000-0000-0000-0000-000000000000' },
+    });
+    expect(
+      entityActivityInput('COMPANY', 'acme')?.initial?.filters?.crmCompanyFilter
+    ).toEqual({ literal: { id: 'acme' } });
+  });
+
+  it('has no query for a user', () => {
+    expect(entityActivityInput('USER', 'user-1')).toBeUndefined();
   });
 });

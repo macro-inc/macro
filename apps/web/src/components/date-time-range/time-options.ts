@@ -1,3 +1,4 @@
+import { inEnglishWhen, t } from '@app/lib/i18n';
 import { formatLocalDate, parseLocalDate } from '@core/util/local-date';
 import { addDays, differenceInCalendarDays } from 'date-fns';
 import { minutesInDay, minutesInHour } from 'date-fns/constants';
@@ -63,12 +64,23 @@ export function formatTimeValue(
   return formatClockTime(date, format);
 }
 
-/** `30min`, `1h`, `1h 15min` — Google Calendar's compact duration. */
-export function formatDuration(minutes: number): string {
-  const hours = Math.floor(minutes / minutesInHour);
-  const remainder = minutes % minutesInHour;
-  if (hours === 0) return `${remainder}min`;
-  return remainder === 0 ? `${hours}h` : `${hours}h ${remainder}min`;
+/**
+ * Google Calendar's compact duration in the interface language: `30min`,
+ * `1h`, `1h 15min` in English. `english` keeps it English for a host that
+ * isn't translated yet.
+ */
+export function formatDuration(minutes: number, english?: boolean): string {
+  return inEnglishWhen(english, () => {
+    const hours = Math.floor(minutes / minutesInHour);
+    const remainder = minutes % minutesInHour;
+    if (hours === 0) return t('calendar.durationMinutes', { count: remainder });
+    const hoursText = t('calendar.durationHours', { count: hours });
+    if (remainder === 0) return hoursText;
+    return t('calendar.durationHoursMinutes', {
+      hours: hoursText,
+      minutes: t('calendar.durationMinutes', { count: remainder }),
+    });
+  });
 }
 
 function timeOption(
@@ -112,12 +124,14 @@ export function dayTimeOptions(format?: ClockDisplayFormat): TimeOption[] {
 
 /**
  * Quarter-hours from 15 minutes to 23h45min after `startTime`, each labelled
- * with the duration it produces. Options past midnight carry the day offset
- * they land on, so the end date follows the chosen time.
+ * with the duration it produces (in English when `english`). Options past
+ * midnight carry the day offset they land on, so the end date follows the
+ * chosen time.
  */
 export function endTimeOptions(
   startTime: string,
-  format?: ClockDisplayFormat
+  format?: ClockDisplayFormat,
+  english?: boolean
 ): TimeOption[] {
   const startMinutes = parseTimeValue(startTime);
   if (startMinutes === undefined) {
@@ -135,7 +149,7 @@ export function endTimeOptions(
       timeOption(
         total % minutesInDay,
         Math.floor(total / minutesInDay),
-        formatDuration(duration),
+        formatDuration(duration, english),
         format
       )
     );

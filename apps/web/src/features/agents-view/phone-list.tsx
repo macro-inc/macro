@@ -9,7 +9,15 @@ import PlusIcon from '@icon/system/regular/plus.svg';
 import StarIcon from '@icon/system/regular/star.svg';
 import { isSessionArchived } from '@service-agent-harness/session-archive';
 import { Button, EmptyStatePanel } from '@ui';
-import { createEffect, createMemo, For, on, Show } from 'solid-js';
+import {
+  children,
+  createEffect,
+  createMemo,
+  For,
+  type JSX,
+  on,
+  Show,
+} from 'solid-js';
 import { AgentBubble } from './components/agent-bubble/agent-bubble';
 import { ConversationSkeleton } from './components/conversation-skeleton/conversation-skeleton';
 import { PhoneListSection } from './components/phone-list-section';
@@ -72,12 +80,16 @@ export function PhoneAgentsList(props: {
   onRetry: () => void;
   onOpenConversation: (row: AgentConversationEntity, event: MouseEvent) => void;
   onSelectAgent: (agent: RosterAgent) => void;
-  onCreateAgent: () => void;
+  /** Absent where agents are invited from the teammates section instead. */
+  onCreateAgent?: () => void;
   actions: ConversationActions;
   onFocusComposer: () => void;
   scrollTop?: number;
   onScrollTopChange?: (top: number) => void;
+  /** The team's agent teammates, above the conversations. */
+  teammates?: JSX.Element;
 }) {
+  const teammates = children(() => props.teammates);
   let scroller: HTMLDivElement | undefined;
   // The workspace owns offsets because management pages unmount this collection.
   createEffect(
@@ -197,7 +209,13 @@ export function PhoneAgentsList(props: {
           >
             <div class="flex min-h-full flex-col gap-5">
               <Show
-                when={!props.archived && !props.rosterLoading && !props.search}
+                when={
+                  !props.archived &&
+                  !props.rosterLoading &&
+                  !props.search &&
+                  (props.onCreateAgent ||
+                    startableCustomAgents(props.roster).length > 0)
+                }
               >
                 <div
                   role="group"
@@ -212,10 +230,13 @@ export function PhoneAgentsList(props: {
                       />
                     )}
                   </For>
-                  <AgentBubble onSelect={props.onCreateAgent} />
+                  <Show when={props.onCreateAgent}>
+                    {(create) => <AgentBubble onSelect={create()} />}
+                  </Show>
                 </div>
               </Show>
               <div class="flex min-h-0 flex-1 flex-col gap-3 px-3">
+                <Show when={!props.archived}>{teammates()}</Show>
                 <Show
                   when={
                     !props.archived &&

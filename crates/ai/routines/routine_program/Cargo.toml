@@ -1,0 +1,21 @@
+[package]
+edition = "2024"
+name = "routine_program"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+entity_kind = { workspace = true }
+nom = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+utoipa = { workspace = true, optional = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+bots_core = {workspace = true, default-features = false}
+
+[features]
+# OpenAPI schemas for the task formats, for the scheduler's spec.
+schema = ["dep:utoipa"]

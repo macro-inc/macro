@@ -108,6 +108,13 @@ test('inserts linked text at the caret and links whole shapes', async ({
   await open(page);
   await page.getByTestId('pptx-tab-insert').click();
   await page.getByTestId('pptx-insert-textbox').click();
+  // The tool is armed: a click on the slide places the box.
+  const stageBox = await page.getByTestId('pptx-stage').boundingBox();
+  if (!stageBox) throw new Error('The stage is not visible.');
+  await page.mouse.click(
+    stageBox.x + stageBox.width * 0.1,
+    stageBox.y + stageBox.height * 0.86
+  );
   // The caret is a zero-width line, which Playwright never calls visible.
   await expect(page.getByTestId('pptx-caret')).toBeAttached();
   await page.keyboard.type('Read ');

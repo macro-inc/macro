@@ -1,6 +1,7 @@
 import { DashboardToolView } from '@app/features/dynamic-ui/DashboardToolView.lazy';
 import type { View } from '@app/features/dynamic-ui/view';
 import { Telemetry } from '@macro-inc/observability';
+import { Skeleton } from '@ui/components/Skeleton';
 import { ErrorBoundary, Suspense } from 'solid-js';
 
 /**
@@ -21,7 +22,11 @@ export function PresentedView(props: { view: View }) {
       }}
     >
       <Suspense
-        fallback={<p class="text-xs text-ink-extra-muted">Loading view…</p>}
+        fallback={
+          <Skeleton.Root label="Loading view">
+            <Skeleton.Box radius="lg" class="h-32 w-full" />
+          </Skeleton.Root>
+        }
       >
         <DashboardToolView view={props.view} pending={false} />
       </Suspense>

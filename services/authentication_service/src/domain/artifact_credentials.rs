@@ -11,7 +11,7 @@
 
 use std::{future::Future, time::Duration};
 
-use agent_correlation::scope::ArtifactScope;
+use agent_attribution::scope::ArtifactScope;
 use chrono::{DateTime, Utc};
 use macro_auth::macro_api_token::{EncodeMacroApiTokenArgs, encode_macro_api_token};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -148,6 +148,7 @@ impl<S: TokenSubjects> ArtifactCredentialIssuer<S> {
             agent_correlation_id: None,
             agent_session_id: None,
             routine_id: None,
+            routine_run: None,
             agent_scope: Some(request.scope.session_scope().as_str().to_owned()),
             artifact_id: Some(request.artifact_id),
         })

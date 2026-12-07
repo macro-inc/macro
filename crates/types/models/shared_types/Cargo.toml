@@ -1,0 +1,43 @@
+[package]
+edition = "2024"
+name = "shared_types"
+publish = false
+version = "0.1.0"
+
+[features]
+default = ["sqlx"]
+# `GenericResponse::send` and the `validate_api_version` middleware. Off by
+# default so crates that only use the DTOs don't compile axum through `model`.
+axum = ["dep:axum"]
+# Row and database type implementations used by storage consumers.
+sqlx = ["dep:sqlx", "document_sub_type/sqlx", "entity_basic_types/sqlx"]
+
+[dependencies]
+agent_attribution = { workspace = true }
+anyhow = { workspace = true }
+axum = { workspace = true, optional = true }
+chrono = { workspace = true }
+document_permission_types = { workspace = true, default-features = false }
+document_sub_type = { workspace = true, features = ["schema"] }
+macro_user_id = { workspace = true, features = ["schema"] }
+entity_kind = { workspace = true }
+model_error_response = { workspace = true, features = ["anyhow"] }
+model_owner = { workspace = true }
+model_file_type = { workspace = true, features = ["utoipa"] }
+model_user = { workspace = true }
+bulk_upload_types = { workspace = true }
+pagination_types = { workspace = true }
+permissions_types = { workspace = true }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["raw_value"] }
+serde_repr = { workspace = true }
+sqlx = { workspace = true, optional = true }
+strum = { workspace = true }
+thiserror.workspace = true
+tracing = { workspace = true }
+utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+chat_message = { workspace = true, features = ["schema"] }
+entity_basic_types = { workspace = true, features = ["schema"] }

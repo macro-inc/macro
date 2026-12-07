@@ -86,6 +86,11 @@ import {
 } from './channel-rows';
 import { deduplicateContactItems, toCrmContactItem } from './crm-contacts';
 import {
+  documentWithProjectedPermission,
+  historyRowsToMaterialize,
+  withRefreshedDocumentPermission,
+} from './document-permissions';
+import {
   filterQuickAccessItems,
   searchQuickAccessItems,
 } from './entity-search';
@@ -169,6 +174,8 @@ function historyItemToEntity(item: HistoryItem): QuickAccessEntity {
         type: 'document',
         fileType,
         subType: item.subType,
+        viewerPermission: item.viewerPermission,
+        properties: item.properties,
       } as QuickAccessEntity;
     }
 
@@ -288,7 +295,7 @@ function getHistoryItemVersion(
   item: HistoryItem,
   viewedAt?: DateValue | null
 ): string {
-  return `${item.name}|${item.updatedAt}|${viewedAt}|${item.deletedAt}|${JSON.stringify(item.appearance)}`;
+  return `${item.name}|${item.updatedAt}|${viewedAt}|${item.deletedAt}|${JSON.stringify(item.appearance)}|${JSON.stringify(item.type === 'document' ? [item.viewerPermission, item.properties] : null)}`;
 }
 
 function getCrmCompanySearchText(company: CrmCompanyEntity): string {
@@ -1227,7 +1234,11 @@ export function createQuickAccessValue(): QuickAccessContextValue {
 
     const localItems = createLazyMemo(() =>
       options
-        ? searchQuickAccessItems(baseList(), options.searchTerm?.() ?? '')
+        ? searchQuickAccessItems(
+            baseList(),
+            options.searchTerm?.() ?? '',
+            directoryScope().userId
+          )
         : baseList()
     );
     // A retired host degrades this list to local items; later lists skip it.
@@ -1285,7 +1296,8 @@ export function createQuickAccessValue(): QuickAccessContextValue {
             // An empty bucket list means "all" to the cache, not "none".
             enabled: () => projectedBuckets().length > 0 && readsCache(),
             existingItems: localItems,
-            filterPreviousItems: filterQuickAccessItems,
+            filterPreviousItems: (items, query) =>
+              filterQuickAccessItems(items, query, directoryScope().userId),
             sourceAttributes: () => {
               const channelIndex = channelEntries();
               return {
@@ -1303,8 +1315,12 @@ export function createQuickAccessValue(): QuickAccessContextValue {
               const rowHost = searchRowHost(projectionHost, query);
               const idOf = (recordKey: string) =>
                 recordKey.slice(recordKey.indexOf(':') + 1);
-              const missing = documents.filter(
-                ({ recordKey }) => !itemCache.has(idOf(recordKey))
+              const refreshPermissions =
+                options.documentPermissions?.() === true;
+              const missing = historyRowsToMaterialize(
+                documents,
+                (id) => itemCache.has(id),
+                refreshPermissions
               );
               // Like its rows, a typed search's inbox and share reads run
               // with it; a browse's wait behind queued writes.
@@ -1319,7 +1335,12 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                 cachedEmails,
                 cachedInitiatives,
               ] = await Promise.all([
-                materializeCachedGraphqlHistoryItems(rowHost, missing),
+                materializeCachedGraphqlHistoryItems(
+                  rowHost,
+                  missing,
+                  refreshPermissions,
+                  refreshPermissions
+                ),
                 materializeCachedGraphqlChannels(rowHost, documents),
                 materializeCachedGraphqlCrmCompanies(rowHost, missing),
                 materializeCachedGraphqlCrmContacts(rowHost, missing),
@@ -1390,8 +1411,16 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                   ];
                 }
                 const cached = itemCache.get(id)?.item;
-                if (cached) return [cached];
                 const historyItem = historyById.get(id);
+                if (cached)
+                  return [
+                    withRefreshedDocumentPermission(
+                      cached,
+                      historyItem,
+                      document.recordKey,
+                      refreshPermissions
+                    ),
+                  ];
                 if (historyItem) {
                   const viewedAt = latestDate(
                     soupViewedAtMap().get(id),
@@ -1487,6 +1516,11 @@ export function createQuickAccessValue(): QuickAccessContextValue {
         .map((item) => {
           const cached = itemCache.get(item.id)?.item;
           if (!cached) return item;
+          const documentWithPermission = documentWithProjectedPermission(
+            item,
+            cached
+          );
+          if (documentWithPermission) return documentWithPermission;
           // Projected channels and projects carry current cache metadata even
           // when their REST list still has an older name. Only overlay newer
           // views.

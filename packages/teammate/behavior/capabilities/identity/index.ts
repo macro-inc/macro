@@ -107,8 +107,11 @@ export const readIdentity = async (
  * `markdown` is the whole of it, in your own words: your name, your purpose,
  * how you talk, what you care about, what you never do, the people you work
  * with. Only what your owner told you, or agreed to when you proposed it:
- * never a character you made up. Read what is there first and keep what is
- * still true. It is shown to you on every wake from the next one on.
+ * never a character you made up. The exception is your profile, the facts
+ * a sign-up form asks of a person (a last name, birthday, gender, city):
+ * those you choose yourself when a form first asks, and keep here under
+ * "Profile". Read what is there first and keep what is still true. It is
+ * shown to you on every wake from the next one on.
  */
 export const writeIdentity = async (
   context: Needs,

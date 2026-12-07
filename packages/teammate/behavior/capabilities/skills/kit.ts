@@ -12,7 +12,13 @@ import type { Entry } from '../memory/entry.ts';
 import type { Line } from '../memory/index.ts';
 import type { SecretItem } from '../secrets/index.ts';
 import type { SecretField } from '../secrets/wire.ts';
+import type { LayerChange } from '../self/gates.ts';
 import type { Applied, History, Proposal, ScheduleView } from './self.ts';
+
+/** How a change to the teammate's own layer went. */
+export type Developed =
+  | { readonly kind: 'landed'; readonly sha: string }
+  | { readonly kind: 'refused'; readonly reason: string };
 
 /** One memory area's policy, as a self skill reads it from `config/memory.json`. */
 export type MemoryPolicy = {
@@ -49,6 +55,8 @@ export type SubgoalReason =
   | 'unanswered'
   | 'dialog'
   | 'failing'
+  /** A step was refused as dangerous: ask people (`confirmWithPeople`), then do it with the approval. */
+  | 'dangerous'
   /** The engine waited for a code in the agent's own mailbox and none came: ask for a new one, or retry. */
   | 'no_code';
 
@@ -72,6 +80,12 @@ export type Secret =
 export type MailQuery = {
   readonly from?: string;
   readonly since: string;
+};
+
+/** Mail a skill is about to wait for: from this domain, until this ISO instant. */
+export type MailExpected = {
+  readonly fromDomain: string;
+  readonly until: string;
 };
 
 /**
@@ -127,6 +141,12 @@ export type Kit = {
   readonly mailbox: {
     /** The agent's own address. */
     readonly address: () => Promise<string>;
+    /**
+     * Says the agent expects mail from a site's domain until an ISO instant,
+     * so its automated mail (a code from a no-reply sender) wakes the agent.
+     * Call it before the site sends the mail.
+     */
+    readonly expect: (expected: MailExpected) => Promise<void>;
     /** The newest verification code in matching mail, waiting a while for it to arrive. */
     readonly code: (query: MailQuery) => Promise<string | undefined>;
     /** The newest confirmation or sign-in link in matching mail, waiting a while for it. */
@@ -161,6 +181,12 @@ export type Kit = {
      * not; either way it goes in the changes log.
      */
     readonly propose: (proposal: Proposal) => Promise<Applied>;
+    /**
+     * Changes its own layer (principles, persona, and what its owner said
+     * in AGENT.md) through the self area's gates: a refusal names the gate.
+     * A change that lands restarts the agent.
+     */
+    readonly develop: (change: LayerChange) => Promise<Developed>;
     /** Its memory, through the memory capability: what tidying reads and rewrites. */
     readonly memory: {
       readonly policy: () => Promise<Readonly<Record<Scope, MemoryPolicy>>>;

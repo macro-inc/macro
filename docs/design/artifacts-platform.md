@@ -82,7 +82,7 @@ person using it.
 | --- | --- | --- |
 | Canvas inline artifact (`packages/graphics`, `features/block-canvas`) | Shipped, ungated | One HTML node inside one canvas. No network, no data, not shareable on its own. |
 | Standalone artifact (`crates/artifacts` in the open stack) | Proof of concept, not reused | A `Document` with file type `artifact`, immutable versions, scenes, a separate content origin per artifact, `macro.artifacts` in the SDK, `PublishArtifact` in macrod. Static: `connect-src 'self'`, no credential, no data bridge. |
-| Scoped credentials (`crates/agent_correlation`) | Shipped | A signed credential held to a scope: reads only (`dry_run`), or anything but what reaches someone else (`no_send`). Every service that accepts the credential refuses requests outside it, and tests hold both lists to the SDK's catalog. |
+| Scoped credentials (`crates/platform/telemetry/agent_correlation`) | Shipped | A signed credential held to a scope: reads only (`dry_run`), or anything but what reaches someone else (`no_send`). Every service that accepts the credential refuses requests outside it, and tests hold both lists to the SDK's catalog. |
 | Live questions (`DatabaseQueryNode`, `SavedQuery`) | Shipped | A saved `SELECT`, immutable and held on the server, shown in a document as a scalar, table or chart. |
 | Saved views | Shipped | Named filter definitions for email and tasks, evaluated with the viewer's access. |
 | Databases (`crates/databases`) | Shipped | Tables, rows, versions and a journal; also the storage under CRM and forms. |
@@ -256,7 +256,7 @@ it. Three rules hold for every page alike:
    change things.
 2. **A page's calls are a program's, not a person's.** Macro already tells
    the two apart for code an agent writes (`is_program_run` in
-   `crates/macro_authorization`), and refuses a program where only a person
+   `crates/platform/auth/macro_authorization`), and refuses a program where only a person
    may decide: signing in, API keys, bot tokens, invitations, approving a
    review. A page is also refused whatever reaches someone else, carries
    data out, or starts work that outlasts it: sharing, web fetch and search,
@@ -270,7 +270,7 @@ it. Three rules hold for every page alike:
    anything permanently.
 
 All three are enforced by one mechanism Macro already has: a scoped
-credential (`crates/agent_correlation/src/scope.rs`). A credential signs a
+credential (`crates/types/models/agent_attribution/src/scope.rs`). A credential signs a
 scope, and every service that accepts it refuses requests outside the scope.
 Two scopes exist today for background agent runs, and an artifact's two
 scopes start from them:
@@ -504,7 +504,7 @@ page ──postMessage──▶ Macro frame ──▶ any Macro service
   program, so every existing refusal for programs applies with no list to
   keep. A scoped token already authenticates as `ScopedMacroApiJwt`, which
   every route that issues a credential refuses.
-- **The scopes** join `SessionScope` in `crates/agent_correlation`.
+- **The scopes** join `SessionScope` in `crates/types/models/agent_attribution`.
   `artifact_view` allows what `dry_run` allows. `artifact_use` allows what
   `no_send` allows, less permanent deletes (`PERMANENT_DELETES`: purging
   from the trash, and deleting what has no trash, such as files,

@@ -1,12 +1,12 @@
 /**
  * bin/agent: the agent from the command line.
  *
- *   bin/agent run | list | describe | exec | guard | <function>   as the agent (`commands.ts`)
+ *   bin/agent run | list | describe | exec | <function>   as the agent (`commands.ts`)
  *   bin/agent eval [flags]                                       the brain evaluation (`eval/cli.ts`)
  *
  * The agent's commands load its whole context from its environment, and exit
- * 78 without it; `eval` needs none of it, so it is told apart before anything
- * else loads.
+ * 78 without it. `eval` builds its own fixture world and connects to models
+ * through the relay or enrollment credentials, independently of the runtime.
  */
 // Bun before 1.4.2 has no Temporal: drop the polyfill once the repo's Bun has it.
 import 'temporal-polyfill/global';

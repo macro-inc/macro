@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rowClick, type TreeRow, treeMove } from './layer-tree';
+import { isPageDivider, stepPage } from './pages';
 
 const order = ['a', 'b', 'c', 'd'];
 
@@ -72,5 +73,24 @@ describe('arrow keys in the layer tree', () => {
       id: 'frame',
     });
     expect(treeMove(rows, 'child', 'ArrowRight')).toBeUndefined();
+  });
+});
+
+describe('page dividers', () => {
+  it('treats separator-only names as dividers', () => {
+    expect(isPageDivider('------')).toBe(true);
+    expect(isPageDivider(' — — ')).toBe(true);
+    expect(isPageDivider('***')).toBe(true);
+    expect(isPageDivider('Cover')).toBe(false);
+    expect(isPageDivider('- Drafts')).toBe(false);
+    expect(isPageDivider('')).toBe(false);
+  });
+
+  it('steps over dividers', () => {
+    const pages = [{ name: 'Cover' }, { name: '---' }, { name: 'Pages' }];
+    expect(stepPage(pages, 0, 1)).toBe(2);
+    expect(stepPage(pages, 2, -1)).toBe(0);
+    expect(stepPage(pages, 2, 1)).toBeUndefined();
+    expect(stepPage(pages, 0, -1)).toBeUndefined();
   });
 });

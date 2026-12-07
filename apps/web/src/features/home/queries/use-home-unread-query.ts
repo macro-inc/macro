@@ -1,6 +1,5 @@
 import { useUserId } from '@core/context/user';
 import { createLiveQuery } from '@graphql-cache/solid/create-live-query';
-import { registerActivityRevalidator } from '@queries/activity/push-registry';
 import { registerChannelNotificationRefresh } from '@queries/channel/register-notification-refresh';
 import { queryReadyGate } from '@queries/gate';
 import {
@@ -84,15 +83,10 @@ export function useHomeUnreadQuery(): Accessor<boolean> {
   );
   // Not maintained for list refreshes: a delivered reminder adds to a
   // thread's `unreadReminders` edge, which no cached write fills.
+  // Unread state comes from notifications: their patches and socket
+  // reconnects reach `refresh` through the channel notification coordinator,
+  // so activity about entities reads nothing here.
   onCleanup(registerActiveGraphqlSoupQuery({ isEnabled: enabled, refresh }));
-  onCleanup(
-    registerActivityRevalidator({
-      client: getGraphqlSoupClient,
-      refresh: async () => {
-        if (enabled()) await refresh();
-      },
-    })
-  );
 
   return () => {
     if (!enabled()) {

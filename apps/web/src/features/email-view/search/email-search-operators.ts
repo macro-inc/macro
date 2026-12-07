@@ -1,4 +1,5 @@
 import {
+  isPhraseQuote,
   nameAsTyped,
   namesSomething,
 } from '@app/components/view-shell/search-terms';
@@ -8,7 +9,7 @@ import { match } from 'ts-pattern';
 /**
  * The operators the search service reads out of an email search
  * (`subject:lunch`, `from:ana`, `is:unread`, `after:2026/06/01`), by the
- * service's own rules (`crates/search_service/src/api/search/email_operators.rs`;
+ * service's own rules (`crates/search/search_service/inbound/src/api/search/email_operators.rs`;
  * both test suites read `typed_operators.json` beside it).
  */
 
@@ -112,12 +113,13 @@ const isValueKey = (key: string): key is EmailSearchValueKey =>
   Object.hasOwn(EMAIL_SEARCH_OPERATOR_VALUES, key);
 
 /**
- * A minus, then `name:value`, read as the service reads a term: quotes are
- * dropped and the spaces around what is left trimmed first, and a minus
- * counts only before something with a letter or digit that does not start
- * with another minus.
+ * A minus, then `name:value`, read as the service reads a term: one typed in
+ * quotes from its start is text to find, other quotes are dropped and the
+ * spaces around what is left trimmed first, and a minus counts only before
+ * something with a letter or digit that does not start with another minus.
  */
 function readToken(token: string): OperatorToken | undefined {
+  if (isPhraseQuote(token.trimStart().charAt(0))) return undefined;
   const term = nameAsTyped(token).trim();
   const body = term.slice(1);
   const exclude =

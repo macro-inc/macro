@@ -9,6 +9,8 @@
     "userId": "macro|owner@example.com"
   },
   "macroTaskId": "t1",
+  "priority": "high",
+  "computer": true,
   "status": "blocked",
   "queuedAt": "2026-12-01T09:59:00Z",
   "updatedAt": "2026-12-01T10:09:00Z",

@@ -24,7 +24,9 @@ import {
   useCalendarView,
 } from './CalendarViewContext';
 
-const teamReset = vi.hoisted(() => ({ fire: () => {} }));
+const teamReset = vi.hoisted(() => ({
+  fire: (_reset: { expired: boolean }) => {},
+}));
 const creates = vi.hoisted(() => ({
   creating: new Set<string>(),
   landed: new Map<string, string>(),
@@ -52,10 +54,13 @@ vi.mock('@components/app/split-layout/layoutUtils', () => ({
   }),
 }));
 vi.mock('@queries/calendar/team-cache', () => ({
-  subscribeToTeamCalendarReset: (onReset: () => void) => {
+  subscribeToTeamCalendarReset: (
+    onReset: (reset: { expired: boolean }) => void
+  ) => {
     teamReset.fire = onReset;
     return () => {};
   },
+  subscribeToTeamOutOfOfficeAnswers: () => () => {},
 }));
 vi.mock('@queries/calendar/graphql/mutations', () => ({
   isCalendarEventCreating: (id: string) => creates.creating.has(id),
@@ -163,6 +168,30 @@ describe('createCalendarEventSelection', () => {
     });
   });
 
+  it('keeps one key for a choice through whatever replaces its event and choosing it again, and a new one for another event', () => {
+    withSelection((selection) => {
+      const moved = { ...EVENT, id: 'ooo-moved' } as CalendarEvent;
+      selection.select(EVENT, document.createElement('a'));
+      const chosen = selection.key();
+      expect(chosen).toBeDefined();
+
+      selection.land(moved, document.createElement('a'), true);
+      selection.reanchor(moved, document.createElement('a'));
+      selection.refresh(moved);
+      expect(selection.key()).toBe(chosen);
+
+      selection.select(moved, document.createElement('a'));
+      expect(selection.key()).toBe(chosen);
+
+      selection.select(EVENT, document.createElement('a'));
+      expect(selection.key()).toBeDefined();
+      expect(selection.key()).not.toBe(chosen);
+
+      selection.close();
+      expect(selection.key()).toBeUndefined();
+    });
+  });
+
   it('moves a grid selection to the chip that replaced its own', () => {
     withSelection((selection) => {
       const chip = document.createElement('a');
@@ -208,6 +237,27 @@ describe('CalendarViewContext with a row waiting for its chip', () => {
     }
   );
 
+  it('keeps a card from the list open while teammates are added, and closes it when its teammate leaves', () => {
+    const { view } = renderContexts();
+    const event: CalendarEvent = {
+      ...EVENT,
+      calendar: { id: 'team-ooo:member', name: 'Team member', color: 'blue' },
+      sourceCalendarIds: [TEAM_OOO_SOURCE_ID],
+      teamProjection: { ownerId: 'member', kind: 'details' },
+    };
+    view().setTeamOooMembers(['member']);
+    // With the overlay off, a card opened from the list counts as hidden.
+    view().setSourceVisibility(TEAM_OOO_SOURCE_ID, false);
+    view().selectEvent(event, document.createElement('button'), 'agenda');
+
+    view().setTeamOooMembers(['member', 'other-member']);
+    view().resetTeamOooMembers();
+    expect(view().selectedEvent()).toBe(event);
+
+    view().setTeamOooMembers(['other-member']);
+    expect(view().selectedEvent()).toBeUndefined();
+  });
+
   it('lets a newer selection cancel the waiting row', () => {
     const { focus, view } = renderContexts();
     const onTimeout = vi.fn();
@@ -227,7 +277,7 @@ describe('CalendarViewContext with a row waiting for its chip', () => {
     const onTimeout = vi.fn();
 
     focus().focusOccurrence(OCCURRENCE, onTimeout);
-    teamReset.fire();
+    teamReset.fire({ expired: false });
 
     expect(focus().pendingTarget()).toBeUndefined();
     vi.advanceTimersByTime(OCCURRENCE_FOCUS_TIMEOUT_MS);
@@ -421,7 +471,7 @@ describe('details opened on an event whose create has not landed', () => {
         attendees: [expect.objectContaining({ isSelf: true })],
         viewerCan: expect.objectContaining({ rsvp: true }),
       });
-      expect(view().selectedEvent()?.timeZone).toBeUndefined();
+      expect(view().selectedEvent()?.timeZone).toBe('America/New_York');
       expect(view().selectedEventAnchor()).toBe(chip);
       expect(focused).toHaveBeenLastCalledWith('server-1', KEY);
     });
@@ -496,6 +546,7 @@ describe('details opened on an event that was just moved', () => {
       title: 'Planning',
       sourceCalendarIds: ['calendar-1'],
       calendar: { id: 'calendar-1' },
+      recurrenceLines: [] as string[],
     }) as CalendarEvent;
   const moved = occurrence(FROM, TO);
   const saved = occurrence(TO);
@@ -591,7 +642,7 @@ describe('details opened on an event that was just moved', () => {
     expect(view().selectedEventAnchor()).toBe(row);
   });
 
-  it('close as before when the answer did not say which occurrence replaced it', () => {
+  it('follow a standalone event to its one occurrence when the answer did not say which replaced it', () => {
     const { view } = renderContexts();
     view().selectEvent(moved, document.createElement('a'));
 
@@ -599,7 +650,7 @@ describe('details opened on an event that was just moved', () => {
     announce();
     view().refreshSelectedEventFromPage(page(saved), true);
 
-    expect(view().selectedEvent()).toBeUndefined();
+    expect(view().selectedEvent()).toBe(saved);
   });
 
   it('keep following through the chip remounting before the page draws the saved occurrence', () => {
@@ -682,6 +733,172 @@ describe('details opened on an event that was just moved', () => {
     view().refreshSelectedEventFromPage(page(movedInstance), true);
 
     expect(view().selectedEvent()).toBe(movedInstance);
+  });
+});
+
+describe('details opened on an event another tab or device moves', () => {
+  const FROM = '2026-11-28T15:00:00+00:00';
+  const TO = '2026-11-29T15:00:00+00:00';
+  // No move in this tab says where it went: only the page shows it, under the
+  // key its new start gives it.
+  const occurrence = (occurrenceKey: string, recurrenceLines: string[] = []) =>
+    ({
+      id: JSON.stringify(['event-1', occurrenceKey]),
+      eventId: 'event-1',
+      occurrenceKey,
+      start: occurrenceKey,
+      title: 'Planning',
+      sourceCalendarIds: ['calendar-1'],
+      calendar: { id: 'calendar-1' },
+      recurrenceLines,
+    }) as CalendarEvent;
+  const before = occurrence(FROM);
+  const after = occurrence(TO);
+  const page = (...events: CalendarEvent[]) =>
+    new Map(events.map((event) => [event.id, event]));
+
+  beforeEach(() => {
+    creates.creating = new Set();
+    creates.landed = new Map();
+    creates.answered = new Map();
+    moves.moving = new Set();
+  });
+
+  afterEach(() => {
+    cleanup();
+  });
+
+  it('follow a standalone event to its new time and chip, and name where it went', () => {
+    const focused = vi.fn();
+    const { view } = renderContexts(focused);
+    const chip = document.createElement('a');
+    view().selectEvent(before, document.createElement('a'));
+
+    view().refreshSelectedEventFromPage(page(after), true, (id) =>
+      id === after.id ? chip : undefined
+    );
+
+    expect(view().selectedEvent()).toBe(after);
+    expect(view().selectedEventAnchor()).toBe(chip);
+    expect(focused).toHaveBeenLastCalledWith('event-1', TO, true);
+  });
+
+  it('keep the choice they were opened for, so the details stay mounted through the follow', () => {
+    const { view } = renderContexts();
+    view().selectEvent(before, document.createElement('a'));
+    const chosen = view().selectedEventKey();
+
+    view().refreshSelectedEventFromPage(page(after), true);
+    view().reanchorSelectedEvent(after, document.createElement('a'));
+
+    expect(view().selectedEvent()).toBe(after);
+    expect(chosen).toBeDefined();
+    expect(view().selectedEventKey()).toBe(chosen);
+  });
+
+  it('leave the event’s notifications alone when its chip mounts after the follow', () => {
+    const focused = vi.fn();
+    const { view } = renderContexts(focused);
+    view().selectEvent(before, document.createElement('a'));
+    view().refreshSelectedEventFromPage(page(after), true);
+    const chip = document.createElement('a');
+
+    view().reanchorSelectedEvent(after, chip);
+
+    expect(view().selectedEventAnchor()).toBe(chip);
+    expect(focused).toHaveBeenLastCalledWith('event-1', TO, true);
+  });
+
+  it('name the event again once the person chooses the chip it followed to', () => {
+    const focused = vi.fn();
+    const { view } = renderContexts(focused);
+    view().selectEvent(before, document.createElement('a'));
+    view().refreshSelectedEventFromPage(page(after), true);
+    view().selectEvent(after, document.createElement('a'));
+    focused.mockClear();
+
+    view().reanchorSelectedEvent(after, document.createElement('a'));
+
+    expect(focused).toHaveBeenCalledExactlyOnceWith('event-1');
+  });
+
+  it('wait for the page to be current before following', () => {
+    const { view } = renderContexts();
+    view().selectEvent(before, document.createElement('a'));
+
+    view().refreshSelectedEventFromPage(page(after), false);
+    expect(view().selectedEvent()).toBe(before);
+
+    view().refreshSelectedEventFromPage(page(after), true);
+    expect(view().selectedEvent()).toBe(after);
+  });
+
+  it('close for a series occurrence, which another occurrence never stands for', () => {
+    const RULE = ['RRULE:FREQ=WEEKLY'];
+    const { view } = renderContexts();
+    view().selectEvent(occurrence(FROM, RULE), document.createElement('a'));
+
+    view().refreshSelectedEventFromPage(page(occurrence(TO, RULE)), true);
+
+    expect(view().selectedEvent()).toBeUndefined();
+  });
+
+  it('close for a changed occurrence of a series, which carries no rule', () => {
+    const { view } = renderContexts();
+    view().selectEvent(
+      { ...before, recurrenceId: FROM },
+      document.createElement('a')
+    );
+
+    view().refreshSelectedEventFromPage(page(after), true);
+
+    expect(view().selectedEvent()).toBeUndefined();
+  });
+
+  it('close when the event became a series elsewhere', () => {
+    const { view } = renderContexts();
+    view().selectEvent(before, document.createElement('a'));
+
+    view().refreshSelectedEventFromPage(
+      page(occurrence(TO, ['RRULE:FREQ=WEEKLY'])),
+      true
+    );
+
+    expect(view().selectedEvent()).toBeUndefined();
+  });
+
+  it('close when the page draws the event more than once', () => {
+    const { view } = renderContexts();
+    view().selectEvent(before, document.createElement('a'));
+
+    view().refreshSelectedEventFromPage(
+      page(after, occurrence('2026-11-30T15:00:00+00:00')),
+      true
+    );
+
+    expect(view().selectedEvent()).toBeUndefined();
+  });
+
+  it('close a teammate’s card rather than follow it', () => {
+    const teammate = {
+      ...before,
+      teamProjection: { ownerId: 'member', kind: 'busy' as const },
+    };
+    const { view } = renderContexts();
+    view().selectEvent(teammate, document.createElement('a'));
+
+    view().refreshSelectedEventFromPage(page(after), true);
+
+    expect(view().selectedEvent()).toBeUndefined();
+  });
+
+  it('leave a list selection on what its list shows', () => {
+    const { view } = renderContexts();
+    view().selectEvent(before, document.createElement('button'), 'agenda');
+
+    view().refreshSelectedEventFromPage(page(after), true);
+
+    expect(view().selectedEvent()).toBe(before);
   });
 });
 

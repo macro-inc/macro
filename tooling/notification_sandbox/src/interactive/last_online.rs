@@ -1,5 +1,5 @@
 use macro_user_id::user_id::MacroUserIdStr;
-use notification::domain::models::email_notification_digest::ports::LastOnlineChecker;
+use notification_core::models::email_notification_digest::ports::LastOnlineChecker;
 use rootcause::Report;
 use std::time::Duration;
 

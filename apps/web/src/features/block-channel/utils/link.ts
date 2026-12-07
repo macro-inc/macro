@@ -7,6 +7,8 @@ import type {
   SplitManager,
 } from '@components/app/split-layout/layoutManager';
 import type { BlockOrchestrator } from '@core/orchestrator';
+import { fireAndForget } from '@core/util/fireAndForget';
+import { openInNewSplitForMention } from '@core/util/openInNewSplit';
 
 const CHANNEL_FALLBACK_NAME_STATE_KEY = 'channel.fallbackName';
 
@@ -131,4 +133,35 @@ export async function navigateToChannelMessage(
   }
 
   await goToChannelMessage(orchestrator, channelId, messageId, threadId);
+}
+
+/**
+ * Open a channel at one of its messages from a reference to it (a mention, a
+ * listed message), inside its thread when it is a reply: in a new split on
+ * desktop, in place on touch. False when no split layout can open it.
+ */
+export function openReferencedChannelMessage(target: {
+  channelId: string;
+  messageId: string;
+  /** The thread the message replies in; absent for a thread's root. */
+  threadId?: string | null;
+  shiftKey: boolean;
+  /** Names the caller in a failure report. */
+  surface: string;
+}): boolean {
+  const orchestrator = globalSplitManager()?.getOrchestrator();
+  if (!orchestrator) return false;
+  fireAndForget(
+    navigateToChannelMessage(
+      orchestrator,
+      target.channelId,
+      target.messageId,
+      target.threadId && target.threadId !== target.messageId
+        ? target.threadId
+        : undefined,
+      { preferNewSplit: openInNewSplitForMention(target.shiftKey, true) }
+    ),
+    target.surface
+  );
+  return true;
 }

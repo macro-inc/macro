@@ -1,4 +1,12 @@
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
+import {
+  builtinStatusCategory,
+  isClosedCategory,
+  isCompletedCategory,
+  type TaskStatusCategories,
+  type TaskStatusCategory,
+} from '@property/utils/task-status';
+import { storedDateInstant } from '@property/utils/whole-day';
 import type { TaskEntityWithProperties } from '../types/entity';
 
 function getTaskDate(
@@ -9,7 +17,7 @@ function getTaskDate(
     (property) => property.definition.id === definitionId
   )?.value;
   return value?.type === 'Date' && typeof value.value === 'string'
-    ? value.value
+    ? storedDateInstant(value.value, value.has_time)
     : undefined;
 }
 
@@ -42,39 +50,9 @@ export const TASK_PRIORITY_OPTIONS = [
   { value: PROPERTY_OPTION_IDS.PRIORITY.LOW, label: 'Low' },
 ] as const;
 
-// Retired from the default stage set, but companies may still carry these
-// values — labels stay resolvable and stage filters still offer them.
-const LEGACY_STAGE_IDS: ReadonlySet<string> = new Set([
-  PROPERTY_OPTION_IDS.STAGE.QUALIFIED,
-  PROPERTY_OPTION_IDS.STAGE.TRIAL,
-  PROPERTY_OPTION_IDS.STAGE.NEGOTIATION,
-]);
-
-/**
- * Every system stage option in canonical pipeline order — fixes the
- * display order of stage filters/columns when legacy stages are shown.
- */
-export const ALL_COMPANY_STAGE_OPTIONS = [
-  { value: PROPERTY_OPTION_IDS.STAGE.LEAD, label: 'Lead' },
-  { value: PROPERTY_OPTION_IDS.STAGE.QUALIFIED, label: 'Qualified' },
-  { value: PROPERTY_OPTION_IDS.STAGE.DEMO, label: 'Demo' },
-  { value: PROPERTY_OPTION_IDS.STAGE.TRIAL, label: 'Trial' },
-  { value: PROPERTY_OPTION_IDS.STAGE.NEGOTIATION, label: 'Negotiation' },
-  { value: PROPERTY_OPTION_IDS.STAGE.CUSTOMER, label: 'Customer' },
-  { value: PROPERTY_OPTION_IDS.STAGE.CHURNED, label: 'Churned' },
-] as const;
-
-/** The default (non-legacy) stage set, in canonical order. */
-export const COMPANY_STAGE_OPTIONS = ALL_COMPANY_STAGE_OPTIONS.filter(
-  (option) => !LEGACY_STAGE_IDS.has(option.value)
-);
-
 const PROPERTY_OPTION_LABELS: Record<string, string> = {
   ...Object.fromEntries(TASK_STATUS_OPTIONS.map((o) => [o.value, o.label])),
   ...Object.fromEntries(TASK_PRIORITY_OPTIONS.map((o) => [o.value, o.label])),
-  ...Object.fromEntries(
-    ALL_COMPANY_STAGE_OPTIONS.map((o) => [o.value, o.label])
-  ),
 };
 
 export const getPropertyOptionLabel = (
@@ -243,20 +221,40 @@ export const getTaskPriorityOptionId = (
   return value.value[0];
 };
 
-/**
- * Checks if a task is in a closed state.
- */
-export const isTaskClosed = (entity: TaskEntityWithProperties): boolean => {
-  if (entity.subType?.is_completed === true) {
-    return true;
-  }
+/** Completion follows the same authorized category snapshot as closed-state checks. */
+export const isTaskCompleted = (
+  entity: TaskEntityWithProperties,
+  categories?: TaskStatusCategories
+): boolean => isCompletedCategory(getStatusCategory(entity, categories));
 
-  const statusOptionId = getTaskStatusOptionId(entity);
-  return (
-    statusOptionId === PROPERTY_OPTION_IDS.STATUS.COMPLETED ||
-    statusOptionId === PROPERTY_OPTION_IDS.STATUS.CANCELED
+/** A present Status assignment wins over the stored subtype completion hint. */
+export const getStatusCategory = (
+  entity: TaskEntityWithProperties,
+  categories?: TaskStatusCategories
+): TaskStatusCategory | undefined => {
+  const status = getTaskPropertyByDefinitionId(
+    entity,
+    SYSTEM_PROPERTY_IDS.STATUS
   );
+  if (status) {
+    const value = status.value;
+    if (
+      value?.type !== 'SelectOption' ||
+      !isStringArray(value.value) ||
+      value.value.length !== 1
+    )
+      return undefined;
+    const id = value.value[0];
+    return categories?.get(id) ?? builtinStatusCategory(id);
+  }
+  return entity.subType?.is_completed === true ? 'completed' : undefined;
 };
+
+/** Whether a task has a completed or canceled status. */
+export const isTaskClosed = (
+  entity: TaskEntityWithProperties,
+  categories?: TaskStatusCategories
+): boolean => isClosedCategory(getStatusCategory(entity, categories));
 
 /**
  * Checks if the current user is assigned to the task.

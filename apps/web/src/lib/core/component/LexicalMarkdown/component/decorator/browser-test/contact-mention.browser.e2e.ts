@@ -62,6 +62,130 @@ for (const layout of LAYOUTS) {
         : { viewport: { width: 1280, height: 800 } }
     );
 
+    test(`contact chips open their CRM record on ${layout.name}`, async ({
+      page,
+    }) => {
+      await page.route('https://**', (route) => route.abort());
+      await page.route(
+        (url) => url.pathname.endsWith('/crm/contacts/by-email'),
+        (route) => {
+          const email = new URL(route.request().url()).searchParams.get(
+            'email'
+          );
+          if (email === 'kai@example.com')
+            return route.fulfill({ status: 500 });
+          return route.fulfill({
+            json:
+              email === 'pat@example.com'
+                ? { contact: { id: '01a239bd-1c42-7baf-8000-000000000004' } }
+                : { contact: null },
+          });
+        }
+      );
+      await page.route(
+        (url) => url.pathname.endsWith('/crm/companies/by-domain'),
+        (route) =>
+          route.fulfill({
+            json:
+              new URL(route.request().url()).searchParams.get('domain') ===
+              'harbor.example'
+                ? { company: { id: '01a239bd-1c42-7baf-8000-000000000005' } }
+                : { company: null },
+          })
+      );
+      await page.goto(`${fixture}${layout.query}`);
+      const chip = (label: string) =>
+        page
+          .getByRole('region', { name: label, exact: true })
+          .locator('[data-contact-mention]');
+      const opened = page.getByLabel('Opened split');
+      // A tap opens the record and never shows the hover card a pointer
+      // gets, not even until the next tap.
+      if (layout.touch)
+        await page.evaluate(() => {
+          new MutationObserver(() => {
+            if (document.querySelector('[data-contact-card]'))
+              document.body.dataset.hoverCardShown = 'true';
+          }).observe(document.body, { subtree: true, childList: true });
+        });
+      // Touch taps; a pointer clicks, then leaves so the chip's hover card
+      // can't cover the next one.
+      const press = async (label: string) => {
+        if (layout.touch) return chip(label).tap();
+        await chip(label).click();
+        await page.mouse.move(0, 0);
+      };
+
+      const expected = [
+        // A person opens by their CRM id, not their address.
+        ['Person', 'contact', '01a239bd-1c42-7baf-8000-000000000001'],
+        ['Company', 'company', '01a239bd-1c42-7baf-8000-000000000002'],
+        [
+          'Company without a domain',
+          'company',
+          '01a239bd-1c42-7baf-8000-000000000003',
+        ],
+        // A chip without a CRM id finds the record by address.
+        [
+          'Person without a CRM id',
+          'contact',
+          '01a239bd-1c42-7baf-8000-000000000004',
+        ],
+        [
+          'Company without a CRM id',
+          'company',
+          '01a239bd-1c42-7baf-8000-000000000005',
+        ],
+      ] as const;
+      for (const [label, type, id] of expected) {
+        await press(label);
+        // Desktop opens a mention beside the current split; touch, in place.
+        await expect(opened).toHaveText(
+          JSON.stringify({ type, id, preferNewSplit: !layout.touch })
+        );
+      }
+
+      // A company without a domain shows its name.
+      await expect(chip('Company without a domain')).toHaveText(
+        'Harbor Supply'
+      );
+
+      // An address no record has, or a lookup that fails, says so and opens
+      // nothing.
+      await page.locator('#opened').evaluate((output) => {
+        output.textContent = '';
+      });
+      await press('Person not in the CRM');
+      await expect(
+        page.getByText('This person isn’t in your CRM.')
+      ).toBeVisible();
+      await press('Person whose lookup fails');
+      await expect(page.getByText('Couldn’t open this person.')).toBeVisible();
+      await expect(opened).toHaveText('');
+      if (layout.touch)
+        await expect(page.locator('body')).not.toHaveAttribute(
+          'data-hover-card-shown'
+        );
+    });
+
+    test(`a finger on a touchscreen laptop gets no hover card on ${layout.name}`, async ({
+      page,
+    }) => {
+      // A phone's own taps are covered above; here the mouse is the main
+      // pointer, so only the event's pointer type says a finger touched.
+      if (layout.touch) return;
+      await page.route('https://**', (route) => route.abort());
+      await page.goto(`${fixture}${layout.query}`);
+      const chip = page
+        .getByRole('region', { name: 'Person', exact: true })
+        .locator('[data-contact-mention]');
+      await expect(chip).toBeVisible({ timeout: 30_000 });
+      // A tap fires a touch pointer's enter, then the compatibility mouse enter.
+      await chip.dispatchEvent('pointerenter', { pointerType: 'touch' });
+      await chip.dispatchEvent('mouseenter');
+      await expect(page.locator('[data-contact-card]')).toHaveCount(0);
+    });
+
     test(`a long contact mention fits the message on ${layout.name}`, async ({
       page,
     }) => {

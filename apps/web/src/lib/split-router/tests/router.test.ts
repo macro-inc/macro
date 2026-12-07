@@ -751,6 +751,19 @@ describe('split router', () => {
     expect(history.entries()).toHaveLength(1);
   });
 
+  it('closes a pane in place of the browser entry that showed it', async () => {
+    const { router, history } = track(setup('/home'));
+    await router.open('/mail', { newPane: true, source: 'pane-1' as PaneId });
+    expect(history.entries()).toHaveLength(2);
+
+    expect(router.close('pane-2' as PaneId, { replace: true })).toBe(true);
+    expect(router.panes()).toEqual(['pane-1']);
+    expect(history.entries().map((entry) => entry.path)).toEqual([
+      '/home',
+      '/home',
+    ]);
+  });
+
   it('keeps the hash of the URL it follows through a redirect', () => {
     const { history } = track(
       setup('/home#focus', {
@@ -949,6 +962,197 @@ describe('split router', () => {
     expect(routeIds(router.entry(pane(0)))).toEqual(['drive']);
     expect(router.canGo(pane(0), -1)).toBe(true);
     expect(router.removeEntries(pane(0), isMail)).toBe(false);
+  });
+
+  it('passes over removed entries on browser Back and Forward', async () => {
+    const { router, history, pane } = track(setup('/home'));
+    await router.navigatePane(pane(0), '/mail');
+    await router.navigatePane(pane(0), '/mail/t1');
+    const isMail = (entry: Entry) => routeIds(entry)?.[0] === 'mail';
+    await router.goBackTo(pane(0), (entry) => !isMail(entry));
+    expect(await router.removeEntries(pane(0), isMail)).toBe(true);
+    const home = router.entry(pane(0));
+
+    history.back();
+    await router.settled();
+    expect(history.index()).toBe(0);
+    expect(routeIds(router.entry(pane(0)))).toEqual(['home']);
+
+    history.forward();
+    await router.settled();
+    expect(history.index()).toBe(2);
+    expect(router.entry(pane(0))).toBe(home);
+  });
+
+  it('passes over an entry the pane no longer held that shows what was removed', async () => {
+    const { router, history, pane } = track(setup('/home'));
+    const isHome = (entry: Entry) => routeIds(entry)?.[0] === 'home';
+    const isMail = (entry: Entry) => routeIds(entry)?.[0] === 'mail';
+    await router.navigatePane(pane(0), '/mail');
+    await router.navigatePane(pane(0), '/mail/t1');
+    // The pane's own Back rewrites the URL, so the first mail entry stays behind.
+    await router.goBackTo(pane(0), isHome);
+    await router.navigatePane(pane(0), '/drive');
+    await router.navigatePane(pane(0), '/mail');
+    await router.goBackTo(pane(0), (entry) => !isMail(entry));
+    expect(await router.removeEntries(pane(0), isMail)).toBe(true);
+    expect(history.entries()[1]?.path).toBe('/mail');
+
+    history.go(-3);
+    await router.settled();
+    expect(history.index()).toBe(0);
+    expect(routeIds(router.entry(pane(0)))).toEqual(['home']);
+  });
+
+  it('passes over an entry no pane holds that shows what a removal found in no pane', async () => {
+    const { router, history, pane } = track(setup('/home'));
+    const isHome = (entry: Entry) => routeIds(entry)?.[0] === 'home';
+    const isMail = (entry: Entry) => routeIds(entry)?.[0] === 'mail';
+    await router.navigatePane(pane(0), '/mail');
+    await router.navigatePane(pane(0), '/mail/t1');
+    // The pane's own Back rewrites the URL, and Drive then drops mail from the pane.
+    await router.goBackTo(pane(0), isHome);
+    await router.navigatePane(pane(0), '/drive');
+    expect(await router.removeEntries(pane(0), isMail)).toBe(false);
+    expect(history.entries()[1]?.path).toBe('/mail');
+
+    history.go(-2);
+    await router.settled();
+    expect(history.index()).toBe(0);
+    expect(routeIds(router.entry(pane(0)))).toEqual(['home']);
+  });
+
+  it('reaches the entries a released removal dropped on browser Back', async () => {
+    const { router, history, pane } = track(setup('/home'));
+    await router.navigatePane(pane(0), '/mail');
+    await router.navigatePane(pane(0), '/mail/t1');
+    const isMail = (entry: Entry) => routeIds(entry)?.[0] === 'mail';
+    await router.goBackTo(pane(0), (entry) => !isMail(entry));
+    expect(await router.removeEntries(pane(0), isMail)).toBe(true);
+
+    router.releaseRemoval(isMail);
+    history.back();
+    await router.settled();
+    expect(history.index()).toBe(1);
+    expect(routeIds(router.entry(pane(0)))).toEqual(['mail']);
+  });
+
+  it('reaches an entry no pane holds that shows what a released removal matched', async () => {
+    const { router, history, pane } = track(setup('/home'));
+    const isHome = (entry: Entry) => routeIds(entry)?.[0] === 'home';
+    const isMail = (entry: Entry) => routeIds(entry)?.[0] === 'mail';
+    await router.navigatePane(pane(0), '/mail');
+    await router.navigatePane(pane(0), '/mail/t1');
+    await router.goBackTo(pane(0), isHome);
+    await router.navigatePane(pane(0), '/drive');
+    expect(await router.removeEntries(pane(0), isMail)).toBe(false);
+
+    router.releaseRemoval(isMail);
+    history.go(-2);
+    await router.settled();
+    expect(history.index()).toBe(1);
+    expect(routeIds(router.entry(pane(0)))).toEqual(['mail']);
+  });
+
+  it('reaches the entries of a removal released before its navigation landed', async () => {
+    const { router, history, pane } = track(setup('/home'));
+    await router.navigatePane(pane(0), '/mail');
+    await router.navigatePane(pane(0), '/mail/t1');
+    let answer!: (allowed: boolean) => void;
+    const unregister = router.registerGuard(
+      pane(0),
+      PANE_ROUTE_LEVEL,
+      () =>
+        new Promise<boolean>((resolve) => {
+          answer = resolve;
+        })
+    );
+    const isMail = (entry: Entry) => routeIds(entry)?.[0] === 'mail';
+    const removal = router.removeEntries(pane(0), isMail);
+    expect(router.pending(pane(0))).toBeDefined();
+
+    router.releaseRemoval(isMail);
+    answer(true);
+    expect(await removal).toBe(true);
+    unregister();
+    expect(routeIds(router.entry(pane(0)))).toEqual(['home']);
+    history.back();
+    await router.settled();
+    expect(history.index()).toBe(1);
+    expect(routeIds(router.entry(pane(0)))).toEqual(['mail']);
+  });
+
+  it('passes over nothing for a removal that runs after its release', async () => {
+    const { router, history, pane } = track(setup('/home'));
+    await router.navigatePane(pane(0), '/mail');
+    await router.navigatePane(pane(0), '/home');
+    const isMail = (entry: Entry) => routeIds(entry)?.[0] === 'mail';
+
+    router.releaseRemoval(isMail);
+    expect(await router.removeEntries(pane(0), isMail)).toBe(true);
+    history.back();
+    await router.settled();
+    expect(history.index()).toBe(1);
+    expect(routeIds(router.entry(pane(0)))).toEqual(['mail']);
+  });
+
+  it('reaches the entries a removal dropped once released, after 500 later removals', async () => {
+    const { router, history, pane } = track(setup('/home'));
+    await router.navigatePane(pane(0), '/mail');
+    await router.navigatePane(pane(0), '/home');
+    const isMail = (entry: Entry) => routeIds(entry)?.[0] === 'mail';
+    expect(await router.removeEntries(pane(0), isMail)).toBe(true);
+    await Promise.all(
+      Array.from({ length: 500 }, () =>
+        router.removeEntries(pane(0), () => false)
+      )
+    );
+
+    router.releaseRemoval(isMail);
+    history.back();
+    await router.settled();
+    expect(history.index()).toBe(1);
+    expect(routeIds(router.entry(pane(0)))).toEqual(['mail']);
+  });
+
+  it('keeps passing over what another removal dropped after one is released', async () => {
+    const { router, history, pane } = track(setup('/home'));
+    await router.navigatePane(pane(0), '/mail');
+    await router.navigatePane(pane(0), '/drive');
+    await router.navigatePane(pane(0), '/home');
+    const isMail = (entry: Entry) => routeIds(entry)?.[0] === 'mail';
+    const isDrive = (entry: Entry) => routeIds(entry)?.[0] === 'drive';
+    expect(await router.removeEntries(pane(0), isMail)).toBe(true);
+    expect(await router.removeEntries(pane(0), isDrive)).toBe(true);
+
+    router.releaseRemoval(isMail);
+    history.back();
+    await router.settled();
+    expect(history.index()).toBe(1);
+    expect(routeIds(router.entry(pane(0)))).toEqual(['mail']);
+  });
+
+  it('passes over removed entries on browser Back through the Solid Router adapter', async () => {
+    vi.useFakeTimers();
+    const { router, solid } = track(setupSolid('/app/home'));
+    vi.runAllTimers();
+    const pane = router.panes()[0]!;
+    await router.navigatePane(pane, '/mail');
+    vi.runAllTimers();
+    await router.navigatePane(pane, '/mail/t1');
+    vi.runAllTimers();
+    const isMail = (entry: Entry) => routeIds(entry)?.[0] === 'mail';
+    await router.goBackTo(pane, (entry) => !isMail(entry));
+    vi.runAllTimers();
+    expect(await router.removeEntries(pane, isMail)).toBe(true);
+    vi.runAllTimers();
+
+    solid.pop(-1);
+    await new Promise<void>((resolve) => queueMicrotask(resolve));
+    vi.runAllTimers();
+    expect(solid.location.pathname).toBe('/app/home');
+    expect(routeIds(router.entry(pane))).toEqual(['home']);
+    expect(router.canGo(pane, -1)).toBe(false);
   });
 
   it('rewrites the current entry in place', async () => {

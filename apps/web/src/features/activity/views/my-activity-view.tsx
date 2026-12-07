@@ -9,6 +9,7 @@ import {
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createElementSize } from '@solid-primitives/resize-observer';
+import { Skeleton } from '@ui';
 import {
   createEffect,
   createMemo,
@@ -23,6 +24,7 @@ import {
 import { match } from 'ts-pattern';
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
 import { ActionGraph } from '../components/action-graph';
+import { ActivityFeedSkeleton } from '../components/activity-feed-skeleton';
 import {
   ActivityScopePills,
   ActivityScopeTabs,
@@ -49,6 +51,7 @@ import {
   createMyActivityState,
   type MyActivityState,
 } from '../primitives/my-activity';
+import { createValuesBelow } from '../primitives/values-below';
 import { ActivityTimelineRow } from './activity-timeline-row';
 
 /** Pixels of rows virtua keeps mounted beyond the viewport on each side. */
@@ -115,6 +118,8 @@ export function MyActivityView(props: {
   const [scroller, setScroller] = createSignal<HTMLDivElement>();
   const [topSpacer, setTopSpacer] = createSignal<HTMLDivElement>();
   const topSpacerSize = createElementSize(topSpacer);
+  const [list, setList] = createSignal<HTMLDivElement>();
+  const valuesBelow = createValuesBelow(list);
   const [startIndex, setStartIndex] = createSignal(0);
   const [scrollOffset, setScrollOffset] = createSignal(0);
   let handle: VirtualizerHandle | undefined;
@@ -202,7 +207,7 @@ export function MyActivityView(props: {
               </div>
             </Show>
           </div>
-          <div class="mx-auto w-full max-w-[1000px]">
+          <div ref={setList} class="mx-auto w-full max-w-[1000px]">
             <Virtualizer
               data={state.rows()}
               scrollRef={scroller()}
@@ -218,6 +223,7 @@ export function MyActivityView(props: {
                   row={row}
                   state={state}
                   scope={props.scope}
+                  valuesBelow={valuesBelow()}
                   onOpen={props.onOpen}
                 />
               )}
@@ -237,6 +243,7 @@ function FeedRowView(props: {
   row: FeedRow;
   state: MyActivityState;
   scope: ActivityScope;
+  valuesBelow: boolean;
   onOpen: (target: OpenEntityTarget) => void;
 }) {
   return match(props.row)
@@ -250,11 +257,12 @@ function FeedRowView(props: {
       <NamedActivityRow
         entry={row.entry}
         rail={row.rail}
+        valuesBelow={props.valuesBelow}
         onOpen={props.onOpen}
       />
     ))
     .with({ kind: 'status', status: 'loading' }, () => (
-      <FeedStatus>Loading…</FeedStatus>
+      <ActivityFeedSkeleton label="Loading activity" count={6} />
     ))
     .with({ kind: 'status', status: 'error' }, () => (
       <FeedStatus>
@@ -279,11 +287,13 @@ function FeedTail(props: { state: MyActivityState }) {
   };
   return (
     <div
-      class="flex h-10 items-center justify-center gap-2 text-ink-muted text-sm"
+      class="flex min-h-10 items-center justify-center gap-2 text-ink-muted text-sm"
       aria-live="polite"
       data-activity-feed-tail
     >
-      <Show when={ready()?.loadingMore}>Loading…</Show>
+      <Show when={ready()?.loadingMore}>
+        <ActivityFeedSkeleton label="Loading more activity" count={1} />
+      </Show>
       <Show when={!ready()?.loadingMore && ready()?.moreFailed}>
         <span>Couldn't load more.</span>
         <button
@@ -355,6 +365,7 @@ function OverviewRow(props: {
 function NamedActivityRow(props: {
   entry: FeedEntry;
   rail: RailEnds;
+  valuesBelow: boolean;
   onOpen: (target: OpenEntityTarget) => void;
 }) {
   const context = useActivityContext();
@@ -373,6 +384,7 @@ function NamedActivityRow(props: {
         entry={props.entry}
         actorName={name()}
         rail={props.rail}
+        valuesBelow={props.valuesBelow}
         onOpen={props.onOpen}
       />
     </Suspense>
@@ -384,7 +396,13 @@ function OpenableTopEntityChip(props: {
   onOpen: (target: OpenEntityTarget) => void;
 }) {
   return (
-    <Suspense fallback={<TopEntityChip entity={props.entity} />}>
+    <Suspense
+      fallback={
+        <Skeleton.Root label="Loading most active item" class="inline-flex">
+          <Skeleton.Box radius="full" class="h-[26px] w-28" />
+        </Skeleton.Root>
+      }
+    >
       <ResolvedTopEntityChip entity={props.entity} onOpen={props.onOpen} />
     </Suspense>
   );

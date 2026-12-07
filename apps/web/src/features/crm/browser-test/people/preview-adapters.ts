@@ -5,6 +5,7 @@ import { createSignal } from 'solid-js';
 
 export const analytics = { track() {} };
 export async function invalidateCachedCrmContacts() {}
+export async function forgetMergedCrmRecords() {}
 export const [role, setRole] = createSignal('admin');
 export const [userId, setUserId] = createSignal('user-1');
 export const [teamId, setTeamId] = createSignal('team-1');

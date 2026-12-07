@@ -1,6 +1,6 @@
 use std::convert::Infallible;
 
-use computer_screen::domain::models::Driver;
+use computer_screen_core::models::Driver;
 
 use super::super::tunnel::TunnelExited;
 use super::*;
@@ -225,21 +225,25 @@ mod over_the_wire {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use axum::extract::WebSocketUpgrade;
-    use computer_screen::outbound::lease_changes::PgLeaseChanges;
-    use computer_screen::outbound::pg::PgScreenRepo;
+    use computer_screen_outbound::lease_changes::PgLeaseChanges;
+    use computer_screen_outbound::pg::PgScreenRepo;
     use futures::{SinkExt as _, StreamExt as _};
     use harness_id::HarnessId;
     use macro_db_migrator::MACRO_DB_MIGRATIONS;
     use sqlx::PgPool;
-    use team_agents::domain::activity::{ActivityKind, ActivityLine, ActivityStore as _};
     use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
     use tokio::sync::Notify;
     use tokio_tungstenite::tungstenite::Message as ClientFrame;
     use tokio_util::task::TaskTracker;
+    use {
+        team_agents_core::activity::ActivityKind, team_agents_core::activity::ActivityLine,
+        team_agents_core::activity::ActivityStore as _,
+    };
 
     use super::*;
     use crate::computers::screen::access::{HarnessScreenAccess, MacroPeople};
-    use crate::computers::screen::guest_files::GuestFiles;
+    use crate::computers::screen::clipboard_secrets::ClearClipboard;
+    use crate::computers::screen::guest_screen::GuestScreen;
     use crate::computers::screen::media::VncMedia;
     use crate::computers::screen::tunnel::GuestStream;
 
@@ -434,26 +438,26 @@ mod over_the_wire {
         } = options;
         let tasks = TaskTracker::new();
         let shutdown = CancellationToken::new();
-        let activity = Arc::new(team_agents::domain::activity::ActivityFeed::new(
-            team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone()),
-            team_agents::outbound::pg_activity::PgActivityChanges::listen(
+        let activity = Arc::new(team_agents_core::activity::ActivityFeed::new(
+            team_agents_outbound::pg_activity::PgActivityStore::new(pool.clone()),
+            team_agents_outbound::pg_activity::PgActivityChanges::listen(
                 pool.clone(),
                 &tasks,
                 shutdown.clone(),
             )
             .await,
         ));
-        let screens = Arc::new(computer_screen::domain::service::ScreenService::new(
+        let screens = Arc::new(computer_screen_core::service::ScreenService::new(
             PgScreenRepo::new(pool.clone()),
-            GuestFiles::new(None, &tasks, shutdown.clone()),
+            GuestScreen::new(None, &tasks, shutdown.clone()),
             PgLeaseChanges::listen(pool.clone(), &tasks, shutdown.clone()).await,
             HarnessScreenAccess::new(
-                Arc::new(harnesses::domain::service::HarnessServiceImpl::new(
-                    harnesses::outbound::pg_harness_repo::PgHarnessRepo::new(pool.clone()),
-                    hosted_runtimes::outbound::pg::PgComputerAgents::new(pool.clone()),
+                Arc::new(harnesses_core::service::HarnessServiceImpl::new(
+                    harnesses_outbound::pg_harness_repo::PgHarnessRepo::new(pool.clone()),
+                    hosted_runtimes_outbound::pg::PgComputerAgents::new(pool.clone()),
                 )),
-                hosted_runtimes::domain::rollout::ComputerRollout::default(),
-                hosted_runtimes::outbound::pg::PgComputerAgents::new(pool.clone()),
+                hosted_runtimes_core::rollout::ComputerRollout::default(),
+                hosted_runtimes_outbound::pg::PgComputerAgents::new(pool.clone()),
             ),
             MacroPeople::new(pool),
         ));
@@ -486,7 +490,9 @@ mod over_the_wire {
                     tunnel,
                     macrod_connection: Arc::new(|_| None),
                     waker: Arc::new(AwakeComputer),
-                    media: Arc::new(VncMedia),
+                    media: Arc::new(VncMedia {
+                        clipboard: Arc::new(ClearClipboard),
+                    }),
                     viewers: Arc::clone(&viewers),
                     reauthorize: Arc::new(move || {
                         let allowed = allowed.load(Ordering::SeqCst);
@@ -716,13 +722,14 @@ mod over_the_wire {
         .execute(&pool)
         .await
         .unwrap();
-        let store = team_agents::outbound::pg_activity::PgActivityStore::new(pool.clone());
+        let store = team_agents_outbound::pg_activity::PgActivityStore::new(pool.clone());
         let scout = MacroUserIdStr::try_from("macro|scout@example.com".to_owned()).unwrap();
         store
             .write(
                 &scout,
                 &ActivityLine::try_new("Reading the inbox").unwrap(),
                 ActivityKind::Working,
+                None,
             )
             .await
             .unwrap();
@@ -735,6 +742,11 @@ mod over_the_wire {
                 &scout,
                 &ActivityLine::try_new("Solving a CAPTCHA").unwrap(),
                 ActivityKind::Working,
+                Some(
+                    chrono::DateTime::parse_from_rfc3339("2026-12-04T10:10:00Z")
+                        .unwrap()
+                        .to_utc(),
+                ),
             )
             .await
             .unwrap();
@@ -742,9 +754,12 @@ mod over_the_wire {
         assert_eq!(first["activity"]["line"], "Reading the inbox");
         assert_eq!(first["activity"]["kind"], "working");
         assert!(first["activity"]["at"].is_string());
+        assert!(first["activity"].get("listeningUntil").is_none());
         loop {
             let state = control_of(&mut client, "state").await;
             if state["activity"]["line"] == "Solving a CAPTCHA" {
+                // A listening session reaches the viewer with the line.
+                assert_eq!(state["activity"]["listeningUntil"], "2026-12-04T10:10:00Z");
                 break;
             }
         }
@@ -973,7 +988,9 @@ mod over_the_wire {
                     tunnel: Arc::new(FloodTunnel),
                     macrod_connection: Arc::new(|_| None),
                     waker: Arc::new(AwakeComputer),
-                    media: Arc::new(VncMedia),
+                    media: Arc::new(VncMedia {
+                        clipboard: Arc::new(ClearClipboard),
+                    }),
                     viewers: Arc::new(Viewers::default()),
                     reauthorize: Arc::new(move || {
                         let allowed = allowed.load(Ordering::SeqCst);
@@ -1221,11 +1238,11 @@ mod over_the_wire {
         }
     }
 
-    /// A drive that ends unpaused while the first typed input's injector
-    /// connects: the socket reads the lease again, says how the drive ended,
-    /// and drops the input; the key never reaches the guest.
+    /// A drive that ends while the first typed input's injector connects:
+    /// the socket reads the lease again and drops the input; the key never
+    /// reaches the guest.
     #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-    async fn a_drive_lost_while_the_injector_connects_is_reported_and_types_nothing(pool: PgPool) {
+    async fn a_drive_lost_while_the_injector_connects_types_nothing(pool: PgPool) {
         let guest = Arc::new(HeldInjector::default());
         let rig = rig_with(
             pool,
@@ -1240,13 +1257,6 @@ mod over_the_wire {
         control_of(&mut client, "state").await;
         send(&mut client, serde_json::json!({ "type": "takeOver" })).await;
         assert_eq!(control_of(&mut client, "state").await["drivingHere"], true);
-        let drive = rig
-            .screens
-            .lease(COMPUTER)
-            .await
-            .unwrap()
-            .unwrap()
-            .drive_id();
 
         send(
             &mut client,
@@ -1254,14 +1264,17 @@ mod over_the_wire {
         )
         .await;
         guest.opened.notified().await;
-        rig.screens.freeze_lost(COMPUTER, &drive).await.unwrap();
+        rig.screens
+            .hand_back(COMPUTER, grant("alice", Mode::Drive).user_id, None, None)
+            .await
+            .unwrap();
         guest.answer.notify_one();
 
-        let first = tokio::time::timeout(Duration::from_secs(5), control_of(&mut client, "error"))
-            .await
-            .expect("the socket never said the drive ended");
-        assert_eq!(first["code"], "agentNotPausable");
-        assert_eq!(control_of(&mut client, "error").await["code"], "notDriver");
+        let dropped =
+            tokio::time::timeout(Duration::from_secs(5), control_of(&mut client, "error"))
+                .await
+                .expect("the socket never said the input was dropped");
+        assert_eq!(dropped["code"], "notDriver");
         let key = [4u8, 1, 0, 0, 0, 0, 0, 97];
         assert!(
             !guest
@@ -1490,67 +1503,6 @@ mod over_the_wire {
         rig.lookups_fail.store(false, Ordering::SeqCst);
         send(&mut client, serde_json::json!({ "type": "takeOver" })).await;
         assert_eq!(control_of(&mut client, "state").await["drivingHere"], true);
-    }
-
-    /// A driver whose agent couldn't be kept paused learns why the drive
-    /// ended, so the viewer never claims the agent is paused.
-    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-    async fn a_driver_whose_freeze_was_lost_is_told(pool: PgPool) {
-        let rig = rig(pool, grant("alice", Mode::Drive)).await;
-        let mut client = connect(&rig).await;
-        control_of(&mut client, "state").await;
-        send(&mut client, serde_json::json!({ "type": "takeOver" })).await;
-        assert_eq!(control_of(&mut client, "state").await["drivingHere"], true);
-        let lease = rig.screens.lease(COMPUTER).await.unwrap().unwrap();
-
-        rig.screens
-            .freeze_lost(COMPUTER, &lease.drive_id())
-            .await
-            .unwrap();
-
-        assert_eq!(
-            control_of(&mut client, "error").await["code"],
-            "agentNotPausable"
-        );
-        assert_eq!(rig.screens.lease(COMPUTER).await.unwrap(), None);
-    }
-
-    /// The drive can end as unpaused before this socket hears the lease
-    /// change: the driver's next renewal finds the lease gone, and the
-    /// socket still says why.
-    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-    async fn a_renewal_that_finds_the_drive_unpaused_tells_the_driver(pool: PgPool) {
-        let rig = rig(pool.clone(), grant("alice", Mode::Drive)).await;
-        let mut client = connect(&rig).await;
-        control_of(&mut client, "state").await;
-        send(&mut client, serde_json::json!({ "type": "takeOver" })).await;
-        assert_eq!(control_of(&mut client, "state").await["drivingHere"], true);
-        // The take-over's own lease notification, so no later one can end
-        // the drive for this socket.
-        assert_eq!(control_of(&mut client, "state").await["drivingHere"], true);
-        // Ended as unpaused with no lease notification, as when the renewal
-        // runs before the notification arrives.
-        sqlx::query!("DELETE FROM computer_screen_driver_leases")
-            .execute(&pool)
-            .await
-            .unwrap();
-        sqlx::query!("UPDATE computer_screen_drives SET ended_at = now(), end_reason = 'unpaused'")
-            .execute(&pool)
-            .await
-            .unwrap();
-
-        // The next input past the renewal interval renews, and finds it gone.
-        tokio::time::sleep(RENEW_EVERY + Duration::from_millis(500)).await;
-        send(
-            &mut client,
-            serde_json::json!({ "type": "input", "event": { "kind": "key", "keysym": 97, "down": true } }),
-        )
-        .await;
-
-        let told = tokio::time::timeout(Duration::from_secs(10), control_of(&mut client, "error"))
-            .await
-            .expect("the driver was never told the drive ended unpaused");
-        assert_eq!(told["code"], "agentNotPausable");
     }
 
     #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

@@ -82,11 +82,12 @@ export function inputCanIncludeAgentSessions(input: unknown): boolean {
 }
 
 /**
- * Refetch the lists holding these sessions. GraphQL lists normally need
- * nothing: the row read writes the record the normalized cache keeps them on
- * (FE-58). Without the cache there is no such
- * record, so they refetch too; otherwise a list such as Quick Access's sessions
- * keeps the old name until the page reloads.
+ * Refetch the lists holding these sessions. With the normalized cache they
+ * need nothing (FE-58): the row read writes the session's record, which
+ * updates the rows lists show, and lists the cache maintains (the Agents list)
+ * also add, drop and reorder sessions from it. Without the cache there is no
+ * such record, so they refetch; otherwise a list such as Quick Access's
+ * sessions keeps the old name until the page reloads.
  */
 async function refetchLists(span: Span): Promise<void> {
   const cached = Boolean(getGraphqlCacheHost());
@@ -216,6 +217,25 @@ async function refreshQueuedLists(resolve: () => void): Promise<void> {
     pending = undefined;
     resolve();
   }
+}
+
+/**
+ * Show a session this client just created in the lists open here: its row
+ * read adds it to the lists the cache maintains, and lists the cache cannot
+ * keep (a favorites list, an older desktop engine) read the server again.
+ */
+export function refreshCreatedAgentSession(sessionId: string): Promise<void> {
+  if (getGraphqlCacheHost()) {
+    fireAndForget(
+      refreshActiveGraphqlSoupQueries({
+        unmaintainedOnly: true,
+        where: inputCanIncludeAgentSessions,
+        trace: Telemetry.captureContext(),
+      }),
+      'agent-session-lists'
+    );
+  }
+  return refreshAgentSessionLists(sessionId);
 }
 
 /**

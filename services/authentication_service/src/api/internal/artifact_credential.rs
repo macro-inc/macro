@@ -6,9 +6,9 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
+use macro_authorization_inbound::{InternalOnly, MacroAuthorizationExtractor};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
-use model::authentication::artifact_credential::{
+use shared_types::authentication::artifact_credential::{
     ArtifactCredentialRequest, ArtifactCredentialResponse,
 };
 

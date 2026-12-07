@@ -1,6 +1,6 @@
 # Drives an agent teammate's desktop as the agent would: through the
 # computer-use-linux MCP server it is configured with, started under the
-# same bubblewrap prefix Claude Code runs in on a computer. The server's
+# same bubblewrap prefix the agent's tools run in on a computer. The server's
 # doctor must find the desktop ready; then it uses the browser's own address
 # bar and the system file picker for an upload, and checks each result
 # through Chromium's DevTools, not through the tool that acted. Last, it
@@ -10,6 +10,7 @@
   guest,
   macrod,
   harnessd,
+  teammateGuest,
 }:
 let
   inherit (pkgs) lib;
@@ -37,6 +38,7 @@ pkgs.testers.runNixOSTest {
       macro.box = {
         inherit macrod;
         harnessd.package = harnessd;
+        agent.guest.package = teammateGuest;
         agentMode = true;
         dataDisk = null;
         claudeCode = pkgs.writeShellScriptBin "claude" "env";
@@ -51,8 +53,8 @@ pkgs.testers.runNixOSTest {
   testScript =
     { nodes, ... }:
     let
-      signIn = "${nodes.agent.macro.box.harnessd.stateDirectory}/claude";
       server = nodes.agent.macro.box.agent.mcpServers.computer-use-linux;
+      openboxConfigDirs = nodes.agent.systemd.services.macro-agent-openbox.environment.XDG_CONFIG_DIRS;
       serverEnv = lib.concatStringsSep " " (
         lib.mapAttrsToList (name: value: "${name}=${lib.escapeShellArg value}") server.env
       );
@@ -67,12 +69,12 @@ pkgs.testers.runNixOSTest {
 
       # The agent's view: its desktop units' mount namespace (only :1 in
       # /tmp), macro's uid with the agent's group, its desktop environment,
-      # and the bubblewrap prefix Claude Code and its MCP servers run under
+      # and the bubblewrap prefix the agent's tools and MCP servers run under
       # (the runtime's behavior/context/startup.ts `hiding`, which hides only
       # the unit's own credentials directory; this hides all of them).
       display_pid = agent.succeed("systemctl show macro-agent-display.service --property=MainPID --value").strip()
       sandboxed = "setpriv --reuid=macro --regid=macro-agent --clear-groups env HOME=/home/macro/agent DISPLAY=:1 XDG_RUNTIME_DIR=/run/macro-agent DBUS_SESSION_BUS_ADDRESS=unix:path=/run/macro-agent/bus PULSE_SERVER=unix:/run/macro-agent/pulse/native"
-      bwrap = "${pkgs.bubblewrap}/bin/bwrap --dev-bind / / --tmpfs /run/credentials --ro-bind ${signIn} ${signIn} --"
+      bwrap = "${pkgs.bubblewrap}/bin/bwrap --dev-bind / / --tmpfs /run/credentials --"
       as_agent = f"nsenter -t {display_pid} -m -- {sandboxed} {bwrap}"
 
       agent.wait_until_succeeds(f"{as_agent} ${pkgs.systemd}/bin/busctl --user get-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled | grep -Fx 'b true'")
@@ -92,6 +94,20 @@ pkgs.testers.runNixOSTest {
           for able in ["can_build_accessibility_tree", "can_query_windows", "can_focus_windows", "can_send_development_input"]:
               assert readiness[able], (able, readiness)
           assert readiness["blockers"] == [], readiness
+
+      with subtest("Openbox's menu lists only apps the agent's desktop ships"):
+          import shlex
+          import xml.etree.ElementTree as ElementTree
+          config_dirs = "${openboxConfigDirs}"
+          openbox_pid = agent.succeed("systemctl show macro-agent-openbox.service --property=MainPID --value").strip()
+          environ = agent.succeed(f"tr '\\0' '\\n' < /proc/{openbox_pid}/environ").splitlines()
+          assert f"XDG_CONFIG_DIRS={config_dirs}" in environ, "Openbox runs without the agent's menu"
+          menu = ElementTree.fromstring(agent.succeed(f"cat {config_dirs.split(':')[0]}/openbox/menu.xml"))
+          commands = [(element.text or "").strip() for element in menu.iter("{http://openbox.org/3.4/menu}execute")]
+          assert commands, "Openbox's menu lists no apps"
+          assert all(commands), f"an Openbox menu item starts nothing: {commands}"
+          for command in commands:
+              agent.succeed(f"{as_agent} sh -c {shlex.quote('command -v ' + command.split()[0])}")
 
       with subtest("the desktop tools drive the browser's address bar and the system file picker"):
           # The file to upload, in a small directory the browser's /tmp shares.

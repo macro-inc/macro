@@ -5,6 +5,7 @@ import type { SharePermissionV2 } from '@service-storage/generated/schemas/share
 import type { UpdateSharePermissionRequestV2 } from '@service-storage/generated/schemas/updateSharePermissionRequestV2';
 import type { Pipeline } from '../core/pipeline';
 import { crmKeys } from './keys';
+import { patchPipelineList } from './pipelines';
 
 /** Adapt pipeline grants to the standard sharing dialog. */
 export async function fetchPipelineSharePermissions(id: string) {
@@ -39,13 +40,14 @@ export async function updatePipelineTeamShare(id: string, shared: boolean) {
   const result = await storageServiceClient.shareCrmPipeline(id, sharing);
   if (result.isOk()) {
     if (canCache()) {
-      queryClient.setQueriesData<Pipeline[]>(
-        { queryKey: crmKeys.pipelines._def },
-        (before) =>
+      for (const [queryKey] of queryClient.getQueriesData<Pipeline[]>({
+        queryKey: crmKeys.pipelines._def,
+      }))
+        patchPipelineList(queryClient, queryKey, (before) =>
           before?.map((pipeline) =>
             pipeline.id === id ? { ...pipeline, sharing } : pipeline
           )
-      );
+        );
     }
     await queryClient.invalidateQueries({ queryKey: crmKeys.pipelines._def });
   }

@@ -1,6 +1,6 @@
 use anyhow::Context;
 use email_db_client::attachments::provider::upload_filters::ATTACHMENT_MIME_TYPE_FILTERS_WITH_MEDIA;
-use models_email::service::attachment::AttachmentUploadMetadata;
+use email_types::service::attachment::AttachmentUploadMetadata;
 use sqlx::PgPool;
 use sqlx::postgres::PgPoolOptions;
 use sqlx_core::row::Row;
@@ -26,7 +26,7 @@ pub async fn fetch_sfs_attachments(
         WITH link AS (
             SELECT id
             FROM public.email_links
-            WHERE macro_id = $1
+            WHERE macro_id = $1 AND provider = 'GMAIL'
             LIMIT 1
         )
         SELECT

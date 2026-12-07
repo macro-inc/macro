@@ -1,4 +1,5 @@
 import RFB, { type RfbChannel } from '@novnc/novnc';
+import { announceGuestClipboard } from './guest-clipboard';
 import type { FromVncFrame, ToVncFrame } from './protocol';
 import { VNC_FRAME_READY } from './protocol';
 import { snapshotCopy } from './snapshot-region';
@@ -180,6 +181,9 @@ function start(port: MessagePort) {
       return decoded;
     };
   });
+  announceGuestClipboard(rfb, (text) =>
+    post(port, { type: 'clipboard', text })
+  );
   rfb.addEventListener('disconnect', (event) => {
     const clean = event instanceof CustomEvent && event.detail?.clean === true;
     post(port, { type: 'disconnected', clean });

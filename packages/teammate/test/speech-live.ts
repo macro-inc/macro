@@ -15,7 +15,7 @@ import {
   hearing,
   openSpeech,
   speaking,
-} from '../behavior/capabilities/calls/context/speech.ts';
+} from '../behavior/capabilities/calls/context/speech-socket.ts';
 import { startRelay } from '../behavior/context/relay.ts';
 
 type ServerEvent = {
@@ -133,7 +133,12 @@ if (!speech || !apiKey) {
   console.error('set SPEECH and AGENT_KEY');
   process.exit(2);
 }
-const relay = startRelay({ targets: {}, speech, apiKey });
+const relay = startRelay({
+  targets: {},
+  speech,
+  apiKey,
+  gate: async () => undefined,
+});
 try {
   const audio = await say(relay);
   console.log(`said: ${(audio.length / 2 / ttsRate).toFixed(2)}s of audio`);

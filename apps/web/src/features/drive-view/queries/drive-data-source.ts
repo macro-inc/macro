@@ -12,16 +12,29 @@ import {
 } from '@app/features/soup/search';
 import type { EntityData } from '@entity';
 import type { NotificationSource } from '@notifications';
-import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
-import { useDatabasesQuery } from '@queries/storage/databases';
-import { useFormsQuery } from '@queries/storage/forms';
+import {
+  type SoupEntityFilter,
+  type SoupItemsQuery,
+  useSoupItemsQuery,
+} from '@queries/soup/items';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
+import { startOfDay } from 'date-fns';
 import { type Accessor, createMemo } from 'solid-js';
-import type { DriveListSource, DriveSelection } from '../context/drive-source';
-import { DRIVE_FACETS } from '../filters/drive-facets';
-import { selectDriveDatabases } from './drive-databases';
-import { hiddenFormDatabases, selectDriveForms } from './drive-forms';
-import { buildDriveSoupInput } from './drive-query';
+import type {
+  DriveListSource,
+  DriveSelection,
+  DriveSharedSection,
+} from '../context/drive-source';
+import {
+  DRIVE_SHARE_SOURCE_FACET_ID,
+  driveShareScopeFromFacet,
+} from '../core/drive-share-provenance';
+import type { DriveSortDirection } from '../core/drive-view-mode';
+import { DRIVE_FACETS, type DriveFacetContext } from '../filters/drive-facets';
+import {
+  buildDriveCatalogSearchInput,
+  buildDriveSoupInput,
+} from './drive-query';
 import {
   driveEntityMatchesLocation,
   orderDriveEntities,
@@ -37,66 +50,90 @@ function driveInsertFilter(current: DriveSelection): SoupEntityFilter {
   return (entity) => current.scope === 'all' || entity.type !== 'document';
 }
 
+const isCatalogEntity: SoupEntityFilter = (entity) =>
+  entity.type === 'database' || entity.type === 'form';
+
 function driveItemFilter(
   current: DriveSelection,
   viewer: string | undefined,
-  context: ReturnType<typeof createTagFacetContext>
+  context: DriveFacetContext,
+  allowCrossOwnerCreatorFilter: boolean
 ): SoupEntityFilter {
   return (entity) =>
-    driveEntityMatchesLocation(entity, current, viewer) &&
-    testFacets(current.facets, DRIVE_FACETS, entity, context);
+    driveEntityMatchesLocation(entity, current, viewer, {
+      allowCrossOwnerCreatorFilter,
+    }) && testFacets(current.facets, DRIVE_FACETS, entity, context);
+}
+
+type SharedSectionScope = DriveSharedSection['scope'];
+
+/** The selection one Shared with me section asks the server for. */
+function withShareSource(
+  current: DriveSelection,
+  scope: SharedSectionScope
+): DriveSelection {
+  return {
+    ...current,
+    facets: { ...current.facets, [DRIVE_SHARE_SOURCE_FACET_ID]: [scope] },
+  };
+}
+
+/**
+ * The redesign's Shared with me (All) without a search reads one query per
+ * section, each filtered on the server by how items were shared, so each
+ * section pages on its own. Text search has no share-source filter, and
+ * flag-off Drive keeps its single feed.
+ */
+function readsSharedSections(
+  current: DriveSelection,
+  redesignEnabled: boolean
+): boolean {
+  return (
+    redesignEnabled &&
+    current.location.kind === 'tab' &&
+    current.location.tab === 'shared' &&
+    driveShareScopeFromFacet(current.facets[DRIVE_SHARE_SOURCE_FACET_ID]) ===
+      'all' &&
+    !current.search.trim()
+  );
+}
+
+/** A section's loaded rows, none while a placeholder stands in. */
+function sectionEntities(query: SoupItemsQuery): EntityData[] {
+  if (query.isPending || query.isPlaceholderData) return [];
+  return query.data?.entities ?? [];
 }
 
 /** Query, local/service search and row assembly owned by Drive. */
 export function createDriveDataSource(options: {
   selection: Accessor<DriveSelection>;
-  databasesEnabled: Accessor<boolean>;
-  formsEnabled: Accessor<boolean>;
+  /** Whether the redesigned workspace renders this source. */
+  redesignEnabled?: Accessor<boolean>;
+  /** The redesign's sort direction; Soup reads it for a name sort. */
+  sortDirection?: Accessor<DriveSortDirection>;
   userId: Accessor<string | undefined>;
+  myAgentIds?: Accessor<readonly string[]>;
+  teamAgentIds?: Accessor<readonly string[]>;
   tagSets: Accessor<readonly TagSetResponse[]>;
   tagSetsReady: Accessor<boolean>;
   notificationSource: NotificationSource;
 }): DriveListSource {
   const { selection, userId, notificationSource } = options;
+  const allowCrossOwnerCreatorFilter = () =>
+    options.redesignEnabled?.() ?? false;
 
   const entityPool = useOptionalSearchContext()?.entityPool(() =>
     Boolean(selection().search.trim())
   );
-  const databasesQuery = useDatabasesQuery();
-  // Databases and forms come from their own lists, in file tabs and in the
-  // folder they are filed in.
-  const listsDatabasesAndForms = () => {
-    const { location, scope } = selection();
-    if (scope === 'attachments') return false;
-    return location.kind === 'tab'
-      ? location.tab !== 'recent'
-      : Boolean(location.id);
-  };
-  const includesDatabases = () =>
-    options.databasesEnabled() && listsDatabasesAndForms();
-  const formsQuery = useFormsQuery();
-  const includesForms = () =>
-    options.formsEnabled() && listsDatabasesAndForms();
-  // Wait for the forms list, which names the databases made for polls.
-  const databaseEntities = () =>
-    includesDatabases() &&
-    !databasesQuery.isPending &&
-    !(includesForms() && formsQuery.isPending)
-      ? selectDriveDatabases(
-          databasesQuery.data ?? [],
-          selection(),
-          userId(),
-          hiddenFormDatabases(formsQuery.data ?? [])
-        )
-      : [];
-  const formEntities = () =>
-    includesForms() && formsQuery.isSuccess
-      ? selectDriveForms(formsQuery.data, selection(), userId())
-      : [];
+  const todayAnchor = startOfDay(new Date());
 
-  const facetContext = createMemo(() =>
-    createTagFacetContext(options.tagSets())
-  );
+  const facetContext = createMemo<DriveFacetContext>(() => ({
+    ...createTagFacetContext(options.tagSets()),
+    userId: userId(),
+    myAgentIds: options.myAgentIds?.(),
+    teamAgentIds: options.teamAgentIds?.(),
+    now: todayAnchor,
+  }));
 
   const facetsReady = () =>
     tagFacetReady(selection().facets, options.tagSetsReady());
@@ -107,6 +144,10 @@ export function createDriveDataSource(options: {
         selection: selection(),
         userId: userId(),
         facetContext: facetContext(),
+        allowCrossOwnerCreatorFilter: allowCrossOwnerCreatorFilter(),
+        nameSortDirection: options.redesignEnabled?.()
+          ? options.sortDirection?.()
+          : undefined,
       }),
     () => {
       // Bind optimistic cache membership to this query, not a later location.
@@ -116,8 +157,20 @@ export function createDriveDataSource(options: {
 
       const context = facetContext();
 
+      const crossOwner = allowCrossOwnerCreatorFilter();
+
+      const isDedicatedTab =
+        current.location.kind === 'tab' &&
+        (current.location.tab === 'starred' ||
+          current.location.tab === 'trash');
+
       return {
-        enabled: Boolean(viewer) && facetsReady() && !current.search.trim(),
+        enabled:
+          Boolean(viewer) &&
+          facetsReady() &&
+          !current.search.trim() &&
+          !isDedicatedTab &&
+          !readsSharedSections(current, crossOwner),
         // Folder contents mix email with indexed project members. Seed the
         // latter locally without narrowing the authoritative server request.
         graphqlLocalReconciliation:
@@ -126,7 +179,7 @@ export function createDriveDataSource(options: {
             : undefined,
         meta: {
           insertFilter: driveInsertFilter(current),
-          itemFilter: driveItemFilter(current, viewer, context),
+          itemFilter: driveItemFilter(current, viewer, context, crossOwner),
         },
       };
     }
@@ -134,6 +187,79 @@ export function createDriveDataSource(options: {
 
   // Cold REST data suspends; keep the shell and its controls available.
   const queryData = () => (query.isPending ? undefined : query.data);
+
+  const createSharedSection = (scope: SharedSectionScope) => {
+    const sectionSelection = () => withShareSource(selection(), scope);
+    const sectionQuery = useSoupItemsQuery(
+      () =>
+        buildDriveSoupInput({
+          selection: sectionSelection(),
+          userId: userId(),
+          facetContext: facetContext(),
+          allowCrossOwnerCreatorFilter: allowCrossOwnerCreatorFilter(),
+          nameSortDirection: options.sortDirection?.(),
+        }),
+      () => {
+        const current = sectionSelection();
+        const viewer = userId();
+        return {
+          enabled: Boolean(viewer) && facetsReady() && sharedSections(),
+          meta: {
+            insertFilter: driveInsertFilter(current),
+            itemFilter: driveItemFilter(
+              current,
+              viewer,
+              facetContext(),
+              allowCrossOwnerCreatorFilter()
+            ),
+          },
+        };
+      }
+    );
+    const ids = createMemo(
+      () => new Set(sectionEntities(sectionQuery).map((entity) => entity.id))
+    );
+    const section: DriveSharedSection = {
+      scope,
+      has: (id) => ids().has(id),
+      hasMore: () => sectionQuery.hasNextPage,
+      isLoading: () =>
+        sectionQuery.isLoading ||
+        (sectionQuery.isFetching && !sectionQuery.hasPageData),
+      isLoadingMore: () => sectionQuery.isFetchingNextPage,
+      failed: () => Boolean(sectionQuery.error) && !sectionQuery.isFetching,
+      loadMore: async () => {
+        if (sectionQuery.isFetching) return;
+        if (sectionQuery.error && !sectionQuery.isFetchNextPageError)
+          await sectionQuery.refresh();
+        else if (sectionQuery.hasNextPage) await sectionQuery.fetchNextPage();
+        else return;
+        // A failed page can resolve instead of rejecting.
+        if (sectionQuery.error) throw sectionQuery.error;
+      },
+    };
+    return { query: sectionQuery, section };
+  };
+
+  const sharedSections = () =>
+    readsSharedSections(selection(), allowCrossOwnerCreatorFilter());
+  const directSection = createSharedSection('direct');
+  const teamSection = createSharedSection('team_or_channel');
+  const sectionQueries = [directSection.query, teamSection.query];
+
+  // An item both sections list (a cached list re-evaluated locally, before
+  // the server answers again) shows once, under Direct: the server lists an
+  // item shared both ways only there.
+  const sectionRows = () => {
+    const direct = sectionEntities(directSection.query);
+    const listed = new Set(direct.map((entity) => entity.id));
+    return [
+      ...direct,
+      ...sectionEntities(teamSection.query).filter(
+        (entity) => !listed.has(entity.id)
+      ),
+    ];
+  };
 
   const matchesFacets = (entity: EntityData) =>
     testFacets(selection().facets, DRIVE_FACETS, entity, facetContext());
@@ -150,7 +276,11 @@ export function createDriveDataSource(options: {
     }
 
     return (entityPool?.() ?? []).filter(({ data: entity }) => {
-      if (!driveEntityMatchesLocation(entity, selection(), userId()))
+      if (
+        !driveEntityMatchesLocation(entity, selection(), userId(), {
+          allowCrossOwnerCreatorFilter: allowCrossOwnerCreatorFilter(),
+        })
+      )
         return false;
       if (!matchesFacets(entity)) return false;
       if (entity.type !== 'document' || !attachmentScoped) return true;
@@ -161,11 +291,16 @@ export function createDriveDataSource(options: {
     });
   });
 
+  const isDedicatedTab = () => {
+    const loc = selection().location;
+    return loc.kind === 'tab' && (loc.tab === 'starred' || loc.tab === 'trash');
+  };
+
   const search = createSearchState({
     surface: () => 'drive',
     text: () => selection().search,
 
-    enabled: facetsReady,
+    enabled: () => facetsReady() && !isDedicatedTab(),
     localPool,
 
     buildRequest: (request) =>
@@ -174,11 +309,41 @@ export function createDriveDataSource(options: {
         selection: selection(),
         userId: userId(),
         facetContext: facetContext(),
+        allowCrossOwnerCreatorFilter: allowCrossOwnerCreatorFilter(),
       }),
   });
 
+  // Search indexes no databases or forms: while searching, read this
+  // location's databases and forms A to Z and match them by name.
+  const catalog = useSoupItemsQuery(
+    () =>
+      buildDriveCatalogSearchInput({
+        selection: selection(),
+        userId: userId(),
+        facetContext: facetContext(),
+        allowCrossOwnerCreatorFilter: allowCrossOwnerCreatorFilter(),
+      }),
+    () => ({
+      enabled:
+        Boolean(userId()) && facetsReady() && !!selection().search.trim(),
+      meta: { itemFilter: isCatalogEntity },
+    })
+  );
+
+  const catalogMatches = () => {
+    const text = selection().search.trim().toLocaleLowerCase();
+    if (!text || catalog.isPending || catalog.isPlaceholderData) return [];
+
+    return (catalog.data?.entities ?? []).filter(
+      (entity) =>
+        (entity.type === 'database' || entity.type === 'form') &&
+        entity.name.toLocaleLowerCase().includes(text)
+    );
+  };
+
   const rawEntities = createMemo<EntityData[]>((previous) => {
     if (!search.isSearching()) {
+      if (sharedSections()) return sectionRows();
       if (query.isPlaceholderData) return [];
 
       return queryData()?.entities ?? [];
@@ -188,25 +353,20 @@ export function createDriveDataSource(options: {
 
     if (results.length === 0 && search.isLocalSearchSettling()) return previous;
 
-    return results;
+    return [...results, ...catalogMatches()];
   }, []);
 
   const entities = createMemo(() => {
     if (!facetsReady()) return [];
 
-    const matching = [
-      ...rawEntities().filter(
-        (entity) => entity.type !== 'database' && entity.type !== 'form'
-      ),
-      ...databaseEntities(),
-      ...formEntities(),
-    ].filter((entity) => {
+    const matching = rawEntities().filter((entity) => {
       const matchesLocation = driveEntityMatchesLocation(
         entity,
         selection(),
         userId(),
         {
           trustFolderMembership: true,
+          allowCrossOwnerCreatorFilter: allowCrossOwnerCreatorFilter(),
         }
       );
 
@@ -220,22 +380,31 @@ export function createDriveDataSource(options: {
 
   const items = createSoupRowStore(() => buildFlatSoupRows(entities()));
 
-  const isFetching = () =>
-    search.isSearching()
-      ? search.isFetching() || search.isLocalSearchSettling()
-      : query.isFetching;
+  const isFetching = () => {
+    if (search.isSearching())
+      return (
+        search.isFetching() ||
+        search.isLocalSearchSettling() ||
+        (catalog.isEnabled && catalog.isFetching)
+      );
+    if (sharedSections()) return sectionQueries.some((q) => q.isFetching);
+    return query.isFetching;
+  };
 
-  const hasMore = () =>
-    search.isSearching() ? search.hasNextPage() : query.hasNextPage;
+  const hasMore = () => {
+    if (search.isSearching()) return search.hasNextPage();
+    // Sections page from their own Load more, never the list's.
+    if (sharedSections()) return false;
+    return query.hasNextPage;
+  };
 
-  const error = () =>
-    search.isSearching() ? search.error() : (query.error ?? undefined);
-
-  // Databases and forms come from their own REST lists beside the Soup query.
-  const databaseError = () =>
-    (includesDatabases() ? databasesQuery.error : undefined) ??
-    (includesForms() ? formsQuery.error : undefined) ??
-    undefined;
+  const error = () => {
+    if (search.isSearching())
+      return search.error() ?? catalog.error ?? undefined;
+    if (sharedSections())
+      return sectionQueries.find((q) => q.error)?.error ?? undefined;
+    return query.error ?? undefined;
+  };
 
   return {
     items,
@@ -243,49 +412,82 @@ export function createDriveDataSource(options: {
     isLoading: () => {
       if (items().length > 0) return false;
       if (!facetsReady()) return true;
-      if (search.isSearching())
-        return (
-          isFetching() ||
-          (includesDatabases() && databasesQuery.isPending) ||
-          (includesForms() && formsQuery.isPending)
-        );
+      if (search.isSearching()) return isFetching();
+      if (sharedSections())
+        return sectionQueries.some((q) => q.isLoading || q.isFetching);
 
-      return (
-        query.isLoading ||
-        query.isFetching ||
-        (includesDatabases() && databasesQuery.isPending) ||
-        (includesForms() && formsQuery.isPending)
-      );
+      return query.isLoading || query.isFetching;
     },
 
     isFetching,
 
     error,
-    databaseError,
 
     hasData: () => {
       if (search.isSearching())
         return items().length > 0 || (!isFetching() && !error());
+      // A section whose first page failed has no data: with nothing else
+      // listed the view shows the failure, not an empty Drive.
+      if (sharedSections())
+        return (
+          items().length > 0 ||
+          sectionQueries.every((q) => q.hasPageData && !q.isPlaceholderData)
+        );
 
       return (
         items().length > 0 ||
-        (queryData() !== undefined && !query.isPlaceholderData) ||
-        (includesDatabases() && databasesQuery.isSuccess)
+        (queryData() !== undefined && !query.isPlaceholderData)
       );
     },
 
     hasMore,
 
-    isLoadingMore: () =>
-      search.isSearching()
-        ? search.isFetchingNextPage()
-        : query.isFetchingNextPage,
+    isLoadingMore: () => {
+      if (search.isSearching()) return search.isFetchingNextPage();
+      // Each section shows its own next page loading.
+      if (sharedSections()) return false;
+      return query.isFetchingNextPage;
+    },
+
+    sharedSections: () =>
+      sharedSections()
+        ? [directSection.section, teamSection.section]
+        : undefined,
 
     loadMore: async () => {
-      if (isFetching() || !hasMore()) return;
+      if (isFetching()) return;
 
-      if (search.isSearching()) await search.fetchNextPage();
-      else await query.fetchNextPage();
+      if (search.isSearching()) {
+        // Try again asks every failed read again: a search whose first
+        // page failed has no next page to ask for, and the catalog read
+        // has none at all.
+        // A paused service search (text still debouncing, or too short)
+        // has nothing to ask again.
+        const retrySearch =
+          search.usesServiceSearch() &&
+          Boolean(search.error()) &&
+          !search.searchQuery.isFetchNextPageError;
+        const retryCatalog = Boolean(catalog.error);
+        const nextPage = !retrySearch && search.hasNextPage();
+        if (!retrySearch && !retryCatalog && !nextPage) return;
+
+        await Promise.all([
+          retrySearch ? search.refetch() : undefined,
+          nextPage ? search.fetchNextPage() : undefined,
+          retryCatalog ? catalog.refresh() : undefined,
+        ]);
+      } else if (sharedSections()) {
+        // Sections page on their own; the list's retry asks again only for
+        // a section whose read failed, not for a further page.
+        await Promise.all(
+          sectionQueries.map((q) =>
+            q.error && !q.isFetchNextPageError ? q.refresh() : undefined
+          )
+        );
+      } else {
+        if (!query.hasNextPage) return;
+        await query.fetchNextPage();
+      }
 
       // Both transports can resolve failed page requests instead of rejecting.
       const failure = error();
@@ -294,17 +496,19 @@ export function createDriveDataSource(options: {
     },
 
     refresh: async () => {
-      await Promise.all([
-        search.isSearching() ? search.refresh() : query.refresh(),
-        includesDatabases() ? databasesQuery.refetch() : Promise.resolve(),
-        includesForms() ? formsQuery.refetch() : Promise.resolve(),
-      ]);
+      if (search.isSearching())
+        await Promise.all([search.refresh(), catalog.refresh()]);
+      else if (sharedSections())
+        await Promise.all(sectionQueries.map((q) => q.refresh()));
+      else await query.refresh();
     },
 
     featuredIds: search.featuredIds,
 
     deferInteractions: () => {
       if (search.isSearching()) return search.isLocalSearchSettling();
+      if (sharedSections())
+        return sectionQueries.some((q) => q.isFetching && q.isPlaceholderData);
 
       return query.isFetching && query.isPlaceholderData;
     },

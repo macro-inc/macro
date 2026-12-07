@@ -248,4 +248,11 @@ rec {
     retrySeconds = 300;
     errorLogDays = 14;
   };
+
+  # ECS task stops to Loki (modules/ecs-events.nix): the log group in
+  # production's region that EventBridge writes stopped tasks' events to.
+  ecsEvents = {
+    logGroup = "/aws/events/ecs-task-stopped";
+    retentionDays = 14;
+  };
 }

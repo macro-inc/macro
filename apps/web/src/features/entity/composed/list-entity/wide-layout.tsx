@@ -139,6 +139,7 @@ export function WideLayout(props: LayoutProps) {
         placement="content"
         class={cn(
           'ph-no-capture font-medium truncate items-center gap-2 flex',
+          isTaskEntity(props.entity) && 'overflow-visible',
           isGithubPrEntity(props.entity) && 'min-w-[min(26rem,50cqw)]'
         )}
       >
@@ -171,7 +172,13 @@ export function WideLayout(props: LayoutProps) {
             )}
           </Match>
           <Match when={isChannelMessageEntity(props.entity) && props.entity}>
-            {(entity) => <ChannelMessageWideContent entity={entity()} />}
+            {(entity) => (
+              <ChannelMessageWideContent
+                entity={entity()}
+                setContainerRef={props.setSnippetContainerRef}
+                chars={props.chars}
+              />
+            )}
           </Match>
           <Match when={isChannelEntity(props.entity) && props.entity}>
             {(entity) => (

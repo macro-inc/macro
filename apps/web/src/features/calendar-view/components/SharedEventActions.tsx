@@ -1,5 +1,6 @@
 import { useCalendarAddSharedEventFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { downloadCalendarEventIcs } from '@app/features/calendar-view/download-event-ics';
+import { t } from '@app/lib/i18n';
 import { useHoldParentHoverCardOpen } from '@core/component/HoverCard';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -43,7 +44,7 @@ export function SharedEventActions(props: {
   useHoldParentHoverCardOpen(menuOpen);
 
   const copy = useCopySharedCalendarEventMutation({
-    onSuccess: () => toast.success('Added to your calendar'),
+    onSuccess: () => toast.success(t('calendar.addedToCalendar')),
     onError: toastAddToCalendarFailure,
   });
 
@@ -67,15 +68,15 @@ export function SharedEventActions(props: {
   const requestToJoin = useRequestToJoinCalendarEventMutation({
     onSuccess: () => {
       setAskedFrom({ status: props.joinRequestStatus });
-      toast.success('Asked to be added as a guest');
+      toast.success(t('calendar.askedToJoin'));
     },
     onError: (error) =>
       toast.failure(
         isSharerCannotInvite(error)
-          ? "The person who shared this event can't add guests to it"
+          ? t('calendar.joinCannotAddGuests')
           : isJoinRequestDeclined(error)
-            ? 'The person who shared this event declined your request'
-            : 'Failed to ask to join the event'
+            ? t('calendar.askDeclined')
+            : t('calendar.askToJoinFailed')
       ),
   });
   // A declined request stands: the card says so instead of offering to ask
@@ -91,19 +92,19 @@ export function SharedEventActions(props: {
         <Match when={props.joinRequestStatus === 'pending' || asked()}>
           <span class="flex h-5 items-center gap-1 px-1 text-xs text-ink-muted">
             <CheckIcon class="size-3" />
-            Requested
+            {t('calendar.joinRequested')}
           </span>
         </Match>
         <Match when={props.joinRequestStatus === 'accepted'}>
           <span class="flex h-5 items-center gap-1 px-1 text-xs text-ink-muted">
             <CheckIcon class="size-3" />
-            Invited
+            {t('calendar.joinInvited')}
           </span>
         </Match>
         <Match when={declined()}>
           <span class="flex h-5 items-center gap-1 px-1 text-xs text-ink-muted">
             <XIcon class="size-3" />
-            Declined
+            {t('calendar.joinDeclined')}
           </span>
         </Match>
         <Match when={props.canRequestToJoin}>
@@ -114,7 +115,7 @@ export function SharedEventActions(props: {
             onClick={() => requestToJoin.mutate(props.eventId)}
           >
             <UserPlusIcon class="size-3 touch:size-6 shrink-0 pointer-events-none" />
-            Ask to join
+            {t('calendar.askToJoin')}
           </Button>
         </Match>
       </Switch>
@@ -142,17 +143,17 @@ export function SharedEventActions(props: {
         }
       >
         <DownloadSimpleIcon class="size-3 touch:size-6 shrink-0 pointer-events-none" />
-        Download .ics
+        {t('calendar.downloadIcs')}
       </Button>
       <Switch>
         <Match when={declined()}>
           <p class="w-full text-xs text-ink-muted">
-            The person who shared this event declined your request to join.
+            {t('calendar.joinDeclinedNote')}
           </p>
         </Match>
         <Match when={!props.canRequestToJoin && !requestOutstanding()}>
           <p class="w-full text-xs text-ink-muted">
-            The person who shared this event can't add guests to it.
+            {t('calendar.joinCannotAddGuestsNote')}
           </p>
         </Match>
       </Switch>

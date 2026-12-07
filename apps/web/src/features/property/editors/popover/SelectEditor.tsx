@@ -1,4 +1,7 @@
+import { t } from '@app/lib/i18n';
+import { useFlow } from '@app/observability/flow';
 import { usePropertyEditor } from '@property/hooks/usePropertyEditor';
+import { createTaskDependencyQuery } from '@property/queries/task-dependencies';
 import { selectablePropertyOptions } from '@property/utils/select-options';
 import {
   useAddPropertyOptionMutation,
@@ -9,9 +12,14 @@ import { onMount, Show } from 'solid-js';
 import { SYSTEM_PROPERTY_IDS } from '../../constants';
 import { useProperty } from '../../core/context';
 import { PropertyEmptyIcon } from '../../extractors/PropertyEmpty';
+import { PROPERTY_OPTION_IDS } from '../../identifiers';
 import type { PropertyApiValues, SelectProperty } from '../../types';
 import { formatOptionValue, isSelectProperty } from '../../utils';
-import { PropertyOptionSelector } from '../selectors/PropertyOptionSelector';
+import { TaskStatusBlockers } from '../../views/task-status-blockers';
+import {
+  PropertyOptionRowsSkeleton,
+  PropertyOptionSelector,
+} from '../selectors/PropertyOptionSelector';
 import { EditorPopover } from './EditorPopover';
 
 /**
@@ -20,18 +28,24 @@ import { EditorPopover } from './EditorPopover';
  * on close (matches existing modal UX — single-select closes-on-pick,
  * multi-select stays open until Done/click-out/ESC).
  */
-export function SelectEditor() {
+export function SelectEditor(props: { taskId?: string }) {
   const ctx = useProperty();
   return (
     <Show when={ctx.editorOpen() && isSelectProperty(ctx.property())}>
-      <SelectEditorBody />
+      <SelectEditorBody taskId={props.taskId} />
     </Show>
   );
 }
 
-function SelectEditorBody() {
+function SelectEditorBody(props: { taskId?: string }) {
   const ctx = useProperty();
   const property = ctx.property() as SelectProperty;
+  const flow = useFlow();
+  const isTaskStatus = () =>
+    !!props.taskId &&
+    property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS;
+  const facts = isTaskStatus() ? useTaskStatusFacts(props.taskId!) : undefined;
+  const completionDisabled = () => facts?.preventCompletion() ?? false;
 
   const optionsQuery = usePropertyOptionsQuery(
     () => property.propertyDefinitionId
@@ -69,7 +83,14 @@ function SelectEditorBody() {
       values: arr.length > 0 ? arr : null,
     };
     try {
-      await ctx.onSave?.(property, apiValues);
+      if (isTaskStatus()) {
+        await flow.task('tasks.status.pick', async (span) => {
+          span.setAttr('task.id', props.taskId!);
+          await ctx.onSave?.(property, apiValues);
+        });
+      } else {
+        await ctx.onSave?.(property, apiValues);
+      }
     } catch {
       // mutation onError owns toast
     }
@@ -87,7 +108,7 @@ function SelectEditorBody() {
 
   return (
     <EditorPopover onClose={closeAndSave}>
-      <Show when={!isLoading()}>
+      <Show when={!isLoading()} fallback={<PropertyOptionRowsSkeleton />}>
         <PropertyOptionSelector
           config={{
             isMultiSelect: property.isMultiSelect,
@@ -96,9 +117,25 @@ function SelectEditorBody() {
               property.valueType === 'SELECT_NUMBER' ? 'number' : 'text',
             canAddOption: property.isSystemProperty ? undefined : canAddOption,
           }}
+          header={
+            isTaskStatus() && props.taskId ? (
+              <TaskStatusBlockers
+                taskId={props.taskId}
+                canEdit={ctx.canEdit()}
+              />
+            ) : undefined
+          }
           options={options().map((opt) => ({
             id: opt.id,
             label: formatOptionValue(opt),
+            disabled:
+              opt.id === PROPERTY_OPTION_IDS.STATUS.COMPLETED &&
+              completionDisabled(),
+            disabledReason:
+              opt.id === PROPERTY_OPTION_IDS.STATUS.COMPLETED &&
+              completionDisabled()
+                ? t('entityActions.taskBlockedCompletion')
+                : undefined,
           }))}
           optionIconClass={
             property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS ||
@@ -109,7 +146,14 @@ function SelectEditorBody() {
           isLoading={false}
           error={null}
           selectedOptions={editor.selectedOptions}
-          onToggleOption={editor.toggleOption}
+          onToggleOption={(id) => {
+            if (
+              id === PROPERTY_OPTION_IDS.STATUS.COMPLETED &&
+              completionDisabled()
+            )
+              return;
+            editor.toggleOption(id);
+          }}
           onAddOption={property.isSystemProperty ? undefined : editor.addOption}
           clearOption={
             !property.isMultiSelect && !property.isRequired
@@ -130,4 +174,14 @@ function SelectEditorBody() {
       </Show>
     </EditorPopover>
   );
+}
+
+function useTaskStatusFacts(taskId: string) {
+  const dependency = createTaskDependencyQuery(() => taskId);
+  return {
+    // Unknown policy remains subject to authoritative server admission.
+    preventCompletion: () =>
+      dependency.data?.taskDependencies?.isBlocked === true &&
+      dependency.data.taskDependencies.completionPolicyEnabled === true,
+  };
 }

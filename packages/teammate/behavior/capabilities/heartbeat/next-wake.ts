@@ -4,7 +4,7 @@
  */
 import type { Log } from '../../context/log.ts';
 import { logs } from './config.ts';
-import { tick } from './schedules.ts';
+import { restartCheck, tick } from './schedules.ts';
 
 /**
  * Reports the next scheduled wake, ISO 8601, or null when nothing is
@@ -29,10 +29,11 @@ const retryMs = 60_000;
 /**
  * Whether a schedule's firing needs the computer awake: anything that acts
  * (a reminder, a wake, a job's resume, a file watch), but not the
- * heartbeat's tick, which runs whenever the computer is awake anyway, or the
- * computer would never hibernate.
+ * heartbeat's tick or the restart check, which run whenever the computer is
+ * awake anyway, or the computer would never hibernate.
  */
-export const wakesComputer = (name: string): boolean => name !== tick;
+export const wakesComputer = (name: string): boolean =>
+  name !== tick && name !== restartCheck;
 
 /**
  * The scheduler's `nextWake`: hands each change to the port without

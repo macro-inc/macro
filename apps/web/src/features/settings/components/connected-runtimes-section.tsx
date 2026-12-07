@@ -37,7 +37,7 @@ function ShareRuntime(props: {
         {t('runtimeSharing.share')}
       </Button>
       <Show when={props.open}>
-        <Suspense>
+        <Suspense fallback={null}>
           <RuntimeShareDialog
             harness={props.harness}
             open={props.open}

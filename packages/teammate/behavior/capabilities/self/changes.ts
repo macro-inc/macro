@@ -4,6 +4,7 @@
  * count from it, so it is committed with the rest of memory.
  */
 import { z } from 'zod';
+import { parseLines } from '../../context/disk.ts';
 
 export const owner = 'self';
 export const changesFile = 'changes.jsonl';
@@ -18,7 +19,12 @@ export const SelfChange = z.object({
   why: z.string(),
   /** The run that led to it: `wake <id>` or `reflection <id>`. */
   cause: z.string(),
-  outcome: z.enum(['applied', 'refused', 'reverted']),
+  outcome: z.enum(['applied', 'refused', 'reverted', 'revert_pending']),
+  /** The change this line is part of: one id for every file of a change, which its Activity row and a revert request name. */
+  change: z.string().optional(),
+  /** The file's git blob before and after the change; null when it didn't exist. */
+  before: z.string().nullable().optional(),
+  after: z.string().nullable().optional(),
   /** Why it was refused. */
   reason: z.string().optional(),
   /** The commit it landed as. */
@@ -31,19 +37,11 @@ export type SelfChange = z.infer<typeof SelfChange>;
  * change recorded as applied just before it lands, then refused if landing
  * failed); a line that isn't one is skipped.
  */
-export const changesIn = (text: string | undefined): readonly SelfChange[] => {
-  const latest = new Map<string, SelfChange>();
-  for (const line of (text ?? '').split('\n')) {
-    if (line.trim() === '') continue;
-    try {
-      const change = SelfChange.safeParse(JSON.parse(line));
-      if (change.success) latest.set(change.data.id, change.data);
-    } catch {
-      // Not a change: skipped.
-    }
-  }
-  return [...latest.values()];
-};
+export const changesIn = (text: string | undefined): readonly SelfChange[] => [
+  ...new Map(
+    parseLines(SelfChange, text).map((change) => [change.id, change])
+  ).values(),
+];
 
 const day = 24 * 60 * 60_000;
 
@@ -60,7 +58,7 @@ const ago = (now: Temporal.Instant, at: string): number =>
 /** Why a change to `target` can't be made now, if a rate limit says so. */
 export const rateRefusal = (
   target: string,
-  changes: readonly SelfChange[],
+  changes: readonly Pick<SelfChange, 'at' | 'target' | 'outcome'>[],
   now: Temporal.Instant
 ): string | undefined => {
   const reverted = changes.find(

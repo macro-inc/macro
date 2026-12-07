@@ -4,23 +4,17 @@
  * authentication_service
  * OpenAPI spec version: 0.1.0
  */
-import type { SubscriptionBillingLineItemComputerId } from './subscriptionBillingLineItemComputerId';
+
 import type { SubscriptionBillingLineItemPlan } from './subscriptionBillingLineItemPlan';
-import type { SubscriptionBillingLineItemSize } from './subscriptionBillingLineItemSize';
-import type { SubscriptionBillingLineItemStatus } from './subscriptionBillingLineItemStatus';
 import type { SubscriptionBillingLineItemUnitAmount } from './subscriptionBillingLineItemUnitAmount';
 import type { SubscriptionBillingLineKind } from './subscriptionBillingLineKind';
 
 /**
- * An allocated provider item or an explicitly included computer.
+ * An allocated provider item.
  */
 export interface SubscriptionBillingLineItem {
   /** Current recurring amount for this allocated quantity, in minor units. */
   amount: number;
-  /** Identified computer, absent for aggregate or unattributed items. */
-  computerId?: SubscriptionBillingLineItemComputerId;
-  /** Included without a subscription charge. */
-  included: boolean;
   /** Actual billing category; unmatched quantities stay `other`. */
   kind: SubscriptionBillingLineKind;
   /** Entity name or provider item description. */
@@ -31,8 +25,6 @@ export interface SubscriptionBillingLineItem {
    * @minimum 0
    */
   quantity: number;
-  size?: SubscriptionBillingLineItemSize;
-  status?: SubscriptionBillingLineItemStatus;
   /** Provider price per unit in minor units, when fixed. */
   unitAmount?: SubscriptionBillingLineItemUnitAmount;
 }

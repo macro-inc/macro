@@ -1,23 +1,23 @@
 //! Access-request delivery through the existing notification and connection ports.
-use access_requests::domain::{
-    models::{RequestEvent, RequestStatus},
-    ports::RequestEventSink,
-};
-use connection::domain::ports::ConnectionGateway;
+use connection_core::ports::ConnectionGateway;
 use model_notifications::{
     EntityAccessGrantedMetadata, EntityAccessRequestedMetadata, RequestedAccessLevel,
     RuntimeAccessRemovedMetadata, StoppedAgent,
 };
-use models_permissions::share_permission::access_level::AccessLevel;
-use notification::domain::{
-    models::{
-        SendNotificationRequestBuilder,
-        request::{NotificationStatus, UpdateNotificationsRequest},
-    },
-    service::{NotificationIngress, NotificationReader},
-};
+use permissions_types::share_permission::access_level::AccessLevel;
 use rootcause::prelude::IntoRootcause;
 use std::{collections::HashSet, sync::Arc};
+use {
+    access_requests_core::models::RequestEvent, access_requests_core::models::RequestStatus,
+    access_requests_core::ports::RequestEventSink,
+};
+use {
+    notification_core::models::SendNotificationRequestBuilder,
+    notification_core::models::request::NotificationStatus,
+    notification_core::models::request::UpdateNotificationsRequest,
+    notification_core::service::NotificationIngress,
+    notification_core::service::NotificationReader,
+};
 
 /// Adapters are supplied by main, not constructed across crate boundaries.
 pub struct AccessRequestDelivery<I, N, C, W> {
@@ -30,7 +30,7 @@ impl<
     I: NotificationIngress,
     N: NotificationReader,
     C: ConnectionGateway,
-    W: notification::domain::ports::NotificationWithdrawal,
+    W: notification_core::ports::NotificationWithdrawal,
 > RequestEventSink for AccessRequestDelivery<I, N, C, W>
 {
     #[tracing::instrument(name = "access_requests.notify", skip_all, fields(event_id = %event.id, entity_id = %event.entity.entity_id), err)]
@@ -47,7 +47,7 @@ impl<
                     ));
                 }
             };
-            let notification_entity = model_entity::EntityType::from(event.entity.entity_type)
+            let notification_entity = entity_kind::EntityType::from(event.entity.entity_type)
                 .with_entity_string(event.entity.entity_id.to_string());
             match request.status {
                 RequestStatus::Pending => {
@@ -103,7 +103,7 @@ impl<
             self.ingress
                 .send_notification(
                     SendNotificationRequestBuilder {
-                        notification_entity: model_entity::EntityType::from(
+                        notification_entity: entity_kind::EntityType::from(
                             event.entity.entity_type,
                         )
                         .with_entity_string(event.entity.entity_id.to_string()),

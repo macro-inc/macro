@@ -41,6 +41,14 @@ let view: EmailPolicyView = {
 export function connectPolicyMailbox() {
   view = { ...view, link_id: mailbox, mailbox_email: 'member@example.com' };
 }
+/** Stopping sharing changes the policy it read, as on the server. */
+export function stopPolicy() {
+  view = {
+    ...view,
+    enabled: false,
+    token: { kind: 'legacy', fingerprint: 'stopped' },
+  };
+}
 export const [policyCalls, setPolicyCalls] = createSignal<string[]>([]);
 function record(call: string) {
   setPolicyCalls((calls) => [...calls, call]);

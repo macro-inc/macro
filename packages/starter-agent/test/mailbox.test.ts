@@ -63,8 +63,8 @@ beforeAll(async () => {
       ) {
         sendBodies.push(await request.json());
         return Response.json(
-          { id: 'sent-1', threadId: 't-new' },
-          { status: 201 }
+          { status: 'sent', id: 'sent-1', threadId: 't-new' },
+          { status: 200 }
         );
       }
       if (path.endsWith('/agent-mailbox/messages'))
@@ -95,6 +95,7 @@ beforeAll(async () => {
     targets: { email: `${macro.url.origin}/email` },
     speech: `${macro.url.origin}/agent-harness-egress/brain/inference`,
     apiKey: realKey,
+    gate: async () => undefined,
   });
   workspace = await mkdtemp(join(tmpdir(), 'starter-agent-mailbox-'));
   for (const name of linked)
@@ -229,16 +230,19 @@ test(
           notice: 'fake vendor, not live',
         },
         page: { messages: [{ id: 'in-1', untrusted: { subject: 'Lunch?' } }] },
-        sent: { id: 'sent-1', threadId: 't-new' },
-        again: { id: 'sent-1', threadId: 't-new' },
+        sent: { status: 'sent', id: 'sent-1', threadId: 't-new' },
+        again: { status: 'sent', id: 'sent-1', threadId: 't-new' },
       },
     });
-    // Only the agent's own mailbox was reached, and both sends carried one
-    // key, which the server sends once.
+    // Only the agent's own mailbox was reached: each send first reads who
+    // mailed it (the recipient did, so it needs no approval), and both sends
+    // carried one key, which the server sends once.
     expect(seen).toEqual([
       { method: 'GET', path: '/email/email/agent-mailbox' },
       { method: 'GET', path: '/email/email/agent-mailbox/messages' },
+      { method: 'GET', path: '/email/email/agent-mailbox/messages' },
       { method: 'POST', path: '/email/email/agent-mailbox/messages' },
+      { method: 'GET', path: '/email/email/agent-mailbox/messages' },
       { method: 'POST', path: '/email/email/agent-mailbox/messages' },
     ]);
     const [first, second] = sendBodies;

@@ -46,11 +46,14 @@ ${notify({ pages: true })}`,
 });
 
 // https://us5.datadoghq.com/monitors/16891718
+// Prod only, as the 5xx monitor above, and not the two legacy document ALBs
+// (compare and convert), whose rare slow requests averaged over a quiet hour
+// crossed 3s with nothing failing.
 adopted('alb-high-response-time', {
   name: 'High average response time for alb {{loadbalancer.name}}',
   type: 'query alert',
   query:
-    'avg(last_1h):avg:aws.applicationelb.target_response_time.average{! name:proxy-service-alb-prod-153de67 , ! name:store-service-alb-prod-4db6301} by {loadbalancer} > 3',
+    'avg(last_1h):avg:aws.applicationelb.target_response_time.average{(level:prod OR environment:prod*) AND NOT name:proxy-service-alb-prod-153de67 AND NOT name:store-service-alb-prod-4db6301 AND NOT loadbalancer:app/macro-compare-service-lb/1403c0c4572b1193 AND NOT loadbalancer:app/macro-convert-service-lb/6ea37176f7f205ca} by {loadbalancer} > 3',
   message: `Loadbalancer {{loadbalancer.name}} has a high average response time
 
 ${notify({ pages: false })}`,

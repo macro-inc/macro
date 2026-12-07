@@ -1,3 +1,5 @@
+import { refreshProfilePicture } from '@core/signal/profilePicture';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import {
@@ -5,6 +7,7 @@ import {
   type TeamAgent,
   type TeamAgents,
   teamAgentsClient,
+  type UpdateTeamAgent,
 } from '@service-auth/team-agents';
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
@@ -14,6 +17,7 @@ import { queryClient } from '../client';
 import { computerKeys } from '../computers/keys';
 import { invalidateHarnesses } from '../harnesses/harnesses';
 import { invalidateTeam } from '../team/teams';
+import { keepNewerActivity } from './activity-order';
 import { teamAgentKeys } from './keys';
 import { recordAgentTelemetryId } from './telemetry-id';
 
@@ -32,6 +36,11 @@ type CreateTeamAgentArgs = {
   parentSpan?: Span;
 };
 type RemoveTeamAgentArgs = { teamId: string; userId: string };
+type UpdateTeamAgentArgs = {
+  teamId: string;
+  userId: string;
+  request: UpdateTeamAgent;
+};
 
 /**
  * Polls fast while an agent's computer is being set up, the agent is
@@ -58,7 +67,15 @@ function teamAgentsQueryOptions(teamId: string, enabled: boolean) {
   return queryOptions({
     queryKey: teamAgentKeys.list(teamId).queryKey,
     enabled: enabled && !!teamId,
-    queryFn: () => throwOnErr(teamAgentsClient.list),
+    // A status line pushed while the read was in flight is newer than
+    // the one read: keep it (FE-49).
+    queryFn: async () =>
+      keepNewerActivity(
+        await throwOnErr(teamAgentsClient.list),
+        queryClient.getQueryData<TeamAgents>(
+          teamAgentKeys.list(teamId).queryKey
+        )
+      ),
     reconcile: 'userId',
     refetchInterval: (query) =>
       thrownResultErrorHasCode(query.state.error, 'UNAUTHORIZED')
@@ -88,14 +105,18 @@ export function useTeamAgentsQuery(
 
 async function invalidateAfterAgentChange(teamId: string) {
   // The agent is a team member with its own computer on the subscription,
-  // and that computer is one of the team's harnesses.
+  // and that computer is one of the team's harnesses. The offer it may have
+  // changed reloads behind the answer, so a refusal shows at once.
+  fireAndForget(
+    queryClient.invalidateQueries({ queryKey: computerKeys.offer.queryKey }),
+    'team-agent.add'
+  );
   await Promise.all([
     queryClient.invalidateQueries({
       queryKey: teamAgentKeys.list(teamId).queryKey,
     }),
     invalidateTeam(teamId),
     queryClient.invalidateQueries({ queryKey: computerKeys.list.queryKey }),
-    queryClient.invalidateQueries({ queryKey: computerKeys.offers.queryKey }),
     invalidateHarnesses(),
     invalidateAiBillingSummary(),
   ]);
@@ -134,7 +155,6 @@ async function createTeamAgent(vars: CreateTeamAgentArgs) {
 
 async function inviteTeamAgent(vars: CreateTeamAgentArgs, span: Span) {
   span.setAttr('team.id', vars.teamId);
-  span.setAttr('computer.size', vars.request.size);
   if (vars.request.voice) span.setAttr('voice.model', vars.request.voice);
   let agent: TeamAgent;
   try {
@@ -194,5 +214,73 @@ export function useRemoveTeamAgentMutation() {
       _error: Error | null,
       vars: RemoveTeamAgentArgs
     ) => invalidateAfterAgentChange(vars.teamId),
+  }));
+}
+
+/** Replaces the agent in the team's list where it stands. */
+function storeUpdatedAgent(teamId: string, agent: TeamAgent) {
+  queryClient.setQueryData<TeamAgents>(
+    teamAgentKeys.list(teamId).queryKey,
+    (current) =>
+      current && {
+        agents: current.agents.map((item) =>
+          item.userId === agent.userId ? agent : item
+        ),
+      }
+  );
+}
+
+async function updateTeamAgent(vars: UpdateTeamAgentArgs) {
+  return await Telemetry.span('team-agent.update', async (span) => {
+    span.setAttr('team.id', vars.teamId);
+    span.setAttr('team_agent.rename', vars.request.name !== undefined);
+    span.setAttr('team_agent.picture', vars.request.avatarUrl !== undefined);
+    span.setAttr(
+      'team_agent.job_description',
+      vars.request.jobDescription !== undefined
+    );
+    // Hashed alongside the request, which must start before any await to
+    // carry this span's trace. Never rejects, so it can't mask the result.
+    const recorded = recordAgentTelemetryId(span, vars.userId);
+    try {
+      return await throwOnErr(() =>
+        teamAgentsClient.update(vars.userId, vars.request)
+      );
+    } catch (error) {
+      span.error('Updating the agent failed');
+      throw error;
+    } finally {
+      await recorded;
+    }
+  });
+}
+
+/**
+ * Changes an agent teammate's name, picture or job description (team
+ * admins). The answer replaces the agent in the team's list; a new name or
+ * picture is read again wherever this client shows the agent (DM title,
+ * mentions, member list). Other clients get a new picture live and a new name
+ * when they next read names.
+ */
+export function useUpdateTeamAgentMutation() {
+  return useMutation(() => ({
+    gcTime: 0,
+    retry: false,
+    mutationFn: updateTeamAgent,
+    onSuccess: (agent: TeamAgent, vars: UpdateTeamAgentArgs) => {
+      storeUpdatedAgent(vars.teamId, agent);
+      if (vars.request.name !== undefined)
+        userNameCache().control(vars.userId).refetch();
+      if (vars.request.avatarUrl !== undefined)
+        fireAndForget(
+          refreshProfilePicture(vars.userId),
+          'team-agent.update.picture'
+        );
+      if (
+        vars.request.name !== undefined ||
+        vars.request.avatarUrl !== undefined
+      )
+        fireAndForget(invalidateTeam(vars.teamId), 'team-agent.update.team');
+    },
   }));
 }

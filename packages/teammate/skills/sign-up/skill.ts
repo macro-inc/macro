@@ -8,6 +8,7 @@ import { z } from 'zod';
 import { skill } from '../../behavior/capabilities/skills/skill.ts';
 import {
   domainOf,
+  expectMailFrom,
   hasField,
   hostOf,
   nameOf,
@@ -17,23 +18,43 @@ import {
 } from '../common.ts';
 import guidance from './guidance.md' with { type: 'text' };
 
+/** The profile facts a goal gives, for the fields that ask for them. */
+export const facts = (
+  profile: Readonly<Record<string, string>> | undefined
+): string => {
+  const given = Object.entries(profile ?? {});
+  return given.length === 0
+    ? ''
+    : `, and, where the form asks, ${given.map(([field, value]) => `${field}: ${value}`).join('; ')}`;
+};
+
 /** Password fields a sign-up form may show in a row: the password, and its confirmation. */
 const mostPasswordFields = 2;
 
 export const signUp = skill({
   name: 'sign-up',
-  version: 1,
+  version: 5,
   useWhen:
     'Use when you must make a new account on a website for yourself, with your own email address, and confirm that email.',
   input: z.object({
     site: z.url(),
     /** The plan to pick when the site asks, by its name on the site: "Free". */
     plan: z.string().min(1).optional(),
+    /**
+     * Facts about you the form may ask for, from your profile, by what a form
+     * calls them: `{ "First name": "Sable", "Birthday": "1994-05-17" }`.
+     */
+    profile: z.record(z.string().min(1), z.string().min(1)).optional(),
   }),
   output: z.object({ item: VaultItem }),
   needs: { browser: true, secrets: ['copy', 'write'], mailbox: ['read'] },
   guidance,
-  run: async (s, { site, plan }) => {
+  // Signing up is accepting the site's terms; a payment on it still asks.
+  mandate: ({ site }) => ({
+    kind: 'sign_up',
+    host: new URL(site).hostname.replace(/^www\./, ''),
+  }),
+  run: async (s, { site, plan, profile }) => {
     const host = hostOf(site);
     const address = await s.mailbox.address();
     const created = await s.vault.newLogin({
@@ -48,11 +69,14 @@ export const signUp = skill({
       kind: 'login' as const,
     };
     const since = s.now();
+    // Before the form is sent: the site's mail may come from a no-reply
+    // sender Macro screens out unless the agent expects it.
+    await expectMailFrom(s, site);
     await s.open(site);
     let step = await reach(
       s,
       {
-        goal: `Open the sign-up form of ${host} ("Sign up", "Create account", "Get started")${plan === undefined ? '' : `, choosing the ${plan} plan if it asks`}, and fill it in with the email ${address}; stop when it asks for a password, asks for a code, or the account is made.`,
+        goal: `Open the sign-up form of ${host} ("Sign up", "Create account", "Get started")${plan === undefined ? '' : `, choosing the ${plan} plan if it asks`}, and fill it in with the email ${address}${facts(profile)}; stop when it asks for a password, asks for a code, or the account is made.`,
       },
       ['secret_field']
     );

@@ -60,3 +60,20 @@ fn launch_checks_the_toast_activator_the_installer_sets() {
     );
     assert!(smoke_yaml().contains(TOAST_ACTIVATOR_CLSID));
 }
+
+/// The bundler downloads NSIS on a fresh runner, so a dropped download retries
+/// the bundle alone instead of failing the release.
+#[test]
+fn release_retries_bundling_without_rebuilding() {
+    let release = crate::workflows::build_desktop_on_tag::build_desktop_on_tag()
+        .to_string()
+        .expect("release workflow should serialize");
+    let build = release
+        .find("cargo tauri build --verbose --no-bundle")
+        .expect("builds without bundling");
+    let bundle = release
+        .find("cargo tauri bundle --verbose --bundles nsis")
+        .expect("bundles the installer");
+    assert!(build < bundle, "{release}");
+    assert!(release.contains("for attempt in"), "{release}");
+}

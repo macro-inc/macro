@@ -8,7 +8,8 @@ import type {
   CredentialUse as SdkCredentialUse,
   VaultItemKind,
 } from '@macro-inc/sdk';
-import type { Entry } from './capabilities/chat/entry.ts';
+import type { Priority } from './capabilities/jobs/digest.ts';
+import type { Said } from './capabilities/people/appraise.ts';
 
 /** Work handed to a later run of its own, which reports back where it was asked. */
 export type WorkRequest = {
@@ -22,6 +23,10 @@ export type WorkRequest = {
   readonly root?: string;
   /** A line saying the agent is on it, posted in that conversation only once the task is saved. */
   readonly ack?: string;
+  /** How soon it should run: urgent, high, normal (the default) or low. */
+  readonly priority?: Priority;
+  /** Whether it needs the computer (the browser, a CAPTCHA, the desktop). One such task runs at a time. */
+  readonly computer?: boolean;
 };
 
 /** Whether the acknowledgement reached the conversation. */
@@ -48,10 +53,19 @@ export type People = {
       readonly alone?: boolean;
     }
   ) => Promise<string>;
-  /** Records what an exchange showed about the people in it. Returns at once; the work happens later. Never throws. */
+  /**
+   * Records an interaction with people: each one in it is seen, with no
+   * model, and then what they said is appraised. Returns at once; the work
+   * happens later. Never throws.
+   */
   readonly appraise: (exchange: {
+    /** The channel, call or mail thread it happened in. */
     readonly channelId: string;
-    readonly messages: readonly Entry[];
+    readonly messages: readonly Said[];
+    /** What else was said around it; the channel's recent history when left out. */
+    readonly context?: readonly Said[];
+    /** Its senders aren't proven (mail): they are seen, and nothing is appraised. */
+    readonly unproven?: boolean;
   }) => void;
 };
 

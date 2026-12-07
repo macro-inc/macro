@@ -1,6 +1,6 @@
 import { toast } from '@core/component/Toast/Toast';
-import { fireAndForget } from '@core/util/fireAndForget';
-import { Button, Dialog, Panel } from '@ui';
+import LinkIcon from '@icon/system/regular/link.svg';
+import { Button, CopyButton, Dialog, Panel } from '@ui';
 import { Show } from 'solid-js';
 
 /**
@@ -15,18 +15,17 @@ export function AdminConsentRequiredDialog(props: {
   onConnectDifferentAccount: () => void;
   onClose: () => void;
 }) {
+  // The button confirms the copy in place; the next step is in the dialog.
   const copyApprovalLink = async () => {
     const url = props.adminConsentUrl;
-    if (!url) return;
+    if (!url) return false;
     try {
       await navigator.clipboard.writeText(url);
+      return true;
     } catch {
       toast.failure('Could not copy link');
-      return;
+      return false;
     }
-    toast.success('Admin approval link copied', {
-      subtext: 'Send it to your IT admin. Once approved, connect again.',
-    });
   };
 
   return (
@@ -47,7 +46,8 @@ export function AdminConsentRequiredDialog(props: {
         <Panel.Body class="p-6 font-sans flex flex-col gap-3">
           <Dialog.Description class="text-ink-muted text-sm/tight font-normal">
             Your organization requires an IT admin to approve Macro before you
-            can connect this account.
+            can connect this account. Copy the approval link and send it to your
+            IT admin. Once approved, connect again.
           </Dialog.Description>
           <Show when={props.adminConsentUrl === undefined}>
             <p class="text-ink-muted text-sm">
@@ -62,13 +62,14 @@ export function AdminConsentRequiredDialog(props: {
             >
               Connect a different account
             </Button>
-            <Button
+            <CopyButton
               variant="secondary"
               disabled={props.adminConsentUrl === undefined}
-              onClick={() => fireAndForget(copyApprovalLink(), 'inbox-link')}
+              onClick={copyApprovalLink}
+              icon={<LinkIcon class="size-4" />}
             >
               Copy admin approval link
-            </Button>
+            </CopyButton>
           </div>
         </Panel.Body>
       </Panel>
