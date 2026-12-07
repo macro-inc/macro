@@ -652,6 +652,44 @@ describe('calendarEventTimeLock', () => {
         source.event.attendees = [attendee('alex@example.com')];
       }),
     ];
+    // A guest's meeting with a copy on the organizer's calendar too, shared
+    // with the viewer to edit: the server moves it through that copy.
+    movable.push(
+      mapCalendarOccurrence(
+        (() => {
+          const source = item([copy('primary'), copy('organizer')]);
+          invitedAsGuest(source);
+          source.event.viewerCan = NO_VIEWER_CAPABILITIES;
+          return source;
+        })(),
+        { sourceById: inboxSources }
+      )
+    );
+    // A guest's meeting on a calendar other than the inbox's primary.
+    movable.push(
+      mapCalendarOccurrence(
+        (() => {
+          const source = item([copy('colleague')]);
+          invitedAsGuest(source);
+          source.event.viewerCan = NO_VIEWER_CAPABILITIES;
+          return source;
+        })(),
+        {
+          sourceById: new Map([
+            [
+              'colleague',
+              {
+                id: 'colleague',
+                name: 'alex@example.com',
+                color: 'green',
+                emailAddress: 'teo@example.com',
+                isPrimary: false,
+              },
+            ],
+          ]),
+        }
+      )
+    );
     // Someone else's meeting on a colleague's calendar shared with the
     // viewer to edit, which Google lets its writers change.
     movable.push(

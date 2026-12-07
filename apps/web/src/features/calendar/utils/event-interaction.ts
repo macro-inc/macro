@@ -92,8 +92,9 @@ const sameAddress = (first: string, second: string) =>
  * reach through a delegation, or one linked under another account, even
  * their own. It still lets them change such an inbox's events by their
  * calendar access, so no capability alone doesn't lock an event: one the
- * inbox organizes, one on a calendar other than its primary, and one whose
- * organizer lets guests modify it stay movable.
+ * inbox organizes, one on a calendar other than its primary, one with a copy
+ * on another calendar too, and one whose organizer lets guests modify it stay
+ * movable.
  */
 function onlyOrganizerWithoutCapabilities(event: CalendarEvent) {
   if (event.viewerCan.editDetails || event.viewerCan.rsvp) return false;
@@ -101,6 +102,9 @@ function onlyOrganizerWithoutCapabilities(event: CalendarEvent) {
   // the viewer writes, such as a colleague's shared with them, is theirs to
   // change whoever organized the event.
   if (!event.calendar.isPrimary) return false;
+  // A copy on another calendar, such as the organizer's shared with the
+  // viewer to edit, is one the server can move the meeting through.
+  if (event.sourceCalendarIds.length > 1) return false;
   const inbox = event.calendar.emailAddress;
   const organizer =
     event.organizerEmail ??
