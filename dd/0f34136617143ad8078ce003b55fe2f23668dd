@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-07-pr14621-confirm-every-drive-tool-not-known-to-only-read.md
+  s_c545989ffd6d67::t_7f1cbde52e9308 1-41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dd0f34136617143ad8078ce003b55fe2f23668dd",
+  "prompts": {},
+  "sessions": {
+    "s_c545989ffd6d67": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b899e8a7-95c5-46d6-aed2-b0e8875e04e7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
