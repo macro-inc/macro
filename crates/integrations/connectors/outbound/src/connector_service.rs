@@ -29,7 +29,7 @@ use bytes::Bytes;
 use chrono::{DateTime, Utc};
 use connector_core::model::{
     Body, Caller, ConnectOptions, ConnectTarget, Connection, ConnectionId, Error as ServiceError,
-    Provider, RevokeOutcome, Secret, SessionId, Status,
+    Provider, ProviderId, RevokeOutcome, Secret, SessionId, Status,
 };
 use connector_core::ports::inbound::{Connect, Connections, Proxy};
 use connectors_core::catalog;
@@ -208,18 +208,7 @@ impl ConnectorServiceSource {
         rows: &[ConnectorConnectionRow],
         providers: &[Provider],
     ) -> Option<SourceConnection<McpServer>> {
-        let best = |mcp: bool| {
-            rows.iter()
-                .filter(|row| {
-                    apps::is_mcp(
-                        &connector_core::model::ProviderId(row.provider_id.clone()),
-                        providers,
-                    ) == mcp
-                })
-                .min_by(|left, right| rank(left).cmp(&rank(right)))
-        };
-        let mcp_row = best(true);
-        let api_row = best(false);
+        let (mcp_row, api_row) = counted(rows, providers);
         let primary = mcp_row.or(api_row)?;
         let key = ConnectorKey::App(app);
         // Without an MCP provider connection, a REST one whose token also
@@ -392,6 +381,43 @@ fn rank(row: &ConnectorConnectionRow) -> (bool, bool, Reverse<DateTime<Utc>>, &s
     )
 }
 
+/// The rows one app's connection is answered from: its best MCP provider
+/// row and its best REST provider row ([`rank`]).
+fn counted<'rows>(
+    rows: &'rows [ConnectorConnectionRow],
+    providers: &[Provider],
+) -> (
+    Option<&'rows ConnectorConnectionRow>,
+    Option<&'rows ConnectorConnectionRow>,
+) {
+    let best = |mcp: bool| {
+        rows.iter()
+            .filter(|row| {
+                apps::is_mcp(
+                    &connector_core::model::ProviderId(row.provider_id.clone()),
+                    providers,
+                ) == mcp
+            })
+            .min_by(|left, right| rank(left).cmp(&rank(right)))
+    };
+    (best(true), best(false))
+}
+
+/// The provider a connect that asks for no surface reconnects: the one of
+/// the app's counted connection that needs reauthorizing (its MCP one when
+/// both do), so Reconnect revives that connection, under its id, rather
+/// than add one through the app's default provider. `None` when neither
+/// needs it, or its provider has left the catalog.
+fn reconnecting(rows: &[ConnectorConnectionRow], providers: &[Provider]) -> Option<ProviderId> {
+    let (mcp_row, api_row) = counted(rows, providers);
+    [mcp_row, api_row]
+        .into_iter()
+        .flatten()
+        .find(|row| row.status == ConnectionStatus::NeedsReauth)
+        .map(|row| ProviderId(row.provider_id.clone()))
+        .filter(|provider| providers.iter().any(|listed| listed.id == *provider))
+}
+
 /// The row a confirmed connection is stored as.
 pub(crate) fn row_of(
     user: &MacroUserIdStr<'static>,
@@ -478,8 +504,10 @@ impl Source<McpServer> for ConnectorServiceSource {
     }
 
     /// The service's hosted connect page for the app's provider, ending at
-    /// the web app's callback.
-    #[tracing::instrument(name = "connector_service.start_connect", skip(self, user), fields(key = %key, provider = Empty), err)]
+    /// the web app's callback. Asked for no surface while the user's
+    /// connection to the app needs reauthorizing, that connection's provider
+    /// ([`reconnecting`]); otherwise [`apps::connect_provider`]'s.
+    #[tracing::instrument(name = "connector_service.start_connect", skip(self, user), fields(key = %key, provider = Empty, reconnect = Empty), err)]
     async fn start_connect(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -489,9 +517,20 @@ impl Source<McpServer> for ConnectorServiceSource {
     ) -> Result<ConnectStep, Report> {
         let app = app_of(key)?;
         let providers = self.catalog.providers().await?;
-        let provider = apps::connect_provider(app, &providers, surface)
+        let dead = match surface {
+            Some(_) => None,
+            None => {
+                let rows = self.rows_for(user, app).await?;
+                reconnecting(&rows, &providers)
+            }
+        };
+        let dead_found = dead.is_some();
+        let provider = dead
+            .or_else(|| apps::connect_provider(app, &providers, surface))
             .ok_or_else(|| refusal(SourceRefusal::Unsupported(key.clone())))?;
-        tracing::Span::current().record("provider", provider.0.as_str());
+        let span = tracing::Span::current();
+        span.record("provider", provider.0.as_str());
+        span.record("reconnect", dead_found);
 
         let session = self
             .service

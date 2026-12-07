@@ -401,6 +401,110 @@ async fn start_connect_begins_at_the_apps_provider(pool: PgPool) {
     ));
 }
 
+/// Marks the user's connection `id` as needing reauthorization, as the
+/// service's `StatusChanged` event does.
+async fn needs_reauth(pool: &PgPool, id: &str) {
+    ConnectorConnectionsRepo::new(pool.clone())
+        .apply_event(
+            &format!("reauth-{id}"),
+            1,
+            &crate::connector_connections::EventChange::StatusChanged {
+                user: owner(),
+                connection_id: id.to_owned(),
+                status: ConnectionStatus::NeedsReauth,
+            },
+        )
+        .await
+        .unwrap();
+}
+
+/// The provider each `start_connect` call began at, in order.
+fn begun_providers(service: &FakeService) -> Vec<String> {
+    service
+        .state()
+        .begun
+        .iter()
+        .map(|(target, _)| match target {
+            ConnectTarget::Provider(provider) => provider.0.clone(),
+            ConnectTarget::McpServer(url) => url.to_string(),
+        })
+        .collect()
+}
+
+async fn connect_notion(source: &ConnectorServiceSource, surface: Option<ConnectSurface>) {
+    source
+        .start_connect(
+            &owner(),
+            &ConnectorKey::App(app("notion")),
+            ConnectingFor::Themselves,
+            surface,
+        )
+        .await
+        .unwrap();
+}
+
+/// Reconnecting (no surface) a connection that needs reauthorizing begins
+/// at that connection's own provider, not the app's default: a REST-only
+/// Notion connection reconnects through `notion`; with both, the dead one
+/// is reconnected; a working connection and an asked surface keep the usual
+/// pick.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn reconnect_begins_at_the_dead_connections_provider(pool: PgPool) {
+    let service = FakeService::with_catalog();
+    let source = source(&pool, &service);
+
+    // A working REST-only connection: connecting adds the default, MCP.
+    store(&pool, "conn_rest", "notion", "notion").await;
+    connect_notion(&source, None).await;
+    // Dead, it is reconnected through its own provider.
+    needs_reauth(&pool, "conn_rest").await;
+    connect_notion(&source, None).await;
+    // An asked surface still wins.
+    connect_notion(&source, Some(ConnectSurface::Mcp)).await;
+    assert_eq!(
+        begun_providers(&service),
+        ["notion-mcp", "notion", "notion-mcp"]
+    );
+
+    // MCP and REST both held, only the REST one dead: the REST one.
+    store_at(&pool, "conn_mcp", "notion-mcp", "notion", 2).await;
+    service.state().begun.clear();
+    connect_notion(&source, None).await;
+    // MCP dead, REST working again: the MCP one.
+    store(&pool, "conn_rest", "notion", "notion").await;
+    needs_reauth(&pool, "conn_mcp").await;
+    connect_notion(&source, None).await;
+    connect_notion(&source, Some(ConnectSurface::Api)).await;
+    assert_eq!(
+        begun_providers(&service),
+        ["notion", "notion-mcp", "notion"]
+    );
+}
+
+/// A dead connection whose provider the catalog no longer lists is
+/// connected again through the app's default provider.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn reconnecting_a_delisted_provider_takes_the_default(pool: PgPool) {
+    let service = FakeService::with_catalog();
+    service
+        .state()
+        .providers
+        .retain(|provider| provider.id.0 != "notion");
+    let source = source(&pool, &service);
+    store(&pool, "conn_rest", "notion", "notion").await;
+    needs_reauth(&pool, "conn_rest").await;
+
+    connect_notion(&source, None).await;
+
+    assert_eq!(begun_providers(&service), ["notion-mcp"]);
+}
+
 /// A managed account's callback names the account as one path segment.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn managed_callback_names_the_account(pool: PgPool) {

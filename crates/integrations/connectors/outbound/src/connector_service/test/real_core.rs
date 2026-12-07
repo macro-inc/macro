@@ -516,3 +516,40 @@ async fn the_default_connect_is_mcp_and_an_import_connect_adds_the_api(pool: PgP
             .is_some()
     );
 }
+
+/// A REST-only Notion connection (from an import) that Notion revoked is
+/// reconnected from Settings (no surface) through Notion's REST provider,
+/// whose vendor alone accepts the flow, and stays the same connection,
+/// working again; no MCP connection is added.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn reconnecting_a_dead_rest_connection_revives_it(pool: PgPool) {
+    let (world, connectors, _, rest_vendor) = notion_world(&pool).await;
+    connect_notion(&world, &connectors, &rest_vendor, Some(ConnectSurface::Api)).await;
+    let rows = || async {
+        ConnectorConnectionsRepo::new(pool.clone())
+            .list(&owner())
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|row| (row.connection_id, row.provider_id, row.status))
+            .collect::<Vec<_>>()
+    };
+    let before = rows().await;
+    assert_eq!(before.len(), 1);
+    needs_reauth(&pool, &before[0].0).await;
+
+    let reconnected = connect_notion(&world, &connectors, &rest_vendor, None).await;
+
+    assert_eq!(
+        rows().await,
+        [(
+            before[0].0.clone(),
+            "notion".to_owned(),
+            ConnectionStatus::Active
+        )]
+    );
+    assert!(reconnected.surfaces().api());
+}

@@ -9,7 +9,9 @@
 //! `-mcp` is dropped and `-` becomes `_`, unless [`PROVIDER_APPS`] says
 //! otherwise. A connect goes through the app's MCP provider unless it asks
 //! for its API ([`ConnectSurface::Api`]: an import, whose importer reads the
-//! REST provider); [`connect_provider`] picks.
+//! REST provider); [`connect_provider`] picks. A reconnect (no surface,
+//! while the user's connection needs reauthorizing) goes through that
+//! connection's own provider instead (`connector_service::reconnecting`).
 
 use connector_core::model::{Provider, ProviderId, ProviderKind};
 use connector_core::ports::inbound::Connect;
