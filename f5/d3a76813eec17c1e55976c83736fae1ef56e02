@@ -1,0 +1,19 @@
+infra/stacks/website/index.ts
+  s_23856160043fdd::t_c27555618bcab4 512-513
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f5d3a76813eec17c1e55976c83736fae1ef56e02",
+  "prompts": {},
+  "sessions": {
+    "s_23856160043fdd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cff09cf1-1266-4b54-ad89-6ae40d46d9cb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
