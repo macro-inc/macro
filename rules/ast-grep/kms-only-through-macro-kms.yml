@@ -28,10 +28,6 @@ ignores:
   # Static AES keys, no KMS: moving them re-encrypts rows, a separate project.
   - crates/integrations/connectors/outbound/src/native/pg_server_repo.rs
   - crates/integrations/granola_sync/outbound/src/pg_repo.rs
-  # IMAP credentials: remove when #14359 moves them onto macro_kms.
-  - crates/email/imap_engine/outbound/src/crypto.rs
-  - services/email_service/src/composition/imap.rs
-  - services/email_service/src/outbound/email_api/imap/in_process_test.rs
 rule:
   any:
     - kind: scoped_identifier
