@@ -7,6 +7,8 @@ valid:
     fn f() -> String { format!("connector-service-{}", env) }
   - |
     const AUDIENCE: &str = "connector-service-dev";
+  - |
+    fn f() -> Url { Url::parse("http://connector-service:8080").unwrap() }
 invalid:
   - |
     pub const CONNECTOR_SERVICE_FLAG: &str = "connector-service";

@@ -19,8 +19,12 @@ ignores:
   - services/connector_service/**
   - tooling/xtask/crates/xtask_workflows/src/workflows/deploy_service_generic.rs
 rule:
-  any:
-    - kind: string_literal
-      regex: connector-service([^A-Za-z0-9_-]|$)
-    - kind: raw_string_literal
-      regex: connector-service([^A-Za-z0-9_-]|$)
+  all:
+    - any:
+        - kind: string_literal
+          regex: connector-service([^A-Za-z0-9_-]|$)
+        - kind: raw_string_literal
+          regex: connector-service([^A-Za-z0-9_-]|$)
+    # The service's host in a URL is its name, not the flag.
+    - not:
+        regex: '://connector-service[:/"]'
