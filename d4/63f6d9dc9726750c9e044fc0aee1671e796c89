@@ -1,0 +1,47 @@
+crates/connector/connector/outbound/src/vault.rs
+  s_b999350f790cc4::t_b55666fc4a78e1 120-125,131,134,136-137
+docs/runbooks/connector-kms-grant-cut.md
+  s_6ecd304c1c782d::t_19e0a2d9134e91 27-33
+  s_1ee856eee4f0e6::t_b81622ad6f4469 102
+crates/connector/connector/outbound/src/vault/test.rs
+  s_b999350f790cc4::t_b55666fc4a78e1 107,119,121-126,132-137
+  s_6ecd304c1c782d::t_f1c6c398e44f42 138
+crates/platform/auth/macro_kms/src/aws.rs
+  s_6ecd304c1c782d::t_edcf4355d8d2e9 154-157,170-172
+crates/platform/auth/macro_kms/src/error.rs
+  s_6ecd304c1c782d::t_49a7bdf0341fc6 5-6,11,15-17,20-35,42-45,53-59,109-125
+crates/platform/auth/macro_kms/src/fake.rs
+  s_6ecd304c1c782d::t_2d6a90a7b011bc 178-180,190
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d463f6d9dc9726750c9e044fc0aee1671e796c89",
+  "prompts": {},
+  "sessions": {
+    "s_1ee856eee4f0e6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c9724e87-12fa-4531-abc1-7e7a9d89e218",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_6ecd304c1c782d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "14145039-7064-47cd-b478-ded08f7b1fe5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_b999350f790cc4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9f55c51e-cfc2-4661-8ff2-8beed1555436",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
