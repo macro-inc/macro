@@ -1,0 +1,38 @@
+crates/connector/connector/core/src/catalog/test.rs
+  s_37670ab3473bd2::t_bc0329988b2549 2120-2248
+  s_0224e81c9de890::t_95ebe80dac94d1 2104-2119,2249-2767
+crates/connector/connector/core/src/catalog/sigv4.rs
+  s_e9f28e834607ee::t_bd94294aa718bc 76,113-124,137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "826c8be794f8d4e087b294b03d4dea19aa86f7c4",
+  "prompts": {},
+  "sessions": {
+    "s_0224e81c9de890": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1728734a-aed9-45af-a18f-78b8951cf3ad",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_37670ab3473bd2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2104727a-dba2-46ce-a301-a73488c4b565",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e9f28e834607ee": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a24e03-33be-7ab2-af54-f78f516350e1",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
