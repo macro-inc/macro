@@ -1,0 +1,32 @@
+apps/web/src/components/app/tab-layout/browser-test/background-tab.browser.e2e.ts
+  s_c6497c2eed73cd::t_b0a7e8bf8fce12 1-80
+apps/web/src/features/notifications/browser-test/message-read.browser.e2e.ts
+  s_c6497c2eed73cd::t_c9fc6dcead235c 101-118
+apps/web/src/features/notifications/browser-test/fixture.tsx
+  s_c6497c2eed73cd::t_c9fc6dcead235c 2,41-43,69,95-164
+apps/web/src/components/app/tab-layout/browser-test/stand-ins/split-panel.tsx
+  s_c6497c2eed73cd::t_25d90787ccf7b9 1-8,12-16,18-27
+apps/web/src/features/notifications/browser-test/source.ts
+  s_c6497c2eed73cd::t_0fdb8e9da431c3 50-51
+apps/web/src/components/app/tab-layout/browser-test/fixture.tsx
+  s_c6497c2eed73cd::t_57eb2517f4279c 91-92,95
+  s_c6497c2eed73cd::t_b04458c6e051ce 138
+  s_c6497c2eed73cd::t_cdb1a2ea478204 18,23-27,36,44-62,64-78,80-90,93-94,96,98-101,134-137,139,159-162
+  s_c6497c2eed73cd::t_b0a7e8bf8fce12 63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d4b8e758a45a7fe61f68206965e36ea5c15b8ba6",
+  "prompts": {},
+  "sessions": {
+    "s_c6497c2eed73cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f29fbe23-e97a-462c-8f5a-e8d3e11f9012",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
