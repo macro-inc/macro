@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-07-pr14540-drop-the-pill-inside-the-model-selector-s-search.md
+  s_9590e87e72c31c::t_57ba0491258710 44-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3bb89c2118d2bb0a3156ef357a9872c34368fabf",
+  "prompts": {},
+  "sessions": {
+    "s_9590e87e72c31c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "17e87245-4e41-4014-ad92-d248f2a47082",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
