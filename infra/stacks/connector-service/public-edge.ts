@@ -26,6 +26,12 @@ export type PublicEdge = {
   ready: pulumi.Resource[];
 };
 
+/**
+ * `Strict-Transport-Security` on the public listener's responses: a year,
+ * this host only (as the website's and link-sharing's CloudFront policies).
+ */
+export const STRICT_TRANSPORT_SECURITY = 'max-age=31536000';
+
 /** Headers whose values never reach the WAF logs. */
 const SENSITIVE_HEADERS = ['authorization', 'cookie'] as const;
 
@@ -75,7 +81,12 @@ export function webAclRules(name: string): aws.types.input.wafv2.WebAclRule[] {
             regexMatchStatement: {
               fieldToMatch: { uriPath: {} },
               regexString: rateLimitedPathRegex(),
-              textTransformations: [{ priority: 0, type: 'NONE' }],
+              // Decoded and normalised first, so `/%63onnect/x` and
+              // `/health/../connect/x` count as `/connect/x`.
+              textTransformations: [
+                { priority: 0, type: 'URL_DECODE' },
+                { priority: 1, type: 'NORMALIZE_PATH' },
+              ],
             },
           },
         },
@@ -242,6 +253,10 @@ export function createPublicEdge(args: {
     protocol: 'HTTPS',
     sslPolicy: 'ELBSecurityPolicy-TLS13-1-2-2021-06',
     certificateArn: validatedCertificate.certificateArn,
+    // On the listener's own responses (its 404s) too; the service sends
+    // the same. No includeSubDomains: the hosts sit under a shared parent.
+    routingHttpResponseStrictTransportSecurityHeaderValue:
+      STRICT_TRANSPORT_SECURITY,
     defaultActions: [
       {
         type: 'fixed-response',
@@ -334,6 +349,8 @@ export function createPublicEdge(args: {
         singleHeader: { name: header },
       })),
       { queryString: {} },
+      // `/connect/{session}`: the session ID is the flow's bearer capability.
+      { uriPath: {} },
     ],
   });
   // Blocked and challenged requests on to Datadog, as every log group's.

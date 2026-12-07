@@ -456,6 +456,10 @@ describe('public edge', () => {
         },
       },
     ]);
+    // The listener's own 404s carry HSTS too (the service sends it on its own).
+    expect(https.routingHttpResponseStrictTransportSecurityHeaderValue).toBe(
+      'max-age=31536000'
+    );
     const rules = ofType('aws:lb/listenerRule:ListenerRule');
     expect(rules).toHaveLength(1);
     expect(rules[0].inputs.conditions).toEqual([
@@ -502,10 +506,27 @@ describe('public edge', () => {
     for (const path of ['/health', '/v1/oauthx', '/x/connect/']) {
       expect(regex.test(path)).toBe(false);
     }
+    // Matched after decoding and normalising, so encoded or dot-segment
+    // spellings of a limited path are counted as it.
+    expect(
+      rate.statement.rateBasedStatement.scopeDownStatement.regexMatchStatement
+        .textTransformations
+    ).toEqual([
+      { priority: 0, type: 'URL_DECODE' },
+      { priority: 1, type: 'NORMALIZE_PATH' },
+    ]);
     expect(one('aws:wafv2/webAclAssociation:WebAclAssociation')).toBeDefined();
+    // The path (`/connect/{session}` is a bearer capability), query and
+    // credential headers never reach the WAF logs.
     expect(
       one('aws:wafv2/webAclLoggingConfiguration:WebAclLoggingConfiguration')
-    ).toBeDefined();
+        .redactedFields
+    ).toEqual([
+      { singleHeader: { name: 'authorization' } },
+      { singleHeader: { name: 'cookie' } },
+      { queryString: {} },
+      { uriPath: {} },
+    ]);
     expect(
       one('aws:cloudwatch/logGroup:LogGroup', 'connector-service-dev-waf').name
     ).toBe('aws-waf-logs-connector-service-dev');

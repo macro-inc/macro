@@ -146,8 +146,13 @@ them again would put one record in two stacks (and with `allowOverwrite`, destro
 this stack would delete the other's record). The validation waits at most 15 minutes,
 so a missing record fails the deploy fast. Before the old stack is destroyed, move
 the records into this one (`pulumi import aws:route53/record:Record ...`) or drop
-them from its state; deleting them stops both certificates from renewing. Blocked and challenged requests are logged (query string
-and credentials redacted) to `aws-waf-logs-connector-service-<stack>` and on to Datadog.
+them from its state; deleting them stops both certificates from renewing. Blocked and challenged requests are logged (path, query string
+and credentials redacted: `/connect/{session}` is a bearer capability) to
+`aws-waf-logs-connector-service-<stack>` and on to Datadog. The rate rule matches the
+path after URL-decoding and normalising it, so `/%63onnect/x` or `/health/../connect/x`
+count as `/connect/x`. The HTTPS listener adds `Strict-Transport-Security:
+max-age=31536000` (no `includeSubDomains`: a shared parent domain) to its own responses;
+the service sends the same on every public response.
 
 ## Service
 
