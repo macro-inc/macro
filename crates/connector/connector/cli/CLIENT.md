@@ -16,7 +16,7 @@ integrator can copy. Code: `src/bin/connector/client.rs` and `client/`.
 
 ```sh
 export ENVIRONMENT=local CONNECTOR_URL=http://127.0.0.1:<private port>
-export CONNECTOR_TOKEN_ISSUER=connector-local-issuer CONNECTOR_TOKEN_AUDIENCE=connector-service-local
+export CONNECTOR_TOKEN_ISSUER=local CONNECTOR_TOKEN_AUDIENCE=connector-service-local
 K="--key ~/.local/state/connector-local/token/connector-token.key.pem --user macro|someone@example.com"
 connector client $K providers
 connector client $K connections
