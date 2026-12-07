@@ -1,0 +1,25 @@
+crates/ai/primitives/agent_tools/src/connectors_config.rs
+  s_d093d33010d561::t_e2d8c2def9a3fd 42-43,170-175
+docs/development/running-locally.md
+  s_d093d33010d561::t_e2d8c2def9a3fd 469-470
+services/agent_harness_service/src/cognition/config.rs
+  s_d093d33010d561::t_e2d8c2def9a3fd 51-52
+crates/ai/primitives/agent_tools/src/connectors_config/test.rs
+  s_d093d33010d561::t_c3488a2a52207b 224
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5fc911e04f937f312c58115fb3aad2b81bafba1d",
+  "prompts": {},
+  "sessions": {
+    "s_d093d33010d561": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22b2a436-48e1-431e-9754-baadddc3c8e9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
