@@ -50,6 +50,46 @@ export type FeedEntry = {
   canUndo: boolean;
 };
 
+/** Whether a row waits on the person, or runs. */
+export function waits(entry: FeedEntry): boolean {
+  return (
+    entry.state === 'open' ||
+    entry.state === 'running' ||
+    entry.state === 'failed'
+  );
+}
+
+/** How much a suggestion matters, as Today's sections name it. */
+export type Priority = 'high' | 'medium' | 'low';
+
+const PRIORITIES: readonly Priority[] = ['high', 'medium', 'low'];
+
+/** The section an importance, 0 to 100, puts a suggestion in. */
+function priorityOf(importance: number): Priority {
+  if (importance >= 70) return 'high';
+  if (importance >= 40) return 'medium';
+
+  return 'low';
+}
+
+/** Rows under one priority, or a list's rows under no heading. */
+export type RowGroup = { priority?: Priority; entries: FeedEntry[] };
+
+/**
+ * `entries` under High, Medium and Low, each in the server's order. A row
+ * that settled during the visit keeps its section, as its importance does.
+ */
+export function groupByPriority(entries: readonly FeedEntry[]): RowGroup[] {
+  const groups = PRIORITIES.map((priority) => ({
+    priority,
+    entries: entries.filter(
+      (entry) => priorityOf(entry.suggestion.importance) === priority
+    ),
+  }));
+
+  return groups.filter((group) => group.entries.length > 0);
+}
+
 /** How many rows wait in each list: settled and dismissed ones don't count. */
 export type ListCounts = Record<ForYouList, number>;
 

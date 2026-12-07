@@ -66,6 +66,19 @@ const pictured = (
   appearance: { icon: { kind: 'macro', name }, color },
 });
 
+/** How much each row matters, best first as the server lists them: three in each of Today's sections. */
+const IMPORTANCE: Record<string, number> = {
+  'suggestion-drafted-reply': 90,
+  'suggestion-background': 85,
+  'suggestion-composer': 75,
+  'suggestion-routine': 60,
+  'suggestion-reply': 55,
+  'suggestion-review': 50,
+  'suggestion-quiet': 30,
+  'suggestion-running': 25,
+  'suggestion-failed': 20,
+};
+
 const ALL: Suggestion[] = [
   waitingTwoDays(pictured(draftedReplySuggestion, 'currency-dollar', 'green')),
   pictured(backgroundSuggestion, 'chart-bar', 'blue'),
@@ -78,7 +91,10 @@ const ALL: Suggestion[] = [
   runningSuggestion,
   failedSuggestion,
   doneSuggestion,
-];
+].map((suggestion) => ({
+  ...suggestion,
+  importance: IMPORTANCE[suggestion.id] ?? suggestion.importance,
+}));
 
 const TOPICS: Topic[] = [
   { key: 'area:events', name: 'Events' },
@@ -93,13 +109,20 @@ const TOPIC_OF: Record<string, string> = {
   'suggestion-quiet': 'area:events',
   'suggestion-running': 'area:customers',
 };
-/** `ALL`, some of it in sections: two with several rows, one with a single row. */
+/**
+ * `ALL` as a later generation left it: some of it in topics, two with several
+ * rows and one with a single row, and the quiet run now mattering more.
+ */
 const IN_TOPICS: Suggestion[] = ALL.map((suggestion) => {
   const topic = TOPICS.find(({ key }) => key === TOPIC_OF[suggestion.id]);
+  const ranked =
+    suggestion.id === 'suggestion-quiet'
+      ? { ...suggestion, importance: 45 }
+      : suggestion;
 
   return topic
-    ? { ...suggestion, topic: { key: topic.key, name: topic.name } }
-    : suggestion;
+    ? { ...ranked, topic: { key: topic.key, name: topic.name } }
+    : ranked;
 });
 
 /** A saved draft with no text to show, whose suggestion cites one message in its thread. */
@@ -200,11 +223,11 @@ function Fixture() {
         .otherwise((other) => other)
     );
 
-  // A generation rewrites the review into a different one.
-  const rewriteReview = () =>
-    change('suggestion-review', (suggestion) => ({
+  // A generation rewrites the chat into a different one.
+  const rewriteChat = () =>
+    change('suggestion-composer', (suggestion) => ({
       ...suggestion,
-      title: 'Review a different, newly assigned decision',
+      title: 'Prepare a different, newly scheduled review',
       updatedAt: REWRITTEN_AT,
     }));
 
@@ -517,8 +540,8 @@ function Fixture() {
           <button type="button" onClick={rewriteRun}>
             Rewrite run
           </button>
-          <button type="button" onClick={rewriteReview}>
-            Rewrite review
+          <button type="button" onClick={rewriteChat}>
+            Rewrite chat
           </button>
           <button type="button" onClick={finishGeneration}>
             Finish generation

@@ -17,12 +17,12 @@ The desktop-only For you page (`/app/for-you`) over the suggestion feed
 
 ## Gotchas
 
-- Running is the approval: a run with external side effects leads its line and
-  dialog card with `sends`, so truncation never hides it. Taking one up goes
-  through `suggestion-dialog.tsx`, never an inline button.
+- Running is the approval: Run sits on the row's agent line beside `sends`,
+  which leads that line and the dialog card so truncation never hides it.
+- A waiting row opens in place; its circle dismisses what one press can't
+  finish (`checkAction`). Today's sections band `importance` (`priorityOf`).
 - Never derive `status`, order, `isNew`, `result`, `waitingSince`, or routine
-  wording client-side. Leaving calls `POST /suggestions/viewed` (`keepalive`
-  on `pagehide`).
+  wording client-side. Leaving calls `POST /suggestions/viewed` (`keepalive`).
 - Accept and Mark done send the snapshot shown when pressed (its `updatedAt`),
   not the live row: a 409 returns fresh text. Check the signed-in account
   before applying accept or regenerate answers.

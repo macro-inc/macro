@@ -1,4 +1,4 @@
-import type { FeedEntry } from './lists';
+import { type FeedEntry, waits } from './lists';
 import type { Topic } from './suggestion';
 
 /**
@@ -27,7 +27,7 @@ const HUES: readonly TopicHue[] = [
   'yellow',
 ];
 
-/** A section that groups rows on the page. */
+/** An area of the person's work, as the sidebar lists it and shows its rows alone. */
 export type ShownTopic = {
   key: string;
   name: string;
@@ -35,17 +35,6 @@ export type ShownTopic = {
   waiting: number;
   hue: TopicHue;
 };
-
-/** Rows under one topic, or those under none. */
-export type TopicGroup = { topic?: ShownTopic; entries: FeedEntry[] };
-
-function waits(entry: FeedEntry): boolean {
-  return (
-    entry.state === 'open' ||
-    entry.state === 'running' ||
-    entry.state === 'failed'
-  );
-}
 
 /**
  * Each key's hue: its own, or the next one free among the topics it is shown
@@ -100,26 +89,3 @@ export function shownTopics(
 /** Whether a row is part of the topic `key`. */
 export const inTopic = (key: string) => (entry: FeedEntry) =>
   entry.suggestion.topic?.key === key;
-
-/**
- * `entries` in no section first, with no heading, then under their sections,
- * each in their own order.
- */
-export function groupByTopic(
-  entries: readonly FeedEntry[],
-  topics: readonly ShownTopic[]
-): TopicGroup[] {
-  const groups: TopicGroup[] = [
-    {
-      entries: entries.filter(
-        (entry) => !topics.some((topic) => inTopic(topic.key)(entry))
-      ),
-    },
-    ...topics.map((topic) => ({
-      topic,
-      entries: entries.filter(inTopic(topic.key)),
-    })),
-  ];
-
-  return groups.filter((group) => group.entries.length > 0);
-}

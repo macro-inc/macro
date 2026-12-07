@@ -15,6 +15,7 @@ import {
   type Accessor,
   createEffect,
   createMemo,
+  createSignal,
   createUniqueId,
   For,
   Match,
@@ -26,15 +27,21 @@ import {
 import { match } from 'ts-pattern';
 import { ForYouSidebar, listName } from '../components/for-you-sidebar';
 import { RefreshSuggestions } from '../components/refresh-suggestions';
+import { SectionHeading } from '../components/section-heading';
 import { SuggestionRow } from '../components/suggestion-row';
-import { TopicHeading } from '../components/topic-heading';
 import type {
   RoutinesSource,
   SuggestionItemParts,
 } from '../context/suggestions-source';
-import { type FeedEntry, type ForYouList, savedRoutineId } from '../core/lists';
+import {
+  type FeedEntry,
+  type ForYouList,
+  type Priority,
+  type RowGroup,
+  savedRoutineId,
+  waits,
+} from '../core/lists';
 import type { Suggestion } from '../core/suggestion';
-import type { TopicGroup } from '../core/topics';
 import type { SuggestionsFeed } from '../primitives/feed';
 import type { Refresh } from '../primitives/refresh';
 
@@ -55,11 +62,11 @@ export function ForYouRefresh(props: { refresh: Refresh }) {
 
 function FeedSkeleton() {
   return (
-    <Skeleton.Root label={t('suggestions.loading')} class="flex flex-col">
+    <Skeleton.Root label={t('suggestions.loading')} class="flex flex-col gap-2">
       <For each={[0, 1, 2, 3, 4]}>
         {() => (
-          <div class="flex h-14 items-center gap-3 px-4">
-            <Skeleton.Box radius="full" class="size-8 rounded-lg" />
+          <div class="flex h-14 items-center gap-3 px-3">
+            <Skeleton.Box radius="full" class="mx-0.5 size-6" />
             <div class="flex flex-1 flex-col gap-2">
               <Skeleton.Box radius="full" class="h-3 w-2/5" />
               <Skeleton.Box radius="full" class="h-2.5 w-3/5" />
@@ -120,12 +127,22 @@ function emptyText(list: ForYouList): string {
     .exhaustive();
 }
 
+/** What Today calls a priority's section. */
+function priorityName(priority: Priority): string {
+  return match(priority)
+    .with('high', () => t('suggestions.priorityHigh'))
+    .with('medium', () => t('suggestions.priorityMedium'))
+    .with('low', () => t('suggestions.priorityLow'))
+    .exhaustive();
+}
+
 /**
  * The For you page: a sidebar of lists (Today, To do, Suggestions, Done)
  * with their counts, links to the person's routines and the topics of
  * Today's rows, and the chosen list's rows under its name and the date.
- * Today's are grouped by topic; a chosen topic's rows are shown alone, under
- * its name and why it matters now.
+ * Today's are grouped by priority; a chosen topic's rows are shown alone,
+ * under its name. A row that waits opens in place, and the bar's Expand all
+ * opens or closes every one shown.
  */
 export function ForYouView(props: {
   feed: SuggestionsFeed;
@@ -241,6 +258,24 @@ export function ForYouView(props: {
     );
   };
 
+  // The rows opened in place during this visit, by suggestion id.
+  const [expandedIds, setExpandedIds] = createSignal<string[]>([]);
+  const setExpanded = (id: string, expanded: boolean) =>
+    setExpandedIds((ids) => {
+      const others = ids.filter((other) => other !== id);
+
+      return expanded ? [...others, id] : others;
+    });
+  // The rows shown that can open: the ones that wait or run.
+  const expandable = () =>
+    groups()
+      .flatMap((group) => group.entries)
+      .filter(waits)
+      .map((entry) => entry.suggestion.id);
+  const allExpanded = () =>
+    expandable().every((id) => expandedIds().includes(id));
+  const toggleAll = () => setExpandedIds(allExpanded() ? [] : expandable());
+
   // Rows are kept by suggestion id, so a feed read or a busy flag updates a
   // row in place: focus stays, and the scroll to the one asked for runs once.
   // A row that changes groups is made anew, and doesn't scroll again.
@@ -311,6 +346,10 @@ export function ForYouView(props: {
           const routineId = savedRoutineId(entry().suggestion);
           return routineId ? props.routines.enabled(routineId) : undefined;
         })()}
+        expanded={expandedIds().includes(entry().suggestion.id)}
+        onExpandedChange={(expanded) =>
+          setExpanded(entry().suggestion.id, expanded)
+        }
         onAccept={(suggestion) =>
           fireAndForget(accept(suggestion), 'suggestions.accept')
         }
@@ -344,23 +383,29 @@ export function ForYouView(props: {
     </li>
   );
 
-  // A section has its name over its rows, and the rows in none, which come
-  // first, have no heading. A section shown alone is named by the page.
-  const heading = (group: TopicGroup) =>
-    topic() ? undefined : group.topic?.name;
-  const rowsOf = (group: Accessor<TopicGroup>) => {
+  // A priority has its name over its rows, with how many of them wait; a
+  // list's or a topic's rows, in one group, have no heading.
+  const heading = (group: RowGroup) =>
+    group.priority ? priorityName(group.priority) : undefined;
+  const rowsOf = (group: Accessor<RowGroup>) => {
     const headingId = createUniqueId();
     return (
       <div
         class={cn(heading(group()) && 'pt-4')}
         role={heading(group()) ? 'group' : undefined}
         aria-labelledby={heading(group()) ? headingId : undefined}
-        data-suggestion-group={group().topic?.key ?? ''}
+        data-suggestion-group={group().priority ?? ''}
       >
         <Show when={heading(group())}>
-          {(name) => <TopicHeading id={headingId} name={name()} />}
+          {(name) => (
+            <SectionHeading
+              id={headingId}
+              name={name()}
+              waiting={group().entries.filter(waits).length}
+            />
+          )}
         </Show>
-        <ul class="m-0 flex list-none flex-col p-0">
+        <ul class="m-0 flex list-none flex-col gap-2 p-0">
           <Key each={group().entries} by={(entry) => entry.suggestion.id}>
             {row}
           </Key>
@@ -438,7 +483,20 @@ export function ForYouView(props: {
       <ViewShell.Main>
         <ViewShell.TopBar>
           <ViewSidebar.Title caret={false}>{name()}</ViewSidebar.Title>
-          <div class="ml-auto">
+          <div class="ml-auto flex items-center gap-2">
+            <Show when={expandable().length > 0}>
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-pressed={allExpanded()}
+                onClick={toggleAll}
+                data-suggestions-expand-all
+              >
+                {allExpanded()
+                  ? t('suggestions.collapseAll')
+                  : t('suggestions.expandAll')}
+              </Button>
+            </Show>
             <ForYouRefresh refresh={props.refresh} />
           </div>
         </ViewShell.TopBar>
@@ -494,7 +552,7 @@ export function ForYouView(props: {
                 </Show>
                 <Key
                   each={groups()}
-                  by={(group) => group.topic?.key ?? topic()?.key ?? ''}
+                  by={(group) => group.priority ?? topic()?.key ?? ''}
                 >
                   {rowsOf}
                 </Key>

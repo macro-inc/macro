@@ -1,8 +1,8 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import { onElementConnect } from '@core/util/onElementConnect';
-import CheckIcon from '@icon/system/regular/check.svg';
-import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
-import { Button, cn, Item, Spinner, ToggleSwitch } from '@ui';
+import CaretDownIcon from '@icon/system/regular/caret-down.svg';
+import { Button, cn, Item, ToggleSwitch } from '@ui';
+import { CollapseTransition } from '@ui/components/CollapseTransition';
 import {
   createContext,
   createEffect,
@@ -16,20 +16,18 @@ import {
 } from 'solid-js';
 import { match } from 'ts-pattern';
 import type { SuggestionItemParts } from '../context/suggestions-source';
-import { type FeedEntry, savedRoutineId } from '../core/lists';
+import { type FeedEntry, savedRoutineId, waits } from '../core/lists';
 import {
   doneWhenTakenUp,
   type Suggestion,
   type SuggestionTarget,
 } from '../core/suggestion';
+import { AboutPills } from './about-pills';
+import { AgentLine, hasAgentLine, stopping } from './agent-line';
 import { Cut } from './cut';
+import { RowCheck } from './row-check';
 import { SuggestionDialog } from './suggestion-dialog';
 import { type RowAction, SuggestionMenu } from './suggestion-menu';
-import {
-  SuggestionGlyph,
-  suggestionColor,
-  suggestionLook,
-} from './suggestion-tile';
 import { ageLabel } from './waiting';
 
 export type SuggestionRowProps = {
@@ -37,6 +35,9 @@ export type SuggestionRowProps = {
   parts: SuggestionItemParts;
   /** Whether a turned-on row's saved routine is on; undefined while unknown. */
   routineEnabled?: boolean;
+  /** A row that waits or runs shows its whole summary and its items. */
+  expanded: boolean;
+  onExpandedChange(expanded: boolean): void;
   /**
    * Take it up: run it, open its chat or item, or turn its routine on.
    * `suggestion` is the one the person pressed it on, whose version is what
@@ -56,7 +57,7 @@ export type SuggestionRowProps = {
   onDismiss(): void;
   onUndoDismiss(): void;
   onRoutineEnabled(enabled: boolean): void;
-  /** Open one of the items it is about, from its dialog. */
+  /** Open one of the items it is about, from the open row or its dialog. */
   onOpenAbout(target: SuggestionTarget): void;
 };
 
@@ -91,73 +92,6 @@ function RowLine(props: { tone?: LineTone; children: JSX.Element }) {
   );
 }
 
-/**
- * A 32px tile: the glyph its generation picked (else its kind's) on its
- * colour, or how the row stands. A row that settled is neutral.
- */
-function RowTile(props: { entry: FeedEntry }) {
-  const suggestion = () => props.entry.suggestion;
-  const color = () => suggestionColor(suggestion());
-  const tinted = () =>
-    props.entry.state === 'open' ||
-    props.entry.state === 'running' ||
-    props.entry.state === 'routineOn';
-
-  return (
-    <Item.Media
-      class={cn(
-        'size-8 self-center rounded-lg',
-        props.entry.state === 'failed' && 'bg-failure/15 text-failure',
-        props.entry.state === 'finished' && 'bg-success/15 text-success',
-        tinted() && 'bg-current/15',
-        tinted() && !color() && suggestionLook(suggestion()).tint,
-        (props.entry.state === 'markedDone' ||
-          props.entry.state === 'done' ||
-          props.entry.state === 'dismissed') &&
-          'bg-hover text-ink-muted'
-      )}
-      style={tinted() && color() ? { color: color() } : undefined}
-      aria-hidden="true"
-      data-suggestion-tile
-    >
-      <Switch
-        fallback={<SuggestionGlyph suggestion={suggestion()} class="size-4" />}
-      >
-        <Match when={props.entry.state === 'running'}>
-          <Spinner size="sm" decorative class="size-4" />
-        </Match>
-        <Match when={props.entry.state === 'failed'}>
-          <WarningCircleIcon class="size-4" />
-        </Match>
-        <Match
-          when={
-            props.entry.state === 'finished' ||
-            props.entry.state === 'markedDone' ||
-            props.entry.state === 'done'
-          }
-        >
-          <CheckIcon class="size-4" />
-        </Match>
-        <Match when={props.entry.state === 'dismissed'}>
-          <SuggestionGlyph
-            suggestion={suggestion()}
-            class="size-4 text-ink-disabled"
-          />
-        </Match>
-      </Switch>
-    </Item.Media>
-  );
-}
-
-/** What a background run will post or send; undefined when nothing. */
-function sendsText(suggestion: Suggestion): string | undefined {
-  if (suggestion.kind !== 'prompt' || suggestion.runMode !== 'background') {
-    return undefined;
-  }
-
-  return suggestion.sends;
-}
-
 /** The line a background run wrote saying what it did; undefined until then. */
 function runReport(suggestion: Suggestion): string | undefined {
   if (suggestion.kind !== 'prompt' || suggestion.runMode !== 'background') {
@@ -175,33 +109,7 @@ function routineSentence(suggestion: Suggestion): string | undefined {
   return text?.trim() ? text : undefined;
 }
 
-/** Asked to stop and not yet stopped. */
-function stopping(suggestion: Suggestion): boolean {
-  return (
-    suggestion.kind === 'prompt' &&
-    suggestion.runMode === 'background' &&
-    !!suggestion.run?.stopping
-  );
-}
-
-/**
- * What a run will post or send, then the rest: a run's line leads with it, so
- * it is read before Run, which is the approval.
- */
-function SendsFirst(props: { suggestion: Suggestion; children: string }) {
-  return (
-    <Show when={sendsText(props.suggestion)} fallback={props.children}>
-      {(sends) => (
-        <span class="truncate">
-          <span data-suggestion-sends>{sends()}</span>
-          {` · ${props.children}`}
-        </span>
-      )}
-    </Show>
-  );
-}
-
-/** The item a to-do is about, who wrote, and whether a reply is drafted. */
+/** The item a to-do is about and who wrote; its summary when it names none. */
 function ItemLine(props: {
   suggestion: Suggestion;
   parts: SuggestionItemParts;
@@ -209,8 +117,6 @@ function ItemLine(props: {
   const summary = () => (
     <span class="truncate">{props.suggestion.summary}</span>
   );
-  const drafted = () =>
-    props.suggestion.kind === 'entity' && !!props.suggestion.draft;
 
   return (
     <RowLine>
@@ -227,16 +133,14 @@ function ItemLine(props: {
           />
         )}
       </Show>
-      <Show when={drafted()}>
-        <span class="-ml-1.5 shrink-0 whitespace-pre" data-suggestion-drafted>
-          {` · ${t('suggestions.replyDrafted')}`}
-        </span>
-      </Show>
     </RowLine>
   );
 }
 
-/** The line under the title, for the row's state. */
+/**
+ * The line under the title, for the row's state. A run under way or failed
+ * says so on the row's agent line, beside its Stop or Retry.
+ */
 function StateLine(props: SuggestionRowProps) {
   const suggestion = () => props.entry.suggestion;
 
@@ -251,20 +155,15 @@ function StateLine(props: SuggestionRowProps) {
       </Match>
       <Match when={props.entry.failed}>
         <RowLine tone="failure">
-          {/* A run that sends keeps saying so: Run stays one press away. */}
           <span role="alert" class="truncate">
-            <SendsFirst suggestion={suggestion()}>
-              {t('suggestions.actionFailed')}
-            </SendsFirst>
+            {t('suggestions.actionFailed')}
           </span>
         </RowLine>
       </Match>
       <Match when={props.entry.changed}>
         <RowLine tone="muted">
           <span role="status" class="truncate" data-suggestion-changed>
-            <SendsFirst suggestion={suggestion()}>
-              {t('suggestions.suggestionChanged')}
-            </SendsFirst>
+            {t('suggestions.suggestionChanged')}
           </span>
         </RowLine>
       </Match>
@@ -323,30 +222,14 @@ function StateLine(props: SuggestionRowProps) {
           </span>
         </RowLine>
       </Match>
-      <Match when={props.entry.state === 'running'}>
-        <RowLine>
-          <SendsFirst suggestion={suggestion()}>
-            {stopping(suggestion())
-              ? t('suggestions.stoppingNow')
-              : t('suggestions.runningNow')}
-          </SendsFirst>
-        </RowLine>
-      </Match>
-      <Match when={props.entry.state === 'failed'}>
-        <RowLine tone="failure">
-          <SendsFirst suggestion={suggestion()}>
-            {t('suggestions.runFailed')}
-          </SendsFirst>
-        </RowLine>
-      </Match>
       <Match when={suggestion().kind === 'entity'}>
         <ItemLine suggestion={suggestion()} parts={props.parts} />
       </Match>
       <Match when={true}>
         <RowLine>
-          <SendsFirst suggestion={suggestion()}>
+          <span class="truncate">
             {routineSentence(suggestion()) ?? suggestion().summary}
-          </SendsFirst>
+          </span>
         </RowLine>
       </Match>
     </Switch>
@@ -374,15 +257,6 @@ function acceptLabel(entry: FeedEntry): string {
   return entry.state === 'failed'
     ? t('suggestions.runAgain')
     : t('suggestions.run');
-}
-
-/** Whether the row waits on the person or runs: pressing it opens its dialog. */
-function waiting(entry: FeedEntry): boolean {
-  return (
-    entry.state === 'open' ||
-    entry.state === 'failed' ||
-    entry.state === 'running'
-  );
 }
 
 /** What the label of a running row's Look says: its session, while one is under way. */
@@ -482,18 +356,22 @@ function settledPress(props: SuggestionRowProps): (() => void) | undefined {
  * The row's controls. `hover` shows only while the row is pointed at or
  * focused, in room it keeps while hidden so nothing moves. With a `time`,
  * the time stands where they are at rest; without one, `children` stay in
- * view after them.
+ * view after them. `after` is always in view, last.
  */
 function RowEnd(props: {
   time?: string;
   hover?: JSX.Element;
   children?: JSX.Element;
+  after?: JSX.Element;
 }) {
   const reveal =
     'opacity-0 transition-opacity group-focus-within/suggestion:opacity-100 not-touch:group-hover/suggestion:opacity-100 has-[[data-expanded]]:opacity-100';
 
   return (
-    <Item.Actions class="ml-2 justify-end gap-2" data-suggestion-end>
+    <Item.Actions
+      class="ml-2 h-10 justify-end gap-2 self-start"
+      data-suggestion-end
+    >
       <Show
         when={props.time}
         fallback={
@@ -531,6 +409,7 @@ function RowEnd(props: {
           </span>
         )}
       </Show>
+      {props.after}
     </Item.Actions>
   );
 }
@@ -593,6 +472,12 @@ function StateEnd(props: SuggestionRowProps & { actions(): RowActions }) {
     handoff?.take(element, () => !props.entry.busy);
   const suggestion = () => props.entry.suggestion;
   const routineId = () => savedRoutineId(suggestion());
+  // A reply with nothing drafted has no agent line to take it up from, and
+  // taking it up doesn't finish it: its Open is that, not a look at its item.
+  const takesOn = () =>
+    suggestion().kind === 'entity' &&
+    !hasAgentLine(props.entry) &&
+    !doneWhenTakenUp(suggestion());
 
   return (
     <Switch>
@@ -689,6 +574,47 @@ function StateEnd(props: SuggestionRowProps & { actions(): RowActions }) {
               size="icon-sm"
             />
           }
+          after={
+            <>
+              <Show when={props.expanded && suggestion().about[0]}>
+                {(target) => (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    loading={takesOn() && props.entry.busy}
+                    onClick={() =>
+                      takesOn()
+                        ? props.actions().primary.run()
+                        : props.onOpenAbout(target())
+                    }
+                    data-suggestion-open-about
+                  >
+                    {t('suggestions.openItem')}
+                  </Button>
+                )}
+              </Show>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                aria-label={
+                  props.expanded
+                    ? t('suggestions.showLess')
+                    : t('suggestions.showMore')
+                }
+                aria-expanded={props.expanded}
+                onClick={() => props.onExpandedChange(!props.expanded)}
+                data-suggestion-expand
+              >
+                <CaretDownIcon
+                  class={cn(
+                    'size-4 transition-transform',
+                    props.expanded && 'rotate-180'
+                  )}
+                  aria-hidden="true"
+                />
+              </Button>
+            </>
+          }
         />
       </Match>
     </Switch>
@@ -696,12 +622,14 @@ function StateEnd(props: SuggestionRowProps & { actions(): RowActions }) {
 }
 
 /**
- * One suggestion as a row, the same height in every state: a tile in the
- * colour its generation picked (or how it stands), its title over one light
- * line, and its controls. Pressing a row that waits or runs opens its dialog,
- * which holds its actions; its "…" menu holds all but the main one, which
- * only the dialog offers, beside what the run sends. Pressing a settled row
- * opens what it left.
+ * One suggestion as a row: a circle that finishes it in one press, its title
+ * over one light line, and its controls. Pressing a row that waits or runs
+ * opens it in place, to its whole summary, the items it is about as pills,
+ * and Open for the first of them. Work Macro would do for it stays in view
+ * on a line under the row, with what a run sends first and its Run, which is
+ * the approval; pressing that line's text opens the row's dialog, with the
+ * whole prompt or draft. Pressing a finished row opens its dialog, and any
+ * other settled row what it left.
  */
 export function SuggestionRow(props: SuggestionRowProps) {
   let row: HTMLDivElement | undefined;
@@ -713,9 +641,10 @@ export function SuggestionRow(props: SuggestionRowProps) {
     afterClose = run;
     setDialogOpen(false);
   };
-  // The dialog has no trigger for Kobalte to hand focus back to, so the row's
-  // title takes it, before the action runs and moves it on. Focus the person
-  // already moved out of this dialog (another row, another dialog) stays.
+  // The dialog has no trigger for Kobalte to hand focus back to, so what
+  // opened it takes it (the agent line's text, or a settled row's title),
+  // before the action runs and moves it on. Focus the person already moved
+  // out of this dialog (another row, another dialog) stays.
   const runAfterClose = () => {
     const run = afterClose;
     afterClose = undefined;
@@ -726,17 +655,21 @@ export function SuggestionRow(props: SuggestionRowProps) {
       )
       ?.closest('[role="dialog"]');
     if (!active || active === document.body || dialog?.contains(active)) {
-      row
-        ?.querySelector<HTMLElement>('[data-suggestion-press]')
-        ?.focus({ preventScroll: true });
+      (
+        row?.querySelector<HTMLElement>('[data-suggestion-details]') ??
+        row?.querySelector<HTMLElement>('[data-suggestion-press]')
+      )?.focus({ preventScroll: true });
     }
     run?.();
   };
   const actions = () => rowActions(props, () => handoff.pressed());
+  const waiting = () => waits(props.entry);
+  const agent = () => hasAgentLine(props.entry);
+  const expanded = () => waiting() && props.expanded;
   // A done or finished row opens its dialog too, with Open as its one action.
   const settledDialog = () =>
     props.entry.state === 'done' || props.entry.state === 'finished';
-  const opensDialog = () => waiting(props.entry) || settledDialog();
+  const opensDialog = () => agent() || settledDialog();
   const dialogActions = () =>
     closingFirst(
       settledDialog()
@@ -752,8 +685,12 @@ export function SuggestionRow(props: SuggestionRowProps) {
     props.entry.state === 'markedDone' ||
     props.entry.state === 'done' ||
     props.entry.state === 'dismissed';
-  const press = (): (() => void) | undefined =>
-    opensDialog() ? () => setDialogOpen(true) : settledPress(props);
+  const press = (): (() => void) | undefined => {
+    if (waiting()) return () => props.onExpandedChange(!props.expanded);
+    if (settledDialog()) return () => setDialogOpen(true);
+
+    return settledPress(props);
+  };
   // The whole row presses as its title does; its own controls, and anything
   // portaled from it (its menu, its dialog), keep their clicks.
   const pressRow = (event: MouseEvent) => {
@@ -762,6 +699,8 @@ export function SuggestionRow(props: SuggestionRowProps) {
     if (target.closest('button, a, input, [role="switch"]')) return;
     press()?.();
   };
+  // A failed action or a rewrite says so on the row's line, open or not.
+  const noted = () => props.entry.failed || props.entry.changed;
   const title = () => (
     <Cut>
       <Item.Title
@@ -788,41 +727,84 @@ export function SuggestionRow(props: SuggestionRowProps) {
 
   return (
     <FocusHandoffContext.Provider value={handoff}>
-      <Item
+      <div
         ref={row}
-        size="sm"
         role="article"
         aria-labelledby={titleId()}
         data-suggestion={props.entry.suggestion.id}
         data-suggestion-state={props.entry.state}
         data-suggestion-settled={settled() ? '' : undefined}
-        class="group/suggestion h-14 border-0 px-4 py-2 has-focus-visible:bg-hover not-touch:hover:bg-hover"
+        data-suggestion-expanded={expanded() ? '' : undefined}
+        class="group/suggestion flex flex-col overflow-hidden rounded-2xl border border-edge text-sm text-ink has-focus-visible:bg-hover not-touch:hover:bg-hover"
         onClick={pressRow}
       >
-        <RowTile entry={props.entry} />
-        <Item.Content class="gap-0.5">
-          <Show
-            when={press()}
-            fallback={
-              <div class="flex min-w-0 flex-col gap-0.5">{title()}</div>
-            }
-          >
-            {(pressed) => (
-              <button
-                type="button"
-                class="flex min-w-0 flex-col gap-0.5 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-edge-focus"
-                aria-haspopup={opensDialog() ? 'dialog' : undefined}
-                onClick={() => pressed()()}
-                data-suggestion-press
-              >
-                {title()}
-              </button>
-            )}
-          </Show>
-          <StateLine {...props} />
-        </Item.Content>
-        <StateEnd {...props} actions={actions} />
-      </Item>
+        <div
+          class="flex min-h-14 min-w-0 items-start gap-3 py-2 pr-2 pl-3"
+          data-suggestion-head
+        >
+          <span class="flex h-10 shrink-0 items-center">
+            <RowCheck
+              entry={props.entry}
+              onMarkDone={() => {
+                handoff.pressed();
+                props.onMarkDone(props.entry.suggestion);
+              }}
+              onDismiss={() => {
+                handoff.pressed();
+                props.onDismiss();
+              }}
+            />
+          </span>
+          <Item.Content class="gap-0.5">
+            <Show
+              when={press()}
+              fallback={
+                <div class="flex min-w-0 flex-col gap-0.5">{title()}</div>
+              }
+            >
+              {(pressed) => (
+                <button
+                  type="button"
+                  class="flex min-w-0 flex-col gap-0.5 rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-edge-focus"
+                  aria-haspopup={settledDialog() ? 'dialog' : undefined}
+                  aria-expanded={waiting() ? expanded() : undefined}
+                  onClick={() => pressed()()}
+                  data-suggestion-press
+                >
+                  {title()}
+                </button>
+              )}
+            </Show>
+            <Show when={!expanded() || noted()}>
+              <StateLine {...props} />
+            </Show>
+            <CollapseTransition open={expanded()}>
+              <div class="flex min-w-0 flex-col gap-2.5 pb-1.5">
+                <p
+                  class="line-clamp-3 text-[13px] leading-[18px] wrap-break-word text-ink-muted"
+                  data-suggestion-summary
+                >
+                  {routineSentence(props.entry.suggestion) ??
+                    props.entry.suggestion.summary}
+                </p>
+                <AboutPills
+                  about={props.entry.suggestion.about}
+                  parts={props.parts}
+                  onOpen={props.onOpenAbout}
+                />
+              </div>
+            </CollapseTransition>
+          </Item.Content>
+          <StateEnd {...props} actions={actions} />
+        </div>
+        <Show when={agent()}>
+          <AgentLine
+            entry={props.entry}
+            primary={actions().primary}
+            onDetails={() => setDialogOpen(true)}
+          />
+        </Show>
+      </div>
       <Show when={opensDialog()}>
         <SuggestionDialog
           open={dialogOpen()}

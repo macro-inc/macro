@@ -25,7 +25,7 @@ type Look = {
  * Each kind's glyph in its own colour, from the tints the routine cards give
  * the parts of the app, so the kinds can be told apart at a glance.
  */
-export function suggestionLook(suggestion: Suggestion): Look {
+function suggestionLook(suggestion: Suggestion): Look {
   return match(suggestion)
     .returnType<Look>()
     .with({ kind: 'prompt', runMode: 'composer' }, () => ({
@@ -90,7 +90,7 @@ export function SuggestionGlyph(props: {
  * A suggestion's colour as an inline style: the one its generation picked,
  * else none, and its kind's tint class colours it.
  */
-export function suggestionColor(suggestion: Suggestion): string | undefined {
+function suggestionColor(suggestion: Suggestion): string | undefined {
   return appearanceColor(suggestion.appearance?.color);
 }
 

@@ -593,35 +593,49 @@ describe('suggestions feed', () => {
     });
   });
 
-  it('groups Today by section under the rows in none, keeps a group whose rows settle, and leaves the other lists flat', async () => {
+  it('groups Today by priority in the server’s order, keeps a row that settles in its section, and leaves the other lists flat', async () => {
     const customers = { key: 'area:customers', name: 'Customers' };
-    const first = { ...replySuggestion, topic: customers };
-    const second = { ...backgroundSuggestion, topic: customers };
-    const lone = { ...reviewSuggestion };
-    await withFeed([lone, first, second], async (feed) => {
+    const low = { ...reviewSuggestion, importance: 39 };
+    const high = { ...replySuggestion, importance: 70, topic: customers };
+    const medium = {
+      ...backgroundSuggestion,
+      importance: 69,
+      topic: customers,
+    };
+    const alsoHigh = { ...composerSuggestion, importance: 100 };
+    await withFeed([low, high, medium, alsoHigh], async (feed) => {
       const grouped = () =>
         feed
           .groups('today')
-          .map(({ topic, entries }) => [
-            topic?.name,
+          .map(({ priority, entries }) => [
+            priority,
             entries.map((entry) => entry.suggestion.id),
           ]);
-      const inCustomers = ['Customers', [first.id, second.id]];
-      expect(grouped()).toEqual([[undefined, [lone.id]], inCustomers]);
-      expect(feed.groups('toDo')).toHaveLength(1);
+      const sections = [
+        ['high', [high.id, alsoHigh.id]],
+        ['medium', [medium.id]],
+        ['low', [low.id]],
+      ];
+      expect(grouped()).toEqual(sections);
+      expect(feed.groups('toDo').map(({ priority }) => priority)).toEqual([
+        undefined,
+      ]);
       expect(feed.topics().map((topic) => topic.waiting)).toEqual([2]);
 
-      // Its topic now has one open row, and stays together.
-      await feed.dismiss(first);
-      expect(grouped()).toEqual([[undefined, [lone.id]], inCustomers]);
+      // A dismissed row stays in its section, and its topic counts one less.
+      await feed.dismiss(high);
+      expect(grouped()).toEqual(sections);
       expect(feed.topics().map((topic) => topic.waiting)).toEqual([1]);
 
       const [topic] = feed.topics();
       expect(
         feed
           .groups('today', topic)
-          .map(({ entries }) => entries.map((entry) => entry.suggestion.id))
-      ).toEqual([[first.id, second.id]]);
+          .map(({ priority, entries }) => [
+            priority,
+            entries.map((entry) => entry.suggestion.id),
+          ])
+      ).toEqual([[undefined, [high.id, medium.id]]]);
     });
   });
 

@@ -1,0 +1,165 @@
+import { t } from '@app/lib/i18n';
+import ClockIcon from '@icon/system/regular/clock.svg';
+import EnvelopeIcon from '@icon/system/regular/envelope.svg';
+import SparkleIcon from '@icon/system/regular/sparkle.svg';
+import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
+import { Button, cn, Spinner } from '@ui';
+import { type Component, Match, Show, Switch } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
+import { type FeedEntry, waits } from '../core/lists';
+import type { Suggestion } from '../core/suggestion';
+import { Cut } from './cut';
+import type { RowAction } from './suggestion-menu';
+
+/** What Macro would do for a suggestion, in one line. */
+type AgentWork = {
+  icon: Component<{ class?: string }>;
+  /** What a run will post or send, and where: it leads the line. */
+  sends?: string;
+  text: string;
+};
+
+/** The work a suggestion offers: a run, a chat, a drafted reply or a routine. */
+function workOf(suggestion: Suggestion): AgentWork | undefined {
+  if (suggestion.kind === 'prompt') {
+    return {
+      icon: SparkleIcon,
+      sends: suggestion.runMode === 'background' ? suggestion.sends : undefined,
+      text: suggestion.prompt,
+    };
+  }
+  if (suggestion.kind === 'routine') {
+    if (!suggestion.routine) return undefined;
+
+    return {
+      icon: ClockIcon,
+      text: t('suggestions.routineRuns', { when: suggestion.routine.when }),
+    };
+  }
+  if (!suggestion.draft) return undefined;
+
+  const drafted = t('suggestions.replyDrafted');
+  return {
+    icon: EnvelopeIcon,
+    text: suggestion.draft.preview
+      ? `${drafted} · ${suggestion.draft.preview}`
+      : drafted,
+  };
+}
+
+/** Whether a row has work for Macro that waits on the person, or runs. */
+export function hasAgentLine(entry: FeedEntry): boolean {
+  return waits(entry) && !!workOf(entry.suggestion);
+}
+
+/** Asked to stop and not yet stopped. */
+export function stopping(suggestion: Suggestion): boolean {
+  return (
+    suggestion.kind === 'prompt' &&
+    suggestion.runMode === 'background' &&
+    !!suggestion.run?.stopping
+  );
+}
+
+/**
+ * The line under a row for the work Macro would do: what a run sends first,
+ * so it is read before Run, which is the approval, then its prompt cut to one
+ * line, or how its run stands. Pressing the text opens the whole of it in
+ * the row's dialog; the button takes it up, or stops its run.
+ */
+export function AgentLine(props: {
+  entry: FeedEntry;
+  /** Run, Retry, Stop, Open chat, Open draft or Turn on. */
+  primary: RowAction;
+  onDetails(): void;
+}) {
+  const suggestion = () => props.entry.suggestion;
+  const work = () => workOf(suggestion());
+  // Starting a run is the line's main action; the rest open something.
+  const runs = () => {
+    const shown = suggestion();
+
+    return (
+      shown.kind === 'prompt' &&
+      shown.runMode === 'background' &&
+      props.entry.state !== 'running'
+    );
+  };
+
+  return (
+    <Show when={work()}>
+      {(work) => (
+        <div
+          class="flex min-h-10 items-center gap-3 border-t border-edge-muted py-1.5 pr-2 pl-3 text-[13px] leading-[18px]"
+          data-suggestion-agent
+        >
+          <span
+            class={cn(
+              'flex w-7 shrink-0 items-center justify-center',
+              props.entry.state === 'failed' ? 'text-failure' : 'text-ink-muted'
+            )}
+            aria-hidden="true"
+          >
+            <Switch
+              fallback={<Dynamic component={work().icon} class="size-4" />}
+            >
+              <Match when={props.entry.state === 'running'}>
+                <Spinner size="sm" decorative class="size-4" />
+              </Match>
+              <Match when={props.entry.state === 'failed'}>
+                <WarningCircleIcon class="size-4" />
+              </Match>
+            </Switch>
+          </span>
+          <span class="flex min-w-0 flex-1">
+            <Cut>
+              <button
+                type="button"
+                class={cn(
+                  'min-w-0 truncate rounded-sm text-left outline-none focus-visible:ring-2 focus-visible:ring-edge-focus',
+                  props.entry.state === 'failed'
+                    ? 'text-failure'
+                    : 'text-ink-muted not-touch:hover:text-ink'
+                )}
+                aria-haspopup="dialog"
+                onClick={props.onDetails}
+                data-suggestion-details
+              >
+                <Show when={work().sends}>
+                  {(sends) => (
+                    <>
+                      <span class="text-ink" data-suggestion-sends>
+                        {sends()}
+                      </span>
+                      {' · '}
+                    </>
+                  )}
+                </Show>
+                <Switch fallback={work().text}>
+                  <Match when={props.entry.state === 'running'}>
+                    {stopping(suggestion())
+                      ? t('suggestions.stoppingNow')
+                      : t('suggestions.runningNow')}
+                  </Match>
+                  <Match when={props.entry.state === 'failed'}>
+                    {t('suggestions.runFailed')}
+                  </Match>
+                </Switch>
+              </button>
+            </Cut>
+          </span>
+          <Button
+            variant={runs() ? 'primary' : 'secondary'}
+            size="sm"
+            loading={props.primary.busy}
+            disabled={props.primary.disabled}
+            onClick={props.primary.run}
+            data-suggestion-agent-action
+          >
+            {props.primary.label}
+          </Button>
+        </div>
+      )}
+    </Show>
+  );
+}

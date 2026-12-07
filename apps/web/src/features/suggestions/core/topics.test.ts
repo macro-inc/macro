@@ -3,7 +3,7 @@ import { reviewSuggestion } from '../tests/fixtures';
 import { holdInPlace } from './hold';
 import type { FeedEntry, RowState } from './lists';
 import type { Topic } from './suggestion';
-import { groupByTopic, shownTopics } from './topics';
+import { shownTopics } from './topics';
 
 function row(id: string, topic?: string, state: RowState = 'open'): FeedEntry {
   return {
@@ -25,14 +25,8 @@ function topic(key: string): Topic {
   return { key, name: key.toUpperCase() };
 }
 
-const ids = (groups: ReturnType<typeof groupByTopic>) =>
-  groups.map((group) => [
-    group.topic?.key,
-    group.entries.map((entry) => entry.suggestion.id),
-  ]);
-
 describe('topics', () => {
-  it('puts the rows in no section first, then each section in the order of its first row, one row or more', () => {
+  it('lists each topic with a row in the order of its first row, one row or more', () => {
     const rows = [
       row('1', 'area:offsite'),
       row('2'),
@@ -52,20 +46,12 @@ describe('topics', () => {
       ['area:acme', 'AREA:ACME'],
       ['area:lone', 'AREA:LONE'],
     ]);
-    expect(ids(groupByTopic(rows, topics))).toEqual([
-      [undefined, ['2']],
-      ['area:offsite', ['1', '5']],
-      ['area:acme', ['3', '6']],
-      ['area:lone', ['4']],
-    ]);
   });
 
-  it('has one group without topics, and none without rows', () => {
+  it('lists no topic for rows in none', () => {
     const rows = [row('1'), row('2')];
-    expect(
-      ids(groupByTopic(rows, shownTopics(rows, [topic('area:lone')])))
-    ).toEqual([[undefined, ['1', '2']]]);
-    expect(groupByTopic([], [])).toEqual([]);
+
+    expect(shownTopics(rows, [topic('area:lone')])).toEqual([]);
   });
 
   it('keeps a topic together while its rows settle, counting the ones that wait', () => {
@@ -87,16 +73,13 @@ describe('topics', () => {
     ]);
   });
 
-  it('groups only areas of work, not the senders or events earlier generations sorted by', () => {
+  it('lists only areas of work, not the senders or events earlier generations sorted by', () => {
     const rows = [
       row('1', 'customer:acme'),
       row('2', 'customer:acme'),
       row('3', 'area:sales'),
     ];
-    expect(ids(groupByTopic(rows, shownTopics(rows, [])))).toEqual([
-      [undefined, ['1', '2']],
-      ['area:sales', ['3']],
-    ]);
+    expect(shownTopics(rows, []).map(({ key }) => key)).toEqual(['area:sales']);
   });
 
   it('gives topics shown together different colours, whatever order their rows are in', () => {

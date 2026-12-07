@@ -9,8 +9,10 @@ import { holdInPlace } from '../core/hold';
 import {
   type FeedEntry,
   type ForYouList,
+  groupByPriority,
   inList,
   type ListCounts,
+  type RowGroup,
   type RowState,
   settledState,
 } from '../core/lists';
@@ -19,13 +21,7 @@ import {
   type Suggestion,
   type SuggestionTarget,
 } from '../core/suggestion';
-import {
-  groupByTopic,
-  inTopic,
-  type ShownTopic,
-  shownTopics,
-  type TopicGroup,
-} from '../core/topics';
+import { inTopic, type ShownTopic, shownTopics } from '../core/topics';
 
 export type FeedView =
   | { kind: 'loading' }
@@ -159,20 +155,20 @@ export function createSuggestionsFeed(
     return entries.length > 0 ? { kind: 'rows', entries } : { kind: 'empty' };
   };
 
-  /** The topics that group Today's rows, in their order. */
+  /** The topics of Today's rows, in the order of their first rows. */
   const topics = createMemo((): ShownTopic[] =>
     shownTopics(rows(), source.feed()?.topics ?? [])
   );
 
-  /** One list's rows, under their topics in Today, or one topic's rows alone. */
-  const groups = (list: ForYouList, topic?: ShownTopic): TopicGroup[] => {
+  /** One list's rows, under their priorities in Today, or one topic's rows alone. */
+  const groups = (list: ForYouList, topic?: ShownTopic): RowGroup[] => {
     if (topic) return [{ entries: rows().filter(inTopic(topic.key)) }];
 
     const current = view(list);
     if (current.kind !== 'rows') return [];
     if (list !== 'today') return [{ entries: current.entries }];
 
-    return groupByTopic(current.entries, topics());
+    return groupByPriority(current.entries);
   };
 
   /** How many rows wait in each list; undefined until the feed is read. */
