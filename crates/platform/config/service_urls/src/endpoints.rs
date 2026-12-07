@@ -114,8 +114,12 @@ service_url! {
 service_url! {
     /// The endpoint the connector service (`services/connector_service`)
     /// POSTs its signed connection events to (`connector_outbound::events`).
-    /// The receiver in Macro is not built yet; this is the route it is to
-    /// take. Not in the hand-copied tables: only that binary reads it.
+    /// PLACEHOLDER: Macro's receiver doesn't exist yet, and these paths are
+    /// guesses until Macro builds and names it. Meanwhile the connector's
+    /// outbox holds events undelivered, retried with backoff and bounded
+    /// (after the last attempt a row is marked given up and logged at error,
+    /// never deleted). Not in the hand-copied tables: only that binary reads
+    /// it.
     pub struct ConnectorEventsUrl {
         local: "http://localhost:8086/internal/connector/events",
         dev: "https://dev-gateway.macro.com/dss/internal/connector/events",

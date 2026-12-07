@@ -6,6 +6,15 @@
 //! signed with HMAC-SHA256, and retries failures with backoff (30 s doubling
 //! to 1 h, 15 attempts), at least once and in order per connection.
 //!
+//! The URL (`service_urls::ConnectorEventsUrl`) is a placeholder: Macro's
+//! receiver isn't built yet, and its path is fixed only once Macro builds and
+//! names it. Until then every delivery fails and the outbox holds the events
+//! undelivered. That is bounded, never silent: each row is retried with the
+//! backoff above, and after `MAX_ATTEMPTS` (15) failures it is marked
+//! `gave_up_at` with its `last_error` and logged at error ("gave up
+//! delivering an event"). Rows are never deleted, so given-up events can be
+//! replayed once the receiver exists.
+//!
 //! The scheme, for Macro's receiver: the `POST` body is the `model::Event`
 //! serde JSON. Headers: `connector-event-id` (a UUID, the same on retries:
 //! dedupe on it), `connector-timestamp` (Unix seconds at send), and
