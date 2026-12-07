@@ -7,7 +7,9 @@
 //! `notion-mcp` is Notion's MCP server and `notion` its REST API, so two
 //! providers can serve one app. A provider serves the app its id names once
 //! `-mcp` is dropped and `-` becomes `_`, unless [`PROVIDER_APPS`] says
-//! otherwise.
+//! otherwise. A connect goes through the app's MCP provider unless it asks
+//! for its API ([`ConnectSurface::Api`]: an import, whose importer reads the
+//! REST provider); [`connect_provider`] picks.
 
 use connector_core::model::{Provider, ProviderId, ProviderKind};
 use connector_core::ports::inbound::Connect;
