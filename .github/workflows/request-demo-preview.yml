@@ -1,0 +1,52 @@
+name: Request demo homepage preview
+on:
+  push:
+    branches: [preview/request-demo-homepage]
+    paths:
+      - 'apps/marketing/**'
+      - '.github/workflows/request-demo-preview.yml'
+permissions:
+  contents: write
+concurrency:
+  group: request-demo-homepage-preview
+  cancel-in-progress: true
+jobs:
+  build-preview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          lfs: true
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.5
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: bun install --frozen-lockfile
+      - name: Build the website for a branch preview
+        working-directory: apps/marketing
+        run: |
+          python3 scripts/request-demo-preview.py prepare
+          bun run vite build --base=./
+          python3 scripts/request-demo-preview.py package
+      - name: Publish only the static trial to the preview branch
+        env:
+          PREVIEW_BRANCH: demo-homepage-built-preview
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin "$PREVIEW_BRANCH" >/dev/null; then
+            git fetch --depth=1 origin "$PREVIEW_BRANCH"
+            git worktree add --detach "$RUNNER_TEMP/demo-public" FETCH_HEAD
+            cd "$RUNNER_TEMP/demo-public"
+          else
+            git worktree add --detach "$RUNNER_TEMP/demo-public" HEAD
+            cd "$RUNNER_TEMP/demo-public"
+            git checkout --orphan "$PREVIEW_BRANCH"
+          fi
+          git rm -rfq -- .
+          cp -R "$GITHUB_WORKSPACE/apps/marketing/dist/." .
+          git add -f .
+          git commit -qm "Homepage demo preview from $GITHUB_SHA"
+          git push origin "HEAD:refs/heads/$PREVIEW_BRANCH"
