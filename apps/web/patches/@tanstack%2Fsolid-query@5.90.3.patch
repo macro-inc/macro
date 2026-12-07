@@ -1,5 +1,5 @@
 diff --git a/build/dev.js b/build/dev.js
-index d1b3addc6fc214c5508f903fda375f38e14acfd7..a3ceb0a7c6b4b5f5a8a6796dbed24b2d70468612 100644
+index d1b3addc6fc214c5508f903fda375f38e14acfd7..80b8637fd0793165f97ab82c1ce03641caca473a 100644
 --- a/build/dev.js
 +++ b/build/dev.js
 @@ -1,6 +1,6 @@
@@ -30,7 +30,38 @@ index d1b3addc6fc214c5508f903fda375f38e14acfd7..a3ceb0a7c6b4b5f5a8a6796dbed24b2d
    });
    createComputed(
      on(
-@@ -467,7 +471,7 @@ function useIsFetching(filters, queryClient) {
+@@ -417,7 +421,9 @@ function useQueries(queriesOptions, queryClient) {
+   let unsubscribe = noop;
+   createComputed((cleanup) => {
+     cleanup?.();
+-    unsubscribe = isRestoring() ? noop : subscribeToObserver();
++    // Subscribing notifies the query cache synchronously; keep its listeners'
++    // reads out of this computation's dependencies.
++    unsubscribe = isRestoring() ? noop : untrack(subscribeToObserver);
+     return () => queueMicrotask(unsubscribe);
+   });
+   onCleanup(unsubscribe);
+@@ -430,11 +436,14 @@ function useQueries(queriesOptions, queryClient) {
+     );
+   });
+   createComputed(() => {
+-    observer.setQueries(
+-      defaultedQueries(),
+-      queriesOptions().combine ? {
+-        combine: queriesOptions().combine
+-      } : void 0
++    const nextQueries = defaultedQueries();
++    const combine = queriesOptions().combine;
++    // Each query's `_optimisticResults` getter reads isRestoring; keep it a
++    // dependency. Cache listeners run synchronously inside setQueries; keep
++    // their reads out of this computation's dependencies.
++    isRestoring();
++    untrack(
++      () => observer.setQueries(nextQueries, combine ? { combine } : void 0)
+     );
+   });
+   const handler = (index) => ({
+@@ -467,7 +476,7 @@ function useIsFetching(filters, queryClient) {
    const queryCache = createMemo(() => client().getQueryCache());
    const [fetches, setFetches] = createSignal(client().isFetching(filters?.()));
    const unsubscribe = queryCache().subscribe(() => {
@@ -39,7 +70,7 @@ index d1b3addc6fc214c5508f903fda375f38e14acfd7..a3ceb0a7c6b4b5f5a8a6796dbed24b2d
    });
    onCleanup(unsubscribe);
    return fetches;
-@@ -484,7 +488,7 @@ function useIsMutating(filters, queryClient) {
+@@ -484,7 +493,7 @@ function useIsMutating(filters, queryClient) {
      client().isMutating(filters?.())
    );
    const unsubscribe = mutationCache().subscribe((_result) => {
@@ -48,7 +79,7 @@ index d1b3addc6fc214c5508f903fda375f38e14acfd7..a3ceb0a7c6b4b5f5a8a6796dbed24b2d
    });
    onCleanup(unsubscribe);
    return mutations;
-@@ -502,13 +506,16 @@ function useMutationState(options = () => ({}), queryClient) {
+@@ -502,13 +511,16 @@ function useMutationState(options = () => ({}), queryClient) {
    );
    createEffect(() => {
      const unsubscribe = mutationCache().subscribe(() => {
@@ -73,7 +104,7 @@ index d1b3addc6fc214c5508f903fda375f38e14acfd7..a3ceb0a7c6b4b5f5a8a6796dbed24b2d
      onCleanup(unsubscribe);
    });
 diff --git a/build/index.js b/build/index.js
-index afe1550d6dd52e4dd7cacf1dc8850463f0a55986..de7210a11a6cbbcff99379930a68c8e7142c2557 100644
+index afe1550d6dd52e4dd7cacf1dc8850463f0a55986..175769186398eceab390a6ffab76612cbfbcf13d 100644
 --- a/build/index.js
 +++ b/build/index.js
 @@ -1,6 +1,6 @@
@@ -104,7 +135,38 @@ index afe1550d6dd52e4dd7cacf1dc8850463f0a55986..de7210a11a6cbbcff99379930a68c8e7
    });
    createComputed(
      on(
-@@ -458,7 +462,7 @@ function useIsFetching(filters, queryClient) {
+@@ -408,7 +412,9 @@ function useQueries(queriesOptions, queryClient) {
+   let unsubscribe = noop;
+   createComputed((cleanup) => {
+     cleanup?.();
+-    unsubscribe = isRestoring() ? noop : subscribeToObserver();
++    // Subscribing notifies the query cache synchronously; keep its listeners'
++    // reads out of this computation's dependencies.
++    unsubscribe = isRestoring() ? noop : untrack(subscribeToObserver);
+     return () => queueMicrotask(unsubscribe);
+   });
+   onCleanup(unsubscribe);
+@@ -421,11 +427,14 @@ function useQueries(queriesOptions, queryClient) {
+     );
+   });
+   createComputed(() => {
+-    observer.setQueries(
+-      defaultedQueries(),
+-      queriesOptions().combine ? {
+-        combine: queriesOptions().combine
+-      } : void 0
++    const nextQueries = defaultedQueries();
++    const combine = queriesOptions().combine;
++    // Each query's `_optimisticResults` getter reads isRestoring; keep it a
++    // dependency. Cache listeners run synchronously inside setQueries; keep
++    // their reads out of this computation's dependencies.
++    isRestoring();
++    untrack(
++      () => observer.setQueries(nextQueries, combine ? { combine } : void 0)
+     );
+   });
+   const handler = (index) => ({
+@@ -458,7 +467,7 @@ function useIsFetching(filters, queryClient) {
    const queryCache = createMemo(() => client().getQueryCache());
    const [fetches, setFetches] = createSignal(client().isFetching(filters?.()));
    const unsubscribe = queryCache().subscribe(() => {
@@ -113,7 +175,7 @@ index afe1550d6dd52e4dd7cacf1dc8850463f0a55986..de7210a11a6cbbcff99379930a68c8e7
    });
    onCleanup(unsubscribe);
    return fetches;
-@@ -475,7 +479,7 @@ function useIsMutating(filters, queryClient) {
+@@ -475,7 +484,7 @@ function useIsMutating(filters, queryClient) {
      client().isMutating(filters?.())
    );
    const unsubscribe = mutationCache().subscribe((_result) => {
@@ -122,7 +184,7 @@ index afe1550d6dd52e4dd7cacf1dc8850463f0a55986..de7210a11a6cbbcff99379930a68c8e7
    });
    onCleanup(unsubscribe);
    return mutations;
-@@ -493,13 +497,16 @@ function useMutationState(options = () => ({}), queryClient) {
+@@ -493,13 +502,16 @@ function useMutationState(options = () => ({}), queryClient) {
    );
    createEffect(() => {
      const unsubscribe = mutationCache().subscribe(() => {

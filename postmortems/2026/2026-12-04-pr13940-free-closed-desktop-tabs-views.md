@@ -29,11 +29,13 @@ Closing desktop tabs left most of the closed tabs' DOM and listeners in memory, 
 
 Every closed view's owner was disposed. A mutation or query cache notifies its listeners synchronously, inside whichever computation changed it, which is most often a live view's `useMutation` computed calling `observer.setOptions(options())`. solid-query's `useMutationState`, `useIsMutating` and `useIsFetching` listeners read their memos without `untrack`, so that live computation listed every mounted view's memos as its sources. Once those views closed, their disposed memos stayed in the live computation's `sources`, and each memo's owner reached its view's tree and DOM.
 
+`useQueries` had the same edge from the other side: it called `setQueries` and subscribed its observer tracked, and both notify the query cache synchronously.
+
 Separately, urql can deliver a first result synchronously inside `subscribe`. A listener that threw there skipped `QueryObserver` storing its subscription, so `destroy()` never tore the operation down and the client kept the sink.
 
 ## Fix
 
-The bun patch to `@tanstack/solid-query` 5.90.3 runs those three listeners, and `useMutation`'s `setOptions` call, untracked. TanStack/query#11359 fixes part of this upstream. `QueryObserver.execute` holds a listener error thrown during `subscribe` until the subscription exists, then takes its existing error path, which unsubscribes.
+The bun patch to `@tanstack/solid-query` 5.90.3 runs those three listeners untracked, and so do the calls that notify the caches from inside a hook's computation: `useMutation`'s `setOptions`, and `useQueries`' `setQueries` and observer subscription. TanStack/query#11359 fixes part of this upstream. `QueryObserver.execute` holds a listener error thrown during `subscribe` until the subscription exists, then takes its existing error path, which unsubscribes; an End that arrives inside `subscribe` after that error no longer completes the execution.
 
 ## How it was found
 
@@ -41,9 +43,9 @@ Heap snapshots of the desktop app's web build, after closing six tabs: the retai
 
 ## Prevention
 
-- `solid-query-cache-listeners.test.ts` fails without the patch: a live view re-runs on another view's filter change and keeps a disposed reader's memos as sources.
+- `solid-query-cache-listeners.test.ts` pairs each patched hook with an unpatched writer or listener, so removing any one hook's `untrack` fails exactly one case: a live view re-runs on another view's filter change and keeps a disposed reader's memos as sources.
 - The tab-layout browser suite's `closed-tab-memory.browser.e2e.ts` forces a GC after closing tabs and expects no detached documents.
-- `query-observer.test.ts` fails when the operation outlives a throwing listener.
+- `query-observer.test.ts` fails when the operation outlives a throwing listener, and when a source that ends inside `subscribe` resolves a refetch the listener failed.
 
 ## Prior art
 

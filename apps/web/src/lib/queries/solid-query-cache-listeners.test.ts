@@ -1,12 +1,16 @@
 import {
+  MutationObserver,
   QueryClient,
   useIsFetching,
   useIsMutating,
   useMutation,
   useMutationState,
+  useQueries,
 } from '@tanstack/solid-query';
 import {
+  type Accessor,
   createComputed,
+  createMemo,
   createRoot,
   createSignal,
   getListener,
@@ -15,11 +19,15 @@ import {
 } from 'solid-js';
 import { afterEach, expect, it } from 'vitest';
 
-// The cache notifies its listeners synchronously, so a mutation-state reader's
-// callback runs inside whichever computation updated a mutation or query. Our
-// patch to solid-query (in `apps/web/patches`) keeps those reads
-// untracked; without it a live view's computation lists another view's memos
-// as sources and keeps that view's tree alive after it is disposed.
+// The caches notify their listeners synchronously, so a listener runs inside
+// whichever computation updated a mutation or query. Our patch to solid-query
+// (in `apps/web/patches`) keeps those reads untracked on both sides: the
+// hooks that update the caches (`useMutation`, `useQueries`) and the hooks
+// that listen to them (`useMutationState`, `useIsMutating`, `useIsFetching`).
+// Without it a live view's computation lists another view's memos as sources
+// and keeps that view's tree alive after it is disposed. Each case below pairs
+// one patched hook with an unpatched counterpart, so it fails when only that
+// hook's half of the patch is missing.
 
 const mutationKey = ['cache-listener-tracking'];
 const queryKey = ['cache-listener-tracking'];
@@ -35,91 +43,129 @@ afterEach(() => {
   client = new QueryClient();
 });
 
-type LiveView = {
-  computations: Computation[];
-  bump: () => void;
-};
+/** Updates a cache from computations that re-run when `version` changes. */
+type Writer = (version: Accessor<number>) => void;
 
-/** A view whose mutation options and query writes change with a signal. */
-function mountLiveView(): LiveView {
-  const computations: Computation[] = [];
-  const [version, setVersion] = createSignal(0);
-  const remember = () => {
-    const listener = getListener();
-    if (listener && !computations.includes(listener)) {
-      computations.push(listener);
-    }
-  };
-  createRoot((dispose) => {
-    disposers.push(dispose);
+/** Listens to a cache, reading memos that depend on `filterVersion`. */
+type Reader = (filterVersion: Accessor<number>) => void;
+
+const writers = {
+  useMutation: (version) => {
     useMutation(
-      () => {
-        remember();
-        return {
-          mutationKey,
-          meta: { version: version() },
-          mutationFn: async () => undefined,
-        };
-      },
+      () => ({
+        mutationKey,
+        meta: { version: version() },
+        mutationFn: async () => undefined,
+      }),
       () => client
     );
+  },
+  useQueries: (version) => {
+    useQueries(
+      () => ({
+        queries: [
+          {
+            queryKey: [...queryKey, version()],
+            queryFn: () => version(),
+            enabled: false,
+          },
+        ],
+      }),
+      () => client
+    );
+  },
+  // A mutation observer updated from a tracked scope, without the patch.
+  trackedMutationObserver: (version) => {
+    const observer = new MutationObserver(client, { mutationKey });
     createComputed(() => {
-      remember();
+      observer.setOptions({ mutationKey, meta: { version: version() } });
+    });
+  },
+  trackedQueryWrite: (version) => {
+    createComputed(() => {
       client.setQueryData(queryKey, version());
     });
-  });
-  return { computations, bump: () => setVersion((value) => value + 1) };
-}
+  },
+} satisfies Record<string, Writer>;
 
-/** A view that reads mutation and fetch state, with reactive filters. */
-function mountReaderView(filterVersion: () => number) {
-  return createRoot((dispose) => {
-    const owner = getOwner();
+const readers = {
+  useMutationState: (filterVersion) => {
     useMutationState(
       () => ({ filters: { mutationKey, exact: filterVersion() < 0 } }),
       () => client
     );
+  },
+  useIsMutating: (filterVersion) => {
     useIsMutating(
       () => ({ mutationKey, exact: filterVersion() < 0 }),
       () => client
     );
+  },
+  useIsFetching: (filterVersion) => {
     useIsFetching(
       () => ({ queryKey, exact: filterVersion() < 0 }),
       () => client
     );
-    return { owner, dispose };
+  },
+  // An app-level listener that reads its view's state.
+  rawMutationCacheListener: (filterVersion) => {
+    const filter = createMemo(() => filterVersion());
+    const unsubscribe = client.getMutationCache().subscribe(() => filter());
+    disposers.push(unsubscribe);
+  },
+  rawQueryCacheListener: (filterVersion) => {
+    const filter = createMemo(() => filterVersion());
+    const unsubscribe = client.getQueryCache().subscribe(() => filter());
+    disposers.push(unsubscribe);
+  },
+} satisfies Record<string, Reader>;
+
+type View = { owner: Owner | null; dispose: () => void };
+
+function mount(setup: () => void): View {
+  return createRoot((dispose) => {
+    disposers.push(dispose);
+    setup();
+    return { owner: getOwner(), dispose };
   });
 }
 
-function sourcesOwnedBy(view: LiveView, owner: Owner | null): number {
-  return view.computations
+function computationsOf(owner: Owner | null): Computation[] {
+  return (owner?.owned ?? []).flatMap((computation) => [
+    computation,
+    ...computationsOf(computation),
+  ]);
+}
+
+function sourcesOwnedBy(computations: Computation[], owner: Owner | null) {
+  return computations
     .flatMap((computation) => computation.sources ?? [])
     .filter((source) => 'owner' in source && source.owner === owner).length;
 }
 
-it("does not make a live view's computations depend on another view's mutation-state filters", () => {
-  const live = mountLiveView();
+it.each([
+  ['useMutation', 'rawMutationCacheListener'],
+  ['useQueries', 'rawQueryCacheListener'],
+  ['trackedMutationObserver', 'useMutationState'],
+  ['trackedMutationObserver', 'useIsMutating'],
+  ['trackedQueryWrite', 'useIsFetching'],
+] as const)("%s does not track %s's reads", (writerName, readerName) => {
   const [filterVersion, setFilterVersion] = createSignal(0);
-  const reader = mountReaderView(filterVersion);
-  disposers.push(reader.dispose);
+  const reader = mount(() => readers[readerName](filterVersion));
+  const [version, setVersion] = createSignal(0);
+  const writer = mount(() => writers[writerName](version));
+  const computations = computationsOf(writer.owner);
 
-  live.bump();
-  const runs = live.computations.map((computation) => computation.updatedAt);
+  setVersion(1);
+  const runs = computations.map((computation) => computation.updatedAt);
   setFilterVersion(1);
 
-  expect(live.computations).toHaveLength(2);
-  expect(live.computations.map((computation) => computation.updatedAt)).toEqual(
+  expect(computations.length).toBeGreaterThan(0);
+  expect(computations.map((computation) => computation.updatedAt)).toEqual(
     runs
   );
-});
 
-it("does not keep a disposed reader view's memos as sources of a live view", () => {
-  const live = mountLiveView();
-  const reader = mountReaderView(() => 0);
-
-  live.bump();
   reader.dispose();
 
-  expect(live.computations).toHaveLength(2);
-  expect(sourcesOwnedBy(live, reader.owner)).toBe(0);
+  expect(sourcesOwnedBy(computations, reader.owner)).toBe(0);
 });
