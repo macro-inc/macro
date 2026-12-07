@@ -608,6 +608,146 @@ describe('text color and highlight Markdown', () => {
     }
   });
 
+  it.each(['plain', 'bold', 'highlight'] as const)(
+    'preserves backslash pairs in %s code between colored highlights',
+    (format) => {
+      const code = 'a\\\\';
+      const editor = createEditorFromText([
+        { formats: ['highlight'], style: CODE_COLORS, text: 'left' },
+        {
+          formats: format === 'plain' ? ['code'] : ['code', format],
+          style: CODE_COLORS,
+          text: code,
+        },
+        { formats: ['highlight'], style: CODE_COLORS, text: 'right' },
+      ]);
+      for (const exporters of EXPORT_SETS) {
+        const markdown = exportMarkdown(editor, exporters);
+        expect(markdown).toContain(code + '`');
+        for (const importers of new Set([exporters, ALL_TRANSFORMERS])) {
+          const restored = importMarkdown(markdown, importers);
+          expect(
+            restored.read(() => $getRoot().getTextContent()),
+            markdown
+          ).toBe('left' + code + 'right');
+          expect(
+            readTextSpecs(restored).filter(({ formats }) =>
+              formats.includes('code')
+            ),
+            markdown
+          ).toEqual([
+            {
+              formats:
+                format === 'bold'
+                  ? ['bold', 'code']
+                  : format === 'highlight'
+                    ? ['code', 'highlight']
+                    : ['code'],
+              text: code,
+            },
+          ]);
+        }
+      }
+    }
+  );
+
+  it.each([
+    ['<span data-color="red">', '</span>'],
+    ['<mark data-highlight="true">', '</mark>'],
+  ])('keeps %s literal inside backticks', (open, close) => {
+    const literal = open + 'literal' + close;
+    const markdown = '`' + literal + '`' + open + 'styled' + close;
+    for (const transformers of EXPORT_SETS) {
+      const editor = importMarkdown(markdown, transformers);
+      const highlighted = open.startsWith('<mark');
+      expect(readTextSpecs(editor)).toEqual([
+        { formats: ['code'], text: literal },
+        { formats: highlighted ? ['highlight'] : [], text: 'styled' },
+      ]);
+      expect(
+        editor.read(() => $getRoot().getAllTextNodes()[1].getStyle())
+      ).toBe(highlighted ? '' : 'color: var(--md-text-red);');
+    }
+  });
+
+  it.each([
+    { code: 'a\\\\b', formats: ['code'], expected: 'a\\\\b' },
+    { code: 'a\\*&#61;', formats: ['code'], expected: 'a\\*&#61;' },
+    { code: 'a\\\\', formats: ['code', 'underline'], expected: '<u>a\\\\</u>' },
+  ] satisfies { code: string; formats: TextFormatType[]; expected: string }[])(
+    'preserves the literal native code payload $expected beside wrappers',
+    ({ code, formats, expected }) => {
+      const editor = createEditorFromText([
+        { formats: ['highlight'], style: CODE_COLORS, text: 'left' },
+        { formats, text: code },
+        { formats: ['highlight'], style: CODE_COLORS, text: 'right' },
+      ]);
+      for (const exporters of EXPORT_SETS) {
+        const markdown = exportMarkdown(editor, exporters);
+        for (const importers of new Set([exporters, ALL_TRANSFORMERS])) {
+          const restored = importMarkdown(markdown, importers);
+          expect(readTextSpecs(restored), markdown).toEqual([
+            { formats: ['highlight'], text: 'left' },
+            { formats: ['code'], text: expected },
+            { formats: ['highlight'], text: 'right' },
+          ]);
+        }
+      }
+    }
+  );
+
+  it('does not close a color span with a literal tag inside backticks', () => {
+    const markdown = '<span data-color="red">left `a</span>b` right';
+    for (const transformers of EXPORT_SETS) {
+      const restored = importMarkdown(markdown, transformers);
+      expect(readTextSpecs(restored)).toEqual([
+        { formats: [], text: '<span data-color="red">left ' },
+        { formats: ['code'], text: 'a</span>b' },
+        { formats: [], text: ' right' },
+      ]);
+    }
+  });
+
+  it('continues native emphasis through an external highlight after code with edge spaces', () => {
+    const editor = createEditorFromText([
+      { formats: ['code', 'italic'], style: CODE_COLORS, text: ' x ' },
+      { formats: ['highlight', 'italic'], text: 'right' },
+    ]);
+    const markdown = exportMarkdown(editor, EXTERNAL_TRANSFORMERS);
+    expect(markdown).toBe(' *`x` ==right==*');
+    for (const transformers of [EXTERNAL_TRANSFORMERS, ALL_TRANSFORMERS]) {
+      const restored = importMarkdown(markdown, transformers);
+      expect(restored.read(() => $getRoot().getTextContent())).toBe(' x right');
+      expect(readNonWhitespaceTextSpecs(restored)).toEqual([
+        { formats: ['code', 'italic'], text: 'x' },
+        { formats: ['italic', 'highlight'], text: 'right' },
+      ]);
+    }
+  });
+
+  it('closes a native highlighted code run after an external highlight with leading space', () => {
+    const editor = createEditorFromText([
+      { formats: ['highlight'], text: 'left ' },
+      { formats: ['code', 'highlight'], style: CODE_COLORS, text: ' x ' },
+      { formats: ['highlight'], text: ' right' },
+    ]);
+    const markdown = exportMarkdown(editor, EXTERNAL_TRANSFORMERS);
+    expect(markdown).toBe(
+      '<mark data-highlight="true">left</mark>  ==`x`  right=='
+    );
+    for (const transformers of [EXTERNAL_TRANSFORMERS, ALL_TRANSFORMERS]) {
+      const restored = importMarkdown(markdown, transformers);
+      expect(restored.read(() => $getRoot().getTextContent())).toBe(
+        'left  x  right'
+      );
+      expect(readNonWhitespaceTextSpecs(restored)).toEqual([
+        { formats: ['highlight'], text: 'left' },
+        { formats: ['code', 'highlight'], text: 'x' },
+        { formats: ['highlight'], text: 'right' },
+      ]);
+    }
+  });
+
   it('skips native highlight delimiters inside inline code', () => {
     for (const transformers of EXPORT_SETS) {
       expect(

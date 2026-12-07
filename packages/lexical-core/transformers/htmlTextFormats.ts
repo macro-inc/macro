@@ -117,6 +117,95 @@ function wrapInsideMarkdownTags(
   return `${prefix}${openingTags}${inner}${closingTags}${suffix}`;
 }
 
+// Match the same single-backtick spans as Lexical's inline-code importer.
+const INLINE_CODE = /(^|[^\\\x60])\x60((?:\\\x60|[^\x60])+?)\x60(?!\x60)/g;
+
+function endOutsideInlineCode(node: TextNode, match: RegExpMatchArray) {
+  const start = match.index ?? 0;
+  const end = start + match[0].length;
+  for (const code of node.getTextContent().matchAll(INLINE_CODE)) {
+    const codeStart = code.index + code[1].length;
+    const codeEnd = code.index + code[0].length;
+    if (start < codeEnd && end > codeStart) return false;
+  }
+  return end;
+}
+
+// A wrapper can leave its neighboring code at the start of a split text
+// node. Lexical unescapes that node in place after matching the code. Hold
+// the literal payload until the surrounding native formats have been applied.
+const preservedCode = new WeakMap<LexicalNode, Map<string, string>>();
+let nextCodeId = 0;
+const PRESERVED_CODE = /!\uFDD0\d+\uFDD1!/;
+
+function preserveAdjacentCode(wrapper: TextNode, match: RegExpMatchArray) {
+  const start = match.index ?? 0;
+  const input = match.input ?? '';
+  const parent = wrapper.getParentOrThrow();
+  const neighbors = [
+    {
+      node: wrapper.getPreviousSibling(),
+      source: input.slice(0, start),
+      before: true,
+    },
+    {
+      node: wrapper.getNextSibling(),
+      source: input.slice(start + match[0].length),
+      before: false,
+    },
+  ];
+  for (const { node, source, before } of neighbors) {
+    // These are the as-yet unparsed siblings from Lexical's match split.
+    if (!source || !$isTextNode(node) || node.getTextContent() !== source)
+      continue;
+    const spans = source.matchAll(INLINE_CODE);
+    const span = before ? [...spans].at(-1) : spans.next().value;
+    if (!span || !/\\[!-/:-@[-\x60{-~]|&#\d+;/.test(span[2])) continue;
+
+    const codeStart = span.index + span[1].length;
+    const codeEnd = span.index + span[0].length;
+    const gap = before ? source.slice(codeEnd) : source.slice(0, codeStart);
+    if (/[^\s*_~=]/.test(gap)) continue;
+
+    let replacements = preservedCode.get(parent);
+    if (!replacements) {
+      replacements = new Map();
+      preservedCode.set(parent, replacements);
+    }
+    let token: string;
+    do {
+      // Punctuation at each edge behaves like a backtick for emphasis.
+      token = `!\uFDD0${nextCodeId++}\uFDD1!`;
+    } while (input.includes(token));
+    replacements.set(token, span[2]);
+    node.setTextContent(
+      source.slice(0, codeStart) + token + source.slice(codeEnd)
+    );
+  }
+}
+
+const PRESERVED_CODE_IMPORTER: TextMatchTransformer = {
+  dependencies: [],
+  getEndIndex: (node, match) =>
+    preservedCode.get(node.getParentOrThrow())?.has(match[0])
+      ? (match.index ?? 0) + match[0].length
+      : false,
+  importRegExp: PRESERVED_CODE,
+  regExp: PRESERVED_CODE,
+  replace: (node, [token]) => {
+    const replacements = preservedCode.get(node.getParentOrThrow());
+    const content = replacements?.get(token);
+    if (content === undefined) return node;
+    replacements?.delete(token);
+    // Use a new node so Lexical's final Markdown unescape applies to the
+    // source node instead of collapsing backslashes in the code payload.
+    node.replace(
+      $createTextNode(content).setFormat(node.getFormat()).toggleFormat('code')
+    );
+  },
+  type: 'text-match',
+};
+
 function createHtmlTextFormatImporter(
   { format, openTag }: HtmlTextFormat,
   pattern?: RegExp,
@@ -127,9 +216,16 @@ function createHtmlTextFormatImporter(
 
   return {
     dependencies: [],
+    ...(styled ? { getEndIndex: endOutsideInlineCode } : {}),
     importRegExp: regExp,
     regExp,
     replace: (textNode: TextNode, match: RegExpMatchArray) => {
+      if (
+        styled &&
+        match[0].slice(0, openTag.length).toLowerCase() === openTag
+      ) {
+        preserveAdjacentCode(textNode, match);
+      }
       textNode.setTextContent(
         styled ? readStyledText(textNode, match[1]) : match[1]
       );
@@ -171,9 +267,12 @@ function applyStoredColors(node: TextNode, attributes: string) {
 
 const COLOR_SPAN_IMPORTER: TextMatchTransformer = {
   dependencies: [],
+  getEndIndex: endOutsideInlineCode,
   importRegExp: COLOR_SPAN,
   regExp: COLOR_SPAN,
-  replace: (node, [, attributes, content]) => {
+  replace: (node, match) => {
+    preserveAdjacentCode(node, match);
+    const [, attributes, content] = match;
     node.setTextContent(readStyledText(node, content));
     applyStoredColors(node, attributes);
     return node;
@@ -259,7 +358,23 @@ export function hasStoredTextColors(node: TextNode): boolean {
 function colorTag(node: TextNode, external: boolean): HtmlTagPair | undefined {
   if (node.hasFormat('code')) return undefined;
   const { color, highlight } = readTextStyleColors(node);
-  if (external) return highlight ? MARK_FORMAT : undefined;
+  if (external) {
+    if (!highlight) return undefined;
+    const previous = node.getPreviousSibling();
+    // Keep native delimiters open when the preceding code moved its trailing
+    // spaces outside the backticks and shares a format with this text.
+    if (
+      $isTextNode(previous) &&
+      previous.hasFormat('code') &&
+      /\s$/.test($readExportText(previous)) &&
+      (['bold', 'italic', 'strikethrough', 'highlight'] as const).some(
+        (format) => previous.hasFormat(format) && node.hasFormat(format)
+      )
+    ) {
+      return undefined;
+    }
+    return MARK_FORMAT;
+  }
 
   const colorAttribute = color ? ' data-color="' + color + '"' : '';
   const highlightAttribute =
@@ -356,6 +471,7 @@ export const HTML_TEXT_FORMAT_TRANSFORMERS = [
   HIGHLIGHT_RUN_IMPORTER,
   COLOR_SPAN_IMPORTER,
   HIGHLIGHT_MARK_IMPORTER,
+  PRESERVED_CODE_IMPORTER,
   LITERAL_ENTITY_IMPORTER,
 ];
 
@@ -370,5 +486,6 @@ export const EXTERNAL_HTML_TEXT_FORMAT_TRANSFORMERS = [
     /<mark(?: data-highlight="true")?>([^\r\n]*?)<\/mark>/i,
     true
   ),
+  PRESERVED_CODE_IMPORTER,
   LITERAL_ENTITY_IMPORTER,
 ];
