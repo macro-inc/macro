@@ -22,7 +22,7 @@ enum Reply {
     Same { already_in_target: bool },
 }
 
-/// Metered Gemini completions with provider-default thinking and no content
+/// Usage-recorded Gemini completions with provider-default thinking and no content
 /// telemetry: one prompt, a JSON part in, `{"text"}` or
 /// `{"already_in_target": true}` out. Takes Markdown or HTML directly.
 #[derive(Clone)]
@@ -47,7 +47,7 @@ impl Translator for GeminiTranslator {
         let input =
             serde_json::to_string(&Input { format, text: part }).map_err(std::io::Error::other)?;
         // Use the current model's defaults instead of carrying forward retired
-        // model-specific thinking parameters. Agent meters every HTTP attempt.
+        // model-specific thinking parameters. Agent records usage for every HTTP attempt.
         let raw = agent_loop::complete_with_params(
             Self::IDENTITY.model,
             &system,
