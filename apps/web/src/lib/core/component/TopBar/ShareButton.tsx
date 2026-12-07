@@ -2135,7 +2135,9 @@ export function ShareTrigger(props: {
           ? 'Share project'
           : inBlock
             ? 'This item has been shared with you.'
-            : `Share ${blockType()}`);
+            : blockType() === 'project'
+              ? 'Share folder'
+              : `Share ${blockType()}`);
     if (requests.count() === 0) return share;
     return `${share} · ${pendingRequestsLabel(requests.count())}`;
   };
