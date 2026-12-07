@@ -99,6 +99,7 @@ async fn shutdown_drains_executions() {
     let executions = lifecycle.executions.clone();
     SchedulingRuntime {
         router: Router::new(),
+        owned_actions: Arc::new(NoOwnedActions),
         lifecycle,
     }
     .shutdown()
@@ -117,6 +118,7 @@ async fn one_deadline_bounds_stalled_background_work() {
     let started = tokio::time::Instant::now();
     SchedulingRuntime {
         router: Router::new(),
+        owned_actions: Arc::new(NoOwnedActions),
         lifecycle,
     }
     .shutdown()
@@ -273,4 +275,25 @@ fn live_check_errors_leave_out_a_stored_owner() {
     }
     let timeout = live_check_error(&sqlx::Error::PoolTimedOut);
     assert!(format!("{timeout}").contains("PoolTimedOut"), "{timeout}");
+}
+
+/// Shutdown never reaches owner removal.
+struct NoOwnedActions;
+
+impl crate::rpc::OwnedActions for NoOwnedActions {
+    fn purge(
+        &self,
+        _: uuid::Uuid,
+        _: agent_harness_rpc::api::Owner,
+    ) -> futures::future::BoxFuture<'_, anyhow::Result<shared_entity_registry::OwnedPurgeOutcome>>
+    {
+        unreachable!("shutdown purges nothing")
+    }
+
+    fn delete_user(
+        &self,
+        _: agent_harness_rpc::api::MacroUserIdStr<'static>,
+    ) -> futures::future::BoxFuture<'_, anyhow::Result<()>> {
+        unreachable!("shutdown deletes nothing")
+    }
 }

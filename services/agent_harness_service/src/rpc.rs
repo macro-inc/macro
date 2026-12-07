@@ -80,7 +80,7 @@ impl<Connectors, Catalog, Auth> AgentConnections
     for connectors_inbound::axum_router::ConnectorsRouterState<Connectors, Catalog, Auth>
 where
     Connectors: connectors_core::service::ConnectionManagementService,
-    Catalog: connectors_core::service::ConnectorCatalogService,
+    Catalog: connectors_core::discovery::ConnectorCatalogService,
     Auth: macro_authorization_core::ports::MacroAuthorizationService,
 {
     fn remove_all(
