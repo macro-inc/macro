@@ -1,0 +1,31 @@
+crates/connector/connector/cli/src/bin/connector/client/check.rs
+  s_1a5630fb6b1aed::t_1bf1af63e018a9 1
+crates/connector/connector/cli/src/bin/connector/client.rs
+  s_1a5630fb6b1aed::t_1bf1af63e018a9 18
+crates/connector/connector/INTERFACE_CHANGES.md
+  s_1a5630fb6b1aed::t_1bf1af63e018a9 4,22
+crates/connector/connector/AGENTS.md
+  s_1a5630fb6b1aed::t_1bf1af63e018a9 23
+crates/connector/connector/cli/src/bin/connector/client/test.rs
+  s_1a5630fb6b1aed::t_1bf1af63e018a9 52
+crates/connector/connector/core/MUTANTS.md
+  s_1a5630fb6b1aed::t_1bf1af63e018a9 6,51
+crates/connector/connector/cli/CLIENT.md
+  s_1a5630fb6b1aed::t_1bf1af63e018a9 49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8f62ae485be8c7aa01bbda80549084dc16c1c8a5",
+  "prompts": {},
+  "sessions": {
+    "s_1a5630fb6b1aed": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "850d8b5b-abf3-48cb-92d0-07961e413e05",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
