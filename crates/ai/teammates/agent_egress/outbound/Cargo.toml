@@ -49,4 +49,8 @@ bot_id = { workspace = true, features = ["test-utils"] }
 bytes = { workspace = true }
 connectors_outbound = { workspace = true, features = ["test-fakes"] }
 futures = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry_sdk = { workspace = true, features = ["trace"] }
 tokio = { workspace = true, features = ["macros", "rt"] }
+tracing-opentelemetry = { workspace = true }
+tracing-subscriber = { workspace = true }

@@ -29,6 +29,7 @@ futures = { workspace = true }
 http = { workspace = true }
 macro_env = { workspace = true }
 macro_env_var = { workspace = true, optional = true }
+macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
 mcp_toolset = { workspace = true }
 oauth2 = { version = "5.0", default-features = false }
@@ -52,5 +53,9 @@ connector_testkit = { workspace = true }
 uuid = { workspace = true }
 axum = { workspace = true }
 macro_db_migrator = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry_sdk = { workspace = true, features = ["trace"] }
 rmcp = { workspace = true, features = ["server"] }
 tokio = { workspace = true, features = ["io-util", "test-util"] }
+tracing-opentelemetry = { workspace = true }
+tracing-subscriber = { workspace = true }

@@ -102,6 +102,12 @@ impl Forwarder for ReqwestForwarder {
         // socket is not one; the cost is trailers, which neither MCP nor git
         // sends.
         let trusted_call = request.extensions().get::<TrustedServiceCall>().is_some();
+        let mut request = request;
+        if trusted_call {
+            // Macro's own service joins this trace; its proxy keeps the
+            // context from the vendor. Third parties get none of ours.
+            macro_tower_layers::inject_trace_headers(request.headers_mut());
+        }
         let request = request.map(|body| reqwest::Body::wrap_stream(BodyDataStream::new(body)));
         let request = reqwest::Request::try_from(request).map_err(|error| {
             EgressError::Internal(rootcause::report!("request is not sendable: {error}"))

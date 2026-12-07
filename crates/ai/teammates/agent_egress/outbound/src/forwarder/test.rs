@@ -225,3 +225,57 @@ fn the_connector_service_is_https_outside_local() {
         .is_ok()
     );
 }
+
+/// A call to Macro's connector service carries this trace's context, so its
+/// proxy span joins the caller's trace; a third party's call is given none.
+#[tokio::test]
+async fn a_marked_call_carries_the_callers_trace_context() {
+    use opentelemetry::trace::{TraceContextExt as _, TracerProvider as _};
+    use tracing::Instrument as _;
+    use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    opentelemetry::global::set_text_map_propagator(
+        opentelemetry_sdk::propagation::TraceContextPropagator::new(),
+    );
+    let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder().build();
+    let subscriber = tracing_subscriber::registry()
+        .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
+    let _subscriber = tracing::subscriber::set_default(subscriber);
+    tracing::callsite::rebuild_interest_cache();
+
+    let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+    let recorded = Arc::clone(&seen);
+    let router = Router::new().route(
+        "/",
+        get(move |headers: http::HeaderMap| async move {
+            recorded.lock().unwrap().push(
+                headers
+                    .get("traceparent")
+                    .and_then(|value| value.to_str().ok())
+                    .map(str::to_owned),
+            );
+            "reached"
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    let forwarder = with_connector_service(port);
+    let local = ReqwestForwarder::new(AddressPolicy::AnyAddress).unwrap();
+    let url = format!("http://localhost:{port}/");
+
+    let span = tracing::info_span!("caller");
+    let trace_id = span.context().span().span_context().trace_id().to_string();
+    async {
+        forwarder.forward(trusted_request(&url)).await.unwrap();
+        local.forward(get_request(&url)).await.unwrap();
+    }
+    .instrument(span)
+    .await;
+
+    let seen = seen.lock().unwrap().clone();
+    let trusted = seen[0].as_deref().expect("the connector service is traced");
+    assert!(trusted.contains(&trace_id), "{trusted} in {trace_id}");
+    assert_eq!(seen[1], None, "a third party gets no trace context");
+}

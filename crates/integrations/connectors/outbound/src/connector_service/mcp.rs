@@ -5,6 +5,10 @@
 //! transport mints the bearer for every request it sends rather than once
 //! at dial: [`FreshBearer`] wraps the rmcp HTTP client and asks the token
 //! cache, which hands back the same token until a minute before it expires.
+//!
+//! Every request carries W3C trace context so the service's proxy span joins
+//! the caller's trace: a message's own `_meta` context where it has one, else
+//! the span that dialed (rmcp sends from its own task, outside any span).
 
 use connectors_core::tokens::{ConnectorTokens, TokenSubject};
 use futures::stream::BoxStream;
@@ -24,6 +28,9 @@ use std::sync::Arc;
 use std::time::Duration;
 use url::Url;
 
+/// The W3C trace context headers, as `_meta` keys too (SEP-414).
+const TRACE_HEADERS: [&str; 3] = ["traceparent", "tracestate", "baggage"];
+
 /// How long opening a session (the `initialize` exchange) may take.
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(30);
 
@@ -33,10 +40,14 @@ pub(crate) struct FreshBearer {
     http: reqwest::Client,
     tokens: Arc<dyn ConnectorTokens>,
     subject: Arc<TokenSubject>,
+    /// The span the session was dialed in, whose trace a request without
+    /// its own context joins.
+    origin: tracing::Span,
 }
 
 impl FreshBearer {
-    /// Requests through `http`, each with a token for `subject`.
+    /// Requests through `http`, each with a token for `subject`, in the
+    /// trace of the span current now.
     pub(crate) fn new(
         http: reqwest::Client,
         tokens: Arc<dyn ConnectorTokens>,
@@ -46,7 +57,36 @@ impl FreshBearer {
             http,
             tokens,
             subject: Arc::new(subject),
+            origin: tracing::Span::current(),
         }
+    }
+
+    /// `headers` with trace context: `message`'s own `_meta` context, else
+    /// the dialing span's.
+    fn traced(
+        &self,
+        message: Option<&ClientJsonRpcMessage>,
+        mut headers: HashMap<HeaderName, HeaderValue>,
+    ) -> HashMap<HeaderName, HeaderValue> {
+        let meta = message
+            .and_then(|message| serde_json::to_value(message).ok())
+            .map(|value| value["params"]["_meta"].clone());
+        for name in TRACE_HEADERS {
+            if let Some(value) = meta
+                .as_ref()
+                .and_then(|meta| meta[name].as_str())
+                .and_then(|value| HeaderValue::from_str(value).ok())
+            {
+                headers.insert(HeaderName::from_static(name), value);
+            }
+        }
+        let mut origin = http::HeaderMap::new();
+        self.origin
+            .in_scope(|| macro_tower_layers::inject_trace_headers(&mut origin));
+        for (name, value) in &origin {
+            headers.entry(name.clone()).or_insert_with(|| value.clone());
+        }
+        headers
     }
 
     /// The bearer for the next request. A failed mint fails the request
@@ -77,6 +117,7 @@ impl StreamableHttpClient for FreshBearer {
         custom_headers: HashMap<HeaderName, HeaderValue>,
     ) -> Result<StreamableHttpPostResponse, StreamableHttpError<Self::Error>> {
         let bearer = self.bearer().await?;
+        let custom_headers = self.traced(Some(&message), custom_headers);
         self.http
             .post_message(uri, message, session_id, Some(bearer), custom_headers)
             .await
@@ -92,6 +133,7 @@ impl StreamableHttpClient for FreshBearer {
         max_sse_event_size: usize,
     ) -> Result<StreamableHttpPostResponse, StreamableHttpError<Self::Error>> {
         let bearer = self.bearer().await?;
+        let custom_headers = self.traced(Some(&message), custom_headers);
         self.http
             .post_message_with_max_sse_event_size(
                 uri,
@@ -112,6 +154,7 @@ impl StreamableHttpClient for FreshBearer {
         custom_headers: HashMap<HeaderName, HeaderValue>,
     ) -> Result<(), StreamableHttpError<Self::Error>> {
         let bearer = self.bearer().await?;
+        let custom_headers = self.traced(None, custom_headers);
         self.http
             .delete_session(uri, session_id, Some(bearer), custom_headers)
             .await
@@ -126,6 +169,7 @@ impl StreamableHttpClient for FreshBearer {
         custom_headers: HashMap<HeaderName, HeaderValue>,
     ) -> Result<BoxStream<'static, Result<Sse, SseError>>, StreamableHttpError<Self::Error>> {
         let bearer = self.bearer().await?;
+        let custom_headers = self.traced(None, custom_headers);
         self.http
             .get_stream(uri, session_id, last_event_id, Some(bearer), custom_headers)
             .await
@@ -141,6 +185,7 @@ impl StreamableHttpClient for FreshBearer {
         max_sse_event_size: usize,
     ) -> Result<BoxStream<'static, Result<Sse, SseError>>, StreamableHttpError<Self::Error>> {
         let bearer = self.bearer().await?;
+        let custom_headers = self.traced(None, custom_headers);
         self.http
             .get_stream_with_max_sse_event_size(
                 uri,

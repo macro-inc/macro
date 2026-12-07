@@ -139,13 +139,17 @@ impl Connections for FakeService {
         Err(ServiceError::NotFound)
     }
 
-    async fn disconnect(&self, _user: &MacroUserId, id: &ConnectionId) -> ServiceResult<()> {
+    async fn disconnect(
+        &self,
+        _user: &MacroUserId,
+        id: &ConnectionId,
+    ) -> ServiceResult<connector_core::model::RevokeOutcome> {
         let mut state = self.state();
         if state.failing_disconnects {
             return Err(ServiceError::Unavailable);
         }
         state.disconnected.push(id.0.clone());
-        Ok(())
+        Ok(connector_core::model::RevokeOutcome::Revoked)
     }
 }
 
@@ -864,4 +868,73 @@ async fn dialing_a_rest_connection_serving_mcp_sends_the_override(pool: PgPool) 
     let (authorization, base) = received.await.unwrap();
     assert_eq!(authorization.as_deref(), Some("Bearer token-1"));
     assert_eq!(base.as_deref(), Some("https://mcp.linear.app"));
+}
+
+/// An in-process session's requests carry the trace of the span that
+/// dialed it: rmcp sends from its own task, so the proxy span would
+/// otherwise start a trace of its own.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn dialing_carries_the_dialers_trace_context(pool: PgPool) {
+    use axum::routing::post;
+    use opentelemetry::trace::{TraceContextExt as _, TracerProvider as _};
+    use tracing::Instrument as _;
+    use tracing_opentelemetry::OpenTelemetrySpanExt as _;
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    opentelemetry::global::set_text_map_propagator(
+        opentelemetry_sdk::propagation::TraceContextPropagator::new(),
+    );
+    let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder().build();
+    let subscriber = tracing_subscriber::registry()
+        .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
+    let _subscriber = tracing::subscriber::set_default(subscriber);
+    tracing::callsite::rebuild_interest_cache();
+
+    let (sender, received) = tokio::sync::oneshot::channel();
+    let sender = Arc::new(Mutex::new(Some(sender)));
+    let router = axum::Router::new().route(
+        "/connections/conn_mcp/proxy/",
+        post(move |headers: http::HeaderMap| async move {
+            if let Some(sender) = sender.lock().unwrap().take() {
+                let _ = sender.send(
+                    headers
+                        .get("traceparent")
+                        .and_then(|value| value.to_str().ok())
+                        .map(str::to_owned),
+                );
+            }
+            http::StatusCode::UNAUTHORIZED
+        }),
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+    store(&pool, "conn_mcp", "notion-mcp", "notion").await;
+    let source = ConnectorServiceSource::new(
+        Arc::new(FakeService::with_catalog()),
+        Arc::new(CountingTokens::default()),
+        ConnectorConnectionsRepo::new(pool.clone()),
+        ConnectorServiceSettings {
+            service_url: Url::parse(&format!("http://127.0.0.1:{port}")).unwrap(),
+            app_origin: Url::parse(APP_ORIGIN).unwrap(),
+        },
+        reqwest::Client::new(),
+    );
+    let mcp = source.connections(&owner()).await.unwrap()[0]
+        .mcp
+        .clone()
+        .unwrap();
+
+    let span = tracing::info_span!("chat");
+    let trace_id = span.context().span().span_context().trace_id().to_string();
+    assert!(mcp.dial().instrument(span).await.is_err());
+
+    let traceparent = received.await.unwrap().expect("the request is traced");
+    assert!(
+        traceparent.contains(&trace_id),
+        "{traceparent} in {trace_id}"
+    );
 }
