@@ -119,7 +119,7 @@ never starts a provider automatically. Calendar connections never offer IMAP.
 On phones the chooser is the standard drawer with **Cancel** pinned in its
 footer. Choose a provider or Cancel; closing the owning view ends the dialog.
 
-Selecting **Other email (IMAP / SMTP)** replaces the chooser with the IMAP form
+Selecting **Other** replaces the chooser with the IMAP form
 once the form is ready. The form shows the signed-in address and discovers its
 servers. For Google- and Microsoft-hosted mailboxes it offers consent first
 when available, passing that address as the sign-in hint; **Use an app password
