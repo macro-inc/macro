@@ -131,6 +131,7 @@ jobs:
               - 'apps/web/src/components/gantt/**'
             pptx_changed:
               - 'apps/web/tests/engines/pptx/**'
+              - 'apps/web/scripts/sandboxed-frame-bundle.ts'
               - 'apps/web/src/features/block-pptx/**'
               - 'apps/web/src/lib/core/pptx-engine/**'
               - 'apps/web/src/lib/service-clients/service-sync/**'

@@ -688,7 +688,7 @@ pub(crate) fn paths_filter_against(base: Option<Expr<Str>>) -> Step<Use> {
 
 /// The `pptx_changed` filter: what the presentation editor browser suite
 /// builds and loads.
-const PPTX_PATHS: &str = "pptx_changed:\n  - 'apps/web/src/features/block-pptx/**'\n  - 'apps/web/src/lib/core/pptx-engine/**'\n  - 'apps/web/src/lib/service-clients/service-sync/**'\n  - 'crates/engines/pptx/pptx_engine/**'\n  - 'crates/engines/pptx/pptx_engine_wasm/**'\n  - 'crates/engines/font_db/**'\n  - 'services/sync_service/**'\n  - 'crates/types/models/macro_sync_service_jwt/**'\n  - 'crates/platform/telemetry/worker_rs_otel/**'\n  - 'packages/collaboration/**'\n  - 'apps/web/justfile'\n  - 'apps/web/scripts/cached-wasm-build.sh'\n  - 'apps/web/scripts/wasm-cache-key.ts'\n  - 'package.json'\n  - 'bun.lock'\n  - 'Cargo.toml'\n  - 'Cargo.lock'\n  - 'rust-toolchain.toml'\n";
+const PPTX_PATHS: &str = "pptx_changed:\n  - 'apps/web/tests/engines/pptx/**'\n  - 'apps/web/scripts/sandboxed-frame-bundle.ts'\n  - 'apps/web/src/features/block-pptx/**'\n  - 'apps/web/src/lib/core/pptx-engine/**'\n  - 'apps/web/src/lib/service-clients/service-sync/**'\n  - 'crates/engines/pptx/pptx_engine/**'\n  - 'crates/engines/pptx/pptx_engine_wasm/**'\n  - 'crates/engines/font_db/**'\n  - 'services/sync_service/**'\n  - 'crates/types/models/macro_sync_service_jwt/**'\n  - 'crates/platform/telemetry/worker_rs_otel/**'\n  - 'packages/collaboration/**'\n  - 'apps/web/justfile'\n  - 'apps/web/scripts/cached-wasm-build.sh'\n  - 'apps/web/scripts/wasm-cache-key.ts'\n  - 'package.json'\n  - 'bun.lock'\n  - 'Cargo.toml'\n  - 'Cargo.lock'\n  - 'rust-toolchain.toml'\n";
 
 /// The `suite_changed` filter: the files that decide how `Main Tests` runs
 /// the web suites.
@@ -973,7 +973,7 @@ fn run_pptx_browser_tests() -> Step<Run> {
 fn upload_pptx_browser_results() -> Step<Use> {
     steps::upload_artifact(
         "pptx-browser-test-results",
-        xtask_paths::runtime_path!("apps/web/src/features/block-pptx/browser-test/test-results"),
+        xtask_paths::runtime_path!("apps/web/tests/engines/pptx/test-results"),
     )
     .add_with(("if-no-files-found", "ignore"))
     .add_with(("retention-days", 7))

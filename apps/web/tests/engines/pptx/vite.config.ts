@@ -5,6 +5,7 @@ import solidPlugin from 'vite-plugin-solid';
 import solidSvg from 'vite-plugin-solid-svg';
 import wasm from 'vite-plugin-wasm';
 import tsconfigPaths from 'vite-tsconfig-paths';
+import { sandboxedFrameBundle } from '../../../scripts/sandboxed-frame-bundle.ts';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
 const webDirectory = fileURLToPath(new URL('../../../', import.meta.url));
@@ -29,6 +30,8 @@ export default defineConfig({
     solidSvg({ defaultAsComponent: true }),
     tsconfigPaths({ projects: [`${webDirectory}/tsconfig.json`] }),
     tailwind(),
+    // The shared agent tool rows import the app's sandboxed frame.
+    sandboxedFrameBundle({ root: webDirectory, minify: false }),
     // Loro (collaboration) is a wasm singleton, as in the app's config.
     wasm(),
   ],
