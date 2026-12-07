@@ -1,8 +1,8 @@
 # agent_session
 
-The agent session entity every harness consumer talks to: lifecycle, control,
-sharing, the session log and queue, naming, archiving. Runtimes live in
-`agent_harness`/`agent_inmem`, the log fold in `crates/ai/folds/agent_fold`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md), [`cli`](cli/AGENTS.md).
+Every harness consumer uses this entity for lifecycle, control, sharing, logs,
+queues, naming and archiving. Runtimes are in `agent_harness` and `agent_inmem`.
+The log fold is in `crates/ai/folds/agent_fold`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md), [`cli`](cli/AGENTS.md).
 
 ## Gotchas
 
@@ -27,10 +27,8 @@ sharing, the session log and queue, naming, archiving. Runtimes live in
 - `modified_at` is list recency: bump it for user-visible work, requested
   metadata changes and warm claims, never runtime claims, recovery or system
   events. Wrap new list-field publishers in `SessionListRealtime`.
-- The harness publishes `opened` before provisioning the sandbox, so the
-  session reaches Home at once.
-- The search indexing lease's `granted_at` is the database clock and versions
-  every index write; never use a process clock.
+- The harness publishes `opened` before sandbox setup so sessions reach Home at once.
+- Version every search index write with the lease's database-clock `granted_at`.
 - `ReadAgentSession` folds the full history; raw log limits break replay and
   turn numbering.
 - `source` and `visibility` decide behavior; origin is descriptive. Only
@@ -44,7 +42,7 @@ sharing, the session log and queue, naming, archiving. Runtimes live in
 - A merged CRM record's old-id rows check as its survivor (`visible_crm_history`).
 - Activity summaries read only reader-visible labels;
   `disable-agent-activity-summary` is the kill switch.
-- An agent without HTTP MCP that refuses its MCP servers is opened again without them.
+- If an agent lacks HTTP MCP and refuses its MCP servers, reopen without them.
 
 Docs: [notifications](../../../../docs/design/agent-session-notifications.md),
 [alerts runbook](../../../../docs/runbooks/agent-sessions.md).
