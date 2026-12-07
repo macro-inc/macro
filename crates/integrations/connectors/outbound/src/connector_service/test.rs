@@ -415,7 +415,7 @@ async fn managed_callback_names_the_account(pool: PgPool) {
 }
 
 /// Confirming stores the connection, turned on, and answers it; a wrong
-/// code or another app's connection stores nothing.
+/// code stores nothing, and another app's flow stores that app.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../fixtures", scripts("users"))
@@ -478,19 +478,30 @@ async fn confirm_stores_the_connection(pool: PgPool) {
     assert_eq!(stored[0].name, "notion-mcp name");
     assert_eq!(stored[0].account_label, "conn_new@example.com");
 
-    assert!(
-        source
-            .confirm(&owner(), &app("notion"), "other", "code")
-            .await
-            .is_err()
-    );
+    // Another of the user's flows, brought back to Notion's completion:
+    // the service stored it under Linear, and so does Macro, as its
+    // `Connected` event would; the answer is the Linear connection.
+    let other = source
+        .confirm(&owner(), &app("notion"), "other", "code")
+        .await
+        .unwrap();
+    assert!(other.announce);
+    assert_eq!(other.connection.key, ConnectorKey::App(app("linear")));
+    assert_eq!(other.connection.source_id, "conn_linear");
+    let mut stored: Vec<_> = ConnectorConnectionsRepo::new(pool)
+        .list(&owner())
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| (row.app_slug, row.connection_id))
+        .collect();
+    stored.sort();
     assert_eq!(
-        ConnectorConnectionsRepo::new(pool)
-            .list(&owner())
-            .await
-            .unwrap()
-            .len(),
-        1
+        stored,
+        [
+            ("linear".to_owned(), "conn_linear".to_owned()),
+            ("notion".to_owned(), "conn_new".to_owned())
+        ]
     );
 }
 

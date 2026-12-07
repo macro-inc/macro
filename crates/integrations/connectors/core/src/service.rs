@@ -905,17 +905,21 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
         let (source, _) = self.designated(user, app).await?;
         // A native server finishes signing in on its OAuth callback, which
         // stores the grant itself and announces it; there is nothing left
-        // to record here.
-        let announce = source.kind() != SourceKind::Native
-            && source
+        // to record here. A hosted flow answers the app it connected, which
+        // is the one asked for unless the browser brought back another of
+        // the user's flows.
+        let (key, announce) = if source.kind() == SourceKind::Native {
+            (ConnectorKey::App(app.clone()), false)
+        } else {
+            let completed = source
                 .complete_connect(user, app, completion.as_ref())
                 .await
-                .map_err(refusal_error)?
-                .announce;
+                .map_err(refusal_error)?;
+            (completed.connection.key, completed.announce)
+        };
 
         // Another source being down cannot change whether this connection
         // counts, so the answer does not wait on it.
-        let key = ConnectorKey::App(app.clone());
         let snapshot = self.snapshot(user, SourceOutage::Skip).await?;
         let connection = Self::listing(user, &snapshot)
             .into_iter()

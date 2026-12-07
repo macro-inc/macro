@@ -288,8 +288,11 @@ impl ConnectorServiceSource {
     }
 
     /// Confirm the hosted flow `session` with its one-time `code`, store
-    /// the connection it made to `app`, and answer it, announced when this
-    /// stored it first.
+    /// the connection it made, and answer it, announced when this stored it
+    /// first. The connection is stored under its provider's app, as its
+    /// `Connected` event stores it, even when that isn't `app` (the user
+    /// finished another of their own flows): the service has stored it by
+    /// then, and the session doesn't say its app before it is confirmed.
     #[tracing::instrument(name = "connector_service.confirm", skip_all, fields(app = %app, connection_id = Empty), err)]
     pub(crate) async fn confirm(
         &self,
@@ -311,15 +314,19 @@ impl ConnectorServiceSource {
             })?;
         tracing::Span::current().record("connection_id", connection.id.0.as_str());
         let providers = self.providers_or_none().await;
-        if apps::app_of(&connection.provider).as_ref() != Some(app) {
+        let Some(connected) = apps::app_of(&connection.provider) else {
             return Err(rootcause::report!(
-                "the confirmed connection is to another app"
+                "the confirmed connection's provider is no app"
             ));
-        }
-        let announce = self.store(user, app, &connection, &providers).await?;
+        };
+        let announce = self.store(user, &connected, &connection, &providers).await?;
 
         let connection = self
-            .connection(app.clone(), &self.rows_for(user, app).await?, &providers)
+            .connection(
+                connected.clone(),
+                &self.rows_for(user, &connected).await?,
+                &providers,
+            )
             .ok_or_else(|| rootcause::report!("the stored connection disappeared"))?;
         Ok(Completed {
             connection,
