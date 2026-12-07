@@ -330,7 +330,8 @@ CloudWatch (us-east-1) ── GetMetricData, every 150 s ──▶ cloudwatch-me
 
 ```
 ALB ─▶ edge ─┬─ grafana.* ──▶ grafana ──▶ query-gateway ──▶ Loki, Mimir, Tempo
-             ├─ /v1/{traces,logs,metrics} ──▶ alloy-ingest ─┬─ logs, metrics ──▶ Loki, Mimir
+             ├─ /v1/{traces,logs,metrics} ──▶ alloy-ingest ─┬─ logs, metrics ──▶ Loki, Mimir (remote write)
+             │                                             ├─ delta metrics ──▶ Mimir (OTLP)
              │                                             └─ traces ──▶ alloy-sampler ──▶ Tempo
              ├─ /awsfirehose/api/v1/push ──▶ alloy-ingest ──▶ Loki
              └─ /api/v1/write, /loki/api/v1/push (basic auth) ──▶ Mimir, Loki

@@ -1,0 +1,45 @@
+// OTLP metrics, split by temporality. `otelcol.exporter.prometheus` drops
+// delta counts and histograms ("Metrics that use the delta aggregation
+// temporality" are dropped in its conversion), so those go to Mimir's OTLP
+// endpoint instead, which stores them as they come (`otel_native_delta_ingestion`
+// in backends/mimir.nix). Queries sum them with sum_over_time. Gauges and
+// cumulative metrics take the remote write path as before.
+otelcol.processor.filter "cumulative" {
+  error_mode = "ignore"
+  metrics {
+    metric = [`metric.aggregation_temporality == AGGREGATION_TEMPORALITY_DELTA`]
+  }
+  output { metrics = [otelcol.exporter.prometheus.metrics.input] }
+}
+
+otelcol.processor.filter "delta" {
+  error_mode = "ignore"
+  metrics {
+    metric = [`metric.aggregation_temporality != AGGREGATION_TEMPORALITY_DELTA`]
+  }
+  output { metrics = [otelcol.processor.transform.delta_names.input] }
+}
+
+// The names the remote write path gives (`_seconds`, `_bytes`, `_total`),
+// which Mimir's OTLP endpoint doesn't add here: it has one tenant, and the
+// derived metrics are stored without suffixes. So a sender's metric has one
+// name whichever path it takes, and in a local Prometheus too.
+otelcol.processor.transform "delta_names" {
+  error_mode = "ignore"
+  metric_statements {
+    context    = "metric"
+    statements = [
+      `set(metric.name, Concat([metric.name, "_seconds"], "")) where metric.unit == "s" and not IsMatch(metric.name, "_seconds$")`,
+      `set(metric.name, Concat([metric.name, "_bytes"], "")) where metric.unit == "By" and not IsMatch(metric.name, "_bytes$")`,
+      `set(metric.name, Concat([metric.name, "_total"], "")) where metric.type == METRIC_DATA_TYPE_SUM and metric.is_monotonic == true and not IsMatch(metric.name, "_total$")`,
+    ]
+  }
+  output { metrics = [otelcol.exporter.otlphttp.mimir_delta.input] }
+}
+
+// Mimir accepts a delta sample older than the series' last one within its
+// out-of-order window, so retries and parallel senders are safe.
+otelcol.exporter.otlphttp "mimir_delta" {
+  client { endpoint = "@MIMIR_OTLP@" }
+  sending_queue { queue_size = 256 }
+}
