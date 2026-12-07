@@ -24,7 +24,10 @@ impl McpConnection<NoSession> for Undialed {
         Err(rootcause::report!("not dialed in rule tests"))
     }
 
-    async fn upstream(&self) -> Result<Upstream, rootcause::Report> {
+    async fn upstream(
+        &self,
+        _context: &crate::tokens::CallContext,
+    ) -> Result<Upstream, rootcause::Report> {
         Err(rootcause::report!("not addressed in rule tests"))
     }
 }

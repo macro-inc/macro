@@ -5,6 +5,7 @@ use connectors_core::catalog::*;
 use connectors_core::models::*;
 use connectors_core::ports::*;
 use connectors_core::service::*;
+use connectors_core::tokens::CallContext;
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
 use std::sync::Arc;
@@ -434,7 +435,10 @@ async fn a_selected_app_is_permitted_and_reaches_its_upstream() {
     let scoped = connections.scoped(&Selection::Apps(vec![app("notion")]));
 
     let permitted = scoped.permit(&app_key("notion")).unwrap();
-    let upstream = connectors.upstream(permitted).await.unwrap();
+    let upstream = connectors
+        .upstream(permitted, &CallContext::default())
+        .await
+        .unwrap();
 
     assert_eq!(upstream.bearer(), Some("fake-token"));
 }

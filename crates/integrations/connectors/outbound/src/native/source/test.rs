@@ -2,6 +2,7 @@ use super::*;
 use crate::guarded_http::AddressPolicy;
 use crate::native::memory_store::MemoryStore;
 use crate::native::models::StoredCredentials;
+use connectors_core::tokens::CallContext;
 use macro_user_id::cowlike::CowLike;
 use oauth2::basic::BasicTokenType;
 use oauth2::{AccessToken, RefreshToken, StandardTokenResponse};
@@ -511,7 +512,11 @@ async fn an_app_does_not_complete_through_native() {
 async fn upstream(record: McpServerRecord) -> Result<Upstream, Report> {
     let fixture = holding(vec![record]);
     let connection = fixture.source.connections(&user()).await.unwrap().remove(0);
-    connection.mcp.unwrap().upstream().await
+    connection
+        .mcp
+        .unwrap()
+        .upstream(&CallContext::default())
+        .await
 }
 
 /// A live token goes to the proxy as the bearer, without touching the

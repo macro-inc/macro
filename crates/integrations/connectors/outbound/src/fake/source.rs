@@ -389,16 +389,28 @@ impl McpConnection<McpServer> for FakeMcp {
             .map_err(|error| rootcause::report!("fake MCP handshake failed: {error}"))
     }
 
-    async fn upstream(&self) -> Result<Upstream, rootcause::Report> {
+    /// Bearer `fake-token`, followed by `.agent-<id>`, `.session-<id>` and
+    /// `.routine-<id>` for each part of `context` the caller named, so a test
+    /// sees what reached the source.
+    async fn upstream(
+        &self,
+        context: &connectors_core::tokens::CallContext,
+    ) -> Result<Upstream, rootcause::Report> {
         let mut url = url::Url::parse("https://upstream.fake.test/mcp")
             .map_err(|error| rootcause::report!("{error}"))?;
         url.query_pairs_mut().append_pair("server", &self.name);
+        let mut bearer = "fake-token".to_owned();
+        for (part, id) in [
+            ("agent", context.agent_id),
+            ("session", context.agent_session_id),
+            ("routine", context.routine_id),
+        ] {
+            if let Some(id) = id {
+                bearer.push_str(&format!(".{part}-{id}"));
+            }
+        }
 
-        Ok(Upstream::new(
-            url,
-            Some("fake-token".to_owned()),
-            http::HeaderMap::new(),
-        ))
+        Ok(Upstream::new(url, Some(bearer), http::HeaderMap::new()))
     }
 }
 

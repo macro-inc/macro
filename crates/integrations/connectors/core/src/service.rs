@@ -15,6 +15,7 @@ use crate::ports::{
     SourceConnection, SourceKind, SourceRefusal,
 };
 use crate::resolve::{self, ConnectorServiceFlag, Resolution};
+use crate::tokens::CallContext;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::marker::PhantomData;
@@ -54,10 +55,12 @@ pub trait McpConnectionsService: Send + Sync + 'static {
     ) -> impl Future<Output = Self::Tools> + Send;
 
     /// The upstream call for the sandbox proxy. Takes proof the session may
-    /// reach a connection the user can use.
+    /// reach a connection the user can use, and the agent, session and
+    /// routine the call is part of.
     fn upstream(
         &self,
         permitted: Permitted<'_, Self::Server>,
+        context: &CallContext,
     ) -> impl Future<Output = Result<Upstream>> + Send;
 }
 
@@ -680,11 +683,15 @@ impl<Runtime: McpRuntime> McpConnectionsService for Connectors<Runtime> {
     }
 
     #[tracing::instrument(name = "connectors.upstream", skip_all, err, fields(connector = %permitted.key()))]
-    async fn upstream(&self, permitted: Permitted<'_, Runtime::Server>) -> Result<Upstream> {
+    async fn upstream(
+        &self,
+        permitted: Permitted<'_, Runtime::Server>,
+        context: &CallContext,
+    ) -> Result<Upstream> {
         permitted
             .handle()
             .connection()
-            .upstream()
+            .upstream(context)
             .await
             .map_err(refusal_error)
     }

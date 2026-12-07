@@ -39,7 +39,7 @@ use connectors_core::models::{
 use connectors_core::ports::{
     ApiConnection, GrantState, McpConnection, Source, SourceConnection, SourceKind, SourceRefusal,
 };
-use connectors_core::tokens::{ConnectorTokens, TokenSubject};
+use connectors_core::tokens::{CallContext, ConnectorTokens, TokenSubject};
 use http_body_util::BodyExt as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
@@ -577,8 +577,8 @@ impl ServiceConnection {
         Ok(url)
     }
 
-    fn subject(&self) -> TokenSubject {
-        TokenSubject::user(self.user.clone())
+    fn subject(&self, context: &CallContext) -> TokenSubject {
+        TokenSubject::acting(self.user.clone(), *context)
     }
 
     /// The service's answer to `request`, or the refusal its error means.
@@ -696,14 +696,17 @@ async fn read_limited(mut body: Body, limit: usize) -> Result<Option<Bytes>, Rep
 #[async_trait::async_trait]
 impl McpConnection<McpServer> for ServiceConnection {
     async fn dial(&self) -> Result<McpServer, Report> {
-        let client =
-            mcp::FreshBearer::new(self.mcp_http.clone(), self.tokens.clone(), self.subject());
+        let client = mcp::FreshBearer::new(
+            self.mcp_http.clone(),
+            self.tokens.clone(),
+            self.subject(&CallContext::default()),
+        );
         mcp::dial(client, &self.proxy_root()?).await
     }
 
     #[tracing::instrument(name = "connector_service.upstream", skip_all, fields(connection_id = %self.connection_id.0), err)]
-    async fn upstream(&self) -> Result<Upstream, Report> {
-        let token = self.tokens.token(&self.subject()).await?;
+    async fn upstream(&self, context: &CallContext) -> Result<Upstream, Report> {
+        let token = self.tokens.token(&self.subject(context)).await?;
         Ok(Upstream::new(
             self.proxy_root()?,
             Some(token.expose().to_owned()),

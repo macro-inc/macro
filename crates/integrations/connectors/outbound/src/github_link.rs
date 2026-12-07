@@ -342,7 +342,10 @@ impl McpConnection<McpServer> for GithubMcp {
             .into_rootcause()
     }
 
-    async fn upstream(&self) -> Result<Upstream, Report> {
+    async fn upstream(
+        &self,
+        _context: &connectors_core::tokens::CallContext,
+    ) -> Result<Upstream, Report> {
         let token = self.token()?;
         Ok(Upstream::new(
             self.server.clone(),

@@ -400,7 +400,11 @@ impl McpConnectionsService for NoConnector {
         panic!("unexpected toolset lookup")
     }
 
-    async fn upstream(&self, _: Permitted<'_, ()>) -> ConnectorResult<Upstream> {
+    async fn upstream(
+        &self,
+        _: Permitted<'_, ()>,
+        _: &connectors_core::tokens::CallContext,
+    ) -> ConnectorResult<Upstream> {
         panic!("unexpected upstream lookup")
     }
 }

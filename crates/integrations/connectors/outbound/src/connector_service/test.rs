@@ -588,13 +588,107 @@ async fn upstream_is_the_proxy_root_with_a_token(pool: PgPool) {
         .clone()
         .unwrap();
 
-    let upstream = mcp.upstream().await.unwrap();
+    let upstream = mcp.upstream(&CallContext::default()).await.unwrap();
     assert_eq!(
         upstream.url().as_str(),
         "http://connector.internal.example:18081/connections/conn_mcp/proxy/"
     );
     assert_eq!(upstream.bearer(), Some("token-1"));
-    assert_eq!(mcp.upstream().await.unwrap().bearer(), Some("token-2"));
+    assert_eq!(
+        mcp.upstream(&CallContext::default())
+            .await
+            .unwrap()
+            .bearer(),
+        Some("token-2")
+    );
+}
+
+/// The egress proxy's upstream carries the calling agent and session: two
+/// agents of one user get distinct tokens, each naming its agent and
+/// session, and a repeat call in one session reuses its cached token.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn upstream_tokens_carry_the_calling_agent_and_session(pool: PgPool) {
+    use crate::connector_tokens::{
+        Clock as _, SigningConnectorTokens, SystemClock, connector_token_audience,
+    };
+    use connector_token::{PemSigner, PublicKey, Verifier, generate_keypair};
+    use macro_env::Environment;
+    use uuid::Uuid;
+
+    const ISSUER: &str = "authentication-service-local.example.com";
+    let pair = generate_keypair().unwrap();
+    let audience = connector_token_audience(Environment::Local);
+    let verifier = Verifier::new(
+        ISSUER,
+        audience,
+        &[PublicKey {
+            kid: "local".to_owned(),
+            pem: pair.public_pem.clone(),
+        }],
+    )
+    .unwrap();
+    let tokens = SigningConnectorTokens::new(
+        PemSigner::from_pkcs8_pem("local", &pair.private_pem).unwrap(),
+        ISSUER,
+        audience,
+        Arc::new(SystemClock),
+    );
+    store(&pool, "conn_mcp", "notion-mcp", "notion").await;
+    let source = ConnectorServiceSource::new(
+        Arc::new(FakeService::with_catalog()),
+        Arc::new(tokens),
+        ConnectorConnectionsRepo::new(pool.clone()),
+        ConnectorServiceSettings {
+            service_url: Url::parse(SERVICE_URL).unwrap(),
+            app_origin: Url::parse(APP_ORIGIN).unwrap(),
+        },
+        reqwest::Client::new(),
+    );
+    let mcp = source.connections(&owner()).await.unwrap()[0]
+        .mcp
+        .clone()
+        .unwrap();
+    let context = |agent: Uuid, session: Uuid| CallContext {
+        agent_id: Some(agent),
+        agent_session_id: Some(session),
+        routine_id: None,
+    };
+    let (first, second) = (
+        context(Uuid::now_v7(), Uuid::now_v7()),
+        context(Uuid::now_v7(), Uuid::now_v7()),
+    );
+
+    let first_bearer = mcp
+        .upstream(&first)
+        .await
+        .unwrap()
+        .bearer()
+        .unwrap()
+        .to_owned();
+    let second_bearer = mcp
+        .upstream(&second)
+        .await
+        .unwrap()
+        .bearer()
+        .unwrap()
+        .to_owned();
+
+    assert_ne!(first_bearer, second_bearer);
+    for (bearer, context) in [(&first_bearer, first), (&second_bearer, second)] {
+        let now = SystemClock.now();
+        let claims = verifier.verify(bearer, now).unwrap();
+        assert_eq!(claims.sub, owner());
+        assert_eq!(claims.agent_id, context.agent_id);
+        assert_eq!(claims.agent_session_id, context.agent_session_id);
+        assert_eq!(claims.routine_id, None);
+    }
+    assert_eq!(
+        mcp.upstream(&first).await.unwrap().bearer(),
+        Some(first_bearer.as_str())
+    );
 }
 
 /// Removing disconnects each of the app's connections at the service, then

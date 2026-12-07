@@ -5,6 +5,7 @@ use crate::native::models::StoredCredentials;
 use axum::Router;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::post;
+use connectors_core::tokens::CallContext;
 use macro_user_id::cowlike::CowLike;
 use std::sync::Mutex;
 use tokio::sync::oneshot;
@@ -143,7 +144,12 @@ async fn a_link_github_refuses_is_held_but_not_authorized() {
     let connection = fixture.source.connections(&user()).await.unwrap().remove(0);
 
     assert_eq!(connection.grant, connectors_core::ports::GrantState::Dead);
-    let error = connection.mcp.unwrap().upstream().await.unwrap_err();
+    let error = connection
+        .mcp
+        .unwrap()
+        .upstream(&CallContext::default())
+        .await
+        .unwrap_err();
     assert_eq!(refusal(&error), Some(&SourceRefusal::NeedsReauth(github())));
 }
 
@@ -185,7 +191,12 @@ async fn the_proxy_gets_the_links_token() {
     let fixture = linked(LinkToken::Working("token".to_owned()), Vec::new());
     let connection = fixture.source.connections(&user()).await.unwrap().remove(0);
 
-    let upstream = connection.mcp.unwrap().upstream().await.unwrap();
+    let upstream = connection
+        .mcp
+        .unwrap()
+        .upstream(&CallContext::default())
+        .await
+        .unwrap();
 
     assert_eq!(upstream.url().as_str(), GITHUB_MCP_SERVER_URL);
     assert_eq!(upstream.bearer(), Some("token"));

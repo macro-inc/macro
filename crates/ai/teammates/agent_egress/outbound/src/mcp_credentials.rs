@@ -20,6 +20,7 @@ use {
     connectors_core::models::ConnectorsError, connectors_core::models::PermitRefused,
     connectors_core::models::Selection, connectors_core::models::Sought,
     connectors_core::models::Upstream, connectors_core::service::McpConnectionsService,
+    connectors_core::tokens::CallContext,
 };
 use {
     connectors_outbound::composition::McpConnections, connectors_outbound::composition::Permitted,
@@ -121,12 +122,17 @@ where
     /// The upstream a permitted connection is reached through.
     async fn upstream(
         &self,
+        caller: McpCaller,
         permitted: Permitted<'_>,
         connections: &McpConnections,
     ) -> Result<McpResolution, EgressError> {
         let key = permitted.key().clone();
         let key = &key;
-        match self.connections.upstream(permitted).await {
+        match self
+            .connections
+            .upstream(permitted, &call_context(caller))
+            .await
+        {
             Ok(upstream) => upstream_call(upstream).map(McpResolution::Connected),
             // The grant died between listing and reaching for it.
             Err(ConnectorsError::NeedsReauth(_)) => Ok(match key {
@@ -146,6 +152,7 @@ where
     async fn connected(
         &self,
         owner: &MacroUserIdStr<'static>,
+        caller: McpCaller,
         selection: &Selection,
         destination: &McpDestination,
     ) -> Result<McpResolution, EgressError> {
@@ -153,7 +160,7 @@ where
 
         let scoped = connections.scoped(selection);
         match scoped.permit(&key) {
-            Ok(permitted) => self.upstream(permitted, &connections).await,
+            Ok(permitted) => self.upstream(caller, permitted, &connections).await,
             Err(PermitRefused::OutOfScope) => Err(EgressError::OutOfScope),
             Err(PermitRefused::NotUsable(status)) => match key {
                 // No source reaches an app without the owner's own
@@ -172,6 +179,21 @@ where
                 },
             },
         }
+    }
+}
+
+/// Who a call is made for, as the connectors hear it: a session's agent and
+/// session, so a source minting per call (the connector service) names them
+/// in its credential and two agents of one owner never share one. The
+/// session's bound agent, never one the sandbox names.
+fn call_context(caller: McpCaller) -> CallContext {
+    match caller {
+        McpCaller::Session { agent, session } => CallContext {
+            agent_id: Some(agent.as_uuid()),
+            agent_session_id: Some(session.as_uuid()),
+            routine_id: None,
+        },
+        McpCaller::Account => CallContext::default(),
     }
 }
 
@@ -199,11 +221,11 @@ where
     async fn resolve(
         &self,
         owner: &MacroUserIdStr<'static>,
-        _caller: McpCaller,
+        caller: McpCaller,
         selection: &Selection,
         destination: &McpDestination,
     ) -> Result<McpResolution, EgressError> {
-        self.connected(owner, selection, destination)
+        self.connected(owner, caller, selection, destination)
             .await
             .inspect_err(log_fault)
     }

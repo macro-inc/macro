@@ -352,7 +352,10 @@ impl<S: McpServerStore> McpConnection<McpServer> for NativeMcp<S> {
 
     /// The stored bearer, refreshed and written back first if it is about to
     /// expire; no bearer for a server added without signing in.
-    async fn upstream(&self) -> Result<Upstream, Report> {
+    async fn upstream(
+        &self,
+        _context: &connectors_core::tokens::CallContext,
+    ) -> Result<Upstream, Report> {
         let url = Url::parse(&self.record.url)?;
         let access = server_access(&self.record, &self.http, self.store.clone()).await?;
         let bearer = match access {

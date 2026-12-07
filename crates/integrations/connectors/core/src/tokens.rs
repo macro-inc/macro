@@ -23,13 +23,34 @@ pub struct TokenSubject {
 impl TokenSubject {
     /// The user alone, with no agent, session or routine.
     pub fn user(user: MacroUserIdStr<'static>) -> Self {
+        Self::acting(user, CallContext::default())
+    }
+
+    /// The user, acting through the agent, session and routine `context`
+    /// names.
+    pub fn acting(user: MacroUserIdStr<'static>, context: CallContext) -> Self {
         Self {
             user,
-            agent_id: None,
-            agent_session_id: None,
-            routine_id: None,
+            agent_id: context.agent_id,
+            agent_session_id: context.agent_session_id,
+            routine_id: context.routine_id,
         }
     }
+}
+
+/// The agent, agent session and routine a call to a user's connection is
+/// part of, as far as the caller knows them: the egress proxy knows the
+/// session's agent and session, a routine its routine. A source that mints
+/// per call (the connector service) puts them in the token; the others
+/// ignore them. The default is the user alone.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub struct CallContext {
+    /// The agent acting for the user.
+    pub agent_id: Option<Uuid>,
+    /// The agent session the call is part of.
+    pub agent_session_id: Option<Uuid>,
+    /// The routine the call is part of.
+    pub routine_id: Option<Uuid>,
 }
 
 /// A minted connector token. `Debug` never prints it; read it only to put

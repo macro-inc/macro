@@ -367,7 +367,62 @@ async fn a_sandbox_reaches_an_app_on_its_agents_list() {
     assert_eq!(response.status(), StatusCode::ACCEPTED);
     let forwarded = forwarded_parts(&forwarded);
     assert_eq!(forwarded.uri.host(), Some("upstream.fake.test"));
-    assert_eq!(forwarded.headers[AUTHORIZATION], "Bearer fake-token");
+    let stamped = forwarded.headers[AUTHORIZATION].to_str().unwrap();
+    let agent = BotId::TEST_A.as_uuid();
+    assert!(
+        stamped.starts_with(&format!("Bearer fake-token.agent-{agent}.session-")),
+        "the upstream credential names the session's agent and session: {stamped}"
+    );
+}
+
+/// The owner's credential is minted for the calling agent and session: two
+/// agents of one owner get distinct credentials, an account outside any
+/// session the owner's alone.
+#[tokio::test]
+async fn the_upstream_credential_names_the_calling_agent_and_session() {
+    let fake = connectors();
+    let credentials = credentials(&fake);
+    let session = |agent| McpCaller::Session {
+        agent,
+        session: AgentSessionId::new(),
+    };
+    let first = session(BotId::TEST_A);
+    let second = session(BotId::TEST_B);
+    let resolved = |caller| {
+        let credentials = &credentials;
+        async move {
+            match credentials
+                .resolve(&owner(), caller, &Selection::All, &wiki())
+                .await
+                .unwrap()
+            {
+                McpResolution::Connected(call) => bearer(&call).unwrap(),
+                other => panic!("expected a connection, got {other:?}"),
+            }
+        }
+    };
+
+    let (first_bearer, second_bearer, account) = (
+        resolved(first).await,
+        resolved(second).await,
+        resolved(McpCaller::Account).await,
+    );
+
+    assert_ne!(first_bearer, second_bearer);
+    for (bearer, caller) in [(&first_bearer, first), (&second_bearer, second)] {
+        let McpCaller::Session { agent, session } = caller else {
+            unreachable!("both are sessions")
+        };
+        assert_eq!(
+            *bearer,
+            format!(
+                "fake-token.agent-{}.session-{}",
+                agent.as_uuid(),
+                session.as_uuid()
+            )
+        );
+    }
+    assert_eq!(account, "fake-token");
 }
 
 /// A sandbox cannot reach an app outside its agent's list, though the owner

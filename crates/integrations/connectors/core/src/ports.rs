@@ -11,6 +11,7 @@ use crate::models::{
     AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectCompletion, ConnectStep,
     ConnectingFor, ConnectorId, ConnectorKey, ServerUrl, Surfaces, Upstream,
 };
+use crate::tokens::CallContext;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
 
@@ -249,9 +250,10 @@ pub trait McpConnection<Server>: Send + Sync {
     async fn dial(&self) -> Result<Server, rootcause::Report>;
 
     /// The address and credential the egress proxy stamps onto a sandbox's
-    /// request, refreshed if it was about to expire. A grant that no longer
-    /// works fails with [`SourceRefusal::NeedsReauth`].
-    async fn upstream(&self) -> Result<Upstream, rootcause::Report>;
+    /// request, refreshed if it was about to expire, for a call made in
+    /// `context` (a source minting per call carries it in the credential).
+    /// A grant that no longer works fails with [`SourceRefusal::NeedsReauth`].
+    async fn upstream(&self, context: &CallContext) -> Result<Upstream, rootcause::Report>;
 }
 
 /// A connection that can call its app's REST API.
