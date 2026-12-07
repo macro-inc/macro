@@ -19,7 +19,8 @@ pub async fn get_project_for_search(
                 p."parentId" as parent_id,
                 p."createdAt"::timestamptz as created_at,
                 p."updatedAt"::timestamptz as updated_at,
-                p."deletedAt"::timestamptz as deleted_at
+                p."deletedAt"::timestamptz as deleted_at,
+                p.initiative_id
             FROM "Project" p
             WHERE id = $1
         "#,
@@ -35,6 +36,7 @@ pub async fn get_project_for_search(
             created_at: row.created_at,
             updated_at: row.updated_at,
             deleted_at: row.deleted_at,
+            initiative_id: row.initiative_id,
         })
     })
     .fetch_optional(db)
