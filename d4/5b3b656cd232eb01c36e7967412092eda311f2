@@ -1,0 +1,21 @@
+docs/architecture/connector-threat-model.md
+  s_6ecd304c1c782d::t_dbc71f7d151a96 85-94
+crates/connector/connector_client/src/events/test.rs
+  s_6ecd304c1c782d::t_dbc71f7d151a96 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d45b3b656cd232eb01c36e7967412092eda311f2",
+  "prompts": {},
+  "sessions": {
+    "s_6ecd304c1c782d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "14145039-7064-47cd-b478-ded08f7b1fe5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
