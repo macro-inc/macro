@@ -35,6 +35,8 @@ projections, and routed conversation detail.
   `channel.teamId`; rail and title menus keep `CHANNEL_ACTION_VIEW_CONTEXT`.
 - Open Live rows via `openChannelCallTab` with the call ID for pre-join (omit
   it only when already joined).
+- Give `rail/next/` section rows a scroll root only once `section-rows-scroll.ts`
+  reads their start (the virtualizer holds their height): a guessed start mounts rows it drops.
 
 ## Checks
 
@@ -42,6 +44,7 @@ From `apps/web`:
 
 - `bun run test src/features/channels-view src/lib/queries/channel src/lib/queries/soup/graphql/items.test.ts`
 - `bunx playwright test --config src/features/channel/Channel/browser-test/playwright.config.ts`
+- `bunx playwright test --config src/features/channels-view/components/rail/next/browser-test/playwright.config.ts` (under `tests/view-parity/isolated-network.sh ""` where the host network changes)
 
 Docs: `docs/agent-guide/channels.md`,
 [channels e2e guide](../../../tests/channels-e2e/AGENTS.md).
