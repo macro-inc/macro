@@ -46,8 +46,9 @@ and the synced `github_pull_request` record's status reached only the header chi
 `ChangesHost` gains an optional `pullRequestState`, and the controller's
 `handoffVisible` withholds the card while it is `merged` or `closed`. The session
 adapter combines GitHub's live state, read through the viewer's linked account, with
-the synced record the chip reads: a merge from either is final, otherwise the live
-read decides. Both are keyed by PR URL, so every agent
+the synced record the chip reads: a merge from either is final; otherwise the live
+read decides while its latest fetch reports a state, and the synced record when
+it fails or reports none. Both are keyed by PR URL, so every agent
 kind is covered, and both already refresh on the PR's realtime update.
 
 ## How it was found

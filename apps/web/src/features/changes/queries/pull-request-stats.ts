@@ -2,14 +2,19 @@ import { throwOnErr } from '@core/util/result';
 import { queryReadyGate } from '@queries/gate';
 import { authServiceClient } from '@service-auth/client';
 import { useQuery } from '@tanstack/solid-query';
-import type { Accessor } from 'solid-js';
+import { type Accessor, createMemo } from 'solid-js';
 import {
   parseGithubPrUrl,
   prDisplayName,
   prHtmlUrl,
   toGithubKey,
 } from '../../block-pr/util/prKey';
-import { parsePullRequestState } from '../core/pull-request';
+import {
+  type LivePullRequestState,
+  parsePullRequestState,
+  type ReportedPullRequestState,
+  rememberReportedState,
+} from '../core/pull-request';
 import { changesKeys } from './keys';
 
 export function pullRequestStatsQueryOptions(
@@ -68,7 +73,20 @@ export function createPullRequestStatsSource(
     pullRequestStatsQueryOptions(url(), captureId())
   );
   const stats = () => (query.isSuccess ? (query.data ?? undefined) : undefined);
-  // A failed refresh keeps the last state GitHub reported.
-  const state = () => (queryReadyGate(query) ? query.data?.state : undefined);
+  // A failed refresh, a new capture's first fetch, or a GitHub lookup that
+  // answers without a state keeps the last state reported for this PR.
+  const reported = createMemo<ReportedPullRequestState>(
+    (previous) =>
+      rememberReportedState(
+        previous,
+        url(),
+        queryReadyGate(query) ? query.data?.state : undefined
+      ),
+    { url: undefined, state: undefined }
+  );
+  const state = (): LivePullRequestState => ({
+    state: reported().state,
+    current: query.isSuccess && query.data?.state !== undefined,
+  });
   return { stats, state };
 }

@@ -15,14 +15,41 @@ export function parsePullRequestState(
 }
 
 /**
+ * GitHub's live read through the viewer's account: the last state it reported
+ * for the PR, and whether its latest fetch reported one.
+ */
+export interface LivePullRequestState {
+  state: PullRequestState | undefined;
+  current: boolean;
+}
+
+/**
  * One state from GitHub's live read and Macro's synced record, which refresh
  * independently. A merge is final on GitHub, so either source reporting it
- * wins; otherwise the live read, which can see a reopen, decides.
+ * wins. Otherwise a current live read, which can see a reopen, decides; when
+ * its latest fetch failed or reported no state, the synced record does.
  */
 export function combinePullRequestState(
-  live: PullRequestState | undefined,
+  live: LivePullRequestState,
   synced: PullRequestState | undefined
 ): PullRequestState | undefined {
-  if (live === 'merged' || synced === 'merged') return 'merged';
-  return live ?? synced;
+  if (live.state === 'merged' || synced === 'merged') return 'merged';
+  if (live.current) return live.state;
+  return synced ?? live.state;
+}
+
+/** The live state last reported for a PR URL, kept while a read reports none. */
+export interface ReportedPullRequestState {
+  url: string | undefined;
+  state: PullRequestState | undefined;
+}
+
+export function rememberReportedState(
+  previous: ReportedPullRequestState,
+  url: string | undefined,
+  reported: PullRequestState | undefined
+): ReportedPullRequestState {
+  if (reported !== undefined) return { url, state: reported };
+  if (previous.url === url) return previous;
+  return { url, state: undefined };
 }
