@@ -256,7 +256,7 @@ fn a_symlink_anywhere_on_the_path_is_refused() {
 /// Refuse `openat2` with `ENOSYS` on this thread, as systemd's
 /// `RestrictSUIDSGID` does for the daemon's unit (it can't inspect the
 /// call's flags).
-fn refuse_openat2_on_this_thread() {
+pub(in crate::guest) fn refuse_openat2_on_this_thread() {
     const OPENAT2: u32 = 437;
     let filter = [
         // The syscall's number.
