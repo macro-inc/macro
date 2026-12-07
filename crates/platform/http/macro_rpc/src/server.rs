@@ -59,6 +59,15 @@ pub struct ServerSettings {
     pub http2_keepalive_timeout: Duration,
     /// How long a TLS handshake may take before the connection is dropped.
     pub handshake_timeout: Duration,
+    /// How long a connection lives before the server asks its client to
+    /// reconnect (an HTTP/2 GOAWAY): a long-lived connection through a
+    /// layer-4 load balancer then re-spreads over new tasks, and a client
+    /// presents a re-issued certificate. `None`: as long as the client
+    /// keeps it.
+    pub max_connection_age: Option<Duration>,
+    /// After [`Self::max_connection_age`], how long calls in flight may run
+    /// on before the connection is dropped.
+    pub max_connection_age_grace: Duration,
 }
 
 impl Default for ServerSettings {
@@ -69,6 +78,8 @@ impl Default for ServerSettings {
             http2_keepalive_interval: Duration::from_secs(20),
             http2_keepalive_timeout: Duration::from_secs(10),
             handshake_timeout: Duration::from_secs(10),
+            max_connection_age: None,
+            max_connection_age_grace: Duration::from_secs(30),
         }
     }
 }
@@ -309,11 +320,28 @@ impl RpcServer {
         let connection =
             http2.serve_connection(TokioIo::new(io), TowerToHyperService::new(service));
         let mut connection = std::pin::pin!(connection);
+        let aged = async {
+            match self.settings.max_connection_age {
+                Some(age) => tokio::time::sleep(age).await,
+                None => std::future::pending().await,
+            }
+        };
         let result = tokio::select! {
             result = connection.as_mut() => result,
             () = shutdown.cancelled() => {
                 connection.as_mut().graceful_shutdown();
                 connection.await
+            }
+            () = aged => {
+                connection.as_mut().graceful_shutdown();
+                let grace = self.settings.max_connection_age_grace;
+                match tokio::time::timeout(grace, connection.as_mut()).await {
+                    Ok(result) => result,
+                    Err(_) => {
+                        tracing::debug!("rpc connection dropped after its age grace");
+                        Ok(())
+                    }
+                }
             }
         };
         if let Err(error) = result {
