@@ -27,7 +27,9 @@ block is
   stub (`runtime-1.js`; runtime 2 is `code_mode_assets::ARTIFACT_RUNTIME`,
   built from `packages/code-mode-sdk/src/artifact-runtime.ts`), the frame
   document, which stamps each page message with the person's gesture, and
-  Macro's stylesheet for pages (`styles-1.css`, with its font).
+  Macro's stylesheet for pages (`styles-1.css`, with its font), and the
+  components script (`components-1.js` and its `.gz`, generated from
+  `apps/web/src/features/artifact-components`; never edit them by hand).
 - `src/inbound/content_router.rs`: every request on a content host.
 - `src/domain/runtime_service.rs` (`ArtifactRuntimeApi` in
   `runtime_api.rs`, ports in `runtime_ports.rs`): the page credential,
@@ -81,6 +83,12 @@ block is
   `var(--series, …)`, which the series, status and priority classes set
   (`assets/test.rs` holds the existing ones); render a sample page in light,
   dark and at phone width before changing the look.
+- Change the components: edit the elements in
+  `apps/web/src/features/artifact-components`, then run
+  `bun run gen-artifact-components` in `apps/web`, which rewrites
+  `components-1.js`, its gzip and the SDK's catalog. Only add elements,
+  attributes and events; a change that would break a page loading it is a new
+  `components-<n>.js` in `assets::components_script`.
 - Accept a declaration a later phase enforces: lift its line in
   `manifest::validate_declares` together with the code that enforces it.
 - A new route a public visitor reaches: no credential, a per-address limit

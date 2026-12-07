@@ -205,7 +205,8 @@ Two kinds of host, both answered by DSS (`inbound/content_router.rs`):
   stable across versions. Paths are `/t/<token>/<path>` (an empty path or a
   directory is `index.html`), `/__macro/runtime/<n>.js`, and Macro's
   stylesheet `/__macro/styles/<n>.css` with its fonts under
-  `/__macro/fonts/` (see [Macro's look](#macros-look)).
+  `/__macro/fonts/`, and Macro's components script `/__macro/components/<n>.js`
+  (see [Macro's look](#macros-look)).
 - `frame.<content host>/<document id>`: Macro's frame document, the same for
   every artifact, which holds the page. Its script is
   `/__macro/frame/1.js`.
@@ -392,6 +393,29 @@ styles:
   Inter (`/__macro/fonts/inter-latin-1.woff2`, the Latin subset the app uses).
   A file only gains classes and tokens; a change that would break a page that
   links it is a new file (`2.css`), so a page keeps the look it linked.
+
+- **The components.** `/__macro/components/1.js`
+  (`domain/assets/components-1.js`, served gzipped to clients that take it,
+  since the content domain is outside DSS's compression layer) defines
+  `macro-*` custom elements that render the web app's own Solid components
+  (`apps/web/src/features/artifact-components`): buttons, menus, selects,
+  fields, dialogs and the rest of the shared library that has a standalone
+  contract. A page opts in with a `<script>` and writes them as HTML among its
+  own markup. Each element renders in light DOM (Kobalte's focus and
+  outside-click handling need one document) and takes the page's children as
+  slots, marked `data-macro-slot`; popups portal into one
+  `[data-macro-portals]` root at the end of `<body>`. The bundle carries the
+  app's design system compiled for exactly the modules it imports, with every
+  selector limited to what the elements render and never to the page's slotted
+  markup (plain prefixed selectors in `:where()`, no `@scope`, for the app's
+  browser floor), in a `macro-components` layer above `macro` and below
+  anything the page writes. Elements read the viewer's theme from the runtime's
+  tokens and `data-macro-theme`; they get no access of their own and call
+  nothing but the page's own `window.macro`, like any page script. The element
+  specs are the single source for the elements and for the SDK's
+  `ArtifactComponents` catalog agents read; both are generated and checked by
+  `bun run check-artifact-components` in `apps/web`. A file only gains
+  elements, attributes and events; a breaking change is a new `2.js`.
 
 The design came from the HTML code-mode preview's `macro:styles`, which the
 host inlines into the page; here the artifact's own origin serves it, the
