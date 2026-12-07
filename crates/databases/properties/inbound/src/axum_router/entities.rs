@@ -673,7 +673,7 @@ fn validate_bulk_option_request(
     request_body = BulkUpdateEntityPropertyOptionsRequest,
     responses(
         (status = 200, description = "Options updated; returns final ids per property", body = BulkUpdateEntityPropertyOptionsResponse),
-        (status = 400, description = "Invalid request, a property is not multi-select, or an option does not belong to its property"),
+        (status = 400, description = "Invalid request, invalid options, or DEPENDENCY_OPTION_DELTA_UNSUPPORTED for Blocked by/Blocking. Use PUT /properties/entities/{entity_type}/{entity_id}/{property_id} with add_ids/remove_ids for dependencies.", body = String, content_type = "text/plain"),
         (status = 403, description = "No edit access to the entity"),
         (status = 500, description = "Internal server error")
     ),
@@ -834,7 +834,7 @@ fn validate_bulk_entities_option_request(
     request_body = BulkUpdateEntitiesPropertyOptionsRequest,
     responses(
         (status = 200, description = "Per-entity results: each entity applied, skipped, or failed", body = BulkUpdateEntitiesPropertyOptionsResponse),
-        (status = 400, description = "Invalid request, the property is not multi-select, or an option does not belong to the property"),
+        (status = 400, description = "Invalid request, invalid options, or DEPENDENCY_OPTION_DELTA_UNSUPPORTED for Blocked by/Blocking. Use PUT /properties/entities/{entity_type}/{entity_id}/{property_id} with add_ids/remove_ids for dependencies.", body = String, content_type = "text/plain"),
         (status = 401, description = "Unauthenticated"),
         (status = 500, description = "Internal server error")
     ),
@@ -900,36 +900,35 @@ pub async fn bulk_update_entities_property_options<
         }
     }
 
-    if !receipts.is_empty() {
-        let outcomes = state
-            .properties_service
-            .bulk_update_entities_property_options(
-                &receipts,
-                property_id,
-                add_option_ids,
-                remove_option_ids,
-            )
-            .await?;
+    // Validate the shared property even when there are no authorized entities.
+    let outcomes = state
+        .properties_service
+        .bulk_update_entities_property_options(
+            &receipts,
+            property_id,
+            add_option_ids,
+            remove_option_ids,
+        )
+        .await?;
 
-        for (index, outcome) in granted_indices.into_iter().zip(outcomes) {
-            let entity_ref = &entities[index];
-            results[index] = Some(match outcome {
-                EntityOptionUpdateOutcome::Applied { option_ids } => BulkEntityOptionUpdateResult {
-                    entity_type: entity_ref.entity_type,
-                    entity_id: entity_ref.entity_id.clone(),
-                    status: BulkEntityOptionUpdateStatus::Applied,
-                    option_ids: Some(option_ids),
-                    error: None,
-                },
-                EntityOptionUpdateOutcome::Failed { message } => BulkEntityOptionUpdateResult {
-                    entity_type: entity_ref.entity_type,
-                    entity_id: entity_ref.entity_id.clone(),
-                    status: BulkEntityOptionUpdateStatus::Failed,
-                    option_ids: None,
-                    error: Some(message),
-                },
-            });
-        }
+    for (index, outcome) in granted_indices.into_iter().zip(outcomes) {
+        let entity_ref = &entities[index];
+        results[index] = Some(match outcome {
+            EntityOptionUpdateOutcome::Applied { option_ids } => BulkEntityOptionUpdateResult {
+                entity_type: entity_ref.entity_type,
+                entity_id: entity_ref.entity_id.clone(),
+                status: BulkEntityOptionUpdateStatus::Applied,
+                option_ids: Some(option_ids),
+                error: None,
+            },
+            EntityOptionUpdateOutcome::Failed { message } => BulkEntityOptionUpdateResult {
+                entity_type: entity_ref.entity_type,
+                entity_id: entity_ref.entity_id.clone(),
+                status: BulkEntityOptionUpdateStatus::Failed,
+                option_ids: None,
+                error: Some(message),
+            },
+        });
     }
 
     let results = results
