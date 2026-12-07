@@ -122,9 +122,7 @@ including underscores and other Markdown punctuation in it.
 Verify a bare App Store URL on desktop and mobile, a percent-encoded URL, a URL
 containing Markdown punctuation, a URL with `_` sent right after pasting it,
 and Remove link → send → reopen. Channel and
-Home previews remain display-only as described above. The backend-free browser
-check is in
-`apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/README.md`.
+Home previews remain display-only as described above.
 
 ## Block formatting
 
@@ -140,17 +138,12 @@ within a quote, then type after the paste and save the message; every pasted
 paragraph must still have the quote styling.
 Selections across adjacent quoted paragraphs preserve quoting too. A selection
 that includes unquoted paragraphs keeps the normal paste behavior.
-The backend-free quote check is documented in the Markdown browser-test README
-linked above.
 
 ## Query document ownership
 
 Switch between Home and Channels repeatedly, including after backgrounding the
 native app. Conversation queries must remain reusable: their operation names and
-serialized GraphQL documents must stay consistent. The backend-free desktop and
-iPhone WebKit regression is
-`bunx playwright test --config src/lib/urql-solid/browser-test/playwright.config.ts`
-from `apps/web`.
+serialized GraphQL documents must stay consistent.
 
 Data and loading state publish together, so automatic pagination observes the
 new page cursor before deciding whether to request another page.
@@ -562,9 +555,6 @@ document cards are off). In a composer or a document every card stays the
 document card. Posting an email card never shares the thread with the channel,
 and links in messages still unfurl only on hover. On a phone the cards are
 full width with one main action and a `More actions` sheet for the rest.
-
-To exercise them without a backend: `bunx playwright test --config
-src/features/agent-cards/browser-test/playwright.config.ts` from `apps/web`.
 
 ## Inline image actions
 
@@ -1302,9 +1292,6 @@ Visibility is conservative: moving a partly off-window pane without crossing
 either observer's visibility threshold can leave a now-visible reply unread
 until the next intersection update or an explicit mark-read action.
 
-The backend-free regression uses the real message read marker and channel
-virtualizer on desktop, phone, and tablet:
-`bunx playwright test --config src/features/notifications/browser-test/playwright.config.ts`.
 Check the last channel message with a long collapsed unread thread: at the bottom,
 the inline dot and accent border should be visible without a downward chip. With
 another unread thread above, an upward chip should remain and count only that offscreen thread.
@@ -2079,10 +2066,7 @@ channel you are not viewing: the row shows **1** without a reload, and opening t
 channel clears it. Then mention yourself in a thread reply, open the channel
 without the thread, and the count should stay.
 
-A backend-free cache regression runs on desktop and phone viewports:
-`bunx playwright test --config src/lib/queries/channel/browser-test/playwright.config.ts`.
-It uses the production normalized exchange, query adapter, and detail state with a
-controlled transport. Confirm a channel, type a draft, then fail a refresh with an
+Confirm a channel, type a draft, then fail a refresh with an
 uncoded GraphQL error: the draft stays, and the background retry recovers without
 a manual refresh. Deliver repeated empty
 cache projections: the composer must remain mounted. A fresh server absence must
