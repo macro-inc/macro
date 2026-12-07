@@ -18,6 +18,7 @@ import {
   RibbonSplitButton,
   RibbonStack,
   RibbonTextButton,
+  useInRibbonSheet,
 } from '@core/component/OfficeRibbon/controls';
 import {
   OfficeCommandSheet,
@@ -69,6 +70,7 @@ import TextItalic from '@icon/system/regular/text-italic.svg';
 import TextOutdent from '@icon/system/regular/text-outdent.svg';
 import TextStrikethrough from '@icon/system/regular/text-strikethrough.svg';
 import TextUnderline from '@icon/system/regular/text-underline.svg';
+import { Button } from '@ui/components/Button';
 import { createSignal, For, type JSX, mergeProps, Show } from 'solid-js';
 import { CHART_TYPES } from '../core/chart-builder';
 import type { SpreadsheetCell } from '../core/spreadsheet-document';
@@ -120,6 +122,43 @@ function runDeferred(
 ) {
   props.onCommand(command);
   props.onRestoreFocus?.();
+}
+
+/**
+ * A font size step: a small ribbon button, or in a phone sheet a plain one
+ * beside the size (a tile with a caption would split the stepper).
+ */
+function SizeStep(props: {
+  label: string;
+  disabled: boolean;
+  onClick: () => void;
+  children: JSX.Element;
+}) {
+  return (
+    <Show
+      when={useInRibbonSheet()}
+      fallback={
+        <RibbonButton
+          aria-label={props.label}
+          tooltip={props.label}
+          disabled={props.disabled}
+          onClick={() => props.onClick()}
+        >
+          {props.children}
+        </RibbonButton>
+      }
+    >
+      <Button
+        variant="ghost"
+        size="icon-lg"
+        aria-label={props.label}
+        disabled={props.disabled}
+        onClick={() => props.onClick()}
+      >
+        {props.children}
+      </Button>
+    </Show>
+  );
 }
 
 const MIN_FONT_SIZE = 8;
@@ -264,51 +303,52 @@ function FontGroup(props: SpreadsheetToolbarProps) {
               </For>
             )}
           </RibbonPopover>
-          <RibbonButton
-            aria-label="Decrease font size"
-            tooltip="Decrease font size"
-            disabled={props.readonly || size() <= MIN_FONT_SIZE}
-            onClick={() => setSize(size() - 1)}
-          >
-            <Minus />
-          </RibbonButton>
-          <input
-            aria-label="Font size"
-            title="Font size"
-            inputmode="numeric"
-            type="number"
-            min={MIN_FONT_SIZE}
-            max={MAX_FONT_SIZE}
-            value={size()}
-            disabled={props.readonly}
-            class="h-7 w-9 appearance-none rounded-md border border-edge-muted bg-input text-center text-ink text-xs outline-none focus:border-accent disabled:opacity-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
-            onChange={(event) => {
-              setSize(Number(event.currentTarget.value));
-              event.currentTarget.value = String(size());
-            }}
-            onKeyDown={(event) => {
-              event.stopPropagation();
-              if (event.key === 'Enter') {
-                event.preventDefault();
-                event.currentTarget.blur();
-                props.onRestoreFocus?.();
-              }
-              if (event.key === 'Escape') {
-                event.preventDefault();
+          {/* One row in a phone sheet too: − size + reads as a stepper. */}
+          <div class="flex items-center gap-0.5">
+            <SizeStep
+              label="Decrease font size"
+              disabled={props.readonly || size() <= MIN_FONT_SIZE}
+              onClick={() => setSize(size() - 1)}
+            >
+              <Minus />
+            </SizeStep>
+            <input
+              aria-label="Font size"
+              title="Font size"
+              inputmode="numeric"
+              type="number"
+              min={MIN_FONT_SIZE}
+              max={MAX_FONT_SIZE}
+              value={size()}
+              disabled={props.readonly}
+              class="h-7 w-9 appearance-none rounded-md border border-edge-muted bg-input text-center text-ink text-xs outline-none focus:border-accent disabled:opacity-50 [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              onChange={(event) => {
+                setSize(Number(event.currentTarget.value));
                 event.currentTarget.value = String(size());
-                event.currentTarget.blur();
-                props.onRestoreFocus?.();
-              }
-            }}
-          />
-          <RibbonButton
-            aria-label="Increase font size"
-            tooltip="Increase font size"
-            disabled={props.readonly || size() >= MAX_FONT_SIZE}
-            onClick={() => setSize(size() + 1)}
-          >
-            <Plus />
-          </RibbonButton>
+              }}
+              onKeyDown={(event) => {
+                event.stopPropagation();
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  event.currentTarget.blur();
+                  props.onRestoreFocus?.();
+                }
+                if (event.key === 'Escape') {
+                  event.preventDefault();
+                  event.currentTarget.value = String(size());
+                  event.currentTarget.blur();
+                  props.onRestoreFocus?.();
+                }
+              }}
+            />
+            <SizeStep
+              label="Increase font size"
+              disabled={props.readonly || size() >= MAX_FONT_SIZE}
+              onClick={() => setSize(size() + 1)}
+            >
+              <Plus />
+            </SizeStep>
+          </div>
         </RibbonRow>
         <RibbonRow>
           <ToggleButton

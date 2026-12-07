@@ -44,6 +44,9 @@ export interface Swatch {
  */
 const RibbonSheetContext = createContext(false);
 
+/** Whether a control is drawn in a phone sheet rather than the ribbon. */
+export const useInRibbonSheet = () => useContext(RibbonSheetContext);
+
 /**
  * Lays a tab's contents out for a phone sheet: the same tab components the
  * ribbon shows, as sections (group names as headers) of tiles in a wrapping
