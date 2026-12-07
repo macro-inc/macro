@@ -44,6 +44,7 @@ sharing, the session log and queue, naming, archiving. Runtimes live in
 - A merged CRM record's old-id rows check as its survivor (`visible_crm_history`).
 - Activity summaries read only reader-visible labels;
   `disable-agent-activity-summary` is the kill switch.
+- An agent without HTTP MCP that refuses its MCP servers is opened again without them.
 
 Docs: [notifications](../../../../docs/design/agent-session-notifications.md),
 [alerts runbook](../../../../docs/runbooks/agent-sessions.md).

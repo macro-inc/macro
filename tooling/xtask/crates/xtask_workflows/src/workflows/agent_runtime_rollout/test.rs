@@ -58,6 +58,9 @@ printf '{"TEAMMATES_OPERATOR_KEY":"%s-key"}' "$config""#,
             "-c",
             "export PATH=\"$STUB_BIN:$PATH\"\nexec bash \"$STUB_SCRIPT\"",
         ])
+        // CI's dev shell sets `BASH_ENV`, which would put the real `curl`
+        // back in front of the stand-in.
+        .env_remove("BASH_ENV")
         .env("STUB_BIN", directory)
         .env(
             "STUB_SCRIPT",

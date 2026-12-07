@@ -25,7 +25,7 @@ export function TimezoneSelect(props: {
   appearance?: 'default' | 'value' | 'ghost';
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  size?: 'sm' | 'md' | 'select';
+  size?: 'sm' | 'md';
   onPointerDownOutside?: ComboboxContentOptions['onPointerDownOutside'];
 }) {
   let triggerRef: HTMLButtonElement | undefined;
