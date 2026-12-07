@@ -86,7 +86,7 @@ pub async fn serve(host: EvalHost) -> anyhow::Result<SocketAddr> {
 }
 
 fn slides(query: &PresentationReadQuery) -> Option<Vec<usize>> {
-    (!query.slides.is_empty()).then(|| query.slides.iter().map(|&n| n as usize).collect())
+    (!query.slides.is_empty()).then(|| query.slides.iter().map(|n| n.get() as usize).collect())
 }
 
 async fn describe(
