@@ -1,0 +1,44 @@
+crates/ai/teammates/agent_egress/outbound/src/actor_mcp.rs
+  s_8a8b73a8233ad7::t_640d66f4ca01da 23,28-34,60,74,129-132,136-141,144-165
+crates/ai/teammates/agent_egress/outbound/src/actor_mcp/traced_client.rs
+  s_8a8b73a8233ad7::t_640d66f4ca01da 91-93,95,104,106-108,110,120,122-124,126,130-142
+  s_8a8b73a8233ad7::t_22ddccc30c89bc 25-30
+  s_8a8b73a8233ad7::t_1b9161c7b9a419 2-6,15-19,21-22,24,31-70,143-144
+crates/ai/teammates/agent_egress/outbound/src/actor_mcp/test.rs
+  s_8a8b73a8233ad7::t_3e5846ab284413 232-314
+crates/ai/sessions/agent_inmem/outbound/src/acp_mcp/test.rs
+  s_aa4ad8224b7b7f::t_46b80d4450834c 49-50,60,69,87-90,352-373
+  s_8a8b73a8233ad7::t_83020b8c6057b0 374-375
+crates/ai/sessions/agent_inmem/outbound/src/acp_mcp.rs
+  s_8a8b73a8233ad7::t_901ac401383570 28,32-33,245-246,430-431,444-451,474
+Cargo.lock
+  s_8a8b73a8233ad7::t_91c042f16831d8 1621,8023,14115,14118-14120
+crates/ai/sessions/agent_inmem/outbound/Cargo.toml
+  s_8a8b73a8233ad7::t_93d74f8b53072f 57
+crates/ai/sessions/agent_inmem/outbound/src/acp_mcp/origin.rs
+  s_aa4ad8224b7b7f::t_5e2b32d1f2bb97 1-139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "576f218e48860bc3987b0b1172ede351f26ed7e9",
+  "prompts": {},
+  "sessions": {
+    "s_8a8b73a8233ad7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8fdd3a31-31ce-4d8c-8c1f-b98f4f977c75",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_aa4ad8224b7b7f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f0216a94-ed55-4ef8-badf-fca55d4456dd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
