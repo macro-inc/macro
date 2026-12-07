@@ -632,16 +632,40 @@ test('a row’s agent line is a strip tucked under its card, narrower than it', 
 }) => {
   await page.goto('/');
   const run = row(page, 'suggestion-background');
-  const card = await run.locator('[data-suggestion-card]').boundingBox();
-  const line = await agentLine(run).boundingBox();
-  if (!card || !line) throw new Error('the row has no card or agent line');
+  await expect(agentLine(run)).toBeVisible();
+  // Both boxes in one read, with what is painted where they overlap.
+  const { card, line, onTop } = await run.evaluate((element) => {
+    const box = (selector: string) => {
+      const found = element.querySelector(selector);
+      if (!found) throw new Error(`the row has no ${selector}`);
+      return found.getBoundingClientRect();
+    };
+    const card = box('[data-suggestion-card]');
+    const line = box('[data-suggestion-agent]');
+    const top = document.elementFromPoint(
+      line.left + line.width / 2,
+      (line.top + card.bottom) / 2
+    );
 
-  expect(line.x).toBeGreaterThan(card.x);
-  expect(line.x + line.width).toBeLessThan(card.x + card.width);
+    return {
+      card: { left: card.left, right: card.right, bottom: card.bottom },
+      line: {
+        left: line.left,
+        right: line.right,
+        top: line.top,
+        bottom: line.bottom,
+      },
+      onTop: top?.closest('[data-suggestion-card]') !== null,
+    };
+  });
+
+  expect(line.left).toBeGreaterThan(card.left);
+  expect(line.right).toBeLessThan(card.right);
   // Its top edge is behind the card, so the two read as one piece.
-  expect(line.y).toBeLessThan(card.y + card.height);
-  expect(line.y + line.height).toBeGreaterThan(card.y + card.height);
-  // The card covers it: the line's text and button are below the card.
+  expect(line.top).toBeLessThan(card.bottom);
+  expect(line.bottom).toBeGreaterThan(card.bottom);
+  expect(onTop).toBe(true);
+  // What the line says and its button are below the card, in reach.
   await onLine(run, 'Run');
   await expect(requests(page)).toContainText('accept suggestion-background');
 });

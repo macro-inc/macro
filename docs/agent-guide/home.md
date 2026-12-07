@@ -358,9 +358,11 @@ each with its count: **Today** (everything that waits or runs), **To do** (the p
 (finished in the last day). Under them, **Routines** links **Ideas** (a dot
 when a routine was proposed since the last visit) and **Your routines**, both
 opening Agents → Routines. The page shows the chosen list under its name and
-the date as rows, each a filled card that starts closed at 60px: a tile in
+the date as rows, each a card that starts closed with a 60px head: a tile in
 the suggestion's own colour holding its glyph, a title that stands out, and
-one light line, cut where the row ends (hover shows the rest). Today sorts its rows into **High**, **Medium** and **Low**
+one light line, cut where the row ends (hover shows the rest). A row that
+waits or runs is filled a surface above the panel; any other row keeps only
+its border. Today sorts its rows into **High**, **Medium** and **Low**
 by how much each matters (the server's `importance`: 70 and up, 40 and up,
 the rest), each section under its name with how many of its rows wait, in
 the server's order; an empty section isn't shown. The sidebar's **Topics**

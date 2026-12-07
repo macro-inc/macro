@@ -768,13 +768,13 @@ export function SuggestionRow(props: SuggestionRowProps) {
           <div
             class={cn(
               'relative z-1 overflow-hidden rounded-[20px] border',
-              // A row put behind the person steps back into the panel.
-              settled() ? 'border-edge-muted' : 'border-edge bg-surface'
+              // A row that no longer waits steps back into the panel.
+              waiting() ? 'border-edge bg-surface' : 'border-edge-muted'
             )}
             data-suggestion-card
           >
             <div
-              class="flex min-h-15 min-w-0 items-start gap-3 py-2.5 pr-2.5 pl-3.5 has-focus-visible:bg-hover not-touch:hover:bg-hover"
+              class="flex min-h-15 min-w-0 items-start gap-3 py-2.5 pr-2.5 pl-3.5 group-has-focus-visible/suggestion:bg-hover not-touch:group-hover/suggestion:bg-hover"
               data-suggestion-head
             >
               <span class="flex h-10 shrink-0 items-center">

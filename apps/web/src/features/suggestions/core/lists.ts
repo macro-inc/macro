@@ -59,7 +59,6 @@ export function waits(entry: FeedEntry): boolean {
   );
 }
 
-/** How much a suggestion matters, as Today's sections name it. */
 /**
  * What one press of a row's tile does. The server marks done only what
  * taking up finishes, so a run that hasn't started and a reply still
@@ -73,6 +72,7 @@ export function checkAction(entry: FeedEntry): 'done' | 'dismiss' | undefined {
   return doneWhenTakenUp(entry.suggestion) ? 'done' : 'dismiss';
 }
 
+/** How much a suggestion matters, as Today's sections name it. */
 export type Priority = 'high' | 'medium' | 'low';
 
 const PRIORITIES: readonly Priority[] = ['high', 'medium', 'low'];
