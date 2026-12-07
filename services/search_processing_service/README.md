@@ -215,6 +215,10 @@ ENVIRONMENT=local KAFKA_BROKERS=localhost:9092 cargo run
 cargo run
 ```
 
+For a dev-targeting host run, load the three `INTERNAL_RPC_*` credentials from
+the dev config of the `search-processing-service` Doppler project. The shared
+`dev_personal` bundle supplies the remaining local environment settings.
+
 Override `SEARCH_EVENT_QUEUE` on a per-run basis (e.g. backfills onto a scratch queue) so you don't consume the shared dev queue:
 
 ```bash
