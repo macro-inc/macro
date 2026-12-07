@@ -304,6 +304,7 @@ export function createPresentationCollabSession(
       return;
     }
     if (!started) await start();
+    if (!disposed && state().t === 'ready') markSynced();
   }
 
   /** Seeds the shared presentation; `false` when this viewer can't. */
@@ -362,7 +363,6 @@ export function createPresentationCollabSession(
       return;
     }
     await accept(initial.value);
-    if (!disposed && state().t === 'ready') markSynced();
   }
 
   hydrate().catch((cause: unknown) => {
@@ -373,6 +373,7 @@ export function createPresentationCollabSession(
 
   onCleanup(() => {
     disposed = true;
+    markSynced();
     clearInterval(heartbeat);
     unwatchFormat();
     unsubscribeManager();
@@ -400,10 +401,14 @@ export function createPresentationCollabSession(
   return {
     state,
     mayRewrite: async () => {
+      if (!options.canEdit()) return false;
       await firstSync;
+      if (disposed) return false;
       await new Promise((resolve) => setTimeout(resolve, ALONE_SETTLE_MS));
       return (
         !disposed &&
+        state().t === 'ready' &&
+        options.canEdit() &&
         connection()?.source.status() === SyncSourceStatus.Connected &&
         awareness.remote().length === 0
       );

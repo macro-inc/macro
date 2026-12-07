@@ -113,6 +113,13 @@ function shapeText(page: Page, slideIndex: number, shape: number) {
   );
 }
 
+function firstSlideShapeX(page: Page, id: number) {
+  return page.evaluate(async (shapeId) => {
+    const outline = await window.pptxFixture.engine()?.outline();
+    return outline?.slides[0]?.shapes.find((shape) => shape.id === shapeId)?.x;
+  }, id);
+}
+
 function slideNotes(page: Page, slideIndex: number) {
   return page.evaluate(async (slideIndex) => {
     const engine = window.pptxFixture.engine();
@@ -456,6 +463,52 @@ test('an editor alone with the upgrade on moves a presentation to shared text, a
     .toBe(JSON.stringify(await sharedEntries(bob)));
   // Both edited shapes now leave their text to the shared texts.
   expect(await shapesHoldText(alice)).toBe(false);
+});
+
+test('undoing a move after an upgrade keeps another editor’s text', async ({
+  browser,
+}) => {
+  const documentId = newDocument();
+  const alice = await newPerson(browser);
+  await join(alice, documentId, 'alice', false, '&upgrade=1');
+  await expect.poll(() => sharedFormat(alice)).toBe('2');
+  expect(await shapesHoldText(alice)).toBe(true);
+
+  const bob = await newPerson(browser);
+  await join(bob, documentId, 'bob');
+  await alice.evaluate(async (title) => {
+    const engine = window.pptxFixture.engine();
+    if (!engine) throw new Error('Missing presentation engine');
+    const [slide] = (await engine.outline()).slides;
+    if (!slide) throw new Error('Missing first slide');
+    await engine.apply([
+      {
+        op: 'setTransform',
+        slide: slide.id,
+        shape: title.shape,
+        x: title.x + 8,
+      },
+    ]);
+  }, TITLE);
+  await expect.poll(() => firstSlideShapeX(bob, TITLE.shape)).toBe(TITLE.x + 8);
+  expect(await shapesHoldText(bob, [SUBTITLE])).toBe(true);
+  await typeInto(bob, SUBTITLE, ' (Bob)');
+  await expect
+    .poll(() => shapeText(alice, 0, SUBTITLE.shape))
+    .toMatch(/ \(Bob\)$/);
+
+  await alice.evaluate(async () => {
+    const engine = window.pptxFixture.engine();
+    if (!engine) throw new Error('Missing presentation engine');
+    await engine.undo();
+  });
+  for (const page of [alice, bob]) {
+    await expect.poll(() => firstSlideShapeX(page, TITLE.shape)).toBe(TITLE.x);
+    await expect
+      .poll(() => shapeText(page, 0, SUBTITLE.shape))
+      .toMatch(/ \(Bob\)$/);
+    expect(await shapesHoldText(page, [SUBTITLE])).toBe(false);
+  }
 });
 
 test('a presentation stays in format 1 while someone else, on any version, is in it', async ({

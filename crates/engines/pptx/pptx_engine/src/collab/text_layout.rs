@@ -100,23 +100,29 @@ pub(super) fn read_back(entry: &TextEntry) -> Option<TextBody> {
 /// Puts the shared bodies back into a shape fragment stored under
 /// `shape_key`. A placeholder whose text is gone gets an empty body.
 pub(super) fn join(doc: &mut XmlDoc, shape_key: &str, entries: &Entries) {
-    let placeholders: Vec<(NodeId, String)> = doc
-        .descendants(doc.root())
-        .into_iter()
-        .filter(|&n| doc.is(n, Ns::P, "txBody"))
-        .filter_map(|n| Some((n, doc.attr(n, PLACEHOLDER_ATTR)?.to_owned())))
-        .collect();
-    for (placeholder, item) in placeholders {
-        let body = entries
-            .text(&scoped(shape_key, &item))
-            .and_then(body_doc)
-            .or_else(|| XmlDoc::parse(EMPTY_BODY.as_bytes(), "txBody").ok());
+    for (node, item) in shape_bodies(doc) {
+        let placeholder = doc.attr(node, PLACEHOLDER_ATTR);
+        let entry = entries.text(&scoped(shape_key, placeholder.unwrap_or(&item)));
+        let body = if placeholder.is_some() {
+            entry
+                .and_then(body_doc)
+                .or_else(|| XmlDoc::parse(EMPTY_BODY.as_bytes(), "txBody").ok())
+        } else {
+            entry
+                .filter(|entry| {
+                    // An undo may restore the inline body that seeded shared
+                    // text. A different body is a genuine late format-1 write.
+                    entry.raw.as_bytes() == doc.fragment(node).to_bytes()
+                        && entry.body.hash() != entry.hash
+                })
+                .and_then(body_doc)
+        };
         let Some(body) = body else {
             continue;
         };
-        let node = doc.import_verbatim(&body, body.root());
-        doc.insert_before(placeholder, node);
-        doc.detach(placeholder);
-        doc.drop_redundant_ns_decls(node);
+        let new_node = doc.import_verbatim(&body, body.root());
+        doc.insert_before(node, new_node);
+        doc.detach(node);
+        doc.drop_redundant_ns_decls(new_node);
     }
 }

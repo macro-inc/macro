@@ -1093,6 +1093,11 @@ rendered, and edited by the Rust `pptx_engine` compiled to WebAssembly in a
 lazily created module worker, so the first open of a session pays a
 one-time ~6 MB module download.
 
+With `office-crdt-pptx-text` on, an editor opening a shared presentation in
+format 1 waits five seconds after syncing. It upgrades the room to shared
+rich text only while connected, alone, and able to edit. The editor keeps
+the upgrade outside local undo history.
+
 **PowerPoint** in the create menu (key **W**, Shift+W in a new split; also
 in project create menus and the mobile create sheet) makes a blank 16:9
 deck through `POST /documents/create_presentation` and opens it. It is

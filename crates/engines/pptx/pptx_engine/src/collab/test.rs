@@ -588,6 +588,52 @@ fn upgrading_moves_format_one_to_format_two() {
     );
 }
 
+#[test]
+fn moving_an_upgraded_shape_keeps_a_siblings_inline_body_out_of_the_edit() {
+    let (base, mut a, mut b) = peers();
+    a.upgrade_collab_layout().unwrap();
+    b.apply_collab_changes(&a.collab_changes().unwrap())
+        .unwrap();
+
+    let slide = a.slides()[0].id;
+    let moved = edit(
+        &mut a,
+        serde_json::json!([{ "op": "setTransform", "slide": slide, "shape": 2, "x": 20 }]),
+    );
+    let title = "/ppt/slides/slide1.xml|2";
+    let subtitle = "/ppt/slides/slide1.xml|3";
+    assert!(
+        moved
+            .iter()
+            .filter_map(CollabChange::entry)
+            .all(|c| c.container != container::SHAPES || c.key == title),
+        "{moved:#?}"
+    );
+    assert!(text_changes(&moved).is_empty());
+    assert_eq!(
+        a.collab_entries().unwrap().get(container::SHAPES, subtitle),
+        base.get(container::SHAPES, subtitle),
+    );
+
+    b.apply_collab_changes(&moved).unwrap();
+    let typed = edit(
+        &mut b,
+        serde_json::json!([{ "op": "insertText", "slide": slide, "shape": 2,
+            "at": { "paragraph": 0, "offset": 5 }, "text": " by B" }]),
+    );
+    a.apply_collab_changes(&typed).unwrap();
+    // Undo the move's string-map write. Its previous value holds the
+    // original inline seed, but B's independent rich-text delta still wins.
+    a.apply_collab_changes(&[EntryChange {
+        container: container::SHAPES.into(),
+        key: title.into(),
+        value: base.get(container::SHAPES, title).map(str::to_owned),
+    }
+    .into()])
+        .unwrap();
+    assert_eq!(texts(&mut a)[0], ["Title by B", "Body"]);
+}
+
 /// String-map changes keep their format-1 JSON, so peers on format 1 read
 /// the same messages as before.
 #[test]
@@ -717,6 +763,14 @@ fn a_late_format_one_write_after_an_upgrade_still_reads_and_heals() {
     assert_eq!(texts(&mut c)[0], ["Old", "Body"]);
     assert_eq!(texts(&mut a)[0], ["Old", "Body"]);
     assert_valid(&mut c);
+    let moved = edit(
+        &mut a,
+        serde_json::json!([{ "op": "setTransform", "slide": slide, "shape": 3, "x": 20 }]),
+    );
+    assert!(text_changes(&moved).is_empty(), "{moved:#?}");
+    c.apply_collab_changes(&moved).unwrap();
+    assert_eq!(texts(&mut c)[0], ["Old", "Body"]);
+
     let healed = edit(
         &mut a,
         serde_json::json!([{ "op": "insertText", "slide": slide, "shape": 2,

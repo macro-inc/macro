@@ -1,7 +1,7 @@
 //! Splitting package parts into collaborative entries.
 
 use super::text_layout::{self, SplitBody};
-use super::{KEY_SEPARATOR, Layout};
+use super::{Entries, KEY_SEPARATOR, Layout, container};
 use crate::error::Result;
 use crate::model::presentation::Presentation;
 use crate::model::shape::sp_tree;
@@ -24,6 +24,8 @@ pub(super) struct Decomposed {
     pub slides: Option<Vec<(String, String)>>,
     /// Text bodies of a slide's shapes in format 2: `(shape key|sp id, body)`.
     pub texts: Option<Vec<(String, SplitBody)>>,
+    /// Shapes kept in the representation they already have in the room.
+    pub unchanged_shapes: Vec<String>,
 }
 
 /// Whether `name` is a relationships part.
@@ -136,7 +138,12 @@ fn relationship_xml(rel: &Relationship) -> String {
 }
 
 /// The entries of part `name` in its current state.
-pub(super) fn decompose(pres: &mut Presentation, name: &str, layout: Layout) -> Result<Decomposed> {
+pub(super) fn decompose(
+    pres: &mut Presentation,
+    name: &str,
+    layout: Layout,
+    preserve_inline: Option<&Entries>,
+) -> Result<Decomposed> {
     if is_rels_part(name) {
         let bytes = pres.pkg.read(name)?;
         let rels = Relationships::parse(&rels_source(name), &bytes)?;
@@ -176,20 +183,50 @@ pub(super) fn decompose(pres: &mut Presentation, name: &str, layout: Layout) -> 
             let mut frame = (*doc).clone();
             let mut shapes = Vec::with_capacity(nodes.len());
             let mut texts = Vec::new();
+            let mut unchanged_shapes = Vec::new();
             for (key, &node) in keys.into_iter().zip(&nodes) {
                 let mut fragment = doc.fragment(node);
-                if layout == Layout::Text {
-                    for body in text_layout::split(&mut fragment) {
-                        texts.push((scoped(&key, &body.item), body));
+                let bodies = if layout == Layout::Text {
+                    text_layout::split(&mut fragment)
+                } else {
+                    Vec::new()
+                };
+                let canonical = utf8(fragment.to_bytes());
+                let full_key = scoped(name, &key);
+                // Once a room upgrades, rewriting an untouched inline shape
+                // would put its old body into the next edit's undo step.
+                let existing = preserve_inline.and_then(|entries| {
+                    let old = entries.get(container::SHAPES, &full_key)?;
+                    if old == canonical || bodies.is_empty() {
+                        return None;
                     }
-                }
-                shapes.push((key, utf8(fragment.to_bytes())));
+                    let current = doc.fragment(node).to_bytes();
+                    if old.as_bytes() == current {
+                        return Some(old);
+                    }
+                    let mut old_fragment = XmlDoc::parse(old.as_bytes(), &full_key).ok()?;
+                    text_layout::join(&mut old_fragment, &full_key, entries);
+                    (old_fragment.to_bytes() == current).then_some(old)
+                });
+                let value = if let Some(existing) = existing {
+                    unchanged_shapes.push(key.clone());
+                    existing.to_owned()
+                } else {
+                    texts.extend(
+                        bodies
+                            .into_iter()
+                            .map(|body| (scoped(&key, &body.item), body)),
+                    );
+                    canonical
+                };
+                shapes.push((key, value));
                 frame.detach(node);
             }
             return Ok(Decomposed {
                 part: Some(utf8(frame.to_bytes())),
                 shapes: Some(shapes),
                 texts: (layout == Layout::Text).then_some(texts),
+                unchanged_shapes,
                 ..Decomposed::default()
             });
         }

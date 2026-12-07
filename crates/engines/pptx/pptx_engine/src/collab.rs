@@ -507,10 +507,22 @@ impl Diff<'_> {
         );
     }
 
-    /// Makes the shared texts under part `prefix` exactly `items`, writing
-    /// each changed text as a delta.
-    fn replace_texts(&mut self, prefix: &str, items: Vec<(String, text_layout::SplitBody)>) {
-        let keep: BTreeSet<String> = items.iter().map(|(k, _)| scoped(prefix, k)).collect();
+    /// Replaces the shared texts of part `prefix`, leaving untouched shape
+    /// entries and their existing texts alone.
+    fn replace_texts(
+        &mut self,
+        prefix: &str,
+        items: Vec<(String, text_layout::SplitBody)>,
+        unchanged_shapes: Vec<String>,
+    ) {
+        let mut keep: BTreeSet<String> = items.iter().map(|(k, _)| scoped(prefix, k)).collect();
+        for shape in unchanged_shapes {
+            keep.extend(
+                self.entries
+                    .text_keys(&scoped(prefix, &scoped(&shape, "")))
+                    .map(str::to_owned),
+            );
+        }
         let scope = scoped(prefix, "");
         let stale: Vec<String> = self
             .entries
@@ -637,7 +649,7 @@ impl Presentation {
     /// Moves shared maps in format 1 to format 2: the next
     /// [`Presentation::collab_changes`] writes `format = 2` and every slide
     /// shape's text bodies as shared texts. Shapes keep their bodies inside
-    /// (which reads the same) until their part next changes, so a format-1
+    /// (which reads the same) until the shape next changes, so a format-1
     /// peer's concurrent write to a shape overwrites nothing of the upgrade.
     /// Nothing to do in format 2 already.
     pub fn upgrade_collab_layout(&mut self) -> Result<()> {
@@ -738,10 +750,11 @@ impl Presentation {
             // An upgrade adds the texts of parts nobody changed here but
             // leaves their shapes as they are (each with its body inside):
             // a format-1 peer typing in one meanwhile then overwrites
-            // nothing the upgrade wrote. The next change to the part writes
-            // its shapes with placeholders.
+            // nothing the upgrade wrote. Later edits switch each touched
+            // shape to placeholders independently.
             let texts_only = mirror.rewrite && unchanged;
-            let parts = decompose::decompose(self, name, mirror.layout)?;
+            let preserve_inline = (!mirror.rewrite).then_some(&mirror.entries);
+            let parts = decompose::decompose(self, name, mirror.layout, preserve_inline)?;
             if let Some(value) = parts.part {
                 diff.set(container::PARTS, name, Some(value));
             }
@@ -754,7 +767,7 @@ impl Presentation {
                 diff.order(container::SHAPE_ORDER, Some(name), &order);
             }
             if let Some(texts) = parts.texts {
-                diff.replace_texts(name, texts);
+                diff.replace_texts(name, texts, parts.unchanged_shapes);
             }
             if let Some(slides) = parts.slides {
                 let refs: BTreeMap<&str, &str> = slides

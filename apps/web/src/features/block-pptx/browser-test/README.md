@@ -114,8 +114,8 @@ whether the deck was open (the next save is refused and brings it in) or not
 (the next person to open it brings it in). It also covers moving a deck to
 shared slide text (format 2) when someone opens it with the upgrade on, the
 deck staying in format 1 while someone on a format-1-only version is in it,
-and such a version refusing a format-2 deck (moved under it, or already
-moved) without writing to it. With `document`, `user`, `worker`,
+a format-1-only version refusing a format-2 deck without writing to it, and
+undoing a move after an upgrade while keeping another editor's shared text. With `document`, `user`, `worker`,
 `socket`, and `token` query parameters the fixture is one collaborator
 (`collab-fixture.tsx`); `window.pptxFixture.collab` exposes the connection
 status, the session state, peers, shared entries, and the latest stored

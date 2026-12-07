@@ -214,9 +214,13 @@ format 2 only when asked (`enable_collab_with`, `upgrade_collab_layout`). The
 web app reads format 2 rooms (`pptxText` maps of Loro rich texts) and seeds
 new rooms in it only behind the `office-crdt-pptx-text` flag (wasm
 `enableCollab(seed, 2)`). With the flag on, an editor opening a format-1
-room also upgrades it (`upgradeCollabLayout`, one batch) when every peer
-present says its version reads format 2; versions that read format 1 only
-refuse format-2 rooms instead of editing them.
+room checks presence five seconds after its first successful sync. It upgrades
+the room only if the editor can still edit, is connected and is alone. The
+upgrade seeds shared texts and leaves inline shapes intact for late format-1
+writes. Editing a shape can switch it to a placeholder, while untouched shapes
+keep their existing form. If undo restores the inline body that seeded a rich
+text, the editor continues to read its shared edits. Versions that read format 1
+only refuse format-2 rooms.
 
 ### Fonts
 
