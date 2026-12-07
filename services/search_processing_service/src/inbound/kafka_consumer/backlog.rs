@@ -116,8 +116,11 @@ impl BacklogSampler {
         Arc::new(move |statistics| {
             let mut sample = ProgressSample::new(statistics, Instant::now());
             sample.partitions.retain(|partition| {
-                statistics.topics[&partition.topic].partitions[&partition.partition].fetch_state
-                    == "active"
+                statistics
+                    .topics
+                    .get(&partition.topic)
+                    .and_then(|topic| topic.partitions.get(&partition.partition))
+                    .is_some_and(|partition| partition.fetch_state == "active")
             });
             let observed = ObservedProgress {
                 sample,
