@@ -18,8 +18,12 @@ vendors hold. Group guide: [`connector`](../AGENTS.md).
   recorded vendor discovery, served by the URL test's fake vendors.
 - `GAPS.md`: what the format can't say, and what each definition does
   instead.
-- `tests/definitions.rs`: parse, catalog check, conformance journey;
-  `tests/urls.rs`: the URL goldens.
+- `tests/definitions.rs`: parse, the Connect app map, and the conformance
+  journey; `tests/urls.rs`: the URL goldens; `tests/catalog.rs`:
+  `DefinitionCatalog::check` (this crate's and the testkit's fixture
+  definitions). The journey and goldens are generic suites in
+  `connector_testkit::suites` (`live_definitions`, `live_urls`), expanded
+  here for the in-process core.
 
 ## Gotchas
 

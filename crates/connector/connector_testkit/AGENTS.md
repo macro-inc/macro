@@ -12,9 +12,39 @@ normal dependency of a shipped crate). Family guide: [`connector`](../connector/
 - `vendor`: `FakeVendor`, a strict simulated vendor behind `Transport`;
   `browser`: drives the hosted connect page against it; `modes`: one definition
   and vendor profile per auth mode.
-- `world`: a `ConnectorService` wired to all of the above.
-- `tests/`: the service suites (flows, security, concurrency, properties,
-  housekeeping, URL goldens, definition conformance) and the contract runs.
+- `world`: `Env` (all of the above: clock, ids, canaries, vendor, every
+  outbound fake, config, modes, installed secrets); the `Implementation`
+  factory that builds the inbound ports (`Inbound`) on it; `InProcess`
+  (`ConnectorService` on a `DefinitionCatalog`, the only place either is
+  named); `World`, one implementation on one `Env` (derefs to it).
+- `suites`: every service suite (flows, security, concurrency, properties,
+  housekeeping, URL goldens, definition conformance, and `connector_defs`'
+  live definitions and goldens) as cases `pub async fn case(imp: &dyn
+  Implementation)`, plus one macro per suite (`flows_suite!`, ...,
+  `live_urls_suite!`; `service_suites!` for all) that expands its cases
+  into tests for one implementation.
+- `tests/`: each suite's macro for `InProcess`, and the contract runs.
+
+## Suites and implementations
+
+- A case builds `World`s with the `imp` it's given, drives only the five
+  inbound traits (`world.service`, an `Inbound`) and `ClientMetadata`, and
+  observes through the `Env`'s fakes (events, audit, rows, sessions,
+  vendor stats). It never names `ConnectorService`, `DefinitionCatalog` or
+  `InProcess`; what only one implementation can be asked
+  (`DefinitionCatalog::check`) is that implementation's own test
+  (`connector_defs/tests/catalog.rs`).
+- A new case is a `pub fn` in `src/suites/<suite>.rs` and a line, with its
+  test attributes, in that suite's macro in `src/suites.rs`; the lib test
+  `every_suites_macro_lists_exactly_its_cases` fails if they differ.
+- To plug in an implementation: implement `Implementation::build(&Env) ->
+  Inbound` on exactly the env's fakes (`env.ports()`, `env.catalog_env()`,
+  `env.defs()`, `env.config`, `env.tokens` for Macro auth), and
+  `ClientMetadata` (by host and partition). `World::build` asks it for every
+  served CIMD document up front, since `FakeVendor`'s fetch is synchronous.
+  Then `connector_testkit::service_suites!(MyImpl::new())` in a test binary
+  (needs `tokio` with `macros` and `rt-multi-thread`). `connector_e2e` does
+  this for the HTTP edge.
 
 ## Gotchas
 
@@ -39,3 +69,5 @@ normal dependency of a shipped crate). Family guide: [`connector`](../connector/
 - `cargo test -p connector_testkit` (every suite green)
 - `cargo test -p connector_testkit --test concurrency -- --ignored` (the
   1,000-seed refresh race; slow, so not in the default run)
+- `cargo test -p connector_defs` (the live-definition suites and the
+  catalog's own checks)
