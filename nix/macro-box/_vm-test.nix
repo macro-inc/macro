@@ -815,6 +815,39 @@ pkgs.testers.runNixOSTest {
           lease(3130)
           browsing_residential(3130)
 
+      with subtest("a switch before the agent's desktop starts leaves the browser to it, which opens maximized under Openbox"):
+          # A restored computer starts the agent's desktop once the agent has
+          # (macro-agent-desktop), and the daemon publishes the lease before:
+          # the switcher's request comes while the browser hasn't started.
+          agent.succeed("systemctl stop macro-agent-display.service")
+          agent.fail("systemctl is-active --quiet macro-agent-browser.service")
+          restart = "systemctl show macro-agent-browser-restart.service --property=InvocationID --value"
+          before = agent.succeed(restart).strip()
+          agent.succeed("runuser -u macro -- sh -c 'date +%s%N > /run/macro-agent/browser-network-switch'")
+          agent.wait_until_succeeds(f"[ \"$({restart})\" != '{before}' ] && systemctl show macro-agent-browser-restart.service --property=ActiveState --value | grep -Fx inactive")
+          agent.succeed("systemctl show macro-agent-browser-restart.service --property=Result --value | grep -Fx success")
+          # Not started ahead of its desktop: Chromium without Openbox comes
+          # up half the display wide, and Openbox adopts it at that size.
+          for unit in ["macro-agent-browser", "macro-agent-openbox", "macro-agent-display"]:
+              agent.fail(f"systemctl is-active --quiet {unit}.service")
+          agent.succeed("systemctl start macro-agent-desktop.target")
+          agent.wait_for_unit("macro-agent-browser.service")
+          display_pid = agent.succeed("systemctl show macro-agent-display.service --property=MainPID --value").strip()
+          on_desktop = f"nsenter -t {display_pid} -m -- {sandboxed}"
+          xdotool = "${pkgs.lib.getExe pkgs.xdotool}"
+          window = agent.wait_until_succeeds(f"{on_desktop} {xdotool} search --onlyvisible --class chromium", timeout=120).split()[0]
+          geometry = agent.succeed(f"{on_desktop} {xdotool} getwindowgeometry --shell {window}").splitlines()
+          assert "X=0" in geometry and "Y=0" in geometry and "WIDTH=1920" in geometry, geometry
+          state = agent.succeed(f"{on_desktop} ${pkgs.lib.getExe pkgs.xprop} -id {window} _NET_WM_STATE")
+          assert "_NET_WM_STATE_MAXIMIZED_HORZ" in state, state
+          # It started on what is published.
+          browsing_residential(3130)
+          # A request while the browser runs restarts it.
+          before = agent.succeed(invocation).strip()
+          agent.succeed("runuser -u macro -- sh -c 'date +%s%N > /run/macro-agent/browser-network-switch'")
+          agent.wait_until_succeeds(f"[ $({invocation}) != {before} ]")
+          browsing_residential(3130)
+
       with subtest("the switcher's request is only a signal: root never writes, moves or removes what the agent puts there"):
           agent.succeed("echo keep > /etc/macro-box-switch-target")
           before = agent.succeed(invocation).strip()
