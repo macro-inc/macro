@@ -10,8 +10,7 @@ connect:
   token_url: https://{shop}.myshopify.com/admin/oauth/access_token
   scopes: [read_orders]
 api:
-  hosts: ["{shop}.myshopify.com"]
-  base_path: /admin/api/2025-10
+  base_url: "https://{shop}.myshopify.com/admin/api/2025-10"
   auth: { kind: header, name: X-Shopify-Access-Token, template: "{token}" }
 identify:
   request: GET /shop.json

@@ -39,10 +39,10 @@ impl World {
         client: &OAuthClient,
     ) -> Connection {
         let def = mode
-            .def
+            .resolved
             .as_ref()
             .unwrap_or_else(|| panic!("mode {} has no definition", mode.name));
-        let ConnectDef::Oauth2Code {
+        let Some(ConnectDef::Oauth2Code {
             authorize_url,
             token_url,
             scopes,
@@ -51,7 +51,7 @@ impl World {
             ask_first,
             token_path,
             ..
-        } = &def.connect
+        }) = &def.connect
         else {
             panic!("legacy grants are OAuth code grants; {} isn't", def.id.0)
         };

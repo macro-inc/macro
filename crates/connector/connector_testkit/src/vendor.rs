@@ -9,7 +9,8 @@
 //! - token: a code works once, with its verifier and redirect URI, and only
 //!   with the client authenticating in the profile's style (Basic or body);
 //! - refresh: a rotating refresh token works exactly once, then `invalid_grant`;
-//! - API: only its own hosts, only with a live token, required headers present;
+//! - API: only under its base URL and allowed hosts, only with a live token,
+//!   required headers present;
 //! - revocation kills every token of that grant.
 //!
 //! Every token, code, key and client secret it mints comes from [`Canaries`];
@@ -29,6 +30,11 @@
 //! - Pre-registered client IDs are `<profile name>-client` (current) and
 //!   `<profile name>-retired-<n>`, each with the install's `redirect_uri` as
 //!   its only redirect URI and a canary secret (none for `ClientAuth::None`).
+//! - An alias that inherits its `connect` shares its parent's OAuth app: its
+//!   parent's vendor plays it ([`Profile::serving_alias`]), with the parent's
+//!   clients, redirect URI, consent page and token endpoint, and the provider
+//!   secrets are stored only under the parent's ID. The connection is the
+//!   alias's (its own provider ID); its calls go under the alias's base URL.
 //! - `ClientAuth::Basic`: `Authorization: Basic base64(id:secret)` (each part
 //!   form-encoded, RFC 6749 §2.3.1) and no `client_secret` in the body.
 //!   `ClientAuth::Post`: `client_id` and `client_secret` in the body and no
@@ -59,10 +65,14 @@
 //! header; client authentication optional, checked if present. Revoking an
 //! access or refresh token ends its whole grant.
 //!
-//! API: the credential as `api.auth` says (a key with `basic` is
-//! `base64(key:)`); each `api.headers` entry with exactly its value (else
-//! 400); a token is good only on its own account's hosts (a shop's token on
-//! its shop). A dead credential is 401 with `WWW-Authenticate: Bearer
+//! API: a path-only request goes under `api.base_url` (its path the base
+//! path, a `{name}` filling a whole host label or path segment with the
+//! account's config value); an absolute URL, a base-URL override, only to a
+//! host in `api.allowed_hosts`, at any path. Anything else isn't the API
+//! (404 under the base host, a stray elsewhere). The credential as
+//! `api.auth` says (a key with `basic` is `base64(key:)`); each
+//! `api.headers` entry with exactly its value (else 400); a token is good
+//! only on its own account's hosts and paths (a shop's token on its shop). A dead credential is 401 with `WWW-Authenticate: Bearer
 //! error="invalid_token"` (Slack style: 200 `ok:false` with `not_authed`,
 //! `invalid_auth`, `token_expired` or `token_revoked`). The identify request
 //! answers JSON with the account's ID and label at the identify pointers and
@@ -96,7 +106,12 @@
 //! [`APP_ID_KEY`] and [`APP_PRIVATE_KEY`] (PKCS#1 PEM), plus the app's OAuth
 //! client.
 //!
-//! MCP ([`Profile::mcp`]): the server answers an unauthenticated POST with
+//! MCP ([`Profile::mcp`]; a catalog MCP provider, connect `mcp_oauth`, is
+//! the server at `api.base_url` + `api.mcp_endpoint`, whose authorization
+//! server takes CIMD clients unless the test says otherwise, see
+//! [`Profile::mcp_registration`]): the server answers JSON-RPC only at that
+//! endpoint, so a proxied request to `/` must be sent there. It answers an
+//! unauthenticated POST with
 //! 401 `WWW-Authenticate: Bearer resource_metadata="<url>", scope="mcp:read"`;
 //! the metadata is at `/.well-known/oauth-protected-resource<server path>`
 //! only, naming the server URL as `resource` (no trailing slash for a root
@@ -413,7 +428,8 @@ pub struct Profile {
     /// The vendor's name: the definition's provider ID, or the MCP server's host.
     pub name: String,
     kind: profile::Kind,
-    api: Option<profile::Api>,
+    /// The APIs it serves: its definition's, then each alias's sharing its app.
+    apis: Vec<profile::Api>,
     client_auth: ClientAuth,
     pkce: bool,
     /// `Some(rotating)` when refresh tokens are issued.

@@ -7,7 +7,7 @@ connect:
   fields:
     - { name: api_key, label: API key, secret: true }
 api:
-  hosts: [api.sendgrid.com]
+  base_url: https://api.sendgrid.com
   auth: { kind: bearer }
 identify:
   request: GET /v3/user/profile

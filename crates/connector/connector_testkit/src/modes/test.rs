@@ -26,14 +26,21 @@ fn every_mode_builds_with_unique_names() {
     let modes = all();
     let names: BTreeSet<&str> = modes.iter().map(|m| m.name).collect();
     assert_eq!(names.len(), modes.len());
+    let defs: Vec<ProviderDef> = modes.iter().filter_map(|m| m.def.clone()).collect();
     for m in &modes {
-        match (&m.def, &m.target) {
-            (Some(def), ConnectTarget::Provider(id)) => {
+        match (&m.def, &m.resolved, &m.target) {
+            (Some(def), Some(resolved), ConnectTarget::Provider(id)) => {
                 assert_eq!(def.id.0, m.name);
                 assert_eq!(id, &def.id);
-                assert_eq!(m.profile.name, m.name);
+                assert_eq!(resolved.id, def.id);
+                let owner = app_owner(m, &defs).expect("a catalog mode");
+                assert_eq!(
+                    m.profile.name, owner.0,
+                    "{}: played by its app's vendor",
+                    m.name
+                );
             }
-            (None, ConnectTarget::McpServer(url)) => {
+            (None, None, ConnectTarget::McpServer(url)) => {
                 assert_eq!(Some(m.profile.name.as_str()), url.host_str());
             }
             other => panic!("{}: definition and target disagree: {other:?}", m.name),
@@ -42,16 +49,157 @@ fn every_mode_builds_with_unique_names() {
 }
 
 #[test]
+fn the_alias_mode_shares_its_parents_vendor_and_serves_its_own_base_url() {
+    let alias = oauth_alias();
+    let def = alias.def.as_ref().unwrap();
+    assert_eq!(
+        def.alias.as_ref().map(|a| a.0.as_str()),
+        Some("oauth_pkce_rotating")
+    );
+    assert!(def.connect.is_none() && def.identify.is_none(), "inherited");
+    assert_eq!(alias.profile.name, "oauth_pkce_rotating");
+    let all = all();
+    let profiles = vendors(&all);
+    let names: Vec<&str> = profiles.iter().map(|p| p.name.as_str()).collect();
+    assert_eq!(
+        names
+            .iter()
+            .filter(|n| **n == "oauth_pkce_rotating")
+            .count(),
+        1,
+        "one vendor for the parent and its alias: {names:?}"
+    );
+    assert_eq!(profiles.len(), all.len() - 1);
+}
+
+#[tokio::test]
+async fn the_alias_api_answers_under_its_own_base_url_with_the_parents_tokens() {
+    let vendor = FakeVendor::new(Arc::new(ManualClock::default()), Canaries::new(3));
+    let modes = vec![oauth_pkce_rotating(), oauth_alias()];
+    let mut secrets = None;
+    for p in vendors(&modes) {
+        secrets = Some(vendor.install(p, &Url::parse(REDIRECT).unwrap()));
+    }
+    let secrets = secrets.unwrap();
+    let client = secrets.clients.unwrap().current;
+    assert_eq!(client.id.0, "oauth_pkce_rotating-client");
+    // A token from the parent's app.
+    let mut url = Url::parse("https://accounts.google.com/o/oauth2/v2/auth").unwrap();
+    let challenge = URL_SAFE_NO_PAD.encode(Sha256::digest(VERIFIER.as_bytes()));
+    url.query_pairs_mut()
+        .append_pair("response_type", "code")
+        .append_pair("client_id", &client.id.0)
+        .append_pair("redirect_uri", REDIRECT)
+        .append_pair("state", "s1")
+        .append_pair("code_challenge", &challenge)
+        .append_pair("code_challenge_method", "S256")
+        .append_pair("access_type", "offline")
+        .append_pair("prompt", "consent");
+    let back = vendor.browse(&url, &Consent::approve("alice")).unwrap();
+    let code = back
+        .query_pairs()
+        .find(|(k, _)| k == "code")
+        .map(|(_, v)| v.into_owned())
+        .unwrap();
+    let secret = client.secret.unwrap().0;
+    let (status, body) = send_json(
+        &vendor,
+        form_request(
+            "https://oauth2.googleapis.com/token",
+            &[
+                ("grant_type", "authorization_code"),
+                ("code", &code),
+                ("redirect_uri", REDIRECT),
+                ("code_verifier", VERIFIER),
+                ("client_id", &client.id.0),
+                ("client_secret", &secret),
+            ],
+            None,
+        ),
+    )
+    .await;
+    assert_eq!(status, 200, "{body}");
+    let token = body["access_token"].as_str().unwrap().to_owned();
+    let get = |u: &str| {
+        http::Request::get(u)
+            .header("authorization", format!("Bearer {token}"))
+            .body(Bytes::new())
+            .unwrap()
+    };
+    // The inherited identify request, under the alias's base URL.
+    let (status, body) = send_json(
+        &vendor,
+        get("https://gmail.googleapis.com/gmail/v1/oauth2/v3/userinfo"),
+    )
+    .await;
+    assert_eq!(
+        (status, body["sub"].as_str()),
+        (200, Some("alice")),
+        "{body}"
+    );
+    // Any other path under it is an API call; off it, the parent's
+    // allowed host still serves base-URL overrides.
+    let (status, body) = send_json(
+        &vendor,
+        get("https://gmail.googleapis.com/gmail/v1/users/me/messages"),
+    )
+    .await;
+    assert_eq!(
+        (status, body["path"].as_str()),
+        (200, Some("/users/me/messages"))
+    );
+    let (status, body) = send_json(&vendor, get("https://gmail.googleapis.com/other")).await;
+    assert_eq!((status, body["path"].as_str()), (200, Some("/other")));
+    assert!(vendor.strays().is_empty());
+}
+
+#[test]
 fn every_mode_installs_into_one_vendor() {
     let vendor = FakeVendor::new(Arc::new(ManualClock::default()), Canaries::new(1));
-    for m in all() {
-        let secrets = vendor.install(m.profile, &Url::parse(REDIRECT).unwrap());
+    let modes = all();
+    for p in vendors(&modes) {
+        let name = p.name.clone();
+        let secrets = vendor.install(p, &Url::parse(REDIRECT).unwrap());
+        let m = modes
+            .iter()
+            .find(|m| m.name == name || m.profile.name == name)
+            .unwrap();
         let has_clients = matches!(
-            m.def.as_ref().map(|d| &d.connect),
+            m.resolved.as_ref().and_then(|d| d.connect.as_ref()),
             Some(ConnectDef::Oauth2Code { .. } | ConnectDef::AppInstall { .. })
         );
         assert_eq!(secrets.clients.is_some(), has_clients, "{}", m.name);
     }
+}
+
+#[test]
+fn the_catalog_mcp_mode_is_its_own_provider_at_base_url_plus_endpoint() {
+    let m = mcp_catalog();
+    let api = m.resolved.as_ref().and_then(|d| d.api.as_ref()).unwrap();
+    assert_eq!(api.mcp_endpoint.as_deref(), Some("/mcp"));
+    assert!(matches!(
+        m.resolved.as_ref().and_then(|d| d.connect.as_ref()),
+        Some(ConnectDef::McpOauth)
+    ));
+    assert_eq!(m.profile.name, "mcp_catalog");
+    assert!(matches!(m.target, ConnectTarget::Provider(_)));
+}
+
+#[test]
+fn of_def_plays_an_alias_with_its_owners_vendor() {
+    let parent = oauth_pkce_rotating().def.unwrap();
+    let alias = oauth_alias().def.unwrap();
+    let all = [parent.clone(), alias.clone()];
+    let m = of_def("oauth_alias", alias, &all).unwrap();
+    assert_eq!(m.profile.name, "oauth_pkce_rotating");
+    let own = of_def("oauth_pkce_rotating", parent, &all).unwrap();
+    assert_eq!(own.profile.name, "oauth_pkce_rotating");
+    let orphan = defs::parse("id: orphan\nname: Orphan\nalias: nowhere\n").unwrap();
+    assert!(
+        of_def("orphan", orphan, &all)
+            .unwrap_err()
+            .contains("nowhere")
+    );
 }
 
 #[test]
@@ -67,17 +215,44 @@ connect:
     - { name: key_id, label: Key ID }
     - { name: secret, label: Secret, secret: true }
     - { name: region, label: Region, config: true }
-api: { hosts: ["sts.{region}.amazonaws.com"], auth: { kind: sigv4, service: sts } }
+api: { base_url: "https://sts.{region}.amazonaws.com", auth: { kind: sigv4, service: sts } }
 identify: { request: GET /, account_id: /Account, label: /Arn }
 "#,
     )
     .unwrap();
     assert!(Profile::from_def(&sigv4).unwrap_err().contains("SigV4"));
     let mut def = oauth_code().def.unwrap();
-    def.api.auth = AuthDef::Basic;
+    if let Some(api) = def.api.as_mut() {
+        api.auth = AuthDef::Basic;
+    }
     assert!(
         Profile::from_def(&def).is_err(),
         "basic can't carry a token"
+    );
+    let unresolved = oauth_alias().def.unwrap();
+    assert!(
+        Profile::from_def(&unresolved)
+            .unwrap_err()
+            .contains("resolve"),
+        "an alias's profile comes from its resolved definition"
+    );
+    let mut rest_mcp = oauth_code().def.unwrap();
+    if let Some(api) = rest_mcp.api.as_mut() {
+        api.mcp_endpoint = Some("/mcp".into());
+    }
+    assert!(
+        Profile::from_def(&rest_mcp)
+            .unwrap_err()
+            .contains("mcp_endpoint")
+    );
+    let mut no_endpoint = mcp_catalog().def.unwrap();
+    if let Some(api) = no_endpoint.api.as_mut() {
+        api.mcp_endpoint = None;
+    }
+    assert!(
+        Profile::from_def(&no_endpoint)
+            .unwrap_err()
+            .contains("mcp_endpoint")
     );
 }
 
@@ -135,8 +310,9 @@ fn app_jwt(secrets: &ProviderSecrets, now: u64) -> String {
     format!("{msg}.{}", URL_SAFE_NO_PAD.encode(sig))
 }
 
-/// Connects `account` by hand as the definition says, then makes the
-/// identify call; the vendor must answer with the account at the pointers.
+/// Connects `account` by hand as the resolved definition `def` says, then
+/// makes the identify call under its base URL; the vendor must answer with
+/// the account at the pointers.
 async fn round_trip(def: &ProviderDef, account: &str, label: &str) {
     let clock = Arc::new(ManualClock::default());
     let vendor = FakeVendor::new(clock.clone(), Canaries::new(5));
@@ -157,7 +333,9 @@ async fn round_trip(def: &ProviderDef, account: &str, label: &str) {
         _ => None,
     });
 
-    let cred = match &def.connect {
+    let api = def.api.as_ref().unwrap();
+    let identify = def.identify.as_ref().unwrap();
+    let cred = match def.connect.as_ref().unwrap() {
         ConnectDef::Oauth2Code {
             authorize_url,
             token_url,
@@ -290,19 +468,18 @@ async fn round_trip(def: &ProviderDef, account: &str, label: &str) {
                 FormCredential::SigningSecret => unreachable!("refused by from_def"),
             }
         }
-        ConnectDef::McpOauth { .. } => return,
+        ConnectDef::McpOauth => return,
     };
 
-    let (method, target) = def.identify.request.split_once(' ').unwrap();
-    let host = fill(&def.api.hosts[0], &config);
-    let base = fill(&def.api.base_path, &config);
-    let mut url = Url::parse(&format!("https://{host}{base}{target}")).unwrap();
+    let (method, target) = identify.request.split_once(' ').unwrap();
+    let base = fill(&api.base_url, &config);
+    let mut url = Url::parse(&format!("{}{target}", base.trim_end_matches('/'))).unwrap();
     let mut req = http::Request::builder().method(method);
     let token = match &cred {
         Cred::Token(t) | Cred::Key(t) => t.clone(),
         Cred::Basic(..) => String::new(),
     };
-    match (&def.api.auth, &cred) {
+    match (&api.auth, &cred) {
         (AuthDef::Bearer, _) => req = req.header("authorization", format!("Bearer {token}")),
         (AuthDef::Header { name, template }, _) => {
             req = req.header(name.as_str(), template.replace("{token}", &token));
@@ -324,25 +501,21 @@ async fn round_trip(def: &ProviderDef, account: &str, label: &str) {
         }
         (AuthDef::Sigv4 { .. }, _) => unreachable!("refused by from_def"),
     }
-    for (k, v) in &def.api.headers {
+    for (k, v) in &api.headers {
         req = req.header(k.as_str(), v.as_str());
     }
     let (status, body) =
         send_json(&vendor, req.uri(url.as_str()).body(Bytes::new()).unwrap()).await;
     assert_eq!(status, 200, "{name}: identify: {body}");
     assert_eq!(
-        body.pointer(&def.identify.account_id),
+        body.pointer(&identify.account_id),
         Some(&json!(account)),
         "{name}: account ID in {body}"
     );
-    if def.identify.label != def.identify.account_id {
-        assert_eq!(
-            body.pointer(&def.identify.label),
-            Some(&json!(label)),
-            "{name}"
-        );
+    if identify.label != identify.account_id {
+        assert_eq!(body.pointer(&identify.label), Some(&json!(label)), "{name}");
     }
-    for (k, p) in &def.identify.config {
+    for (k, p) in &identify.config {
         assert!(
             body.pointer(p)
                 .and_then(Value::as_str)
@@ -359,8 +532,8 @@ async fn round_trip(def: &ProviderDef, account: &str, label: &str) {
 
 #[tokio::test]
 async fn from_def_round_trips_every_mode_definition() {
-    let defs: Vec<ProviderDef> = all().into_iter().filter_map(|m| m.def).collect();
-    assert_eq!(defs.len(), 8);
+    let defs: Vec<ProviderDef> = all().into_iter().filter_map(|m| m.resolved).collect();
+    assert_eq!(defs.len(), 10);
     for def in &defs {
         round_trip(def, "bob", "Bob").await;
     }
@@ -379,8 +552,7 @@ connect:
     - { name: subdomain, label: Subdomain, config: true, pattern: "[a-z]+" }
     - { name: token, label: API token, secret: true }
 api:
-  hosts: ["{subdomain}.desk.example.com"]
-  base_path: /api/v2
+  base_url: "https://{subdomain}.desk.example.com/api/v2"
   auth: { kind: header, name: Authorization, template: "Token token={token}" }
 identify: { request: GET /users/me.json, account_id: /user/id, label: /user/name, config: { org: /user/org } }
 "#,
@@ -395,4 +567,53 @@ identify: { request: GET /users/me.json, account_id: /user/id, label: /user/name
         Some("alice"),
         "the first candidate that fits the pattern"
     );
+}
+
+#[tokio::test]
+async fn a_path_segment_placeholder_in_the_base_url_is_filled_per_account() {
+    let def = defs::parse(
+        r#"
+id: tenant_api
+name: Tenant API
+connect:
+  kind: form
+  credential: key
+  fields:
+    - { name: tenant, label: Tenant, config: true, pattern: "[a-z-]+" }
+    - { name: key, label: Key, secret: true }
+api:
+  base_url: "https://api.tenant.example.com/t/{tenant}/v2"
+  auth: { kind: bearer }
+identify: { request: GET /me, account_id: /id, label: /name }
+"#,
+    )
+    .unwrap();
+    round_trip(&def, "alice", "Alice").await;
+    let vendor = FakeVendor::new(Arc::new(ManualClock::default()), Canaries::new(2));
+    vendor.install(
+        Profile::from_def(&def).unwrap(),
+        &Url::parse(REDIRECT).unwrap(),
+    );
+    let alice_tenant = vendor.typed("tenant_api", "alice", "tenant").unwrap();
+    let bob_key = vendor.typed("tenant_api", "bob", "key").unwrap();
+    let req = |tenant: &str, key: &str| {
+        http::Request::get(format!("https://api.tenant.example.com/t/{tenant}/v2/me"))
+            .header("authorization", format!("Bearer {key}"))
+            .body(Bytes::new())
+            .unwrap()
+    };
+    let bob_tenant = vendor.typed("tenant_api", "bob", "tenant").unwrap();
+    let (status, body) = send_json(&vendor, req(&bob_tenant, &bob_key)).await;
+    assert_eq!((status, body["id"].as_str()), (200, Some("bob")), "{body}");
+    let (status, _) = send_json(&vendor, req(&alice_tenant, &bob_key)).await;
+    assert_eq!(status, 401, "bob's key is good only under bob's tenant");
+    let (status, _) = send_json(
+        &vendor,
+        http::Request::get("https://api.tenant.example.com/other/me")
+            .header("authorization", format!("Bearer {bob_key}"))
+            .body(Bytes::new())
+            .unwrap(),
+    )
+    .await;
+    assert_eq!(status, 404, "off the base path");
 }

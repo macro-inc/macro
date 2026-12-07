@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use bytes::Bytes;
 use connector_core::model::ClientAuth;
 use connector_core::provider_def::{
-    AuthDef, ConnectDef, FieldDef, FormCredential, IdentifyDef, ProviderDef,
+    ApiDef, AuthDef, ConnectDef, FieldDef, FormCredential, IdentifyDef, ProviderDef,
 };
 use regex::Regex;
 use url::Url;
@@ -137,11 +137,20 @@ impl Mcp {
     }
 }
 
-/// The API, as `api` in a definition says.
+/// One API the vendor serves, as `api` in a definition says. A vendor
+/// serves its own definition's API, plus one per alias sharing its app.
 #[derive(Clone, Debug)]
 pub(super) struct Api {
-    pub(super) hosts: Vec<HostPattern>,
+    /// `base_url` as the definition writes it.
+    pub(super) base_url: String,
+    /// The base URL's host; placeholders fill whole labels.
+    pub(super) host: HostPattern,
+    /// The base URL's path, which every path-only request continues;
+    /// placeholders fill whole segments.
     pub(super) base: PathPattern,
+    /// `allowed_hosts`: served at any path, since a base-URL override
+    /// names its whole path.
+    pub(super) allowed: Vec<HostPattern>,
     pub(super) auth: ApiAuth,
     /// Headers every call must carry with exactly this value.
     pub(super) headers: Vec<(String, String)>,
@@ -221,11 +230,11 @@ fn default_accounts() -> Vec<AccountSpec> {
 }
 
 impl Profile {
-    fn base(name: String, kind: Kind, api: Option<Api>) -> Profile {
+    fn base(name: String, kind: Kind, apis: Vec<Api>) -> Profile {
         Profile {
             name,
             kind,
-            api,
+            apis,
             client_auth: ClientAuth::Basic,
             pkce: false,
             refresh: Some(false),
@@ -238,10 +247,17 @@ impl Profile {
     }
 
     /// A vendor that behaves as `def` says: its authorize, token and revoke
-    /// URLs, hosts (placeholders filled per account), API auth style, token
-    /// path, `token_config`, identify request and pointers, required headers,
-    /// app install, form credential, or catalog MCP server. Two accounts,
-    /// `alice` and `bob`. Errors on a definition it can't play.
+    /// URLs, base URL and allowed hosts (placeholders filled per account),
+    /// API auth style, token path, `token_config`, identify request and
+    /// pointers, required headers, app install, form credential, or catalog
+    /// MCP server (at `api.base_url` + `api.mcp_endpoint`, letting clients in
+    /// by CIMD; see [`Profile::mcp_registration`]). Two accounts, `alice`
+    /// and `bob`. Errors on a definition it can't play.
+    ///
+    /// `def` must be resolved ([`crate::defs::resolve`]): an alias's
+    /// inherited sections filled in. An alias that inherits its `connect`
+    /// shares its parent's OAuth app, so it is played by its parent's vendor
+    /// ([`Profile::serving_alias`]), not by a profile of its own.
     ///
     /// Defaults: OAuth clients authenticate with HTTP Basic; refresh tokens
     /// are issued and reusable; access tokens live an hour (client
@@ -249,19 +265,28 @@ impl Profile {
     /// says. Tune with the builder methods.
     pub fn from_def(def: &ProviderDef) -> std::result::Result<Profile, String> {
         let at = |what: &str, e: String| format!("{}: {what}: {e}", def.id.0);
-        if let ConnectDef::McpOauth { server_url } = &def.connect {
-            let server =
-                Url::parse(server_url).map_err(|e| at("connect.server_url", e.to_string()))?;
-            if server.scheme() != "https" {
-                return Err(at("connect.server_url", "not https".into()));
-            }
-            let mut p = Profile::mcp(&server, McpRegistration::Both);
+        let unresolved = |what: &str| at(what, "missing (resolve the alias first)".into());
+        let connect = def.connect.as_ref().ok_or_else(|| unresolved("connect"))?;
+        let api_def = def.api.as_ref().ok_or_else(|| unresolved("api"))?;
+        let identify_def = def
+            .identify
+            .as_ref()
+            .ok_or_else(|| unresolved("identify"))?;
+        if let ConnectDef::McpOauth = connect {
+            let server = mcp_server(api_def).map_err(|e| at("api", e))?;
+            let mut p = Profile::mcp(&server, McpRegistration::Cimd);
             p.name = def.id.0.clone();
             return Ok(p);
         }
-        let api = api(def).map_err(|e| at("api", e))?;
+        if api_def.mcp_endpoint.is_some() {
+            return Err(at(
+                "api.mcp_endpoint",
+                "the fake vendor serves an MCP endpoint only for connect `mcp_oauth`".into(),
+            ));
+        }
+        let api = api(api_def, identify_def).map_err(|e| at("api", e))?;
         let url = |what: &str, s: &str| UrlPattern::parse(s).map_err(|e| at(what, e));
-        let (kind, shape) = match &def.connect {
+        let kind = match connect {
             ConnectDef::Oauth2Code {
                 authorize_url,
                 token_url,
@@ -283,7 +308,7 @@ impl Profile {
                 if token_path.iter().any(String::is_empty) {
                     return Err(at("connect.token_path", "empty segment".into()));
                 }
-                let oauth = OAuth {
+                Kind::OAuth(OAuth {
                     token: url("connect.token_url", token_url)?,
                     revoke: revoke_url
                         .as_deref()
@@ -297,33 +322,29 @@ impl Profile {
                         .iter()
                         .map(|(k, v)| (k.clone(), v.clone()))
                         .collect(),
-                };
-                (Kind::OAuth(oauth), Shape::Token)
+                })
             }
             ConnectDef::AppInstall {
                 install_url,
                 token_url,
                 user_token_url,
                 installations_url,
-            } => {
-                let app = App {
-                    install: url("connect.install_url", install_url)?,
-                    token: url("connect.token_url", token_url)?,
-                    user_token: url(
-                        "connect.user_token_url",
-                        user_token_url.as_deref().unwrap_or(GITHUB_USER_TOKEN),
-                    )?,
-                    installations: url(
-                        "connect.installations_url",
-                        installations_url.as_deref().unwrap_or(GITHUB_INSTALLATIONS),
-                    )?,
-                };
-                (Kind::App(app), Shape::Token)
-            }
+            } => Kind::App(App {
+                install: url("connect.install_url", install_url)?,
+                token: url("connect.token_url", token_url)?,
+                user_token: url(
+                    "connect.user_token_url",
+                    user_token_url.as_deref().unwrap_or(GITHUB_USER_TOKEN),
+                )?,
+                installations: url(
+                    "connect.installations_url",
+                    installations_url.as_deref().unwrap_or(GITHUB_INSTALLATIONS),
+                )?,
+            }),
             ConnectDef::Form { fields, credential } => {
                 let fields: Vec<FieldSpec> = fields.iter().map(FieldSpec::from).collect();
                 let has = |n: &str| fields.iter().any(|f| f.name == n);
-                let (credential, shape) = match credential {
+                let credential = match credential {
                     FormCredential::Key => {
                         let keys: Vec<&FieldSpec> = fields.iter().filter(|f| !f.config).collect();
                         let [key] = keys.as_slice() else {
@@ -332,11 +353,9 @@ impl Profile {
                                 "a key form needs exactly one field that is not config".into(),
                             ));
                         };
-                        (FormCred::Key(key.name.clone()), Shape::Key)
+                        FormCred::Key(key.name.clone())
                     }
-                    FormCredential::Basic if has("username") && has("password") => {
-                        (FormCred::Basic, Shape::Basic)
-                    }
+                    FormCredential::Basic if has("username") && has("password") => FormCred::Basic,
                     FormCredential::Basic => {
                         return Err(at(
                             "connect.fields",
@@ -346,8 +365,7 @@ impl Profile {
                     FormCredential::ClientCredentials { token_url }
                         if has("client_id") && has("client_secret") =>
                     {
-                        let token = url("connect.credential.token_url", token_url)?;
-                        (FormCred::ClientCredentials(token), Shape::Token)
+                        FormCred::ClientCredentials(url("connect.credential.token_url", token_url)?)
                     }
                     FormCredential::ClientCredentials { .. } => {
                         return Err(at(
@@ -362,25 +380,13 @@ impl Profile {
                         ));
                     }
                 };
-                (Kind::Form(Form { fields, credential }), shape)
+                Kind::Form(Form { fields, credential })
             }
-            ConnectDef::McpOauth { .. } => unreachable!("handled above"),
+            ConnectDef::McpOauth => unreachable!("handled above"),
         };
-        match (&api.auth, shape) {
-            (ApiAuth::Basic, Shape::Basic | Shape::Key) => {}
-            (ApiAuth::Basic, Shape::Token) => {
-                return Err(at("api.auth", "basic can't carry a token".into()));
-            }
-            (_, Shape::Basic) => {
-                return Err(at(
-                    "api.auth",
-                    "a username and password need basic auth".into(),
-                ));
-            }
-            _ => {}
-        }
-        let mut p = Profile::base(def.id.0.clone(), kind, Some(api));
-        match (&def.connect, &p.kind) {
+        carries(&api.auth, Shape::of(&kind)).map_err(|e| at("api.auth", e))?;
+        let mut p = Profile::base(def.id.0.clone(), kind, vec![api]);
+        match (connect, &p.kind) {
             (ConnectDef::Oauth2Code { pkce, .. }, _) => p.pkce = *pkce,
             (_, Kind::Form(f)) if !matches!(f.credential, FormCred::ClientCredentials(_)) => {
                 p.refresh = None;
@@ -392,6 +398,60 @@ impl Profile {
             p.dead = DeadStyle::SlackOkFalse;
         }
         Ok(p)
+    }
+
+    /// Also serves `alias`'s API: `alias` is a resolved definition
+    /// ([`crate::defs::resolve`]) that inherits its `connect` from the
+    /// definition this profile plays. An alias shares its parent's OAuth
+    /// app, so the parent's vendor answers its calls, under the alias's own
+    /// base URL and allowed hosts, with its auth style, required headers and
+    /// identify request. The vendor keeps its own name. Errors on an API the
+    /// vendor can't play (an MCP endpoint, an auth style that can't carry
+    /// the vendor's credential) or a vendor without an API of its own.
+    pub fn serving_alias(mut self, alias: &ProviderDef) -> std::result::Result<Profile, String> {
+        let at = |what: &str, e: String| format!("{}: {what}: {e}", alias.id.0);
+        if matches!(self.kind, Kind::Mcp(_) | Kind::Site) {
+            return Err(at(
+                "alias",
+                format!("vendor {} has no API an alias could share", self.name),
+            ));
+        }
+        let unresolved = |what: &str| at(what, "missing (resolve the alias first)".into());
+        let api_def = alias.api.as_ref().ok_or_else(|| unresolved("api"))?;
+        let identify_def = alias
+            .identify
+            .as_ref()
+            .ok_or_else(|| unresolved("identify"))?;
+        if api_def.mcp_endpoint.is_some() {
+            return Err(at(
+                "api.mcp_endpoint",
+                "the fake vendor serves an MCP endpoint only for connect `mcp_oauth`".into(),
+            ));
+        }
+        let api = api(api_def, identify_def).map_err(|e| at("api", e))?;
+        carries(&api.auth, Shape::of(&self.kind)).map_err(|e| at("api.auth", e))?;
+        self.apis.push(api);
+        Ok(self)
+    }
+
+    /// For an MCP server: how its authorization server lets clients in. A
+    /// catalog MCP server ([`Profile::from_def`]) takes CIMD by default.
+    /// No effect on other vendors.
+    pub fn mcp_registration(mut self, registration: McpRegistration) -> Self {
+        if let Kind::Mcp(m) = &mut self.kind {
+            m.registration = registration;
+        }
+        self
+    }
+
+    /// Adds the APIs `other` serves that this profile doesn't (by base URL):
+    /// one vendor for a definition and the aliases sharing its app.
+    pub(crate) fn absorb(&mut self, other: &Profile) {
+        for api in &other.apis {
+            if !self.apis.iter().any(|a| a.base_url == api.base_url) {
+                self.apis.push(api.clone());
+            }
+        }
     }
 
     /// An MCP server at `server_url` (protected-resource metadata, JSON-RPC
@@ -416,7 +476,7 @@ impl Profile {
             registration,
             scopes: vec!["mcp:read".into(), "mcp:write".into()],
         };
-        let mut p = Profile::base(host, Kind::Mcp(mcp), None);
+        let mut p = Profile::base(host, Kind::Mcp(mcp), Vec::new());
         p.client_auth = ClientAuth::None;
         p.pkce = true;
         p.refresh = Some(true);
@@ -426,7 +486,7 @@ impl Profile {
     /// A vendor with no sign-in at all, only the answers given with
     /// [`Profile::serve`]: for transport tests.
     pub fn site(name: &str) -> Profile {
-        let mut p = Profile::base(name.to_owned(), Kind::Site, None);
+        let mut p = Profile::base(name.to_owned(), Kind::Site, Vec::new());
         p.refresh = None;
         p.ttl = None;
         p.accounts = Vec::new();
@@ -506,8 +566,9 @@ impl Profile {
             }
             Kind::Site => {}
         }
-        if let Some(api) = &self.api {
-            out.extend(api.hosts.iter().cloned());
+        for api in &self.apis {
+            out.push(api.host.clone());
+            out.extend(api.allowed.iter().cloned());
         }
         out.extend(
             self.fixed
@@ -548,12 +609,13 @@ impl Profile {
             }
             Kind::Mcp(_) | Kind::Site => {}
         }
-        if let Some(api) = &self.api {
-            api.hosts
+        for api in &self.apis {
+            api.host.vars().for_each(&mut add);
+            api.base.vars().for_each(&mut add);
+            api.allowed
                 .iter()
                 .flat_map(HostPattern::vars)
                 .for_each(&mut add);
-            api.base.vars().for_each(&mut add);
             if let Some(id) = &api.identify {
                 id.config.iter().for_each(|(k, _)| add(k));
             }
@@ -582,17 +644,71 @@ enum Shape {
     Basic,
 }
 
-fn api(def: &ProviderDef) -> Result<Api, String> {
-    let hosts = def
-        .api
-        .hosts
-        .iter()
-        .map(|h| HostPattern::parse(h))
-        .collect::<Result<Vec<_>, _>>()?;
-    if hosts.is_empty() {
-        return Err("no hosts".into());
+impl Shape {
+    fn of(kind: &Kind) -> Shape {
+        match kind {
+            Kind::Form(Form {
+                credential: FormCred::Key(_),
+                ..
+            }) => Shape::Key,
+            Kind::Form(Form {
+                credential: FormCred::Basic,
+                ..
+            }) => Shape::Basic,
+            _ => Shape::Token,
+        }
     }
-    let auth = match &def.api.auth {
+}
+
+/// Whether an API with `auth` can carry a credential of `shape`.
+fn carries(auth: &ApiAuth, shape: Shape) -> Result<(), String> {
+    match (auth, shape) {
+        (ApiAuth::Basic, Shape::Token) => Err("basic can't carry a token".into()),
+        (ApiAuth::Basic, Shape::Basic | Shape::Key) => Ok(()),
+        (_, Shape::Basic) => Err("a username and password need basic auth".into()),
+        _ => Ok(()),
+    }
+}
+
+/// A catalog MCP server's URL: `base_url` + `mcp_endpoint`, a fixed https
+/// URL. The fake server takes only a Bearer token at that one endpoint.
+fn mcp_server(api: &ApiDef) -> Result<Url, String> {
+    let endpoint = api
+        .mcp_endpoint
+        .as_deref()
+        .ok_or("connect `mcp_oauth` needs `mcp_endpoint`, the MCP endpoint's path")?;
+    if !endpoint.starts_with('/') {
+        return Err(format!("mcp_endpoint `{endpoint}` must start with /"));
+    }
+    if api.base_url.contains(['{', '}', '?', '#']) {
+        return Err(format!(
+            "the fake vendor plays an MCP server only at a fixed base_url, not `{}`",
+            api.base_url
+        ));
+    }
+    if !api.allowed_hosts.is_empty() || !api.headers.is_empty() {
+        return Err("the fake MCP server takes no allowed_hosts or required headers".into());
+    }
+    if !matches!(api.auth, AuthDef::Bearer) {
+        return Err("an MCP server takes a Bearer token".into());
+    }
+    let joined = format!("{}{endpoint}", api.base_url.trim_end_matches('/'));
+    let server = Url::parse(&joined).map_err(|e| format!("`{joined}`: {e}"))?;
+    if server.scheme() != "https" {
+        return Err(format!("`{joined}` is not https"));
+    }
+    Ok(server)
+}
+
+/// One API to serve, from a definition's `api` and `identify`.
+fn api(d: &ApiDef, id: &IdentifyDef) -> Result<Api, String> {
+    let base = UrlPattern::parse_base(&d.base_url).map_err(|e| format!("base_url: {e}"))?;
+    let allowed = d
+        .allowed_hosts
+        .iter()
+        .map(|h| HostPattern::parse(h).map_err(|e| format!("allowed_hosts: {e}")))
+        .collect::<Result<Vec<_>, _>>()?;
+    let auth = match &d.auth {
         AuthDef::Bearer => ApiAuth::Bearer,
         AuthDef::Header { name, template } => {
             let (prefix, suffix) = template
@@ -609,16 +725,17 @@ fn api(def: &ProviderDef) -> Result<Api, String> {
         AuthDef::Sigv4 { .. } => return Err("the fake vendor can't verify SigV4".into()),
     };
     Ok(Api {
-        hosts,
-        base: PathPattern::parse_base(&def.api.base_path)?,
+        base_url: d.base_url.clone(),
+        host: base.host,
+        base: base.path,
+        allowed,
         auth,
-        headers: def
-            .api
+        headers: d
             .headers
             .iter()
             .map(|(k, v)| (k.clone(), v.clone()))
             .collect(),
-        identify: Some(identify(&def.identify)?),
+        identify: Some(identify(id)?),
     })
 }
 

@@ -9,8 +9,7 @@ connect:
     - { name: username, label: Account SID }
     - { name: password, label: Auth token, secret: true }
 api:
-  hosts: [api.twilio.com]
-  base_path: /2010-04-01
+  base_url: https://api.twilio.com/2010-04-01
   auth: { kind: basic }
 identify:
   request: GET /Accounts.json

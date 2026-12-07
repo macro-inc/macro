@@ -143,9 +143,9 @@ impl PathPattern {
         Ok(PathPattern(pieces))
     }
 
-    /// A base path that request paths continue (`/api`, or empty).
-    pub(super) fn parse_base(s: &str) -> Result<Self, String> {
-        PathPattern::parse(s.trim_end_matches('/'))
+    /// How many segments the path has (a base path's length).
+    pub(super) fn depth(&self) -> usize {
+        self.0.len()
     }
 
     /// Whether `path` is exactly this, capturing placeholder values.
@@ -207,6 +207,20 @@ impl UrlPattern {
                 .into_owned()
                 .collect(),
         })
+    }
+
+    /// A base URL (`https://{shop}.myshopify.com/admin/api/2025-10`): its
+    /// host, and the path every path-only request continues, without a
+    /// trailing slash (`https://api.notion.com` has an empty one). No query.
+    pub(super) fn parse_base(s: &str) -> Result<Self, String> {
+        let mut base = UrlPattern::parse(s)?;
+        if !base.query.is_empty() {
+            return Err(format!("`{s}` has a query"));
+        }
+        while base.path.0.last() == Some(&Piece::Lit(String::new())) {
+            base.path.0.pop();
+        }
+        Ok(base)
     }
 
     /// The placeholder values if `url` is this endpoint (scheme, host and

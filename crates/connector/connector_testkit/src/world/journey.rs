@@ -12,7 +12,7 @@ use connector_core::ports::inbound::Connections;
 use connector_core::provider_def::{ConnectDef, FormCredential, ProviderDef};
 
 use super::World;
-use super::call::{api_request, fixed_api_host};
+use super::call::{api_request, fixed_api_host, mcp_endpoint_url, placeholders};
 use super::caps::{self, Caps};
 use crate::modes::Mode;
 use crate::vendor::{Consent, StreamMode};
@@ -108,7 +108,7 @@ pub async fn full_as(
         "streamed call: body differs from the whole one"
     );
     let peeks = mode
-        .def
+        .resolved
         .as_ref()
         .is_some_and(|d| d.hooks.contains_key("classify"));
     check!(
@@ -294,10 +294,11 @@ pub async fn full_as(
 /// with the capabilities the definition implies ([`caps::for_def`]), as a
 /// user of its own (`ada.<mode name>`), so every definition can run in one
 /// world. `mode.profile` must be `Profile::from_def` of the definition,
-/// untuned. Panics for a mode without a definition.
+/// untuned, as [`crate::modes::of_def`] builds it. Panics for a mode
+/// without a definition.
 pub async fn short(world: &World, mode: &Mode) -> Result<(), String> {
     let def = mode
-        .def
+        .resolved
         .as_ref()
         .unwrap_or_else(|| panic!("mode {} has no definition", mode.name));
     let user = World::user(&format!("{JOURNEY_USER}.{}", mode.name));
@@ -331,8 +332,8 @@ async fn connect(
     }
 }
 
-/// A fresh connection is the user's, active, of the right provider, stored,
-/// and what `get` returns.
+/// A fresh connection is the user's, active, of the right provider (the
+/// definition's own ID, an alias's included), stored, and what `get` returns.
 fn check_connected_sync(user: &MacroUserId, mode: &Mode, conn: &Connection) -> Result<(), String> {
     check!(
         conn.user == *user,
@@ -391,7 +392,7 @@ pub fn check_config(
     conn: &Connection,
     account: &str,
 ) -> Result<(), String> {
-    let Some(def) = &mode.def else {
+    let Some(def) = &mode.resolved else {
         return Ok(());
     };
     let config = world.stored(&conn.id).config;
@@ -414,31 +415,40 @@ pub fn check_config(
     Ok(())
 }
 
-/// The config keys a connection of `def` needs after connecting: every
-/// `token_config` and `identify.config` key, every field kept as config,
-/// and every `{placeholder}` in the token and revoke URLs (a refresh, a
-/// minted installation token and a revocation come after connecting).
+/// The config keys a connection of the resolved definition `def` needs
+/// after connecting: every `token_config` and `identify.config` key, every
+/// field kept as config, every `{placeholder}` in the token and revoke URLs
+/// (a refresh, a minted installation token and a revocation come after
+/// connecting), and every one in the base URL and allowed hosts (every call).
 pub fn needed_config(def: &ProviderDef) -> BTreeSet<String> {
-    let mut keys: BTreeSet<String> = def.identify.config.keys().cloned().collect();
+    let mut keys: BTreeSet<String> = def
+        .identify
+        .iter()
+        .flat_map(|i| i.config.keys().cloned())
+        .collect();
     keys.extend(config_fields(def));
     let mut templates: Vec<&str> = Vec::new();
+    if let Some(api) = &def.api {
+        templates.push(&api.base_url);
+        templates.extend(api.allowed_hosts.iter().map(String::as_str));
+    }
     match &def.connect {
-        ConnectDef::Oauth2Code {
+        Some(ConnectDef::Oauth2Code {
             token_url,
             revoke_url,
             token_config,
             ..
-        } => {
+        }) => {
             keys.extend(token_config.keys().cloned());
             templates.push(token_url);
             templates.extend(revoke_url.as_deref());
         }
-        ConnectDef::AppInstall { token_url, .. } => templates.push(token_url),
-        ConnectDef::Form {
+        Some(ConnectDef::AppInstall { token_url, .. }) => templates.push(token_url),
+        Some(ConnectDef::Form {
             credential: FormCredential::ClientCredentials { token_url },
             ..
-        } => templates.push(token_url),
-        ConnectDef::Form { .. } | ConnectDef::McpOauth { .. } => {}
+        }) => templates.push(token_url),
+        Some(ConnectDef::Form { .. } | ConnectDef::McpOauth) | None => {}
     }
     for template in templates {
         keys.extend(placeholders(template));
@@ -449,30 +459,15 @@ pub fn needed_config(def: &ProviderDef) -> BTreeSet<String> {
 /// The names of `def`'s fields kept in config: a form's, or those asked first.
 fn config_fields(def: &ProviderDef) -> Vec<String> {
     let fields = match &def.connect {
-        ConnectDef::Oauth2Code { ask_first, .. } => ask_first.as_slice(),
-        ConnectDef::Form { fields, .. } => fields.as_slice(),
-        ConnectDef::AppInstall { .. } | ConnectDef::McpOauth { .. } => &[],
+        Some(ConnectDef::Oauth2Code { ask_first, .. }) => ask_first.as_slice(),
+        Some(ConnectDef::Form { fields, .. }) => fields.as_slice(),
+        Some(ConnectDef::AppInstall { .. } | ConnectDef::McpOauth) | None => &[],
     };
     fields
         .iter()
         .filter(|f| f.config)
         .map(|f| f.name.clone())
         .collect()
-}
-
-/// The `{name}` placeholders in a template, in order.
-fn placeholders(template: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut rest = template;
-    while let Some(open) = rest.find('{') {
-        let after = &rest[open + 1..];
-        let Some(close) = after.find('}') else {
-            break;
-        };
-        out.push(after[..close].to_owned());
-        rest = &after[close + 1..];
-    }
-    out
 }
 
 fn count_connected(world: &World, conn: &Connection) -> usize {
@@ -524,12 +519,22 @@ fn check_audit(
             entry.host
         );
     }
-    check!(
-        entry.path.ends_with(req.uri().path()),
-        "audit: path {} isn't the call's {}",
-        entry.path,
-        req.uri().path()
-    );
+    if let Some(endpoint) = mcp_endpoint_url(mode) {
+        // `/` is the MCP endpoint: the path sent is the endpoint's.
+        check!(
+            entry.path == endpoint.path(),
+            "audit: path {} isn't the MCP endpoint's {}",
+            entry.path,
+            endpoint.path()
+        );
+    } else {
+        check!(
+            entry.path.ends_with(req.uri().path()),
+            "audit: path {} isn't the call's {}",
+            entry.path,
+            req.uri().path()
+        );
+    }
     check!(
         !entry.path.contains('?'),
         "audit: path {} keeps the query, which can hold secrets",

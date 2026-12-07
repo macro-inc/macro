@@ -25,6 +25,12 @@ normal dependency of a shipped crate). Family guide: [`connector`](../connector/
 - What the pipelines must do to satisfy `FakeVendor` (client IDs, secret key
   names, token request shape, callback parameters) is listed under "What the
   service must match" in `src/vendor.rs`; change both together.
+- A definition with an `alias` leaves sections out: `Mode::def` is the file
+  as written (what the catalog gets), `Mode::resolved` has them filled
+  (`defs::resolve`; what the vendor plays and helpers read). An alias that
+  inherits `connect` shares its parent's OAuth app, so its parent's vendor
+  plays it and secrets live under the parent's ID; a `World` with the alias
+  needs the parent installed too.
 - `Transport`'s contract runs on `FakeVendor` in the lib tests
   (`contracts::transport`), not in `tests/contracts.rs`.
 - The testkit installs the process-global tracing subscriber that canary scans

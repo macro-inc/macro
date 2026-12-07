@@ -26,6 +26,16 @@ impl MemSecrets {
             .unwrap_or_else(PoisonError::into_inner)
             .insert(id, secrets);
     }
+
+    /// The providers holding secrets, sorted.
+    pub fn ids(&self) -> Vec<ProviderId> {
+        self.by_provider
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .keys()
+            .cloned()
+            .collect()
+    }
 }
 
 #[async_trait]

@@ -1,0 +1,9 @@
+# An alias of the Google-like mode: it shares oauth_pkce_rotating's OAuth
+# app (client, consent page, token endpoint, secrets) and inherits its
+# connect, identify, scope descriptions and hooks, with its own base URL.
+id: oauth_alias
+name: OAuth alias
+alias: oauth_pkce_rotating
+api:
+  base_url: https://gmail.googleapis.com/gmail/v1
+  auth: { kind: bearer }

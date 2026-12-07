@@ -1,6 +1,6 @@
 # OAuth code with PKCE and rotating refresh tokens, Google-like: client auth
 # in the body, one-hour tokens, offline access, a second API host reached by
-# absolute URL.
+# absolute URL (a base-URL override, allowed only for allowed_hosts).
 id: oauth_pkce_rotating
 name: OAuth code with PKCE
 scope_descriptions:
@@ -18,7 +18,8 @@ connect:
     access_type: offline
     prompt: consent
 api:
-  hosts: [www.googleapis.com, gmail.googleapis.com]
+  base_url: https://www.googleapis.com
+  allowed_hosts: [gmail.googleapis.com]
   auth: { kind: bearer }
 identify:
   request: GET /oauth2/v3/userinfo

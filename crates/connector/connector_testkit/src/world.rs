@@ -14,6 +14,7 @@ use connector_core::model::{
     ConnectOptions, ConnectionId, MacroUserId, ProviderId, ProviderSecrets, StoredConnection,
 };
 use connector_core::ports::inbound::HostedFlow;
+use connector_core::provider_def::ProviderDef;
 use connector_core::service::{AliasOrigin, ConnectorService, Ports, ServiceConfig};
 use url::Url;
 
@@ -25,7 +26,7 @@ use crate::browser::Browser;
 use crate::canary::Canaries;
 use crate::clock::{ManualClock, T0};
 use crate::ids::SeededIds;
-use crate::modes::Mode;
+use crate::modes::{self, Mode};
 use crate::vendor::FakeVendor;
 
 pub mod call;
@@ -102,7 +103,8 @@ pub struct World {
     /// `{alias}/v1/oauth/callback` for the modes an alias origin is the
     /// callback for (see [`World::with_aliases`]), else [`World::callback`].
     pub callbacks: BTreeMap<String, Url>,
-    /// What each vendor's install returned, by vendor name.
+    /// What each vendor's install returned, by vendor name. Modes sharing
+    /// a vendor (an alias sharing its parent's OAuth app) share one install.
     pub installed: BTreeMap<String, ProviderSecrets>,
     /// Text of everything that left the core through this world's helpers,
     /// for [`World::assert_no_canary_leaked`].
@@ -111,8 +113,14 @@ pub struct World {
 
 impl World {
     /// A world on `origin` at `T0`, seeded with `seed`, with `modes`
-    /// installed: definitions in the catalog, profiles in the vendor,
-    /// provider secrets in `secrets`.
+    /// installed: definitions in the catalog (as their files say, aliases
+    /// unresolved), profiles in the vendor (one vendor per profile name,
+    /// serving every API of the modes it plays; see [`modes::vendors`]),
+    /// and provider secrets in `secrets` under the ID of the provider
+    /// whose OAuth app they are ([`modes::app_owner`]): an alias that
+    /// inherits its `connect` gets none of its own, so the catalog must
+    /// reach its parent's app through the alias. Panics if an alias's
+    /// parent isn't installed too.
     pub fn new(seed: u64, origin: &str, modes: Vec<Mode>) -> World {
         World::with_aliases(seed, origin, &[], modes)
     }
@@ -186,17 +194,31 @@ impl World {
         let mut config = ServiceConfig::new(public_origin.clone(), vec![parse(WEB_ORIGIN)]);
         config.alias_origins = alias_origins;
 
+        let defs: Vec<ProviderDef> = modes.iter().filter_map(|m| m.def.clone()).collect();
         let mut installed = BTreeMap::new();
+        for profile in modes::vendors(&modes) {
+            let name = profile.name.clone();
+            let mut held = modes
+                .iter()
+                .filter(|m| m.profile.name == name)
+                .map(|m| &callbacks[m.name]);
+            let redirect = held.next().unwrap_or(&callback).clone();
+            assert!(
+                held.all(|c| *c == redirect),
+                "the modes vendor {name} plays need different callbacks"
+            );
+            installed.insert(name, vendor.install(profile, &redirect));
+        }
         for mode in &modes {
-            let provider_secrets = vendor.install(mode.profile.clone(), &callbacks[mode.name]);
-            if let Some(def) = &mode.def {
-                secrets.put(def.id.clone(), provider_secrets.clone());
+            if let (Some(def), Some(owner)) = (&mode.def, modes::app_owner(mode, &defs))
+                && owner == def.id
+            {
+                secrets.put(owner, installed[&mode.profile.name].clone());
             }
-            installed.insert(mode.profile.name.clone(), provider_secrets);
         }
 
         let catalog = Arc::new(DefinitionCatalog::new(
-            modes.iter().filter_map(|m| m.def.clone()).collect(),
+            defs,
             CatalogEnv {
                 secrets: secrets.clone(),
                 clients: clients.clone(),

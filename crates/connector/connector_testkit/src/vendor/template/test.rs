@@ -51,7 +51,9 @@ fn bad_templates_are_refused() {
 
 #[test]
 fn a_base_path_strips_and_keeps_the_rest() {
-    let base = PathPattern::parse_base("/ex/jira/{cloud_id}/").unwrap();
+    let base = UrlPattern::parse_base("https://api.atlassian.com/ex/jira/{cloud_id}/")
+        .unwrap()
+        .path;
     let mut vars = Vars::new();
     assert_eq!(
         base.strip_prefix("/ex/jira/c-1/rest/api", &mut vars)
@@ -63,7 +65,18 @@ fn a_base_path_strips_and_keeps_the_rest() {
         base.strip_prefix("/ex/other/c-1/x", &mut Vars::new())
             .is_none()
     );
-    let empty = PathPattern::parse_base("").unwrap();
+    let empty = UrlPattern::parse_base("https://api.notion.com")
+        .unwrap()
+        .path;
+    assert_eq!(empty.depth(), 0);
+    assert_eq!(
+        UrlPattern::parse_base("https://slack.com/api/")
+            .unwrap()
+            .path
+            .depth(),
+        1
+    );
+    assert!(UrlPattern::parse_base("https://x.com/api?v=1").is_err());
     assert_eq!(
         empty
             .strip_prefix("/v1/users/me", &mut Vars::new())

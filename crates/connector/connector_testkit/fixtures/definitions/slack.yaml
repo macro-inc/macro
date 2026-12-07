@@ -16,8 +16,7 @@ connect:
     team_id: /team/id
   revoke_url: https://slack.com/api/auth.revoke
 api:
-  hosts: [slack.com]
-  base_path: /api
+  base_url: https://slack.com/api
   auth: { kind: bearer }
 identify:
   request: GET /auth.test

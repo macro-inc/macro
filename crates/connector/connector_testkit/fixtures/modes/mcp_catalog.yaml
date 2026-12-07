@@ -1,0 +1,17 @@
+# An MCP server from the catalog: its own provider (kind Mcp), connected by
+# MCP authorization (discovery, then CIMD) against the server at base_url +
+# mcp_endpoint. A proxied request to "/" goes to that endpoint.
+id: mcp_catalog
+name: MCP server in the catalog
+connect:
+  kind: mcp_oauth
+api:
+  base_url: https://mcp.catalog.example.com
+  mcp_endpoint: /mcp
+  auth: { kind: bearer }
+# MCP has no "who am I": the account is the server itself. The service
+# proves a new token with one server/discover call at the endpoint.
+identify:
+  request: POST /
+  account_id: /result/serverInfo/name
+  label: /result/serverInfo/name

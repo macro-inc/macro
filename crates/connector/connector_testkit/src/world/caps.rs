@@ -42,12 +42,15 @@ pub fn caps(name: &str) -> Caps {
         "client_credentials" => c(false, true, true, false, true),
         "mcp_cimd" => c(true, true, true, true, false),
         "mcp_dcr" => c(true, true, true, true, false),
+        "mcp_catalog" => c(true, true, true, true, false),
+        "oauth_alias" => c(true, true, true, true, true),
         other => panic!("no capabilities written down for mode {other}"),
     }
 }
 
-/// The capabilities a definition implies when its vendor is
-/// `Profile::from_def(def)`, untuned. They follow from the definition
+/// The capabilities a resolved definition ([`crate::defs::resolve`])
+/// implies when its vendor is `Profile::from_def(def)`, untuned (for an
+/// alias sharing its parent's app, the parent's vendor serving the alias). They follow from the definition
 /// alone, so a mistake in one part (a revoke URL, a token pointer, a
 /// classify hook) fails the journey step that uses it:
 ///
@@ -60,8 +63,14 @@ pub fn caps(name: &str) -> Caps {
 ///   server (its authorization server revokes);
 /// - separate accounts: anything but an MCP server, whose account is the
 ///   server itself.
+///
+/// Panics on an unresolved definition (no `connect`).
 pub fn for_def(def: &ProviderDef) -> Caps {
-    let (consent_page, refreshes, revokes_upstream, separate_accounts) = match &def.connect {
+    let connect = def
+        .connect
+        .as_ref()
+        .unwrap_or_else(|| panic!("{}: no connect; resolve the definition first", def.id.0));
+    let (consent_page, refreshes, revokes_upstream, separate_accounts) = match connect {
         ConnectDef::Oauth2Code { revoke_url, .. } => (true, true, revoke_url.is_some(), true),
         ConnectDef::AppInstall { .. } => (true, true, false, true),
         ConnectDef::Form { credential, .. } => (
@@ -70,7 +79,7 @@ pub fn for_def(def: &ProviderDef) -> Caps {
             false,
             true,
         ),
-        ConnectDef::McpOauth { .. } => (true, true, true, false),
+        ConnectDef::McpOauth => (true, true, true, false),
     };
     Caps {
         consent_page,

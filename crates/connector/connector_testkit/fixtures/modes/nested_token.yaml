@@ -14,8 +14,7 @@ connect:
   token_config:
     team_id: /team/id
 api:
-  hosts: [slack.com]
-  base_path: /api
+  base_url: https://slack.com/api
   auth: { kind: bearer }
 identify:
   request: GET /auth.test

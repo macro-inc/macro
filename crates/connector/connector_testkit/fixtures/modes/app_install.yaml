@@ -10,7 +10,7 @@ connect:
   user_token_url: https://github.com/login/oauth/access_token
   installations_url: https://api.github.com/user/installations
 api:
-  hosts: [api.github.com]
+  base_url: https://api.github.com
   auth: { kind: bearer }
 identify:
   request: GET /installation/repositories?per_page=1

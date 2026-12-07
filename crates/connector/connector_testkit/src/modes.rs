@@ -1,9 +1,12 @@
 //! One provider definition and vendor profile per auth mode the service
 //! supports. Definitions live in `fixtures/modes/*.yaml`.
 //!
-//! Each catalog mode's provider ID, definition file and profile name are the
-//! mode's name (`oauth_code`, ...). Every profile knows the accounts `alice`
-//! and `bob`. The MCP modes' profiles are named by their server's host.
+//! Each catalog mode's provider ID and definition file are the mode's name
+//! (`oauth_code`, ...), and so is its profile's, except an alias's: an alias
+//! that inherits its `connect` shares its parent's OAuth app, so its parent's
+//! vendor plays it (`oauth_alias` is played by `oauth_pkce_rotating`'s).
+//! Every profile knows the accounts `alice` and `bob`. The profiles of MCP
+//! servers named by URL are named by their server's host.
 //!
 //! | Mode | Client auth | Refresh | Token life | Dead token |
 //! |---|---|---|---|---|
@@ -14,9 +17,16 @@
 //! | `app_install` | Basic (user sign-in) | minted again | 1 hour | 401 |
 //! | `api_key`, `basic` | n/a | n/a | n/a | 401 |
 //! | `client_credentials` | Basic (the user's client) | minted again | 1 hour | 401 |
-//! | `mcp_cimd`, `mcp_dcr` | public / DCR's choice, PKCE | rotating | 1 hour | 401 + `resource_metadata` |
+//! | `mcp_cimd`, `mcp_dcr`, `mcp_catalog` | public / DCR's choice, PKCE | rotating | 1 hour | 401 + `resource_metadata` |
+//! | `oauth_alias` | as `oauth_pkce_rotating`, whose app it shares | | | |
+//!
+//! `mcp_catalog` is an MCP server in the catalog (its own provider, kind
+//! `Mcp`, at `api.base_url` + `api.mcp_endpoint`); `mcp_cimd` and `mcp_dcr`
+//! are MCP servers the user names by URL.
 
-use connector_core::model::{ClientAuth, ConnectTarget};
+use std::collections::BTreeMap;
+
+use connector_core::model::{ClientAuth, ConnectTarget, ProviderId};
 use connector_core::provider_def::ProviderDef;
 use url::Url;
 
@@ -34,8 +44,14 @@ pub const MCP_DCR_SERVER: &str = "https://mcp.dcr.example.com/mcp";
 pub struct Mode {
     /// Short name, e.g. `oauth_code`.
     pub name: &'static str,
-    /// The catalog definition; `None` for an MCP server named by URL.
+    /// The catalog definition as its file says (an alias leaves sections
+    /// out); `None` for an MCP server named by URL. This is what the catalog
+    /// gets.
     pub def: Option<ProviderDef>,
+    /// `def` with what it inherits through `alias` filled in
+    /// ([`defs::resolve`]): what the vendor plays and the suites read. The
+    /// same as `def` for a definition without an alias.
+    pub resolved: Option<ProviderDef>,
     /// The vendor that plays it.
     pub profile: Profile,
     /// What Macro passes to `Connect::begin`.
@@ -49,11 +65,13 @@ fn def(name: &str, text: &str) -> ProviderDef {
 
 fn catalog(name: &'static str, text: &str, tune: impl FnOnce(Profile) -> Profile) -> Mode {
     let def = def(name, text);
-    let profile = Profile::from_def(&def).unwrap_or_else(|e| panic!("{name}: {e}"));
+    let resolved = defs::resolve(&def, &[]).unwrap_or_else(|e| panic!("{name}: {e}"));
+    let profile = Profile::from_def(&resolved).unwrap_or_else(|e| panic!("{name}: {e}"));
     Mode {
         name,
         target: ConnectTarget::Provider(def.id.clone()),
         def: Some(def),
+        resolved: Some(resolved),
         profile: tune(profile),
     }
 }
@@ -63,9 +81,84 @@ fn mcp(name: &'static str, server: &str, registration: McpRegistration) -> Mode 
     Mode {
         name,
         def: None,
+        resolved: None,
         profile: Profile::mcp(&url, registration),
         target: ConnectTarget::McpServer(url),
     }
+}
+
+/// An alias of `parent`'s definition, played by `parent`'s (tuned) vendor.
+fn alias(name: &'static str, text: &str, parent: Mode) -> Mode {
+    let def = def(name, text);
+    let parents: Vec<ProviderDef> = parent.def.into_iter().collect();
+    let resolved = defs::resolve(&def, &parents).unwrap_or_else(|e| panic!("{name}: {e}"));
+    let profile = parent
+        .profile
+        .serving_alias(&resolved)
+        .unwrap_or_else(|e| panic!("{name}: {e}"));
+    Mode {
+        name,
+        target: ConnectTarget::Provider(def.id.clone()),
+        def: Some(def),
+        resolved: Some(resolved),
+        profile,
+    }
+}
+
+/// A mode for the catalog definition `def`, played by an untuned
+/// [`Profile::from_def`], resolved against `all` (the definitions its alias
+/// may name; `def` itself may be among them). An alias that inherits its
+/// `connect` is played by its app owner's vendor ([`defs::app_owner`]),
+/// which also serves the alias's API ([`Profile::serving_alias`]). Errors
+/// on a definition that doesn't resolve or that no vendor can play.
+pub fn of_def(name: &'static str, def: ProviderDef, all: &[ProviderDef]) -> Result<Mode, String> {
+    let resolved = defs::resolve(&def, all)?;
+    let owner_id = defs::app_owner(&def, all)?;
+    let profile = if owner_id == def.id {
+        Profile::from_def(&resolved)?
+    } else {
+        let owner = all
+            .iter()
+            .find(|d| d.id == owner_id)
+            .ok_or_else(|| format!("{}: no definition {}", def.id.0, owner_id.0))?;
+        Profile::from_def(&defs::resolve(owner, all)?)?.serving_alias(&resolved)?
+    };
+    Ok(Mode {
+        name,
+        target: ConnectTarget::Provider(def.id.clone()),
+        def: Some(def),
+        resolved: Some(resolved),
+        profile,
+    })
+}
+
+/// The vendors that play `modes`, one per vendor name in the order first
+/// named: the modes sharing a vendor (a definition and the aliases sharing
+/// its OAuth app) get one profile serving every API among them.
+pub fn vendors(modes: &[Mode]) -> Vec<Profile> {
+    let mut order: Vec<String> = Vec::new();
+    let mut by_name: BTreeMap<String, Profile> = BTreeMap::new();
+    for m in modes {
+        match by_name.get_mut(&m.profile.name) {
+            Some(p) => p.absorb(&m.profile),
+            None => {
+                order.push(m.profile.name.clone());
+                by_name.insert(m.profile.name.clone(), m.profile.clone());
+            }
+        }
+    }
+    order
+        .into_iter()
+        .filter_map(|n| by_name.remove(&n))
+        .collect()
+}
+
+/// The provider whose OAuth app and secrets `mode`'s definition uses
+/// ([`defs::app_owner`] over `all`); `None` for an MCP server named by URL.
+/// Panics if the alias chain is broken.
+pub fn app_owner(mode: &Mode, all: &[ProviderDef]) -> Option<ProviderId> {
+    let def = mode.def.as_ref()?;
+    Some(defs::app_owner(def, all).unwrap_or_else(|e| panic!("mode {}: {e}", mode.name)))
 }
 
 /// OAuth code, Notion-like: client auth Basic, a required `Notion-Version`
@@ -161,6 +254,29 @@ pub fn client_credentials() -> Mode {
     )
 }
 
+/// An MCP server from the catalog: connect `mcp_oauth`, the server at
+/// `https://mcp.catalog.example.com` + `/mcp`, provider kind `Mcp`; its
+/// authorization server takes CIMD clients.
+pub fn mcp_catalog() -> Mode {
+    catalog(
+        "mcp_catalog",
+        include_str!("../fixtures/modes/mcp_catalog.yaml"),
+        |p| p,
+    )
+}
+
+/// An alias of [`oauth_pkce_rotating`] with its own base URL
+/// (`https://gmail.googleapis.com/gmail/v1`), inheriting its connect,
+/// identify and hooks: it shares that mode's OAuth app and vendor, so a
+/// world with this mode needs `oauth_pkce_rotating` installed too.
+pub fn oauth_alias() -> Mode {
+    alias(
+        "oauth_alias",
+        include_str!("../fixtures/modes/oauth_alias.yaml"),
+        oauth_pkce_rotating(),
+    )
+}
+
 /// An MCP server named by URL whose authorization server takes CIMD clients.
 pub fn mcp_cimd() -> Mode {
     mcp("mcp_cimd", MCP_CIMD_SERVER, McpRegistration::Cimd)
@@ -184,6 +300,8 @@ pub fn all() -> Vec<Mode> {
         client_credentials(),
         mcp_cimd(),
         mcp_dcr(),
+        mcp_catalog(),
+        oauth_alias(),
     ]
 }
 

@@ -2086,7 +2086,7 @@ connect:
   kind: form
   credential: key
   fields: [{ name: api_key, label: API key, secret: true }]
-api: { hosts: [api.query.example.com], auth: { kind: query, name: api_key } }
+api: { base_url: "https://api.query.example.com", auth: { kind: query, name: api_key } }
 identify: { request: GET /me, account_id: /id, label: /name }
 "#,
     )
@@ -2114,9 +2114,9 @@ async fn a_catalog_mcp_server_plays_like_one_named_by_url() {
         r#"
 id: tracker_mcp
 name: Tracker
-connect: { kind: mcp_oauth, server_url: "https://mcp.tracker.example.com/sse" }
-api: { hosts: [mcp.tracker.example.com], auth: { kind: bearer } }
-identify: { request: POST /sse, account_id: /id, label: /name }
+connect: { kind: mcp_oauth }
+api: { base_url: "https://mcp.tracker.example.com", mcp_endpoint: /sse, auth: { kind: bearer } }
+identify: { request: POST /, account_id: /id, label: /name }
 "#,
     )
     .unwrap();
@@ -2141,5 +2141,57 @@ identify: { request: POST /sse, account_id: /id, label: /name }
         .await;
     let asm = body(&asm);
     assert_eq!(asm["client_id_metadata_document_supported"], true);
-    assert!(asm.get("registration_endpoint").is_some(), "both ways in");
+    assert!(
+        asm.get("registration_endpoint").is_none(),
+        "CIMD unless the test says otherwise"
+    );
+    let both = rig(Profile::from_def(&def)
+        .unwrap()
+        .mcp_registration(McpRegistration::Both));
+    let asm = both
+        .get(
+            "https://auth.mcp.tracker.example.com/.well-known/oauth-authorization-server",
+            &[],
+        )
+        .await;
+    assert!(
+        body(&asm).get("registration_endpoint").is_some(),
+        "both ways in"
+    );
+}
+
+#[tokio::test]
+async fn a_catalog_mcp_server_under_a_base_path_joins_it_with_the_endpoint() {
+    let def = crate::defs::parse(
+        r#"
+id: nested_mcp
+name: Nested
+connect: { kind: mcp_oauth }
+api: { base_url: "https://tools.nested.example.com/v1/", mcp_endpoint: /mcp, auth: { kind: bearer } }
+identify: { request: POST /, account_id: /id, label: /name }
+"#,
+    )
+    .unwrap();
+    let r = rig(Profile::from_def(&def).unwrap());
+    let prm = r
+        .get(
+            "https://tools.nested.example.com/.well-known/oauth-protected-resource/v1/mcp",
+            &[],
+        )
+        .await;
+    assert_eq!(
+        body(&prm)["resource"],
+        "https://tools.nested.example.com/v1/mcp"
+    );
+    for bad in [
+        "api: { base_url: \"https://{tenant}.mcp.example.com\", mcp_endpoint: /mcp, auth: { kind: bearer } }",
+        "api: { base_url: \"https://mcp.example.com\", mcp_endpoint: mcp, auth: { kind: bearer } }",
+        "api: { base_url: \"https://mcp.example.com\", mcp_endpoint: /mcp, auth: { kind: basic } }",
+    ] {
+        let text = format!(
+            "id: bad_mcp\nname: Bad\nconnect: {{ kind: mcp_oauth }}\n{bad}\nidentify: {{ request: POST /, account_id: /id, label: /name }}\n"
+        );
+        let def = crate::defs::parse(&text).unwrap();
+        assert!(Profile::from_def(&def).is_err(), "{bad}");
+    }
 }

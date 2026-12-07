@@ -4,7 +4,7 @@
 use bytes::{Bytes, BytesMut};
 use connector_core::model::{Body, ConnectTarget, ConnectionId, MacroUserId, Result};
 use connector_core::ports::inbound::Proxy;
-use connector_core::provider_def::ConnectDef;
+use connector_core::provider_def::{ApiDef, ProviderDef};
 use http_body_util::BodyExt;
 
 use super::World;
@@ -106,8 +106,9 @@ pub async fn read(res: http::Response<Body>) -> Reply {
 }
 
 /// A request `mode`'s vendor answers with 200 for a live connection: the
-/// definition's identify request (a path under the API's base path), or
-/// for an MCP server a JSON-RPC `tools/list` posted to the server's path.
+/// definition's identify request (a path under the API's base URL), or for
+/// an MCP provider (named by URL, or in the catalog) a JSON-RPC
+/// `tools/list` posted to `/`, which is its MCP endpoint.
 pub fn api_request(mode: &Mode) -> http::Request<Bytes> {
     if let Some(path) = mcp_path(mode) {
         return http::Request::post(path)
@@ -125,15 +126,33 @@ pub fn api_request(mode: &Mode) -> http::Request<Bytes> {
         .unwrap_or_else(|e| panic!("bad request for mode {}: {e}", mode.name))
 }
 
-/// The method and caller path of `mode`'s identify request
-/// (`GET /v1/users/me`). Panics for MCP servers named by URL.
-pub fn identify_request(mode: &Mode) -> (http::Method, String) {
-    let def = mode
-        .def
+/// The resolved definition of `mode` ([`Mode::resolved`]). Panics for an
+/// MCP server named by URL.
+pub fn resolved(mode: &Mode) -> &ProviderDef {
+    mode.resolved
         .as_ref()
-        .unwrap_or_else(|| panic!("mode {} has no definition", mode.name));
-    let (method, path) = def
+        .unwrap_or_else(|| panic!("mode {} has no definition", mode.name))
+}
+
+/// The resolved `api` section of `mode`'s definition. Panics for an MCP
+/// server named by URL.
+pub fn api_def(mode: &Mode) -> &ApiDef {
+    let def = resolved(mode);
+    def.api
+        .as_ref()
+        .unwrap_or_else(|| panic!("{}: no api", def.id.0))
+}
+
+/// The method and caller path of `mode`'s identify request
+/// (`GET /v1/users/me`), inherited for an alias. Panics for MCP servers
+/// named by URL.
+pub fn identify_request(mode: &Mode) -> (http::Method, String) {
+    let def = resolved(mode);
+    let identify = def
         .identify
+        .as_ref()
+        .unwrap_or_else(|| panic!("{}: no identify", def.id.0));
+    let (method, path) = identify
         .request
         .split_once(' ')
         .unwrap_or_else(|| panic!("{}: identify.request is not `METHOD /path`", def.id.0));
@@ -143,26 +162,79 @@ pub fn identify_request(mode: &Mode) -> (http::Method, String) {
     (method, path.to_owned())
 }
 
-/// The MCP server's path, if `mode` connects an MCP server (by URL, or a
-/// fixed one in the catalog).
-pub fn mcp_path(mode: &Mode) -> Option<String> {
-    if let ConnectTarget::McpServer(url) = &mode.target {
-        return Some(url.path().to_owned());
-    }
-    match mode.def.as_ref().map(|d| &d.connect) {
-        Some(ConnectDef::McpOauth { server_url }) => url::Url::parse(server_url)
-            .ok()
-            .map(|u| u.path().to_owned()),
-        _ => None,
-    }
+/// Whether `mode` connects an MCP provider: a server named by URL, or a
+/// catalog provider with an `mcp_endpoint`.
+pub fn is_mcp(mode: &Mode) -> bool {
+    matches!(mode.target, ConnectTarget::McpServer(_))
+        || mode
+            .resolved
+            .as_ref()
+            .and_then(|d| d.api.as_ref())
+            .is_some_and(|a| a.mcp_endpoint.is_some())
 }
 
-/// The host `mode`'s path-only calls go to, when it doesn't depend on the
-/// connection (no placeholder).
+/// The path a proxied request names to reach `mode`'s MCP endpoint: `/`,
+/// for any MCP provider (the proxy maps it to the endpoint). `None` for a
+/// REST API.
+pub fn mcp_path(mode: &Mode) -> Option<String> {
+    is_mcp(mode).then(|| "/".to_owned())
+}
+
+/// The URL of `mode`'s MCP endpoint, where a request to `/` goes: the URL a
+/// server named by URL was named by, or a catalog provider's `base_url` +
+/// `mcp_endpoint` when the base URL has no placeholder. `None` for a REST
+/// API.
+pub fn mcp_endpoint_url(mode: &Mode) -> Option<url::Url> {
+    if let ConnectTarget::McpServer(url) = &mode.target {
+        return Some(url.clone());
+    }
+    let api = mode.resolved.as_ref()?.api.as_ref()?;
+    let endpoint = api.mcp_endpoint.as_deref()?;
+    if api.base_url.contains('{') {
+        return None;
+    }
+    url::Url::parse(&format!("{}{endpoint}", api.base_url.trim_end_matches('/'))).ok()
+}
+
+/// The host `mode`'s path-only calls go to (its base URL's), when it
+/// doesn't depend on the connection (no placeholder).
 pub fn fixed_api_host(mode: &Mode) -> Option<String> {
     if let ConnectTarget::McpServer(url) = &mode.target {
         return url.host_str().map(str::to_owned);
     }
-    let host = mode.def.as_ref()?.api.hosts.first()?;
-    (!host.contains('{')).then(|| host.clone())
+    let api = mode.resolved.as_ref()?.api.as_ref()?;
+    let host = base_host(&api.base_url)?;
+    (!host.contains('{')).then_some(host)
+}
+
+/// The host of a base URL template (`{shop}.myshopify.com`), as written.
+pub fn base_host(base_url: &str) -> Option<String> {
+    let rest = base_url.strip_prefix("https://")?;
+    let end = rest.find(['/', '?', '#']).unwrap_or(rest.len());
+    Some(rest[..end].to_owned())
+}
+
+/// The path of a base URL template (`/admin/api/2025-10`), without a
+/// trailing slash; empty for a bare origin.
+pub fn base_path(base_url: &str) -> String {
+    let rest = base_url.strip_prefix("https://").unwrap_or(base_url);
+    match rest.find('/') {
+        Some(i) => rest[i..].trim_end_matches('/').to_owned(),
+        None => String::new(),
+    }
+}
+
+/// The `{name}` placeholders in a template, in order.
+pub fn placeholders(template: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut rest = template;
+    while let Some(open) = rest.find('{') {
+        let after = &rest[open + 1..];
+        let Some(close) = after.find('}') else {
+            break;
+        };
+        out.push(after[..close].to_owned());
+        rest = &after[close + 1..];
+    }
+    out
 }

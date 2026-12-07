@@ -15,7 +15,7 @@ use rsa::RsaPublicKey;
 use serde_json::json;
 use url::{Host, Url};
 
-use super::profile::{AccountSpec, FormCred, Kind, config_value, minted_fields, typed_value};
+use super::profile::{AccountSpec, Api, FormCred, Kind, config_value, minted_fields, typed_value};
 use super::template::Vars;
 use super::{
     APP_ID_KEY, APP_PRIVATE_KEY, Down, MetadataFetch, Misbehave, Profile, Seen, Stats, StreamMode,
@@ -621,20 +621,30 @@ impl State {
             Kind::Mcp(m) => return self.mcp(v, m, seen),
             Kind::Site => {}
         }
-        if let Some(api) = &profile.api {
-            for host in &api.hosts {
-                let mut vars = Vars::new();
-                let Some(h) = seen.url.host_str() else {
-                    continue;
-                };
-                if !host.matches(h, &mut vars) {
-                    continue;
-                }
-                let Some(rest) = api.base.strip_prefix(seen.url.path(), &mut vars) else {
-                    return not_found();
-                };
-                return self.api(v, api, seen, &vars, &rest);
+        let Some(host) = seen.url.host_str() else {
+            return not_found();
+        };
+        // The API whose base URL the request continues (the longest base
+        // path wins), or one naming the host in `allowed_hosts` (a base-URL
+        // override, at any path).
+        let mut best: Option<(usize, &Api, Vars, String)> = None;
+        for api in &profile.apis {
+            let mut vars = Vars::new();
+            if api.host.matches(host, &mut vars)
+                && let Some(rest) = api.base.strip_prefix(seen.url.path(), &mut vars)
+                && best.as_ref().is_none_or(|b| api.base.depth() > b.0)
+            {
+                best = Some((api.base.depth(), api, vars, rest));
             }
+            for allowed in &api.allowed {
+                let mut vars = Vars::new();
+                if allowed.matches(host, &mut vars) && best.is_none() {
+                    best = Some((0, api, vars, seen.url.path().to_owned()));
+                }
+            }
+        }
+        if let Some((_, api, vars, rest)) = best {
+            return self.api(v, api, seen, &vars, &rest);
         }
         not_found()
     }
