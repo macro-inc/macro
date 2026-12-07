@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14434
 title: "fix(settings): find every Calendar setting in Settings search"
 date: 2026-12-06
 area: "settings"
@@ -17,14 +17,14 @@ paths:
   - "apps/web/src/features/settings/core/settings-search.test.ts"
   - "apps/web/src/features/settings/core/settings-search.ts"
   - "docs/agent-guide/settings.md"
-  - "postmortems/2026/2026-12-06-pr0-find-every-calendar-setting-in-settings-search.md"
+  - "postmortems/2026/2026-12-06-pr14434-find-every-calendar-setting-in-settings-search.md"
 severity: user-facing
 source: written
 ---
 
 # fix(settings): find every Calendar setting in Settings search
 
-[#0](https://github.com/macro-inc/macro/pull/0), opened 2026-12-06.
+[#14434](https://github.com/macro-inc/macro/pull/14434), opened 2026-12-06.
 
 ## Symptom
 
