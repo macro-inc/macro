@@ -965,20 +965,13 @@ editable by the role set as `edit_stages_role`; its edits change no existing pip
 Profile, Behavior, Runtime, Connections, Channels, Share. Connections is a radio pair:
 `Use my connected apps` (default; the agent gets whatever the person running it has
 connected) or `Specific apps`, which reveals a `Search connectors` box over the whole
-Pipedream catalog (results are `option` rows; picking one adds it) and a row per picked app
+connector catalog (results are `option` rows; picking one adds it) and a row per picked app
 with a connected / not-connected dot for the *current viewer* plus an inline `Connect`
-that opens the Pipedream Connect flow inside the web page. Native apps open
-consent in the system browser, which returns to the waiting app on its own after
-authorization (**Return to Macro** is the fallback link). Unconnected picks never block
+that runs the connect flow described under Integrations below. Unconnected picks never block
 saving; each teammate connects their own account. An agent session that calls a picked
 but unconnected app gets a tool result saying so, and the agent's reply renders a
 `Connect <app>` chip that opens Agents → Connections for that app. The same page
 is also available as Settings → Integrations.
-
-Reference captures from an isolated browser fixture: [native waiting dialog](media/pipedream/native-waiting.png)
-and [browser return page](media/pipedream/browser-return.png). The fixture uses
-the real UI and iframe messaging with simulated provider consent and native IPC;
-it does not exercise a real provider account or the operating system's app launch.
 
 To change an agent's picture, open `Edit <name>`, choose an image with `Upload`,
 wait for `Uploading…` to finish, then click `Save changes`. Images up to 16 MB
@@ -1033,9 +1026,31 @@ hides it. Scrolling toward the end loads the next catalog page; a failed page
 keeps loaded apps and offers Retry.
 Every row's status is the server's (`GET /connectors`); the page computes
 none and never says which provider holds a connection. Connect asks the server
-how (`POST /connectors/{key}/connect`) and follows its answer: a consent page
-in a new tab (system browser on native) or the embedded connect dialog, then
-`POST /connectors/{key}/complete` records it. A server added by URL is listed
+how (`POST /connectors/{key}/connect`) and opens the page it answers with,
+usually the connector service's hosted connect page: in a tab opened inside the
+click, in the system browser on native, or in this same tab when the browser
+blocks the popup. The hosted flow ends on Macro's callback page,
+`/app/connectors/callback/{kind}/{id}` (plus `/{account}` for a teammate's
+connection), with `session` and `confirm` in the query:
+
+- The page takes both out of the address bar before anything else runs; they
+  never show in the URL, history or telemetry.
+- Signed in, it posts them to `POST /connectors/{key}/complete`, which records
+  the connection only for the user who began the flow (another signed-in user
+  sees **The connection wasn't made.**). A code is used once.
+- Signed out, it posts nothing: it keeps the callback for this tab, sends the
+  user to sign in, and finishes on the way back.
+- It hands the result to the tab that started the connect, which shows the row
+  connected (or a failure toast), and closes itself; a tab the browser won't
+  close reads **Connected. You can close this tab.** With no tab waiting (the
+  same-tab flow, or native's system browser) it goes to Settings →
+  Integrations with a toast.
+- A failed flow returns with `session` only and posts nothing.
+
+The starting tab stops waiting when the consent tab closes without a result
+(it reads the list once more first) or after ten minutes, and re-reads the list
+when the window regains focus, which is how the native apps see a connection
+made in the system browser. A server added by URL is listed
 as a custom MCP server unless the server reports it as an app; existing native
 Linear and Notion connections therefore appear among the custom servers, and
 the Linear and Notion rows read Not connected. A server added by URL can count as
@@ -1051,8 +1066,9 @@ Connecting GitHub anywhere (its row, the chat connect card, the import
 dialog, the GitHub AI provider page) asks the server like any app. When
 GitHub's connection is the GitHub account link (the same GitHub App), the
 server answers with `/app/connect/github`, which starts the link and returns
-to Integrations; someone on Macro Connect gets Connect's consent page instead,
-and a linked account then reads Not connected. A link needing reauthorization
+to Integrations; where the connector service holds GitHub's connection, the
+server answers with its hosted page instead, and a linked account then reads
+Not connected. A link needing reauthorization
 reads as such, with **Reconnect** and, in its menu, **Disconnect** (needed to
 link a different account); disconnecting GitHub (`DELETE /connectors/app/github`)
 unlinks the account.
@@ -1073,8 +1089,6 @@ existing document. For Linear/Jira/Asana/ClickUp workspace imports, verify plann
 Macro tasks before approval, source-specific reviews show task/project totals,
 and an approved import preserves task fields, comments, labels and relationships. These calls must not report that import tracking
 is unavailable.
-On hosts without Pipedream credentials, saved Pipedream accounts must not hide
-native Notion, Linear, or Slack connections when selecting import tools.
 
 Provider and custom-server More menus contain Disable, Reconnect, and Disconnect;
 custom servers also offer Rename. Disabled grants show Enable. Unauthenticated

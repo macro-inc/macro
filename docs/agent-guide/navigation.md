@@ -260,6 +260,7 @@ successfully rather than hashing the empty JavaScript placeholder.
 | `/app/invite?token=<token>` | GTM invite welcome page ("Welcome, <first name>", Continue → signup). Links come from the staff portal, last 48h, and grant the first month of Premium free once the account is created |
 | `/app/internal/invite-links` | Macro staff only (`@macro.com`): create GTM invite links and track opens, signups, and subscriptions |
 | `/app/internal/status` | Macro staff only (`@macro.com`): set the system status (Operational, Degraded, Major outage + message), see its history and the `POST /auth/system-status` API. A non-operational status shows a banner across the top of the app for every user; open apps update over the connection gateway. Its close button hides that alert on this device, across reloads, remembered by the alert's id in localStorage; a new alert shows again and clears the stored id |
+| `/app/connectors/callback/<kind>/<id>[/<account>]` | Where the connector service's hosted connect flow returns (with `session` and `confirm`): records the connection for the signed-in user and hands the result back (see [Settings → Integrations](settings.md)). Not useful to open directly |
 | `/app/home` | Desktop: Home (notifications + recent activity); mobile: Notifications soup |
 | `/app/home/<block-type>/<uuid>` | Home with an item opened inline; `<block-type>` may be an alias such as `task`; a targeted channel message uses `sN.channels.messageId` (and optionally `sN.channels.threadId`) and a document comment `sN.drive.commentId`; a calendar row renders the Calendar view inline at `/app/home/calendar/<month-or-week-or-day>` with the event, occurrence, and locator range in `sN.calendar.*` |
 | `/app/mail` | Email client |
@@ -1780,10 +1781,10 @@ only ran its agent opens its session when clicked or on Enter; Shift opens it
 in another split. **Back to routines** returns to the list in the same pane.
 
 The apps chip in New routine (**Add apps**) and **Add connection** under
-**Connections** on a routine's page open the app picker: search the Pipedream catalog and pick the apps the
+**Connections** on a routine's page open the app picker: search the connector catalog and pick the apps the
 routine's **Ask AI** step needs, on top of the agent's own. Each picked app
-shows **Connected**, or **Not connected** with a **Connect** button that opens
-Pipedream Connect, for the routine owner. Until every listed app is connected
+shows **Connected**, or **Not connected** with a **Connect** button that runs the
+connect flow ([Settings → Integrations](settings.md)), for the routine owner. Until every listed app is connected
 the composer names the rest (**Connect Notion, which this routine requires.**)
 and Overview does not save; the server rejects the save too. A run whose app
 was disconnected later fails before a session opens, and the failed run in

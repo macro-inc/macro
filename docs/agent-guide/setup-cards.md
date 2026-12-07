@@ -13,9 +13,10 @@ tasks**, or **Import customers**. Customers shows it only to team members.
 The button opens a dialog listing that category's apps (Files: Notion, Google
 Drive, Dropbox, OneDrive, Box, Confluence; Tasks: Linear, Jira, Asana, ClickUp,
 GitHub, Trello, monday.com; Customers: HubSpot, Attio, Salesforce, Close,
-Airtable). A disconnected row offers **Connect** (`Connect <App>`). Connecting follows the
-server's answer: a consent page in a new tab (the row flips to connected when
-the app regains focus) or the embedded connect dialog inside the import dialog.
+Airtable). A disconnected row offers **Connect** (`Connect <App>`), which opens
+the connector service's hosted connect page in a new tab; the row flips to
+connected when the callback page reports back (see Settings → Integrations in
+[settings.md](settings.md)).
 GitHub links the Macro GitHub account. A connected row shows a check and, when
 the server says its connection can be imported from (`importAvailable`),
 **Import** (`Import from <App>`). The ClickUp row shows only while the
@@ -36,10 +37,9 @@ the server says its connection can be imported from (`importAvailable`),
   importer (`ImportFromAttio`) with “Import my Attio CRM into Macro.”, read
   through Attio's REST API on the user's Attio connection: companies, people, and deals in one
   "Attio deals" pipeline (deals only when the workspace turned them on).
-  Connecting Attio goes through Pipedream (or Macro Connect where that rollout
-  is on for the user), but only a Pipedream connection offers Import: the
-  import checks it still reads the same Attio account before staging, and a
-  Macro Connect grant names no account. An Attio connection made through
+  Import shows only on a connection the server reports importable
+  (`importAvailable`): the import checks it still reads the same Attio account
+  before staging. An Attio connection made through
   Attio's own MCP server before that shows as a custom server and does not
   count for Attio. Asana opens the
   workspace importer (`ImportFromAsana`) the same way only for users with
