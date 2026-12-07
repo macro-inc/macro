@@ -15,11 +15,8 @@ async fn no_edge_delta_repairs_dirty_primary_and_returns_canonical_value(
         SystemPropertyKey::BLOCKING_UUID,
     ] {
         link(&pool, a, key, vec![], vec![b]).await?;
-        // Bypass only the bridge to reproduce dirty historical storage without changing edges.
+        // Reproduce dirty historical storage; JSON no longer mutates the graph.
         let mut tx = pool.begin().await?;
-        sqlx::query!("SET LOCAL session_replication_role = replica")
-            .execute(&mut *tx)
-            .await?;
         sqlx::query!("UPDATE entity_properties SET values = $1 WHERE entity_id = $2 AND property_definition_id = $3",
             serde_json::json!({"type":"EntityReference","value":[
                 {"entity_id":b.to_string().to_uppercase(),"entity_type":"TASK"},
@@ -91,6 +88,15 @@ async fn legacy_no_delta_normalizes_and_historical_cycles_allow_unrelated_remova
     .execute(&mut *tx)
     .await?;
     tx.commit().await?;
+    // Clear an unrelated historical edge through the graph-backed replacement API.
+    link(
+        &pool,
+        a,
+        SystemPropertyKey::DEPENDS_ON_UUID,
+        vec![b, c],
+        vec![b],
+    )
+    .await?;
     for key in [
         SystemPropertyKey::DEPENDS_ON_UUID,
         SystemPropertyKey::BLOCKING_UUID,
@@ -107,6 +113,7 @@ async fn legacy_no_delta_normalizes_and_historical_cycles_allow_unrelated_remova
         ]});
         sqlx::query!("UPDATE entity_properties SET values = $1 WHERE entity_id = $2 AND property_definition_id = $3",
             dirty, target.to_string(), key).execute(&pool).await?;
+        link(&pool, target, key, vec![endpoint], vec![endpoint]).await?;
         let stored = sqlx::query_scalar!("SELECT values FROM entity_properties WHERE entity_id = $1 AND property_definition_id = $2",
             target.to_string(),key).fetch_one(&pool).await?;
         assert_eq!(
@@ -241,4 +248,178 @@ async fn legacy_backfill_retries_batches_and_recovers_dense_projections_on_a_fre
         .execute(&pool)
         .await?;
     result
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn bulk_option_rejection_preserves_graph_and_json_without_the_bridge(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use properties_core::error::PropertiesErr;
+    use properties_core::model::{EditReceipt, EntityPropertyOptionUpdate, ViewReceipt};
+    use properties_core::ports::{MockNotificationService, MockPermissionService};
+    use properties_core::{PropertiesService, PropertiesServiceImpl};
+
+    let bridge_removed = sqlx::query_scalar!(
+        "SELECT NOT EXISTS (SELECT 1 FROM pg_trigger
+             WHERE tgrelid = 'entity_properties'::regclass
+               AND tgname = 'task_dependency_json_changed')
+             AND to_regprocedure('sync_legacy_task_dependency_write()') IS NULL AS \"removed!\""
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert!(bridge_removed);
+    let user = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO macro_user (id, username, email, stripe_customer_id)
+         VALUES ($1, 'dependency@example.com', 'dependency@example.com', 'cus_placeholder')",
+        user,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO \"User\" (id, email, macro_user_id)
+         VALUES ('macro|dependency@example.com', 'dependency@example.com', $1)",
+        user,
+    )
+    .execute(&pool)
+    .await?;
+
+    let service = PropertiesServiceImpl::new(
+        crate::properties_pg_repo::PropertiesPgRepo::new(pool.clone()),
+        None::<MockPermissionService>,
+        None::<MockNotificationService>,
+    );
+    for (definition, inverse) in [
+        (
+            SystemPropertyKey::DEPENDS_ON_UUID,
+            SystemPropertyKey::BLOCKING_UUID,
+        ),
+        (
+            SystemPropertyKey::BLOCKING_UUID,
+            SystemPropertyKey::DEPENDS_ON_UUID,
+        ),
+    ] {
+        let primary = Uuid::now_v7();
+        let existing = Uuid::now_v7();
+        let added = Uuid::now_v7();
+        for id in [primary, existing, added] {
+            sqlx::query!(
+                "INSERT INTO \"Document\" (id, name, owner)
+                 VALUES ($1, 'Dependency task', 'macro|dependency@example.com')",
+                id.to_string(),
+            )
+            .execute(&pool)
+            .await?;
+            sqlx::query!(
+                "INSERT INTO document_sub_type (document_id, sub_type) VALUES ($1, 'task')",
+                id.to_string(),
+            )
+            .execute(&pool)
+            .await?;
+            task(&pool, id).await?;
+        }
+        link(&pool, primary, definition, vec![], vec![existing]).await?;
+        let names = [primary.to_string(), existing.to_string(), added.to_string()];
+        let before = sqlx::query_scalar!(
+            "SELECT values FROM entity_properties WHERE entity_id = ANY($1)
+             ORDER BY entity_id, property_definition_id",
+            &names,
+        )
+        .fetch_all(&pool)
+        .await?;
+        let access = EditReceipt::dangerously_assert_internal_user(
+            &primary.to_string(),
+            entity_access_core::models::EntityType::Document,
+        );
+        for (add_option_ids, remove_option_ids) in [
+            (vec![added], vec![]),
+            (vec![], vec![existing]),
+            (vec![added], vec![existing]),
+        ] {
+            let error = service
+                .bulk_update_entity_property_options(
+                    &access,
+                    vec![EntityPropertyOptionUpdate {
+                        property_definition_id: definition,
+                        add_option_ids: add_option_ids.clone(),
+                        remove_option_ids: remove_option_ids.clone(),
+                    }],
+                )
+                .await
+                .unwrap_err();
+            assert!(matches!(
+                error,
+                PropertiesErr::DependencyOptionDeltaUnsupported
+            ));
+            let error = service
+                .bulk_update_entities_property_options(
+                    std::slice::from_ref(&access),
+                    definition,
+                    add_option_ids,
+                    remove_option_ids,
+                )
+                .await
+                .unwrap_err();
+            assert!(matches!(
+                error,
+                PropertiesErr::DependencyOptionDeltaUnsupported
+            ));
+        }
+        let after = sqlx::query_scalar!(
+            "SELECT values FROM entity_properties WHERE entity_id = ANY($1)
+             ORDER BY entity_id, property_definition_id",
+            &names,
+        )
+        .fetch_all(&pool)
+        .await?;
+        assert_eq!(after, before);
+        let mut connection = pool.acquire().await?;
+        assert_eq!(
+            targets(&mut connection, primary, definition).await?,
+            vec![existing]
+        );
+        assert_eq!(
+            targets(&mut connection, existing, inverse).await?,
+            vec![primary]
+        );
+        drop(connection);
+        let view = ViewReceipt::dangerously_assert_internal_user(
+            &primary.to_string(),
+            entity_access_core::models::EntityType::Document,
+        );
+        let mutation = service
+            .apply_task_dependency_delta(
+                &view,
+                Some(&access),
+                definition,
+                TaskDependencyDelta {
+                    add_ids: vec![added],
+                    remove_ids: vec![existing],
+                },
+                None,
+            )
+            .await?;
+        assert_eq!(
+            mutation
+                .affected_task_ids
+                .into_iter()
+                .collect::<HashSet<_>>(),
+            HashSet::from([primary, existing, added])
+        );
+        let mut connection = pool.acquire().await?;
+        assert_eq!(
+            targets(&mut connection, primary, definition).await?,
+            vec![added]
+        );
+        assert!(
+            targets(&mut connection, existing, inverse)
+                .await?
+                .is_empty()
+        );
+        assert_eq!(
+            targets(&mut connection, added, inverse).await?,
+            vec![primary]
+        );
+    }
+    Ok(())
 }

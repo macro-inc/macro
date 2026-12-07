@@ -201,7 +201,11 @@ does for its tag: it replaces the current filters, the default status filter
 included, with that one assignee and keeps the tab, so on **My tasks** it lists
 the tasks you share with them and on **All tasks** all of theirs, completed ones
 too. A filtered assignee outside the team keeps their
-name in the Assignee filter.
+name in the Assignee filter. Project hover cards offer the same
+**Filter by <project name>** action in list and board cards, replacing the current
+filters with that project while keeping the tab. The Project filter menu shows
+the selection and can clear it. Empty projects offer no shortcut. Both shortcuts
+stay desktop-only; touch uses the filter drawer.
 Editable property controls use ghost-button hover styling. Empty values are
 dimmed, without adding opacity to the already-muted No priority icon. Folder
 and assigned Project hover cards put their heading above the value; empty
@@ -782,7 +786,7 @@ Saved views are available on main Tasks, not inside Project or CRM task lists.
 
 - Desktop and touch: saved task views appear directly below the built-in task views, with **Create view** as the final item. Saved project views follow the built-in project views inside **Projects**, also ending with **Create view**. There are no separate saved-view section headings or empty-state cards.
 - **Create view** stays available while the list is empty, loading, or showing an error. Enter on the focused button starts a draft rather than opening a task.
-- Every **Create view**, captured **Save view**, or **Duplicate** starts a fresh local draft at the end of its matching sidebar list, selected and marked **Draft**. Saving replaces the draft in place. Closing the naming dialog retains its name, sharing, and settings. Leaving a dirty new draft asks **Discard** or **Keep editing**; this includes switching lists/views, opening an item, and closing its pane or tab. A clean draft leaves without asking. Browser close/reload uses the browser's native warning.
+- Every **Create view**, captured **Save view**, or **Duplicate** starts a fresh local draft at the end of its matching sidebar list, selected and marked **Draft**; no built-in view stays highlighted beside it. A project view's draft opens on the Projects list, including when started from an open project. Saving replaces the draft in place. Closing the naming dialog retains its name, sharing, and settings. Leaving a dirty new draft asks **Discard** or **Keep editing**; this includes switching lists/views, opening an item, and closing its pane or tab. A clean draft leaves without asking. Browser close/reload uses the browser's native warning.
 
 With `enableEntityAppearance` enabled, owners can choose **Change icon** in a saved view's sidebar or header action menu. Desktop embeds the shared icon/color picker; touch opens its sheet. Pick an icon, change its color, choose an emoji, then Remove: every choice saves immediately and Remove preserves the color. Confirm sidebar and breadcrumb agree, including with unsaved filters. Disable the flag: saved appearance remains, but editing disappears and open pickers close. Another team member can see a shared view's appearance but cannot edit it.
 
@@ -1094,10 +1098,6 @@ group still labeled by its key resolves the name through the same authorized
 identity query as the Project column. Verify two
 projects and an unassigned task on desktop and mobile; changing or clearing a
 task’s Project must move it to the matching group without reloading.
-
-The synthetic project-grouping browser regression uses the production grouping
-logic and group headers, with HTTP replaced. Run from `apps/web`:
-`bunx playwright test --config src/features/tasks-view/browser-test/playwright.config.ts project-grouping.browser.e2e.ts`.
 
 With GraphQL caching enabled, previously loaded grouped task lists remain usable
 when their background refresh fails without an HTTP response. Load a Priority-grouped
@@ -1674,9 +1674,9 @@ at once to what was open before the project. When nothing was, the split
 closes if others are open beside it (a project opened beside the Projects list
 leaves that list alone, not twice), and otherwise shows the Projects list,
 which no longer lists it. Neither the app's Back and Forward
-nor, on the web, the browser's reach it again in any split, after a reload
-too, except a browser entry the pane's own Back had already left behind, which
-a reload lets through. In the desktop and mobile apps a webview's own Back
+nor, on the web, the browser's reach it again in any split. This also holds
+after reloads for the tab's newest 100 recorded browser entries.
+In the desktop and mobile apps a webview's own Back
 (such as a mouse back button it handles) can still reach it.
 Opening a project without access shows `You don't have access to this project`
 with the same Request access row and access level as documents. The owner
@@ -2058,13 +2058,6 @@ the first succeeds: no success callback or refresh should run yet. Then reject
 the second request: the bulk save reports failure, the first task keeps its
 committed value, and only the second task rolls back. Repeat with both requests
 succeeding and with the first failing before the second succeeds.
-
-A self-contained browser regression uses the production list cell, mutation hooks,
-and worker/WASM cache with delayed fixture HTTP (no hosted task edits). From
-`apps/web`, run `just build-cache-wasm`, then
-`bunx playwright test -c src/features/tasks-view/browser-test/playwright.config.ts`.
-The harness defaults to port 3004; `TASK_PROPERTY_TEST_PORT` can select a verified
-same-worktree dev server.
 
 For multi-tab status checks, open the same task in several browser tabs
 and change status repeatedly in the visible tab. Hidden tabs defer cache-change
