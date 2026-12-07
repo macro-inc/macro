@@ -37,7 +37,7 @@ and `query-writing`. Operations: [MacroDB runbook](../../../docs/runbooks/macrod
 - Password credentials and TOTP seeds live in OpenBao, never in `password_*`.
 - `crm_company_deal_copies` and its pipeline pointer must not gain pipeline/row
   foreign keys or cascades. Retry and cleanup CALLs commit 100-company pages:
-  run outside transactions. Cleanup requires exact snapshot/label matches;
+  run outside transactions. Cleanup requires complete snapshot/label matches;
   keep definitions/options and copy infrastructure for archived restores
   ([backfill](../../databases/crm/SALES_BACKFILL.md)).
 - `agent_runtime_update` rows settled before migration `20261203194405` have an

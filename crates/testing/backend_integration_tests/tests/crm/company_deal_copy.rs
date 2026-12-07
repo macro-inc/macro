@@ -1727,7 +1727,7 @@ async fn cleanup_deletes_only_copied_values_and_preserves_archived_restore(pool:
             &pool,
             "SELECT count(*) FROM entity_properties WHERE entity_type = 'COMPANY'"
         ),
-        4
+        5
     );
     assert!(copy(&pool, archived).await.is_none());
     assert!(copy(&pool, unresolved).await.is_none());
@@ -1780,13 +1780,79 @@ async fn cleanup_deletes_only_copied_values_and_preserves_archived_restore(pool:
             &pool,
             "SELECT count(*) FROM entity_properties WHERE entity_type = 'COMPANY'"
         ),
-        2
+        3
     );
     // Repeating the cleanup changes nothing, including the non-company value.
     sqlx::raw_sql("CALL crm_cleanup_company_deal_values()")
         .execute(&pool)
         .await
         .unwrap();
+    assert_eq!(
+        count!(
+            &pool,
+            "SELECT count(*) FROM entity_properties WHERE entity_type = 'COMPANY'"
+        ),
+        3
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn cleanup_preserves_complete_snapshots_for_restore(pool: PgPool) {
+    use crm_core::companies_repo::CompaniesRepository;
+    use crm_outbound::companies_repo::CompaniesRepositoryImpl;
+
+    let team = fixture(&pool, DEAL_COPY).await;
+    let locked = company(&pool, team, false).await;
+    stage(&pool, locked, StageOption::Lead).await;
+    owner(&pool, locked, OWNER).await;
+    revenue(&pool, locked, 123.0).await;
+    let extra = company(&pool, team, false).await;
+    owner(&pool, extra, OWNER).await;
+    migrate(&pool).await.unwrap();
+    let removed = copy(&pool, locked).await.unwrap();
+    sqlx::query!("DELETE FROM database_rows WHERE id = $1", removed.row)
+        .execute(&pool)
+        .await
+        .unwrap();
+    // An extra, unrecorded key must preserve the copied Owner as well.
+    revenue(&pool, extra, 456.0).await;
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query!("SELECT id FROM entity_properties WHERE entity_type = 'COMPANY' AND entity_id = $1 AND property_definition_id = '00000001-0000-0000-0000-000000000010' FOR UPDATE", locked.to_string())
+        .fetch_one(&mut *held).await.unwrap();
+    sqlx::raw_sql("CALL crm_cleanup_company_deal_values()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        count!(
+            &pool,
+            "SELECT count(*) FROM entity_properties WHERE entity_type = 'COMPANY'"
+        ),
+        5
+    );
+    held.rollback().await.unwrap();
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    repo.set_company_hidden(&team, &locked, true).await.unwrap();
+    repo.set_company_hidden(&team, &locked, false)
+        .await
+        .unwrap();
+    assert_eq!(copy(&pool, locked).await.unwrap().row, removed.row);
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT count(*) FROM database_rows WHERE id = $1",
+            removed.row
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        Some(0)
+    );
+    sqlx::raw_sql("CALL crm_cleanup_company_deal_values()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    // The unchanged snapshot can now be removed in full. The extra-key
+    // company's full source remains available to the next copy.
     assert_eq!(
         count!(
             &pool,
@@ -1801,16 +1867,37 @@ async fn cleanup_keeps_late_writes_renamed_stages_and_lock_skipped_copies(pool: 
     let team = fixture(&pool, DEAL_COPY).await;
     let changed = company(&pool, team, false).await;
     owner(&pool, changed, OWNER).await;
+    stage(&pool, changed, StageOption::Lead).await;
     let renamed = company(&pool, team, false).await;
     stage(&pool, renamed, StageOption::Demo).await;
     let locked = company(&pool, team, false).await;
     owner(&pool, locked, OWNER).await;
-    let option_locked = company(&pool, team, false).await;
-    // Pin source order: a later option conflict must roll back the Owner
-    // delete already performed for this company.
+    let generated = company(&pool, team, false).await;
+    let option_locked = Uuid::parse_str("50000000-0000-7000-8000-000000000001").unwrap();
+    sqlx::query!(
+        "UPDATE crm_companies SET id = $2 WHERE id = $1",
+        generated,
+        option_locked
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    // Pin source order: a later option conflict must preserve the Owner
+    // already verified for this company.
     owner(&pool, option_locked, OWNER).await;
     stage(&pool, option_locked, StageOption::Customer).await;
     sqlx::query!("UPDATE entity_properties SET id = CASE WHEN property_definition_id = '00000001-0000-0000-0000-000000000011' THEN '40000000-0000-7000-8000-000000000001'::uuid ELSE '40000000-0000-7000-8000-000000000002'::uuid END WHERE entity_type = 'COMPANY' AND entity_id = $1", option_locked.to_string()).execute(&pool).await.unwrap();
+    let generated = company(&pool, team, false).await;
+    let uncontended = Uuid::parse_str("50000000-0000-7000-8000-000000000002").unwrap();
+    sqlx::query!(
+        "UPDATE crm_companies SET id = $2 WHERE id = $1",
+        generated,
+        uncontended
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    owner(&pool, uncontended, OWNER).await;
     migrate(&pool).await.unwrap();
     let no_settings_team = another_team(&pool, OUTSIDER).await;
     let no_settings = company(&pool, no_settings_team, false).await;
@@ -1861,8 +1948,9 @@ async fn cleanup_keeps_late_writes_renamed_stages_and_lock_skipped_copies(pool: 
             &pool,
             "SELECT count(*) FROM entity_properties WHERE entity_type = 'COMPANY'"
         ),
-        6
+        7
     );
+    assert_eq!(sqlx::query_scalar!("SELECT count(*) FROM entity_properties WHERE entity_type = 'COMPANY' AND entity_id = $1", uncontended.to_string()).fetch_one(&pool).await.unwrap(), Some(0));
     held.rollback().await.unwrap();
 
     // A busy append pipeline makes the retry defer this team's newer Owner.
@@ -1879,7 +1967,7 @@ async fn cleanup_keeps_late_writes_renamed_stages_and_lock_skipped_copies(pool: 
     held.rollback().await.unwrap();
     assert_eq!(
         sqlx::query_scalar!(
-            "SELECT values FROM entity_properties WHERE entity_id = $1 AND entity_type = 'COMPANY'",
+            "SELECT values FROM entity_properties WHERE entity_id = $1 AND entity_type = 'COMPANY' AND property_definition_id = '00000001-0000-0000-0000-000000000011'",
             changed.to_string()
         )
         .fetch_one(&pool)
@@ -1891,4 +1979,17 @@ async fn cleanup_keeps_late_writes_renamed_stages_and_lock_skipped_copies(pool: 
         cells(&pool, copy(&pool, changed).await.unwrap().row).await["Owner"],
         serde_json::to_value(user(OWNER)).unwrap()
     );
+    assert_eq!(sqlx::query_scalar!("SELECT count(*) FROM entity_properties WHERE entity_type = 'COMPANY' AND entity_id = $1", changed.to_string()).fetch_one(&pool).await.unwrap(), Some(2));
+    sqlx::raw_sql("CALL crm_retry_company_deal_copies()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql("CALL crm_cleanup_company_deal_values()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let latest = cells(&pool, copy(&pool, changed).await.unwrap().row).await;
+    assert_eq!(latest["Stage"], json!("Lead"));
+    assert_eq!(latest["Owner"], serde_json::to_value(user(MEMBER)).unwrap());
+    assert_eq!(sqlx::query_scalar!("SELECT count(*) FROM entity_properties WHERE entity_type = 'COMPANY' AND entity_id = $1", changed.to_string()).fetch_one(&pool).await.unwrap(), Some(0));
 }
