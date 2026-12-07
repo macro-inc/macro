@@ -129,7 +129,8 @@ export function PipelineDialog(props: {
                 </Button>
               </EntityComposer.Header>
               <EntityComposer.Main class="gap-4">
-                <EntityComposer.Properties class="px-2">
+                {/* In the dialog's depth-0 Panel: pin a split's depth. */}
+                <EntityComposer.Properties depth={1} class="px-2">
                   <Dropdown placement="bottom-start">
                     <Dropdown.Trigger
                       aria-label={t('crm.pipelineTrackChoice', {

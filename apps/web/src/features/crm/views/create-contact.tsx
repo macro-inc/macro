@@ -222,7 +222,8 @@ export function CreateContactModal(props: {
                   </span>
                 </label>
                 <Show when={!props.target?.company}>
-                  <EntityComposer.Properties class="px-2">
+                  {/* In the dialog's depth-0 Panel: pin a split's depth. */}
+                  <EntityComposer.Properties depth={1} class="px-2">
                     <ContactCompanySelect
                       mount={dialog()}
                       disabled={createContactMutation.isPending}

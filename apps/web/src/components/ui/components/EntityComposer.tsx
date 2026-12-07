@@ -1,11 +1,12 @@
 import ArrowsOutIcon from '@icon/system/regular/arrows-out.svg';
 import XIcon from '@icon/system/regular/x.svg';
-import { type JSX, splitProps } from 'solid-js';
+import { type ComponentProps, type JSX, Show, splitProps } from 'solid-js';
 import { cn } from '../utils/classname';
 import { Button, type ButtonProps } from './Button';
 import { Layer } from './Layer';
 
 type SlotProps = JSX.HTMLAttributes<HTMLDivElement>;
+type LayerDepth = ComponentProps<typeof Layer>['depth'];
 
 /** Task and project composer layout; the split/popover host supplies the surface. */
 function Root(props: SlotProps) {
@@ -97,13 +98,14 @@ function Body(props: SlotProps) {
 }
 
 /**
- * The property pill row. Its pills open menus one Layer above the row (Layer
- * contract), so the row sits at a split panel's depth wherever the composer
- * is hosted (split, popover split, or a dialog opened from a menu): its menus
- * are the standard depth 2. Pill faces don't read the layer surface.
+ * The property pill row. Its pills open menus one Layer above it, so a host
+ * whose own depth doesn't match what it paints (a popover split's depth-0
+ * Panel, a dialog opened from a menu) passes `depth={1}`, a split panel's
+ * depth, to give its pill menus the standard depth 2, as the calendar
+ * composer pins its own Layer. Omit it to inherit the host's depth.
  */
-function Properties(props: SlotProps) {
-  const [local, rest] = splitProps(props, ['class', 'children']);
+function Properties(props: SlotProps & { depth?: LayerDepth }) {
+  const [local, rest] = splitProps(props, ['class', 'children', 'depth']);
   return (
     <div
       {...rest}
@@ -112,7 +114,9 @@ function Properties(props: SlotProps) {
         local.class
       )}
     >
-      <Layer depth={1}>{local.children}</Layer>
+      <Show when={local.depth !== undefined} fallback={local.children}>
+        <Layer depth={local.depth}>{local.children}</Layer>
+      </Show>
     </div>
   );
 }

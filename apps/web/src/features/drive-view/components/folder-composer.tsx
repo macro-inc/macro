@@ -117,7 +117,10 @@ export function FolderComposer(props: {
             disabled={props.busy || props.created}
             class="px-2 disabled:pointer-events-none disabled:opacity-60"
           >
-            <EntityComposer.Properties>{props.tags}</EntityComposer.Properties>
+            {/* In the popover split's depth-0 Panel: pin a split's depth. */}
+            <EntityComposer.Properties depth={1}>
+              {props.tags}
+            </EntityComposer.Properties>
           </fieldset>
           <Show when={props.showUploads !== false}>
             <div

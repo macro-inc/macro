@@ -369,7 +369,10 @@ function Properties(props: { class?: string }) {
         onPropertyDeleted={() => {}}
         saveHandler={composer.saveHandler}
       >
+        {/* Hosted in a split, the popover split's depth-0 Panel, or the
+            template editor dialog: pin a split's depth for its pill menus. */}
         <EntityComposer.Properties
+          depth={1}
           class={props.class}
           on:keydown={(e) => {
             // Shift+Tab or ArrowUp on the first property returns to the description.

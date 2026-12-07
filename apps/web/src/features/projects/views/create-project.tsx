@@ -313,7 +313,8 @@ export function CreateProject(props: {
             />
           </EntityComposer.Body>
           <div>
-            <EntityComposer.Properties>
+            {/* Often opened from a pill menu: pin a split's depth for its own. */}
+            <EntityComposer.Properties depth={1}>
               <For each={pills()}>
                 {(property) => {
                   const templateDate = () => {

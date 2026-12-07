@@ -9,6 +9,12 @@ paths:
   - "apps/web/docs/design-system-reference.md"
   - "apps/web/src/components/ui/components/Dropdown.test.tsx"
   - "apps/web/src/components/ui/components/EntityComposer.tsx"
+  - "apps/web/src/features/crm/components/pipeline-dialog.tsx"
+  - "apps/web/src/features/crm/views/create-contact.tsx"
+  - "apps/web/src/features/drive-view/components/folder-composer.tsx"
+  - "apps/web/src/features/projects/views/create-project.test.tsx"
+  - "apps/web/src/features/projects/views/create-project.tsx"
+  - "apps/web/src/features/task-composer/views/shared/task-composer-parts.tsx"
   - "apps/web/src/features/templates/components/template-date-pill.tsx"
 severity: user-facing
 source: written
@@ -38,15 +44,22 @@ Start/Due prefix.
 
 ## Fix
 
-The pill row every entity composer shares (`EntityComposer.Properties`) pins
-`Layer depth={1}`, as #13463 pinned the calendar composer at 3, so pill menus
-are the standard depth 2 in a split, the popover split, the template editor,
-or a project composer opened from a menu. Pill faces don't read the layer
-surface, so nothing else in those hosts changes colour, and #13463's
-relative-depth model and submenu stacking stay. A first attempt changed
-`Dialog`, `Surface`, and `Panel` depth defaults instead; it was dropped
-because it also recoloured cards, tabs, and panels inside dialogs. Template
-date pills now draw the composer date pill's face (`PropertyValuePill`
+`EntityComposer.Properties` takes an optional `depth`. The hosts whose depth
+didn't match their pill menus pass `depth={1}`, a split panel's depth, as
+#13463 pinned the calendar composer at 3: the task composer (split, popover
+split, template editor), the project composer, the folder composer, and the
+CRM contact and pipeline dialogs. Their pill menus are the standard depth 2.
+Hosts that omit it inherit as before, so the command menu composer (depth 2)
+keeps its pill menus at 3 beside its other menus. The Layer wraps only the
+row's children, so the dialogs and panels around it keep their colours, and
+#13463's relative-depth model and submenu stacking stay.
+
+Two earlier attempts were dropped. One changed the `Dialog`, `Surface`, and
+`Panel` depth defaults, which recoloured cards, tabs, and panels inside
+dialogs. The other pinned every pill row in the primitive, which dropped the
+command menu composer's pill menus below its other menus.
+
+Template date pills now draw the composer date pill's face (`PropertyValuePill`
 secondary xs, property icon, Start/Due prefix) and keep their rule tooltip.
 
 ## How it was found
@@ -56,13 +69,14 @@ the depth each composer's menus resolve to after #13463.
 
 ## Prevention
 
-`Dropdown.test.tsx` renders the pill row inside each host's Layer structure
-(split panel, task composer popover, project composer opened from a depth-2
-menu, template editor) and asserts depth 2 for its menu (submenu 3) while the
-surface around the row keeps its depth; without the fix it gets 1, 3, and 1.
-The design-system reference says hosts whose depth varies pin their own Layer.
-A row's children must be created inside the host, not passed eagerly, or the
-test reads no Layer context at all.
+`Dropdown.test.tsx` renders the pill row inside each host's Layer structure:
+a split panel, the task composer popover, a project composer opened from a
+depth-2 menu, the template editor, and the depth-2 command menu composer. It
+asserts each pill menu's depth (2, or 3 in the command menu) and that the
+surface around the row keeps its depth. Without the fix it gets 1, 3, and 1.
+`create-project.test.tsx` checks that the real project composer pins its row
+in its dialog. Pass the row to a test host as a thunk: Solid creates eager
+JSX outside the host's Layer context.
 
 ## Prior art
 

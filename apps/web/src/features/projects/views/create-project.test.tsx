@@ -328,6 +328,19 @@ it("shows a Start pill before the Due pill, each opening its own date's picker",
   ).toBeTruthy();
 });
 
+// Opened as a dialog, often from a pill menu, the composer pins its pill row
+// at a split panel's depth, so each pill's menu (one Layer above it) is the
+// standard depth 2 whatever opened the dialog.
+it('pins its pill row at a split depth inside its dialog', () => {
+  setup(commands(), undefined, true);
+  expect(
+    screen
+      .getByRole('button', { name: 'Set due date' })
+      .closest('[data-layer]')
+      ?.getAttribute('data-depth')
+  ).toBe('1');
+});
+
 it('keeps the one plain due date pill while start dates are off', () => {
   setup(commands(), undefined, false, { properties: [systemDueDate] });
   expect(

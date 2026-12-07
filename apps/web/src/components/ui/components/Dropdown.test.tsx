@@ -256,15 +256,21 @@ it('keeps portaled menus one layer above a changing opener and honors overrides'
 // Each composer's pill row is hosted at a different depth: a split panel (1),
 // the popover split's depthless Panel in a dialog (0), a project composer
 // dialog opened from a pill menu (2), and the template editor dialog inside
-// the popover split. Their pill menus must all be the standard menu (depth 2),
-// without changing the depth of the surface around the row.
+// the popover split. Hosts that pin the row at a split's depth get the
+// standard pill menu (depth 2); the command menu composer (depth 2) keeps its
+// menus one step above it, like its other menus. The surface around the row
+// never changes depth.
 const COMPOSER_HOSTS: {
   name: string;
+  rowDepth?: 1;
+  menuDepth: string;
   surfaceDepth: string;
   host: (row: () => JSX.Element) => JSX.Element;
 }[] = [
   {
     name: 'split panel',
+    rowDepth: 1,
+    menuDepth: '2',
     surfaceDepth: '1',
     host: (row) => (
       <Panel depth={1}>
@@ -275,6 +281,8 @@ const COMPOSER_HOSTS: {
   },
   {
     name: 'task composer popover',
+    rowDepth: 1,
+    menuDepth: '2',
     surfaceDepth: '0',
     host: (row) => (
       <Dialog open aria-label="New task">
@@ -287,6 +295,8 @@ const COMPOSER_HOSTS: {
   },
   {
     name: 'project composer opened from a pill menu',
+    rowDepth: 1,
+    menuDepth: '2',
     // Portaled out of the opener's DOM Layer, the dialog paints at depth 0.
     surfaceDepth: '0',
     host: (row) => (
@@ -300,6 +310,8 @@ const COMPOSER_HOSTS: {
   },
   {
     name: 'template composer',
+    rowDepth: 1,
+    menuDepth: '2',
     surfaceDepth: '0',
     // The popover split's Panel around the template editor dialog; the outer
     // popover dialog adds no Layer context, and jsdom can't nest modal dialogs.
@@ -312,14 +324,31 @@ const COMPOSER_HOSTS: {
       </Panel>
     ),
   },
+  {
+    name: 'command menu composer',
+    menuDepth: '3',
+    surfaceDepth: '2',
+    host: (row) => (
+      <Panel depth={2}>
+        <span data-surface-probe />
+        {row()}
+      </Panel>
+    ),
+  },
 ];
 
-for (const { name, surfaceDepth, host } of COMPOSER_HOSTS) {
-  it(`opens composer pill menus at the standard depth in a ${name}`, async () => {
+for (const {
+  name,
+  rowDepth,
+  menuDepth: expectedMenuDepth,
+  surfaceDepth,
+  host,
+} of COMPOSER_HOSTS) {
+  it(`opens composer pill menus at the host's standard depth in a ${name}`, async () => {
     // A thunk, so the row is created inside the host's Layer context.
     render(() =>
       host(() => (
-        <EntityComposer.Properties>
+        <EntityComposer.Properties depth={rowDepth}>
           <Dropdown open modal={false}>
             <Dropdown.Trigger>Status</Dropdown.Trigger>
             <Dropdown.Content aria-label="Status">
@@ -339,8 +368,12 @@ for (const { name, surfaceDepth, host } of COMPOSER_HOSTS) {
         .getByRole('menu', { name: label, hidden: true })
         .closest('[data-layer]')
         ?.getAttribute('data-depth');
-    await waitFor(() => expect(menuDepth('Status'), name).toBe('2'));
-    expect(menuDepth('More statuses'), name).toBe('3');
+    await waitFor(() =>
+      expect(menuDepth('Status'), name).toBe(expectedMenuDepth)
+    );
+    expect(menuDepth('More statuses'), name).toBe(
+      String(Number(expectedMenuDepth) + 1)
+    );
 
     // The host around the row keeps its own depth.
     const around = document
