@@ -8048,6 +8048,12 @@ describe('email restore holds', () => {
     return {
       ...root,
       ids: () => root.source.data()?.map((record) => record.id),
+      /** Move the cache while its next evaluation is deliberately blocked. */
+      push: (next: string, ...ids: string[]) => {
+        cached = ids;
+        revision = next;
+        notify(next);
+      },
       /** The cache moves to `next`; its evaluation of the inbox lists `ids`. */
       cache: async (next: string, ...ids: string[]) => {
         cached = ids;
@@ -8155,6 +8161,71 @@ describe('email restore holds', () => {
       ['one', 'two'],
       ['one', 'two'],
     ]);
+  });
+
+  it('keeps a newly returned email while the old local baseline is being replaced', async () => {
+    const f = fixture();
+    const restore = hold('restored thread');
+    const evaluation = deferred<void>();
+    const started = deferred<void>();
+    try {
+      f.serve(['two']);
+      await f.cache('2', 'two');
+      const evaluate = entityFilterMock.getMockImplementation()!;
+      entityFilterMock.mockImplementation(async () => {
+        started.resolve();
+        await evaluation.promise;
+        return evaluate();
+      });
+      const write = deferred<string | undefined>();
+      f.read();
+      f.serve(['one', 'two'], write.promise);
+      expect(f.ids()).toEqual(['one', 'two']);
+      f.push('4', 'one', 'two');
+      write.resolve('3');
+      await started.promise;
+      expect(f.ids()).toEqual(['one', 'two']);
+      evaluation.resolve();
+      await localRowsPublishedAt('4');
+      expect(f.ids()).toEqual(['one', 'two']);
+      // A later coherent evaluation can still report a genuine removal.
+      await f.cache('5', 'two');
+      expect(f.ids()).toEqual(['two']);
+    } finally {
+      evaluation.resolve();
+      restore.release();
+      f.dispose();
+    }
+  });
+
+  it('keeps a restored email across a stale server page before the first local evaluation', async () => {
+    const f = fixture();
+    const restore = hold('restored thread');
+    const evaluation = deferred<void>();
+    const evaluate = entityFilterMock.getMockImplementation()!;
+    entityFilterMock.mockImplementation(async () => {
+      await evaluation.promise;
+      return evaluate();
+    });
+    try {
+      f.serve(['one', 'unrelated', 'two']);
+      expect(f.ids()).toEqual(['one', 'unrelated', 'two']);
+      const write = deferred<string | undefined>();
+      f.read();
+      f.serve(['new', 'two'], write.promise);
+      expect(f.ids()).toEqual(['new', 'one', 'two']);
+      f.push('4', 'new', 'one', 'two');
+      write.resolve('3');
+      evaluation.resolve();
+      await localRowsPublishedAt('4');
+      expect(f.ids()).toEqual(['new', 'one', 'two']);
+      await f.cache('5', 'two');
+      expect(f.ids()).toEqual(['two']);
+    } finally {
+      evaluation.resolve();
+      restore.release();
+      f.dispose();
+    }
   });
 
   it('keeps a restored thread when a server page read before the restore also leaves out another thread', async () => {

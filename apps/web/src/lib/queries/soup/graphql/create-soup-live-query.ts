@@ -1044,7 +1044,7 @@ export function createSoupLiveQuery(
     );
   };
   const fetchedRecords = () =>
-    replacedDirectPages() ? undefined : fetchedRows();
+    replacedDirectPages() ? undefined : fetchedRows().records;
   const liveRecords = createMemo(
     () => liveMaterialized()?.records ?? [],
     undefined,
@@ -1398,6 +1398,16 @@ export function createSoupLiveQuery(
     const keys = serverRecordKeys();
     // A server page read before a restore must not take its thread away.
     const restored = local.mail ? restoredEmailKeys() : undefined;
+    // Nor may an older local baseline take away a thread the server has
+    // just returned. Its next evaluation decides membership against that
+    // page; a completed evaluation may still exclude the thread.
+    for (const key of restored ?? [])
+      if (
+        keys.has(key) &&
+        !local.baselineKeys.has(key) &&
+        !local.displayedKeys.has(key)
+      )
+        return undefined;
     const outdated = [...local.baselineKeys].some(
       (key) =>
         !keys.has(key) && !(restored?.has(key) && local.displayedKeys.has(key))
@@ -1444,9 +1454,62 @@ export function createSoupLiveQuery(
   };
 
   // Server rows as immutable values, each keeping its object while unchanged.
-  const fetchedRows = createMemo((previous: GraphqlSoupItem[] | undefined) => {
+  const fetchedRows = createMemo<{
+    input: FirstPageInput | undefined;
+    generation: number;
+    records: GraphqlSoupItem[] | undefined;
+  }>((previous) => {
+    const input = firstPageInput();
     const records = query.data?.records();
-    return records && shareServerRows(records, previous);
+    const current = {
+      input,
+      generation: cacheGeneration,
+      records: records && shareServerRows(records, previous?.records),
+    };
+    if (
+      !current.records ||
+      !previous?.records ||
+      previous.input !== input ||
+      previous.generation !== cacheGeneration ||
+      !input ||
+      !('initial' in input) ||
+      !isCachedMailView(input.initial?.emailView) ||
+      options().localReconciliation === 'without-email'
+    )
+      return current;
+    const restored = restoredEmailKeys();
+    if (restored.size === 0) return current;
+    // Once a valid local projection exists, the established authority rules
+    // protect it from stale server pages and honor its negative decisions.
+    if (displayLocalProjection()?.mail) return current;
+
+    // Mail may mount after Undo with only a cached server page to show.
+    // Until its first current-baseline evaluation, a server read started
+    // before the restore cannot remove a row that already returned. Keep
+    // only those restored emails, before their next surviving neighbour;
+    // unrelated removals and the new page's ordering remain authoritative.
+    // These remain server rows, never evidence for a cache restore snapshot.
+    const keys = new Set(current.records.map(soupItemKey));
+    const before = new Map<string, GraphqlSoupItem[]>();
+    let pending: GraphqlSoupItem[] = [];
+    for (const record of previous.records) {
+      const key = soupItemKey(record);
+      if (keys.has(key)) {
+        if (pending.length) before.set(key, pending);
+        pending = [];
+      } else if (
+        record.__typename === 'GraphqlSoupEmailThread' &&
+        restored.has(key)
+      )
+        pending.push(record);
+    }
+    if (before.size === 0 && pending.length === 0) return current;
+    current.records = current.records.flatMap((record) => [
+      ...(before.get(soupItemKey(record)) ?? []),
+      record,
+    ]);
+    current.records.push(...pending);
+    return current;
   });
   // An overlay covers only the server rows that existed when it was evaluated.
   // New server pages must render immediately, even if the next evaluation stalls
@@ -1528,7 +1591,7 @@ export function createSoupLiveQuery(
             catchUp.generation === pagingGeneration &&
             query.hasNextPage &&
             !offline() &&
-            (fetchedRows()?.length ?? 0) < catchUp.rows
+            (fetchedRows().records?.length ?? 0) < catchUp.rows
           ) {
             const pages = query.data?.pageParams.length ?? 0;
             inStepPageIndex = pages;
@@ -1639,7 +1702,7 @@ export function createSoupLiveQuery(
         )
       );
     }),
-    fetchedRecords: () => fetchedRows() ?? [],
+    fetchedRecords: () => fetchedRows().records ?? [],
     fetchedStamps: (): ReadonlyMap<string, SoupItemStampFieldsFragment> =>
       query.data?.stamps() ?? NO_STAMPS,
     cachedMail,
