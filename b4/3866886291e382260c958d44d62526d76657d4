@@ -1,0 +1,19 @@
+services/connector_service/README.md
+  s_849bd55d69b38b::t_c6c00ee98a11c2 33-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b43866886291e382260c958d44d62526d76657d4",
+  "prompts": {},
+  "sessions": {
+    "s_849bd55d69b38b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c95e18cf-c7b8-442f-950d-834f0f1ec191",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
