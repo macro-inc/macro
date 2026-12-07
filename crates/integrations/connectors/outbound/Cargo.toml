@@ -16,6 +16,8 @@ aes-gcm = { workspace = true }
 ai_toolset = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
+aws-sdk-kms = { workspace = true }
+aws-types = { workspace = true }
 authentication_service_client = { workspace = true }
 base64 = { workspace = true }
 bytes = { workspace = true }
@@ -54,6 +56,7 @@ connector_defs = { workspace = true }
 connector_testkit = { workspace = true }
 uuid = { workspace = true }
 axum = { workspace = true }
+macro_aws_config = { workspace = true }
 macro_db_migrator = { workspace = true }
 opentelemetry = { workspace = true, features = ["trace"] }
 opentelemetry_sdk = { workspace = true, features = ["trace"] }

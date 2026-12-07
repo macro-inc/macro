@@ -37,7 +37,11 @@ maybe_env_vars!(
     pub struct PosthogApiKey;
     /// PostHog ingestion origin. Falls back to the US origin when unset.
     pub struct PosthogHost;
-    /// The id of the key connector tokens are signed with. With
+    /// The bare id of the KMS key connector tokens are signed with
+    /// (hosted environments). Turns the connector service on; refused with
+    /// a local key.
+    pub struct ConnectorTokenKmsKeyId;
+    /// The id of the local key connector tokens are signed with. With
     /// `CONNECTOR_TOKEN_SIGNING_KEY`, turns the connector service on.
     pub struct ConnectorTokenSigningKid;
     /// The key connector tokens are signed with, a PKCS#8 PEM.
@@ -118,7 +122,9 @@ pub struct Config {
     pub posthog_api_key: PosthogApiKey,
     /// PostHog ingestion origin for integration analytics.
     pub posthog_host: PosthogHost,
-    /// The connector token signing key's id.
+    /// The KMS key connector tokens are signed with.
+    pub connector_token_kms_key_id: ConnectorTokenKmsKeyId,
+    /// The local connector token signing key's id.
     pub connector_token_signing_kid: ConnectorTokenSigningKid,
     /// The connector token signing key (PKCS#8 PEM).
     pub connector_token_signing_key: ConnectorTokenSigningKey,
@@ -170,10 +176,11 @@ impl Config {
     /// What this process's one connectors composition is built from. Call
     /// it on a configuration whose secrets are resolved. Connector tokens
     /// carry `token_issuer`, the issuer of the Macro API tokens this process
-    /// mints.
+    /// mints; a KMS signing key is reached with `aws`.
     pub fn connectors_config(
         &self,
         token_issuer: &str,
+        aws: &macro_aws_config::SdkConfig,
     ) -> anyhow::Result<connectors_outbound::composition::ConnectorsConfig> {
         let mcp_credentials_key = connectors_outbound::composition::AesKey::try_from(
             self.mcp_credentials_key_secret_name.as_ref(),
@@ -191,9 +198,13 @@ impl Config {
                 self.posthog_host.value(),
             ),
             connector_service: agent_tools::connectors_config::connector_service_config(
-                self.connector_token_signing_kid.value().map(str::to_owned),
-                self.connector_token_signing_key.value().map(str::to_owned),
+                agent_tools::connectors_config::ConnectorTokenKeys {
+                    kms_key_id: self.connector_token_kms_key_id.value().map(str::to_owned),
+                    signing_kid: self.connector_token_signing_kid.value().map(str::to_owned),
+                    signing_key: self.connector_token_signing_key.value().map(str::to_owned),
+                },
                 Some(token_issuer.to_owned()),
+                aws,
             )?,
             connector_service_local_rollout:
                 agent_tools::connectors_config::connector_service_local_rollout(
@@ -262,6 +273,7 @@ impl Config {
             ),
             posthog_api_key: PosthogApiKey::Unset,
             posthog_host: PosthogHost::Unset,
+            connector_token_kms_key_id: ConnectorTokenKmsKeyId::Unset,
             connector_token_signing_kid: ConnectorTokenSigningKid::Unset,
             connector_token_signing_key: ConnectorTokenSigningKey::Unset,
             connector_events_signing_secret: ConnectorEventsSigningSecret::Unset,

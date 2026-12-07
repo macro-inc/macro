@@ -1,0 +1,82 @@
+use super::*;
+
+const KEY_ID: &str = "1234abcd-12ab-34cd-56ef-1234567890ab";
+const ISSUER: &str = "authentication-service-local.example.com";
+
+fn aws() -> macro_aws_config::SdkConfig {
+    macro_aws_config::SdkConfig::builder().build()
+}
+
+fn keys(kms: Option<&str>, kid: Option<&str>, key: Option<&str>) -> ConnectorTokenKeys {
+    ConnectorTokenKeys {
+        kms_key_id: kms.map(str::to_owned),
+        signing_kid: kid.map(str::to_owned),
+        signing_key: key.map(str::to_owned),
+    }
+}
+
+fn config(keys: ConnectorTokenKeys) -> anyhow::Result<Option<ConnectorServiceConfig>> {
+    connector_service_config(keys, Some(ISSUER.to_owned()), &aws())
+}
+
+#[test]
+fn a_kms_key_id_signs_with_kms() {
+    let config = config(keys(Some(KEY_ID), None, None)).unwrap().unwrap();
+    assert!(
+        matches!(&config.signing, ConnectorTokenSigning::Kms { key_id, .. } if key_id == KEY_ID)
+    );
+    assert_eq!(config.issuer, ISSUER);
+}
+
+#[test]
+fn a_local_key_signs_with_it() {
+    let config = config(keys(None, Some("local"), Some("pem")))
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        &config.signing,
+        ConnectorTokenSigning::Pem { kid, key } if kid == "local" && key == "pem"
+    ));
+}
+
+#[test]
+fn both_kinds_of_key_are_refused() {
+    for keys in [
+        keys(Some(KEY_ID), Some("local"), Some("pem")),
+        keys(Some(KEY_ID), Some("local"), None),
+        keys(Some(KEY_ID), None, Some("pem")),
+    ] {
+        let error = config(keys).unwrap_err().to_string();
+        assert!(error.contains("not both"), "{error}");
+    }
+}
+
+#[test]
+fn no_key_is_no_connector_service() {
+    assert!(config(keys(None, None, None)).unwrap().is_none());
+    // Blank is unset.
+    assert!(
+        config(keys(Some(" "), Some(""), Some("\n")))
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        connector_service_config(keys(None, None, None), None, &aws())
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[test]
+fn half_a_local_key_is_refused() {
+    assert!(config(keys(None, Some("local"), None)).is_err());
+    assert!(config(keys(None, None, Some("pem"))).is_err());
+}
+
+#[test]
+fn a_key_without_an_issuer_is_refused() {
+    assert!(connector_service_config(keys(Some(KEY_ID), None, None), None, &aws()).is_err());
+    assert!(
+        connector_service_config(keys(None, Some("local"), Some("pem")), None, &aws()).is_err()
+    );
+}

@@ -599,7 +599,7 @@ pub async fn run() -> anyhow::Result<()> {
     // read users' connections through it. Native OAuth state shares the
     // Redis cognition's other state lives in.
     let connectors = connectors_outbound::composition::compose(
-        cognition_config.connectors_config(config.macro_api_token_issuer.as_ref())?,
+        cognition_config.connectors_config(config.macro_api_token_issuer.as_ref(), &aws_config)?,
         pool.clone(),
         Arc::new(
             redis::Client::open(cognition_config.redis_host.as_ref())

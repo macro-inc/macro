@@ -10,7 +10,9 @@ use crate::app_directory::ServiceAppDirectory;
 use crate::connector_connections::ConnectorConnectionsRepo;
 use crate::connector_service::events::RepoServiceEvents;
 use crate::connector_service::{ClientTokens, ConnectorServiceSettings, ConnectorServiceSource};
-use crate::connector_tokens::{connector_token_audience, local_connector_tokens};
+use crate::connector_tokens::{
+    connector_token_audience, kms_connector_tokens, local_connector_tokens,
+};
 use crate::github_link::GithubLinkSource;
 use crate::github_link::auth_service::AuthServiceGithubLink;
 use crate::guarded_http::{AddressPolicy, McpHttp};
@@ -100,25 +102,48 @@ pub struct ConnectorsConfig {
 }
 
 /// How this process mints connector tokens for the connector service
-/// (`ConnectorServiceUrl`). Phase 2 signs with a local P-256 key; hosted
-/// environments will sign with KMS (phase 3).
+/// (`ConnectorServiceUrl`).
+#[derive(Debug)]
 pub struct ConnectorServiceConfig {
-    /// The signing key's id, as the service's verifier knows its public half
-    /// (`CONNECTOR_TOKEN_SIGNING_KID`).
-    pub signing_kid: String,
-    /// The signing key, a PKCS#8 PEM (`CONNECTOR_TOKEN_SIGNING_KEY`).
-    pub signing_key: String,
+    /// The key the tokens are signed with.
+    pub signing: ConnectorTokenSigning,
     /// The tokens' issuer (`MACRO_API_TOKEN_ISSUER`).
     pub issuer: String,
 }
 
-impl std::fmt::Debug for ConnectorServiceConfig {
+/// The key connector tokens are signed with.
+pub enum ConnectorTokenSigning {
+    /// An asymmetric KMS key (`CONNECTOR_TOKEN_KMS_KEY_ID`): hosted
+    /// environments. Its bare key id is the `kid` the service trusts its
+    /// public half by; an alias or ARN is refused at startup.
+    Kms {
+        /// The KMS key id.
+        key_id: String,
+        /// The AWS configuration KMS is reached with.
+        aws: Box<aws_types::SdkConfig>,
+    },
+    /// A local P-256 key: local stacks and tests.
+    Pem {
+        /// The key's id, as the service's verifier knows its public half
+        /// (`CONNECTOR_TOKEN_SIGNING_KID`).
+        kid: String,
+        /// The key, a PKCS#8 PEM (`CONNECTOR_TOKEN_SIGNING_KEY`).
+        key: String,
+    },
+}
+
+impl std::fmt::Debug for ConnectorTokenSigning {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("ConnectorServiceConfig")
-            .field("signing_kid", &self.signing_kid)
-            .field("issuer", &self.issuer)
-            .finish_non_exhaustive()
+        match self {
+            Self::Kms { key_id, .. } => formatter
+                .debug_struct("Kms")
+                .field("key_id", key_id)
+                .finish_non_exhaustive(),
+            Self::Pem { kid, .. } => formatter
+                .debug_struct("Pem")
+                .field("kid", kid)
+                .finish_non_exhaustive(),
+        }
     }
 }
 
@@ -284,12 +309,15 @@ fn connector_service_source(
     app_origin: &Url,
     pool: PgPool,
 ) -> Result<ConnectorServiceSource, Report> {
-    let tokens: Arc<dyn ConnectorTokens> = Arc::new(local_connector_tokens(
-        &config.signing_kid,
-        &config.signing_key,
-        &config.issuer,
-        connector_token_audience(environment),
-    )?);
+    let audience = connector_token_audience(environment);
+    let tokens: Arc<dyn ConnectorTokens> = match &config.signing {
+        ConnectorTokenSigning::Kms { key_id, aws } => {
+            Arc::new(kms_connector_tokens(aws, key_id, &config.issuer, audience)?)
+        }
+        ConnectorTokenSigning::Pem { kid, key } => {
+            Arc::new(local_connector_tokens(kid, key, &config.issuer, audience)?)
+        }
+    };
     let service_url = Url::parse(service_urls::ConnectorServiceUrl::new()?.as_ref())?;
     let catalog_reader = MacroUserIdStr::parse_from_str(CATALOG_READER)
         .map_err(|error| rootcause::report!("{error}"))?

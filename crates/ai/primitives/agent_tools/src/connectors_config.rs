@@ -9,11 +9,15 @@ use secretsmanager_client::{SecretManager, SecretsManager};
 use {
     connectors_outbound::composition::AesKey,
     connectors_outbound::composition::ConnectorServiceConfig,
+    connectors_outbound::composition::ConnectorTokenSigning,
     connectors_outbound::composition::ConnectorsConfig,
     connectors_outbound::composition::FeatureFlagsConfig,
     connectors_outbound::composition::OAuthClientMetadata,
     connectors_outbound::composition::PreRegisteredProviders,
 };
+
+#[cfg(test)]
+mod test;
 
 maybe_env_var! {
     struct ConnectorsEnv {
@@ -24,7 +28,10 @@ maybe_env_var! {
         PosthogApiKey,
         /// Regional PostHog origin; defaults to the US origin.
         PosthogHost,
-        /// The id of the key connector tokens are signed with.
+        /// The bare id of the KMS key connector tokens are signed with
+        /// (hosted environments).
+        ConnectorTokenKmsKeyId,
+        /// The id of the local key connector tokens are signed with.
         ConnectorTokenSigningKid,
         /// The key connector tokens are signed with, a PKCS#8 PEM.
         ConnectorTokenSigningKey,
@@ -60,9 +67,8 @@ pub async fn connectors_config_from_env(
         tracing::warn!("MCP_CREDENTIALS_KEY_SECRET_NAME is unset: this host has no connectors");
         return Ok(None);
     };
-    let secrets = SecretsManager::new(aws_sdk_secretsmanager::Client::new(
-        &macro_aws_config::get_macro_aws_config().await,
-    ));
+    let aws = macro_aws_config::get_macro_aws_config().await;
+    let secrets = SecretsManager::new(aws_sdk_secretsmanager::Client::new(&aws));
     let key = secrets
         .get_maybe_secret_value(environment, secret_name.as_str())
         .await
@@ -81,9 +87,13 @@ pub async fn connectors_config_from_env(
             value!(posthog_host).as_deref(),
         ),
         connector_service: connector_service_config(
-            value!(connector_token_signing_kid),
-            value!(connector_token_signing_key),
+            ConnectorTokenKeys {
+                kms_key_id: value!(connector_token_kms_key_id),
+                signing_kid: value!(connector_token_signing_kid),
+                signing_key: value!(connector_token_signing_key),
+            },
             value!(macro_api_token_issuer),
+            &aws,
         )?,
         connector_service_local_rollout: connector_service_local_rollout(
             value!(connector_service_local_rollout).as_deref(),
@@ -103,27 +113,54 @@ pub fn connector_service_local_rollout(value: Option<&str>) -> anyhow::Result<bo
     })
 }
 
+/// The connector token signing key settings a process read.
+#[derive(Debug, Default)]
+pub struct ConnectorTokenKeys {
+    /// `CONNECTOR_TOKEN_KMS_KEY_ID`: the bare id of a KMS key.
+    pub kms_key_id: Option<String>,
+    /// `CONNECTOR_TOKEN_SIGNING_KID`: a local key's id.
+    pub signing_kid: Option<String>,
+    /// `CONNECTOR_TOKEN_SIGNING_KEY`: a local key, a PKCS#8 PEM.
+    pub signing_key: Option<String>,
+}
+
 /// The connector service, when the process holds a connector token signing
-/// key: `CONNECTOR_TOKEN_SIGNING_KID` and `CONNECTOR_TOKEN_SIGNING_KEY`
-/// together, with `MACRO_API_TOKEN_ISSUER` as the tokens' issuer. Without a
-/// key there are no hosted connections; half a key is a configuration error.
+/// key, with `MACRO_API_TOKEN_ISSUER` as the tokens' issuer:
+/// `CONNECTOR_TOKEN_KMS_KEY_ID` signs with that KMS key (reached with
+/// `aws`), `CONNECTOR_TOKEN_SIGNING_KID` and `CONNECTOR_TOKEN_SIGNING_KEY`
+/// together with a local key. Without a key there are no hosted
+/// connections; both kinds of key, half a local key or a key without an
+/// issuer is a configuration error.
 pub fn connector_service_config(
-    signing_kid: Option<String>,
-    signing_key: Option<String>,
+    keys: ConnectorTokenKeys,
     issuer: Option<String>,
+    aws: &macro_aws_config::SdkConfig,
 ) -> anyhow::Result<Option<ConnectorServiceConfig>> {
     let blank = |value: Option<String>| value.filter(|value| !value.trim().is_empty());
-    match (blank(signing_kid), blank(signing_key), blank(issuer)) {
-        (None, None, _) => Ok(None),
-        (Some(signing_kid), Some(signing_key), Some(issuer)) => Ok(Some(ConnectorServiceConfig {
-            signing_kid,
-            signing_key,
-            issuer,
-        })),
-        _ => anyhow::bail!(
-            "CONNECTOR_TOKEN_SIGNING_KID, CONNECTOR_TOKEN_SIGNING_KEY and MACRO_API_TOKEN_ISSUER must be set together"
+    let (kms_key_id, signing_kid, signing_key, issuer) = (
+        blank(keys.kms_key_id),
+        blank(keys.signing_kid),
+        blank(keys.signing_key),
+        blank(issuer),
+    );
+    let signing = match (kms_key_id, signing_kid, signing_key) {
+        (None, None, None) => return Ok(None),
+        (Some(_), Some(_), _) | (Some(_), _, Some(_)) => anyhow::bail!(
+            "set either CONNECTOR_TOKEN_KMS_KEY_ID or CONNECTOR_TOKEN_SIGNING_KID and CONNECTOR_TOKEN_SIGNING_KEY, not both"
         ),
-    }
+        (Some(key_id), None, None) => ConnectorTokenSigning::Kms {
+            key_id,
+            aws: Box::new(aws.clone()),
+        },
+        (None, Some(kid), Some(key)) => ConnectorTokenSigning::Pem { kid, key },
+        (None, _, _) => anyhow::bail!(
+            "CONNECTOR_TOKEN_SIGNING_KID and CONNECTOR_TOKEN_SIGNING_KEY must be set together"
+        ),
+    };
+    let Some(issuer) = issuer else {
+        anyhow::bail!("MACRO_API_TOKEN_ISSUER must be set with a connector token signing key");
+    };
+    Ok(Some(ConnectorServiceConfig { signing, issuer }))
 }
 
 /// The OAuth client Macro signs in to users' MCP servers as: its metadata

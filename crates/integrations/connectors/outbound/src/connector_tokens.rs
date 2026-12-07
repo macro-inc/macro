@@ -3,8 +3,8 @@
 //! minute before it expires.
 //!
 //! The signer is a local P-256 key from a PKCS#8 PEM ([`PemSigner`]) in
-//! local runs and tests. Hosted environments sign with a KMS key (phase 3):
-//! [`kms::KmsSigner`] is its placeholder and refuses to sign until then.
+//! local runs and tests. Hosted environments sign with a KMS key
+//! ([`kms::KmsSigner`]), so the private key never leaves KMS.
 
 use connector_token::{Claims, Issue, MAX_LIFETIME_SECS, PemSigner, Signer, mint};
 use connectors_core::tokens::{ConnectorToken, ConnectorTokens, TokenSubject};
@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tracing::field::Empty;
 
+pub(crate) mod kms;
 #[cfg(test)]
 mod test;
 
@@ -173,41 +174,19 @@ pub(crate) fn local_connector_tokens(
     ))
 }
 
-/// The KMS signer hosted environments will mint with (phase 3).
-#[expect(dead_code, reason = "phase 3 composes it, once the KMS key exists")]
-pub(crate) mod kms {
-    use connector_token::{SignError, Signer};
-
-    /// Signs with an asymmetric KMS key (`ECC_NIST_P256`, `Sign` with
-    /// `ECDSA_SHA_256` over the raw signing input, the DER answer converted
-    /// with `connector_token::der_signature_to_raw`), so the private key
-    /// never leaves KMS and every mint is a CloudTrail event.
-    ///
-    /// Phase 3: the key and its policy don't exist yet, so this refuses to
-    /// sign. Hosted processes keep the connector service unconfigured until
-    /// it does.
-    pub(crate) struct KmsSigner {
-        key_id: String,
-    }
-
-    impl KmsSigner {
-        /// The signer for the KMS key `key_id`, which is also the `kid`.
-        pub(crate) fn new(key_id: impl Into<String>) -> Self {
-            Self {
-                key_id: key_id.into(),
-            }
-        }
-    }
-
-    impl Signer for KmsSigner {
-        fn kid(&self) -> &str {
-            &self.key_id
-        }
-
-        async fn sign(&self, _signing_input: &[u8]) -> Result<[u8; 64], SignError> {
-            Err(SignError::Internal(rootcause::report!(
-                "signing connector tokens with KMS arrives in phase 3"
-            )))
-        }
-    }
+/// Connector tokens signed with the KMS key `key_id` (a bare key id, which
+/// is also the `kid`), through KMS reached with `aws`.
+pub(crate) fn kms_connector_tokens(
+    aws: &aws_types::SdkConfig,
+    key_id: &str,
+    issuer: &str,
+    audience: &str,
+) -> Result<SigningConnectorTokens<kms::KmsSigner>, Report> {
+    let signer = kms::KmsSigner::new(aws_sdk_kms::Client::new(aws), key_id)?;
+    Ok(SigningConnectorTokens::new(
+        signer,
+        issuer,
+        audience,
+        Arc::new(SystemClock),
+    ))
 }
