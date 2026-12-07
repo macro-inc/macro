@@ -68,7 +68,10 @@ pub enum ConnectDef {
         #[serde(default)]
         installations_url: Option<String>,
     },
-    Form { fields: Vec<FieldDef>, credential: FormCredential },
+    Form {
+        fields: Vec<FieldDef>,
+        credential: FormCredential,
+    },
     /// MCP authorization (discovery, CIMD or dynamic registration) against the
     /// server at `api.base_url` + `api.mcp_endpoint`.
     McpOauth,

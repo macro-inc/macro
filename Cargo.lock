@@ -7646,6 +7646,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "connector_cli"
+version = "0.1.0"
+dependencies = [
+ "connector_core",
+ "workspace-hack",
+]
+
+[[package]]
 name = "connector_core"
 version = "0.1.0"
 dependencies = [
@@ -7660,6 +7668,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "connector_defs"
+version = "0.1.0"
+dependencies = [
+ "connector_core",
+ "workspace-hack",
+]
+
+[[package]]
 name = "connector_inbound"
 version = "0.1.0"
 dependencies = [
@@ -7669,6 +7685,14 @@ dependencies = [
 
 [[package]]
 name = "connector_outbound"
+version = "0.1.0"
+dependencies = [
+ "connector_core",
+ "workspace-hack",
+]
+
+[[package]]
+name = "connector_service"
 version = "0.1.0"
 dependencies = [
  "connector_core",

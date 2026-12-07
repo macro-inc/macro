@@ -1,0 +1,13 @@
+[package]
+edition = "2024"
+name = "connector_service"
+publish = false
+version = "0.1.0"
+
+[[bin]]
+name = "connector_service"
+path = "src/main.rs"
+
+[dependencies]
+connector_core = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }

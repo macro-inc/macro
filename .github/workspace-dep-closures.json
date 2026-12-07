@@ -9448,9 +9448,25 @@
       "crates/types/primitives/cowlike",
       "crates/workspace_hack"
     ],
+    "connector_cli": [
+      "crates/connector/connector",
+      "crates/connector/connector/cli",
+      "crates/connector/connector/core",
+      "crates/types/ids/macro_user_id",
+      "crates/types/primitives/cowlike",
+      "crates/workspace_hack"
+    ],
     "connector_core": [
       "crates/connector/connector",
       "crates/connector/connector/core",
+      "crates/types/ids/macro_user_id",
+      "crates/types/primitives/cowlike",
+      "crates/workspace_hack"
+    ],
+    "connector_defs": [
+      "crates/connector/connector",
+      "crates/connector/connector/core",
+      "crates/connector/connector_defs",
       "crates/types/ids/macro_user_id",
       "crates/types/primitives/cowlike",
       "crates/workspace_hack"
@@ -9470,6 +9486,14 @@
       "crates/types/ids/macro_user_id",
       "crates/types/primitives/cowlike",
       "crates/workspace_hack"
+    ],
+    "connector_service": [
+      "crates/connector/connector",
+      "crates/connector/connector/core",
+      "crates/types/ids/macro_user_id",
+      "crates/types/primitives/cowlike",
+      "crates/workspace_hack",
+      "services/connector_service"
     ],
     "connector_testkit": [
       "crates/connector/connector",

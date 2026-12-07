@@ -15,8 +15,12 @@ use crate::model::{
 pub trait Connect: Send + Sync {
     async fn providers(&self) -> Result<Vec<Provider>>;
     /// Start a flow; returns a link to the hosted connect page.
-    async fn begin(&self, user: &MacroUserId, target: ConnectTarget, opts: ConnectOptions)
-        -> Result<ConnectSession>;
+    async fn begin(
+        &self,
+        user: &MacroUserId,
+        target: ConnectTarget,
+        opts: ConnectOptions,
+    ) -> Result<ConnectSession>;
     /// How a flow ended. The only trustworthy result of a flow.
     async fn session(&self, user: &MacroUserId, id: &SessionId) -> Result<SessionOutcome>;
 }
@@ -42,8 +46,12 @@ pub trait Connections: Send + Sync {
 /// before the response is returned.
 #[async_trait]
 pub trait Proxy: Send + Sync {
-    async fn call(&self, user: &MacroUserId, id: &ConnectionId, req: http::Request<Bytes>)
-        -> Result<http::Response<Body>>;
+    async fn call(
+        &self,
+        user: &MacroUserId,
+        id: &ConnectionId,
+        req: http::Request<Bytes>,
+    ) -> Result<http::Response<Body>>;
 }
 
 /// The hosted connect page. The edge serves `/connect/{session}` and the OAuth

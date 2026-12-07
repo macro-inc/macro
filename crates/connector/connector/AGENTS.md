@@ -1,8 +1,6 @@
 # connector
 
-The connector service, as a hexagonal family. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
-The inbound and outbound crates are placeholders filled in phase 1; `cli`
-(the migration job) comes later.
+The connector service, as a hexagonal family. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md), [`cli`](cli/AGENTS.md) (the grant migration job).
 
 ## Gotchas
 
@@ -18,3 +16,14 @@ The inbound and outbound crates are placeholders filled in phase 1; `cli`
 ## Checks
 
 - `cargo test -p connector_core`
+
+## Interface changes
+
+Changes to the frozen interfaces (`core/src/ports`, `provider.rs`,
+`provider_def.rs`, `model.rs`) after Eric approved them on 2026-12-06, each
+with why. Only the project manager makes them.
+
+- 2026-12-06: `rustfmt` applied to the frozen files; formatting only, no
+  token changed. Why: `cargo fmt --check` must be clean for the connector
+  crates.
+

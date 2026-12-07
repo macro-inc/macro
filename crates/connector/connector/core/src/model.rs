@@ -50,7 +50,9 @@ pub struct ClientId(pub String);
 pub struct Secret(pub String);
 
 impl fmt::Debug for Secret {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { f.write_str("Secret(***)") }
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Secret(***)")
+    }
 }
 
 /// A user's credential for one connection, by shape. Sealed at rest; open only
@@ -59,7 +61,11 @@ impl fmt::Debug for Secret {
 pub enum Credential {
     /// Access token, maybe with a refresh token: every OAuth flow, and tokens
     /// the service mints for itself (GitHub App installation tokens).
-    Token { access: Secret, refresh: Option<Secret>, expires_at: Option<u64> },
+    Token {
+        access: Secret,
+        refresh: Option<Secret>,
+        expires_at: Option<u64>,
+    },
     /// A key sent as-is (API keys, personal access tokens).
     Key(Secret),
     /// Username and password.
@@ -67,14 +73,21 @@ pub enum Credential {
     /// Key ID and secret that sign each request (AWS SigV4).
     SigningSecret { key_id: String, secret: Secret },
     /// A client ID and secret the user typed, plus the token minted from them.
-    ClientCredentials { client_id: String, client_secret: Secret, token: Option<(Secret, u64)> },
+    ClientCredentials {
+        client_id: String,
+        client_secret: Secret,
+        token: Option<(Secret, u64)>,
+    },
 }
 
 impl Credential {
     pub fn expires_at(&self) -> Option<u64> {
         match self {
             Credential::Token { expires_at, .. } => *expires_at,
-            Credential::ClientCredentials { token: Some((_, at)), .. } => Some(*at),
+            Credential::ClientCredentials {
+                token: Some((_, at)),
+                ..
+            } => Some(*at),
             _ => None,
         }
     }
@@ -115,7 +128,9 @@ pub struct ClientSet {
 impl ClientSet {
     /// The client that issued a grant, current or retired.
     pub fn by_id(&self, id: &ClientId) -> Option<&OAuthClient> {
-        std::iter::once(&self.current).chain(self.retired.iter()).find(|c| &c.id == id)
+        std::iter::once(&self.current)
+            .chain(self.retired.iter())
+            .find(|c| &c.id == id)
     }
 }
 
@@ -288,8 +303,15 @@ pub const ERROR_HEADER: &str = "connector-error";
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Event {
     Connected(Connection),
-    StatusChanged { user: MacroUserId, connection: ConnectionId, status: Status },
-    Disconnected { user: MacroUserId, connection: ConnectionId },
+    StatusChanged {
+        user: MacroUserId,
+        connection: ConnectionId,
+        status: Status,
+    },
+    Disconnected {
+        user: MacroUserId,
+        connection: ConnectionId,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -311,8 +333,12 @@ pub struct AuditEntry {
 pub enum Error {
     NotFound,
     NeedsReauth(ConnectionId),
-    MissingScope { needed: Vec<Scope> },
-    RateLimited { retry_after_secs: u64 },
+    MissingScope {
+        needed: Vec<Scope>,
+    },
+    RateLimited {
+        retry_after_secs: u64,
+    },
     /// Bad input; the message is for humans.
     Invalid(String),
     /// The service or the provider is unavailable; safe to retry.
@@ -320,7 +346,9 @@ pub enum Error {
 }
 
 impl fmt::Display for Error {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result { write!(f, "{self:?}") }
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{self:?}")
+    }
 }
 impl std::error::Error for Error {}
 

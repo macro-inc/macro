@@ -28,6 +28,11 @@ ignores:
   # are the subject matter of its API port, so `http` is its domain language
   # here too.
   - 'crates/integrations/connectors/core/src/**'
+  # The connector service is an authenticating HTTP proxy for users' apps:
+  # the request it forwards and the provider's response are its domain, and
+  # its frozen ports speak `http`. Status-code mapping stays in its inbound
+  # crate.
+  - 'crates/connector/connector/core/src/**'
 rule:
   any:
     - kind: scoped_identifier

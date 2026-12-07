@@ -34,12 +34,20 @@ pub trait ConnectionRepo: Send + Sync {
     async fn upsert(&self, row: StoredConnection) -> Result<StoredConnection>;
     /// Replace the sealed credential only if the row is still at `version`.
     /// Returns false (and changes nothing) if someone else wrote first.
-    async fn swap_sealed(&self, user: &MacroUserId, id: &ConnectionId, version: u64,
-                         sealed: Sealed, expires_at: Option<u64>) -> Result<bool>;
-    async fn set_status(&self, user: &MacroUserId, id: &ConnectionId, status: Status) -> Result<()>;
+    async fn swap_sealed(
+        &self,
+        user: &MacroUserId,
+        id: &ConnectionId,
+        version: u64,
+        sealed: Sealed,
+        expires_at: Option<u64>,
+    ) -> Result<bool>;
+    async fn set_status(&self, user: &MacroUserId, id: &ConnectionId, status: Status)
+    -> Result<()>;
     async fn delete(&self, user: &MacroUserId, id: &ConnectionId) -> Result<()>;
     /// Active connections whose token expires before `before`, oldest first.
-    async fn expiring(&self, before: u64, limit: usize) -> Result<Vec<(MacroUserId, ConnectionId)>>;
+    async fn expiring(&self, before: u64, limit: usize)
+    -> Result<Vec<(MacroUserId, ConnectionId)>>;
 }
 
 #[async_trait]

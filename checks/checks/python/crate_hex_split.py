@@ -48,6 +48,7 @@ ADAPTER_CRATES = {"sqlx", "axum", "reqwest", "rdkafka", "redis", "opensearch"}
 EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/accounts/microsoft_oauth_grant_db_utils": "not_hexagonal",
     "crates/accounts/mobile_welcome_email_db_client": "not_hexagonal",
+    "crates/connector/connector_defs": "not_hexagonal",
     "crates/connector/connector_testkit": "testing",
     "crates/passwords/password_events": "not_hexagonal",
     "crates/passwords/password_realtime": "no_outbound",

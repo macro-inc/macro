@@ -8,8 +8,8 @@ use std::sync::Arc;
 use url::Url;
 
 use crate::model::{
-    Account, ConnectTarget, ConnectionConfig, Credential, FlowState, Grant, Input,
-    MacroUserId, Provider, ProviderId, Result, Scope, SessionId, Step,
+    Account, ConnectTarget, ConnectionConfig, Credential, FlowState, Grant, Input, MacroUserId,
+    Provider, ProviderId, Result, Scope, SessionId, Step,
 };
 use crate::ports::outbound::Transport;
 
@@ -34,7 +34,12 @@ pub enum Advance {
 /// page's screens.
 #[async_trait]
 pub trait ConnectMethod: Send + Sync {
-    async fn advance(&self, ctx: &ConnectContext<'_>, state: FlowState, input: Input) -> Result<Advance>;
+    async fn advance(
+        &self,
+        ctx: &ConnectContext<'_>,
+        state: FlowState,
+        input: Input,
+    ) -> Result<Advance>;
 }
 
 /// Sends a signed request for a connection being set up.
@@ -52,7 +57,11 @@ pub struct Identity {
 /// Whose account a new credential reaches; also proves a typed key works.
 #[async_trait]
 pub trait Identify: Send + Sync {
-    async fn identify(&self, upstream: &dyn Upstream, config: &ConnectionConfig) -> Result<Identity>;
+    async fn identify(
+        &self,
+        upstream: &dyn Upstream,
+        config: &ConnectionConfig,
+    ) -> Result<Identity>;
 }
 
 /// Where a connection's requests may go: the host lock.
@@ -64,7 +73,12 @@ pub trait Endpoints: Send + Sync {
 
 /// Puts the credential on a request.
 pub trait Signer: Send + Sync {
-    fn sign(&self, c: &Credential, config: &ConnectionConfig, req: &mut http::Request<Bytes>) -> Result<()>;
+    fn sign(
+        &self,
+        c: &Credential,
+        config: &ConnectionConfig,
+        req: &mut http::Request<Bytes>,
+    ) -> Result<()>;
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -74,14 +88,18 @@ pub enum Verdict {
     Expired,
     Revoked,
     MissingScope(Vec<Scope>),
-    RateLimited { retry_after_secs: u64 },
+    RateLimited {
+        retry_after_secs: u64,
+    },
 }
 
 /// Reads a response for auth problems.
 pub trait Classify: Send + Sync {
     /// Body bytes this classifier needs for this response; 0 means the head is
     /// enough. The core buffers only if `Content-Length` is within this (max 64 KiB).
-    fn peek(&self, _head: &http::response::Parts) -> usize { 0 }
+    fn peek(&self, _head: &http::response::Parts) -> usize {
+        0
+    }
     fn classify(&self, head: &http::response::Parts, body: &[u8]) -> Verdict;
 }
 
@@ -93,13 +111,23 @@ pub enum Refreshed {
 /// A new credential from the old one.
 #[async_trait]
 pub trait Refresher: Send + Sync {
-    async fn refresh(&self, c: &Credential, config: &ConnectionConfig, http: &dyn Transport) -> Result<Refreshed>;
+    async fn refresh(
+        &self,
+        c: &Credential,
+        config: &ConnectionConfig,
+        http: &dyn Transport,
+    ) -> Result<Refreshed>;
 }
 
 /// Ends a grant at the provider.
 #[async_trait]
 pub trait Revoker: Send + Sync {
-    async fn revoke(&self, c: &Credential, config: &ConnectionConfig, http: &dyn Transport) -> Result<()>;
+    async fn revoke(
+        &self,
+        c: &Credential,
+        config: &ConnectionConfig,
+        http: &dyn Transport,
+    ) -> Result<()>;
 }
 
 /// A provider, ready to use.
