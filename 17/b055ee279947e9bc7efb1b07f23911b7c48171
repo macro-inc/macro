@@ -1,0 +1,80 @@
+services/authentication_service/src/api/jwt/macro_api_token.rs
+  s_46b25d283ea5d8::t_f3c5bcf2daeef4 127-133
+services/email_service/src/api/sign_in_email_test.rs
+  s_46b25d283ea5d8::t_00067ef2e12f66 73
+crates/ai/primitives/agent_tools/src/import_drive.rs
+  s_46b25d283ea5d8::t_07533e2a3a088c 127
+services/mcp_auth_proxy_service/src/inbound/middleware/test.rs
+  s_46b25d283ea5d8::t_00067ef2e12f66 67
+crates/platform/telemetry/agent_correlation/inbound/src/test.rs
+  s_46b25d283ea5d8::t_8b5ab9eece0015 298-356,361-385
+  s_46b25d283ea5d8::t_00067ef2e12f66 62,694,839
+  s_46b25d283ea5d8::t_11fe118fc85b12 357-360
+  s_46b25d283ea5d8::t_0b4514d839025e 259
+crates/platform/auth/macro_auth/src/macro_api_token/test.rs
+  s_46b25d283ea5d8::t_11fe118fc85b12 66-67
+  s_46b25d283ea5d8::t_2352cafbd166d4 48-65,68-69
+crates/platform/events/event_stream/core/src/normalize.rs
+  s_46b25d283ea5d8::t_d5bed405aa78f9 50-52
+crates/platform/auth/macro_auth/src/middleware/decode_jwt/agent_test.rs
+  s_46b25d283ea5d8::t_00067ef2e12f66 20,96,129,169
+crates/types/models/agent_attribution/src/lib.rs
+  s_46b25d283ea5d8::t_7acdc0f6ff89d4 10,14
+crates/comms/channels/core/src/broker_events/test.rs
+  s_46b25d283ea5d8::t_ee3715b5401773 299
+crates/platform/events/macro_event_broker/core/src/models.rs
+  s_46b25d283ea5d8::t_051ff5584ef2e5 35,48-53,88,95-101
+  s_46b25d283ea5d8::t_14e0a26b1ec1ad 102-104
+services/static_file_service/src/api/test.rs
+  s_46b25d283ea5d8::t_00067ef2e12f66 84
+services/authentication_service/src/api/middleware/refuse_program_agent_setup/test.rs
+  s_46b25d283ea5d8::t_00067ef2e12f66 63
+crates/testing/local_e2e_test_support/src/jwt.rs
+  s_46b25d283ea5d8::t_00067ef2e12f66 103
+crates/platform/events/macro_event_broker/core/src/models/test.rs
+  s_46b25d283ea5d8::t_03cdd4ef33acab 402-452
+crates/platform/auth/macro_authorization/outbound/src/macro_auth/test.rs
+  s_46b25d283ea5d8::t_f3c5bcf2daeef4 152,182,209,232,256
+crates/platform/auth/macro_auth/src/middleware/decode_jwt.rs
+  s_46b25d283ea5d8::t_f3c5bcf2daeef4 495
+services/authentication_service/src/api/jwt/macro_api_token/test.rs
+  s_46b25d283ea5d8::t_00067ef2e12f66 93
+crates/platform/telemetry/agent_correlation/inbound/src/lib.rs
+  s_46b25d283ea5d8::t_807546f8a5e137 7,21,354-357,375-376,381-400
+  s_46b25d283ea5d8::t_2392684789b5c2 401-402
+crates/types/models/agent_attribution/Cargo.toml
+  s_46b25d283ea5d8::t_7acdc0f6ff89d4 17-19
+crates/platform/auth/macro_auth/src/middleware/decode_jwt/fusionauth_access_token_test.rs
+  s_46b25d283ea5d8::t_00067ef2e12f66 107
+services/authentication_service/src/api/middleware/refuse_program_link/test.rs
+  s_46b25d283ea5d8::t_00067ef2e12f66 64
+services/authentication_service/src/api/middleware/refuse_program_sign_in/test.rs
+  s_46b25d283ea5d8::t_00067ef2e12f66 64
+crates/types/models/agent_attribution/src/context.rs
+  s_46b25d283ea5d8::t_7acdc0f6ff89d4 6,36-40,158-162,208-229,233
+  s_46b25d283ea5d8::t_4a6147c126a623 230-232,234
+services/image_proxy_service/src/api/test.rs
+  s_46b25d283ea5d8::t_00067ef2e12f66 480
+crates/platform/auth/macro_auth/src/macro_api_token.rs
+  s_46b25d283ea5d8::t_00067ef2e12f66 58-76,135-137,161
+crates/types/models/agent_attribution/src/cascade.rs
+  s_46b25d283ea5d8::t_07cc7940b6f262 1-169
+crates/types/models/agent_attribution/src/cascade/test.rs
+  s_46b25d283ea5d8::t_24c7fd31af92ad 1-77
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "17b055ee279947e9bc7efb1b07f23911b7c48171",
+  "prompts": {},
+  "sessions": {
+    "s_46b25d283ea5d8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6fbac81-eba5-4f01-b25c-110cb17aef21",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
