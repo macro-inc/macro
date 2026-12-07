@@ -6,8 +6,11 @@
 //! `ConnectionId` → a second account gets a new one → disconnect revokes and
 //! deletes), skipping by name only the steps the mode can't do. Then each way
 //! a flow or a call can go wrong: declined, expired and reused sessions,
-//! another user, bad input, every vendor failure the classifiers know, and
-//! the client rules (retired clients, CIMD, DCR).
+//! another user, bad input, every vendor failure the classifiers know (and
+//! a refresh refused for Macro's own client, which is not the user's
+//! revocation), the client rules (retired clients, CIMD, DCR), and scopes:
+//! the caller's reach the vendor exactly, a scope with a space is refused,
+//! and what the user granted is what is stored.
 
 use std::collections::BTreeMap;
 
@@ -17,7 +20,7 @@ use connector_core::model::{
     ClientId, ConnectOptions, ConnectTarget, Error, Event, ProviderId, Scope, Screen,
     SessionOutcome, Status, Step,
 };
-use connector_core::ports::inbound::{Connect, Connections};
+use connector_core::ports::inbound::{Connect, Connections, Housekeeping};
 use connector_core::provider_def::{ConnectDef, ProviderDef};
 use connector_testkit::World;
 use connector_testkit::browser::BrowserError;
@@ -25,7 +28,9 @@ use connector_testkit::clock::T0;
 use connector_testkit::modes::{self, Mode};
 use connector_testkit::vendor::{Consent, Down, Misbehave, Seen, StreamMode};
 use connector_testkit::world::caps::caps;
-use connector_testkit::world::flow::{assert_lands_with_only_the_session, is_refused, query};
+use connector_testkit::world::flow::{
+    AtVendor, assert_lands_with_only_the_session, is_refused, query,
+};
 use connector_testkit::world::{PROD_ORIGIN, WEB_CALLBACK, journey, parse};
 
 const SEED: u64 = 0xf10;
@@ -442,6 +447,41 @@ fn assert_unchanged(world: &World, conn_status: Status) {
             .any(|e| matches!(e, Event::StatusChanged { .. })),
         "Macro was told of a status change during an outage"
     );
+}
+
+/// `invalid_client` means Macro's own client secret is wrong, not the
+/// user's grant: treating it as a revocation would flip every user of the
+/// provider to `NeedsReauth` at once. Only `invalid_grant` means revoked.
+#[tokio::test]
+async fn a_refresh_refused_with_invalid_client_is_unavailable_and_changes_nothing() {
+    let world = world(vec![modes::oauth_pkce_rotating()]);
+    let mode = world.mode("oauth_pkce_rotating").clone();
+    let ada = World::user("ada");
+    let conn = world.connect_ok(&ada, &mode, "alice").await;
+    let name = &mode.profile.name;
+
+    world.vendor.controls(name).rotate_client_secret();
+    let expires_at = world.stored(&conn.id).expires_at.expect("expires");
+    world.clock.set(expires_at + 1);
+    let before = world.vendor.stats(name);
+    let res = world.call_api(&ada, &conn.id, &mode).await;
+    assert!(matches!(res, Err(Error::Unavailable)), "{res:?}");
+    let after = world.vendor.stats(name);
+    assert_eq!(after.refreshes, before.refreshes, "no refresh was served");
+    assert_eq!(
+        after.api_calls, before.api_calls,
+        "an expired token isn't sent"
+    );
+    assert_unchanged(&world, Status::Active);
+
+    let swept = world.service.refresh_due(600, 10).await;
+    assert_eq!(swept, Ok(0), "a refused refresh isn't counted as refreshed");
+    assert_eq!(
+        world.service.get(&ada, &conn.id).await.map(|c| c.status),
+        Ok(Status::Active)
+    );
+    assert_unchanged(&world, Status::Active);
+    world.assert_no_canary_leaked();
 }
 
 #[tokio::test]
@@ -907,4 +947,113 @@ async fn a_typed_api_key_identify_rejects_never_becomes_a_connection() {
         Ok(SessionOutcome::Connected(_))
     ));
     world.assert_no_canary_leaked();
+}
+
+/// The scopes the definition asks for by default.
+fn default_scopes(mode: &Mode) -> Vec<Scope> {
+    match &def(mode).connect {
+        ConnectDef::Oauth2Code { scopes, .. } => scopes.clone(),
+        other => panic!("mode {} is not OAuth code: {other:?}", mode.name),
+    }
+}
+
+/// The `scope` parameter of an authorize URL, split.
+fn requested_scopes(at: &AtVendor) -> Vec<Scope> {
+    query(&at.url)
+        .get("scope")
+        .map(|s| s.split(' ').map(|s| Scope(s.to_owned())).collect())
+        .unwrap_or_default()
+}
+
+#[tokio::test]
+async fn the_scopes_the_user_granted_are_stored_not_the_ones_asked_for() {
+    let world = world(vec![modes::oauth_pkce_rotating()]);
+    let mode = world.mode("oauth_pkce_rotating").clone();
+    let ada = World::user("ada");
+    let at = world.to_vendor(&ada, &mode, "alice").await;
+    let mut asked = requested_scopes(&at);
+    asked.sort();
+    let mut defaults = default_scopes(&mode);
+    defaults.sort();
+    assert_eq!(asked, defaults, "no scopes given: the definition's");
+    assert!(defaults.len() > 1);
+
+    // The user approves only `openid` on the vendor's page.
+    let back = world
+        .consent_at_vendor(
+            &at,
+            &Consent::ApproveScopes {
+                account: "alice".into(),
+                scopes: vec!["openid".into()],
+            },
+        )
+        .expect("consent");
+    let screen = world.arrive(back).await;
+    assert!(matches!(screen, Ok(Screen::Done { .. })), "{screen:?}");
+    let conn = match world.outcome(&ada, &at.session.id).await {
+        Ok(SessionOutcome::Connected(c)) => c,
+        other => panic!("expected Connected, got {other:?}"),
+    };
+    let granted = vec![Scope("openid".into())];
+    assert_eq!(conn.scopes, granted, "the session reports what was granted");
+    assert_eq!(
+        world.service.get(&ada, &conn.id).await.map(|c| c.scopes),
+        Ok(granted.clone())
+    );
+    assert_eq!(world.stored(&conn.id).connection.scopes, granted);
+    assert_eq!(world.events.events(), vec![Event::Connected(conn)]);
+    world.assert_no_canary_leaked();
+}
+
+/// Scopes are the caller's, else the definition's: given scopes replace
+/// the defaults on the authorize request, exactly.
+#[tokio::test]
+async fn the_callers_scopes_reach_the_vendor_exactly() {
+    let world = world(vec![modes::oauth_pkce_rotating()]);
+    let mode = world.mode("oauth_pkce_rotating").clone();
+    let ada = World::user("ada");
+    let gmail = Scope("https://www.googleapis.com/auth/gmail.readonly".into());
+    let opts = ConnectOptions {
+        scopes: vec![gmail.clone()],
+        callback_url: parse(WEB_CALLBACK),
+    };
+    let session = world
+        .begin_with(&ada, mode.target.clone(), opts)
+        .await
+        .expect("begin");
+    let url = match world.open(&session.id).await {
+        Ok(Screen::Step(Step::Redirect(url))) => url,
+        other => panic!("expected a redirect to the vendor, got {other:?}"),
+    };
+    assert_eq!(
+        query(&url).get("scope"),
+        Some(&gmail.0),
+        "the authorize request asks for exactly the caller's scope"
+    );
+    let at = AtVendor { session, url };
+    let back = world
+        .consent_at_vendor(&at, &approve("alice"))
+        .expect("consent");
+    assert!(matches!(world.arrive(back).await, Ok(Screen::Done { .. })));
+    match world.outcome(&ada, &at.session.id).await {
+        Ok(SessionOutcome::Connected(c)) => assert_eq!(c.scopes, vec![gmail]),
+        other => panic!("expected Connected, got {other:?}"),
+    }
+    world.assert_no_canary_leaked();
+}
+
+/// A scope with a space in it would smuggle in a second scope.
+#[tokio::test]
+async fn a_scope_with_a_space_is_refused_at_begin() {
+    let world = world(vec![modes::oauth_pkce_rotating()]);
+    let mode = world.mode("oauth_pkce_rotating").clone();
+    let ada = World::user("ada");
+    let opts = ConnectOptions {
+        scopes: vec![Scope("openid email".into())],
+        callback_url: parse(WEB_CALLBACK),
+    };
+    let res = world.begin_with(&ada, mode.target.clone(), opts).await;
+    assert!(matches!(res, Err(Error::Invalid(_))), "{res:?}");
+    assert!(world.sessions.sessions().is_empty(), "no session was made");
+    assert!(world.vendor.requests().is_empty(), "nothing was sent");
 }
