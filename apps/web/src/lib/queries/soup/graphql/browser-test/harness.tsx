@@ -1,9 +1,25 @@
 import { stringifyDocument } from '@urql/core';
 import { createSignal, For, Show } from 'solid-js';
 import { render } from 'solid-js/web';
-import { SoupMailBackfillDocument } from '../../../../service-clients/service-storage/graphql/generated/graphql';
+import { cacheSessionGeneration } from '../../../../graphql-cache/session-generation';
+import {
+  SoupDocument,
+  SoupMailBackfillDocument,
+} from '../../../../service-clients/service-storage/graphql/generated/graphql';
+import {
+  emailFolderWrite,
+  holdEmailRestore,
+} from '../../../email/trash-visibility';
 import { createSoupLiveQuery } from '../create-soup-live-query';
-import { CACHED_IDS, input, type MailTab, response, VIEWER } from './fixtures';
+import {
+  CACHED_IDS,
+  id,
+  input,
+  type MailTab,
+  response,
+  SERVER_IDS,
+  VIEWER,
+} from './fixtures';
 import {
   cacheErrors,
   holdLocalReads,
@@ -36,8 +52,18 @@ observer.observe(container, {
   attributes: true,
 });
 
+const restores = new Map<number, ReturnType<typeof holdEmailRestore>>();
+function startRestore(n: number) {
+  const write = emailFolderWrite();
+  write.enqueued(crypto.randomUUID());
+  restores.get(n)?.release();
+  restores.set(n, holdEmailRestore(write, [id(n)]));
+}
+
 const api = {
+  holdLocalReads,
   releaseLocalReads,
+  startRestore,
   startRecording() {
     timeline.length = 0;
     recording = true;
@@ -71,6 +97,8 @@ function MailList(props: { tab: MailTab }) {
       id="mail-list"
       data-tab={props.tab}
       data-source={phase()}
+      data-pending-writes={pendingWrites()}
+      data-cache-maintained={source.cacheMaintained()}
       aria-busy={source.isLoading()}
     >
       <p role="status">{source.error()?.message ?? phase()}</p>
@@ -114,23 +142,34 @@ function App() {
   );
 }
 
-if (new URLSearchParams(location.search).get('seed') !== 'false') {
-  if (!host.authority) throw new Error('Fixture cache owner is unavailable');
-  const generation = (await host.authority.current()).generation;
-  await host.writeQuery({
-    generation,
-    query: stringifyDocument(SoupMailBackfillDocument),
-    operationName: 'SoupMailBackfill',
-    variables: { input: { initial: { ...input('noise'), expand: true } } },
-    data: response(CACHED_IDS),
-    identity: VIEWER,
-  });
+const parameters = new URLSearchParams(location.search);
+if (!host.authority) throw new Error('Fixture cache owner is unavailable');
+const generation = (await host.authority.current()).generation;
+cacheSessionGeneration.initialize(generation);
+if (parameters.get('seed') !== 'false') {
+  // Backfill establishes Mail coverage; the list query also owns its stamps.
+  for (const [document, operationName] of [
+    [SoupMailBackfillDocument, 'SoupMailBackfill'],
+    [SoupDocument, 'Soup'],
+  ] as const)
+    await host.writeQuery({
+      generation,
+      query: stringifyDocument(document),
+      operationName,
+      variables: { input: { initial: { ...input('noise'), expand: true } } },
+      data: response(
+        parameters.get('seed') === 'server' ? SERVER_IDS : CACHED_IDS
+      ),
+      identity: VIEWER,
+    });
 }
+if (parameters.get('restore') === '18') startRestore(18);
 const dispose = render(() => <App />, container);
 window.addEventListener(
   'pagehide',
   () => {
     observer.disconnect();
+    for (const restore of restores.values()) restore.release();
     dispose();
     host.dispose();
   },

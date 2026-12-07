@@ -3,11 +3,91 @@ import { expect, test } from '@playwright/test';
 import type { SoupQueryVariables } from '../../../../service-clients/service-storage/graphql/generated/graphql';
 import { CACHED_IDS, id, response, SERVER_IDS, STALE_IDS } from './fixtures';
 
+test.afterEach(async ({ page }, testInfo) => {
+  if (testInfo.status === testInfo.expectedStatus || page.isClosed()) return;
+  const state = await page.evaluate(() => window.mailFlicker?.stopRecording());
+  await testInfo.attach('cache-and-rows', {
+    body: JSON.stringify(state, null, 2),
+    contentType: 'application/json',
+  });
+});
+
 function heldResponse() {
   return {
     requested: Promise.withResolvers<void>(),
     release: Promise.withResolvers<void>(),
   };
+}
+
+for (const direction of ['first-mount', 'server-to-local'] as const) {
+  test(`a restored email stays visible through the ${direction} handoff`, async ({
+    page,
+  }, testInfo) => {
+    const network = heldResponse();
+    const returned = [20, 18, 16, 8];
+    await page.route('**/__mail-flicker/graphql', async (route) => {
+      network.requested.resolve();
+      await network.release.promise;
+      await route.fulfill({
+        json: {
+          data: response(direction === 'first-mount' ? SERVER_IDS : returned),
+        },
+      });
+    });
+    const parameters =
+      direction === 'first-mount' ? 'restore=18' : 'seed=server';
+    await page.goto(`/?scope=restore-${crypto.randomUUID()}&${parameters}`);
+    await network.requested.promise;
+    const rows = page.locator('[data-thread-id]');
+    const restored = page.locator(`[data-thread-id="${id(18)}"]`);
+    const list = page.locator('#mail-list');
+    if (direction === 'first-mount') {
+      await expect(rows).toHaveCount(CACHED_IDS.length);
+      await expect(restored).toBeVisible();
+    } else {
+      await page.evaluate(() => window.mailFlicker.releaseLocalReads());
+      await expect(list).toHaveAttribute('data-source', 'local');
+      await expect(rows).toHaveCount(SERVER_IDS.length);
+      await page.evaluate(() => {
+        window.mailFlicker.holdLocalReads();
+        window.mailFlicker.startRestore(18);
+      });
+    }
+    await page.evaluate(() => window.mailFlicker.startRecording());
+    network.release.resolve();
+    await expect(restored).toBeVisible();
+    await expect(rows).toHaveCount(returned.length);
+    // The HTTP page is durably written while the local through-read is held.
+    // The row must survive that handoff, not only appear in the HTTP render.
+    await expect(list).toHaveAttribute('data-pending-writes', '0');
+    await expect(list).toHaveAttribute('data-source', 'network');
+    const handoff = await page.evaluate(() =>
+      window.mailFlicker.stopRecording()
+    );
+    const firstReturned = handoff.timeline.findIndex((state) =>
+      state.ids.includes(id(18))
+    );
+    expect(firstReturned).toBeGreaterThanOrEqual(0);
+    expect(
+      handoff.timeline
+        .slice(firstReturned)
+        .every((state) => state.ids.includes(id(18)))
+    ).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath(`${direction}.png`) });
+    await page.evaluate(() => window.mailFlicker.releaseLocalReads());
+    await expect(list).toHaveAttribute('data-cache-maintained', 'true');
+    // A completed current-baseline evaluation still decides membership.
+    await expect(rows).toHaveCount(
+      direction === 'first-mount' ? SERVER_IDS.length : returned.length
+    );
+    const evidence = testInfo.outputPath('restore-handoff.json');
+    await writeFile(evidence, JSON.stringify(handoff, null, 2));
+    await testInfo.attach('restore-handoff', {
+      path: evidence,
+      contentType: 'application/json',
+    });
+    expect(handoff.cacheErrors).toEqual([]);
+  });
 }
 
 for (const result of ['emails', 'empty'] as const) {

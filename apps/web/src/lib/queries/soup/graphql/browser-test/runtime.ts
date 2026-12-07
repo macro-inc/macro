@@ -37,7 +37,12 @@ export const host: CacheHost = {
   async entityFilter(args) {
     // Delay only transport; never fabricate a local result or its authority.
     await localReadGate.promise;
-    return PHYSICAL_HOST.entityFilter(args);
+    try {
+      return await PHYSICAL_HOST.entityFilter(args);
+    } catch (error) {
+      cacheErrors.push(String(error));
+      throw error;
+    }
   },
 };
 const CLIENT = createClient({
@@ -50,9 +55,15 @@ const CLIENT = createClient({
     fetchExchange,
   ],
 });
+const NETWORK_CLIENT = createClient({
+  url: `${location.origin}/__mail-flicker/graphql`,
+  exchanges: [fetchExchange],
+});
 
 // Vite redirects only the source's app singleton import to these real instances.
 export const getGraphqlSoupClient = () => CLIENT;
+export const getGraphqlSoupNetworkClient = () => NETWORK_CLIENT;
 export const getGraphqlSoupCacheHost = () => host;
+export const getGraphqlCacheHost = () => host;
 export const hasGraphqlCacheHost = () => true;
 export const graphqlSoupProjectionSupported = () => true;

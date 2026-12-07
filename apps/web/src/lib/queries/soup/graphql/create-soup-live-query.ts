@@ -79,6 +79,7 @@ import { soupCacheTelemetry } from './cache-activity-telemetry';
 import { CHANNEL_LIST_LIVE_ROW, type ChannelListRow } from './channel-list-row';
 import { createByIdRead } from './create-by-id-read';
 import { createPredicateQuery } from './create-predicate-query';
+import { withRestoredEmailRows } from './email-restore-rows';
 import type { SoupEntityRef } from './entity-input';
 import { soupExternalWriteTypes } from './external-write-scope';
 import { isCachedMailView } from './mail-view';
@@ -1024,7 +1025,11 @@ export function createSoupLiveQuery(
   const cacheMaintained = (): boolean => {
     if (!hasGraphqlCacheHost()) return false;
     if (localSource()?.mailView)
-      return localMailCurrent() && displayLocalProjection() !== undefined;
+      return (
+        localMailCurrent() &&
+        displayLocalProjection() !== undefined &&
+        !mailWithServerRestores()
+      );
     // A folder list keeps its email rows from the server, and a maintained
     // query still loading leaves the server page on screen. A CRM contact
     // window that dropped a same-email contact is short of rows the server
@@ -1398,16 +1403,6 @@ export function createSoupLiveQuery(
     const keys = serverRecordKeys();
     // A server page read before a restore must not take its thread away.
     const restored = local.mail ? restoredEmailKeys() : undefined;
-    // Nor may an older local baseline take away a thread the server has
-    // just returned. Its next evaluation decides membership against that
-    // page; a completed evaluation may still exclude the thread.
-    for (const key of restored ?? [])
-      if (
-        keys.has(key) &&
-        !local.baselineKeys.has(key) &&
-        !local.displayedKeys.has(key)
-      )
-        return undefined;
     const outdated = [...local.baselineKeys].some(
       (key) =>
         !keys.has(key) && !(restored?.has(key) && local.displayedKeys.has(key))
@@ -1489,27 +1484,27 @@ export function createSoupLiveQuery(
     // only those restored emails, before their next surviving neighbour;
     // unrelated removals and the new page's ordering remain authoritative.
     // These remain server rows, never evidence for a cache restore snapshot.
-    const keys = new Set(current.records.map(soupItemKey));
-    const before = new Map<string, GraphqlSoupItem[]>();
-    let pending: GraphqlSoupItem[] = [];
-    for (const record of previous.records) {
-      const key = soupItemKey(record);
-      if (keys.has(key)) {
-        if (pending.length) before.set(key, pending);
-        pending = [];
-      } else if (
-        record.__typename === 'GraphqlSoupEmailThread' &&
-        restored.has(key)
-      )
-        pending.push(record);
-    }
-    if (before.size === 0 && pending.length === 0) return current;
-    current.records = current.records.flatMap((record) => [
-      ...(before.get(soupItemKey(record)) ?? []),
-      record,
-    ]);
-    current.records.push(...pending);
+    current.records = withRestoredEmailRows(
+      current.records,
+      previous.records,
+      restored
+    );
     return current;
+  });
+  // A new server page can restore an email before the local through-read
+  // covers it. Bridge only that email: switching the entire list to the
+  // server would discard earlier local restores and membership decisions.
+  // Mixed rows are not cache evidence for a subsequent Trash/Undo snapshot.
+  const mailWithServerRestores = createMemo(() => {
+    const local = displayLocalProjection();
+    if (!local?.mail) return undefined;
+    const records = withRestoredEmailRows(
+      local.records,
+      fetchedRecords() ?? [],
+      restoredEmailKeys(),
+      local.baselineKeys
+    );
+    return records === local.records ? undefined : records;
   });
   // An overlay covers only the server rows that existed when it was evaluated.
   // New server pages must render immediately, even if the next evaluation stalls
@@ -1517,6 +1512,8 @@ export function createSoupLiveQuery(
   // rows in server-page order until a successful reconciliation orders the union.
   const displayData = createMemo((): SoupLiveRecord[] | undefined => {
     const local = displayLocalProjection();
+    const restored = mailWithServerRestores();
+    if (restored) return restored;
     if (networkIsAuthoritative()) {
       const fetched = fetchedRecords();
       if (!cacheFirstEntities() || !local) return fetched;
@@ -1606,7 +1603,10 @@ export function createSoupLiveQuery(
     );
   };
   const cachedMail = createMemo(
-    () => !networkIsAuthoritative() && Boolean(displayLocalProjection()?.mail)
+    () =>
+      !mailWithServerRestores() &&
+      !networkIsAuthoritative() &&
+      Boolean(displayLocalProjection()?.mail)
   );
   const error = (): CombinedError | undefined => {
     const error = activeQueryError();

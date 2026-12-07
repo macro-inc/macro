@@ -8228,6 +8228,221 @@ describe('email restore holds', () => {
     }
   });
 
+  it('preserves local restores and exclusions while a second restore returns from the server', async () => {
+    const f = fixture();
+    const first = hold('restored thread');
+    const second = hold('other thread');
+    const evaluation = deferred<void>();
+    const started = deferred<void>();
+    try {
+      f.serve(['excluded', 'two']);
+      await f.cache('2', 'one', 'two');
+      expect(f.ids()).toEqual(['one', 'two']);
+      const evaluate = entityFilterMock.getMockImplementation()!;
+      entityFilterMock.mockImplementation(async () => {
+        started.resolve();
+        await evaluation.promise;
+        return evaluate();
+      });
+      const write = deferred<string | undefined>();
+      f.read();
+      f.serve(['three', 'excluded', 'two'], write.promise);
+      expect(f.ids()).toEqual(['one', 'three', 'two']);
+      expect(f.source.cachedMail()).toBe(false);
+      expect(f.source.cacheMaintained()).toBe(false);
+      f.push('4', 'one', 'three', 'two');
+      write.resolve('3');
+      await started.promise;
+      expect(f.ids()).toEqual(['one', 'three', 'two']);
+      evaluation.resolve();
+      await localRowsPublishedAt('4');
+      expect(f.ids()).toEqual(['one', 'three', 'two']);
+      expect(f.source.cachedMail()).toBe(true);
+      await f.cache('5', 'two');
+      expect(f.ids()).toEqual(['two']);
+    } finally {
+      evaluation.resolve();
+      first.release();
+      second.release();
+      f.dispose();
+    }
+  });
+
+  it.each([100, 200])(
+    'bounds Mail restore reads to the visible window at %s cached records',
+    async (size) => {
+      const f = fixture();
+      const first = hold('restored thread');
+      const second = hold('other thread');
+      const account = new Map(
+        Array.from({ length: size }, (_, index) => {
+          const id =
+            index === 0
+              ? 'one'
+              : index === 1
+                ? 'three'
+                : index === 2
+                  ? 'excluded'
+                  : `thread-${index}`;
+          return [
+            id,
+            {
+              inbox: index === 0 || (index >= 3 && index < 22),
+              snippet: 'before',
+            },
+          ];
+        })
+      );
+      const visible = [
+        'one',
+        ...Array.from({ length: 19 }, (_, index) => `thread-${index + 3}`),
+      ];
+      const server = ['excluded', ...visible.slice(1)];
+      const evaluate = entityFilterMock.getMockImplementation()!;
+      const select = readRecordsByKeysMock.getMockImplementation()!;
+      const evaluation = deferred<void>();
+      const started = deferred<void>();
+      let blocked = false;
+      let returned = 0;
+      entityFilterMock.mockImplementation(async (args) => {
+        if (blocked) {
+          started.resolve();
+          await evaluation.promise;
+        }
+        const result = await evaluate();
+        const ids = [...account]
+          .filter(([, record]) => record.inbox)
+          .slice(0, args.limit)
+          .map(([id]) => id);
+        returned += ids.length;
+        return {
+          ...result,
+          keys: ids.map(threadKey),
+          sortTimestamps: ids.map(() => '2026-01-01T00:00:00Z'),
+        };
+      });
+      readRecordsByKeysMock.mockImplementation(async (...args) => {
+        const result = await select(...args);
+        return {
+          ...result,
+          records: result.records.map(
+            (row: {
+              recordKey: string;
+              record: { id: string; mailAllPreview: object };
+            }) => ({
+              ...row,
+              record: {
+                ...row.record,
+                mailAllPreview: {
+                  ...row.record.mailAllPreview,
+                  snippet: account.get(row.record.id)?.snippet,
+                },
+              },
+            })
+          ),
+        };
+      });
+      try {
+        f.serve(server);
+        await f.cache('2');
+        expect(f.ids()).toEqual(visible);
+        entityFilterMock.mockClear();
+        readRecordsByKeysMock.mockClear();
+        returned = 0;
+
+        account.set(`thread-${size - 1}`, {
+          inbox: false,
+          snippet: 'unrelated update',
+        });
+        await f.cache('3');
+        expect(f.ids()).toEqual(visible);
+        const unrelated = {
+          filters: entityFilterMock.mock.calls.length,
+          reads: readRecordsByKeysMock.mock.calls.length,
+          ids: readRecordsByKeysMock.mock.calls.flatMap((args) => args[2])
+            .length,
+          returned,
+          displayed: f.ids()?.length,
+        };
+        entityFilterMock.mockClear();
+        readRecordsByKeysMock.mockClear();
+        returned = 0;
+
+        account.set('thread-3', { inbox: true, snippet: 'visible update' });
+        await f.cache('4');
+        expect(
+          f.source.data()?.find((row) => row.id === 'thread-3')
+        ).toMatchObject({ snippet: 'visible update' });
+        const updated = {
+          filters: entityFilterMock.mock.calls.length,
+          reads: readRecordsByKeysMock.mock.calls.length,
+          ids: readRecordsByKeysMock.mock.calls.flatMap((args) => args[2])
+            .length,
+          returned,
+          displayed: f.ids()?.length,
+        };
+        entityFilterMock.mockClear();
+        readRecordsByKeysMock.mockClear();
+        returned = 0;
+
+        blocked = true;
+        const write = deferred<string | undefined>();
+        f.read();
+        f.serve(['three', ...server.slice(0, 19)], write.promise);
+        account.set('three', { inbox: true, snippet: 'restored' });
+        f.push('6');
+        write.resolve('5');
+        await started.promise;
+        expect(f.ids()).toEqual(['one', 'three', ...visible.slice(1)]);
+        expect(f.source.cachedMail()).toBe(false);
+        expect(f.source.cacheMaintained()).toBe(false);
+        const pending = {
+          filters: entityFilterMock.mock.calls.length,
+          reads: readRecordsByKeysMock.mock.calls.length,
+          returned,
+          displayed: f.ids()?.length,
+        };
+        evaluation.resolve();
+        await localRowsPublishedAt('6');
+        expect(f.ids()).toEqual(['one', 'three', ...visible.slice(1, 19)]);
+        expect(f.source.cachedMail()).toBe(true);
+        const completed = {
+          filters: entityFilterMock.mock.calls.length,
+          reads: readRecordsByKeysMock.mock.calls.length,
+          ids: readRecordsByKeysMock.mock.calls.flatMap((args) => args[2])
+            .length,
+          returned,
+          displayed: f.ids()?.length,
+        };
+        expect(unrelated).toEqual({
+          filters: 1,
+          reads: 1,
+          ids: 20,
+          returned: 20,
+          displayed: 20,
+        });
+        expect(updated).toEqual(unrelated);
+        expect(pending).toEqual({
+          filters: 1,
+          reads: 0,
+          returned: 0,
+          displayed: 21,
+        });
+        expect(completed).toEqual({ ...unrelated, filters: 2, returned: 40 });
+        expect(
+          entityFilterMock.mock.calls.every(
+            ([args]) => args.limit === 20 && args.baseline?.length === 20
+          )
+        ).toBe(true);
+      } finally {
+        evaluation.resolve();
+        first.release();
+        second.release();
+        f.dispose();
+      }
+    }
+  );
+
   it('keeps a restored thread when a server page read before the restore also leaves out another thread', async () => {
     const f = fixture();
     const restore = hold('restored thread');

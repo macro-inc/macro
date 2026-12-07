@@ -21,7 +21,9 @@ export default defineConfig({
               '../../../service-clients/service-storage/graphql-soup-transport',
             ].includes(source)) ||
           (importer?.endsWith('/graphql/optimistic-deletions.ts') &&
-            source === '../../client')
+            source === '../../client') ||
+          (importer?.endsWith('/email/trash-visibility.ts') &&
+            source === '@service-storage/graphql-soup')
         )
           return RUNTIME;
       },
