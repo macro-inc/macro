@@ -461,6 +461,7 @@ describe('text mask and unmask', () => {
             .replace(code, `0ZQ${code.slice(3, -2)}0`)
             .replace('reviews', `reviews \`](${code})\``),
         ],
+        ['key wrapped in code', part.replace(mention, `\`${mention}\``)],
         [
           'key hidden in a link title',
           part.replace(

@@ -378,7 +378,8 @@ function shape(markdown: string): string[] {
   const visit = (node: LexicalNode, bag: string[]) => {
     if ($isTextNode(node))
       for (const [, key] of node.getTextContent().matchAll(KEY_TOKEN)) {
-        bag.push(`key ${key}`);
+        // A key wrapped in code would show its original as raw markup.
+        bag.push(`${$isCode(node) ? 'code' : 'key'} ${key}`);
         keys.push(key);
       }
     if ($isLinkNode(node)) {
