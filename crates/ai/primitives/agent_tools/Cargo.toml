@@ -210,3 +210,6 @@ model_user = { workspace = true }
 tracing-subscriber = { workspace = true }
 macro_authorization_core = {workspace = true, default-features = false}
 macro_authorization_inbound = {workspace = true, default-features = false}
+# The tests use the connectors fakes and the harness port mocks.
+connectors_outbound = {workspace = true, features = ["macro_env_var", "providers", "test-fakes"], default-features = true}
+harnesses_core = {workspace = true, default-features = false, features = ["test-utils"]}
