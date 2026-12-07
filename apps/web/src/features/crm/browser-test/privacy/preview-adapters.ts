@@ -166,12 +166,6 @@ export const useCrmContext = () => ({
     isLoading: () => false,
     update: { isPending: false, mutate: () => {} },
   }),
-  createBlockedDomains: () => ({
-    domains: () => ['team.example.com'],
-    isError: () => false,
-    isPending: () => false,
-    setBlocked: { isPending: false, mutate: () => {} },
-  }),
   createCompanySuggestions: () => ({
     companies: () => [],
     query: { isLoading: false },
