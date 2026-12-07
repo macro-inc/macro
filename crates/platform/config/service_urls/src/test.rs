@@ -343,6 +343,16 @@ fn email_service_url_parses() {
 }
 
 #[test]
+fn email_service_rpc_url_parses() {
+    assert_parses_for_all_environments(EmailServiceRpcUrl::default_for_environment);
+}
+
+#[test]
+fn email_service_rpc_identity_parses() {
+    assert_parses_for_all_environments(EmailServiceRpcIdentity::default_for_environment);
+}
+
+#[test]
 fn email_service_url_has_no_trailing_slash() {
     for environment in ENVS {
         let url = EmailServiceUrl::default_for_environment(environment);

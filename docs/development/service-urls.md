@@ -44,7 +44,9 @@ address inside the VPC, behind an internal load balancer that passes TLS
 through. Only Rust services read it, so it is not in the hand-copied table;
 the infra stack that creates its DNS name copies it. Callers check the
 server's certificate for `AuthServiceRpcIdentity`, its spiffe URI SAN, not
-the URL's host.
+the URL's host. `EmailServiceRpcUrl` and `EmailServiceRpcIdentity` are the
+same for the email service's internal API
+(`crates/clients/services/email_service_rpc`).
 
 ## Overrides
 
