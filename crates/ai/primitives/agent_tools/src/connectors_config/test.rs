@@ -2,6 +2,7 @@ use super::*;
 
 const KEY_ID: &str = "1234abcd-12ab-34cd-56ef-1234567890ab";
 const ISSUER: &str = "authentication-service-local.example.com";
+const AUDIENCE: &str = "connector-service-local";
 
 fn aws() -> macro_aws_config::SdkConfig {
     macro_aws_config::SdkConfig::builder().build()
@@ -16,7 +17,7 @@ fn keys(kms: Option<&str>, kid: Option<&str>, key: Option<&str>) -> ConnectorTok
 }
 
 fn config(keys: ConnectorTokenKeys) -> anyhow::Result<Option<ConnectorServiceConfig>> {
-    connector_service_config(keys, Some(ISSUER.to_owned()), &aws())
+    connector_service_config(keys, Some(ISSUER.to_owned()), AUDIENCE.to_owned(), &aws())
 }
 
 #[test]
@@ -26,6 +27,7 @@ fn a_kms_key_id_signs_with_kms() {
         matches!(&config.signing, ConnectorTokenSigning::Kms { key_id, .. } if key_id == KEY_ID)
     );
     assert_eq!(config.issuer, ISSUER);
+    assert_eq!(config.audience, AUDIENCE);
 }
 
 #[test]
@@ -61,7 +63,7 @@ fn no_key_is_no_connector_service() {
             .is_none()
     );
     assert!(
-        connector_service_config(keys(None, None, None), None, &aws())
+        connector_service_config(keys(None, None, None), None, AUDIENCE.to_owned(), &aws())
             .unwrap()
             .is_none()
     );
@@ -75,8 +77,60 @@ fn half_a_local_key_is_refused() {
 
 #[test]
 fn a_key_without_an_issuer_is_refused() {
-    assert!(connector_service_config(keys(Some(KEY_ID), None, None), None, &aws()).is_err());
     assert!(
-        connector_service_config(keys(None, Some("local"), Some("pem")), None, &aws()).is_err()
+        connector_service_config(
+            keys(Some(KEY_ID), None, None),
+            None,
+            AUDIENCE.to_owned(),
+            &aws()
+        )
+        .is_err()
     );
+    assert!(
+        connector_service_config(
+            keys(None, Some("local"), Some("pem")),
+            None,
+            AUDIENCE.to_owned(),
+            &aws()
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn unset_audience_is_the_environments_own() {
+    for environment in [
+        Environment::Local,
+        Environment::Develop,
+        Environment::Production,
+    ] {
+        let derived = connectors_outbound::composition::connector_token_audience(environment);
+        assert_eq!(
+            connector_token_audience(environment, None).unwrap(),
+            derived
+        );
+        // Blank is unset.
+        assert_eq!(
+            connector_token_audience(environment, Some("  ")).unwrap(),
+            derived
+        );
+    }
+}
+
+#[test]
+fn a_local_stack_takes_a_deployed_connectors_audience() {
+    assert_eq!(
+        connector_token_audience(Environment::Local, Some(" connector-service-dev\n")).unwrap(),
+        "connector-service-dev"
+    );
+}
+
+#[test]
+fn the_audience_override_is_refused_outside_a_local_stack() {
+    for environment in [Environment::Develop, Environment::Production] {
+        let error = connector_token_audience(environment, Some("connector-service-dev"))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("CONNECTOR_TOKEN_AUDIENCE"), "{error}");
+    }
 }

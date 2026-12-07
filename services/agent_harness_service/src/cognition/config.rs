@@ -46,6 +46,10 @@ maybe_env_vars!(
     pub struct ConnectorTokenSigningKid;
     /// The key connector tokens are signed with, a PKCS#8 PEM.
     pub struct ConnectorTokenSigningKey;
+    /// The audience of minted connector tokens in place of the
+    /// environment's own, so a local stack can call a deployed connector
+    /// service. Refused outside `ENVIRONMENT=local`.
+    pub struct ConnectorTokenAudience;
     /// The secret the connector service signs its events with. Unset, the
     /// events route is not mounted.
     pub struct ConnectorEventsSigningSecret;
@@ -128,6 +132,8 @@ pub struct Config {
     pub connector_token_signing_kid: ConnectorTokenSigningKid,
     /// The connector token signing key (PKCS#8 PEM).
     pub connector_token_signing_key: ConnectorTokenSigningKey,
+    /// The connector tokens' audience, overridden on a local stack.
+    pub connector_token_audience: ConnectorTokenAudience,
     /// The secret the connector service's events are signed with.
     pub connector_events_signing_secret: ConnectorEventsSigningSecret,
     /// The connector service's rollout on for everyone, locally.
@@ -204,6 +210,10 @@ impl Config {
                     signing_key: self.connector_token_signing_key.value().map(str::to_owned),
                 },
                 Some(token_issuer.to_owned()),
+                agent_tools::connectors_config::connector_token_audience(
+                    self.environment,
+                    self.connector_token_audience.value(),
+                )?,
                 aws,
             )?,
             connector_service_local_rollout:
@@ -276,6 +286,7 @@ impl Config {
             connector_token_kms_key_id: ConnectorTokenKmsKeyId::Unset,
             connector_token_signing_kid: ConnectorTokenSigningKid::Unset,
             connector_token_signing_key: ConnectorTokenSigningKey::Unset,
+            connector_token_audience: ConnectorTokenAudience::Unset,
             connector_events_signing_secret: ConnectorEventsSigningSecret::Unset,
             connector_service_local_rollout: ConnectorServiceLocalRollout::Unset,
             internal_api_key: InternalApiKey::Comptime(""),

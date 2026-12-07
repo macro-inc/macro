@@ -124,3 +124,67 @@ async fn the_local_rollout_is_refused_outside_a_local_stack(pool: PgPool) {
 
     assert!(compose(deployed, pool, redis, auth_service).is_err());
 }
+
+fn local_key_service(audience: &str) -> (ConnectorServiceConfig, connector_token::PublicKey) {
+    let pair = connector_token::generate_keypair().unwrap();
+    let config = ConnectorServiceConfig {
+        signing: ConnectorTokenSigning::Pem {
+            kid: "local".to_owned(),
+            key: pair.private_pem.to_string(),
+        },
+        issuer: "authentication-service-local.example.com".to_owned(),
+        audience: audience.to_owned(),
+    };
+    let public = connector_token::PublicKey {
+        kid: "local".to_owned(),
+        pem: pair.public_pem,
+    };
+    (config, public)
+}
+
+/// A local stack pointed at a deployed connector service mints tokens for
+/// that deployment, not its own.
+#[tokio::test]
+async fn tokens_carry_the_configured_audience() {
+    use connectors_core::tokens::TokenSubject;
+    use macro_user_id::cowlike::CowLike;
+
+    let dev = connector_token_audience(Environment::Develop);
+    let (service, public) = local_key_service(dev);
+    let tokens = connector_service_tokens(&service).unwrap();
+    let owner = MacroUserIdStr::parse_from_str(OWNER).unwrap().into_owned();
+    let token = tokens.token(&TokenSubject::user(owner)).await.unwrap();
+
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let verifier = |audience| {
+        connector_token::Verifier::new(&service.issuer, audience, std::slice::from_ref(&public))
+            .unwrap()
+    };
+    let claims = verifier(dev).verify(token.expose(), now).unwrap();
+    assert_eq!(claims.aud, dev);
+    assert!(
+        verifier(connector_token_audience(Environment::Local))
+            .verify(token.expose(), now)
+            .is_err()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn another_deployments_audience_is_refused_outside_a_local_stack(pool: PgPool) {
+    let (config, redis, auth_service) = setup();
+    let (service, _) = local_key_service(connector_token_audience(Environment::Local));
+    let deployed = ConnectorsConfig {
+        environment: Environment::Develop,
+        connector_service: Some(service),
+        ..config
+    };
+
+    let error = compose(deployed, pool, redis, auth_service)
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(error.contains("CONNECTOR_TOKEN_AUDIENCE"), "{error}");
+}

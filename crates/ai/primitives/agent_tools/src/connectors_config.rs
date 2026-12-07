@@ -37,6 +37,10 @@ maybe_env_var! {
         ConnectorTokenSigningKey,
         /// The issuer stamped into minted tokens.
         MacroApiTokenIssuer,
+        /// The audience stamped into minted tokens, in place of the
+        /// environment's own: a local stack calling a deployed connector
+        /// service. Refused outside `ENVIRONMENT=local`.
+        ConnectorTokenAudience,
         /// `true` turns the connector service's rollout on for everyone on
         /// a local stack, which has no PostHog project to read it from.
         ConnectorServiceLocalRollout,
@@ -93,6 +97,7 @@ pub async fn connectors_config_from_env(
                 signing_key: value!(connector_token_signing_key),
             },
             value!(macro_api_token_issuer),
+            connector_token_audience(environment, value!(connector_token_audience).as_deref())?,
             &aws,
         )?,
         connector_service_local_rollout: connector_service_local_rollout(
@@ -113,6 +118,25 @@ pub fn connector_service_local_rollout(value: Option<&str>) -> anyhow::Result<bo
     })
 }
 
+/// The audience of the connector tokens a process mints: the connector
+/// deployment of `environment`, or with `CONNECTOR_TOKEN_AUDIENCE` set
+/// (`value`) that one, so a local stack can call a deployed connector
+/// service. The override is refused outside `ENVIRONMENT=local`; blank is
+/// unset.
+pub fn connector_token_audience(
+    environment: Environment,
+    value: Option<&str>,
+) -> anyhow::Result<String> {
+    let derived = connectors_outbound::composition::connector_token_audience(environment);
+    match value.map(str::trim).filter(|value| !value.is_empty()) {
+        None => Ok(derived.to_owned()),
+        Some(audience) if matches!(environment, Environment::Local) => Ok(audience.to_owned()),
+        Some(_) => {
+            anyhow::bail!("CONNECTOR_TOKEN_AUDIENCE is for local stacks only, not {environment}")
+        }
+    }
+}
+
 /// The connector token signing key settings a process read.
 #[derive(Debug, Default)]
 pub struct ConnectorTokenKeys {
@@ -125,7 +149,8 @@ pub struct ConnectorTokenKeys {
 }
 
 /// The connector service, when the process holds a connector token signing
-/// key, with `MACRO_API_TOKEN_ISSUER` as the tokens' issuer:
+/// key, with `MACRO_API_TOKEN_ISSUER` as the tokens' issuer and `audience`
+/// ([`connector_token_audience`]) as their audience:
 /// `CONNECTOR_TOKEN_KMS_KEY_ID` signs with that KMS key (reached with
 /// `aws`), `CONNECTOR_TOKEN_SIGNING_KID` and `CONNECTOR_TOKEN_SIGNING_KEY`
 /// together with a local key. Without a key there are no hosted
@@ -134,6 +159,7 @@ pub struct ConnectorTokenKeys {
 pub fn connector_service_config(
     keys: ConnectorTokenKeys,
     issuer: Option<String>,
+    audience: String,
     aws: &macro_aws_config::SdkConfig,
 ) -> anyhow::Result<Option<ConnectorServiceConfig>> {
     let blank = |value: Option<String>| value.filter(|value| !value.trim().is_empty());
@@ -160,7 +186,11 @@ pub fn connector_service_config(
     let Some(issuer) = issuer else {
         anyhow::bail!("MACRO_API_TOKEN_ISSUER must be set with a connector token signing key");
     };
-    Ok(Some(ConnectorServiceConfig { signing, issuer }))
+    Ok(Some(ConnectorServiceConfig {
+        signing,
+        issuer,
+        audience,
+    }))
 }
 
 /// The OAuth client Macro signs in to users' MCP servers as: its metadata

@@ -10,9 +10,7 @@ use crate::app_directory::ServiceAppDirectory;
 use crate::connector_connections::ConnectorConnectionsRepo;
 use crate::connector_service::events::RepoServiceEvents;
 use crate::connector_service::{ClientTokens, ConnectorServiceSettings, ConnectorServiceSource};
-use crate::connector_tokens::{
-    connector_token_audience, kms_connector_tokens, local_connector_tokens,
-};
+use crate::connector_tokens::{kms_connector_tokens, local_connector_tokens};
 use crate::github_link::GithubLinkSource;
 use crate::github_link::auth_service::AuthServiceGithubLink;
 use crate::guarded_http::{AddressPolicy, McpHttp};
@@ -55,6 +53,7 @@ pub type Permitted<'a> = connectors_core::models::Permitted<'a, mcp_toolset::Mcp
 
 // The types a process fills [`ConnectorsConfig`] with, named here so the
 // composition root never reaches into a source's module.
+pub use crate::connector_tokens::connector_token_audience;
 pub use crate::native::models::{AesKey, OAuthClientMetadata};
 #[cfg(feature = "providers")]
 pub use crate::native::provider_registry::PreRegisteredProviders;
@@ -109,6 +108,12 @@ pub struct ConnectorServiceConfig {
     pub signing: ConnectorTokenSigning,
     /// The tokens' issuer (`MACRO_API_TOKEN_ISSUER`).
     pub issuer: String,
+    /// The tokens' audience: [`connector_token_audience`] of the process's
+    /// environment, or on a local stack another deployment's
+    /// (`CONNECTOR_TOKEN_AUDIENCE`), so it can call that deployment.
+    /// Refused outside `ENVIRONMENT=local` unless it is the environment's
+    /// own.
+    pub audience: String,
 }
 
 /// The key connector tokens are signed with.
@@ -255,13 +260,16 @@ pub fn compose(
     let (directory, service_events): (Arc<dyn AppDirectory>, Option<Arc<dyn ServiceEvents>>) =
         match config.connector_service {
             Some(service) => {
+                if service.audience != connector_token_audience(config.environment)
+                    && !matches!(config.environment, Environment::Local)
+                {
+                    return Err(rootcause::report!(
+                        "CONNECTOR_TOKEN_AUDIENCE is for local stacks only, not {}",
+                        config.environment
+                    ));
+                }
                 let pool_for_events = pool.clone();
-                let source = connector_service_source(
-                    service,
-                    config.environment,
-                    &config.app_origin,
-                    pool,
-                )?;
+                let source = connector_service_source(service, &config.app_origin, pool)?;
                 let catalog = source.catalog();
                 sources.push(Arc::new(source));
                 (
@@ -305,19 +313,10 @@ pub fn compose(
 /// `app_origin`.
 fn connector_service_source(
     config: ConnectorServiceConfig,
-    environment: Environment,
     app_origin: &Url,
     pool: PgPool,
 ) -> Result<ConnectorServiceSource, Report> {
-    let audience = connector_token_audience(environment);
-    let tokens: Arc<dyn ConnectorTokens> = match &config.signing {
-        ConnectorTokenSigning::Kms { key_id, aws } => {
-            Arc::new(kms_connector_tokens(aws, key_id, &config.issuer, audience)?)
-        }
-        ConnectorTokenSigning::Pem { kid, key } => {
-            Arc::new(local_connector_tokens(kid, key, &config.issuer, audience)?)
-        }
-    };
+    let tokens = connector_service_tokens(&config)?;
     let service_url = Url::parse(service_urls::ConnectorServiceUrl::new()?.as_ref())?;
     let catalog_reader = MacroUserIdStr::parse_from_str(CATALOG_READER)
         .map_err(|error| rootcause::report!("{error}"))?
@@ -345,6 +344,22 @@ fn connector_service_source(
         },
         mcp_http,
     ))
+}
+
+/// Connector tokens from the configured issuer for the configured
+/// audience, signed with the configured key.
+fn connector_service_tokens(
+    config: &ConnectorServiceConfig,
+) -> Result<Arc<dyn ConnectorTokens>, Report> {
+    let (issuer, audience) = (config.issuer.as_str(), config.audience.as_str());
+    Ok(match &config.signing {
+        ConnectorTokenSigning::Kms { key_id, aws } => {
+            Arc::new(kms_connector_tokens(aws, key_id, issuer, audience)?)
+        }
+        ConnectorTokenSigning::Pem { kid, key } => {
+            Arc::new(local_connector_tokens(kid, key, issuer, audience)?)
+        }
+    })
 }
 
 /// One rollout flag and its cache, read by the services and the directory.

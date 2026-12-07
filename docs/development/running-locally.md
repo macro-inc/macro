@@ -461,6 +461,12 @@ services, with its own settings from `xtask_local`'s `connector.rs`:
   per instance (`infra/local/generated/<instance>/connector/`; issuer `local`,
   audience `connector-service-local`); the connector verifies with its public
   half.
+- **A deployed connector instead:** pass `OVERRIDE_CONNECTOR_SERVICE_URL`
+  (its private API), `CONNECTOR_TOKEN_AUDIENCE` (e.g.
+  `connector-service-dev`), `MACRO_API_TOKEN_ISSUER` and
+  `CONNECTOR_TOKEN_SIGNING_KID`/`CONNECTOR_TOKEN_SIGNING_KEY` for an issuer
+  and key it trusts through `--env-file`; the harness and document storage
+  refuse `CONNECTOR_TOKEN_AUDIENCE` outside `ENVIRONMENT=local`.
 - **Events:** the connector posts its signed events to cognition in-network
   (`/cognition/connectors/events`), signed with a fixed local key that both
   are given as `CONNECTOR_EVENTS_SIGNING_SECRET` (xtask_local's
