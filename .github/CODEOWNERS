@@ -1,2 +1,10 @@
 /crates/macro_db/macro_db_client/migrations/ @macro-inc/infra
 /infra/ @macro-inc/infra
+
+# The connector service holds users' vendor credentials.
+# @macro-inc/connector-owners is a GitHub team the repository admins create;
+# until it exists GitHub ignores these lines. Its `.github/services-config.json`
+# entry can't be owned on its own (CODEOWNERS matches whole files).
+/crates/connector/ @macro-inc/connector-owners
+/services/connector_service/ @macro-inc/connector-owners
+/infra/stacks/connector-service/ @macro-inc/infra @macro-inc/connector-owners
