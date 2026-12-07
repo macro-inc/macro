@@ -846,7 +846,8 @@ impl<T: Clone> Conjuncts<T> {
 /// The in-order scans a feed reads. They order stored timestamps before each scan's limit, which
 /// matches the page's `timestamptz` order only in UTC; source scans also read up to a page from
 /// every source the user holds.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
 pub(super) enum OrderedScans {
     /// Only the owner driver's scan of the viewer's documents.
     Owner,
@@ -859,6 +860,8 @@ pub(super) enum OrderedScans {
 pub(super) struct FeedReads {
     /// The in-order scans it reads, if any.
     pub(super) ordered: Option<OrderedScans>,
+    /// How many of documents, chats and projects it reads from `source_items`.
+    pub(super) arms: u8,
 }
 
 /// The `TopItems` members for documents, chats and projects.
@@ -898,6 +901,7 @@ impl Feed {
     pub(super) fn reads(&self) -> FeedReads {
         FeedReads {
             ordered: self.ordered_scans(),
+            arms: u8::try_from(self.arms.len()).unwrap_or(u8::MAX),
         }
     }
 

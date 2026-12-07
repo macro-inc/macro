@@ -9,6 +9,7 @@ import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.
 import { raceTimeout, until } from '@solid-primitives/promise';
 import { createSignal } from 'solid-js';
 import type { SoupRow } from '../create-soup-state';
+import { removeTrashedEmailsFromHistory } from '../email-trash-history';
 import { restoreSoupFocus, trashEmails, undoTrashWithNotice } from '../utils';
 import type { EntityActionListState } from './entity-action-context';
 
@@ -29,13 +30,8 @@ function trashEmailThreads(emails: EmailEntity[]): TrashedEmailThreads {
   const handle = trashEmails(
     emails.map((email) => ({ id: email.id, linkId: email.linkId }))
   );
-
-  const splitManager = globalSplitManager();
-  if (!splitManager) return { handle, releaseHistory: () => {} };
-
-  const entityIdSet = new Set(emails.map(({ id }) => id));
-  const releaseHistory = globalRemoveFromSplitHistory(splitManager, (entry) =>
-    entityIdSet.has(entry.id)
+  const releaseHistory = removeTrashedEmailsFromHistory(
+    emails.map(({ id }) => id)
   );
 
   return { handle, releaseHistory };

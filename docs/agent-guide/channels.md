@@ -1184,7 +1184,13 @@ on `SearchbarInput`, `channelMembersTyped`: a word of each name, or the
 address, starting with what is typed, at most eight), and `From <member>` for
 a word of three letters or more that starts a member's name. Enter on an active row writes it; otherwise Enter submits, then steps to
 the next match (Shift+Enter the previous one), the arrows step when no row is
-shown, and Escape hides the rows first and then closes the bar. Closing it
+shown, and Escape hides the rows first and then closes the bar. Only a new
+search's first results and those steps move the list to a match and flash it:
+results that change under the same search (another page, a refetch, the same
+matches derived again when a live update changes the channel directory, or no
+results for a moment) keep the current match, found again by message id (or
+the one now at its place once it leaves the list), without scrolling
+(`createFindBarController`). Closing it
 (Escape, its close button, `Cmd+F` again) gives the focus back to what had it
 when the bar opened, or to where the person was when they last went back into
 the field (`Cmd+F`, a click or a tap). An editor takes it back through its
@@ -2027,7 +2033,7 @@ and full notification edge load before the split opens with the same top-level
 read policy. Selecting another channel while that request is pending must cancel
 the pending open; failed lookups must not open a split or mark anything seen.
 
-With unified notifications on, the app-shell Chat badge lights for an unseen
+The app-shell Chat badge lights for an unseen
 top-level message or a mention, thread mentions included: what can make a channel
 unread in the sidebar or show a mention count on its row. A thread reply, a
 reaction, a ping or an invite leaves it dark (see
@@ -2036,12 +2042,7 @@ thread you are part of: the badge stays dark and Notifications lists the reply a
 unread. Then have them mention you in that thread: the badge lights and the
 channel's row shows **1**, under **Unread only** too.
 
-With unified notifications off, the badge uses `ChannelUnreadPresence`: only
-channel IDs and at most one unread top-level message/mention ID/state per channel, with a
-500-channel candidate bound and no history, message previews, or metadata. It
-excludes replies, thread mentions, and reactions, matching the channel-row badges.
-It shares the channel lists' refreshes after notification patches, mark-read, and
-reconnect. Merely rendering that badge, subscribing to realtime notifications,
+Merely rendering that badge, subscribing to realtime notifications,
 or applying local read/done overrides must not start the full `SoupNotifications`
 feed. Check this with document-mention notifications disabled too (the production
 default): mention cleanup must wait until a real data/status reader activates the

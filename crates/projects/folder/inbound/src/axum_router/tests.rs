@@ -98,6 +98,7 @@ impl FakeProjectService {
                 parent_id: None,
                 name: "Project".to_string(),
                 deleted_at: deleted.then(chrono::Utc::now),
+                initiative_id: None,
             }))),
             mutations: Arc::new(Mutex::new(Vec::new())),
             permanently_deleted_projects: Arc::new(Mutex::new(Vec::new())),
@@ -256,6 +257,7 @@ impl ProjectService for FakeProjectService {
             project_ids: vec![PROJECT_ID.to_string()],
             document_ids: vec!["document-1".to_string()],
             chat_ids: vec!["chat-1".to_string()],
+            detached_initiative_folders: Vec::new(),
         })
     }
 
@@ -592,6 +594,7 @@ fn project() -> Project {
         created_at: None,
         updated_at: None,
         deleted_at: None,
+        initiative_id: None,
     }
 }
 
