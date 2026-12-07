@@ -1,0 +1,375 @@
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/google_tasks.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/attio.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/netlify.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/google_slides.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/client-metadata.json
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/google_analytics.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/exa.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/google_sheets.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/google_classroom.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/clickup.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/quo.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/google_docs.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/datadog_us5.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/float.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/datadog_us5.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/linear.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/datadog.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/posthog.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/google_chat.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/sentry.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/google_drive.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/jira.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/stripe.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/datadog_us5.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/dropbox.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/google_meet.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/apify.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/grafana.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/meta_ads.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/sentry.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/slack.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/supabase.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/webflow.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/gmail.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/cloudflare.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/notion.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/jira@api.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/hubspot.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/google_docs.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/dropbox.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/google_calendar.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/klaviyo.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/google_drive.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/google_forms.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/granola.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/coda.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/google_classroom.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/webflow.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/sentry.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/apollo.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/posthog.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/pipedrive.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/wispr_flow.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/airtable.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/coda.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/jira.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/notion@api.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/pipedrive.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/netlify.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/posthog.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/paypal.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/google_analytics.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/zendesk.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/paypal.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/google_forms.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/google_chat.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/granola.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/todoist.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/google_bigquery.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/trello.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/vercel.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/google_tasks.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/quo.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/google_sheets.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/github.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/zendesk.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/google_analytics.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/supabase.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/monday.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/notion.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/stripe.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/confluence.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/google_search_console.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/slack.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/calendly.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/google_calendar.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/linear.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/slack.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/todoist.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/exa.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/monday.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/linear.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/cloudflare.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/hubspot.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/typeform.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/clickup.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/apollo.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/monday.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/confluence.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/calendly.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/github.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/google_search_console.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/wispr_flow.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/wispr_flow.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/vercel.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/vercel.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/google_tasks.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/google_docs.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/clickup.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/exa.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/attio.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/granola.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/supabase.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/calendly.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/generate.py
+  s_41df61d2440d9b::t_94593e77dfec18 1-248
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/github.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/client-metadata.json
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/gmail.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/confluence.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/grafana.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/youtube.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/airtable.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/google_meet.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/stripe.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/google_bigquery.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/trello.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/jira.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/notion.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/datadog.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/google_search_console.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/attio.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/pipedrive.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/google_slides.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/typeform.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/google_forms.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/google_classroom.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/klaviyo.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/dropbox.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/hubspot.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/meta_ads.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/youtube.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/gmail.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/klaviyo.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/google_meet.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/datadog.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/google_slides.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/coda.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/apify.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/apify.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/jira@api.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/apollo.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/float.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/youtube.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/notion@api.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/google_chat.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/zendesk.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/mercury.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/grafana.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/notion@api.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/trello.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/cloudflare.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/google_drive.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/netlify.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/google_bigquery.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/jira@api.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/airtable.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/client-metadata.json
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/quo.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/meta_ads.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/webflow.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/paypal.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/google_calendar.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.dev.macro.com/mercury.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/todoist.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/mercury.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/typeform.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect.macro.com/google_sheets.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/connect-dev.macro.com/float.txt
+  s_41df61d2440d9b::t_94593e77dfec18 1
+crates/connector/connector_defs/fixtures/authorize/README.md
+  s_41df61d2440d9b::t_064c0d7c111fbb 1-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "50489041f5938942b88750263e60e999a89cc48a",
+  "prompts": {},
+  "sessions": {
+    "s_41df61d2440d9b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "27d967b8-8b27-40b2-b738-cb8e74d69072",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
