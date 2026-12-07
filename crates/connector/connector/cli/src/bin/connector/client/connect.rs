@@ -57,6 +57,55 @@ pub(crate) struct ConnectArgs {
     /// Seconds to wait for the browser to land.
     #[arg(long, default_value_t = 600)]
     wait_secs: u64,
+    /// Start the flow and print its session and hosted page as JSON, without
+    /// listening: whatever serves `--callback` receives the landing, and
+    /// `confirm` finishes it. For several flows at once on one callback.
+    #[arg(long)]
+    no_listen: bool,
+}
+
+/// `confirm <session> <code>`: finishes a flow started with `connect
+/// --no-listen`, with the `session` and `confirm` its landing carried.
+#[derive(Args, Debug)]
+pub(crate) struct ConfirmArgs {
+    /// The session ID the landing carried.
+    session: String,
+    /// The one-time `confirm` code the landing carried.
+    code: String,
+}
+
+pub(crate) async fn confirm(session: &Session, args: ConfirmArgs) -> Result<(), Report> {
+    let connection = session
+        .client
+        .confirm(&session.user, &SessionId(args.session), &args.code)
+        .await
+        .map_err(service)?;
+    print_json(&connection)
+}
+
+/// `session <id>`: how a flow ended.
+pub(crate) async fn outcome(session: &Session, id: String) -> Result<(), Report> {
+    print_json(
+        &session
+            .client
+            .session(&session.user, &SessionId(id))
+            .await
+            .map_err(service)?,
+    )
+}
+
+/// `--no-listen`: begin, print the session and page, return.
+async fn begin_only(session: &Session, args: ConnectArgs) -> Result<(), Report> {
+    let opts = ConnectOptions {
+        scopes: args.scopes.into_iter().map(Scope).collect(),
+        callback_url: args.callback,
+    };
+    let flow = session
+        .client
+        .begin(&session.user, target(&args.target), opts)
+        .await
+        .map_err(service)?;
+    print_json(&flow)
 }
 
 /// What the landing told us.
@@ -95,6 +144,9 @@ pub(crate) fn target(text: &str) -> ConnectTarget {
 type Landed = Arc<Mutex<Option<oneshot::Sender<BTreeMap<String, String>>>>>;
 
 pub(crate) async fn run(session: &Session, args: ConnectArgs) -> Result<(), Report> {
+    if args.no_listen {
+        return begin_only(session, args).await;
+    }
     let host = args
         .callback
         .host_str()

@@ -9,7 +9,9 @@
 //!
 //! - `providers`, `connections`, `disconnect <conn>`: one call each, the
 //!   answer printed as JSON.
-//! - `connect <provider|mcp-url>`: [`connect`].
+//! - `connect <provider|mcp-url>`: [`connect`]; with `--no-listen` it only
+//!   starts the flow, and `confirm <session> <code>` finishes it
+//!   (`session <id>` reads how one ended).
 //! - `call <conn> <METHOD> <path>`: one proxied request; the status and
 //!   headers on stderr, the body streamed to stdout.
 //! - `mcp <conn> tools|call`: [`mcp`].
@@ -105,6 +107,13 @@ enum ClientCommand {
     /// Connect an app: start a flow, open the hosted page, wait for the
     /// browser to land back here, confirm, print the connection.
     Connect(connect::ConnectArgs),
+    /// Finish a flow started with `connect --no-listen`.
+    Confirm(connect::ConfirmArgs),
+    /// How a flow ended.
+    Session {
+        /// The session's ID.
+        id: String,
+    },
     /// List the user's connections.
     Connections,
     /// Send one request through a connection's proxy.
@@ -187,6 +196,8 @@ pub(crate) async fn run(args: ClientArgs) -> Result<(), Report> {
             Ok(())
         }
         ClientCommand::Connect(args) => connect::run(&session, args).await,
+        ClientCommand::Confirm(args) => connect::confirm(&session, args).await,
+        ClientCommand::Session { id } => connect::outcome(&session, id).await,
         ClientCommand::Call(args) => call(&session, args).await,
         ClientCommand::Mcp(args) => mcp::run(&session, args).await,
         ClientCommand::Check(args) => check::run(&session, args).await,

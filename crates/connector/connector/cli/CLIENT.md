@@ -21,6 +21,9 @@ K="--key ~/.local/state/connector-local/token/connector-token.key.pem --user mac
 connector client $K providers
 connector client $K connections
 connector client $K connect github-mcp --open      # or an MCP server's URL
+connector client $K connect github-mcp --no-listen # start only; prints {id, url, expires_at}
+connector client $K confirm <session> <code>       # finish it with the landing's session and confirm
+connector client $K session <session>              # how a flow ended
 connector client $K call <conn> GET '/v1/users/me' [--body ..] [-H name value] [--base-url-override https://host]
 connector client $K mcp <conn> tools
 connector client $K mcp <conn> call get_me '{}'
@@ -36,6 +39,10 @@ listens on the callback's port. The finished flow lands there with `session`
 and a one-time `confirm` code; the command confirms it and prints the
 connection. The service sends a flow only to its app origin, so boot it with
 that origin: `local/run.sh --app-origin http://127.0.0.1:18090`.
+
+Several flows at once (one callback origin, so one listener): start each
+with `--no-listen`, serve `--callback` with anything that records the
+landing's `session` and `confirm`, and finish each with `confirm`.
 
 ## check
 
