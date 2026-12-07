@@ -6,7 +6,6 @@ use axum::{
 };
 use macro_db_client::user::get_user_name::get_user_names;
 use {
-    macro_authorization_inbound::InternalOnly,
     macro_authorization_inbound::MacroAuthorizationExtractor,
     macro_authorization_inbound::UserOrInternal,
 };
@@ -36,14 +35,6 @@ pub struct PostGetNamesRequestBody {
 pub async fn handler_external(
     State(ctx): State<ApiContext>,
     _authorization: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
-    extract::Json(req): extract::Json<PostGetNamesRequestBody>,
-) -> Result<Response, Response> {
-    lookup_names(&ctx, req).await
-}
-
-pub async fn handler_internal(
-    State(ctx): State<ApiContext>,
-    _internal_authorization: MacroAuthorizationExtractor<AuthorizationService, InternalOnly>,
     extract::Json(req): extract::Json<PostGetNamesRequestBody>,
 ) -> Result<Response, Response> {
     lookup_names(&ctx, req).await
