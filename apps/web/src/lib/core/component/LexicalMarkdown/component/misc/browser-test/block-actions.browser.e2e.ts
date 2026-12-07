@@ -321,3 +321,72 @@ test('copies a snippet location for the full paragraph', async ({
   const url = await page.evaluate(() => navigator.clipboard.readText());
   expect(new URL(url).searchParams.get('location')).toMatch(/^[\w-]+\.0\.16$/);
 });
+
+test('Turn into wraps page blocks in a toggle list or one callout', async ({
+  page,
+  hasTouch,
+}) => {
+  test.skip(hasTouch, 'Keyboard-only interaction uses a hardware keyboard');
+  const editor = await open(page);
+  const menu = page.getByRole('menu', { name: 'Block actions' });
+  const turnInto = menu.getByRole('menuitem', { name: 'Turn into' });
+
+  // A list item would take its whole list along, so it offers neither.
+  await editor.getByText('Second item').hover();
+  await page.getByRole('button', { name: 'Block actions' }).click();
+  await turnInto.hover();
+  await expect(
+    page.getByRole('menuitem', { name: 'Numbered list' })
+  ).toBeVisible();
+  await expect(page.getByRole('menuitem', { name: 'Toggle list' })).toHaveCount(
+    0
+  );
+  await expect(page.getByRole('menuitem', { name: 'Callout' })).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+
+  await editor.getByText('First paragraph').click();
+  await openMenuOnFirstTwoParagraphs(page);
+  await turnInto.hover();
+  await page.getByRole('menuitem', { name: 'Callout' }).click();
+  const callout = editor.locator('.md-callout');
+  await expect(callout).toHaveCount(1);
+  await expect(callout.locator('p')).toHaveText([
+    'First paragraph',
+    'Second paragraph',
+  ]);
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(callout).toHaveCount(0);
+
+  // Several blocks make one toggle: the first titles it, the rest are its body.
+  await openMenuOnFirstTwoParagraphs(page);
+  await turnInto.hover();
+  await page.getByRole('menuitem', { name: 'Toggle list' }).click();
+  const toggle = editor.locator('.md-toggle');
+  await expect(toggle).toHaveCount(1);
+  await expect(toggle.locator('.md-toggle-summary')).toHaveText(
+    'First paragraph'
+  );
+  await expect(toggle.locator('p')).toHaveText(['Second paragraph']);
+  await expect(editor).toBeFocused();
+  await page.keyboard.press('ControlOrMeta+z');
+  await expect(toggle).toHaveCount(0);
+  await expect(editor.locator(':scope > p')).toHaveText([
+    'First paragraph',
+    'Second paragraph',
+  ]);
+
+  // Undo restores the two-block selection; collapse it so the handle acts
+  // on the hovered block alone.
+  await editor.getByText('Second paragraph').click();
+  await page.getByRole('button', { name: 'Block actions' }).click();
+  await turnInto.hover();
+  await page.getByRole('menuitem', { name: 'Toggle list' }).click();
+  await expect(editor.locator('.md-toggle-summary')).toHaveText(
+    'Second paragraph'
+  );
+  await expect(editor.locator(':scope > p')).toHaveText(['First paragraph']);
+  await expect(editor).toBeFocused();
+});

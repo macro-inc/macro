@@ -19,11 +19,14 @@ import {
   createLexicalWrapper,
   LexicalWrapperContext,
 } from '../../../context/LexicalWrapperContext';
+import { calloutPlugin } from '../../../plugins/callout/calloutPlugin';
 import { commentPlugin } from '../../../plugins/comments/commentPlugin';
 import {
   createDraggableBlockStore,
   draggableBlockPlugin,
 } from '../../../plugins/draggable-block';
+import { createAccessoryStore } from '../../../plugins/node-accessory/nodeAccessoryPlugin';
+import { togglePlugin } from '../../../plugins/toggle/togglePlugin';
 import { DraggableBlockMenu } from '../DraggableBlockMenu';
 
 function Fixture() {
@@ -79,6 +82,15 @@ function Fixture() {
         { discrete: true }
       );
       plugins.use(draggableBlockPlugin({ setState, anchorElem: root }));
+      // Turn into wraps blocks in callouts and toggles through their plugins.
+      const [accessories, setAccessories] = createAccessoryStore();
+      const blockControls = {
+        accessories,
+        setAccessories,
+        isEditable: editable,
+      };
+      plugins.use(calloutPlugin(blockControls));
+      plugins.use(togglePlugin(blockControls));
       plugins.use(
         commentPlugin({
           peerId: () => undefined,
