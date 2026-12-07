@@ -104,6 +104,9 @@ import { Artifact, type ArtifactPageOptions } from './artifact';
  * </section>
  * ```
  *
+ * For controls (buttons, menus, selects, fields, dialogs), load Macro's
+ * components instead of building your own: `ArtifactComponents` lists them.
+ *
  * Take every other color from the viewer's theme tokens, which follow light
  * and dark mode with or without the stylesheet: `var(--color-ink)`,
  * `--color-ink-muted`, `--color-ink-subtle`, `--color-page`,

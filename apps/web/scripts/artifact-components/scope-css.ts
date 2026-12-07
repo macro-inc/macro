@@ -20,7 +20,7 @@ import {
  * - A theme block (`[data-theme-light…]`) applies on the elements, which carry
  *   the attribute.
  * - Every other rule gets a condition on its subject: inside an element, and
- *   not inside a slot unless inside an element placed in that slot (three
+ *   not inside a slot unless inside an element placed in that slot (two
  *   levels deep). The condition is in `:where()`, so specificity is the app's.
  * - Everything sits in the `macro-components` cascade layer, below every rule
  *   the page writes, with a first sublayer that reverts what other author

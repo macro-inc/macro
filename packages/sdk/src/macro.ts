@@ -508,6 +508,7 @@ export {
   type ArtifactVersionSummary,
   type SharedReadStatus,
 } from './entities/artifacts/artifact';
+export type * from './entities/artifacts/components';
 export {
   Bot,
   type BotOwner,

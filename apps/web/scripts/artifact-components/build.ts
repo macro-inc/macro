@@ -3,7 +3,8 @@
  * its stylesheet inside, served at `/__macro/components/1.js` on every
  * artifact's origin (`crates/artifacts`, `assets::components_script`).
  *
- *   bun run gen-artifact-components    write the bundle and its gzip
+ *   bun run gen-artifact-components    write the bundle and its gzip, and
+ *                                      the SDK's catalog (catalog.ts)
  *   bun run check-artifact-components  fail if either is stale
  *   bun scripts/artifact-components/build.ts --out <file>
  *                                      write a trial build elsewhere

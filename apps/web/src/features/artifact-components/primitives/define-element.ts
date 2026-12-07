@@ -311,6 +311,7 @@ export function defineElement<Specs extends PropertySpecs>(
           this.append(node);
         }
       parking?.remove();
+      for (const setNodes of this.#setSlots.values()) setNodes([]);
     }
 
     #context(): ElementContext<Specs> {
