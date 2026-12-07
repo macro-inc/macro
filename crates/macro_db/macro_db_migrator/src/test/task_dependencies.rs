@@ -1,6 +1,8 @@
 use super::*;
 mod projection;
 
+const JSON_BRIDGE_DROP_VERSION: i64 = 20261207172409;
+
 #[sqlx::test(migrations = false)]
 async fn dependency_backfill_commits_multiple_batches_and_keeps_legacy_writers_consistent(
     pool: PgPool,
@@ -41,7 +43,17 @@ async fn dependency_backfill_commits_multiple_batches_and_keeps_legacy_writers_c
                 jsonb_build_object('entity_id',md5('task-'||n)::uuid::text,'entity_type','TASK')))
         FROM generate_series(2000,7000) n;
     "#).execute(&pool).await.unwrap();
-    MACRO_DB_MIGRATIONS.run(&pool).await.unwrap();
+    let with_json_bridge = Migrator {
+        migrations: Cow::Owned(
+            MACRO_DB_MIGRATIONS
+                .iter()
+                .filter(|migration| migration.version < JSON_BRIDGE_DROP_VERSION)
+                .cloned()
+                .collect(),
+        ),
+        ..Migrator::DEFAULT
+    };
+    with_json_bridge.run(&pool).await.unwrap();
     let count = sqlx::query_scalar!("SELECT count(*) FROM task_dependency_edges")
         .fetch_one(&pool)
         .await
@@ -49,7 +61,7 @@ async fn dependency_backfill_commits_multiple_batches_and_keeps_legacy_writers_c
     assert_eq!(count, Some(6002));
     let dense = sqlx::query_scalar!("SELECT count(*) FROM task_dependency_edges WHERE dependent_task_id = md5('task-1002')::uuid").fetch_one(&pool).await.unwrap();
     assert_eq!(dense, Some(5001));
-    MACRO_DB_MIGRATIONS.run(&pool).await.unwrap();
+    with_json_bridge.run(&pool).await.unwrap();
 
     // This is the deployed, single-property writer, without new repository code.
     sqlx::raw_sql(r#"
@@ -65,6 +77,30 @@ async fn dependency_backfill_commits_multiple_batches_and_keeps_legacy_writers_c
     sqlx::raw_sql("UPDATE entity_properties SET values=NULL WHERE entity_id=md5('task-3')::uuid::text AND property_definition_id='00000001-0000-0000-0000-000000000017'").execute(&pool).await.unwrap();
     let remaining = sqlx::query_scalar!("SELECT count(*) FROM task_dependency_edges WHERE dependent_task_id = ANY(ARRAY[md5('task-1')::uuid,md5('task-2')::uuid])").fetch_one(&pool).await.unwrap();
     assert_eq!(remaining, Some(0));
+
+    // Legacy compatibility stops at bridge removal; the upgrade keeps canonical edges.
+    let before_removal = sqlx::query_scalar!("SELECT count(*) FROM task_dependency_edges")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    MACRO_DB_MIGRATIONS.run(&pool).await.unwrap();
+    let removed = sqlx::query_scalar!(
+        "SELECT NOT EXISTS (
+             SELECT 1 FROM pg_trigger
+             WHERE tgrelid = 'entity_properties'::regclass
+               AND tgname = 'task_dependency_json_changed'
+         ) AND to_regprocedure('sync_legacy_task_dependency_write()') IS NULL AS \"removed!\""
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(removed);
+    let after_removal = sqlx::query_scalar!("SELECT count(*) FROM task_dependency_edges")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(after_removal, before_removal);
+    MACRO_DB_MIGRATIONS.run(&pool).await.unwrap();
 }
 
 #[sqlx::test(migrations = false)]
