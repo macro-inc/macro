@@ -1,0 +1,105 @@
+infra/stacks/connector-service/settings.ts
+  s_5893ac547d6b48::t_2cd9aef7bc0543 1-73
+infra/package.json
+  s_35afbdf3ac3aaf::t_b54b35c034256d 12,16-17,36
+infra/stacks/connector-service/audit.ts
+  s_f2840e18cf3cd5::t_20b48665501af8 1-10
+infra/stacks/connector-service/database.ts
+  s_f2840e18cf3cd5::t_20b48665501af8 1-17
+infra/stacks/connector-service/doppler.ts
+  s_f2840e18cf3cd5::t_20b48665501af8 1-19
+infra/stacks/connector-service/network.ts
+  s_f07a16199f7ebf::t_19b07bb9b61720 1-20
+infra/stacks/connector-service/public-edge.ts
+  s_f07a16199f7ebf::t_19b07bb9b61720 1-16
+infra/stacks/connector-service/settings.test.ts
+  s_904783008aded4::t_fd68b1abe3d9ff 1-93
+infra/stacks/connector-service/iam.ts
+  s_f2840e18cf3cd5::t_20b48665501af8 1-27
+infra/stacks/connector-service/keys.ts
+  s_f2840e18cf3cd5::t_20b48665501af8 1-17
+infra/stacks/connector-service/package.json
+  s_11112ef997af3e::t_493271e697105c 1-10
+infra/stacks/connector-service/index.ts
+  s_f07a16199f7ebf::t_19b07bb9b61720 1-119
+crates/integrations/connectors/outbound/src/rollout_flag.rs
+  s_f2840e18cf3cd5::t_bfda05e1062692 1-77
+infra/stacks/connector-service/Pulumi.dev.yaml
+  s_11112ef997af3e::t_493271e697105c 1-15
+infra/stacks/connector-service/service.ts
+  s_f07a16199f7ebf::t_19b07bb9b61720 1-13
+infra/stacks/connector-service/tsconfig.json
+  s_11112ef997af3e::t_493271e697105c 1-3
+infra/stacks/connector-service/Pulumi.prod.yaml
+  s_11112ef997af3e::t_493271e697105c 1-15
+infra/stacks/connector-service/backup.ts
+  s_f2840e18cf3cd5::t_20b48665501af8 1-10
+infra/stacks/connector-service/private-api.ts
+  s_f07a16199f7ebf::t_19b07bb9b61720 1-17
+crates/integrations/connectors/outbound/src/rollout_flag/test.rs
+  s_f2840e18cf3cd5::t_bfda05e1062692 1-79
+infra/stacks/connector-service/Pulumi.yaml
+  s_11112ef997af3e::t_493271e697105c 1-3
+infra/stacks/connector-service/events.ts
+  s_f2840e18cf3cd5::t_20b48665501af8 1-10
+infra/stacks/connector-service/secrets.ts
+  s_f2840e18cf3cd5::t_20b48665501af8 1-10
+infra/bun.lock
+  s_35afbdf3ac3aaf::t_18bfbfc8cc3740 15,90-96,479-480,671-672
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "100d83a92b59a0267007837993404c6920865b1c",
+  "prompts": {},
+  "sessions": {
+    "s_11112ef997af3e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "08fa7d85-fb56-4882-ac40-f7c8a9fa589c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_35afbdf3ac3aaf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8f3d4ff8-da4e-4e2d-831d-f239a5a385cf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_5893ac547d6b48": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fef2223f-f1eb-4437-bb10-6a668809d100",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_904783008aded4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3932bab6-ef2a-43ba-94cb-36d97c0b5844",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f07a16199f7ebf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "361b672c-61c9-4994-b05f-5498e08ef70f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f2840e18cf3cd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ab48ca1-2fb8-49ef-9d62-9db02dd396d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
