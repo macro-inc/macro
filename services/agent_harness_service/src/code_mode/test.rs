@@ -287,7 +287,7 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         // Stopping a chat's stream reaches nobody and starts nothing.
         "cognition.stopChatStream",
         // Translation returns display text without sending a message.
-        "cognition.translateMessageSegments",
+        "cognition.translateMessage",
         "email.createDraft",
         "email.draftReply",
         "email.deleteDraft",
