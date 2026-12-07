@@ -151,6 +151,17 @@ describe('shown locations', () => {
     ]);
   });
 
+  it('drops the overwritten record when a replacement has no pane state', () => {
+    const shown = createShownLocations(window.sessionStorage);
+    shown.add(at('/mail', 'e1'), 0);
+    shown.add(at('/mail/t1', 'e2'), 1);
+    shown.add(parseLocation('/outside'), 1, at('/mail/t1', 'e2'));
+
+    expect(createShownLocations(window.sessionStorage).list()).toEqual([
+      at('/mail', 'e1'),
+    ]);
+  });
+
   it('keeps another browser entry showing the same pane entry after a replace', () => {
     const shown = createShownLocations(window.sessionStorage);
     shown.add(at('/mail', 'e1'), 0);
@@ -400,6 +411,10 @@ describe('browser history', () => {
     expect(window.location.pathname).toBe('/app/projects');
     expect(readSlice(window.history.state)?.index).toBe(0);
     expect(changes).toEqual([]);
+    expect(createShownLocations(window.sessionStorage).list()).toEqual([
+      at('/projects', 'list'),
+      at('/projects', 'list'),
+    ]);
     history.write(at('/drive', 'drive'), { mode: 'push' });
     expect(readSlice(window.history.state)?.index).toBe(1);
     stop();

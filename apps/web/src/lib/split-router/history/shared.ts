@@ -287,11 +287,15 @@ export function createShownLocations(storage?: Storage): ShownLocations {
 
   return {
     add(location, index, replaced) {
-      const kept = withoutPaneState(location);
-      if (!kept) return;
-
       // A replace reuses the host entry, so what it showed there is gone.
       if (replaced) shown.delete(shownKey(index, replaced));
+
+      const kept = withoutPaneState(location);
+      if (!kept) {
+        if (replaced) save();
+        return;
+      }
+
       const key = shownKey(index, kept);
       shown.delete(key);
       shown.set(key, { index, location: kept });

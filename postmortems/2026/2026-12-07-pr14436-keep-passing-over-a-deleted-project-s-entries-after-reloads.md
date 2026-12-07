@@ -55,6 +55,8 @@ pane entry ids, preserving other browser entries that show the same pane
 entry and entries from before a fresh document resets the index. Each
 removal holds forgotten ids independently: releasing one cannot release
 another removal's hold or an id persisted before the current document.
+Replacements without pane state also remove the overwritten record, and
+the browser's first-entry fallback records the location it installs.
 
 ## How it was found
 
@@ -72,7 +74,8 @@ without its change. Unit tests cover the record across a reload, a replace,
 its cap, unreadable storage, and where Back and Forward land. The hash-mode
 test asserts that the adapter exposes no record. Regression tests also cover
 duplicate pane entries in browser history, restarted history indexes,
-overlapping removal releases, and ids forgotten before a reload.
+overlapping removal releases, ids forgotten before a reload, replacements
+without pane state, and the first-entry fallback.
 
 ## Prior art
 

@@ -78,6 +78,7 @@ export function createBrowserHistory(
     const stillThere = readSlice(win.history.state)?.index === landed.index;
     if (!stillThere) return;
 
+    const overwritten = read();
     const state = stateForWrite({
       index: landed.index,
       location: previous.location,
@@ -85,6 +86,7 @@ export function createBrowserHistory(
       current: win.history.state,
     });
     win.history.replaceState(state, '', href(previous.location));
+    shown.add(previous.location, landed.index, overwritten);
     last = position(landed.index);
   };
 
