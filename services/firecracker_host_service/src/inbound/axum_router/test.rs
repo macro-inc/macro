@@ -229,7 +229,7 @@ fn create_request(image: &str) -> CreateComputer {
     CreateComputer {
         control_plane_id: ControlPlaneId::try_new("test").unwrap(),
         generation: EnrollmentGeneration::new(1),
-        pairing_id: PairingId::new_from_uuid(Uuid::from_u128(9)),
+        pairing_id: Some(PairingId::new_from_uuid(Uuid::from_u128(9))),
         image: GuestImage::try_new(image).unwrap(),
         role: ComputerRole::Agent,
         resources: ComputerResources {
@@ -418,13 +418,13 @@ async fn the_client_and_the_router_agree_on_every_route() {
             computer_id(),
             &SetEnrollment {
                 generation: EnrollmentGeneration::new(1),
-                pairing_id,
+                pairing_id: Some(pairing_id),
                 enrollment: EnrollmentDocument(serde_json::json!({})),
             },
         )
         .await
         .unwrap();
-    assert_eq!(enrolled.pairing_id, pairing_id);
+    assert_eq!(enrolled.pairing_id, Some(pairing_id));
     client.clear_enrollment(computer_id()).await.unwrap();
     assert!(
         !client
