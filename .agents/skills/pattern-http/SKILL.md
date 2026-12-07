@@ -1,6 +1,6 @@
 ---
 name: pattern-http
-description: How HTTP APIs are served and called in the Rust backend here — axum routers in a crate's inbound module, extractors, typed errors to status codes, utoipa OpenAPI and generated clients, and outbound HTTP clients to other services or providers. Load before adding or changing an endpoint, router, request/response type, status mapping, or an HTTP client.
+description: "How HTTP APIs are served and called in the Rust backend here — axum routers in a crate's inbound module, extractors, typed errors to status codes, utoipa OpenAPI and generated clients, and outbound HTTP clients to other services or providers. Load before adding or changing an endpoint, router, request/response type, status mapping, or an HTTP client."
 ---
 
 # HTTP pattern

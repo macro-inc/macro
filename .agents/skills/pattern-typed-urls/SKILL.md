@@ -1,6 +1,6 @@
 ---
 name: pattern-typed-urls
-description: How URLs are typed here today — macro_service_urls for Macro's own services and third-party hosts, url::Url parsed at the boundary for everything else. Load before adding a field, parameter, config value or API type that holds a URL, URI, href, endpoint or origin.
+description: "How URLs are typed here today — macro_service_urls for Macro's own services and third-party hosts, url::Url parsed at the boundary for everything else. Load before adding a field, parameter, config value or API type that holds a URL, URI, href, endpoint or origin."
 ---
 
 # Typed URLs pattern

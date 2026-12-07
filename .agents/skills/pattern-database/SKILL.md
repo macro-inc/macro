@@ -1,6 +1,6 @@
 ---
 name: pattern-database
-description: How features build on the reusable database engine here — the DatabaseStorage port for products such as CRM, DatabasesService for the database app, a host-independent database UI and API contract, and the _entities naming convention. Load before building a feature on database storage or UI, or deciding whether it needs a Macro database entity.
+description: "How features build on the reusable database engine here — the DatabaseStorage port for products such as CRM, DatabasesService for the database app, a host-independent database UI and API contract, and the _entities naming convention. Load before building a feature on database storage or UI, or deciding whether it needs a Macro database entity."
 ---
 
 # Database pattern

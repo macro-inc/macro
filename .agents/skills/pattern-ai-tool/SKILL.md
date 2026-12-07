@@ -1,6 +1,6 @@
 ---
 name: pattern-ai-tool
-description: How AI tools are built here end to end — an AsyncTool in the owning domain crate's inbound toolset, its context, assembly in ai_tools, schema generation, and the web renderer. Load before adding, changing, or removing an AI tool or toolset, or when a tool's schema is rejected by a model provider.
+description: "How AI tools are built here end to end — an AsyncTool in the owning domain crate's inbound toolset, its context, assembly in ai_tools, schema generation, and the web renderer. Load before adding, changing, or removing an AI tool or toolset, or when a tool's schema is rejected by a model provider."
 ---
 
 # AI tool pattern

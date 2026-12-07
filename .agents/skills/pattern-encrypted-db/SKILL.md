@@ -1,6 +1,6 @@
 ---
 name: pattern-encrypted-db
-description: How user and third-party secrets (API keys, OAuth tokens, passwords for upstream services) are stored encrypted in Postgres here, with AWS KMS through `crates/platform/auth/macro_kms`. Load before adding a column that holds a secret, touching a KMS or AES-GCM call, migrating an existing cipher, or changing what a ciphertext is bound to.
+description: "How user and third-party secrets (API keys, OAuth tokens, passwords for upstream services) are stored encrypted in Postgres here, with AWS KMS through `crates/platform/auth/macro_kms`. Load before adding a column that holds a secret, touching a KMS or AES-GCM call, migrating an existing cipher, or changing what a ciphertext is bound to."
 ---
 
 # Encrypted DB pattern

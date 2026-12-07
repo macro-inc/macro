@@ -1,6 +1,6 @@
 ---
 name: pattern-notifications
-description: How a domain tells people something here — a NotifEvent kind in model_notifications, planned by a pure domain function, sent through a domain port whose adapter calls NotificationIngress, and fanned out by the notification crate to the inbox, realtime, push and the email digest. Load before adding or changing a notification kind, its audience, its push banner, a preference or mute rule, or a new producer of notifications.
+description: "How a domain tells people something here — a NotifEvent kind in model_notifications, planned by a pure domain function, sent through a domain port whose adapter calls NotificationIngress, and fanned out by the notification crate to the inbox, realtime, push and the email digest. Load before adding or changing a notification kind, its audience, its push banner, a preference or mute rule, or a new producer of notifications."
 ---
 
 # Notifications pattern

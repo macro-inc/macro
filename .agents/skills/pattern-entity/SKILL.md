@@ -1,6 +1,6 @@
 ---
 name: pattern-entity
-description: How a first-class item (document, task, form, CRM pipeline, initiative, database) is built here — an EntityType variant, a domain crate with one wiring.rs, entity_access grants, entity_mutation lifecycle, events and activity, and the registrations the compiler does not find. Load before adding an entity type, giving an existing one a new capability (Soup, properties, discussions, mentions, search, favorites), or deleting one.
+description: "How a first-class item (document, task, form, CRM pipeline, initiative, database) is built here — an EntityType variant, a domain crate with one wiring.rs, entity_access grants, entity_mutation lifecycle, events and activity, and the registrations the compiler does not find. Load before adding an entity type, giving an existing one a new capability (Soup, properties, discussions, mentions, search, favorites), or deleting one."
 ---
 
 # Entity pattern

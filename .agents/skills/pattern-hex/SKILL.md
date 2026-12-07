@@ -1,6 +1,6 @@
 ---
 name: pattern-hex
-description: The ports-and-adapters (hexagonal) layout every Rust backend crate family follows — core, inbound and outbound packages, and a composition root. Load before adding or changing code in crates/ or services/, especially handlers, AI tools, listeners, domain services and ports, repositories, or external clients, and when reviewing a Rust diff for layering.
+description: "The ports-and-adapters (hexagonal) layout every Rust backend crate family follows — core, inbound and outbound packages, and a composition root. Load before adding or changing code in crates/ or services/, especially handlers, AI tools, listeners, domain services and ports, repositories, or external clients, and when reviewing a Rust diff for layering."
 ---
 
 # Hexagonal pattern

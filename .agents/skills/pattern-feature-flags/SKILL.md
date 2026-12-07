@@ -1,6 +1,6 @@
 ---
 name: pattern-feature-flags
-description: How feature flags are done here — defineFlag and PostHog in the web app (`useFeatureFlag`, `isFeatureEnabled`, `ShowFeatureFlag`, `ENABLE_*` env flags) and `crates/platform/config/feature_flags` in the Rust backend. Load before gating, rolling out or removing a feature, or when asked to "flag it".
+description: "How feature flags are done here — defineFlag and PostHog in the web app (`useFeatureFlag`, `isFeatureEnabled`, `ShowFeatureFlag`, `ENABLE_*` env flags) and `crates/platform/config/feature_flags` in the Rust backend. Load before gating, rolling out or removing a feature, or when asked to \"flag it\"."
 ---
 
 # Feature flags

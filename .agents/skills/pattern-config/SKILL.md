@@ -1,6 +1,6 @@
 ---
 name: pattern-config
-description: How a Rust service gets its configuration, secrets, service URLs, and queue names here — MacroConfig, the env-var macros, macro_service_urls, macro_queues, and Doppler. Load before adding or reading a config value, secret, env var, service URL, or queue name, or when a service fails at startup on missing config.
+description: "How a Rust service gets its configuration, secrets, service URLs, and queue names here — MacroConfig, the env-var macros, macro_service_urls, macro_queues, and Doppler. Load before adding or reading a config value, secret, env var, service URL, or queue name, or when a service fails at startup on missing config."
 ---
 
 # Config pattern

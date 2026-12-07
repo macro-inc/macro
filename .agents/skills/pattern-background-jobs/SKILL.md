@@ -1,6 +1,6 @@
 ---
 name: pattern-background-jobs
-description: How work runs outside a request here — long-running worker loops with cancellation and drain, scheduled ticks from EventBridge, Postgres claims and leases with SKIP LOCKED, and domain outbox tables. Load before adding a worker, poller, sweep, cron-like schedule, retry loop, job table, or anything spawned that outlives a request.
+description: "How work runs outside a request here — long-running worker loops with cancellation and drain, scheduled ticks from EventBridge, Postgres claims and leases with SKIP LOCKED, and domain outbox tables. Load before adding a worker, poller, sweep, cron-like schedule, retry loop, job table, or anything spawned that outlives a request."
 ---
 
 # Background jobs pattern

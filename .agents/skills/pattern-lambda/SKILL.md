@@ -1,6 +1,6 @@
 ---
 name: pattern-lambda
-description: How AWS Lambda handlers are built here in Rust — lambda_runtime binaries in services/*_handler, MacroEntrypoint telemetry flushed per invocation, one-connection Postgres pools, a thin handler over a domain service, and the Pulumi Lambda component. Load before adding or changing a Lambda, an SQS/SNS/EventBridge-triggered handler, or its stack.
+description: "How AWS Lambda handlers are built here in Rust — lambda_runtime binaries in services/*_handler, MacroEntrypoint telemetry flushed per invocation, one-connection Postgres pools, a thin handler over a domain service, and the Pulumi Lambda component. Load before adding or changing a Lambda, an SQS/SNS/EventBridge-triggered handler, or its stack."
 ---
 
 # Lambda pattern

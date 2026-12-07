@@ -1,6 +1,6 @@
 ---
 name: pattern-cloudflare-worker
-description: How Cloudflare Workers are built here — TypeScript workers under services/ with wrangler config per environment, Zod-parsed bindings, the @macro-inc/observability worker instrumentation, secrets, and deploy workflows. Load before adding or changing a Cloudflare Worker, its wrangler.toml/jsonc, bindings, vars, or secrets.
+description: "How Cloudflare Workers are built here — TypeScript workers under services/ with wrangler config per environment, Zod-parsed bindings, the @macro-inc/observability worker instrumentation, secrets, and deploy workflows. Load before adding or changing a Cloudflare Worker, its wrangler.toml/jsonc, bindings, vars, or secrets."
 ---
 
 # Cloudflare Worker pattern

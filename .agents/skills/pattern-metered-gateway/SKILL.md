@@ -1,6 +1,6 @@
 ---
 name: pattern-metered-gateway
-description: How Macro calls a paid upstream (a model provider, search, speech, captcha) on a user's or agent's behalf, and admits, meters, records and traces it. Load before adding or changing a provider gateway, a paid in-process provider call, usage recording or pricing ids.
+description: "How Macro calls a paid upstream (a model provider, search, speech, captcha) on a user's or agent's behalf, and admits, meters, records and traces it. Load before adding or changing a provider gateway, a paid in-process provider call, usage recording or pricing ids."
 ---
 
 # Metered gateway pattern

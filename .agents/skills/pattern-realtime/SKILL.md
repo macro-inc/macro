@@ -1,6 +1,6 @@
 ---
 name: pattern-realtime
-description: How live updates reach open clients here — connection gateway pushes, Soup realtime patches from Kafka, GraphQL subscriptions fed by Kafka or Redis Streams, and document sync sockets. Load before making a view update live, adding a push message, subscription, or websocket path, or when a change made elsewhere doesn't appear until reload.
+description: "How live updates reach open clients here — connection gateway pushes, Soup realtime patches from Kafka, GraphQL subscriptions fed by Kafka or Redis Streams, and document sync sockets. Load before making a view update live, adding a push message, subscription, or websocket path, or when a change made elsewhere doesn't appear until reload."
 ---
 
 # Realtime pattern

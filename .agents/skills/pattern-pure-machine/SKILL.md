@@ -1,6 +1,6 @@
 ---
 name: pattern-pure-machine
-description: How stateful backend logic with phases, timers, retries, leases or racing writers is written here — a pure synchronous state machine (also called a sync core or sans-IO core) driven by a thin async shell. Load before writing or changing a worker loop, lease, claim/run, sync cursor, lifecycle, or any code with `select!`, timeouts, backoff or `FOR UPDATE` deciding what happens next.
+description: "How stateful backend logic with phases, timers, retries, leases or racing writers is written here — a pure synchronous state machine (also called a sync core or sans-IO core) driven by a thin async shell. Load before writing or changing a worker loop, lease, claim/run, sync cursor, lifecycle, or any code with `select!`, timeouts, backoff or `FOR UPDATE` deciding what happens next."
 ---
 
 # Pure machine pattern

@@ -1,6 +1,6 @@
 ---
 name: pattern-queues
-description: How asynchronous work and events move between services here — SQS jobs, Kafka events through macro_event_broker, and Redis Streams. Load before adding a queue, topic, producer, consumer, worker, DLQ, or retry policy, or when choosing which of them a feature needs.
+description: "How asynchronous work and events move between services here — SQS jobs, Kafka events through macro_event_broker, and Redis Streams. Load before adding a queue, topic, producer, consumer, worker, DLQ, or retry policy, or when choosing which of them a feature needs."
 ---
 
 # Queues pattern

@@ -1,6 +1,6 @@
 ---
 name: pattern-redis
-description: What Redis is used for here and how — rate limits, short-lived token caches, debounce windows, cross-instance relay, Redis Streams — and the in-process alternatives (single_flight, cached). Load before adding a cache, rate limit, counter, expiring key, or Redis client, or when deciding whether state belongs in Redis or Postgres.
+description: "What Redis is used for here and how — rate limits, short-lived token caches, debounce windows, cross-instance relay, Redis Streams — and the in-process alternatives (single_flight, cached). Load before adding a cache, rate limit, counter, expiring key, or Redis client, or when deciding whether state belongs in Redis or Postgres."
 ---
 
 # Redis pattern

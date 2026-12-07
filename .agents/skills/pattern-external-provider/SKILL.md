@@ -1,6 +1,6 @@
 ---
 name: pattern-external-provider
-description: How Macro calls a third-party HTTP API here — a domain port, one outbound adapter per vendor with its own reqwest client, a typed base URL, a redacted key, classified failures, named spans, and a fake or wiremock test. Load before adding or changing a client for an outside service (a SaaS API, a vendor REST endpoint, a fetch of a user-supplied URL), or when a provider call times out, leaks a secret, or answers 500.
+description: "How Macro calls a third-party HTTP API here — a domain port, one outbound adapter per vendor with its own reqwest client, a typed base URL, a redacted key, classified failures, named spans, and a fake or wiremock test. Load before adding or changing a client for an outside service (a SaaS API, a vendor REST endpoint, a fetch of a user-supplied URL), or when a provider call times out, leaks a secret, or answers 500."
 ---
 
 # External provider pattern

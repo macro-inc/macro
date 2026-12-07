@@ -1,6 +1,6 @@
 ---
 name: pattern-graphql
-description: How the GraphQL API is built here — graphql_<domain> adapter crates composed in complete_graph and served by document_storage_service, the normalized-cache contract on id fields, DataLoaders, replica versus primary reads, SDL regeneration, and web documents. Load before adding or changing a GraphQL type, field, query, mutation, subscription, or loader.
+description: "How the GraphQL API is built here — graphql_<domain> adapter crates composed in complete_graph and served by document_storage_service, the normalized-cache contract on id fields, DataLoaders, replica versus primary reads, SDL regeneration, and web documents. Load before adding or changing a GraphQL type, field, query, mutation, subscription, or loader."
 ---
 
 # GraphQL pattern

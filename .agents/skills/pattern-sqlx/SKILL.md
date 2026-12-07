@@ -1,6 +1,6 @@
 ---
 name: pattern-sqlx
-description: How MacroDB (PostgreSQL) code is written here, with SQLx. Load before adding or changing a table, migration, query, repository, transaction, or database test in Rust; when a build fails on the `.sqlx` cache; or when choosing between the read replica and the primary.
+description: "How MacroDB (PostgreSQL) code is written here, with SQLx. Load before adding or changing a table, migration, query, repository, transaction, or database test in Rust; when a build fails on the `.sqlx` cache; or when choosing between the read replica and the primary."
 ---
 
 # Postgres pattern

@@ -1,6 +1,6 @@
 ---
 name: pattern-importer
-description: How data is imported from another product (Notion, Linear, Jira, Asana, ClickUp, HubSpot, Attio, Slack) here — a read-only import_<vendor> crate that turns the vendor's API into a typed inventory, and the shared import crate's reviewed run that plans, asks the owner, and writes Macro entities through a ledger that survives crashes, retries and teammates. Load before adding an import source, changing what a source reads or writes, or touching the import ledger, review, lease or rollout of an import.
+description: "How data is imported from another product (Notion, Linear, Jira, Asana, ClickUp, HubSpot, Attio, Slack) here — a read-only import_<vendor> crate that turns the vendor's API into a typed inventory, and the shared import crate's reviewed run that plans, asks the owner, and writes Macro entities through a ledger that survives crashes, retries and teammates. Load before adding an import source, changing what a source reads or writes, or touching the import ledger, review, lease or rollout of an import."
 ---
 
 # Importer pattern

@@ -1,6 +1,6 @@
 ---
 name: pattern-permissions
-description: How a backend request is authenticated and authorized here — MacroAuthorizationExtractor policies for who is calling, entity access extractors and EntityAccessReceipt for what they may touch, and where grants are written. Load before adding a route, tool, GraphQL resolver, or listener that acts on an entity, before changing sharing or access levels, and when reviewing authorization.
+description: "How a backend request is authenticated and authorized here — MacroAuthorizationExtractor policies for who is calling, entity access extractors and EntityAccessReceipt for what they may touch, and where grants are written. Load before adding a route, tool, GraphQL resolver, or listener that acts on an entity, before changing sharing or access levels, and when reviewing authorization."
 ---
 
 # Permissions pattern

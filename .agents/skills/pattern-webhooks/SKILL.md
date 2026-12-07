@@ -1,6 +1,6 @@
 ---
 name: pattern-webhooks
-description: How webhooks are received and sent here — an inbound vendor webhook verifies its signature on the raw body, stores the event durably, answers 2xx, and a leased worker applies it idempotently in order; outbound Macro webhooks go only through the webhook crate (Kafka ingestion, FIFO SQS, signed tracked delivery). Load before adding or changing an endpoint a third party POSTs to, a webhook secret or signature check, a secret-URL endpoint, or anything that sends Macro events to a customer's URL.
+description: "How webhooks are received and sent here — an inbound vendor webhook verifies its signature on the raw body, stores the event durably, answers 2xx, and a leased worker applies it idempotently in order; outbound Macro webhooks go only through the webhook crate (Kafka ingestion, FIFO SQS, signed tracked delivery). Load before adding or changing an endpoint a third party POSTs to, a webhook secret or signature check, a secret-URL endpoint, or anything that sends Macro events to a customer's URL."
 ---
 
 # Webhooks pattern

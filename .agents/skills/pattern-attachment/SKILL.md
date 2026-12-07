@@ -1,6 +1,6 @@
 ---
 name: pattern-attachment
-description: How a domain crate exposes its entities as AI attachments here — an inbound/attachment module implementing attachment::AttachmentService that resolves ids to AttachmentContent. Load before adding or changing attachment support for an entity type, or when an attachment resolves wrongly for the model.
+description: "How a domain crate exposes its entities as AI attachments here — an inbound/attachment module implementing attachment::AttachmentService that resolves ids to AttachmentContent. Load before adding or changing attachment support for an entity type, or when an attachment resolves wrongly for the model."
 ---
 
 # Attachment pattern

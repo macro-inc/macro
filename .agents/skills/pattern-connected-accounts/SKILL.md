@@ -1,6 +1,6 @@
 ---
 name: pattern-connected-accounts
-description: How a user's connection to an outside account is held here — apps and MCP servers through the connectors crate (sources, the counted connection, FakeConnectors), and per-owner OAuth grants or API keys in their own store, encrypted with KMS, refreshed under an owner lock, with rotated tokens persisted before use. Load before adding an app or MCP source, an OAuth sign-in or callback, a token or API-key store, a refresh flow, or a disconnect.
+description: "How a user's connection to an outside account is held here — apps and MCP servers through the connectors crate (sources, the counted connection, FakeConnectors), and per-owner OAuth grants or API keys in their own store, encrypted with KMS, refreshed under an owner lock, with rotated tokens persisted before use. Load before adding an app or MCP source, an OAuth sign-in or callback, a token or API-key store, a refresh flow, or a disconnect."
 ---
 
 # Connected-accounts pattern

@@ -1,6 +1,6 @@
 ---
 name: pattern-testing
-description: How tests are written and run here — Rust domain tests with hand-written port fakes, #[sqlx::test] database tests with SQL fixtures, wiremock and provider emulators, insta snapshots, paused time, the local and email end-to-end suites, and web vitest. Load before writing or fixing a test, choosing what kind of test a change needs, or when a test is flaky.
+description: "How tests are written and run here — Rust domain tests with hand-written port fakes, #[sqlx::test] database tests with SQL fixtures, wiremock and provider emulators, insta snapshots, paused time, the local and email end-to-end suites, and web vitest. Load before writing or fixing a test, choosing what kind of test a change needs, or when a test is flaky."
 ---
 
 # Testing pattern

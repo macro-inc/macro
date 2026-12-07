@@ -1,6 +1,6 @@
 ---
 name: pattern-observability
-description: How tracing is done here — one connected OpenTelemetry trace per user action across web, Cloudflare Workers and Rust services, with phases as spans and entity ids as fields. Load before building a user-facing flow, a cross-service call, a queue or background job, or a latency-sensitive path; when adding spans, attributes or trace propagation; or when a trace in Tempo or Datadog is missing, disconnected or opaque.
+description: "How tracing is done here — one connected OpenTelemetry trace per user action across web, Cloudflare Workers and Rust services, with phases as spans and entity ids as fields. Load before building a user-facing flow, a cross-service call, a queue or background job, or a latency-sensitive path; when adding spans, attributes or trace propagation; or when a trace in Tempo or Datadog is missing, disconnected or opaque."
 ---
 
 # Observability pattern

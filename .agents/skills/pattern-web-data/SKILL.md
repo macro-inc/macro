@@ -1,6 +1,6 @@
 ---
 name: pattern-web-data
-description: How the web app reads and writes server data — TanStack Query modules with keys.ts over hand-written service clients and generated types, GraphQL documents read through the normalized cache with createLiveQuery, optimistic resolvers, and the on-device cache engine. Load before adding a query, mutation, service-client method, GraphQL document, optimistic update, or anything in apps/web that fetches or caches server data.
+description: "How the web app reads and writes server data — TanStack Query modules with keys.ts over hand-written service clients and generated types, GraphQL documents read through the normalized cache with createLiveQuery, optimistic resolvers, and the on-device cache engine. Load before adding a query, mutation, service-client method, GraphQL document, optimistic update, or anything in apps/web that fetches or caches server data."
 ---
 
 # Web data pattern
