@@ -263,11 +263,19 @@ fn clean(text: &str) -> String {
             plain.push_str(run);
         }
     }
-    let mut inert = String::with_capacity(plain.len());
-    for (index, value) in plain.char_indices() {
-        if !(value == '<' && opens_tag(slice(&plain, index..))) {
-            inert.push(value);
+    // Until stable: dropping one `<` of `<<m-` leaves another opener.
+    let mut inert = plain;
+    loop {
+        let mut next = String::with_capacity(inert.len());
+        for (index, value) in inert.char_indices() {
+            if !(value == '<' && opens_tag(slice(&inert, index..))) {
+                next.push(value);
+            }
         }
+        if next.len() == inert.len() {
+            break;
+        }
+        inert = next;
     }
     links(&inert)
         .into_iter()

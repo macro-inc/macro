@@ -229,8 +229,8 @@ pub(crate) fn prepare(
 
 /// What a reply must keep: each element and placeholder with its indexed
 /// parent (sorted), table parts in order, no text directly in table structure,
-/// and letters beside a table only where they were (a parser moves text out of
-/// a table to just before it).
+/// and letters directly in a cell or beside a table only where they were (a
+/// parser moves text out of a table to just before it).
 #[derive(Debug, Default, PartialEq)]
 struct Census {
     elements: Vec<(usize, Option<usize>)>,
@@ -263,7 +263,9 @@ impl Prepared {
         let letters = items
             .iter()
             .any(|item| matches!(item, Item::Text(text) if has_letters(text)));
-        if table_child && letters {
+        // Cells and the parents of tables keep text exactly where they had it.
+        let cell = parent.is_some_and(|index| TABLE.contains(&self.tag(index)));
+        if letters && (table_child || cell) {
             census.beside_table.push(parent);
         }
         for item in items {
@@ -506,13 +508,31 @@ impl Prepared {
                     return Some(());
                 }
                 // A placeholder written `<xN/>` parses as an open tag that
-                // swallows what follows: put those siblings back after it.
-                if let Some(index) = placeholder_tag(tag) {
-                    output.push(Item::Placeholder(index));
-                    for child in node.children() {
-                        self.reply_items(child, depth + 1, output)?;
+                // swallows what follows, so a run of them nests: walk that
+                // chain without recursing and put the siblings back after each.
+                if let Some(mut index) = placeholder_tag(tag) {
+                    let mut current = node;
+                    loop {
+                        output.push(Item::Placeholder(index));
+                        let mut next = None;
+                        for child in current.children() {
+                            let chained = child
+                                .next_sibling()
+                                .is_none()
+                                .then(|| child.value().as_element())
+                                .flatten()
+                                .and_then(|element| placeholder_tag(element.name()));
+                            match chained {
+                                Some(following) => next = Some((child, following)),
+                                None => self.reply_items(child, depth + 1, output)?,
+                            }
+                        }
+                        let Some((child, following)) = next else {
+                            return Some(());
+                        };
+                        current = child;
+                        index = following;
                     }
-                    return Some(());
                 }
                 let known = element
                     .attr("i")

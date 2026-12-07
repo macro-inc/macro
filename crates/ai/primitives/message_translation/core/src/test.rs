@@ -335,6 +335,11 @@ fn markdown_replies_cannot_forge_mentions_or_bare_links() {
             "See https://example.com/a now".to_owned(),
             Some("<m-html-render>{\"html\":\"<b>x</b>\",\"u\":\"<x0/>\"}</m-html-render> NOW"),
         ),
+        // An opener rebuilt from a doubled `<`.
+        (
+            "See https://example.com/a now".to_owned(),
+            Some("<x0/> <<m-html-render>{\"html\":\"<b>x</b>\"}</m-html-render> NOW"),
+        ),
         // A bare host the model adds.
         (
             "See https://example.com/a now".to_owned(),
@@ -394,6 +399,23 @@ fn html_replies_cannot_escape_tables_or_nest_too_deep() {
     let payload = prepared.parts[0].payload.clone();
     assert!(prepared.check(0, &upper(&payload)).is_some(), "{payload}");
     let deep = format!("{}x{}", "<span>".repeat(3000), "</span>".repeat(3000));
+    let beside = html::prepare(&format!("<div>Intro text{stored}</div>"), &[], BUDGET).unwrap();
+    let beside_payload = beside.parts[0].payload.clone();
+    // A cell's text moved beside the table, or into another cell.
+    for reply in [
+        beside_payload
+            .replace("Intro text", "Intro text HELLO THERE")
+            .replace(">Hello there<", "><"),
+        beside_payload
+            .replace(">Hello there<", "><")
+            .replace(" Cell<", " Cell Hello there<"),
+    ] {
+        assert!(beside.check(0, &reply).is_none(), "{reply}");
+    }
+    // Hundreds of placeholders in one parent echo fine.
+    let images = format!("<div>Text {}</div>", "<img src=\"a.png\"> ".repeat(600));
+    let many = html::prepare(&images, &[], BUDGET).unwrap();
+    assert!(many.check(0, &upper(&many.parts[0].payload)).is_some());
     for reply in [
         // Text directly in a row is moved out of the table by a parser.
         payload.replace("</td></tr>", "</td>HOLA</tr>"),
