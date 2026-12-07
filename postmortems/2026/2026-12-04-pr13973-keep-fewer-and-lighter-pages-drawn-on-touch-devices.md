@@ -44,6 +44,13 @@ overlay layers. Reading a long PDF on a phone held about 117 MB of canvas
 pixels at fit width and 400 MB zoomed, on top of a WebContent process that was
 often already near its limit.
 
+Pages released from that buffer also kept their text layers: each page view's
+pdf.js `TextHighlighter` still mapped the spans of the last text layer it drew,
+which kept the detached layer, its listeners and its text content alive until
+the viewer closed. On every device, each page read added about 0.7 MB that
+stayed until the PDF closed (about 40 MB after reading 62 pages of a 164-page
+PDF, measured on an iPhone simulator).
+
 ## Fix
 
 Touch devices keep at most 6 drawn pages (never fewer than twice the visible
@@ -52,7 +59,8 @@ canvases at 2 pixels per CSS pixel at most, at any zoom, under the platform's
 own canvas cap; only that platform cap marks a page as restricted, so a zoom
 still draws the page again instead of stretching it. The PDF's size and page count are now recorded when it opens
 and reported on the next `native_webview_started`, so a later termination says
-what was open.
+what was open. Once a page is no longer drawn, the viewer clears its
+highlighter's mapping; pdf.js maps the page again when it draws.
 
 ## How it was found
 
@@ -64,7 +72,8 @@ measurement of the PDF path with a synthetic PDF of the same shape.
 
 `render-budget.browser.e2e.ts` reads a 40-page PDF in phone and tablet
 emulation and fails if more than the budget stays drawn or a phone canvas
-exceeds 2x or a zoomed page is stretched instead of drawn again;
+exceeds 2x or a zoomed page is stretched instead of drawn again, and
+fails if the text layer spans of released pages survive garbage collection;
 `render-budget.test.ts` covers the release order and the pixel
 budget.
 

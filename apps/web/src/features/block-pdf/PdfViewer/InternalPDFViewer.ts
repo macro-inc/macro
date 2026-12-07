@@ -4,6 +4,7 @@ import { Telemetry } from '@macro-inc/observability';
 import debounce from 'lodash/debounce';
 import { AnnotationMode, type PageViewport } from 'pdfjs-dist';
 import scriptingSandbox from 'pdfjs-dist/build/pdf.sandbox.js?url';
+import type { TextHighlighter } from 'pdfjs-dist/types/web/text_highlighter';
 import {
   PDFViewer as BaseViewer,
   NullL10n,
@@ -841,20 +842,29 @@ export class InternalPDFViewer {
     const { maxRenderedPages } = this.#renderBudget;
     const pages = this._viewer._pages;
     if (maxRenderedPages == null || !pages) return;
-    const drawn = pages
-      .filter(
-        (pageView) =>
-          pageView.renderingState !== PAGE_NOT_DRAWN ||
-          pageView.canvas != null ||
-          pageView.zoomLayer != null
-      )
-      .map((pageView) => pageView.id);
+    const drawn = pages.filter(isDrawn).map((pageView) => pageView.id);
     for (const pageNumber of pagesToRelease(drawn, visible, maxRenderedPages))
       pages[pageNumber - 1]?.destroy();
   }
 
+  /**
+   * A released page's text highlighter still maps the spans of the text layer
+   * it last drew, and through them the whole detached layer and its text
+   * content, until the viewer closes: about 0.7 MB a page on a phone, for
+   * every page read. pdf.js maps the page again when it draws.
+   */
+  #forgetReleasedTextLayers() {
+    for (const pageView of this._viewer._pages ?? []) {
+      const highlighter: TextHighlighter | undefined = pageView.textHighlighter;
+      if (!highlighter?.textDivs || isDrawn(pageView)) continue;
+      highlighter.textDivs = null;
+      highlighter.textContentItemsStr = null;
+    }
+  }
+
   protected _handleViewAreaChanged(event: IUpdateViewArea) {
     this.#releaseDistantPages(event.visiblePages.ids);
+    this.#forgetReleasedTextLayers();
     if (
       this._callout == null ||
       !event.visiblePages.ids.has(this._callout.pageNumber)
@@ -1672,4 +1682,13 @@ function markHighlightsSelected(pageView: PDFPageView) {
       span.classList.add('selected');
     }
   }
+}
+
+/** Whether a page holds a drawing, or one in progress. */
+function isDrawn(pageView: PDFPageView) {
+  return (
+    pageView.renderingState !== PAGE_NOT_DRAWN ||
+    pageView.canvas != null ||
+    pageView.zoomLayer != null
+  );
 }

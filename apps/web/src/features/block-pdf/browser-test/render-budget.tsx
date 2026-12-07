@@ -20,6 +20,8 @@ export type PdfProbe = {
   scrollToPage: (pageNumber: number) => void;
   /** Zooms in as a pinch does: stretched at once, drawn again after. */
   zoomIn: (steps: number) => void;
+  /** Text layer spans no longer in the page that something still holds. */
+  heldDetachedTextSpans: () => number;
 };
 
 /** A letter-size PDF of `pages` pages of text, built here so the page needs no backend. */
@@ -54,6 +56,22 @@ function buildPdf(pages: number): Uint8Array {
   return new TextEncoder().encode(body);
 }
 
+/** Weak references to every text layer span the viewer adds under `container`. */
+function watchTextSpans(container: HTMLElement) {
+  const spans: WeakRef<Element>[] = [];
+  const observer = new MutationObserver((records) => {
+    for (const record of records)
+      for (const node of record.addedNodes) {
+        if (!(node instanceof Element)) continue;
+        if (node.matches('.textLayer span')) spans.push(new WeakRef(node));
+        for (const span of node.querySelectorAll('.textLayer span'))
+          spans.push(new WeakRef(span));
+      }
+  });
+  observer.observe(container, { childList: true, subtree: true });
+  return spans;
+}
+
 /**
  * The PDF viewers as the PDF view makes them, over a 40-page PDF, with the
  * budget of the device the page runs on. `window.__pdf` reads which pages
@@ -72,6 +90,7 @@ async function open(mountpoint: HTMLElement) {
   popup.load(documentProxy);
 
   const container = root.container();
+  const textSpans = watchTextSpans(container);
   /**
    * The page's one canvas, once pdf.js has sized and shown it. While a page
    * draws again after a zoom it holds the old canvas beside a hidden new one.
@@ -108,6 +127,11 @@ async function open(mountpoint: HTMLElement) {
       if (page) container.scrollTop = page.offsetTop;
     },
     zoomIn: (steps: number) => root.zoomIn(steps),
+    heldDetachedTextSpans: () =>
+      textSpans.filter((span) => {
+        const node = span.deref();
+        return node !== undefined && !node.isConnected;
+      }).length,
   };
   Reflect.set(window, '__pdf', probe);
 }

@@ -19,6 +19,8 @@ const pdf = (page: Page) => ({
     page.evaluate((number) => window.__pdf.scrollToPage(number), pageNumber),
   zoomIn: (steps: number) =>
     page.evaluate((count) => window.__pdf.zoomIn(count), steps),
+  heldDetachedTextSpans: () =>
+    page.evaluate(() => window.__pdf.heldDetachedTextSpans()),
   canvasWidth: async (pageNumber: number) =>
     (await page.evaluate(
       (number) => window.__pdf.canvasWidth(number),
@@ -56,6 +58,24 @@ test('reading through a long PDF keeps only a few pages drawn, and the first pag
   await expect(
     page.locator('.page[data-page-number="1"] .textLayer span').first()
   ).toBeAttached();
+});
+
+test('pages released while reading let go of their text layers', async ({
+  page,
+}) => {
+  const viewer = await openPdf(page);
+  for (
+    let pageNumber = 2;
+    pageNumber <= (await viewer.pages());
+    pageNumber += 2
+  ) {
+    await viewer.scrollToPage(pageNumber);
+    await expect.poll(() => viewer.density(pageNumber)).not.toBeNull();
+  }
+  const session = await page.context().newCDPSession(page);
+  await session.send('HeapProfiler.collectGarbage');
+  // Each page has 40 lines of text; a page released this instant may still be held.
+  expect(await viewer.heldDetachedTextSpans()).toBeLessThan(80);
 });
 
 test('pages draw at no more than 2 canvas pixels per CSS pixel', async ({
