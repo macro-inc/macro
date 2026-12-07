@@ -34,8 +34,8 @@ use connector_core::model::{
 use connector_core::ports::inbound::{Connect, Connections, Proxy};
 use connectors_core::catalog;
 use connectors_core::models::{
-    ApiBytesResponse, ApiRequest, ApiResponse, ConnectCompletion, ConnectStep, ConnectSurface,
-    ConnectingFor, ConnectorId, ConnectorKey, Revocation, Surfaces, Upstream,
+    ApiBytesResponse, ApiRequest, ApiResponse, Completed, ConnectCompletion, ConnectStep,
+    ConnectSurface, ConnectingFor, ConnectorId, ConnectorKey, Revocation, Surfaces, Upstream,
 };
 use connectors_core::ports::{
     ApiConnection, GrantState, McpConnection, Source, SourceConnection, SourceKind, SourceRefusal,
@@ -265,28 +265,31 @@ impl ConnectorServiceSource {
         })
     }
 
-    /// Store the connection the service just confirmed, turned on.
+    /// Store the connection the service just confirmed, turned on, and say
+    /// whether this inserted its row (rather than its `Connected` event).
     async fn store(
         &self,
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
         connection: &Connection,
         providers: &[Provider],
-    ) -> Result<(), Report> {
+    ) -> Result<bool, Report> {
         let name = providers
             .iter()
             .find(|provider| provider.id == connection.provider)
             .map_or_else(|| app.as_str().to_owned(), |provider| provider.name.clone());
         let row = row_of(user, app, connection, name);
-        self.repo
-            .upsert(&row, OnExisting::TurnOn)
+        let (_, inserted) = self
+            .repo
+            .upsert_reporting_insert(&row, OnExisting::TurnOn)
             .await?
             .ok_or_else(|| rootcause::report!("the connection id is another user's"))?;
-        Ok(())
+        Ok(inserted)
     }
 
     /// Confirm the hosted flow `session` with its one-time `code`, store
-    /// the connection it made to `app`, and answer it.
+    /// the connection it made to `app`, and answer it, announced when this
+    /// stored it first.
     #[tracing::instrument(name = "connector_service.confirm", skip_all, fields(app = %app, connection_id = Empty), err)]
     pub(crate) async fn confirm(
         &self,
@@ -294,7 +297,7 @@ impl ConnectorServiceSource {
         app: &ConnectorId,
         session: &str,
         code: &str,
-    ) -> Result<SourceConnection<McpServer>, Report> {
+    ) -> Result<Completed<SourceConnection<McpServer>>, Report> {
         let key = ConnectorKey::App(app.clone());
         let connection = self
             .service
@@ -313,10 +316,15 @@ impl ConnectorServiceSource {
                 "the confirmed connection is to another app"
             ));
         }
-        self.store(user, app, &connection, &providers).await?;
+        let announce = self.store(user, app, &connection, &providers).await?;
 
-        self.connection(app.clone(), &self.rows_for(user, app).await?, &providers)
-            .ok_or_else(|| rootcause::report!("the stored connection disappeared"))
+        let connection = self
+            .connection(app.clone(), &self.rows_for(user, app).await?, &providers)
+            .ok_or_else(|| rootcause::report!("the stored connection disappeared"))?;
+        Ok(Completed {
+            connection,
+            announce,
+        })
     }
 
     /// Disconnect each of the user's connections to the app at the service,
@@ -504,7 +512,7 @@ impl Source<McpServer> for ConnectorServiceSource {
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
         completion: Option<&ConnectCompletion>,
-    ) -> Result<SourceConnection<McpServer>, Report> {
+    ) -> Result<Completed<SourceConnection<McpServer>>, Report> {
         if let Some(completion) = completion {
             return self
                 .confirm(user, app, &completion.session, &completion.confirm)
@@ -512,7 +520,12 @@ impl Source<McpServer> for ConnectorServiceSource {
         }
         let rows = self.rows_for(user, app).await?;
         let providers = self.providers_or_none().await;
+        // Stored by its `Connected` event, which announced it.
         self.connection(app.clone(), &rows, &providers)
+            .map(|connection| Completed {
+                connection,
+                announce: false,
+            })
             .ok_or_else(|| refusal(SourceRefusal::NotFound(ConnectorKey::App(app.clone()))))
     }
 

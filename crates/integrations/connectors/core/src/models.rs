@@ -911,6 +911,19 @@ impl AgentAccount {
     }
 }
 
+/// The connection completing a connect answered, and whether the caller
+/// announces it as connected (the connected hook). Only the call that made
+/// the connection known announces it: a connection already recorded (by the
+/// connector service's `Connected` event, or a server's OAuth callback) was
+/// announced there.
+#[derive(Debug, Clone)]
+pub struct Completed<T> {
+    /// The connection, as it stands.
+    pub connection: T,
+    /// Whether this call made it known, so its caller announces it.
+    pub announce: bool,
+}
+
 /// What removing every connection of an agent account did. Both halves can
 /// be set: the connections that went are reported even when another stayed.
 #[derive(Debug)]

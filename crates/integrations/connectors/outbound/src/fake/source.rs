@@ -3,7 +3,7 @@
 
 use connectors_core::catalog::Overlays;
 use connectors_core::models::{
-    AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectCompletion, ConnectStep,
+    AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, Completed, ConnectCompletion, ConnectStep,
     ConnectSurface, ConnectingFor, ConnectorId, ConnectorKey, Revocation, ServerUrl, Surfaces,
     Upstream,
 };
@@ -280,21 +280,28 @@ impl Source<McpServer> for FakeSource {
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
         _completion: Option<&ConnectCompletion>,
-    ) -> Result<SourceConnection<McpServer>, rootcause::Report> {
+    ) -> Result<Completed<SourceConnection<McpServer>>, rootcause::Report> {
         let key = ConnectorKey::App(app.clone());
         let Some(surfaces) = self.supported.get(app) else {
             return Err(rootcause::Report::new(SourceRefusal::Unsupported(key)).into_dynamic());
         };
 
-        // Connecting again replaces the user's row for the app here.
+        // Connecting again replaces the user's row for the app here; one
+        // already held was announced when it was recorded (as the connector
+        // service's event does).
         let mut store = lock(&self.store);
+        let held = store.rows.len();
         store
             .rows
             .retain(|row| !(self.is_mine(row, user) && row.key == key));
+        let announce = store.rows.len() == held;
         let row = FakeRow::new(user.clone(), self.kind, key, surfaces.api());
         store.rows.push(row.clone());
 
-        Ok(self.connection(&row))
+        Ok(Completed {
+            connection: self.connection(&row),
+            announce,
+        })
     }
 
     async fn set_enabled(

@@ -585,17 +585,21 @@ where
     let key = path.key()?;
     let connector = match &key {
         ConnectorKey::App(app) => {
-            let connector = state
+            let completed = state
                 .connectors
                 .complete_connect(user, app, completion)
                 .await?;
-            fire(
-                state.on_connected.as_ref(),
-                user,
-                std::slice::from_ref(connector.key()),
-            )
-            .await;
-            connector
+            // Only once per connection: one the connector service's event
+            // stored first was announced when it was applied.
+            if completed.announce {
+                fire(
+                    state.on_connected.as_ref(),
+                    user,
+                    std::slice::from_ref(completed.connection.key()),
+                )
+                .await;
+            }
+            completed.connection
         }
         ConnectorKey::Server(_) => state
             .connectors

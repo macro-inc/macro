@@ -466,6 +466,8 @@ async fn confirm_stores_the_connection(pool: PgPool) {
         )
         .await
         .unwrap();
+    assert!(connected.announce);
+    let connected = connected.connection;
     assert_eq!(connected.source_id, "conn_new");
     assert!(connected.enabled && connected.mcp.is_some());
     let stored = ConnectorConnectionsRepo::new(pool.clone())
@@ -490,6 +492,59 @@ async fn confirm_stores_the_connection(pool: PgPool) {
             .len(),
         1
     );
+}
+
+/// When the service's `Connected` event stored the connection first, the
+/// browser's completion still confirms and answers it, but doesn't announce
+/// it again: the event did.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn confirming_a_connection_its_event_stored_does_not_announce_it(pool: PgPool) {
+    let service = FakeService::with_catalog();
+    let made = connection("conn_new", "notion-mcp");
+    service
+        .state()
+        .confirmable
+        .push(("session".to_owned(), "code".to_owned(), made.clone()));
+    let events = events::RepoServiceEvents::new(
+        ConnectorConnectionsRepo::new(pool.clone()),
+        Arc::new(ProviderCatalog::new(Arc::new(service.clone()))),
+    );
+    let effect = connectors_core::service_events::ServiceEvents::apply(
+        &events,
+        "event-1",
+        1,
+        connectors_core::service_events::ServiceEvent::Connected {
+            user: owner(),
+            connection_id: made.id.0.clone(),
+            provider_id: made.provider.0.clone(),
+            account_label: made.account.label.clone(),
+            working: true,
+        },
+    )
+    .await
+    .unwrap();
+    assert!(matches!(
+        effect,
+        connectors_core::service_events::EventEffect::Connected { .. }
+    ));
+
+    let completed = source(&pool, &service)
+        .complete_connect(
+            &owner(),
+            &app("notion"),
+            Some(&ConnectCompletion {
+                session: "session".to_owned(),
+                confirm: "code".to_owned(),
+            }),
+        )
+        .await
+        .unwrap();
+
+    assert!(!completed.announce);
+    assert_eq!(completed.connection.source_id, "conn_new");
 }
 
 /// A REST call goes through the service's proxy with the app's absolute

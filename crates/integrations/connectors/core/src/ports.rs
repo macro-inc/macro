@@ -8,7 +8,7 @@
 
 use crate::catalog::Overlays;
 use crate::models::{
-    AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectCompletion, ConnectStep,
+    AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, Completed, ConnectCompletion, ConnectStep,
     ConnectSurface, ConnectingFor, ConnectorId, ConnectorKey, Revocation, ServerUrl, Surfaces,
     Upstream,
 };
@@ -190,12 +190,13 @@ pub trait Source<Server: Send + Sync + 'static>: Send + Sync {
     /// Record the connection the user just finished making to `app`.
     /// `completion` is what the browser brought back from a hosted flow:
     /// a source whose flows end that way refuses to record without it.
+    /// Announces the connection only when this call made it known.
     async fn complete_connect(
         &self,
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
         completion: Option<&ConnectCompletion>,
-    ) -> Result<SourceConnection<Server>, rootcause::Report>;
+    ) -> Result<Completed<SourceConnection<Server>>, rootcause::Report>;
 
     /// Turn the user's connection to `key` on or off.
     async fn set_enabled(

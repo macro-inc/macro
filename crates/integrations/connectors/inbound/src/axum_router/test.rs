@@ -361,6 +361,26 @@ async fn completing_records_the_connection_and_tells_the_hook() {
     assert!(harness.find("owner", "app/linear").await.is_some());
 }
 
+/// The connector service's `Connected` event can store a connection before
+/// the browser's completion does; the event told the hook, so completing
+/// answers the connection without telling it again.
+#[tokio::test]
+async fn completing_a_connection_already_recorded_tells_no_hook() {
+    let owner = user("owner");
+    let fake = FakeConnectors::new()
+        .with_catalog_app("linear")
+        .with_connection(&owner, FakeConnection::app("linear"));
+    let harness = harness(&fake);
+
+    let (status, body) = harness
+        .send("POST", "/connectors/app/linear/complete", "owner", None)
+        .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["key"], "app/linear");
+    assert!(harness.connected.lock().unwrap().is_empty());
+}
+
 #[tokio::test]
 async fn completing_an_app_nobody_serves_is_not_found_and_tells_no_hook() {
     let harness = harness(&FakeConnectors::new());

@@ -141,7 +141,9 @@ async fn connect_and_call_through_the_real_core(pool: PgPool) {
         )
         .await
         .unwrap();
-    let api = connected.api.clone().unwrap();
+    // Confirmed before any event stored it: this call announces it.
+    assert!(connected.announce);
+    let api = connected.connection.api.clone().unwrap();
 
     let me = api
         .call(get("https://api.notion.com/v1/users/me"))
@@ -244,6 +246,7 @@ async fn connect_granola(
         )
         .await
         .unwrap()
+        .connection
 }
 
 /// The bearer of the last request the vendor saw.
@@ -344,7 +347,8 @@ async fn the_granola_account_connected_last_is_the_one_called(pool: PgPool) {
             .complete_connect(&owner(), &app("granola"), None)
             .await
             .unwrap();
-        let api = counted.api.unwrap();
+        assert!(!counted.announce);
+        let api = counted.connection.api.unwrap();
         assert_eq!(api.credential_identity(), Some(id.as_str()));
         let answer = api.call(get(NOTES_URL)).await.unwrap();
         assert_eq!(answer.status, http::StatusCode::OK, "{}", answer.body);
@@ -432,6 +436,7 @@ async fn connect_notion(
         )
         .await
         .unwrap()
+        .connection
 }
 
 /// The providers of the user's stored Notion rows, sorted.

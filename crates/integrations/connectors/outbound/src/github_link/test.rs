@@ -295,8 +295,9 @@ async fn completing_reads_the_new_link() {
         .complete_connect(&user(), &ConnectorId::github(), None)
         .await
         .unwrap();
+    assert!(connection.announce);
     assert_eq!(
-        connection.grant,
+        connection.connection.grant,
         connectors_core::ports::GrantState::Working
     );
 }

@@ -219,7 +219,7 @@ impl Source<McpServer> for Down {
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
         completion: Option<&ConnectCompletion>,
-    ) -> Result<SourceConnection<McpServer>, rootcause::Report> {
+    ) -> Result<Completed<SourceConnection<McpServer>>, rootcause::Report> {
         self.source.complete_connect(user, app, completion).await
     }
 
@@ -813,7 +813,8 @@ async fn completing_through_the_service_keeps_one_row() {
     let connector = connectors
         .complete_connect(&user(), &app("linear"), None)
         .await
-        .unwrap();
+        .unwrap()
+        .connection;
 
     assert_eq!(connector.status(), Status::Connected);
     assert!(connector.surfaces().api());

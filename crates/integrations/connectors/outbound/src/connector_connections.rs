@@ -239,16 +239,30 @@ impl ConnectorConnectionsRepo {
     /// name the user gave it is kept; `on_existing` says what happens to
     /// their toggle. Returns the row as stored, or `None` when the id is
     /// another user's (nothing changes).
-    #[tracing::instrument(skip_all, fields(connection_id = %row.connection_id, app = %row.app_slug), err)]
+    #[cfg(test)]
     pub(crate) async fn upsert(
         &self,
         row: &ConnectorConnectionRow,
         on_existing: OnExisting,
     ) -> Result<Option<ConnectorConnectionRow>, Report> {
+        Ok(self
+            .upsert_reporting_insert(row, on_existing)
+            .await?
+            .map(|(row, _inserted)| row))
+    }
+
+    /// [`upsert`](Self::upsert), also saying whether the row was inserted
+    /// (rather than updated).
+    #[tracing::instrument(skip_all, fields(connection_id = %row.connection_id, app = %row.app_slug), err)]
+    pub(crate) async fn upsert_reporting_insert(
+        &self,
+        row: &ConnectorConnectionRow,
+        on_existing: OnExisting,
+    ) -> Result<Option<(ConnectorConnectionRow, bool)>, Report> {
         let mut transaction = self.pool.begin().await.map_err(Report::new)?;
         let stored = upsert_in(&mut transaction, row, on_existing).await?;
         transaction.commit().await.map_err(Report::new)?;
-        Ok(stored.map(|(row, _inserted)| row))
+        Ok(stored)
     }
 
     /// Turn the user's connections under `slugs` on or off. Returns how

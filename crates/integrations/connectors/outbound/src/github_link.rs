@@ -19,8 +19,8 @@ use crate::native::models::{
 use crate::native::ports::McpServerStore;
 use crate::native::source::is_github;
 use connectors_core::models::{
-    ConnectCompletion, ConnectStep, ConnectSurface, ConnectingFor, ConnectorId, ConnectorKey,
-    Revocation, ServerUrl, Surfaces, Upstream,
+    Completed, ConnectCompletion, ConnectStep, ConnectSurface, ConnectingFor, ConnectorId,
+    ConnectorKey, Revocation, ServerUrl, Surfaces, Upstream,
 };
 use connectors_core::ports::{
     GrantState, McpConnection, Source, SourceConnection, SourceKind, SourceRefusal,
@@ -255,11 +255,17 @@ where
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
         _completion: Option<&ConnectCompletion>,
-    ) -> Result<SourceConnection<McpServer>, Report> {
+    ) -> Result<Completed<SourceConnection<McpServer>>, Report> {
         let key = ConnectorKey::App(app.clone());
         Self::github_key(&key)?;
+        // The account link is made elsewhere and announced nowhere else:
+        // finding it is what announces it.
         self.connection(user)
             .await?
+            .map(|connection| Completed {
+                connection,
+                announce: true,
+            })
             .ok_or_else(|| SourceRefusal::NotFound(key).into())
     }
 

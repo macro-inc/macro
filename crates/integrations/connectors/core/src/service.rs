@@ -6,9 +6,9 @@
 use crate::catalog::{Overlays, ServiceSupport};
 use crate::models::{
     AddedBy, AgentAccount, ApiBytesResponse, ApiHandle, ApiRequest, ApiResponse, ClosedConnections,
-    ConnectCompletion, ConnectStep, ConnectSurface, ConnectingFor, Connector, ConnectorId,
-    ConnectorKey, ConnectorsError, McpConnections, McpHandle, Permitted, Result, Revocation,
-    ServerUrl, Sought, Status, Surfaces, Upstream,
+    Completed, ConnectCompletion, ConnectStep, ConnectSurface, ConnectingFor, Connector,
+    ConnectorId, ConnectorKey, ConnectorsError, McpConnections, McpHandle, Permitted, Result,
+    Revocation, ServerUrl, Sought, Status, Surfaces, Upstream,
 };
 use crate::ports::{
     ConnectorServiceFlagReader, DialedServer, McpRuntime, OverlayCatalog, ServerDirectory, Source,
@@ -137,12 +137,13 @@ pub trait ConnectionManagementService: Send + Sync + 'static {
 
     /// Record the connection the user just finished making to an app.
     /// `completion` is what the browser brought back from a hosted flow.
+    /// Announces it only when this call made it known.
     fn complete_connect(
         &self,
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
         completion: Option<ConnectCompletion>,
-    ) -> impl Future<Output = Result<Connector>> + Send;
+    ) -> impl Future<Output = Result<Completed<Connector>>> + Send;
 
     /// Add a server by URL, enabled and not yet signed in to. A URL the user
     /// already has is returned as it stands.
@@ -900,25 +901,30 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
         completion: Option<ConnectCompletion>,
-    ) -> Result<Connector> {
+    ) -> Result<Completed<Connector>> {
         let (source, _) = self.designated(user, app).await?;
         // A native server finishes signing in on its OAuth callback, which
-        // stores the grant itself; there is nothing left to record here.
-        if source.kind() != SourceKind::Native {
-            source
+        // stores the grant itself and announces it; there is nothing left
+        // to record here.
+        let announce = source.kind() != SourceKind::Native
+            && source
                 .complete_connect(user, app, completion.as_ref())
                 .await
-                .map_err(refusal_error)?;
-        }
+                .map_err(refusal_error)?
+                .announce;
 
         // Another source being down cannot change whether this connection
         // counts, so the answer does not wait on it.
         let key = ConnectorKey::App(app.clone());
         let snapshot = self.snapshot(user, SourceOutage::Skip).await?;
-        Self::listing(user, &snapshot)
+        let connection = Self::listing(user, &snapshot)
             .into_iter()
             .find(|connector| *connector.key() == key)
-            .ok_or(ConnectorsError::NotFound(key))
+            .ok_or(ConnectorsError::NotFound(key))?;
+        Ok(Completed {
+            connection,
+            announce,
+        })
     }
 
     #[tracing::instrument(name = "connectors.add_server", skip(self, user, name), err)]
