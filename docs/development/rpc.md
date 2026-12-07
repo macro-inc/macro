@@ -5,7 +5,9 @@ prost code generated from it stay private to the service's crate. Over them a
 hand-written SDK speaks only domain types: a service trait, an adapter from the
 generated server trait to it, and a client implementing the same trait. Callers
 and service code see only the trait. `crates/clients/services/firecracker_host_rpc` is the
-reference service.
+reference service. When to use an RPC instead of a queue, an event or an HTTP
+route, and the conventions, are the `pattern-rpc` skill
+(`.agents/skills/pattern-rpc/SKILL.md`).
 
 ## Add a service
 

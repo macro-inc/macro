@@ -1,6 +1,6 @@
 # firecracker_host_rpc
 
-Role model for `rpc-pattern`; keep it exemplary, change the skill when you change the shape.
+Role model for the `pattern-rpc` skill; keep it exemplary, change the skill when you change the shape.
 
 The Firecracker host agent's only API: `crates/clients/services/firecracker_host_api` as a gRPC
 service on `crates/platform/http/macro_rpc`. `proto/firecracker_host/v1/host.proto` is the
