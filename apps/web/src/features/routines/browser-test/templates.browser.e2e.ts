@@ -28,6 +28,24 @@ for (const device of DEVICES) {
       await expect(card.getByRole('button')).toHaveText(['Open routine']);
     });
 
+    test('New routine previews four templates and shows the rest on request', async ({
+      page,
+    }) => {
+      await page.goto(`${FIXTURE}?view=start`, { waitUntil: 'networkidle' });
+      const templates = page.getByRole('button', { name: /^Use template / });
+      await expect(templates).toHaveCount(4);
+      const toggle = page.getByRole('button', { name: 'Show all templates' });
+      await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+      await toggle.click();
+      await expect(templates).toHaveCount(6);
+      await page
+        .getByRole('button', { name: 'Use template Chase stuck tasks' })
+        .click();
+      await expect(page.getByRole('status')).toHaveText('Chase stuck tasks');
+      await page.getByRole('button', { name: 'Show fewer templates' }).click();
+      await expect(templates).toHaveCount(4);
+    });
+
     test('a template opens with every value it couldn’t fill in required', async ({
       page,
     }) => {

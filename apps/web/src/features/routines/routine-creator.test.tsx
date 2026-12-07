@@ -1043,17 +1043,9 @@ describe('new routine', () => {
   it('starts a template on the new routine’s page, unsaved', async () => {
     openNewRoutine();
     expect(screen.queryByRole('button', { name: 'Create routine' })).toBeNull();
-    const firstTemplate = await screen.findByRole('button', {
-      name: 'Use template Sort my inbox',
-    });
-    expect(
-      screen.getAllByRole('button', { name: /^Use template / })
-    ).toHaveLength(4);
-    fireEvent.click(screen.getByRole('button', { name: 'Show all templates' }));
-    expect(
-      screen.getByRole('button', { name: 'Use template Chase stuck tasks' })
-    ).toBeTruthy();
-    fireEvent.click(firstTemplate);
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Use template Sort my inbox' })
+    );
     expect(host.started).toHaveBeenCalledOnce();
     expect(host.create).not.toHaveBeenCalled();
     cleanup();

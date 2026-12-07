@@ -8,6 +8,7 @@ import { FloatRegionHost } from '@components/app/mobile/float-regions/FloatRegio
 import { DocumentMention } from '@core/component/LexicalMarkdown/component/decorator/DocumentMention';
 import { createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
 import { render } from 'solid-js/web';
+import { RoutineStart } from '../components/routine-start';
 import { RoutineTriggers as TriggerList } from '../components/routine-triggers';
 import { TemplateCard } from '../components/template-card';
 import type { RoutineEditorSlots } from '../context/routine-slots';
@@ -19,6 +20,7 @@ import {
   draftFromTemplateDraft,
   draftToCreateBody,
 } from '../queries/routine-draft';
+import { TEST_CATALOG } from '../tests/catalog';
 import { RoutineDetailView } from '../views/routine-detail';
 import { RoutineNewView } from '../views/routine-new';
 import { ENTITY_NAMES } from './stubs/entities';
@@ -396,7 +398,22 @@ render(
   document.getElementById('root')!
 );
 
+/** New routine's start: the templates, four until they're all shown. */
+function Start() {
+  const [picked, setPicked] = createSignal<string>();
+  return (
+    <div class="h-screen bg-page p-4 text-ink">
+      <RoutineStart
+        templates={TEST_CATALOG}
+        onTemplate={(template) => setPicked(template.title)}
+      />
+      <Show when={picked()}>{(title) => <p role="status">{title()}</p>}</Show>
+    </div>
+  );
+}
+
 function Fixture() {
+  if (params.get('view') === 'start') return <Start />;
   return params.get('view') === 'card' ? (
     <Message>
       <TemplateCard
