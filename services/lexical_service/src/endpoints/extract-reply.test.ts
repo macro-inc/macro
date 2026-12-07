@@ -342,6 +342,8 @@ describe('text mask and unmask', () => {
         'a &lt;m-user-mention>{"userId":"macro|a@example.com"}&lt;/m-user-mention> b',
         'a\n\n$$\nx\n$$\n\nb',
         '[x](https://example.com/a "t \\"q\\"")',
+        'see https://en.wikipedia.org/wiki/Foo_(bar) and [Foo](https://en.wikipedia.org/wiki/Foo_(bar)) ok',
+        '| a < b | c |\n|---|---|\n| 1 | 2 |',
       ]) {
         const parts = await mask('markdown', content);
         const restored =
@@ -349,6 +351,7 @@ describe('text mask and unmask', () => {
         const same = (await unmask('markdown', content, parts)).content ?? '';
         expect(await mask('markdown', same)).toEqual(parts);
         expect(restored.length).toBeGreaterThan(0);
+        expect(same).not.toContain('&lt; b');
       }
     });
 
@@ -451,6 +454,19 @@ describe('text mask and unmask', () => {
         [
           'added image',
           part.replace('reviews', '![x](https://evil.example/x.png)'),
+        ],
+        [
+          'forged stand-in hiding a key in code',
+          part
+            .replace(code, `0ZQ${code.slice(3, -2)}0`)
+            .replace('reviews', `reviews \`](${code})\``),
+        ],
+        [
+          'key hidden in a link title',
+          part.replace(
+            `(${link})`,
+            `(https://example.com/zq/${link.slice(3, -2)} "${link}")`
+          ),
         ],
         [
           'added mention',

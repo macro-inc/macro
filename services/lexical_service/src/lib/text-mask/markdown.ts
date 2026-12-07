@@ -170,11 +170,14 @@ const escapeMarker = (marker: string) =>
 /**
  * `<` and entity-like `&` as entities, which the importer reads back as
  * text; Lexical's export writes them raw, where they would become markup.
+ * Not in table cells, which keep entities as text.
  */
 function $escapeText(root: ElementNode, generated: Set<string>) {
   const visit = (node: LexicalNode) => {
-    if ($isElementNode(node)) node.getChildren().forEach(visit);
-    else if (
+    // Table cells do not decode entities; the round-trip guard covers them.
+    if ($isElementNode(node)) {
+      if (node.getType() !== 'tablecell') node.getChildren().forEach(visit);
+    } else if (
       $isTextNode(node) &&
       node.getType() === 'text' &&
       !$isCode(node) &&
@@ -371,12 +374,18 @@ function standIn(text: string, known: ReadonlySet<string>): string {
 function shape(markdown: string): string[] {
   const editor = newEditor();
   const out: string[] = [];
+  const keys: string[] = [];
   const visit = (node: LexicalNode, bag: string[]) => {
     if ($isTextNode(node))
-      for (const [, key] of node.getTextContent().matchAll(KEY_TOKEN))
+      for (const [, key] of node.getTextContent().matchAll(KEY_TOKEN)) {
         bag.push(`key ${key}`);
+        keys.push(key);
+      }
     if ($isLinkNode(node)) {
-      bag.push(`${$isBareLink(node) ? 'bare' : 'link'} ${node.getURL()}`);
+      // Lexical's export writes `(` and `)` in URLs as %28 and %29.
+      const url = node.getURL().replace(/\(/g, '%28').replace(/\)/g, '%29');
+      if (url.startsWith(KEY_URL)) keys.push(url.slice(KEY_URL.length));
+      bag.push(`${$isBareLink(node) ? 'bare' : 'link'} ${url}`);
     } else if (
       $isDecoratorNode(node) ||
       ($isTextNode(node) && node.getType() !== 'text')
@@ -407,6 +416,9 @@ function shape(markdown: string): string[] {
     },
     { discrete: true }
   );
+  // Each key must parse as exactly one key or link destination: one hidden
+  // in code or a title is missing here.
+  out.push(`keys ${keys.sort().join(' ')}`);
   return out;
 }
 
@@ -433,9 +445,13 @@ export function unmaskMarkdownPart(
   const unknown = (text: string) =>
     rewriteKeys(text, known, () => '').match(/<\s*\/?\s*zq[a-z2-7]/gi)
       ?.length ?? 0;
+  // A reply may not write the stand-ins itself.
+  const forged = (text: string) =>
+    text.match(/0ZQ[A-Z2-7]+0|example\.com\/zq\//gi)?.length ?? 0;
   if (
     keysOf(sent) !== keysOf(reply) ||
     unknown(sent) !== unknown(reply) ||
+    forged(sent) !== forged(reply) ||
     shape(standIn(sent, known)).join('\n') !==
       shape(standIn(reply, known)).join('\n')
   )
