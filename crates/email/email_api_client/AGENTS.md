@@ -6,9 +6,7 @@ Outlook calendar. Macro's email domain is `crates/email`; storage is
 `crates/email/email_db_client`. Layers: [`core`](core/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Gotchas
-
-- Label rename is a separate Gmail capability (`MailboxLabelRenameClient`);
-  it uses `RenameLabel` quota and changes only the display name.
+- Gmail-only `MailboxLabelRenameClient` uses `RenameLabel` quota; PATCH only the name.
 - Every provider call holds a `ProviderRequestGate` permit and finishes it
   with its error, so a provider rate limit cools the mailbox for every caller:
   new methods go through `read_with_token`/`call_with_token`, and paginated

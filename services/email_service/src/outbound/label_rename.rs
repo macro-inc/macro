@@ -7,11 +7,12 @@ use uuid::Uuid;
 
 pub(crate) type RenameLabels = LabelRenameService<
     PgLabelRenameAccess,
-    super::inbox_lifecycle::inbox_sync::PgInboxSync,
+    PgLabelRenameAccess,
     GmailLabelRename,
     super::inbox_lifecycle::inbox_sync::InboxSyncSqs,
 >;
 
+#[derive(Clone)]
 pub(crate) struct PgLabelRenameAccess {
     pub db: sqlx::PgPool,
     pub mailbox: email_outbound::mailbox_pg::PgMailboxSync,
@@ -42,5 +43,47 @@ impl LabelRenameGateway for GmailLabelRename {
     }
     async fn catalog(&self, link: Uuid) -> Result<Vec<Label>, EmailApiError> {
         self.0.list_labels(link).await
+    }
+}
+
+impl LabelRenameRecords for PgLabelRenameAccess {
+    async fn label(&self, link: Uuid, id: Uuid) -> Result<Option<Label>, MailboxError> {
+        email_db_client::labels::get::fetch_label_by_id(&self.db, id, link)
+            .await
+            .map_err(|_| MailboxError::Persistence)
+    }
+    async fn messages(
+        &self,
+        link: Uuid,
+        provider_id: &str,
+        limit: u16,
+    ) -> Result<Vec<email_core::mailbox::inbox_sync::LabelledMessage>, MailboxError> {
+        Ok(email_db_client::labels::get::fetch_labelled_messages_page(
+            &self.db,
+            link,
+            provider_id,
+            Uuid::nil(),
+            i64::from(limit),
+        )
+        .await
+        .map_err(|_| MailboxError::Persistence)?
+        .into_iter()
+        .map(|message| email_core::mailbox::inbox_sync::LabelledMessage {
+            message_id: message.message_id,
+            thread_id: message.thread_id,
+        })
+        .collect())
+    }
+    async fn store_name(
+        &self,
+        actor: &MacroUserIdStr<'_>,
+        mailbox: email_core::mailbox::settings::SettingsMailbox,
+        id: Uuid,
+        provider_id: &str,
+        name: &str,
+    ) -> Result<(), MailboxError> {
+        self.mailbox
+            .publish_label_name(actor, mailbox, id, provider_id, name)
+            .await
     }
 }

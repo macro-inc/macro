@@ -353,6 +353,7 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "email.copyThreadCalendarInvitation",
         "email.createLabel",
         "email.deleteLabel",
+        "email.renameLabel",
         "email.upsertEmailFilter",
         "email.deleteEmailFilter",
         "email.deleteLink",

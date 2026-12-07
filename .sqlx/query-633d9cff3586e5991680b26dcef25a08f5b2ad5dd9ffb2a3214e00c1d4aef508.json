@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE email_labels l SET name=$4\n            WHERE l.id=$1 AND l.link_id=$2 AND l.provider_label_id=$3 AND l.type='User'\n            AND NOT EXISTS(SELECT 1 FROM email_mailbox_settings_work w\n                WHERE w.link_id=l.link_id AND w.kind='delete_label'\n                AND w.resource_key=l.provider_label_id AND w.completed_revision<w.revision)\n            RETURNING l.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Varchar"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "633d9cff3586e5991680b26dcef25a08f5b2ad5dd9ffb2a3214e00c1d4aef508"
+}

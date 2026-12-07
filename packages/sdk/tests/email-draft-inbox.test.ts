@@ -156,7 +156,7 @@ for (const synchronized of [true, false]) {
     });
     const label = macro.email.label('label');
     expect(await label.name()).toBe('Before');
-    expect(await label.rename('After')).toEqual({ synchronized });
+    expect(await label.rename('After')).toBe(synchronized);
     expect(await label.name()).toBe(name);
     expect(requests.map((request) => request.method)).toEqual([
       'GET',

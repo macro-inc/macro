@@ -1,9 +1,7 @@
 # email_service
 
-The service behind the gateway's `/email` prefix: the email API and the SQS
-workers (`pubsub_workers`: sync, backfill, label writes, link management,
-attachments, CRM). Policy lives in `crates/email`; see the
-[architecture](../../docs/architecture/email-backend.md).
+The `/email` API and `pubsub_workers` (sync, backfill, labels, links, attachments, CRM).
+Policy lives in `crates/email`; see [architecture](../../docs/architecture/email-backend.md).
 
 ## Checks
 
@@ -14,10 +12,9 @@ attachments, CRM). Policy lives in `crates/email`; see the
 
 ## Gotchas
 
-- `PATCH /email/labels/{id}` detaches accepted rename work from request
-  cancellation; `synchronized: false` means the provider accepted it and the
-  catalog needs a later refresh.
-- Every Gmail and Graph call takes a request-gate permit. Gates fail closed;
+- `PATCH /email/labels/{id}` survives cancellation; `synchronized: false`
+  means accepted by the provider, awaiting catalog refresh.
+- Gmail and Graph calls take a request-gate permit. Gates fail closed;
   consumers requeue a refused message, never drop it.
 - Inbox sync and link-manager maintenance use `RateBudget::Sync`: the live
   window, refused at once, one slot fewer than live so the owner's writes find
@@ -42,8 +39,8 @@ attachments, CRM). Policy lives in `crates/email`; see the
 - No secrets or addresses in errors or spans (`without_url()`, an S3 body's
   `<Code>`, `link_id`); remote images only via `public_http.rs`.
 - Program runs read sign-in emails redacted (`rewrite_program_json`).
-- `AttachmentDeleted`: a newer draft revision owns the rows; skip it.
-- Local debug workers run on 2 MiB stacks: pass Gmail calls as a `BoxFuture`.
+- `AttachmentDeleted`: a newer draft owns the rows; skip it.
+- Debug workers have 2 MiB stacks: pass Gmail calls as a `BoxFuture`.
 - `POST /internal/admin/mail` runs the control plane's `mail` (harness only).
 - Without `POSTHOG_API_KEY` Outlook flags read off and agent mailboxes answer
   `not_an_agent`. `gmail_emulator` needs every `OVERRIDE_*` it lists, with

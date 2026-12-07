@@ -453,7 +453,13 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
                     email_core::models::UserProvider::Gmail,
                 ),
             },
-            repository: crate::outbound::inbox_lifecycle::inbox_sync::PgInboxSync(db.clone()),
+            repository: crate::outbound::label_rename::PgLabelRenameAccess {
+                db: db.clone(),
+                mailbox: email_outbound::mailbox_pg::PgMailboxSync::new(
+                    db.clone(),
+                    email_core::models::UserProvider::Gmail,
+                ),
+            },
             gateway: crate::outbound::label_rename::GmailLabelRename(email_api.clone()),
             queue: crate::outbound::inbox_lifecycle::inbox_sync::InboxSyncSqs(
                 sqs_client.as_ref().clone(),

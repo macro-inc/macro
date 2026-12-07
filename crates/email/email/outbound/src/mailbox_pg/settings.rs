@@ -80,6 +80,43 @@ async fn changed(tx: &mut sqlx::PgConnection, mailbox: MailboxKey) -> Result<(),
     Ok(())
 }
 
+impl PgMailboxSync {
+    /// Publishes one accepted rename without recreating a deleted label.
+    pub async fn publish_label_name(
+        &self,
+        actor: &MacroUserIdStr<'_>,
+        mailbox: SettingsMailbox,
+        label_id: Uuid,
+        provider_label_id: &str,
+        name: &str,
+    ) -> Result<(), MailboxError> {
+        let mut tx = self.begin().await.map_err(db_error)?;
+        if authorized(&mut tx, actor, mailbox.key.link_id).await?.key != mailbox.key {
+            return Err(MailboxError::Stale);
+        }
+        let updated = sqlx::query_scalar!(
+            r#"UPDATE email_labels l SET name=$4
+            WHERE l.id=$1 AND l.link_id=$2 AND l.provider_label_id=$3 AND l.type='User'
+            AND NOT EXISTS(SELECT 1 FROM email_mailbox_settings_work w
+                WHERE w.link_id=l.link_id AND w.kind='delete_label'
+                AND w.resource_key=l.provider_label_id AND w.completed_revision<w.revision)
+            RETURNING l.id"#,
+            label_id,
+            mailbox.key.link_id,
+            provider_label_id,
+            name
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        if updated.is_none() {
+            return Err(MailboxError::Stale);
+        }
+        changed(&mut tx, mailbox.key).await?;
+        tx.commit().await.map_err(db_error)
+    }
+}
+
 impl MailboxSettingsRepository for PgMailboxSync {
     async fn accessible(
         &self,

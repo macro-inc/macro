@@ -1,8 +1,8 @@
 # email
 
-The core of Email: Gmail and Outlook sync, thread reads, labels, drafts, scheduled
-delivery, Focus, invitations and the AI email tools. Feature-gated: check `[features]` before adding a dependency. Hosts compose adapters once; handlers never
-rebuild repositories per call. Layers: core, inbound, outbound.
+Email domain: sync, threads, labels, drafts, delivery, Focus, invitations and AI tools.
+Check `[features]` before adding dependencies. Compose adapters once in hosts,
+never per handler. Layers: core, inbound, outbound.
 
 ## Checks
 
@@ -12,9 +12,8 @@ rebuild repositories per call. Layers: core, inbound, outbound.
 
 ## Gotchas
 
-- Preview queries are planner-sensitive: keep every `OFFSET 0` fence, use
-  `= ANY(ARRAY(...))` not `IN (subquery)`, and keep partial-index predicates identical to
-  their queries. Extend the `owned_address_read`/`crm_team_read` tests for a new filter.
+- Preview queries: keep `OFFSET 0` fence, use
+  `= ANY(ARRAY(...))` not `IN (subquery)`, and keep partial-index predicates identical. Extend the `owned_address_read`/`crm_team_read` tests for a new filter.
 - Team reads restate CRM privacy in SQL (`dynamic/resolve.rs`, `hidden_veto.rs`); change
   them with `crm_email_thread_allowed` and `entity_access`'s `crm_fut`.
 - Made labels are visible only to their inbox's owners and managers; every new label read
@@ -25,9 +24,8 @@ rebuild repositories per call. Layers: core, inbound, outbound.
   TRASH paired with INBOX, never alone, decided by `GmailFolderMove::label_writes` and
   staged together by `EmailRepo::stage_gmail_folder_move` under the thread's label-write
   lock. If one can't be queued, the later ones go back (`revert_staged_label_change`).
-- `mailbox/label_rename` authorizes Gmail user-label renames and reconciles a
-  fresh provider catalog; never publish the PATCH response as catalog state.
-  After provider acceptance, a failed refresh reports pending synchronization.
+- `label_rename` reads fresh provider state, reindexes at most 1,000 messages,
+  then updates the existing label under the inbox lock; larger labels await sync.
 - A write that changes stored labels requests a search reindex; one that adds labels
   reports `labels_gained`, or routines miss it.
 - Gmail push sync reads the stored label catalog (`inbox_sync/stored_catalog.rs`), never
@@ -36,11 +34,11 @@ rebuild repositories per call. Layers: core, inbound, outbound.
 - New-mail notification rules live only in `core/src/mailbox/new_mail.rs`. A new route
   that sends or schedules mail keeps `refuse_program_send`.
 - Bump `FOCUS_RULE_VERSION` when `decide` or `signals` change; `focus_thread_ids` and
-  `focus_for_threads` restate the same membership tests.
+  `focus_for_threads` restate the same tests.
 - Open `mailbox_pg` transactions with `PgMailboxSync::begin` and link-locking
   `email_pg_repo` writes with its `begin` (5 s `lock_timeout`); no work that grows with
   mailbox size inside one.
-- A new Outlook claim that calls Graph skips `needs_reauth` and `mailbox_unavailable_at`
+- Outlook Graph claims skip `needs_reauth` and `mailbox_unavailable_at`
   links; queued-state queries exclude `available_at = 'infinity'`.
 - `outlook.*` span fields feed monitoring alerts. `email_links.fusionauth_user_id` is the
   credential holder, not the owner. Invitation snapshots are frozen JSONB.

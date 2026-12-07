@@ -410,3 +410,67 @@ async fn a_settings_change_behind_a_share_locked_link_fails_fast_then_applies(db
         Some(1)
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn label_rename_updates_only_an_existing_label_and_refuses_stale_or_deleting_inboxes(
+    db: PgPool,
+) {
+    let (repo, link) = super::super::test::fixture(&db).await;
+    let id = category(&db, link).await;
+    let mailbox = repo.accessible(&actor(), link).await.unwrap();
+    repo.publish_label_name(&actor(), mailbox, id, "Projects", "Renamed")
+        .await
+        .unwrap();
+    let label = email_db_client::labels::get::fetch_label_by_id(&db, id, link)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(label.name.as_deref(), Some("Renamed"));
+    assert_eq!(label.provider_label_id, "Projects");
+    let outsider = MacroUserIdStr::parse_from_str("macro|other@example.com").unwrap();
+    assert!(
+        repo.publish_label_name(&outsider, mailbox, id, "Projects", "Denied")
+            .await
+            .is_err()
+    );
+    assert!(
+        repo.publish_label_name(
+            &actor(),
+            SettingsMailbox {
+                key: MailboxKey {
+                    grant_generation: mailbox.key.grant_generation + 1,
+                    ..mailbox.key
+                },
+                ..mailbox
+            },
+            id,
+            "Projects",
+            "Stale"
+        )
+        .await
+        .is_err()
+    );
+    repo.delete_label(&actor(), link, id).await.unwrap();
+    assert!(
+        repo.publish_label_name(&actor(), mailbox, id, "Projects", "Deleting")
+            .await
+            .is_err()
+    );
+    let lease = repo
+        .claim_settings(Uuid::now_v7(), true, true)
+        .await
+        .unwrap()
+        .unwrap();
+    repo.finish_settings(&lease, true, 0, None).await.unwrap();
+    assert!(
+        repo.publish_label_name(&actor(), mailbox, id, "Projects", "Deleted")
+            .await
+            .is_err()
+    );
+    assert!(
+        email_db_client::labels::get::fetch_label_by_id(&db, id, link)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}

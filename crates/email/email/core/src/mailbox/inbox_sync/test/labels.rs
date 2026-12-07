@@ -750,7 +750,10 @@ async fn without_the_remembered_ids_gmails_catalog_is_read() {
 use super::fakes::Fake;
 use crate::mailbox::{
     MailboxError, MailboxKey,
-    label_rename::{LabelRenameAccess, LabelRenameGateway, LabelRenameInbox, LabelRenameService},
+    label_rename::{
+        LabelRenameAccess, LabelRenameGateway, LabelRenameInbox, LabelRenameRecords,
+        LabelRenameService,
+    },
     settings::SettingsMailbox,
 };
 
@@ -880,7 +883,12 @@ async fn rename_does_not_resurrect_a_label_missing_from_the_fresh_provider_catal
             .await
             .unwrap()
     );
-    assert!(fake.calls().iter().any(|call| matches!(call, Call::Import("delete_catalog", ids) if ids == &serde_json::json!(["provider-99"]))));
+    assert!(
+        !fake
+            .calls()
+            .iter()
+            .any(|call| matches!(call, Call::Import("delete_catalog", _)))
+    );
     assert!(!fake.calls().iter().any(|call| matches!(call, Call::Import("upsert_catalog", labels) if !labels.as_array().unwrap().is_empty())));
 }
 
@@ -893,7 +901,7 @@ async fn rename_preserves_acceptance_when_refresh_or_confirmation_fails() {
                 fake.0.lock().unwrap().import.provider_catalog = Err(EmailApiError::Forbidden)
             }
             "access" => fake.0.lock().unwrap().failures.push(("rename_access", 2)),
-            _ => fake.0.lock().unwrap().failures.push(("catalog", 3)),
+            _ => fake.0.lock().unwrap().failures.push(("rename_label", 3)),
         }
         assert!(
             !service
@@ -907,5 +915,117 @@ async fn rename_preserves_acceptance_when_refresh_or_confirmation_fails() {
                 .unwrap(),
             "{case}"
         );
+    }
+}
+
+#[tokio::test]
+async fn rename_bounds_immediate_reindexing_and_publishes_only_the_existing_identity() {
+    for count in [1_000, 1_001] {
+        let (service, fake) = rename_service();
+        fake.0.lock().unwrap().import.labelled_messages = (1..=count)
+            .map(|id| LabelledMessage {
+                message_id: Uuid::from_u128(id),
+                thread_id: THREAD,
+            })
+            .collect();
+        service
+            .rename(
+                &super::fakes::link().macro_id,
+                LINK,
+                Uuid::from_u128(99),
+                "After",
+            )
+            .await
+            .unwrap();
+        let calls = fake.calls();
+        let writes: Vec<_> = calls
+            .iter()
+            .filter_map(|call| match call {
+                Call::Import("upsert_catalog", value) => Some(value),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(writes.len(), usize::from(count == 1_000));
+        assert!(
+            !calls
+                .iter()
+                .any(|call| matches!(call, Call::Import("delete_catalog", _)))
+        );
+        if count == 1_000 {
+            assert_eq!(writes[0][0]["id"], Uuid::from_u128(99).to_string());
+            assert_eq!(writes[0][0]["name"], "After");
+            let queued = calls
+                .iter()
+                .position(|call| matches!(call, Call::Import("reindex_queue", _)))
+                .unwrap();
+            let stored = calls
+                .iter()
+                .position(|call| matches!(call, Call::Import("upsert_catalog", _)))
+                .unwrap();
+            assert!(queued < stored);
+        } else {
+            assert!(
+                !calls
+                    .iter()
+                    .any(|call| matches!(call, Call::Import("reindex_queue", _)))
+            );
+        }
+    }
+}
+
+impl LabelRenameRecords for Fake {
+    async fn label(
+        &self,
+        link: Uuid,
+        id: Uuid,
+    ) -> Result<Option<email_types::service::label::Label>, MailboxError> {
+        self.step(
+            "rename_label",
+            Call::Import("rename_label", serde_json::json!(id)),
+        )
+        .map_err(|_| MailboxError::Persistence)?;
+        Ok(self
+            .0
+            .lock()
+            .unwrap()
+            .import
+            .catalog
+            .iter()
+            .find(|label| label.id == Some(id) && label.link_id == link)
+            .cloned())
+    }
+    async fn messages(
+        &self,
+        link: Uuid,
+        provider_id: &str,
+        limit: u16,
+    ) -> Result<Vec<LabelledMessage>, MailboxError> {
+        InboxSyncCatalog::labelled_messages(self, link, provider_id, Uuid::nil(), limit)
+            .await
+            .map_err(|_| MailboxError::Persistence)
+    }
+    async fn store_name(
+        &self,
+        _: &MacroUserIdStr<'_>,
+        mailbox: SettingsMailbox,
+        id: Uuid,
+        provider_id: &str,
+        name: &str,
+    ) -> Result<(), MailboxError> {
+        let mut state = self.0.lock().unwrap();
+        let label = state
+            .import
+            .catalog
+            .iter_mut()
+            .find(|label| {
+                label.id == Some(id)
+                    && label.link_id == mailbox.key.link_id
+                    && label.provider_label_id == provider_id
+            })
+            .ok_or(MailboxError::Stale)?;
+        label.name = Some(name.into());
+        let written = serde_json::json!([label]);
+        state.calls.push(Call::Import("upsert_catalog", written));
+        Ok(())
     }
 }

@@ -306,8 +306,10 @@ These rules came from the email crate's agent guide; the guide now links here.
 
 Gmail label renames enter `mailbox/label_rename`: the domain verifies inbox
 management and a stored user label, changes the provider name, and reconciles
-a fresh catalog through `inbox_sync::sync_labels`. Reconciliation preserves
-label IDs and queues affected thread reindexing before storing new names.
+the renamed label from a fresh catalog. It preserves the local ID and queues
+thread reindexing before storing the new name. One read stops at 1,001 labelled
+messages; labels with more than 1,000 messages await normal background catalog
+sync. This request never reconciles unrelated labels or catalog deletions.
 Provider acceptance survives a failed refresh; the API reports whether local
 publication is synchronized. Outlook category display names are immutable.
 
