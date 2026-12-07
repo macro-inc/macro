@@ -6,7 +6,7 @@
 //! HTTP client they share. Nothing here is visible outside the crate except
 //! the address-guarded HTTP client the crate root re-exports.
 
-/// The catalog's directory over the hosted app directory.
+/// The catalog's directory over the connector service's catalog.
 pub(crate) mod app_directory;
 /// Builds the services from configuration: the only constructor of the adapters.
 pub mod composition;
