@@ -89,11 +89,15 @@ const sameAddress = (first: string, second: string) =>
  * The server gives no capability to an inbox the viewer reaches through a
  * delegation or a linked account either, yet lets them change its events by
  * their calendar access. So no capability alone doesn't lock an event: only
- * an organizer who isn't the calendar's inbox (nor a calendar of its own)
- * and a guest list without that inbox do.
+ * one on the inbox's primary calendar, with an organizer who isn't the inbox
+ * (nor a calendar of its own) and a guest list without it, is locked.
  */
 function reachedUnderAnotherAddress(event: CalendarEvent) {
   if (event.viewerCan.editDetails || event.viewerCan.rsvp) return false;
+  // An invitation lands on its inbox's primary calendar. Another calendar
+  // the viewer writes, such as a colleague's shared with them, is theirs to
+  // change whoever organized the event.
+  if (!event.calendar.isPrimary) return false;
   const inbox = event.calendar.emailAddress;
   const organizer =
     event.organizerEmail ??

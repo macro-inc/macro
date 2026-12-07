@@ -621,6 +621,31 @@ describe('calendarEventTimeLock', () => {
         source.event.attendees = [attendee('alex@example.com')];
       }),
     ];
+    // Someone else's meeting on a colleague's calendar shared with the
+    // viewer to edit, which Google lets its writers change.
+    movable.push(
+      mapCalendarOccurrence(
+        (() => {
+          const source = item([copy('colleague')]);
+          throughGroup(source);
+          return source;
+        })(),
+        {
+          sourceById: new Map([
+            [
+              'colleague',
+              {
+                id: 'colleague',
+                name: 'alex@example.com',
+                color: 'green',
+                emailAddress: 'teo@example.com',
+                isPrimary: false,
+              },
+            ],
+          ]),
+        }
+      )
+    );
     for (const occurrence of movable) {
       expect(calendarEventTimeLock(occurrence)).toBeUndefined();
       expect(mapCalendarEventToFullCalendar(occurrence).startEditable).toBe(
