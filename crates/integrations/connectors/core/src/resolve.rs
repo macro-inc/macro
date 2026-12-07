@@ -195,6 +195,20 @@ pub(crate) fn counted_source(
     }
 }
 
+/// Whether a connection to `app` could give this user API access at all:
+/// the source that counts for them provides an API for it (rule 6). `false`
+/// means connecting the app would not help: no source the user can count
+/// reads its REST API.
+pub(crate) fn provides_api(
+    app: &ConnectorId,
+    service_flag: ConnectorServiceFlag,
+    overlays: &Overlays,
+    service: &ServiceSupport,
+) -> bool {
+    counted_source(app, service_flag, overlays, service)
+        .is_some_and(|source| source_provides_api(source, app, service))
+}
+
 /// Whether a connection held by `source` can count for `sought`, whatever the
 /// flag and the overlay table say: the table above, read by column.
 pub(crate) fn can_count(source: SourceKind, sought: Sought<'_>) -> bool {

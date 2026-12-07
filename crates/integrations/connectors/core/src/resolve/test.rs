@@ -940,3 +940,36 @@ fn clickup_listed_by_the_service_counts_the_service_for_a_flagged_user() {
     );
     assert!(resolution.api.is_empty());
 }
+
+/// API access is possible only where the counted source provides one: the
+/// service's REST listing with the flag on, never native, the account link
+/// or an app nobody serves.
+#[test]
+fn provides_api_follows_the_counted_source() {
+    let on = ConnectorServiceFlag::On;
+    let off = ConnectorServiceFlag::Off;
+    for (slug, flag, expected) in [
+        // Listed by the service with API access.
+        ("linear", on, true),
+        ("slack", on, true),
+        ("jira", on, true),
+        // Listed for MCP only.
+        ("granola", on, false),
+        ("github", on, false),
+        ("stripe", on, false),
+        // Not listed: the overlay (native) or nothing counts.
+        ("figma", on, false),
+        ("asana", on, false),
+        // Flag off: native, the link or nothing counts, none with an API.
+        ("linear", off, false),
+        ("jira", off, false),
+        ("github", off, false),
+        ("asana", off, false),
+    ] {
+        assert_eq!(
+            provides_api(&app(slug), flag, &overlays(), &service()),
+            expected,
+            "{slug} with the flag {flag:?}"
+        );
+    }
+}

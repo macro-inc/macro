@@ -70,6 +70,17 @@ pub trait ApiConnectionsService: Send + Sync + 'static {
         app: &ConnectorId,
     ) -> impl Future<Output = Result<Option<ApiHandle>>> + Send;
 
+    /// Whether connecting `app` could give this user API access at all: the
+    /// source that counts for them reads its REST API. `false` means the app
+    /// is not available to API callers (importers) for this user, connected
+    /// or not; a [`Self::connection`] of `None` then means "not available",
+    /// not "connect it".
+    fn provides_api(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        app: &ConnectorId,
+    ) -> impl Future<Output = Result<bool>> + Send;
+
     /// Every user with API access to an app. Granola's background sync uses
     /// this, and stops the sync of anyone left out, so the answer never
     /// leaves out a user it could not resolve: the call fails instead, and
@@ -687,6 +698,35 @@ impl<Runtime: McpRuntime> ApiConnectionsService for Connectors<Runtime> {
         app: &ConnectorId,
     ) -> Result<Option<ApiHandle>> {
         self.api_handle(user, app, SourceOutage::Fail).await
+    }
+
+    #[tracing::instrument(name = "connectors.provides_api", skip(self, user), err)]
+    async fn provides_api(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        app: &ConnectorId,
+    ) -> Result<bool> {
+        let (service_flag, overlays) = futures::join!(
+            self.inner.service_flag.read(user),
+            self.inner.overlays.read()
+        );
+        let service_flag = ConnectorServiceFlag::from_read(service_flag);
+        let overlays = overlays?;
+        let service = match (service_flag, self.source(SourceKind::ConnectorService)) {
+            (ConnectorServiceFlag::On, Some(service)) => ServiceSupport::new(
+                service
+                    .supports(app)
+                    .await?
+                    .map(|surfaces| (app.clone(), surfaces)),
+            ),
+            _ => ServiceSupport::default(),
+        };
+        Ok(resolve::provides_api(
+            app,
+            service_flag,
+            &overlays,
+            &service,
+        ))
     }
 
     #[tracing::instrument(name = "connectors.api_holders", skip(self), err, fields(candidates = tracing::field::Empty, holders = tracing::field::Empty))]

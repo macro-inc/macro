@@ -89,3 +89,22 @@ async fn a_text_call_refuses_a_non_utf8_answer() {
 
     assert!(answer.is_err());
 }
+
+/// An importer can tell "connect it" from "not available": only an app the
+/// connector service lists with API access, for a user on the rollout,
+/// provides an API, whether or not they have connected it.
+#[tokio::test]
+async fn provides_api_is_the_catalogs_api_listing_for_the_users_rollout() {
+    let owner = user();
+    let off = MacroUserIdStr::try_from_email("off@example.com").unwrap();
+    let connectors = FakeConnectors::new()
+        .with_service_app("slack", true)
+        .with_service_app("attio", false)
+        .with_connector_service_off(&off)
+        .build();
+
+    assert!(connectors.provides_api(&owner, &app("slack")).await.unwrap());
+    assert!(!connectors.provides_api(&owner, &app("attio")).await.unwrap());
+    assert!(!connectors.provides_api(&owner, &app("asana")).await.unwrap());
+    assert!(!connectors.provides_api(&off, &app("slack")).await.unwrap());
+}
