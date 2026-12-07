@@ -771,8 +771,9 @@ the shimmer.
   stops waiting. Check with a coding session blocked on a permission prompt.
 - The Agents view's New conversation page shows the Agents `TutorialPill` centered under the composer (from `features/video-tutorials`) once that video is in its catalog (Home's agent input does not).
 - Selecting an agent changes the heading: **What should we work on?** for chat
-  agents and **What should we build?** for coding agents. On a team, the team
-  name replaces "we" (**What should Acme work on?**). The draft stays intact
+  agents and **What should we build?** for coding agents. On a team, the heading
+  names it (**What should we work on at Acme?**); a team name longer than 20
+  characters is shown alone beside the team icon. The draft stays intact
   when changing agents. Unsent New conversation text and attachments also come
   back after opening a session and returning, the same way channel replies persist
   when switching channels. The phone Agents list's composer and the desktop

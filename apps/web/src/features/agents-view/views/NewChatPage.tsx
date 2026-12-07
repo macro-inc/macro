@@ -101,15 +101,14 @@ export type StartConversation = {
   onFailure?: () => void;
 };
 
+/** Longer names read as a title on their own; a question around them would wrap. */
+const MAX_TEAM_NAME_IN_QUESTION = 20;
+
 function greeting(mode: ComposerMode, teamName: string | undefined) {
-  if (mode === 'code') {
-    return teamName
-      ? `What should ${teamName} build?`
-      : 'What should we build?';
-  }
-  return teamName
-    ? `What should ${teamName} work on?`
-    : 'What should we work on?';
+  if (teamName && teamName.length > MAX_TEAM_NAME_IN_QUESTION) return teamName;
+  const question =
+    mode === 'code' ? 'What should we build' : 'What should we work on';
+  return teamName ? `${question} at ${teamName}?` : `${question}?`;
 }
 
 /** One agent choice determines the session kind, default model, and repository context. */
