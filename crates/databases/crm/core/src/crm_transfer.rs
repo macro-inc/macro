@@ -468,6 +468,14 @@ where
 
         let (ids, created_records, unresolved) =
             self.resolve(viewer, record_type, rows, domains).await?;
+        let phones: Vec<_> = rows
+            .iter()
+            .filter_map(|row| ids.get(&row.key).map(|id| (id, &row.phones)))
+            .flat_map(|(id, phones)| phones.iter().cloned().map(|phone| (*id, phone)))
+            .collect();
+        for batch in phones.chunks(BATCH) {
+            self.records.add_contact_phones(viewer, batch).await?;
+        }
         let record_ids: Vec<Uuid> = ids
             .values()
             .copied()

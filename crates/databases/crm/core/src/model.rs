@@ -197,6 +197,8 @@ pub struct CrmContact {
     /// Every address the contact is known by, lowercased: the primary
     /// (`email`) first, then the rest oldest first
     pub emails: Vec<String>,
+    /// Telephone numbers in E.164, oldest first.
+    pub phones: Vec<String>,
     /// The addresses on a domain of the contact's company. A contact with
     /// any is a company-domain contact: it cannot be unlinked or moved, and
     /// the last of these addresses cannot be removed

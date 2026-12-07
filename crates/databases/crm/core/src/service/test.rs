@@ -516,6 +516,7 @@ impl CompaniesRepository for StubRepo {
     ) -> Result<Option<CrmContact>, CrmError> {
         let now = chrono::Utc::now();
         Ok(Some(CrmContact {
+            phones: vec![],
             id: *contact_id,
             company_id: None,
             email: None,
@@ -1566,4 +1567,35 @@ async fn company_search_matches_a_website_address_by_its_host() {
             .map(|(_, matched)| matched.map(str::to_owned))
             .collect::<Vec<_>>()
     );
+}
+
+impl crate::contact_phones::ContactPhonesRepository for StubRepo {
+    async fn contact_phones(
+        &self,
+        _team_id: &uuid::Uuid,
+        _contact_id: &uuid::Uuid,
+        _include_hidden: bool,
+    ) -> Result<Option<Vec<crate::contact_phones::ContactPhone>>, CrmError> {
+        unimplemented!("StubRepo.contact_phones")
+    }
+
+    async fn set_contact_phones(
+        &self,
+        _team_id: &uuid::Uuid,
+        _contact_id: &uuid::Uuid,
+        _phones: &[phone_number::PhoneNumber],
+        _include_hidden: bool,
+    ) -> Result<Option<Vec<crate::contact_phones::ContactPhone>>, CrmError> {
+        unimplemented!("StubRepo.set_contact_phones")
+    }
+
+    async fn add_contact_phones(
+        &self,
+        _team_id: &uuid::Uuid,
+        _phones: &[(uuid::Uuid, phone_number::PhoneNumber)],
+        _source: crate::contact_phones::PhoneSource,
+        _include_hidden: bool,
+    ) -> Result<u64, CrmError> {
+        unimplemented!("StubRepo.add_contact_phones")
+    }
 }

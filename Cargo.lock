@@ -8217,6 +8217,7 @@ dependencies = [
  "macro_user_id",
  "macro_uuid",
  "permissions_types",
+ "phone_number",
  "properties_types",
  "psl",
  "rootcause",
@@ -8262,6 +8263,7 @@ dependencies = [
  "model_error_response",
  "pagination_types",
  "permissions_types",
+ "phone_number",
  "properties_core",
  "properties_types",
  "rdkafka",
@@ -8314,6 +8316,7 @@ dependencies = [
  "notification_outbound",
  "opentelemetry",
  "permissions_types",
+ "phone_number",
  "properties_core",
  "properties_outbound",
  "properties_types",
@@ -21332,6 +21335,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e57fef6bc5981e38c2ce2d63bfa546861309f875b8a75f092d1d54ae2d64f266"
 dependencies = [
  "siphasher 1.0.3",
+]
+
+[[package]]
+name = "phone_number"
+version = "0.1.0"
+dependencies = [
+ "nom 8.0.0",
+ "serde",
+ "workspace-hack",
 ]
 
 [[package]]

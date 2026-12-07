@@ -12,6 +12,7 @@ import {
   ContactCompanyField,
   ContactEmailField,
   ContactLinkedinField,
+  ContactPhonesField,
 } from './contact-properties';
 import { ContactVisibilityButton } from './contact-visibility-button';
 import { ContactHeadingActions } from './record-actions';
@@ -131,6 +132,7 @@ export function ContactHeader(props: {
                 onOpenCompany={props.onOpenCompany}
               />
               <ContactLinkedinField contact={contact()} surface="header" />
+              <ContactPhonesField contact={contact()} surface="header" />
               <ContactHeadingActions contact={contact()} />
               <AddToPipeline
                 record={{

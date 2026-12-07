@@ -1,18 +1,17 @@
 import { useCrmContactByEmailQuery } from '@app/features/crm/record-adapter';
+import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { UserCardAction } from '@core/component/userCardActions';
 import { openExternalUrl } from '@core/util/url';
 import WideContact from '@icon/system/regular/address-book.svg';
 import OpenExternal from '@icon/system/regular/arrow-square-out.svg';
+import PhoneIcon from '@icon/system/regular/phone.svg';
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import { crmAccessAllowed } from '@service-storage/crm-access-authority';
 import type { Accessor } from 'solid-js';
+import { contactCardDestinations } from './core/contact';
 
-/**
- * A CRM contact's actions on a user card: Open contact, then Open LinkedIn
- * when the contact has a LinkedIn profile. Both need a contact the viewer can
- * open, so members without CRM access get neither.
- */
+/** CRM contact, profile, and calling actions; all require current CRM access. */
 export function createCrmUserCardActions(
   email: Accessor<string | undefined>
 ): Accessor<UserCardAction[]> {
@@ -40,30 +39,33 @@ export function createCrmUserCardActions(
     );
   };
 
-  return () => {
-    const contact = crmContact();
-    if (!contact) return [];
-    const actions: UserCardAction[] = [
-      {
-        id: 'open-contact',
-        label: 'Open contact',
-        icon: WideContact,
-        onSelect: (event) => openContact(event, contact.id),
-      },
-    ];
-    const linkedinUrl = contact.linkedinUrl;
-    if (linkedinUrl) {
-      actions.push({
-        id: 'open-linkedin',
-        label: 'Open LinkedIn',
-        icon: OpenExternal,
+  return () =>
+    contactCardDestinations(crmContact(), crmEnabled()).map(
+      (destination, index): UserCardAction => ({
+        id:
+          destination.kind === 'phone'
+            ? `call-${index}`
+            : `open-${destination.kind}`,
+        label:
+          destination.kind === 'phone'
+            ? t('crm.callPhone', { number: destination.formatted })
+            : destination.kind === 'linkedin'
+              ? 'Open LinkedIn'
+              : 'Open contact',
+        icon:
+          destination.kind === 'phone'
+            ? PhoneIcon
+            : destination.kind === 'linkedin'
+              ? OpenExternal
+              : WideContact,
         onSelect: (event) => {
+          if (!crmEnabled()) return;
+          if (destination.kind === 'contact')
+            return openContact(event, destination.id);
           event.preventDefault();
           event.stopPropagation();
-          openExternalUrl(linkedinUrl);
+          openExternalUrl(destination.url);
         },
-      });
-    }
-    return actions;
-  };
+      })
+    );
 }

@@ -105,6 +105,28 @@ impl EmailPrivacyService for FakeCrm {
 }
 
 impl CrmService for FakeCrm {
+    async fn set_contact_phones(
+        &self,
+        _: &crm_core::auth::CrmContactReceipt<entity_access_core::models::ViewAccessLevel>,
+        _: &[String],
+    ) -> Result<crm_core::model::CrmContact, crm_core::model::CrmError> {
+        Err(crm_core::model::CrmError::CrmDisabledForTeam)
+    }
+    async fn append_contact_phones(
+        &self,
+        _: &crm_core::auth::CrmContactReceipt<entity_access_core::models::ViewAccessLevel>,
+        _: &[String],
+    ) -> Result<crm_core::model::CrmContact, crm_core::model::CrmError> {
+        Err(crm_core::model::CrmError::CrmDisabledForTeam)
+    }
+    async fn import_contact_phones(
+        &self,
+        _: &crm_core::auth::CrmTeamReceipt<entity_access_core::models::MemberTeamRole>,
+        _: &[(uuid::Uuid, crm_core::contact_phones::PhoneNumber)],
+    ) -> Result<u64, crm_core::model::CrmError> {
+        Err(crm_core::model::CrmError::CrmDisabledForTeam)
+    }
+
     async fn current_member_access(&self, _: &str) -> Result<Option<(uuid::Uuid, bool)>, CrmError> {
         Ok(None)
     }

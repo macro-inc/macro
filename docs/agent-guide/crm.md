@@ -394,6 +394,8 @@ differing one under **Different values**. The SDK (`contact.linkedinUrl`,
 `contact.setLinkedinUrl`, `contact.clearLinkedinUrl`) and `PUT`/`DELETE
 /crm/contacts/{id}/linkedin` do the same; `GetCompany` lists each person's link.
 
+Phone numbers are built-in person fields. **Record details** offers **Add phone**, **Edit phone**, and **Remove phone**, including the phone **Show details** sheet. Include an international country code; national-only numbers and extensions are refused. Saves wait for the server, and a refused value stays in the editor with its reason. Each number has a **Call** link in the header and the user hover card (or its phone sheet); these actions require CRM access. Links use `tel:` with the normalized number, while labels use readable formatting. Verify add, change, remove, refusal, and access revocation at desktop and phone widths. Older servers omit `phones`, hiding the editor. The SDK exposes `contact.phones`, `readPhones()`, `setPhones([...])`, and `clearPhones()`; GET/PUT `/crm/contacts/{id}/phones` and `GetCompany` expose the same numbers. Manual entry and each CSV row accept up to ten distinct numbers; numbers retained above that by merges or repeated imports remain editable. Merges keep the union of distinct numbers, preserving the survivor's source for duplicates. Calls never supply numbers automatically.
+
 The company is one split pill: its name opens the company, or brings forward the
 split that already shows it. Shift-click opens a separate split on desktop, and
 also brings forward a split that already shows the company. Its caret opens the
@@ -509,7 +511,7 @@ References. Record details rows use the same text size and small muted labels as
 Properties rows. Neither panel has a
 duplicate visibility control. A contact's
 Properties hold the team's custom properties only, like a company's, and
-**Add property** leaves out task-only properties. **Add property** attaches one, such as a Phone text,
+**Add property** leaves out task-only properties. **Add property** attaches one, such as a Job title text,
 and it saves, clears and survives a reload like a company
 property. Its value field opens right after picking or creating it, and a value
 typed straight away is saved after the add, not cleared by it. On a phone the panel opens from **Show details** in the record header.
@@ -925,6 +927,8 @@ lists each refused entry by its import position, domain or email, and missing fi
 Use **Add deal** or **Add contact** to correct and add a refused entry, including a
 second deal for a company whose valid entry was imported. Reimporting skips records
 already present in the pipeline.
+
+Contact CSV imports reserve Phone, Phone number, Mobile, Mobile phone, Work phone, and Telephone (case-insensitive) for the person's numbers. Commas or semicolons separate multiple values; include country codes. Invalid phone values skip the row and increment the skipped count. These columns do not create pipeline fields. Both browser and agent CSV imports append numbers to existing people. The external CRM record import currently receives no phone values.
 
 Agent CSV imports report ambiguous contact emails as unresolved records with an
 actionable reason and continue the valid rows. They never create another contact

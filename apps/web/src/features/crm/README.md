@@ -190,7 +190,7 @@ text, 32px tall, starting at the section's text edge, with no list metadata,
 and they open their item like the list rows do; its loading rows take the same
 shape. The References empty and error states are muted lines at the same edge,
 like the Lists section's. Companies and contacts list only the team's custom
-properties (a phone number); a company's deal stage, owner and revenue live on
+properties (a job title); a company's deal stage, owner and revenue live on
 its pipeline entries. Both use the shared `EntityPropertiesSection` and the same
 edit rule.
 
@@ -210,6 +210,8 @@ always show. The header pill, an address or Add email opens the email editor,
 an add field above the same rows; adding keeps the field for the next address
 while the contact can take one. The single address in `companyDomainEmails`
 shows no Remove and nothing in its place.
+
+A person's phone numbers are built-in fields. `ContactPhonesField` renders `tel:` chips in the header and `ContactPhonesList` in Record details, including the mobile details sheet. The server normalizes international numbers and supplies readable labels. The editor retains refused values and stays open during saves. The mutation publishes only the returned phone field to authorized detail/address caches; omitted `phones` on older servers hides the editor. `createCrmUserCardActions` exposes Call actions under the existing CRM-access gate. Merge unions numbers; CSV phone headers populate the person rather than pipeline fields.
 
 A person's LinkedIn profile is their own field, not a property:
 `ContactLinkedinField` draws a LinkedIn chip after the company pill in the

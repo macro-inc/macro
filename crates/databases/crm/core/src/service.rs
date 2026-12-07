@@ -10,6 +10,7 @@ mod email_policy_work;
 mod email_privacy;
 pub use create_as::ImportContactParent;
 
+use crate::contact_phones::{MAX_CONTACT_PHONES, PhoneSource, parse_contact_phones_with_limit};
 use crate::{
     auth::{CrmCompanyReceipt, CrmContactReceipt, CrmTeamReceipt},
     companies_repo::{CompaniesRepository, CrmCompanyListSort, CrmCompanySoupCursor},
@@ -25,10 +26,32 @@ use crate::{
 };
 use chrono::{DateTime, TimeDelta, Utc};
 use entity_access_core::models::{EditAccessLevel, MemberTeamRole, ViewAccessLevel};
+use phone_number::PhoneNumber;
 
 /// The CrmService exposes operations over CRM records (companies, their
 /// domains and contacts).
 pub trait CrmService: super::email_privacy::EmailPrivacyService {
+    /// Replace or clear a person's numbers with the same access as a rename.
+    fn set_contact_phones(
+        &self,
+        access: &CrmContactReceipt<ViewAccessLevel>,
+        phones: &[String],
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
+
+    /// Add a CSV row's numbers without replacing numbers already held by the person.
+    fn append_contact_phones(
+        &self,
+        access: &CrmContactReceipt<ViewAccessLevel>,
+        phones: &[String],
+    ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
+
+    /// Add CSV numbers to visible contacts in the authorized team.
+    fn import_contact_phones(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        phones: &[(uuid::Uuid, PhoneNumber)],
+    ) -> impl Future<Output = Result<u64, CrmError>> + Send;
+
     /// Current team and effective CRM access for the authenticated viewer.
     /// Used to retire client caches when a membership changes.
     fn current_member_access(
@@ -1273,6 +1296,82 @@ where
             .await
     }
 
+    #[tracing::instrument(skip_all, fields(team_id = %access.team_id(), count = phones.len() as i64), err)]
+    async fn set_contact_phones(
+        &self,
+        access: &CrmContactReceipt<ViewAccessLevel>,
+        phones: &[String],
+    ) -> Result<CrmContact, CrmError> {
+        let contact_id = access.contact_id()?;
+        let current = self
+            .companies_repository
+            .get_contact_for_team(&access.team_id(), &contact_id, access.include_hidden())
+            .await?
+            .ok_or(CrmError::ContactNotFoundForTeam)?;
+        let phones =
+            parse_contact_phones_with_limit(phones, MAX_CONTACT_PHONES.max(current.phones.len()))?;
+        self.companies_repository
+            .set_contact_phones(
+                &access.team_id(),
+                &contact_id,
+                &phones,
+                access.include_hidden(),
+            )
+            .await?
+            .ok_or(CrmError::ContactNotFoundForTeam)?;
+        self.companies_repository
+            .get_contact_for_team(&access.team_id(), &contact_id, access.include_hidden())
+            .await?
+            .ok_or(CrmError::ContactNotFoundForTeam)
+    }
+
+    #[tracing::instrument(skip_all, fields(team_id = %access.team_id(), count = phones.len() as i64), err)]
+    async fn append_contact_phones(
+        &self,
+        access: &CrmContactReceipt<ViewAccessLevel>,
+        phones: &[String],
+    ) -> Result<CrmContact, CrmError> {
+        let contact_id = access.contact_id()?;
+        self.companies_repository
+            .get_contact_for_team(&access.team_id(), &contact_id, access.include_hidden())
+            .await?
+            .ok_or(CrmError::ContactNotFoundForTeam)?;
+        let phones = super::contact_phones::parse_contact_phones(phones)?;
+        let phones: Vec<_> = phones
+            .into_iter()
+            .map(|phone| (contact_id, phone))
+            .collect();
+        self.companies_repository
+            .add_contact_phones(
+                &access.team_id(),
+                &phones,
+                PhoneSource::Csv,
+                access.include_hidden(),
+            )
+            .await?;
+        self.companies_repository
+            .get_contact_for_team(&access.team_id(), &contact_id, access.include_hidden())
+            .await?
+            .ok_or(CrmError::ContactNotFoundForTeam)
+    }
+
+    #[tracing::instrument(skip_all, fields(team_id = %access.team_id(), count = phones.len() as i64), err)]
+    async fn import_contact_phones(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        phones: &[(uuid::Uuid, PhoneNumber)],
+    ) -> Result<u64, CrmError> {
+        access.check_access(&self.companies_repository).await?;
+        self.companies_repository
+            .add_contact_phones(
+                &access.team_id(),
+                phones,
+                PhoneSource::Csv,
+                access.include_hidden(),
+            )
+            .await
+    }
+
     #[tracing::instrument(skip_all, fields(team_id = %access.team_id(), cleared = url.is_none()), err)]
     async fn set_contact_linkedin(
         &self,
@@ -1878,6 +1977,28 @@ where
 pub struct NoOpCrmService;
 
 impl CrmService for NoOpCrmService {
+    async fn set_contact_phones(
+        &self,
+        _: &crate::auth::CrmContactReceipt<entity_access_core::models::ViewAccessLevel>,
+        _: &[String],
+    ) -> Result<crate::model::CrmContact, crate::model::CrmError> {
+        Err(crate::model::CrmError::CrmDisabledForTeam)
+    }
+    async fn append_contact_phones(
+        &self,
+        _: &crate::auth::CrmContactReceipt<entity_access_core::models::ViewAccessLevel>,
+        _: &[String],
+    ) -> Result<crate::model::CrmContact, crate::model::CrmError> {
+        Err(crate::model::CrmError::CrmDisabledForTeam)
+    }
+    async fn import_contact_phones(
+        &self,
+        _: &crate::auth::CrmTeamReceipt<entity_access_core::models::MemberTeamRole>,
+        _: &[(uuid::Uuid, phone_number::PhoneNumber)],
+    ) -> Result<u64, crate::model::CrmError> {
+        Err(crate::model::CrmError::CrmDisabledForTeam)
+    }
+
     async fn current_member_access(&self, _: &str) -> Result<Option<(uuid::Uuid, bool)>, CrmError> {
         Ok(None)
     }

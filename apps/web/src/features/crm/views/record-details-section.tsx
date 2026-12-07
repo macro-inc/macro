@@ -10,6 +10,7 @@ import {
   ContactCompanyField,
   ContactEmailField,
   ContactLinkedinField,
+  ContactPhonesField,
 } from './contact-properties';
 import { ContactVisibilityButton } from './contact-visibility-button';
 
@@ -69,6 +70,11 @@ export function RecordDetailsSection(props: {
                   onOpenCompany={props.onOpenCompany}
                 />
               </SidePanel.Row>
+              <Show when={contact().phones !== undefined}>
+                <SidePanel.Row label={t('crm.phone')}>
+                  <ContactPhonesField contact={contact()} surface="details" />
+                </SidePanel.Row>
+              </Show>
               <Show when={contact().linkedinUrl !== undefined}>
                 <SidePanel.Row label={t('crm.linkedin')}>
                   <ContactLinkedinField contact={contact()} surface="details" />

@@ -46,6 +46,7 @@ people AS MATERIALIZED (
                         AND ep."values" IS NOT NULL)
       AND NOT EXISTS (SELECT 1 FROM comms_messages m WHERE m.crm_contact_message_parent_id = p.id)
       AND NOT EXISTS (SELECT 1 FROM crm_contact_aliases a WHERE a.contact_id = p.id)
+      AND NOT EXISTS (SELECT 1 FROM crm_contact_phones ph WHERE ph.contact_id = p.id)
       AND NOT EXISTS (SELECT 1 FROM favorite f
                       WHERE f.entity_type = 'crm_contact' AND f.entity_id = p.id::text)
       AND NOT EXISTS (SELECT 1 FROM reminder r

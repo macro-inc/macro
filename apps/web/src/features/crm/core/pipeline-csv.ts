@@ -14,9 +14,14 @@ import type {
 } from '../../database/core/database-view';
 import { importedDomain, importedText } from './import-companies';
 import type { Pipeline, PipelineRecordType } from './pipeline';
+import { runConcurrently } from './run-concurrently';
 
 /** The company or contact a pipeline row is for: its name, and its domain or email. */
-export type PipelineCsvRecord = { name: string; key: string };
+export type PipelineCsvRecord = {
+  name: string;
+  key: string;
+  phones?: string[];
+};
 
 export type PipelineCsvRow = {
   cells: Record<string, DatabaseCellValue>;
@@ -34,7 +39,7 @@ export type PipelineImportPlan = {
   columns: string[];
   /** CSV headers that match no column the import can write. */
   ignored: string[];
-  /** Rows without a usable domain or email. */
+  /** Rows without a usable domain or email, or with invalid phone values. */
   skipped: number;
   /** Rows refused because Outcome or currency is unsupported. */
   invalidSystemRows: number;
@@ -64,6 +69,34 @@ const KEY_HEADERS = {
   company: ['domain', 'domains', 'website'],
   contact: ['email', 'email address'],
 };
+const PHONE_HEADERS = new Set([
+  'phone',
+  'phone number',
+  'mobile',
+  'mobile phone',
+  'work phone',
+  'telephone',
+]);
+
+/** Mirror the server's structural validation for the CSV preview; writes validate again. */
+function importedPhones(values: string[]): string[] | undefined {
+  const phones = new Set<string>();
+  for (const cell of values) {
+    for (const part of cell.split(/[;,]/)) {
+      const text = importedText(part);
+      if (!text) continue;
+      const match =
+        text.length <= 128 && /^(?:\+|00)([0-9 \u00a0().-]+)$/.exec(text);
+      if (!match) return undefined;
+      const digits = match[1].replace(/[^0-9]/g, '');
+      if (!/^[1-9][0-9]{6,14}$/.test(digits)) return undefined;
+      phones.add(`+${digits}`);
+      if (phones.size > 10) return undefined;
+    }
+  }
+  return [...phones];
+}
+
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 
 const isPersonColumn = (column: DatabaseViewColumn) =>
@@ -203,8 +236,15 @@ export function planPipelineImport(
   const keyIndex = header(KEY_HEADERS[recordType]);
   if (keyIndex < 0) return err({ kind: 'no-record-column', recordType });
   const nameIndex = header(NAME_HEADERS[recordType]);
+  const phoneColumns = new Set(
+    csv.columns.flatMap((name, index) =>
+      recordType === 'contact' && PHONE_HEADERS.has(name.trim().toLowerCase())
+        ? [index]
+        : []
+    )
+  );
   const targets = csv.columns.map((name, index) =>
-    index === keyIndex || index === nameIndex
+    index === keyIndex || index === nameIndex || phoneColumns.has(index)
       ? undefined
       : pipeline.columns.find(
           (column) =>
@@ -219,6 +259,13 @@ export function planPipelineImport(
   for (const values of csv.rows) {
     const key = recordKey(recordType, importedText(values[keyIndex]));
     if (!key) {
+      skipped++;
+      continue;
+    }
+    const phones = importedPhones(
+      [...phoneColumns].map((index) => values[index] ?? '')
+    );
+    if (!phones) {
       skipped++;
       continue;
     }
@@ -256,6 +303,7 @@ export function planPipelineImport(
       record: {
         name: (nameIndex >= 0 && importedText(values[nameIndex])) || key,
         key,
+        ...(phones.length ? { phones } : {}),
       },
       cells,
     });
@@ -268,7 +316,11 @@ export function planPipelineImport(
     rows,
     columns: targets.flatMap((column) => (column ? [column.name] : [])),
     ignored: csv.columns.filter(
-      (_, index) => index !== keyIndex && index !== nameIndex && !targets[index]
+      (_, index) =>
+        index !== keyIndex &&
+        index !== nameIndex &&
+        !phoneColumns.has(index) &&
+        !targets[index]
     ),
     skipped,
     invalidSystemRows: refusedSystemRows,
@@ -351,3 +403,30 @@ export function companyPipelineCsv(
 
 /** An import write was refused and the user can correct its values. */
 export class PipelineImportRefusal extends Error {}
+
+/** Append each person's imported union once, even when several email aliases resolve to it. */
+export async function importContactPhones(
+  numbers: ReadonlyMap<string, ReadonlySet<string>>,
+  ids: Map<string, string>,
+  append: (id: string, phones: string[]) => Promise<boolean>,
+  signal: AbortSignal
+): Promise<void> {
+  const byContact = new Map<string, Set<string>>();
+  for (const [key, id] of ids) {
+    const held = byContact.get(id) ?? new Set<string>();
+    for (const phone of numbers.get(key) ?? []) held.add(phone);
+    byContact.set(id, held);
+  }
+  await runConcurrently([...byContact], 4, async ([id, held]) => {
+    const phones = [...held];
+    // Serialize batches for one person so responses cannot publish an older union.
+    for (let start = 0; start < phones.length; start += 10) {
+      signal.throwIfAborted();
+      if (!(await append(id, phones.slice(start, start + 10)))) {
+        for (const [key, contactId] of ids)
+          if (contactId === id) ids.delete(key);
+        return;
+      }
+    }
+  });
+}

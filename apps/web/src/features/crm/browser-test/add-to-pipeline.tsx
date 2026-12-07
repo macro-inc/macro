@@ -217,6 +217,7 @@ function Fixture() {
     editContactEmail: () => mutation as never,
     editContactCompany: () => mutation as never,
     editContactLinkedin: () => mutation as never,
+    editContactPhones: () => mutation as never,
     editCompanyDomain: () => mutation,
     createCompany: () => mutation,
     createContact: () => mutation,

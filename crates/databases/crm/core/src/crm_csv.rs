@@ -23,6 +23,14 @@ const COMPANY_KEY_HEADERS: &[&str] = &["domain", "domains", "website"];
 const CONTACT_NAME_HEADERS: &[&str] = &["contact", "name", "contact name"];
 /// Headers holding a contact's email.
 const CONTACT_KEY_HEADERS: &[&str] = &["email", "email address"];
+const CONTACT_PHONE_HEADERS: &[&str] = &[
+    "phone",
+    "phone number",
+    "mobile",
+    "mobile phone",
+    "work phone",
+    "telephone",
+];
 /// Company columns that pipeline entries hold now, rather than companies.
 pub const COMPANY_PIPELINE_FIELDS: &[&str] = &[
     "stage",
@@ -167,6 +175,8 @@ pub struct RecordRow {
     pub key: String,
     /// The row's other non-empty cells: header and value.
     pub values: Vec<(String, String)>,
+    /// Validated contact phone numbers, separate from pipeline fields.
+    pub phones: Vec<phone_number::PhoneNumber>,
 }
 
 /// The rows of a CSV that name a record.
@@ -174,7 +184,7 @@ pub struct RecordRow {
 pub struct RecordRows {
     /// Rows with a usable domain or email, in file order.
     pub rows: Vec<RecordRow>,
-    /// Rows without one.
+    /// Rows with no usable key or with invalid phone values.
     pub skipped: usize,
     /// Headers other than the record's name and key, in file order.
     pub other_headers: Vec<String>,
@@ -202,8 +212,23 @@ pub fn record_rows(
         })
     })?;
     let name_index = header_index(&table.headers, name_headers).filter(|&i| i != key_index);
+    let phone_columns: Vec<usize> = table
+        .headers
+        .iter()
+        .enumerate()
+        .filter(|(_, header)| {
+            record_type == PipelineRecordType::Contact
+                && CONTACT_PHONE_HEADERS.contains(&header.trim().to_ascii_lowercase().as_str())
+        })
+        .map(|(index, _)| index)
+        .collect();
     let other: Vec<usize> = (0..table.headers.len())
-        .filter(|&i| i != key_index && Some(i) != name_index && !table.headers[i].is_empty())
+        .filter(|&i| {
+            i != key_index
+                && Some(i) != name_index
+                && !phone_columns.contains(&i)
+                && !table.headers[i].is_empty()
+        })
         .collect();
     let mut rows = Vec::new();
     let mut skipped = 0;
@@ -220,12 +245,27 @@ pub fn record_rows(
             .map(|i| imported_text(&row[i]))
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| key.clone());
+        let typed_phones: Vec<String> = phone_columns
+            .iter()
+            .flat_map(|&i| row[i].split([';', ',']))
+            .map(imported_text)
+            .filter(|value| !value.is_empty())
+            .collect();
+        let Ok(phones) = super::contact_phones::parse_contact_phones(&typed_phones) else {
+            skipped += 1;
+            continue;
+        };
         let values = other
             .iter()
             .map(|&i| (table.headers[i].clone(), imported_text(&row[i])))
             .filter(|(_, value)| !value.is_empty())
             .collect();
-        rows.push(RecordRow { name, key, values });
+        rows.push(RecordRow {
+            name,
+            key,
+            values,
+            phones,
+        });
     }
     Ok(RecordRows {
         rows,

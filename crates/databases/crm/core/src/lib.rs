@@ -101,3 +101,5 @@ pub mod company_domains;
 pub mod company_search;
 /// A person's LinkedIn profile link, as it is stored.
 pub(crate) mod contact_linkedin;
+/// Contact telephone values and storage port.
+pub mod contact_phones;

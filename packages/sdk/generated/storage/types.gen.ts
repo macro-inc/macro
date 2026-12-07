@@ -5798,6 +5798,20 @@ export type ContactEmailRequest = {
 };
 
 /**
+ * A canonical dial target with its human-readable label.
+ */
+export type ContactPhoneResponse = {
+    /**
+     * Number formatted for reading.
+     */
+    formatted: string;
+    /**
+     * E.164 number used in a tel: link.
+     */
+    phone: string;
+};
+
+/**
  * Source Slack conversation ID (C, G or D prefix); unique only within a source.
  */
 export type ConversationId = string;
@@ -7506,6 +7520,10 @@ export type CrmContactResponse = {
      * Older servers omit this classification; clients must then keep it read-only.
      */
     personalEmail?: boolean;
+    /**
+     * Phone numbers; omitted by servers that predate phone editing.
+     */
+    phones?: Array<ContactPhoneResponse>;
     /**
      * When the contact record was last updated.
      */
@@ -23869,6 +23887,20 @@ export type SetContactNameRequest = {
 };
 
 /**
+ * Set a contact's phone numbers.
+ */
+export type SetContactPhonesRequest = {
+    /**
+     * Add CSV-imported numbers without replacing existing values. Defaults to false.
+     */
+    append?: boolean;
+    /**
+     * Numbers with country codes. An empty list removes every number.
+     */
+    phones: Array<string>;
+};
+
+/**
  * Direct-grant change. A null level removes only that direct grant.
  */
 export type SetDirectAccess = {
@@ -35145,6 +35177,57 @@ export type SetCrmContactNameResponses = {
 };
 
 export type SetCrmContactNameResponse = SetCrmContactNameResponses[keyof SetCrmContactNameResponses];
+
+export type GetCrmContactPhonesData = {
+    body?: never;
+    path: {
+        /**
+         * The contact to read
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/phones';
+};
+
+export type GetCrmContactPhonesErrors = {
+    404: ErrorResponse;
+};
+
+export type GetCrmContactPhonesError = GetCrmContactPhonesErrors[keyof GetCrmContactPhonesErrors];
+
+export type GetCrmContactPhonesResponses = {
+    200: CrmContactResponse;
+};
+
+export type GetCrmContactPhonesResponse = GetCrmContactPhonesResponses[keyof GetCrmContactPhonesResponses];
+
+export type SetCrmContactPhonesData = {
+    body: SetContactPhonesRequest;
+    path: {
+        /**
+         * The contact to update
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/phones';
+};
+
+export type SetCrmContactPhonesErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetCrmContactPhonesError = SetCrmContactPhonesErrors[keyof SetCrmContactPhonesErrors];
+
+export type SetCrmContactPhonesResponses = {
+    200: CrmContactResponse;
+};
+
+export type SetCrmContactPhonesResponse = SetCrmContactPhonesResponses[keyof SetCrmContactPhonesResponses];
 
 export type GetCrmEmailPrivacyData = {
     body?: never;

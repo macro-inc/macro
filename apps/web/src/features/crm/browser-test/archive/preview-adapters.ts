@@ -34,6 +34,7 @@ import {
   useSetContactHiddenMutation,
   useSetContactLinkedinMutation,
   useSetContactNameMutation,
+  useSetContactPhonesMutation,
 } from '../../queries/contacts';
 import { companyContactsPage } from '../company-contacts-page';
 import {
@@ -175,6 +176,7 @@ let contacts: CrmContactResponse[] = ['Example person', 'Second person'].map(
       ...(params.has('legacy')
         ? {}
         : {
+            phones: [],
             linkedinUrl:
               params.has('linkedin') && index === 0
                 ? 'https://www.linkedin.com/in/example-person'
@@ -351,6 +353,29 @@ export const storageServiceClient = {
     return ok(undefined);
   },
   // Stores a profile link in the server's one form, refusing anything else.
+  async setContactPhones({ contactId, phones }) {
+    const normalized = phones.map((phone) => phone.replace(/[ ()-]/g, ''));
+    if (
+      !(await save()) ||
+      normalized.some((phone) => !/^\+[1-9][0-9]{6,14}$/.test(phone))
+    )
+      return err([{ code: 'BAD_REQUEST', message: 'Save rejected' }]);
+    contacts = contacts.map((contact) =>
+      contact.id === contactId
+        ? {
+            ...contact,
+            phones: [...new Set(normalized)].map((phone) => ({
+              phone,
+              formatted: phone.replace(
+                /^\+1(\d{3})(\d{3})(\d{4})$/,
+                '+1 $1-$2-$3'
+              ),
+            })),
+          }
+        : contact
+    );
+    return ok(contacts.find((contact) => contact.id === contactId)!);
+  },
   async setContactLinkedin({ contactId, url }) {
     const slug = url
       .trim()
@@ -381,6 +406,7 @@ export const storageServiceClient = {
   | 'setContactName'
   | 'setEmailSync'
   | 'setContactLinkedin'
+  | 'setContactPhones'
   | 'removeContactLinkedin'
 >;
 
@@ -549,6 +575,7 @@ export const useCrmContext = () => ({
   editContactEmail: () => useSetContactEmailMutation(deps),
   editContactCompany: () => useSetContactCompanyMutation(deps),
   editContactLinkedin: () => useSetContactLinkedinMutation(deps),
+  editContactPhones: () => useSetContactPhonesMutation(deps),
   editCompanyDomain: () => useEditCompanyDomainMutation(deps),
   setEmailSync: () => useSetEmailSyncMutation(deps),
   createRecordReferences: (): ItemListSource => ({
@@ -651,3 +678,5 @@ declare global {
     };
   }
 }
+
+export { DEFAULT_ITEM_TYPE } from '@service-storage/itemType';

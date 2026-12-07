@@ -90,6 +90,7 @@ const context: CrmContext = {
   editContactEmail: unused,
   editContactCompany: unused,
   editContactLinkedin: unused,
+  editContactPhones: unused,
   editCompanyDomain: unused,
   hideCompany: unused,
   hideContact: unused,

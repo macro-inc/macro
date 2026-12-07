@@ -193,6 +193,13 @@ impl From<CsvError> for TransferError {
 /// Finds and creates the companies and contacts an import names, as the
 /// viewer.
 pub trait TransferRecords: Send + Sync + 'static {
+    /// Add normalized CSV phone values to visible people without replacing existing values.
+    fn add_contact_phones(
+        &self,
+        viewer: &Viewer,
+        phones: &[(Uuid, phone_number::PhoneNumber)],
+    ) -> impl Future<Output = Result<u64, TransferError>> + Send;
+
     /// Every company id the viewer's team CRM tracks, by each of its domains.
     fn company_domains(
         &self,
