@@ -19,6 +19,7 @@ paths:
   - "apps/web/src/lib/core/component/LexicalMarkdown/builder/types.ts"
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/menu/FloatingFormatMenu.tsx"
   - "apps/web/src/lib/core/component/LexicalMarkdown/component/menu/FloatingLinkMenu.tsx"
+  - "apps/web/src/lib/i18n/locales/en/markdown-editor.ts"
   - "docs/agent-guide/navigation.md"
   - "postmortems/2026/2026-12-06-pr14418-command-k-format-bar-clicks-and-kept-search-for.md"
 severity: user-facing
