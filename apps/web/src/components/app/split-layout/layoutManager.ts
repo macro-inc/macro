@@ -5,6 +5,7 @@ import {
 } from '@app/features/agents-view/core/route';
 import type {
   Entry,
+  LayoutSnapshot,
   NavigationResult,
   PaneArrival,
   PaneId,
@@ -378,6 +379,12 @@ export type SplitManager = {
   readonly splits: Accessor<ReadonlyArray<SplitState>>;
   /** A split's state, including splits of parked panes, which `splits` omits. */
   splitState: (id: SplitId) => SplitState | undefined;
+  /**
+   * `layout` with each entry's captured view state (`useEntryState` slices)
+   * carried in it, so views that unmount and later mount from it (an evicted
+   * desktop tab) come back as they were.
+   */
+  withEntryStates: (layout: LayoutSnapshot) => LayoutSnapshot;
   readonly activeSplitId: Accessor<SplitId | undefined>;
   readonly activeSplit: Accessor<SplitHandle | undefined>;
   /** The split that was active before the active one. */
@@ -2096,12 +2103,32 @@ export function createSplitLayout(
 
   const getVisibleSplits = () => state.splits.filter(onScreen);
 
+  function withEntryStates(layout: LayoutSnapshot): LayoutSnapshot {
+    return {
+      ...layout,
+      panes: layout.panes.map((pane) => {
+        const split = findSplitById(splitOf(pane.pane));
+        if (split) captureCurrentEntryState(split);
+        return {
+          ...pane,
+          entries: pane.entries.map((entry) => {
+            const captured = entryStates.get(entry.id);
+            return captured
+              ? { ...entry, meta: { ...entry.meta, entryState: captured } }
+              : entry;
+          }),
+        };
+      }),
+    };
+  }
+
   return {
     viewState,
     listReturns,
     splits: () => state.splits,
     /** A split's state, whether open or parked. */
     splitState: findSplitById,
+    withEntryStates,
     findOpenView,
     paneShowing,
     registerOpenViews: contentInstances.register,

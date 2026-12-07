@@ -90,7 +90,8 @@ function newUrlTab(url: string, id: DesktopTabId = newTabId()): DesktopTab {
 export type TabLayoutHost = Pick<
   SplitManager,
   'tabTitle' | 'activeSplitId' | 'getSplit' | 'splits' | 'activateSplit'
->;
+> &
+  Partial<Pick<SplitManager, 'withEntryStates'>>;
 
 export type TabManagerOptions = {
   router: SplitRouter;
@@ -308,7 +309,9 @@ export function createTabManager(options: TabManagerOptions) {
     batch(() => {
       for (const tab of evicted) {
         const panes = parkedPanes(tab);
-        const layout = router.layoutSnapshot(panes);
+        // Carry the parked views' state (drafts, scroll) into the capture.
+        const snapshot = router.layoutSnapshot(panes);
+        const layout = manager.withEntryStates?.(snapshot) ?? snapshot;
         setTab({
           ...tab,
           stored: {
