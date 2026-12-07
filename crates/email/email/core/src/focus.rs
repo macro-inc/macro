@@ -32,10 +32,11 @@ pub use calendar::change_subject_pattern;
 pub use importance::importance_at;
 pub use input::{is_dismissive_reply, new_text};
 pub use models::{
-    CalendarNotice, CalendarPart, DueDateInput, DueDateMessage, FocusAnswers, FocusCategory,
-    FocusDates, FocusInbox, FocusInboxOwner, FocusMail, FocusMessage, FocusRecord, FocusSignals,
-    FocusThread, FocusVerdict, ImportanceTrend, SentNote, StaleThread, StoredClassification,
-    ThreadDates, ThreadFocus,
+    CalendarNotice, CalendarPart, CheckOutcome, DueDateInput, DueDateMessage, FocusAnswers,
+    FocusCategory, FocusCheck, FocusDates, FocusInbox, FocusInboxOwner, FocusInboxProgress,
+    FocusMail, FocusMessage, FocusRecord, FocusSignals, FocusThread, FocusVerdict, ImportanceTrend,
+    OwnerRecipients, PagedThread, SentNote, StaleCursor, StalePage, StalePhase, StaleQuery,
+    StaleThread, StoredClassification, ThreadDates, ThreadFocus,
 };
 pub use ports::{
     ClassifierLane, DueDateExtractor, FocusClassifier, FocusClassifierError, FocusEnrollment,

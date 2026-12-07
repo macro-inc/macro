@@ -45,7 +45,7 @@ function TimeZoneChoices(props: {
         />
       </div>
       <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-2 pb-[var(--safe-bottom,0px)]">
-        <Virtualizer data={filtered()} itemSize={56}>
+        <Virtualizer data={filtered()} itemSize={60}>
           {(option) => (
             <PhoneMenuChoice
               label={option.label}

@@ -1,13 +1,13 @@
 # Calendar
 
-Grids/composer. Route: `../calendar-view/`; legacy: `../block-calendar/`.
+Route: `../calendar-view/`; legacy: `../block-calendar/`.
 
 ## Start here
 
 - `context/calendar-navigation-context.tsx` + `core/page-range.ts`: ranges and
   navigation; `hooks/use-calendar-occurrence-data.ts`: occurrence reads.
-- `primitives/create-calendar-composer.ts` + `components/composer/parts/`: one
-  composer model for desktop, agent and phone.
+- `primitives/create-calendar-composer.ts` + `components/composer/rows/`: composer.
+- `components/call/` + `core/calendar-call.ts`: call rows.
 
 ## Gotchas
 
