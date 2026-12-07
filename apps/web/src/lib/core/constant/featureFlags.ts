@@ -653,11 +653,6 @@ export const enableSearchOperators = defineFlag({
   default: onInDev,
 });
 
-export const enableSupportedSoupForeignEntities = defineFlag({
-  key: 'enable-supported-soup-foreign-entities',
-  default: onInDev,
-});
-
 export const enableInboxNotifiedSort = defineFlag({
   key: 'enable-inbox-notified-sort',
   env: 'ENABLE_INBOX_NOTIFIED_SORT',
