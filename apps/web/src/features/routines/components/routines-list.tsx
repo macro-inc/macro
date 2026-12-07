@@ -14,20 +14,21 @@ import { Button, Tabs, ToggleSwitch } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
-  createEffect,
+  type Component,
+  children,
   createSignal,
   For,
   type JSX,
   Match,
-  on,
+  type ParentProps,
   Show,
   type Signal,
   Switch,
 } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import type { RoutineTemplate } from '../core/routine-templates';
 import type { RoutineRow } from '../core/types';
 import type { RoutineListTab } from '../routine-navigation';
-import { MobileRoutinesListLayout } from '../views/mobile/routines-list-header';
 import {
   RoutineCardGrid,
   RoutineCardSections,
@@ -50,13 +51,25 @@ export type RoutinesDiscoverHost = {
 export type RoutinesDiscover = {
   /** The row above the list on All; `openDiscover` switches to Discover. */
   row(openDiscover: () => void, host: RoutinesDiscoverHost): JSX.Element;
-  /** Discover in place of the list, narrowed by the list's search. */
+  /**
+   * Discover in place of the list, narrowed by the list's search. What it
+   * shows counts as seen.
+   */
   page(search: Accessor<string>): JSX.Element;
   /** Discover has something the person hasn't seen there. */
   unseen(): boolean;
-  /** Discover was opened or left, so what it shows has been seen. */
-  onSeen(): void;
 };
+
+/** The touch list's frame: its header, tabs, search and New button. */
+export type RoutinesListMobileLayoutProps = ParentProps<{
+  leading?: JSX.Element;
+  discover: boolean;
+  tab: RoutineListTab;
+  search: Signal<string>;
+  onTabChange(tab: RoutineListTab): void;
+  onCreate(): void;
+  registerSearchFocus?: (focus: () => void) => void;
+}>;
 
 type Group = {
   key: 'activity' | 'schedule';
@@ -69,6 +82,8 @@ export function RoutinesList(props: {
   loading: boolean;
   error: boolean;
   pendingId?: string;
+  /** Frames the list on touch; touch shows the bare list without one. */
+  mobileLayout?: Component<RoutinesListMobileLayoutProps>;
   mobileLeading?: JSX.Element;
   /** Kept by the host while the selected routine replaces the list. */
   search?: Signal<string>;
@@ -102,12 +117,6 @@ export function RoutinesList(props: {
     if (props.onTabChange) props.onTabChange(next);
     else setLocalTab(next);
   };
-  createEffect(
-    on(showing, (next, previous) => {
-      if (next === 'discover' || previous === 'discover')
-        props.discover?.onSeen();
-    })
-  );
   let list: HTMLDivElement | undefined;
   const matches = (row: RoutineRow) =>
     (!enabledOnly() || row.enabled) &&
@@ -116,11 +125,7 @@ export function RoutinesList(props: {
       .includes(search().trim().toLowerCase());
   // A routine shows for its own match or for one of what its runs created.
   const filtered = () =>
-    props.rows.filter(
-      (row) =>
-        (!enabledOnly() || row.enabled) &&
-        (matches(row) || row.children.some(matches))
-    );
+    props.rows.filter((row) => matches(row) || row.children.some(matches));
   const groups = (): Group[] =>
     (['activity', 'schedule'] as const)
       .map((key) => ({
@@ -207,6 +212,13 @@ export function RoutinesList(props: {
             </Button>
           </div>
         </Show>
+        <Show when={desktop}>
+          <ComposerSlot
+            hidden={showing() !== 'all' || Boolean(search().trim())}
+          >
+            {props.composer}
+          </ComposerSlot>
+        </Show>
         <Show
           when={showing() === 'discover' && props.discover}
           fallback={
@@ -235,17 +247,22 @@ export function RoutinesList(props: {
       <Show
         when={!isTouchDevice()}
         fallback={
-          <MobileRoutinesListLayout
-            leading={props.mobileLeading}
-            discover={Boolean(props.discover)}
-            tab={showing()}
-            onTabChange={setShow}
-            search={searchState}
-            registerSearchFocus={props.registerSearchFocus}
-            onCreate={props.onCreate}
-          >
-            {body(false)}
-          </MobileRoutinesListLayout>
+          <Show when={props.mobileLayout} fallback={body(false)}>
+            {(layout) => (
+              <Dynamic
+                component={layout()}
+                leading={props.mobileLeading}
+                discover={Boolean(props.discover)}
+                tab={showing()}
+                onTabChange={setShow}
+                search={searchState}
+                registerSearchFocus={props.registerSearchFocus}
+                onCreate={props.onCreate}
+              >
+                {body(false)}
+              </Dynamic>
+            )}
+          </Show>
         }
       >
         <ListHeader
@@ -291,7 +308,6 @@ type ListBodyProps = {
   onCreate: () => void;
   onOpen: (id: string, history?: boolean) => void;
   onToggle: (row: RoutineRow) => void;
-  composer?: JSX.Element;
   menu?: RoutineRowMenuActions;
   templates?: RoutineTemplate[];
   onTemplate?: (template: RoutineTemplate) => void;
@@ -321,6 +337,21 @@ function RoutinesAbove(props: ListBodyProps) {
       }
     >
       {(discover) => discover().row(props.onOpenDiscover, props.discoverHost)}
+    </Show>
+  );
+}
+
+/**
+ * The draft form above All. Searching or Discover hides it without removing
+ * it, so a draft under way carries on.
+ */
+function ComposerSlot(props: { hidden: boolean; children?: JSX.Element }) {
+  const composer = children(() => props.children);
+  return (
+    <Show when={composer()}>
+      <div class="mb-7" hidden={props.hidden}>
+        {composer()}
+      </div>
     </Show>
   );
 }
@@ -364,7 +395,6 @@ function RoutineCardsPage(props: ListBodyProps) {
       class="flex min-w-0 flex-col gap-7 outline-none"
     >
       <Show when={props.desktop && !props.search.trim()}>
-        {props.composer}
         <RoutinesAbove {...props} />
       </Show>
       <section

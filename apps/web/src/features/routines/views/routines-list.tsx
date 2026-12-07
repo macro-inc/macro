@@ -12,6 +12,7 @@ import type { RoutineRow } from '../core/types';
 import { createRoutineRows } from '../primitives/routines-list';
 import type { RoutineListTab } from '../routine-navigation';
 import { toggleRoutine } from '../routine-toggle';
+import { MobileRoutinesListLayout } from './mobile/routines-list-header';
 
 export function RoutinesListView(props: {
   source: RoutineListSource;
@@ -44,6 +45,7 @@ export function RoutinesListView(props: {
     toggleRoutine(props.source, row, { undo: !isTouchDevice() });
   return (
     <RoutinesList
+      mobileLayout={MobileRoutinesListLayout}
       mobileLeading={props.mobileLeading}
       search={props.search}
       registerSearchFocus={props.registerSearchFocus}

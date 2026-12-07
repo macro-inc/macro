@@ -233,6 +233,38 @@ describe('routines list', () => {
     expect(screen.queryByRole('region', { name: 'Templates' })).toBeNull();
   });
 
+  it('keeps a draft being written while a search or Discover hides it', () => {
+    setup({
+      composer: <input aria-label="Describe a routine" />,
+      discover: {
+        row: () => null,
+        page: () => <p>Discover page</p>,
+        unseen: () => false,
+      },
+    });
+    const field = screen.getByRole('textbox', {
+      name: 'Describe a routine',
+    }) as HTMLInputElement;
+    fireEvent.input(field, { target: { value: 'Sum up my inbox' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search routines' }));
+    fireEvent.input(screen.getByRole('searchbox'), {
+      target: { value: 'invoice' },
+    });
+    expect(
+      screen.queryByRole('textbox', { name: 'Describe a routine' })
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close search' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Discover' }));
+    expect(
+      screen.queryByRole('textbox', { name: 'Describe a routine' })
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: /^All/ }));
+    expect(screen.getByRole('textbox', { name: 'Describe a routine' })).toBe(
+      field
+    );
+    expect(field.value).toBe('Sum up my inbox');
+  });
+
   it('opens a blank routine without a templates section', () => {
     const props = setup();
     fireEvent.click(screen.getByRole('button', { name: 'Create routine' }));
@@ -242,7 +274,6 @@ describe('routines list', () => {
 
   describe('with suggestions', () => {
     function withDiscover(unseen = true) {
-      const onSeen = vi.fn();
       const discover: RoutinesDiscover = {
         row: (openDiscover) => (
           <section aria-label="Suggested for you">
@@ -253,14 +284,12 @@ describe('routines list', () => {
         ),
         page: (search) => <p>Discover page, search “{search()}”</p>,
         unseen: () => unseen,
-        onSeen,
       };
-      const props = setup({
+      return setup({
         discover,
         templates: featuredTemplates(TEST_CATALOG, true),
         onTemplate: vi.fn(),
       });
-      return { props, onSeen };
     }
 
     it('shows one row of them above the list instead of the templates', () => {
@@ -277,15 +306,14 @@ describe('routines list', () => {
       ).toBeTruthy();
     });
 
-    it('opens Discover from its tab or the row, in place of the list, marking it seen', () => {
-      const { onSeen } = withDiscover();
+    it('opens Discover from its tab or the row, in place of the list', () => {
+      withDiscover();
       fireEvent.click(screen.getByRole('button', { name: '10 more' }));
       expect(
         screen.getByRole('radio', { name: 'Discover', checked: true })
       ).toBeTruthy();
       expect(screen.getByText('Discover page, search “”')).toBeTruthy();
       expect(screen.queryByRole('region', { name: 'Routines' })).toBeNull();
-      expect(onSeen).toHaveBeenCalledOnce();
       // The list's search narrows Discover too.
       fireEvent.click(screen.getByRole('button', { name: 'Search routines' }));
       fireEvent.input(screen.getByRole('searchbox'), {
@@ -293,7 +321,6 @@ describe('routines list', () => {
       });
       expect(screen.getByText('Discover page, search “inbox”')).toBeTruthy();
       fireEvent.click(screen.getByRole('radio', { name: /^All/ }));
-      expect(onSeen).toHaveBeenCalledTimes(2);
       expect(screen.getByRole('region', { name: 'Routines' })).toBeTruthy();
     });
 
@@ -391,7 +418,6 @@ describe('routines list', () => {
     });
 
     it('starts someone with no routines from a new one or Discover', () => {
-      const openDiscover = vi.fn();
       const discover: RoutinesDiscover = {
         row: (open) => (
           <button type="button" onClick={open}>
@@ -400,7 +426,6 @@ describe('routines list', () => {
         ),
         page: () => <p>Discover page</p>,
         unseen: () => false,
-        onSeen: openDiscover,
       };
       const props = setup({ rows: [], discover });
       expect(

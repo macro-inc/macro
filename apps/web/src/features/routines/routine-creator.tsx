@@ -37,6 +37,9 @@ export function RoutineCreator(
   const hasPaidAccess = useHasPaidAccess();
   const defaultModel = () => defaultModelForPlan(hasPaidAccess());
   const background = useFeatureFlag(enableRoutineBackgroundDrafts);
+  const starterTemplates = useFeatureFlag(enableRoutineStarterTemplates);
+  const catalog = useRoutineCatalog();
+  const suggestionsEnabled = useRoutineSuggestionsEnabled();
   // The page reads its first draft from the unsent-draft store.
   const open = () => {
     panel.handle.close();
@@ -55,34 +58,34 @@ export function RoutineCreator(
     start(asked ? { ...draft, description: asked } : draft);
   };
 
-  const desktopView = (slots: CreatorSlots) => {
-    const templates = useFeatureFlag(enableRoutineStarterTemplates);
-    const catalog = useRoutineCatalog();
-    const suggestionsEnabled = useRoutineSuggestionsEnabled();
-    const browseDiscover = () => {
-      panel.handle.close();
-      layout.openWithSplit(routineContent(), {
-        activate: true,
-        search: { [routineListSearch.namespace]: { tab: ['discover'] } },
-      });
-    };
-    return (
-      <RoutineCreatorView
-        templates={
-          templates().enabled ? availableTemplates(catalog(), true) : []
-        }
-        describe={slots.describe()}
-        drafting={slots.drafting}
-        onBrowseDiscover={suggestionsEnabled() ? browseDiscover : undefined}
-        onStartFresh={startFresh}
-        onTemplate={(template) => start(newRoutineDraft(template, context()))}
-        onClose={() => panel.handle.close()}
-      />
-    );
+  // Discover is where the whole template library is.
+  const browseDiscover = () => {
+    panel.handle.close();
+    layout.openWithSplit(routineContent(), {
+      activate: true,
+      search: { [routineListSearch.namespace]: { tab: ['discover'] } },
+    });
   };
 
   const view = (slots: CreatorSlots) => (
-    <Show when={isTouchDevice()} fallback={desktopView(slots)}>
+    <Show
+      when={isTouchDevice()}
+      fallback={
+        <RoutineCreatorView
+          templates={
+            starterTemplates().enabled
+              ? availableTemplates(catalog(), true)
+              : []
+          }
+          describe={slots.describe()}
+          drafting={slots.drafting}
+          onBrowseDiscover={suggestionsEnabled() ? browseDiscover : undefined}
+          onStartFresh={startFresh}
+          onTemplate={(template) => start(newRoutineDraft(template, context()))}
+          onClose={() => panel.handle.close()}
+        />
+      }
+    >
       <MobileRoutineCreatorView
         describe={slots.describe()}
         drafting={slots.drafting}

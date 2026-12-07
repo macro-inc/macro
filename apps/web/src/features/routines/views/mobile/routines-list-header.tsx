@@ -20,13 +20,9 @@ import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { Button, CommandMenuSearchInput } from '@ui';
-import {
-  type JSX,
-  type ParentProps,
-  Show,
-  type Signal,
-  untrack,
-} from 'solid-js';
+import { Show, type Signal, untrack } from 'solid-js';
+import { isComposing } from '../../components/composing';
+import type { RoutinesListMobileLayoutProps } from '../../components/routines-list';
 import type { RoutineListTab } from '../../routine-navigation';
 
 function RoutineSearchField(props: {
@@ -79,12 +75,7 @@ function RoutineSearchField(props: {
           event.currentTarget.select();
         }}
         onKeyDown={(event) => {
-          if (
-            event.key === 'Enter' &&
-            !event.isComposing &&
-            event.keyCode !== 229
-          )
-            input?.blur();
+          if (event.key === 'Enter' && !isComposing(event)) input?.blur();
         }}
       />
     </MobileListSearchField>
@@ -127,17 +118,7 @@ export function MobileRoutinesCreateAction(props: { onCreate(): void }) {
 }
 
 /** The collection header follows Inbox: pills give way to search in place. */
-export function MobileRoutinesListLayout(
-  props: ParentProps<{
-    leading?: JSX.Element;
-    discover: boolean;
-    tab: RoutineListTab;
-    search: Signal<string>;
-    onTabChange(tab: RoutineListTab): void;
-    onCreate(): void;
-    registerSearchFocus?: (focus: () => void) => void;
-  }>
-) {
+export function MobileRoutinesListLayout(props: RoutinesListMobileLayoutProps) {
   const panel = useSplitPanel();
   const [search, setSearch] = props.search;
   const searchPage = createMobileListSearch({
