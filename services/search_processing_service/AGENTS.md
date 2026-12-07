@@ -6,7 +6,7 @@ Read [README](README.md) for delivery, indexing fences, rollout and backfills.
 ## Checks
 
 - `cargo test -p search_processing_service --no-default-features --features processing,service`
-- `cargo test -p agent_fold`, `cargo test -p opensearch_client`; with local
+- `cargo test -p agent_fold_core -p agent_fold_inbound -p opensearch_client`; with local
   OpenSearch on port 9200, `empty_index_accepts_both_authors -- --ignored`.
 
 ## Gotchas

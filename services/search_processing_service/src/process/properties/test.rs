@@ -135,7 +135,7 @@ async fn an_email_thread_property_change_never_updates_by_query(pool: sqlx::PgPo
     assert!(requests.lock().unwrap().is_empty());
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn custom_task_completion_is_indexed_on_property_update(pool: sqlx::PgPool) {
     let task_id = "01980000-0000-7000-8000-00000000ca2e";
     let status_id = uuid::Uuid::from_u128(0x99);
@@ -173,7 +173,7 @@ async fn custom_task_completion_is_indexed_on_property_update(pool: sqlx::PgPool
     );
     assert_eq!(body["doc"]["properties"][0]["status_category"], "completed");
     let batch =
-        properties::outbound::entity_properties_get_query::get_entity_properties_for_index_batch(
+        properties_outbound::entity_properties_get_query::get_entity_properties_for_index_batch(
             &pool,
             &[task_id.to_string()],
             EntityType::Task,
@@ -191,7 +191,7 @@ async fn custom_task_completion_is_indexed_on_property_update(pool: sqlx::PgPool
     )
     .execute(&pool).await.unwrap();
     let unknown =
-        properties::outbound::entity_properties_get_query::get_entity_properties_for_index(
+        properties_outbound::entity_properties_get_query::get_entity_properties_for_index(
             &pool,
             task_id,
             EntityType::Task,

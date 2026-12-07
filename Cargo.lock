@@ -10427,6 +10427,7 @@ dependencies = [
  "model_owner",
  "permissions_types",
  "pptx_native_engine",
+ "properties_types",
  "redis",
  "reqwest 0.13.4",
  "rootcause",

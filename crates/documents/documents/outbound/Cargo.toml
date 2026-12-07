@@ -72,6 +72,7 @@ bot_id = { workspace = true, features = ["test-utils"] }
 macro_db_migrator = { workspace = true }
 macro_env_var = { workspace = true }
 mockall = { workspace = true }
+properties_types = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "test-util"] }
 wiremock = { workspace = true }
