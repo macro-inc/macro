@@ -1,23 +1,32 @@
 # Presentation editor browser fixture
 
 This entry mounts the real `PptxEditor` with the wasm engine in its module
-worker, over decks from `crates/pptx_engine/tests/corpus`. It loads no
+worker, over decks from `crates/engines/pptx/pptx_engine/tests/corpus`. It loads no
 authentication, document storage, or product routes: saves are kept in memory
 and exposed to tests. It verifies the editor and engine integration, not
 storage or permissions.
 
 From `apps/web` (build the engine first with `just ensure-pptx-engine-wasm`):
+it rebuilds when the engine's sources, `Cargo.lock`, toolchain or build flags
+differ from what the wasm was built from, by content (`input-key.txt` beside
+the wasm), and the suite refuses to start against a wasm built from anything
+else (`wasm-check.ts`).
 
 ```sh
 bunx vite --config src/features/block-pptx/browser-test/vite.config.ts
 ```
 
-Open `http://127.0.0.1:3018/?deck=generated/kitchen-sink-financial.pptx`. The
+Open `http://127.0.0.1:3018/?deck=generated/kitchen-sink-financial.pptx`
+(`PPTX_BROWSER_PORT` picks another port, for the server and the tests). The
 header switches between corpus decks or opens a local `.pptx`. Query
 parameters: `readonly` for a viewer, `autosave=<ms>` (`0` saves only on
 demand), `collab` to open the deck over a local Loro document with the app's
-collaborative engine and undo history (no sync service), `theme=<name>`
-(`Macro Light`, `Macro Dark`) to draw in a theme. The editor renders
+collaborative engine and undo history (no sync service; `collab=2` shares
+slide text as rich text, format 2, and `pptxFixture.remoteInsert` types in
+it as another person would), `theme=<name>`
+(`Macro Light`, `Macro Dark`) to draw in a theme, `googleFonts` to download
+the fonts the deck names (and picked ones) from Google Fonts, as the app does
+(off by default so the regressions stay offline). The editor renders
 under a `<Suspense>`, as split-layout mounts the block in the app, so a
 resource read that would suspend the whole block shows up here too: read
 resources through `createSettledResource`. Test-only `window.pptxFixture`:
@@ -31,10 +40,12 @@ resources through `createSettledResource`. Test-only `window.pptxFixture`:
   stores it without telling the editor;
 - `storedOutline()`: the stored copy's outline.
 
-Run the browser regressions (the configuration starts or reuses the fixture):
+Run the browser regressions from `apps/web`; the recipe builds the engine and
+the sync Worker first when their sources changed, and the configuration starts
+or reuses the fixture. Arguments pass through to Playwright:
 
 ```sh
-bunx playwright test --config src/features/block-pptx/browser-test/playwright.config.ts
+just test-pptx-browser            # or: just test-pptx-browser pptx-ribbon --headed
 ```
 
 `pptx-a11y.browser.e2e.ts` runs axe-core (injected into the page) over the
@@ -46,7 +57,8 @@ with its reason. `pptx-keyboard.browser.e2e.ts` covers keyboard focus
 They cover the slide show staying full screen as it resizes, builds, and
 advances (`pptx-present.browser.e2e.ts`), rendering (thumbnails, native charts, real-world decks), typing
 with undo and autosave, selecting text by click, double-click, triple-click,
-drag, Shift and Ctrl+A (`pptx-text-selection.browser.e2e.ts`), dragging and
+drag, Shift and Ctrl+A (`pptx-text-selection.browser.e2e.ts`), two people
+typing in one shared text (`pptx-shared-text.browser.e2e.ts`), dragging and
 resizing, panning a zoomed stage with the middle button or Space and a drag
 (`pptx-pan.browser.e2e.ts`), the handles' rotate and resize cursors, also on a
 rotated shape and while dragged (`pptx-cursors.browser.e2e.ts`), inserting
@@ -66,20 +78,34 @@ split buttons; a tab too wide steps groups down from the right (small
 buttons, icons, then one button that opens the group), and Show tabs only
 (Ctrl+F1) opens the body over the slide. The same file checks that View ▸
 Zoom shows the zoom the slide is drawn at under Fit and steps from it.
-`pptx-ribbon-menus.browser.e2e.ts` opens every ribbon dropdown. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
+`pptx-ribbon-menus.browser.e2e.ts` opens every ribbon dropdown.
+`pptx-dialog-close.browser.e2e.ts` closes a dialog in the task that opened
+it: a presentation dialog, and the fixture's `openAnimatedDialog`, which
+plays the shared desktop open animation the editor's own dialogs skip. Either
+must be gone at once, the page taking the next click.
+`pptx-shortcuts.browser.e2e.ts` presses PowerPoint's shortcuts twice: on a
+desktop, through the app's hotkey root (the fixture mounts it as the app
+does), and on a touch tablet, where the root is off and the editor runs the
+same table itself. `pptx-keytips.browser.e2e.ts` taps Alt and F10 and types
+KeyTips down to a command, a field, and a menu. `pptx-ribbon-sheet.browser.e2e.ts`
+taps a split command in the phone sheet (`sheet.html`, the real `RibbonSheet`
+and `RibbonSplitButton`): one tile, whose menu leads with the command. The
+real-world decks (`corpus/wild/`) are in Git LFS: run `git lfs pull` if they
+open as an invalid zip archive. Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH`
 when the bundled browser is not installed. Failure traces and screenshots stay
 in the ignored `test-results/` folder.
+
+`/ai-tool-rows.html` mounts the chat rows of `RenderPresentation` and
+`EditPresentation` results; its test answers the deck render route with
+generated PNGs and checks the rows load slide images only from that route.
 
 ## Collaboration
 
 `collaboration.browser.e2e.ts` opens several people (each on its own
 `<name>.localhost` origin) on one deck over the real sync service: the
-compiled Rust sync Worker in Miniflare (`sync-server.ts`). Build the Worker
-once before running it:
-
-```sh
-(\cd services/sync_service && just worker-build)
-```
+compiled Rust sync Worker in Miniflare (`sync-server.ts`), which
+`just ensure-sync-worker` (run by `just test-pptx-browser`) builds into
+`services/sync_service/build`.
 
 It covers live edits and selections, concurrent edits to one slide, slides
 added at the same time, undo of only your own change, a late joiner, and an
@@ -93,3 +119,16 @@ status, peers, shared entries, and the latest stored version's outline.
 `sync-server.ts`), which refuses a save based on an older version as the
 storage service does; `externalEdit` then stores a version as an agent's edit
 does, and `autosave=<ms>` saves to it.
+
+## In CI
+
+`Main Tests` runs the suite (`Presentation Browser Tests` in
+`web-app-tests.yml`) after a push to `main` that changes the editor, the
+engine crate or its web wrapper, the sync Worker or the collaboration package
+(`pptx_changed` in `tooling/xtask/crates/xtask_workflows/src/workflows/web_app_check_main.rs`),
+and nightly. Pull request CI doesn't run it: run `just test-pptx-browser`
+before merging a change to any of those. The job reuses the engine wasm and
+the Worker from its cache volume (`scripts/cached-wasm-build.sh`), so it
+compiles them only when their inputs changed, and pulls only the `wild/` decks
+from LFS. A failing run keeps the failed tests' traces and screenshots as the
+`pptx-browser-test-results` artifact.

@@ -4,11 +4,17 @@
  * properties_service
  * OpenAPI spec version: 0.1.0
  */
+import type { SetEntityPropertyRequestAddIds } from './setEntityPropertyRequestAddIds';
+import type { SetEntityPropertyRequestRemoveIds } from './setEntityPropertyRequestRemoveIds';
 import type { SetEntityPropertyRequestValue } from './setEntityPropertyRequestValue';
 
 /**
  * Type-safe request for setting entity property values.
  */
 export interface SetEntityPropertyRequest {
+  /** Task dependencies to add to the currently stored relationships. */
+  add_ids?: SetEntityPropertyRequestAddIds;
+  /** Task dependencies to remove from the currently stored relationships. */
+  remove_ids?: SetEntityPropertyRequestRemoveIds;
   value?: SetEntityPropertyRequestValue;
 }

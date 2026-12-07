@@ -11,6 +11,8 @@ use utoipa::OpenApi;
         super::axum_router::set_host_limits,
         super::axum_router::goldens,
         super::axum_router::build_golden,
+        super::axum_router::golden_usage,
+        super::axum_router::delete_golden,
         super::axum_router::images,
         super::axum_router::stage_image,
         super::axum_router::list,

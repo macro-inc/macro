@@ -4,7 +4,8 @@
  *
  * The engine renders; this primitive decides what to ask for. While a shape
  * is dragged or typed into, the stage shows two layers (everything else, and
- * the shape alone) so feedback never waits for a full-slide render.
+ * the shape alone, with the shapes above it on top) so feedback never waits
+ * for a full-slide render.
  */
 
 import type { RenderTrace } from '@core/pptx-engine/telemetry';
@@ -33,8 +34,10 @@ import {
   lineEdge,
   logicalArrow,
   moveHorizontal,
+  moveParagraph,
   moveVertical,
   moveWord,
+  orderRange,
   positionAt,
   type SelectUnit,
   textEnd,
@@ -139,10 +142,15 @@ interface TextStep {
 export interface StageImages {
   /** The whole slide. */
   base?: ImageBitmap;
-  /** Everything but the active shape (while dragging or editing). */
+  /**
+   * What is under the active shape (while dragging or editing); everything
+   * but it when `front` is absent.
+   */
   backdrop?: ImageBitmap;
   /** The active shape alone. */
   layer?: ImageBitmap;
+  /** The shapes above the active one, drawn over it so it keeps its place. */
+  front?: ImageBitmap;
   /** Offset of `layer` in points (move drags). */
   layerOffset: Point;
 }
@@ -221,7 +229,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
 
   const replaceImages = (next: Partial<StageImages>) =>
     setImages((current) => {
-      for (const key of ['base', 'backdrop', 'layer'] as const) {
+      for (const key of ['base', 'backdrop', 'layer', 'front'] as const) {
         if (key in next && current[key] && current[key] !== next[key])
           current[key]?.close();
       }
@@ -256,6 +264,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
               base: bitmap,
               backdrop: undefined,
               layer: undefined,
+              front: undefined,
               layerOffset: { x: 0, y: 0 },
             }
       );
@@ -284,25 +293,87 @@ export function createSlideEditor(options: SlideEditorOptions) {
     )
   );
 
+  /**
+   * The active shape's layer, and with `withBackdrop` what goes around it:
+   * the slide under it and, for a top-level shape, the shapes above it, so a
+   * shape low in the stack (a full-slide box) does not cover the rest.
+   */
+  /** Counts full layer renders (with what surrounds the shape). */
+  let layersRequest = 0;
   async function renderLayers(shape: number, withBackdrop: boolean) {
+    const request = withBackdrop ? ++layersRequest : layersRequest;
     const s = untrack(slide);
     const width = untrack(options.renderWidth);
     if (!s || width <= 0) return;
-    const [backdrop, layer] = await Promise.all([
-      withBackdrop
-        ? queue.urgent(() =>
-            engine.renderLayer(s.index, width, 'without', shape, STAGE_RENDER)
-          )
-        : undefined,
+    const at = s.shapes.findIndex((x) => x.id === shape);
+    const renderSpan = engine.renderSpan;
+    const split = withBackdrop && at >= 0 && !!renderSpan;
+    const around = async () => {
+      if (!withBackdrop) return {};
+      if (!split || !renderSpan) {
+        const backdrop = await queue.urgent(() =>
+          engine.renderLayer(s.index, width, 'without', shape, STAGE_RENDER)
+        );
+        return { backdrop, front: undefined };
+      }
+      const above = at < s.shapes.length - 1;
+      const [backdrop, front] = await Promise.all([
+        queue.urgent(() =>
+          renderSpan(s.index, width, 0, at, true, STAGE_RENDER)
+        ),
+        above
+          ? queue.urgent(() =>
+              renderSpan(
+                s.index,
+                width,
+                at + 1,
+                s.shapes.length,
+                false,
+                STAGE_RENDER
+              )
+            )
+          : undefined,
+      ]);
+      return { backdrop, front };
+    };
+    const [images, layer] = await Promise.all([
+      around(),
       queue.urgent(() =>
         engine.renderLayer(s.index, width, 'only', shape, STAGE_RENDER)
       ),
     ]);
-    replaceImages(withBackdrop ? { backdrop, layer } : { layer });
+    // A later full render (a fresher outline) wins over one still in flight.
+    if (withBackdrop && request !== layersRequest) {
+      for (const bitmap of [layer, ...Object.values(images)]) bitmap?.close();
+      return;
+    }
+    replaceImages({ ...images, layer });
   }
 
+  // The split around the edited shape follows the slide's shapes: one added
+  // or reordered by someone else lands in the outline after their change
+  // arrives, so the layers are redrawn once it does.
+  createEffect(
+    on(
+      () =>
+        slide()
+          ?.shapes.map((x) => x.id)
+          .join(','),
+      () => {
+        const edit = untrack(editing);
+        if (edit) fireAndForget(renderLayers(edit.shape, true), 'pptx-editor');
+      },
+      { defer: true }
+    )
+  );
+
   onCleanup(() =>
-    replaceImages({ base: undefined, backdrop: undefined, layer: undefined })
+    replaceImages({
+      base: undefined,
+      backdrop: undefined,
+      layer: undefined,
+      front: undefined,
+    })
   );
 
   // ---- selection ----------------------------------------------------------
@@ -428,6 +499,8 @@ export function createSlideEditor(options: SlideEditorOptions) {
     });
   }
 
+  let selectionRevision = 0;
+
   /**
    * Pointer down on the slide (not on a handle). `clicks` counts a double
    * (2) or triple (3) click: in text being edited they select the word or
@@ -445,6 +518,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
       // Shift extends by characters, however quickly it follows a press.
       const unit = opts.shift ? 'char' : unitForClicks(opts.clicks);
       if (inside && !edit.layout && loadingShape === edit.shape) {
+        selectionRevision++;
         // A Shift-click extends the press editing started from; any other
         // press (the third of a fast triple-click) replaces it.
         pendingPress =
@@ -456,6 +530,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
       if (inside && edit.layout) {
         const pos = positionAt(edit.layout, at);
         if (pos) {
+          selectionRevision++;
           if (opts.shift) {
             setEditingSelection({ anchor: edit.selection.anchor, focus: pos });
             textDrag = {
@@ -470,6 +545,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
         }
         return;
       }
+      selectionRevision++;
       stopEditing();
     }
     const hit = hitTest(shapes(), at);
@@ -513,16 +589,19 @@ export function createSlideEditor(options: SlideEditorOptions) {
     const edit = editing();
     if (edit && !edit.layout && pendingPress?.pressed) {
       // Applied once the layout lands (`firstSelection`).
+      selectionRevision++;
       if (pendingPress.extend) pendingPress.extend = at;
       else pendingPress.to = at;
       return;
     }
     if (edit && textDrag && edit.layout) {
       const pos = positionAt(edit.layout, at);
-      if (pos)
+      if (pos) {
+        selectionRevision++;
         setEditingSelection(
           extendSelection(edit.layout, textDrag.start, pos, textDrag.unit)
         );
+      }
       return;
     }
     const d = drag();
@@ -713,16 +792,24 @@ export function createSlideEditor(options: SlideEditorOptions) {
     );
     // Several shapes moved together render with the base image until saved.
     if (d.shape === undefined)
-      replaceImages({ backdrop: undefined, layer: undefined });
+      replaceImages({
+        backdrop: undefined,
+        layer: undefined,
+        front: undefined,
+      });
     await session.apply(ops);
   }
 
   function cancelDrag() {
-    setDrag(null);
     setGuides(null);
+    // No drag under way (a touch press handed to a word hold, say): the
+    // layers belong to the text being edited and stay.
+    if (!drag()) return;
+    setDrag(null);
     replaceImages({
       backdrop: undefined,
       layer: undefined,
+      front: undefined,
       layerOffset: { x: 0, y: 0 },
     });
   }
@@ -820,7 +907,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
   async function startEditing(
     shapeId: number,
     at?: Point,
-    cell?: { ref: CellRef; bounds: Box },
+    cell?: { ref: CellRef; bounds: Box; selectAll?: boolean },
     unit: SelectUnit = 'char',
     held = false
   ) {
@@ -830,6 +917,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
     pendingPress = at ? { shape: shapeId, at, unit, pressed: held } : null;
     loadingShape = shapeId;
     const started = ++editSession;
+    expecting = null;
     batch(() => {
       setSelectedIds([shapeId]);
       setDrag(null);
@@ -856,7 +944,11 @@ export function createSlideEditor(options: SlideEditorOptions) {
       // loaded: the newer session applies its own layout.
       if (editSession !== started) return;
       const press = finishLoading(shapeId);
-      const selection = firstSelection(layout, press, !!cell);
+      const selection = firstSelection(
+        layout,
+        press,
+        cell && !cell.selectAll ? 'end' : 'all'
+      );
       setEditing((e) =>
         e && e.shape === shapeId && sameCell(e.cell, cell?.ref)
           ? { ...e, layout, selection }
@@ -877,13 +969,13 @@ export function createSlideEditor(options: SlideEditorOptions) {
   }
 
   /**
-   * Where editing starts: the press's unit, the end of a table cell's text,
-   * or all of a shape's text.
+   * Where editing starts: the press's unit, else the end of the text or all
+   * of it (a shape's text, or a cell Tab moved into).
    */
   function firstSelection(
     layout: TextLayoutInfo | null,
     press: Omit<PendingPress, 'shape'> | null,
-    inCell: boolean
+    otherwise: 'end' | 'all'
   ): TextSelection {
     const start = { paragraph: 0, offset: 0 };
     if (!layout) return { anchor: start, focus: start };
@@ -907,7 +999,8 @@ export function createSlideEditor(options: SlideEditorOptions) {
       if (press.pressed) textDrag = { start: range, unit: press.unit };
       return first;
     }
-    if (inCell) return { anchor: textEnd(layout), focus: textEnd(layout) };
+    if (otherwise === 'end')
+      return { anchor: textEnd(layout), focus: textEnd(layout) };
     return selectAll_(layout);
   }
 
@@ -924,45 +1017,55 @@ export function createSlideEditor(options: SlideEditorOptions) {
   }
 
   // Coalesced refresh of the edited shape's layout and layer after a change.
-  let refreshing = false;
+  // A call during a refresh runs it once more and resolves with it, so its
+  // caller gets a layout that includes its own change.
+  let refreshing: Promise<void> | null = null;
   let refreshAgain = false;
-  async function refreshEditing() {
+  function refreshEditing(): Promise<void> {
     if (refreshing) {
       refreshAgain = true;
-      return;
+      // The refresh's starter reports a failure; joiners only wait for it.
+      return refreshing.catch(() => {});
     }
-    refreshing = true;
-    try {
-      do {
-        refreshAgain = false;
-        const edit = editing();
-        if (!edit) break;
-        const [layout] = await Promise.all([
-          engine.textLayout(index(), edit.shape, edit.cell).catch(() => null),
-          renderLayers(edit.shape, false),
-        ]);
-        // A layout fetched while later keystrokes are still in flight is
-        // older than the caret; clamping against it would move the caret back.
-        const settled = pendingTextOps === 0;
-        setEditing((e) =>
-          e && e.shape === edit.shape && sameCell(e.cell, edit.cell)
-            ? {
-                ...e,
-                layout,
-                selection:
-                  layout && settled
-                    ? {
-                        anchor: clampPos(layout, e.selection.anchor),
-                        focus: clampPos(layout, e.selection.focus),
-                      }
-                    : e.selection,
-              }
-            : e
-        );
-      } while (refreshAgain);
-    } finally {
-      refreshing = false;
-    }
+    const run = async () => {
+      // Started after `refreshing` is set, so the reset below always follows it.
+      await Promise.resolve();
+      try {
+        do {
+          refreshAgain = false;
+          const edit = editing();
+          if (!edit) break;
+          const [layout] = await Promise.all([
+            engine.textLayout(index(), edit.shape, edit.cell).catch(() => null),
+            renderLayers(edit.shape, false),
+          ]);
+          // A layout fetched while later keystrokes are still in flight is
+          // older than the caret; clamping against it would move the caret back.
+          const settled = pendingTextOps === 0;
+          setEditing((e) =>
+            e && e.shape === edit.shape && sameCell(e.cell, edit.cell)
+              ? {
+                  ...e,
+                  layout,
+                  selection:
+                    layout && settled
+                      ? {
+                          anchor: clampPos(layout, e.selection.anchor),
+                          focus: clampPos(layout, e.selection.focus),
+                        }
+                      : e.selection,
+                }
+              : e
+          );
+        } while (refreshAgain);
+      } finally {
+        // In the same task as the last check of `refreshAgain`: a call after
+        // it starts a new refresh instead of joining this finished one.
+        refreshing = null;
+      }
+    };
+    refreshing = run();
+    return refreshing;
   }
 
   /** The latest text batch, settled once its layout is read back. */
@@ -1026,10 +1129,41 @@ export function createSlideEditor(options: SlideEditorOptions) {
   /** An undo or redo running in the text being edited. */
   let undoing: Promise<unknown> = Promise.resolve();
 
+  /**
+   * Text commands issued from now on wait for `start` (an edit about to
+   * begin, such as a text box being inserted) and then for the editing it
+   * begins, so keys typed meanwhile land in the new text in order.
+   */
+  function expectEditing(start: Promise<unknown>) {
+    const token = {};
+    const before = editReady;
+    expecting = token;
+    editReady = (async () => {
+      // An edit already starting finishes first.
+      await before;
+      try {
+        await start;
+      } catch {
+        // Its owner reports the failure; the commands go on without it.
+      }
+      // `start` began editing (a new `editReady`), or it didn't.
+      if (expecting !== token) await editReady;
+      else expecting = null;
+    })();
+  }
+  /** The edit start `expectEditing` waits for, until editing replaces it. */
+  let expecting: object | null = null;
+
   /** Resolves once editing has started and no undo of its text is running. */
   async function textReady() {
-    await editReady;
-    await undoing;
+    // An edit that starts while this waits (Tab into the next cell) is
+    // waited for too: keys after it belong to its text.
+    let ready: Promise<void>;
+    do {
+      ready = editReady;
+      await ready;
+      await undoing;
+    } while (ready !== editReady);
   }
 
   /**
@@ -1069,6 +1203,37 @@ export function createSlideEditor(options: SlideEditorOptions) {
     return true;
   }
 
+  /** The last text command's turn: released once it has made its changes. */
+  let turn: Promise<void> = Promise.resolve();
+
+  /**
+   * Runs a text command after the ones before it and once editing has
+   * started. The next command waits only for this one's synchronous part
+   * (the caret or selection it sets, the edit it starts), not for the
+   * engine, so fast typing still flows; a key arriving while an edit starts
+   * (Tab into the next cell) then finds that edit, not the one before.
+   * `settled` also waits for the text laid out after the commands before
+   * (a caret move reads the layout), still holding the turn.
+   */
+  function inTurn<T>(run: () => Promise<T>, settled = false): Promise<T> {
+    const previous = turn;
+    let release = () => {};
+    turn = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    return (async () => {
+      try {
+        await previous;
+        await textReady();
+        if (settled) await textSettled();
+        return run();
+      } finally {
+        // After `run`'s synchronous part, before the engine answers.
+        release();
+      }
+    })();
+  }
+
   /** Resolves once editing has started and text edits in flight have landed. */
   async function textSettled() {
     await editReady;
@@ -1078,103 +1243,130 @@ export function createSlideEditor(options: SlideEditorOptions) {
   const typingGroup = (edit: EditingState) =>
     `type:${slide()?.id}:${edit.shape}:${edit.cell ? `${edit.cell.row},${edit.cell.col}` : ''}`;
 
-  async function typeText(text: string) {
-    await textReady();
-    const edit = editing();
-    const t = edit && target(edit);
-    if (!edit || !t) return;
-    const cmd = insertCommand(t, edit.selection, text);
-    await runText(cmd.ops, cmd.caret, typingGroup(edit));
+  function typeText(text: string) {
+    // Runs in turn with the other text commands, once editing has started.
+    return inTurn(async () => {
+      const edit = editing();
+      const t = edit && target(edit);
+      if (!edit || !t) return;
+      const cmd = insertCommand(t, edit.selection, text);
+      await runText(cmd.ops, cmd.caret, typingGroup(edit));
+    });
   }
 
-  async function deleteText(
+  function deleteText(
     direction: -1 | 1,
     unit: 'char' | 'word' | 'line' = 'char'
   ) {
-    await textReady();
-    const edit = editing();
-    const t = edit && target(edit);
-    if (!edit || !t || !edit.layout) return;
-    let selection = edit.selection;
-    if (unit === 'line' && isCollapsed(selection)) {
-      selection = {
-        anchor: lineEdge(edit.layout, selection.focus, direction > 0),
-        focus: selection.focus,
-      };
-    }
-    const cmd = deleteCommand(
-      t,
-      edit.layout,
-      selection,
-      direction,
-      unit === 'word' ? 'word' : 'char'
-    );
-    if (cmd) await runText(cmd.ops, cmd.caret, typingGroup(edit));
+    // Runs in turn with the other text commands, once editing has started.
+    return inTurn(async () => {
+      const edit = editing();
+      const t = edit && target(edit);
+      if (!edit || !t || !edit.layout) return;
+      let selection = edit.selection;
+      if (unit === 'line' && isCollapsed(selection)) {
+        selection = {
+          anchor: lineEdge(edit.layout, selection.focus, direction > 0),
+          focus: selection.focus,
+        };
+      }
+      const cmd = deleteCommand(
+        t,
+        edit.layout,
+        selection,
+        direction,
+        unit === 'word' ? 'word' : 'char'
+      );
+      if (cmd) await runText(cmd.ops, cmd.caret, typingGroup(edit));
+    });
   }
 
   /** Arrow/Home/End handling. */
-  async function moveCaret(
+  function moveCaret(
     pressed: 'left' | 'right' | 'up' | 'down' | 'home' | 'end',
     opts: { extend: boolean; word: boolean; line: boolean }
   ) {
-    await textReady();
-    const edit = editing();
-    if (!edit?.layout) return;
-    const { layout, selection } = edit;
-    const key =
-      pressed === 'home' || pressed === 'end'
-        ? pressed
-        : logicalArrow(layout, pressed);
-    const collapsedMove =
-      !opts.extend &&
-      !isCollapsed(selection) &&
-      (key === 'left' || key === 'right');
-    if (collapsedMove) {
-      const [a, b] = [selection.anchor, selection.focus].sort(
-        (x, y) => x.paragraph - y.paragraph || x.offset - y.offset
-      );
-      const to = key === 'left' ? a : b;
-      setEditingSelection({ anchor: to, focus: to });
-      return;
-    }
-    let focus = selection.focus;
-    let goalX: number | undefined;
-    switch (key) {
-      case 'left':
-      case 'right': {
-        const dir = key === 'left' ? -1 : 1;
-        focus = opts.line
-          ? lineEdge(layout, focus, dir > 0)
-          : opts.word
-            ? moveWord(layout, focus, dir)
-            : moveHorizontal(layout, focus, dir);
-        break;
-      }
-      case 'up':
-      case 'down': {
-        const moved = moveVertical(
-          layout,
-          focus,
-          key === 'up' ? -1 : 1,
-          edit.goalX
+    // Runs in turn with the other text commands, once editing has started
+    // and the text typed before it is laid out (the move reads the layout).
+    const revision = selectionRevision;
+    return inTurn(async () => {
+      // A later click or drag may have set the selection during the wait.
+      if (selectionRevision !== revision) return;
+      const edit = editing();
+      if (!edit?.layout) return;
+      const { layout, selection } = edit;
+      const key =
+        pressed === 'home' || pressed === 'end'
+          ? pressed
+          : logicalArrow(layout, pressed);
+      const collapsedMove =
+        !opts.extend &&
+        !isCollapsed(selection) &&
+        (key === 'left' || key === 'right');
+      if (collapsedMove) {
+        const [a, b] = [selection.anchor, selection.focus].sort(
+          (x, y) => x.paragraph - y.paragraph || x.offset - y.offset
         );
-        focus = moved.pos;
-        goalX = moved.goalX;
-        break;
+        const to = key === 'left' ? a : b;
+        setEditingSelection({ anchor: to, focus: to });
+        return;
       }
-      case 'home':
-      case 'end':
-        focus = lineEdge(layout, focus, key === 'end');
-        break;
-    }
-    setEditingSelection(
-      { anchor: opts.extend ? selection.anchor : focus, focus },
-      goalX
-    );
+      let focus = selection.focus;
+      let goalX: number | undefined;
+      // Ctrl+Up/Down (Option on a Mac) moves by paragraph; Cmd+Up/Down and
+      // Ctrl+Home/End go to the start or end of all the text.
+      const vertical = key === 'up' || key === 'down';
+      const edge = key === 'home' || key === 'end';
+      const toTextEdge = (vertical && opts.line) || (edge && opts.word);
+      if (toTextEdge || (vertical && opts.word)) {
+        const forward = key === 'down' || key === 'end';
+        const start = { paragraph: 0, offset: 0 };
+        if (!toTextEdge) focus = moveParagraph(layout, focus, forward ? 1 : -1);
+        else focus = forward ? textEnd(layout) : start;
+        setEditingSelection({
+          anchor: opts.extend ? selection.anchor : focus,
+          focus,
+        });
+        return;
+      }
+      switch (key) {
+        case 'left':
+        case 'right': {
+          const dir = key === 'left' ? -1 : 1;
+          focus = opts.line
+            ? lineEdge(layout, focus, dir > 0)
+            : opts.word
+              ? moveWord(layout, focus, dir)
+              : moveHorizontal(layout, focus, dir);
+          break;
+        }
+        case 'up':
+        case 'down': {
+          const moved = moveVertical(
+            layout,
+            focus,
+            key === 'up' ? -1 : 1,
+            edit.goalX
+          );
+          focus = moved.pos;
+          goalX = moved.goalX;
+          break;
+        }
+        case 'home':
+        case 'end':
+          focus = lineEdge(layout, focus, key === 'end');
+          break;
+      }
+      setEditingSelection(
+        { anchor: opts.extend ? selection.anchor : focus, focus },
+        goalX
+      );
+    }, true);
   }
 
   /** Selects a range of the text being edited. */
   function selectText(anchor: TextPos, focus: TextPos) {
+    selectionRevision++;
     setEditingSelection({ anchor, focus });
   }
 
@@ -1198,64 +1390,96 @@ export function createSlideEditor(options: SlideEditorOptions) {
    * `text`, the range is first replaced by it (the dialog's "Text to
    * display"); an empty range takes `text` as new linked text.
    */
-  async function linkText(
+  function linkText(
     start: TextPos,
     end: TextPos,
     link: string,
     tip: string | undefined,
     text?: string
   ) {
-    await textReady();
-    const edit = editing();
-    const t = edit && target(edit);
-    if (!edit?.layout || !t) return;
-    const ops: EditOp[] = [];
-    let to = end;
-    if (text !== undefined && text !== textInRange(edit.layout, start, end)) {
-      const cmd = insertCommand(t, { anchor: start, focus: end }, text);
-      ops.push(...cmd.ops);
-      to = cmd.caret;
-    }
-    if (start.paragraph === to.paragraph && start.offset === to.offset) {
+    // Runs in turn with the other text commands, once editing has started.
+    return inTurn(async () => {
+      const edit = editing();
+      const t = edit && target(edit);
+      if (!edit?.layout || !t) return;
+      const ops: EditOp[] = [];
+      let to = end;
+      if (text !== undefined && text !== textInRange(edit.layout, start, end)) {
+        const cmd = insertCommand(t, { anchor: start, focus: end }, text);
+        ops.push(...cmd.ops);
+        to = cmd.caret;
+      }
+      if (start.paragraph === to.paragraph && start.offset === to.offset) {
+        await runText(ops, to, undefined);
+        return;
+      }
+      ops.push({
+        op: 'formatText',
+        ...t,
+        start,
+        end: to,
+        props: { link, linkTip: link ? (tip ?? '') : undefined },
+      });
       await runText(ops, to, undefined);
-      return;
-    }
-    ops.push({
-      op: 'formatText',
-      ...t,
-      start,
-      end: to,
-      props: { link, linkTip: link ? (tip ?? '') : undefined },
     });
-    await runText(ops, to, undefined);
+  }
+
+  /** Applies a command built for the selected text, then selects what it says. */
+  function editSelection(
+    build: (
+      target: TextTarget,
+      layout: TextLayoutInfo,
+      range: [TextPos, TextPos]
+    ) => { ops: EditOp[]; select: TextSelection } | null
+  ) {
+    // Runs in turn with the other text commands, once editing has started.
+    return inTurn(async () => {
+      const s = slide();
+      const edit = editing();
+      const t = edit && target(edit);
+      if (!s || !edit?.layout || !t || isCollapsed(edit.selection)) return;
+      const command = build(
+        t,
+        edit.layout,
+        orderRange(edit.selection.anchor, edit.selection.focus)
+      );
+      if (!command || command.ops.length === 0) return;
+      const step = await session.applyStep(command.ops);
+      await refreshEditing();
+      setEditingSelection(command.select);
+      noteTextStep(step, s.id, edit, edit.selection);
+    });
   }
 
   /** Applies formatting to the edited range, or to every selected text shape. */
-  async function formatWith(
+  function formatWith(
     build: (target: TextTarget, range: [TextPos, TextPos] | null) => EditOp
   ) {
-    const s = slide();
-    if (!s) return;
-    const edit = editing();
-    if (edit) {
-      const t = target(edit);
-      if (!t) return;
-      const range = formatRange(edit.layout, edit.selection);
-      const done = (async () => {
-        const step = await session.applyStep([build(t, range)]);
-        noteTextStep(step, s.id, edit, edit.selection);
-        await refreshEditing();
-      })();
-      lastText = done.catch(() => {});
-      await done;
-      return;
-    }
-    const list = selection().filter((x) => x.textEditable);
-    if (list.length === 0) return;
-    await session.apply(
-      list.map((shape) => build({ slide: s.id, shape: shape.id }, null))
-    );
-    await loadSelectedLayout(selected());
+    // Runs in turn with the other text commands, once editing has started.
+    return inTurn(async () => {
+      const s = slide();
+      if (!s) return;
+      const edit = editing();
+      if (edit) {
+        const t = target(edit);
+        if (!t) return;
+        const range = formatRange(edit.layout, edit.selection);
+        const done = (async () => {
+          const step = await session.applyStep([build(t, range)]);
+          noteTextStep(step, s.id, edit, edit.selection);
+          await refreshEditing();
+        })();
+        lastText = done.catch(() => {});
+        await done;
+        return;
+      }
+      const list = selection().filter((x) => x.textEditable);
+      if (list.length === 0) return;
+      await session.apply(
+        list.map((shape) => build({ slide: s.id, shape: shape.id }, null))
+      );
+      await loadSelectedLayout(selected());
+    });
   }
 
   /** The layout and range toolbar state is computed from. */
@@ -1338,7 +1562,10 @@ export function createSlideEditor(options: SlideEditorOptions) {
     moveCaret,
     selectAllText,
     undoText,
+    expectEditing,
+    inTurn,
     selectText,
+    editSelection,
     selectedText,
     formatWith,
     formatSource,

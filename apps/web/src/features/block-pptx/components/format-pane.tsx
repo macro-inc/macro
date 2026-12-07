@@ -1,15 +1,14 @@
 /**
  * The format pane, docked right of the slide as in PowerPoint: fill and
  * line, effects, size and position, picture, and text box and paragraph
- * settings, and the slide background. Every control shows the effective
+ * settings. Every control shows the effective
  * value, inherited from the layout, master or theme or not, as PowerPoint
  * does.
  */
 
 import type {
   BodyOutline,
-  FillKind,
-  ParagraphStyle,
+  ParagraphFormatOutline,
   ShapeOutline,
   TextDirection,
 } from '@core/pptx-engine/types';
@@ -19,13 +18,16 @@ import ImageIcon from '@icon/system/regular/image.svg';
 import PaintBucket from '@icon/system/regular/paint-bucket.svg';
 import Sparkle from '@icon/system/regular/sparkle.svg';
 import TextAa from '@icon/system/regular/text-aa.svg';
-import { Button, Tabs } from '@ui';
+import { Tabs } from '@ui';
 import { createMemo, createSignal, For, Show } from 'solid-js';
-import { type FillPatch, mergeFill, transparencyOf } from '../core/fill';
+import { mergeFill, transparencyOf } from '../core/fill';
 import { boxOf } from '../core/geometry';
+import type { PaneSection } from '../core/panes';
 import { unionBounds } from '../core/selection';
-import { directionChoices } from '../core/text-direction';
+import { directionChoices, knownDirection } from '../core/text-direction';
+import { ApplyBackgroundToAll, BackgroundFields } from './background-dialog';
 import { EffectsPaneSections, PicturePaneSections } from './effects-pane';
+import { FillControls } from './fill-controls';
 import {
   ARROW_OPTIONS,
   ArrowPreview,
@@ -41,21 +43,12 @@ import {
   PaneNumber,
   PaneSelect,
   PaneShell,
-  PaneSlider,
 } from './pane-controls';
 import type { RibbonEnv } from './ribbon/ribbon';
 
-export type PaneSection =
-  | 'shape'
-  | 'effects'
-  | 'size'
-  | 'picture'
-  | 'text'
-  | 'background';
+export type { PaneSection };
 
-type FillChoice = 'none' | 'solid' | 'gradient';
-
-type ParagraphAlign = ParagraphStyle['align'];
+type ParagraphAlign = ParagraphFormatOutline['align'];
 
 const ALIGN_OPTIONS: { value: ParagraphAlign; label: string }[] = [
   { value: 'left', label: 'Left' },
@@ -71,135 +64,6 @@ function shared<T>(shapes: ShapeOutline[], read: (s: ShapeOutline) => T) {
   if (!first) return undefined;
   const value = read(first);
   return shapes.every((s) => read(s) === value) ? value : undefined;
-}
-
-function fillChoice(kind: FillKind | undefined): FillChoice | undefined {
-  if (kind === 'none' || kind === 'solid' || kind === 'gradient') return kind;
-  return undefined;
-}
-
-/**
- * No / solid / gradient fill, with its color, transparency or stops, as the
- * outline reports them, so undo and other people's edits show. Each edit
- * sends only the setting it changes; the caller merges it into each
- * target's own fill (`mergeFill`). A setting the selection does not share
- * shows blank.
- */
-function FillControls(props: {
-  colors: PaneColors;
-  kind: FillKind | undefined;
-  /** `#RRGGBB` of the effective fill, if every target shares it. */
-  color: string | undefined;
-  /** Percent, if every target shares it. */
-  transparency: number | undefined;
-  /**
-   * A gradient's first and last stop and angle, where every target shares
-   * them; `linear` when every target's gradient is linear, the only kind
-   * these controls can rewrite without changing its shape.
-   */
-  gradient: { linear: boolean; start?: string; end?: string; angle?: number };
-  /** Applies one edit; edits sharing `group` (one slider drag) are one undo step. */
-  apply: (patch: FillPatch | null, group?: string) => unknown;
-  /** Lets commands wait for a transparency drag's queued values. */
-  registerPending?: (flush: () => Promise<unknown>) => () => void;
-  /** Offers "Follow the layout's background" (the slide background). */
-  allowReset?: boolean;
-  /** The slide shows its layout's background. */
-  inherited?: boolean;
-  disabled?: boolean;
-}) {
-  const send = async (patch: FillPatch | null, group?: string) => {
-    await props.apply(patch, group);
-  };
-  const run = (patch: FillPatch | null) =>
-    fireAndForget(send(patch), 'pptx-editor');
-  return (
-    <>
-      <PaneChoice<FillChoice>
-        label="Fill"
-        value={fillChoice(props.kind)}
-        disabled={props.disabled}
-        options={[
-          { value: 'none', label: 'No fill' },
-          { value: 'solid', label: 'Solid' },
-          { value: 'gradient', label: 'Gradient' },
-        ]}
-        onChange={(kind) => run({ kind })}
-      />
-      <Show when={props.kind === 'picture' || props.kind === 'pattern'}>
-        <p class="text-ink-muted text-xs">
-          {props.kind === 'picture' ? 'Picture fill' : 'Pattern fill'}
-        </p>
-      </Show>
-      <Show when={props.allowReset}>
-        <PaneCheckbox
-          label="Follow the layout's background"
-          checked={!!props.inherited}
-          disabled={props.disabled || props.inherited}
-          testId="pptx-background-reset"
-          onChange={(checked) => {
-            if (checked) run(null);
-          }}
-        />
-      </Show>
-      <Show when={props.kind === 'solid'}>
-        <PaneColor
-          label="Color"
-          value={props.color}
-          colors={props.colors}
-          disabled={props.disabled}
-          testId="pptx-pane-fill-color"
-          onPick={(color) => run({ kind: 'solid', color })}
-        />
-        <PaneSlider
-          label="Transparency"
-          value={props.transparency}
-          min={0}
-          max={100}
-          unit="%"
-          disabled={props.disabled}
-          testId="pptx-pane-fill-transparency"
-          registerPending={props.registerPending}
-          onApply={(v, group) =>
-            send({ kind: 'solid', alpha: v > 0 ? 1 - v / 100 : null }, group)
-          }
-        />
-      </Show>
-      <Show when={props.kind === 'gradient' && !props.gradient.linear}>
-        <p class="text-ink-muted text-xs">Radial gradient</p>
-      </Show>
-      <Show when={props.kind === 'gradient' && props.gradient.linear}>
-        <PaneColor
-          label="Start color"
-          value={props.gradient.start}
-          colors={props.colors}
-          disabled={props.disabled}
-          onPick={(color) =>
-            run({ kind: 'gradient', stop: { at: 'start', color } })
-          }
-        />
-        <PaneColor
-          label="End color"
-          value={props.gradient.end}
-          colors={props.colors}
-          disabled={props.disabled}
-          onPick={(color) =>
-            run({ kind: 'gradient', stop: { at: 'end', color } })
-          }
-        />
-        <PaneNumber
-          label="Angle"
-          unit="°"
-          value={props.gradient.angle}
-          min={0}
-          max={359}
-          disabled={props.disabled}
-          testId="pptx-pane-fill-angle"
-          onCommit={(angle) => run({ kind: 'gradient', angle })}
-        />
-      </Show>
-    </>
-  );
 }
 
 /** The format pane's tabs, as PowerPoint's icons. */
@@ -254,7 +118,6 @@ export function FormatPane(props: {
   const anyPicture = createMemo(() =>
     shapes().some((s) => s.kind === 'picture')
   );
-  const line = () => shared(shapes(), (s) => s.line);
   const lineValue = <K extends 'color' | 'width' | 'dash' | 'head' | 'tail'>(
     key: K
   ) => shared(shapes(), (s) => s.line?.[key]);
@@ -267,6 +130,21 @@ export function FormatPane(props: {
     shared(shapes(), (s) => s.body?.[key]);
   const inset = (index: number) =>
     shared(shapes(), (s) => s.body?.insets[index]);
+  /**
+   * A paragraph setting every paragraph of the selection shares, else
+   * `undefined` (PowerPoint leaves a mixed value blank too). While text is
+   * edited, only the paragraphs the caret or selection covers count.
+   */
+  const paragraph = <K extends keyof ParagraphFormatOutline>(key: K) => {
+    const edited = c.editedParagraphs();
+    const values = shapes().flatMap((s) =>
+      (s.paragraphs ?? [])
+        .filter((_, i) => !edited || (i >= edited[0] && i <= edited[1]))
+        .map((p) => p.format?.[key])
+    );
+    const first = values[0];
+    return values.every((v) => v === first) ? first : undefined;
+  };
   /** Sets one margin, keeping each shape's other three. */
   const setInset = (index: number, value: number) =>
     c.bodyEach((shape) => {
@@ -291,31 +169,36 @@ export function FormatPane(props: {
     }))
   );
   const title = () =>
-    props.section === 'background'
+    shapes().length === 0
       ? 'Format background'
       : props.section === 'text'
         ? 'Format text'
         : pictures()
           ? 'Format picture'
           : 'Format shape';
-  const background = () => env.slide()?.background;
   return (
     <PaneShell
       title={title()}
       testId="pptx-format-pane"
       onClose={props.onClose}
       tabs={
-        props.section === 'background' ? undefined : (
+        <Show when={shapes().length > 0}>
           <FormatTabs
             section={props.section}
             pictures={anyPicture()}
             onSection={props.onSection}
           />
-        )
+        </Show>
       }
     >
-      <Show when={props.section !== 'background' && shapes().length === 0}>
-        <p class="p-4 text-ink-muted text-xs">Select a shape to format it.</p>
+      {/* Nothing selected: the slide's background, as in PowerPoint. */}
+      <Show when={shapes().length === 0}>
+        <PaneGroup title="Fill" testId="pptx-pane-background">
+          <BackgroundFields env={env} />
+          <div class="flex justify-end pt-1">
+            <ApplyBackgroundToAll env={env} />
+          </div>
+        </PaneGroup>
       </Show>
       <Show
         when={
@@ -370,14 +253,15 @@ export function FormatPane(props: {
             ]}
             onChange={(k) =>
               fireAndForget(
-                c.setLine(
-                  k === 'none'
-                    ? { none: true }
-                    : {
-                        color: line()?.color?.replace('#', '') ?? 'tx1',
-                        width: line()?.width ?? 0.75,
-                      }
-                ),
+                k === 'none'
+                  ? c.setLine({ none: true })
+                  : // Each shape keeps a color it has; one without gets tx1.
+                    c.setLineEach((s) => ({
+                      color:
+                        (!s.line?.none && s.line?.color?.replace('#', '')) ||
+                        'tx1',
+                      width: s.line?.width ?? 0.75,
+                    })),
                 'pptx-editor'
               )
             }
@@ -555,7 +439,7 @@ export function FormatPane(props: {
           />
           <PaneSelect<TextDirection>
             label="Text direction"
-            value={c.textDirection()}
+            value={knownDirection(c.textDirection())}
             disabled={ro()}
             testId="pptx-pane-text-direction"
             options={directionOptions()}
@@ -623,7 +507,11 @@ export function FormatPane(props: {
           <PaneSelect<ParagraphAlign>
             label="Alignment"
             value={
-              ALIGN_OPTIONS.find((o) => o.value === c.format().align)?.value
+              ALIGN_OPTIONS.find(
+                (o) =>
+                  o.value ===
+                  (env.editingText() ? c.format().align : paragraph('align'))
+              )?.value
             }
             disabled={ro()}
             options={ALIGN_OPTIONS}
@@ -632,7 +520,7 @@ export function FormatPane(props: {
           <PaneNumber
             label="Before text"
             unit="pt"
-            value={undefined}
+            value={paragraph('marginLeft')}
             min={0}
             max={1000}
             disabled={ro()}
@@ -643,7 +531,7 @@ export function FormatPane(props: {
           <PaneNumber
             label="First line"
             unit="pt"
-            value={undefined}
+            value={paragraph('indent')}
             min={-1000}
             max={1000}
             disabled={ro()}
@@ -654,7 +542,7 @@ export function FormatPane(props: {
           <PaneNumber
             label="Space before"
             unit="pt"
-            value={undefined}
+            value={paragraph('spaceBefore')}
             min={0}
             max={1000}
             disabled={ro()}
@@ -665,7 +553,7 @@ export function FormatPane(props: {
           <PaneNumber
             label="Space after"
             unit="pt"
-            value={undefined}
+            value={paragraph('spaceAfter')}
             min={0}
             max={1000}
             disabled={ro()}
@@ -675,8 +563,9 @@ export function FormatPane(props: {
           />
           <PaneNumber
             label="Line spacing"
+            testId="pptx-pane-line-spacing"
             unit="×"
-            value={undefined}
+            value={paragraph('lineSpacing')}
             min={0.5}
             max={10}
             step={0.1}
@@ -685,45 +574,6 @@ export function FormatPane(props: {
             onCommit={(v) => fireAndForget(c.lineSpacing(v), 'pptx-editor')}
           />
         </PaneGroup>
-      </Show>
-      <Show when={props.section === 'background'}>
-        <Show when={env.slide()?.id} keyed>
-          <PaneGroup title="Fill" testId="pptx-pane-background">
-            <FillControls
-              colors={colors()}
-              kind={background()?.kind}
-              color={background()?.color}
-              transparency={transparencyOf(background()?.alpha)}
-              gradient={{
-                linear: background()?.gradient?.angle !== undefined,
-                start: background()?.gradient?.colors[0],
-                end: background()?.gradient?.colors.at(-1),
-                angle: background()?.gradient?.angle,
-              }}
-              inherited={background()?.own === false}
-              allowReset
-              disabled={ro()}
-              registerPending={c.registerPending}
-              apply={(patch, group) =>
-                c.setBackground(
-                  patch && mergeFill(patch, background() ?? {}),
-                  false,
-                  group
-                )
-              }
-            />
-          </PaneGroup>
-        </Show>
-        <div class="flex gap-2 px-4 py-3">
-          <Button
-            size="sm"
-            variant="secondary"
-            disabled={ro()}
-            onClick={() => c.applyBackgroundToAll()}
-          >
-            Apply to all
-          </Button>
-        </div>
       </Show>
     </PaneShell>
   );

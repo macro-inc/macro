@@ -5,12 +5,15 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Json, Response},
 };
-use email::domain::message_reads::MessageReadError;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::ErrorResponse;
+use email_core::message_reads::MessageReadError;
+use shared_types::response::ErrorResponse;
 use sqlx::types::Uuid;
 use strum_macros::AsRefStr;
 use thiserror::Error;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[derive(Debug, Error, AsRefStr)]
 pub enum GetMessageError {
@@ -59,7 +62,7 @@ pub struct PathParams {
         ("id" = Uuid, Path, description = "Message ID."),
     ),
     responses(
-            (status = 200, body=models_email::service::message::ParsedMessage),
+            (status = 200, body=email_types::service::message::ParsedMessage),
             (status = 400, body=ErrorResponse),
             (status = 401, body=ErrorResponse),
             (status = 404, body=ErrorResponse),
@@ -94,7 +97,7 @@ pub async fn handler(
     path = "/email/messages/batch",
     operation_id = "get_messages_batch",
     responses(
-            (status = 200, body=Vec<models_email::service::message::ParsedMessage>),
+            (status = 200, body=Vec<email_types::service::message::ParsedMessage>),
             (status = 400, body=ErrorResponse),
             (status = 401, body=ErrorResponse),
             (status = 404, body=ErrorResponse),

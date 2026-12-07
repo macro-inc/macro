@@ -199,20 +199,22 @@ fn generated_code_checks_every_rust_generated_artifact_in_one_job() {
     // Specta runs last: its `cargo run -p` builds resolve features per
     // package and would otherwise make the schema build recompile.
     let order = [
-        "Build schema binaries",
-        "bun run gen-api -- --check",
+        "- name: Build schema binaries",
+        "run: bun run gen-api -- --check",
         "bun run sync-specs",
         "git status --porcelain -- packages/sdk",
         "just gen-agent-fold-types",
         "just gen-database-sql-types",
         "just gen-dynamic-ui-types",
         "just gen-agent-review-types",
+        "just gen-pptx-engine-types",
     ];
     let positions: Vec<usize> = order
         .iter()
         .map(|needle| {
             generated
-                .find(needle)
+                .lines()
+                .position(|line| line.trim() == *needle)
                 .unwrap_or_else(|| panic!("missing `{needle}`: {generated}"))
         })
         .collect();
@@ -343,19 +345,19 @@ fn should_run_includes_fold_wasm_inputs() {
         .next()
         .expect("should_run block");
     assert!(
-        should_run.contains("crates/folds/agent_fold/**"),
+        should_run.contains("crates/ai/folds/agent_fold/**"),
         "fold wasm source must rebuild the web artifact: {should_run}"
     );
     assert!(
-        should_run.contains("crates/agent_runtime_protocol/**"),
+        should_run.contains("crates/ai/sessions/agent_runtime_protocol/**"),
         "fold wasm path dep must rebuild the web artifact: {should_run}"
     );
     assert!(
-        should_run.contains("crates/database_sql/**"),
+        should_run.contains("crates/databases/database_sql/database_sql_engine/**"),
         "SQL engine wasm source must rebuild the web artifact: {should_run}"
     );
     assert!(
-        should_run.contains("crates/natural_time/**"),
+        should_run.contains("crates/types/primitives/natural_time/**"),
         "date phrase wasm source must rebuild the web artifact: {should_run}"
     );
 }
@@ -745,8 +747,8 @@ fn static_checks_skip_rust_manifest_changes() {
     }
     for path in [
         "'apps/web/**'",
-        "'crates/folds/agent_fold/**'",
-        "'crates/agent_harness/sandbox_sizes.json'",
+        "'crates/ai/folds/agent_fold/**'",
+        "'crates/ai/sessions/agent_harness/core/sandbox_sizes.json'",
         "'packages/sdk/**'",
         "'.github/actions/setup-reqs-web/**'",
     ] {

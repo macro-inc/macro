@@ -10,7 +10,7 @@ handshake belong to `agent_proxy`; this worker never speaks ACP itself.
 - `assertSafeRepoUrl` in `src/provision.ts` is the only guard against shell
   injection into the provisioning script; any new step that interpolates
   untrusted strings needs the same care.
-- `src/protocol/generated.ts` comes from `crates/agent_runtime_protocol`'s
+- `src/protocol/generated.ts` comes from `crates/ai/sessions/agent_runtime_protocol`'s
   Specta types; never hand-edit it, rerun `just gen-protocol`.
 - `src/provision.ts` is coupled to the container image
   (`container/Dockerfile`, `just build-image`), not to a provider. A new

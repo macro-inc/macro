@@ -6,12 +6,12 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::ErrorResponse;
-use notification::domain::agent_session_settings::{
+use macro_authorization_inbound::{MacroAuthorizationExtractor, UserOrInternal};
+use notification_core::agent_session_settings::{
     AgentSessionNotificationKind, AgentSessionNotificationSettings, AgentSessionSettingsWriteError,
 };
 use serde::{Deserialize, Serialize};
+use shared_types::response::ErrorResponse;
 use std::collections::BTreeSet;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;

@@ -22,13 +22,13 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use computer_screen::domain::models::{AgentNotPaused, Lease};
-use computer_screen::domain::ports::DriverSignal;
+use computer_screen_core::models::{AgentNotPaused, Lease};
+use computer_screen_core::ports::DriverSignal;
 use futures::StreamExt as _;
-use hosted_runtimes::domain::guest::command::{
+use hosted_runtimes_core::guest::command::{
     GuestCommandError, GuestCommands as _, SharedGuestCommands, outcome_kind,
 };
-use hosted_runtimes::domain::ids::ComputerId;
+use hosted_runtimes_core::ids::ComputerId;
 use teammate_guest_protocol::command::{
     GuestCommand, GuestOutcome, HandBack, ScreenCommand, ScreenDrive, ScreenOutcome,
 };
@@ -124,7 +124,14 @@ async fn send(
             span.record("screen.outcome", "not_connected");
             Sent::NotConnected
         }
-        Err(error) => {
+        // Each send has a fresh id, so it can't find its command expired.
+        Err(
+            error @ (GuestCommandError::Unsupported(_)
+            | GuestCommandError::TimedOut
+            | GuestCommandError::Expired
+            | GuestCommandError::IdReused
+            | GuestCommandError::Internal(_)),
+        ) => {
             span.record("screen.outcome", "not_sent");
             tracing::warn!(error = ?error, "could not send the guest a screen command");
             Sent::Failed

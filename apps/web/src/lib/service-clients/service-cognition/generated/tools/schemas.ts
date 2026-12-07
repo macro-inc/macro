@@ -8579,6 +8579,21 @@ export const EditPresentation = z.object({
                           .object({
                             name: z.string(),
                             values: z.array(z.union([z.number(), z.null()])),
+                            x: z
+                              .union([
+                                z.array(z.union([z.number(), z.null()])),
+                                z.null(),
+                              ])
+                              .optional(),
+                            sizes: z
+                              .union([
+                                z.array(z.union([z.number(), z.null()])),
+                                z.null(),
+                              ])
+                              .optional(),
+                            plot: z
+                              .union([z.number().int().gte(0), z.null()])
+                              .optional(),
                           })
                           .strict()
                       ),
@@ -8996,6 +9011,21 @@ export const EditPresentation = z.object({
                   .object({
                     name: z.string(),
                     values: z.array(z.union([z.number(), z.null()])),
+                    x: z
+                      .union([
+                        z.array(z.union([z.number(), z.null()])),
+                        z.null(),
+                      ])
+                      .optional(),
+                    sizes: z
+                      .union([
+                        z.array(z.union([z.number(), z.null()])),
+                        z.null(),
+                      ])
+                      .optional(),
+                    plot: z
+                      .union([z.number().int().gte(0), z.null()])
+                      .optional(),
                   })
                   .strict()
               ),
@@ -9091,6 +9121,11 @@ export const EditPresentation = z.object({
                           .object({
                             name: z.union([z.string(), z.null()]).optional(),
                             values: z.string(),
+                            x: z.union([z.string(), z.null()]).optional(),
+                            sizes: z.union([z.string(), z.null()]).optional(),
+                            series: z
+                              .union([z.number().int().gte(0), z.null()])
+                              .optional(),
                           })
                           .strict()
                       ),
@@ -9108,7 +9143,19 @@ export const EditPresentation = z.object({
               shape: z.number().int().gte(0),
               kind: z.string(),
               grouping: z.union([z.string(), z.null()]).optional(),
+              style: z.union([z.string(), z.null()]).optional(),
               op: z.literal('setChartType'),
+            })
+            .strict(),
+          z
+            .object({
+              slide: z.number().int().gte(0),
+              shape: z.number().int().gte(0),
+              series: z.number().int().gte(0),
+              kind: z.string(),
+              grouping: z.union([z.string(), z.null()]).optional(),
+              secondaryAxis: z.union([z.boolean(), z.null()]).optional(),
+              op: z.literal('setSeriesChartType'),
             })
             .strict(),
           z
@@ -10233,7 +10280,7 @@ export const EditPresentation = z.object({
     .optional(),
 });
 
-export const PresentationEditOutcome = z.object({
+export const EditPresentationResponse = z.object({
   documentId: z.string(),
   created: z.array(
     z.object({
@@ -10244,6 +10291,23 @@ export const PresentationEditOutcome = z.object({
   ),
   structureChanged: z.boolean(),
   changedSlides: z.string(),
+  preview: z
+    .union([
+      z.object({
+        slideCount: z.number().int().gte(0),
+        images: z.array(
+          z.object({
+            fileId: z.string(),
+            slides: z.array(z.number().int().gte(0)),
+            width: z.number().int().gte(0),
+            height: z.number().int().gte(0),
+          })
+        ),
+        omitted: z.array(z.number().int().gte(0)),
+      }),
+      z.null(),
+    ])
+    .optional(),
 });
 
 export const EditSpreadsheet = z.object({
@@ -21995,6 +22059,25 @@ export const CanvasRender = z.object({
   ),
 });
 
+export const RenderPresentation = z.object({
+  documentId: z.string(),
+  slides: z.union([z.array(z.number().int().gte(0)), z.null()]).optional(),
+});
+
+export const RenderPresentationResponse = z.object({
+  documentId: z.string(),
+  slideCount: z.number().int().gte(0),
+  images: z.array(
+    z.object({
+      fileId: z.string(),
+      slides: z.array(z.number().int().gte(0)),
+      width: z.number().int().gte(0),
+      height: z.number().int().gte(0),
+    })
+  ),
+  omitted: z.array(z.number().int().gte(0)),
+});
+
 export const ResolveComment = z.object({
   threadId: z.string().uuid(),
   resolved: z.boolean().optional(),
@@ -22776,6 +22859,8 @@ export const SetEntityProperty = z.object({
       z.null(),
     ])
     .optional(),
+  add_entity_ids: z.union([z.array(z.string().uuid()), z.null()]).optional(),
+  remove_entity_ids: z.union([z.array(z.string().uuid()), z.null()]).optional(),
   link_url: z.union([z.string(), z.null()]).optional(),
   link_urls: z.union([z.array(z.string()), z.null()]).optional(),
 });

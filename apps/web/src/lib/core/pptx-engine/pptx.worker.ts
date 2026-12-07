@@ -12,9 +12,11 @@
 import { match } from 'ts-pattern';
 import type { PptxRequest, PptxResponse, WorkerTiming } from './protocol';
 import type {
+  CollabChange,
+  CollabFormat,
   DeckOutline,
   EditResult,
-  EntryChange,
+  FontResolution,
   LinkRegion,
   PresetPath,
   ShapeGeometryInfo,
@@ -39,7 +41,7 @@ type LogEntry =
   | { kind: 'undo' }
   | { kind: 'redo' }
   | { kind: 'breakGroup' }
-  | { kind: 'enableCollab'; seed: number }
+  | { kind: 'enableCollab'; seed: number; format: CollabFormat }
   | { kind: 'collabChanges' }
   | { kind: 'applyCollab'; changes: string };
 
@@ -58,6 +60,15 @@ interface OpenDocument {
 }
 
 const documents = new Map<string, OpenDocument>();
+
+/**
+ * Font files registered for every document, by key (URL), with the faces
+ * each added: registered again after a trap, never twice.
+ */
+const registeredFonts = new Map<string, { bytes: Uint8Array; faces: number }>();
+/** Bytes of downloaded font files the worker keeps; unpacked in wasm they take about three times as much. */
+let registeredBytes = 0;
+const MAX_REGISTERED_BYTES = 24 * 1024 * 1024;
 
 let queue: Promise<void> = Promise.resolve();
 
@@ -91,6 +102,15 @@ function record(
 async function recover() {
   discardPptxEngineWasm();
   const wasm = await loadPptxEngineWasm();
+  // Fonts first, so text the replay re-fits is measured with every font
+  // registered (which can differ from fonts that arrived mid-history).
+  for (const font of registeredFonts.values()) {
+    try {
+      wasm.registerFont(font.bytes);
+    } catch {
+      // A font that traps is left out; the documents still recover.
+    }
+  }
   for (const [key, open] of [...documents]) {
     try {
       const doc =
@@ -107,7 +127,9 @@ async function recover() {
           .with({ kind: 'undo' }, () => doc.undo())
           .with({ kind: 'redo' }, () => doc.redo())
           .with({ kind: 'breakGroup' }, () => doc.breakGroup())
-          .with({ kind: 'enableCollab' }, ({ seed }) => doc.enableCollab(seed))
+          .with({ kind: 'enableCollab' }, ({ seed, format }) =>
+            doc.enableCollab(seed, format)
+          )
           .with({ kind: 'collabChanges' }, () => doc.collabChanges())
           .with({ kind: 'applyCollab' }, ({ changes }) =>
             doc.applyCollab(changes)
@@ -140,7 +162,7 @@ function editResponse(
   id: number,
   doc: WasmPptxDocument,
   json: string | undefined,
-  changes?: EntryChange[]
+  changes?: CollabChange[]
 ): PptxResponse {
   return {
     id,
@@ -158,11 +180,11 @@ function editResponse(
 }
 
 /** The shared-map changes a collaborative document owes after a change. */
-function takeChanges(docKey: string): EntryChange[] {
+function takeChanges(docKey: string): CollabChange[] {
   const json = record(docKey, { kind: 'collabChanges' }, (doc) =>
     doc.collabChanges()
   );
-  return JSON.parse(json ?? '[]') as EntryChange[];
+  return JSON.parse(json ?? '[]') as CollabChange[];
 }
 
 function openResponse(id: number, doc: WasmPptxDocument): PptxResponse {
@@ -206,9 +228,9 @@ async function serve(
       });
       return [openResponse(id, doc), []] as [PptxResponse, Transferable[]];
     })
-    .with({ kind: 'enableCollab' }, ({ docKey, seed }) => {
-      record(docKey, { kind: 'enableCollab', seed }, (doc) => {
-        doc.enableCollab(seed);
+    .with({ kind: 'enableCollab' }, ({ docKey, seed, format }) => {
+      record(docKey, { kind: 'enableCollab', seed, format }, (doc) => {
+        doc.enableCollab(seed, format);
         return undefined;
       });
       entryFor(docKey).collab = true;
@@ -439,6 +461,62 @@ async function serve(
     .with({ kind: 'copySlides' }, ({ docKey, slides }) => {
       const payload = documentFor(docKey).copySlides(JSON.stringify(slides));
       return [{ id, ok: true, kind: 'clipboard', payload }, []] as [
+        PptxResponse,
+        Transferable[],
+      ];
+    })
+    .with({ kind: 'registerFont' }, ({ bytes, key }) => {
+      const known = registeredFonts.get(key);
+      const over = registeredBytes + bytes.byteLength > MAX_REGISTERED_BYTES;
+      let faces = known?.faces ?? 0;
+      if (!known && !over) {
+        const font = new Uint8Array(bytes);
+        faces = wasm.registerFont(font);
+        if (faces > 0) {
+          registeredFonts.set(key, { bytes: font, faces });
+          registeredBytes += font.byteLength;
+        }
+      }
+      return [{ id, ok: true, kind: 'fontRegistered', faces }, []] as [
+        PptxResponse,
+        Transferable[],
+      ];
+    })
+    .with({ kind: 'fontFamilies' }, ({ docKey }) => {
+      const families = JSON.parse(
+        documentFor(docKey).fontFamilies()
+      ) as string[];
+      return [{ id, ok: true, kind: 'families', families }, []] as [
+        PptxResponse,
+        Transferable[],
+      ];
+    })
+    .with({ kind: 'embeddedFontData' }, ({ docKey, family }) => {
+      const bytes = documentFor(docKey).embeddedFontData(family) ?? null;
+      return [
+        { id, ok: true, kind: 'fontData', bytes },
+        bytes ? [bytes.buffer] : [],
+      ] as [PptxResponse, Transferable[]];
+    })
+    .with({ kind: 'textCharacters' }, ({ docKey }) => {
+      const text = documentFor(docKey).textCharacters();
+      return [{ id, ok: true, kind: 'text', text }, []] as [
+        PptxResponse,
+        Transferable[],
+      ];
+    })
+    .with({ kind: 'fontResolution' }, ({ docKey, families }) => {
+      const fonts = JSON.parse(
+        documentFor(docKey).fontResolution(JSON.stringify(families))
+      ) as FontResolution[];
+      return [{ id, ok: true, kind: 'fontResolution', fonts }, []] as [
+        PptxResponse,
+        Transferable[],
+      ];
+    })
+    .with({ kind: 'fontSubstitutes' }, ({ family }) => {
+      const families = JSON.parse(wasm.fontSubstitutes(family)) as string[];
+      return [{ id, ok: true, kind: 'families', families }, []] as [
         PptxResponse,
         Transferable[],
       ];
