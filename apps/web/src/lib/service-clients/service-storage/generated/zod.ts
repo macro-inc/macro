@@ -702,13 +702,13 @@ export const listAgentsResponseItem = zod
                   .object({
                     app_slug: zod
                       .string()
-                      .describe('Pipedream app slug, e.g. `linear`.'),
+                      .describe("The app's catalog slug, e.g. `linear`."),
                     server_name: zod
                       .string()
                       .describe('Display name, e.g. `Linear`.'),
                   })
                   .describe(
-                    'One Pipedream app an agent lists under [`AgentMcpServers::Selected`].\n\nOnly the catalog identity is stored. Whether a given person has connected\nthe app is theirs, resolved at call time by the egress proxy, never here.'
+                    'One catalog app an agent lists under [`AgentMcpServers::Selected`].\n\nOnly the catalog identity is stored. Whether a given person has connected\nthe app is theirs, resolved at call time by the egress proxy, never here.'
                   )
               )
               .describe(
@@ -718,7 +718,7 @@ export const listAgentsResponseItem = zod
           .describe('Exactly these apps, connected or not.'),
       ])
       .describe(
-        "Which Pipedream MCP servers an agent's sessions are handed.\n\nOne value for the whole choice, so a selection can never travel without\nits scope or a scope without its selection. Serialized with a `scope` tag,\nwhich the generated TypeScript sees as a discriminated union."
+        "Which connected apps' MCP servers an agent's sessions are handed.\n\nOne value for the whole choice, so a selection can never travel without\nits scope or a scope without its selection. Serialized with a `scope` tag,\nwhich the generated TypeScript sees as a discriminated union."
       ),
     stopped_reason: zod
       .union([
@@ -793,13 +793,13 @@ export const createAgentBody = zod
                   .object({
                     app_slug: zod
                       .string()
-                      .describe('Pipedream app slug, e.g. `linear`.'),
+                      .describe("The app's catalog slug, e.g. `linear`."),
                     server_name: zod
                       .string()
                       .describe('Display name, e.g. `Linear`.'),
                   })
                   .describe(
-                    'One Pipedream app an agent lists under [`AgentMcpServers::Selected`].\n\nOnly the catalog identity is stored. Whether a given person has connected\nthe app is theirs, resolved at call time by the egress proxy, never here.'
+                    'One catalog app an agent lists under [`AgentMcpServers::Selected`].\n\nOnly the catalog identity is stored. Whether a given person has connected\nthe app is theirs, resolved at call time by the egress proxy, never here.'
                   )
               )
               .describe(
@@ -810,7 +810,7 @@ export const createAgentBody = zod
       ])
       .optional()
       .describe(
-        "Which Pipedream MCP servers an agent's sessions are handed.\n\nOne value for the whole choice, so a selection can never travel without\nits scope or a scope without its selection. Serialized with a `scope` tag,\nwhich the generated TypeScript sees as a discriminated union."
+        "Which connected apps' MCP servers an agent's sessions are handed.\n\nOne value for the whole choice, so a selection can never travel without\nits scope or a scope without its selection. Serialized with a `scope` tag,\nwhich the generated TypeScript sees as a discriminated union."
       ),
     name: zod.string().describe('Display name.'),
     team_id: zod
@@ -885,13 +885,13 @@ export const updateAgentBody = zod
                   .object({
                     app_slug: zod
                       .string()
-                      .describe('Pipedream app slug, e.g. `linear`.'),
+                      .describe("The app's catalog slug, e.g. `linear`."),
                     server_name: zod
                       .string()
                       .describe('Display name, e.g. `Linear`.'),
                   })
                   .describe(
-                    'One Pipedream app an agent lists under [`AgentMcpServers::Selected`].\n\nOnly the catalog identity is stored. Whether a given person has connected\nthe app is theirs, resolved at call time by the egress proxy, never here.'
+                    'One catalog app an agent lists under [`AgentMcpServers::Selected`].\n\nOnly the catalog identity is stored. Whether a given person has connected\nthe app is theirs, resolved at call time by the egress proxy, never here.'
                   )
               )
               .describe(
@@ -902,7 +902,7 @@ export const updateAgentBody = zod
       ])
       .optional()
       .describe(
-        "Which Pipedream MCP servers an agent's sessions are handed.\n\nOne value for the whole choice, so a selection can never travel without\nits scope or a scope without its selection. Serialized with a `scope` tag,\nwhich the generated TypeScript sees as a discriminated union."
+        "Which connected apps' MCP servers an agent's sessions are handed.\n\nOne value for the whole choice, so a selection can never travel without\nits scope or a scope without its selection. Serialized with a `scope` tag,\nwhich the generated TypeScript sees as a discriminated union."
       ),
     name: zod.string().describe('Display name.'),
     team_id: zod
@@ -1011,13 +1011,13 @@ export const updateAgentResponse = zod
                   .object({
                     app_slug: zod
                       .string()
-                      .describe('Pipedream app slug, e.g. `linear`.'),
+                      .describe("The app's catalog slug, e.g. `linear`."),
                     server_name: zod
                       .string()
                       .describe('Display name, e.g. `Linear`.'),
                   })
                   .describe(
-                    'One Pipedream app an agent lists under [`AgentMcpServers::Selected`].\n\nOnly the catalog identity is stored. Whether a given person has connected\nthe app is theirs, resolved at call time by the egress proxy, never here.'
+                    'One catalog app an agent lists under [`AgentMcpServers::Selected`].\n\nOnly the catalog identity is stored. Whether a given person has connected\nthe app is theirs, resolved at call time by the egress proxy, never here.'
                   )
               )
               .describe(
@@ -1027,7 +1027,7 @@ export const updateAgentResponse = zod
           .describe('Exactly these apps, connected or not.'),
       ])
       .describe(
-        "Which Pipedream MCP servers an agent's sessions are handed.\n\nOne value for the whole choice, so a selection can never travel without\nits scope or a scope without its selection. Serialized with a `scope` tag,\nwhich the generated TypeScript sees as a discriminated union."
+        "Which connected apps' MCP servers an agent's sessions are handed.\n\nOne value for the whole choice, so a selection can never travel without\nits scope or a scope without its selection. Serialized with a `scope` tag,\nwhich the generated TypeScript sees as a discriminated union."
       ),
     stopped_reason: zod
       .union([
@@ -1122,13 +1122,13 @@ export const patchAgentBody = zod
                       .object({
                         app_slug: zod
                           .string()
-                          .describe('Pipedream app slug, e.g. `linear`.'),
+                          .describe("The app's catalog slug, e.g. `linear`."),
                         server_name: zod
                           .string()
                           .describe('Display name, e.g. `Linear`.'),
                       })
                       .describe(
-                        'One Pipedream app an agent lists under [`AgentMcpServers::Selected`].\n\nOnly the catalog identity is stored. Whether a given person has connected\nthe app is theirs, resolved at call time by the egress proxy, never here.'
+                        'One catalog app an agent lists under [`AgentMcpServers::Selected`].\n\nOnly the catalog identity is stored. Whether a given person has connected\nthe app is theirs, resolved at call time by the egress proxy, never here.'
                       )
                   )
                   .describe(
@@ -1138,7 +1138,7 @@ export const patchAgentBody = zod
               .describe('Exactly these apps, connected or not.'),
           ])
           .describe(
-            "Which Pipedream MCP servers an agent's sessions are handed.\n\nOne value for the whole choice, so a selection can never travel without\nits scope or a scope without its selection. Serialized with a `scope` tag,\nwhich the generated TypeScript sees as a discriminated union."
+            "Which connected apps' MCP servers an agent's sessions are handed.\n\nOne value for the whole choice, so a selection can never travel without\nits scope or a scope without its selection. Serialized with a `scope` tag,\nwhich the generated TypeScript sees as a discriminated union."
           ),
       ])
       .optional(),
@@ -1244,13 +1244,13 @@ export const patchAgentResponse = zod
                   .object({
                     app_slug: zod
                       .string()
-                      .describe('Pipedream app slug, e.g. `linear`.'),
+                      .describe("The app's catalog slug, e.g. `linear`."),
                     server_name: zod
                       .string()
                       .describe('Display name, e.g. `Linear`.'),
                   })
                   .describe(
-                    'One Pipedream app an agent lists under [`AgentMcpServers::Selected`].\n\nOnly the catalog identity is stored. Whether a given person has connected\nthe app is theirs, resolved at call time by the egress proxy, never here.'
+                    'One catalog app an agent lists under [`AgentMcpServers::Selected`].\n\nOnly the catalog identity is stored. Whether a given person has connected\nthe app is theirs, resolved at call time by the egress proxy, never here.'
                   )
               )
               .describe(
@@ -1260,7 +1260,7 @@ export const patchAgentResponse = zod
           .describe('Exactly these apps, connected or not.'),
       ])
       .describe(
-        "Which Pipedream MCP servers an agent's sessions are handed.\n\nOne value for the whole choice, so a selection can never travel without\nits scope or a scope without its selection. Serialized with a `scope` tag,\nwhich the generated TypeScript sees as a discriminated union."
+        "Which connected apps' MCP servers an agent's sessions are handed.\n\nOne value for the whole choice, so a selection can never travel without\nits scope or a scope without its selection. Serialized with a `scope` tag,\nwhich the generated TypeScript sees as a discriminated union."
       ),
     stopped_reason: zod
       .union([

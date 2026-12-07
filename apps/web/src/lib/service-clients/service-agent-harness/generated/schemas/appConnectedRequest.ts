@@ -11,6 +11,6 @@ import type { AppConnectedRequestActionId } from './appConnectedRequestActionId'
  */
 export interface AppConnectedRequest {
   actionId?: AppConnectedRequestActionId;
-  /** The Pipedream app slug the owner connected, e.g. `notion`. */
+  /** The catalog app slug the owner connected, e.g. `notion`. */
   appSlug: string;
 }

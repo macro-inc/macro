@@ -572,6 +572,22 @@ export type ConfirmedNotionWrites = {
 };
 
 /**
+ * How the browser says a hosted connect flow ended: the connector
+ * service's session, and the one-time code that confirms it in the
+ * browser of the user who started it. `Debug` never prints the code.
+ */
+export type ConnectCompletion = {
+    /**
+     * The one-time confirmation code.
+     */
+    confirm: string;
+    /**
+     * The connector service's session id.
+     */
+    session: string;
+};
+
+/**
  * What the user must do next to connect. It never says whose flow it is.
  */
 export type ConnectStep = {
@@ -3803,7 +3819,10 @@ export type UpdateConnectorResponses = {
 export type UpdateConnectorResponse = UpdateConnectorResponses[keyof UpdateConnectorResponses];
 
 export type CompleteConnectorConnectData = {
-    body?: never;
+    /**
+     * What the browser brought back from the hosted connect page: `{session, confirm}`. Omit it to read a connection already made.
+     */
+    body?: null | ConnectCompletion;
     path: {
         /**
          * `app` or `server`.
@@ -5050,7 +5069,10 @@ export type UpdateManagedConnectorResponses = {
 export type UpdateManagedConnectorResponse = UpdateManagedConnectorResponses[keyof UpdateManagedConnectorResponses];
 
 export type CompleteManagedConnectorConnectData = {
-    body?: never;
+    /**
+     * What the browser brought back from the hosted connect page: `{session, confirm}`. Omit it to read a connection already made.
+     */
+    body?: null | ConnectCompletion;
     path: {
         /**
          * The managed account's Macro user id.

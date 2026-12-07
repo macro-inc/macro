@@ -17,6 +17,8 @@ import type {
   ChatHistory,
   ChatHistoryBatchMessagesRequest,
   ChatMessageError,
+  CompleteConnectorConnectBody,
+  CompleteManagedConnectorConnectBody,
   CompleteOnboardingRequest,
   Connector,
   ConnectorKind,
@@ -1638,9 +1640,11 @@ export const updateConnector = async (
 
 /**
  * @summary Record the connection the user just finished making, once the connect
-page or dialog is done. Answers 404 until it exists, so it can be polled.
-A server added by URL finishes on its OAuth callback; this answers it as
-it stands.
+page is done: the body is the `{session, confirm}` the hosted page sent
+the browser back with, and only that confirms a hosted connection.
+Without a body it answers a connection already made, or 404. A server
+added by URL finishes on its OAuth callback; this answers it as it
+stands.
  */
 export type completeConnectorConnectResponse200 = {
   data: Connector;
@@ -1700,11 +1704,14 @@ export const getCompleteConnectorConnectUrl = (
 export const completeConnectorConnect = async (
   kind: ConnectorKind,
   id: string,
+  completeConnectorConnectBody: CompleteConnectorConnectBody,
   options?: RequestInit
 ): Promise<completeConnectorConnectResponse> => {
   const res = await fetch(getCompleteConnectorConnectUrl(kind, id), {
     ...options,
     method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(completeConnectorConnectBody),
   });
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
@@ -4175,6 +4182,7 @@ export const completeManagedConnectorConnect = async (
   account: string,
   kind: ConnectorKind,
   id: string,
+  completeManagedConnectorConnectBody: CompleteManagedConnectorConnectBody,
   options?: RequestInit
 ): Promise<completeManagedConnectorConnectResponse> => {
   const res = await fetch(
@@ -4182,6 +4190,8 @@ export const completeManagedConnectorConnect = async (
     {
       ...options,
       method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...options?.headers },
+      body: JSON.stringify(completeManagedConnectorConnectBody),
     }
   );
 

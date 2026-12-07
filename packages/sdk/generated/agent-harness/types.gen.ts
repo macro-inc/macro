@@ -875,7 +875,7 @@ export type AnswerToolApprovalResponse = {
 export type AppConnectedRequest = {
     actionId?: null | AgentActionId;
     /**
-     * The Pipedream app slug the owner connected, e.g. `notion`.
+     * The catalog app slug the owner connected, e.g. `notion`.
      */
     appSlug: string;
 };

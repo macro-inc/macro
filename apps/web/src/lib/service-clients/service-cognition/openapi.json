@@ -1456,7 +1456,7 @@
     "/connectors/{kind}/{id}/complete": {
       "post": {
         "tags": ["connectors"],
-        "summary": "Record the connection the user just finished making, once the connect\npage or dialog is done. Answers 404 until it exists, so it can be polled.\nA server added by URL finishes on its OAuth callback; this answers it as\nit stands.",
+        "summary": "Record the connection the user just finished making, once the connect\npage is done: the body is the `{session, confirm}` the hosted page sent\nthe browser back with, and only that confirms a hosted connection.\nWithout a body it answers a connection already made, or 404. A server\nadded by URL finishes on its OAuth callback; this answers it as it\nstands.",
         "operationId": "complete_connector_connect",
         "parameters": [
           {
@@ -1478,6 +1478,23 @@
             }
           }
         ],
+        "requestBody": {
+          "description": "What the browser brought back from the hosted connect page: `{session, confirm}`. Omit it to read a connection already made.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ConnectCompletion"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -3591,6 +3608,23 @@
             }
           }
         ],
+        "requestBody": {
+          "description": "What the browser brought back from the hosted connect page: `{session, confirm}`. Omit it to read a connection already made.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ConnectCompletion"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -4885,6 +4919,21 @@
           }
         }
       },
+      "ConnectCompletion": {
+        "type": "object",
+        "description": "How the browser says a hosted connect flow ended: the connector\nservice's session, and the one-time code that confirms it in the\nbrowser of the user who started it. `Debug` never prints the code.",
+        "required": ["session", "confirm"],
+        "properties": {
+          "confirm": {
+            "type": "string",
+            "description": "The one-time confirmation code."
+          },
+          "session": {
+            "type": "string",
+            "description": "The connector service's session id."
+          }
+        }
+      },
       "ConnectStep": {
         "oneOf": [
           {
@@ -4899,6 +4948,29 @@
               "url": {
                 "type": "string",
                 "description": "The page."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Open the embedded connect dialog with this short-lived token. When it\nreports success, call `POST /connectors/{kind}/{id}/complete`.",
+            "required": ["token", "expiresAt", "link", "type"],
+            "properties": {
+              "expiresAt": {
+                "type": "string",
+                "description": "RFC 3339 expiry of the token."
+              },
+              "link": {
+                "type": "string",
+                "description": "A page that opens the same flow in a browser tab."
+              },
+              "token": {
+                "type": "string",
+                "description": "The token the dialog opens with."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["embeddedDialog"]
               }
             }
           }
