@@ -38,11 +38,11 @@ and their HTTP, AI-tool and GraphQL surfaces. Features `lookup`, `search` and
   guard's lock and hang the request.
 - Pipeline `edit` refuses `sharing` from a scoped agent session
   (`refuse_sharing`); new sharing fields join it.
-- The Sales migration is forward-only: revert reading code, never data.
-  `team_crm_settings.default_stages` is template-only; `crm_company_deal_copies`
-  lets cleanup remove only values matching `source_values` / `stage_label`.
-  Restore copies uncopied deals in its visibility/email transaction; archived
-  values remain private until then. Keep the ledger/copy operation for them.
+- Sales migrations are forward-only. `team_crm_settings.default_stages` is
+  template-only. Cleanup retries the copy, then deletes exact ledger snapshot
+  and Stage-label matches in 100-company pages; unresolved stages stay.
+  Restore copies archived deals transactionally. Keep definitions/options,
+  ledger, retirement ids and pipeline pointers while archived values need them.
 - Keep duplicated SQL identical: `SoupItem::name` sort keys, the search
   predicate in both company list files, the company-domain contact expression.
 

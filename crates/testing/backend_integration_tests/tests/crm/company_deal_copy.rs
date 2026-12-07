@@ -49,7 +49,19 @@ const DEFAULT_STAGES: [&str; 7] = [
 ];
 
 async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
-    MACRO_DB_MIGRATIONS.run(pool).await
+    // These historical-copy tests intentionally stop before source deletion.
+    sqlx::migrate::Migrator {
+        migrations: std::borrow::Cow::Owned(
+            MACRO_DB_MIGRATIONS
+                .iter()
+                .filter(|migration| migration.version < 20261207220315)
+                .cloned()
+                .collect(),
+        ),
+        ..sqlx::migrate::Migrator::DEFAULT
+    }
+    .run(pool)
+    .await
 }
 
 async fn migrate_below(pool: &PgPool, version: i64) {
@@ -605,6 +617,15 @@ async fn entries_that_already_hold_the_values_are_recorded_not_copied(pool: PgPo
         count!(&pool, "SELECT count(*) FROM database_rows"),
         sales_rows + 3
     );
+    MACRO_DB_MIGRATIONS.run(&pool).await.unwrap();
+    assert_eq!(
+        count!(
+            &pool,
+            "SELECT count(*) FROM entity_properties WHERE entity_type = 'COMPANY'"
+        ),
+        0
+    );
+    assert_eq!(copy(&pool, same).await.unwrap().row, present.row);
 }
 
 #[sqlx::test(migrations = false)]
@@ -757,7 +778,9 @@ async fn a_team_whose_entries_stay_busy_has_its_companies_copied_alone(pool: PgP
     .await
     .unwrap();
 
-    migrate(&pool).await.unwrap();
+    // Keep the deliberately held property lock within the original copy:
+    // later, unrelated property DDL must not run under this test's writer.
+    migrate_below(&pool, COPY_FIELDS + 1).await;
 
     let copied = copy(&pool, busy).await.unwrap();
     assert!(copied.copied);
@@ -1641,4 +1664,233 @@ async fn concurrent_entry_changes_do_not_count_as_company_coverage(pool: PgPool)
             assert_ne!(preserved.pipeline, existing.pipeline);
         }
     }
+}
+
+#[sqlx::test(migrations = false)]
+async fn cleanup_deletes_only_copied_values_and_preserves_archived_restore(pool: PgPool) {
+    use crm_core::companies_repo::CompaniesRepository;
+    use crm_outbound::companies_repo::CompaniesRepositoryImpl;
+
+    let team = fixture(&pool, DEAL_COPY).await;
+    let unchanged = company(&pool, team, false).await;
+    stage(&pool, unchanged, StageOption::Demo).await;
+    owner(&pool, unchanged, MEMBER).await;
+    revenue(&pool, unchanged, 1250.75).await;
+    let changed = company(&pool, team, false).await;
+    owner(&pool, changed, OWNER).await;
+    let archived = company(&pool, team, true).await;
+    stage(&pool, archived, StageOption::Lead).await;
+    owner(&pool, archived, MEMBER).await;
+    migrate(&pool).await.unwrap();
+    let old_entry = copy(&pool, changed).await.unwrap();
+    owner(&pool, changed, MEMBER).await;
+
+    // A customized team with only an unmappable system Stage has no copy.
+    let custom_team = another_team(&pool, OUTSIDER).await;
+    let definition = macro_uuid::generate_uuid_v7();
+    let option = macro_uuid::generate_uuid_v7();
+    sqlx::query!("INSERT INTO property_definitions (id, team_id, display_name, data_type, is_multi_select, is_system) VALUES ($1, $2, 'Deal Stage', 'SELECT_STRING', false, false)", definition, custom_team).execute(&pool).await.unwrap();
+    sqlx::query!("INSERT INTO property_options (id, property_definition_id, string_value, display_order) VALUES ($1, $2, 'Custom', 0)", option, definition).execute(&pool).await.unwrap();
+    let unresolved = company(&pool, custom_team, false).await;
+    stage(&pool, unresolved, StageOption::Lead).await;
+    // A ledger containing an unresolved Stage must not justify deleting it.
+    let partial = company(&pool, custom_team, false).await;
+    stage(&pool, partial, StageOption::Lead).await;
+    owner(&pool, partial, OWNER).await;
+    let direct = company(&pool, custom_team, false).await;
+    value(
+        &pool,
+        direct,
+        definition,
+        PropertyValue::SelectOption(vec![option]),
+    )
+    .await;
+    sqlx::query!(
+        "UPDATE team_crm_settings SET legacy_stage_ids = $2 WHERE team_id = $1",
+        custom_team,
+        json!({StageOption::Demo.uuid().to_string(): option})
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mapped = company(&pool, custom_team, false).await;
+    stage(&pool, mapped, StageOption::Demo).await;
+    // Entity properties allow non-company items to share the same definition.
+    let contact = macro_uuid::generate_uuid_v7().to_string();
+    sqlx::query!("INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values) VALUES ($1, $2, 'CONTACT', $3, $4)", macro_uuid::generate_uuid_v7(), contact, definition, json!({"type":"SelectOption","value":[option]})).execute(&pool).await.unwrap();
+
+    sqlx::query!("INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values) VALUES ($1, $2, 'DOCUMENT', $3, $4)", macro_uuid::generate_uuid_v7(), direct.to_string(), definition, json!({"type":"SelectOption","value":[option]})).execute(&pool).await.unwrap();
+
+    MACRO_DB_MIGRATIONS.run(&pool).await.unwrap();
+    assert_eq!(
+        count!(
+            &pool,
+            "SELECT count(*) FROM entity_properties WHERE entity_type = 'COMPANY'"
+        ),
+        4
+    );
+    assert!(copy(&pool, archived).await.is_none());
+    assert!(copy(&pool, unresolved).await.is_none());
+    let latest = copy(&pool, changed).await.unwrap();
+    assert_ne!(old_entry.row, latest.row);
+    assert_eq!(
+        cells(&pool, old_entry.row).await["Owner"],
+        serde_json::to_value(user(OWNER)).unwrap()
+    );
+    assert_eq!(
+        cells(&pool, latest.row).await["Owner"],
+        serde_json::to_value(user(MEMBER)).unwrap()
+    );
+    assert_eq!(
+        cells(&pool, copy(&pool, unchanged).await.unwrap().row).await["Stage"],
+        json!("Demo")
+    );
+    assert_eq!(
+        cells(&pool, copy(&pool, direct).await.unwrap().row).await["Stage"],
+        json!("Custom")
+    );
+    assert_eq!(sqlx::query_scalar!("SELECT count(*) FROM entity_properties WHERE entity_type = 'CONTACT' AND property_definition_id = $1", definition).fetch_one(&pool).await.unwrap(), Some(1));
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT count(*) FROM property_definitions WHERE id = $1",
+            definition
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        Some(1)
+    );
+
+    assert_eq!(sqlx::query_scalar!("SELECT count(*) FROM entity_properties WHERE entity_type = 'DOCUMENT' AND property_definition_id = $1", definition).fetch_one(&pool).await.unwrap(), Some(1));
+
+    CompaniesRepositoryImpl::new(pool.clone())
+        .set_company_hidden(&team, &archived, false)
+        .await
+        .unwrap();
+    assert_eq!(
+        cells(&pool, copy(&pool, archived).await.unwrap().row).await["Stage"],
+        json!("Lead")
+    );
+    sqlx::raw_sql("CALL crm_cleanup_company_deal_values()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        count!(
+            &pool,
+            "SELECT count(*) FROM entity_properties WHERE entity_type = 'COMPANY'"
+        ),
+        2
+    );
+    // Repeating the cleanup changes nothing, including the non-company value.
+    sqlx::raw_sql("CALL crm_cleanup_company_deal_values()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        count!(
+            &pool,
+            "SELECT count(*) FROM entity_properties WHERE entity_type = 'COMPANY'"
+        ),
+        2
+    );
+}
+
+#[sqlx::test(migrations = false)]
+async fn cleanup_keeps_late_writes_renamed_stages_and_lock_skipped_copies(pool: PgPool) {
+    let team = fixture(&pool, DEAL_COPY).await;
+    let changed = company(&pool, team, false).await;
+    owner(&pool, changed, OWNER).await;
+    let renamed = company(&pool, team, false).await;
+    stage(&pool, renamed, StageOption::Demo).await;
+    let locked = company(&pool, team, false).await;
+    owner(&pool, locked, OWNER).await;
+    let option_locked = company(&pool, team, false).await;
+    // Pin source order: a later option conflict must roll back the Owner
+    // delete already performed for this company.
+    owner(&pool, option_locked, OWNER).await;
+    stage(&pool, option_locked, StageOption::Customer).await;
+    sqlx::query!("UPDATE entity_properties SET id = CASE WHEN property_definition_id = '00000001-0000-0000-0000-000000000011' THEN '40000000-0000-7000-8000-000000000001'::uuid ELSE '40000000-0000-7000-8000-000000000002'::uuid END WHERE entity_type = 'COMPANY' AND entity_id = $1", option_locked.to_string()).execute(&pool).await.unwrap();
+    migrate(&pool).await.unwrap();
+    let no_settings_team = another_team(&pool, OUTSIDER).await;
+    let no_settings = company(&pool, no_settings_team, false).await;
+    stage(&pool, no_settings, StageOption::Lead).await;
+    sqlx::query!(
+        "SELECT crm_copy_company_deal_fields($1, true)",
+        &[no_settings]
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "DELETE FROM team_crm_settings WHERE team_id = $1",
+        no_settings_team
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    owner(&pool, changed, MEMBER).await;
+    sqlx::query!(
+        "UPDATE property_options SET string_value = 'Renamed' WHERE id = $1",
+        StageOption::Demo.uuid()
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT id FROM crm_companies WHERE id = $1 FOR UPDATE",
+        locked
+    )
+    .fetch_one(&mut *held)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "SELECT id FROM property_options WHERE id = $1 FOR UPDATE",
+        StageOption::Customer.uuid()
+    )
+    .fetch_one(&mut *held)
+    .await
+    .unwrap();
+    sqlx::raw_sql("CALL crm_cleanup_company_deal_values()")
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        count!(
+            &pool,
+            "SELECT count(*) FROM entity_properties WHERE entity_type = 'COMPANY'"
+        ),
+        6
+    );
+    held.rollback().await.unwrap();
+
+    // A busy append pipeline makes the retry defer this team's newer Owner.
+    let pipeline = copy(&pool, changed).await.unwrap().pipeline;
+    let mut held = pool.begin().await.unwrap();
+    sqlx::query!(
+        "SELECT id FROM crm_pipeline_entities WHERE id = $1 FOR UPDATE",
+        pipeline
+    )
+    .fetch_one(&mut *held)
+    .await
+    .unwrap();
+    MACRO_DB_MIGRATIONS.run(&pool).await.unwrap();
+    held.rollback().await.unwrap();
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT values FROM entity_properties WHERE entity_id = $1 AND entity_type = 'COMPANY'",
+            changed.to_string()
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        Some(
+            json!({"type":"EntityReference","value":[{"entity_type":"USER","entity_id":MEMBER,"specific_message_id":null}]})
+        )
+    );
+    assert_eq!(
+        cells(&pool, copy(&pool, changed).await.unwrap().row).await["Owner"],
+        serde_json::to_value(user(OWNER)).unwrap()
+    );
 }

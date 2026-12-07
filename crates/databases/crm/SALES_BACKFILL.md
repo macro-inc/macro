@@ -92,5 +92,25 @@ on a lock must remain until copied. **Leave uncopied archived values alone.**
 Keep their definitions/options, the ledger, retirement identities, pipeline
 pointers and restore-copy operation while those values can still be restored.
 Deleting a team definition cascades to all its values, including contact/task
-values, so it cannot be removed while any such value remains. No cleanup of
-source values is included in the preservation migrations.
+values, so it cannot be removed while any such value remains. The cleanup release replaces the scoped copy function to resolve column
+identities and fixed Outcome/USD options once per team, then runs the bounded
+retry before a separate `crm_cleanup_company_deal_values()` CALL. The cleanup
+pages through the ledger in batches of 100, commits each page, and takes its own
+advisory lock followed by the restore/copy lock before locking company rows.
+Locked company/value rows are skipped; a busy mapping or option immediately rolls back that
+company's deletes. A restart repeats the exact checks safely.
+
+Only company values equal to the ledger snapshot are deleted. Stage also needs
+an exact current label match (including the team's legacy mapping); an unresolved
+Stage is kept even if the same ledger row proves Owner or Revenue was copied.
+A system Stage whose team has no settings row is also retained: there is no
+row to lock against insertion of a new legacy mapping. Changes after the retry
+remain stored. Existing pipeline entries are untouched,
+including user edits or deletions after their original copy.
+
+This release retains **all** definitions/options, the ledger, retirement identities,
+pipeline pointers, and both copy operations. Even an empty team Stage definition
+can still be needed to resolve an archived system Stage. Non-company values are
+never deleted. Definition pruning and removal of the copy infrastructure are
+left to a later release after remaining source values and deployed readers and
+restore callers no longer need them.
