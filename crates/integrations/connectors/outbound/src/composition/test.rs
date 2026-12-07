@@ -107,7 +107,12 @@ async fn the_routes_get_a_catalog_and_sign_ins_over_the_same_services(pool: PgPo
         .search(&owner, CatalogScope::Native, Some("git"), None, None)
         .await
         .unwrap();
-    assert!(native.apps.iter().any(|app| app.id == ConnectorId::github()));
+    assert!(
+        native
+            .apps
+            .iter()
+            .any(|app| app.id == ConnectorId::github())
+    );
     // The account link's GitHub is in it; an app only Pipedream serves is
     // not, since nothing could connect it.
     let github = composed

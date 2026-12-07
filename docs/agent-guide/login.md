@@ -373,14 +373,17 @@ Work and personal account buttons use the existing Gmail linking flow. Skipping
 work email skips the secondary-account prompt. Verify that a Google return
 restores the correct step, shows the connected address, and allows continuation.
 
-Tools show a stable featured list: Linear, Notion, Slack, then startup tools
-such as PostHog and Stripe, followed by small-business tools such as QuickBooks.
-The featured catalog metadata is checked in; the remaining catalog uses one
-live paginated query (`GET /connectors/catalog`). Search still covers the full
-directory. Verify load more, search, cancel/retry connection, and state
-persistence on return. Paging must not duplicate cards; the server lists Slack
-once as `slack`. Production release requires a real Slack authorization and a
-successful read-only tool call, not just fixture tests.
+Tools offer only apps Macro serves natively (the vendor's own MCP server, or
+GitHub's account link), never one that connects through Pipedream or Macro
+Connect. A stable featured list leads: Linear, Notion, GitHub, then startup
+tools such as PostHog and Stripe, then tools such as monday.com and Calendly.
+Its names and icons are the native catalog's (`native_apps.json`, checked by a
+test); the rest is one live paginated query of the native scope
+(`GET /connectors/catalog?native=true`), which search covers too. Verify load
+more, search, cancel/retry connection, and state persistence on return.
+Paging must not duplicate cards. Production release requires a real Linear or
+Notion authorization and a successful read-only tool call, not just fixture
+tests.
 Cards use the catalog logo, with bundled icons and a generic plug as fallbacks.
 The catalog scrolls with the page; Continue stays visible in a sticky footer.
 At desktop and phone widths, verify scrolling over the cards moves the page,
@@ -391,12 +394,10 @@ GitHub account link through `/app/connect/github`, or Macro Connect's consent
 page for someone on Connect), and the tile reads **Connected** only when the
 server says GitHub is. Once it is, a **Configure GitHub repositories** action
 opens native GitHub App installation; repository access must not be inferred
-from the connection. No catalog GitHub card is offered. The same setup remains
-available in Settings.
+from the connection. The catalog's own GitHub entry never shows beside the
+featured one. The same setup remains available in Settings.
 
-Gmail and Google Calendar are hidden, including search and later pages. Google
-Drive and Google Sheets remain available in browse and search, with their own
-connection state. Native Gmail and Calendar consent does not request Drive or
+Gmail and Google Calendar are hidden, including search and later pages. Native Gmail and Calendar consent does not request Drive or
 Sheets scopes. Every tile's state is the server's (`GET /connectors`):
 connected apps show Connected, disabled ones show Enable and reuse their stored
 authorization, and a connection that no longer counts shows Connect.
