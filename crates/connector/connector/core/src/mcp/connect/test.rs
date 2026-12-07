@@ -398,6 +398,80 @@ api:
 }
 
 #[tokio::test]
+async fn a_catalog_definition_sends_what_connect_sent() {
+    // No scopes: offline_access alone, because the AS lists it; the
+    // challenge's scope isn't used. resource is the server URL as `url`
+    // writes it (a root URL keeps its slash), not the metadata's.
+    let (env, mut world) = (env(), World::new());
+    world.prm["resource"] = json!("https://mcp.example.com");
+    let def = catalog_def(
+        r#"
+id: example-mcp
+name: Example
+connect: { kind: mcp_oauth }
+api:
+  base_url: https://mcp.example.com
+  mcp_endpoint: /mcp
+  auth: { kind: bearer }
+"#,
+    );
+    let spec = env.mcp.for_def(&def).unwrap();
+    let (to, state) = env.start_with(&spec, &world, &[]).await.unwrap();
+    let q = query(&to);
+    assert_eq!(q["scope"], "offline_access");
+    assert_eq!(q["resource"], SERVER);
+    let params = BTreeMap::from([
+        ("code".to_owned(), "code-1".to_owned()),
+        ("state".to_owned(), q["state"].clone()),
+        ("iss".to_owned(), ISS.to_owned()),
+    ]);
+    let Advance::Done(grant) = env
+        .advance(&spec, &world, &[], state, Input::Callback(params))
+        .await
+        .unwrap()
+    else {
+        panic!("expected Done")
+    };
+    assert_eq!(
+        world.last().form()["resource"],
+        SERVER,
+        "the same resource on the token request"
+    );
+    assert_eq!(grant.config.0[RESOURCE], SERVER, "and on every refresh");
+
+    // Without offline_access at the AS: no scope at all.
+    let (env, mut world) = (super::super::fakes::env(), World::new());
+    world.asm["scopes_supported"] = json!(["files:read"]);
+    let spec = env.mcp.for_def(&def).unwrap();
+    let (to, _) = env.start_with(&spec, &world, &[]).await.unwrap();
+    assert!(!query(&to).contains_key("scope"), "{to}");
+
+    // A base_url with a trailing slash names the same server.
+    let root = catalog_def(
+        r#"
+id: slash-mcp
+name: Slash
+connect: { kind: mcp_oauth }
+api:
+  base_url: https://mcp.example.com/mcp/
+  mcp_endpoint: /
+  auth: { kind: bearer }
+hooks: { connect: mcp_dcr }
+"#,
+    );
+    let (env, mut world) = (super::super::fakes::env(), World::new());
+    world.asm["client_id_metadata_document_supported"] = json!(true);
+    let spec = env.mcp.for_def(&root).unwrap();
+    let (to, _) = env.start_with(&spec, &world, &[]).await.unwrap();
+    let q = query(&to);
+    assert_eq!(q["resource"], SERVER, "{to}");
+    assert_eq!(
+        q["client_id"], "dcr-1",
+        "mcp_dcr registers even where CIMD is offered"
+    );
+}
+
+#[tokio::test]
 async fn a_tenant_subdomain_is_asked_first_and_saved() {
     let (env, world) = (env(), World::new());
     let def = catalog_def(

@@ -248,9 +248,11 @@ fn clone_request(r: &http::Request<Bytes>) -> http::Request<Bytes> {
 }
 
 /// Reads the body for `Classify` only when it wants up to `want` bytes and
-/// the response says it is at most that long (and at most `MAX_PEEK`); the
-/// bytes are then handed on as the body. Otherwise the body streams through
-/// unread and `classify` gets an empty slice.
+/// the body's length is known to be at most that (and at most `MAX_PEEK`):
+/// its `Content-Length`, else the body's exact size hint (a whole body held
+/// in memory, or HTTP/2 without the header). The bytes are then handed on as
+/// the body. Otherwise the body streams through unread and `classify` gets
+/// an empty slice.
 pub(super) async fn read_if_small(
     want: usize,
     head: &http::response::Parts,
@@ -259,7 +261,12 @@ pub(super) async fn read_if_small(
     let len = head
         .headers
         .get(CONTENT_LENGTH)
-        .and_then(|v| v.to_str().ok()?.parse::<usize>().ok());
+        .and_then(|v| v.to_str().ok()?.parse::<usize>().ok())
+        .or_else(|| {
+            http_body::Body::size_hint(&body)
+                .exact()
+                .and_then(|n| usize::try_from(n).ok())
+        });
     match len {
         Some(len) if want > 0 && len <= want.min(MAX_PEEK) => {
             let mut body = body;

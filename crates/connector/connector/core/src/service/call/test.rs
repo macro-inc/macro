@@ -532,3 +532,27 @@ async fn a_provider_cannot_pose_as_the_service() {
         assert!(!res.headers().contains_key(name), "{name}");
     }
 }
+
+#[tokio::test]
+async fn a_whole_body_of_known_size_is_peeked_without_a_content_length() {
+    let (h, saw) = slack_harness();
+    let ada = user("ada");
+    let id = h.stored(&ada, "c1", "alice-1", None).await;
+    let mut res = whole(
+        200,
+        "application/json",
+        r#"{"ok":false,"error":"invalid_auth"}"#,
+    );
+    res.headers_mut().remove(http::header::CONTENT_LENGTH);
+    h.http.script(res);
+    h.http
+        .script(whole(200, "application/json", r#"{"ok":true}"#));
+    let res = h
+        .service
+        .call(&ada, &id, get("/api/auth.test"))
+        .await
+        .unwrap();
+    assert_eq!(*saw.lock().unwrap(), vec![35, 11], "both bodies were read");
+    assert_eq!(h.refreshes(), 1);
+    assert_eq!(read(res.into_body()).await, r#"{"ok":true}"#);
+}

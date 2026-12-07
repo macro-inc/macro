@@ -12,7 +12,7 @@ use serde::{Deserialize, Serialize};
 use url::Url;
 
 use super::client::{client_for, issuing_client};
-use super::discovery::https;
+use super::discovery::{Discovered, https};
 use super::oauth::{TokenOutcome, s256, token_request};
 use super::server_url::{canonical_server_url, text};
 use super::{CLIENT_ID, ISSUER, McpDeps, RESOURCE, SERVER_URL};
@@ -62,13 +62,67 @@ pub(crate) struct McpConnect {
     deps: McpDeps,
 }
 
-/// What a definition adds to every authorize request.
+/// How a flow picks its scopes, `resource` and client.
 #[derive(Clone, Debug, Default)]
-pub(crate) struct Asks {
-    /// Asked for instead of the server's basic scopes when the caller names none.
+pub(crate) enum Asks {
+    /// A server named by URL, by the MCP spec: the 401's scopes, else the
+    /// server's `scopes_supported`, plus `offline_access` when offered;
+    /// `resource` as the server's metadata writes it.
+    #[default]
+    Spec,
+    /// A catalog definition, sending exactly what Macro Connect sent, so
+    /// the authorize URLs vendors saw don't change.
+    Catalog(CatalogAsks),
+}
+
+/// What a catalog definition asks for (Macro Connect's rule: its
+/// `scopes_to_request` and rmcp's resource).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct CatalogAsks {
+    /// The scopes asked for; when empty, `offline_access` alone if the
+    /// authorization server lists it, else none.
     pub(crate) scopes: Vec<Scope>,
     /// Fixed authorize parameters (`prompt=login`).
     pub(crate) params: BTreeMap<String, String>,
+    /// Register by DCR even where the authorization server also takes a
+    /// metadata document (Connect's client there was a registration).
+    pub(crate) prefer_registration: bool,
+}
+
+const OFFLINE_ACCESS: &str = "offline_access";
+
+impl Asks {
+    /// The scopes and `resource` to send for `server`, before the caller's
+    /// own scopes.
+    fn for_server(&self, server: &Url, found: &Discovered) -> (Vec<Scope>, String) {
+        match self {
+            Asks::Spec => (found.default_scopes(), found.resource.resource.clone()),
+            Asks::Catalog(asks) => {
+                let offline = Scope(OFFLINE_ACCESS.into());
+                let scopes = if !asks.scopes.is_empty() {
+                    asks.scopes.clone()
+                } else if found.auth.scopes_supported.contains(&offline) {
+                    vec![offline]
+                } else {
+                    Vec::new()
+                };
+                // The server URL as `url` serializes it (a root URL keeps
+                // its slash), as Connect's rmcp sent it.
+                (scopes, server.to_string())
+            }
+        }
+    }
+
+    fn params(&self) -> Option<&BTreeMap<String, String>> {
+        match self {
+            Asks::Spec => None,
+            Asks::Catalog(asks) => Some(&asks.params),
+        }
+    }
+
+    fn prefer_registration(&self) -> bool {
+        matches!(self, Asks::Catalog(asks) if asks.prefer_registration)
+    }
 }
 
 #[async_trait]
@@ -143,17 +197,13 @@ impl McpConnect {
             ctx.http,
             ctx.callback,
             &found.auth,
+            self.asks.prefer_registration(),
         )
         .await?;
 
-        // The definition's scopes, else the server's basic scopes; plus
-        // whatever the caller asks for (on a step-up: what the connection
-        // had plus what the 403 named).
-        let mut scopes = if self.asks.scopes.is_empty() {
-            found.default_scopes()
-        } else {
-            self.asks.scopes.clone()
-        };
+        // The flow's own scopes, plus whatever the caller asks for (on a
+        // step-up: what the connection had plus what the 403 named).
+        let (mut scopes, resource) = self.asks.for_server(server, &found);
         for scope in ctx.scopes {
             if !scopes.contains(scope) {
                 scopes.push(scope.clone());
@@ -168,7 +218,7 @@ impl McpConnect {
             iss_supported: found.auth.iss_parameter_supported,
             token_endpoint: found.auth.token_endpoint.to_string(),
             client_id: client.id.0.clone(),
-            resource: found.resource.resource.clone(),
+            resource,
             redirect_uri: ctx.callback.to_string(),
             scopes,
             config,
@@ -188,7 +238,7 @@ impl McpConnect {
                 let joined: Vec<&str> = pending.scopes.iter().map(|s| s.0.as_str()).collect();
                 q.append_pair("scope", &joined.join(" "));
             }
-            for (k, v) in &self.asks.params {
+            for (k, v) in self.asks.params().into_iter().flatten() {
                 q.append_pair(k, v);
             }
         }
