@@ -7667,6 +7667,7 @@ dependencies = [
  "http-body 1.0.1",
  "http-body-util",
  "macro_user_id",
+ "nom 8.0.0",
  "regex",
  "rsa",
  "serde",

@@ -57,9 +57,18 @@ struct Pending {
 
 pub(crate) struct McpConnect {
     server: ServerOf,
-    /// Fixed parameters added to the authorize URL (`prompt=login`).
-    authorize_params: Vec<(String, String)>,
+    /// What to authorize, from a definition.
+    asks: Asks,
     deps: McpDeps,
+}
+
+/// What a definition adds to every authorize request.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Asks {
+    /// Asked for instead of the server's basic scopes when the caller names none.
+    pub(crate) scopes: Vec<Scope>,
+    /// Fixed authorize parameters (`prompt=login`).
+    pub(crate) params: BTreeMap<String, String>,
 }
 
 #[async_trait]
@@ -90,16 +99,8 @@ impl ConnectMethod for McpConnect {
 }
 
 impl McpConnect {
-    pub(crate) fn new(
-        server: ServerOf,
-        authorize_params: Vec<(String, String)>,
-        deps: McpDeps,
-    ) -> Self {
-        McpConnect {
-            server,
-            authorize_params,
-            deps,
-        }
+    pub(crate) fn new(server: ServerOf, asks: Asks, deps: McpDeps) -> Self {
+        McpConnect { server, asks, deps }
     }
 
     /// The subdomain form came back: one DNS label, else the form again
@@ -146,9 +147,14 @@ impl McpConnect {
         )
         .await?;
 
-        // The server's basic scopes plus whatever the caller asks for (on a
-        // step-up: what the connection had plus what the 403 named).
-        let mut scopes = found.default_scopes();
+        // The definition's scopes, else the server's basic scopes; plus
+        // whatever the caller asks for (on a step-up: what the connection
+        // had plus what the 403 named).
+        let mut scopes = if self.asks.scopes.is_empty() {
+            found.default_scopes()
+        } else {
+            self.asks.scopes.clone()
+        };
         for scope in ctx.scopes {
             if !scopes.contains(scope) {
                 scopes.push(scope.clone());
@@ -183,7 +189,7 @@ impl McpConnect {
                 let joined: Vec<&str> = pending.scopes.iter().map(|s| s.0.as_str()).collect();
                 q.append_pair("scope", &joined.join(" "));
             }
-            for (k, v) in &self.authorize_params {
+            for (k, v) in &self.asks.params {
                 q.append_pair(k, v);
             }
         }

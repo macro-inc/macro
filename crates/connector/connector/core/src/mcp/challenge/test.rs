@@ -10,7 +10,9 @@ fn headers(values: &[&str]) -> http::HeaderMap {
 
 #[test]
 fn www_authenticate_with_several_challenges() {
-    let cs = challenges(&headers(&[r#"Basic realm="x", Bearer realm="mcp", scope="a b""#]));
+    let cs = challenges(&headers(&[
+        r#"Basic realm="x", Bearer realm="mcp", scope="a b""#,
+    ]));
     assert_eq!(cs.len(), 2);
     assert_eq!(cs[0].scheme, "basic");
     assert_eq!(cs[0].param("realm"), Some("x"));

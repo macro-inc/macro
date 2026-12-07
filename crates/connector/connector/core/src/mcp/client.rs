@@ -133,7 +133,10 @@ async fn register(
     }
 
     let registered: Registered = serde_json::from_slice(res.body()).map_err(|_| {
-        Error::Invalid(format!("{} answered the registration with no JSON", auth.issuer))
+        Error::Invalid(format!(
+            "{} answered the registration with no JSON",
+            auth.issuer
+        ))
     })?;
     let id = registered.client_id.ok_or_else(|| {
         Error::Invalid(format!(
@@ -143,7 +146,10 @@ async fn register(
     })?;
     // What the server granted wins over what was asked; a secret with no
     // method named is RFC 7591's default, Basic.
-    let auth_method = match (&registered.client_secret, registered.token_endpoint_auth_method.as_deref()) {
+    let auth_method = match (
+        &registered.client_secret,
+        registered.token_endpoint_auth_method.as_deref(),
+    ) {
         (None, _) | (Some(_), Some(NONE)) => ClientAuth::None,
         (Some(_), Some(POST)) => ClientAuth::Post,
         (Some(_), _) => ClientAuth::Basic,

@@ -74,7 +74,8 @@ pub(crate) fn form_request(
     match (client.auth, &client.secret) {
         (ClientAuth::Basic, Some(secret)) => {
             // RFC 6749 section 2.3.1: each part form-encoded first.
-            let enc = |x: &str| url::form_urlencoded::byte_serialize(x.as_bytes()).collect::<String>();
+            let enc =
+                |x: &str| url::form_urlencoded::byte_serialize(x.as_bytes()).collect::<String>();
             let basic = STANDARD.encode(format!("{}:{}", enc(&client.id.0), enc(&secret.0)));
             req = req.header(http::header::AUTHORIZATION, format!("Basic {basic}"));
         }
@@ -106,9 +107,8 @@ pub(crate) async fn token_request(
     }
 
     if (200..300).contains(&status) {
-        let token: TokenResponse = serde_json::from_slice(res.body()).map_err(|_| {
-            Error::Invalid("the token endpoint returned no access token".into())
-        })?;
+        let token: TokenResponse = serde_json::from_slice(res.body())
+            .map_err(|_| Error::Invalid("the token endpoint returned no access token".into()))?;
         if !token.token_type.eq_ignore_ascii_case("bearer") {
             return Err(Error::Invalid(format!(
                 "unsupported token type {}",

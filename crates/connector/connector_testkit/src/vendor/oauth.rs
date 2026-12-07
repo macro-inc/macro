@@ -28,6 +28,9 @@ pub(super) struct Rules {
     pub(super) slack: bool,
     /// Parameters the authorize URL must carry exactly.
     pub(super) params: Vec<(String, String)>,
+    /// MCP: scopes the authorize URL's `scope` must include (a catalog
+    /// definition's `scopes`).
+    pub(super) scopes: Vec<String>,
     pub(super) token_path: Vec<String>,
     pub(super) token_config: Vec<(String, String)>,
     /// Whether refresh tokens are issued.
@@ -132,6 +135,7 @@ impl State {
             issuer: None,
             slack: profile.dead == DeadStyle::SlackOkFalse,
             params: Vec::new(),
+            scopes: Vec::new(),
             token_path: Vec::new(),
             token_config: Vec::new(),
             refresh: profile.refresh.is_some(),
@@ -147,6 +151,8 @@ impl State {
                 rules.pkce = true;
                 rules.resource = Some(m.resource.clone());
                 rules.issuer = Some(m.issuer.clone());
+                rules.params.clone_from(&m.params);
+                rules.scopes.clone_from(&m.required_scopes);
             }
             Kind::App(_) | Kind::Form(_) | Kind::Site => {}
         }
@@ -215,6 +221,15 @@ impl State {
             if q.get(k) != Some(want) {
                 return Err(Refusal::BadRequest(format!("`{k}` must be `{want}`")));
             }
+        }
+        let asked: Vec<&str> = q
+            .get("scope")
+            .map(|s| s.split(' ').collect())
+            .unwrap_or_default();
+        if let Some(missing) = rules.scopes.iter().find(|s| !asked.contains(&s.as_str())) {
+            return Err(Refusal::BadRequest(format!(
+                "`scope` must include `{missing}`"
+            )));
         }
         let back = |pairs: &[(&str, &str)]| -> Result<Url, Refusal> {
             let mut u = Url::parse(redirect).map_err(|e| Refusal::BadRequest(e.to_string()))?;

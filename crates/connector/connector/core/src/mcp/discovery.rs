@@ -145,7 +145,11 @@ impl Discovery {
     /// The whole chain: probe, resource metadata, authorization server
     /// metadata (the first listed server that answers properly).
     #[tracing::instrument(skip_all, fields(server = %text(server_url)))]
-    pub(crate) async fn discover(&self, http: &dyn Transport, server_url: &Url) -> Result<Discovered> {
+    pub(crate) async fn discover(
+        &self,
+        http: &dyn Transport,
+        server_url: &Url,
+    ) -> Result<Discovered> {
         let challenge = probe(http, server_url).await?;
         let hint = challenge
             .as_ref()
@@ -242,9 +246,8 @@ impl Discovery {
             let Some((body, ttl)) = get_json(http, &url).await? else {
                 continue;
             };
-            let raw: RawAuthServer = serde_json::from_slice(&body).map_err(|_| {
-                Error::Invalid(format!("{issuer}'s metadata is not valid JSON"))
-            })?;
+            let raw: RawAuthServer = serde_json::from_slice(&body)
+                .map_err(|_| Error::Invalid(format!("{issuer}'s metadata is not valid JSON")))?;
             let doc = check_auth_server(issuer, raw)?;
             self.put(&self.servers, issuer.to_owned(), ttl, doc.clone());
             return Ok(doc);
@@ -377,8 +380,8 @@ pub(crate) fn https(what: &str, s: &str) -> Result<Url> {
 fn covers(resource: &Url, server: &Url) -> bool {
     let resource_path = resource.path().trim_end_matches('/');
     let server_path = server.path().trim_end_matches('/');
-    let under = server_path == resource_path
-        || server_path.starts_with(&format!("{resource_path}/"));
+    let under =
+        server_path == resource_path || server_path.starts_with(&format!("{resource_path}/"));
     resource.origin() == server.origin() && under
 }
 

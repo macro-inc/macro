@@ -21,9 +21,7 @@ use super::oauth::{TokenOutcome, form_request, token_request};
 use super::server_url::{canonical_server_url, text};
 use super::{ISSUER, McpDeps, RESOURCE, SERVER_URL};
 use crate::conventions::issuing_client as issuing_client_id;
-use crate::model::{
-    Account, AccountId, ConnectionConfig, Credential, Error, OAuthClient, Result,
-};
+use crate::model::{Account, AccountId, ConnectionConfig, Credential, Error, OAuthClient, Result};
 use crate::ports::outbound::Transport;
 use crate::provider::{
     Classify, Endpoints, Identify, Identity, Refreshed, Refresher, Revoker, Signer, Upstream,
@@ -41,7 +39,9 @@ fn server_of(fixed: Option<&Url>, config: &ConnectionConfig) -> Result<Url> {
     match (fixed, config.0.get(SERVER_URL)) {
         (Some(server), _) => Ok(server.clone()),
         (None, Some(saved)) => canonical_server_url(saved),
-        (None, None) => Err(Error::Invalid("the MCP connection has no server_url".into())),
+        (None, None) => Err(Error::Invalid(
+            "the MCP connection has no server_url".into(),
+        )),
     }
 }
 
@@ -174,9 +174,7 @@ async fn grant_client(
     config: &ConnectionConfig,
 ) -> Result<Option<OAuthClient>> {
     match issuing_client_id(config) {
-        Some(id) => {
-            issuing_client(deps.clients.as_ref(), &deps.cimd_client_id, issuer, &id).await
-        }
+        Some(id) => issuing_client(deps.clients.as_ref(), &deps.cimd_client_id, issuer, &id).await,
         None => {
             let issuer = super::discovery::https("issuer", issuer)?;
             deps.clients.current(&issuer).await
@@ -283,7 +281,11 @@ impl Revoker for McpRevoker {
             Some(r) => (&r.0, "refresh_token"),
             None => (&access.0, "access_token"),
         };
-        let req = form_request(endpoint, &client, &[("token", token), ("token_type_hint", hint)])?;
+        let req = form_request(
+            endpoint,
+            &client,
+            &[("token", token), ("token_type_hint", hint)],
+        )?;
         let res = http.send(req).await?;
         if res.status().is_server_error() {
             return Err(Error::Unavailable);

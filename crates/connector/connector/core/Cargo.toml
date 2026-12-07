@@ -16,6 +16,7 @@ http = { workspace = true }
 http-body = { workspace = true }
 http-body-util = { workspace = true }
 macro_user_id = { workspace = true }
+nom = { workspace = true }
 regex = { workspace = true }
 rsa = { workspace = true }
 serde = { workspace = true }

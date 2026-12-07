@@ -39,7 +39,9 @@ pub(crate) fn split_scopes(s: &str) -> Vec<Scope> {
 
 /// The first `Bearer` challenge in `headers`.
 pub(crate) fn bearer(headers: &http::HeaderMap) -> Option<Challenge> {
-    challenges(headers).into_iter().find(|c| c.scheme == "bearer")
+    challenges(headers)
+        .into_iter()
+        .find(|c| c.scheme == "bearer")
 }
 
 /// Every challenge in every `WWW-Authenticate` header, in order. Parsing a

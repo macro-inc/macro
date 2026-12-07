@@ -41,9 +41,16 @@ fn the_provider_id_and_the_url_agree() {
     assert_eq!(text(&root), "https://mcp.example.com");
 
     assert!(server_url_of(&ProviderId("notion".into())).is_none());
-    for odd in ["mcp:MCP.example.com/mcp", "mcp:mcp.example.com/mcp/", "mcp:localhost"] {
+    for odd in [
+        "mcp:MCP.example.com/mcp",
+        "mcp:mcp.example.com/mcp/",
+        "mcp:localhost",
+    ] {
         assert!(
-            matches!(server_url_of(&ProviderId(odd.into())), Some(Err(Error::Invalid(_)))),
+            matches!(
+                server_url_of(&ProviderId(odd.into())),
+                Some(Err(Error::Invalid(_)))
+            ),
             "{odd}"
         );
     }

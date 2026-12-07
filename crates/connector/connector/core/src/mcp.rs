@@ -47,7 +47,7 @@ use crate::provider_def::{AuthDef, ConnectDef, ProviderDef};
 
 pub use server_url::{canonical_server_url, mcp_provider_id, server_url_of};
 
-use connect::McpConnect;
+use connect::{Asks, McpConnect, ServerOf, subdomain_field};
 use discovery::Discovery;
 use parts::{McpClassify, McpEndpoints, McpIdentify, McpRefresher, McpRevoker, McpSigner};
 
@@ -65,6 +65,13 @@ pub const CLIENT_ID: &str = crate::conventions::ISSUING_CLIENT_KEY;
 const CLIENT_METADATA_PATH: &str = "/v1/oauth/client-metadata.json";
 /// The service's OAuth callback, under its public origin.
 const CALLBACK_PATH: &str = "/v1/oauth/callback";
+/// The `hooks` entry naming a definition's connect variant.
+const CONNECT_HOOK: &str = "connect";
+/// Asks for the Zendesk subdomain before MCP authorization.
+const ZENDESK_SUBDOMAIN: &str = "zendesk_subdomain";
+const ZENDESK_SUBDOMAIN_LABEL: &str = "Zendesk subdomain";
+const ZENDESK_SUBDOMAIN_NOTE: &str =
+    "The first part of your Zendesk address: for yourcompany.zendesk.com, enter yourcompany.";
 /// The name authorization servers show on consent screens.
 const CLIENT_NAME: &str = "Macro Connect";
 
@@ -114,7 +121,10 @@ impl Mcp {
             icon_url: None,
             scopes: Vec::new(),
         };
-        Ok((id, Arc::new(self.spec(info, server))))
+        Ok((
+            id,
+            Arc::new(self.spec(info, ServerOf::Fixed(server), Asks::default())),
+        ))
     }
 
     /// The spec of a stored connection to a server named by URL. `None` when
@@ -139,14 +149,22 @@ impl Mcp {
     }
 
     /// The spec of a resolved definition whose connect is `mcp_oauth`: the
-    /// server at `api.base_url` + `api.mcp_endpoint`, under `def.id`. Plain,
-    /// so the catalog can swap a part (its own host lock) before sharing it.
+    /// server at `api.base_url` + `api.mcp_endpoint`, under `def.id`, asking
+    /// for the definition's scopes and authorize parameters. Plain, so the
+    /// catalog can swap a part (its own host lock) before sharing it.
+    ///
+    /// The `connect` hook `zendesk_subdomain` asks for the tenant's
+    /// subdomain first, which fills `{subdomain}` in `base_url`; without it
+    /// `base_url` can't have placeholders.
     pub fn for_def(&self, def: &ProviderDef) -> Result<ProviderSpec> {
         let bad = |why: &str| Error::Invalid(format!("provider {}: {why}", def.id.0));
-        if !matches!(def.connect, Some(ConnectDef::McpOauth)) {
+        let Some(ConnectDef::McpOauth { scopes, params }) = &def.connect else {
             return Err(bad("connect is not mcp_oauth"));
-        }
-        let api = def.api.as_ref().ok_or_else(|| bad("mcp_oauth needs an api section"))?;
+        };
+        let api = def
+            .api
+            .as_ref()
+            .ok_or_else(|| bad("mcp_oauth needs an api section"))?;
         let endpoint = api
             .mcp_endpoint
             .as_deref()
@@ -154,11 +172,21 @@ impl Mcp {
         if !matches!(api.auth, AuthDef::Bearer) {
             return Err(bad("an MCP server's api.auth must be bearer"));
         }
-        if api.base_url.contains('{') {
-            return Err(bad("an MCP server's base_url can't have placeholders"));
-        }
-        let joined = format!("{}{endpoint}", api.base_url.trim_end_matches('/'));
-        let server = canonical_server_url(&joined)?;
+        let template = format!("{}{endpoint}", api.base_url.trim_end_matches('/'));
+
+        let server = match def.hooks.get(CONNECT_HOOK).map(String::as_str) {
+            None if template.contains('{') => {
+                return Err(bad(
+                    "an MCP server's base_url can't have placeholders without a connect hook that fills them",
+                ));
+            }
+            None => ServerOf::Fixed(canonical_server_url(&template)?),
+            Some(ZENDESK_SUBDOMAIN) => ServerOf::Subdomain {
+                template,
+                field: subdomain_field(ZENDESK_SUBDOMAIN_LABEL, ZENDESK_SUBDOMAIN_NOTE),
+            },
+            Some(other) => return Err(bad(&format!("unknown MCP connect hook {other}"))),
+        };
         let icon_url = def
             .icon_url
             .as_deref()
@@ -171,16 +199,23 @@ impl Mcp {
             icon_url,
             scopes: scope_infos(&def.scope_descriptions),
         };
-        Ok(self.spec(info, server))
+        let asks = Asks {
+            scopes: scopes.clone(),
+            params: params.clone(),
+        };
+        Ok(self.spec(info, server, asks))
     }
 
-    fn spec(&self, info: Provider, server: Url) -> ProviderSpec {
-        let label = server.host_str().unwrap_or_default().to_owned();
+    fn spec(&self, info: Provider, server: ServerOf, asks: Asks) -> ProviderSpec {
+        let fixed = match &server {
+            ServerOf::Fixed(url) => Some(url.clone()),
+            ServerOf::Subdomain { .. } => None,
+        };
         ProviderSpec {
             info,
-            connect: Box::new(McpConnect::new(server.clone(), self.deps.clone())),
-            identify: Box::new(McpIdentify::new(server.clone(), label)),
-            endpoints: Box::new(McpEndpoints::new(server)),
+            connect: Box::new(McpConnect::new(server, asks, self.deps.clone())),
+            identify: Box::new(McpIdentify::new(fixed.clone())),
+            endpoints: Box::new(McpEndpoints::new(fixed)),
             signer: Box::new(McpSigner),
             classify: Box::new(McpClassify),
             refresher: Some(Box::new(McpRefresher::new(self.deps.clone()))),
