@@ -5,6 +5,26 @@ test.beforeEach(async ({ page }) => {
   await page.routeWebSocket('**', (socket) => socket.close());
 });
 
+test('a person at an archived company describes restricted team access', async ({
+  page,
+}, info) => {
+  test.skip(
+    !!info.project.use.isMobile,
+    'Touch devices do not show hover tooltips'
+  );
+  await page.goto('/?companyArchived&legacyParent&companySummary');
+  await page
+    .locator('h1')
+    .locator('..')
+    .getByText('Team', { exact: true })
+    .hover();
+  await expect(
+    page.getByText('Team admins and owners can open archived records', {
+      exact: true,
+    })
+  ).toBeVisible();
+});
+
 function opened(page: Page) {
   return page.evaluate(() => window.archiveFixture.opened());
 }

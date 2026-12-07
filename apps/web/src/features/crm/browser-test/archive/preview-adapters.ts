@@ -274,7 +274,18 @@ export const storageServiceClient = {
     );
   },
   async getContact({ contactId }) {
-    return ok({ ...contacts.find((contact) => contact.id === contactId)! });
+    return ok({
+      ...contacts.find((contact) => contact.id === contactId)!,
+      ...(params.has('companySummary')
+        ? {
+            company: {
+              id: company.id,
+              name: company.name,
+              hidden: company.hidden,
+            },
+          }
+        : {}),
+    });
   },
   async setContactEmail({ contactId, email }) {
     const address = email.trim().toLowerCase();

@@ -9,7 +9,10 @@ import { Skeleton } from '@ui/components/Skeleton';
 import { Show } from 'solid-js';
 import { AddToPipeline } from '../add-to-pipeline';
 import { useCrmContext } from '../context/crm-context';
-import type { CrmContact as CrmContactResponse } from '../core/contact';
+import {
+  type CrmContact as CrmContactResponse,
+  contactArchived,
+} from '../core/contact';
 import {
   ContactCompanyField,
   ContactEmailField,
@@ -104,7 +107,7 @@ export function ContactHeader(props: {
           <ShareStatusBadge
             label={t('crmRecord.teamVisibility')}
             tooltip={t(
-              props.contact?.hidden
+              props.contact && contactArchived(props.contact)
                 ? 'crmRecord.sharedWithAdmins'
                 : 'crmRecord.sharedWithTeam'
             )}
