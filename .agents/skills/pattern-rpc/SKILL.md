@@ -1,6 +1,11 @@
 ---
 name: pattern-rpc
-description: How one Rust service calls another here: a proto-defined service in its own `<name>_rpc` crate, generated tonic/prost code kept private, a hand-written SDK in domain types used by both sides, and the shared plumbing in `macro_rpc`. Load before adding or changing an internal service-to-service call or stream, or choosing how two services talk.
+description: >-
+  How one Rust service calls another here: a proto-defined service in its own
+  `*_rpc` crate, generated tonic/prost code kept private, a hand-written
+  SDK in domain types used by both sides, and the shared plumbing in
+  `macro_rpc`. Load before adding or changing an internal service-to-service
+  call or stream, or choosing how two services talk.
 ---
 
 # RPC pattern
