@@ -3,7 +3,8 @@ pr: 14414
 title: "fix(ci): build the image roll-out CLI with the operator commands"
 date: 2026-12-06
 area: "ci"
-crates: ["xtask_workflows"]
+crates:
+  - xtask_workflows
 paths:
   - .github/workflows/firecracker-image-rollout.yml
   - tooling/xtask/crates/xtask_workflows/src/workflows/firecracker_image_rollout.rs
