@@ -102,6 +102,30 @@ describe('prepareEmailBodyFromHtml', () => {
     expect(second.bodyText).toBe(first.bodyText);
   });
 
+  it.each(['reply', 'forward'] as const)(
+    'keeps quoted styles in %s HTML without leaking CSS into plain text',
+    (replyType) => {
+      const prepared = prepareEmailBodyFromHtml(
+        '<p>Agenda</p><ul __lexicalListType="check"><li aria-checked="true">Done</li></ul>',
+        {
+          replyType,
+          replyingTo: {
+            ...replyingTo,
+            body_html_sanitized:
+              '<style>.message{color:red}</style><p class="message">Original text</p>',
+          },
+        }
+      );
+      expect(decodeBase64Utf8(prepared.bodyHtml)).toContain(
+        '<style>.message{color:red}</style>'
+      );
+      expect(prepared.bodyText).toContain('Agenda');
+      expect(prepared.bodyText).toContain('☑ Done');
+      expect(prepared.bodyText).toContain('Original text');
+      expect(prepared.bodyText).not.toContain('.message{color:red}');
+    }
+  );
+
   it('does not count an export marker as authored content', () => {
     const prepared = prepareEmailBodyFromHtml(
       '<ul __lexicalListType="check"><li aria-checked="false"></li></ul>'

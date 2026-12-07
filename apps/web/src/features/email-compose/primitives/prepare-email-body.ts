@@ -523,6 +523,8 @@ export function prepareEmailBodyFromHtml(
 
   const html = encodeBase64UrlUtf8(parsed.body.outerHTML);
   const bodyHtml = html;
+  // Preserve quoted styles in HTML, but exclude CSS from the plain-text part.
+  for (const style of parsed.body.querySelectorAll('style')) style.remove();
   // A checklist can follow an introductory block; include every body block.
   const bodyText = Array.from(parsed.body.childNodes)
     .map((node) => node.textContent ?? '')
