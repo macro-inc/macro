@@ -38,6 +38,7 @@ import type { PromptAttachment } from '@service-agent-harness/generated/schemas'
 import { Tabs } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
 import {
+  children,
   createEffect,
   createMemo,
   createSignal,
@@ -148,10 +149,16 @@ export function NewChatPage(props: {
   showUpdates?: boolean;
   /** Centered under the composer, such as the Agents tutorial pill. */
   belowComposer?: JSX.Element;
+  /**
+   * A notice in the space above the greeting, such as the integrations outage
+   * notice: it showing or going away never moves the composer.
+   */
+  notice?: JSX.Element;
 }) {
   const userId = useUserId();
   const billing = useAiBillingSummaryQuery();
   const usage = createChatUsage();
+  const notice = children(() => props.notice);
   const { openSettings } = useSettingsState();
   const { showPaywall } = usePaywallState();
   const conversationDefaults = createConversationDefaults();
@@ -1048,6 +1055,9 @@ export function NewChatPage(props: {
       }
     >
       <section class="page newchat" data-active aria-label="New conversation">
+        <Show when={notice()}>
+          <div class="notice">{notice()}</div>
+        </Show>
         <div ref={tourTarget(AGENTS_TOUR.composer)} class="col">
           <div class="greeting">
             <ComposerGreeting wireframe={coding()}>
