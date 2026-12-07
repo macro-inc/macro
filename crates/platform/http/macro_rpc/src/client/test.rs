@@ -19,20 +19,15 @@ impl ErrorCodes for Plain {
         Code::Unavailable
     }
 
-    fn reason(_code: PlainCode) -> &'static str {
-        "WARMING_UP"
-    }
-
-    fn from_reason(reason: &str) -> Option<PlainCode> {
-        (reason == "WARMING_UP").then_some(PlainCode::WarmingUp)
-    }
-
     fn invalid_argument() -> PlainCode {
         PlainCode::WarmingUp
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display)]
+#[derive(
+    Debug, Clone, Copy, PartialEq, Eq, strum::Display, strum::IntoStaticStr, strum::EnumString,
+)]
+#[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
 enum PlainCode {
     WarmingUp,
 }
