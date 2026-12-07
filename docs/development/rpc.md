@@ -15,7 +15,9 @@ Firecracker host agent's (`firecracker_host_rpc`, #12888).
    descriptor set for reflection; the generated module stays private.
 3. `convert.rs`: `From` domain → proto, `TryFrom` proto → domain with
    `macro_rpc::convert`; a round trip and a refusal per message.
-4. An `ErrorCodes` impl for the domain's error code.
+4. An `ErrorCodes` impl for the domain's error code, which derives strum's
+   `Display`, `IntoStaticStr` and `EnumString` in `SCREAMING_SNAKE_CASE`: its
+   string form is the `ErrorInfo` reason, so there is no reason table.
 5. The service trait in domain types; the server adapter (`error_status`,
    `invalid_argument`, `caller_deadline` + `bounded` for streams, `Draining` +
    `end_on_drain` for a stream as long as its caller wants) registered with

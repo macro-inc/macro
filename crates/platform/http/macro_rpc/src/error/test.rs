@@ -8,7 +8,18 @@ use super::{ErrorCodes, RpcError, error_code, error_status, never_reached};
 #[derive(Debug)]
 struct Shelf;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::Display)]
+#[derive(
+    Debug,
+    Clone,
+    Copy,
+    PartialEq,
+    Eq,
+    strum::Display,
+    strum::IntoStaticStr,
+    strum::EnumString,
+    strum::EnumIter,
+)]
+#[strum(serialize_all = "SCREAMING_SNAKE_CASE")]
 enum ShelfCode {
     Missing,
     Busy,
@@ -29,25 +40,6 @@ impl ErrorCodes for Shelf {
         }
     }
 
-    fn reason(code: ShelfCode) -> &'static str {
-        match code {
-            ShelfCode::Missing => "MISSING",
-            ShelfCode::Busy => "BUSY",
-            ShelfCode::Locked => "LOCKED",
-            ShelfCode::Malformed => "MALFORMED",
-        }
-    }
-
-    fn from_reason(reason: &str) -> Option<ShelfCode> {
-        match reason {
-            "MISSING" => Some(ShelfCode::Missing),
-            "BUSY" => Some(ShelfCode::Busy),
-            "LOCKED" => Some(ShelfCode::Locked),
-            "MALFORMED" => Some(ShelfCode::Malformed),
-            _ => None,
-        }
-    }
-
     fn invalid_argument() -> ShelfCode {
         ShelfCode::Malformed
     }
@@ -61,7 +53,44 @@ fn a_domain_code_survives_the_status_even_where_grpc_codes_collide() {
 
     assert_eq!(status.code(), Code::Unavailable);
     assert_eq!(error.code(), Some(ShelfCode::Locked));
-    assert_eq!(error.to_string(), "Locked: the shelf is locked");
+    assert_eq!(error.to_string(), "LOCKED: the shelf is locked");
+}
+
+#[test]
+fn every_code_survives_the_status_as_its_reason() {
+    use strum::IntoEnumIterator;
+
+    for code in ShelfCode::iter() {
+        let status = error_status::<Shelf>(code, "detail");
+
+        assert_eq!(
+            status.get_details_error_info().unwrap().reason,
+            <&'static str>::from(code)
+        );
+        assert_eq!(error_code::<Shelf>(&status), Some(code));
+    }
+}
+
+#[test]
+fn an_unknown_reason_in_our_domain_is_no_code() {
+    let status = Status::with_error_details(
+        Code::NotFound,
+        "newer server",
+        tonic_types::ErrorDetails::with_error_info(
+            "MOVED_AWAY",
+            "shelf.example",
+            std::collections::HashMap::new(),
+        ),
+    );
+
+    assert_eq!(error_code::<Shelf>(&status), None);
+    assert!(matches!(
+        RpcError::<Shelf>::from_status(&status, false),
+        RpcError::Status {
+            code: Code::NotFound,
+            ..
+        }
+    ));
 }
 
 #[test]

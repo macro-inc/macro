@@ -18,8 +18,19 @@ mod test;
 /// A service's error codes and how each travels. Implemented once per
 /// service, on a marker type.
 pub trait ErrorCodes: std::fmt::Debug + Send + Sync + 'static {
-    /// The domain's code.
-    type Code: Copy + Eq + std::fmt::Debug + std::fmt::Display + Send + Sync + 'static;
+    /// The domain's code. Its string form is its `ErrorInfo.reason`, in
+    /// `SCREAMING_SNAKE_CASE`, parsed back with `FromStr`: derive strum's
+    /// `Display`, `IntoStaticStr` and `EnumString` with
+    /// `#[strum(serialize_all = "SCREAMING_SNAKE_CASE")]`.
+    type Code: Copy
+        + Eq
+        + std::fmt::Debug
+        + std::fmt::Display
+        + Into<&'static str>
+        + std::str::FromStr
+        + Send
+        + Sync
+        + 'static;
 
     /// `ErrorInfo.domain` of every error the service answers, e.g.
     /// `firecracker-host.macro.com`: a status from anything else (a proxy,
@@ -28,12 +39,6 @@ pub trait ErrorCodes: std::fmt::Debug + Send + Sync + 'static {
 
     /// The gRPC code of `code`. Several domain codes may share one.
     fn grpc_code(code: Self::Code) -> Code;
-
-    /// `ErrorInfo.reason` of `code`, in `UPPER_SNAKE_CASE`.
-    fn reason(code: Self::Code) -> &'static str;
-
-    /// The code whose [`ErrorCodes::reason`] is `reason`.
-    fn from_reason(reason: &str) -> Option<Self::Code>;
 
     /// What the service answers for a request that does not convert
     /// (a [`ConversionError`]).
@@ -45,7 +50,7 @@ pub fn error_status<Codes: ErrorCodes>(code: Codes::Code, message: impl Into<Str
     Status::with_error_details(
         Codes::grpc_code(code),
         message,
-        ErrorDetails::with_error_info(Codes::reason(code), Codes::DOMAIN, HashMap::new()),
+        ErrorDetails::with_error_info(code.into(), Codes::DOMAIN, HashMap::new()),
     )
 }
 
@@ -60,7 +65,7 @@ pub fn error_code<Codes: ErrorCodes>(status: &Status) -> Option<Codes::Code> {
     if info.domain != Codes::DOMAIN {
         return None;
     }
-    Codes::from_reason(&info.reason)
+    info.reason.parse().ok()
 }
 
 /// A call that failed, as its client sees it.
