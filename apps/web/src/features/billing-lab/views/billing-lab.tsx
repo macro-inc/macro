@@ -3,16 +3,23 @@ import ArrowClockwiseIcon from '@icon/system/regular/arrow-clockwise.svg';
 import ArrowRightIcon from '@icon/system/regular/arrow-right.svg';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import FlaskIcon from '@icon/system/regular/flask.svg';
-import { Button, Dialog, Layer, Surface } from '@ui';
+import { Button, Dialog, ImperativeDialogHost, Layer, Surface } from '@ui';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { AiUsageLimitDialogView } from '../../paywall/components/ai-usage-limit-dialog';
-import { PLAN_BY_TIER } from '../../paywall/plans';
+import { BillingCycleDialog } from '../../paywall/components/billing-cycle-dialog';
+import { PLAN_BY_TIER, planPriceAt } from '../../paywall/plans';
+import { describeSeatPlans } from '../../settings/core/billing-state';
 import { BillingSettingsView } from '../../settings/views/billing-settings';
 import { formatCreditBalance } from '../../usage/core/usage';
 import { UsageSettingsView } from '../../usage/views/usage-settings';
-import { SCENARIOS, type ScenarioId } from '../core/billing-simulation';
-import type { BillingLab, LabPayment } from '../create-billing-lab';
+import {
+  type BillingSimulation,
+  SCENARIOS,
+  type ScenarioId,
+} from '../core/billing-simulation';
+import type { BillingLab, LabPayment, LabSurface } from '../create-billing-lab';
+import { TeamInvitePreview, TeamSettingsPreview } from './team-previews';
 
 function ControlSection(props: { title: string; children: JSX.Element }) {
   return (
@@ -39,6 +46,37 @@ function Metric(props: { label: string; value: string; detail: string }) {
   );
 }
 
+function teamPlanDetail(state: BillingSimulation): string {
+  const team = state.team ?? [];
+  if (state.tier === 'free') return `${team.length} members, all free`;
+  return describeSeatPlans(team.map((member) => member.plan));
+}
+
+function planDetail(state: BillingSimulation): string {
+  if (state.role === 'owner') return teamPlanDetail(state);
+  if (state.role === 'member')
+    return state.tier === 'free' ? 'Free team' : 'Paid by team';
+  return 'Personal subscription';
+}
+
+const SURFACE_LABELS: Record<LabSurface, string> = {
+  billing: 'Billing settings',
+  usage: 'Usage settings',
+  team: 'Team settings',
+  invite: 'Team invite',
+};
+
+/** The previews a scenario offers: Team settings for a team's owner, and the
+ * invite page while an invite is open. */
+function surfaces(state: BillingSimulation): LabSurface[] {
+  return [
+    'billing',
+    'usage',
+    ...(state.team ? (['team'] as const) : []),
+    ...(state.invite ? (['invite'] as const) : []),
+  ];
+}
+
 function PaymentSummary(props: { payment: LabPayment }) {
   return (
     <p>
@@ -48,10 +86,15 @@ function PaymentSummary(props: { payment: LabPayment }) {
           (payment) =>
             `Add ${formatCreditBalance(payment.amountCents)} in usage credits`
         )
-        .with(
-          { kind: 'subscription' },
-          (payment) => `Start a ${PLAN_BY_TIER[payment.tier].name} subscription`
-        )
+        .with({ kind: 'subscription' }, (payment) => {
+          const name = PLAN_BY_TIER[payment.tier].name;
+          const billed =
+            payment.interval === 'year' ? 'billed annually' : 'billed monthly';
+          if (payment.seats === 1)
+            return `Start a ${name} subscription (${billed})`;
+          const price = planPriceAt(payment.tier, payment.interval);
+          return `Start a ${name} subscription for the whole team: ${payment.seats} seats × $${price} = $${payment.seats * price} / month (${billed})`;
+        })
         .with(
           { kind: 'methods' },
           () =>
@@ -227,13 +270,7 @@ export function BillingLabView(props: {
               <Metric
                 label="Active plan"
                 value={PLAN_BY_TIER[lab.state().tier].name}
-                detail={
-                  lab.state().role === 'member'
-                    ? 'Paid by team'
-                    : lab.state().role === 'owner'
-                      ? '4 seats • mixed plans'
-                      : 'Personal subscription'
-                }
+                detail={planDetail(lab.state())}
               />
               <Metric
                 label="Included usage"
@@ -325,7 +362,7 @@ export function BillingLabView(props: {
                   role="group"
                   aria-label="Preview surface"
                 >
-                  <For each={['billing', 'usage'] as const}>
+                  <For each={surfaces(lab.state())}>
                     {(surface) => (
                       <button
                         type="button"
@@ -337,9 +374,7 @@ export function BillingLabView(props: {
                         }}
                         onClick={() => lab.setSurface(surface)}
                       >
-                        {surface === 'billing'
-                          ? 'Billing settings'
-                          : 'Usage settings'}
+                        {SURFACE_LABELS[surface]}
                       </button>
                     )}
                   </For>
@@ -360,12 +395,16 @@ export function BillingLabView(props: {
                 class="mx-auto h-[720px] w-full min-w-0 overflow-hidden transition-[max-width]"
                 style={{ 'max-width': compact() ? '420px' : 'none' }}
               >
-                <Show
-                  when={lab.surface() === 'billing'}
-                  fallback={<UsageSettingsView context={lab.usage} />}
-                >
-                  <BillingSettingsView context={lab.billing} />
-                </Show>
+                {match(lab.surface())
+                  .with('billing', () => (
+                    <BillingSettingsView context={lab.billing} />
+                  ))
+                  .with('usage', () => (
+                    <UsageSettingsView context={lab.usage} />
+                  ))
+                  .with('team', () => <TeamSettingsPreview lab={lab} />)
+                  .with('invite', () => <TeamInvitePreview lab={lab} />)
+                  .exhaustive()}
               </div>
             </section>
             <Show when={lab.notice()}>
@@ -463,6 +502,42 @@ export function BillingLabView(props: {
                 />
               </label>
             </ControlSection>
+            <Show when={lab.state().team && lab.state().tier !== 'free'}>
+              <ControlSection title="Seat billing">
+                <p class="text-[11px] leading-relaxed text-ink-extra-muted">
+                  In Team settings, raising a seat charges the prorated
+                  difference to the team's card now; lowering one waits for
+                  renewal; removing a member credits their unused time to the
+                  team's balance for the next invoice. Adding a member charges
+                  the prorated rest of the period (on a trial, the seat joins
+                  the trial; a first seat above Pro ends it). The lab's amounts
+                  are fixture math; Stripe computes the real ones.
+                </p>
+              </ControlSection>
+            </Show>
+            <Show when={lab.state().invite}>
+              {(invite) => (
+                <ControlSection title="Invitation">
+                  <label class="flex items-center gap-2 text-xs text-ink-muted">
+                    <input
+                      type="checkbox"
+                      class="accent-accent"
+                      checked={invite().teamPays}
+                      onChange={(event) =>
+                        lab.setInviteTeamPays(event.currentTarget.checked)
+                      }
+                    />
+                    {invite().teamName} pays for its members
+                  </label>
+                  <p class="text-[11px] leading-relaxed text-ink-extra-muted">
+                    The app can't tell whether the inviting team pays, so its
+                    warning covers both. A paid team gives a new member a Pro
+                    seat (Business on an annually billed team); a free team
+                    makes them free.
+                  </p>
+                </ControlSection>
+              )}
+            </Show>
             <ControlSection title="Dialogs & requests">
               <Button
                 variant="secondary"
@@ -471,6 +546,22 @@ export function BillingLabView(props: {
               >
                 Open usage-limit dialog
               </Button>
+              <div class="grid grid-cols-2 gap-2">
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => lab.setCycleDialogPlan('business')}
+                >
+                  Business cycle
+                </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => lab.setCycleDialogPlan('max')}
+                >
+                  Max cycle
+                </Button>
+              </div>
               <label class="flex items-center gap-2 text-xs text-ink-muted">
                 <input
                   type="checkbox"
@@ -520,6 +611,7 @@ export function BillingLabView(props: {
         </div>
       </div>
 
+      <ImperativeDialogHost />
       <AiUsageLimitDialogView
         open={lab.limitOpen()}
         code={`ai_${lab.state().blockedReason ?? (lab.state().tier === 'free' ? 'free_allowance_exhausted' : 'allowance_exhausted')}`}
@@ -530,6 +622,16 @@ export function BillingLabView(props: {
         onOpenSettings={() => {
           lab.setLimitOpen(false);
           lab.setSurface(lab.state().tier === 'free' ? 'billing' : 'usage');
+        }}
+      />
+      <BillingCycleDialog
+        plan={lab.cycleDialogPlan()}
+        perSeat={lab.state().role !== 'solo'}
+        pending={lab.pending()}
+        onClose={() => lab.setCycleDialogPlan(null)}
+        onConfirm={(plan, interval) => {
+          lab.setCycleDialogPlan(null);
+          fireAndForget(lab.billing.checkout(plan, interval), 'billing-lab');
         }}
       />
       <Dialog

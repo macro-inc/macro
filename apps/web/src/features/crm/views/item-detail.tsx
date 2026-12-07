@@ -1,9 +1,8 @@
 import {
   EntityDetail,
   entityDetailBlockType,
-  entityDetailHostsSplitHeader,
+  entityDetailOpensMarkdown,
 } from '@app/components/entity-detail/EntityDetail';
-import { EntityDetailBreadcrumbSkeleton } from '@app/components/entity-detail/EntityDetailBreadcrumbSkeleton';
 import { EntityDetailFrame } from '@app/components/entity-detail/EntityDetailFrame';
 import type { EntityDetailTarget } from '@app/components/entity-detail/entity-detail-target';
 import { ViewBreadcrumbs, ViewShell } from '@app/components/view-shell';
@@ -15,6 +14,7 @@ import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { ShareTrigger } from '@core/component/TopBar/ShareButton';
 import { useDocumentShareModal } from '@core/component/TopBar/shareModal';
+import { Skeleton } from '@ui/components/Skeleton';
 import { For, type JSX, onCleanup, Show } from 'solid-js';
 import { useCrmContext } from '../context/crm-context';
 import { useCrmWorkspace } from '../context/workspace-context';
@@ -39,7 +39,7 @@ export function CrmItemDetail(props: { sourceName: string }) {
       return {
         type: 'document',
         id: current.itemId,
-        fileType: current.itemFileType ?? 'md',
+        fileType: current.itemFileType,
         ...(current.itemSubType
           ? { subType: { type: current.itemSubType } }
           : {}),
@@ -135,7 +135,9 @@ export function CrmItemDetail(props: { sourceName: string }) {
                   <ViewShell.TopBarTitle>
                     <ViewBreadcrumbs.Outlet
                       aria-label="CRM item location"
-                      fallback={<EntityDetailBreadcrumbSkeleton />}
+                      fallback={
+                        <Skeleton.Breadcrumb label="Loading location" />
+                      }
                     />
                   </ViewShell.TopBarTitle>
                   <ViewShell.TopBarActions>
@@ -193,7 +195,7 @@ function CrmDocumentDetail(props: {
 }) {
   const route = useCrmWorkspace().host.record;
   const markdown = () =>
-    entityDetailHostsSplitHeader(props.target) ? props.target : undefined;
+    entityDetailOpensMarkdown(props.target) ? props.target : undefined;
   const duplicate = (id: string, name: string) =>
     route.openItem({ ...props.target, name, id });
   return (

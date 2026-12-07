@@ -54,7 +54,7 @@ it('switches exclusively between output, PR and error detail as live state chang
   expect(view.container.querySelector('[title]')).toBeNull();
 });
 
-it('uses a pulse dot during lazy loading and preserves session and collapse actions', () => {
+it('shows a skeleton during lazy loading and preserves session and collapse actions', () => {
   const [loading, setLoading] = createSignal(true);
   const open = vi.fn();
   const collapse = vi.fn();
@@ -71,7 +71,10 @@ it('uses a pulse dot during lazy loading and preserves session and collapse acti
     '[data-magic-chip-status-icon="loading"]'
   );
   expect(icon?.querySelector('svg')).toBeNull();
-  expect(icon?.querySelector('.animate-pulse')).toBeTruthy();
+  expect(icon?.querySelector('.skeleton')).toBeTruthy();
+  expect(
+    screen.getByRole('status', { name: 'Loading agent session' })
+  ).toBeTruthy();
   expect(screen.queryByText('Done.')).toBeNull();
   setLoading(false);
   fireEvent.click(screen.getByRole('button', { name: 'Open session' }));
@@ -101,12 +104,11 @@ it('selects document cards without navigating and preserves the explicit session
     />
   ));
   const card = view.container.querySelector('[data-magic-chip-card]')!;
-  expect(card.classList.contains('bg-surface')).toBe(true);
   fireEvent.click(screen.getByText('Document response'));
   expect(select).toHaveBeenCalledTimes(1);
   expect(open).not.toHaveBeenCalled();
   setSelected(true);
-  expect(card.classList.contains('ring-2')).toBe(true);
+  expect(card.classList.contains('outline-4')).toBe(true);
   fireEvent.click(screen.getByRole('button', { name: 'Open session' }));
   expect(open).toHaveBeenCalledTimes(1);
   expect(select).toHaveBeenCalledTimes(1);

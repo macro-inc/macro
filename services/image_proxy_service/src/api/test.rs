@@ -7,13 +7,15 @@ use axum::http::{Request, StatusCode};
 use http_body_util::BodyExt;
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use macro_auth::middleware::decode_jwt::{JwtValidationArgs, MacroAccessToken};
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthJwtValidator, MacroAuthorizationServiceImpl,
-    MacroAuthorizationState,
-};
 use macro_env::Environment;
 use serde_json::{Value, json};
 use tower::ServiceExt;
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+};
 
 use super::{health, mount_at_root_and_prefix, *};
 
@@ -29,8 +31,8 @@ fn test_context() -> ApiContext {
             api_key: TEST_INTERNAL_API_KEY.to_string(),
             default_user_id: None,
         },
-        macro_authorization::NoBotAuthorizer,
-        macro_authorization::NoUserApiKeyAuthorizer,
+        macro_authorization_core::ports::NoBotAuthorizer,
+        macro_authorization_core::ports::NoUserApiKeyAuthorizer,
     );
 
     ApiContext {
@@ -474,6 +476,7 @@ fn agent_credential(scope: Option<&str>) -> String {
             agent_correlation_id: Some(uuid::Uuid::from_u128(1)),
             agent_session_id: None,
             routine_id: None,
+            routine_run: None,
             agent_scope: scope.map(str::to_owned),
         },
     )
@@ -494,8 +497,8 @@ async fn a_scoped_credential_is_refused_every_fetch() {
                     api_key: TEST_INTERNAL_API_KEY.to_string(),
                     default_user_id: None,
                 },
-                macro_authorization::NoBotAuthorizer,
-                macro_authorization::NoUserApiKeyAuthorizer,
+                macro_authorization_core::ports::NoBotAuthorizer,
+                macro_authorization_core::ports::NoUserApiKeyAuthorizer,
             ),
         )),
         jwt_validation_args: validation,

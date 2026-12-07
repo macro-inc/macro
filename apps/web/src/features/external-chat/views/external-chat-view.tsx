@@ -592,14 +592,12 @@ export function ExternalChatView(props: {
                               <Button
                                 variant="ghost"
                                 size="sm"
-                                disabled={source.loadingOlder()}
+                                loading={source.loadingOlder()}
                                 onClick={() =>
                                   fireAndForget(older(), 'external-chat.older')
                                 }
                               >
-                                {source.loadingOlder()
-                                  ? 'Loading…'
-                                  : 'Load earlier messages'}
+                                Load earlier messages
                               </Button>
                             </div>
                           </Show>
@@ -700,7 +698,6 @@ export function ExternalChatView(props: {
                                     listMeta={meta()}
                                   />
                                   <ChannelMessage
-                                    timestampFormat="time"
                                     message={messageData(message)}
                                     actions={actions}
                                     listMeta={meta()}

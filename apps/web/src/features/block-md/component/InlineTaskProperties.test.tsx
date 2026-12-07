@@ -46,6 +46,8 @@ const mocks = vi.hoisted(() => ({
   kind: 'document' as MarkdownDocumentKind,
   setProperties: undefined as Setter<Property[]> | undefined,
   fetchDefinition: vi.fn(async (_id: string): Promise<unknown> => null),
+  startDates: false,
+  canUseCrm: (() => true) as () => boolean,
 }));
 const entityWrite = vi.fn();
 
@@ -64,6 +66,9 @@ vi.mock('@service-connection/websocket', () => ({
 vi.mock('@app/lib/analytics/posthog', () => ({
   useFeatureFlag: () => () => ({ enabled: false }),
 }));
+vi.mock('@property/hooks/useStartDateEnabled', () => ({
+  useStartDateEnabled: () => () => mocks.startDates,
+}));
 vi.mock('@entity', () => ({
   InlineEntity: () => null,
   isTaskEntity: () => false,
@@ -74,6 +79,17 @@ vi.mock('@entity/extractors-property', () => ({
     propertyDefinitionId: '00000001-0000-0000-0000-000000000014',
     displayName: 'Project',
     valueType: 'ENTITY',
+    value: null,
+    isMultiSelect: false,
+    owner: { scope: 'system' },
+    createdAt: '1970-01-01',
+    updatedAt: '1970-01-01',
+  }),
+  buildStartDateDefaultProperty: () => ({
+    propertyId: 'pending:start',
+    propertyDefinitionId: '00000001-0000-0000-0000-000000000015',
+    displayName: 'Start Date',
+    valueType: 'DATE',
     value: null,
     isMultiSelect: false,
     owner: { scope: 'system' },
@@ -128,6 +144,9 @@ vi.mock('@property/hooks', async () => ({
   }),
 }));
 vi.mock('@property/tags', () => ({ InlineFetchedEntityTagsPill: () => null }));
+vi.mock('@app/features/crm/can-use-crm', () => ({
+  useCanUseCrm: () => () => mocks.canUseCrm(),
+}));
 vi.mock('@queries/properties/definitions', () => ({
   useListPropertiesQuery: () => ({ isSuccess: false }),
   fetchPropertyDefinitionWithOptions: mocks.fetchDefinition,
@@ -154,13 +173,19 @@ vi.mock('../context/markdown-document-context', () => ({
   }),
 }));
 vi.mock('./InlinePropertyValue', () => ({
-  InlinePropertyValue: (props: { property: Property }) => {
+  InlinePropertyValue: (props: { property: Property; prefix?: string }) => {
     const context = usePropertiesContext();
     return (
       <button
-        onClick={() => context.onPropertyUnpinned?.(props.property.propertyId)}
+        onClick={() =>
+          context.onPropertyUnpinned?.(
+            props.property.propertyId,
+            props.property.propertyDefinitionId
+          )
+        }
       >
         Unpin {props.property.displayName}
+        {props.prefix ? ` (${props.prefix})` : ''}
       </button>
     );
   },
@@ -171,6 +196,8 @@ afterEach(() => {
   vi.clearAllMocks();
   vi.restoreAllMocks();
   mocks.kind = 'document';
+  mocks.startDates = false;
+  mocks.canUseCrm = () => true;
 });
 
 const disposers: (() => void)[] = [];
@@ -246,6 +273,28 @@ it('pins a newly assigned property and unpins without deleting its value', async
   expect(mocks.properties()[0].value).toBe('Keep this value');
 });
 
+it('pins the assignment once the server names it, not its temporary id', async () => {
+  const editor = setup();
+  mocks.add.mockImplementation(() => new Promise<void>(() => {}));
+  await fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
+  await mocks.open.mock.lastCall?.[3]?.onPropertyAdded?.(['definition']);
+
+  mocks.setProperties?.([
+    {
+      ...property,
+      propertyId: 'optimistic-property:DOCUMENT:doc:definition',
+    },
+  ]);
+  expect(editor.getEditorState().read($getPinnedProperties)).toEqual([]);
+
+  mocks.setProperties?.([property]);
+  await waitFor(() =>
+    expect(editor.getEditorState().read($getPinnedProperties)).toEqual([
+      'assignment',
+    ])
+  );
+});
+
 it('repins an existing property without assigning it a second time', async () => {
   setup([property]);
   await fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
@@ -264,6 +313,113 @@ it("shows a task's Project with the other task properties, through the same pill
   // A task without a project still gets the standard pill, from a placeholder.
   await waitFor(() =>
     expect(screen.getByRole('button', { name: 'Unpin Project' })).toBeTruthy()
+  );
+});
+
+const dueDate: Property = {
+  ...property,
+  propertyId: 'due',
+  propertyDefinitionId: SYSTEM_PROPERTY_IDS.DUE_DATE,
+  displayName: 'Due Date',
+  valueType: 'DATE',
+  value: new Date(2026, 10, 27),
+};
+const startDate: Property = {
+  ...dueDate,
+  propertyId: 'start',
+  propertyDefinitionId: SYSTEM_PROPERTY_IDS.START_DATE,
+  displayName: 'Start Date',
+  value: new Date(2026, 10, 23),
+};
+
+const pillNames = () =>
+  screen.getAllByRole('button').map((button) => button.textContent);
+
+it("shows a task's Start pill right before its Due pill, each named by a word", async () => {
+  mocks.kind = 'task';
+  mocks.startDates = true;
+  setup([dueDate, startDate]);
+
+  await waitFor(() =>
+    expect(pillNames()).toEqual([
+      'Unpin Start Date (Start)',
+      'Unpin Due Date (Due)',
+      'Unpin Project',
+    ])
+  );
+});
+
+it('shows an empty Start pill beside a due date until a start is set', async () => {
+  mocks.kind = 'task';
+  mocks.startDates = true;
+  setup([dueDate]);
+
+  await waitFor(() =>
+    expect(pillNames()).toEqual([
+      'Unpin Start Date (Start)',
+      'Unpin Due Date (Due)',
+      'Unpin Project',
+    ])
+  );
+});
+
+it('shows the Start pill beside a Due pill pinned before start dates', async () => {
+  mocks.kind = 'task';
+  mocks.startDates = true;
+  const editor = setup([dueDate, startDate]);
+
+  editor.dispatchCommand(ADD_PINNED_PROPERTY_COMMAND, dueDate.propertyId);
+
+  await waitFor(() =>
+    expect(pillNames()).toEqual([
+      'Unpin Start Date (Start)',
+      'Unpin Due Date (Due)',
+    ])
+  );
+});
+
+it('unpins the Start and Due pills together', async () => {
+  mocks.kind = 'task';
+  mocks.startDates = true;
+  const editor = setup([dueDate, startDate]);
+
+  await fireEvent.click(
+    await screen.findByRole('button', { name: 'Unpin Start Date (Start)' })
+  );
+
+  await waitFor(() => expect(pillNames()).toEqual(['Unpin Project']));
+  const stored = editor.getEditorState().read($getStoredPinnedProperties);
+  expect(stored).not.toContain(dueDate.propertyId);
+  expect(stored).not.toContain(startDate.propertyId);
+});
+
+it('stores only the due date when either date is pinned, so no reader without start dates finds a Start pin', async () => {
+  mocks.kind = 'task';
+  mocks.startDates = true;
+  const editor = setup([dueDate, startDate]);
+  const pins = createRoot((dispose) => {
+    disposers.push(dispose);
+    return createPinnedProperties(
+      () => editor,
+      () => [],
+      () => true
+    );
+  });
+
+  pins.pin(startDate.propertyId, [dueDate, startDate]);
+
+  await waitFor(() =>
+    expect(editor.getEditorState().read($getStoredPinnedProperties)).toEqual([
+      dueDate.propertyId,
+    ])
+  );
+});
+
+it("keeps a task's one Due date pill as it was without start dates", async () => {
+  mocks.kind = 'task';
+  setup([dueDate, startDate]);
+  await waitFor(() =>
+    expect(pillNames()).toEqual(['Unpin Due Date', 'Unpin Project'])
   );
 });
 
@@ -380,6 +536,75 @@ it('unpins an implicit task default without dropping the other defaults', async 
     'pending:project',
   ]);
   expect(mocks.properties()).toEqual(taskProperties);
+});
+
+const companies: Property = {
+  ...property,
+  propertyId: 'companies',
+  propertyDefinitionId: SYSTEM_PROPERTY_IDS.COMPANIES,
+  displayName: 'Companies',
+  valueType: 'ENTITY',
+  value: [{ entity_id: 'company-1', entity_type: 'COMPANY' }],
+  isMultiSelect: true,
+};
+const contacts: Property = {
+  ...companies,
+  propertyId: 'contacts',
+  propertyDefinitionId: SYSTEM_PROPERTY_IDS.CONTACTS,
+  displayName: 'Contacts',
+  value: null,
+};
+
+it.each(['task', 'document'] as const)(
+  "shows a %s's pinned Companies and Contacts only to people who can use CRM",
+  async (kind) => {
+    mocks.kind = kind;
+    const [canUseCrm, setCanUseCrm] = createSignal(true);
+    mocks.canUseCrm = canUseCrm;
+    const editor = setup([property, companies, contacts]);
+    editor.dispatchCommand(ADD_PINNED_PROPERTY_COMMAND, property.propertyId);
+    editor.dispatchCommand(ADD_PINNED_PROPERTY_COMMAND, companies.propertyId);
+    editor.dispatchCommand(ADD_PINNED_PROPERTY_COMMAND, contacts.propertyId);
+    await waitFor(() =>
+      expect(pillNames()).toEqual(
+        expect.arrayContaining(['Unpin Companies', 'Unpin Contacts'])
+      )
+    );
+
+    setCanUseCrm(false);
+
+    await waitFor(() => {
+      expect(
+        screen.queryByRole('button', { name: 'Unpin Companies' })
+      ).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: 'Unpin Contacts' })
+      ).toBeNull();
+    });
+    expect(
+      screen.getByRole('button', { name: 'Unpin Review notes' })
+    ).toBeTruthy();
+    // The pins stay in the document for the people who can see them.
+    expect(editor.getEditorState().read($getStoredPinnedProperties)).toEqual(
+      expect.arrayContaining([companies.propertyId, contacts.propertyId])
+    );
+  }
+);
+
+it("leaves Companies and Contacts out of a document's title Add property for people who can't use CRM", async () => {
+  const [canUseCrm, setCanUseCrm] = createSignal(false);
+  mocks.canUseCrm = canUseCrm;
+  setup();
+
+  await fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
+  expect(mocks.open.mock.lastCall?.[3]?.hiddenDefinitionIds).toEqual([
+    SYSTEM_PROPERTY_IDS.COMPANIES,
+    SYSTEM_PROPERTY_IDS.CONTACTS,
+  ]);
+
+  setCanUseCrm(true);
+  await fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
+  expect(mocks.open.mock.lastCall?.[3]?.hiddenDefinitionIds).toEqual([]);
 });
 
 it('updates task title chips in place when the properties emit new objects', async () => {

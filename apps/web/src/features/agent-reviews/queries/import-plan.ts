@@ -1,7 +1,9 @@
 import type { ImportEntity, NotionImportReport } from '@queries/import';
+import { parseRunErrorKind } from '@service-cognition/import';
 import { match } from 'ts-pattern';
 import { z } from 'zod';
 import type {
+  CrmPlanReport,
   ImportDraft,
   ImportPlanEntry,
   ImportProgress,
@@ -10,6 +12,8 @@ import type {
 const planMetadataSchema = z.object({
   title: z.string(),
   plan: z.object({
+    dependencyOf: z.array(z.string()).optional(),
+    inlineOn: z.array(z.string()).optional(),
     // Absent while planning has not decided the object yet.
     decision: z.enum(['copy', 'tasks', 'skip', 'hand']).nullish(),
     reason: z.string().nullish(),
@@ -41,29 +45,83 @@ export function decodePlanEntries(
   entities: ImportEntity[],
   reviewId: string
 ): ImportPlanEntry[] {
+  const titles = new Map(
+    entities
+      .filter((entity) => entity.review_id === reviewId)
+      .flatMap((entity) => {
+        const metadata = planMetadataSchema.safeParse(entity.metadata);
+        return metadata.success
+          ? [[entity.foreign_id, metadata.data.title] as const]
+          : [];
+      })
+  );
   return entities.flatMap((entity): ImportPlanEntry[] => {
     if (
-      !['notion', 'linear', 'jira'].includes(entity.source) ||
+      ![
+        'notion',
+        'linear',
+        'jira',
+        'hubspot',
+        'attio',
+        'asana',
+        'clickup',
+        'google_drive',
+      ].includes(entity.source) ||
       entity.review_id !== reviewId
     )
       return [];
     const metadata = planMetadataSchema.safeParse(entity.metadata);
     if (!metadata.success) return [];
     const plan = metadata.data.plan;
+    const linkedFrom =
+      plan.dependencyOf?.map((id) => titles.get(id) ?? 'a row page') ?? [];
+    const dependency = linkedFrom.length > 0 ? { linkedFrom } : {};
+    const inlineOn =
+      plan.inlineOn?.map((id) => titles.get(id) ?? 'a row page') ?? [];
+    const placement = inlineOn.length > 0 ? { inlineOn } : {};
     return [
       {
+        ...dependency,
+        ...placement,
         id: entity.id,
         parentId: entity.parent_id ?? null,
         kind: match(entity.kind)
           .with('data_source', () => 'database' as const)
-          .with('issue', 'jira_issue', () => 'task' as const)
+          .with(
+            'issue',
+            'jira_issue',
+            'asana_task',
+            'clickup_task',
+            () => 'task' as const
+          )
           .with(
             'project',
             'jira_project',
             'jira_epic',
+            'asana_project',
+            'clickup_workspace',
+            'clickup_space',
+            'clickup_folder',
+            'clickup_list',
             () => 'project' as const
           )
-          .otherwise(() => 'page' as const),
+          .with('hubspot_pipeline', 'attio_pipeline', () => 'pipeline' as const)
+          .with('hubspot_company', 'attio_company', () => 'company' as const)
+          .with('hubspot_contact', 'attio_person', () => 'contact' as const)
+          .with('hubspot_deal', 'attio_deal', () => 'deal' as const)
+          .with('drive_folder', () => 'folder' as const)
+          .with('drive_file', () => 'file' as const)
+          .with(
+            'page',
+            'document',
+            'database',
+            'row',
+            'channel',
+            'drive_document',
+            () => 'page' as const
+          )
+          // A kind a newer server adds reads as a page until this build knows it.
+          .exhaustive(() => 'page' as const),
         title: metadata.data.title,
         decision: plan.decision ?? null,
         reason: plan.reason ?? null,
@@ -94,8 +152,12 @@ export function decodeImportProgress(
 ): ImportProgress {
   return {
     warnings: report.warnings ?? [],
+    details: report.details,
+    confirmed: report.confirmed,
+    failureCount: report.failureCount,
     reviewId: report.reviewId ?? null,
     status: report.status ?? null,
+    errorKind: parseRunErrorKind(report.errorKind),
     error: report.error ?? null,
     scanned: report.scanned
       ? {
@@ -122,5 +184,30 @@ export function decodeImportProgress(
       title: item.title,
       reason: item.reason ?? '',
     })),
+    crm: decodeCrmReport(source === 'attio' ? report.attio : report.hubspot),
+    drive: report.drive
+      ? {
+          outsideMyDrive: report.drive.outsideMyDrive,
+          fileLimit: report.drive.fileLimit,
+          bytes: report.drive.bytes,
+          exports: report.drive.exports ?? 0,
+          alreadyImported: report.drive.alreadyImported,
+          losses: report.drive.losses,
+        }
+      : null,
+  };
+}
+
+/** A CRM source's owners, writes and losses, from its own report section. */
+function decodeCrmReport(
+  crm: NotionImportReport['hubspot'] | NotionImportReport['attio']
+): CrmPlanReport | null {
+  if (!crm) return null;
+  return {
+    owners: crm.owners,
+    ownersMatched: crm.ownersMatched,
+    created: crm.created ?? 0,
+    linked: crm.linked ?? 0,
+    losses: crm.losses,
   };
 }

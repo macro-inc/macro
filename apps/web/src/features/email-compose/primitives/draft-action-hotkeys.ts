@@ -40,7 +40,7 @@ export function registerDraftActionHotkeys(options: {
     description: 'Attach files',
     keyDownHandler: () => {
       if (options.disabled()) return false;
-      openFilePicker({ multiple: true }, attach);
+      openFilePicker({ multiple: true, nativeUpload: true }, attach);
       return true;
     },
     runWithInputFocused: true,

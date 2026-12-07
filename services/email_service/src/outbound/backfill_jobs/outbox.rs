@@ -1,5 +1,5 @@
 //! Existing outbox transactions; publication order is owned by the domain.
-use email::domain::backfill_jobs::outbox::*;
+use email_core::backfill_jobs::outbox::*;
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
@@ -190,16 +190,16 @@ pub(crate) struct BackfillOutboxSqs(pub sqs_client::SQS);
 impl BackfillOutboxPublisher for BackfillOutboxSqs {
     async fn publish(
         &self,
-        message: models_email::service::backfill::BackfillPubsubMessage,
+        message: email_types::service::backfill::BackfillPubsubMessage,
     ) -> anyhow::Result<()> {
         self.0.enqueue_email_backfill_message(message).await
     }
     async fn publish_crm_policy_page(
         &self,
-        page: models_email::service::backfill::PopulateCrmPolicyPayload,
+        page: email_types::service::backfill::PopulateCrmPolicyPayload,
     ) -> anyhow::Result<()> {
         let queue = crate::outbound::crm_population::SqsPopulationQueue(self.0.clone());
-        email::domain::crm_population::queue_policy_page(&queue, page).await
+        email_core::crm_population::queue_policy_page(&queue, page).await
     }
     fn adopt(&self, span: &tracing::Span, traceparent: Option<&str>) {
         sqs_client::email::trace_context::adopt(span, traceparent);

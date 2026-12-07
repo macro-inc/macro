@@ -13,6 +13,7 @@ import {
 import {
   MessageThread,
   type TimelineOptions,
+  type TimelinePage,
   timeline,
 } from '../messages/thread';
 import { entitySearch } from '../search/options';
@@ -41,7 +42,9 @@ export class Company extends PropertiedEntity<CompanyDetail> {
    *
    * @readonly
    */
-  timelinePage(selection?: TimelineOptions<DiscussionComment>) {
+  timelinePage(
+    selection?: TimelineOptions<DiscussionComment>,
+  ): Promise<TimelinePage<DiscussionComment>> {
     return timeline(
       this.client,
       { type: 'crm_company', entity: this },
@@ -58,7 +61,12 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   /** Favorites identify CRM companies as `crm_company`. */
   readonly entityType = 'crm_company';
 
-  /** The properties service identifies CRM companies as `COMPANY`. */
+  /**
+   * The properties service identifies CRM companies as `COMPANY`. A company
+   * takes the team's custom properties; a deal's Stage, Owner and Revenue
+   * live on pipeline entries. Uncopied legacy values remain readable but
+   * frozen; archived values are copied only when the company is restored.
+   */
   protected readonly propertyEntityType = 'COMPANY';
 
   protected async fetch(): Promise<CompanyDetail> {
@@ -157,6 +165,8 @@ export class Company extends PropertiedEntity<CompanyDetail> {
 
   /**
    * Un-hide the company, restoring it and its contacts to CRM listings.
+   * Email sync resumes unless a company domain is blocked for the team;
+   * earlier mail is gathered using existing personal email-sharing consent.
    *
    * @write
    * @idempotent
@@ -201,6 +211,44 @@ export class Company extends PropertiedEntity<CompanyDetail> {
       c.storage.setCrmCompanyName({
         path: { company_id: this.id },
         body: { name },
+      }),
+    );
+  }
+
+  /**
+   * Add another domain the organization uses. Mail and new contacts from it
+   * are then filed under this company instead of a separate one (a school's
+   * `.edu` and `.com`, say). The company keeps its name and primary domain;
+   * contacts already filed elsewhere stay where they are. Rejects a personal
+   * email provider (400) and a domain another company of the team tracks
+   * (409, naming that company when the caller can see it).
+   *
+   * @write
+   * @idempotent
+   */
+  async addDomain(domain: string): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.addCrmCompanyDomain({
+        path: { company_id: this.id },
+        body: { domain },
+      }),
+    );
+  }
+
+  /**
+   * Remove one of the company's domains. Contacts and mail stay; later mail
+   * from the domain is filed as it was before it was added. The domain
+   * the company is named after stays until the company is {@link rename}d,
+   * and only a team admin can remove a domain while email sync is off.
+   *
+   * @destructive
+   * @idempotent
+   */
+  async removeDomain(domain: string): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.removeCrmCompanyDomain({
+        path: { company_id: this.id },
+        body: { domain },
       }),
     );
   }

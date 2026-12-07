@@ -1,5 +1,4 @@
 import type { DraftAttempt } from '@app/features/email-compose/core/local-draft';
-import { DEFAULT_THREAD_MESSAGES_LIMIT } from '@core/constant/pagination';
 import {
   executeOptimisticMutation,
   type OptimisticResponse,
@@ -36,6 +35,7 @@ import {
   removeDraftFromThread,
   updateDraftThread,
 } from './optimistic-thread';
+import { emailThreadPageVariables } from './thread-page-variables';
 
 /**
  * Input for a durable GraphQL draft save. `draftId` is the draft's handle —
@@ -253,7 +253,8 @@ export function optimisticDraftEntity(
  */
 export async function executeGraphqlSaveEmailDraft(
   client: Client,
-  args: GraphqlSaveEmailDraftArgs
+  args: GraphqlSaveEmailDraftArgs,
+  waitForQueue?: boolean
 ): Promise<SaveEmailDraftOutcome> {
   // Strip the client-only fields; only schema fields may reach the wire.
   const {
@@ -270,11 +271,7 @@ export async function executeGraphqlSaveEmailDraft(
     ...input
   } = args;
   const variables: SaveEmailDraftMutationVariables = { input };
-  const threadPageVariables: EmailThreadPageQueryVariables = {
-    threadId: args.threadDbId,
-    offset: 0,
-    limit: DEFAULT_THREAD_MESSAGES_LIMIT,
-  };
+  const threadPageVariables = emailThreadPageVariables(args.threadDbId);
   const draft = optimisticDraftEntity(args);
   // Only a newly minted thread may adopt a server identity. A reply can move
   // to another inbox without moving its original conversation with it.
@@ -316,6 +313,7 @@ export async function executeGraphqlSaveEmailDraft(
       uuid: args.mutationUuid ?? String(args.draftId),
       clientMetadata: args.clientMetadata,
       authorizationEpoch: args.authorizationEpoch,
+      waitForQueue,
       identityBindings: [
         {
           localKey: `GraphqlSoupEmailMessage:${args.draftId}`,
@@ -435,11 +433,7 @@ export async function executeGraphqlDeleteEmailDraft(
       draftGeneration: args.draftGeneration ?? 0,
     },
   };
-  const threadPageVariables: EmailThreadPageQueryVariables = {
-    threadId: args.threadDbId,
-    offset: 0,
-    limit: DEFAULT_THREAD_MESSAGES_LIMIT,
-  };
+  const threadPageVariables = emailThreadPageVariables(args.threadDbId);
   const draftIds = args.existingDraft
     ? [args.draftId, args.existingDraft.id]
     : [args.draftId];

@@ -1,7 +1,12 @@
-import { disposeChannelNotificationRefresh } from '@queries/channel/notification-refresh';
+import { revalidateActivityQueries } from '@queries/activity/push-registry';
+import {
+  channelNotificationRefresh,
+  disposeChannelNotificationRefresh,
+} from '@queries/channel/notification-refresh';
 import { revalidateNotificationReaders } from '@queries/notification/revalidation';
 import { getActiveGraphqlSoupRevalidations } from '@queries/soup/graphql/active-queries';
 import { HomeUnreadPresenceDocument } from '@service-storage/graphql/generated/graphql';
+import type { GraphqlNotificationPatch } from '@service-storage/graphql-soup-websocket';
 import {
   CombinedError,
   createClient,
@@ -119,9 +124,13 @@ function setup(initialNotifiedSort = false) {
     };
   });
   const queries = () => operations.filter((op) => op.kind === 'query');
-  const respond = (state: 'UNSEEN' | 'SEEN', error?: CombinedError) =>
+  const respond = (
+    state: 'UNSEEN' | 'SEEN',
+    error?: CombinedError,
+    operation = queries().at(-1)!
+  ) =>
     network.next({
-      operation: queries().at(-1)!,
+      operation,
       stale: false,
       hasNext: false,
       error,
@@ -301,6 +310,62 @@ describe('Home unread presence query', () => {
     expect(f.unread()).toBe(false);
     cleanups.splice(0).forEach((fn) => fn());
     expect(getActiveGraphqlSoupRevalidations(f.client)).toEqual([]);
+  });
+
+  it('reads nothing for activity about any entity, however often it arrives', async () => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const f = setup();
+    f.setEnabled(true);
+    await vi.waitFor(() => expect(f.queries()).toHaveLength(1));
+    f.respond('UNSEEN');
+    const query = vi.spyOn(f.client, 'query');
+
+    // An activity push names entities; reconnect and purge send null.
+    await revalidateActivityQueries(f.client, new Set(['document', 'channel']));
+    await revalidateActivityQueries(f.client, null);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+
+    expect(query).not.toHaveBeenCalled();
+    expect(f.queries()).toHaveLength(1);
+  });
+
+  it('reads again for a notification patch and a socket reconnect', async () => {
+    vi.spyOn(document, 'hidden', 'get').mockReturnValue(false);
+    const f = setup();
+    f.setEnabled(true);
+    await vi.waitFor(() => expect(f.queries()).toHaveLength(1));
+    f.respond('UNSEEN');
+    const query = vi.spyOn(f.client, 'query');
+    const coordinator = channelNotificationRefresh(f.client);
+
+    coordinator.onPatch(
+      {
+        __typename: 'GraphqlNewNotification',
+        notification: {
+          id: 'mention',
+          entityType: 'DOCUMENT',
+          entityId: 'document',
+        },
+      } as GraphqlNotificationPatch,
+      true
+    );
+    await vi.waitFor(() => expect(query).toHaveBeenCalledOnce());
+    expect(query).toHaveBeenLastCalledWith(
+      HomeUnreadPresenceDocument,
+      f.queries()[0].variables,
+      { requestPolicy: 'network-only' }
+    );
+    // Answer the read again itself, and the live query it re-executes.
+    let answered = 1;
+    while (answered < f.queries().length) {
+      f.respond('SEEN', undefined, f.queries()[answered]);
+      answered += 1;
+      await Promise.resolve();
+    }
+    expect(f.unread()).toBe(false);
+
+    coordinator.reconnect();
+    await vi.waitFor(() => expect(query).toHaveBeenCalledTimes(2));
   });
 
   it('retains cached evidence if a background refresh fails', async () => {

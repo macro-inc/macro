@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT true AS \"current!\" FROM granola_sync_connections\n             WHERE id = $1 AND enabled AND backfill_lease_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "current!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ab7941c766cbc73cc580e4a6209acc2d0962fdd44eb688a6b3a4829692a7e1b5"
+}

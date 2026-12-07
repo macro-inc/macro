@@ -1,11 +1,26 @@
 import { createRoot } from 'solid-js';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { createDatabaseDocumentNavigation } from './navigation-adapter';
+import {
+  createDatabaseDocumentNavigation,
+  createDatabaseProjectNavigation,
+} from './navigation-adapter';
 
-const { openWithSplit, getItemPreview, isTouchDevice } = vi.hoisted(() => ({
+const {
+  openWithSplit,
+  getItemPreview,
+  isTouchDevice,
+  openProject,
+  projectIsVisible,
+} = vi.hoisted(() => ({
   openWithSplit: vi.fn(),
   getItemPreview: vi.fn(),
   isTouchDevice: vi.fn(() => false),
+  openProject: vi.fn(),
+  projectIsVisible: vi.fn(),
+}));
+vi.mock('@app/features/projects/open-project', () => ({ openProject }));
+vi.mock('@app/features/projects/queries/project-identity', () => ({
+  projectIsVisible,
 }));
 vi.mock('@components/app/split-layout/layout', () => ({
   useSplitLayout: () => ({ openWithSplit }),
@@ -72,5 +87,22 @@ it('uses forward navigation on touch', async () => {
   expect(openWithSplit).toHaveBeenCalledWith(
     { type: 'md', id: 'file-id' },
     { preferNewSplit: false }
+  );
+});
+
+it("opens a Projects cell's project beside the database, and nothing for a hidden one", async () => {
+  projectIsVisible.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+  createRoot((dispose) => {
+    const open = createDatabaseProjectNavigation();
+    open('project-spring');
+    open('project-hidden');
+    dispose();
+  });
+  await vi.waitFor(() => expect(projectIsVisible).toHaveBeenCalledTimes(2));
+  await projectIsVisible.mock.results[1].value;
+  expect(openProject).toHaveBeenCalledExactlyOnceWith(
+    { openWithSplit },
+    'project-spring',
+    { newSplit: true }
   );
 });

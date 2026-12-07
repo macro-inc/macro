@@ -21,14 +21,9 @@ it('passes the explicit inference parent across the HTTP boundary', async () => 
     })
   );
   const parent = Telemetry.span('test');
-  await universalInputClient.extract(
-    'Note body',
-    'note',
-    1,
-    [],
-    undefined,
-    parent
-  );
+  await universalInputClient.extract('Note body', 'note', 1, {
+    parentSpan: parent,
+  });
   expect(fetchWithToken).toHaveBeenCalledWith(
     expect.stringContaining('/universal_input/extract'),
     expect.objectContaining({
@@ -62,6 +57,26 @@ it.each([
     expect(response.bodyUsed).toBe(false);
   }
 );
+
+it('reads a document search from a harness older than the author field', async () => {
+  vi.mocked(fetchWithToken).mockResolvedValue(
+    ok({
+      revision: 1,
+      intent: 'search',
+      suggestions: { type: 'document-or-file', query: 'frogs' },
+    })
+  );
+  const response = await universalInputClient.extract(
+    'find the frogs doc',
+    'search',
+    1
+  );
+  expect(response.suggestions).toEqual({
+    type: 'document-or-file',
+    query: 'frogs',
+    author: [],
+  });
+});
 
 it('rejects malformed success payloads with a static error', async () => {
   vi.mocked(fetchWithToken).mockResolvedValue(

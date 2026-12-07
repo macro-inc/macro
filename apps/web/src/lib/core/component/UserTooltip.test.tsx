@@ -30,6 +30,11 @@ const mocks = vi.hoisted(() => ({
   bots: [] as Array<{ id: string }>,
 }));
 
+// The agent screen's View screen action has its own tests (agent-screen).
+vi.mock('@app/features/agent-screen/screen-user-action', () => ({
+  createScreenUserCardAction: () => () => undefined,
+}));
+
 vi.mock('@app/features/runtime-sharing/views/AgentRuntime', () => ({
   AgentRuntime: () => null,
 }));
@@ -57,6 +62,8 @@ vi.mock('@core/context/user', () => ({
 }));
 
 vi.mock('@core/user', () => ({
+  getShownEmailFor: (_id: string | undefined, email?: string) =>
+    email || undefined,
   useIsConnectedSecondaryInbox: () => () => false,
 }));
 
@@ -150,8 +157,9 @@ describe('UserTooltip clipboard action', () => {
     finishCopy();
     await waitFor(() => {
       expect(button.querySelector('svg')).not.toBe(copyIcon);
-      expect(mocks.toastSuccess).toHaveBeenCalledWith('Name copied');
     });
+    // The card stays open and checks the row; no toast.
+    expect(mocks.toastSuccess).not.toHaveBeenCalled();
     expect(mocks.onClose).not.toHaveBeenCalled();
   });
 

@@ -1,7 +1,8 @@
-import { PipedreamConnectorIcon } from '@core/pipedream/ConnectorIcon';
+import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
 import CheckIcon from '@icon/system/regular/check.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import SpinnerIcon from '@icon/system/regular/spinner-gap.svg';
+import { Skeleton } from '@ui/components/Skeleton';
+import { Spinner } from '@ui/components/Spinner';
 import { Show } from 'solid-js';
 import type { Tool, ToolConnectionState } from '../context/onboarding-context';
 
@@ -12,24 +13,19 @@ export function ToolTile(props: {
   disabled: boolean;
   onConnect: () => void;
 }) {
-  const connected = () =>
-    props.state === 'connected' || props.state === 'account-linked';
+  const connected = () => props.state === 'connected';
   const label = () =>
-    props.state === 'account-linked'
-      ? 'Account linked'
-      : props.state === 'connected'
-        ? 'Connected'
-        : props.state === 'disabled'
-          ? 'Enable'
-          : props.state === 'loading'
-            ? 'Checking connection…'
-            : props.state === 'error'
-              ? 'Status unavailable'
-              : 'Integration';
+    props.state === 'connected'
+      ? 'Connected'
+      : props.state === 'disabled'
+        ? 'Enable'
+        : props.state === 'error'
+          ? 'Status unavailable'
+          : 'Integration';
   return (
     <button
       type="button"
-      aria-label={`${props.state === 'account-linked' ? 'Account linked to' : connected() ? 'Connected to' : props.busy ? 'Connecting' : props.state === 'disabled' ? 'Enable' : 'Connect'} ${props.tool.name}`}
+      aria-label={`${connected() ? 'Connected to' : props.busy ? 'Connecting' : props.state === 'disabled' ? 'Enable' : 'Connect'} ${props.tool.name}`}
       aria-busy={props.busy}
       disabled={props.disabled || props.busy || connected()}
       onClick={() => props.onConnect()}
@@ -42,7 +38,7 @@ export function ToolTile(props: {
           'border-2 border-success': connected(),
         }}
       >
-        <PipedreamConnectorIcon
+        <ConnectorIcon
           appSlug={props.tool.slug}
           iconUrl={props.tool.iconUrl}
           class="size-7"
@@ -57,7 +53,7 @@ export function ToolTile(props: {
         >
           <Show
             when={!props.busy}
-            fallback={<SpinnerIcon class="size-3.5 animate-spin" />}
+            fallback={<Spinner size="sm" decorative class="size-3.5" />}
           >
             <Show when={connected()} fallback={<PlusIcon class="size-3.5" />}>
               <CheckIcon class="size-3.5" />
@@ -69,9 +65,18 @@ export function ToolTile(props: {
         <span class="w-full break-words text-xs font-medium">
           {props.tool.name}
         </span>
-        <span class="text-[11px] font-normal text-ink-extra-muted">
-          {label()}
-        </span>
+        <Show
+          when={props.state !== 'loading'}
+          fallback={
+            <Skeleton.Root label="Checking connection" class="self-center">
+              <Skeleton.Line size="xs" width={56} class="text-[11px]" />
+            </Skeleton.Root>
+          }
+        >
+          <span class="text-[11px] font-normal text-ink-extra-muted">
+            {label()}
+          </span>
+        </Show>
       </span>
     </button>
   );

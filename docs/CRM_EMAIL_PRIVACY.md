@@ -116,8 +116,8 @@ result is bound to that login and host and cannot override an owner observation.
 It never commits policy: the normal proof starts after reading the owner's
 generation and commits under that generation check. This first launch uses two
 permission reads; returning launches normally use one. Native uses neither early
-UI path because CRM email-list REST pages can restore independently from IndexedDB
-before the owner finishes interrupted cleanup. Its ready allowed local owner
+UI path because CRM email lists can restore independently from native Soup
+persistence before the owner finishes interrupted cleanup. Its ready allowed local owner
 opens CRM without waiting for network proof. None of these UI paths changes
 storage admission or server authorization.
 
@@ -220,8 +220,8 @@ messages, documents, or agent transcripts is not retroactively redacted.
   contributed copies. Their own copy remains visible there, matching personal
   blocked-domain behavior; thread exceptions do not change that mailbox access.
 - Owners add an exception from their thread's **Exclude thread from CRM**
-  action beside sharing in its menu, or the desktop icon before the reminder
-  bell. Both explain when ownership or mailbox consent prevents exclusion.
+  action beside sharing in its menu. It explains when ownership or mailbox
+  consent prevents exclusion.
   A failed background check preserves the last known exclusion state while
   disabling the action until a successful read.
   **Email settings → Excluded threads** lists only their own exclusions, fifty
@@ -233,8 +233,8 @@ messages, documents, or agent transcripts is not retroactively redacted.
   still allow it.
   The same controls are available in the phone menu and settings drawer.
   `GET /crm/email-privacy/threads?thread_id=<uuid>` returns zero or one own
-  exclusion for the header, with no continuation; `after` and `thread_id` are
-  mutually exclusive. Header and settings readers share cache invalidation;
+  exclusion for the thread menu, with no continuation; `after` and `thread_id` are
+  mutually exclusive. Thread menu and settings readers share cache invalidation;
   successful thread changes cancel pending owner reads before refreshing them,
   so a response from before the write cannot restore a removed exclusion.
 - Thread exceptions do not immediately recompute first/last interaction dates,
@@ -317,14 +317,25 @@ target-specific exclusion tables can keep their own foreign keys and add
 predicates alongside this one, without changing thread exceptions.
 `crm_email_domain_blocked` also honors
 legacy company `email_sync = false` exclusions. The ingestion interaction scan
-(`crates/crm/src/outbound/companies_repo/email_privacy/interactions.sql`) and the
+(`crates/databases/crm/outbound/src/companies_repo/email_privacy/interactions.sql`) and the
 Team view's read of one record's emails (`push_allowed` in
-`crates/email/src/outbound/email_pg_repo/dynamic/query/team_scope.rs`, with the
+`crates/email/email/outbound/src/email_pg_repo/dynamic/query/team_scope.rs`, with the
 contributing inboxes in `dynamic/resolve.rs`) apply the same rules set-based, once
 per call instead of once per thread and participant; change them together, and
 keep their parity tests against the functions passing.
 The Team reader calls `crm_email_thread_excluded` for each candidate and each
 competing copy before choosing the conversation's representative.
+It also applies the reader's part of direct thread access to every thread
+outside the reader's own inboxes (`hidden_veto` in
+`crates/email/email/outbound/src/email_pg_repo/dynamic/query/`), in the optimized and
+the general Team reads: a participant outside the reader's own domain, in any
+message including drafts, who is a team contact of a company with email sync
+off leaves the thread out for every role, and a hidden contact, or a contact of
+a hidden company, leaves it out for plain members. Admins and owners still list
+threads with hidden contacts. A member's Team list therefore leaves out the
+threads that these rules keep them from opening; it does not restate the rest
+of direct thread access, such as its need for a participant outside the
+reader's domain. Interaction dates and counts on the record are unchanged.
 The Team view's read takes the inboxes that contributed when its filters resolved
 and rechecks each thread's consent and exclusions. Every Team reader uses
 one read-only repeatable-read snapshot for mode resolution, discovery and page, like
@@ -603,18 +614,21 @@ or changed outside these witnesses retain the existing asynchronous population
 and cleanup behavior.
 
 A failed population (`Contended` included) is hidden on the CRM population
-queue for 30 seconds doubling to 15 minutes, and given up after six attempts.
-One refused its team's four population slots never waits for one: it is
-hidden for 5 seconds doubling to an hour (`email::domain::crm_population`). A
-policy history page (up to 100 contacts) is retried whole, up to 30
-deliveries: its cursor has not moved, so the retry scans every contact of the
-page again, and its writes are idempotent. Lock-wait contention already takes this path. Changed evidence adds
+queue for 30 seconds doubling to 15 minutes, with jitter. A contact with a
+pending entry is given up after six failed attempts; without one it uses a
+30-delivery limit. One refused its team's four population slots never waits
+for one: it is hidden for 5 seconds doubling to an hour, with jitter
+(`email_core::crm_population`). A policy history page (up to 100 contacts) is
+retried whole, up to 30 deliveries: its cursor has not moved, so the retry scans every contact of the
+page again, and its writes are idempotent. Lock-wait contention already takes
+this path. Changed evidence adds
 to it only when one of a contact's two witness messages changes between that
 contact's scan and its guards, so a page is not expected to repeat for the same
 contact.
 
 Thread-exclusion controls and API writes are gated by the remote
-`enable-crm-thread-exclusions` flag, off by default in every environment. The
+`enable-crm-thread-exclusions` flag, on for everyone in PostHog since
+2026-12-03 and off without a PostHog answer. The
 web registry has no dev default or local override; the CRM domain independently
 requires a successful enabled snapshot for the authenticated caller before
 setting or clearing an exception. Missing flags, failed evaluations and service

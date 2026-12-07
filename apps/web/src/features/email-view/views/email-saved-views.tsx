@@ -3,9 +3,10 @@ import { createTagFacetContext } from '@app/features/soup';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { t } from '@app/lib/i18n';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
+import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
-import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import BookmarkIcon from '@phosphor/bookmark-simple.svg';
@@ -21,6 +22,7 @@ import { DragDropProvider, DragOverlay } from '@thisbeyond/solid-dnd';
 import {
   Button,
   ButtonGroup,
+  type ChipComboboxOption,
   type DialogHandle,
   Dropdown,
   type ManagedDialogProps,
@@ -28,6 +30,7 @@ import {
 } from '@ui';
 import {
   type Accessor,
+  createMemo,
   createSignal,
   getOwner,
   type JSX,
@@ -76,6 +79,7 @@ import {
   materializeEmailSavedView,
   readEmailSavedView,
 } from '../filters/email-saved-view';
+import { useLabelFilterGroup } from '../filters/use-label-filter-group';
 import { useEmailParticipantSuggestions } from '../queries/use-email-participant-suggestions';
 import { useEmailSavedViewUnread } from '../queries/use-email-saved-view-unread';
 
@@ -155,6 +159,16 @@ type BuilderProps = ManagedDialogProps & {
 function EmailSavedViewDialog(props: BuilderProps) {
   const suggestions = useEmailParticipantSuggestions();
   const tags = useTagOptionSummaries();
+  const labelGroup = useLabelFilterGroup();
+  const labels = createMemo(() =>
+    (labelGroup()?.options ?? []).map(
+      (option): ChipComboboxOption => ({
+        value: option.id,
+        label: option.label,
+        icon: option.icon,
+      })
+    )
+  );
   const analytics = useAnalytics();
   const [filters, setFilters] = createSignal(props.initial);
   const config = () => configOf(filters());
@@ -168,6 +182,7 @@ function EmailSavedViewDialog(props: BuilderProps) {
       inboxes={props.inboxes}
       suggestions={suggestions}
       tags={tags()}
+      labels={labels()}
     />
   );
   const shared = {
@@ -549,7 +564,7 @@ function EmailSavedViewRows(props: {
   draggable?: boolean;
 }) {
   const { savedViewsList, savedViewCreation } = useEmailView();
-  const [attachCreateHotkeys] = useHotkeyDOMScope('create-saved-view', true);
+  const panel = useSplitPanel();
   const create = useCreateEmailSavedView(props.dialogOwner ?? getOwner());
   const owner = props.dialogOwner ?? getOwner();
   const order = createEmailSavedViewOrder();
@@ -566,6 +581,7 @@ function EmailSavedViewRows(props: {
   const empty = () =>
     !savedViewCreation?.current() &&
     !savedViewsList?.loading() &&
+    !savedViewsList?.error() &&
     savedViewsList?.items()?.length === 0;
   const rows = (draggable: boolean): JSX.Element => (
     <SavedViewListEntries
@@ -657,10 +673,19 @@ function EmailSavedViewRows(props: {
                 </p>
               </div>
               <Button
-                ref={attachCreateHotkeys}
                 size="sm"
                 variant="secondary"
-                onClick={() => run(() => create({ fromCurrent: false }))}
+                onClick={() =>
+                  run(() => {
+                    // This empty state goes as the draft it starts appears,
+                    // and with it the focus the Save view dialog hands back
+                    // on closing, which would leave Mail's keys off. The
+                    // split takes focus first, so the dialog returns it there.
+                    if (!isTouchDevice())
+                      panel?.panelRef()?.focus({ preventScroll: true });
+                    create({ fromCurrent: false });
+                  })
+                }
               >
                 <PlusIcon class="size-3.5" />
                 {t('viewMenus.createSavedView')}
@@ -701,7 +726,6 @@ export function EmailSavedViewsSection() {
     isSidebarSectionOpen,
     setSidebarSectionOpen,
   } = useEmailView();
-  const [attachCreateHotkeys] = useHotkeyDOMScope('create-saved-view', true);
   const create = useCreateEmailSavedView();
   return (
     <Show when={savedViewsList && savedViewsEnabled()}>
@@ -716,7 +740,6 @@ export function EmailSavedViewsSection() {
             setSidebarSectionOpen(EMAIL_SAVED_VIEWS_SECTION_ID, true);
             create({ fromCurrent: false });
           }}
-          createButtonRef={attachCreateHotkeys}
         />
         <SavedViewList.Content>
           <EmailSavedViewRows draggable={!aside.isSheet()} />

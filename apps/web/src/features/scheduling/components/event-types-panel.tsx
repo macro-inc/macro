@@ -42,6 +42,8 @@ export function EventTypesPanel(props: {
   link: (event: EventType) => string;
   /** Pinned above the links, such as the scheduling tutorial row. */
   listStart?: JSX.Element;
+  /** Shown in place of the first-link prompt when there are no links. */
+  empty?: JSX.Element;
 }) {
   const [localSearch, setSearch] = createSignal('');
   const search = () => (props.search ?? localSearch()).trim();
@@ -197,19 +199,21 @@ export function EventTypesPanel(props: {
         <For
           each={filtered()}
           fallback={
-            <div class="flex flex-col items-center gap-3 px-6 py-8 text-center">
-              <Link class="size-7 text-ink-muted" />
-              <h2 class="font-semibold">
-                {search()
-                  ? 'No matching event types'
-                  : 'Create your first booking link'}
-              </h2>
-              <p class="max-w-sm text-sm text-ink-muted">
-                {search()
-                  ? 'Try a different title or link.'
-                  : 'Choose a duration and availability, then share your link.'}
-              </p>
-            </div>
+            <Show when={search() || !props.empty} fallback={props.empty}>
+              <div class="flex flex-col items-center gap-3 px-6 py-8 text-center">
+                <Link class="size-7 text-ink-muted" />
+                <h2 class="font-semibold">
+                  {search()
+                    ? 'No matching event types'
+                    : 'Create your first booking link'}
+                </h2>
+                <p class="max-w-sm text-sm text-ink-muted">
+                  {search()
+                    ? 'Try a different title or link.'
+                    : 'Choose a duration and availability, then share your link.'}
+                </p>
+              </div>
+            </Show>
           }
         >
           {(event) => {

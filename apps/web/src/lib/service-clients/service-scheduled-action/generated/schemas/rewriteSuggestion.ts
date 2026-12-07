@@ -6,12 +6,14 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { RewriteSuggestionAbout } from './rewriteSuggestionAbout';
+import type { RewriteSuggestionAppearance } from './rewriteSuggestionAppearance';
 import type { RewriteSuggestionCategories } from './rewriteSuggestionCategories';
 import type { RewriteSuggestionImportance } from './rewriteSuggestionImportance';
 import type { RewriteSuggestionPrompt } from './rewriteSuggestionPrompt';
 import type { RewriteSuggestionSends } from './rewriteSuggestionSends';
 import type { RewriteSuggestionSummary } from './rewriteSuggestionSummary';
 import type { RewriteSuggestionTitle } from './rewriteSuggestionTitle';
+import type { RewriteSuggestionTopic } from './rewriteSuggestionTopic';
 
 /**
  * Changes to an open suggestion; fields left out stay.
@@ -19,6 +21,7 @@ import type { RewriteSuggestionTitle } from './rewriteSuggestionTitle';
 export interface RewriteSuggestion {
   /** New items it is about. */
   about?: RewriteSuggestionAbout;
+  appearance?: RewriteSuggestionAppearance;
   /** New categories. */
   categories?: RewriteSuggestionCategories;
   /**
@@ -37,4 +40,6 @@ where. */
   summary?: RewriteSuggestionSummary;
   /** A new title. */
   title?: RewriteSuggestionTitle;
+  /** The key of the topic it now belongs to, or null for none. */
+  topic?: RewriteSuggestionTopic;
 }

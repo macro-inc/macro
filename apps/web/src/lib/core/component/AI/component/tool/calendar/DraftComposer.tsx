@@ -8,29 +8,50 @@
  * composer only knows how to edit the draft and what the two buttons mean.
  */
 
-import { createCalendarEventFormController } from '@app/features/calendar/components/composer/create-calendar-event-form-controller';
-import { EventForm } from '@app/features/calendar/components/composer/EventForm';
-import type { EventEditorSubmitValues } from '@app/features/calendar/components/composer/event-form-model';
+import type { CreateCalendarEventFormControllerOptions } from '@app/features/calendar/components/composer/create-calendar-event-form-controller';
+import {
+  type EventEditorSubmitValues,
+  eventDateValidationError,
+} from '@app/features/calendar/components/composer/event-form-model';
 import { eventGuestOptions } from '@app/features/calendar/components/composer/guest-options';
+import { ComposerRoot } from '@app/features/calendar/components/composer/parts/ComposerRoot';
+import type { ComposerMetadataChanges } from '@app/features/calendar/core/composer-metadata';
+import { useCalendarSources } from '@app/features/calendar/hooks/use-calendar-sources';
 import { useCalendarGuestInvitesFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
+import { useConnectCalendar } from '@app/features/calendar/hooks/use-connect-calendar';
+import {
+  inTimeZoneKeepingMoments,
+  isValidComposerTimeZone,
+} from '@app/features/calendar/primitives/composer-time-zone';
+import { createAgentComposer } from '@app/features/calendar/primitives/create-agent-composer';
 import { DEFAULT_CALENDAR_SOURCE } from '@app/features/calendar/types';
 import {
   calendarDisplayLabel,
   spansMultipleInboxes,
 } from '@app/features/calendar/utils/calendar-label';
 import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
+import { AgentComposer } from '@app/features/calendar/views/composer/AgentComposer';
+import { MobileAgentComposer } from '@app/features/calendar/views/composer/mobile/MobileAgentComposer';
+import { useDefaultTimeZone } from '@app/features/calendar-time-zone/calendar-time-zone';
+import {
+  deviceTimeZone,
+  isSameTimeZone,
+} from '@app/features/calendar-time-zone/core/time-zone';
+import { t } from '@app/lib/i18n';
+import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-router/mention-links';
 import { useUserId } from '@core/context/user';
 import { useAddInboxFlow } from '@core/email-link';
 import { calendarConsentScopes } from '@core/email-link/consent';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useVisibleCalendarsQuery } from '@queries/calendar/calendars';
 import { useEmailLinksQuery } from '@queries/email/link';
 import type { CreateCalendarEvent } from '@service-cognition/generated/tools/types';
 import { Button, Layer } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createEffect,
   createMemo,
-  createSignal,
   ErrorBoundary,
   onCleanup,
   Show,
@@ -58,52 +79,58 @@ export type CalendarDraftComposerProps = {
   previewKey: string;
   /** Show the calendar preview under the form. On by default. */
   showPreview?: boolean;
+  /** The Macro event this draft created, once the create is confirmed. */
+  createdEventId?: string;
 };
 
 function CalendarDraftComposerFallback() {
   return (
     <Layer depth={2}>
-      <div
-        role="status"
-        aria-label="Loading calendar editor"
-        aria-busy="true"
-        class="flex min-h-64 flex-col gap-6 rounded-xl border border-edge-muted bg-surface p-4 shadow-sm"
-      >
-        <span class="sr-only">Loading calendar editor</span>
-
-        <div class="flex flex-col gap-4">
-          <div class="flex items-center gap-2">
-            <div class="skeleton-shimmer h-8 w-28 rounded-full bg-skeleton" />
-            <div class="skeleton-shimmer h-8 w-28 rounded-full bg-skeleton" />
-            <div class="skeleton-shimmer h-8 w-16 rounded-full bg-skeleton" />
-          </div>
-          <div class="skeleton-shimmer h-6 w-2/5 rounded-md bg-skeleton" />
-          <div class="skeleton-shimmer h-3 w-3/4 rounded-full bg-skeleton" />
-        </div>
-
-        <div class="flex flex-wrap gap-2">
-          <div class="skeleton-shimmer h-7 w-24 rounded-full bg-skeleton" />
-          <div class="skeleton-shimmer h-7 w-28 rounded-full bg-skeleton" />
-          <div class="skeleton-shimmer h-7 w-20 rounded-full bg-skeleton" />
-          <div class="skeleton-shimmer h-7 w-24 rounded-full bg-skeleton" />
-        </div>
-
-        <div class="mt-auto flex justify-end gap-3">
-          <div class="skeleton-shimmer h-8 w-16 rounded-full bg-skeleton" />
-          <div class="skeleton-shimmer h-8 w-28 rounded-full bg-skeleton" />
-        </div>
+      <div class="flex min-h-64 flex-col rounded-xl border border-edge-muted bg-surface p-4 shadow-sm">
+        <Skeleton.Root
+          label={t('calendar.draftLoadingEditor')}
+          class="flex flex-1 flex-col gap-6"
+        >
+          <span class="flex flex-col gap-4">
+            <span class="flex items-center gap-2">
+              <Skeleton.Box radius="full" class="h-8 w-28" />
+              <Skeleton.Box radius="full" class="h-8 w-28" />
+              <Skeleton.Box radius="full" class="h-8 w-16" />
+            </span>
+            <Skeleton.Line size="lg" width="2/5" />
+            <Skeleton.Line size="xs" width="3/4" />
+          </span>
+          <span class="flex flex-wrap gap-2">
+            <Skeleton.Box radius="full" class="h-7 w-24" />
+            <Skeleton.Box radius="full" class="h-7 w-28" />
+            <Skeleton.Box radius="full" class="h-7 w-20" />
+            <Skeleton.Box radius="full" class="h-7 w-24" />
+          </span>
+          <span class="mt-auto flex justify-end gap-3">
+            <Skeleton.Box radius="full" class="h-8 w-16" />
+            <Skeleton.Box radius="full" class="h-8 w-28" />
+          </span>
+        </Skeleton.Root>
       </div>
     </Layer>
   );
 }
 
 function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
+  const [preferences] = useCalendarPreferences();
+  const defaultTimeZone = useDefaultTimeZone();
+  const resolveAppLink = useMacroMentionLinkResolver();
   const calendarsQuery = useVisibleCalendarsQuery();
+  const { sourceById } = useCalendarSources();
   const linksQuery = useEmailLinksQuery();
   const userId = useUserId();
   const startAddInbox = useAddInboxFlow();
+  const connectCalendar = useConnectCalendar();
   const calendars = () => (calendarsQuery.isSuccess ? calendarsQuery.data : []);
-  const links = () => (linksQuery.isSuccess ? linksQuery.data.links : []);
+  const links = () =>
+    linksQuery.isSuccess
+      ? linksQuery.data.links.filter((link) => link.provider !== 'IMAP')
+      : [];
   const loadingCalendars = () =>
     calendarsQuery.isPending || linksQuery.isPending;
   const calendarLoadFailed = () => calendarsQuery.isError || linksQuery.isError;
@@ -131,12 +158,9 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
   // choice under the same flag as the calendar's own event composer.
   // Guest permissions roll out with guest invites.
   const guestInvitesEnabled = useCalendarGuestInvitesFlag();
-  const [preferences] = useCalendarPreferences();
-  const [operation, setOperation] = createSignal<'create' | 'reject'>();
-  let finalized = false;
+  let agent: ReturnType<typeof createAgentComposer<CreateCalendarEvent>>;
 
-  const interactionLocked = () =>
-    finalized || !props.sink.canAct() || operation() !== undefined;
+  const interactionLocked = () => agent?.locked() ?? !props.sink.canAct();
 
   const guestOptions = createMemo(() =>
     eventGuestOptions(props.initialData.attendees ?? [])
@@ -152,6 +176,23 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
       );
     })
   );
+  // Nothing will sync and nothing can be chosen: no inbox of theirs holds the
+  // requested calendar, none has a calendar they can write to, and none is
+  // still discovering its first calendars.
+  const noCalendarToChoose = () =>
+    !requestedInbox() &&
+    writableCalendars().length === 0 &&
+    !agent.model.calendarFirstSync();
+  const unavailableNotice = () => {
+    const canChoose = agent.model.showsCalendarChoice();
+    if (requestedNeedsAccess())
+      return canChoose
+        ? t('calendar.draftReconnectOrChoose')
+        : t('calendar.draftReconnect');
+    return canChoose
+      ? t('calendar.draftWaitOrChoose')
+      : t('calendar.draftWait');
+  };
   const calendarsSpanInboxes = () => spansMultipleInboxes(writableCalendars());
   const calendarOptions = createMemo(() =>
     writableCalendars().map((calendar) => ({
@@ -159,7 +200,8 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
       provider: calendar.provider,
       capabilities: calendar.capabilities,
       label: calendarDisplayLabel(calendar, calendarsSpanInboxes()),
-      color: calendar.color ?? DEFAULT_CALENDAR_SOURCE.color,
+      color:
+        sourceById().get(calendar.id)?.color ?? DEFAULT_CALENDAR_SOURCE.color,
       defaultReminders: calendar.defaultReminders,
       isPrimary: calendar.isPrimary,
     }))
@@ -175,21 +217,85 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
             calendar.emailLinkId === primaryInbox()?.id && calendar.isPrimary
         )?.id;
 
-  const controller = createCalendarEventFormController({
-    initialValue: createCalendarEventToEditorInitialValues(props.initialData),
+  // The card edits the event in its own zone, the one the agent gave it, or
+  // else the person's, as the composer does a new event: its times arrive as
+  // moments and are rewritten there as the same moments. In the device's zone
+  // nothing changes, and a moment that zone cannot hold (a repeated
+  // daylight-saving hour) stays in the device's.
+  const toolTimeZone =
+    props.initialData.time.kind === 'timed'
+      ? (props.initialData.time.timeZone ?? undefined)
+      : undefined;
+  const eventZone =
+    toolTimeZone && isValidComposerTimeZone(toolTimeZone)
+      ? toolTimeZone
+      : defaultTimeZone();
+  const deviceValues = createCalendarEventToEditorInitialValues(
+    props.initialData
+  );
+  const time = props.initialData.time;
+  const zoneValues = isSameTimeZone(eventZone, deviceTimeZone() ?? '')
+    ? undefined
+    : inTimeZoneKeepingMoments(
+        deviceValues,
+        eventZone,
+        time.kind === 'timed'
+          ? { start: new Date(time.startsAt), end: new Date(time.endsAt) }
+          : undefined
+      );
+  const formOptions: CreateCalendarEventFormControllerOptions = {
+    initialValue: zoneValues ?? deviceValues,
     calendarOptions,
     defaultCalendarId,
     guestOptions,
-    recurrenceTimeZone:
-      props.initialData.time.kind === 'timed'
-        ? (props.initialData.time.timeZone ?? undefined)
-        : undefined,
+    // The rule, its end date included, is in the event's zone; clock times
+    // already there give its weekday as they are.
+    recurrenceTimeZone: zoneValues ? eventZone : toolTimeZone,
+    clockInRecurrenceTimeZone: zoneValues !== undefined,
     onChange: () => {
       if (interactionLocked()) return;
       const args = currentArgs();
       if (args) props.sink.onEdit?.(args);
     },
+  };
+
+  function currentArgs(
+    values?: EventEditorSubmitValues,
+    metadata?: ComposerMetadataChanges
+  ) {
+    if (!values) {
+      const prepared = agent?.model.submission();
+      if (agent && !prepared) return undefined;
+      values = prepared?.values ?? controller.submitValues();
+      metadata = prepared?.changes;
+    }
+    return values
+      ? editorSubmitValuesToCreateCalendarEvent(
+          values,
+          props.initialData,
+          guestInvitesEnabled() &&
+            controller.selectedCalendarOption()?.capabilities?.guestPolicy !==
+              false,
+          metadata
+        )
+      : undefined;
+  }
+
+  agent = createAgentComposer({
+    form: formOptions,
+    get timeFormat() {
+      return preferences.timeFormat;
+    },
+    timeZone: zoneValues ? eventZone : undefined,
+    get guestPolicyEditable() {
+      return guestInvitesEnabled();
+    },
+    canAct: props.sink.canAct,
+    prepare: currentArgs,
+    onExecute: props.sink.onExecute,
+    onReject: props.sink.onReject,
   });
+  const controller = agent.controller;
   let calendarInitialized = false;
   createEffect(() => {
     const calendars = calendarOptions();
@@ -206,160 +312,177 @@ function CalendarDraftComposerContent(props: CalendarDraftComposerProps) {
     if (selected) controller.setField('calendarId', selected.id);
   });
 
-  function currentArgs(values = controller.submitValues()) {
-    return values
-      ? editorSubmitValuesToCreateCalendarEvent(
-          values,
-          props.initialData,
-          guestInvitesEnabled() &&
-            controller.selectedCalendarOption()?.capabilities?.guestPolicy !==
-              false
-        )
+  const previewSubmission = createMemo(() => agent.model.submission());
+  const previewTimeZone = () => {
+    if (previewSubmission()?.changes.timeZoneChanged)
+      return agent.model.timeZone();
+    const original = props.initialData.time;
+    return original.kind === 'timed'
+      ? (original.timeZone ?? agent.model.timeZone())
       : undefined;
-  }
+  };
+  const previewValidationError = () => {
+    const state = controller.state();
+    return (
+      eventDateValidationError(state) ??
+      controller.dateRangeError() ??
+      (agent.model.timeZoneRangeInvalid()
+        ? t('calendar.invalidTimeZoneRange')
+        : undefined) ??
+      (state.title.trim() ? undefined : t('calendar.previewMissingTitle')) ??
+      controller.conferenceError() ??
+      (controller.selectedCalendarOption() || !agent.model.showsCalendarChoice()
+        ? undefined
+        : t('calendar.chooseCalendar'))
+    );
+  };
 
   props.registerDraftReader?.(currentArgs);
   props.registerSubmitReader?.(async () => currentArgs());
 
-  async function handleCreate(values: EventEditorSubmitValues) {
-    if (interactionLocked()) return;
-    const args = currentArgs(values);
-    if (!args) return;
-    setOperation('create');
-    const done = await props.sink.onExecute(args);
-    setOperation(undefined);
-    if (done) finalized = true;
-  }
-
-  async function handleCancel() {
-    if (interactionLocked()) return;
-    setOperation('reject');
-    const done = await props.sink.onReject();
-    setOperation(undefined);
-    if (done) finalized = true;
-  }
+  const status = () => (
+    <>
+      <Show when={props.sink.lockedNotice()}>
+        {(notice) => (
+          <p class="px-4 pt-3 text-xs text-ink-disabled">{notice()}</p>
+        )}
+      </Show>
+      <Show when={!controller.selectedCalendarOption()}>
+        <div
+          role="status"
+          class="flex flex-wrap items-center gap-2 px-4 pt-3 text-sm text-ink-muted"
+        >
+          <Show
+            when={!calendarLoadFailed()}
+            fallback={
+              <>
+                <span>{t('calendar.draftCalendarsFailed')}</span>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={retryCalendarData}
+                >
+                  {t('common.tryAgain')}
+                </Button>
+              </>
+            }
+          >
+            <Show
+              when={!loadingCalendars()}
+              fallback={t('calendar.draftLoadingCalendars')}
+            >
+              <span>
+                {noCalendarToChoose()
+                  ? t('calendar.draftNoCalendar')
+                  : unavailableNotice()}
+              </span>
+              <Show when={requestedNeedsAccess() && requestedInbox()}>
+                {(link) => (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() =>
+                      fireAndForget(
+                        startAddInbox({
+                          scopes: calendarConsentScopes(link()),
+                          provider: link().provider,
+                          reconnectLinkId: link().id,
+                          emailAddress: link().email_address,
+                          purpose: 'calendar',
+                        }),
+                        'add-inbox'
+                      )
+                    }
+                  >
+                    {t('calendar.draftReconnectCalendar')}
+                  </Button>
+                )}
+              </Show>
+              <Show when={!requestedInbox()}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => fireAndForget(connectCalendar(), 'add-inbox')}
+                >
+                  {t('calendar.draftConnectCalendar')}
+                </Button>
+              </Show>
+            </Show>
+          </Show>
+        </div>
+      </Show>
+    </>
+  );
 
   onCleanup(() => props.sink.onDispose?.());
 
   return (
     <Layer depth={2}>
-      <div class="flex min-h-0 w-full flex-col gap-4">
+      <div class="@container w-full">
         <div
-          data-calendar-tool-composer
-          class="flex min-h-80 max-h-128 min-w-0 flex-col gap-3 rounded-xl border border-edge-muted bg-surface p-4 text-ink shadow-sm"
+          class="flex min-h-0 w-full flex-col gap-4"
+          classList={{
+            '@3xl:grid @3xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]':
+              !isTouchDevice() && props.showPreview !== false,
+          }}
         >
-          <Show when={props.sink.lockedNotice()}>
-            {(notice) => (
-              <p class="text-xs text-ink-extra-muted/60">{notice()}</p>
-            )}
-          </Show>
-          <Show when={!controller.selectedCalendarOption()}>
-            <div
-              role="status"
-              class="flex flex-wrap items-center gap-2 text-sm text-ink-muted"
-            >
-              <Show
-                when={!calendarLoadFailed()}
-                fallback={
-                  <>
-                    <span>Could not load your calendars.</span>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={retryCalendarData}
-                    >
-                      Try again
-                    </Button>
-                  </>
-                }
-              >
-                <Show
-                  when={!loadingCalendars()}
-                  fallback="Loading your calendars…"
-                >
-                  <span>
-                    The requested calendar is unavailable.{' '}
-                    {requestedNeedsAccess()
-                      ? 'Reconnect it or choose another calendar.'
-                      : 'Wait for it to sync or choose another calendar.'}
-                  </span>
-                  <Show when={requestedNeedsAccess() && requestedInbox()}>
-                    {(link) => (
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        onClick={() =>
-                          fireAndForget(
-                            startAddInbox({
-                              scopes: calendarConsentScopes(link()),
-                              emailAddress: link().email_address,
-                            }),
-                            'add-inbox'
-                          )
-                        }
-                      >
-                        Reconnect calendar
-                      </Button>
-                    )}
-                  </Show>
-                  <Show when={!requestedInbox()}>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() =>
-                        fireAndForget(
-                          startAddInbox({ scopes: 'gmail_and_calendar' }),
-                          'add-inbox'
-                        )
-                      }
-                    >
-                      Connect calendar
-                    </Button>
-                  </Show>
-                </Show>
-              </Show>
-            </div>
-          </Show>
-          <EventForm
-            controller={controller}
-            macroCallsEnabled
-            guestPolicyEditable={guestInvitesEnabled()}
-            timeFormat={preferences.timeFormat}
-            class="min-w-0"
-            disabled={
-              finalized || !props.sink.canAct() || operation() === 'reject'
-            }
-            pending={operation() === 'create'}
-            onCancel={() =>
-              fireAndForget(handleCancel(), 'ai-calendar-compose')
-            }
-            onSubmit={(values) =>
-              fireAndForget(handleCreate(values), 'ai-calendar-compose')
-            }
-          />
-        </div>
-        <Show when={props.showPreview !== false}>
-          <ErrorBoundary
+          <Show
+            when={isTouchDevice()}
             fallback={
-              <div class="flex h-96 items-center justify-center rounded-xl border border-edge-muted bg-surface p-4 text-center text-xs text-ink-muted shadow-sm">
-                Calendar preview unavailable.
-              </div>
+              <Layer depth={3}>
+                <div
+                  data-calendar-tool-composer
+                  class="menu-surface flex min-h-80 max-h-128 min-w-0 flex-col overflow-hidden"
+                >
+                  {status()}
+                  <ComposerRoot model={agent.model} class="min-h-0 flex-1">
+                    <AgentComposer
+                      onCancel={() =>
+                        fireAndForget(agent.cancel(), 'ai-calendar-compose')
+                      }
+                      resolveAppLink={resolveAppLink}
+                    />
+                  </ComposerRoot>
+                </div>
+              </Layer>
             }
           >
-            <CalendarToolEventPreview
-              controller={controller}
-              eventId={`calendar-tool-preview:${props.previewKey}`}
-              showPeriodLabel
-              showNavigationControls
-              timeZone={
-                props.initialData.time.kind === 'timed'
-                  ? (props.initialData.time.timeZone ?? undefined)
-                  : undefined
+            <MobileAgentComposer
+              model={agent.model}
+              resolveAppLink={resolveAppLink}
+              onCancel={() =>
+                fireAndForget(agent.cancel(), 'ai-calendar-compose')
               }
-              class="h-96 shrink-0"
-            />
-          </ErrorBoundary>
-        </Show>
+            >
+              {status()}
+            </MobileAgentComposer>
+          </Show>
+          <Show when={props.showPreview !== false}>
+            <ErrorBoundary
+              fallback={
+                <div class="flex h-96 items-center justify-center rounded-xl border border-edge-muted bg-surface p-4 text-center text-xs text-ink-muted shadow-sm">
+                  {t('calendar.previewUnavailable')}
+                </div>
+              }
+            >
+              <CalendarToolEventPreview
+                controller={controller}
+                eventId={`calendar-tool-preview:${props.previewKey}`}
+                submission={() => previewSubmission()?.values}
+                validationError={previewValidationError}
+                showPeriodLabel
+                showNavigationControls
+                timeZone={previewTimeZone()}
+                class={
+                  isTouchDevice()
+                    ? 'h-96 min-w-0 shrink-0'
+                    : 'h-96 min-w-0 shrink-0 @3xl:h-full'
+                }
+                createdEventId={props.createdEventId}
+              />
+            </ErrorBoundary>
+          </Show>
+        </div>
       </div>
     </Layer>
   );

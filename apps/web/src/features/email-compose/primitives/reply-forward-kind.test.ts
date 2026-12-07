@@ -411,7 +411,7 @@ it.each(providers)(
       reply.form.setRecipients('to', [teammate]);
       await reply.sendEmail();
       const undo = vi
-        .mocked(context.notices.feedback.success)
+        .mocked(context.notices.feedback.loading)
         .mock.calls.flatMap(([, options]) => options?.actions ?? [])
         .find((action) => action.label === 'Undo');
       undo?.onClick();

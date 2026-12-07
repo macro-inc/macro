@@ -12,12 +12,14 @@ mod transaction;
 
 use crate::outbound::email_api::GmailApi;
 use crate::outbound::persistence_error::InboxPersistenceError;
-use email::domain::backfill_jobs::worker::*;
-use email_api_client::domain::models::{EmailApiError, MessageWithCalendarParts};
-use futures::future::BoxFuture;
-use models_email::service::backfill::{
+use email_api_client_core::models::{EmailApiError, MessageWithCalendarParts};
+use email_core::backfill_jobs::worker::*;
+use email_core::mailbox::inbox_sync::ThreadReindexQueue;
+use email_types::service::backfill::{
     BackfillPubsubMessage, PopulateCrmContactPayload, PopulateCrmPolicyPayload,
 };
+use futures::future::BoxFuture;
+use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 pub(crate) type Backfill = BackfillService<
@@ -48,8 +50,8 @@ pub(crate) struct BackfillWorkerEffects {
     pub connection_gateway_client: connection_gateway_client::client::ConnectionGatewayClient,
     pub dss_client: document_storage_service_client::DocumentStorageServiceClient,
     pub system_properties_service: std::sync::Arc<
-        system_properties::SystemPropertiesServiceImpl<
-            system_properties::PgSystemPropertiesRepository,
+        system_properties_core::service::SystemPropertiesServiceImpl<
+            system_properties_outbound::pgpool::PgSystemPropertiesRepository,
         >,
     >,
     pub macro_event_broker: crate::composition::workers::PubSubEventBroker,
@@ -60,7 +62,7 @@ impl BackfillGmail for GmailBackfill {
     fn labels(
         &self,
         link: Uuid,
-    ) -> BoxFuture<'_, Result<Vec<models_email::service::label::Label>, EmailApiError>> {
+    ) -> BoxFuture<'_, Result<Vec<email_types::service::label::Label>, EmailApiError>> {
         Box::pin(self.0.list_labels(link))
     }
     fn thread_count(&self, link: Uuid) -> BoxFuture<'_, Result<u64, EmailApiError>> {
@@ -73,8 +75,7 @@ impl BackfillGmail for GmailBackfill {
         limit: u32,
         next: Option<&'a str>,
         labels: &'a [&'a str],
-    ) -> BoxFuture<'a, Result<email_api_client::domain::models::ThreadListPage, EmailApiError>>
-    {
+    ) -> BoxFuture<'a, Result<email_api_client_core::models::ThreadListPage, EmailApiError>> {
         Box::pin(self.0.list_threads(link, limit, next, labels))
     }
     fn list_messages<'a>(
@@ -98,6 +99,20 @@ impl BackfillGmail for GmailBackfill {
         provider: &'a str,
     ) -> BoxFuture<'a, Result<Option<MessageWithCalendarParts>, EmailApiError>> {
         Box::pin(self.0.get_message(link, provider))
+    }
+}
+
+impl ThreadReindexQueue for BackfillSqs {
+    type ReindexError = InboxPersistenceError;
+
+    async fn enqueue_thread_reindex(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        threads: Vec<Uuid>,
+    ) -> Result<(), Self::ReindexError> {
+        crate::outbound::thread_reindex::enqueue(&self.0, owner, threads)
+            .await
+            .map_err(Into::into)
     }
 }
 
@@ -131,7 +146,7 @@ impl BackfillQueue for BackfillSqs {
         &self,
         page: PopulateCrmPolicyPayload,
     ) -> Result<(), Self::Err> {
-        email::domain::crm_population::queue_policy_page(&self.1.queue, page)
+        email_core::crm_population::queue_policy_page(&self.1.queue, page)
             .await
             .map_err(Into::into)
     }

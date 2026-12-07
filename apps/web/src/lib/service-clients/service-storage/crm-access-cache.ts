@@ -261,8 +261,19 @@ function install() {
 
 export function installCrmCacheHost(next: CacheHost | undefined) {
   install();
+  const previous = crmAccessAuthority.snapshot();
+  // A lost transport is not a new account or permission policy. Keep the
+  // same-account baseline while the network owner verifies access again;
+  // otherwise its empty policy retires user-info and remounts every view.
+  const detachedSameAccount =
+    next === undefined &&
+    previous?.account != null &&
+    previous.account === crmAccessAuthority.account();
   host = next;
-  crmAccessAuthority.setHost(next?.disabled ? undefined : next?.authority);
+  crmAccessAuthority.setHost(
+    next?.disabled ? undefined : next?.authority,
+    next?.paused || detachedSameAccount ? previous : undefined
+  );
 }
 
 /** Local owner initialization only; permission verification starts after login. */

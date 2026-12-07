@@ -1,3 +1,4 @@
+import { inEnglishWhen, t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { isMobile } from '@core/mobile/isMobile';
 import CheckIcon from '@icon/system/regular/check.svg';
@@ -7,22 +8,28 @@ import type { CalendarRsvpScope } from '@service-email/client';
 import { Button, Dialog, Panel, RadioGroup } from '@ui';
 import { For, Show } from 'solid-js';
 
-const SCOPE_OPTIONS = [
-  { scope: 'this_event', label: 'This event' },
-  { scope: 'all', label: 'All events' },
-] as const satisfies readonly {
-  scope: CalendarRsvpScope;
-  label: string;
-}[];
+function scopeOptions(): { scope: CalendarRsvpScope; label: string }[] {
+  return [
+    { scope: 'this_event', label: t('calendar.thisEvent') },
+    { scope: 'all', label: t('calendar.allEvents') },
+  ];
+}
 
-/** The caller owns the pending response; dismissing never submits it. */
+/**
+ * The caller owns the pending response; dismissing never submits it.
+ * `english` keeps it English, for the email invitation card, which isn't
+ * translated yet.
+ */
 export function EventRsvpScopeDialog(props: {
   open: boolean;
   scope: CalendarRsvpScope;
   onScopeChange: (scope: CalendarRsvpScope) => void;
   onClose: () => void;
   onConfirm: () => void;
+  english?: boolean;
 }) {
+  const say = (read: () => string) => inEnglishWhen(props.english, read);
+  const options = () => inEnglishWhen(props.english, scopeOptions);
   return (
     <Show
       when={isMobile()}
@@ -35,15 +42,15 @@ export function EventRsvpScopeDialog(props: {
             <Panel.Header class="gap-1 px-2">
               <Dialog.CloseButton
                 as={Button}
-                aria-label="Close RSVP"
-                tooltip="Close RSVP"
+                aria-label={say(() => t('calendar.closeRsvp'))}
+                tooltip={say(() => t('calendar.closeRsvp'))}
                 variant="ghost"
                 size="icon-sm"
               >
                 <CloseIcon class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
               </Dialog.CloseButton>
               <Dialog.Title as="span" class="m-0 p-0 text-sm font-medium">
-                RSVP to recurring event
+                {say(() => t('calendar.rsvpScopeTitle'))}
               </Dialog.Title>
             </Panel.Header>
             <Panel.Body class="flex flex-col gap-3 p-3">
@@ -52,10 +59,10 @@ export function EventRsvpScopeDialog(props: {
                 onChange={(value) =>
                   props.onScopeChange(value as CalendarRsvpScope)
                 }
-                aria-label="Response applies to"
+                aria-label={say(() => t('calendar.rsvpAppliesTo'))}
                 class="max-w-80 text-sm text-ink-muted"
               >
-                <For each={SCOPE_OPTIONS}>
+                <For each={options()}>
                   {(option) => (
                     <RadioGroup.Item value={option.scope}>
                       <RadioGroup.ItemControl />
@@ -68,10 +75,10 @@ export function EventRsvpScopeDialog(props: {
               </RadioGroup>
               <div class="flex justify-end gap-1 pt-2">
                 <Button variant="ghost" onClick={props.onClose}>
-                  Cancel
+                  {say(() => t('calendar.rsvpCancel'))}
                 </Button>
                 <Button variant="secondary" onClick={props.onConfirm}>
-                  OK
+                  {say(() => t('calendar.rsvpConfirm'))}
                 </Button>
               </div>
             </Panel.Body>
@@ -89,45 +96,45 @@ export function EventRsvpScopeDialog(props: {
         <MobileDrawer.Portal>
           <MobileDrawer.Overlay />
           <MobileDrawer.Content
-            aria-label="RSVP to recurring event"
+            aria-label={say(() => t('calendar.rsvpScopeTitle'))}
             class="overflow-hidden"
           >
             <MobileDrawer.Handle class="pb-1" />
             <div class="flex shrink-0 items-center justify-between gap-3 px-6 pb-4">
               <h2 class="text-lg font-semibold text-ink">
-                RSVP to recurring event
+                {say(() => t('calendar.rsvpScopeTitle'))}
               </h2>
               <MobileDrawer.Close
                 as={Button}
                 variant="ghost"
                 size="icon-sm"
-                aria-label="Close RSVP"
-                class="size-11 shrink-0 rounded-full bg-ink/6"
+                aria-label={say(() => t('calendar.closeRsvp'))}
+                class="size-11 shrink-0 rounded-full bg-control"
               >
                 <CloseIcon class="size-5" />
               </MobileDrawer.Close>
             </div>
             <MobileDrawer.ScrollBody>
               <p class="px-6 pb-3 text-sm text-ink-muted">
-                Apply your response to:
+                {say(() => t('calendar.rsvpApplyTo'))}
               </p>
               <MobileDrawer.Section>
                 <KobalteRadioGroup
                   value={props.scope}
                   onChange={(value) => {
-                    const option = SCOPE_OPTIONS.find(
+                    const option = options().find(
                       (option) => option.scope === value
                     );
                     if (option) props.onScopeChange(option.scope);
                   }}
-                  aria-label="Response applies to"
+                  aria-label={say(() => t('calendar.rsvpAppliesTo'))}
                   class="flex flex-col gap-1"
                 >
-                  <For each={SCOPE_OPTIONS}>
+                  <For each={options()}>
                     {(option) => (
                       <KobalteRadioGroup.Item
                         value={option.scope}
-                        class="relative rounded-[20px] text-ink data-checked:bg-ink/8 focus-within:outline-2 focus-within:outline-accent"
+                        class="relative rounded-[20px] text-ink hover:bg-hover active:bg-active data-checked:bg-selected has-focus-visible:ring-2 has-focus-visible:ring-edge-focus forced-colors:has-focus-visible:outline-2 forced-colors:has-focus-visible:outline-current"
                       >
                         <KobalteRadioGroup.ItemInput />
                         <KobalteRadioGroup.ItemLabel class="flex min-h-12 items-center justify-between gap-3 px-4 py-3 text-base">
@@ -149,14 +156,14 @@ export function EventRsvpScopeDialog(props: {
                   class="min-h-11 flex-1"
                   onClick={props.onClose}
                 >
-                  Cancel
+                  {say(() => t('calendar.rsvpCancel'))}
                 </Button>
                 <Button
                   variant="secondary"
                   class="min-h-11 flex-1"
                   onClick={props.onConfirm}
                 >
-                  Save response
+                  {say(() => t('calendar.saveResponse'))}
                 </Button>
               </div>
             </MobileDrawer.ScrollBody>

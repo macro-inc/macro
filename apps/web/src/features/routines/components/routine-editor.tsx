@@ -1,30 +1,23 @@
 import { ViewBreadcrumbs, ViewShell } from '@app/components/view-shell';
 import { t } from '@app/lib/i18n';
 import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
-import { ComposerSurface, cn, TabSelector } from '@ui';
+import { Card, cn, TabSelector } from '@ui';
 import { For, type JSX, type ParentProps, Show } from 'solid-js';
 import type { EntityAppearance } from '../../entity-appearance/core/appearance';
 import type { ScheduleDraft } from '../core/draft';
 import { triggerKind } from '../core/routine-triggers';
 import { RoutineDescription } from './routine-description';
-import { RoutineIcon } from './routine-icon';
+import { RoutineIcon, RoutineTile } from './routine-icon';
 
 /**
- * The raised card a page section or step sits on: the composer surface
- * settings use (menu fill, glass edge) with a tighter radius, framed on touch
- * as settings are.
+ * The raised card a page section or step sits on, above the tray under it.
+ * Callers lay out their own contents, so it drops the Card column.
  */
 export function RoutineSurface(props: ParentProps<{ class?: string }>) {
   return (
-    <ComposerSurface
-      as="div"
-      class={cn(
-        'relative z-[1] min-w-0 rounded-xl touch:rounded-xl touch:border touch:border-edge-muted touch:bg-composer touch:text-composer-ink',
-        props.class
-      )}
-    >
+    <Card variant="raised" class={cn('z-[1] block flex-row', props.class)}>
       {props.children}
-    </ComposerSurface>
+    </Card>
   );
 }
 
@@ -152,6 +145,8 @@ export function RoutineEditor(props: {
   actions?: JSX.Element;
   /** The icon and colour chosen for the routine; absent until it has one. */
   appearance?: EntityAppearance | null;
+  /** The routine is turned off: its tile goes grey, as in the routines list. */
+  off?: boolean;
   /**
    * Makes the top bar's icon a control, such as the owner's Change icon
    * button, beside the breadcrumb. Without it the icon is part of the
@@ -177,7 +172,8 @@ export function RoutineEditor(props: {
     const first = props.draft.triggers?.[0];
     return first ? triggerKind(first) : undefined;
   };
-  // The top bar and the page's header draw the same icon.
+  // The top bar draws the header tile's glyph, in the chosen colour or the
+  // bar's ink, as breadcrumbs draw other items' icons.
   const icon = (size: string) => (
     <RoutineIcon
       appearance={props.appearance}
@@ -314,12 +310,14 @@ export function RoutineEditor(props: {
           <div class="size-full overflow-y-auto">
             <div class="mx-auto flex w-full max-w-[760px] flex-col gap-8 px-10 pb-18 pt-10 @max-[600px]/routine:px-4 touch:pt-6">
               <header class="flex min-w-0 flex-col gap-3">
-                <span
-                  aria-hidden="true"
-                  class="flex size-11 items-center justify-center rounded-xl bg-accent-bg text-accent"
-                >
-                  {icon('size-5.5')}
-                </span>
+                {/* The tile the routines list shows for it. */}
+                <RoutineTile
+                  appearance={props.appearance}
+                  trigger={firstTrigger()}
+                  off={props.off}
+                  class="size-11 rounded-xl"
+                  iconClass="size-5.5"
+                />
                 <div class="min-w-0">
                   <Show
                     when={!props.disabled}

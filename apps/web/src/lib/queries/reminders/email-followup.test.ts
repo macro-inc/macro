@@ -10,7 +10,6 @@ const mocks = vi.hoisted(() => ({
   write: vi.fn(),
   setData: vi.fn(),
   invalidate: vi.fn(),
-  refetch: vi.fn(),
   refreshGraphql: vi.fn(),
   fetchThread: vi.fn(),
   cacheEnabled: vi.fn(() => true),
@@ -27,7 +26,6 @@ vi.mock('../client', () => ({
     invalidateQueries: mocks.invalidate,
   },
 }));
-vi.mock('../soup/cache', () => ({ refetchSoupEntity: mocks.refetch }));
 vi.mock('../soup/graphql/active-queries', () => ({
   refreshActiveGraphqlSoupQueries: mocks.refreshGraphql,
 }));
@@ -89,7 +87,6 @@ describe('email follow-up cache reconciliation', () => {
       ).resolves.toEqual(result);
       expect(mocks.refreshGraphql).toHaveBeenCalledOnce();
       expect(mocks.fetchThread).toHaveBeenCalledWith('thread');
-      expect(mocks.refetch).toHaveBeenCalledWith('thread', 'emailThread');
     } finally {
       log.mockRestore();
     }

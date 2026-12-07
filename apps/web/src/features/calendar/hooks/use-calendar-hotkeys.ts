@@ -1,5 +1,8 @@
+import { t } from '@app/lib/i18n';
 import { createHotkeyGroup, registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { onCleanup } from 'solid-js';
 import type { CalendarPeriodView } from '../types';
 
@@ -9,6 +12,7 @@ interface CalendarHotkeyHandlers {
   previousPeriod: () => unknown;
   nextPeriod: () => unknown;
   navigateToToday: () => void;
+  goToDate: () => void;
 }
 
 const VIEW_HOTKEYS = [
@@ -40,6 +44,18 @@ const VIEW_HOTKEYS = [
 /** Registers keyboard navigation for the current calendar component. */
 export function useCalendarHotkeys(handlers: CalendarHotkeyHandlers) {
   const group = createHotkeyGroup();
+  const canPageWithKey = (event?: KeyboardEvent) => {
+    if (!event || (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight'))
+      return true;
+    // App hotkeys run in capture phase, before date grids and popup widgets
+    // can consume arrows. Leave their keys to the focused control.
+    return !(
+      event.target instanceof Element &&
+      event.target.closest(
+        'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [aria-haspopup][aria-expanded="true"], [role="grid"], [role="dialog"], [role="listbox"], [role="menu"], [role="spinbutton"], [role="tablist"], [role="combobox"], [role="tree"], [role="toolbar"], [role="radiogroup"], [role="slider"]'
+      )
+    );
+  };
 
   for (const command of VIEW_HOTKEYS) {
     group.add(
@@ -61,11 +77,15 @@ export function useCalendarHotkeys(handlers: CalendarHotkeyHandlers) {
   group.add(
     registerHotkey({
       scopeId: handlers.scopeId,
-      hotkey: ['p', 'k'],
+      hotkey: ['p', 'k', 'arrowleft'],
       hotkeyToken: TOKENS.calendar.period.previous,
       description: 'Previous period',
-      keyDownHandler: () => {
-        void handlers.previousPeriod();
+      keyDownHandler: (event) => {
+        if (!canPageWithKey(event)) return false;
+        fireAndForget(
+          Promise.resolve(handlers.previousPeriod()),
+          'calendar-previous-period'
+        );
         return true;
       },
     })
@@ -74,11 +94,15 @@ export function useCalendarHotkeys(handlers: CalendarHotkeyHandlers) {
   group.add(
     registerHotkey({
       scopeId: handlers.scopeId,
-      hotkey: ['n', 'j'],
+      hotkey: ['n', 'j', 'arrowright'],
       hotkeyToken: TOKENS.calendar.period.next,
       description: 'Next period',
-      keyDownHandler: () => {
-        void handlers.nextPeriod();
+      keyDownHandler: (event) => {
+        if (!canPageWithKey(event)) return false;
+        fireAndForget(
+          Promise.resolve(handlers.nextPeriod()),
+          'calendar-next-period'
+        );
         return true;
       },
     })
@@ -97,5 +121,18 @@ export function useCalendarHotkeys(handlers: CalendarHotkeyHandlers) {
     })
   );
 
+  group.add(
+    registerHotkey({
+      scopeId: handlers.scopeId,
+      hotkey: 'y',
+      hotkeyToken: TOKENS.calendar.goToDate,
+      description: () => t('calendar.goToDate'),
+      keyDownHandler: () => {
+        if (isTouchDevice()) return false;
+        handlers.goToDate();
+        return true;
+      },
+    })
+  );
   onCleanup(() => group.dispose());
 }

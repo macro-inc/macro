@@ -1,10 +1,7 @@
 import type { TagFilterMode } from '@app/features/next-soup/filters/filter-store/types';
 import type { EntityData } from '@entity';
 import { hasOwnTouchFloor } from '@queries/soup/normalized-cache/own-touch';
-import type {
-  SoupApiItem,
-  SoupProperty,
-} from '@service-storage/generated/schemas';
+import type { SoupProperty } from '@service-storage/generated/schemas';
 import { match } from 'ts-pattern';
 
 export const LIST_VIEWS = [
@@ -74,41 +71,33 @@ export const TAGGABLE_LIST_VIEWS: ReadonlySet<ListView> = new Set<ListView>([
   'calls',
 ]);
 
-/** The entity id a soup item normalizes under (channels/calls nest theirs). */
-const soupItemEntityId = (item: SoupApiItem): string => {
-  switch (item.tag) {
-    case 'channel':
-      return item.data.channel.id;
-    case 'call':
-      return item.data.callId;
-    default:
-      return item.data.id;
-  }
-};
-
-export const soupItemMatchesListView = (
-  item: SoupApiItem,
+/**
+ * Whether a mapped row belongs to a list view's cache membership: its entity
+ * type, or for the recent view whether the viewer touched it.
+ */
+export const entityMatchesListView = (
+  entity: EntityData,
   view: ListView | undefined
 ): boolean =>
   match(view)
     .with(
       'agents',
       () =>
-        item.tag === 'chat' ||
-        (item.tag === 'document' && item.data.subType?.type === 'skill')
+        entity.type === 'chat' ||
+        (entity.type === 'document' && entity.subType?.type === 'skill')
     )
-    .with('mail', () => item.tag === 'emailThread')
+    .with('mail', () => entity.type === 'email')
     .with(
       'documents',
-      () => item.tag === 'document' && item.data.subType?.type !== 'task'
+      () => entity.type === 'document' && entity.subType?.type !== 'task'
     )
     .with(
       'tasks',
-      () => item.tag === 'document' && item.data.subType?.type === 'task'
+      () => entity.type === 'document' && entity.subType?.type === 'task'
     )
-    .with('channels', () => item.tag === 'channel')
-    .with('calls', () => item.tag === 'call')
-    .with('folders', () => item.tag === 'project')
+    .with('channels', () => entity.type === 'channel')
+    .with('calls', () => entity.type === 'call')
+    .with('folders', () => entity.type === 'project')
     .with('home', 'search', undefined, () => true)
     // Membership in the recent view is "did I touch it", not a type check:
     // only rows that carry a touch timestamp (from the touched_by_me page)
@@ -117,12 +106,12 @@ export const soupItemMatchesListView = (
     // the feed.
     .with(
       'recent',
-      () => item.touched_at != null || hasOwnTouchFloor(soupItemEntityId(item))
+      () => entity.touchedAt != null || hasOwnTouchFloor(entity.id)
     )
     // Customers lists companies and, on its People tab, contacts.
     .with(
       'companies',
-      () => item.tag === 'crmCompany' || item.tag === 'crmContact'
+      () => entity.type === 'crm_company' || entity.type === 'crm_contact'
     )
     .exhaustive();
 
@@ -145,26 +134,10 @@ const propertiesMatchTagFilter = (
 };
 
 /**
- * Whether a soup item carries the given tag option ids — at least one of them
+ * Whether a mapped row carries the given tag option ids — at least one of them
  * ('any', the default) or every one ('all'). Tags are SelectOption property
- * values on the item and option ids are globally unique, so the owning
- * definition is not consulted. An empty filter matches everything. Used to
- * gate optimistic websocket inserts so the grouped render (which skips client
- * predicates) still honors an active tag filter.
- */
-export const soupItemMatchesTagFilter = (
-  item: SoupApiItem,
-  tagOptionIds: readonly string[],
-  mode: TagFilterMode = 'any'
-): boolean =>
-  propertiesMatchTagFilter(
-    'properties' in item.data ? item.data.properties : undefined,
-    tagOptionIds,
-    mode
-  );
-
-/**
- * `soupItemMatchesTagFilter` for mapped entities. Rendered rows are checked
+ * values and option ids are globally unique, so the owning definition is not
+ * consulted. An empty filter matches everything. Rendered rows are checked
  * against the active tag filter as a client-side backstop, since the server
  * does not tag-filter every soup union. Rows carrying loaded properties are
  * matched on those (emails included); rows without loaded properties never

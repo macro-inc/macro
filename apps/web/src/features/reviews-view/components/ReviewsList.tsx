@@ -21,15 +21,16 @@ import {
   ListEntity,
   ListLayoutProvider,
 } from '@entity';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
 import type { GithubLinkStatus } from '@queries/auth/github-link';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createEffect,
   createMemo,
   createSignal,
+  For,
   type JSX,
   Match,
   onCleanup,
@@ -40,6 +41,7 @@ import {
 import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
 import { buildReviewsRows } from '../core/reviews-rows';
 import type { ReviewsListController } from '../primitives/create-reviews-list-controller';
+import { useReviewsMergeabilityQuery } from '../queries/use-reviews-mergeability-query';
 import type { useReviewsQuery } from '../queries/use-reviews-query';
 import { isAuthoredBy } from '../reviews-filter';
 import {
@@ -81,6 +83,7 @@ function ReviewListElement(props: JSX.HTMLAttributes<HTMLUListElement>) {
 
 function ReviewRow(props: {
   review: GithubPullRequestEntity;
+  hasConflicts?: boolean;
   authorDisplayName?: string;
   checked: boolean;
   onChecked: (checked: boolean, shiftKey: boolean) => void;
@@ -107,7 +110,13 @@ function ReviewRow(props: {
         }}
       >
         <ListEntity
-          entity={props.review}
+          entity={{
+            ...props.review,
+            metadata: {
+              ...props.review.metadata,
+              hasConflicts: props.hasConflicts,
+            },
+          }}
           authorDisplayName={props.authorDisplayName}
           checked={props.checked}
           onChecked={props.onChecked}
@@ -173,6 +182,27 @@ export function ReviewsList(props: ReviewsListProps) {
     });
     return indexes;
   });
+  const [scrollOffset, setScrollOffset] = createSignal(0);
+  // Read only the visible window. Waiting for scroll end avoids a different
+  // GitHub batch for every row crossed during a fling.
+  const visiblePullRequests = createMemo(() => {
+    const handle = virtualizer();
+    const height = listSize.height;
+    if (!handle || !height) return [];
+    const start = handle.findItemIndex(scrollOffset());
+    const end = handle.findItemIndex(scrollOffset() + height);
+    return rows()
+      .slice(start, end + 1)
+      .flatMap((row) =>
+        row.kind === 'review' && row.review.metadata.status === 'open'
+          ? [row.review.metadata]
+          : []
+      );
+  });
+  const mergeability = useReviewsMergeabilityQuery(
+    visiblePullRequests,
+    () => true
+  );
   const rowIndex = (reviewIndex: number) =>
     rowIndexes()[reviewIndex] ?? reviewIndex;
   const scrollHandle = () => {
@@ -191,6 +221,7 @@ export function ReviewsList(props: ReviewsListProps) {
     scopeId: panel.splitHotkeyScope,
     enabled: panel.isPanelActive,
     scrollHandle,
+    element: listElement,
     activation: {
       createMetadata: (intent) => ({ newSplit: intent === 'alternate' }),
       alternateDescription: 'Open in new split',
@@ -274,20 +305,7 @@ export function ReviewsList(props: ReviewsListProps) {
 
   return (
     <section aria-label="Reviews" class="flex size-full min-h-0 flex-col">
-      <Suspense
-        fallback={
-          <div
-            role="status"
-            class="grid flex-1 place-items-center text-ink-muted"
-          >
-            <SpinnerIcon
-              aria-hidden={false}
-              aria-label="Loading reviews"
-              class="size-5 animate-spin"
-            />
-          </div>
-        }
-      >
+      <Suspense fallback={<ReviewRowsSkeleton />}>
         <Switch>
           <Match
             when={
@@ -295,16 +313,7 @@ export function ReviewsList(props: ReviewsListProps) {
               (matchesViewer() && props.githubIdentityLoading)
             }
           >
-            <div
-              role="status"
-              class="grid flex-1 place-items-center text-ink-muted"
-            >
-              <SpinnerIcon
-                aria-hidden={false}
-                aria-label="Loading reviews"
-                class="size-5 animate-spin"
-              />
-            </div>
+            <ReviewRowsSkeleton />
           </Match>
           <Match when={source.error()}>
             <div
@@ -362,12 +371,7 @@ export function ReviewsList(props: ReviewsListProps) {
                       </Show>
                     }
                   >
-                    <div
-                      role="status"
-                      class="grid min-h-32 place-items-center text-sm text-ink-muted"
-                    >
-                      Searching more pull requests…
-                    </div>
+                    <ReviewRowsSkeleton label="Searching more pull requests" />
                   </Show>
                 }
               >
@@ -391,6 +395,9 @@ export function ReviewsList(props: ReviewsListProps) {
                     bufferSize={320}
                     itemSize={48}
                     onScroll={checkNearEnd}
+                    onScrollEnd={() =>
+                      setScrollOffset(virtualizer()?.scrollOffset ?? 0)
+                    }
                   >
                     {(row) => (
                       <Switch>
@@ -408,6 +415,9 @@ export function ReviewsList(props: ReviewsListProps) {
                             return (
                               <ReviewRow
                                 review={review()}
+                                hasConflicts={mergeability.hasConflicts(
+                                  review().metadata
+                                )}
                                 checked={list.selection.isSelected(review().id)}
                                 authorDisplayName={
                                   isAuthoredBy(
@@ -477,7 +487,7 @@ export function ReviewsList(props: ReviewsListProps) {
                   <Button
                     variant="secondary"
                     size="sm"
-                    disabled={source.isLoadingMore()}
+                    loading={source.isLoadingMore()}
                     onClick={() =>
                       fireAndForget(
                         source.hasMore() ? loadMore() : source.retry(),
@@ -485,18 +495,11 @@ export function ReviewsList(props: ReviewsListProps) {
                       )
                     }
                   >
-                    <Show
-                      when={source.isLoadingMore()}
-                      fallback={
-                        source.pageError()
-                          ? source.hasMore()
-                            ? 'Retry loading more'
-                            : 'Retry loading'
-                          : 'Load more'
-                      }
-                    >
-                      <SpinnerIcon class="size-3 animate-spin" /> Loading…
-                    </Show>
+                    {source.pageError()
+                      ? source.hasMore()
+                        ? 'Retry loading more'
+                        : 'Retry loading'
+                      : 'Load more'}
                   </Button>
                 </div>
               </Show>
@@ -507,10 +510,25 @@ export function ReviewsList(props: ReviewsListProps) {
           <EntitySelectionToolbar
             selected={selectedReviews()}
             onClear={listInteractions.selection.clear}
+            list={listElement}
             analyticsSource="reviews"
           />
         </Show>
       </Suspense>
     </section>
+  );
+}
+
+/** Pull request rows before they load: status icon, title and meta line. */
+function ReviewRowsSkeleton(props: { label?: string }) {
+  return (
+    <Skeleton.Root
+      label={props.label ?? 'Loading reviews'}
+      class="min-h-0 flex-1 overflow-hidden px-2"
+    >
+      <For each={[0, 1, 2, 3, 4, 5, 6, 7]}>
+        {() => <Skeleton.Row variant="entity" lines={2} width="3/5" />}
+      </For>
+    </Skeleton.Root>
   );
 }

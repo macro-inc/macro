@@ -14,7 +14,13 @@ import {
   ANY_SCRIPT_FUZZY_OPTIONS,
   fuzzyScoreCommaSpaceSeparated,
 } from './fuzzy';
-import { nameMatchQuality, normalizeNameText } from './name-match-score';
+import { memberAddressMatch } from './member-address-match';
+import {
+  type NameQuery,
+  nameMatchQuality,
+  nameQuery,
+  normalizeNameText,
+} from './name-match-score';
 
 const fuzzyEligibility = new uFuzzy(ANY_SCRIPT_FUZZY_OPTIONS);
 
@@ -228,7 +234,7 @@ function filterNameMatches<T>(
   items: T[],
   getName: NameFn<T>,
   getDisplayName: NameFn<T>,
-  query: string,
+  query: NameQuery,
   gapPenaltyWeight: number,
   startBonusDecay: number
 ): FuzzyFilterResult<T>[] {
@@ -266,6 +272,26 @@ function outOfOrderChannelMatches<T>(
     if (score < 0) return [];
 
     return [{ original: item, string: name, score: score * 100 }];
+  });
+}
+
+/** Channel rows the name matchers missed that a query word holding `@` finds
+ * by another member's address, scored as whole matches. */
+function memberAddressMatches<T>(
+  items: T[],
+  nameResults: FuzzyFilterResult<T>[],
+  query: string,
+  getDisplayName: NameFn<T>,
+  isChannelItem: BooleanFn<T>,
+  getMemberAddresses: (item: T) => readonly string[]
+): FuzzyFilterResult<T>[] {
+  if (!query.includes('@')) return [];
+  const nameMatched = new Set(nameResults.map((result) => result.original));
+  return items.flatMap((item) => {
+    if (!isChannelItem(item) || nameMatched.has(item)) return [];
+    const name = getDisplayName(item);
+    if (!memberAddressMatch(name, getMemberAddresses(item), query)) return [];
+    return [{ original: item, string: name, score: 100 }];
   });
 }
 
@@ -356,6 +382,10 @@ interface CreateFreshSearchArgs<T> {
   /** Rows named after a person, whose first name alone counts as an exact name under `rankNameMatchesFirst`. Default: none */
   isPersonItem?: BooleanFn<T>;
   getTimestamp: TimestampFn<T>;
+  /** The addresses of a channel row's members other than the viewer: a query
+   * word holding `@` also finds the channel by one of them, as the server's
+   * channel name search does. Default: none */
+  getMemberAddresses?: (item: T) => readonly string[];
 }
 
 export function createFreshSearch<T>({
@@ -366,21 +396,27 @@ export function createFreshSearch<T>({
   isDmItem = () => false,
   isPersonItem = () => false,
   getTimestamp,
+  getMemberAddresses,
 }: CreateFreshSearchArgs<T>) {
   return (items: T[], query: string): FreshSortResult<T>[] => {
     const finalConfig = { ...DEFAULT_CONFIG, ...config };
-    const trimmedQuery = normalizeNameText(query);
+    // Prepared once: each row would otherwise normalize the query again.
+    const prepared = nameQuery(query);
+    const trimmedQuery = prepared.term;
     const term = trimmedQuery;
+    const foundByAddress = new Set<T>();
     const getNameMatchRank = (item: T) => {
       const name = normalizeNameText(getDisplayName(item));
       let nameRank = finalConfig.rankNameMatchesFirst
         ? calculateNameMatchRank(name, term, isPersonItem(item))
         : 0;
       // Letters scattered across a row match as a subsequence. Such a row
-      // never outranks one that contains the typed words themselves.
+      // never outranks one that contains the typed words themselves, and a
+      // member's address holds them.
       if (
         finalConfig.rankNameMatchesFirst &&
         nameRank === 0 &&
+        !foundByAddress.has(item) &&
         !containsEveryTerm(normalizeNameText(getName(item)), term)
       )
         nameRank = -1;
@@ -430,11 +466,11 @@ export function createFreshSearch<T>({
       eligible,
       getName,
       getDisplayName,
-      trimmedQuery,
+      prepared,
       finalConfig.gapPenaltyWeight,
       finalConfig.startBonusDecay
     );
-    const results = useMultiTermChannelMatch
+    const nameResults = useMultiTermChannelMatch
       ? [
           ...fuzzyResults,
           ...outOfOrderChannelMatches(
@@ -446,6 +482,18 @@ export function createFreshSearch<T>({
           ),
         ]
       : fuzzyResults;
+    const addressResults = getMemberAddresses
+      ? memberAddressMatches(
+          items,
+          nameResults,
+          trimmedQuery,
+          getDisplayName,
+          isChannelItem,
+          getMemberAddresses
+        )
+      : [];
+    for (const result of addressResults) foundByAddress.add(result.original);
+    const results = [...nameResults, ...addressResults];
     return freshSort(
       results,
       getNameMatchRank,

@@ -1,3 +1,4 @@
+import { formatLocale, t } from '@app/lib/i18n';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import { Popover } from '@kobalte/core/popover';
 import { mergeRefs } from '@solid-primitives/refs';
@@ -13,7 +14,8 @@ import { cn } from '../utils/classname';
 import { formatDateValue, parseDateValue } from '../utils/date';
 import { Button } from './Button';
 import { Calendar } from './Calendar';
-import { type InputSize, inputClasses } from './Input';
+import { type InputSize, type InputVariant, inputClasses } from './Input';
+import { MenuLayer } from './Layer';
 
 export type DatePickerProps = Omit<
   ComponentProps<'button'>,
@@ -28,6 +30,8 @@ export type DatePickerProps = Omit<
   required?: boolean;
   placeholder?: string;
   size?: InputSize;
+  /** The field's look: an outlined field (default) or a filled value field. */
+  variant?: InputVariant;
 };
 
 /**
@@ -46,6 +50,7 @@ export function DatePicker(props: DatePickerProps) {
     'required',
     'placeholder',
     'size',
+    'variant',
     'class',
     'disabled',
     'name',
@@ -59,14 +64,19 @@ export function DatePicker(props: DatePickerProps) {
   let content: HTMLDivElement | undefined;
   const valueId = createUniqueId();
   const selected = createMemo(() => parseDateValue(local.value));
-  const format = new Intl.DateTimeFormat(undefined, {
-    month: 'short',
-    day: 'numeric',
-    year: 'numeric',
-  });
+  const format = createMemo(
+    () =>
+      new Intl.DateTimeFormat(formatLocale(), {
+        month: 'short',
+        day: 'numeric',
+        year: 'numeric',
+      })
+  );
   const displayValue = () => {
     const date = selected();
-    return date ? format.format(date) : (local.placeholder ?? 'Select date');
+    return date
+      ? format().format(date)
+      : (local.placeholder ?? t('common.selectDate'));
   };
   const disabledDate = (date: Date) => {
     const value = formatDateValue(date);
@@ -106,11 +116,12 @@ export function DatePicker(props: DatePickerProps) {
         disabled={local.disabled}
         data-date-picker
         form={local.form}
-        aria-label={local['aria-label'] ?? 'Choose date'}
+        aria-label={local['aria-label'] ?? t('common.chooseDate')}
         aria-describedby={[local['aria-describedby'], valueId]
           .filter(Boolean)
           .join(' ')}
         class={inputClasses({
+          variant: local.variant,
           size: local.size,
           class: cn(
             'flex items-center justify-between gap-2 text-left font-normal',
@@ -153,66 +164,68 @@ export function DatePicker(props: DatePickerProps) {
       <Popover.Portal
         mount={trigger()?.closest<HTMLElement>('.portal-scope') ?? undefined}
       >
-        <Popover.Content
-          ref={content}
-          data-date-picker-content
-          class="menu-surface z-action-menu w-64 touch:w-72 max-w-[min(var(--kb-popper-content-available-width),calc(100vw-1rem))] max-h-[var(--kb-popper-content-available-height)] overflow-y-auto p-3 outline-none"
-          on:keydown={(event: KeyboardEvent) => {
-            if (event.key !== 'Escape') return;
-            // Corvu drawers and Kobalte popovers have separate dismissal stacks.
-            event.preventDefault();
-            event.stopPropagation();
-            setOpen(false);
-          }}
-          onOpenAutoFocus={(event) => {
-            // Start arrow-key navigation on the selected (or nearest allowed) day.
-            const day = content?.querySelector<HTMLElement>(
-              '[data-corvu-calendar-celltrigger][tabindex="0"]'
-            );
-            if (day) {
+        <MenuLayer>
+          <Popover.Content
+            ref={content}
+            data-date-picker-content
+            class="menu-surface z-action-menu w-64 touch:w-72 max-w-[min(var(--kb-popper-content-available-width),calc(100vw-1rem))] max-h-[var(--kb-popper-content-available-height)] overflow-y-auto p-3 outline-none"
+            on:keydown={(event: KeyboardEvent) => {
+              if (event.key !== 'Escape') return;
+              // Corvu drawers and Kobalte popovers have separate dismissal stacks.
               event.preventDefault();
-              // Let Kobalte register the nested layer before moving focus.
-              queueMicrotask(() => {
-                if (open() && day.isConnected)
-                  day.focus({ preventScroll: true });
-              });
-            }
-          }}
-        >
-          <Popover.Title class="sr-only">
-            {local['aria-label'] ?? 'Choose date'}
-          </Popover.Title>
-          <Calendar
-            class="touch:[&_[data-corvu-calendar-celltrigger]]:size-9 touch:[&_[data-corvu-calendar-nav]]:size-9"
-            value={selected() ?? null}
-            initialMonth={initialDate()}
-            initialFocusedDay={initialDate()}
-            required
-            fixedWeeks
-            disabled={disabledDate}
-            onValueChange={(date) => date && choose(formatDateValue(date))}
-          />
-          <div class="mt-2 flex items-center justify-between gap-2 border-t border-edge-muted pt-2">
-            <Button
-              size="sm"
-              variant="ghost"
-              disabled={disabledDate(new Date())}
-              onClick={() => choose(formatDateValue(new Date()))}
-            >
-              Today
-            </Button>
-            <Show when={!local.required}>
+              event.stopPropagation();
+              setOpen(false);
+            }}
+            onOpenAutoFocus={(event) => {
+              // Start arrow-key navigation on the selected (or nearest allowed) day.
+              const day = content?.querySelector<HTMLElement>(
+                '[data-corvu-calendar-celltrigger][tabindex="0"]'
+              );
+              if (day) {
+                event.preventDefault();
+                // Let Kobalte register the nested layer before moving focus.
+                queueMicrotask(() => {
+                  if (open() && day.isConnected)
+                    day.focus({ preventScroll: true });
+                });
+              }
+            }}
+          >
+            <Popover.Title class="sr-only">
+              {local['aria-label'] ?? t('common.chooseDate')}
+            </Popover.Title>
+            <Calendar
+              class="touch:[&_[data-corvu-calendar-celltrigger]]:size-9 touch:[&_[data-corvu-calendar-nav]]:size-9"
+              value={selected() ?? null}
+              initialMonth={initialDate()}
+              initialFocusedDay={initialDate()}
+              required
+              fixedWeeks
+              disabled={disabledDate}
+              onValueChange={(date) => date && choose(formatDateValue(date))}
+            />
+            <div class="mt-2 flex items-center justify-between gap-2 border-t border-edge-muted pt-2">
               <Button
                 size="sm"
                 variant="ghost"
-                disabled={!selected()}
-                onClick={() => choose('')}
+                disabled={disabledDate(new Date())}
+                onClick={() => choose(formatDateValue(new Date()))}
               >
-                Clear
+                {t('common.today')}
               </Button>
-            </Show>
-          </div>
-        </Popover.Content>
+              <Show when={!local.required}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={!selected()}
+                  onClick={() => choose('')}
+                >
+                  {t('common.clear')}
+                </Button>
+              </Show>
+            </div>
+          </Popover.Content>
+        </MenuLayer>
       </Popover.Portal>
     </Popover>
   );

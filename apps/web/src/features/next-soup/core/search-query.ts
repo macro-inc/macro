@@ -33,6 +33,11 @@ export const TAG_SEARCH_TYPES = new Set<SearchTypeValue>([
  * the id field of every target the input doesn't reference, so each seed
  * matches only its own entity type. Sub-facet values (importance, channel
  * ids, ...) are layered on top by `compileSearchQuery`.
+ *
+ * Compiling shuts calendar events whenever a query names no
+ * `calendarEventId` (`compileToAst`), so the calendar seed excludes the NIL
+ * id, as the channel seed does, rather than leaving its target open. The
+ * Search preset's own NIL id, while calendar search is off, still wins.
  */
 export const SEARCH_INDEX_SEEDS: Record<SearchIndexId, Query> = {
   channels: defineQueryFilters({ exclude: { channelId: [NIL_UUID] } }),
@@ -42,8 +47,32 @@ export const SEARCH_INDEX_SEEDS: Record<SearchIndexId, Query> = {
   calls: defineQueryFilters({}, { skipTargets: ['callf'] }),
   folders: defineQueryFilters({ exclude: { folderId: [NIL_UUID] } }),
   agent: defineQueryFilters({ exclude: { chatId: [NIL_UUID] } }),
-  calendar: defineQueryFilters({}, { skipTargets: ['calf'] }),
+  calendar: defineQueryFilters({ exclude: { calendarEventId: [NIL_UUID] } }),
 };
+
+const isNilFilter = (values: unknown) =>
+  Array.isArray(values) && values.length === 1 && values[0] === NIL_UUID;
+
+/**
+ * The id filters that keep a feed to `indexes`' entity types together: each
+ * type's seed leaves its own targets open and shuts the rest, so a target is
+ * shut only where every one of `indexes` shuts it.
+ */
+export function searchIndexesFilters(
+  indexes: readonly SearchIndexId[]
+): FieldFilters {
+  const seeds = indexes.map(
+    (index) =>
+      (SEARCH_INDEX_SEEDS[index].include ?? {}) as Record<string, unknown>
+  );
+  const [first, ...rest] = seeds;
+  const shut: Record<string, unknown> = {};
+  for (const [field, values] of Object.entries(first ?? {})) {
+    if (isNilFilter(values) && rest.every((seed) => isNilFilter(seed[field])))
+      shut[field] = [NIL_UUID];
+  }
+  return shut as FieldFilters;
+}
 
 /**
  * Single compile path: facet state → query filters. Both data paths (soup

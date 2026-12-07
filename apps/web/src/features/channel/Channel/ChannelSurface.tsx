@@ -1,3 +1,4 @@
+import { triggerFocusNewElement } from '@core/directive/focusInput';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { catchToResult } from '@core/util/result';
 import {
@@ -26,6 +27,8 @@ import {
   type MessageTimelineStateSnapshot,
 } from './Channel';
 import { ChannelLoading } from './ChannelLoading';
+import { useChannelTabOptional } from './ChannelTabContext';
+import { CHANNEL_FIND_FIELD_SELECTOR } from './channel-find-field';
 
 /**
  * A navigation intent for a channel. Hosts own this as state and pass it
@@ -67,6 +70,8 @@ type ChannelSurfaceContextValue = {
 };
 
 type ChannelSurfaceInternal = ChannelSurfaceContextValue & {
+  /** Opens find in the channel, once its messages mount if they haven't. */
+  openFind: () => void;
   initialMessagesState: Accessor<MessageTimelineStateSnapshot | undefined>;
   bindMessagesHandle: (handle: ChannelHandle | undefined) => void;
   isTargetConsumed: (target: ChannelResolvedTarget) => boolean;
@@ -77,6 +82,22 @@ const ChannelSurfaceContext = createContext<ChannelSurfaceInternal>();
 
 export function useChannelSurface(): ChannelSurfaceContextValue {
   return useChannelSurfaceInternal();
+}
+
+/**
+ * Find in the channel, as its menus offer it: switches to Messages and opens
+ * the find bar. Undefined outside a channel surface.
+ */
+export function useChannelFind(): (() => void) | undefined {
+  const surface = useContext(ChannelSurfaceContext);
+  const tab = useChannelTabOptional();
+  if (!surface) return undefined;
+  return () => {
+    // iOS raises the keyboard only for a focus made in the tap.
+    triggerFocusNewElement(CHANNEL_FIND_FIELD_SELECTOR, { touchOnly: true });
+    tab?.setActiveTab('messages');
+    surface.openFind();
+  };
 }
 
 function useChannelSurfaceInternal(): ChannelSurfaceInternal {
@@ -202,6 +223,8 @@ export function ChannelSurface(props: ParentProps<ChannelSurfaceProps>) {
 
   const [messagesHandle, setMessagesHandle] = createSignal<ChannelHandle>();
   let lastMessagesSnapshot = untrack(() => props.initialMessagesState);
+  // Find chosen from another tab waits for the messages it switches to.
+  let findRequested = false;
   const bindMessagesHandle = (handle: ChannelHandle | undefined) => {
     if (!handle) {
       lastMessagesSnapshot =
@@ -209,6 +232,15 @@ export function ChannelSurface(props: ParentProps<ChannelSurfaceProps>) {
         lastMessagesSnapshot;
     }
     setMessagesHandle(() => handle);
+    if (handle && findRequested) {
+      findRequested = false;
+      handle.openFind();
+    }
+  };
+  const openFind = () => {
+    const handle = untrack(messagesHandle);
+    if (handle) handle.openFind();
+    else findRequested = true;
   };
 
   // A resolved target is consumed exactly once — by riding into the messages
@@ -229,6 +261,7 @@ export function ChannelSurface(props: ParentProps<ChannelSurfaceProps>) {
         resolvedTarget,
         isTargetResolving: () =>
           props.targetRequest?.kind === 'message' && !resolvedTarget(),
+        openFind,
         // The messages part restores from here on every mount: the host's
         // initial state until the first cleanup stashes something fresher, so
         // leaving the messages pane and returning keeps scroll/thread/reply

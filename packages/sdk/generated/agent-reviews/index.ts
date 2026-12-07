@@ -27,6 +27,24 @@ export type CalendarEventTypeInput =
  */
 "out_of_office";
 
+/**  Objects confirmed in the current Notion write's ledger. */
+export type ConfirmedNotionWrites = {
+	/**  Copied pages. */
+	documents: number,
+	/**  Copied databases. */
+	databases: number,
+	/**  Rows inserted into databases, including writes from unfinished copies. */
+	databaseRows: number,
+	/**  The subset of database rows written before their source stopped. */
+	partialDatabaseRows?: number,
+	/**  Databases copied as task lists. */
+	taskLists: number,
+	/**  Tasks inserted into task lists, including writes from unfinished lists. */
+	tasks: number,
+	/**  The subset of tasks written before their source stopped. */
+	partialTasks?: number,
+};
+
 /**  Create a calendar event. */
 export type CreateCalendarEvent = CreateCalendarEvent_Serialize | CreateCalendarEvent_Deserialize;
 
@@ -122,6 +140,94 @@ export type CreateReview_Serialize = {
 	title: ReviewTitle,
 } & ReviewDrafts_Serialize;
 
+/**
+ *  Something a CRM import (HubSpot or Attio) cannot carry into Macro CRM,
+ *  counted on the review card and in the final report. The serialized names
+ *  are stored on ledger rows: never rename one.
+ */
+export type CrmLoss =
+/**  A record's owner in the source is not a member of the team; it stays unassigned. */
+"owner_not_member" |
+/**  A deal with no company; Macro pipelines track companies, so it is not imported. */
+"deal_without_company" |
+/**  A deal in a pipeline that is archived or missing; it is not imported. */
+"deal_without_pipeline" |
+/**  A contact or deal linked to more than one company; only its primary is kept. */
+"extra_company_links" |
+/**
+ *  A company domain Macro does not key companies by (a personal email
+ *  provider, or not a domain); the company is created by name only.
+ */
+"domain_rejected" |
+/**
+ *  A deal currency Macro does not support; the amount is left empty rather
+ *  than shown in another currency.
+ */
+"unsupported_currency" |
+/**  A company's further domains; only its primary domain is kept. */
+"additional_domains" |
+/**  A company's owner in the source; Macro companies have no owner. */
+"company_owner" |
+/**
+ *  A company sharing its domain with another planned company; both become
+ *  one CRM company.
+ */
+"merged_company" |
+/**
+ *  A contact sharing its primary address with another planned contact;
+ *  both become one CRM contact.
+ */
+"merged_contact" |
+/**
+ *  A contact whose company was left out of the import; it is created
+ *  without one.
+ */
+"contact_without_company" |
+/**  People linked to a deal; a Macro pipeline entry tracks its company only. */
+"deal_people" |
+/**  A deal in a stage the source archived; it is imported without a stage. */
+"archived_stage";
+
+/**  How many records lost one thing. */
+export type CrmLossCount = {
+	/**  What was lost. */
+	loss: CrmLoss,
+	/**  Records affected. */
+	count: number,
+};
+
+/**  What a CRM plan (HubSpot or Attio) holds, for the review card. */
+export type CrmReport = {
+	/**  Deal pipelines, each becoming a Macro pipeline. */
+	pipelines: number,
+	/**  Companies. */
+	companies: number,
+	/**  Contacts (Attio's people). */
+	contacts: number,
+	/**  Deals, each becoming an entry in its pipeline. */
+	deals: number,
+	/**  Source owners named by the planned records. */
+	owners: number,
+	/**  Of those, owners matched to a team member by email. */
+	ownersMatched: number,
+	/**  Records already in Macro from an earlier import, left as they are. */
+	alreadyImported: number,
+	/**  Records this import created in the CRM. */
+	created?: number,
+	/**
+	 *  Records this import matched to ones already in the CRM (same domain,
+	 *  address or deal) or to a teammate's import, instead of creating them.
+	 */
+	linked?: number,
+	/**  What cannot be carried over, by kind. */
+	losses: CrmLossCount[],
+	/**
+	 *  Properties (HubSpot) or attributes (Attio) the source workspace
+	 *  defined itself, as `object.name`; their values stay in the source.
+	 */
+	customProperties: string[],
+};
+
 /**  Surface of a review decision. */
 export type DecisionVia =
 /**  Review card. */
@@ -133,6 +239,69 @@ export type DecisionVia =
 
 /**  One to [`MAX_DRAFTS`] drafts of one kind. */
 export type DraftList<Draft> = Draft[];
+
+/**  What a Drive item loses, or why it is not imported. */
+export type DriveLoss =
+/**  A file over the import's size limit; it is not imported. */
+"too_large" |
+/**
+ *  A file Drive lists without a size; it is not imported, since its size
+ *  cannot be checked against the limit.
+ */
+"unknown_size" |
+/**
+ *  An item whose owner turned off downloading and copying
+ *  (`capabilities.canDownload` is false); it is not imported.
+ */
+"restricted" |
+/**  A file whose type Macro cannot store; it is not imported. */
+"unsupported_file_type" |
+/**
+ *  A Form, Drawing, Site, Map or other Google-native item with no file
+ *  to import; it is not imported.
+ */
+"unsupported_google_type" |
+/**  A shortcut; it is not imported (its target is, when it is in My Drive). */
+"shortcut";
+
+/**  How many items lost one thing. */
+export type DriveLossCount = {
+	/**  What was lost. */
+	loss: DriveLoss,
+	/**  Items affected. */
+	count: number,
+};
+
+/**  What a Google Drive plan holds, for the review card. */
+export type DriveReport = {
+	/**  Folders, each becoming a Macro folder. */
+	folders: number,
+	/**  Google Docs, each becoming a markdown document. */
+	documents: number,
+	/**  Files (uploads, and Sheets and Slides exported), each becoming a file. */
+	files: number,
+	/**
+	 *  Bytes of the uploaded files to download, as Drive lists them.
+	 *  Exported as a number: totals stay far below 2^53.
+	 */
+	bytes: number | null,
+	/**
+	 *  Sheets and Slides among `files`, whose size is known only once they
+	 *  are exported (not in `bytes`).
+	 */
+	exports?: number,
+	/**
+	 *  Items the Drive account sees outside My Drive (shared with the user
+	 *  but not added, or in shared drives): not imported.
+	 */
+	outsideMyDrive: number,
+	/**  Items already in Macro from an earlier import, left as they are. */
+	alreadyImported: number,
+	/**  The largest file the import downloads, in bytes. */
+	fileLimit: number | null,
+	/**  What cannot be carried over, by kind. */
+	losses: DriveLossCount[],
+};
 
 /**  An address that passes [`is_valid_email`]; decoding rejects any other string. */
 export type EmailAddress = string;
@@ -217,15 +386,44 @@ export type GuestPolicy = {
  *  sharing they changed: `shared` to share with their team, `personal` to
  *  keep to themselves.
  */
-export type ImportDraft = {
+export type ImportDraft = ImportDraft_Serialize | ImportDraft_Deserialize;
+
+/**
+ *  The one draft an import review carries: which source's staged plan it
+ *  presents, the plan rows the user took out of it, and the rows whose
+ *  sharing they changed: `shared` to share with their team, `personal` to
+ *  keep to themselves.
+ */
+export type ImportDraft_Deserialize = {
 	/**  The staged plan's source; fixed once the review is presented. */
 	source: ImportReviewSource,
 	/**  Plan rows left out of the import. */
 	excluded?: string[],
+	/**  Skipped Notion pages the owner chose to copy. */
+	copySkipped?: string[],
 	/**  Plan rows shared with the team although the plan keeps them private. */
 	shared?: string[],
 	/**  Plan rows kept private although the plan shares them. */
 	personal?: string[],
+};
+
+/**
+ *  The one draft an import review carries: which source's staged plan it
+ *  presents, the plan rows the user took out of it, and the rows whose
+ *  sharing they changed: `shared` to share with their team, `personal` to
+ *  keep to themselves.
+ */
+export type ImportDraft_Serialize = {
+	/**  The staged plan's source; fixed once the review is presented. */
+	source: ImportReviewSource,
+	/**  Plan rows left out of the import. */
+	excluded: string[],
+	/**  Skipped Notion pages the owner chose to copy. */
+	copySkipped?: string[],
+	/**  Plan rows shared with the team although the plan keeps them private. */
+	shared: string[],
+	/**  Plan rows kept private although the plan shares them. */
+	personal: string[],
 };
 
 /**
@@ -255,7 +453,46 @@ export type ImportKind =
 /**  A Jira epic grouping. */
 "jira_epic" |
 /**  A Slack channel. */
-"channel";
+"channel" |
+/**  A HubSpot deal pipeline. */
+"hubspot_pipeline" |
+/**  A HubSpot company. */
+"hubspot_company" |
+/**  A HubSpot contact. */
+"hubspot_contact" |
+/**  A HubSpot deal. */
+"hubspot_deal" |
+/**  Attio's deal stages, as one pipeline. */
+"attio_pipeline" |
+/**  An Attio company. */
+"attio_company" |
+/**  An Attio person. */
+"attio_person" |
+/**  An Attio deal. */
+"attio_deal" |
+/**  An Asana task or subtask. */
+"asana_task" |
+/**  An Asana project, team or workspace. */
+"asana_project" |
+/**  A ClickUp Workspace. */
+"clickup_workspace" |
+/**  A ClickUp Space. */
+"clickup_space" |
+/**  A ClickUp Folder or subfolder. */
+"clickup_folder" |
+/**  A ClickUp List. */
+"clickup_list" |
+/**  A ClickUp task or subtask. */
+"clickup_task" |
+/**  A Google Drive folder. */
+"drive_folder" |
+/**  A Google Doc, imported as a markdown document. */
+"drive_document" |
+/**
+ *  A Drive file (uploaded, or a Sheet or Slides deck exported), imported
+ *  as a file document.
+ */
+"drive_file";
 
 /**  Which source's staged plan an import review presents. */
 export type ImportReviewSource =
@@ -264,7 +501,17 @@ export type ImportReviewSource =
 /**  A Linear plan, staged by ImportFromLinear. */
 "linear" |
 /**  A Jira plan, staged by ImportFromJira. */
-"jira";
+"jira" |
+/**  A HubSpot plan, staged by ImportFromHubspot. */
+"hubspot" |
+/**  An Attio plan, staged by ImportFromAttio. */
+"attio" |
+/**  An Asana plan, staged by ImportFromAsana. */
+"asana" |
+/**  A ClickUp plan, staged by ImportFromClickup. */
+"clickup" |
+/**  A Google Drive plan, staged by ImportFromGoogleDrive. */
+"google_drive";
 
 /**  Review item state, shared with notification consumers. */
 export type ItemStatus =
@@ -279,6 +526,26 @@ export type ItemStatus =
 /**  Outcome requires reconciliation. */
 "unknown";
 
+/**  Changes to one view of an imported database. */
+export type NotionChangedView = {
+	/**  Stable Notion identity, separate from the title. */
+	viewId: string,
+	/**  Display title. */
+	title: string,
+	/**  Changes ordered by impact. */
+	changes: NotionViewChange[],
+};
+
+/**  Views that changed on one database. */
+export type NotionDatabaseViewChanges = {
+	/**  Stable Notion data source identity. */
+	databaseId: string,
+	/**  Display title. */
+	title: string,
+	/**  Views ordered by their highest impact. */
+	views: NotionChangedView[],
+};
+
 /**  Where a Notion workspace import stands. */
 export type NotionImportReport = NotionImportReport_Serialize | NotionImportReport_Deserialize;
 
@@ -286,6 +553,10 @@ export type NotionImportReport = NotionImportReport_Serialize | NotionImportRepo
 export type NotionImportReport_Deserialize = {
 	/**  Provider items skipped because they were unreadable, or optional features unavailable. */
 	warnings?: string[],
+	/**  Grouped report details for a Notion workspace review. */
+	details?: NotionReportDetails_Deserialize | null,
+	/**  Actual writes from the completed Notion ledger, excluding reused copies. */
+	confirmed?: ConfirmedNotionWrites | null,
 	/**  Tracker issues in the plan. */
 	issues?: number,
 	/**  Tracker groups written as Macro projects. */
@@ -296,8 +567,19 @@ export type NotionImportReport_Deserialize = {
 	 *  `dismissed` when cancelled. Absent before the first run.
 	 */
 	status?: RunStatus | null,
-	/**  Why the run failed, when it did. */
+	/**
+	 *  Why the run failed or what it could not finish, in text Macro wrote
+	 *  (a canned reason, a reviewed object's title, or the sentence for its
+	 *  kind; never a provider's text): the report keeps it only when the run
+	 *  recorded a kind. The agent's tool answers drop it and read
+	 *  `error_kind`.
+	 */
 	error?: string | null,
+	/**
+	 *  The kind of failure, when the run failed and it was recorded. Show
+	 *  the user copy for this, not `error`.
+	 */
+	errorKind?: RunErrorKind | null,
 	/**  What planning has found in Notion so far, while it is `running`. */
 	scanned?: ScanCounts | null,
 	/**  Pages in the plan. */
@@ -326,11 +608,11 @@ export type NotionImportReport_Deserialize = {
 	documents: number,
 	/**  Data sources written as databases. */
 	databases: number,
-	/**  Rows those databases hold, every one counted while planning. */
+	/**  Estimated database rows while planning, confirmed rows once completed. */
 	databaseRows: number,
 	/**  Tasks the task lists become, one per row. */
 	taskRows: number,
-	/**  Plan objects already imported. */
+	/**  Plan objects finished so far, or confirmed new copies once completed. */
 	imported: number,
 	/**  Plan objects still waiting to be written. */
 	waiting: number,
@@ -356,12 +638,24 @@ export type NotionImportReport_Deserialize = {
 	handItems?: NotionReportItem_Deserialize[],
 	/**  Objects that failed to import, with the failure. */
 	failures?: NotionReportItem_Deserialize[],
+	/**  Total objects that failed, including those outside the sample. */
+	failureCount?: number,
+	/**  A HubSpot plan's counts, owners and losses. */
+	hubspot?: CrmReport | null,
+	/**  A Google Drive plan's counts, sizes and losses. */
+	drive?: DriveReport | null,
+	/**  An Attio plan's counts, owners and losses. */
+	attio?: CrmReport | null,
 };
 
 /**  Where a Notion workspace import stands. */
 export type NotionImportReport_Serialize = {
 	/**  Provider items skipped because they were unreadable, or optional features unavailable. */
 	warnings?: string[],
+	/**  Grouped report details for a Notion workspace review. */
+	details?: NotionReportDetails_Serialize | null,
+	/**  Actual writes from the completed Notion ledger, excluding reused copies. */
+	confirmed?: ConfirmedNotionWrites | null,
 	/**  Tracker issues in the plan. */
 	issues: number,
 	/**  Tracker groups written as Macro projects. */
@@ -372,8 +666,19 @@ export type NotionImportReport_Serialize = {
 	 *  `dismissed` when cancelled. Absent before the first run.
 	 */
 	status?: RunStatus | null,
-	/**  Why the run failed, when it did. */
+	/**
+	 *  Why the run failed or what it could not finish, in text Macro wrote
+	 *  (a canned reason, a reviewed object's title, or the sentence for its
+	 *  kind; never a provider's text): the report keeps it only when the run
+	 *  recorded a kind. The agent's tool answers drop it and read
+	 *  `error_kind`.
+	 */
 	error?: string | null,
+	/**
+	 *  The kind of failure, when the run failed and it was recorded. Show
+	 *  the user copy for this, not `error`.
+	 */
+	errorKind?: RunErrorKind | null,
 	/**  What planning has found in Notion so far, while it is `running`. */
 	scanned?: ScanCounts | null,
 	/**  Pages in the plan. */
@@ -402,11 +707,11 @@ export type NotionImportReport_Serialize = {
 	documents: number,
 	/**  Data sources written as databases. */
 	databases: number,
-	/**  Rows those databases hold, every one counted while planning. */
+	/**  Estimated database rows while planning, confirmed rows once completed. */
 	databaseRows: number,
 	/**  Tasks the task lists become, one per row. */
 	taskRows: number,
-	/**  Plan objects already imported. */
+	/**  Plan objects finished so far, or confirmed new copies once completed. */
 	imported: number,
 	/**  Plan objects still waiting to be written. */
 	waiting: number,
@@ -432,6 +737,14 @@ export type NotionImportReport_Serialize = {
 	handItems: NotionReportItem_Serialize[],
 	/**  Objects that failed to import, with the failure. */
 	failures: NotionReportItem_Serialize[],
+	/**  Total objects that failed, including those outside the sample. */
+	failureCount: number,
+	/**  A HubSpot plan's counts, owners and losses. */
+	hubspot?: CrmReport | null,
+	/**  A Google Drive plan's counts, sizes and losses. */
+	drive?: DriveReport | null,
+	/**  An Attio plan's counts, owners and losses. */
+	attio?: CrmReport | null,
 };
 
 /**  A teammate who already imported some of a plan's objects. */
@@ -440,6 +753,53 @@ export type NotionImporter = {
 	by: string,
 	/**  How many of the plan's objects they imported. */
 	count: number,
+};
+
+/**  Details alongside the outcome on a Notion import card. */
+export type NotionReportDetails = NotionReportDetails_Serialize | NotionReportDetails_Deserialize;
+
+/**  Details alongside the outcome on a Notion import card. */
+export type NotionReportDetails_Deserialize = {
+	/**  A sample of items deliberately left out, with the reviewed reasons. */
+	notImported: NotionReviewOmission_Deserialize[],
+	/**  Totals for each review choice. */
+	omissionCounts?: NotionReviewOmissionCount[],
+	/**  Saved view differences, sampled by impact and grouped by source and view. */
+	viewChanges: NotionDatabaseViewChanges[],
+	/**  Total number of changed views. */
+	viewCount?: number,
+	/**  Total number of displayed and undisplayed change lines. */
+	viewChangeCount?: number,
+	/**  A sample of tab selections caused by an unspecified Notion tab. */
+	tabChoices: NotionTabChoice_Deserialize[],
+	/**  Total number of placements that used a default tab. */
+	tabChoiceCount?: number,
+	/**  A sample of legacy notices and non-view fidelity changes. */
+	notes: NotionReportNote[],
+	/**  Totals for each kind of notice. */
+	noteCounts?: NotionReportNoteCount[],
+};
+
+/**  Details alongside the outcome on a Notion import card. */
+export type NotionReportDetails_Serialize = {
+	/**  A sample of items deliberately left out, with the reviewed reasons. */
+	notImported: NotionReviewOmission_Serialize[],
+	/**  Totals for each review choice. */
+	omissionCounts?: NotionReviewOmissionCount[],
+	/**  Saved view differences, sampled by impact and grouped by source and view. */
+	viewChanges: NotionDatabaseViewChanges[],
+	/**  Total number of changed views. */
+	viewCount: number,
+	/**  Total number of displayed and undisplayed change lines. */
+	viewChangeCount: number,
+	/**  A sample of tab selections caused by an unspecified Notion tab. */
+	tabChoices: NotionTabChoice_Serialize[],
+	/**  Total number of placements that used a default tab. */
+	tabChoiceCount: number,
+	/**  A sample of legacy notices and non-view fidelity changes. */
+	notes: NotionReportNote[],
+	/**  Totals for each kind of notice. */
+	noteCounts?: NotionReportNoteCount[],
 };
 
 /**  One object a workspace import report calls out. */
@@ -472,6 +832,127 @@ export type NotionReportItem_Serialize = {
 	/**  Why it is called out: the decision model's reason, or the failure. */
 	reason?: string | null,
 };
+
+/**  A counted content or compatibility note. */
+export type NotionReportNote = {
+	/**  Semantic category. */
+	kind: NotionReportNoteKind,
+	/**  Number of incidents represented by this notice. */
+	count: number,
+	/**  Human-readable text, with affected source and property titles. */
+	message: string,
+};
+
+/**  Counts for one kind of content note, including notes outside the sample. */
+export type NotionReportNoteCount = {
+	/**  Semantic category. */
+	kind: NotionReportNoteKind,
+	/**  Number of notices. */
+	lines: number,
+	/**  Number of incidents described by the notices. */
+	count: number,
+};
+
+/**  Content-level notes that do not describe a saved view or a reviewed skip. */
+export type NotionReportNoteKind =
+/**  Part of the source could not be copied. */
+"omitted" |
+/**  A calculated value was kept as a fixed snapshot. */
+"snapshot" |
+/**  A reference uses a different destination, such as a source link. */
+"reference" |
+/**  Other source details, including legacy notices. */
+"other";
+
+/**  A review choice and the item it left out. */
+export type NotionReviewOmission = NotionReviewOmission_Serialize | NotionReviewOmission_Deserialize;
+
+/**  Counts for one review choice, including items outside the sample. */
+export type NotionReviewOmissionCount = {
+	/**  The reviewed choice responsible. */
+	kind: NotionReviewOmissionKind,
+	/**  Pages left out. */
+	pages: number,
+	/**  Databases left out. */
+	databases: number,
+	/**  Other objects left out. */
+	other: number,
+};
+
+/**  Why an item was left for the user in the reviewed plan. */
+export type NotionReviewOmissionKind =
+/**  The plan proposed leaving the item out and the review kept that choice. */
+"left_out" |
+/**  The review excluded a proposed copy. */
+"excluded" |
+/**  The plan left this item for manual handling. */
+"by_hand";
+
+/**  A review choice and the item it left out. */
+export type NotionReviewOmission_Deserialize = {
+	/**  Which review choice led to the omission. */
+	kind: NotionReviewOmissionKind,
+	/**  Source title, link and review reason. */
+	item: NotionReportItem_Deserialize,
+};
+
+/**  A review choice and the item it left out. */
+export type NotionReviewOmission_Serialize = {
+	/**  Which review choice led to the omission. */
+	kind: NotionReviewOmissionKind,
+	/**  Source title, link and review reason. */
+	item: NotionReportItem_Serialize,
+};
+
+/**  A first-tab choice when Notion omitted the view from a reference. */
+export type NotionTabChoice = NotionTabChoice_Serialize | NotionTabChoice_Deserialize;
+
+/**  A first-tab choice when Notion omitted the view from a reference. */
+export type NotionTabChoice_Deserialize = {
+	/**  Container identity. Different linked placements may choose different tabs. */
+	containerId: string,
+	/**  Title of the page or row containing the reference. */
+	containerTitle?: string | null,
+	/**  Database name shown in the reference. */
+	database: string,
+	/**  Name of the returned first tab. */
+	tab: string,
+};
+
+/**  A first-tab choice when Notion omitted the view from a reference. */
+export type NotionTabChoice_Serialize = {
+	/**  Container identity. Different linked placements may choose different tabs. */
+	containerId: string,
+	/**  Title of the page or row containing the reference. */
+	containerTitle?: string | null,
+	/**  Database name shown in the reference. */
+	database: string,
+	/**  Name of the returned first tab. */
+	tab: string,
+};
+
+/**  A counted, readable difference in an imported view. */
+export type NotionViewChange = {
+	/**  Semantic category used for ordering and grouping. */
+	kind: NotionViewChangeKind,
+	/**  Number of changed settings represented in this line. */
+	count: number,
+	/**  Human-readable description. */
+	message: string,
+};
+
+/**  The kind and severity of a user-visible change to a saved view. */
+export type NotionViewChangeKind =
+/**  The filter may return extra rows. */
+"filter" |
+/**  The layout or grouping changed. */
+"layout" |
+/**  The order of rows may change. */
+"sort" |
+/**  Columns hidden in Notion are visible. */
+"visibility" |
+/**  Other display settings. */
+"display";
 
 /**  Out-of-office decline behavior supplied to the calendar tools. */
 export type OutOfOfficeInput = {
@@ -555,7 +1036,7 @@ export type ReviewDraft_Deserialize =
 /**  An edited calendar event. */
 { kind: "calendar"; draft: CreateCalendarEvent_Deserialize } |
 /**  An edited import plan selection. */
-{ kind: "import"; draft: ImportDraft };
+{ kind: "import"; draft: ImportDraft_Deserialize };
 
 /**  One replacement draft, keyed by the kind of the review it edits. */
 export type ReviewDraft_Serialize =
@@ -564,7 +1045,7 @@ export type ReviewDraft_Serialize =
 /**  An edited calendar event. */
 { kind: "calendar"; draft: CreateCalendarEvent_Serialize } |
 /**  An edited import plan selection. */
-{ kind: "import"; draft: ImportDraft };
+{ kind: "import"; draft: ImportDraft_Serialize };
 
 /**  The drafts a new review presents, keyed by the review's kind. */
 export type ReviewDrafts = ReviewDrafts_Serialize | ReviewDrafts_Deserialize;
@@ -576,7 +1057,7 @@ export type ReviewDrafts_Deserialize =
 /**  Calendar events, each created with the CreateCalendarEvent action. */
 { kind: "calendar"; drafts: DraftList<CreateCalendarEvent_Deserialize> } |
 /**  Exactly one staged import plan, approved as one item. */
-{ kind: "import"; drafts: [ImportDraft] };
+{ kind: "import"; drafts: [ImportDraft_Deserialize] };
 
 /**  The drafts a new review presents, keyed by the review's kind. */
 export type ReviewDrafts_Serialize =
@@ -585,7 +1066,7 @@ export type ReviewDrafts_Serialize =
 /**  Calendar events, each created with the CreateCalendarEvent action. */
 { kind: "calendar"; drafts: DraftList<CreateCalendarEvent_Serialize> } |
 /**  Exactly one staged import plan, approved as one item. */
-{ kind: "import"; drafts: [ImportDraft] };
+{ kind: "import"; drafts: [ImportDraft_Serialize] };
 
 /**  Persisted review identity. */
 export type ReviewId = string;
@@ -620,7 +1101,7 @@ export type ReviewItems_Deserialize =
 /**  Calendar drafts and their created events. */
 { kind: "calendar"; items: (ReviewItem<CreateCalendarEvent_Deserialize, ToolCalendarEvent>)[] } |
 /**  The import plan selection and the started write's report. */
-{ kind: "import"; items: [(ReviewItem<ImportDraft, NotionImportReport_Deserialize>)] };
+{ kind: "import"; items: [(ReviewItem<ImportDraft_Deserialize, NotionImportReport_Deserialize>)] };
 
 /**  Saved items keyed by the review's kind. */
 export type ReviewItems_Serialize =
@@ -629,7 +1110,7 @@ export type ReviewItems_Serialize =
 /**  Calendar drafts and their created events. */
 { kind: "calendar"; items: (ReviewItem<CreateCalendarEvent_Serialize, ToolCalendarEvent>)[] } |
 /**  The import plan selection and the started write's report. */
-{ kind: "import"; items: [(ReviewItem<ImportDraft, NotionImportReport_Serialize>)] };
+{ kind: "import"; items: [(ReviewItem<ImportDraft_Serialize, NotionImportReport_Serialize>)] };
 
 /**  Full UI record, fetched outside the model context. */
 export type ReviewRecord = ReviewRecord_Serialize | ReviewRecord_Deserialize;
@@ -680,6 +1161,44 @@ export type ReviewRecord_Serialize = {
 
 /**  A review stack label: not blank, at most 256 characters. */
 export type ReviewTitle = string;
+
+/**
+ *  Why a run failed, as a closed set readers branch on instead of the error
+ *  text. Stored in `import_run.error_kind`; `None` on runs that failed
+ *  before it was recorded.
+ */
+export type RunErrorKind =
+/**
+ *  The source said an object was missing or not shared with the
+ *  connection.
+ */
+"not_found" |
+/**  The connection may not read what the import asked for. */
+"forbidden" |
+/**  The source refused the connection itself: revoked or expired. */
+"access_lost" |
+/**  The connection's proxy could not use the account at all. */
+"connection_unavailable" |
+/**  The source is not connected, or the connection is turned off. */
+"not_connected" |
+/**  The source kept rate limiting the import. */
+"rate_limited" |
+/**  Macro's daily quota with the source ran out; it resets the next day. */
+"project_quota" |
+/**  The source could not be reached or answered with an error. */
+"unreachable" |
+/**  The AI work planning needs was refused (usage or billing). */
+"usage_refused" |
+/**
+ *  The run stopped before it finished (its process went away too
+ *  often); starting it again picks up what is left.
+ */
+"interrupted" |
+/**
+ *  Anything else, on Macro's side. A kind this build does not know (a
+ *  newer writer's) reads as this one.
+ */
+"internal";
 
 /**  Lifecycle of a discovery run (one per user × source). */
 export type RunStatus =

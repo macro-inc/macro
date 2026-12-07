@@ -24,6 +24,7 @@ fn config_values() -> Value {
         "AUTHENTICATION_SERVICE_SECRET_KEY": "auth-key",
         "AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS": 500,
         "AI_USAGE_INCLUDED_ALLOWANCE_CENTS": 2000,
+        "AI_USAGE_BUSINESS_INCLUDED_ALLOWANCE_CENTS": 6000,
         "AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS": 10000,
         "AI_USAGE_OVERAGE_MARKUP_PERCENT": 5
     })
@@ -31,7 +32,7 @@ fn config_values() -> Value {
 
 #[test]
 fn ai_pricing_is_mandatory_and_validated() {
-    use ai_billing::PlanTier;
+    use ai_billing_core::PlanTier;
 
     let config: Config = serde_json::from_value(config_values()).unwrap();
     let pricing = config.ai_pricing();
@@ -45,6 +46,7 @@ fn ai_pricing_is_mandatory_and_validated() {
     for key in [
         "AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS",
         "AI_USAGE_INCLUDED_ALLOWANCE_CENTS",
+        "AI_USAGE_BUSINESS_INCLUDED_ALLOWANCE_CENTS",
         "AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS",
         "AI_USAGE_OVERAGE_MARKUP_PERCENT",
     ] {
@@ -65,11 +67,11 @@ fn ai_usage_enforcement_defaults_off_and_requires_a_boolean() {
     let config: Config = serde_json::from_value(config_values()).unwrap();
     assert_eq!(
         config.enable_ai_usage_enforcement,
-        ai_usage::AiUsageEnforcement::Disabled
+        ai_usage_core::AiUsageEnforcement::Disabled
     );
     for (value, expected) in [
-        (false, ai_usage::AiUsageEnforcement::Disabled),
-        (true, ai_usage::AiUsageEnforcement::Enabled),
+        (false, ai_usage_core::AiUsageEnforcement::Disabled),
+        (true, ai_usage_core::AiUsageEnforcement::Enabled),
     ] {
         let mut values = config_values();
         values["ENABLE_AI_USAGE_ENFORCEMENT"] = json!(value);
@@ -85,13 +87,13 @@ fn ai_usage_enforcement_defaults_off_and_requires_a_boolean() {
 
 #[test]
 fn settlement_requests_require_billing_enabled() {
-    use ai_billing::composition::SettlementRoute;
+    use ai_billing_outbound::composition::SettlementRoute;
 
     // The key is always required; billing off sends no settlement requests.
     let config: Config = serde_json::from_value(config_values()).unwrap();
     assert_eq!(
         config.enable_ai_usage_billing,
-        ai_billing::AiUsageBilling::Disabled
+        ai_billing_core::AiUsageBilling::Disabled
     );
     assert!(matches!(
         config.settlement_route().unwrap(),
@@ -104,7 +106,7 @@ fn settlement_requests_require_billing_enabled() {
     let config: Config = serde_json::from_value(values).unwrap();
     assert_eq!(
         config.enable_ai_usage_billing,
-        ai_billing::AiUsageBilling::Enabled
+        ai_billing_core::AiUsageBilling::Enabled
     );
     assert!(matches!(
         config.settlement_route().unwrap(),

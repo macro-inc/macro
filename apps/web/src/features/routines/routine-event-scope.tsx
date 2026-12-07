@@ -3,10 +3,12 @@ import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEnti
 import { Tabs } from '@ui';
 import { Show, Suspense } from 'solid-js';
 import { match } from 'ts-pattern';
+import { RoutinePickerSkeleton } from './components/routine-skeletons';
 import {
   callEventScopeLabel,
   type RoutineEventName,
 } from './core/routine-triggers';
+import { InboxScopeLabel } from './routine-event-inboxes';
 
 type ScopeProps = {
   kind: 'CHANNEL' | 'DOCUMENT' | 'TASK' | 'THREAD' | 'CALL_RECORD';
@@ -28,7 +30,6 @@ export function RoutineEventScopeLabel(props: ScopeProps) {
   const entities = useQuickAccessEntities(() => props.kind);
   const label = () => {
     const singular = entityLabel(props.kind);
-    if (props.kind === 'THREAD' && props.ids === undefined) return 'Your inbox';
     if (props.kind === 'CALL_RECORD' && props.ids === undefined)
       return callEventScopeLabel(props.events ?? ['call.ended']);
     if (props.ids === undefined) return `Any ${singular}`;
@@ -37,7 +38,14 @@ export function RoutineEventScopeLabel(props: ScopeProps) {
     const entity = entities.items().find((item) => item.id === props.ids?.[0]);
     return entity?.data.name ?? `Selected ${singular}`;
   };
-  return <span title={label()}>{label()}</span>;
+  return (
+    <Show
+      when={props.kind === 'THREAD' && props.ids === undefined}
+      fallback={<span title={label()}>{label()}</span>}
+    >
+      <InboxScopeLabel />
+    </Show>
+  );
 }
 
 /** Inline search inside the trigger panel; never opens another popover. */
@@ -48,7 +56,7 @@ export function RoutineEntityPicker(props: {
   onChange: (ids: string[]) => void;
 }) {
   return (
-    <Suspense fallback={<p class="p-3 text-sm text-ink-muted">Loading…</p>}>
+    <Suspense fallback={<RoutinePickerSkeleton label="Loading items" search />}>
       <div class="overflow-hidden rounded-lg border border-edge-muted">
         <PropertyEntitySelector
           config={{

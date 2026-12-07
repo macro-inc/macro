@@ -1,5 +1,7 @@
 //! Fail-closed ordering for the durable part of account deletion.
 
+use std::collections::HashSet;
+
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use uuid::Uuid;
@@ -16,6 +18,12 @@ pub trait UserDeletionGateway: Send + Sync {
     ) -> impl Future<Output = Result<(), Report>> + Send;
     /// Delete sessions through the harness so live resources are released first.
     fn delete_agent_sessions(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<(), Report>> + Send;
+    /// Delete an agent teammate's email mailbox and its mail through
+    /// email_service; anyone without one is done.
+    fn delete_agent_mailbox(
         &self,
         user: &MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<(), Report>> + Send;
@@ -74,11 +82,19 @@ pub async fn delete_user_data(
     account: &Uuid,
     users: &[MacroUserIdStr<'static>],
 ) -> Result<(), Report> {
+    // Two stored profiles whose ids differ only in case share one canonical
+    // id, and deleting it removes both rows, so each canonical id runs once.
+    let mut deleted = HashSet::new();
     for user in users {
+        if !deleted.insert(user.as_ref()) {
+            continue;
+        }
         gateway.delete_scheduled_actions(user).await?;
         tracing::info!(%user, "deleted scheduled actions");
         gateway.delete_agent_sessions(user).await?;
         tracing::info!(%user, "deleted agent sessions");
+        gateway.delete_agent_mailbox(user).await?;
+        tracing::info!("deleted agent mailbox");
         gateway.leave_teams(user).await?;
         tracing::info!(%user, "left and cleaned up teams");
         gateway.delete_items(user).await?;

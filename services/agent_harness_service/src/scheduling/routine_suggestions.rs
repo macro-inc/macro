@@ -1,35 +1,44 @@
-//! Where routine suggestions read the person's accounts from.
+//! Where routine suggestions read the person's accounts from, and the model
+//! call that finds the work in their mail.
 
 use std::sync::Arc;
 
-use agent_session::domain::routines::ConnectedApps;
-use crm::domain::auth::CrmMemberAccess;
+use agent_loop::structured_output::{CompletionThinking, DynamicSchema};
+use crm_core::auth::CrmMemberAccess;
 use email_service_client::EmailServiceClient;
-use entity_access::domain::ports::AccessRepository;
+use email_service_client::get_recent_inbox_messages::{InboxWindow, RecentMailFolder};
+use email_types::email::service::message::{
+    RecentInboxMessage, RecentInboxMessagesResponse, UnreadableMailboxReason,
+};
+use entity_access_core::ports::AccessRepository;
 use macro_user_id::user_id::MacroUserIdStr;
-use scheduled_action::domain::suggestions::ports::{InboxMessage, SuggestionSources};
+use scheduled_action_core::suggestions::ports::{InboxMessage, SuggestionSources, WorkModel};
+use uuid::Uuid;
+use {ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 
-use crate::routine_sessions::PipedreamConnectedApps;
+use crate::routine_sessions::RoutineConnectedApps;
+use {
+    connectors_core::service::ConnectionManagementService,
+    connectors_core::service::McpConnectionsService,
+};
 
 /// Snippet length suggestions read: past the provider's preview, from the
 /// body.
 const SNIPPET_CHARS: u16 = 500;
 
 /// The newest mail through email_service, which reads it from Gmail and
-/// Outlook, the apps the person connected through Pipedream, and their
+/// Outlook, the apps the person has connected, and their
 /// team and its CRM access through their crates' ports.
-pub struct HarnessSuggestionSources<Connections, Connect, Teams, Crm> {
+pub struct HarnessSuggestionSources<S, Teams, Crm> {
     pub email: Arc<EmailServiceClient>,
-    pub apps: PipedreamConnectedApps<Connections, Connect>,
+    pub apps: RoutineConnectedApps<S>,
     pub teams: Teams,
     pub crm: Crm,
 }
 
-impl<Connections, Connect, Teams, Crm> SuggestionSources
-    for HarnessSuggestionSources<Connections, Connect, Teams, Crm>
+impl<S, Teams, Crm> SuggestionSources for HarnessSuggestionSources<S, Teams, Crm>
 where
-    Connections: pipedream_mcp::domain::ports::ConnectionStore,
-    Connect: pipedream_mcp::domain::ports::MacroConnect,
+    S: McpConnectionsService + ConnectionManagementService,
     Teams: AccessRepository,
     Crm: CrmMemberAccess + 'static,
 {
@@ -42,21 +51,29 @@ where
             .email
             .get_recent_inbox_messages_with_snippets(user.as_ref(), limit, Some(SNIPPET_CHARS))
             .await?;
-        Ok(response
-            .messages
-            .into_iter()
-            .map(|message| InboxMessage {
-                from: message.from.map(|from| match from.name {
-                    Some(name) if !name.trim().is_empty() => format!("{name} <{}>", from.email),
-                    _ => from.email,
-                }),
-                to: message.to,
-                subject: message.subject,
-                labels: message.labels,
-                snippet: message.snippet,
-                received_at: message.received_at,
-            })
-            .collect())
+        Ok(inbox_messages(response))
+    }
+
+    async fn inbox_window(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        days: u16,
+        limit: u16,
+        texts: u16,
+    ) -> anyhow::Result<Vec<InboxMessage>> {
+        self.window(user, RecentMailFolder::Inbox, days, limit, texts)
+            .await
+    }
+
+    async fn sent_window(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        days: u16,
+        limit: u16,
+        texts: u16,
+    ) -> anyhow::Result<Vec<InboxMessage>> {
+        self.window(user, RecentMailFolder::Sent, days, limit, texts)
+            .await
     }
 
     async fn apps(&self, user: &MacroUserIdStr<'static>) -> anyhow::Result<Vec<String>> {
@@ -65,6 +82,115 @@ where
 
     async fn crm(&self, user: &MacroUserIdStr<'static>) -> anyhow::Result<bool> {
         team_crm_access(&self.teams, &self.crm, user).await
+    }
+}
+
+impl<S, Teams, Crm> HarnessSuggestionSources<S, Teams, Crm> {
+    /// The person's mail in `folder` over the last `days` days.
+    async fn window(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        folder: RecentMailFolder,
+        days: u16,
+        limit: u16,
+        texts: u16,
+    ) -> anyhow::Result<Vec<InboxMessage>> {
+        let window = InboxWindow {
+            folder,
+            days,
+            limit,
+            texts,
+            snippet_chars: SNIPPET_CHARS,
+        };
+        let response = self.email.get_inbox_window(user.as_ref(), window).await?;
+        Ok(inbox_messages(response))
+    }
+}
+
+/// Preserve best-effort messages while recording why their context is partial.
+#[tracing::instrument(
+    name = "routine_suggestions.mail_context",
+    skip_all,
+    fields(
+        unreadable_mailbox_count,
+        unsupported_mailbox_count,
+        provider_error_mailbox_count
+    )
+)]
+fn inbox_messages(response: RecentInboxMessagesResponse) -> Vec<InboxMessage> {
+    let mut unsupported = 0i64;
+    let mut provider_error = 0i64;
+    for mailbox in &response.unreadable_mailboxes {
+        match mailbox.reason {
+            UnreadableMailboxReason::Unsupported => unsupported += 1,
+            UnreadableMailboxReason::ProviderError => provider_error += 1,
+        }
+    }
+    let span = tracing::Span::current();
+    span.record("unreadable_mailbox_count", unsupported + provider_error);
+    span.record("unsupported_mailbox_count", unsupported);
+    span.record("provider_error_mailbox_count", provider_error);
+    if provider_error > 0 {
+        tracing::warn!(
+            reason = ?UnreadableMailboxReason::ProviderError,
+            count = provider_error,
+            "routine suggestions use partial recent-mail context"
+        );
+    }
+    response.messages.into_iter().map(inbox_message).collect()
+}
+
+fn inbox_message(message: RecentInboxMessage) -> InboxMessage {
+    InboxMessage {
+        from: message.from.map(|from| match from.name {
+            Some(name) if !name.trim().is_empty() => format!("{name} <{}>", from.email),
+            _ => from.email,
+        }),
+        to: message.to,
+        subject: message.subject,
+        labels: message.labels,
+        snippet: message.snippet,
+        received_at: message.received_at,
+    }
+}
+
+/// What the finding call is, before its instructions and the mail.
+const WORK_SYSTEM: &str = "You read one person's mail and list the work in it.";
+
+/// The finding call on the model router, recorded as the generation
+/// session's own usage, never billed.
+pub struct RouterWorkModel {
+    pub recorder: Arc<dyn UsageRecorder>,
+}
+
+// Object-safe (`async_trait`): the service holds it as `Arc<dyn WorkModel>`.
+#[async_trait::async_trait]
+impl WorkModel for RouterWorkModel {
+    async fn complete(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        session: Uuid,
+        model: &str,
+        prompt: String,
+        schema: serde_json::Value,
+    ) -> anyhow::Result<serde_json::Value> {
+        agent_loop::structured_output::dynamic_structured_completion_thinking(
+            model,
+            WORK_SYSTEM,
+            vec![agent_loop::Message::user(prompt)],
+            DynamicSchema {
+                schema,
+                name: "work_list".to_owned(),
+                description: None,
+            },
+            CompletionThinking::Low,
+            self.recorder.as_ref(),
+            UsageContext {
+                agent_session_id: Some(session),
+                ..UsageContext::new(AiFeature::NonBillableAgentSession, user.clone())
+            },
+        )
+        .await
     }
 }
 

@@ -1,4 +1,4 @@
-import type { EventContext, WakeContext } from './agent.ts';
+import type { EventContext, WakeContext, WakeFailure } from './agent.ts';
 import { channel, type Source } from './event.ts';
 
 /**
@@ -33,6 +33,7 @@ export type Failure =
       readonly kind: 'wake';
       readonly wake: WakeContext;
       readonly error: string;
+      readonly reason?: WakeFailure;
     }
   /** A handler threw, with the event it was handling. Its source goes on to the next event. */
   | {
@@ -56,13 +57,13 @@ export const lifecycle = (): Lifecycle => {
   const preWake = channel<{
     readonly wake: WakeContext;
     readonly add: (text: string) => void;
-  }>();
+  }>('dependent');
   const postReply = channel<{
     readonly wake: WakeContext;
     readonly reply: string;
-  }>();
-  const postStateUpdate = channel<{ readonly path: string }>();
-  const failed = channel<Failure>();
+  }>('dependent');
+  const postStateUpdate = channel<{ readonly path: string }>('dependent');
+  const failed = channel<Failure>('dependent');
   return {
     hooks: {
       preWake: preWake.source,

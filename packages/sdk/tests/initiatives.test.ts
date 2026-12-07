@@ -37,6 +37,7 @@ function row(id: string, name: string) {
       status: '00000001-0000-0000-0002-000000000002',
       priority: null,
       assignees: [userId],
+      startDate: '2026-11-23T00:00:00Z',
       dueDate: '2026-11-30T00:00:00Z',
       completed: false,
     },
@@ -86,6 +87,7 @@ describe('initiatives.list', () => {
         listing.status,
         listing.priority,
         listing.assignees.map((user) => user.id),
+        listing.startDate,
         listing.dueDate,
         listing.taskCount,
         listing.completedTaskCount,
@@ -97,6 +99,7 @@ describe('initiatives.list', () => {
         'in_progress',
         undefined,
         [userId],
+        '2026-11-23T00:00:00Z',
         '2026-11-30T00:00:00Z',
         4,
         1,
@@ -107,6 +110,7 @@ describe('initiatives.list', () => {
         'in_progress',
         undefined,
         [userId],
+        '2026-11-23T00:00:00Z',
         '2026-11-30T00:00:00Z',
         4,
         1,
@@ -212,5 +216,362 @@ describe('Initiative', () => {
       content: 'Sounds good',
       thread_id: rootId,
     });
+  });
+});
+
+describe('Project templates', () => {
+  test('list collects full pages with the same team filter and stops on a short page', async () => {
+    const macro = new Macro({ token: 'user-token', hosts: { storage: host } });
+    const team = macro.teams.byId('00000000-0000-0000-0000-000000000001');
+    const records = Array.from({ length: 102 }, (_, index) => ({
+      id: `00000000-0000-0000-0000-${String(index + 1).padStart(12, '0')}`,
+      name: `Template ${index + 1}`,
+      revision: 1,
+      canManage: true,
+      configuration: { propertyIds: [], descriptionMarkdown: '' },
+    }));
+    const requests = serve((request) => {
+      const after = new URL(request.url).searchParams.get('after');
+      return Response.json(after ? records.slice(100) : records.slice(0, 100));
+    });
+
+    const templates = await macro.projectTemplates.list({ team });
+
+    expect(templates.map((template) => template.id)).toEqual(
+      records.map((record) => record.id),
+    );
+    expect(
+      requests.map((request) => new URL(request.url).searchParams.get('after')),
+    ).toEqual([null, records[99].id]);
+    expect(
+      requests.map((request) =>
+        new URL(request.url).searchParams.get('teamId'),
+      ),
+    ).toEqual([team.id, team.id]);
+  });
+
+  test('list stops without duplicating a repeated full page cursor', async () => {
+    const records = Array.from({ length: 100 }, (_, index) => ({
+      id: `00000000-0000-0000-0000-${String(index + 1).padStart(12, '0')}`,
+      name: `Template ${index + 1}`,
+      revision: 1,
+      canManage: true,
+      configuration: { propertyIds: [], descriptionMarkdown: '' },
+    }));
+    const requests = serve(() => Response.json(records));
+
+    const templates = await macro().projectTemplates.list();
+
+    expect(templates.map((template) => template.id)).toEqual(
+      records.map((record) => record.id),
+    );
+    expect(requests.length).toBe(2);
+    expect(new URL(requests[1].url).searchParams.get('after')).toBe(
+      records[99].id,
+    );
+  });
+
+  test('create, list and update preserve date rules, references and observed revision', async () => {
+    const requests: Request[] = [];
+    let record = {
+      id: 'template-id',
+      name: 'Planning',
+      revision: 1,
+      canManage: true,
+      configuration: {
+        title: 'Launch',
+        dates: {
+          start: { type: 'fixed', date: '2026-12-01' },
+          due: { type: 'relative', days: 7 },
+        },
+        propertyIds: [],
+        descriptionMarkdown: '',
+        starterTasks: [],
+      },
+    };
+    globalThis.fetch = (async (input, init) => {
+      const request =
+        input instanceof Request ? input : new Request(input, init);
+      requests.push(request.clone());
+      if (request.method === 'POST' || request.method === 'PUT') {
+        record = {
+          ...record,
+          ...(await request.json()),
+          revision:
+            request.method === 'PUT' ? record.revision + 1 : record.revision,
+        };
+      }
+      return Response.json(
+        request.method === 'GET' &&
+          new URL(request.url).pathname === '/project_templates'
+          ? [record]
+          : record,
+      );
+    }) as typeof fetch;
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { storage: 'https://storage.example.test' },
+    });
+    const template = await macro.projectTemplates.create({
+      name: 'Planning',
+      idempotencyKey: 'retry-id',
+      title: 'Launch',
+      dates: {
+        start: { type: 'fixed', date: '2026-12-01' },
+        due: { type: 'relative', days: 7 },
+      },
+      starterTasks: [
+        {
+          assignee: { kind: 'person', user: macro.users.byId('user-id') },
+          taskTemplate: macro.taskTemplates.byId('task-template-id'),
+          configuration: {
+            title: 'First',
+            properties: [],
+            descriptionMarkdown: '',
+            dates: { due: null },
+          },
+        },
+      ],
+    });
+    expect(
+      (await requests[0].clone().json()).configuration.starterTasks[0],
+    ).toEqual({
+      assignee: { kind: 'person', user_id: 'user-id' },
+      taskTemplateId: 'task-template-id',
+      configuration: {
+        title: 'First',
+        propertyIds: [],
+        defaults: [],
+        descriptionMarkdown: '',
+        dates: { due: null },
+      },
+    });
+    expect((await requests[0].json()).id).toBe('retry-id');
+    expect((await macro.projectTemplates.list())[0].id).toBe(template.id);
+    await template.update({ name: 'Replanning' });
+    expect((await requests[2].clone().json()).revision).toBe(1);
+    expect((await requests[2].clone().json()).configuration.dates).toEqual(
+      record.configuration.dates,
+    );
+    await template.update({ dates: { start: null, due: null } });
+    expect((await requests[4].clone().json()).revision).toBe(2);
+    expect((await requests[4].clone().json()).configuration.dates).toEqual({
+      start: null,
+      due: null,
+    });
+  });
+
+  test('capture and apply return partial progress as handles with explicit retry identity', async () => {
+    const requests: Request[] = [];
+    globalThis.fetch = (async (input, init) => {
+      const request =
+        input instanceof Request ? input : new Request(input, init);
+      requests.push(request.clone());
+      if (request.method === 'GET')
+        return Response.json({
+          id: 'template-id',
+          revision: 1,
+          name: 'Test',
+          configuration: { propertyIds: [], descriptionMarkdown: '' },
+        });
+      if (new URL(request.url).pathname.endsWith('/capture/project-id'))
+        return Response.json({
+          title: 'Captured',
+          propertyIds: [],
+          descriptionMarkdown: '',
+          starterTasks: [],
+        });
+      return Response.json({
+        state: 'partial_failure',
+        templateRevision: 1,
+        projectId: 'created-project',
+        projectCreated: true,
+        createdTaskIds: ['created-task'],
+        completedTasks: 1,
+        totalTasks: 2,
+      });
+    }) as typeof fetch;
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { storage: 'https://storage.example.test' },
+    });
+    const captured = await macro.projectTemplates.capture(
+      macro.initiatives.byId('project-id'),
+      { timeZone: 'UTC' },
+    );
+    expect(captured.title).toBe('Captured');
+    const result = await macro.projectTemplates.byId('template-id').apply({
+      creationId: 'retry-id',
+      timeZone: 'UTC',
+      project: { name: 'Created', members: [macro.users.byId('member-id')] },
+    });
+    expect(result.project.id).toBe('created-project');
+    expect(result.createdTasks.map((task) => task.id)).toEqual([
+      'created-task',
+    ]);
+    expect(result.state).toBe('partial_failure');
+    expect(result.templateRevision).toBe(1);
+    expect(await requests[2].clone().json()).toEqual({
+      templateId: 'template-id',
+      creationId: 'retry-id',
+      timeZone: 'UTC',
+      revision: 1,
+      project: { name: 'Created', memberIds: ['member-id'] },
+    });
+  });
+
+  test('resumes a partial application on a fresh handle after template deletion', async () => {
+    let deleted = false;
+    const requests = serve((request) => {
+      const path = new URL(request.url).pathname;
+      if (request.method === 'GET') {
+        return deleted
+          ? Response.json({ error: 'not_found' }, { status: 404 })
+          : Response.json({
+              id: 'template-id',
+              name: 'Planning',
+              revision: 7,
+              configuration: { descriptionMarkdown: '', propertyIds: [] },
+            });
+      }
+      if (path === '/project_templates/apply') {
+        deleted = true;
+        const attempt = requests.filter(
+          (entry) => entry.method === 'POST',
+        ).length;
+        return Response.json({
+          state: attempt === 1 ? 'partial_failure' : 'complete',
+          templateRevision: 7,
+          projectId: 'created-project',
+          projectCreated: true,
+          createdTaskIds: ['created-task'],
+          completedTasks: attempt,
+          totalTasks: 2,
+        });
+      }
+      return new Response(null, { status: 404 });
+    });
+    const client = macro();
+    const input = {
+      creationId: 'retry-id',
+      timeZone: 'UTC',
+      project: { name: 'Created', members: [client.users.byId('member-id')] },
+    };
+
+    const first = await client.projectTemplates
+      .byId('template-id')
+      .apply(input);
+    expect(first.state).toBe('partial_failure');
+    expect(first.templateRevision).toBe(7);
+
+    const resumed = await client.projectTemplates.byId('template-id').apply({
+      ...input,
+      revision: first.templateRevision,
+    });
+    expect(resumed.state).toBe('complete');
+    expect(resumed.templateRevision).toBe(7);
+    expect(resumed.project.id).toBe(first.project.id);
+    expect(resumed.createdTasks.map((task) => task.id)).toEqual([
+      'created-task',
+    ]);
+    expect(
+      requests.map((request) => [
+        request.method,
+        new URL(request.url).pathname,
+      ]),
+    ).toEqual([
+      ['GET', '/project_templates/template-id'],
+      ['POST', '/project_templates/apply'],
+      ['POST', '/project_templates/apply'],
+    ]);
+    expect(await requests[2].json()).toEqual(await requests[1].json());
+  });
+});
+
+describe('Project template deletion and captured references', () => {
+  test('captures handle references and deletes only at the observed revision', async () => {
+    const requests: Request[] = [];
+    globalThis.fetch = (async (input, init) => {
+      const request =
+        input instanceof Request ? input : new Request(input, init);
+      requests.push(request.clone());
+      if (request.method === 'DELETE')
+        return new Response(null, { status: 204 });
+      if (new URL(request.url).pathname.includes('capture'))
+        return Response.json({
+          descriptionMarkdown: '',
+          propertyIds: ['field-id'],
+          defaults: [],
+          dates: { due: null },
+          starterTasks: [
+            {
+              assignee: { kind: 'person', user_id: 'user-id' },
+              taskTemplateId: 'task-template-id',
+              configuration: {
+                descriptionMarkdown: '',
+                propertyIds: [],
+                dates: { start: null },
+              },
+            },
+          ],
+        });
+      return Response.json({
+        id: 'template-id',
+        name: 'Test',
+        revision: 7,
+        canManage: true,
+        configuration: { descriptionMarkdown: '', propertyIds: [] },
+      });
+    }) as typeof fetch;
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { storage: 'https://storage.example.test' },
+    });
+    const captured = await macro.projectTemplates.capture(
+      macro.initiatives.byId('project-id'),
+      { timeZone: 'UTC' },
+    );
+    expect(captured.properties[0].property.id).toBe('field-id');
+    expect(captured.dates).toEqual({ due: null });
+    expect(captured.starterTasks[0].taskTemplate?.id).toBe('task-template-id');
+    expect(captured.starterTasks[0].configuration.dates).toEqual({
+      start: null,
+    });
+    expect(captured.starterTasks[0].configuration.properties).toEqual([]);
+    expect(captured.starterTasks[0].assignee).toMatchObject({
+      kind: 'person',
+      user: { id: 'user-id' },
+    });
+    const template = macro.projectTemplates.byId('template-id');
+    await template.delete();
+    expect(new URL(requests[2].url).searchParams.get('revision')).toBe('7');
+  });
+});
+
+describe('Project template revision conflicts', () => {
+  test('does not retry an update at a different revision after a conflict', async () => {
+    const requests: Request[] = [];
+    globalThis.fetch = (async (input, init) => {
+      const request =
+        input instanceof Request ? input : new Request(input, init);
+      requests.push(request.clone());
+      if (request.method === 'PUT')
+        return Response.json({ error: 'revision_conflict' }, { status: 409 });
+      return Response.json({
+        id: 'template-id',
+        name: 'Draft',
+        revision: 4,
+        configuration: { descriptionMarkdown: '', propertyIds: [] },
+      });
+    }) as typeof fetch;
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: { storage: 'https://storage.example.test' },
+    });
+    await expect(
+      macro.projectTemplates.byId('template-id').update({ name: 'New' }),
+    ).rejects.toThrow();
+    expect(requests).toHaveLength(2);
+    expect((await requests[1].json()).revision).toBe(4);
   });
 });

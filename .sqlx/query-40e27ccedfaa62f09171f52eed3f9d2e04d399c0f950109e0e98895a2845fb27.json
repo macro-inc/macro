@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO teammate_event_head (agent_user_id) VALUES ($1)\n            ON CONFLICT (agent_user_id) DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "40e27ccedfaa62f09171f52eed3f9d2e04d399c0f950109e0e98895a2845fb27"
+}

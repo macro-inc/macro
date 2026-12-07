@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE teammate_credit_pause\n            SET restored_id = $2, restored_at = $3, reason = $4, remaining_minor = $5\n            WHERE id = $1 AND restored_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Timestamptz",
+        {
+          "Custom": {
+            "name": "usage_restore_reason",
+            "kind": {
+              "Enum": [
+                "credits_added",
+                "allowance_reset",
+                "month_rolled_over"
+              ]
+            }
+          }
+        },
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "476e04193b74ac4561f2292d268e8c20128c3a8ec83082e00cf1930c254a7c02"
+}

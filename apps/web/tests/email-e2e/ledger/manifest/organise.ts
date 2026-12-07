@@ -137,7 +137,6 @@ export const organise = {
         'src/features/soup/createSoupEntityActions.ts',
         'src/features/next-soup/actions/make-create-reminder-action.ts',
       ],
-      flag: 'enable-reminders',
     },
     {
       id: 'AL-083',
@@ -411,7 +410,6 @@ export const organise = {
       action: 'open Remind me',
       trigger: 'header bell button "Remind me"',
       source: ['src/features/reminders/email-reminder-status.tsx'],
-      flag: 'enable-reminders',
     },
     {
       id: 'AL-129',
@@ -617,7 +615,6 @@ export const organise = {
       action: 'Remind me',
       trigger: 'title menu',
       source: ['src/components/app/split-layout/components/SplitFileMenu.tsx'],
-      flag: 'enable-reminders',
     },
     {
       id: 'AL-613',
@@ -717,7 +714,6 @@ export const organise = {
         'src/features/reminders/components/email-reminder-form.tsx',
         'src/features/reminders/views/email-reminder-composer.tsx',
       ],
-      flag: 'enable-reminders',
     },
     {
       id: 'AL-621',
@@ -729,7 +725,6 @@ export const organise = {
         'src/features/reminders/components/email-reminder-form.tsx',
         'src/features/reminders/views/email-reminder-menu.tsx',
       ],
-      flag: 'enable-reminders',
     },
     {
       id: 'AL-187',
@@ -738,7 +733,6 @@ export const organise = {
       action: 'choose condition If no reply / Regardless',
       trigger: 'footer "Reminder condition" tabs',
       source: ['src/features/reminders/components/email-reminder-form.tsx'],
-      flag: 'enable-reminders',
     },
     {
       id: 'AL-188',
@@ -750,7 +744,6 @@ export const organise = {
         'src/features/reminders/components/email-reminder-form.tsx',
         'src/features/reminders/views/email-reminder-composer.tsx',
       ],
-      flag: 'enable-reminders',
     },
     {
       id: 'AL-189',
@@ -759,7 +752,6 @@ export const organise = {
       action: 'close without saving',
       trigger: 'footer "Cancel"',
       source: ['src/features/reminders/components/email-reminder-form.tsx'],
-      flag: 'enable-reminders',
     },
     {
       id: 'AL-622',
@@ -771,7 +763,6 @@ export const organise = {
         'src/features/reminders/components/email-reminder-form.tsx',
         'src/features/reminders/views/email-reminder-composer.tsx',
       ],
-      flag: 'enable-reminders',
     },
     {
       id: 'AL-903',
@@ -884,12 +875,13 @@ export const organise = {
       surface: 'SL-25',
       fn: ['F-065'],
       state:
-        "the menu stays open and the item's icon turns to a check (no toast)",
+        'the menu closes and a screen reader hears "Copied" (no check, no toast)',
       trigger: 'Copy Link / Copy ID',
       source: [
         'src/features/next-soup/actions/make-copy-link-action.ts',
         'src/features/next-soup/actions/make-copy-entity-id-action.ts',
         'src/lib/core/component/ContextMenu.tsx',
+        'src/components/ui/utils/announce-copied.ts',
       ],
     },
     {
@@ -897,8 +889,8 @@ export const organise = {
       surface: 'SL-25',
       fn: ['F-079'],
       state:
-        'toast "Muted notifications" / "Unmuted notifications" / "Failed to mute notifications"',
-      trigger: 'Mute / Unmute notifications',
+        'toast "Failed to mute notifications" / "Failed to unmute notifications"',
+      trigger: 'Mute / Unmute notifications fails',
       source: ['src/features/next-soup/actions/make-mute-action.ts'],
       needs: 'the notification service',
     },
@@ -986,7 +978,6 @@ export const organise = {
         'bell labelled "Remind me"; accent bell labelled "Reminder set for <time>" when one is set',
       trigger: 'thread header',
       source: ['src/features/reminders/email-reminder-status.tsx'],
-      flag: 'enable-reminders',
     },
     {
       id: 'STL-614',
@@ -1000,9 +991,13 @@ export const organise = {
       id: 'STL-615',
       surface: 'SL-30',
       fn: ['F-065'],
-      state: 'toast "Link copied to clipboard." / "Could not copy link"',
+      state: 'its icon turns to a check / toast "Could not copy link"',
       trigger: 'Copy Share Link',
-      source: ['src/lib/core/util/useCopyLink.ts'],
+      source: [
+        'src/lib/core/component/TopBar/ShareButton.tsx',
+        'src/components/ui/components/CopyButton.tsx',
+        'src/lib/core/util/useCopyLink.ts',
+      ],
     },
 
     // SL-31 thread title menu
@@ -1011,7 +1006,7 @@ export const organise = {
       surface: 'SL-31',
       fn: ['F-075', 'F-083'],
       state:
-        'toast "Moved to Trash" + Undo; Undo shows "Restored from Trash" or "Failed to restore from Trash"',
+        'toast "Moved to Trash" + Undo; Undo brings the thread back to the list beside it, or says "Restored from Trash" where none is (a thread opened on its own); "Failed to restore from Trash"',
       trigger: 'Delete from title menu',
       source: ['src/features/block-email/component/useEmailThreadTools.tsx'],
       toasts: [
@@ -1084,6 +1079,15 @@ export const organise = {
         'src/features/email-thread/components/email-thread-title.tsx',
       ],
       note: 'tested on desktop in the thread opened from Home, where the title is not covered by the header; and on a phone',
+    },
+    {
+      id: 'STL-997',
+      surface: 'SL-31',
+      fn: ['F-053'],
+      state:
+        'subject of more than three lines cut to three, with "Show full subject" / "Show less"',
+      trigger: 'open a thread with a long subject',
+      source: ['src/features/email-thread/components/email-thread-title.tsx'],
     },
 
     // SL-32 side panel
@@ -1161,7 +1165,6 @@ export const organise = {
         'input label "Remind me when", placeholder "Type a time, like tomorrow 9am", preset options with their times',
       trigger: 'open Remind me',
       source: ['src/features/reminders/components/email-reminder-form.tsx'],
-      flag: 'enable-reminders',
     },
     {
       id: 'STL-102',
@@ -1173,7 +1176,6 @@ export const organise = {
         'src/features/reminders/components/email-reminder-form.tsx',
         'src/features/reminders/views/email-reminder-menu.tsx',
       ],
-      flag: 'enable-reminders',
     },
     {
       id: 'STL-624',
@@ -1185,7 +1187,6 @@ export const organise = {
         'src/features/reminders/components/email-reminder-form.tsx',
         'src/features/reminders/views/email-reminder-composer.tsx',
       ],
-      flag: 'enable-reminders',
     },
     {
       id: 'STL-625',
@@ -1198,7 +1199,6 @@ export const organise = {
         'src/features/reminders/components/email-reminder-form.tsx',
         'src/features/reminders/views/email-reminder-menu.tsx',
       ],
-      flag: 'enable-reminders',
     },
     {
       id: 'STL-626',
@@ -1207,7 +1207,6 @@ export const organise = {
       state: 'status "Saving…", input, options and buttons disabled',
       trigger: 'while the reminder request runs',
       source: ['src/features/reminders/components/email-reminder-form.tsx'],
-      flag: 'enable-reminders',
     },
     {
       id: 'STL-103',
@@ -1217,7 +1216,6 @@ export const organise = {
         'alert "The reminder was not set. The conversation has been restored."',
       trigger: 'the server answers a set with a state other than pending',
       source: ['src/features/reminders/views/email-reminder-composer.tsx'],
-      flag: 'enable-reminders',
       note: 'tested with the answer of the service rewritten to a state other than pending: the stack has no way to make the service answer one',
     },
     {
@@ -1228,7 +1226,6 @@ export const organise = {
         'alert "Couldn’t confirm the change. Your time is still here; retrying this request is safe."',
       trigger: 'the reminder request throws',
       source: ['src/features/reminders/views/email-reminder-composer.tsx'],
-      flag: 'enable-reminders',
     },
     {
       id: 'STL-628',
@@ -1241,7 +1238,6 @@ export const organise = {
         'src/features/reminders/views/email-reminder-composer.tsx',
         'src/features/reminders/components/email-reminder-form.tsx',
       ],
-      flag: 'enable-reminders',
     },
     {
       id: 'STL-942',

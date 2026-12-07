@@ -1,12 +1,13 @@
 import type { TagFilterMode } from '@app/features/next-soup/filters/filter-store/types';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import XIcon from '@icon/system/regular/x.svg';
-import { Combobox } from '@kobalte/core/combobox';
+import { Combobox, useComboboxContext } from '@kobalte/core/combobox';
 import { ButtonGroup, Dropdown, Layer, SingleSelectCheck } from '@ui';
 import {
   type Accessor,
   createSignal,
   For,
+  type JSX,
   Match,
   onCleanup,
   Show,
@@ -19,8 +20,15 @@ interface SearchFacetChipProps {
   facet: SearchFacetVM;
   open?: Accessor<boolean>;
   setOpen?: (v: boolean) => void;
-  onPickerClose?: () => void;
 }
+
+/**
+ * The keyboard focus tint of a chip's buttons: the group's own ring only covers
+ * its input controls. It is the hover tint, as Button's row variant shows on
+ * keyboard focus, so focus is as plain as hover in both themes.
+ */
+const CHIP_BUTTON_FOCUS =
+  'keyboard:not-data-disabled:focus-visible:bg-button-tertiary-hover';
 
 const ValueDisplay = (props: { values: FacetOption[] }) => {
   const first = () => props.values[0];
@@ -48,6 +56,22 @@ const ValueDisplay = (props: { values: FacetOption[] }) => {
   );
 };
 
+/**
+ * Gives the keyboard to the value button of the chip labelled `label` in the
+ * filter row. Changing Type rebuilds the row's chips, so the button is found
+ * again after the change instead of held.
+ */
+const focusChipValue = (row: Element | null | undefined, label: string) =>
+  queueMicrotask(() =>
+    [...(row?.querySelectorAll('[role="group"]') ?? [])]
+      .find((chip) => chip.getAttribute('aria-label') === label)
+      ?.querySelector<HTMLElement>('[data-chip-value]')
+      ?.focus({ preventScroll: true })
+  );
+
+const filterRowOf = (element: Element | null | undefined) =>
+  element?.closest('[aria-label="Search filters"]');
+
 const SingleValueSegment = (props: {
   facet: Extract<SearchFacetVM, { kind: 'single' }>;
   open?: Accessor<boolean>;
@@ -56,10 +80,19 @@ const SingleValueSegment = (props: {
   const [internalOpen, setInternalOpen] = createSignal(false);
   const isOpen = () => (props.open ? props.open() : internalOpen());
   const setOpen = (v: boolean) => (props.setOpen ?? setInternalOpen)(v);
+  let trigger: HTMLButtonElement | undefined;
 
   return (
     <Dropdown open={isOpen()} onOpenChange={setOpen}>
-      <Dropdown.Trigger as={ButtonGroup.Button} variant="ghost" size="xs">
+      <Dropdown.Trigger
+        ref={trigger}
+        as={ButtonGroup.Button}
+        variant="ghost"
+        class={CHIP_BUTTON_FOCUS}
+        size="xs"
+        data-owns-enter
+        data-chip-value
+      >
         <ValueDisplay values={props.facet.values()} />
       </Dropdown.Trigger>
       <Dropdown.Content portalScope="local">
@@ -67,7 +100,14 @@ const SingleValueSegment = (props: {
           <For each={props.facet.options}>
             {(option) => (
               <Dropdown.Item
-                onSelect={() => props.facet.onSelect(option.id)}
+                onSelect={() => {
+                  const row = filterRowOf(trigger);
+                  const label = props.facet.label;
+                  props.facet.onSelect(option.id);
+                  // The menu gives focus back to its trigger, which a new
+                  // type replaces with the row's other chips.
+                  focusChipValue(row, label);
+                }}
                 closeOnSelect
               >
                 <Show when={option.icon}>
@@ -97,7 +137,13 @@ const MODE_OPTIONS: { id: TagFilterMode; label: string }[] = [
 
 const ModeSegment = (props: { mode: FacetModeVM }) => (
   <Dropdown>
-    <Dropdown.Trigger as={ButtonGroup.Button} variant="ghost" size="xs">
+    <Dropdown.Trigger
+      as={ButtonGroup.Button}
+      variant="ghost"
+      class={CHIP_BUTTON_FOCUS}
+      size="xs"
+      data-owns-enter
+    >
       {MODE_OPTIONS.find((o) => o.id === props.mode.value())?.label}
     </Dropdown.Trigger>
     <Dropdown.Content portalScope="local">
@@ -118,14 +164,74 @@ const ModeSegment = (props: { mode: FacetModeVM }) => (
   </Dropdown>
 );
 
+/**
+ * A multi facet's picker trigger. Kobalte's combobox trigger opens only from
+ * the pointer and leaves the tab order, so this one also opens from Enter and
+ * Space, as the Type chip's menu does, and from a click with no pointer press
+ * first (assistive tech, a script), with the picker's search field focused.
+ */
+const MultiValueTrigger = (props: {
+  label: string;
+  ref: (trigger: HTMLButtonElement) => void;
+  onOpenWithoutPointer: () => void;
+  children: JSX.Element;
+}) => {
+  const combobox = useComboboxContext();
+  // Kobalte opens on a mouse press, or on the click that follows a touch
+  // press; those clicks are left to it.
+  let pressed = false;
+  const openWithoutPointer = () => {
+    props.onOpenWithoutPointer();
+    combobox.open(false, 'manual');
+    queueMicrotask(() => combobox.inputRef()?.focus());
+  };
+  return (
+    <Combobox.Trigger
+      ref={props.ref}
+      as={ButtonGroup.Button}
+      variant="ghost"
+      class={CHIP_BUTTON_FOCUS}
+      size="xs"
+      aria-label={`Change ${props.label} filter`}
+      tabIndex={0}
+      data-owns-enter
+      data-chip-value
+      onKeyDown={(event: KeyboardEvent) => {
+        if (event.key !== 'Enter' && event.key !== ' ') return;
+        event.preventDefault();
+        openWithoutPointer();
+      }}
+      onPointerDown={(event: PointerEvent) => {
+        pressed = event.button === 0;
+      }}
+      onClick={(event: MouseEvent) => {
+        // Assistive tech and scripts click with no pointer detail; a press
+        // that never became a click (a right press, a drag off) doesn't count.
+        const afterPress = pressed && event.detail > 0;
+        pressed = false;
+        if (afterPress) return;
+        // A touch press before would make Kobalte toggle the picker on this
+        // click.
+        delete (event.currentTarget as HTMLElement).dataset.pointerType;
+        if (!combobox.isOpen()) openWithoutPointer();
+      }}
+    >
+      {props.children}
+    </Combobox.Trigger>
+  );
+};
+
 const MultiValueSegment = (props: {
-  onPickerClose?: () => void;
   facet: Extract<SearchFacetVM, { kind: 'multi' }>;
 }) => {
   const panel = useSplitPanel();
   const [open, setOpen] = createSignal(false);
   onCleanup(() => props.facet.onPickerOpenChange?.(false));
   const source = props.facet.createSource?.(props.facet.activeIds, open);
+  let trigger: HTMLButtonElement | undefined;
+  // A picker opened without a pointer gives focus back to its chip, as the
+  // Type chip's menu does.
+  let openedWithoutPointer = false;
 
   return (
     <SearchableMultiSelect
@@ -140,26 +246,32 @@ const MultiValueSegment = (props: {
       footer={props.facet.footer?.()}
       placement="bottom-start"
       open={open}
+      triggerTakesFocus
       onOpenChange={(v) => {
         props.facet.onPickerOpenChange?.(v);
         setOpen(v);
         if (!v) {
+          const toChip = openedWithoutPointer;
+          openedWithoutPointer = false;
           queueMicrotask(() =>
-            props.onPickerClose
-              ? props.onPickerClose()
+            toChip
+              ? trigger?.focus({ preventScroll: true })
               : panel?.panelRef()?.focus({ preventScroll: true })
           );
         }
       }}
     >
-      <Combobox.Trigger
-        as={ButtonGroup.Button}
-        variant="ghost"
-        size="xs"
-        aria-label={`Change ${props.facet.label} filter`}
+      <MultiValueTrigger
+        label={props.facet.label}
+        ref={(element) => {
+          trigger = element;
+        }}
+        onOpenWithoutPointer={() => {
+          openedWithoutPointer = true;
+        }}
       >
         <ValueDisplay values={props.facet.values()} />
-      </Combobox.Trigger>
+      </MultiValueTrigger>
     </SearchableMultiSelect>
   );
 };
@@ -204,12 +316,7 @@ export const SearchFacetChip = (props: SearchFacetChipProps) => (
           )}
         </Match>
         <Match when={props.facet.kind === 'multi' && props.facet}>
-          {(facet) => (
-            <MultiValueSegment
-              facet={facet()}
-              onPickerClose={props.onPickerClose}
-            />
-          )}
+          {(facet) => <MultiValueSegment facet={facet()} />}
         </Match>
       </Switch>
 
@@ -217,11 +324,18 @@ export const SearchFacetChip = (props: SearchFacetChipProps) => (
         <ButtonGroup.Divider />
         <ButtonGroup.Button
           variant="ghost"
+          class={CHIP_BUTTON_FOCUS}
           aria-label={`Clear ${props.facet.label} filter`}
+          data-owns-enter
           size="icon-xs"
           onClick={(e) => {
             e.stopPropagation();
+            const row = filterRowOf(e.currentTarget);
+            const label = props.facet.label;
             props.facet.reset();
+            // The clear button leaves with the filter: a keyboard clear (a
+            // click with no pointer detail) gives the keyboard to the chip.
+            if (e.detail === 0) focusChipValue(row, label);
           }}
         >
           <XIcon class="size-3.5" />

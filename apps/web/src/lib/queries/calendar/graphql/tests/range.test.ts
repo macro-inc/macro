@@ -1,6 +1,9 @@
-import type { CalendarRangeCacheResult } from '@graphql-cache/index';
+import type {
+  CalendarRangeCacheArgs,
+  CalendarRangeCacheResult,
+} from '@graphql-cache/index';
 import { CalendarSyncStatus } from '@service-storage/generated/schemas/calendarSyncStatus';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createCalendarOccurrenceQueryRange } from '../../occurrences';
 import {
   beginCalendarSyncStatusSample,
@@ -22,6 +25,7 @@ vi.mock('@service-storage/graphql-soup', () => ({
 }));
 
 const DAY_MS = 86_400_000;
+const NOT_READY = { kind: 'not-ready', later: expect.any(Function) };
 const weekStart = new Date(2026, 9, 5);
 const weekEnd = new Date(2026, 9, 12);
 const week = createCalendarOccurrenceQueryRange(weekStart, weekEnd);
@@ -88,6 +92,71 @@ describe('readCalendarRange', () => {
       beginCalendarSyncStatusSample()
     )
   );
+  afterEach(() => vi.useRealTimers());
+
+  it('shares cache startup while reading each requested range', async () => {
+    vi.useFakeTimers();
+    const nextWeek = createCalendarOccurrenceQueryRange(
+      new Date(2026, 9, 12),
+      new Date(2026, 9, 19)
+    );
+    let answer!: (value: CalendarRangeCacheResult) => void;
+    const host = {
+      ...fakeHost([]),
+      calendarRange: vi.fn(async (_args: CalendarRangeCacheArgs) =>
+        range({ occurrenceKeys: ['GraphqlCalendarOccurrence:next:a'] })
+      ),
+    };
+    host.calendarRange.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        })
+    );
+    const first = readCalendarRange(host, week);
+    const second = readCalendarRange(host, nextWeek);
+    await vi.advanceTimersByTimeAsync(400);
+    expect(host.calendarRange).toHaveBeenCalledTimes(1);
+    answer(range({ occurrenceKeys: ['GraphqlCalendarOccurrence:first:a'] }));
+    expect((await first).kind).toBe('range');
+    expect((await second).kind).toBe('range');
+    expect(host.calendarRange.mock.calls).toEqual([
+      [toCalendarRangeArgs(week)],
+      [toCalendarRangeArgs(nextWeek)],
+    ]);
+    expect(host.readRecordsByKeys).toHaveBeenCalledWith(
+      expect.objectContaining({ keys: ['GraphqlCalendarOccurrence:first:a'] })
+    );
+    expect(host.readRecordsByKeys).toHaveBeenCalledWith(
+      expect.objectContaining({ keys: ['GraphqlCalendarOccurrence:next:a'] })
+    );
+  });
+
+  it('gives joining readers only the remaining startup budget', async () => {
+    vi.useFakeTimers();
+    const host = {
+      ...fakeHost([]),
+      calendarRange: vi.fn(
+        () => new Promise<CalendarRangeCacheResult>(() => {})
+      ),
+    };
+    const first = readCalendarRange(host, week, { headStartMs: 1000 });
+    await vi.advanceTimersByTimeAsync(600);
+    let joined = false;
+    const second = readCalendarRange(host, week, { headStartMs: 1000 }).then(
+      (result) => {
+        joined = true;
+        return result;
+      }
+    );
+    await vi.advanceTimersByTimeAsync(399);
+    expect(joined).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    await expect(first).resolves.toEqual(NOT_READY);
+    await expect(second).resolves.toEqual(NOT_READY);
+    await expect(readCalendarRange(host, week)).resolves.toEqual(NOT_READY);
+    expect(host.calendarRange).toHaveBeenCalledTimes(1);
+  });
 
   it('answers a covered viewport without the network', async () => {
     const host = fakeHost([
@@ -278,10 +347,11 @@ describe('readCalendarRange', () => {
     });
   });
 
-  it('sends viewports to REST while a starting cache has not answered', async () => {
+  it('sends later viewports to REST after the startup budget expires', async () => {
     let answer: (result: CalendarRangeCacheResult) => void = () => {};
     const host = fakeHost([
       range({ occurrenceKeys: ['GraphqlCalendarOccurrence:event-1:a'] }),
+      range({ occurrenceKeys: ['GraphqlCalendarOccurrence:event-2:b'] }),
     ]);
     host.calendarRange.mockImplementationOnce(
       () =>
@@ -292,10 +362,9 @@ describe('readCalendarRange', () => {
 
     await expect(
       readCalendarRange(host, week, { headStartMs: 5 })
-    ).resolves.toEqual({ kind: 'not-ready' });
-    await expect(
-      readCalendarRange(host, week, { headStartMs: 5 })
-    ).resolves.toEqual({ kind: 'not-ready' });
+    ).resolves.toEqual(NOT_READY);
+    const joined = await readCalendarRange(host, week, { headStartMs: 5 });
+    expect(joined).toEqual(NOT_READY);
     expect(host.calendarRange).toHaveBeenCalledTimes(1);
     expect(calendarCacheAnswered(host)).toBe(false);
 
@@ -303,21 +372,47 @@ describe('readCalendarRange', () => {
     await vi.waitFor(() => expect(calendarCacheAnswered(host)).toBe(true));
     const data = await readData(host, week, { headStartMs: 5 });
     expect(data.items).toHaveLength(1);
+    // A viewport past the wait still reads its own range once the host
+    // answers, for when the server cannot answer it.
+    if (joined.kind !== 'not-ready') throw new Error('expected not-ready');
+    const late = await joined.later();
+    if (late.kind !== 'range')
+      throw new Error(`expected a range: ${late.kind}`);
+    expect(late.data.items).toHaveLength(1);
+    expect(host.readRecordsByKeys).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        keys: ['GraphqlCalendarOccurrence:event-2:b'],
+      })
+    );
   });
 
-  it('reads REST and asks again after a starting cache fails its first read', async () => {
-    const host = fakeHost([
-      range({ occurrenceKeys: ['GraphqlCalendarOccurrence:event-1:a'] }),
-    ]);
-    host.calendarRange.mockRejectedValueOnce(new Error('cache worker timeout'));
-
-    await expect(readCalendarRange(host, week)).resolves.toEqual({
-      kind: 'not-ready',
-    });
-    const data = await readData(host, week);
-    expect(data.items).toHaveLength(1);
-    expect(calendarCacheAnswered(host)).toBe(true);
-  });
+  it.each(['rejected', 'thrown'])(
+    'retries after a %s startup failure',
+    async (failure) => {
+      const host = fakeHost([
+        range({ occurrenceKeys: ['GraphqlCalendarOccurrence:event-1:a'] }),
+      ]);
+      const error = new Error('cache worker timeout');
+      if (failure === 'thrown')
+        host.calendarRange.mockImplementationOnce(() => {
+          throw error;
+        });
+      else host.calendarRange.mockRejectedValueOnce(error);
+      // Both viewports waiting on the first read get its error, which
+      // tells the read why the cache did not answer.
+      const results = await Promise.allSettled([
+        readCalendarRange(host, week),
+        readCalendarRange(host, week),
+      ]);
+      expect(results).toEqual([
+        { status: 'rejected', reason: error },
+        { status: 'rejected', reason: error },
+      ]);
+      const data = await readData(host, week);
+      expect(data.items).toHaveLength(1);
+      expect(calendarCacheAnswered(host)).toBe(true);
+    }
+  );
 
   it('does not count a late unsupported answer as answering', async () => {
     let answer: (result: CalendarRangeCacheResult) => void = () => {};
@@ -331,7 +426,7 @@ describe('readCalendarRange', () => {
 
     await expect(
       readCalendarRange(host, week, { headStartMs: 5 })
-    ).resolves.toEqual({ kind: 'not-ready' });
+    ).resolves.toEqual(NOT_READY);
     answer({ kind: 'unsupported' });
     await vi.waitFor(async () =>
       expect(await readCalendarRange(host, week)).toEqual({

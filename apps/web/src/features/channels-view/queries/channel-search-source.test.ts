@@ -1,6 +1,11 @@
 import type { ChannelEntity } from '@entity/types/entity';
+import type { DirectoryChannel } from '@queries/channel/directory-core';
+import {
+  directoryChannel,
+  directoryParticipant,
+} from '@queries/channel/tests/directory-channel';
+import type { ChannelIdWindow } from '@queries/channel/window';
 import type { useSearchSoupQuery } from '@queries/soup/search';
-import type { ApiChannelWithLatest } from '@service-storage/channel-list-types';
 import { type Accessor, createRoot, createSignal } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -10,25 +15,31 @@ import { useChannelListSearchPool } from './channel-list-search-pool';
 import { createChannelSearchSource } from './channel-search-source';
 
 const queryMock = vi.hoisted(() => vi.fn());
-const astQueryMock = vi.hoisted(() => vi.fn());
+const itemsQueryMock = vi.hoisted(() => vi.fn());
 const hydratedSearch = vi.hoisted(() => ({
   channels: (): ChannelEntity[] => [],
+  window: undefined as (() => ChannelIdWindow) | undefined,
 }));
-vi.mock('@queries/channel/by-ids', () => ({
-  useCachedChannelsByIds: () => ({ channels: () => hydratedSearch.channels() }),
+vi.mock('@queries/channel/window', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@queries/channel/window')>()),
+  useChannelWindow: (window: () => ChannelIdWindow) => {
+    hydratedSearch.window = window;
+    return { channels: () => hydratedSearch.channels() };
+  },
 }));
 const channelList = vi.hoisted(() => ({
-  channels: (): ApiChannelWithLatest[] => [],
+  channels: (): DirectoryChannel[] => [],
 }));
 vi.mock('@core/context/channels', () => ({
-  useChannelsContext: () => ({ channels: () => channelList.channels() }),
+  useChannelDirectory: () => ({ channels: () => channelList.channels() }),
+  useChannel: () => () => undefined,
 }));
 vi.mock('@queries/soup/search', () => ({
   useSearchSoupQuery: queryMock,
   validateSearchServiceText: (text: string) =>
     text.replaceAll('"', '').trim().length > 0,
 }));
-vi.mock('@queries/soup/items', () => ({ useSoupAstItemsQuery: astQueryMock }));
+vi.mock('@queries/soup/items', () => ({ useSoupItemsQuery: itemsQueryMock }));
 vi.mock('@queries/channel/detail', () => ({
   createChannelDetailQuery: vi.fn(),
 }));
@@ -47,74 +58,35 @@ const channel = (id: string, name: string, direct = false): ChannelEntity => ({
 });
 const localChannel = channel('channel', 'Alpha channel');
 const localDm = channel('dm', 'Alpha person', true);
-const supportChannel: ApiChannelWithLatest = {
-  id: 'support-acme',
+const CREATED = '2026-01-01T00:00:00Z';
+const member = (userId: string, role: 'owner' | 'member') =>
+  directoryParticipant(userId, { role, joinedAt: CREATED });
+const supportChannel = directoryChannel('support-acme', {
   name: 'Macro Support x Acme',
-  channel_type: 'private',
-  owner_id: 'viewer',
-  created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
-  auto_join_team: false,
-  is_participant: true,
-  participants: [
-    {
-      channel_id: 'support-acme',
-      user_id: 'viewer',
-      role: 'owner',
-      joined_at: '2026-01-01T00:00:00Z',
-    },
-    {
-      channel_id: 'support-acme',
-      user_id: 'acme-admin',
-      role: 'member',
-      joined_at: '2026-01-01T00:00:00Z',
-    },
-  ],
-};
+  channelType: 'private',
+  ownerId: 'viewer',
+  createdAt: CREATED,
+  updatedAt: CREATED,
+  participants: [member('viewer', 'owner'), member('acme-admin', 'member')],
+});
 // The list names a DM after the other participant and an agent DM after its persona.
-const personDm: ApiChannelWithLatest = {
-  id: 'dm-ada',
+const personDm = directoryChannel('dm-ada', {
   name: 'Ada Acme',
-  channel_type: 'direct_message',
-  owner_id: 'viewer',
-  created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
-  auto_join_team: false,
-  is_participant: true,
-  participants: [
-    {
-      channel_id: 'dm-ada',
-      user_id: 'viewer',
-      role: 'owner',
-      joined_at: '2026-01-01T00:00:00Z',
-    },
-    {
-      channel_id: 'dm-ada',
-      user_id: 'ada',
-      role: 'member',
-      joined_at: '2026-01-01T00:00:00Z',
-    },
-  ],
-};
-const personaDm: ApiChannelWithLatest = {
-  id: 'agent-dm',
+  channelType: 'direct_message',
+  ownerId: 'viewer',
+  createdAt: CREATED,
+  updatedAt: CREATED,
+  participants: [member('viewer', 'owner'), member('ada', 'member')],
+});
+const personaDm = directoryChannel('agent-dm', {
   name: 'Archivist',
-  channel_type: 'direct_message',
-  owner_id: 'viewer',
-  created_at: '2026-01-01T00:00:00Z',
-  updated_at: '2026-01-01T00:00:00Z',
-  auto_join_team: false,
-  is_participant: true,
-  agent_dm: { bot_id: 'archivist', name: 'Archivist' },
-  participants: [
-    {
-      channel_id: 'agent-dm',
-      user_id: 'viewer',
-      role: 'owner',
-      joined_at: '2026-01-01T00:00:00Z',
-    },
-  ],
-};
+  channelType: 'direct_message',
+  ownerId: 'viewer',
+  createdAt: CREATED,
+  updatedAt: CREATED,
+  agentDm: { botId: 'archivist', name: 'Archivist', avatarUrl: null },
+  participants: [member('viewer', 'owner')],
+});
 let dispose: (() => void) | undefined;
 
 function setup(
@@ -247,7 +219,7 @@ describe('shared channel search source', () => {
   });
 
   it('finds conversations beyond the loaded page in the complete channel list as it loads', async () => {
-    const [list, setList] = createSignal<ApiChannelWithLatest[]>([]);
+    const [list, setList] = createSignal<DirectoryChannel[]>([]);
     channelList.channels = list;
     const s = setup('acme', 'search', useChannelListSearchPool);
     await vi.advanceTimersByTimeAsync(300);
@@ -529,7 +501,7 @@ describe('shared channel search source', () => {
     expect(s.source.error()).toBeUndefined();
   });
   it('hydrates unknown search membership before grouping a server-only channel', async () => {
-    astQueryMock.mockReturnValue({
+    itemsQueryMock.mockReturnValue({
       isEnabled: true,
       isPending: false,
       isLoading: false,
@@ -561,5 +533,35 @@ describe('shared channel search source', () => {
       isParticipant: false,
       teamId: 'team',
     });
+  });
+
+  it('looks up membership for at most the first 200 unknown search results', async () => {
+    itemsQueryMock.mockReturnValue({
+      isEnabled: true,
+      isPending: false,
+      isLoading: false,
+      isFetching: false,
+      isFetchingNextPage: false,
+      error: undefined,
+      fetchError: undefined,
+      hasNextPage: false,
+      data: { entities: [] },
+      fetchNextPage: vi.fn(async () => {}),
+      refresh: vi.fn(async () => {}),
+    });
+    hydratedSearch.channels = () => [];
+    const s = setup('release', 'search', undefined, true);
+    const unknown = Array.from({ length: 300 }, (_, index) => ({
+      ...channel(`unknown-${index}`, `Release ${index}`),
+      isParticipant: undefined,
+    }));
+    s.setRemote('data', [channel('joined', 'Release joined'), ...unknown]);
+    await vi.advanceTimersByTimeAsync(300);
+    const window = hydratedSearch.window?.();
+    expect(window?.size).toBe(200);
+    expect(window?.dropped).toBe(100);
+    expect(window?.chunks.flatMap((chunk) => chunk.ids)).toEqual(
+      unknown.slice(0, 200).map((row) => row.id)
+    );
   });
 });

@@ -4,6 +4,7 @@
  * search_service
  * OpenAPI spec version: 0.1.0
  */
+import type { ChannelMessageSearchResponseItemChannelName } from './channelMessageSearchResponseItemChannelName';
 import type { ChannelMessageSearchResponseItemDeletedAt } from './channelMessageSearchResponseItemDeletedAt';
 import type { ChannelMessageSearchResponseItemOwnerId } from './channelMessageSearchResponseItemOwnerId';
 import type { ChannelMessageSearchResponseItemScore } from './channelMessageSearchResponseItemScore';
@@ -19,6 +20,10 @@ their own recency.
 export interface ChannelMessageSearchResponseItem {
   /** The id of the channel the message belongs to */
   channel_id: string;
+  /** The channel's name as the viewer sees it: a DM or an unnamed private
+channel is named after its other participants. None if the channel
+could not be read. */
+  channel_name?: ChannelMessageSearchResponseItemChannelName;
   /** The type of channel */
   channel_type: string;
   /** When the channel message was created */

@@ -25,6 +25,9 @@ impl UserDeletionGateway for FakeGateway {
     async fn delete_agent_sessions(&self, user: &MacroUserIdStr<'static>) -> Result<(), Report> {
         self.call("sessions", user.as_ref())
     }
+    async fn delete_agent_mailbox(&self, user: &MacroUserIdStr<'static>) -> Result<(), Report> {
+        self.call("mailbox", user.as_ref())
+    }
     async fn leave_teams(&self, user: &MacroUserIdStr<'static>) -> Result<(), Report> {
         self.call("teams", user.as_ref())
     }
@@ -61,6 +64,7 @@ fn expected_calls() -> Vec<String> {
         for step in [
             "actions",
             "sessions",
+            "mailbox",
             "teams",
             "items",
             "onboarding",
@@ -108,4 +112,32 @@ async fn retry_after_profiles_are_gone_still_deletes_the_account() {
         .await
         .unwrap();
     assert_eq!(*gateway.calls.lock().unwrap(), ["customer:", "account:"]);
+}
+
+#[tokio::test]
+async fn profiles_sharing_a_canonical_id_are_deleted_once() {
+    let gateway = FakeGateway::default();
+    let user = MacroUserIdStr::try_from("macro|E@example.com".to_owned()).unwrap();
+    let same_user = MacroUserIdStr::try_from("macro|e@example.com".to_owned()).unwrap();
+
+    delete_user_data(&gateway, &Uuid::now_v7(), &[user, same_user])
+        .await
+        .unwrap();
+
+    let calls = gateway.calls.lock().unwrap();
+    assert_eq!(
+        *calls,
+        [
+            "actions:macro|e@example.com",
+            "sessions:macro|e@example.com",
+            "mailbox:macro|e@example.com",
+            "teams:macro|e@example.com",
+            "items:macro|e@example.com",
+            "onboarding:macro|e@example.com",
+            "contacts:macro|e@example.com",
+            "profile:macro|e@example.com",
+            "customer:",
+            "account:",
+        ]
+    );
 }

@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import BellSimpleIcon from '@icon/system/regular/bell-simple.svg';
 import CalendarDotsIcon from '@icon/system/regular/calendar-dots.svg';
@@ -19,10 +20,10 @@ import { PropertyCaret } from '@property/extractors/PropertyCaret';
 import { PropertyPill } from '@property/extractors/PropertyPill';
 import type { EntityProperty } from '@property/types';
 import type { EventType } from '@service-storage/generated/schemas/eventType';
-import { cn, Layer, Select, Tabs, Tooltip } from '@ui';
+import { cn, MenuLayer, Select, Tabs, Tooltip } from '@ui';
 import { type Accessor, createMemo, createSignal, For, Show } from 'solid-js';
 import {
-  formatReminderOffset,
+  formatReminderOffsetInEnglish,
   REMINDER_OVERRIDES_MAX,
   REMINDER_PRESET_MINUTES,
 } from '../../utils/event-reminders';
@@ -67,7 +68,7 @@ function guestsAsProperty(
   return {
     propertyId: GUESTS_PROPERTY_ID,
     propertyDefinitionId: GUESTS_PROPERTY_ID,
-    displayName: 'Guests',
+    displayName: t('calendar.guests'),
     isMultiSelect: true,
     owner: { scope: 'system' },
     specificEntityType: 'USER',
@@ -103,8 +104,9 @@ export interface EventComposerGuestsPillProps {
 }
 
 function guestPropertyLabel(selected: SelectedEventEditorGuest[]) {
-  if (selected.length === 0) return 'Guests';
-  if (selected.length > 1) return `${selected.length} guests`;
+  if (selected.length === 0) return t('calendar.guests');
+  if (selected.length > 1)
+    return t('calendar.guestCount', { count: selected.length });
   return guestDisplayName(selected[0]);
 }
 
@@ -126,7 +128,11 @@ function ReadOnlyEventComposerGuestsPill(props: EventComposerGuestsPillProps) {
       >
         <Popover.Trigger
           disabled={props.disabled}
-          aria-label={props.guestListHidden ? 'Guest list hidden' : 'Guests'}
+          aria-label={
+            props.guestListHidden
+              ? t('calendar.guestListHidden')
+              : t('calendar.guests')
+          }
           aria-readonly="true"
           aria-description={props.readOnlyReason}
           class={cn(PROPERTY_TRIGGER_CLASS, 'max-w-48 overflow-hidden')}
@@ -144,16 +150,18 @@ function ReadOnlyEventComposerGuestsPill(props: EventComposerGuestsPillProps) {
             )}
           >
             {props.guestListHidden
-              ? 'Guest list hidden'
+              ? t('calendar.guestListHidden')
               : guestPropertyLabel(props.selected)}
           </span>
           <CaretDownIcon class="size-3 shrink-0 text-ink-extra-muted" />
         </Popover.Trigger>
       </Tooltip>
       <EventComposerPopoverPortal>
-        <Layer depth={3}>
+        <MenuLayer>
           <Popover.Content class="menu-surface z-action-menu w-72 max-w-[calc(100vw-1rem)] p-1.5 text-sm menu-open-animation">
-            <Popover.Title class="sr-only">Event guests</Popover.Title>
+            <Popover.Title class="sr-only">
+              {t('calendar.guests')}
+            </Popover.Title>
             <Show when={props.readOnlyReason}>
               {(reason) => (
                 <p class="px-2 pt-1 pb-2 text-xs text-ink-muted">{reason()}</p>
@@ -164,7 +172,7 @@ function ReadOnlyEventComposerGuestsPill(props: EventComposerGuestsPillProps) {
               fallback={
                 <Show when={!props.guestListHidden}>
                   <p class="px-2 py-4 text-center text-sm text-ink-muted">
-                    No guests
+                    {t('calendar.noGuests')}
                   </p>
                 </Show>
               }
@@ -176,7 +184,7 @@ function ReadOnlyEventComposerGuestsPill(props: EventComposerGuestsPillProps) {
               </div>
             </Show>
           </Popover.Content>
-        </Layer>
+        </MenuLayer>
       </EventComposerPopoverPortal>
     </Popover>
   );
@@ -203,7 +211,7 @@ function GuestsPillTrigger(props: EventComposerGuestsPillProps) {
   const ctx = useProperty();
   return (
     <PropertyPill
-      aria-label="Guests"
+      aria-label={t('calendar.guests')}
       aria-expanded={ctx.editorOpen()}
       data-expanded={ctx.editorOpen() ? '' : undefined}
       class={cn(PROPERTY_TRIGGER_CLASS, 'max-w-48 overflow-hidden')}
@@ -313,7 +321,7 @@ function GuestsSheetEditor(props: {
 
   return (
     <PickerSheet.Root open={ctx.editorOpen()} onCancel={cancel}>
-      <PickerSheet.Header title="Guests" onDone={done} />
+      <PickerSheet.Header title={t('calendar.guests')} onDone={done} />
       <PickerSheet.Body>
         <GuestsEditor
           selected={shown()}
@@ -392,7 +400,7 @@ export function EventComposerLocationPill(
     >
       <Popover.Trigger
         disabled={props.disabled}
-        aria-label="Location"
+        aria-label={t('calendar.location')}
         class={cn(PROPERTY_TRIGGER_CLASS, 'max-w-48 overflow-hidden')}
       >
         <Show when={!props.hideIcon}>
@@ -405,12 +413,12 @@ export function EventComposerLocationPill(
             props.value ? 'text-current' : 'text-ink-extra-muted'
           )}
         >
-          {props.value || 'Add location'}
+          {props.value || t('calendar.addLocation')}
         </span>
         <CaretDownIcon class="size-3 shrink-0 text-ink-extra-muted" />
       </Popover.Trigger>
       <EventComposerPopoverPortal>
-        <Layer depth={3}>
+        <MenuLayer>
           <Popover.Content
             class="menu-surface z-action-menu w-72 max-w-[calc(100vw-1rem)] p-2 menu-open-animation"
             onOpenAutoFocus={(event) => {
@@ -418,19 +426,21 @@ export function EventComposerLocationPill(
               queueMicrotask(() => input?.focus());
             }}
           >
-            <Popover.Title class="sr-only">Event location</Popover.Title>
+            <Popover.Title class="sr-only">
+              {t('calendar.location')}
+            </Popover.Title>
             <input
               ref={input}
               type="text"
               value={props.value}
               onInput={(event) => props.onChange(event.currentTarget.value)}
-              placeholder="Add location..."
-              aria-label="Location"
+              placeholder={t('calendar.addLocation')}
+              aria-label={t('calendar.location')}
               disabled={props.disabled}
               class="h-8 w-full rounded-md border border-edge-muted bg-control px-2 text-sm text-ink outline-none placeholder:text-ink-placeholder focus:border-accent"
             />
           </Popover.Content>
-        </Layer>
+        </MenuLayer>
       </EventComposerPopoverPortal>
     </Popover>
   );
@@ -457,15 +467,10 @@ const NO_CONFERENCING_OPTION: EventComposerConferenceOption = {
   value: 'none',
   label: 'No meeting link',
 };
-const EXISTING_CONFERENCING_OPTION: EventComposerConferenceOption = {
-  value: 'existing',
-  label: 'Current conferencing',
-};
 
 export interface EventComposerConferencePillProps {
   provider?: 'google_meet' | 'microsoft_teams' | 'other' | null;
   value: EventEditorConferenceChoice;
-  canKeepExisting: boolean;
   macroCallsEnabled: boolean;
   onChange: (value: EventEditorConferenceChoice) => void;
   disabled?: boolean;
@@ -489,7 +494,6 @@ export function EventComposerConferencePill(
   // The provider and the existing-conferencing flag reach us through accessors
   // that read the whole event, so each one is read through its own memo.
   const provider = createMemo(() => props.provider);
-  const canKeepExisting = createMemo(() => props.canKeepExisting);
   const keepOrRemoveOnly = createMemo(() => props.keepOrRemoveOnly === true);
   const anyConferenceOptions = () => [
     ...(includesMacroCall() ? [MACRO_CALL_OPTION] : []),
@@ -498,17 +502,11 @@ export function EventComposerConferencePill(
       : provider() === null || provider() === 'other'
         ? []
         : [GOOGLE_MEET_OPTION]),
-    ...(canKeepExisting() ? [EXISTING_CONFERENCING_OPTION] : []),
     NO_CONFERENCING_OPTION,
   ];
   const options = createMemo(() =>
     keepOrRemoveOnly()
-      ? [
-          canKeepExisting()
-            ? EXISTING_CONFERENCING_OPTION
-            : MICROSOFT_TEAMS_OPTION,
-          NO_CONFERENCING_OPTION,
-        ]
+      ? [MICROSOFT_TEAMS_OPTION, NO_CONFERENCING_OPTION]
       : anyConferenceOptions()
   );
   const removed = () => keepOrRemoveOnly() && props.value === 'none';
@@ -576,7 +574,7 @@ function reminderOption(minutes: number): EventComposerSelectOption {
   if (cached) return cached;
   const option = {
     value: String(minutes),
-    label: formatReminderOffset(minutes),
+    label: formatReminderOffsetInEnglish(minutes),
   };
   REMINDER_OPTION_CACHE.set(minutes, option);
   return option;
@@ -594,7 +592,7 @@ function reminderOptions(customMinutesKey: string) {
 
 function reminderPropertyLabel(minutes: number[]) {
   if (minutes.length === 0) return 'Choose reminders';
-  if (minutes.length === 1) return formatReminderOffset(minutes[0]);
+  if (minutes.length === 1) return formatReminderOffsetInEnglish(minutes[0]);
   return `${minutes.length} notifications`;
 }
 
@@ -725,7 +723,7 @@ export function EventComposerRecurrencePill(
         disabled={!props.readOnlyReason}
       >
         <Select.Trigger
-          aria-label="Repeats"
+          aria-label={t('calendar.composerRepeats')}
           aria-readonly={props.readOnly || undefined}
           aria-describedby={props.describedBy}
           class={cn(PROPERTY_TRIGGER_CLASS, 'max-w-48')}
@@ -760,7 +758,7 @@ export function EventComposerCalendarPill(
 ) {
   return (
     <Select<EventEditorCalendarOption>
-      placeholder="Choose calendar"
+      placeholder={t('calendar.chooseCalendar')}
       options={props.options}
       value={props.value}
       onChange={(option) => {
@@ -772,7 +770,7 @@ export function EventComposerCalendarPill(
       disabled={props.disabled}
     >
       <Select.Trigger
-        aria-label="Calendar"
+        aria-label={t('calendar.composerCalendar')}
         aria-readonly={props.readOnly || undefined}
         class={cn(PROPERTY_TRIGGER_CLASS, 'w-40')}
       >
@@ -986,7 +984,7 @@ export function EventComposerDeclineMessagePill(
         <CaretDownIcon class="size-3 shrink-0 text-ink-extra-muted" />
       </Popover.Trigger>
       <EventComposerPopoverPortal>
-        <Layer depth={3}>
+        <MenuLayer>
           <Popover.Content
             class="menu-surface z-action-menu w-72 max-w-[calc(100vw-1rem)] p-2 menu-open-animation"
             onOpenAutoFocus={(event) => {
@@ -1006,7 +1004,7 @@ export function EventComposerDeclineMessagePill(
               class="h-8 w-full rounded-md border border-edge-muted bg-control px-2 text-sm text-ink outline-none placeholder:text-ink-placeholder focus:border-accent"
             />
           </Popover.Content>
-        </Layer>
+        </MenuLayer>
       </EventComposerPopoverPortal>
     </Popover>
   );

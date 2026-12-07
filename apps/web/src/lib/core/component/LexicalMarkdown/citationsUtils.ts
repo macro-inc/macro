@@ -1,7 +1,8 @@
 import { URL_PARAMS as MD_URL_PARAMS } from '@block-md/constants';
 import { URL_PARAMS as PDF_URL_PARAMS } from '@block-pdf/constants';
 import { itemToBlockName } from '@core/constant/allBlocks';
-import { useChannelsContext } from '@core/context/channels';
+import { loadedChannel, useChannelDirectory } from '@core/context/channels';
+import { settledChannelLookup } from '@queries/channel/directory';
 
 import {
   type AccessiblePreviewItem,
@@ -71,9 +72,15 @@ const createChatMentionXML = async (chatId: string) => {
   });
 };
 
-const createChannelMentionXML = (channelId: string) => {
-  const channelsContext = useChannelsContext();
-  const channel = channelsContext.channels().find((c) => c.id === channelId);
+// A cold directory reads the channel by id; a mention waits that long for it.
+const CHANNEL_MENTION_WAIT_MS = 5_000;
+
+const createChannelMentionXML = async (channelId: string) => {
+  // Read the context before the first await, while the caller's owner runs.
+  const directory = useChannelDirectory();
+  const channel = loadedChannel(
+    await settledChannelLookup(directory, channelId, CHANNEL_MENTION_WAIT_MS)
+  );
   if (!channel) {
     if (import.meta.env.DEV) {
       console.error('Could not find channel', channelId);
@@ -241,13 +248,51 @@ const splitMdCitation = (
   return { documentId, nodeId };
 };
 
+const CODE_FENCE = /^ {0,3}(`{3,}|~{3,})/;
+
+/** Markdown split into code fences and the prose between them, in order. */
+function splitCodeFences(markdown: string): { text: string; code: boolean }[] {
+  const parts: { text: string; code: boolean }[] = [];
+  let fence: string | undefined;
+  let current: string[] = [];
+  const flush = (code: boolean) => {
+    if (current.length) parts.push({ text: current.join('\n'), code });
+    current = [];
+  };
+  for (const line of markdown.split('\n')) {
+    const marker = CODE_FENCE.exec(line)?.[1];
+    if (fence === undefined && marker) {
+      flush(false);
+      fence = marker;
+      current.push(line);
+    } else if (
+      fence !== undefined &&
+      marker?.[0] === fence[0] &&
+      marker.length >= fence.length &&
+      line.trim() === marker
+    ) {
+      current.push(line);
+      flush(true);
+      fence = undefined;
+    } else {
+      current.push(line);
+    }
+  }
+  flush(fence !== undefined);
+  return parts;
+}
+
+/** Expands `[[...]]` citations in prose; code fences keep their text as written. */
 export const replaceCitations = async (input: string): Promise<string> => {
   const citationRegex = /\[\[(.*?)\]\]/g;
+  const parts = splitCodeFences(input);
 
   const citationCache = new Map<string, string>();
   // async lookups, started concurrently so the preview dataloader can batch them
   const pendingCitations = new Map<string, Promise<string>>();
-  const matches = [...input.matchAll(citationRegex)];
+  const matches = parts
+    .filter((part) => !part.code)
+    .flatMap((part) => [...part.text.matchAll(citationRegex)]);
   for (const match of matches) {
     const citation = match[1];
     if (citationCache.has(citation) || pendingCitations.has(citation)) {
@@ -278,8 +323,7 @@ export const replaceCitations = async (input: string): Promise<string> => {
       pendingCitations.set(citation, createDocumentMentionXML(itemId));
     } else if (isChannelMention(citation)) {
       const [, channelId] = citation.split(';', 2);
-      const xml = createChannelMentionXML(channelId);
-      citationCache.set(citation, xml);
+      pendingCitations.set(citation, createChannelMentionXML(channelId));
     } else if (isChatMention(citation)) {
       const [, chatId] = citation.split(';', 2);
       pendingCitations.set(citation, createChatMentionXML(chatId));
@@ -302,7 +346,14 @@ export const replaceCitations = async (input: string): Promise<string> => {
     })
   );
 
-  return input.replace(citationRegex, (_match, citation) => {
-    return citationCache.get(citation) || '';
-  });
+  return parts
+    .map((part) =>
+      part.code
+        ? part.text
+        : part.text.replace(
+            citationRegex,
+            (_match, citation) => citationCache.get(citation) || ''
+          )
+    )
+    .join('\n');
 };

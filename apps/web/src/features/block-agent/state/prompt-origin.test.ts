@@ -474,6 +474,21 @@ describe('promptOrigin', () => {
       routine({
         type: 'event',
         event: {
+          event: 'task_due',
+          task: { id: 'task-2', title: 'Renew SSL cert', markdown: '' },
+        },
+      })
+    ).toEqual({
+      lead: 'via routine',
+      place: 'Watcher',
+      tail: '· Renew SSL cert is due',
+      destination: { kind: 'task', taskId: 'task-2' },
+    });
+
+    expect(
+      routine({
+        type: 'event',
+        event: {
           event: 'email_received',
           email: {
             thread_id: 'e-1',
@@ -489,6 +504,29 @@ describe('promptOrigin', () => {
       lead: 'via routine',
       place: 'Watcher',
       tail: '· email from Acme Billing',
+      destination: { kind: 'email_thread', threadId: 'e-1' },
+    });
+
+    expect(
+      routine({
+        type: 'event',
+        event: {
+          event: 'email_labeled',
+          labels: ['Finance/Invoices'],
+          email: {
+            thread_id: 'e-1',
+            subject: 'Invoice #42',
+            from: 'Acme Billing <billing@acme.test>',
+            to: ['julia@example.com'],
+            received_at: '2026-10-15T08:15:00Z',
+            body: 'Attached.',
+          },
+        },
+      })
+    ).toEqual({
+      lead: 'via routine',
+      place: 'Watcher',
+      tail: '· labeled email from Acme Billing',
       destination: { kind: 'email_thread', threadId: 'e-1' },
     });
 

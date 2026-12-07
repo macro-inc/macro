@@ -2,7 +2,7 @@ use super::process;
 use crate::composition::workers::CrmServiceType;
 use crate::pubsub::worker_lifecycle::run_until_cancelled;
 use crate::util::redis::RedisClient;
-use email::domain::crm_population::FleetAdmission;
+use email_core::crm_population::FleetAdmission;
 use rand::Rng;
 use std::sync::Arc;
 use std::time::Duration;
@@ -34,7 +34,7 @@ pub(crate) fn context(
     use crate::outbound::crm_population::{PgPopulationMailboxes, RedisPopulationSlots, requests};
     CrmPopulationContext {
         sqs_worker: worker.clone(),
-        service: Arc::new(email::domain::crm_population::CrmPopulationService {
+        service: Arc::new(email_core::crm_population::CrmPopulationService {
             requests: requests(redis_client.clone(), sqs_client),
             slots: RedisPopulationSlots(redis_client),
             mailboxes: PgPopulationMailboxes(db),

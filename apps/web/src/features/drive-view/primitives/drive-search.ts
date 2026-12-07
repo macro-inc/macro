@@ -2,6 +2,7 @@ import {
   deserializeFacetSelection,
   normalizeFacetSelection,
 } from '@app/features/soup/filters/facets/selection';
+import type { FacetSelection } from '@app/features/soup/filters/facets/types';
 import {
   type CreateSearchParamsOptions,
   createSearchParamsCodec,
@@ -68,3 +69,11 @@ export const driveSearch = {
 } satisfies CreateSearchParamsOptions<DriveSearchParams>;
 
 export const driveSearchCodec = createSearchParamsCodec(driveSearch);
+
+/** Route search that opens Drive filtered to `facets`, for links that name a filter. */
+export const driveFacetsSearchUpdate = (facets: FacetSelection) => ({
+  [driveSearch.namespace]: driveSearchCodec.serialize({
+    ...driveSearch.defaults,
+    facets,
+  }),
+});

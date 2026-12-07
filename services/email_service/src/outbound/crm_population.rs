@@ -2,13 +2,13 @@
 
 use crate::util::redis::RedisClient;
 use crate::util::redis::backfill_write_slots::BackfillWriteSlot;
-use email::domain::crm_population::{
+use email_core::crm_population::{
     CrmPopulationRequests, CrmPopulationService, PendingContact, PendingContacts,
     PopulationMailboxes, PopulationQueue, PopulationSlots, SettledContact,
 };
-use models_email::service::backfill::PopulateCrmContactPayload;
-use models_email::service::crm_population::CrmPopulationMessage;
-use models_email::service::link::Link;
+use email_types::service::backfill::PopulateCrmContactPayload;
+use email_types::service::crm_population::CrmPopulationMessage;
+use email_types::service::link::Link;
 use uuid::Uuid;
 
 /// Pending entries in the email service's Redis.

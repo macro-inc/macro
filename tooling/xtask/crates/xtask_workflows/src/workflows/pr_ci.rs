@@ -2,7 +2,10 @@
 //! label instead of on every push. Generated into `pr-ci.yml`.
 //!
 //! `start` removes the label, so adding it again runs CI again, and checks that
-//! the merge commit GitHub built holds the PR head. The check workflows run as
+//! the merge commit GitHub built holds the PR head. A request on a head that
+//! already passed keeps the pass and runs nothing, unless the head is a merge
+//! train branch (`train/`), the run is a re-run, or the previous request was
+//! such a repeat: adding the label twice forces a run. The check workflows run as
 //! reusable workflows; the path-filtered ones only when their files changed.
 //! `CI gate` then sets the [`GATE_CONTEXT`] commit status on the PR head, which
 //! `main` requires: a new push has no status until CI runs on it.
@@ -32,15 +35,20 @@ use gh_workflow::{
 use xtask_paths::RepoGlob;
 
 use crate::workflows::actions::{
-    CallCargoDeny, CallCargoWorkspaceDependencyCheck, CallCheckGenerated, CallCheckNodeModulesNix,
-    CallCheckTauriLockfiles, CallCodeCheckCloudStorage, CallCodeCheckConventions,
-    CallCodeCheckInfra, CallObservabilityAws, CallObservabilityCluster, CallObservabilityImage,
-    CallSdkCheck, CallTestMacrodUpdate, CallWebAppCheckMain, DornyPathsFilter,
+    CallCargoDeny, CallCargoWorkspaceDependencyCheck, CallCheckDeployNixSources,
+    CallCheckGenerated, CallCheckNodeModulesNix, CallCheckTauriLockfiles,
+    CallCheckTeammateRuntimeVersion, CallCodeCheckAnalyticsProxy, CallCodeCheckCloudStorage,
+    CallCodeCheckConventions, CallCodeCheckInfra, CallCodeCheckRepository,
+    CallCodeCheckTranscription, CallDesktopCheck, CallObservabilityAws, CallObservabilityCluster,
+    CallObservabilityImage, CallSdkCheck, CallTestMacroBoxVm, CallTestMacrodUpdate,
+    CallWebAppCheckMain, DornyPathsFilter,
 };
 use crate::workflows::{
-    cargo_deny, cargo_workspace_dependency_check, check_generated, check_node_modules_nix,
-    check_tauri_lockfiles, code_check_conventions, code_check_infra, observability_aws,
-    observability_cluster, observability_image, runners, sdk_check, steps, test_macrod_update,
+    cargo_deny, cargo_workspace_dependency_check, check_deploy_nix_sources, check_generated,
+    check_node_modules_nix, check_tauri_lockfiles, check_teammate_runtime_version,
+    code_check_analytics_proxy, code_check_conventions, code_check_infra, code_check_transcription,
+    desktop_check, observability_aws, observability_cluster, observability_image, runners,
+    sdk_check, steps, test_macro_box_vm, test_macrod_update,
 };
 
 #[cfg(test)]
@@ -73,6 +81,17 @@ pub const GATE_JOB: &str = "CI gate";
 const START: JobHandle<()> = JobHandle::new("start", ());
 /// The path filter in [`START`]; one output per path-filtered call.
 const FILTER: StepHandle<()> = StepHandle::new("filter", ());
+/// The request step in [`START`]; its `run` output is `false` when the head
+/// already passed and the request repeats that pass (`repeatOfPass` in
+/// `ci_gate.ts`), so nothing runs and the pass stands.
+const TAKE: StepHandle<()> = StepHandle::new("take", ());
+/// [`START`]'s output saying whether the checks run.
+const RUN_OUTPUT: &str = "run";
+
+/// Whether [`START`] decided the checks run.
+fn checks_run() -> Expr<Bool> {
+    needs(START.id()).output(RUN_OUTPUT).is_true()
+}
 
 /// A check workflow `PR CI` calls.
 struct Call {
@@ -83,92 +102,162 @@ struct Call {
     workflow: fn() -> CallJob,
     /// Files that make it run; `None` runs it on every request.
     paths: Option<&'static [RepoGlob<'static>]>,
+    /// Whether `CI gate` waits for it. A call outside the gate still runs and
+    /// shows its checks on the PR, but cannot block merging.
+    gating: bool,
 }
 
 const CALLS: &[Call] = &[
     Call {
         id: "cloud-storage",
         name: "Cloud Storage",
-        workflow: || CallCodeCheckCloudStorage::new().job(),
+        workflow: || CallCodeCheckCloudStorage::new().job().inherit_secrets(),
         paths: None,
+        gating: true,
     },
     Call {
         id: "web-app",
         name: "Web App",
-        workflow: || CallWebAppCheckMain::new().job(),
+        workflow: || CallWebAppCheckMain::new().job().inherit_secrets(),
         paths: None,
+        gating: true,
+    },
+    Call {
+        id: "analytics-proxy",
+        name: "Analytics Proxy",
+        workflow: || CallCodeCheckAnalyticsProxy::new().job(),
+        paths: Some(code_check_analytics_proxy::PATHS),
+        gating: true,
+    },
+    Call {
+        id: "transcription",
+        name: "Transcription agent",
+        workflow: || CallCodeCheckTranscription::new().job(),
+        paths: Some(code_check_transcription::PATHS),
+        gating: true,
     },
     Call {
         id: "infra",
         name: "Infra",
-        workflow: || CallCodeCheckInfra::new().job(),
+        workflow: || CallCodeCheckInfra::new().job().inherit_secrets(),
         paths: Some(code_check_infra::PATHS),
+        gating: true,
+    },
+    Call {
+        id: "repository-checks",
+        name: "Repository checks",
+        workflow: || CallCodeCheckRepository::new().job(),
+        paths: None,
+        gating: true,
     },
     Call {
         id: "conventions",
         name: "Conventions",
-        workflow: || CallCodeCheckConventions::new().job(),
+        workflow: || CallCodeCheckConventions::new().job().inherit_secrets(),
         paths: Some(code_check_conventions::PATHS),
+        gating: true,
     },
     Call {
         id: "cargo-deny",
         name: "cargo deny",
-        workflow: || CallCargoDeny::new().job(),
+        workflow: || CallCargoDeny::new().job().inherit_secrets(),
         paths: Some(cargo_deny::PATHS),
+        gating: true,
     },
     Call {
         id: "workspace-dependencies",
         name: "Workspace dependencies",
-        workflow: || CallCargoWorkspaceDependencyCheck::new().job(),
+        workflow: || {
+            CallCargoWorkspaceDependencyCheck::new()
+                .job()
+                .inherit_secrets()
+        },
         paths: Some(cargo_workspace_dependency_check::PATHS),
+        gating: true,
     },
     Call {
         id: "generated-workflows",
         name: "Generated workflows",
-        workflow: || CallCheckGenerated::new().job(),
+        workflow: || CallCheckGenerated::new().job().inherit_secrets(),
         paths: Some(check_generated::PATHS),
+        gating: true,
     },
     Call {
         id: "node-modules-nix",
         name: "node_modules nix",
-        workflow: || CallCheckNodeModulesNix::new().job(),
+        workflow: || CallCheckNodeModulesNix::new().job().inherit_secrets(),
         paths: Some(check_node_modules_nix::PATHS),
+        gating: true,
+    },
+    Call {
+        id: "deploy-nix-sources",
+        name: "Deploy nix sources",
+        workflow: || CallCheckDeployNixSources::new().job().inherit_secrets(),
+        paths: Some(check_deploy_nix_sources::PATHS),
+        gating: true,
     },
     Call {
         id: "tauri-lockfiles",
         name: "Tauri lockfiles",
-        workflow: || CallCheckTauriLockfiles::new().job(),
+        workflow: || CallCheckTauriLockfiles::new().job().inherit_secrets(),
         paths: Some(check_tauri_lockfiles::PATHS),
+        gating: true,
+    },
+    Call {
+        id: "teammate-runtime-version",
+        name: "Teammate runtime version",
+        workflow: || CallCheckTeammateRuntimeVersion::new().job(),
+        paths: Some(check_teammate_runtime_version::PATHS),
+        gating: true,
+    },
+    Call {
+        id: "desktop",
+        name: "Desktop app",
+        workflow: || CallDesktopCheck::new().job().inherit_secrets(),
+        paths: Some(desktop_check::PATHS),
+        gating: true,
     },
     Call {
         id: "sdk",
         name: "SDK",
-        workflow: || CallSdkCheck::new().job(),
+        workflow: || CallSdkCheck::new().job().inherit_secrets(),
         paths: Some(sdk_check::PATHS),
+        gating: true,
     },
     Call {
         id: "observability-aws",
         name: "Observability AWS layer",
-        workflow: || CallObservabilityAws::new().job(),
+        workflow: || CallObservabilityAws::new().job().inherit_secrets(),
         paths: Some(observability_aws::PATHS),
+        gating: true,
     },
     Call {
         id: "observability-image",
         name: "Observability image",
-        workflow: || CallObservabilityImage::new().job(),
+        workflow: || CallObservabilityImage::new().job().inherit_secrets(),
         paths: Some(observability_image::PATHS),
+        gating: true,
     },
     Call {
         id: "observability-cluster",
         name: "Observability cluster",
-        workflow: || CallObservabilityCluster::new().job(),
+        workflow: || CallObservabilityCluster::new().job().inherit_secrets(),
         paths: Some(observability_cluster::PATHS),
+        gating: true,
+    },
+    Call {
+        id: "macro-box-vm",
+        name: "Macro box VM tests",
+        workflow: || CallTestMacroBoxVm::new().job(),
+        paths: Some(test_macro_box_vm::PATHS),
+        gating: true,
     },
     Call {
         id: "macrod-update",
         name: "macrod update",
-        workflow: || CallTestMacrodUpdate::new().job(),
+        workflow: || CallTestMacrodUpdate::new().job().inherit_secrets(),
         paths: Some(test_macrod_update::PATHS),
+        gating: true,
     },
 ];
 
@@ -252,9 +341,13 @@ fn start() -> Job {
         })
         .add_step(
             with_pull_request(gate_step("Take the request", "start"))
-                .add_env(("MERGE_SHA", github().sha())),
+                .add_env(("MERGE_SHA", github().sha()))
+                .add_env(("HEAD_REF", github().event::<Str>("pull_request.head.ref")))
+                .add_env(("RUN_ATTEMPT", github().run_attempt()))
+                .id(TAKE.id()),
         )
-        .add_step(paths_filter());
+        .add_step(paths_filter())
+        .add_output(RUN_OUTPUT, steps(TAKE.id()).output(RUN_OUTPUT));
 
     CALLS
         .iter()
@@ -286,29 +379,33 @@ fn paths_filter() -> Step<Use> {
 }
 
 fn call_job(call: &Call) -> CallJob {
-    let job = (call.workflow)()
-        .name(call.name)
-        .add_needs(START)
-        .inherit_secrets();
+    let job = (call.workflow)().name(call.name).add_needs(START);
 
     match call.paths {
-        Some(_) => job.cond(needs(START.id()).output(&output_name(call)).is_true()),
-        None => job,
+        Some(_) => {
+            job.cond(checks_run().and(needs(START.id()).output(&output_name(call)).is_true()))
+        }
+        None => job.cond(checks_run()),
     }
 }
 
-/// Runs unless the run was cancelled (a newer request superseded it) or was
-/// never a request. A skipped call is a path filter that didn't match.
+/// Runs unless the run was cancelled (a newer request superseded it), was
+/// never a request, or repeated a pass (start kept that status). A skipped
+/// call is a path filter that didn't match.
 fn gate() -> Job {
     let needed = std::iter::once(START.id())
-        .chain(CALLS.iter().map(|call| call.id))
+        .chain(CALLS.iter().filter(|call| call.gating).map(|call| call.id))
         .map(str::to_string)
         .collect::<Vec<_>>();
 
     Job::default()
         .name(GATE_JOB)
         .needs(needed)
-        .cond((!cancelled()).and(START.result().ne("skipped")))
+        .cond(
+            (!cancelled())
+                .and(START.result().ne("skipped"))
+                .and(START.result().ne("success").or(checks_run())),
+        )
         .runs_on(runners::Runner::TinyNoCache.to_string())
         .timeout_minutes(5u32)
         .permissions(Permissions {

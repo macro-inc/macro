@@ -1,3 +1,4 @@
+import { quickAccessMemberAddresses } from '@core/context/quickAccess/entity-search';
 import { emailToMacroId } from '@core/user/macroId';
 import { deepEqual } from '@core/util/compareUtils';
 import {
@@ -6,7 +7,11 @@ import {
   NAME_STARTS_WITH_QUERY_RANK,
 } from '@core/util/freshSort';
 import { ANY_SCRIPT_FUZZY_OPTIONS } from '@core/util/fuzzy';
-import { normalizeNameText, startsWordsOf } from '@core/util/name-match-score';
+import {
+  nameQuery,
+  normalizeNameText,
+  startsWordsOf,
+} from '@core/util/name-match-score';
 import { preservePersonOrder } from '@core/util/ordered-window';
 import { crmContactEmailKey } from '@entity/types/entity';
 import uFuzzy from '@leeoniya/ufuzzy';
@@ -37,17 +42,66 @@ function displayName(item: CommandMenuItem): string {
 }
 
 /**
+ * Queries up to this many characters are short. The menu lists its best
+ * commands first for them, and three letters are often a verb that starts
+ * other commands ("set", "add").
+ */
+export const SHORT_QUERY_LENGTH = 3;
+
+/**
  * A command's label is a verb and what it acts on ("Go to Settings", "Change
- * theme"), and people type the latter. A label ending in the query from a
- * later word names the command after it: it ranks under exact names and above
- * names that only start with the query. A later word starting with the query
- * ranks with names starting with it.
+ * theme"), and people type the latter. A query from a later word to the end
+ * of the label names the command after it, as does a query longer than short
+ * that reaches into its last word ("sett" for "Go to Settings"): it ranks
+ * under exact names and above names that only start with the query. Any
+ * other later word starting with the query ranks with names starting with it.
  */
 function commandNameRank(label: string, term: string): number {
   if (!term) return 0;
   const name = normalizeNameText(label);
-  if (name.endsWith(` ${term}`)) return 2;
-  return name.includes(` ${term}`) ? 1 : 0;
+  const at = name.lastIndexOf(` ${term}`);
+  if (at < 0) return 0;
+  const end = at + 1 + term.length;
+  if (end === name.length) return 2;
+  const intoLastWord = end > name.lastIndexOf(' ') + 1;
+  return intoLastWord && term.length > SHORT_QUERY_LENGTH ? 2 : 1;
+}
+
+/**
+ * A command's keywords of several words are other names for its action
+ * ("sign out" for Logout). A query that is one of them in full ranks the
+ * command with names starting with the query, above names that only contain
+ * its words. A one-word keyword ("make", "note") only helps find the command.
+ */
+function commandKeywordRank(
+  keywords: readonly string[] | undefined,
+  term: string
+): number {
+  if (!term.includes(' ') || !keywords) return 0;
+  return keywords.some((keyword) => normalizeNameText(keyword) === term)
+    ? NAME_STARTS_WITH_QUERY_RANK
+    : 0;
+}
+
+/** The verbs every create command lists as keywords for "Create". */
+const CREATE_VERBS: ReadonlySet<string> = new Set(['new', 'make', 'add']);
+
+/**
+ * A query of a create verb the command lists followed by later words of its
+ * label ("new task" for Create task) names the command as those words alone
+ * would. Other one-word keywords are nouns ("survey", "video") that only help
+ * find the command.
+ */
+function commandVerbKeywordRank(
+  label: string,
+  keywords: readonly string[] | undefined,
+  term: string
+): number {
+  const space = term.indexOf(' ');
+  if (!keywords || space < 0) return 0;
+  const verb = term.slice(0, space);
+  if (!CREATE_VERBS.has(verb) || !keywords.includes(verb)) return 0;
+  return commandNameRank(label, term.slice(space + 1));
 }
 
 function compareRecency(left: CommandMenuItem, right: CommandMenuItem) {
@@ -242,7 +296,9 @@ export function rankCommandSearchItems<T extends CommandMenuItem>(
     viewerId?: string;
   }
 ): T[] {
-  const term = normalizeNameText(query);
+  // Prepared once: each row would otherwise normalize the query again.
+  const prepared = nameQuery(query);
+  const term = prepared.term;
   const search = createFreshSearch<T>({
     config: {
       ...NAME_MATCH_RANKING,
@@ -260,6 +316,10 @@ export function rankCommandSearchItems<T extends CommandMenuItem>(
     isDmItem: (item) => item.bucket === 'dm',
     isPersonItem: (item) => item.bucket === 'dm' || item.bucket === 'person',
     getTimestamp: (item) => item.timestamps,
+    getMemberAddresses: (item) =>
+      item.kind === 'entity'
+        ? quickAccessMemberAddresses(item, options.viewerId)
+        : [],
   });
 
   const commands = items.filter((item) => item.kind === 'command');
@@ -313,7 +373,7 @@ export function rankCommandSearchItems<T extends CommandMenuItem>(
     const teamOffset = outside(item) ? 0 : 3;
     const startsWords =
       nameMatchRank >= NAME_STARTS_WITH_QUERY_RANK ||
-      startsWordsOf(displayName(item), term);
+      startsWordsOf(displayName(item), prepared);
     if (!startsWords) return teamOffset;
     return teamOffset + (stranger ? 1 : 2);
   };
@@ -326,7 +386,13 @@ export function rankCommandSearchItems<T extends CommandMenuItem>(
         result.item.kind === 'command'
           ? Math.max(
               result.nameMatchRank,
-              commandNameRank(displayName(result.item), term)
+              commandNameRank(displayName(result.item), term),
+              commandKeywordRank(result.item.data.keywords, term),
+              commandVerbKeywordRank(
+                displayName(result.item),
+                result.item.data.keywords,
+                term
+              )
             )
           : result.nameMatchRank;
       const stranger = isStranger(result.item);

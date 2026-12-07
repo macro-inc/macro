@@ -28,6 +28,12 @@ export async function mentionPerson(
   await view.page.getByText(email, { exact: true }).click();
 }
 
+/** The rows the open @ menu lists of one kind: a person (`user`), a
+ * conversation (`channel`, `dm`), and so on. */
+export function mentionRows(page: Page, kind: string): Locator {
+  return page.locator(`[data-mention-item="${kind}"]`);
+}
+
 /** The chips in a message that name a person. */
 export function personMentions(message: Locator): Locator {
   return message.locator('[data-message-content] [data-user-mention]');

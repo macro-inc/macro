@@ -6,6 +6,7 @@ import {
   type EditorThemeClasses,
   type LexicalEditor,
   type LexicalNode,
+  type LexicalUpdateJSON,
   type NodeKey,
   type SerializedLexicalNode,
   type Spread,
@@ -95,6 +96,18 @@ export class ContactMentionNode extends DecoratorNode<
     return node;
   }
 
+  updateFromJSON(
+    serializedNode: LexicalUpdateJSON<SerializedContactMentionNode>
+  ): this {
+    const self = super.updateFromJSON(serializedNode);
+    self.__contactId = serializedNode.contactId;
+    self.__name = serializedNode.name;
+    self.__emailOrDomain = serializedNode.emailOrDomain;
+    self.__isCompany = serializedNode.isCompany;
+    self.__mentionUuid = serializedNode.mentionUuid ?? undefined;
+    return self;
+  }
+
   exportJSON(): SerializedContactMentionNode {
     return {
       ...super.exportJSON(),
@@ -152,7 +165,8 @@ export class ContactMentionNode extends DecoratorNode<
             const isCompany =
               domNode.getAttribute('data-is-company') === 'true';
 
-            if (contactId && name && emailOrDomain) {
+            // A company without a domain carries an empty one.
+            if (contactId && name && emailOrDomain !== null) {
               const node = $createContactMentionNode({
                 contactId,
                 name,
@@ -170,44 +184,11 @@ export class ContactMentionNode extends DecoratorNode<
   }
 
   private formatDisplayName(): string {
-    // For companies, show the domain
-    if (this.__isCompany) {
-      return this.__emailOrDomain;
-    }
-
-    // For persons, format the name properly
-    let name = this.__name.trim();
-
-    // Check if name is in "LastName, FirstName [MiddleInitial]" format
-    if (name.includes(',')) {
-      const parts = name.split(',').map((p) => p.trim());
-      if (parts.length === 2) {
-        const lastName = parts[0];
-        const firstAndMiddle = parts[1];
-
-        // Parse first name and middle initial
-        const nameParts = firstAndMiddle.split(/\s+/);
-        const firstName = nameParts[0];
-
-        // Handle middle initials (with or without periods)
-        const middleInitials = nameParts
-          .slice(1)
-          .filter((p) => p.length <= 2 || (p.length === 3 && p.endsWith('.')))
-          .map((p) => p.replace('.', ''))
-          .join(' ');
-
-        // Format as "FirstName [MiddleInitial] LastName"
-        name = middleInitials
-          ? `${firstName} ${middleInitials} ${lastName}`
-          : `${firstName} ${lastName}`;
-      }
-    }
-
-    // Capitalize each word properly
-    return name
-      .split(/\s+/)
-      .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
-      .join(' ');
+    return contactMentionDisplayName({
+      name: this.__name,
+      emailOrDomain: this.__emailOrDomain,
+      isCompany: this.__isCompany,
+    });
   }
 
   exportDOM() {
@@ -307,4 +288,48 @@ export function $isContactMentionNode(
   node: ContactMentionNode | LexicalNode | null | undefined
 ): node is ContactMentionNode {
   return node instanceof ContactMentionNode;
+}
+
+/** A chip's text: the person's name, or the company's domain, else its name. */
+export function contactMentionDisplayName(
+  mention: Pick<ContactMentionInfo, 'name' | 'emailOrDomain' | 'isCompany'>
+): string {
+  // For companies, show the domain
+  if (mention.isCompany) {
+    return mention.emailOrDomain || mention.name;
+  }
+
+  // For persons, format the name properly
+  let name = mention.name.trim();
+
+  // Check if name is in "LastName, FirstName [MiddleInitial]" format
+  if (name.includes(',')) {
+    const parts = name.split(',').map((p) => p.trim());
+    if (parts.length === 2) {
+      const lastName = parts[0];
+      const firstAndMiddle = parts[1];
+
+      // Parse first name and middle initial
+      const nameParts = firstAndMiddle.split(/\s+/);
+      const firstName = nameParts[0];
+
+      // Handle middle initials (with or without periods)
+      const middleInitials = nameParts
+        .slice(1)
+        .filter((p) => p.length <= 2 || (p.length === 3 && p.endsWith('.')))
+        .map((p) => p.replace('.', ''))
+        .join(' ');
+
+      // Format as "FirstName [MiddleInitial] LastName"
+      name = middleInitials
+        ? `${firstName} ${middleInitials} ${lastName}`
+        : `${firstName} ${lastName}`;
+    }
+  }
+
+  // Capitalize each word properly
+  return name
+    .split(/\s+/)
+    .map((word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase())
+    .join(' ');
 }

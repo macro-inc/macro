@@ -15,15 +15,19 @@ vi.mock('./platform', async (importOriginal) => ({
   getNativeMobilePlatform: native.mobilePlatform,
 }));
 
+import { createRoot, createSignal } from 'solid-js';
 import {
+  createAutomaticReloadHold,
   hasAutomaticReloadHolds,
   holdAutomaticReload,
+  onAutomaticReloadHoldsReleased,
   pendingWebUpdate,
   promptReloadForFailedLoad,
   type ReloadOnce,
   type ReloadPage,
   recoverFromFailedLoad,
   reloadForNewerBuild,
+  reloadForSupersededCache,
   resetReloadForNewerBuildForTests,
   syncNativeReloadHold,
 } from './reloadForNewerBuild';
@@ -252,6 +256,37 @@ describe('reloadForNewerBuild', () => {
   });
 });
 
+describe('reloadForSupersededCache', () => {
+  beforeEach(() => {
+    resetReloadForNewerBuildForTests();
+  });
+
+  it('reloads by itself once per build, and offers it again whenever asked', () => {
+    const claimed = new Set<string>();
+    const once: ReloadOnce = {
+      claim: (build) => !claimed.has(build) && !!claimed.add(build),
+    };
+    const first = fakePage({ hidden: true, offline: false });
+    reloadForSupersededCache(first.page, once, 'build-a');
+    expect(first.page.reload).toHaveBeenCalledOnce();
+
+    // The server still serves this build: the tab is back where it was.
+    resetReloadForNewerBuildForTests();
+    const back = fakePage({ hidden: true, offline: false });
+    reloadForSupersededCache(back.page, once, 'build-a');
+    back.hide();
+    expect(back.page.reload).not.toHaveBeenCalled();
+    expect(back.prompts).toHaveLength(1);
+    back.prompts[0]?.();
+    expect(back.page.reload).toHaveBeenCalledOnce();
+
+    resetReloadForNewerBuildForTests();
+    const next = fakePage({ hidden: true, offline: false });
+    reloadForSupersededCache(next.page, once, 'build-b');
+    expect(next.page.reload).toHaveBeenCalledOnce();
+  });
+});
+
 describe('promptReloadForFailedLoad', () => {
   beforeEach(() => {
     resetReloadForNewerBuildForTests();
@@ -397,5 +432,45 @@ describe('recoverFromFailedLoad', () => {
     } finally {
       unavailable.mockRestore();
     }
+  });
+});
+
+describe('reload holds for unsaved work', () => {
+  beforeEach(() => resetReloadForNewerBuildForTests());
+
+  it('holds while the work is unsaved and until its owner goes', () => {
+    const [dirty, setDirty] = createSignal(false);
+    const dispose = createRoot((dispose) => {
+      createAutomaticReloadHold(dirty);
+      return dispose;
+    });
+    expect(hasAutomaticReloadHolds()).toBe(false);
+    setDirty(true);
+    expect(hasAutomaticReloadHolds()).toBe(true);
+    setDirty(false);
+    expect(hasAutomaticReloadHolds()).toBe(false);
+    setDirty(true);
+    dispose();
+    expect(hasAutomaticReloadHolds()).toBe(false);
+  });
+
+  it('tells listeners when the last hold is released, once per release', async () => {
+    const released = vi.fn();
+    const stop = onAutomaticReloadHoldsReleased(released);
+    const first = holdAutomaticReload();
+    const second = holdAutomaticReload();
+    first();
+    await Promise.resolve();
+    expect(released).not.toHaveBeenCalled();
+    second();
+    second();
+    // Later, outside the code that released it.
+    expect(released).not.toHaveBeenCalled();
+    await Promise.resolve();
+    expect(released).toHaveBeenCalledOnce();
+    stop();
+    holdAutomaticReload()();
+    await Promise.resolve();
+    expect(released).toHaveBeenCalledOnce();
   });
 });

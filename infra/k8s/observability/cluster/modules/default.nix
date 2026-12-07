@@ -10,6 +10,9 @@
     # its own NetworkPolicies (see platform/observability-namespace.nix).
     ./grafana.nix
     ./ingest.nix
+    ./derived-metrics
+    ./cloudwatch-metrics
+    ./sampler
     ./edge.nix
   ];
 }

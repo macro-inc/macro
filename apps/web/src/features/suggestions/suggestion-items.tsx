@@ -112,7 +112,7 @@ function SourceLabel(props: SourceProps) {
  */
 function Source(props: SourceProps) {
   return (
-    <Suspense>
+    <Suspense fallback={null}>
       <SourceLabel {...props} />
     </Suspense>
   );

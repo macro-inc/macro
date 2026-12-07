@@ -1,0 +1,18 @@
+id: tsx-test-no-module-mocking
+valid:
+  - |
+    import { render, screen } from '@solidjs/testing-library';
+    import { Button } from './Button';
+    render(() => <Button onClick={vi.fn()}>Save</Button>);
+  - |
+    const onSelect = vi.fn();
+    expect(onSelect).toHaveBeenCalledTimes(1);
+invalid:
+  - |
+    vi.mock('@components/app/sidebar', () => ({ Sidebar: () => null }));
+  - |
+    vi.doMock('./child-view', () => ({ ChildView: () => null }));
+  - |
+    jest.mock('./hook', () => ({ useHook: () => null }));
+  - |
+    jest.unstable_mockModule('./service', () => ({ run: () => null }));

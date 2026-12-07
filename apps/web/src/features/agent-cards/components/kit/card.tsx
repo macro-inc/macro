@@ -14,6 +14,13 @@ import {
 export type CardWidth = 'compact' | 'standard' | 'wide';
 
 /**
+ * Where a card sits, which picks its surface: `chat` (an agent chat or
+ * dialog) is filled at depth 3; `message` (a channel or DM message) is the
+ * raised card surface, full width on a phone.
+ */
+export type CardPlacement = 'chat' | 'message';
+
+/**
  * How tall a card is. `auto` grows with its content; a fixed height is both a
  * ceiling and a floor - the header and footer pin, the body clips under a
  * fade, and the footer says what is hidden.
@@ -46,8 +53,9 @@ function useCard(): CardState | undefined {
 
 /**
  * The one shell every agent card uses: the app's `Card` from `@ui`, filled at
- * depth 3 as the routine and For you cards are. Compose the inside from its
- * parts: `Card.Header` with an `Item`, `CardBody`, `CardFooter`.
+ * depth 3 as every card in an agent chat is, or raised in a message. Compose
+ * the inside from its parts: `CardHeader` (or `CardSingle`), `CardBody`,
+ * `CardActions`, `CardStatusLine`, `CardFooter`.
  *
  * A card with `onOpen` opens its item from anywhere on it: a button covers
  * the card, so it must hold no other controls.
@@ -56,6 +64,8 @@ export function Card(
   props: ParentProps<{
     width?: CardWidth;
     height?: CardHeight;
+    /** Defaults to `chat`. */
+    placement?: CardPlacement;
     /** The item is out of reach: no access, or gone. */
     muted?: boolean;
     /** Focused or chosen. */
@@ -86,8 +96,8 @@ export function Card(
   return (
     <CardContext.Provider value={state}>
       <UiCard
-        variant="filled"
-        depth={3}
+        variant={props.placement === 'message' ? 'raised' : 'filled'}
+        depth={props.placement === 'message' ? undefined : 3}
         role={props.region ? 'region' : undefined}
         aria-label={props.region}
         aria-busy={props.busy || undefined}
@@ -96,6 +106,7 @@ export function Card(
           'group/card w-full overflow-hidden',
           'transition-[opacity,translate,border-color] duration-300 ease-out starting:translate-y-1 starting:opacity-0',
           WIDTHS[props.width ?? 'compact'],
+          props.placement === 'message' && 'mobile:max-w-none',
           props.selected &&
             'border-accent/40 shadow-[0_0_0_3px_var(--color-accent-bg)]',
           props.muted && 'opacity-70',
@@ -250,6 +261,60 @@ export function CardHiddenCount(props: {
         Show all {props.total}
       </Button>
     </Show>
+  );
+}
+
+/**
+ * A card's header row, `Card.Header` holding an `Item`: what the card is
+ * about (an icon or tile), its title, and one line under it naming its kind
+ * and what else matters (`Email thread · 3 people · 3:04 PM`). Both lines
+ * truncate, so the header keeps one height.
+ */
+export function CardHeader(props: {
+  media: JSX.Element;
+  title: JSX.Element;
+  /** What the item is: `Email thread`, `Routine`. */
+  kind?: JSX.Element;
+  /** The rest of the line, after the kind. */
+  meta?: JSX.Element;
+  trailing?: JSX.Element;
+}) {
+  return (
+    <UiCard.Header>
+      <Item class="gap-3 border-0 p-0">
+        {props.media}
+        <Item.Content class="gap-0">
+          <UiCard.Title class="truncate" data-card-title>
+            {props.title}
+          </UiCard.Title>
+          <Show when={props.kind || props.meta}>
+            <UiCard.Description class="truncate">
+              {props.kind}
+              <Show when={props.kind && props.meta}>{' · '}</Show>
+              {props.meta}
+            </UiCard.Description>
+          </Show>
+        </Item.Content>
+        <Show when={props.trailing}>
+          <Item.Actions>{props.trailing}</Item.Actions>
+        </Show>
+      </Item>
+    </UiCard.Header>
+  );
+}
+
+/**
+ * One line about where the card's item stands, last in the card:
+ * `Answered by Ada · 2m ago`. It truncates rather than wraps.
+ */
+export function CardStatusLine(props: ParentProps<{ class?: string }>) {
+  return (
+    <UiCard.Metadata
+      class={cn('block truncate px-3 pb-3', props.class)}
+      data-card-status
+    >
+      {props.children}
+    </UiCard.Metadata>
   );
 }
 

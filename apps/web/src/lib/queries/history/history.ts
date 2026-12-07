@@ -1,6 +1,8 @@
 import { useIsAuthenticated } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { catchToResult, throwOnErr } from '@core/util/result';
+import { recordExternalWrite } from '@graphql-cache/exchange/external-writes';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { type MutationCallbacks, withCallbacks } from '@queries/utils';
 import {
   type HistoryItemType,
@@ -25,9 +27,11 @@ import { queryClient } from '../client';
 import { subscribeToVisibleCacheChanges } from '../subscribe-to-visible-cache-changes';
 import { intervalWhileRead } from '../visible-refresh';
 import {
+  crmViewTypename,
   HISTORY_SEARCH_BUCKETS,
   loadHistoryViewItem,
   readCachedGraphqlHistoryItems,
+  stampCachedCrmView,
   stampCachedHistoryView,
 } from './graphql';
 import { historyKeys } from './keys';
@@ -221,10 +225,28 @@ type UpsertToHistoryContext = {
  */
 async function listViewInCachedHistory(
   params: UpsertToHistoryParams,
-  upserted: Promise<unknown>
+  upserted: Promise<unknown>,
+  generation: string
 ): Promise<void> {
   const cacheHost = getGraphqlSoupCacheHost();
   if (!cacheHost || cacheHost.disabled) return;
+  // CRM records are not in history, but CRM lists order by the view. Stamp
+  // it once the server has recorded it, so a failed write moves no record,
+  // with the time it was sent, so views keep the order the server got them.
+  const crmTypename = crmViewTypename(params.itemType);
+  if (crmTypename) {
+    const viewedAt = new Date().toISOString();
+    const recorded = await upserted.then(
+      () => true,
+      () => false
+    );
+    // A view answered after the session changed belongs to the old one.
+    if (!recorded || !cacheSessionGeneration.isCurrent(generation)) return;
+    // A list read sent before the view must not overwrite the stamp.
+    recordExternalWrite(cacheHost, [crmTypename]);
+    await stampCachedCrmView(cacheHost, { ...params, viewedAt }, generation);
+    return;
+  }
   const viewed = await stampCachedHistoryView(
     cacheHost,
     { ...params, viewedAt: new Date().toISOString() },
@@ -256,63 +278,82 @@ async function listViewInCachedHistory(
   });
 }
 
+type UpsertToHistoryCallbacks = MutationCallbacks<
+  void,
+  Error,
+  UpsertToHistoryParams,
+  UpsertToHistoryContext
+>;
+
+async function upsertToHistory(params: UpsertToHistoryParams): Promise<void> {
+  const generation = cacheSessionGeneration.capture();
+  const upserted = throwOnErr(
+    async () =>
+      await storageServiceClient.upsertItemToUserHistory({
+        itemId: params.itemId,
+        itemType: params.itemType,
+      })
+  );
+  fireAndForget(
+    listViewInCachedHistory(params, upserted, generation),
+    'history-cached-view'
+  );
+  await upserted;
+}
+
+const UPSERT_TO_HISTORY_CALLBACKS: UpsertToHistoryCallbacks = {
+  onMutate: async () => {
+    await queryClient.cancelQueries({
+      queryKey: historyQueryOptions.queryKey,
+    });
+
+    const previousData = getHistoryItems();
+
+    return { previousData };
+  },
+  onError: (_err, _params, context) => {
+    if (context?.previousData) {
+      setHistoryData(context.previousData);
+    }
+  },
+  onSettled: () => {
+    queryClient.invalidateQueries({
+      queryKey: historyQueryOptions.queryKey,
+    });
+  },
+};
+
+function upsertToHistoryMutationOptions(callbacks?: UpsertToHistoryCallbacks) {
+  return {
+    mutationFn: upsertToHistory,
+    ...withCallbacks(UPSERT_TO_HISTORY_CALLBACKS, callbacks),
+  };
+}
+
 export function useUpsertToHistoryMutation(
-  callbacks?: MutationCallbacks<
-    void,
-    Error,
-    UpsertToHistoryParams,
-    UpsertToHistoryContext
-  >,
+  callbacks?: UpsertToHistoryCallbacks,
   client?: Accessor<QueryClient>
 ) {
-  return useMutation(
-    () => ({
-      mutationFn: async (params: UpsertToHistoryParams) => {
-        const upserted = throwOnErr(
-          async () =>
-            await storageServiceClient.upsertItemToUserHistory({
-              itemId: params.itemId,
-              itemType: params.itemType,
-            })
-        );
-        fireAndForget(
-          listViewInCachedHistory(params, upserted),
-          'history-cached-view'
-        );
-        await upserted;
-      },
-      ...withCallbacks<
-        void,
-        Error,
-        UpsertToHistoryParams,
-        UpsertToHistoryContext
-      >(
-        {
-          onMutate: async () => {
-            await queryClient.cancelQueries({
-              queryKey: historyQueryOptions.queryKey,
-            });
+  return useMutation(() => upsertToHistoryMutationOptions(callbacks), client);
+}
 
-            const previousData = getHistoryItems();
-
-            return { previousData };
-          },
-          onError: (_err, _params, context) => {
-            if (context?.previousData) {
-              setHistoryData(context.previousData);
-            }
-          },
-          onSettled: () => {
-            queryClient.invalidateQueries({
-              queryKey: historyQueryOptions.queryKey,
-            });
-          },
-        },
-        callbacks
-      ),
-    }),
-    client
-  );
+/**
+ * Records a view of an item in the user's history as
+ * `useUpsertToHistoryMutation` does, for code that runs without a Solid owner
+ * (after an await, in a browser callback), where a mutation hook's
+ * subscription and computations would never be disposed. The mutation is
+ * built without an observer, so the cache drops it once its gcTime passes
+ * after it settles; one with an observer stays until the observer lets go.
+ */
+export async function recordHistoryView(
+  params: UpsertToHistoryParams
+): Promise<void> {
+  const mutation = queryClient
+    .getMutationCache()
+    .build(queryClient, upsertToHistoryMutationOptions());
+  // The hook's `mutate` drops the failure too: onError already restored
+  // history, and a missed view is not worth reporting.
+  void (await catchToResult(async () => await mutation.execute(params)));
 }
 
 /**

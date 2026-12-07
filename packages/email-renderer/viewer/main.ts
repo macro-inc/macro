@@ -1,6 +1,7 @@
 import '@fontsource-variable/inter';
 import {
   type EmailBodyRenderer,
+  hasLayoutTable,
   mountEmailBody,
   type ThemeColorParams,
 } from '../src/browser';
@@ -80,12 +81,18 @@ for (const input of [select, themeSelect, widthInput, fullInput, expandedInput])
 renderFixture();
 
 // The fixture viewer and browser tests deliberately share the public API.
-window.emailRenderer = { prepareEmailBody, mountEmailBody, themes };
+window.emailRenderer = {
+  prepareEmailBody,
+  mountEmailBody,
+  hasLayoutTable,
+  themes,
+};
 declare global {
   interface Window {
     emailRenderer: {
       prepareEmailBody: typeof prepareEmailBody;
       mountEmailBody: typeof mountEmailBody;
+      hasLayoutTable: typeof hasLayoutTable;
       themes: typeof themes;
     };
   }

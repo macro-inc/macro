@@ -20,8 +20,8 @@
 
 use crate::util::redis::RedisClient;
 use chrono::{DateTime, Utc};
-use email::domain::crm_population::{ContactHints, PendingContact, SettledContact};
-use models_email::service::backfill::PopulateCrmContactPayload;
+use email_core::crm_population::{ContactHints, PendingContact, SettledContact};
+use email_types::service::backfill::PopulateCrmContactPayload;
 use sha2::{Digest, Sha256};
 use std::sync::LazyLock;
 use std::time::Duration;
@@ -192,7 +192,7 @@ fn hints(reply: &HintsReply) -> anyhow::Result<ContactHints> {
 }
 
 impl RedisClient {
-    /// See [`email::domain::crm_population::PendingContacts::record`].
+    /// See [`email_core::crm_population::PendingContacts::record`].
     pub async fn record_crm_population(
         &self,
         link: Uuid,
@@ -222,7 +222,7 @@ impl RedisClient {
         Ok(claimed.into_iter().map(|claimed| claimed == 1).collect())
     }
 
-    /// See [`email::domain::crm_population::PendingContacts::release`].
+    /// See [`email_core::crm_population::PendingContacts::release`].
     pub async fn release_crm_population(
         &self,
         link: Uuid,
@@ -237,7 +237,7 @@ impl RedisClient {
         Ok(())
     }
 
-    /// See [`email::domain::crm_population::PendingContacts::take`].
+    /// See [`email_core::crm_population::PendingContacts::take`].
     pub async fn take_crm_population(
         &self,
         link: Uuid,
@@ -258,7 +258,7 @@ impl RedisClient {
         }
     }
 
-    /// See [`email::domain::crm_population::PendingContacts::fail`].
+    /// See [`email_core::crm_population::PendingContacts::fail`].
     pub async fn fail_crm_population(
         &self,
         link: Uuid,
@@ -274,7 +274,7 @@ impl RedisClient {
         Ok((attempts > 0).then_some(attempts))
     }
 
-    /// See [`email::domain::crm_population::PendingContacts::settle`].
+    /// See [`email_core::crm_population::PendingContacts::settle`].
     pub async fn settle_crm_population(
         &self,
         link: Uuid,
@@ -296,7 +296,7 @@ impl RedisClient {
         }
     }
 
-    /// See [`email::domain::crm_population::PendingContacts::discard`].
+    /// See [`email_core::crm_population::PendingContacts::discard`].
     pub async fn discard_crm_population(
         &self,
         link: Uuid,
@@ -312,7 +312,7 @@ impl RedisClient {
         Ok(())
     }
 
-    /// See [`email::domain::crm_population::PendingContacts::restore`].
+    /// See [`email_core::crm_population::PendingContacts::restore`].
     pub async fn restore_crm_population(
         &self,
         link: Uuid,

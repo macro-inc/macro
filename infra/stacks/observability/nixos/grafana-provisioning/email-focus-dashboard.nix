@@ -8,20 +8,55 @@ let
   # Every worker metric reads the environment picked at the top.
   env = "$env";
 
-  thresholdSteps = check: [
-    {
-      color = "green";
-      value = null;
-    }
-    {
-      color = "orange";
-      value = check.warning;
-    }
-    {
-      color = "red";
-      value = check.critical;
-    }
-  ];
+  # Green on the healthy side of the warning and critical thresholds, red
+  # past critical; a `below` check is healthy above them.
+  thresholdSteps =
+    check:
+    let
+      warning = lib.optional (check ? warning) {
+        color = "orange";
+        value = check.warning;
+      };
+    in
+    if check.firesWhen == "below" then
+      [
+        {
+          color = "red";
+          value = null;
+        }
+      ]
+      ++ (if check ? warning then
+        [
+          {
+            color = "orange";
+            value = check.critical;
+          }
+          {
+            color = "green";
+            value = check.warning;
+          }
+        ]
+      else
+        [
+          {
+            color = "green";
+            value = check.critical;
+          }
+        ])
+    else
+      [
+        {
+          color = "green";
+          value = null;
+        }
+      ]
+      ++ warning
+      ++ [
+        {
+          color = "red";
+          value = check.critical;
+        }
+      ];
 
   timeseries = id: title: description: unit: targets: gridPos: {
     inherit
@@ -46,7 +81,9 @@ let
     check: gridPos:
     lib.recursiveUpdate
       (timeseries check.panelId check.title
-        "${check.description} Each point covers ${toString (check.window / 60)} minutes, as rules ${check.uid}-warn (orange) and ${check.uid}-crit (red) read it in prod."
+        "${check.description} Each point covers ${toString (check.window / 60)} minutes, as ${
+          if check ? warning then "rules ${check.uid}-warn (orange) and" else "rule"
+        } ${check.uid}-crit (red) read it in prod."
         check.unit
         (emailFocus.panelQueries env check)
         gridPos
@@ -85,7 +122,7 @@ let
   checksHeight = (builtins.length checks + 1) / 2 * 8;
   contextY = 1 + checksHeight + 1;
 
-  # What the checks don't show: volume, the database and the event stream.
+  # What the checks don't show: volume and the database.
   context = [
     (timeseries 101 "Enrolled inboxes" "Inboxes whose owner is in the rollout, at each minute's look."
       "short"
@@ -141,22 +178,33 @@ let
         }
       )
     ])
-    (timeseries 104 "Classifications and due dates" "Classifier calls and due date asks." "short" [
-      (
-        emailFocus.metric env "ClassifierCalls" "Sum" 300
-        // {
-          id = "calls";
-          refId = "Calls";
-        }
-      )
-      (
-        emailFocus.metric env "DueDateCalls" "Sum" 300
-        // {
-          id = "dues";
-          refId = "Dues";
-        }
-      )
-    ])
+    (timeseries 104 "Classifications and due dates"
+      "Classifier calls, due date asks, and asks whose model answer the harness rejected (it cited text the thread doesn't have, so the thread got no date; not a failure)."
+      "short"
+      [
+        (
+          emailFocus.metric env "ClassifierCalls" "Sum" 300
+          // {
+            id = "calls";
+            refId = "Calls";
+          }
+        )
+        (
+          emailFocus.metric env "DueDateCalls" "Sum" 300
+          // {
+            id = "dues";
+            refId = "Dues";
+          }
+        )
+        (
+          emailFocus.metric env "DueDateRejected" "Sum" 300
+          // {
+            id = "rejected";
+            refId = "Rejected";
+          }
+        )
+      ]
+    )
     (timeseries 105 "Top of tab filled (p95)"
       "From an inbox being found in the rollout to its last 3 days classified."
       "s"
@@ -177,28 +225,6 @@ let
         queryMode = "Metrics";
       }
     ])
-    (timeseries 107 "Event stream lag"
-      "Offsets the email-focus consumer group is behind on its topic, from MSK. Empty if MSK does not report the group."
-      "short"
-      [
-        {
-          refId = "A";
-          region = "us-east-1";
-          namespace = "AWS/Kafka";
-          metricName = "SumOffsetLag";
-          statistic = "Maximum";
-          dimensions = {
-            "Cluster Name" = [ "${env}-macro-event-kafka-cluster" ];
-            "Consumer Group" = [ "email-focus" ];
-          };
-          period = "300";
-          matchExact = false;
-          metricQueryType = 0;
-          metricEditorMode = 0;
-          queryMode = "Metrics";
-        }
-      ]
-    )
     {
       id = 108;
       title = "Tab opens";
@@ -240,7 +266,7 @@ let
       from = "now-2d";
       to = "now";
     };
-    description = "The Email Focus rollout's go/stop numbers, from the worker's CloudWatch metrics (Macro/EmailFocus) in us-east-1. Hold the next rollout step while any is orange or red. Runbook: docs/runbooks/email-focus.md.";
+    description = "The Email Focus rollout's go/stop numbers, from the worker's CloudWatch metrics (Macro/EmailFocus) and MSK's lag for its consumer group (AWS/Kafka) in us-east-1. Hold the next rollout step while any is orange or red. Runbook: docs/runbooks/email-focus.md.";
     templating.list = [
       {
         name = "env";

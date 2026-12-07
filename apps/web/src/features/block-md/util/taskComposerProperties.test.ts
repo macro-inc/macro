@@ -1,5 +1,5 @@
 import { initialTaskPinDefinitionIds } from '@app/features/task-composer/property-defaults';
-import { captureTaskTemplate } from '@app/features/task-templates/core/template';
+import { captureTemplate } from '@app/features/templates/core/contents';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { usePropertySelection } from '@property/hooks/usePropertySelection';
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
@@ -216,7 +216,7 @@ it('captures and pins host-controlled fields without adding duplicate property p
     );
     composer.setPropertyValues('contacts', { valueType: 'ENTITY', refs: null });
     const ids = composer.selectedPropertyIds();
-    const captured = captureTaskTemplate(
+    const captured = captureTemplate(
       {
         propertyIds: ids,
         propertyDefaults: structuredClone(unwrap(composer.propertyValues)),
@@ -238,6 +238,38 @@ it('captures and pins host-controlled fields without adding duplicate property p
     expect(
       composer.properties().map((property) => property.propertyDefinitionId)
     ).toEqual(['status']);
+  } finally {
+    dispose();
+  }
+});
+
+it('replaces a date when its time is removed, so the draft and its pill hold no time', async () => {
+  mock.listProperties.mockReturnValue({
+    isSuccess: true,
+    data: [definition('due', { data_type: 'DATE' })],
+    refetch: mock.refetch,
+  });
+  const { composer, dispose } = createRoot((dispose) => ({
+    composer: createTaskComposerProperties({ initialValues: {} }),
+    dispose,
+  }));
+  try {
+    const due = composer.draftProperty('due');
+    if (!due) throw new Error('Missing due property');
+    await composer.saveHandler.saveProperty(due, {
+      valueType: 'DATE',
+      value: new Date(2026, 10, 24, 5),
+      hasTime: true,
+    });
+    await composer.saveHandler.saveProperty(due, {
+      valueType: 'DATE',
+      value: new Date(2026, 10, 24),
+    });
+    expect(unwrap(composer.propertyValues).due).toEqual({
+      valueType: 'DATE',
+      value: new Date(2026, 10, 24),
+    });
+    expect(composer.draftProperty('due')).not.toHaveProperty('hasTime', true);
   } finally {
     dispose();
   }

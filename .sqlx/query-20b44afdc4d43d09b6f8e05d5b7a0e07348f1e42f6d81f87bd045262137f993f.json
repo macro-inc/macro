@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO \"User\" (id, email, name, macro_user_id, \"isAgent\") VALUES ($1, $2, 'Ada', $3, $4)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "20b44afdc4d43d09b6f8e05d5b7a0e07348f1e42f6d81f87bd045262137f993f"
+}

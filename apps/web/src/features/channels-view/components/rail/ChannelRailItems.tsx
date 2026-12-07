@@ -78,6 +78,7 @@ export function ChannelRailItemContextMenu(
       }
       return undefined;
     },
+    restoreFocus: rail.focusList,
   });
 
   return (
@@ -299,6 +300,7 @@ export function ConversationCard(props: ConversationCardProps) {
     <div
       id={props.id}
       data-channel-conversation
+      data-press-surface
       role="treeitem"
       tabIndex={-1}
       class={cn(

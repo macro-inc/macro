@@ -1,17 +1,23 @@
-import type { EventContentArg } from '@fullcalendar/core';
+import { t } from '@app/lib/i18n';
 import ExclamationIcon from '@icon/system/regular/exclamation-mark.svg';
-import { cn } from '@ui';
-import { Show } from 'solid-js';
+import { cn, HoverCard } from '@ui';
+import { createMemo, Show } from 'solid-js';
+import { getCalendarCall } from '../core/calendar-call';
 import type { CalendarEvent, CalendarTimeFormat } from '../types';
 import { calendarEventLocation } from '../utils/macro-call-link';
 import {
   formatCompactCalendarTime,
   formatCompactCalendarTimeRange,
 } from '../utils/time-format';
+import { CallJoinPreview } from './call/CalendarCallPresentation';
 
 interface EventContentProps {
   event: CalendarEvent;
-  renderProps: EventContentArg;
+  renderProps: {
+    event: { allDay: boolean };
+    view: { type: string };
+    timeText: string;
+  };
   isSelected: boolean;
   timeFormat: CalendarTimeFormat;
   isNarrow?: boolean;
@@ -58,7 +64,8 @@ export function EventContent(props: EventContentProps) {
     );
   };
   const timeText = () => {
-    if (props.isNarrow || props.event.allDay) return undefined;
+    if (props.event.allDay || (props.isNarrow && !isMonthView()))
+      return undefined;
 
     const start = new Date(props.event.start);
     const end = new Date(props.event.end);
@@ -72,7 +79,8 @@ export function EventContent(props: EventContentProps) {
     return formatCompactCalendarTimeRange(start, end, props.timeFormat);
   };
 
-  return (
+  const call = createMemo(() => getCalendarCall(props.event));
+  const content = () => (
     <div
       class={cn(
         'calendar-event-content w-full min-w-0 overflow-hidden',
@@ -93,7 +101,12 @@ export function EventContent(props: EventContentProps) {
         <Show when={showsMonthDot()}>
           <span class="calendar-event-response-dot" aria-hidden="true" />
         </Show>
-        <span class="calendar-event-title-row flex max-w-full min-w-0 shrink-0 items-center gap-0.5">
+        <span
+          class={cn(
+            'calendar-event-title-row flex max-w-full min-w-0 items-center gap-0.5',
+            isMonthView() ? 'shrink' : 'shrink-0'
+          )}
+        >
           <Show when={everyoneElseDeclined()}>
             <span
               role="img"
@@ -107,13 +120,22 @@ export function EventContent(props: EventContentProps) {
           <span
             class={cn(
               'calendar-event-title min-w-0 max-w-full shrink font-medium leading-tight',
-              props.isNarrow ? 'whitespace-nowrap' : 'truncate'
+              props.isNarrow && !isMonthView()
+                ? 'whitespace-nowrap'
+                : 'truncate'
             )}
           >
-            {props.event.title}
+            {props.event.title || t('calendar.agendaUntitled')}
           </span>
         </span>
-        <Show when={timeText()}>
+        <Show when={isMonthView() && timeText()}>
+          {(text) => (
+            <span class="calendar-event-time shrink-0 tabular-nums">
+              {text()}
+            </span>
+          )}
+        </Show>
+        <Show when={!isMonthView() && timeText()}>
           {(text) => (
             <span class="calendar-event-time mt-0.5 shrink-0 truncate leading-tight opacity-85 tabular-nums">
               {text()}
@@ -129,5 +151,24 @@ export function EventContent(props: EventContentProps) {
         </Show>
       </div>
     </div>
+  );
+  return (
+    <Show when={call()} fallback={content()}>
+      {(meeting) => (
+        <HoverCard
+          triggerClass="flex h-full min-w-0 w-full"
+          triggerTabIndex={-1}
+          disabled={props.isSelected}
+          content={
+            <CallJoinPreview
+              call={meeting()}
+              accountEmail={props.event.calendar.emailAddress}
+            />
+          }
+        >
+          {content()}
+        </HoverCard>
+      )}
+    </Show>
   );
 }

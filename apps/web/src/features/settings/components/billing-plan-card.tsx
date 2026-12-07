@@ -1,12 +1,16 @@
 import {
+  isUpgrade,
   type PaidPlanTier,
   PLAN_BY_TIER,
+  PLAN_USAGE_LABELS,
   type PlanTier,
   planBenefits,
+  planPriceAt,
 } from '@app/features/paywall/plans';
 import CheckIcon from '@phosphor-fill/check-fat-fill.svg';
+import type { BillingInterval } from '@service-auth/generated/schemas/billingInterval';
 import { Button } from '@ui';
-import { For, Show } from 'solid-js';
+import { For, Match, Show, Switch } from 'solid-js';
 import type { BillingState } from '../core/billing-state';
 import { SettingsCard } from '../primitives';
 
@@ -28,34 +32,57 @@ export const PlanFeatures = (props: {
 
 const PlanPrice = (props: {
   tier: PaidPlanTier;
+  interval: BillingInterval;
+  hasPaid: boolean;
   perSeat: boolean;
   aiUsageEnabled: boolean;
 }) => {
+  const showMonthlyNote = () =>
+    !props.hasPaid &&
+    props.interval === 'year' &&
+    PLAN_BY_TIER[props.tier].annualPrice !== undefined;
   return (
     <p class="text-ink-extra-muted text-xs">
-      ${PLAN_BY_TIER[props.tier].price}{' '}
+      ${planPriceAt(props.tier, props.interval)}{' '}
       {props.perSeat ? 'per seat / month' : '/ month'}
-      <Show when={props.aiUsageEnabled}>
-        <Show when={props.tier === 'max'}> · 10× usage</Show>
+      {props.interval === 'year' ? ', billed annually' : ''}
+      <Show when={showMonthlyNote()}>
+        {' '}
+        (${PLAN_BY_TIER[props.tier].price} monthly)
+      </Show>
+      <Show when={props.aiUsageEnabled && props.tier !== 'premium'}>
+        {' '}
+        · {PLAN_USAGE_LABELS[props.tier]}
       </Show>
     </p>
   );
 };
 
+const SERVICE_LABEL = {
+  'self-serve': 'Self-serve',
+  'white-glove': 'White-glove onboarding',
+} as const;
+
 /** Plan cards shared by Billing settings and the upgrade paywall. */
 export function BillingPlanCard(props: {
   plan: PaidPlanTier;
+  /** The interval the card prices at and a purchase starts on. */
+  interval: BillingInterval;
   state: Pick<
     BillingState,
     | 'hasPaid'
+    | 'tier'
     | 'teamRole'
     | 'aiUsageEnabled'
     | 'pending'
     | 'trialEligible'
-    | 'trialing'
   >;
-  onSelectPlan?: (plan: PaidPlanTier) => void;
+  /** Choosing this plan ends the subscription's Pro trial. */
+  endsTrial?: boolean;
+  onSelectPlan?: (plan: PaidPlanTier, interval: BillingInterval) => void;
 }) {
+  const name = () => PLAN_BY_TIER[props.plan].name;
+  const upgrade = () => isUpgrade(props.state.tier, props.plan);
   return (
     <SettingsCard class="@container/plan-card h-full">
       <section class="flex h-full flex-col gap-4 p-5">
@@ -85,9 +112,18 @@ export function BillingPlanCard(props: {
             </div>
             <PlanPrice
               tier={props.plan}
+              interval={props.interval}
+              hasPaid={props.state.hasPaid}
               perSeat={!!props.state.teamRole}
               aiUsageEnabled={props.state.aiUsageEnabled}
             />
+            <Show when={PLAN_BY_TIER[props.plan].service}>
+              {(service) => (
+                <p class="text-ink-extra-muted text-xs">
+                  {SERVICE_LABEL[service()]}
+                </p>
+              )}
+            </Show>
           </div>
           <Show when={props.onSelectPlan}>
             <Button
@@ -99,15 +135,13 @@ export function BillingPlanCard(props: {
                   props.plan === 'premium' &&
                   props.state.trialEligible === undefined)
               }
-              onClick={() => props.onSelectPlan?.(props.plan)}
+              onClick={() => props.onSelectPlan?.(props.plan, props.interval)}
             >
               {props.state.hasPaid
-                ? props.plan === 'premium'
-                  ? 'Switch to Pro'
-                  : 'Upgrade to Max'
-                : props.plan === 'premium'
-                  ? 'Get Pro'
-                  : 'Get Max'}
+                ? upgrade()
+                  ? `Upgrade to ${name()}`
+                  : `Switch to ${name()}`
+                : `Get ${name()}`}
             </Button>
           </Show>
         </header>
@@ -119,16 +153,35 @@ export function BillingPlanCard(props: {
         </ul>
         <Show
           when={
-            props.state.hasPaid &&
+            !props.state.hasPaid &&
             props.onSelectPlan &&
-            (props.plan === 'max' || props.state.teamRole === 'owner')
+            props.state.teamRole === 'owner'
           }
         >
           <p class="text-xs text-ink-extra-muted">
-            <Show when={props.plan === 'max'}>
-              {props.state.trialing
-                ? 'Charged today. The Pro trial ends.'
-                : 'Prorated for the rest of this period.'}
+            Upgrades your whole team: one seat for each member.
+          </p>
+        </Show>
+        <Show
+          when={
+            props.state.hasPaid &&
+            props.onSelectPlan &&
+            (upgrade() || props.state.teamRole === 'owner')
+          }
+        >
+          <p class="text-xs text-ink-extra-muted">
+            <Show when={upgrade()}>
+              <Switch fallback="Prorated for the rest of this period.">
+                <Match
+                  when={props.endsTrial && props.state.teamRole === 'owner'}
+                >
+                  Ends the team's free trial: every seat is charged today at
+                  full price.
+                </Match>
+                <Match when={props.endsTrial}>
+                  Ends your free trial: charged today at full price.
+                </Match>
+              </Switch>
             </Show>
             <Show when={props.state.teamRole === 'owner'}>
               {' '}

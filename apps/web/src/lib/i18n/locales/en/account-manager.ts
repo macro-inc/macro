@@ -26,6 +26,9 @@ export default {
   cardUnavailable: 'This request isn’t available',
   cardWaiting: 'Waiting for a response',
   cardFullAccess: 'Full access until revoked',
+  /** A teammate's Access pane, when it doesn't manage the viewer's account. */
+  rowNone: 'Doesn’t manage your account',
+  request: 'Ask',
   cardExpires: 'Expires {{date}} unless the token is revealed',
 
   approve: 'Approve',
@@ -60,6 +63,5 @@ export default {
   revokeTitle: 'Revoke account manager',
   revokeConfirm:
     '{{name}} will lose access to your account immediately. Anything it already created stays.',
-  revoked: 'Access revoked',
   revokeFailed: 'Couldn’t revoke access',
 };

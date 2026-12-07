@@ -32,6 +32,7 @@ export function FolderDropZone() {
             type="button"
             use:fileSelector={{
               multiple: true,
+              nativeUpload: true,
               onSelect: (files) => {
                 handleFileUpload(files).catch((error) =>
                   Telemetry.error(error, { surface: 'file-upload' })

@@ -1,13 +1,13 @@
 mod policy;
 use super::drain;
 use axum::{Json, Router, extract::State, http::StatusCode};
-use crm::domain::email_privacy::{EmailPrivacyChange, EmailPrivacyRepository};
-use crm::outbound::companies_repo::CompaniesRepositoryImpl;
-use macro_db_migrator::MACRO_DB_MIGRATIONS;
-use models_email::email::service::backfill::{
+use crm_core::email_policy_api::EmailPolicyActor;
+use crm_outbound::companies_repo::CompaniesRepositoryImpl;
+use email_types::email::service::backfill::{
     BackfillOperation, BackfillPubsubMessage, PopulateCrmPolicyPayload,
 };
-use models_email::email::service::crm_population::CrmPopulationMessage;
+use email_types::email::service::crm_population::CrmPopulationMessage;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use sqs_client::SQS;
@@ -18,6 +18,9 @@ use std::sync::{
 use std::time::Duration;
 use tokio::{net::TcpListener, task::JoinHandle};
 use uuid::Uuid;
+use {
+    crm_core::email_privacy::EmailPrivacyChange, crm_core::email_privacy::EmailPrivacyRepository,
+};
 
 const USER: &str = "macro|outbox@example.com";
 
@@ -163,6 +166,7 @@ async fn consent(pool: &PgPool) -> anyhow::Result<(CompaniesRepositoryImpl, Uuid
     repo.change_email_privacy(
         team,
         USER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::SetConsent {
             enabled: true,
             link_id: Some(link),
@@ -225,6 +229,7 @@ async fn legacy_history_cannot_adopt_selected_consent_or_a_withdrawn_grant(
     repo.change_email_privacy(
         team,
         USER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::SetConsent {
             enabled: false,
             link_id: None,
@@ -270,6 +275,7 @@ async fn withdrawn_consent_discards_pending_request(pool: PgPool) -> anyhow::Res
     repo.change_email_privacy(
         team,
         USER,
+        &EmailPolicyActor::member(),
         EmailPrivacyChange::SetConsent {
             enabled: false,
             link_id: None,
@@ -334,6 +340,7 @@ async fn withdrawal_does_not_wait_for_publisher_row_lock(pool: PgPool) -> anyhow
         repo.change_email_privacy(
             team,
             USER,
+            &EmailPolicyActor::member(),
             EmailPrivacyChange::SetConsent {
                 enabled: false,
                 link_id: None,
@@ -407,13 +414,13 @@ async fn consent_trace_survives_outbox_queue_and_deferral_without_payload_fields
         assert_eq!(retry.split('-').nth(1), Some(trace_id));
         // Exercise the real CRM service/repository boundaries, even though no
         // stored message exists and these population requests correctly no-op.
-        use crm::domain::{
-            companies_repo::CompaniesRepository,
-            service::{CrmService, CrmServiceImpl},
+        use {
+            crm_core::companies_repo::CompaniesRepository, crm_core::service::CrmService,
+            crm_core::service::CrmServiceImpl,
         };
         let service = CrmServiceImpl::new(
             repo.clone(),
-            crm::outbound::no_op_resolver::NoOpCompanyMetadataResolver,
+            crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver,
         );
         assert_eq!(service.get_team_id_for_user(USER).await?, Some(team));
         let now = chrono::Utc::now();
@@ -465,8 +472,9 @@ async fn consent_trace_survives_outbox_queue_and_deferral_without_payload_fields
         repo.change_email_privacy(
             team,
             USER,
+            &EmailPolicyActor::member(),
             EmailPrivacyChange::RemoveDomain {
-                scope: crm::domain::email_privacy::EmailBlockScope::Personal,
+                scope: crm_core::email_privacy::EmailBlockScope::Personal,
                 domain: "example.org".into(),
             },
         )

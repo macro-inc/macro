@@ -28,6 +28,7 @@ import {
   createChatHistoryMetadata,
 } from './queries/history-metadata';
 import { createRoutineDetailSource } from './queries/routine-sources';
+import { runRefusalMessage } from './queries/run-refusal';
 import {
   createRoutineConnectedApps,
   RoutineApps,
@@ -36,15 +37,16 @@ import {
 import { RoutineExecutionPicker } from './routine-execution-picker';
 import { RoutinePromptEditor } from './routine-prompt-editor';
 import { createRoutineStepAuthor } from './routine-step-author';
+import { useChangeSubRoutineIcon } from './routine-sub-routine-icon';
 import {
   openShareRoutineDialog,
-  RoutineTemplatePage,
+  RoutineFromTemplate,
 } from './routine-template';
 import { RoutineTriggers } from './routine-triggers';
 import { MobileRoutineEditorHeader } from './views/mobile/routine-editor-header';
 import { RoutineDetailView } from './views/routine-detail';
 
-/** The built-in skill for composing routines (crates/system_skills). */
+/** The built-in skill for composing routines (crates/ai/code_mode/system_skills). */
 const COMPOSE_ROUTINES_SKILL = 'Compose Routines';
 
 export function Routine() {
@@ -74,6 +76,7 @@ export function RoutineDetail(props: {
   const hasPaidAccess = useHasPaidAccess();
   const sharing = useFeatureFlag(enableRoutineSharing);
   const appearanceFlag = useFeatureFlag(enableEntityAppearance);
+  const changeSubRoutineIcon = useChangeSubRoutineIcon();
   const back = () => {
     if (props.onBack) props.onBack();
     else if (isTouchDevice() && panel.handle.canGoBack()) panel.handle.goBack();
@@ -85,12 +88,13 @@ export function RoutineDetail(props: {
       : openAgentsPage(layout, 'routines', { routineId: id });
   const source = createRoutineDetailSource(() => props.scheduleId, userId, {
     onError: (title, error) =>
-      toast.alert(title, { subtext: getErrorMessage(error) }),
+      toast.alert(title, {
+        subtext: runRefusalMessage(error) ?? getErrorMessage(error),
+      }),
     onDuplicated: (id) => {
       toast.success('Duplicated');
       open(id);
     },
-    onKept: () => toast.success(t('subRoutines.kept')),
   });
   const remove = () => {
     const entity = source.entity();
@@ -104,10 +108,7 @@ export function RoutineDetail(props: {
         created > 0
           ? t('subRoutines.deleteNote', { count: created })
           : undefined,
-      onFinish: () => {
-        toast.success('Deleted');
-        back();
-      },
+      onFinish: back,
       onError: () => toast.failure('Failed to delete'),
     });
   };
@@ -150,10 +151,15 @@ export function RoutineDetail(props: {
     ].filter(Boolean);
     fireAndForget(openChatWithInput(`${mentions.join(' ')} `), 'routines');
   };
-  // Routines run as their owner, so everyone else sees the shared template.
+  // Routines run as their owner, so everyone else gets the shared template
+  // as a new routine of their own to review and create.
+  // The server reads a routine only to its owner, so for anyone else the
+  // routine never loads and its refused read is what says so. Until then
+  // (loading, or a failure that could be passing) the owner's view shows.
   const ownedByViewer = () => {
     const routine = source.routine();
-    return routine ? routine.ownerId === userId() : true;
+    if (routine) return routine.ownerId === userId();
+    return !source.readRefused();
   };
   /** The routine's icon as the owner's Change icon button. */
   const changeIcon = (icon: JSX.Element) => (
@@ -169,7 +175,11 @@ export function RoutineDetail(props: {
     <Show
       when={ownedByViewer()}
       fallback={
-        <RoutineTemplatePage scheduleId={props.scheduleId} onBack={back} />
+        <RoutineFromTemplate
+          scheduleId={props.scheduleId}
+          onCreated={open}
+          onCancel={back}
+        />
       }
     >
       <RoutineDetailView
@@ -227,6 +237,11 @@ export function RoutineDetail(props: {
           ConnectApp: RoutineConnectApp,
           createConnectedApps: createRoutineConnectedApps,
           createStepAuthor: createRoutineStepAuthor,
+          get changeSubRoutineIcon() {
+            return appearanceFlag().enabled && ownedByViewer()
+              ? changeSubRoutineIcon
+              : undefined;
+          },
           createChatMetadata: createChatHistoryMetadata,
           createAgentMetadata: createAgentHistoryMetadata,
         }}

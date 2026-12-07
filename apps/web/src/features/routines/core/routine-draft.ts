@@ -203,7 +203,24 @@ function validateProgramDraft(
   const triggers = draft.triggers ?? [];
   if (draft.apps.length && !firstAgent(steps))
     return 'Apps are for an Ask AI step. Add one, or remove the apps.';
-  return validateSteps(steps) ?? validateTriggers(triggers, creating);
+  return (
+    validateSteps(steps) ??
+    subRoutineProblem(draft) ??
+    validateTriggers(triggers, creating)
+  );
+}
+
+/** A sub-routine whose drafted code still fails the type checker. */
+function subRoutineProblem(draft: ScheduleDraft): string | null {
+  const failing = draft.subRoutineProblems?.find(
+    (item) => item.problems.length
+  );
+  if (!failing) return null;
+  const name =
+    draft.subRoutines?.find(
+      (definition) => definition.id === failing.sub_routine
+    )?.name ?? failing.sub_routine;
+  return `Sub-routine “${name}” doesn’t type-check yet. Draft the routine again.`;
 }
 
 export function validateRoutineDraft(

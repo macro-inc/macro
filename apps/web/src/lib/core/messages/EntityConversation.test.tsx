@@ -244,6 +244,56 @@ describe('EntityDiscussion target ownership', () => {
     expect(view.getByRole('article').dataset.target).toBe('reply');
     expect(mocks.scroll).not.toHaveBeenCalled();
   });
+
+  function hostNotReady() {
+    mocks.urlTarget = 'reply';
+    mocks.timeline.mockReturnValue({
+      isSuccess: true,
+      data: {
+        pages: [
+          {
+            entries: [
+              { type: 'message', message: thread('root-of-reply', null) },
+            ],
+          },
+        ],
+      },
+    });
+    const [ready, setReady] = createSignal(false);
+    render(() => (
+      <EntityDiscussion
+        parent={{ type: 'document', id: 'document' }}
+        canWrite={false}
+        link={{ type: 'task', id: 'document' }}
+        scrollReady={ready()}
+      />
+    ));
+    return setReady;
+  }
+
+  it('scrolls to a linked message once the host is ready, however long it takes', () => {
+    vi.useFakeTimers();
+    try {
+      const setReady = hostNotReady();
+      vi.advanceTimersByTime(30_000);
+      expect(mocks.scroll).not.toHaveBeenCalled();
+      setReady(true);
+      expect(mocks.scroll).toHaveBeenCalledExactlyOnceWith(
+        expect.any(HTMLElement),
+        'reply',
+        { onSettled: expect.any(Function) }
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves a reader who scrolled before the host was ready where they are', () => {
+    const setReady = hostNotReady();
+    window.dispatchEvent(new WheelEvent('wheel'));
+    setReady(true);
+    expect(mocks.scroll).not.toHaveBeenCalled();
+  });
 });
 
 function discussion(

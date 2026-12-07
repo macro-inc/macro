@@ -218,19 +218,22 @@ async fn wait_unpaused_or_cancel(gate: &BackfillGate, cancel: &CancellationToken
 
 /// Drain typed property pages with a bounded number of direct reindexes.
 /// Cancellation is observed only at page boundaries so each started page is
-/// either completed and counted or fails without updating progress.
+/// either completed and counted or fails without updating progress. Each page
+/// starts after the last id of the one before: an entity that leaves the
+/// source while the backfill runs (an edit moves it out of a past time
+/// window) then shifts no other entity past a page boundary.
 async fn drain_property_source<Fut, I>(
     indexer: &I,
     gate: &BackfillGate,
     progress: &JobProgress,
     cancel: &CancellationToken,
-    fetch: impl Fn(usize) -> Fut,
+    fetch: impl Fn(Option<String>) -> Fut,
 ) -> Result<BackfillReceipt, BackfillError>
 where
     Fut: Future<Output = Result<PropertySourcePage, BackfillError>>,
     I: PropertyBackfillIndexer,
 {
-    let mut offset = 0usize;
+    let mut after_entity_id = None;
     let mut enqueued = 0usize;
 
     loop {
@@ -239,16 +242,15 @@ where
             break;
         }
 
-        let page = fetch(offset).await?;
-        if page.rows_consumed == 0 {
-            break;
-        }
-
         let PropertySourcePage {
             entity_ids,
             entity_type,
-            rows_consumed,
-        } = page;
+            last,
+        } = fetch(after_entity_id.clone()).await?;
+        let Some(last_entity_id) = entity_ids.last().cloned() else {
+            break;
+        };
+        let page_len = entity_ids.len();
 
         if stream::iter(entity_ids)
             .map(|entity_id| async move {
@@ -273,9 +275,12 @@ where
             break;
         }
 
-        enqueued += rows_consumed;
-        offset += rows_consumed;
-        progress.add(rows_consumed).await;
+        enqueued += page_len;
+        after_entity_id = Some(last_entity_id);
+        progress.add(page_len).await;
+        if last {
+            break;
+        }
     }
 
     Ok(BackfillReceipt {
@@ -364,7 +369,7 @@ where
             &self.gate,
             &progress,
             &cancel,
-            |offset| self.source.fetch_entity_properties(&req, offset),
+            |after_entity_id| self.source.fetch_entity_properties(&req, after_entity_id),
         )
         .await
     }

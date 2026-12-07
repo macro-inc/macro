@@ -4,11 +4,11 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import SlidersIcon from '@icon/system/regular/sliders-horizontal.svg';
-import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import type { CollectionNode } from '@kobalte/core';
 import { Select } from '@kobalte/core/select';
 import { queryReadyGate } from '@queries/gate';
+import { isCatalogConflict } from '@queries/properties/catalog/errors';
 import {
   isPropertyNameReserved,
   useCreatePropertyDefinitionMutation,
@@ -212,6 +212,18 @@ interface CreatePropertyModalProps {
    * typed name duplicates that property, and stays open while it settles.
    */
   onUseBuiltIn?: (propertyDefinitionId: string) => void | Promise<void>;
+  /** Built-in properties the opener already shows: named, but not offered. */
+  hiddenBuiltInIds?: string[];
+}
+
+/** What the dialog says when the server refuses a create. */
+function createErrorMessage(error: unknown, name: string): string {
+  if (isPropertyNameReserved(error)) return builtInNameMessage(name);
+  if (isCatalogConflict(error, 'NAME_TAKEN'))
+    return ERROR_MESSAGES.PROPERTY_NAME_TAKEN;
+  if (isCatalogConflict(error, 'OPTION_VALUE_TAKEN'))
+    return ERROR_MESSAGES.VALIDATION_DUPLICATE;
+  return ERROR_MESSAGES.PROPERTY_CREATE;
 }
 
 export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
@@ -266,11 +278,7 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
       }
     },
     onError: (error, variables) => {
-      setError(
-        isPropertyNameReserved(error)
-          ? builtInNameMessage(variables.body.display_name)
-          : ERROR_MESSAGES.PROPERTY_CREATE
-      );
+      setError(createErrorMessage(error, variables.body.display_name));
     },
   });
 
@@ -302,6 +310,7 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
   );
   const canUseBuiltIn = (propertyDefinitionId: string) =>
     offersBuiltIns() &&
+    !props.hiddenBuiltInIds?.includes(propertyDefinitionId) &&
     queryReadyGate(usableBuiltInsQuery) &&
     usableBuiltInsQuery.data.some(
       (item) => definitionOf(item).id === propertyDefinitionId
@@ -924,24 +933,13 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
             </Button>
             <Button
               variant="primary"
-              class={cn('gap-3 ', pending() && 'gap-1.5')}
+              class="gap-3"
               onClick={handleCreateProperty}
               disabled={!canSubmit()}
+              loading={pending()}
             >
-              <Show
-                when={!pending()}
-                fallback={
-                  <>
-                    <span class="size-3 animate-spin">
-                      <LoadingSpinner class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-                    </span>
-                    Creating
-                  </>
-                }
-              >
-                Create
-                <Hotkey shortcut="cmd+enter" theme="current" />
-              </Show>
+              Create
+              <Hotkey shortcut="cmd+enter" theme="current" />
             </Button>
           </div>
         </CommandMenuShell.Footer>

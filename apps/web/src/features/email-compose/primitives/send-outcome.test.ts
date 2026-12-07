@@ -1,3 +1,4 @@
+import { deepEqual } from '@core/util/compareUtils';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type {
@@ -17,7 +18,7 @@ import type { ReplyComposerOptions } from './reply-composer';
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
-const providers = ['GMAIL', 'OUTLOOK'] as const;
+const providers = ['GMAIL', 'OUTLOOK', 'IMAP'] as const;
 const teammate: EmailRecipient = {
   kind: 'custom',
   id: 'teammate@example.com',
@@ -43,7 +44,20 @@ function outbox(provider: EmailInbox['provider']) {
   }));
   const watchers = new Map<string, (progress: EmailSendProgress) => void>();
   context.delivery.watchSend = vi.fn((sendAttemptId, changed) => {
-    watchers.set(sendAttemptId, changed);
+    let last: EmailSendProgress | undefined;
+    watchers.set(sendAttemptId, (progress) => {
+      if (last && deepEqual(last, progress)) return;
+      last = progress;
+      if (
+        progress.state === 'sent' ||
+        progress.state === 'failed' ||
+        progress.state === 'cancelled' ||
+        progress.state === 'untracked'
+      ) {
+        watchers.delete(sendAttemptId);
+      }
+      changed(progress);
+    });
     return () => watchers.delete(sendAttemptId);
   });
   return {
@@ -64,10 +78,11 @@ function inboxThread() {
 
 /** The notice the user sees last, whichever kind it is. */
 function lastNotice(context: EmailComposeContext) {
-  const { success, failure, alert } = context.notices.feedback;
+  const { success, failure, alert, loading } = context.notices.feedback;
   return (
     [
       ['success', vi.mocked(success).mock],
+      ['loading', vi.mocked(loading).mock],
       ['failure', vi.mocked(failure).mock],
       ['alert', vi.mocked(alert).mock],
     ] as const
@@ -343,8 +358,8 @@ it.each(providers)(
       report({ state: 'sent' });
 
       expect(notices.log).toEqual([
-        'open 1 success: Sending… [Undo]',
-        'update 1 success: Sending…',
+        'open 1 loading: Sending… [Undo]',
+        'update 1 loading: Sending…',
         'update 1 success: Email sent',
       ]);
       expect(notices.open()[0]?.options?.persistent).toBeFalsy();
@@ -376,8 +391,8 @@ it.each(providers)(
       report({ state: 'failed' });
 
       expect(notices.log).toEqual([
-        'open 1 success: Sending… [Undo]',
-        'update 1 success: Sending…',
+        'open 1 loading: Sending… [Undo]',
+        'update 1 loading: Sending…',
         'update 1 failure: Email failed to send',
       ]);
       expect(notices.open()[0]?.options?.persistent).toBe(true);
@@ -409,10 +424,10 @@ it.each(providers)(
       report({ state: 'sent' });
 
       expect(notices.log).toEqual([
-        'open 1 success: Email queued to send [Undo]',
+        'open 1 loading: Email queued to send [Undo]',
         'expire 1',
-        'open 2 success: Sending… [Undo]',
-        'update 2 success: Sending…',
+        'open 2 loading: Sending… [Undo]',
+        'update 2 loading: Sending…',
         'update 2 success: Email sent',
       ]);
     } finally {
@@ -439,7 +454,7 @@ it.each(providers)(
       report({ state: 'sent' });
 
       expect(notices.log).toEqual([
-        'open 1 success: Sending… [Undo]',
+        'open 1 loading: Sending… [Undo]',
         'expire 1',
         'open 2 success: Email sent',
       ]);
@@ -467,7 +482,7 @@ it.each(providers)(
       report({ state: 'cancelled' });
 
       expect(notices.log).toEqual([
-        'open 1 success: Sending… [Undo]',
+        'open 1 loading: Sending… [Undo]',
         'dismiss 1',
       ]);
       expect(context.delivery.undoSend).toHaveBeenCalledOnce();
@@ -489,7 +504,7 @@ it.each(providers)(
       report({ state: 'cancelled' });
 
       expect(notices.log).toEqual([
-        'open 1 success: Sending… [Undo]',
+        'open 1 loading: Sending… [Undo]',
         'update 1 failure: Email failed to send',
       ]);
     } finally {
@@ -522,12 +537,47 @@ it.each(providers)(
       report({ state: 'sent' });
 
       expect(notices.log).toEqual([
-        'open 1 success: Sending… [Undo]',
-        'update 1 success: Sending… [Undo]',
+        'open 1 loading: Sending… [Undo]',
+        'update 1 loading: Sending… [Undo]',
         'expire 1',
-        'open 2 success: Sending… [Undo]',
+        'open 2 loading: Sending… [Undo]',
         'update 2 success: Email sent',
       ]);
+    } finally {
+      reply.dispose();
+    }
+  }
+);
+
+it.each(providers)(
+  '%s: a queue deadline cannot infer uncertainty before a real provider outcome',
+  async (provider) => {
+    const { context, report } = outbox(provider);
+    const notices = recordNotices(context);
+    const reply = mountReplyComposer(context);
+    try {
+      await reply.sendEmail();
+      const accepted = {
+        state: 'accepted',
+        undoUntil: new Date(Date.now()).toISOString(),
+      } as const;
+      report(accepted);
+      for (let poll = 0; poll < 5; poll++) {
+        await vi.advanceTimersByTimeAsync(5_000);
+        report(accepted);
+      }
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(notices.log.at(-1)).toContain('loading: Still sending…');
+      report({ state: 'pending' });
+      for (let poll = 0; poll < 6; poll++) {
+        await vi.advanceTimersByTimeAsync(5_000);
+        report({ state: 'pending' });
+      }
+      expect(notices.log.at(-1)).toContain('loading: Still sending…');
+      report({ state: 'unconfirmed' });
+      expect(notices.log.at(-1)).toContain('alert: Delivery unconfirmed');
+      report({ state: 'sent' });
+      expect(notices.log.at(-1)).toContain('success: Email sent');
     } finally {
       reply.dispose();
     }
@@ -551,7 +601,7 @@ it.each(providers)(
       report({ state: 'sent' });
 
       expect(notices.log).toEqual([
-        'open 1 success: Sending… [Undo]',
+        'open 1 loading: Sending… [Undo]',
         'expire 1',
         'open 2 success: Email sent',
       ]);
@@ -579,9 +629,9 @@ it.each(providers)(
       report({ state: 'sent' });
 
       expect(notices.log).toEqual([
-        'open 1 success: Email queued to send [Undo]',
+        'open 1 loading: Email queued to send [Undo]',
         'expire 1',
-        'open 2 success: Sending…',
+        'open 2 loading: Sending…',
         'update 2 success: Email sent',
       ]);
     } finally {

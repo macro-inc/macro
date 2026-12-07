@@ -1,40 +1,84 @@
-import type { EventEditorInitialValues } from '@app/features/calendar/components/composer/event-form-model';
-import type { CreatedCalendarEvent } from '@app/features/calendar/hooks/use-event-editor';
-import type { CalendarEvent } from '@app/features/calendar/types';
+import { useCalendarComposerHost } from '@app/features/calendar/context/calendar-composer-host-context';
+import type {
+  ComposerOpenRequest,
+  ComposerRecovery,
+} from '@app/features/calendar/core/composer-session';
+import { canEditCalendarEvent } from '@app/features/calendar/utils/event-interaction';
+import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
+import { toast } from '@core/component/Toast/Toast';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { confirmDialog } from '@ui';
-import { getOwner } from 'solid-js';
-
-/** Values and lifecycle callbacks used to open an event composer. */
-export interface OpenEventComposerOptions {
-  event?: CalendarEvent;
-  initialValues?: EventEditorInitialValues;
-  /** Values that arrive after the composer opens, applied only to an untouched form. */
-  suggestedValues?: Promise<Partial<EventEditorInitialValues>>;
-  onCalendarChange?: (calendarId: string, color: string) => void;
-  /** Called with a new event once it exists, before the composer closes. */
-  onCreated?: (created: CreatedCalendarEvent) => void;
-  onClose?: () => void;
-}
+import { getOwner, onCleanup } from 'solid-js';
+import { openCalendarView } from '../calendar-navigation';
 
 /** Opens an event composer with confirmation before discarding changes. */
 export function useOpenEventComposer() {
   const { popoverSplit } = useSplitLayout();
   const owner = getOwner();
+  const host = useCalendarComposerHost();
+  let active = true;
+  onCleanup(() => {
+    active = false;
+  });
 
-  return (options: OpenEventComposerOptions = {}) => {
+  const open = (
+    request: ComposerOpenRequest = {},
+    onOpened?: (opened: boolean) => void
+  ) => {
+    const onCreateFailed = (recovery: ComposerRecovery) => {
+      const reopen = () => openCalendarView({ recovery });
+      const notify = () =>
+        toast.failure(t('calendar.createEventFailed'), {
+          subtext: recovery.error,
+          actions: [{ label: t('calendar.reopen'), onClick: reopen }],
+        });
+      if (active)
+        open(
+          {
+            initialValues: recovery.initialValues,
+            initialMetadata: recovery.initialMetadata,
+            initialError: recovery.error,
+          },
+          (opened) => {
+            if (!opened) notify();
+          }
+        );
+      else notify();
+    };
+    const options = { ...request, onCreateFailed };
+    if (options.event && !canEditCalendarEvent(options.event)) return;
+    if (host && !isTouchDevice()) {
+      const openHosted = async () => {
+        const key = await host.open(options);
+        onOpened?.(key !== undefined);
+      };
+      fireAndForget(openHosted(), 'calendar-composer-open');
+      return;
+    }
+    const previewOwner = Symbol('composer-preview');
     let eventSaved = false;
     let formDirty = false;
     let closeConfirmationPending = false;
 
-    return popoverSplit(
+    const handle = popoverSplit(
       {
         type: 'component',
         id: 'calendar-event-compose',
         params: {
           event: options.event,
+          onPreviewReady: (
+            read: Parameters<NonNullable<typeof host>['bindPreview']>[1]
+          ) => host?.bindPreview(previewOwner, read, options.event),
           initialValues: options.initialValues,
+          initialMetadata: options.initialMetadata,
+          initialError: options.initialError,
+          onCreateFailed,
+          useConferencePreference: options.useConferencePreference,
           suggestedValues: options.suggestedValues,
+          dayDraftRange: options.dayDraftRange,
+          initialDrawerHeight: options.initialDrawerHeight,
           onCalendarChange: options.onCalendarChange,
           onDirtyChange: (dirty: boolean) => {
             formDirty = dirty;
@@ -54,10 +98,10 @@ export function useOpenEventComposer() {
             try {
               const confirmed = await confirmDialog(
                 {
-                  title: 'You still have remaining changes',
-                  body: 'Closing this event will discard your changes.',
-                  confirmLabel: 'Discard',
-                  cancelLabel: 'Keep editing',
+                  title: t('calendar.discardTitle'),
+
+                  confirmLabel: t('calendar.discard'),
+                  cancelLabel: t('calendar.keepEditing'),
                   tone: 'danger',
                 },
                 { owner }
@@ -73,5 +117,8 @@ export function useOpenEventComposer() {
         },
       }
     );
+    onOpened?.(handle !== undefined);
+    return handle;
   };
+  return open;
 }

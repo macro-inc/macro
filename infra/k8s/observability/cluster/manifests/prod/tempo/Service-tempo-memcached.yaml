@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: Service
+metadata:
+  name: tempo-memcached
+  namespace: observability
+spec:
+  clusterIP: None
+  ports:
+    - name: client
+      port: 11211
+      targetPort: client
+  selector:
+    app.kubernetes.io/component: memcached
+    app.kubernetes.io/instance: tempo
+    app.kubernetes.io/name: tempo

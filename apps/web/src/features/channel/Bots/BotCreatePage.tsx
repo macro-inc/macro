@@ -1,6 +1,5 @@
-import { LoadingSpinner } from '@core/component/LoadingSpinner';
 import { toast } from '@core/component/Toast/Toast';
-import { useChannelsContext } from '@core/context/channels';
+import { useChannelDirectory } from '@core/context/channels';
 import CaretLeftIcon from '@icon/system/regular/caret-left.svg';
 import RobotIcon from '@icon/system/regular/robot.svg';
 import {
@@ -14,6 +13,7 @@ import {
 import { useCurrentTeamQuery, useIsTeamAdmin } from '@queries/team/teams';
 import type { Bot } from '@service-storage/generated/schemas/bot';
 import { Button, ToggleSwitch } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { createMemo, createSignal, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { BotAdvancedSection } from './BotAdvancedSection';
@@ -34,7 +34,7 @@ import { createBotAvatarUpload } from './createBotAvatarUpload';
 type Stage = 'form' | 'creating' | 'ready';
 
 export function BotCreate(props: { channelId?: string; onBack: () => void }) {
-  const channelsContext = useChannelsContext();
+  const channelDirectory = useChannelDirectory();
   const currentTeamQuery = useCurrentTeamQuery();
   const isTeamAdmin = useIsTeamAdmin();
   const createBotMutation = useCreateBotMutation();
@@ -58,7 +58,7 @@ export function BotCreate(props: { channelId?: string; onBack: () => void }) {
   );
 
   const channelOptions = createMemo(() =>
-    botAssignableChannelOptions(channelsContext.channels())
+    botAssignableChannelOptions(channelDirectory.channels())
   );
   const currentTeam = createMemo(() => currentTeamQuery.data?.team);
   const canCreateTeamBot = createMemo(
@@ -318,7 +318,7 @@ export function BotCreate(props: { channelId?: string; onBack: () => void }) {
 
         <Show when={stage() === 'creating'}>
           <div class="flex min-h-96 flex-col items-center justify-center gap-4 text-center">
-            <LoadingSpinner class="size-16 p-4" />
+            <Spinner size="lg" decorative />
             <div>
               <div class="text-sm font-medium">Creating your bot…</div>
               <div class="mt-1 text-xs text-ink-muted">

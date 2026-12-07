@@ -11,30 +11,34 @@ const reference = (
   refs: [{ entity_id: entityId, entity_type: entityType }],
 });
 
-/** CRM owns its composer preset; the shared composer has no CRM-specific behavior. */
-export function crmTaskComposerContext(
+/**
+ * The Companies and Contacts values an item created from a record starts
+ * with: the record, and for a contact its company too.
+ */
+export function crmRecordPropertyValues(
   record?: CrmTaskRecord
-): TaskComposerContext {
-  const initialPropertyValues: Record<string, PropertyApiValues> = {};
+): Record<string, PropertyApiValues> {
+  const values: Record<string, PropertyApiValues> = {};
   if (record?.type === 'company') {
-    initialPropertyValues[SYSTEM_PROPERTY_IDS.COMPANIES] = reference(
-      record.id,
-      'COMPANY'
-    );
+    values[SYSTEM_PROPERTY_IDS.COMPANIES] = reference(record.id, 'COMPANY');
   } else if (record?.type === 'contact') {
-    initialPropertyValues[SYSTEM_PROPERTY_IDS.CONTACTS] = reference(
-      record.id,
-      'CONTACT'
-    );
+    values[SYSTEM_PROPERTY_IDS.CONTACTS] = reference(record.id, 'CONTACT');
     if (record.companyId) {
-      initialPropertyValues[SYSTEM_PROPERTY_IDS.COMPANIES] = reference(
+      values[SYSTEM_PROPERTY_IDS.COMPANIES] = reference(
         record.companyId,
         'COMPANY'
       );
     }
   }
+  return values;
+}
+
+/** CRM owns its composer preset; the shared composer has no CRM-specific behavior. */
+export function crmTaskComposerContext(
+  record?: CrmTaskRecord
+): TaskComposerContext {
   return {
     key: record ? `crm:${record.type}:${record.id}` : 'crm',
-    initialPropertyValues,
+    initialPropertyValues: crmRecordPropertyValues(record),
   };
 }

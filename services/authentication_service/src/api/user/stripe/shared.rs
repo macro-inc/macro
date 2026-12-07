@@ -7,37 +7,91 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use model::response::ErrorResponse;
-use roles_and_permissions::domain::model::UserRolesAndPermissionsError;
+use roles_and_permissions_core::model::UserRolesAndPermissionsError;
 use serde::Serialize;
+use shared_types::response::ErrorResponse;
 use stripe::{ParseIdError, StripeError};
-use teams::domain::model::{CustomerError, SeatPrices, SetTeamMemberPlanError};
 use thiserror::Error;
 use utoipa::ToSchema;
+use {entity_access_core::models::TeamRole, entity_access_core::models::UserTeamInfo};
+use {teams_core::model::CustomerError, teams_core::model::SetTeamMemberPlanError};
+use {teams_outbound::sdk::PlanPrices, teams_outbound::sdk::SeatPrices};
 
 /// The paid plans a customer can subscribe to. One seat's plan; a team may
 /// mix them.
-pub use teams::domain::model::SeatPlan as PaidPlan;
+pub use teams_core::model::SeatPlan as PaidPlan;
 
-/// The Stripe price ids behind each paid plan's per-seat subscription item.
-#[derive(Debug, Clone)]
+/// Nobody on a team pays for a plan of their own: on a team, only its owner
+/// buys or changes a plan, and that plan is the team's.
+pub fn refuse_team_member_purchase(
+    team: Option<&UserTeamInfo>,
+) -> Result<(), StripeOperationError> {
+    match team {
+        Some(team) if team.role != TeamRole::Owner => Err(StripeOperationError::TeamOwnerBills),
+        _ => Ok(()),
+    }
+}
+
+/// The configured Stripe price ids behind each paid plan's per-seat
+/// subscription item. Blank values count as unset.
+#[derive(Debug, Clone, Default)]
 pub struct StripePrices {
-    /// Premium seat price.
+    /// Premium seat price, monthly (`STRIPE_PRICE_ID`).
     pub premium: String,
-    /// Max seat price, when configured.
+    /// The original $200/month Max price (`STRIPE_MAX_PRICE_ID`): sold until
+    /// `max_monthly` is set, then kept only for its subscribers.
     pub max: Option<String>,
+    /// Month-to-month Max price (`STRIPE_MAX_MONTHLY_PRICE_ID`).
+    pub max_monthly: Option<String>,
+    /// Annual Max price (`STRIPE_MAX_YEARLY_PRICE_ID`).
+    pub max_yearly: Option<String>,
+    /// Month-to-month Business price (`STRIPE_BUSINESS_MONTHLY_PRICE_ID`).
+    pub business_monthly: Option<String>,
+    /// Annual Business price (`STRIPE_BUSINESS_YEARLY_PRICE_ID`).
+    pub business_yearly: Option<String>,
 }
 
 impl StripePrices {
     /// The same prices, for the teams crate's per-plan seat items.
     pub fn seat_prices(&self) -> anyhow::Result<SeatPrices> {
-        Ok(SeatPrices {
-            premium: crate::config::configured_price_id(&self.premium)?,
-            max: self
-                .max
-                .as_deref()
+        let price = |id: &Option<String>| {
+            id.as_deref()
+                .map(str::trim)
+                .filter(|id| !id.is_empty())
                 .map(crate::config::configured_price_id)
-                .transpose()?,
+                .transpose()
+        };
+        let business_yearly = price(&self.business_yearly)?;
+        let max_yearly = price(&self.max_yearly)?;
+        // An annual team has no Pro seats, so its joining members start on
+        // Business: annual Max needs annual Business sold beside it.
+        anyhow::ensure!(
+            business_yearly.is_some() == max_yearly.is_some(),
+            "STRIPE_BUSINESS_YEARLY_PRICE_ID and STRIPE_MAX_YEARLY_PRICE_ID must be set together"
+        );
+        let original_max = price(&self.max)?;
+        let max_monthly = price(&self.max_monthly)?;
+        // A new monthly Max price retires the original one from sale; its
+        // subscribers keep being billed at it.
+        let (max_monthly, max_legacy) = match max_monthly {
+            Some(monthly) => (Some(monthly), original_max.into_iter().collect()),
+            None => (original_max, Vec::new()),
+        };
+        Ok(SeatPrices {
+            premium: PlanPrices {
+                monthly: Some(crate::config::configured_price_id(&self.premium)?),
+                ..Default::default()
+            },
+            business: PlanPrices {
+                monthly: price(&self.business_monthly)?,
+                yearly: business_yearly,
+                legacy: Vec::new(),
+            },
+            max: PlanPrices {
+                monthly: max_monthly,
+                yearly: max_yearly,
+                legacy: max_legacy,
+            },
         })
     }
 }
@@ -68,7 +122,7 @@ pub enum StripeOperationError {
     #[error("You already have a subscription. Open Manage in Settings → Billing to update it.")]
     AlreadySubscribed,
     #[error("Teams service error")]
-    TeamsErr(#[from] teams::domain::model::TeamError),
+    TeamsErr(#[from] teams_core::model::TeamError),
     #[error("Roles and permissions error")]
     RolesErr(#[from] UserRolesAndPermissionsError),
     #[error("This plan is not available yet")]
@@ -81,6 +135,8 @@ pub enum StripeOperationError {
     PlanChangeGateway(anyhow::Error),
     #[error("Only team admins can change plans on a team")]
     NotTeamAdmin,
+    #[error("Your team's owner manages billing for the whole team")]
+    TeamOwnerBills,
     #[error("Team plan change failed")]
     TeamPlanErr(#[from] SetTeamMemberPlanError),
 }
@@ -109,6 +165,7 @@ impl IntoResponse for StripeOperationError {
             StripeOperationError::NoSubscription => StatusCode::NOT_FOUND,
             StripeOperationError::AmbiguousSubscription => StatusCode::CONFLICT,
             StripeOperationError::NotTeamAdmin => StatusCode::FORBIDDEN,
+            StripeOperationError::TeamOwnerBills => StatusCode::CONFLICT,
             StripeOperationError::TeamPlanErr(e) => match e {
                 SetTeamMemberPlanError::TeamNotPaying => StatusCode::PAYMENT_REQUIRED,
                 SetTeamMemberPlanError::SeatIncluded => StatusCode::CONFLICT,

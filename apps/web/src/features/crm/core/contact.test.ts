@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { contactCompanyName, contactCompanySummary } from './contact';
+import {
+  contactCompanyName,
+  contactCompanySummary,
+  teamEmailRecipients,
+} from './contact';
 
 describe('contactCompanySummary', () => {
   const company = { id: 'company-1', name: 'Acme', hidden: false };
@@ -45,5 +49,20 @@ describe('contactCompanyName', () => {
       })
     ).toBe('acme.com');
     expect(contactCompanyName({ id: 'company-1', hidden: false })).toBe('');
+  });
+});
+
+describe('teamEmailRecipients', () => {
+  it('addresses each person once and skips people without an address', () => {
+    expect(
+      teamEmailRecipients([
+        { email: 'imani@northwind.example' },
+        { email: ' ' },
+        { email: null },
+        {},
+        { email: ' imani@northwind.example ' },
+        { email: 'theo@northwind.example' },
+      ])
+    ).toEqual(['imani@northwind.example', 'theo@northwind.example']);
   });
 });

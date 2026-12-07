@@ -32,7 +32,7 @@ function TitleMenuMount(props: {
   ref: (element: HTMLElement | undefined) => void;
 }) {
   onCleanup(() => props.ref(undefined));
-  return <span ref={props.ref} class="ml-1.5 inline-flex align-middle" />;
+  return <span ref={props.ref} class="inline-flex" />;
 }
 
 /** The thread's title menu and header controls, which need the loaded thread. */
@@ -84,11 +84,15 @@ function EmailDetailHeader(
  */
 export function EmailDetail(
   props: EmailBlockViewProps & {
-    listNavigation: NonNullable<EmailThreadToolsOptions['listNavigation']>;
+    /** Mail's list around the thread, when the thread was reached from it. */
+    listNavigation?: EmailThreadToolsOptions['listNavigation'];
     /** The reading pane shows the list beside the thread, so no Back. */
     inReadingPane: boolean;
     hotkeyScope: string;
+    onBack: () => void;
     onClose: () => void;
+    onTrashed: () => void;
+    onTrashUndone: (threadId: string, undone: Promise<void>) => void;
     onEmailReminderSaved: () => Promise<void>;
     /** Wraps the thread in the entry's load gate and focus target. */
     frame: (thread: () => JSX.Element) => JSX.Element;
@@ -120,7 +124,7 @@ export function EmailDetail(
             size="icon-md"
             tooltip="Back"
             aria-label="Back"
-            onClick={() => props.onClose()}
+            onClick={() => props.onBack()}
           >
             <ArrowLeftIcon class="size-4" />
           </Button>
@@ -157,7 +161,8 @@ export function EmailDetail(
               onCreateEvent={createEvent}
               canCreateEvent={canCreateEvent}
               onMarkedUnread={props.onClose}
-              onDeleted={props.onClose}
+              onDeleted={props.onTrashed}
+              onTrashUndone={props.onTrashUndone}
               listNavigation={props.listNavigation}
               titleMenuMount={subjectMenuMount() ?? headerMenuMount()}
               controlsMount={controlsMount()}

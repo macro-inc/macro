@@ -165,6 +165,9 @@ export function ComposeTaskTitleEditor(props: {
   ref?: (el: HTMLDivElement) => void;
   /** Focus the title once its editor attaches, with the caret after its text. */
   autofocus?: boolean;
+  /** Leave Escape to what holds the title, such as a dialog that closes on
+   * it, instead of moving focus from the title to its composer. */
+  releaseEscape?: boolean;
 }) {
   const [state, setState] = createSignal(props.value());
   const [showPlaceholder, setShowPlaceholder] = createSignal(
@@ -260,6 +263,7 @@ export function ComposeTaskTitleEditor(props: {
       editor.registerCommand(
         KEY_ESCAPE_COMMAND,
         (event) => {
+          if (props.releaseEscape) return false;
           props.containerRef?.()?.focus();
           event?.preventDefault();
           event?.stopPropagation();
@@ -285,6 +289,7 @@ export function ComposeTaskTitleEditor(props: {
         role="textbox"
         aria-label={props.label ?? 'Title'}
         contentEditable={!props.disabled()}
+        autofocus={props.autofocus}
         class="ph-no-capture w-full text-xl/7 font-medium outline-none whitespace-pre-wrap wrap-break-word [&_p]:my-0! [&_p:empty]:min-h-7"
         ref={(el) => {
           props.ref?.(el);
