@@ -1,5 +1,5 @@
 # Grafana provisioning for Macro's dashboards in the local lgtm collector
-# (docker/docker-compose.yml mounts this and docker/lgtm/dashboards/).
+# (docker/docker-compose.yml mounts this and the cluster's Builds dashboard).
 apiVersion: 1
 
 providers:

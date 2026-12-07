@@ -652,9 +652,10 @@ services:
       # Tempo's MCP server (TraceQL query tools), which mcp-grafana proxies
       # to agents via its proxied-tools discovery.
       - ./docker/lgtm/tempo-config.yaml:/otel-lgtm/tempo-config.yaml:ro,Z
-      # Macro's dashboards (e.g. "Builds", fed by mj), next to the image's own.
+      # The cluster Grafana's "Builds" dashboard (fed by mj), next to the
+      # image's own, to try changes to it against a local collector.
       - ./docker/lgtm/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/macro.yaml:ro,Z
-      - ./docker/lgtm/dashboards:/otel-lgtm/macro-dashboards:ro,Z
+      - ./infra/stacks/observability/nixos/grafana-provisioning/builds-dashboard.json:/otel-lgtm/macro-dashboards/builds.json:ro,Z
     networks:
       services:
         aliases:

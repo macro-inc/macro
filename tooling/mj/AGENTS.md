@@ -4,7 +4,8 @@ Heavy `just` recipes use `mj --name <key> -- <command>`. mj preserves output,
 exit codes and signals, and sends wall time, CPU, memory, IO, pressure, kache
 hits and outcome as a span and delta metrics (OpenTelemetry SDK,
 OTLP/HTTP protobuf) to the local build telemetry collector
-(`tooling/local_telemetry_config`), for the Builds dashboard.
+(`tooling/local_telemetry_config`), for the Builds dashboard
+(`infra/stacks/observability/nixos/grafana-provisioning/builds-dashboard.json`).
 
 ## How it works
 
