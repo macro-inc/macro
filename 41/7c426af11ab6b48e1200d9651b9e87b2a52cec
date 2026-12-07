@@ -1,0 +1,44 @@
+infra/k8s/observability/aws/modules/pod-identity.nix
+  s_c94f22dd05af9d::t_01721b8ee55974 2-3,127-129,162-207
+infra/k8s/observability/aws/modules/eks.nix
+  s_c94f22dd05af9d::t_2ca6d3a4f18859 337-338
+  s_c94f22dd05af9d::t_35b11903ca2998 277-279,314-335,351-363
+  s_c94f22dd05af9d::t_833e2f6bd9c15d 36-101,150-155,209-211,274-276,284-313,336,339-350,364-365
+infra/k8s/observability/aws/flake.nix
+  s_c94f22dd05af9d::t_35b11903ca2998 46
+infra/k8s/observability/aws/modules/alarms.nix
+  s_c94f22dd05af9d::t_4bb7471c0cdcb4 35-37
+  s_c94f22dd05af9d::t_6f794c61340038 3-4,25-27
+infra/k8s/observability/aws/settings.nix
+  s_c94f22dd05af9d::t_6f794c61340038 252-253,307-309
+  s_c94f22dd05af9d::t_01c18833b79d07 71-77,84-102,154-161,245-251,254,297-306,310-359
+  s_c94f22dd05af9d::t_833e2f6bd9c15d 83
+  s_c94f22dd05af9d::t_b13fdd092dc65b 360-361
+infra/k8s/observability/aws/modules/buckets.nix
+  s_c94f22dd05af9d::t_25eed7e5864407 127-128
+  s_c94f22dd05af9d::t_810807b02b3a1c 3-5,10-13,99-103,115-123
+  s_c94f22dd05af9d::t_35b11903ca2998 105-106
+  s_c94f22dd05af9d::t_71bff6e62ff784 124
+infra/k8s/observability/aws/modules/outputs.nix
+  s_c94f22dd05af9d::t_35b11903ca2998 56-84
+infra/k8s/observability/aws/modules/edge.nix
+  s_c94f22dd05af9d::t_4bb7471c0cdcb4 8-10,18-19,74,79,106-126,128-148
+infra/k8s/observability/aws/modules/forgejo.nix
+  s_c94f22dd05af9d::t_d1600e3717d7ef 1-149
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "417c426af11ab6b48e1200d9651b9e87b2a52cec",
+  "prompts": {},
+  "sessions": {
+    "s_c94f22dd05af9d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "aeaace6c-01f6-4c37-b109-dd7d28508ebb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
