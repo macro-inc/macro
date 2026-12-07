@@ -1,9 +1,8 @@
 # complete_graph
 
-Composes the domain GraphQL adapter crates into the one schema the web
-client's normalized cache reads. The cache build checks shapes, not semantics:
-the conventions below are what schema review must check. Walkthrough:
-[Add a GraphQL field](../../../docs/guides/add-graphql-field.md).
+Composes the GraphQL schema for the web client's normalized cache.
+The build checks shapes. Use the conventions below in schema review.
+See [Add a GraphQL field](../../../docs/guides/add-graphql-field.md).
 
 ## Checks
 
@@ -15,6 +14,7 @@ the conventions below are what schema review must check. Walkthrough:
 
 ## Gotchas
 
+- Keep `addIds`/`removeIds` alongside legacy `value`; compose non-recursive `GraphqlTaskDependencyState` with canonical task IDs through the properties helper.
 - Clients key records by `__typename:id`, so `id: ID!` is global identity: two
   responses with the same pair merge. Name references to other things' ids
   descriptively (`propertyDefinitionId`).
@@ -27,10 +27,9 @@ the conventions below are what schema review must check. Walkthrough:
   when it changes. Put new user-scoped data under `GraphqlUser`.
 - A field every Soup entity type implements belongs on `GraphqlSoupEntity` and
   its SDL test; `content` stays on concrete types.
-- `SoupUpdated.item` is non-null: build patches with
-  `SoupPatch::hydrate_updated` or `SoupPatch::deleted`, poll hydrations
-  concurrently for DataLoader batching. Omit missing items except call-share tombstones.
-  Mutations map domain effects directly, keep committed outcomes and report patch errors at `effects`.
+- Use `SoupPatch::hydrate_updated` or `SoupPatch::deleted` for non-null `SoupUpdated.item`.
+  Hydrate concurrently for DataLoader batching. Omit missing items except call-share tombstones.
+  Mutations map domain effects directly, keep committed outcomes and report errors at `effects`.
 - `soupUpdates` starts with an empty registration batch. Later frames coalesce by
   entity type and ID in last-occurrence order. A session tombstone beats a delayed update.
 - Never remove or narrow what deployed clients send without a dated
@@ -47,4 +46,4 @@ the conventions below are what schema review must check. Walkthrough:
 - Password vault fields are metadata only: `src/sdl_test/passwords.rs` pins
   allowlists and rejects secret-like names on `Password*` types.
 
-`apps/web/docs/graphql-normalized-cache-plan.md`, `crates/client/cache-core/AGENTS.md`
+`apps/web/docs/graphql-normalized-cache-plan.md`, `crates/local_cache/cache_core/AGENTS.md`

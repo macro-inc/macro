@@ -2,12 +2,12 @@
 pr: 14108
 title: "fix(email): verify Gmail import in the signature preview"
 date: 2026-12-05
-area: email
+area: "email"
 crates:
-  - web
+  - "web"
 paths:
-  - apps/web/src/features/settings/browser-test/signatures/signature.browser.e2e.ts
-  - apps/web/src/features/settings/browser-test/signatures/vite.config.ts
+  - "apps/web/src/features/settings/browser-test/signatures/signature.browser.e2e.ts"
+  - "apps/web/src/features/settings/browser-test/signatures/vite.config.ts"
 severity: ci
 source: written
 ---

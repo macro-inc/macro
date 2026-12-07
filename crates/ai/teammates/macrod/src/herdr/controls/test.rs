@@ -18,10 +18,34 @@ fn unknown_questions_cannot_be_approved_by_pressing_enter() {
 
 #[test]
 fn local_answers_and_replaced_dialogs_invalidate_remote_replies() {
-    assert!(same_dialog("approve A", "approve A", 3, 3, "blocked"));
-    assert!(!same_dialog("approve A", "approve A", 3, 4, "blocked"));
-    assert!(!same_dialog("approve A", "approve B", 3, 3, "blocked"));
-    assert!(!same_dialog("approve A", "approve A", 3, 3, "working"));
+    assert!(same_dialog(
+        "approve A",
+        "approve A",
+        3,
+        3,
+        AgentStatus::Blocked
+    ));
+    assert!(!same_dialog(
+        "approve A",
+        "approve A",
+        3,
+        4,
+        AgentStatus::Blocked
+    ));
+    assert!(!same_dialog(
+        "approve A",
+        "approve B",
+        3,
+        3,
+        AgentStatus::Blocked
+    ));
+    assert!(!same_dialog(
+        "approve A",
+        "approve A",
+        3,
+        3,
+        AgentStatus::Working
+    ));
 }
 
 #[test]

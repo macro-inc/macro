@@ -11,6 +11,9 @@ is `crates/graphql/graphql_soup_filter_input`.
 
 ## Gotchas
 
+- Expose `dependentTasks` on task documents only; use `SoupEntityEdges::resolve_dependent_tasks` for authorization.
+- `GraphqlSoupDocument.taskDependencies` is task-only and uses the composition-supplied request dependency loader; ordinary documents return null.
+
 - By-id reads follow the REST rules, not list scope: email threads resolve
   through entity-access view receipts (also in `src/mutation_thread.rs`), and a
   channel by id returns any named channel the viewer can open, joined or not.

@@ -53,6 +53,25 @@ pub struct GoldenImage {
     pub state: GoldenState,
 }
 
+/// One golden on the host and what still depends on it
+/// (`GET /v1/goldens/usage`). `DELETE /v1/goldens` deletes only a golden
+/// with no clones, no computers and no build under way.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct GoldenUsage {
+    /// Image and shape.
+    pub key: GoldenKey,
+    /// Build state.
+    pub state: GoldenState,
+    /// Datasets cloned from its snapshots, other than the host's own spare
+    /// disk sets (deleted with it). Always 0 on XFS, where a computer's
+    /// disks are reflinks that depend on nothing.
+    pub clones: u32,
+    /// Computers on this host whose image and shape it is.
+    pub computers: u32,
+}
+
 /// The pre-created network namespaces VMs run in, one per VM.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]

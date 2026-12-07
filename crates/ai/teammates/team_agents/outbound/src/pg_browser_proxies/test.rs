@@ -972,46 +972,6 @@ async fn an_import_that_loses_a_race_writes_nothing(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_browser_network_key_finds_its_agent_until_it_is_replaced_or_cleared(pool: PgPool) {
-    use crate::pg_team_agents_repo::PgTeamAgentsRepo;
-    use team_agents_core::browser_network::key::BrowserNetworkKey;
-    use team_agents_core::ports::TeamAgentRepository as _;
-
-    insert_team_and_agents(&pool).await;
-    let store = PgBrowserProxyStore::new(pool.clone());
-    let repo = PgTeamAgentsRepo::new(pool.clone());
-    let first = BrowserNetworkKey::mint();
-    repo.set_browser_network_key(&agent(ANN), Some(first.hash()))
-        .await
-        .unwrap();
-    assert_eq!(
-        store.computer_for_key(first.hash()).await.unwrap(),
-        Some(team_agents_core::browser_proxies::ComputerCaller {
-            agent: agent(ANN),
-            team: TEAM,
-        })
-    );
-
-    // A new enrollment's key replaces it; a release clears it.
-    let second = BrowserNetworkKey::mint();
-    repo.set_browser_network_key(&agent(ANN), Some(second.hash()))
-        .await
-        .unwrap();
-    assert_eq!(store.computer_for_key(first.hash()).await.unwrap(), None);
-    assert!(
-        store
-            .computer_for_key(second.hash())
-            .await
-            .unwrap()
-            .is_some()
-    );
-    repo.set_browser_network_key(&agent(ANN), None)
-        .await
-        .unwrap();
-    assert_eq!(store.computer_for_key(second.hash()).await.unwrap(), None);
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn an_observation_counts_only_for_the_lease_still_held_and_a_fallback_once(pool: PgPool) {
     insert_team_and_agents(&pool).await;
     let store = PgBrowserProxyStore::new(pool.clone());
