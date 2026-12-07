@@ -33,7 +33,7 @@ fn records_survive_a_new_store_without_exposing_credentials() {
 fn list_returns_every_valid_record_and_skips_the_rest() {
     let root = tempfile::tempdir().unwrap();
     let store = Store(root.path().to_owned());
-    assert!(store.list().is_empty());
+    assert!(store.list().unwrap().is_empty());
     let id = uuid::Uuid::now_v7().to_string();
     store
         .save(&Record {
@@ -65,7 +65,15 @@ fn list_returns_every_valid_record_and_skips_the_rest() {
     )
     .unwrap();
     std::fs::write(sessions.join("notes.txt"), "").unwrap();
-    let listed = store.list();
+    let listed = store.list().unwrap();
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].id, id);
+}
+
+#[test]
+fn a_sessions_directory_that_cannot_be_read_is_an_error_not_an_empty_list() {
+    let root = tempfile::tempdir().unwrap();
+    std::fs::write(root.path().join("sessions"), "").unwrap();
+
+    assert!(Store(root.path().to_owned()).list().is_err());
 }
