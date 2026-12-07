@@ -18,7 +18,7 @@ use tracing::field::Empty;
 use url::Url;
 
 use crate::EdgeState;
-use crate::error::{error_response, traced};
+use crate::error::{add_error_headers, error_response, status, traced};
 
 #[cfg(test)]
 mod test;
@@ -64,6 +64,16 @@ struct ContinuePage<'a> {
 #[template(path = "installed.html")]
 struct InstalledPage<'a> {
     css: &'a str,
+}
+
+/// A hosted route's error, shown in the browser. Its text is fixed per kind:
+/// never an error's own message, which can quote the request.
+#[derive(Template)]
+#[template(path = "error.html")]
+struct ErrorPage<'a> {
+    css: &'a str,
+    title: &'a str,
+    message: &'a str,
 }
 
 /// How a screen was reached, which decides how a redirect is sent.
@@ -119,7 +129,7 @@ pub(crate) async fn submit(
     form: Result<Form<BTreeMap<String, String>>, FormRejection>,
 ) -> Response {
     let Ok(Form(values)) = form else {
-        return error_response(&Error::Invalid("send the form as a urlencoded body".into()));
+        return hosted_error(&Error::Invalid("send the form as a urlencoded body".into()));
     };
     let span = tracing::info_span!(
         "connector.hosted.page",
@@ -143,7 +153,7 @@ pub(crate) async fn callback(
     query: Result<Query<BTreeMap<String, String>>, QueryRejection>,
 ) -> Response {
     let Ok(Query(query)) = query else {
-        return error_response(&Error::Invalid("bad callback query".into()));
+        return hosted_error(&Error::Invalid("bad callback query".into()));
     };
     let span = tracing::info_span!("connector.hosted.callback", connector.outcome = Empty);
     let screen = traced(span, state.hosted.callback(query)).await;
@@ -217,7 +227,7 @@ fn client_metadata_for(
 fn screen_response(screen: connector_core::model::Result<Screen>, arrival: Arrival) -> Response {
     let screen = match screen {
         Ok(screen) => screen,
-        Err(error) => return error_response(&error),
+        Err(error) => return hosted_error(&error),
     };
 
     match screen {
@@ -227,7 +237,7 @@ fn screen_response(screen: connector_core::model::Result<Screen>, arrival: Arriv
             // there.
             if let Arrival::Callback = arrival {
                 tracing::error!(screen = "form", "a callback answered with a form");
-                return error_response(&Error::Unavailable);
+                return hosted_error(&Error::Unavailable);
             }
             render(&FormPage {
                 css: PAGE_CSS,
@@ -248,7 +258,7 @@ fn redirect(url: &Url, arrival: Arrival) -> Response {
             scheme = url.scheme(),
             "a screen redirects to a non-http URL"
         );
-        return error_response(&Error::Unavailable);
+        return hosted_error(&Error::Unavailable);
     }
 
     match arrival {
@@ -258,7 +268,7 @@ fn redirect(url: &Url, arrival: Arrival) -> Response {
         }),
         Arrival::Opened | Arrival::Callback => match HeaderValue::from_str(url.as_str()) {
             Ok(location) => (StatusCode::SEE_OTHER, [(header::LOCATION, location)]).into_response(),
-            Err(_) => error_response(&Error::Unavailable),
+            Err(_) => hosted_error(&Error::Unavailable),
         },
     }
 }
@@ -276,7 +286,56 @@ fn render(page: &impl Template) -> Response {
             .into_response(),
         Err(error) => {
             tracing::error!(error = ?error, "failed to render a hosted page");
-            error_response(&Error::Unavailable)
+            hosted_error(&Error::Unavailable)
         }
     }
+}
+
+/// The browser's answer to a hosted route's `error`: the service's status
+/// and error headers, and a small page with a fixed message for its kind.
+fn hosted_error(error: &Error) -> Response {
+    let (title, message) = match error {
+        Error::NotFound => (
+            "This link has expired",
+            "This connection link is no longer valid. Go back to Macro and start again.",
+        ),
+        Error::Invalid(_) => (
+            "Something didn't match",
+            "This connection couldn't be completed. Go back to Macro and start again.",
+        ),
+        Error::RateLimited { .. } => (
+            "Too many attempts",
+            "Wait a minute, then go back to Macro and try again.",
+        ),
+        Error::NeedsReauth(_) | Error::MissingScope { .. } => (
+            "The app didn't grant access",
+            "Go back to Macro and connect the app again.",
+        ),
+        Error::Unavailable => (
+            "Something went wrong",
+            "We couldn't finish connecting the app. Try again in a few minutes.",
+        ),
+    };
+    let page = ErrorPage {
+        css: PAGE_CSS,
+        title,
+        message,
+    };
+    let mut response = match page.render() {
+        Ok(html) => (
+            status(error),
+            [(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("text/html; charset=utf-8"),
+            )],
+            html,
+        )
+            .into_response(),
+        Err(render_error) => {
+            tracing::error!(error = ?render_error, "failed to render the hosted error page");
+            (status(error), message).into_response()
+        }
+    };
+    add_error_headers(&mut response, error);
+    response
 }

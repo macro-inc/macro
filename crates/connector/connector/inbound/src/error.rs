@@ -16,27 +16,37 @@ pub(crate) const OUTCOME_FIELD: &str = "connector.outcome";
 /// `error` as the service answers it: its status, the error as JSON and the
 /// `connector-error` header (whose value is the error's kind).
 pub(crate) fn error_response(error: &Error) -> Response {
-    let status = match error {
+    error_response_with_status(status(error), error)
+}
+
+/// The status the service answers `error` with.
+pub(crate) fn status(error: &Error) -> StatusCode {
+    match error {
         Error::NotFound => StatusCode::NOT_FOUND,
         Error::NeedsReauth(_) => StatusCode::CONFLICT,
         Error::MissingScope { .. } => StatusCode::FORBIDDEN,
         Error::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
         Error::Invalid(_) => StatusCode::BAD_REQUEST,
         Error::Unavailable => StatusCode::SERVICE_UNAVAILABLE,
-    };
-    error_response_with_status(status, error)
+    }
 }
 
 /// `error` with a status of the edge's choosing (401 for a refused Macro
 /// token, 413 for a request body over the cap).
 pub(crate) fn error_response_with_status(status: StatusCode, error: &Error) -> Response {
     let mut response = (status, Json(error)).into_response();
+    add_error_headers(&mut response, error);
+    response
+}
+
+/// The `connector-error` header naming `error`'s kind, and `Retry-After`
+/// when it is `RateLimited`.
+pub(crate) fn add_error_headers(response: &mut Response, error: &Error) {
     let headers = response.headers_mut();
     headers.insert(ERROR_HEADER, HeaderValue::from_static(kind(error)));
     if let Error::RateLimited { retry_after_secs } = error {
         headers.insert(header::RETRY_AFTER, HeaderValue::from(*retry_after_secs));
     }
-    response
 }
 
 /// A fixed name for `error`, safe for spans and headers: never the message

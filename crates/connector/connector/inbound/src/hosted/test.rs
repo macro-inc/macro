@@ -42,6 +42,19 @@ fn assert_security_headers(response: &axum::response::Response) {
     assert!(!csp.contains("unsafe-inline"));
 }
 
+/// Asserts `response` is a hosted error page: the service's status and
+/// `connector-error` kind, as HTML with the page's heading.
+async fn assert_hosted_error(response: axum::response::Response, status: StatusCode, kind: &str) {
+    assert_eq!(response.status(), status);
+    assert_eq!(response.headers()[ERROR_HEADER], kind);
+    assert_eq!(
+        response.headers()[header::CONTENT_TYPE],
+        "text/html; charset=utf-8"
+    );
+    let html = text(response).await;
+    assert!(html.contains("<h1>"), "{html}");
+}
+
 async fn text(response: axum::response::Response) -> String {
     String::from_utf8(body_bytes(response).await.to_vec()).unwrap()
 }
@@ -227,7 +240,7 @@ async fn a_form_post_that_is_not_urlencoded_is_invalid() {
     .await;
 
     assert_security_headers(&response);
-    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_hosted_error(response, StatusCode::BAD_REQUEST, "invalid").await;
     assert!(stub.seen().is_empty());
 }
 
@@ -286,12 +299,7 @@ async fn a_callback_cannot_show_a_form() {
     .await;
 
     assert_security_headers(&response);
-    assert_service_error(
-        response,
-        StatusCode::SERVICE_UNAVAILABLE,
-        &Error::Unavailable,
-    )
-    .await;
+    assert_hosted_error(response, StatusCode::SERVICE_UNAVAILABLE, "unavailable").await;
 }
 
 #[tokio::test]
@@ -304,12 +312,7 @@ async fn a_redirect_that_is_not_http_is_refused() {
     .await;
 
     assert!(!response.headers().contains_key(header::LOCATION));
-    assert_service_error(
-        response,
-        StatusCode::SERVICE_UNAVAILABLE,
-        &Error::Unavailable,
-    )
-    .await;
+    assert_hosted_error(response, StatusCode::SERVICE_UNAVAILABLE, "unavailable").await;
 }
 
 #[tokio::test]
@@ -325,7 +328,7 @@ async fn hosted_errors_carry_the_security_headers_and_the_error() {
     )
     .await;
     assert_security_headers(&page);
-    assert_service_error(page, StatusCode::NOT_FOUND, &Error::NotFound).await;
+    assert_hosted_error(page, StatusCode::NOT_FOUND, "not_found").await;
 
     let callback = send(
         router,
@@ -335,7 +338,7 @@ async fn hosted_errors_carry_the_security_headers_and_the_error() {
     )
     .await;
     assert_security_headers(&callback);
-    assert_service_error(callback, StatusCode::NOT_FOUND, &Error::NotFound).await;
+    assert_hosted_error(callback, StatusCode::NOT_FOUND, "not_found").await;
 }
 
 #[tokio::test]
@@ -488,4 +491,43 @@ async fn the_public_router_serves_none_of_the_private_api() {
         assert_eq!(response.status(), StatusCode::NOT_FOUND, "{path}");
     }
     assert!(stub.seen().is_empty());
+}
+
+/// The page's text is fixed per kind: an error's own message (which can quote
+/// the request) never reaches the browser.
+#[tokio::test]
+async fn a_hosted_error_page_never_shows_the_error_message() {
+    let stub = Stub::failing(Error::Invalid(
+        "state mismatch for <script>sess_secret".into(),
+    ));
+    let response = send(
+        public_router(edge(&stub)),
+        Request::get("/v1/oauth/callback?state=x")
+            .body(Body::empty())
+            .unwrap(),
+    )
+    .await;
+
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    let html = text(response).await;
+    assert!(html.contains("Something didn"), "{html}");
+    assert!(
+        !html.contains("sess_secret") && !html.contains("<script>"),
+        "{html}"
+    );
+}
+
+#[tokio::test]
+async fn a_rate_limited_hosted_error_keeps_retry_after() {
+    let stub = Stub::failing(Error::RateLimited {
+        retry_after_secs: 30,
+    });
+    let response = send(
+        public_router(edge(&stub)),
+        Request::get("/connect/s-1").body(Body::empty()).unwrap(),
+    )
+    .await;
+
+    assert_eq!(response.headers()[header::RETRY_AFTER], "30");
+    assert_hosted_error(response, StatusCode::TOO_MANY_REQUESTS, "rate_limited").await;
 }
