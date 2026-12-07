@@ -1,0 +1,370 @@
+import { beforeAll, describe, expect, mock, test } from 'bun:test';
+import * as aws from '@pulumi/aws';
+import * as pulumi from '@pulumi/pulumi';
+
+// Part A of the stack (network, private API, public edge, service) on Pulumi's
+// mocks, with stand-in roles and audit group: the parts it owns, not part B's.
+const resources: pulumi.runtime.MockResourceArgs[] = [];
+const IMAGE_URI =
+  '569036502058.dkr.ecr.us-east-1.amazonaws.com/connector-service-dev@sha256:abc';
+const PUBLIC_HOSTS = [
+  'connector.dev.macro.com',
+  'connect.dev.macro.com',
+  'connect-dev.macro.com',
+];
+
+beforeAll(async () => {
+  pulumi.runtime.setAllConfig({ 'aws:region': 'us-east-1' });
+  pulumi.runtime.setMocks(
+    {
+      newResource(args) {
+        resources.push(args);
+        return {
+          id: `${args.name}-id`,
+          state: {
+            ...args.inputs,
+            arn: `arn:mock:${args.name}`,
+            arnSuffix: `suffix/${args.name}`,
+            publicIp: `203.0.113.${resources.length}`,
+            serviceName: `com.amazonaws.vpce.${args.name}`,
+            domainValidationOptions: (
+              [args.inputs.domainName, ...(args.inputs.subjectAlternativeNames ?? [])] as string[]
+            ).map((domainName) => ({
+              domainName,
+              resourceRecordName: `_v.${domainName}`,
+              resourceRecordType: 'CNAME',
+              resourceRecordValue: `_v.acm.example.com`,
+            })),
+            dnsEntries: [{ dnsName: 'vpce.example.com', hostedZoneId: 'Z-vpce' }],
+            service: { name: 'connector-service-dev-svc', arn: 'arn:mock:svc' },
+          },
+        };
+      },
+      call(args) {
+        return { ...args.inputs, id: 'mock' };
+      },
+    },
+    'connector-service',
+    'dev',
+    false
+  );
+  mock.module('../../packages/shared', () => ({
+    stack: 'dev',
+    grafanaTelemetryEnabled: true,
+    CLOUD_TRAIL_SNS_TOPIC_ARN: 'arn:mock:sns',
+    CLOUDWATCH_KINESIS_STREAM_ROLE_ARN: 'arn:mock:cloudwatch-kinesis-role',
+    DATADOG_KINESIS_FIREHOSE_STREAM_ARN: 'arn:mock:datadog-firehose',
+  }));
+  mock.module('../../packages/resources', () => ({
+    DATADOG_API_KEY: 'synthetic',
+    DEFAULT_CONTINUE_BEFORE_STEADY_STATE: true,
+    EcsDeploymentFailureAlarm: class {},
+    GRAFANA_LOG_FORWARD_CONFIG: '[OUTPUT]\n    Name forward',
+    fargateLogRouterSidecarContainer: {
+      firelensConfiguration: {
+        type: 'fluentbit',
+        options: { 'enable-ecs-log-metadata': 'true' },
+      },
+    },
+    versionEnvironment: () => ({ name: 'VERSION', value: 'abc' }),
+    withTelemetry: (
+      _name: string,
+      containers: Record<string, unknown>,
+      sidecars: { logRouter?: unknown }
+    ) => ({ log_router: sidecars.logRouter, ...containers }),
+  }));
+  mock.module('../../packages/service', () => ({
+    EcrImage: class {
+      ecr = { url: pulumi.output('repo-url') };
+      image = { imageUri: pulumi.output(IMAGE_URI) };
+    },
+  }));
+  const { createNetwork } = await import('./network');
+  const { createPrivateApi } = await import('./private-api');
+  const { createPublicEdge } = await import('./public-edge');
+  const { createSecurityGroups, createService } = await import('./service');
+
+  const tags = { environment: 'dev' };
+  const name = 'connector-service-dev';
+  const network = createNetwork({
+    name: 'connector-dev',
+    region: 'us-east-1',
+    cidrPrefix: '10.42',
+    accountId: '569036502058',
+    tags,
+  });
+  const securityGroups = createSecurityGroups({ name, vpcId: network.vpcId, tags });
+  const privateApi = createPrivateApi({
+    name,
+    network,
+    hostname: 'connector.dev.macro-internal.com',
+    accountId: '569036502058',
+    sharedVpcId: 'vpc-shared',
+    consumerSecurityGroupIds: [
+      { name: 'agent-harness-service', id: 'sg-harness' },
+      { name: 'document-storage-service', id: 'sg-dss' },
+    ],
+    zoneId: 'Z-internal',
+    tags,
+  });
+  const publicEdge = createPublicEdge({
+    name,
+    network,
+    hostnames: PUBLIC_HOSTS,
+    zoneId: 'Z-macro',
+    tags,
+  });
+  const role = (roleName: string) =>
+    new aws.iam.Role(roleName, { assumeRolePolicy: '{}' });
+  createService({
+    name,
+    region: 'us-east-1',
+    network,
+    securityGroups,
+    roles: {
+      taskRole: role('task'),
+      executionRole: role('exec'),
+      migrationRole: role('migrate'),
+    },
+    containerSecrets: [{ name: 'APP_SECRETS_JSON', valueFrom: 'arn:mock:doppler' }],
+    auditLogGroupName: '/connector/dev/audit',
+    privateApi,
+    publicEdge,
+    clusterArn: 'arn:mock:cluster',
+    clusterName: 'cluster',
+    migrationDependsOn: [],
+    tags,
+  });
+  await pulumi.runtime.waitForRPCs();
+});
+
+function ofType(type: string) {
+  return resources.filter((resource) => resource.type === type);
+}
+
+function one(type: string, name?: string) {
+  const matches = ofType(type).filter(
+    (resource) => name === undefined || resource.name === name
+  );
+  expect(matches).toHaveLength(1);
+  return matches[0].inputs;
+}
+
+async function resolved<Value>(value: pulumi.Input<Value>): Promise<Value> {
+  return new Promise((resolve) => pulumi.output(value).apply(resolve));
+}
+
+describe('network', () => {
+  test('a NAT gateway with its own Elastic IP in each of two zones', () => {
+    expect(ofType('aws:ec2/natGateway:NatGateway')).toHaveLength(2);
+    expect(ofType('aws:ec2/eip:Eip')).toHaveLength(2);
+    const subnets = ofType('aws:ec2/subnet:Subnet').map((s) => [
+      s.inputs.availabilityZoneId,
+      s.inputs.cidrBlock,
+    ]);
+    expect(subnets.sort()).toEqual(
+      [
+        ['use1-az6', '10.42.0.0/24'],
+        ['use1-az6', '10.42.16.0/20'],
+        ['use1-az1', '10.42.1.0/24'],
+        ['use1-az1', '10.42.32.0/20'],
+      ].sort()
+    );
+  });
+
+  test('AWS endpoints for KMS, Logs, ECR, Secrets Manager, STS and S3', () => {
+    const endpoints = ofType('aws:ec2/vpcEndpoint:VpcEndpoint').filter(
+      (endpoint) => endpoint.inputs.vpcId !== 'vpc-shared'
+    );
+    expect(
+      endpoints.map((endpoint) => endpoint.inputs.serviceName).sort()
+    ).toEqual(
+      ['ecr.api', 'ecr.dkr', 'kms', 'logs', 's3', 'secretsmanager', 'sts']
+        .map((service) => `com.amazonaws.us-east-1.${service}`)
+        .sort()
+    );
+  });
+});
+
+describe('private API', () => {
+  test('an internal NLB terminates TLS and forwards to port 8080', () => {
+    expect(one('aws:lb/loadBalancer:LoadBalancer', 'connector-service-dev-nlb')).toMatchObject({
+      internal: true,
+      loadBalancerType: 'network',
+    });
+    expect(one('aws:lb/targetGroup:TargetGroup', 'connector-service-dev-private')).toMatchObject({
+      targetType: 'ip',
+      protocol: 'TCP',
+      port: 8080,
+      healthCheck: { path: '/health' },
+    });
+    expect(one('aws:lb/listener:Listener', 'connector-service-dev-private-tls')).toMatchObject({
+      port: 443,
+      protocol: 'TLS',
+    });
+  });
+
+  test('PrivateLink needs acceptance, and the stack accepts its one consumer', () => {
+    expect(one('aws:ec2/vpcEndpointService:VpcEndpointService').acceptanceRequired).toBe(true);
+    expect(
+      one('aws:ec2/vpcEndpointConnectionAccepter:VpcEndpointConnectionAccepter')
+    ).toMatchObject({ vpcEndpointId: 'connector-service-dev-consumer-id' });
+  });
+
+  test("the consumer endpoint admits only the harness's and DSS's groups", () => {
+    const consumerGroup = 'connector-service-dev-consumer-sg-id';
+    const rules = ofType('aws:vpc/securityGroupIngressRule:SecurityGroupIngressRule').filter(
+      (rule) => rule.inputs.securityGroupId === consumerGroup
+    );
+    expect(rules.map((rule) => rule.inputs.referencedSecurityGroupId).sort()).toEqual([
+      'sg-dss',
+      'sg-harness',
+    ]);
+    for (const rule of rules) {
+      expect(rule.inputs).toMatchObject({ fromPort: 443, toPort: 443 });
+      expect(rule.inputs.cidrIpv4).toBeUndefined();
+    }
+  });
+
+  test('the private name is an alias to the consumer endpoint', () => {
+    expect(one('aws:route53/record:Record', 'connector-service-dev-private')).toMatchObject({
+      zoneId: 'Z-internal',
+      name: 'connector.dev.macro-internal.com',
+      type: 'A',
+    });
+  });
+});
+
+describe('public edge', () => {
+  test('one certificate covers every configured host', () => {
+    expect(one('aws:acm/certificate:Certificate', 'connector-service-dev-public')).toMatchObject({
+      domainName: PUBLIC_HOSTS[0],
+      subjectAlternativeNames: PUBLIC_HOSTS.slice(1),
+    });
+  });
+
+  test("makes validation records only, never the hosts' own records", () => {
+    const records = ofType('aws:route53/record:Record').filter(
+      (record) => record.inputs.zoneId === 'Z-macro'
+    );
+    expect(records).toHaveLength(PUBLIC_HOSTS.length);
+    for (const record of records) {
+      expect(record.inputs.type).toBe('CNAME');
+      expect(record.inputs.name.startsWith('_v.')).toBe(true);
+    }
+  });
+
+  test('forwards only the connect, OAuth and health paths; the rest is a 404', () => {
+    const https = one('aws:lb/listener:Listener', 'connector-service-dev-public-https');
+    expect(https.defaultActions).toEqual([
+      {
+        type: 'fixed-response',
+        fixedResponse: { contentType: 'text/plain', statusCode: '404', messageBody: 'Not Found' },
+      },
+    ]);
+    const rules = ofType('aws:lb/listenerRule:ListenerRule');
+    expect(rules).toHaveLength(1);
+    expect(rules[0].inputs.conditions).toEqual([
+      { pathPattern: { values: ['/connect/*', '/v1/oauth/*', '/health'] } },
+    ]);
+    expect(one('aws:lb/targetGroup:TargetGroup', 'connector-service-dev-public')).toMatchObject({
+      port: 8081,
+      protocol: 'HTTP',
+    });
+    expect(
+      one('aws:lb/listener:Listener', 'connector-service-dev-public-http').defaultActions[0]
+    ).toMatchObject({ type: 'redirect', redirect: { protocol: 'HTTPS' } });
+  });
+
+  test('the WAF rate-limits each IP to 300 requests per 5 minutes on connect and OAuth', () => {
+    const acl = one('aws:wafv2/webAcl:WebAcl');
+    const rate = acl.rules.find(
+      (rule: { statement: { rateBasedStatement?: unknown } }) => rule.statement.rateBasedStatement
+    );
+    expect(rate.statement.rateBasedStatement).toMatchObject({
+      limit: 300,
+      evaluationWindowSec: 300,
+      aggregateKeyType: 'IP',
+    });
+    const regex = new RegExp(
+      rate.statement.rateBasedStatement.scopeDownStatement.regexMatchStatement.regexString
+    );
+    for (const path of ['/connect/abc', '/v1/oauth/callback', '/v1/oauth/client-metadata.json']) {
+      expect(regex.test(path)).toBe(true);
+    }
+    for (const path of ['/health', '/v1/oauthx', '/x/connect/']) {
+      expect(regex.test(path)).toBe(false);
+    }
+    expect(one('aws:wafv2/webAclAssociation:WebAclAssociation')).toBeDefined();
+    expect(one('aws:wafv2/webAclLoggingConfiguration:WebAclLoggingConfiguration')).toBeDefined();
+    expect(one('aws:cloudwatch/logGroup:LogGroup', 'connector-service-dev-waf').name).toBe(
+      'aws-waf-logs-connector-service-dev'
+    );
+  });
+});
+
+describe('service', () => {
+  const service = () => one('awsx:ecs:FargateService');
+
+  test('two tasks at least, behind both target groups, rolled back on failure', async () => {
+    const inputs = service();
+    expect(inputs.desiredCount).toBe(2);
+    expect(inputs.deploymentCircuitBreaker).toEqual({ enable: true, rollback: true });
+    expect(
+      inputs.loadBalancers.map((lb: { containerPort: number }) => lb.containerPort)
+    ).toEqual([8080, 8081]);
+    expect(one('aws:appautoscaling/target:Target')).toMatchObject({ minCapacity: 2 });
+  });
+
+  test('the task group admits only the NLB and the ALB', () => {
+    const rules = ofType('aws:vpc/securityGroupIngressRule:SecurityGroupIngressRule').filter(
+      (rule) => rule.inputs.securityGroupId === 'connector-service-dev-task-sg-id'
+    );
+    expect(
+      rules.map((rule) => [rule.inputs.referencedSecurityGroupId, rule.inputs.fromPort]).sort()
+    ).toEqual(
+      [
+        ['connector-service-dev-alb-sg-id', 8081],
+        ['connector-service-dev-nlb-sg-id', 8080],
+      ].sort()
+    );
+  });
+
+  test('copies audit events to the audit log group through FireLens', async () => {
+    const logRouter = service().taskDefinitionArgs.containers.log_router;
+    const script = (await resolved(logRouter.command))[0] as string;
+    expect(script).toContain('Rule $target ^connector\\.audit$ connector.audit true');
+    expect(script).toContain('Name cloudwatch_logs');
+    expect(script).toContain('log_group_name /connector/dev/audit');
+    expect(script).toContain('Name forward');
+    expect(logRouter.firelensConfiguration.options['config-file-value']).toBe(
+      '/tmp/connector-firelens.conf'
+    );
+  });
+
+  test('migrates with the same image before the service, on every new image', async () => {
+    const task = one('aws:ecs/taskDefinition:TaskDefinition');
+    const [container] = JSON.parse(task.containerDefinitions);
+    expect(container).toMatchObject({ image: IMAGE_URI, command: ['migrate'] });
+    expect(task.taskRoleArn).toBe('arn:mock:migrate');
+    const migration = one('command:local:Command');
+    expect(migration.triggers).toEqual([IMAGE_URI]);
+    expect(migration.create).toContain('migrate/run-migration.sh');
+    expect(migration.environment).toMatchObject({
+      CONTAINER: 'migrate',
+      SECURITY_GROUP: 'connector-service-dev-migrate-sg-id',
+    });
+  });
+
+  test('alarms on CPU, memory, 5xx and unhealthy targets on both sides', () => {
+    expect(
+      ofType('aws:cloudwatch/metricAlarm:MetricAlarm')
+        .map((alarm) => alarm.inputs.name)
+        .sort()
+    ).toEqual(
+      ['high-cpu', 'high-mem', 'private-unhealthy', 'public-5xx', 'public-unhealthy'].map(
+        (key) => `connector-service-dev-${key}`
+      )
+    );
+  });
+});

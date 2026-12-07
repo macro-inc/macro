@@ -14,7 +14,7 @@
     "test:observability": "bun test stacks/observability/scripts/ci-report.test.ts stacks/observability/deploy",
     "test:openbao": "bun test ./stacks/openbao/jwt-signing-key.test.ts && bun test ./stacks/openbao/topology.test.ts && bun test ./stacks/openbao/vault.test.ts && bun test ./stacks/openbao/vault-prod.test.ts && python3 -m unittest discover -s openbao -p 'test_*.py' && python3 -m unittest discover -s local/openbao -p 'test_*.py'",
     "test:monitoring": "bun test stacks/monitoring",
-    "test:connector-service": "bun test ./stacks/connector-service/settings.test.ts"
+    "test:connector-service": "bun test ./stacks/connector-service/settings.test.ts && bun test ./stacks/connector-service/edge.test.ts"
   },
   "devDependencies": {
     "@biomejs/biome": "2.4.12",

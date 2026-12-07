@@ -1,17 +1,188 @@
-import type * as aws from '@pulumi/aws';
-import type * as pulumi from '@pulumi/pulumi';
-import type { Network } from './network';
+import * as aws from '@pulumi/aws';
+import * as pulumi from '@pulumi/pulumi';
+import { coparse_api_vpc_filtered_subnets } from '../../packages/vpc';
+import { PRIVATE_PORT, TLS_PORT } from './constants';
+import { type Network, ZONES } from './network';
 
-export function createPrivateApi(_args: {
-  network: Network;
-  hostname: string;
-  tags: Record<string, string>;
-}): {
+export type PrivateApi = {
   targetGroup: aws.lb.TargetGroup;
   loadBalancer: aws.lb.LoadBalancer;
-  securityGroupId: pulumi.Output<string>;
+  /** The NLB's group; the task group admits it on PRIVATE_PORT. */
+  securityGroup: aws.ec2.SecurityGroup;
   endpointServiceName: pulumi.Output<string>;
+  /** The target group is attached to the NLB once these exist. */
   ready: pulumi.Resource[];
-} {
-  throw new Error('private-api.ts: not written yet');
+};
+
+/**
+ * The private API, reachable only from Macro's shared VPC through PrivateLink:
+ * an internal NLB in the connector VPC terminates TLS for `hostname` and
+ * forwards to the tasks' PRIVATE_PORT; a VPC endpoint service exposes it, and
+ * its one consumer is an interface endpoint in the shared VPC whose security
+ * group admits only `consumerSecurityGroupIds`. PrivateLink is one-way: Macro
+ * can call the connector, the connector can't reach into Macro.
+ */
+export function createPrivateApi(args: {
+  name: string;
+  network: Network;
+  hostname: string;
+  accountId: pulumi.Input<string>;
+  /** The shared VPC, where the consumer endpoint lives. */
+  sharedVpcId: pulumi.Input<string>;
+  /** The callers' groups (agent_harness_service, document_storage_service). */
+  consumerSecurityGroupIds: { name: string; id: pulumi.Input<string> }[];
+  /** The public `macro-internal.com` zone (certificate and alias record). */
+  zoneId: pulumi.Input<string>;
+  tags: Record<string, string>;
+}): PrivateApi {
+  const {
+    name,
+    network,
+    hostname,
+    accountId,
+    sharedVpcId,
+    consumerSecurityGroupIds,
+    zoneId,
+    tags,
+  } = args;
+
+  const certificate = new aws.acm.Certificate(`${name}-private`, {
+    domainName: hostname,
+    validationMethod: 'DNS',
+    tags,
+  });
+  const validation = certificate.domainValidationOptions[0];
+  const validationRecord = new aws.route53.Record(
+    `${name}-private-validation`,
+    {
+      zoneId,
+      name: validation.resourceRecordName,
+      type: validation.resourceRecordType,
+      records: [validation.resourceRecordValue],
+      ttl: 300,
+    }
+  );
+  const validatedCertificate = new aws.acm.CertificateValidation(
+    `${name}-private`,
+    {
+      certificateArn: certificate.arn,
+      validationRecordFqdns: [validationRecord.fqdn],
+    }
+  );
+
+  const securityGroup = new aws.ec2.SecurityGroup(`${name}-nlb-sg`, {
+    name: `${name}-nlb-sg`,
+    vpcId: network.vpcId,
+    description: 'Connector private NLB: PrivateLink in, the tasks out',
+    tags,
+  });
+  const loadBalancer = new aws.lb.LoadBalancer(`${name}-nlb`, {
+    name: `${name}-nlb`,
+    internal: true,
+    loadBalancerType: 'network',
+    subnets: network.privateSubnetIds,
+    securityGroups: [securityGroup.id],
+    // PrivateLink traffic arrives from the NLB's own addresses: the consumer
+    // endpoint's group below is the control, not this one's inbound rules.
+    enforceSecurityGroupInboundRulesOnPrivateLinkTraffic: 'off',
+    enableCrossZoneLoadBalancing: true,
+    tags,
+  });
+  const targetGroup = new aws.lb.TargetGroup(`${name}-private`, {
+    name: `${name}-private`,
+    vpcId: network.vpcId,
+    targetType: 'ip',
+    protocol: 'TCP',
+    port: PRIVATE_PORT,
+    preserveClientIp: 'false',
+    deregistrationDelay: 30,
+    healthCheck: {
+      protocol: 'HTTP',
+      path: '/health',
+      matcher: '200',
+      interval: 10,
+      timeout: 5,
+      healthyThreshold: 2,
+      unhealthyThreshold: 2,
+    },
+    tags,
+  });
+  const listener = new aws.lb.Listener(`${name}-private-tls`, {
+    loadBalancerArn: loadBalancer.arn,
+    port: TLS_PORT,
+    protocol: 'TLS',
+    sslPolicy: 'ELBSecurityPolicy-TLS13-1-2-2021-06',
+    certificateArn: validatedCertificate.certificateArn,
+    defaultActions: [{ type: 'forward', targetGroupArn: targetGroup.arn }],
+    tags,
+  });
+
+  // Only this account may connect, and each connection needs acceptance; the
+  // accepter below accepts the one consumer, so a deploy needs no console step.
+  const endpointService = new aws.ec2.VpcEndpointService(name, {
+    acceptanceRequired: true,
+    networkLoadBalancerArns: [loadBalancer.arn],
+    allowedPrincipals: [pulumi.interpolate`arn:aws:iam::${accountId}:root`],
+    tags: { ...tags, Name: name },
+  });
+
+  const consumerSecurityGroup = new aws.ec2.SecurityGroup(
+    `${name}-consumer-sg`,
+    {
+      name: `${name}-consumer-sg`,
+      vpcId: sharedVpcId,
+      description:
+        'Connector PrivateLink endpoint: HTTPS from agent_harness_service and document_storage_service only',
+      tags,
+    }
+  );
+  for (const consumer of consumerSecurityGroupIds) {
+    new aws.vpc.SecurityGroupIngressRule(`${name}-consumer-in-${consumer.name}`, {
+      securityGroupId: consumerSecurityGroup.id,
+      description: `HTTPS from ${consumer.name}`,
+      referencedSecurityGroupId: consumer.id,
+      ipProtocol: 'tcp',
+      fromPort: TLS_PORT,
+      toPort: TLS_PORT,
+      tags,
+    });
+  }
+  const consumerEndpoint = new aws.ec2.VpcEndpoint(`${name}-consumer`, {
+    vpcId: sharedVpcId,
+    serviceName: endpointService.serviceName,
+    vpcEndpointType: 'Interface',
+    privateDnsEnabled: false,
+    subnetIds: coparse_api_vpc_filtered_subnets(
+      ZONES.map((zone) => zone.zoneName)
+    ),
+    securityGroupIds: [consumerSecurityGroup.id],
+    tags: { ...tags, Name: `${name}-consumer` },
+  });
+  const accepter = new aws.ec2.VpcEndpointConnectionAccepter(
+    `${name}-consumer`,
+    {
+      vpcEndpointServiceId: endpointService.id,
+      vpcEndpointId: consumerEndpoint.id,
+    }
+  );
+  new aws.route53.Record(`${name}-private`, {
+    zoneId,
+    name: hostname,
+    type: 'A',
+    aliases: [
+      {
+        name: consumerEndpoint.dnsEntries[0].dnsName,
+        zoneId: consumerEndpoint.dnsEntries[0].hostedZoneId,
+        evaluateTargetHealth: false,
+      },
+    ],
+  });
+
+  return {
+    targetGroup,
+    loadBalancer,
+    securityGroup,
+    endpointServiceName: endpointService.serviceName,
+    ready: [listener, accepter],
+  };
 }
