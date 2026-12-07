@@ -1,0 +1,19 @@
+crates/connector/connector/core/src/service/call/test.rs
+  s_17c1d2d85e0a03::t_dee3c0f6a5a329 541-545,548-554
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e0b9651d5cceca0797ec9832d7ecc1dee1504663",
+  "prompts": {},
+  "sessions": {
+    "s_17c1d2d85e0a03": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8e1588f-4f55-49e0-b70c-7c0a1c418177",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
