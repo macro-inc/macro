@@ -478,6 +478,20 @@ async fn a_user_without_drive_is_not_connected() {
 }
 
 #[tokio::test]
+async fn a_connector_service_drive_connection_downloads_and_is_connected() {
+    // The connector service's connections name their account and carry raw
+    // bodies, so the refusal below never meets one.
+    let service = Arc::new(
+        FakeConnectors::new()
+            .with_service_app(DRIVE_APP, true)
+            .with_connection(&user(), FakeConnection::app(DRIVE_APP))
+            .build(),
+    );
+
+    assert!(connections(service).connected(&user()).await.unwrap());
+}
+
+#[tokio::test]
 async fn a_drive_connection_that_cannot_download_files_is_not_connected() {
     // A Drive connection whose API cannot download file contents: a plan
     // through it could be approved and then copy no file.

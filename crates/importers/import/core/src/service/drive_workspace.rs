@@ -45,9 +45,14 @@ pub use write::COPY_NOT_RECORDED;
 #[cfg(test)]
 mod test;
 
-/// The largest file an import downloads. Bigger files are a typed loss: a
-/// download must finish within the connection proxy's 30-second answer, and
-/// is held in memory while it is stored.
+/// The largest file an import downloads. Bigger files are a typed loss.
+/// Time no longer bounds it: the connector service's proxy streams a
+/// download with no overall deadline (only a 5-minute wait between chunks),
+/// so even a slow Drive finishes. Memory does: a download is read whole
+/// (`ApiConnectionsService::call_bytes` stops at this limit), hashed and
+/// held while it is stored, one file at a time per import, so this caps
+/// what one import holds. 50 MB also matches the largest file Macro's
+/// spreadsheet and slide uploads take.
 pub(in crate::service) const FILE_LIMIT: u64 = 50 * 1024 * 1024;
 /// Google exports a Doc, Sheet or Slides deck only up to 10 MB; a longer
 /// export is refused as too large.

@@ -1623,8 +1623,6 @@ where
     }
 }
 
-/// The mangled name of the connector's Notion fetch tool. Notion exposes this
-/// as `notion-fetch` generally and as `fetch` on OpenAI-compatible surfaces.
 /// The tools of the user's connection to `source`'s app, when the connectors
 /// services count one as usable; `None` otherwise.
 pub async fn source_tools<S>(
@@ -1643,6 +1641,10 @@ where
     Ok(Some(service.toolset(std::slice::from_ref(handle)).await))
 }
 
+/// The mangled name of the Notion fetch tool. Notion's hosted MCP server
+/// (`https://mcp.notion.com/mcp`, the connector service's `notion-mcp`
+/// provider, proxied as is) names it `notion-fetch` and takes `{"id": <page
+/// URL or id>}`; its OpenAI-compatible surface names it `fetch`.
 fn notion_fetch_tool_name(mcp_tools: &impl ToolSet<()>) -> Option<String> {
     ToolSet::<()>::request_schemas(mcp_tools)?
         .into_iter()

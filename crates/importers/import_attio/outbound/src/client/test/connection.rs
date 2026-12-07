@@ -410,6 +410,22 @@ fn connected_naming_no_account(fake: FakeConnectors) -> FakeConnectors {
     )
 }
 
+/// Once the connector service lists Attio with API access, its connection
+/// names the account (its connection id), so the refusal below lifts.
+#[tokio::test]
+async fn a_connector_service_attio_connection_is_connected() {
+    let fake = FakeConnectors::new()
+        .with_service_app(ATTIO_APP, true)
+        .with_connection(&user(), FakeConnection::app(ATTIO_APP));
+
+    assert!(
+        connections(Arc::new(fake.build()))
+            .connected(&user())
+            .await
+            .unwrap()
+    );
+}
+
 #[tokio::test]
 async fn an_attio_connection_naming_no_account_is_refused_before_anything_is_read() {
     for switched in [false, true] {
