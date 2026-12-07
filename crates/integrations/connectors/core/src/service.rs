@@ -6,8 +6,9 @@
 use crate::catalog::{ConnectSupport, Overlays};
 use crate::models::{
     AddedBy, AgentAccount, ApiBytesResponse, ApiHandle, ApiRequest, ApiResponse, ClosedConnections,
-    ConnectStep, ConnectingFor, Connector, ConnectorId, ConnectorKey, ConnectorsError,
-    McpConnections, McpHandle, Permitted, Result, ServerUrl, Sought, Status, Surfaces, Upstream,
+    ConnectRedirect, ConnectStep, ConnectingFor, Connector, ConnectorId, ConnectorKey,
+    ConnectorsError, McpConnections, McpHandle, Permitted, Result, ServerUrl, Sought, Status,
+    Surfaces, Upstream,
 };
 use crate::ports::{
     DialedServer, MacroConnectEnabledFlagReader, McpRuntime, OverlayCatalog, ServerDirectory,
@@ -128,6 +129,23 @@ pub trait ConnectionManagementService: Send + Sync + 'static {
         app: &ConnectorId,
     ) -> impl Future<Output = Result<Connector>> + Send;
 
+    /// The account the connect flow a redirect's `state` names is for, so
+    /// the caller can be checked against it before anything is redeemed.
+    /// [`ConnectorsError::UnknownConnect`] when no source started it.
+    fn redirect_account(
+        &self,
+        state: &str,
+    ) -> impl Future<Output = Result<MacroUserIdStr<'static>>> + Send;
+
+    /// Finish the connect flow `redirect` ends, for `user` (the account
+    /// [`redirect_account`](Self::redirect_account) named), and answer the
+    /// connection it made.
+    fn finish_connect(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        redirect: &ConnectRedirect,
+    ) -> impl Future<Output = Result<Connector>> + Send;
+
     /// Add a server by URL, enabled and not yet signed in to. A URL the user
     /// already has is returned as it stands.
     fn add_server(
@@ -167,6 +185,32 @@ pub trait ConnectionManagementService: Send + Sync + 'static {
     /// rest: the answer carries both what went and the failure, and calling
     /// again finishes the job.
     fn remove_all(&self, account: &AgentAccount) -> impl Future<Output = ClosedConnections> + Send;
+}
+
+/// The connector service's pushed grant events (RFC 8417 Security Event
+/// Tokens, delivered per RFC 8935).
+pub trait ConnectorEventsService: Send + Sync + 'static {
+    /// Verify one pushed event and apply it. Applying is idempotent: the
+    /// connector redelivers until it is accepted.
+    fn receive(
+        &self,
+        token: &[u8],
+    ) -> impl Future<Output = std::result::Result<(), EventRefusal>> + Send;
+}
+
+/// Why a pushed event was not accepted.
+#[derive(Debug, thiserror::Error)]
+pub enum EventRefusal {
+    /// The event does not verify; `code` is RFC 8935's `err`.
+    #[error("refused event: {code}")]
+    Invalid {
+        /// `invalid_request`, `invalid_key`, `invalid_issuer` or
+        /// `invalid_audience`.
+        code: &'static str,
+    },
+    /// Applying it failed; the connector delivers it again.
+    #[error("could not apply the event: {0:?}")]
+    Failed(rootcause::Report),
 }
 
 /// How many users [`ApiConnectionsService::holders`] resolves at once.
@@ -627,6 +671,8 @@ fn refusal_error(report: rootcause::Report) -> ConnectorsError {
         SourceRefusal::Unsupported(ConnectorKey::App(app)) => ConnectorsError::UnknownApp(app),
         SourceRefusal::NonPublic(url) => ConnectorsError::NonPublicServer(url),
         SourceRefusal::EmptyName => ConnectorsError::EmptyName,
+        SourceRefusal::UnknownConnect => ConnectorsError::UnknownConnect,
+        SourceRefusal::RefusedConnect(reason) => ConnectorsError::RefusedConnect(reason),
     }
 }
 
@@ -867,6 +913,44 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
         // Another source being down cannot change whether this connection
         // counts, so the answer does not wait on it.
         let key = ConnectorKey::App(app.clone());
+        let snapshot = self.snapshot(user, SourceOutage::Skip).await?;
+        Self::listing(user, &snapshot)
+            .into_iter()
+            .find(|connector| *connector.key() == key)
+            .ok_or(ConnectorsError::NotFound(key))
+    }
+
+    #[tracing::instrument(name = "connectors.redirect_account", skip_all, err)]
+    async fn redirect_account(&self, state: &str) -> Result<MacroUserIdStr<'static>> {
+        for source in &self.inner.sources {
+            if let Some(user) = source.redirect_account(state).await? {
+                return Ok(user);
+            }
+        }
+        Err(ConnectorsError::UnknownConnect)
+    }
+
+    #[tracing::instrument(name = "connectors.finish_connect", skip_all, fields(app = tracing::field::Empty), err)]
+    async fn finish_connect(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        redirect: &ConnectRedirect,
+    ) -> Result<Connector> {
+        let mut owner = None;
+        for source in &self.inner.sources {
+            if source.redirect_account(&redirect.state).await?.as_ref() == Some(user) {
+                owner = Some(source);
+                break;
+            }
+        }
+        let source = owner.ok_or(ConnectorsError::UnknownConnect)?;
+        let app = source
+            .finish_redirect(user, redirect)
+            .await
+            .map_err(refusal_error)?;
+        tracing::Span::current().record("app", app.as_str());
+
+        let key = ConnectorKey::App(app);
         let snapshot = self.snapshot(user, SourceOutage::Skip).await?;
         Self::listing(user, &snapshot)
             .into_iter()

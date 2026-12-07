@@ -1,0 +1,307 @@
+//! The source against a stand-in connector (wiremock): the OAuth exchange is
+//! the client crate's, tested there; here, what Macro stores and refuses.
+
+use super::*;
+use crate::connector::flows::Flow;
+use crate::connector::{ConnectorConfig, GrantsRepo};
+use connector_client::LocalSigner;
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use serde_json::json;
+use sqlx::PgPool;
+use std::collections::HashMap as Map;
+use std::sync::Mutex;
+use url::Url;
+use wiremock::matchers::{body_string_contains, method, path};
+use wiremock::{Mock, MockServer, ResponseTemplate};
+
+const USER: &str = "macro|owner@example.com";
+const OTHER: &str = "macro|other@example.com";
+const CLIENT: &str = "macro-test";
+
+fn user(id: &str) -> MacroUserIdStr<'static> {
+    crate::hosted_connections::parse_user(id).unwrap()
+}
+
+/// Flows in memory.
+#[derive(Default)]
+struct MemoryFlows(Mutex<Map<String, String>>);
+
+#[async_trait::async_trait]
+impl Flows for MemoryFlows {
+    async fn save(&self, state: &Secret, flow: &Flow) -> Result<(), Report> {
+        self.0.lock().unwrap().insert(
+            state.expose().to_owned(),
+            serde_json::to_string(flow).unwrap(),
+        );
+        Ok(())
+    }
+    async fn peek(&self, state: &str) -> Result<Option<Flow>, Report> {
+        Ok(self
+            .0
+            .lock()
+            .unwrap()
+            .get(state)
+            .map(|flow| serde_json::from_str(flow).unwrap()))
+    }
+    async fn take(&self, state: &str) -> Result<Option<Flow>, Report> {
+        Ok(self
+            .0
+            .lock()
+            .unwrap()
+            .remove(state)
+            .map(|flow| serde_json::from_str(&flow).unwrap()))
+    }
+}
+
+/// A stand-in connector: metadata, the catalog (Notion over MCP), PAR, and
+/// tokens for the client and for grant `g1`.
+async fn connector() -> MockServer {
+    let server = MockServer::start().await;
+    let base = server.uri();
+    Mock::given(method("GET"))
+        .and(path("/.well-known/oauth-authorization-server"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "issuer": base,
+            "authorization_endpoint": format!("{base}/authorize"),
+            "pushed_authorization_request_endpoint": format!("{base}/par"),
+            "token_endpoint": format!("{base}/token"),
+            "revocation_endpoint": format!("{base}/revoke"),
+            "grant_management_endpoint": format!("{base}/grants"),
+            "jwks_uri": format!("{base}/jwks.json"),
+            "connector_proxy_endpoint": format!("{base}/proxy"),
+            "connector_providers_endpoint": format!("{base}/providers"),
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .and(body_string_contains("grant_type=client_credentials"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": "client-token", "token_type": "DPoP", "expires_in": 300,
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/token"))
+        .and(body_string_contains("grant_type=authorization_code"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "access_token": "grant-token", "token_type": "DPoP", "expires_in": 300,
+            "refresh_token": "refresh-g1", "grant_id": "g1",
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/providers"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!([
+            {"id": "notion-mcp", "name": "Notion", "kind": "mcp"},
+        ])))
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
+        .and(path("/par"))
+        .respond_with(ResponseTemplate::new(201).set_body_json(json!({
+            "request_uri": "urn:ietf:params:oauth:request_uri:r1", "expires_in": 60,
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("DELETE"))
+        .and(path("/grants/g1"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"vendor_revoke": "revoked"})))
+        .mount(&server)
+        .await;
+    server
+}
+
+fn source(pool: &PgPool, server: &MockServer) -> (ConnectorSource, Arc<MemoryFlows>) {
+    let base = Url::parse(&server.uri()).unwrap();
+    let config = ConnectorConfig {
+        issuer: base.clone(),
+        api_url: base,
+        client_id: CLIENT.to_owned(),
+        signer: Arc::new(LocalSigner::generate("test-macro").unwrap()),
+        redirect_uri: Url::parse("http://localhost:3000/app/connectors/callback").unwrap(),
+        events_jwks: None,
+        grant_cipher: cipher(),
+        authorize_origin: None,
+    };
+    let grants = GrantsRepo::new(pool.clone(), cipher());
+    let flows = Arc::new(MemoryFlows::default());
+    let source = ConnectorSource::new(
+        Arc::new(ConnectorAccess::new(config, grants)),
+        HostedRepo::new(pool.clone(), Provider::Connect),
+        flows.clone(),
+        None,
+    );
+    (source, flows)
+}
+
+fn notion() -> ConnectorId {
+    ConnectorId::parse("notion").unwrap()
+}
+
+/// Start a connect and answer the `state` it pushed.
+async fn start(source: &ConnectorSource, flows: &MemoryFlows, server: &MockServer) -> String {
+    let step = source
+        .start_connect(&user(USER), &ConnectorKey::App(notion()))
+        .await
+        .unwrap();
+    let ConnectStep::OpenUrl(url) = step else {
+        panic!("not a page to open");
+    };
+    assert_eq!(url.path(), "/authorize");
+    assert!(url.query().unwrap().contains("request_uri=urn"));
+    let pushed = server
+        .received_requests()
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|request| request.url.path() == "/par")
+        .unwrap();
+    let form = String::from_utf8(pushed.body).unwrap();
+    assert!(form.contains("notion-mcp"), "{form}");
+    assert!(form.contains("code_challenge_method=S256"));
+    flows.0.lock().unwrap().keys().next().unwrap().clone()
+}
+
+fn redirect(state: &str, iss: &str) -> ConnectRedirect {
+    ConnectRedirect {
+        state: state.to_owned(),
+        code: Some("code-1".to_owned()),
+        iss: Some(iss.to_owned()),
+        error: None,
+    }
+}
+
+/// A finished flow stores the grant and connects the app; removing it
+/// deletes the grant at the connector.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users", "connector_users"))
+)]
+async fn a_finished_connect_stores_the_grant(pool: PgPool) {
+    let server = connector().await;
+    let (source, flows) = source(&pool, &server);
+    let state = start(&source, &flows, &server).await;
+
+    assert_eq!(
+        source.redirect_account(&state).await.unwrap(),
+        Some(user(USER))
+    );
+    assert!(
+        source
+            .complete_connect(&user(USER), &notion())
+            .await
+            .is_err()
+    );
+
+    let app = source
+        .finish_redirect(&user(USER), &redirect(&state, &server.uri()))
+        .await
+        .unwrap();
+    assert_eq!(app, notion());
+
+    let connection = source
+        .complete_connect(&user(USER), &notion())
+        .await
+        .unwrap();
+    assert_eq!(connection.grant, GrantState::Working);
+    assert_eq!(connection.name, "Notion");
+    assert!(connection.mcp.is_some() && connection.api.is_none());
+
+    // The redirect is spent.
+    assert!(source.redirect_account(&state).await.unwrap().is_none());
+
+    source
+        .remove(&user(USER), &ConnectorKey::App(notion()))
+        .await
+        .unwrap();
+    assert!(source.connections(&user(USER)).await.unwrap().is_empty());
+    let deleted = server
+        .received_requests()
+        .await
+        .unwrap()
+        .into_iter()
+        .any(|request| request.method == wiremock::http::Method::DELETE);
+    assert!(deleted);
+}
+
+/// A redirect is redeemed only for the account that started it, and only
+/// when it names the connector as its issuer.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users", "connector_users"))
+)]
+async fn a_redirect_is_refused_unless_it_checks_out(pool: PgPool) {
+    let server = connector().await;
+    let (source, flows) = source(&pool, &server);
+
+    let state = start(&source, &flows, &server).await;
+    let other = source
+        .finish_redirect(&user(OTHER), &redirect(&state, &server.uri()))
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        other.downcast_current_context::<SourceRefusal>(),
+        Some(SourceRefusal::UnknownConnect)
+    ));
+
+    let state = start(&source, &flows, &server).await;
+    let mixed_up = source
+        .finish_redirect(&user(USER), &redirect(&state, "https://elsewhere.example"))
+        .await
+        .unwrap_err();
+    assert!(matches!(
+        mixed_up.downcast_current_context::<SourceRefusal>(),
+        Some(SourceRefusal::RefusedConnect(_))
+    ));
+
+    let state = start(&source, &flows, &server).await;
+    let declined = ConnectRedirect {
+        code: None,
+        error: Some("access_denied".to_owned()),
+        ..redirect(&state, &server.uri())
+    };
+    assert!(
+        source
+            .finish_redirect(&user(USER), &declined)
+            .await
+            .is_err()
+    );
+
+    assert!(source.connections(&user(USER)).await.unwrap().is_empty());
+    let exchanged = server
+        .received_requests()
+        .await
+        .unwrap()
+        .into_iter()
+        .any(|request| String::from_utf8_lossy(&request.body).contains("authorization_code"));
+    assert!(!exchanged, "no refused redirect redeems its code");
+}
+
+/// An old Macro Connect row, with no grant here, must be authorized again.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn an_old_macro_connect_row_needs_reauthorizing(pool: PgPool) {
+    sqlx::query!(
+        "INSERT INTO pipedream_mcp_connections (user_id, app_slug, server_name, account_id, provider) VALUES ($1, 'notion', 'Notion', 'notion', 'connect')",
+        USER,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let server = connector().await;
+    let (source, _) = source(&pool, &server);
+    let connections = source.connections(&user(USER)).await.unwrap();
+    assert_eq!(connections.len(), 1);
+    assert_eq!(connections[0].grant, GrantState::Dead);
+}
+
+/// A cipher over an in-memory KMS.
+fn cipher() -> macro_kms::DirectCipher<std::sync::Arc<dyn macro_kms::Kms>> {
+    macro_kms::DirectCipher::writer(
+        std::sync::Arc::new(macro_kms::FakeKms::new()) as std::sync::Arc<dyn macro_kms::Kms>,
+        macro_kms::KmsKeyId::new("alias/test".to_owned()).unwrap(),
+    )
+}

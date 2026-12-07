@@ -16,9 +16,13 @@ or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inboun
   public path to a source. Which source counts per app and flag is the pure
   table in `core/src/resolve.rs`; a new source gets its column there, rule
   tests first.
-- `core/src/policy.rs` alone reads the `macro-connect` flag; the string is
-  in no other Rust file (CI checks). `crates/clients/services/connect_client` is a pinned copy,
-  never edited, used only from `outbound/src/macro_connect/`.
+- `outbound/src/macro_connect_flag.rs` alone reads the `macro-connect`
+  flag; the string is in no other Rust file (CI checks). On, an app the
+  connector service lists goes through it; off, today's sources.
+- Macro is an OAuth client of the connector service (closed source, never
+  here; `outbound/src/connector/`). A grant is a `connect` row
+  (`account_id` = grant id) plus `connector_grants`; a row without one
+  needs reconnecting. Only the flow's account redeems a redirect.
 - Every call to a user's server goes through `McpHttp`
   (`outbound/guarded_http.rs`), which refuses non-public addresses on the
   address actually connected to; the egress proxy shares it.
@@ -40,3 +44,5 @@ or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inboun
   not mean its sign-in finished.
 - A URL server with no grant is connected; one with a dead grant needs reauth.
   A revoked refresh token is found only when dialing.
+- Local connector: `MACRO_LOCAL_CONNECTOR=<checkout> just run_local`
+  ([running locally](../../../docs/development/running-locally.md#the-connector-service-macro-connect)).

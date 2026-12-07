@@ -189,6 +189,11 @@ pub fn print(
         };
         row(label, value);
     }
+    if super::connector::checkout(mode, &env.merged).is_some()
+        && let Some(connector) = super::connector::summary(instance)
+    {
+        row("connector", connector);
+    }
     if let Some(url) = traces_url() {
         row("traces", url);
     }

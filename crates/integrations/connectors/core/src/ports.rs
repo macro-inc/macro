@@ -8,8 +8,8 @@
 
 use crate::catalog::Overlays;
 use crate::models::{
-    AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey,
-    ServerUrl, Surfaces, Upstream,
+    AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectRedirect, ConnectStep, ConnectorId,
+    ConnectorKey, ServerUrl, Surfaces, Upstream,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
@@ -23,7 +23,8 @@ pub enum SourceKind {
     GithubLink,
     /// Pipedream Connect (`pipedream_mcp_connections`, provider `pipedream`).
     Pipedream,
-    /// Macro Connect (`pipedream_mcp_connections`, provider `connect`).
+    /// The connector service, Macro Connect (`pipedream_mcp_connections`,
+    /// provider `connect`): Macro is its OAuth client.
     Connect,
 }
 
@@ -130,6 +131,13 @@ pub enum SourceRefusal {
     /// A server's display name is empty.
     #[error("the name is empty")]
     EmptyName,
+    /// A connect redirect names no flow this source started for the user.
+    #[error("no such connect flow")]
+    UnknownConnect,
+    /// The authorization server refused the connect, or its redirect does
+    /// not check out.
+    #[error("the connect was refused: {0}")]
+    RefusedConnect(String),
 }
 
 /// One place a user's connections live.
@@ -175,6 +183,29 @@ pub trait Source<Server: Send + Sync + 'static>: Send + Sync {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<ConnectStep, rootcause::Report>;
+
+    /// The account a connect flow this source started is for, read from
+    /// the `state` its redirect brings back; `None` for a flow it did not
+    /// start. Nothing is consumed.
+    async fn redirect_account(
+        &self,
+        _state: &str,
+    ) -> Result<Option<MacroUserIdStr<'static>>, rootcause::Report> {
+        Ok(None)
+    }
+
+    /// Finish the connect flow `redirect` ends, for `user` (the account
+    /// [`redirect_account`](Self::redirect_account) named): redeem the code
+    /// and record the connection. Answers the app it connected. Refuses
+    /// with [`SourceRefusal::UnknownConnect`] a flow it did not start for
+    /// `user`.
+    async fn finish_redirect(
+        &self,
+        _user: &MacroUserIdStr<'static>,
+        _redirect: &ConnectRedirect,
+    ) -> Result<ConnectorId, rootcause::Report> {
+        Err(rootcause::Report::new(SourceRefusal::UnknownConnect).into_dynamic())
+    }
 
     /// Record the connection the user just finished making to `app`.
     async fn complete_connect(

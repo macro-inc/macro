@@ -23,11 +23,12 @@ use macro_user_id::user_id::MacroUserIdStr;
 use rand::RngCore;
 use sha2::{Digest, Sha256};
 use std::fmt;
+use std::sync::Arc;
 use url::Url;
 
 use crate::error::EgressError;
 use agent_session_core::model::AgentMcpServers;
-use connectors_core::models::{ConnectorId, Selection};
+use connectors_core::models::{ConnectorId, RequestSigner, Selection};
 
 pub use agent_fold_core::log::AgentSessionId;
 pub use agent_session_core::model::TurnPrompter;
@@ -169,7 +170,7 @@ impl fmt::Debug for BearerToken {
 /// owner added by URL without connecting an account is dialed bare, exactly
 /// as the in-process client dials it, and the proxy still strips the
 /// sandbox's own token off the way through.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub enum UpstreamCredential {
     /// `Authorization: Bearer <token>`.
     Bearer(BearerToken),
@@ -182,6 +183,10 @@ pub enum UpstreamCredential {
     },
     /// No `Authorization` at all.
     Anonymous,
+    /// The connector service: each request signed as it is sent (a
+    /// DPoP-bound token and a fresh proof), so there is no one header to
+    /// stamp. Only the actor MCP transport sends these.
+    Signed(Arc<dyn RequestSigner>),
 }
 
 impl UpstreamCredential {
@@ -200,6 +205,11 @@ impl UpstreamCredential {
                 format!("Basic {}", BASE64.encode(format!("{username}:{secret}")))
             }
             Self::Anonymous => return Ok(None),
+            Self::Signed(_) => {
+                return Err(EgressError::Internal(rootcause::report!(
+                    "a per-request signed credential has no single header to stamp"
+                )));
+            }
         };
 
         let mut value = HeaderValue::from_str(&rendered).map_err(|error| {
@@ -218,6 +228,7 @@ impl fmt::Debug for UpstreamCredential {
             Self::Bearer(_) => f.write_str("Bearer([REDACTED])"),
             Self::Basic { username, .. } => write!(f, "Basic({username}, [REDACTED])"),
             Self::Anonymous => f.write_str("Anonymous"),
+            Self::Signed(_) => f.write_str("Signed([per request])"),
         }
     }
 }
@@ -1023,6 +1034,32 @@ impl UpstreamCall {
                 secret: secret.into(),
             },
         )
+    }
+
+    /// A call to the connector service, each request signed by `signer`.
+    /// `connector` is the connector's API origin as this process was
+    /// configured with it: the URL must be on exactly it (scheme, host,
+    /// port), so a signed request never goes anywhere else. Https, unless
+    /// `local_cleartext` (which the composition root gates on
+    /// `ENVIRONMENT=local`) admits a local stack's http connector.
+    pub fn signed(
+        url: Url,
+        signer: Arc<dyn RequestSigner>,
+        connector: &Url,
+        local_cleartext: bool,
+    ) -> Result<Self, EgressError> {
+        let same_origin = url.scheme() == connector.scheme()
+            && url.host() == connector.host()
+            && url.port_or_known_default() == connector.port_or_known_default();
+        let secure = url.scheme() == "https" || (local_cleartext && url.scheme() == "http");
+        if !same_origin || !secure {
+            return Err(EgressError::InsecureUpstream(url));
+        }
+        Ok(Self {
+            url,
+            authorization: UpstreamCredential::Signed(signer),
+            scope: Vec::new(),
+        })
     }
 
     /// A call with no credential at all.

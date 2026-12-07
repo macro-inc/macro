@@ -11,6 +11,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 
 | Crate | What it is |
 | --- | --- |
+| [`connector_client`](connector_client/AGENTS.md) | Macro's OAuth client for the connector service (Macro Connect): discovery, PAR, PKCE, DPoP, `private_key_jwt`, Grant Management, the proxy and SET verification. |
 | [`connectors`](connectors/AGENTS.md) | Owns connected apps and MCP servers, connection policy and the shared API/MCP services. |
 | [`connectors/core`](connectors/core/AGENTS.md) (package `connectors_core`) | Part of `connectors`: the domain: models, ports and services. No I/O. |
 | [`connectors/inbound`](connectors/inbound/AGENTS.md) (package `connectors_inbound`) | Part of `connectors`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |

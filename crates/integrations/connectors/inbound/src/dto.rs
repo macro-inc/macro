@@ -408,3 +408,43 @@ pub struct CatalogPageResponse {
     /// The cursor for the next page; absent on the last.
     pub next_cursor: Option<String>,
 }
+
+/// Where the connector sent the browser back after a connect, as the web
+/// app's callback page received it (RFC 6749 §4.1.2, RFC 9207).
+#[derive(Clone, Deserialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = FinishConnectRequest)]
+pub struct FinishConnectRequest {
+    /// The flow's `state`.
+    pub state: String,
+    /// The authorization code, on success.
+    #[serde(default)]
+    pub code: Option<String>,
+    /// The issuer that answered (`iss`).
+    #[serde(default)]
+    pub iss: Option<String>,
+    /// The error code, on failure.
+    #[serde(default)]
+    pub error: Option<String>,
+}
+
+impl std::fmt::Debug for FinishConnectRequest {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("FinishConnectRequest")
+            .field("iss", &self.iss)
+            .field("error", &self.error)
+            .finish_non_exhaustive()
+    }
+}
+
+impl From<FinishConnectRequest> for connectors_core::models::ConnectRedirect {
+    fn from(request: FinishConnectRequest) -> Self {
+        Self {
+            state: request.state,
+            code: request.code,
+            iss: request.iss,
+            error: request.error,
+        }
+    }
+}

@@ -19,6 +19,7 @@ import type { Connector } from './generated/schemas/connector';
 import type { ConnectStep } from './generated/schemas/connectStep';
 import type { DatabaseQueryAnswer } from './generated/schemas/databaseQueryAnswer';
 import type { DatabaseQueryRequest } from './generated/schemas/databaseQueryRequest';
+import type { FinishConnectRequest } from './generated/schemas/finishConnectRequest';
 import type { GetBatchPreviewRequest } from './generated/schemas/getBatchPreviewRequest';
 import type { GetBatchPreviewResponse } from './generated/schemas/getBatchPreviewResponse';
 import type { GetChatPermissionsResponse } from './generated/schemas/getChatPermissionsResponse';
@@ -214,6 +215,18 @@ export const cognitionApiServiceClient = {
         { method: 'POST' }
       )
     ).map((result) => result);
+  },
+
+  /**
+   * Finish a connect with the redirect the connector service sent the
+   * browser back with. Only the user who started it (or who manages its
+   * account) finishes it.
+   */
+  async finishConnectorCallback(body: FinishConnectRequest) {
+    return await dcsFetch<Connector>('/connectors/callback', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    });
   },
 
   /** Turn a connection on or off, or rename it. */

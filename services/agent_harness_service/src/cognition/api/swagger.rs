@@ -26,7 +26,7 @@ use {
     connectors_inbound::dto::CatalogPageResponse, connectors_inbound::dto::ConnectStepResponse,
     connectors_inbound::dto::ConnectorKind, connectors_inbound::dto::ConnectorResponse,
     connectors_inbound::dto::ConnectorStatus, connectors_inbound::dto::ConnectorTarget,
-    connectors_inbound::dto::UpdateConnectorRequest,
+    connectors_inbound::dto::FinishConnectRequest, connectors_inbound::dto::UpdateConnectorRequest,
 };
 use {import_inbound::axum_router as import_api, import_inbound::axum_router::RunImportRequest};
 use {
@@ -141,6 +141,7 @@ use utoipa::OpenApi;
             connectors_api::browse_catalog,
             connectors_api::start_connect,
             connectors_api::complete_connect,
+            connectors_api::finish_connector_callback,
             connectors_api::update_connector,
             connectors_api::remove_connector,
             connectors_inbound::managed::list_managed_connectors,
@@ -319,6 +320,7 @@ use utoipa::OpenApi;
                 ConnectorStatus,
                 ConnectorKind,
                 ConnectStepResponse,
+                FinishConnectRequest,
                 AddServerRequest,
                 UpdateConnectorRequest,
                 CatalogPageResponse,

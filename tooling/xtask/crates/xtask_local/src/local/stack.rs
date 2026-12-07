@@ -539,6 +539,9 @@ fn remount(
     if sidecars.model_emulator {
         up.arg(super::model_emulator::SERVICE);
     }
+    if sidecars.connector {
+        up.args([super::connector::SERVICE, super::connector::DB_SERVICE]);
+    }
     if sidecars.capsolver_emulator {
         up.arg(super::capsolver_emulator::SERVICE);
     }

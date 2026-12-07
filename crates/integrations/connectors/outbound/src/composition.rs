@@ -9,11 +9,14 @@
 use crate::app_directory::HostedAppDirectory;
 use crate::app_directory::merged::MergedAppDirectory;
 use crate::app_directory::native::{ConnectCatalog, NativeAppDirectory, ShippedMetadata};
+use crate::connector::{
+    ConnectorAccess, ConnectorCatalog as ConnectorAppCatalog, ConnectorEvents, ConnectorSource,
+    GrantsRepo, RedisFlows,
+};
 use crate::github_link::GithubLinkSource;
 use crate::github_link::auth_service::AuthServiceGithubLink;
 use crate::guarded_http::{AddressPolicy, McpHttp};
 use crate::hosted_connections::{HostedRepo, Provider, RevokeGrant};
-use crate::macro_connect::{ConnectAppCatalog, ConnectSource, ConnectVendor, ConnectVendorClient};
 use crate::macro_connect_flag::CachedMacroConnectEnabledFlag;
 use crate::mcp_runtime::RmcpRuntime;
 use crate::native::oauth::OAuthService;
@@ -55,7 +58,8 @@ pub type Permitted<'a> = connectors_core::models::Permitted<'a, mcp_toolset::Mcp
 
 // The types a process fills [`ConnectorsConfig`] with, named here so the
 // composition root never reaches into a source's module.
-pub use crate::macro_connect::ConnectConfig;
+pub use crate::connector::ConnectorConfig;
+pub use crate::connector::signing::{SigningKey, signer as connector_signer};
 pub use crate::native::models::{AesKey, OAuthClientMetadata};
 #[cfg(feature = "providers")]
 pub use crate::native::provider_registry::PreRegisteredProviders;
@@ -84,11 +88,15 @@ pub struct ConnectorsConfig {
     pub mcp_pre_registered: PreRegisteredProviders,
     /// Pipedream, when this process has its credentials.
     pub pipedream: Option<PipedreamSettings>,
-    /// Macro Connect, when this process has its key.
-    pub connect: Option<ConnectConfig>,
+    /// The connector service (Macro Connect), when this process is one of
+    /// its OAuth clients.
+    pub connector: Option<ConnectorConfig>,
     /// The flag provider, when this process has its key. Without one,
     /// nobody is on Macro Connect.
     pub feature_flags: Option<FeatureFlagsConfig>,
+    /// A local stack's switch putting every user on Macro Connect, PostHog
+    /// unread. Refused outside [`Environment::Local`].
+    pub macro_connect_local_rollout: bool,
 }
 
 /// Pipedream's client settings, and where it reports connect-flow outcomes.
@@ -125,6 +133,9 @@ pub struct Composed {
     pub catalog: ConnectorCatalog,
     /// Finishing sign-ins to servers by URL, for the OAuth callback route.
     pub sign_ins: ServerSignIns,
+    /// The connector's pushed grant events, when this process is its client
+    /// and has its pinned keys.
+    pub connector_events: Option<ConnectorEvents>,
 }
 
 /// The connection services over every source this process is configured
@@ -162,7 +173,7 @@ pub fn compose(
     let servers = PgServerRepo::new(pool.clone(), config.mcp_credentials_key);
     let oauth = Arc::new(OAuthService::new(
         servers.clone(),
-        RedisOAuthStateStore::new(redis),
+        RedisOAuthStateStore::new(redis.clone()),
         config.mcp_oauth_client.clone(),
         http.clone(),
         #[cfg(feature = "providers")]
@@ -191,16 +202,22 @@ pub fn compose(
         }
         None => None,
     };
-    let connect = config
-        .connect
-        .map(ConnectVendorClient::new)
-        .transpose()?
-        .map(Arc::new);
-
-    let connect_catalog = connect.clone().map(|vendor| {
-        Arc::new(ConnectAppCatalog::new(vendor as Arc<dyn ConnectVendor>))
-            as Arc<dyn ConnectCatalog>
+    let connector_events_keys = config
+        .connector
+        .as_ref()
+        .and_then(|connector| connector.events_jwks.clone());
+    let connect = config.connector.map(|connector| {
+        let grants = GrantsRepo::new(pool.clone(), connector.grant_cipher.clone());
+        Arc::new(ConnectorAccess::new(connector, grants))
     });
+    let connector_events = connect
+        .clone()
+        .zip(connector_events_keys)
+        .map(|(access, keys)| ConnectorEvents::new(keys, access));
+
+    let connect_catalog = connect
+        .clone()
+        .map(|access| Arc::new(ConnectorAppCatalog(access)) as Arc<dyn ConnectCatalog>);
 
     let mut sources: Vec<Arc<dyn Source<McpServer>>> = vec![native.clone(), Arc::new(github)];
     if let Some(client) = &pipedream {
@@ -213,13 +230,14 @@ pub fn compose(
             connect_grants,
         )));
     }
-    if let Some(vendor) = connect {
+    if let Some(access) = connect {
         let pipedream_grants = pipedream
             .clone()
             .map(|client| client as Arc<dyn RevokeGrant>);
-        sources.push(Arc::new(ConnectSource::new(
-            vendor,
+        sources.push(Arc::new(ConnectorSource::new(
+            access,
             HostedRepo::new(pool.clone(), Provider::Connect),
+            Arc::new(RedisFlows::new(redis)),
             pipedream_grants,
         )));
     }
@@ -237,7 +255,14 @@ pub fn compose(
         .transpose()?;
 
     let overlays = SharedOverlays(Arc::new(PgOverlayCatalog::new(pool)));
-    let flag = SharedFlag(Arc::new(CachedMacroConnectEnabledFlag::new(flags)));
+    if config.macro_connect_local_rollout && !matches!(config.environment, Environment::Local) {
+        return Err(rootcause::report!(
+            "the local Macro Connect rollout is for local stacks only"
+        ));
+    }
+    let flag = SharedFlag(Arc::new(
+        CachedMacroConnectEnabledFlag::new(flags).everyone_on(config.macro_connect_local_rollout),
+    ));
     let native_directory = NativeAppDirectory::new(
         overlays.clone(),
         flag.clone(),
@@ -263,6 +288,7 @@ pub fn compose(
         catalog: Catalog::new(directory, connectors.clone()),
         sign_ins: ServerSignIns::new(Arc::new(sign_in), overlays),
         connectors,
+        connector_events,
     })
 }
 

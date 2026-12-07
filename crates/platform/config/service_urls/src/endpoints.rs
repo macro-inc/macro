@@ -103,11 +103,22 @@ service_url! {
 }
 
 service_url! {
-    /// Macro Connect API base URL: Macro's OAuth broker for MCP connectors.
-    pub struct ConnectApiUrl {
-        local: "http://localhost:8080",
-        dev: "https://connect-dev.macro.com",
+    /// The connector service's OAuth issuer: its public origin, where the
+    /// browser authorizes. Compared exactly, so no trailing slash.
+    pub struct ConnectorIssuerUrl {
+        local: "http://localhost:18080",
+        dev: "https://connect.dev.macro.com",
         prod: "https://connect.macro.com",
+    }
+}
+
+service_url! {
+    /// The connector service's private API (PAR, token, Grant Management,
+    /// the proxy), where Macro reads its OAuth metadata.
+    pub struct ConnectorApiUrl {
+        local: "http://localhost:8080",
+        dev: "https://api.connect.dev.macro.com",
+        prod: "https://api.connect.macro.com",
     }
 }
 
@@ -522,8 +533,10 @@ pub struct ServiceUrls {
     pub mcp_chatgpt_service_url: McpChatgptServiceUrl,
     /// Public integration callback base, preserving registered OAuth redirect URIs.
     pub cognition_public_url: CognitionPublicUrl,
-    /// Macro Connect API base URL: Macro's OAuth broker for MCP connectors.
-    pub connect_api_url: ConnectApiUrl,
+    /// The connector service's OAuth issuer.
+    pub connector_issuer_url: ConnectorIssuerUrl,
+    /// The connector service's private API.
+    pub connector_api_url: ConnectorApiUrl,
     /// Link unfurl service API URL.
     pub unfurl_service_url: UnfurlServiceUrl,
     /// Contacts service API URL.
@@ -587,7 +600,8 @@ impl ServiceUrls {
             mcp_public_url: McpPublicUrl::new_for_environment(environment)?,
             mcp_chatgpt_service_url: McpChatgptServiceUrl::new_for_environment(environment)?,
             cognition_public_url: CognitionPublicUrl::new_for_environment(environment)?,
-            connect_api_url: ConnectApiUrl::new_for_environment(environment)?,
+            connector_issuer_url: ConnectorIssuerUrl::new_for_environment(environment)?,
+            connector_api_url: ConnectorApiUrl::new_for_environment(environment)?,
             unfurl_service_url: UnfurlServiceUrl::new_for_environment(environment)?,
             contacts_service_url: ContactsServiceUrl::new_for_environment(environment)?,
             email_service_url: EmailServiceUrl::new_for_environment(environment)?,
@@ -630,7 +644,8 @@ impl ServiceUrls {
             mcp_public_url: McpPublicUrl::default_for_environment(environment),
             mcp_chatgpt_service_url: McpChatgptServiceUrl::default_for_environment(environment),
             cognition_public_url: CognitionPublicUrl::default_for_environment(environment),
-            connect_api_url: ConnectApiUrl::default_for_environment(environment),
+            connector_issuer_url: ConnectorIssuerUrl::default_for_environment(environment),
+            connector_api_url: ConnectorApiUrl::default_for_environment(environment),
             unfurl_service_url: UnfurlServiceUrl::default_for_environment(environment),
             contacts_service_url: ContactsServiceUrl::default_for_environment(environment),
             email_service_url: EmailServiceUrl::default_for_environment(environment),

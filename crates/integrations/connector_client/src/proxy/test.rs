@@ -1,0 +1,181 @@
+use bytes::Bytes;
+use http::{HeaderValue, Method, StatusCode, header};
+use http_body_util::BodyExt as _;
+
+use super::*;
+use crate::client::test::{Mock, answer};
+
+fn request(method: Method, uri: &str, body: &'static str) -> http::Request<Bytes> {
+    http::Request::builder()
+        .method(method)
+        .uri(uri)
+        .header(header::AUTHORIZATION, "Bearer user-token")
+        .header("x-app", "1")
+        .body(Bytes::from_static(body.as_bytes()))
+        .expect("a request")
+}
+
+#[tokio::test]
+async fn proxy_paths_go_byte_for_byte_under_the_proxy_endpoint() {
+    let mock = Mock::start(Vec::new()).await;
+    for (path, want) in [
+        ("/v1/users?q=a%20b&x=1", "/proxy/v1/users?q=a%20b&x=1"),
+        ("/", "/proxy/"),
+        ("/a%2Fb", "/proxy/a%2Fb"),
+        ("https://api.example.com/v2/x?y=1", "/proxy/v2/x?y=1"),
+    ] {
+        let uri: http::Uri = path.parse().expect("a uri");
+        let url = mock.client.proxy_url(&uri).expect("a url");
+        assert_eq!(&url[url::Position::BeforePath..], want, "{path}");
+    }
+}
+
+/// The URL type would resolve these, and the result could name another
+/// route: refused, never sent.
+#[tokio::test]
+async fn proxy_paths_a_url_would_rewrite_are_refused() {
+    let mock = Mock::start(Vec::new()).await;
+    for path in [
+        "/v1/../admin",
+        "/..",
+        "/../../grants/g2",
+        "/v1/./x",
+        "/v1/%2e%2e/admin",
+        "/v1/%2E/x",
+        "/v1/.%2e/admin",
+        "/a?q=\"x\"",
+        "/a{b}",
+    ] {
+        let Ok(uri) = path.parse::<http::Uri>() else {
+            continue;
+        };
+        assert!(
+            matches!(mock.client.proxy_url(&uri), Err(Error::Invalid(_))),
+            "{path}"
+        );
+    }
+}
+
+/// The grant's token replaces the caller's, the proof binds the token and
+/// names the actor, a nonce demand is retried with the same body, and the
+/// provider's answer streams back without hop-by-hop headers.
+#[tokio::test]
+async fn a_proxied_call_carries_the_grant_token_and_a_fresh_proof() {
+    let mock = Mock::start(vec![
+        answer(
+            401,
+            &[
+                ("www-authenticate", r#"DPoP error="use_dpop_nonce""#),
+                ("dpop-nonce", "rs-1"),
+            ],
+            "",
+        ),
+        answer(
+            201,
+            &[("x-vendor", "yes"), ("keep-alive", "timeout=5")],
+            "made",
+        ),
+    ])
+    .await;
+    let actor = Actor {
+        agent_id: Some("a1".into()),
+        session_id: Some("s1".into()),
+        routine_id: Some("r1".into()),
+    };
+    let response = mock
+        .client
+        .proxy(
+            &Secret::new("grant-token"),
+            &actor,
+            request(Method::POST, "https://api.example.com/v1/items?x=%2F", "{}"),
+        )
+        .await
+        .expect("an answer");
+    assert_eq!(response.status(), StatusCode::CREATED);
+    assert_eq!(
+        response.headers().get("x-vendor"),
+        Some(&HeaderValue::from_static("yes"))
+    );
+    assert_eq!(response.headers().get("keep-alive"), None);
+    let body = response
+        .into_body()
+        .collect()
+        .await
+        .expect("a body")
+        .to_bytes();
+    assert_eq!(body, Bytes::from_static(b"made"));
+
+    let seen = mock.seen();
+    assert_eq!(seen.len(), 2);
+    let sent = &seen[1];
+    assert_eq!(sent.path_and_query, "/proxy/v1/items?x=%2F");
+    assert_eq!(sent.body, b"{}");
+    assert_eq!(
+        sent.headers
+            .get(header::AUTHORIZATION)
+            .and_then(|v| v.to_str().ok()),
+        Some("DPoP grant-token")
+    );
+    assert_eq!(
+        sent.headers
+            .get(BASE_URL_OVERRIDE)
+            .and_then(|v| v.to_str().ok()),
+        Some("https://api.example.com")
+    );
+    assert_eq!(
+        sent.headers.get("x-app"),
+        Some(&HeaderValue::from_static("1"))
+    );
+    let (_, proof) = sent.proof();
+    assert_eq!(proof["htm"], "POST");
+    let url = mock.client.metadata().connector_proxy_endpoint.as_str();
+    assert_eq!(proof["htu"], format!("{url}/v1/items"));
+    assert_eq!(proof["ath"], crate::jose::sha256_b64(b"grant-token"));
+    assert_eq!(proof["nonce"], "rs-1");
+    assert_eq!(proof["act"]["sub"], "agent:a1");
+    assert_eq!(proof["session_id"], "s1");
+    assert_eq!(proof["routine_id"], "r1");
+}
+
+#[tokio::test]
+async fn the_connectors_errors_and_the_providers_401_are_told_apart() {
+    let mock = Mock::start(vec![
+        answer(
+            409,
+            &[("connector-error", "needs_reauth")],
+            r#"{"NeedsReauth":"g1"}"#,
+        ),
+        answer(
+            401,
+            &[("www-authenticate", r#"DPoP error="invalid_token""#)],
+            "",
+        ),
+        answer(
+            401,
+            &[("www-authenticate", r#"Bearer realm="vendor""#)],
+            "nope",
+        ),
+        answer(
+            429,
+            &[("connector-error", "rate_limited")],
+            r#"{"RateLimited":{"retry_after_secs":7}}"#,
+        ),
+    ])
+    .await;
+    let token = Secret::new("t");
+    let actor = Actor::default();
+    let call = || {
+        mock.client
+            .proxy(&token, &actor, request(Method::GET, "/me", ""))
+    };
+    assert_eq!(call().await.map(|_| ()), Err(Error::NeedsReauth));
+    assert_eq!(call().await.map(|_| ()), Err(Error::InvalidToken));
+    let vendor = call().await.expect("the provider's answer");
+    assert_eq!(vendor.status(), StatusCode::UNAUTHORIZED);
+    assert_eq!(
+        call().await.map(|_| ()),
+        Err(Error::RateLimited {
+            retry_after_secs: 7
+        })
+    );
+}

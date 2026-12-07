@@ -373,7 +373,7 @@ pub(crate) async fn revoke_replaced(
     }
 }
 
-fn parse_user(user: &str) -> Result<MacroUserIdStr<'static>, Report> {
+pub(crate) fn parse_user(user: &str) -> Result<MacroUserIdStr<'static>, Report> {
     MacroUserIdStr::parse_from_str(user)
         .map(CowLike::into_owned)
         .map_err(|error| rootcause::report!("stored user id is malformed: {error}"))

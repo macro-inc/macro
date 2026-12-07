@@ -167,6 +167,9 @@ pub struct ApiContext {
     pub web_rate_limiter: WebRateLimiter,
     pub connectors_state: DcsConnectorsRouterState,
     pub callbacks_state: DcsCallbacksState,
+    /// The connector service's pushed grant events, when this process is its
+    /// client and holds its pinned keys.
+    pub connector_events: Option<connectors_outbound::connector::ConnectorEvents>,
     /// The process's connections, already decided by the rules: chat loads
     /// a user's MCP tools through them.
     pub connectors: connectors_outbound::composition::Connectors,

@@ -1,0 +1,105 @@
+//! Which Macro app each of the connector's providers serves.
+//!
+//! Macro addresses apps by its catalog slugs (`gmail`, `google_drive`); the
+//! connector names a provider per auth surface (`notion-mcp` for Notion's
+//! MCP server, `notion` for its REST API). A provider serves the app its id
+//! names once `-mcp` is dropped and `-` becomes `_`, unless
+//! [`PROVIDER_APPS`] says otherwise.
+
+use connector_client::wire::{Provider, ProviderKind};
+use connectors_core::models::{ConnectorId, Surfaces};
+
+#[cfg(test)]
+mod test;
+
+/// Providers whose app is not their id's plain reading: the slug Macro has
+/// always named that app by.
+const PROVIDER_APPS: &[(&str, &str)] = &[
+    ("airtable-mcp", "airtable_oauth"),
+    ("apollo-mcp", "apollo_io_oauth"),
+    ("calendly-mcp", "calendly_v2"),
+    ("cloudflare-mcp", "cloudflare_api_key"),
+    ("datadog-ap1-mcp", "datadog"),
+    ("datadog-ap2-mcp", "datadog"),
+    ("datadog-eu-mcp", "datadog"),
+    ("datadog-uk1-mcp", "datadog"),
+    ("datadog-us3-mcp", "datadog"),
+    ("datadog-us5-mcp", "datadog"),
+    ("google-bigquery-mcp", "google_cloud"),
+    ("google-mail-mcp", "gmail"),
+    ("google-sheet-mcp", "google_sheets"),
+    ("meta-mcp", "meta_ads"),
+    ("quo-mcp", "openphone"),
+    ("vercel-mcp", "vercel_token_auth"),
+    ("youtube", "youtube_data_api"),
+];
+
+/// Apps whose connect goes through a provider other than the default (the
+/// MCP provider named like the app): Granola's sync reads its REST API.
+const CONNECT_PROVIDERS: &[(&str, &str)] = &[("granola", "granola")];
+
+/// The app `provider` serves, or `None` when its id reads as no app slug.
+pub(crate) fn app_of(provider: &str) -> Option<ConnectorId> {
+    if let Some((_, app)) = PROVIDER_APPS.iter().find(|(known, _)| *known == provider) {
+        return ConnectorId::parse(app).ok();
+    }
+    ConnectorId::parse(&plain_slug(provider)).ok()
+}
+
+/// A provider id read as a slug: `-mcp` dropped, `-` as `_`.
+fn plain_slug(id: &str) -> String {
+    id.strip_suffix("-mcp").unwrap_or(id).replace('-', "_")
+}
+
+fn serving<'a>(app: &ConnectorId, catalog: &'a [Provider]) -> Vec<&'a Provider> {
+    let mut serving: Vec<&Provider> = catalog
+        .iter()
+        .filter(|provider| app_of(&provider.id).as_ref() == Some(app))
+        .collect();
+    serving.sort_by(|left, right| left.id.cmp(&right.id));
+    serving
+}
+
+/// The surface a connection through `provider` gives: MCP for an MCP
+/// server, the API for a REST API. A provider the catalog no longer lists
+/// is read from its id.
+pub(crate) fn surfaces_of(provider: &str, catalog: &[Provider]) -> Surfaces {
+    let mcp = catalog
+        .iter()
+        .find(|listed| listed.id == provider)
+        .map_or(provider.ends_with("-mcp"), |listed| {
+            listed.kind == ProviderKind::Mcp
+        });
+    Surfaces::new(mcp, !mcp)
+}
+
+/// What the connector provides for `app`, or `None` when it serves it not:
+/// the surface of the provider a connect goes through ([`connect_provider`]),
+/// since one connection is one grant.
+pub(crate) fn surfaces(app: &ConnectorId, catalog: &[Provider]) -> Option<Surfaces> {
+    connect_provider(app, catalog).map(|provider| surfaces_of(&provider.id, catalog))
+}
+
+/// The provider a user connecting `app` goes through: the app's configured
+/// one, else its MCP provider named like the app, else any MCP provider,
+/// else its REST API. Ties go by id.
+pub(crate) fn connect_provider<'a>(
+    app: &ConnectorId,
+    catalog: &'a [Provider],
+) -> Option<&'a Provider> {
+    let serving = serving(app, catalog);
+    if let Some((_, configured)) = CONNECT_PROVIDERS
+        .iter()
+        .find(|(configured_app, _)| *configured_app == app.as_str())
+        && let Some(provider) = serving.iter().find(|provider| provider.id == *configured)
+    {
+        return Some(provider);
+    }
+    let mcp = |provider: &&&Provider| provider.kind == ProviderKind::Mcp;
+    serving
+        .iter()
+        .find(|provider| mcp(provider) && plain_slug(&provider.id) == app.as_str())
+        .or_else(|| serving.iter().find(mcp))
+        .or_else(|| serving.first())
+        .copied()
+}

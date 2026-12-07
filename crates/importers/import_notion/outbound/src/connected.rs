@@ -128,7 +128,9 @@ fn transport_class(error: &ConnectorsError) -> TransportClass {
         | ConnectorsError::NonPublicServer(_)
         | ConnectorsError::NotHttps(_)
         | ConnectorsError::SignedInAccountOnly(_)
-        | ConnectorsError::EmptyName => TransportClass::Other,
+        | ConnectorsError::EmptyName
+        | ConnectorsError::UnknownConnect
+        | ConnectorsError::RefusedConnect(_) => TransportClass::Other,
     }
 }
 

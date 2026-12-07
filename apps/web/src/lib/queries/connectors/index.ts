@@ -5,7 +5,9 @@ export {
 } from './catalog';
 export {
   type ConnectOutcome,
+  type ConnectorRedirect,
   connectConnector,
+  finishConnectorCallback,
 } from './connect';
 export {
   appConnectorKey,

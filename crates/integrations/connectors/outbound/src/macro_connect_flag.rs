@@ -29,6 +29,8 @@ pub struct CachedMacroConnectEnabledFlag<F> {
     /// Each user's last successful answer and when it was read. Failed reads
     /// are not cached, so the next resolution tries again.
     cache: Mutex<HashMap<MacroUserIdStr<'static>, (bool, Instant)>>,
+    /// A local stack's switch: everyone is on, the provider unread.
+    everyone_on: bool,
 }
 
 impl<F: FeatureFlags + 'static> CachedMacroConnectEnabledFlag<F> {
@@ -37,7 +39,16 @@ impl<F: FeatureFlags + 'static> CachedMacroConnectEnabledFlag<F> {
         Self {
             flags,
             cache: Mutex::default(),
+            everyone_on: false,
         }
+    }
+
+    /// Put every user on when `on` (local stacks), whatever the provider
+    /// says.
+    #[must_use]
+    pub fn everyone_on(mut self, on: bool) -> Self {
+        self.everyone_on = on;
+        self
     }
 
     fn cached(&self, user: &MacroUserIdStr<'static>) -> Option<bool> {
@@ -59,6 +70,9 @@ impl<F: FeatureFlags + 'static> CachedMacroConnectEnabledFlag<F> {
 
 impl<F: FeatureFlags + 'static> MacroConnectEnabledFlagReader for CachedMacroConnectEnabledFlag<F> {
     async fn read(&self, user: &MacroUserIdStr<'static>) -> Result<bool, rootcause::Report> {
+        if self.everyone_on {
+            return Ok(true);
+        }
         let Some(flags) = &self.flags else {
             return Ok(false);
         };

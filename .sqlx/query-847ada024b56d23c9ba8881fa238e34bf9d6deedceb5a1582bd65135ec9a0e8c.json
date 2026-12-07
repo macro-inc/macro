@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE connector_grants\n            SET status = $2,\n                event_seq = COALESCE($3, event_seq),\n                updated_at = NOW()\n            WHERE grant_id = $1 AND ($3::BIGINT IS NULL OR event_seq < $3)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "847ada024b56d23c9ba8881fa238e34bf9d6deedceb5a1582bd65135ec9a0e8c"
+}

@@ -93,6 +93,17 @@ export function GithubConnectRoutePage() {
   return <GithubConnectPage />;
 }
 
+/** The connector service's consent return; its code loads only there. */
+const ConnectorCallbackPage = lazy(async () => ({
+  default: (
+    await import('@app/features/settings/connections/connector-callback-page')
+  ).ConnectorCallbackPage,
+}));
+
+export function ConnectorCallbackRoutePage() {
+  return <ConnectorCallbackPage />;
+}
+
 export function TaskSlugPage() {
   const params = useRouteParams(taskSlugRoute);
   return <TaskRoute taskSlug={params.taskSlug} />;
