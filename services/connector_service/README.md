@@ -123,20 +123,26 @@ Vendors only send the browser back to callbacks registered with them:
 served by the old dev Macro Connect. That deployment forwards a callback
 whose `state` is `fwd.<key>.<port>.<own state>` to `<base of key>:<port>/v1/oauth/callback`
 with the query as the vendor sent it (keys: `localhost` is
-`http://localhost`, `bigpickle` is `https://big-pickle.tail41eab0.ts.net`;
-macro-connect's `docs/runbooks/callback-forward.md`). A local run then
+`http://localhost`; each tailnet key is `https://<tailnet host>` of one
+machine; macro-connect's `docs/runbooks/callback-forward.md`). A local run then
 completes real flows:
 
 ```sh
-services/connector_service/local/run.sh --forward bigpickle \
+services/connector_service/local/run.sh --forward localhost \
   --secrets ~/.config/connector-dev/secrets.dev.sops.json [--app-origin <url>]
+# or, for a browser elsewhere on the tailnet:
+CONNECTOR_FORWARD_BASE=https://<tailnet host> \
+  services/connector_service/local/run.sh --forward <key> --secrets ...
 ```
 
 - `--forward localhost`: the browser is on this machine; the forward's port
   is the public port, and the hosted page is `http://localhost:<public port>`.
-- `--forward bigpickle`: the public port goes on the tailnet over HTTPS with
+- `--forward <key>` (a tailnet key) with `--forward-base` or
+  `CONNECTOR_FORWARD_BASE` set to the origin dev maps `<key>` to: the public
+  port goes on the tailnet over HTTPS with
   `tailscale serve --bg --https=<free port>`, which becomes the forward's
-  port and the hosted page's origin. `--down` removes that mapping only.
+  port, and the hosted page is `<base>:<port>`. `--down` removes that
+  mapping only.
 - Either way the script sets `CONNECTOR_CALLBACK_FORWARD=<key>:<port>`, so
   every `state` starts `fwd.<key>.<port>.` (the session ID carries the
   prefix, so the callback reads its session from the whole `state` and

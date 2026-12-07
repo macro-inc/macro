@@ -14,10 +14,14 @@
 #                       `sops exec-file --no-fifo` (nixpkgs#sops when sops
 #                       isn't on PATH). SOPS_AGE_KEY_FILE as set, else
 #                       ~/.config/connector-dev/age.key for a file there
-#   --forward KEY       run behind dev's callback forward: `localhost` (the
-#                       browser on this machine) or `bigpickle` (the tailnet,
-#                       over `tailscale serve` HTTPS). Pretends to be dev's
-#                       public host; see the README
+#   --forward KEY       run behind dev's callback forward under KEY, one of
+#                       its allowlist's keys: `localhost` (the browser on this
+#                       machine), or a tailnet key, served over `tailscale
+#                       serve` HTTPS at the key's base (--forward-base).
+#                       Pretends to be dev's public host; see the README
+#   --forward-base URL  the https origin dev's forward maps a tailnet KEY to
+#                       (`https://<tailnet host>`, no port); default
+#                       $CONNECTOR_FORWARD_BASE
 #   --app-origin URL    Macro's web app origin (OVERRIDE_APP_SERVICE_URL), the
 #                       only callback a flow may land on
 #   --traces auto|on|off  OTLP export to the machine's collector on :4317
@@ -38,11 +42,11 @@ set -euo pipefail
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 repo=$(cd "$here/../../.." && pwd)
 state_root="${XDG_STATE_HOME:-$HOME/.local/state}/connector-local"
-tailnet_host=big-pickle.tail41eab0.ts.net
 
 instance=$(basename "$repo")
 secrets="$repo/services/connector_service/secrets.example.json"
 forward=""
+forward_base=${CONNECTOR_FORWARD_BASE:-}
 app_origin=""
 traces=auto
 detach=false
@@ -58,13 +62,14 @@ while [ $# -gt 0 ]; do
   case "$1" in
     --instance) instance=${2:?--instance needs a name}; shift 2 ;;
     --secrets) secrets=${2:?--secrets needs a file}; shift 2 ;;
-    --forward) forward=${2:?--forward needs localhost or bigpickle}; shift 2 ;;
+    --forward) forward=${2:?--forward needs a key of the dev forward}; shift 2 ;;
+    --forward-base) forward_base=${2:?--forward-base needs an https origin}; shift 2 ;;
     --app-origin) app_origin=${2:?--app-origin needs a URL}; shift 2 ;;
     --traces) traces=${2:?--traces needs auto, on or off}; shift 2 ;;
     --detach) detach=true; shift ;;
     --no-build) build=false; shift ;;
     --down) down=true; shift ;;
-    -h|--help) sed -n '2,33p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
+    -h|--help) sed -n '2,38p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; exit 0 ;;
     *) die "unknown option $1 (--help lists them)" ;;
   esac
 done
@@ -75,10 +80,14 @@ project="connector-local-$instance"
 state="$state_root/$instance"
 compose=(docker compose -f "$here/compose.yaml" -p "$project")
 
-case "$forward" in
-  ""|localhost|bigpickle) ;;
-  *) die "--forward is localhost or bigpickle (dev's allowlist keys), got $forward" ;;
-esac
+if [ -n "$forward" ] && [ "$forward" != localhost ]; then
+  if ! printf '%s' "$forward" | grep -Eq '^[a-z0-9][a-z0-9-]{0,31}$'; then
+    die "--forward is a key of the dev forward (lowercase letters, digits, -), got $forward"
+  fi
+  if ! printf '%s' "$forward_base" | grep -Eq '^https://[A-Za-z0-9.-]+$'; then
+    die "--forward $forward needs --forward-base or CONNECTOR_FORWARD_BASE: the https origin the dev forward maps it to, without a port or path"
+  fi
+fi
 case "$traces" in
   auto|on|off) ;;
   *) die "--traces is auto, on or off" ;;
@@ -102,9 +111,9 @@ remove_tailscale_mapping() {
   [ -f "$state/tailscale-port" ] || return 0
   local port
   port=$(cat "$state/tailscale-port")
-  if tailscale serve status 2>/dev/null | grep -q "^https://$tailnet_host:$port "; then
+  if tailscale serve status 2>/dev/null | grep -Eq "^https://[^ /]+:$port( |\$)"; then
     tailscale serve --https="$port" off >/dev/null
-    echo "removed tailscale serve https://$tailnet_host:$port"
+    echo "removed tailscale serve on port $port"
   fi
   rm -f "$state/tailscale-port"
 }
@@ -200,8 +209,8 @@ case "$forward" in
     # Dev sends the browser to http://localhost:<port>: the public port itself.
     forward_port=$public_port
     ;;
-  bigpickle)
-    command -v tailscale >/dev/null || die "--forward bigpickle needs tailscale"
+  ?*)
+    command -v tailscale >/dev/null || die "--forward $forward needs tailscale"
     if [ -f "$state/tailscale-port" ]; then
       forward_port=$(cat "$state/tailscale-port")
     else
@@ -213,11 +222,13 @@ case "$forward" in
       tailscale serve --bg --https="$forward_port" "http://127.0.0.1:$public_port" >/dev/null
       echo "$forward_port" >"$state/tailscale-port"
     fi
-    hosted_url="https://$tailnet_host:$forward_port"
+    hosted_url="$forward_base:$forward_port"
     ;;
 esac
-# A tailnet mapping from an earlier --forward bigpickle run isn't wanted now.
-[ "$forward" = bigpickle ] || remove_tailscale_mapping
+# A tailnet mapping from an earlier tailnet --forward run isn't wanted now.
+case "$forward" in
+  ""|localhost) remove_tailscale_mapping ;;
+esac
 if [ -n "$forward" ]; then
   public_url=https://connect.dev.macro.com
   legacy_url=https://connect-dev.macro.com
