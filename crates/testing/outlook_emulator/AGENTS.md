@@ -39,8 +39,8 @@ accounts. Gmail is `crates/testing/gmail_emulator`. Design:
   (`NotFound` unknown link, `ReauthorizationRequired` revoked grant);
   `authentication_rpc_server` builds its gRPC server, which the caller serves
   over CA-signed mTLS (`email_e2e` does) at `OVERRIDE_AUTH_SERVICE_RPC_URL`:
-  `authentication::authority` generates a throwaway CA per run, the
-  stand-in's leaf and each caller's (`spiffe://macro.com/local/<service>`);
+  `authentication::authority` issues, under `macro_rpc`'s throwaway
+  `test_support` CA per run, the stand-in's leaf and each caller's (`spiffe://macro.com/local/<service>`);
   the server refuses a caller its leaf doesn't allow. The standalone binary
   does not serve it.
 - Listen only where told (`127.0.0.1` default); never give it real mail or

@@ -7,7 +7,7 @@ description = "Test support: a stateful fake of the Microsoft Graph mail and cal
 
 [dependencies]
 authentication_service_rpc = { workspace = true }
-macro_rpc = { workspace = true }
+macro_rpc = { workspace = true, features = ["test-support"] }
 askama = { workspace = true }
 axum = { workspace = true }
 base64 = { workspace = true }
@@ -20,7 +20,7 @@ macro_env = { workspace = true }
 mail-builder = { workspace = true }
 mailparse = { workspace = true }
 nom = { workspace = true }
-rcgen = { workspace = true, features = ["aws_lc_rs", "pem"] }
+rcgen = { workspace = true }
 reqwest = { workspace = true }
 rsa = { workspace = true }
 serde = { workspace = true }
@@ -43,6 +43,5 @@ email_api_client_outbound = { workspace = true, features = ["outbound-outlook"] 
 fusionauth = { workspace = true }
 service_urls = { workspace = true }
 tonic = { workspace = true }
-zeroize = { workspace = true }
 email_types = { workspace = true }
 calendar_events_core = {workspace = true, default-features = false}

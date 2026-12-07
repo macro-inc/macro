@@ -21,8 +21,9 @@ use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use authentication_service_rpc::caller::CallerService;
+use authentication_service_rpc::client::InternalRpcCredentials;
 use outlook_emulator::OutlookEmulator;
-use outlook_emulator::authentication::authority::{InternalRpcAuthority, Leaf};
+use outlook_emulator::authentication::authority::{self, InternalRpcAuthority};
 use outlook_emulator::authentication::{ErrorCode, ErrorResponse, GoogleTokenSource};
 
 use axum::Router;
@@ -274,8 +275,7 @@ impl MacroServices {
         let authority = InternalRpcAuthority::generate()
             .context("could not generate the internal RPC certificate authority")?;
         let issue = |caller| {
-            authority
-                .caller(caller)
+            authority::caller(&authority, caller)
                 .context("could not issue a caller's internal RPC certificate")
         };
         let rpc_credentials = RpcCredentials {
@@ -284,8 +284,7 @@ impl MacroServices {
             calendar: issue(CallerService::CalendarService)?,
             document_storage: issue(CallerService::DocumentStorageService)?,
         };
-        let stand_in = authority
-            .stand_in()
+        let stand_in = authority::stand_in(&authority)
             .context("could not issue the stand-in's internal RPC certificate")?;
         let rpc_tls = macro_rpc::tls::server_config(
             authority.ca_bundle_pem(),
@@ -532,16 +531,19 @@ async fn answer(State(routes): State<Routes>, request: Request) -> Response {
 /// service stand-in, and the CA bundle that trusts it.
 struct RpcCredentials {
     ca_bundle_pem: String,
-    email: Leaf,
-    calendar: Leaf,
-    document_storage: Leaf,
+    email: InternalRpcCredentials,
+    calendar: InternalRpcCredentials,
+    document_storage: InternalRpcCredentials,
 }
 
 impl RpcCredentials {
-    fn env(&self, leaf: &Leaf) -> [(&'static str, String); 3] {
+    fn env(&self, leaf: &InternalRpcCredentials) -> [(&'static str, String); 3] {
         [
             ("INTERNAL_RPC_CERTIFICATE", leaf.certificate_pem.clone()),
-            ("INTERNAL_RPC_PRIVATE_KEY", leaf.private_key_pem.clone()),
+            (
+                "INTERNAL_RPC_PRIVATE_KEY",
+                leaf.private_key_pem.as_str().to_owned(),
+            ),
             ("INTERNAL_RPC_CA_BUNDLE", self.ca_bundle_pem.clone()),
         ]
     }

@@ -9,8 +9,6 @@
 
 use std::time::Duration;
 
-use zeroize::Zeroizing;
-
 use macro_rpc::client::{
     ConnectError, Credentials, Endpoint, Idempotency, Method, TracedChannel, traced, unary,
 };
@@ -47,27 +45,7 @@ const AI_BILLING: &str = proto::ai_billing_server::SERVICE_NAME;
 /// How long a connect and TLS handshake may take.
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// This service's internal-RPC identity: its leaf certificate of the
-/// internal CA (whose spiffe URI SAN names it), its key, and the CA bundle.
-/// Every calling service loads one at startup from its configuration.
-#[derive(Clone)]
-pub struct InternalRpcCredentials {
-    /// This service's PEM certificate.
-    pub certificate_pem: String,
-    /// Its PEM private key.
-    pub private_key_pem: Zeroizing<String>,
-    /// The internal CA certificates trusted (one, or old and new while the
-    /// CA rotates).
-    pub ca_bundle_pem: String,
-}
-
-impl std::fmt::Debug for InternalRpcCredentials {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("InternalRpcCredentials")
-            .finish_non_exhaustive()
-    }
-}
+pub use macro_rpc::tls::InternalRpcCredentials;
 
 /// The authentication service's internal API over gRPC.
 #[derive(Clone)]

@@ -4101,7 +4101,6 @@ dependencies = [
  "tracing",
  "uuid",
  "workspace-hack",
- "zeroize",
 ]
 
 [[package]]
@@ -20752,7 +20751,6 @@ dependencies = [
  "url",
  "uuid",
  "workspace-hack",
- "zeroize",
 ]
 
 [[package]]

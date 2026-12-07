@@ -8,11 +8,10 @@ use serde_json::Value;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 use uuid::Uuid;
-use zeroize::Zeroizing;
 
 use super::{ADA, BOB, start};
 use crate::OutlookEmulator;
-use crate::authentication::authority::{InternalRpcAuthority, Leaf, STAND_IN_IDENTITY};
+use crate::authentication::authority::{self, InternalRpcAuthority, STAND_IN_IDENTITY};
 use crate::authentication::{AuthenticationStandIn, ErrorCode, ErrorResponse, GoogleTokenSource};
 
 const SEED: &str = "mailboxes:\n  - email: ada@example.com\n    link_id: 0195A000-0000-7000-8000-00000000A11C\n    messages:\n      - subject: Hello\n";
@@ -307,7 +306,7 @@ async fn serve_over_tls(
     tasks: &TaskTracker,
     shutdown: &CancellationToken,
 ) -> String {
-    let leaf = authority.stand_in().unwrap();
+    let leaf = authority::stand_in(authority).unwrap();
     let tls = macro_rpc::tls::server_config(
         authority.ca_bundle_pem(),
         &leaf.certificate_pem,
@@ -321,15 +320,15 @@ async fn serve_over_tls(
     url
 }
 
-/// A real client presenting `leaf` of a CA whose bundle is `ca_bundle_pem`.
-fn client(url: &str, ca_bundle_pem: &str, leaf: Leaf) -> AuthRpcClient {
+/// A real client presenting `leaf`, trusting the CA whose bundle is
+/// `ca_bundle_pem` (not necessarily the one that issued `leaf`).
+fn client(url: &str, ca_bundle_pem: &str, leaf: InternalRpcCredentials) -> AuthRpcClient {
     AuthRpcClient::connect(
         &url,
         &STAND_IN_IDENTITY,
         &InternalRpcCredentials {
-            certificate_pem: leaf.certificate_pem,
-            private_key_pem: Zeroizing::new(leaf.private_key_pem),
             ca_bundle_pem: ca_bundle_pem.to_owned(),
+            ..leaf
         },
     )
     .unwrap()
@@ -348,7 +347,7 @@ async fn a_real_client_reaches_the_stand_in_over_mtls_as_the_service_its_leaf_na
     let email = client(
         &url,
         ca,
-        authority.caller(CallerService::EmailService).unwrap(),
+        authority::caller(&authority, CallerService::EmailService).unwrap(),
     );
     let token = email
         .microsoft_access_token(binding(link), true)
@@ -361,7 +360,7 @@ async fn a_real_client_reaches_the_stand_in_over_mtls_as_the_service_its_leaf_na
     let calendar = client(
         &url,
         ca,
-        authority.caller(CallerService::CalendarService).unwrap(),
+        authority::caller(&authority, CallerService::CalendarService).unwrap(),
     );
     calendar
         .microsoft_access_token(binding(link), false)
@@ -379,7 +378,7 @@ async fn a_real_client_reaches_the_stand_in_over_mtls_as_the_service_its_leaf_na
     let outsider = client(
         &url,
         ca,
-        stranger.caller(CallerService::EmailService).unwrap(),
+        authority::caller(&stranger, CallerService::EmailService).unwrap(),
     );
     // It is retried as unreachable until its deadline: keep that short.
     let unreached = outsider

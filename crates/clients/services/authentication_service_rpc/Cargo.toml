@@ -19,7 +19,6 @@ tonic = { workspace = true, features = ["codegen"] }
 tonic-prost = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
-zeroize = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 
 [build-dependencies]

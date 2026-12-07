@@ -1,14 +1,12 @@
-//! A throwaway internal CA for serving the stand-in as the real
-//! authentication service is served: CA-signed mTLS, each leaf naming its
-//! service as its one URI SAN, so the server authorizes every call by the
-//! caller's identity. Generated per run; nothing here is ever written to
-//! disk or committed.
+//! The identities the stand-in and its callers present under a throwaway
+//! internal CA (`macro_rpc::test_support::InternalRpcAuthority`), so the
+//! stand-in is served as the real authentication service is: CA-signed mTLS,
+//! each leaf naming its service, every call authorized by the caller's
+//! identity. Generated per run; nothing is written to disk or committed.
 
 use authentication_service_rpc::caller::CallerService;
-use rcgen::{
-    BasicConstraints, CertificateParams, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair,
-    KeyUsagePurpose, SanType,
-};
+use authentication_service_rpc::client::InternalRpcCredentials;
+pub use macro_rpc::test_support::InternalRpcAuthority;
 
 /// The identity the stand-in presents: the authentication service's in
 /// the `local` environment (`AuthServiceRpcIdentity`'s local value), so
@@ -20,71 +18,15 @@ pub fn caller_identity(caller: CallerService) -> String {
     format!("spiffe://macro.com/local/{}", <&str>::from(caller))
 }
 
-/// A leaf certificate and its key, as PEM.
-#[derive(Clone)]
-pub struct Leaf {
-    /// The PEM certificate.
-    pub certificate_pem: String,
-    /// Its PEM (PKCS#8) private key.
-    pub private_key_pem: String,
+/// The stand-in's own credentials under `authority`.
+pub fn stand_in(authority: &InternalRpcAuthority) -> Result<InternalRpcCredentials, rcgen::Error> {
+    authority.issue(STAND_IN_IDENTITY)
 }
 
-impl std::fmt::Debug for Leaf {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter.debug_struct("Leaf").finish_non_exhaustive()
-    }
-}
-
-/// A certificate authority generated for one run.
-pub struct InternalRpcAuthority {
-    issuer: Issuer<'static, KeyPair>,
-    certificate_pem: String,
-}
-
-impl InternalRpcAuthority {
-    /// A new CA with a fresh key.
-    pub fn generate() -> Result<Self, rcgen::Error> {
-        let mut params = CertificateParams::new(Vec::<String>::new())?;
-        params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
-        params.key_usages = vec![KeyUsagePurpose::KeyCertSign, KeyUsagePurpose::CrlSign];
-        let key = KeyPair::generate()?;
-        let certificate_pem = params.self_signed(&key)?.pem();
-        Ok(Self {
-            issuer: Issuer::new(params, key),
-            certificate_pem,
-        })
-    }
-
-    /// The CA bundle every party trusts: this CA's certificate.
-    pub fn ca_bundle_pem(&self) -> &str {
-        &self.certificate_pem
-    }
-
-    /// A leaf naming `identity`, for both server and client use.
-    pub fn issue(&self, identity: &str) -> Result<Leaf, rcgen::Error> {
-        let mut params = CertificateParams::new(Vec::<String>::new())?;
-        params
-            .subject_alt_names
-            .push(SanType::URI(identity.try_into()?));
-        params.key_usages = vec![KeyUsagePurpose::DigitalSignature];
-        params.extended_key_usages = vec![
-            ExtendedKeyUsagePurpose::ServerAuth,
-            ExtendedKeyUsagePurpose::ClientAuth,
-        ];
-        let key = KeyPair::generate()?;
-        Ok(Leaf {
-            certificate_pem: params.signed_by(&key, &self.issuer)?.pem(),
-            private_key_pem: key.serialize_pem(),
-        })
-    }
-
-    /// The stand-in's own leaf.
-    pub fn stand_in(&self) -> Result<Leaf, rcgen::Error> {
-        self.issue(STAND_IN_IDENTITY)
-    }
-
-    /// The leaf of `caller`.
-    pub fn caller(&self, caller: CallerService) -> Result<Leaf, rcgen::Error> {
-        self.issue(&caller_identity(caller))
-    }
+/// `caller`'s credentials under `authority`.
+pub fn caller(
+    authority: &InternalRpcAuthority,
+    caller: CallerService,
+) -> Result<InternalRpcCredentials, rcgen::Error> {
+    authority.issue(&caller_identity(caller))
 }
