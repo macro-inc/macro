@@ -33,7 +33,7 @@ use super::connect::INSTALLATION_ID;
 use super::oauth::{TokenAnswer, TokenEndpoint};
 use super::template::{UrlTemplate, ValueKind};
 use super::{invalid, parse_utc, scalar, value};
-use crate::model::{ConnectionConfig, Credential, Error, OAuthClient, Result, Secret};
+use crate::model::{ConnectionConfig, Credential, Error, OAuthClient, ProviderId, Result, Secret};
 use crate::ports::outbound::{Clock, Transport};
 use crate::provider::{Refreshed, Refresher};
 
@@ -86,6 +86,8 @@ impl AppKey {
 
 /// Mints installation tokens.
 pub(crate) struct Minter {
+    /// Named in the warning when GitHub refuses the app's own JWT.
+    pub(crate) provider: ProviderId,
     pub(crate) app_id: String,
     pub(crate) key: AppKey,
     /// `.../app/installations/{installation_id}/access_tokens`.
@@ -94,7 +96,9 @@ pub(crate) struct Minter {
 }
 
 impl Minter {
-    /// A token, or `None` when the installation is gone or suspended.
+    /// A token, or `None` when the installation is gone (404) or suspended
+    /// (403). GitHub refusing the app's JWT (401) is Macro's app key or ID
+    /// being wrong, never one user's grant ending: `Unavailable`.
     pub(crate) async fn mint(
         &self,
         config: &BTreeMap<String, String>,
@@ -114,7 +118,14 @@ impl Minter {
         let res = http.send(req).await?;
         match res.status().as_u16() {
             200 | 201 => {}
-            401 | 403 | 404 => return Ok(None),
+            403 | 404 => return Ok(None),
+            401 => {
+                tracing::warn!(
+                    provider = %self.provider.0,
+                    "the provider refused the app's JWT; nothing changed"
+                );
+                return Err(Error::Unavailable);
+            }
             _ => return Err(Error::Unavailable),
         }
         let body: Value = serde_json::from_slice(res.body()).map_err(|_| Error::Unavailable)?;

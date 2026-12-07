@@ -1186,6 +1186,7 @@ async fn a_refresh_uses_the_client_that_issued_the_grant() {
 
 fn plain_refresher() -> RefreshToken {
     RefreshToken {
+        provider: ProviderId("plain".into()),
         endpoint: TokenEndpoint {
             url: UrlTemplate::parse("https://auth.example.com/token").expect("url"),
             style: TokenStyle::Form,
@@ -1216,6 +1217,11 @@ async fn only_invalid_grant_means_revoked() {
         matches!(ours, Err(Error::Unavailable)),
         "Macro's broken client secret is not every user's revocation"
     );
+    let unauthorized = refresh(FakeNet::new(|_| {
+        reply(400, r#"{"error":"unauthorized_client"}"#)
+    }))
+    .await;
+    assert!(matches!(unauthorized, Err(Error::Unavailable)));
     let down = refresh(FakeNet::new(|_| reply(503, ""))).await;
     assert!(matches!(down, Err(Error::Unavailable)));
     let r = plain_refresher()
@@ -2039,4 +2045,59 @@ fn only_default_scopes_are_listed_so_begin_never_asks_for_a_described_one() {
         [("openid", "openid"), ("email", "Your email address")],
         "a described optional scope is not a default"
     );
+}
+
+#[tokio::test]
+async fn a_users_own_client_refused_is_their_grant_ending() {
+    let def = r#"
+id: cc
+name: CC
+connect:
+  kind: form
+  credential: { client_credentials: { token_url: https://auth.cc.example.com/token } }
+  fields:
+    - { name: client_id, label: Client ID }
+    - { name: client_secret, label: Client secret, secret: true }
+api: { base_url: https://api.cc.example.com, auth: { kind: bearer } }
+identify: { request: GET /me, account_id: /id, label: /id }
+"#;
+    let spec = spec(def, &ProviderSecrets::default());
+    let credential = Credential::ClientCredentials {
+        client_id: "theirs".into(),
+        client_secret: Secret("rotated".into()),
+        token: None,
+    };
+    for error in ["invalid_client", "unauthorized_client"] {
+        let net = FakeNet::new(move |_| reply(401, &format!(r#"{{"error":"{error}"}}"#)));
+        let r = spec
+            .refresher
+            .as_ref()
+            .expect("a refresher")
+            .refresh(&credential, &config(&[]), &net)
+            .await;
+        assert!(matches!(r, Ok(Refreshed::Revoked)), "{error}");
+    }
+    let net = FakeNet::new(|_| reply(400, r#"{"error":"invalid_scope"}"#));
+    let r = spec
+        .refresher
+        .as_ref()
+        .expect("a refresher")
+        .refresh(&credential, &config(&[]), &net)
+        .await;
+    assert!(matches!(r, Err(Error::Unavailable)), "any other refusal");
+}
+
+#[tokio::test]
+async fn a_refused_app_jwt_is_unavailable_and_a_gone_installation_is_revoked() {
+    let spec = spec(GITHUB_APP, &github_secrets());
+    let refresher = spec.refresher.as_ref().expect("a refresher");
+    let cfg = config(&[("installation_id", "42")]);
+    for (status, revoked) in [(401, false), (403, true), (404, true)] {
+        let net = FakeNet::new(move |_| reply(status, r#"{"message":"no"}"#));
+        let r = refresher.refresh(&token("old", None), &cfg, &net).await;
+        match (revoked, r) {
+            (true, Ok(Refreshed::Revoked)) | (false, Err(Error::Unavailable)) => {}
+            (_, other) => panic!("{status}: {:?}", other.err()),
+        }
+    }
 }

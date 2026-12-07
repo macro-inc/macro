@@ -16,8 +16,8 @@ use super::invalid;
 use super::template::UrlTemplate;
 use crate::conventions::issuing_client;
 use crate::model::{
-    ClientAuth, ClientId, ClientSet, ConnectionConfig, Credential, Error, OAuthClient, Result,
-    Scope, Secret,
+    ClientAuth, ClientId, ClientSet, ConnectionConfig, Credential, Error, OAuthClient, ProviderId,
+    Result, Scope, Secret,
 };
 use crate::ports::outbound::{Clock, Transport};
 use crate::provider::{Refreshed, Refresher, Revoker};
@@ -261,6 +261,8 @@ pub(crate) fn refusal_kind(error: &str) -> &'static str {
 /// (`invalid_client`: Macro's own secret is wrong) is an outage, so it must
 /// not mark every user's connection as needing reauth.
 pub(crate) struct RefreshToken {
+    /// Named in the warning when Macro's own client is refused.
+    pub(crate) provider: ProviderId,
     pub(crate) endpoint: TokenEndpoint,
     pub(crate) clients: ClientSet,
     pub(crate) clock: Arc<dyn Clock>,
@@ -292,8 +294,9 @@ impl Refresher for RefreshToken {
             TokenAnswer::Refused(e) if e == "invalid_grant" => Ok(Refreshed::Revoked),
             TokenAnswer::Refused(e) => {
                 tracing::warn!(
+                    provider = %self.provider.0,
                     oauth_error = refusal_kind(&e),
-                    "the token endpoint refused a refresh"
+                    "the token endpoint refused a refresh on Macro's client; nothing changed"
                 );
                 Err(Error::Unavailable)
             }
@@ -302,8 +305,11 @@ impl Refresher for RefreshToken {
 }
 
 /// `grant_type=client_credentials`, with the user's own client (kept in
-/// `Credential::ClientCredentials`). Here `invalid_client` is the user's
-/// problem: the client was deleted or its secret rotated.
+/// `Credential::ClientCredentials`). Unlike every other refresher, here
+/// `invalid_client` and `unauthorized_client` mean `Revoked`: the client is
+/// the user's, not Macro's, so its refusal is the user's grant ending (the
+/// client was deleted or its secret rotated; design, "form
+/// client_credentials"), and no other user's connection depends on it.
 pub(crate) struct ClientCredentialsGrant {
     pub(crate) endpoint: TokenEndpoint,
     pub(crate) clock: Arc<dyn Clock>,

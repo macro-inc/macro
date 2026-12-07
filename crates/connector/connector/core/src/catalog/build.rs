@@ -30,7 +30,7 @@ use super::sigv4::{REGION, Sigv4Signer};
 use super::template::{UrlTemplate, ValueKind, is_host_name, is_name};
 use crate::mcp::McpIdentify;
 use crate::model::{
-    ClientAuth, ClientSet, Provider, ProviderKind, ProviderSecrets, Scope, ScopeInfo,
+    ClientAuth, ClientSet, Provider, ProviderId, ProviderKind, ProviderSecrets, Scope, ScopeInfo,
 };
 use crate::ports::outbound::Clock;
 use crate::provider::{
@@ -580,7 +580,7 @@ pub(crate) fn build(
         .and_then(|n| inp.hooks.scope_join.get(n))
         .copied()
         .unwrap_or(ScopeJoin::Space);
-    let from_connect = connect_parts(connect, inp, &kinds, style, join, &mut e);
+    let from_connect = connect_parts(&def.id, connect, inp, &kinds, style, join, &mut e);
     let (endpoints, signer, identify) = api_parts(def, &provided, &kinds, inp, &mut e);
     let hooked = |p: &str| def.hooks.contains_key(p);
     if let Some(api) = &def.api
@@ -698,6 +698,7 @@ pub(crate) fn check_mcp_connect(def: &ProviderDef, e: &mut Problems) {
 }
 
 fn connect_parts(
+    provider: &ProviderId,
     connect: &ConnectDef,
     inp: &Inputs<'_>,
     kinds: &BTreeMap<String, ValueKind>,
@@ -811,6 +812,7 @@ fn connect_parts(
                     }) as Box<dyn Revoker>
                 }),
                 refresher: Some(Box::new(RefreshToken {
+                    provider: provider.clone(),
                     endpoint: endpoint.clone(),
                     clients: clients.clone(),
                     clock: clock.clone(),
@@ -902,6 +904,7 @@ fn connect_parts(
                 return FromConnect::default();
             };
             let minter = Arc::new(Minter {
+                provider: provider.clone(),
                 app_id,
                 key,
                 token_url,
