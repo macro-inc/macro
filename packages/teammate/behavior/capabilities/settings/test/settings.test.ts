@@ -6,6 +6,7 @@ import type { Git } from '../../heartbeat/repository.ts';
 import type { OwnProfileChange } from '../../profile/context.ts';
 import {
   behaviorSettingsPorts,
+  checkoutBehaviorSettings,
   tracedBehaviorSettings,
   voiceSettingPorts,
 } from '../context.ts';
@@ -515,4 +516,23 @@ test('a value that is not valid is recorded on the read span of whoever reads th
       attributes: { 'agent.settings.problem': false },
     },
   ]);
+});
+
+test("the checkout's settings, which the browser reads for its key delay, are read on the settings span", async () => {
+  const spans: string[] = [];
+  const trace: Trace = (name, run, parent) => {
+    spans.push(name);
+    return passthrough(name, run, parent);
+  };
+  const settings = checkoutBehaviorSettings({
+    disk: memoryDisk({
+      '/agent/config/behavior.json': '{ "typingKeyDelayMs": -1 }',
+    }),
+    config: { root: '/agent' },
+    join,
+    trace,
+  });
+
+  expect((await settings.read()).settings.typingKeyDelayMs).toBe(30);
+  expect(spans).toEqual(['agent.settings.behavior_read']);
 });

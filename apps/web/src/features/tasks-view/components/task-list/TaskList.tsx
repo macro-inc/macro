@@ -36,7 +36,6 @@ import {
 } from '@entity';
 import { soupPropertyToProperty } from '@entity/extractors-property';
 import CheckIcon from '@icon/system/regular/check.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property';
 import { useSystemTaskStatusCategories } from '@property/hooks/useSystemTaskStatusCategories';
@@ -73,6 +72,7 @@ import { TASK_LIST_COLUMNS } from './task-grid-template';
 import './task-list.css';
 import { ProjectAssignmentDialog } from '@app/features/projects/projects';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { TaskRowsSkeleton } from '../../tasks-skeleton';
 
 const getStatusProperty = (task: TaskEntityWithProperties) => {
   const status = task.properties?.find(
@@ -507,11 +507,7 @@ export function TaskList(props: TaskListProps) {
                 <Match when={!forceEmptyState() && source.isLoading()}>
                   <Show
                     when={props.loadingContent !== undefined}
-                    fallback={
-                      <div class="grid min-h-0 flex-1 place-items-center text-ink-muted">
-                        <SpinnerIcon class="size-5 animate-spin" />
-                      </div>
-                    }
+                    fallback={<TaskRowsSkeleton />}
                   >
                     {props.loadingContent}
                   </Show>
@@ -575,18 +571,12 @@ export function TaskList(props: TaskListProps) {
                       <Button
                         variant="secondary"
                         size="sm"
-                        disabled={source.isLoadingMore()}
+                        loading={source.isLoadingMore()}
                         onClick={() =>
                           fireAndForget(source.loadMore(), 'tasks-view')
                         }
                       >
-                        <Show
-                          when={source.isLoadingMore()}
-                          fallback="Search more results"
-                        >
-                          <SpinnerIcon class="size-3 animate-spin" />
-                          Searching
-                        </Show>
+                        Search more results
                       </Button>
                     </Show>
                   </div>

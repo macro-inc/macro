@@ -40,7 +40,7 @@ Every non-call wake is one Pi session in the teammate's process
 | 7 | `## Tasks you have handed yourself` | `events/handlers/later.ts:28` | template code | small, grows |
 | 7b | `## Tasks running now` (only when any): running tasks, and to pass messages on with `steerJob` | `events/handlers/steer.ts` | `capabilities/steer/jobs.md`, `job.md` | small |
 | 8 | `## The people here`: cards for whoever is talking (chat wakes only) | `events/handlers/people.ts:31` | template code + `state/private` | 0–few hundred |
-| 9 | Secrets access decided since last wake (only when any) | `events/handlers/secrets.ts:37` | template code | small |
+| 9 | Secrets access decided since last wake (only when any): `decided-note.md` | `events/handlers/secrets.ts` (`noteAccess`) | template code | small |
 | 10 | `<current_time>`: now in UTC, and in the owner's zone as Macro answers it (`macro.me.ownerTimeZone()`, read again once 5 minutes old, `context/owner-time-zone.ts`); while Macro knows none, to ask the owner once when a time first matters, tell them where to set it (Settings › Calendar › Time zone), set nothing for that time until they answer, then use their answer in that conversation (side runs get the time alone). When Macro can't be read (down, a missing route, an error) and has never answered, the time in UTC alone and no ask: only Macro answering that it knows none means unknown (span `agent.owner_time_zone.read`, outcome `known`, `none` or `unavailable`). Pi's own section, set before every prompt a session is sent (each wake, each run of a job's session, each line of a call, each side run), so a session under way is sent only the changed section and its cache holds | `agent/pi/time.ts`, registered in `context/pi.ts`; text `prompt/current-time.md`, `current-time-unknown.md`, `current-time-utc.md` | this package | 60–130 |
 
 The composed charter (`behavior/prompt/charter.ts`) puts each area's
@@ -77,14 +77,14 @@ handed its one script instead (below).
 | Handed-over task (`doLater`, call `hand_off`) | the job runner (`digests`, `started`, `messages`) | "You handed yourself this task earlier…" + task + where to report; on a later run, what was reported and the answer (`jobs/reports.ts` `runRequest`) | `capabilities/later/index.ts:76` | 60 + task |
 | Other scheduled wake | `schedules` | the schedule's own `data.wake` text, verbatim | `events/handlers/heartbeat.ts:141` | whatever was written |
 | First wake (every new agent's first start; marker `state/memory/identity/introduced` written once the owner has the hello) | `schedules` (`introduce`, `owesOwnerDm`: up to 3 tries, then the fixed `introduce-fallback*.md` hello with no model) | `introduce.md` (nothing described: say you're new and don't know yet what you're for) or `introduce-known.md` (described at invite: say hello by that description); both ask what to take on first, then `introduce-send.md`: the ready `dmOwner` script (`helloScript` over `packagedHello`: package import paths, since the request is stored in the schedule; type-checked against the real `dmOwner` in `identity.test.ts`) to run once with `HELLO` replaced by its words, with nothing looked up first; left unreplaced it fails type-checking, so it never posts; filled with one string literal and nothing else it is known checked (`isHelloScript`), so the hello never waits on a cold checker (`agent.script_check.prechecked`, `agent.intro.since_start_ms`) | `identity/prompt.ts`, scheduled by `events/handlers/identity.ts`, settled by `events/handlers/heartbeat.ts` (`postedToOwner`, `armTry`) | 180 |
-| Secrets access decided | `schedules` (poll) | `decidedWake` | `capabilities/secrets/access.ts`, `events/handlers/secrets.ts:33` | small |
+| Secrets access decided, or a request card answered, declined or expired (each with the purpose the agent gave; an answer is the item's team, id, kind and version, never a value) | `schedules` (poll), `answers` (the vault's `passwords.credential_request.answered` hint) | `decidedWake`, `answeredWake` (`request-answered-wake.md`, each card's conversation link: tell it what came of it), joined when both. A conversation the wake posted nothing in gets `endedNotice` (`request-ended-notice.md`), the outcome only, no model turn | `capabilities/secrets/access.ts`, `capabilities/secrets/requests.ts`, `events/handlers/secrets.ts` (`pollAccess`, `answeredHint`) | small |
 | Computer handed back (every hand-back; the take-over itself wakes nothing) | `computer` (`controlReturned`) | `returnedWake` (`screen/returned-wake.md`, with `returned-refused.md` when its steps were refused, `returned-asked.md` when it had asked for the take-over through a human check's hand-off, then `returned-carry-on.md`, or `returned-nothing.md`: it may end the run without a word) | `capabilities/screen/wake.ts`, `events/handlers/screen.ts` | small |
 | Brain migrations available | `migrationsAvailable` (raised at boot and by the daily `migrations-check` schedule, only when one is due) | `availablePrompt` (`available.md`, one `item.md` per pending migration marked `ask-now.md`, `asked.md` or `decide-yourself.md`): ask the owner with its owner message (once a week at most), don't re-ask, or decide yourself (the runtime then DMs the owner the owner message, or the reason for a decline, one DM per wake: `tell.ts`); stage and adapt `main.ts`, apply or decline, never edit the manifest | `capabilities/migrations/prompt.ts`, `capabilities/migrations/pending.ts`, `events/handlers/migrations.ts` | 300 + 80 per migration |
 | Patches after an update | `started` (reason `update`, with patches) | `verify.md`: the new version, each patch's outcome, and what to do (run its test, remove an upstreamed one, rewrite or remove a failed one, report upstream) | `capabilities/patches/boot.ts`, `events/handlers/patches.ts` | 150 + one line a patch |
 | Diagnosis of a failure | `capabilityFailures` | `diagnosis.md`: what failed (our words for its class), its trace, and what to do (fix and land your own code; otherwise a note; never edit the package in place: a real bug in it is a patch for a later run). $0.50, 8 turns | `capabilities/telemetry/diagnosis.ts:103`, called `events/handlers/diagnose.ts:162` | 90 |
 | Listener message, stop or daily limit | `listeners` | `listener-wake.md` (masked summary in `<untrusted_message>`), `listener-stopped.md`, `listener-capped.md` | `capabilities/credentials/listeners.ts`, `events/handlers/credentials.ts` | 50 + summary (≤1,000 chars) |
 | Listening: heard, name said, or ended on its own | `listening` | `listening/wake-heard.md`, `wake-addressed.md` (transcript in `<untrusted_transcript>`), `wake-ended.md`, `transcription-failed.md` | `capabilities/listening/session.ts`, `events/handlers/listening.ts` | 50–90 + transcript (≤2,000 chars) |
-| Mail arrived in its own mailbox | `mail` | `arrivedWake` (message id and risk only, never content): answer mail written to you, end with one sentence on what you did. The run is held by the `mail-wake` guard (`agent/guards/mail-wake.ts`, a seatbelt that reads tool calls): of the ways to reach people, only `dmOwner` and a reply in this thread are open, and the SDK only reads. Mail the agent expected (`expected` on the arrival, from its own sign-up or sign-in) gets `arrived-expected.md` too, and the guard lets it open that mail's links on the expected domain in the browser and finish the sign-up there. A turn that sent no email and nothing to the owner's DM is followed by `unansweredNotice` (`unanswered.md`), a DM to the owner with that sentence, no model turn; a failed turn by `failedNotice` (`failed.md`), and if the owner can't be told, the mail is left unhandled for the next catch-up | `capabilities/mailbox/arrived.md`, `capabilities/mailbox/unanswered.md`, `capabilities/mailbox/failed.md`, `capabilities/mailbox/prompt.ts`, `events/handlers/mailbox.ts` | 190 |
+| Mail arrived in its own mailbox | `mail` | `arrivedWake` (message id and risk only, never content): answer mail written to you, end with one sentence on what you did. The run is held by the `mail-wake` guard (`agent/guards/mail-wake.ts`, a seatbelt that reads tool calls): of the ways to reach people, only `dmOwner` and a reply in this thread are open, and the SDK only reads. Mail the agent expected (`expected` on the arrival, from its own sign-up or sign-in) gets `arrived-expected.md` too, and the guard lets it open that mail's links on the expected domain in the browser and finish the sign-up there. A turn that sent no email and nothing to the owner's DM (no post, no approval card) is followed by `unansweredNotice` (`unanswered.md`), a DM to the owner with that sentence (its message id taken out), no model turn; a failed turn by `failedNotice` (`failed.md`), and if the owner can't be told, the mail is left unhandled for the next catch-up | `capabilities/mailbox/arrived.md`, `capabilities/mailbox/unanswered.md`, `capabilities/mailbox/failed.md`, `capabilities/mailbox/prompt.ts`, `events/handlers/mailbox.ts` | 190 |
 
 Mid-run notes: a running job's wake is shown the notes left for the job (a
 message in its thread, a change to its computer) after each tool call, at
@@ -226,8 +226,8 @@ Paths under `behavior/capabilities/`.
   enforces it.
 - "Never skip a DM or mention" and "one message per reply": checkable after
   the run (the chat handler already knows what was posted).
-- Mention markup recipe (`AGENT.md:84–89`): a `mention()` helper would remove
-  the JSON-in-prose.
+- Mention markup: done. Chips and cards come from the SDK's `msg`, `card`
+  and each item's `toMention()` (`charter/chips.md`), never JSON in prose.
 - Secret hygiene: partly enforced by guards, restated in prose.
 
 **Prompt text from outside the starter agent** (violates the part 2
@@ -237,14 +237,14 @@ constraint; ✗ = must move)
 |---|---|---|---|---|
 | ✗ | `# How you run` framework (events, code mode, own your code, state, judgement) | `packages/muppet/core/prompt.ts:5`, prepended by `muppet/runtimes/pieces.ts:55` | every wake's system prompt, ships with the image | starter agent prompt files; muppet's runtime takes the composed prompt and adds nothing (`systemPromptFor` drops `framework`) |
 | ✗ | `## Your scripts` / `## Your catalog` headers and wording | `muppet/runtimes/pieces.ts:61–64` | every wake | muppet exposes the catalog as data (`state.code.catalog`, `script`); the starter agent's composer words it |
-| ✓ (PR 3) | Identity seeded as prose: "# {name}\n\nMy owner described me when they invited me.", "## What I do", "## How I work and talk" | `crates/agent_git/src/domain/template.rs:150–166` → `state/memory/identity/identity.md` | every wake (`## Who you are`) and calls | Create writes data only (`config/persona.json`: job and personality; the name stays in `agent.json`); the identity area words it until the teammate writes its own identity |
+| ✓ (PR 3) | Identity seeded as prose: "# {name}\n\nMy owner described me when they invited me.", "## What I do", "## How I work and talk" | `crates/ai/teammates/agent_git/core/src/template.rs:150–166` → `state/memory/identity/identity.md` | every wake (`## Who you are`) and calls | Create writes data only (`config/persona.json`: job and personality; the name stays in `agent.json`); the identity area words it until the teammate writes its own identity |
 | ✗ | Screen take-over / hand-back notices, `<macro-runtime-notice>{json}</macro-runtime-notice>` spliced into the last user message | `services/agent_harness_service/src/anthropic_gateway/screen_notices.rs` (gateway rewrites the Anthropic request) | main-loop requests while a person drives; never explained anywhere in the starter agent | the starter agent asks for pending notices (an API call, or an event source) and words them itself; the gateway stops rewriting requests. Interim: at least explain the tag in the starter agent |
 | ✗ | `computer-use-linux` MCP server and its tool descriptions | `nix/macro-box/_agent.nix:154` (`MUPPET_MCP_SERVERS_JSON`) | every wake's tool list | the starter agent declares the servers it uses (image only provides the binary); tool docs it can't change stay the tool's, but how and when to use them goes in the starter agent's browser/computer prompt |
 | ✓ | Image skills (`nix/macro-box/skills/*/SKILL.md`) | `_guest.nix:83` → `/etc/skel/.claude/skills` | never: Pi loads only the packaged skills (`context/pi.ts`) | — |
 | ✓ | The brain's own base prompt | — | none: Pi sends the composed prompt as given (`context/pi.ts`, `systemPrompt`); its built-in tools' own descriptions stay | — |
 | ✓ | Call briefing (`bin/agent` output) | starter agent | calls | already in the starter agent |
 
-**How changes reach existing teammates: they don't.** `crates/agent_git`
+**How changes reach existing teammates: they don't.** `crates/ai/teammates/agent_git`
 copies the whole template, `AGENT.md` and every `prompt.ts` included, into a
 teammate's repo once, at Create (`template.rs:27`, `service.rs:180`); it
 renders only `agent.json` and `identity.md` (since PR 3, `config/persona.json`). After that the repo is the
@@ -282,7 +282,7 @@ packages/starter-agent/
       memory.md             notes, identity, people, stateWhere
       self.md               yours to change (fork, patch, install, experiment), then changing yourself: worktrees, land, packages, muppet
       source.md             your runtime and its source: where it is installed, read it, never edit it, imports, reporting what is wrong
-      owner.md              when you need your owner
+      owner.md              when you need your owner: one list, one bullet per typed danger (confirmWithPeople)
     identity/
       known.md, unknown.md  "Who you are" around identity.md / persona.json
     wakes/                  the request, one per wake kind
@@ -378,7 +378,7 @@ This is why `AGENT.md` must hold only owner text: then it never conflicts.
 | Today | Change | Where |
 |---|---|---|
 | muppet `framework` prompt | muppet runtime option to take the full system prompt (old teammates keep today's default) | `muppet/runtimes/pieces.ts` + `apiLevel` bump |
-| Identity prose rendered in Rust | Create writes `config/persona.json` only | `crates/agent_git/src/domain/template.rs` |
+| Identity prose rendered in Rust | Create writes `config/persona.json` only | `crates/ai/teammates/agent_git/core/src/template.rs` |
 | Gateway-spliced screen notices | starter agent reads pending notices and renders `sections.ts` text; gateway stops rewriting | `anthropic_gateway/screen_notices.rs`, a notices endpoint (follow-up PR) |
 | Image-declared MCP servers | starter agent declares them; image provides the binaries | `nix/macro-box/_agent.nix`, `context/startup.ts` |
 
@@ -411,7 +411,7 @@ the screen judged; the heartbeat doesn't, so tuning stays there).
 ### Prose that becomes code (follow-ups, not this PR)
 
 Owner-only orders checked on `sender_id` in code; unanswered DM/mention
-detected after a reply run; a `mention()` helper instead of the JSON recipe.
+detected after a reply run; chips and cards from the SDK's `msg` and `card` (done).
 
 ### Tests
 

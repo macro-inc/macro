@@ -1,0 +1,65 @@
+[package]
+edition = "2024"
+name = "team_agents_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+
+[dependencies]
+macro_kms = { workspace = true }
+genai_telemetry = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_credentials = { workspace = true }
+calendar_events_core = { workspace = true }
+agent_mailbox_core = { workspace = true, default-features = false, features = ["wire"] }
+ai_billing_core = { workspace = true, default-features = false }
+chrono = { workspace = true, features = ["serde"] }
+entity_kind = { workspace = true }
+macro_auth = { workspace = true }
+macro_env = { workspace = true }
+macro_tower_layers = { workspace = true }
+macro_user_id = { workspace = true }
+model_notifications = { workspace = true }
+nom = { workspace = true }
+reqwest = { workspace = true, features = ["socks"] }
+rootcause = { workspace = true }
+serde = { workspace = true, features = ["derive"] }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+strum = { workspace = true }
+team_agents_core = { workspace = true, default-features = false  }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "sync", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+url = { workspace = true }
+urlencoding = { workspace = true }
+uuid = { workspace = true, features = ["serde", "v7"] }
+entity_access_core = {workspace = true,  default-features = false}
+notification_core = {workspace = true, default-features = false}
+stripe_sdk_types = {workspace = true}
+teams_core = {workspace = true,  default-features = false}
+user_api_key_core = {workspace = true,  default-features = false}
+user_api_key_outbound = {workspace = true, default-features = false}
+agent_git_core = {workspace = true,  default-features = false}
+agent_git_outbound = {workspace = true, features = ["client"], default-features = false}
+hosted_runtimes_core = {workspace = true, features = ["schema"], default-features = false}
+service_urls = {workspace = true}
+
+[dev-dependencies]
+macro_kms = { workspace = true, features = ["fake"] }
+calendar_events_outbound = { workspace = true, features = ["postgres"] }
+chrono-tz = { workspace = true }
+agent_credentials = { workspace = true, features = ["postgres"] }
+ai_billing_outbound = { workspace = true }
+axum = { workspace = true }
+feature_flags_core = { workspace = true }
+harness_id = { workspace = true, features = ["test-utils"] }
+macro_db_migrator = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+user_api_key_outbound = { workspace = true, features = ["postgres"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+wiremock = { workspace = true }

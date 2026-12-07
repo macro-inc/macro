@@ -123,6 +123,8 @@ export type OptimisticMutationOptions = {
   /** Authority epoch in which cached source records were read. */
   snapshotRejected?: boolean;
   authorizationEpoch?: string;
+  /** Keep the caller waiting while this runner can advance the queue. */
+  waitForQueue?: boolean;
   /** Required RFC UUID; reuse only when the newer intent safely replaces the older one. */
   uuid: string;
   /** Opaque durable client correlation; never included in GraphQL variables. */
@@ -157,6 +159,7 @@ export type OptimisticPatch<T> = T extends readonly (infer Item)[]
 export type OptimisticMutationContext<TData = unknown> = {
   snapshotRejected?: boolean;
   authorizationEpoch?: string;
+  waitForQueue?: boolean;
   uuid: string;
   optimisticResponse: TData;
   /** Opaque durable client correlation; never included in GraphQL variables. */
@@ -590,6 +593,7 @@ export function optimisticMutationContext<TData>(
   const context: OptimisticMutationContext<TData> = {
     uuid,
     snapshotRejected: options.snapshotRejected,
+    waitForQueue: options.waitForQueue,
     clientMetadata: options.clientMetadata,
     optimisticResponse: optimisticData,
     authorizationEpoch:
@@ -646,6 +650,7 @@ export function optimisticContextOf(
     return {
       uuid: context.uuid,
       snapshotRejected: context.snapshotRejected,
+      waitForQueue: context.waitForQueue === true,
       clientMetadata: context.clientMetadata,
       optimisticResponse: context.optimisticResponse,
       authorizationEpoch: context.authorizationEpoch,

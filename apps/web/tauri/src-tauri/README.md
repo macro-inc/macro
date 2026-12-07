@@ -552,7 +552,7 @@ Application and Tao debug logs remain enabled in Debug builds. An explicit
 `RUST_LOG` still overrides the defaults; opt into Turso debug logs only for a
 focused diagnostic, not startup/performance measurements. Persistent-cache startup
 and explicit integrity checks are described in the
-[cache guide](../../../../crates/client/README.md#startup-and-integrity-checks).
+[cache guide](../../../../docs/architecture/graphql-cache.md#startup-and-integrity-checks).
 
 The native workspace also optimizes the `turso_core` dependency in Debug builds
 and disables only that dependency's internal debug assertions. Its per-cell B-tree
@@ -692,7 +692,7 @@ globally to work around an iOS link failure.
 GraphQL schema SDL is loaded from the frontend bundle through
 `graphql_cache_init_with_schema`; the cache engine and Turso remain native.
 Set `MIN_NATIVE_BUILD` to the first native release containing this command before
-shipping the corresponding OTA bundle. See [runtime schema behavior](../../../../crates/client/README.md#runtime-graphql-schema)
+shipping the corresponding OTA bundle. See [runtime schema behavior](../../../../docs/architecture/graphql-cache.md#runtime-graphql-schema)
 for compatible additions, queued work, and rollback behavior.
 
 GraphQL hydration checkpoints require the native
@@ -1218,7 +1218,7 @@ requires platform release testing; mocked HTTP tests never replace the test runn
 `PR CI` builds the desktop app on Linux and runs the library tests of `app` and
 `macro_bundle_updater_plugin` (`Desktop app / Test on Linux`,
 `desktop_check.yml`) when a pull request changes `apps/web/tauri/`, a
-root-workspace crate it builds (such as `crates/client/cache-core`) or the root
+root-workspace crate it builds (such as `crates/local_cache/cache_core`) or the root
 `Cargo.toml`, the generated wire types in
 `apps/web/src/observability/generated/`, or the Nix shell. A new path dependency
 needs its crate in that workflow's `PATHS` (`desktop_check.rs`); its test fails

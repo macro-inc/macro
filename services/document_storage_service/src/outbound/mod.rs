@@ -1,11 +1,13 @@
 //! Outbound adapters owned by document storage service composition.
 
 pub mod access_requests;
+pub mod agent_approvals;
 pub mod agent_directory;
 pub mod agent_dm_authorizer;
-pub mod canvas_images;
+pub mod agent_working_branches;
 pub mod docx_export;
 pub mod entity_mutation;
+pub mod event_stream;
 pub mod filed_items;
 pub mod passwords_access;
 pub mod passwords_channels;

@@ -5,9 +5,9 @@
 #[cfg(test)]
 mod test;
 
-use macro_service_urls::macro_env::Environment;
 use serde::Serialize;
-use teammates_control::domain::AdminError;
+use service_urls::macro_env::Environment;
+use teammates_control_core::AdminError;
 
 /// The environment a command acts on.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, clap::ValueEnum)]
@@ -84,6 +84,8 @@ pub enum Exit {
     NotYet = 9,
     /// The operator did not type the confirmation.
     NotConfirmed = 10,
+    /// Something holds it for now: retry shortly.
+    Busy = 11,
 }
 
 impl Exit {
@@ -99,6 +101,7 @@ impl Exit {
             AdminError::Unauthorized => Self::Unauthorized,
             AdminError::NotFound { .. } => Self::NotFound,
             AdminError::Conflict { .. } => Self::Conflict,
+            AdminError::Busy { .. } => Self::Busy,
             AdminError::Refused { .. } => Self::Refused,
             AdminError::Unavailable { .. } | AdminError::Upstream { .. } => Self::Unavailable,
             AdminError::NotYet { .. } => Self::NotYet,

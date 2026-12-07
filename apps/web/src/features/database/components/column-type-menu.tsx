@@ -3,6 +3,7 @@ import CheckIcon from '@icon/system/regular/check.svg';
 import DatabaseIcon from '@icon/system/regular/database.svg';
 import FunctionIcon from '@icon/system/regular/function.svg';
 import { Dropdown } from '@ui/components/Dropdown';
+import { Skeleton } from '@ui/components/Skeleton';
 import { type Accessor, createSignal, For, type JSX, Show } from 'solid-js';
 import {
   castFor,
@@ -223,9 +224,7 @@ export function ColumnTypeMenu(props: ColumnTypeMenuProps) {
       </Dropdown.SubTrigger>
       <Dropdown.SubContent class="w-60 max-h-[min(28rem,80vh)] overflow-y-auto">
         <Show when={checking()}>
-          <Dropdown.Item disabled>
-            <span class="text-xs text-ink-muted">Checking values…</span>
-          </Dropdown.Item>
+          <Skeleton.List label="Checking values" count={4} class="p-1" />
         </Show>
         <Show when={!checking()}>
           <Dropdown.Group>

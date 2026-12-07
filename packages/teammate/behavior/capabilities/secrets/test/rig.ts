@@ -79,6 +79,14 @@ export const rig = (start = '2026-11-11T12:00:00Z') => {
           polling.on = false;
         },
       },
+      link: async (channelId: string) =>
+        `https://macro.com/app/channel/${channelId}`,
+      // Hints are handed to the handler by the test itself.
+      answers: () => ({
+        [Symbol.asyncIterator]: () => ({
+          next: async () => ({ done: true as const, value: undefined }),
+        }),
+      }),
       workLog: {
         relay: async () => ({ url: 'http://relay', token: agentKey }),
         fetch: async (request: Request) => {

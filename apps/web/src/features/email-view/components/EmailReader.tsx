@@ -1,4 +1,5 @@
 import { SplitRouter } from '@app/lib/split-router';
+import { EmailThreadSkeleton } from '@block-email/component/email-thread-skeleton';
 import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { isScopeInActiveBranch } from '@core/hotkey/utils';
 import EnvelopeOpenIcon from '@icon/system/regular/envelope-simple-open.svg';
@@ -40,7 +41,7 @@ export function EmailReader(props: {
         {/* A thread that is still loading suspends here, not the Email view,
             so the list beside it stays mounted and keeps the keyboard while
             the pane follows its cursor. */}
-        <Suspense>
+        <Suspense fallback={<EmailThreadSkeleton />}>
           <SplitRouter.Outlet fallback={EmailReaderEmpty} />
         </Suspense>
       </EmailReaderPaneContext.Provider>

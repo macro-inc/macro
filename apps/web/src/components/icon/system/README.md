@@ -43,6 +43,9 @@ import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 <button aria-label="Search"><SearchIcon class="size-4" /></button>
 ```
 
+Verify new SVG imports against real asset paths and Vite transforms; wildcard
+module types do not prove an asset exists.
+
 Use 20 px for rail navigation, 16 px for header actions and status glyphs,
 and 14 px for compact secondary controls. Keep the enclosing hit target
 independent of the drawing size. Avoid scaling detailed glyphs below 14 px.
