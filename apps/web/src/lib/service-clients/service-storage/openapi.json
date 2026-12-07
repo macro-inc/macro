@@ -49629,6 +49629,10 @@
               }
             ]
           },
+          "is_task": {
+            "type": ["boolean", "null"],
+            "description": "Task discriminator for neighbor fanout; absent on older publishers."
+          },
           "on_behalf_of": {
             "oneOf": [
               {
@@ -67428,7 +67432,7 @@
       },
       "PasswordPermission": {
         "type": "string",
-        "description": "Grant capability.",
+        "description": "Grant capability; stored and sent as its snake_case name.",
         "enum": ["view", "edit"]
       },
       "PasswordRevealBody": {

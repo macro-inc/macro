@@ -1098,6 +1098,7 @@ const debugComponentIds = [
         'user-icon',
         'dynamic-ui',
         'agent-ui',
+        'calendar-composer-debug',
         'agent-progress',
         'agent-changes-ui',
         'diff-view-ui',

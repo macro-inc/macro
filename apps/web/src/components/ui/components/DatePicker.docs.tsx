@@ -47,6 +47,23 @@ function DisabledDemo() {
 }
 // #endregion
 
+// #region demo:value
+function ValueDemo() {
+  const [date, setDate] = createSignal('2026-10-15');
+  return (
+    <div class="w-64">
+      <DatePicker
+        aria-label="Ends on"
+        variant="value"
+        size="field"
+        value={date()}
+        onChange={setDate}
+      />
+    </div>
+  );
+}
+// #endregion
+
 export default defineDoc({
   name: 'DatePicker',
   category: 'Inputs',
@@ -69,6 +86,13 @@ export default defineDoc({
       description:
         'Inclusive minimum and maximum dates disable unavailable days. Required dates cannot be cleared.',
       render: BoundsDemo,
+    },
+    {
+      id: 'value',
+      title: 'Value field',
+      description:
+        'variant="value" draws the filled field used beside other value controls, as in a form row.',
+      render: ValueDemo,
     },
     {
       id: 'disabled',

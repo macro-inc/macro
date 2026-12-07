@@ -13,6 +13,7 @@ import {
   useSearchContext,
 } from '@app/features/soup';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
+import { usePending } from '@app/observability/flow';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import {
   type EntityData,
@@ -22,12 +23,17 @@ import {
   taskCustomPropertyReferences,
 } from '@entity';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
+import type { TaskDependencyLoad } from '@property/context/task-dependency-load';
+import { PROPERTY_OPTION_IDS } from '@property/identifiers';
+import { createTaskDependencyStatesSource } from '@property/queries/task-dependencies';
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
 import { createGroupedSoupQueries } from '@queries/soup/grouped/create-grouped-soup-queries';
 import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
-import { type Accessor, createMemo } from 'solid-js';
+import { mapGraphqlProperties } from '@service-storage/graphql-soup';
+import { type Accessor, createMemo, createSignal } from 'solid-js';
+import { validate as validateUuid } from 'uuid';
 import { sortTasks } from '../constants';
 import {
   type DateBucketBoundaries,
@@ -104,6 +110,7 @@ export type TasksDataSource = ListDataSource<TasksDataSourceItem> & {
   boardSearching?: Accessor<boolean>;
   boardLoading?: Accessor<boolean>;
   groupError?: (groupId: string) => unknown;
+  dependencyLoad?: TaskDependencyLoad;
 };
 
 type TaskGroupContinuationReader = {
@@ -340,6 +347,50 @@ export function useTasksDataSource(
           }),
       });
 
+  const dependencyTaskIds = createMemo<readonly string[]>(
+    () =>
+      search.isSearching() && !options.crm
+        ? search
+            .data()
+            .filter(isTaskEntity)
+            .filter((task) => task.isBlocked === undefined)
+            .map((task) => task.id)
+            .filter(validateUuid)
+        : [],
+    [],
+    {
+      equals: (a, b) =>
+        a.length === b.length && a.every((id, index) => id === b[index]),
+    }
+  );
+  const dependencyTaskIdSet = createMemo(() => new Set(dependencyTaskIds()));
+  const searchDependencies =
+    createTaskDependencyStatesSource(dependencyTaskIds);
+  usePending('tasks.dependencies.search', searchDependencies.pending);
+  const [retryingDependencyIds, setRetryingDependencyIds] =
+    createSignal<readonly string[]>();
+  const dependencyLoad = {
+    error: () =>
+      !!searchDependencies.error() ||
+      (dependencyTaskIds().length > 0 &&
+        retryingDependencyIds() === dependencyTaskIds()),
+    retrying: () =>
+      dependencyTaskIds().length > 0 &&
+      retryingDependencyIds() === dependencyTaskIds(),
+    appliesTo: (taskId: string) => dependencyTaskIdSet().has(taskId),
+    refresh: async () => {
+      const captured = dependencyTaskIds();
+      if (retryingDependencyIds() === captured) return;
+      setRetryingDependencyIds(captured);
+      try {
+        await searchDependencies.refresh();
+      } finally {
+        if (retryingDependencyIds() === captured)
+          setRetryingDependencyIds(undefined);
+      }
+    },
+  };
+
   const groupedQueries = createGroupedSoupQueries({
     groupedPaging: () => query.groupedPaging,
     initialPage: createMemo(() => {
@@ -376,7 +427,42 @@ export function useTasksDataSource(
   const tasks = createMemo<TaskEntityWithProperties[]>((previous) => {
     if (!search.isSearching()) return baseTasks();
 
-    const results = transformEntities(search.data());
+    const facts = searchDependencies.states();
+    const enriched = search.data().map((entity) => {
+      if (!isTaskEntity(entity)) return entity;
+      const task: TaskEntityWithProperties = entity;
+      const dependency = searchDependencies.error()
+        ? undefined
+        : facts.get(entity.id);
+      if (!dependency) return entity;
+      const updated = mapGraphqlProperties(dependency.properties);
+      const replaced = new Set<string>([
+        SYSTEM_PROPERTY_IDS.STATUS,
+        SYSTEM_PROPERTY_IDS.DEPENDS_ON,
+        SYSTEM_PROPERTY_IDS.BLOCKING,
+      ]);
+      const properties = [
+        ...(task.properties ?? []).filter(
+          (property) => !replaced.has(property.definition.id)
+        ),
+        ...updated,
+      ];
+      const status = dependency.properties.find(
+        (property) =>
+          property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS
+      );
+      const completed =
+        status?.value?.__typename === 'GraphqlSelectOptionPropertyValue' &&
+        status.value.optionIds.includes(PROPERTY_OPTION_IDS.STATUS.COMPLETED);
+      return {
+        ...entity,
+        properties,
+        subType: { ...entity.subType, is_completed: completed },
+        isBlocked: dependency.isBlocked,
+        openBlockerIds: dependency.openBlockerIds,
+      };
+    });
+    const results = transformEntities(enriched);
     if (
       results.length === 0 &&
       previous.length > 0 &&
@@ -499,6 +585,7 @@ export function useTasksDataSource(
   const refresh = async () => {
     if (usesServiceSearch()) {
       await search.refetch();
+      await searchDependencies.refresh();
       return;
     }
     await query.refresh();
@@ -537,6 +624,7 @@ export function useTasksDataSource(
     boardRows,
     boardLoading,
     groupError: (id) => groupQueryFor(id)?.error(),
+    dependencyLoad,
     boardSearching: search.isSearching,
     isLoading,
     isFetching,

@@ -1,4 +1,4 @@
-import type { TextEntry } from '@core/pptx-engine/types';
+import type { CollabEntries, TextEntry } from '@core/pptx-engine/types';
 import { LoroDoc } from 'loro-crdt';
 import { describe, expect, it } from 'vitest';
 import {
@@ -83,7 +83,11 @@ describe('collab entries', () => {
       { container: 'pptxMeta', key: 'format', value: '2' },
       { text: key, op: 'set', entry },
     ]);
-    expect(readEntries(alice).pptxText).toEqual({ [key]: entry });
+    const snapshot: CollabEntries = {
+      pptxMeta: { format: '2' },
+      pptxText: { [key]: entry },
+    };
+    expect(readEntries(alice)).toMatchObject(snapshot);
 
     const bob = new LoroDoc();
     bob.import(alice.export({ mode: 'snapshot' }));
