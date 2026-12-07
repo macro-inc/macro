@@ -594,6 +594,7 @@ async fn upstream_is_the_proxy_root_with_a_token(pool: PgPool) {
         "http://connector.internal.example:18081/connections/conn_mcp/proxy/"
     );
     assert_eq!(upstream.bearer(), Some("token-1"));
+    assert!(upstream.is_macro_service());
     assert_eq!(
         mcp.upstream(&CallContext::default())
             .await

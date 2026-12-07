@@ -69,8 +69,9 @@ pub enum EgressError {
     /// https. Refused rather than downgraded: an MCP server's URL is typed in
     /// by a person, and stamping the owner's OAuth token onto a cleartext
     /// request would put that credential on the wire for anyone on the path to
-    /// take.
-    #[error("refusing to send a credential to {0} in cleartext")]
+    /// take. Also a call marked for Macro's own connector service whose URL
+    /// is not exactly the service's configured origin.
+    #[error("refusing to send a credential to {0}: cleartext or an untrusted host")]
     InsecureUpstream(url::Url),
 
     /// A verb these routes have no use for. Refused rather than forwarded,

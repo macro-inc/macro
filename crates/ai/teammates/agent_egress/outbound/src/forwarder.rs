@@ -9,13 +9,17 @@ use http_body_util::{BodyDataStream, BodyExt};
 use {connectors_outbound::guarded_http, connectors_outbound::guarded_http::AddressPolicy};
 
 use agent_egress_core::error::EgressError;
-use agent_egress_core::model::{BoxError, ProxyRequest, ProxyResponse};
+use agent_egress_core::model::{
+    BoxError, ProxyRequest, ProxyResponse, TrustedService, TrustedServiceCall,
+};
 use agent_egress_core::ports::Forwarder;
 
 /// Forwards over a shared reqwest client.
 pub struct ReqwestForwarder {
     policy: AddressPolicy,
     client: reqwest::Client,
+    /// Macro's own connector service and the client pinned to its host.
+    trusted: Option<(TrustedService, reqwest::Client)>,
 }
 
 impl ReqwestForwarder {
@@ -43,7 +47,46 @@ impl ReqwestForwarder {
                 ))
             })?;
 
-        Ok(Self { policy, client })
+        Ok(Self {
+            policy,
+            client,
+            trusted: None,
+        })
+    }
+
+    /// Forward requests the egress service marked [`TrustedServiceCall`] to
+    /// Macro's own connector service at `service`, on its private address:
+    /// through a client that resolves only its host, follows no redirect,
+    /// and sends only URLs on exactly its origin. Every other request keeps
+    /// the guarded client.
+    pub fn with_trusted_service(mut self, service: TrustedService) -> Result<Self, EgressError> {
+        let client = guarded_http::pinned_client_builder(service.host())
+            .build()
+            .map_err(|error| {
+                EgressError::Internal(rootcause::report!(
+                    "could not build the connector service's http client: {error}"
+                ))
+            })?;
+        self.trusted = Some((service, client));
+        Ok(self)
+    }
+
+    /// The client for `request`: the pinned one for a marked call on the
+    /// trusted service's origin, the guarded one for anything unmarked.
+    fn client_for(
+        &self,
+        trusted_call: bool,
+        request: &reqwest::Request,
+    ) -> Result<&reqwest::Client, EgressError> {
+        if !trusted_call {
+            guarded_http::check_url(self.policy, request.url())
+                .map_err(|error| EgressError::Upstream(rootcause::report!(error).into()))?;
+            return Ok(&self.client);
+        }
+        match &self.trusted {
+            Some((service, client)) if service.admits(request.url()) => Ok(client),
+            _ => Err(EgressError::InsecureUpstream(request.url().clone())),
+        }
     }
 }
 
@@ -58,14 +101,14 @@ impl Forwarder for ReqwestForwarder {
         // the latter wants a `Sync` body and a request body arriving off a
         // socket is not one; the cost is trailers, which neither MCP nor git
         // sends.
+        let trusted_call = request.extensions().get::<TrustedServiceCall>().is_some();
         let request = request.map(|body| reqwest::Body::wrap_stream(BodyDataStream::new(body)));
         let request = reqwest::Request::try_from(request).map_err(|error| {
             EgressError::Internal(rootcause::report!("request is not sendable: {error}"))
         })?;
 
-        guarded_http::check_url(self.policy, request.url())
-            .map_err(|error| EgressError::Upstream(rootcause::report!(error).into()))?;
-        let response = self.client.execute(request).await.map_err(|error| {
+        let client = self.client_for(trusted_call, &request)?;
+        let response = client.execute(request).await.map_err(|error| {
             EgressError::Upstream(rootcause::report!(
                 "upstream did not answer: {}",
                 with_causes(&error.without_url())

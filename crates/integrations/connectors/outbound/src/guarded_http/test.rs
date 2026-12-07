@@ -177,3 +177,46 @@ async fn only_same_origin_transport_redirects_are_followed() {
 
     assert_eq!(elsewhere_hits.load(Ordering::SeqCst), 0);
 }
+
+/// A pinned client reaches its one host at a private address the guarded
+/// resolver refuses, and resolves no other name, a lookalike included.
+#[tokio::test]
+async fn a_pinned_client_reaches_only_its_host_at_any_address() {
+    let hits = Arc::new(AtomicUsize::new(0));
+    let port = serve(counting(Arc::clone(&hits))).await;
+    let pinned = pinned_client_builder("localhost").build().unwrap();
+
+    let response = pinned
+        .get(format!("http://localhost:{port}/"))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+
+    for other in [
+        "localhost.localdomain",
+        "localhost.example.com",
+        "evil-localhost",
+    ] {
+        assert!(
+            pinned
+                .get(format!("http://{other}:{port}/"))
+                .send()
+                .await
+                .is_err(),
+            "{other}"
+        );
+    }
+    let elsewhere = pinned_client_builder("connector.internal.example")
+        .build()
+        .unwrap();
+    assert!(
+        elsewhere
+            .get(format!("http://localhost:{port}/"))
+            .send()
+            .await
+            .is_err()
+    );
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+}

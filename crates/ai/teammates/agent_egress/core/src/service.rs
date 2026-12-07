@@ -382,6 +382,16 @@ where
         for (name, value) in call.scope_headers() {
             request.headers_mut().insert(name.clone(), value.clone());
         }
+        // Whether the forwarder may use the client pinned to Macro's own
+        // connector service: the resolved call's to say, never the request's.
+        request
+            .extensions_mut()
+            .remove::<crate::model::TrustedServiceCall>();
+        if call.is_trusted_service() {
+            request
+                .extensions_mut()
+                .insert(crate::model::TrustedServiceCall);
+        }
 
         // A turn somebody other than the owner prompted spends the owner's
         // access only with their say-so, one tool call at a time, and so does

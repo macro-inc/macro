@@ -28,7 +28,8 @@ use {
 
 use agent_egress_core::error::EgressError;
 use agent_egress_core::model::{
-    BearerToken, CustomMcpServerKey, McpCaller, McpDestination, McpResolution, UpstreamCall,
+    BearerToken, CustomMcpServerKey, McpCaller, McpDestination, McpResolution, TrustedService,
+    UpstreamCall,
 };
 use agent_egress_core::ports::McpCredentials;
 use agent_egress_core::service::log_fault;
@@ -40,6 +41,7 @@ mod test;
 /// connections, within what the session's agent was given.
 pub struct ConnectorsMcpCredentials<Connections> {
     connections: Arc<Connections>,
+    connector_service: Option<TrustedService>,
 }
 
 impl<Connections> ConnectorsMcpCredentials<Connections>
@@ -48,7 +50,20 @@ where
 {
     /// Build the adapter over the connectors service.
     pub fn new(connections: Arc<Connections>) -> Self {
-        Self { connections }
+        Self {
+            connections,
+            connector_service: None,
+        }
+    }
+
+    /// Reach Macro's own connector service, at `service`, on its private
+    /// address: an upstream the connectors mark as the service
+    /// ([`Upstream::is_macro_service`]) and whose URL is exactly `service`'s
+    /// origin. Without it, such an upstream is held to every other's rules.
+    #[must_use]
+    pub fn with_connector_service(mut self, service: TrustedService) -> Self {
+        self.connector_service = Some(service);
+        self
     }
 
     /// The owner's connections that can answer for `destination`, and the key
@@ -133,7 +148,8 @@ where
             .upstream(permitted, &call_context(caller))
             .await
         {
-            Ok(upstream) => upstream_call(upstream).map(McpResolution::Connected),
+            Ok(upstream) => upstream_call(upstream, self.connector_service.as_ref())
+                .map(McpResolution::Connected),
             // The grant died between listing and reaching for it.
             Err(ConnectorsError::NeedsReauth(_)) => Ok(match key {
                 ConnectorKey::App(_) => McpResolution::NotConnected,
@@ -199,13 +215,24 @@ fn call_context(caller: McpCaller) -> CallContext {
 
 /// The upstream as the proxy stamps it. Its constructors are what refuse a
 /// non-https endpoint, and they are the only way to pair a URL with a
-/// credential.
-fn upstream_call(upstream: Upstream) -> Result<UpstreamCall, EgressError> {
-    let call = match upstream.bearer() {
-        Some(bearer) => {
+/// credential. Macro's own connector service, when configured, is reached
+/// on its private address, but only at exactly its origin.
+fn upstream_call(
+    upstream: Upstream,
+    connector_service: Option<&TrustedService>,
+) -> Result<UpstreamCall, EgressError> {
+    let call = match (upstream.bearer(), connector_service) {
+        (Some(bearer), Some(service)) if upstream.is_macro_service() => {
+            UpstreamCall::trusted_service(
+                upstream.url().clone(),
+                BearerToken::new(bearer.to_owned()),
+                service,
+            )?
+        }
+        (Some(bearer), _) => {
             UpstreamCall::bearer(upstream.url().clone(), BearerToken::new(bearer.to_owned()))?
         }
-        None => UpstreamCall::anonymous(upstream.url().clone())?,
+        (None, _) => UpstreamCall::anonymous(upstream.url().clone())?,
     };
 
     Ok(call.scoped_by(upstream.headers().clone()))

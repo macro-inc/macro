@@ -200,6 +200,10 @@ async fn the_proxy_gets_the_links_token() {
 
     assert_eq!(upstream.url().as_str(), GITHUB_MCP_SERVER_URL);
     assert_eq!(upstream.bearer(), Some("token"));
+    assert!(
+        !upstream.is_macro_service(),
+        "GitHub is on the internet: the proxy keeps its address guard"
+    );
 }
 
 /// Dialing in process sends the link's token as the bearer.

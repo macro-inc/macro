@@ -700,6 +700,7 @@ pub struct Upstream {
     url: Url,
     bearer: Option<String>,
     headers: http::HeaderMap,
+    macro_service: bool,
 }
 
 impl Upstream {
@@ -710,7 +711,28 @@ impl Upstream {
             url,
             bearer,
             headers,
+            macro_service: false,
         }
+    }
+
+    /// An upstream at Macro's own connector service (`ConnectorServiceUrl`),
+    /// called with a connector token. Built by the connector service source
+    /// only. The egress proxy reaches it on its private address, but only
+    /// when `url` is exactly the connector service it was configured with;
+    /// marking any other URL this way gains nothing.
+    pub fn macro_service(url: Url, bearer: String) -> Self {
+        Self {
+            url,
+            bearer: Some(bearer),
+            headers: http::HeaderMap::new(),
+            macro_service: true,
+        }
+    }
+
+    /// Whether this is Macro's own connector service
+    /// ([`Self::macro_service`]) rather than a server on the internet.
+    pub fn is_macro_service(&self) -> bool {
+        self.macro_service
     }
 
     /// The upstream MCP endpoint.
@@ -736,6 +758,7 @@ impl fmt::Debug for Upstream {
             .debug_struct("Upstream")
             .field("url", &self.url)
             .field("bearer", &self.bearer.as_ref().map(|_| "<redacted>"))
+            .field("macro_service", &self.macro_service)
             .finish_non_exhaustive()
     }
 }

@@ -169,3 +169,63 @@ fn retry_after_reads_seconds_and_http_dates() {
     );
     assert_eq!(retry_after("soon"), None);
 }
+
+/// A trusted call reaches the connector service on its private address
+/// through the pinned client; without the service configured, or off its
+/// origin, it is refused.
+#[tokio::test]
+async fn a_trusted_call_reaches_only_the_configured_connector_service() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let mut config = StreamableHttpServerConfig::default();
+    config.json_response = true;
+    let app = axum::Router::new().nest_service(
+        "/mcp",
+        StreamableHttpService::new(
+            || Ok(StatefulTool::default()),
+            Arc::new(LocalSessionManager::default()),
+            config,
+        ),
+    );
+    let server = tokio::spawn(async move {
+        axum::serve(listener, app).await.unwrap();
+    });
+    let service = TrustedService::new(
+        url::Url::parse(&format!("http://localhost:{port}")).unwrap(),
+        true,
+    )
+    .unwrap();
+    let call = |url: &str| {
+        UpstreamCall::trusted_service(
+            url::Url::parse(url).unwrap(),
+            agent_egress_core::model::BearerToken::new("connector-token"),
+            &service,
+        )
+    };
+    let owner = MacroUserIdStr::try_from_email("owner@example.com").unwrap();
+    let request = json!({"method":"tools/call","params":{"name":"increment","arguments":{}}});
+    let endpoint = format!("http://localhost:{port}/mcp");
+
+    let unconfigured = HttpActorMcpTransport::new(AddressPolicy::PublicOnly).unwrap();
+    let refused = unconfigured
+        .exchange(
+            McpCaller::Account,
+            owner.clone(),
+            call(&endpoint).unwrap(),
+            request.clone(),
+        )
+        .await;
+    assert!(matches!(refused, Err(EgressError::InsecureUpstream(_))));
+
+    let transport = HttpActorMcpTransport::new(AddressPolicy::PublicOnly)
+        .unwrap()
+        .with_trusted_service(service.clone())
+        .unwrap();
+    let result = transport
+        .exchange(McpCaller::Account, owner, call(&endpoint).unwrap(), request)
+        .await
+        .unwrap();
+    assert_eq!(result["content"][0]["text"], "1");
+    assert!(call(&format!("http://127.0.0.1:{port}/mcp")).is_err());
+    server.abort();
+}

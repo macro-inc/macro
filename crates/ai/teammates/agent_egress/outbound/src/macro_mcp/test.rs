@@ -158,7 +158,7 @@ async fn each_agent_of_one_owner_gets_its_own_token() {
             .resolve(
                 &owner(),
                 McpCaller::Session {
-                    agent: agent,
+                    agent,
                     session: AgentSessionId::new_from_uuid(uuid::Uuid::nil()),
                 },
                 &Selection::All,

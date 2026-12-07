@@ -102,6 +102,20 @@ pub fn client_builder(policy: AddressPolicy) -> reqwest::ClientBuilder {
         .redirect(reqwest::redirect::Policy::none())
 }
 
+/// A client builder for one of Macro's own services at `host`, which sits
+/// on a private address the guarded resolver refuses: it resolves `host`
+/// and nothing else (any other name fails to resolve), with no system proxy
+/// and no redirects. Its callers send it only URLs whose host they have
+/// checked is exactly `host`; an IP-literal URL never reaches a resolver.
+pub fn pinned_client_builder(host: &str) -> reqwest::ClientBuilder {
+    reqwest::Client::builder()
+        .dns_resolver(Arc::new(PinnedResolver {
+            host: host.to_ascii_lowercase(),
+        }))
+        .no_proxy()
+        .redirect(reqwest::redirect::Policy::none())
+}
+
 /// The client for the MCP transport itself.
 ///
 /// Follows only same-origin 307 and 308 redirects, as rmcp's default does
@@ -199,6 +213,27 @@ impl Resolve for GuardedResolver {
             let addresses = tokio::net::lookup_host((name.as_str(), 0)).await?;
             let addresses = screen(policy, name.as_str(), addresses.collect())?;
             Ok(Box::new(addresses.into_iter()) as Addrs)
+        })
+    }
+}
+
+/// The resolver of [`pinned_client_builder`]: its one host, at whatever
+/// address it has.
+struct PinnedResolver {
+    host: String,
+}
+
+impl Resolve for PinnedResolver {
+    fn resolve(&self, name: Name) -> Resolving {
+        let pinned = name.as_str().eq_ignore_ascii_case(&self.host);
+        let host = name.as_str().to_owned();
+        Box::pin(async move {
+            if !pinned {
+                tracing::warn!(host, "refusing a name the pinned client was not built for");
+                return Err(Box::new(RefusedAddress { host }) as _);
+            }
+            let addresses = tokio::net::lookup_host((host.as_str(), 0)).await?;
+            Ok(Box::new(addresses.collect::<Vec<_>>().into_iter()) as Addrs)
         })
     }
 }

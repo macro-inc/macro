@@ -975,7 +975,54 @@ pub struct UpstreamCall {
     url: Url,
     authorization: UpstreamCredential,
     scope: Vec<(HeaderName, HeaderValue)>,
+    trusted_service: bool,
 }
+
+/// Macro's own connector service, as the egress proxy was configured with
+/// it (`ConnectorServiceUrl`): the one upstream it reaches on a private
+/// address. Calls to it go out only through a client pinned to its host,
+/// and only for a URL on exactly its origin (scheme, host and port), so a
+/// lookalike host, another port or a downgrade to http is refused.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TrustedService {
+    origin: Url,
+}
+
+impl TrustedService {
+    /// The service at `url`. Https, except that `local_cleartext` (gated by
+    /// the composition root on `ENVIRONMENT=local`) admits a local stack's
+    /// in-network http URL.
+    pub fn new(url: Url, local_cleartext: bool) -> Result<Self, EgressError> {
+        let secure = url.scheme() == "https" || (local_cleartext && url.scheme() == "http");
+        if !secure || url.host_str().is_none() {
+            return Err(EgressError::InsecureUpstream(url));
+        }
+        let mut origin = url;
+        origin.set_path("/");
+        origin.set_query(None);
+        origin.set_fragment(None);
+        Ok(Self { origin })
+    }
+
+    /// The host its pinned client resolves.
+    pub fn host(&self) -> &str {
+        self.origin.host_str().unwrap_or_default()
+    }
+
+    /// Whether `url` is on exactly this service's origin.
+    pub fn admits(&self, url: &Url) -> bool {
+        url.scheme() == self.origin.scheme()
+            && url.host() == self.origin.host()
+            && url.port_or_known_default() == self.origin.port_or_known_default()
+    }
+}
+
+/// Marks a stamped request as bound for the [`TrustedService`], in its
+/// extensions, so the forwarder sends it through the client pinned to the
+/// service. Only the egress service inserts it, from a resolved
+/// [`UpstreamCall::trusted_service`] call, after removing any it finds.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct TrustedServiceCall;
 
 impl UpstreamCall {
     /// A call authorized by a bearer token.
@@ -999,7 +1046,34 @@ impl UpstreamCall {
             url,
             authorization: UpstreamCredential::Bearer(token),
             scope: Vec::new(),
+            trusted_service: false,
         }
+    }
+
+    /// A call to Macro's own connector service, authorized by a bearer
+    /// token: reached on its private address through the client pinned to
+    /// `service`, so `url` must be on exactly its origin (which also settles
+    /// https: `service` admits http only on a local stack).
+    pub fn trusted_service(
+        url: Url,
+        token: BearerToken,
+        service: &TrustedService,
+    ) -> Result<Self, EgressError> {
+        if !service.admits(&url) {
+            return Err(EgressError::InsecureUpstream(url));
+        }
+        Ok(Self {
+            url,
+            authorization: UpstreamCredential::Bearer(token),
+            scope: Vec::new(),
+            trusted_service: true,
+        })
+    }
+
+    /// Whether this call goes to the [`TrustedService`] rather than through
+    /// the public-address guard.
+    pub fn is_trusted_service(&self) -> bool {
+        self.trusted_service
     }
 
     /// A call authorized by Basic credentials.
@@ -1036,6 +1110,7 @@ impl UpstreamCall {
             url,
             authorization,
             scope: Vec::new(),
+            trusted_service: false,
         })
     }
 

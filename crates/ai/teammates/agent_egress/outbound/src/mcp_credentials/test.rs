@@ -532,3 +532,80 @@ fn forwarded_parts(forwarded: &Forwarded) -> http::request::Parts {
         .clone()
         .expect("the request was forwarded")
 }
+
+// Macro's own connector service: reached on its private address, only at
+// exactly its configured origin.
+
+const CONNECTOR_SERVICE: &str = "https://connector.internal.example";
+
+fn connector_service() -> TrustedService {
+    TrustedService::new(url::Url::parse(CONNECTOR_SERVICE).unwrap(), false).unwrap()
+}
+
+fn service_upstream(url: &str) -> Upstream {
+    Upstream::macro_service(url::Url::parse(url).unwrap(), "connector-token".to_owned())
+}
+
+/// The connector service's upstream is a trusted call, with its token.
+#[test]
+fn the_connector_service_host_is_a_trusted_call() {
+    let call = upstream_call(
+        service_upstream("https://connector.internal.example/connections/c1/proxy/"),
+        Some(&connector_service()),
+    )
+    .unwrap();
+
+    assert!(call.is_trusted_service());
+    assert_eq!(bearer(&call).as_deref(), Some("connector-token"));
+}
+
+/// An upstream marked as the service at any other origin is refused: a
+/// lookalike host, another port, or http outside a local stack.
+#[test]
+fn a_marked_upstream_off_the_connector_services_origin_is_refused() {
+    for url in [
+        "https://connector.internal.example.evil.test/connections/c1/proxy/",
+        "https://evil-connector.internal.example/connections/c1/proxy/",
+        "https://connector.internal.example:8443/connections/c1/proxy/",
+        "http://connector.internal.example/connections/c1/proxy/",
+        "https://10.0.0.5/connections/c1/proxy/",
+    ] {
+        let refused = upstream_call(service_upstream(url), Some(&connector_service()));
+        assert!(
+            matches!(refused, Err(EgressError::InsecureUpstream(_))),
+            "{url}: {refused:?}"
+        );
+    }
+}
+
+/// Every other upstream keeps today's rules: a user's server is never a
+/// trusted call, even at the connector service's host, and http is refused.
+#[test]
+fn other_upstreams_are_never_trusted() {
+    let users = Upstream::new(
+        url::Url::parse("https://connector.internal.example/mcp").unwrap(),
+        Some("owner-token".to_owned()),
+        http::HeaderMap::new(),
+    );
+    let call = upstream_call(users, Some(&connector_service())).unwrap();
+    assert!(!call.is_trusted_service());
+
+    let cleartext = Upstream::new(
+        url::Url::parse("http://10.0.0.5/mcp").unwrap(),
+        Some("owner-token".to_owned()),
+        http::HeaderMap::new(),
+    );
+    assert!(matches!(
+        upstream_call(cleartext, Some(&connector_service())),
+        Err(EgressError::InsecureUpstream(_))
+    ));
+
+    // Without a configured service, a marked upstream is held to the
+    // public rules too.
+    let unconfigured = upstream_call(
+        service_upstream("https://connector.internal.example/connections/c1/proxy/"),
+        None,
+    )
+    .unwrap();
+    assert!(!unconfigured.is_trusted_service());
+}

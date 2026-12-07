@@ -114,3 +114,114 @@ async fn an_unanswered_upstream_names_its_cause() {
         "the URL is left out: {message}"
     );
 }
+
+/// A request the egress service marked for Macro's connector service.
+fn trusted_request(url: &str) -> ProxyRequest {
+    let mut request = get_request(url);
+    request.extensions_mut().insert(TrustedServiceCall);
+    request
+}
+
+/// A forwarder that only reaches public addresses, but knows the connector
+/// service at `localhost:<port>` (in-network http, as on a local stack).
+fn with_connector_service(port: u16) -> ReqwestForwarder {
+    let service = TrustedService::new(
+        url::Url::parse(&format!("http://localhost:{port}")).unwrap(),
+        true,
+    )
+    .unwrap();
+    ReqwestForwarder::new(AddressPolicy::PublicOnly)
+        .unwrap()
+        .with_trusted_service(service)
+        .unwrap()
+}
+
+/// The connector service is reached on its private address when the call
+/// is marked for it; the same URL unmarked (a user's server pointed at it)
+/// is held to the public-address guard.
+#[tokio::test]
+async fn the_connector_service_is_reached_on_its_private_address_only_when_marked() {
+    let hits = Arc::new(AtomicUsize::new(0));
+    let port = serve(Arc::clone(&hits)).await;
+    let forwarder = with_connector_service(port);
+    let url = format!("http://localhost:{port}/");
+
+    // Refused by the guarded resolver, which names no cause in the error.
+    assert!(forwarder.forward(get_request(&url)).await.is_err());
+    assert_eq!(hits.load(Ordering::SeqCst), 0);
+
+    let response = forwarder.forward(trusted_request(&url)).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    assert_eq!(hits.load(Ordering::SeqCst), 1);
+}
+
+/// A marked call goes nowhere but the service's exact origin: a lookalike
+/// host, its address written out, another port or https are refused before
+/// anything is sent, and a redirect is handed back, not followed.
+#[tokio::test]
+async fn a_marked_call_reaches_only_the_connector_services_origin() {
+    let hits = Arc::new(AtomicUsize::new(0));
+    let port = serve(Arc::clone(&hits)).await;
+    let other_port = serve(Arc::clone(&hits)).await;
+    let forwarder = with_connector_service(port);
+
+    for url in [
+        format!("http://localhost.localdomain:{port}/"),
+        format!("http://evil-localhost:{port}/"),
+        format!("http://127.0.0.1:{port}/"),
+        format!("http://localhost:{other_port}/"),
+        format!("https://localhost:{port}/"),
+    ] {
+        let error = forwarder.forward(trusted_request(&url)).await.unwrap_err();
+        assert!(
+            matches!(error, EgressError::InsecureUpstream(_)),
+            "{url}: {error:?}"
+        );
+    }
+    assert_eq!(hits.load(Ordering::SeqCst), 0);
+
+    let response = forwarder
+        .forward(trusted_request(&format!("http://localhost:{port}/away")))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::TEMPORARY_REDIRECT);
+    assert_eq!(hits.load(Ordering::SeqCst), 0);
+}
+
+/// A forwarder without the connector service refuses a marked call rather
+/// than send it through either client.
+#[tokio::test]
+async fn a_marked_call_is_refused_without_a_configured_service() {
+    let hits = Arc::new(AtomicUsize::new(0));
+    let port = serve(Arc::clone(&hits)).await;
+    let forwarder = ReqwestForwarder::new(AddressPolicy::AnyAddress).unwrap();
+
+    let error = forwarder
+        .forward(trusted_request(&format!("http://localhost:{port}/")))
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(error, EgressError::InsecureUpstream(_)),
+        "{error:?}"
+    );
+    assert_eq!(hits.load(Ordering::SeqCst), 0);
+}
+
+/// The connector service is https outside a local stack: an http URL is
+/// refused at configuration.
+#[test]
+fn the_connector_service_is_https_outside_local() {
+    let http = url::Url::parse("http://connector-service:8080").unwrap();
+    assert!(matches!(
+        TrustedService::new(http.clone(), false),
+        Err(EgressError::InsecureUpstream(_))
+    ));
+    assert!(TrustedService::new(http, true).is_ok());
+    assert!(
+        TrustedService::new(
+            url::Url::parse("https://connector.internal.example").unwrap(),
+            false
+        )
+        .is_ok()
+    );
+}

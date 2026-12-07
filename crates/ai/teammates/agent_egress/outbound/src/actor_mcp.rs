@@ -1,7 +1,7 @@
 //! Preserve MCP state within an account without sharing it between accounts.
 use agent_egress_core::{
     error::EgressError,
-    model::{McpCaller, UpstreamCall},
+    model::{McpCaller, TrustedService, UpstreamCall},
     ports::ActorMcpTransport,
 };
 use macro_user_id::user_id::MacroUserIdStr;
@@ -39,6 +39,8 @@ struct AccountSession {
 pub struct HttpActorMcpTransport {
     policy: AddressPolicy,
     client: TracedClient,
+    /// Macro's own connector service and the client pinned to its host.
+    trusted: Option<(TrustedService, TracedClient)>,
     sessions: Mutex<lru::LruCache<AccountSession, Connection>>,
 }
 
@@ -46,18 +48,39 @@ impl HttpActorMcpTransport {
     /// Reuse an HTTP client with bounded requests, no credential-bearing
     /// redirects, and only the addresses `policy` allows.
     pub fn new(policy: AddressPolicy) -> Result<Self, EgressError> {
-        let client = guarded_http::client_builder(policy)
-            .timeout(std::time::Duration::from_secs(30 * 60))
-            .connect_timeout(std::time::Duration::from_secs(15))
-            .build()
-            .map_err(|error| EgressError::Internal(rootcause::report!(error).into()))?;
+        let client = with_timeouts(guarded_http::client_builder(policy))?;
         Ok(Self {
             policy,
             client: TracedClient(client),
+            trusted: None,
             sessions: Mutex::new(lru::LruCache::new(
                 NonZeroUsize::new(128).expect("pool capacity is positive"),
             )),
         })
+    }
+
+    /// Reach Macro's own connector service at `service` on its private
+    /// address, for calls resolved as
+    /// [`UpstreamCall::trusted_service`]: through a client that resolves
+    /// only its host and follows no redirect.
+    pub fn with_trusted_service(mut self, service: TrustedService) -> Result<Self, EgressError> {
+        let client = with_timeouts(guarded_http::pinned_client_builder(service.host()))?;
+        self.trusted = Some((service, TracedClient(client)));
+        Ok(self)
+    }
+
+    /// The client for `upstream`: the pinned one for a trusted call on the
+    /// service's origin, the guarded one for every other.
+    fn client_for(&self, upstream: &UpstreamCall) -> Result<&TracedClient, EgressError> {
+        if !upstream.is_trusted_service() {
+            guarded_http::check_url(self.policy, upstream.url())
+                .map_err(|error| EgressError::Upstream(rootcause::report!(error).into()))?;
+            return Ok(&self.client);
+        }
+        match &self.trusted {
+            Some((service, client)) if service.admits(upstream.url()) => Ok(client),
+            _ => Err(EgressError::InsecureUpstream(upstream.url().clone())),
+        }
     }
 
     async fn connection(
@@ -66,8 +89,7 @@ impl HttpActorMcpTransport {
         actor: MacroUserIdStr<'static>,
         upstream: UpstreamCall,
     ) -> Result<Arc<Client>, EgressError> {
-        guarded_http::check_url(self.policy, upstream.url())
-            .map_err(|error| EgressError::Upstream(rootcause::report!(error).into()))?;
+        let client = self.client_for(&upstream)?.clone();
         let mut config = StreamableHttpClientTransportConfig::with_uri(upstream.url().to_string());
         for (name, value) in upstream.scope_headers() {
             config.custom_headers.insert(name.clone(), value.clone());
@@ -109,8 +131,7 @@ impl HttpActorMcpTransport {
         };
         cell.get_or_try_init(|| {
             async {
-                let transport =
-                    StreamableHttpClientTransport::with_client(self.client.clone(), config);
+                let transport = StreamableHttpClientTransport::with_client(client, config);
                 let client = tokio::time::timeout(
                     std::time::Duration::from_secs(30),
                     mcp_toolset::client_info().serve(transport),
@@ -173,6 +194,16 @@ impl ActorMcpTransport for HttpActorMcpTransport {
             )),
         }
     }
+}
+
+/// Bounded requests (an event stream lives as long as its tool call, up to
+/// half an hour) and a bounded connect.
+fn with_timeouts(builder: reqwest::ClientBuilder) -> Result<reqwest::Client, EgressError> {
+    builder
+        .timeout(std::time::Duration::from_secs(30 * 60))
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .build()
+        .map_err(|error| EgressError::Internal(rootcause::report!(error).into()))
 }
 
 /// A failed call: a 429 the upstream answered is a typed rate limit, since

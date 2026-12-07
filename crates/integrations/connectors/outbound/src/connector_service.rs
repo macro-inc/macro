@@ -707,10 +707,9 @@ impl McpConnection<McpServer> for ServiceConnection {
     #[tracing::instrument(name = "connector_service.upstream", skip_all, fields(connection_id = %self.connection_id.0), err)]
     async fn upstream(&self, context: &CallContext) -> Result<Upstream, Report> {
         let token = self.tokens.token(&self.subject(context)).await?;
-        Ok(Upstream::new(
+        Ok(Upstream::macro_service(
             self.proxy_root()?,
-            Some(token.expose().to_owned()),
-            http::HeaderMap::new(),
+            token.expose().to_owned(),
         ))
     }
 }

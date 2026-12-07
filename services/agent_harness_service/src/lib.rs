@@ -616,6 +616,16 @@ pub async fn run() -> anyhow::Result<()> {
     // whose MCP and preview services sit on the compose network.
     let mcp_address_policy =
         connectors_outbound::guarded_http::AddressPolicy::for_environment(config.environment);
+    // Macro's own connector service sits on a private address the guard
+    // refuses: egress reaches it, and only at exactly its configured origin,
+    // through a client pinned to its host. Https, except a local stack's
+    // in-network http URL.
+    let connector_service = agent_egress_core::model::TrustedService::new(
+        url::Url::parse(service_urls::ConnectorServiceUrl::new()?.as_ref())
+            .context("the connector service URL is not a URL")?,
+        matches!(config.environment, Environment::Local),
+    )
+    .context("the connector service URL is not https")?;
 
     // Every session's MCP servers: Macro's own under the reserved `macro`
     // slug, then the owner's connections as the connectors decide them. The
@@ -623,7 +633,8 @@ pub async fn run() -> anyhow::Result<()> {
     // authentication_service holds; what this process hands out is always
     // single-user and minutes from expiry.
     let mcp_credentials = WithMacroMcp::new(
-        ConnectorsMcpCredentials::new(Arc::clone(&connectors_service)),
+        ConnectorsMcpCredentials::new(Arc::clone(&connectors_service))
+            .with_connector_service(connector_service.clone()),
         MacroApiTokenSigner::new(
             pool.clone(),
             config.macro_api_token_issuer.as_ref(),
@@ -671,7 +682,8 @@ pub async fn run() -> anyhow::Result<()> {
                 PgGithubSyncRepo::new(pool.clone()),
                 GithubSyncClientImpl::default(),
             )),
-            ReqwestForwarder::new(mcp_address_policy)?,
+            ReqwestForwarder::new(mcp_address_policy)?
+                .with_trusted_service(connector_service.clone())?,
         )
         .with_preview_mcp(
             url::Url::parse(&format!("{}/mcp", service_urls::PreviewGatewayUrl::new()?))?,
@@ -685,7 +697,8 @@ pub async fn run() -> anyhow::Result<()> {
                 Arc::new(
                     agent_egress_outbound::actor_mcp::HttpActorMcpTransport::new(
                         mcp_address_policy,
-                    )?,
+                    )?
+                    .with_trusted_service(connector_service)?,
                 ),
                 agent_egress_outbound::budgeted_mcp::BudgetPolicy::DEFAULT,
             ),
