@@ -469,7 +469,7 @@ test('settings search opens the current blocked domains control', async ({
     await page
       .getByRole('button', { name: 'Back to settings', exact: true })
       .click();
-  const search = page.getByRole('textbox', {
+  const search = page.getByRole('searchbox', {
     name: 'Search settings',
     exact: true,
   });
