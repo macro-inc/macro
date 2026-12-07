@@ -1,5 +1,10 @@
 import '@fontsource-variable/inter';
 import '@app/index.css';
+import {
+  GlobalBulkEditEntityModal,
+  openBulkEditModal,
+} from '@app/features/entity/bulk-edit/BulkEditEntityModal';
+import type { EntityData } from '@app/features/entity/types/entity';
 import { TagSetsProvider } from '@app/features/property/tags/tag-sets-context';
 import { MobileSettingsProvider } from '@app/features/settings/context/mobile-settings';
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
@@ -18,11 +23,6 @@ import { createFolderList } from '@queries/storage/folder-list';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { onMount } from 'solid-js';
 import { render } from 'solid-js/web';
-import {
-  GlobalBulkEditEntityModal,
-  openBulkEditModal,
-} from '../bulk-edit/BulkEditEntityModal';
-import type { EntityData } from '../types/entity';
 
 declare global {
   interface Window {

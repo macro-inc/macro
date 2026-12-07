@@ -6,7 +6,6 @@ import {
   test,
 } from '@playwright/test';
 
-const VITE_PORT = process.env.EMAIL_SENDER_TEST_PORT ?? '3510';
 const VIEWER = 'macro|viewer@example.com';
 const TEAMMATE = 'macro|teammate@example.com';
 const folderId = (n: number) =>
@@ -29,6 +28,9 @@ const DOCUMENT_NAMES: Record<string, string> = {
   '01a23e68-0000-7000-8000-000000000002': 'Press kit',
 };
 const DOCUMENTS = Object.keys(DOCUMENT_NAMES);
+// The local backend's path prefixes on the bundle's origin (`servers.ts`).
+const BACKEND_PATH =
+  /^\/(agent-git|agent-harness|auth|calendar|cognition|connection-gateway|contacts|dss|email|image-proxy|notification|preview|scheduled-action|static-file|unfurl|websocket)\//;
 
 type StubFolder = {
   id: string;
@@ -76,16 +78,14 @@ async function stubBackend(page: Page, options: StubOptions = {}) {
   const moves: MoveInput[] = [];
   const creates: CreateBody[] = [];
   let foldersAnswered = 0;
+  const origin = test.info().project.use.baseURL;
+  await page.routeWebSocket('**', (socket) => socket.close());
   await page.route('**/*', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
-    // Vite's modules load through Node: a host network change aborts the
-    // browser's own requests (net::ERR_NETWORK_CHANGED), not these. The dev
-    // server proxies `/__macro_dev/` to the hosted backend.
-    if (
-      url.hostname === 'localhost' &&
-      !url.pathname.startsWith('/__macro_dev/')
-    )
+    // The bundle's files load through the runner, so a host network change
+    // can't abort a module load (net::ERR_NETWORK_CHANGED).
+    if (url.origin === origin && !BACKEND_PATH.test(url.pathname))
       return route.fulfill({ response: await route.fetch({ maxRetries: 2 }) });
     if (
       url.pathname.endsWith('/items/soup/graphql') &&
@@ -184,15 +184,10 @@ async function stubBackend(page: Page, options: StubOptions = {}) {
     }
     return route.fulfill({ status: 401, body: '{}' });
   });
-  // Vite's own socket stays up: the first load reloads the page through it.
-  await page.routeWebSocket(
-    (url) => url.port !== VITE_PORT,
-    (socket) => socket.close()
-  );
   return { moves, creates, foldersAnswered: () => foldersAnswered };
 }
 
-const FIXTURE = '/src/features/entity/browser-test/move-to-folder.html';
+const FIXTURE = '/tests/functional/move-to-folder/index.html';
 
 /**
  * Loads the fixture, again if a host network change cancelled its startup.
@@ -225,19 +220,6 @@ async function openFixture(
     page.off('requestfailed', failed);
   }
 }
-
-// The first load pre-bundles the app's dependencies and reloads once; pay
-// for it here, not inside a test's own timeout.
-test.beforeAll(async ({ browser }) => {
-  test.setTimeout(180_000);
-  const page = await browser.newPage();
-  await stubBackend(page);
-  await openFixture(page, FIXTURE);
-  await expect(page.getByRole('treeitem', { name: 'Personal' })).toBeVisible({
-    timeout: 170_000,
-  });
-  await page.close();
-});
 
 /** A promise and the call that resolves it. */
 function gate() {
