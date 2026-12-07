@@ -1,4 +1,4 @@
-//! [`HostMoves`] through the host agent's move routes
+//! [`HostMoves`] through the host agent's move RPCs
 //! (`firecracker_host_api::moves`), and for [`ConfiguredFleet`], whose
 //! Docker backend moves nothing.
 

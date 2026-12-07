@@ -355,7 +355,7 @@
       };
 
       # The agent of Firecracker hosts (nix/hosts/_nixos/firecracker-host.nix).
-      # GET /v1/host reports the commit it was built from (`agentVersion`).
+      # The GetHost RPC reports the commit it was built from (`agentVersion`).
       firecrackerHostBinary =
         (workspaceBinary {
           pname = "firecracker-host";

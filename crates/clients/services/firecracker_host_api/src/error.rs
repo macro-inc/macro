@@ -73,9 +73,9 @@ impl ErrorCode {
     }
 }
 
-/// A failed request.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, thiserror::Error)]
-#[serde(rename_all = "camelCase")]
+/// A failed request: what the agent answers, and what the gRPC SDK's
+/// server adapter turns into a status.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("{code}: {message}")]
 pub struct ErrorResponse {
     /// What went wrong, for the client's decisions.

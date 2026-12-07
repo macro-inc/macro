@@ -200,8 +200,8 @@ pub trait MoveHost: Send + Sync + 'static {
     fn set_staged(&self, computer_id: ComputerId, staged: bool);
 }
 
-/// What the move routes and the move listener ask of a host: the inbound
-/// side's port, so the routes are tested with a fake.
+/// What the move RPCs and the move listener ask of a host: the inbound
+/// side's port, so the RPCs are tested with a fake.
 pub trait MoveOperations: Send + Sync + 'static {
     /// The computer's last replication round.
     fn replication(&self, computer_id: ComputerId) -> Replication;

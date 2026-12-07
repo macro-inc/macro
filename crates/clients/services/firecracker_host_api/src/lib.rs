@@ -21,9 +21,11 @@
 //!   its own rootfs (never the golden memory: that matches only a fresh copy
 //!   of the image's rootfs).
 //!
-//! Every request is idempotent: repeating it after a lost response does the
-//! work at most once and answers the same state. The requests are the RPCs
-//! of `firecracker_host_rpc`'s `host.proto`, which carries these types.
+//! Every request but two is idempotent: repeating it after a lost answer
+//! does the work at most once and answers the same state. A `restart`
+//! [`Action`] restarts again, and an exec runs its program again, so clients
+//! send those once and never retry them. The requests are the RPCs of
+//! `firecracker_host_rpc`'s `host.proto`, which carries these types.
 
 pub mod computer;
 pub mod error;
