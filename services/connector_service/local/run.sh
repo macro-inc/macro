@@ -263,6 +263,9 @@ export ENVIRONMENT=local RUST_LOG="${RUST_LOG:-info}"
 export PORT=$private_port PUBLIC_PORT=$public_port
 export CONNECTOR_DATABASE_URL="postgres://postgres:password@127.0.0.1:$pg_port/postgres"
 export LOCAL_AWS_URL="http://127.0.0.1:$kms_port" CONNECTOR_KMS_KEY_ID=alias/connector-local
+# The events' signing key: the local value the local Macro stack's cognition
+# checks with too (xtask_local's EVENTS_SIGNING_SECRET). Not a secret.
+export CONNECTOR_EVENTS_SIGNING_SECRET=fake-local-events-signing-secret-not-a-secret
 export OVERRIDE_CONNECTOR_PUBLIC_URL=$public_url
 export OVERRIDE_CONNECTOR_LEGACY_PUBLIC_URL=$legacy_url
 export OVERRIDE_CONNECTOR_HOSTED_URL=$hosted_url

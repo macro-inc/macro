@@ -134,7 +134,7 @@ pub(crate) async fn run(settings: Settings) -> Result<(), Report> {
         pool.clone(),
         clock.clone(),
         ConnectorEventsUrl::new()?.parse_url()?,
-        service_secrets.webhook_signing_key,
+        settings.events_signing_secret.clone(),
     )?;
     let clients = Arc::new(PgClientRegistry::new(pool.clone(), sealer.clone()));
 

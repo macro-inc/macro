@@ -16,6 +16,7 @@ const KEYS: &[&str] = &[
     "DATABASE_MAX_CONNECTIONS",
     "REFRESH_LOCK_MAX_CONNECTIONS",
     "CONNECTOR_KMS_KEY_ID",
+    "CONNECTOR_EVENTS_SIGNING_SECRET",
     "CONNECTOR_SECRET_IDS",
     "CONNECTOR_LOCAL_SECRETS_FILE",
     "CONNECTOR_CIMD_PARTITIONS",
@@ -33,6 +34,10 @@ const KEYS: &[&str] = &[
     "EXPIRE_INTERVAL_SECS",
     "DELIVER_INTERVAL_SECS",
     "DELIVER_BATCH",
+    "RATE_USER_BURST",
+    "RATE_USER_PER_SEC",
+    "RATE_CONNECTION_BURST",
+    "RATE_CONNECTION_PER_SEC",
 ];
 
 static ENV_LOCK: Mutex<()> = Mutex::new(());
@@ -72,6 +77,10 @@ impl Env {
         self.set("ENVIRONMENT", "dev");
         self.set("CONNECTOR_DATABASE_URL", "postgres://fake/connector");
         self.set("CONNECTOR_KMS_KEY_ID", "alias/fake-connector");
+        self.set(
+            "CONNECTOR_EVENTS_SIGNING_SECRET",
+            "fake-events-signing-secret",
+        );
         self.set("CONNECTOR_SECRET_IDS", r#"["connector/dev/service"]"#);
         self.set(
             "CONNECTOR_TOKEN_ISSUER",
@@ -134,6 +143,17 @@ fn a_missing_kms_key_fails_naming_it() {
 
     let error = Config::from_env().err().map(|e| e.to_string());
     assert_eq!(error, Some(missing("CONNECTOR_KMS_KEY_ID")));
+}
+
+#[test]
+fn a_missing_events_signing_secret_fails_naming_it() {
+    let env = Env::clear();
+    env.hosted_minimum();
+    // SAFETY: as in `Env::clear`.
+    unsafe { std::env::remove_var("CONNECTOR_EVENTS_SIGNING_SECRET") };
+
+    let error = Config::from_env().err().map(|e| e.to_string());
+    assert_eq!(error, Some(missing("CONNECTOR_EVENTS_SIGNING_SECRET")));
 }
 
 #[test]
@@ -254,6 +274,7 @@ fn a_callback_forward_loads_locally_only_and_a_bad_one_is_refused_naming_it() {
     env.set("ENVIRONMENT", "local");
     env.set("CONNECTOR_DATABASE_URL", "postgres://fake/connector");
     env.set("CONNECTOR_KMS_KEY_ID", "alias/fake-connector");
+    env.set("CONNECTOR_EVENTS_SIGNING_SECRET", "fake-events-signing-secret");
     env.set("CONNECTOR_LOCAL_SECRETS_FILE", "secrets.example.json");
     env.set("CONNECTOR_TOKEN_ISSUER", "local");
     env.set("CONNECTOR_TOKEN_AUDIENCE", "connector-service-local");
@@ -314,6 +335,9 @@ fn local_config() -> Config {
         database_max_connections: 10,
         refresh_lock_max_connections: 5,
         connector_kms_key_id: ConnectorKmsKeyId::new_testing("alias/fake-connector"),
+        connector_events_signing_secret: ConnectorEventsSigningSecret::new_testing(
+            "fake-local-events-signing-secret",
+        ),
         connector_secret_ids: None,
         connector_local_secrets_file: Some(PathBuf::from("secrets.example.json")),
         connector_cimd_partitions: Vec::new(),
@@ -345,6 +369,16 @@ fn the_local_secrets_file_is_used_locally() {
         settings.secrets,
         SecretsSource::LocalFile(PathBuf::from("secrets.example.json"))
     );
+}
+
+#[test]
+fn the_events_signing_secret_comes_from_its_own_variable() {
+    let settings = local_config().settings().expect("settings check");
+    assert_eq!(
+        settings.events_signing_secret,
+        Secret("fake-local-events-signing-secret".into())
+    );
+    assert!(!format!("{settings:?}").contains("fake-local-events-signing-secret"));
 }
 
 #[test]

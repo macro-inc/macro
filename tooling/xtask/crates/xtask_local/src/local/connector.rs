@@ -19,8 +19,10 @@
 //!
 //! Macro's services sign connector tokens with a P-256 key made once per
 //! instance in its artifact dir; the connector verifies with its public half.
-//! The connector signs its events with the secrets file's
-//! `service.webhook_signing_key`, which cognition is given to verify them.
+//! The connector signs its events with [`EVENTS_SIGNING_SECRET`]
+//! (`CONNECTOR_EVENTS_SIGNING_SECRET`), which cognition is given too to
+//! verify them: a fixed local value, the same one the connector's own
+//! `local/run.sh` uses.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -62,6 +64,10 @@ pub const ROLLOUT_VAR: &str = "CONNECTOR_SERVICE_LOCAL_ROLLOUT";
 pub const EVENTS_URL: &str = "http://agent-harness-service:8080/cognition/connectors/events";
 /// The fake secrets every definition boots with.
 pub const EXAMPLE_SECRETS: &str = "services/connector_service/secrets.example.json";
+/// The local key the connector signs its events with and cognition checks
+/// them with (`CONNECTOR_EVENTS_SIGNING_SECRET`). Not a secret: local only,
+/// and the same as `services/connector_service/local/run.sh`'s.
+pub const EVENTS_SIGNING_SECRET: &str = "fake-local-events-signing-secret-not-a-secret";
 /// Dev's forward key `bigpickle` sends callbacks to this host (dev's
 /// allowlist; the connector README).
 pub const BIGPICKLE_HOST: &str = "big-pickle.tail41eab0.ts.net";
@@ -253,7 +259,6 @@ fn tailnet_port(instance: &Instance) -> u16 {
 pub fn write_env(
     instance: &Instance,
     args: &ConnectorArgs,
-    secrets: &Secrets,
     env: &mut BTreeMap<String, String>,
 ) -> Result<()> {
     let keys = token_keys(instance)?;
@@ -272,7 +277,7 @@ pub fn write_env(
     env.insert("CONNECTOR_TOKEN_SIGNING_KEY".into(), keys.private_pem);
     env.insert(
         "CONNECTOR_EVENTS_SIGNING_SECRET".into(),
-        events_secret(secrets)?,
+        EVENTS_SIGNING_SECRET.into(),
     );
     env.insert("OVERRIDE_CONNECTOR_EVENTS_URL".into(), EVENTS_URL.into());
     // Every user on the connector service: a local stack has no PostHog
@@ -353,47 +358,6 @@ fn origins(
             ]
         }
     })
-}
-
-/// The key `service.webhook_signing_key` of the secrets file: the connector
-/// signs its events with it, cognition verifies with it.
-fn events_secret(secrets: &Secrets) -> Result<String> {
-    let value = match secrets {
-        Secrets::Plain { file, .. } => {
-            let json: serde_json::Value = serde_json::from_slice(&std::fs::read(file)?)?;
-            json["service"]["webhook_signing_key"]
-                .as_str()
-                .map(str::to_owned)
-        }
-        Secrets::Sealed {
-            file,
-            age_key,
-            sops,
-            ..
-        } => {
-            let output = Command::new(sops)
-                .args([
-                    "--decrypt",
-                    "--extract",
-                    r#"["service"]["webhook_signing_key"]"#,
-                ])
-                .arg(file)
-                .env("SOPS_AGE_KEY_FILE", age_key)
-                .output()
-                .context("running sops")?;
-            if !output.status.success() {
-                bail!(
-                    "sops couldn't read service.webhook_signing_key from {}: {}",
-                    file.display(),
-                    String::from_utf8_lossy(&output.stderr).trim()
-                );
-            }
-            Some(String::from_utf8(output.stdout)?.trim().to_owned())
-        }
-    };
-    value
-        .filter(|value| !value.is_empty())
-        .context("the connector secrets have no service.webhook_signing_key")
 }
 
 /// The instance's connector-token key pair.

@@ -16,6 +16,7 @@ mod test;
 use std::path::PathBuf;
 use std::time::Duration;
 
+use connector_core::model::Secret;
 use connector_core::service::{RateLimit, RateLimits};
 use connector_outbound::system::{CallbackForward, SessionPrefix};
 use connector_token::{KeyError, PublicKey, Verifier};
@@ -29,6 +30,10 @@ env_vars! {
     /// The KMS key the vault generates data keys under: an ID, ARN or alias
     /// made by infrastructure.
     pub struct ConnectorKmsKeyId;
+    /// The HMAC key the event webhooks to Macro are signed with. The deploy
+    /// generates it and writes the same value to the connector's and the
+    /// harness's Doppler. A secret.
+    pub struct ConnectorEventsSigningSecret;
 }
 
 /// What `macro_config` loads. Every field without a default is required.
@@ -56,6 +61,7 @@ pub struct Config {
     pub refresh_lock_max_connections: u32,
     /// The vault's KMS key.
     pub connector_kms_key_id: ConnectorKmsKeyId,
+    pub connector_events_signing_secret: ConnectorEventsSigningSecret,
     /// Secrets Manager secret names or ARNs holding the secrets JSON
     /// (`connector_outbound::secrets`), as a JSON array; merged. Required
     /// unless `CONNECTOR_LOCAL_SECRETS_FILE` is set.
@@ -214,6 +220,8 @@ pub struct Settings {
     pub database_max_connections: u32,
     pub refresh_lock_max_connections: u32,
     pub kms_key_id: String,
+    /// Signs the event webhooks to Macro.
+    pub events_signing_secret: Secret,
     pub secrets: SecretsSource,
     pub cimd_partitions: Vec<CimdPartition>,
     pub session_prefix: Option<SessionPrefix>,
@@ -336,6 +344,7 @@ impl Config {
             database_max_connections: self.database_max_connections,
             refresh_lock_max_connections: self.refresh_lock_max_connections,
             kms_key_id: self.connector_kms_key_id.as_ref().to_owned(),
+            events_signing_secret: Secret(self.connector_events_signing_secret.as_ref().to_owned()),
             secrets,
             cimd_partitions: self.connector_cimd_partitions.clone(),
             session_prefix,

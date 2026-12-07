@@ -18,8 +18,7 @@ const KEY_1: &str = "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=";
 /// client, one with keys, one public client.
 const DOCUMENT: &str = r#"{
   "service": {
-    "sealer": { "current": 1, "keys": { "1": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=" } },
-    "webhook_signing_key": "webhook-signing-key-value"
+    "sealer": { "current": 1, "keys": { "1": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=" } }
   },
   "providers": {
     "notion": {
@@ -39,9 +38,8 @@ const DOCUMENT: &str = r#"{
 }"#;
 
 /// Every secret value in `DOCUMENT`.
-const SECRET_VALUES: [&str; 7] = [
+const SECRET_VALUES: [&str; 6] = [
     KEY_1,
-    "webhook-signing-key-value",
     "notion-secret-2",
     "notion-secret-1",
     "github-client-secret",
@@ -89,10 +87,6 @@ fn reads_the_documented_shape() {
 
     let service = document.service().unwrap();
     assert_eq!(service.sealer.current, 1);
-    assert_eq!(
-        service.webhook_signing_key,
-        Secret("webhook-signing-key-value".into())
-    );
 
     assert_eq!(document.provider(&nobody()).err(), Some(Error::NotFound));
 
@@ -142,7 +136,7 @@ fn refuses_invalid_documents_without_quoting_secrets() {
         ),
         (
             r#"{ "service": { "sealer": { "current": 2, "keys": { "1": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=" } },
-                 "webhook_signing_key": "s1-value" } }"#
+                 "webhook_signing_key": "a-key-written-before" } }"#
                 .to_owned(),
             "sealer key 2 is current but missing",
         ),
@@ -177,10 +171,21 @@ fn merges_documents_with_disjoint_providers_and_one_service_section() {
     let bare_service = SecretsDocument::parse(
         "bare",
         &format!(
-            r#"{{ "service": {{ "sealer": {{ "current": 1, "keys": {{ "1": "{KEY_1}" }} }}, "webhook_signing_key": "w" }} }}"#
+            r#"{{ "service": {{ "sealer": {{ "current": 1, "keys": {{ "1": "{KEY_1}" }} }} }} }}"#
         ),
     )
     .unwrap();
+    // A document from before the signing key moved to the environment
+    // still parses; the key in it is ignored.
+    assert!(
+        SecretsDocument::parse(
+            "legacy",
+            &format!(
+                r#"{{ "service": {{ "sealer": {{ "current": 1, "keys": {{ "1": "{KEY_1}" }} }}, "webhook_signing_key": "w" }} }}"#
+            ),
+        )
+        .is_ok()
+    );
     assert!(matches!(
         SecretsDocument::merge([service, bare_service]),
         Err(DocumentError::DuplicateService)

@@ -10,8 +10,7 @@
 //! ```json
 //! {
 //!   "service": {
-//!     "sealer": { "current": 1, "keys": { "1": "<base64 of 32 bytes>" } },
-//!     "webhook_signing_key": "<secret>"
+//!     "sealer": { "current": 1, "keys": { "1": "<base64 of 32 bytes>" } }
 //!   },
 //!   "providers": {
 //!     "notion": {
@@ -31,8 +30,10 @@
 //! }
 //! ```
 //!
-//! - `service.sealer`: [`crate::seal::SealerKeys`]; `service.webhook_signing_key`
-//!   signs the webhooks Macro receives.
+//! - `service.sealer`: [`crate::seal::SealerKeys`]. The key the webhooks
+//!   Macro receives are signed with isn't here: it is the binary's
+//!   `CONNECTOR_EVENTS_SIGNING_SECRET`, one value the deploy writes for both
+//!   sides. A `service.webhook_signing_key` written before is ignored.
 //! - `providers.<provider ID>.clients`: the OAuth client new grants use
 //!   (`current`) and the ones that still back live grants (`retired`). `auth`
 //!   is `basic`, `post` (both need a `secret`) or `none` (a public client, no
@@ -71,8 +72,6 @@ pub const DEFAULT_TTL: Duration = Duration::from_secs(300);
 pub struct ServiceSecrets {
     /// Keys for [`crate::seal::AesSealer`].
     pub sealer: SealerKeys,
-    /// Signs the webhooks the service sends Macro.
-    pub webhook_signing_key: Secret,
 }
 
 /// A document that can't be used. Never quotes a secret value.
@@ -160,10 +159,7 @@ impl SecretsDocument {
 
         Ok(SecretsDocument {
             providers,
-            service: parsed.service.map(|s| ServiceSecrets {
-                sealer: s.sealer,
-                webhook_signing_key: s.webhook_signing_key.into(),
-            }),
+            service: parsed.service.map(|s| ServiceSecrets { sealer: s.sealer }),
         })
     }
 
@@ -271,7 +267,11 @@ struct DocumentJson {
 #[serde(deny_unknown_fields)]
 struct ServiceJson {
     sealer: SealerKeys,
-    webhook_signing_key: SecretJson,
+    /// The old home of the webhook signing key, now
+    /// `CONNECTOR_EVENTS_SIGNING_SECRET`: accepted and ignored, so a
+    /// document written before still parses.
+    #[serde(default, rename = "webhook_signing_key")]
+    _webhook_signing_key: Option<serde::de::IgnoredAny>,
 }
 
 #[derive(Deserialize)]

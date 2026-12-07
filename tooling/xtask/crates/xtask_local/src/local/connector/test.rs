@@ -91,10 +91,6 @@ fn the_default_secrets_are_the_example_file() {
     };
     assert!(file.ends_with(EXAMPLE_SECRETS));
     assert_eq!(fingerprint.len(), 64);
-    assert_eq!(
-        events_secret(&secrets).unwrap(),
-        "fake-local-webhook-signing-key-not-a-secret"
-    );
 }
 
 #[test]
@@ -113,11 +109,7 @@ fn a_plain_secrets_file_outside_the_repository_is_mounted() {
     let dir = std::env::temp_dir().join(format!("connector-secrets-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let file = dir.join("secrets.json");
-    std::fs::write(
-        &file,
-        r#"{"service": {"webhook_signing_key": "a-test-key"}, "providers": {}}"#,
-    )
-    .unwrap();
+    std::fs::write(&file, r#"{"providers": {}}"#).unwrap();
     let args = ConnectorArgs {
         connector_secrets: Some(file.clone()),
         ..Default::default()
@@ -127,7 +119,6 @@ fn a_plain_secrets_file_outside_the_repository_is_mounted() {
     let mut service = dct::Service::default();
     customize(&mut service, &secrets);
 
-    assert_eq!(events_secret(&secrets).unwrap(), "a-test-key");
     let mount = format!(
         "{}:{SECRETS_IN_CONTAINER}:ro",
         file.canonicalize().unwrap().display()
@@ -257,13 +248,7 @@ fn macro_services_call_the_connector_in_network() {
 fn every_user_is_on_the_connector_service_unless_turned_off() {
     let instance = instance();
     let mut env = app_env();
-    write_env(
-        &instance,
-        &ConnectorArgs::default(),
-        &Secrets::example(),
-        &mut env,
-    )
-    .unwrap();
+    write_env(&instance, &ConnectorArgs::default(), &mut env).unwrap();
     assert_eq!(env[ROLLOUT_VAR], "true");
     assert_eq!(env["CONNECTOR_TOKEN_SIGNING_KID"], "local-connector-test");
     // The instance's own key file, which only this stack's services read.
@@ -285,7 +270,7 @@ fn every_user_is_on_the_connector_service_unless_turned_off() {
     );
     assert_eq!(
         env["CONNECTOR_EVENTS_SIGNING_SECRET"],
-        "fake-local-webhook-signing-key-not-a-secret"
+        EVENTS_SIGNING_SECRET
     );
     assert!(!env.contains_key("CONNECTOR_CALLBACK_FORWARD"));
 
@@ -293,7 +278,7 @@ fn every_user_is_on_the_connector_service_unless_turned_off() {
         no_connector_rollout: true,
         ..Default::default()
     };
-    write_env(&instance, &off, &Secrets::example(), &mut env).unwrap();
+    write_env(&instance, &off, &mut env).unwrap();
     assert_eq!(env[ROLLOUT_VAR], "false");
 }
 

@@ -107,7 +107,7 @@ pub fn resolve(
             env.insert(k, v);
         }
         computers.write_env(&mut env)?;
-        connector::write_env(instance, connector_args, &connector_secrets, &mut env)?;
+        connector::write_env(instance, connector_args, &mut env)?;
         // Persistent per-instance SSH host identity; never reuse a production key in local stacks.
         let key_path = instance.ensure_artifact_dir()?.join("preview_ssh_host_key");
         if !key_path.exists() {

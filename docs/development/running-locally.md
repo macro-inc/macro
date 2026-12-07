@@ -462,9 +462,10 @@ services, with its own settings from `xtask_local`'s `connector.rs`:
   audience `connector-service-local`); the connector verifies with its public
   half.
 - **Events:** the connector posts its signed events to cognition in-network
-  (`/cognition/connectors/events`), signed with the secrets file's
-  `service.webhook_signing_key`, which cognition is given as
-  `CONNECTOR_EVENTS_SIGNING_SECRET`.
+  (`/cognition/connectors/events`), signed with a fixed local key that both
+  are given as `CONNECTOR_EVENTS_SIGNING_SECRET` (xtask_local's
+  `EVENTS_SIGNING_SECRET`; the connector's own `local/run.sh` uses the same
+  value).
 - **Secrets:** `services/connector_service/secrets.example.json` by default:
   fake OAuth clients, so the service boots and the hosted page opens, but no
   vendor accepts the flow.
@@ -494,9 +495,8 @@ just run_local --instance <name> --connector-forward bigpickle \
   SOPS-encrypted one. A SOPS file is decrypted inside the connector's
   container by `sops exec-file --no-fifo` into its in-memory `/tmp`, so the
   plaintext exists only while the service runs. The age key is
-  `SOPS_AGE_KEY_FILE`, else `~/.config/connector-dev/age.key`. Only
-  `service.webhook_signing_key` is read out at bring-up (for cognition), into
-  the instance's generated env file. When the file changes, the connector
+  `SOPS_AGE_KEY_FILE`, else `~/.config/connector-dev/age.key`. Nothing in it
+  is read out at bring-up. When the file changes, the connector
   database starts over: rows sealed under another file's sealer key can't be
   opened.
 - `--connector-forward bigpickle`: the stack's proxy goes on the tailnet with

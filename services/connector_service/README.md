@@ -21,6 +21,7 @@ in the process environment.
 | `PORT` / `PUBLIC_PORT` | no (8080 / 18080) | private API / public pages; must differ |
 | `CONNECTOR_DATABASE_URL` | yes | the connector's own Postgres (secret) |
 | `CONNECTOR_KMS_KEY_ID` | yes | the vault's KMS key ID, ARN or alias |
+| `CONNECTOR_EVENTS_SIGNING_SECRET` | yes | the HMAC key the event webhooks to Macro are signed with (secret); the deploy generates it and writes the same value to the harness's Doppler. Locally `run.sh` sets the local Macro stack's value |
 | `CONNECTOR_SECRET_IDS` | hosted | JSON array of Secrets Manager IDs (`connector_outbound::secrets`) |
 | `CONNECTOR_LOCAL_SECRETS_FILE` | local only | the same JSON from a file; refused unless `ENVIRONMENT=local`, never a fallback |
 | `CONNECTOR_CIMD_PARTITIONS` | no | JSON array of 32-hex per-customer CIMD partitions |
@@ -94,7 +95,7 @@ it isn't on `PATH`; the age key is `SOPS_AGE_KEY_FILE`, defaulting to
 `~/.config/connector-dev/age.key` for a file in that directory.
 
 `secrets.example.json` holds obviously fake values in the documented shape:
-an all-zero sealer key, a fake webhook key, and a fake OAuth client
+an all-zero sealer key and a fake OAuth client
 (`fake-<provider>-client-id`) for every definition the catalog check says
 needs one. No definition needs a GitHub App key yet. When a definition is
 added, a boot that stops at the check lists what's missing, one
