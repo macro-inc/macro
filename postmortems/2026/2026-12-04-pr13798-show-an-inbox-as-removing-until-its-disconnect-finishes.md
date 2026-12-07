@@ -19,6 +19,7 @@ paths:
   - "apps/web/src/features/email-compose/browser-test/sender-adapters.tsx"
   - "apps/web/src/features/email-compose/primitives/email-composer.test.ts"
   - "apps/web/src/features/email-compose/primitives/email-composer.ts"
+  - "apps/web/src/features/email-compose/primitives/send-readiness.ts"
   - "apps/web/src/features/email-compose/queries/inbox-source.test.ts"
   - "apps/web/src/features/email-view/components/EmailInboxSelector.tsx"
   - "apps/web/src/features/settings/Email.tsx"

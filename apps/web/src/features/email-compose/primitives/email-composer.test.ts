@@ -91,6 +91,7 @@ describe('standalone compose controller', () => {
         });
         await vi.advanceTimersByTimeAsync(0);
         expect(context.delivery.sendMessage).not.toHaveBeenCalled();
+        expect(context.notices.feedback.failure).toHaveBeenCalledOnce();
         expect(
           root.editor.getEditorState().read(() => $getRoot().getTextContent())
         ).toBe('Keep this authored message');

@@ -1066,7 +1066,8 @@ export function createEmailComposer(props: EmailComposerOptions) {
       }
       // An inbox can leave the usable catalog while persistence is pending.
       // Never let a missing sender become the delivery adapter's default inbox.
-      if (activeInboxId() !== currentLink.id) return;
+      if (activeInboxId() !== currentLink.id)
+        return refuseSend(props.notices, 'inbox-changed');
       // Already sent from another device: the composer was reset mid-save.
       if (session.isStale(epochBeforeSave)) return;
       const expectedLocalVersion = props.delivery.queueActive?.(activeInboxId())
