@@ -279,6 +279,7 @@ describe('board task drafts', () => {
       valueType: 'ENTITY' as const,
       refs: [{ entity_id: 'project', entity_type: 'INITIATIVE' as const }],
     };
+    const presets = new Map<string, Date | null | undefined>();
     for (const { id } of TASK_DUE_DATE_BUCKETS) {
       const draft = taskBoardComposerContext({
         grouping: 'due_date',
@@ -307,11 +308,12 @@ describe('board task drafts', () => {
         draft.initialPropertyValues?.[SYSTEM_PROPERTY_IDS.PROJECT]
       ).toEqual(project);
       expect(draft.visiblePropertyIds).toContain(SYSTEM_PROPERTY_IDS.DUE_DATE);
-      if (id === 'tomorrow') {
-        expect(dueDate.value?.toISOString()).toBe('2025-03-10T04:00:00.000Z');
-      }
-      if (id === 'no_due_date') expect(dueDate.value).toBeNull();
+      presets.set(id, dueDate.value);
     }
+    expect(presets.get('tomorrow')?.toISOString()).toBe(
+      '2025-03-10T04:00:00.000Z'
+    );
+    expect(presets.get('no_due_date')).toBeNull();
   });
 
   it('scopes dated drafts to their local day and timezone', () => {
