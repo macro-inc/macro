@@ -145,7 +145,7 @@ impl<T: TeamService<stripe_sdk_types::StripeSdk>, O: OnboardingRepo, C: ContactL
         self.documents
             .delete_user_items(user)
             .await
-            .into_rootcause()
+            .map_err(|error| Report::new(error).into_dynamic())
             .context("failed to delete user items")?;
         Ok(())
     }
