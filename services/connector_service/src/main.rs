@@ -7,17 +7,18 @@ mod app;
 mod config;
 mod health;
 mod scheduler;
-mod transport_placeholder;
 
 use macro_entrypoint::MacroEntrypoint;
-use rootcause::Report;
+use rootcause::{Report, report};
 
 use crate::config::Config;
 
 #[tokio::main]
 async fn main() -> Result<(), Report> {
-    let config = Config::from_env()?;
-    let settings = config.settings()?;
+    // Before telemetry starts, so the error goes to stderr: printed with its
+    // message, which names the variable.
+    let config = Config::from_env().map_err(|e| report!("{e}"))?;
+    let settings = config.settings().map_err(|e| report!("{e}"))?;
     let telemetry = MacroEntrypoint::new(settings.environment).init();
 
     let result = app::run(settings).await;

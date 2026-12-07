@@ -9,16 +9,13 @@ name = "connector_service"
 path = "src/main.rs"
 
 [dependencies]
-async-trait = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true }
 aws-types = { workspace = true }
 axum = { workspace = true }
-bytes = { workspace = true }
 connector_core = { workspace = true }
 connector_defs = { workspace = true }
 connector_inbound = { workspace = true }
 connector_outbound = { workspace = true }
-http = { workspace = true }
 macro_auth = { workspace = true }
 macro_aws_config = { workspace = true }
 macro_config = { workspace = true }

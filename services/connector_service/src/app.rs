@@ -20,6 +20,7 @@ use connector_outbound::seal::{AesSealer, Sealer};
 use connector_outbound::secrets::{AwsSecrets, DEFAULT_TTL, LocalSecrets, ServiceSecrets};
 use connector_outbound::system::{OsIds, SystemClock};
 use connector_outbound::tokens::JwtMacroTokens;
+use connector_outbound::transport::{ReqwestTransport, TransportConfig};
 use connector_outbound::vault::KmsVault;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use macro_entrypoint::shutdown_signal;
@@ -38,7 +39,6 @@ use tokio_util::task::TaskTracker;
 use crate::config::{SecretsSource, Settings};
 use crate::health::{self, Health};
 use crate::scheduler::{self, DeliverEvents, ExpireSessions, RefreshDue};
-use crate::transport_placeholder::RefusingTransport;
 
 /// Providers whose registered OAuth callback is on the legacy public host
 /// (`ConnectorLegacyPublicUrl`) where a deployment has one: dev's Slack app.
@@ -85,8 +85,7 @@ pub(crate) async fn run(settings: Settings) -> Result<(), Report> {
     let clients = Arc::new(PgClientRegistry::new(pool.clone(), sealer.clone()));
 
     let ports = Ports {
-        // PLACEHOLDER(cprod-transport): the real reqwest transport replaces this.
-        http: Arc::new(RefusingTransport),
+        http: Arc::new(ReqwestTransport::new(TransportConfig::default())?),
         connections: Arc::new(PgConnectionRepo::new(pool.clone())),
         sessions: Arc::new(PgSessionRepo::new(pool.clone(), sealer)),
         vault: Arc::new(vault),
@@ -98,10 +97,6 @@ pub(crate) async fn run(settings: Settings) -> Result<(), Report> {
         clock: clock.clone(),
         ids,
     };
-    tracing::warn!(
-        kind = "transport_placeholder",
-        "no outbound transport wired yet (cprod-transport): every provider call is refused"
-    );
 
     let config = service_config(&settings)?;
     let catalog = Arc::new(DefinitionCatalog::new(
