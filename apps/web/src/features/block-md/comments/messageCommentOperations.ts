@@ -1,5 +1,6 @@
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import {
+  DRAFT_THREAD_ID,
   isDraftThreadId,
   type MessageCommentOperations,
   type ThreadId,
@@ -13,6 +14,7 @@ import { createCallback } from '@solid-primitives/rootless';
 import { useMarkdownDocument } from '../context/markdown-document-context';
 import { isBlockMark } from './blockComments';
 import { useDeleteNewComments } from './commentOperations';
+import type { Mark } from './commentType';
 import {
   useCreateBlockMessageResource,
   useCreateMarkedMessageResource,
@@ -35,6 +37,32 @@ export function useCreateMessageComment(): MessageCommentOperations['createComme
   const setActiveThread = (v: ThreadId | null) =>
     setCommentState('activeCommentThread', v);
 
+  /**
+   * A failed send rolls back its optimistic discussion; the draft comes back
+   * so it can be sent again, unless another draft has opened meanwhile.
+   */
+  const restoreBlockDraft = (draftMark: Mark) => {
+    const otherDraft = Object.values(marks).some(
+      (mark) => mark && !mark.existsOnServer && mark.id !== draftMark.id
+    );
+    if (otherDraft) {
+      if (!marks[draftMark.id]?.existsOnServer)
+        setMarks(draftMark.id, undefined);
+      return;
+    }
+    setMarks(draftMark.id, {
+      ...draftMark,
+      existsOnServer: false,
+      isDraft: true,
+      thread: undefined,
+    });
+    setActiveThread(DRAFT_THREAD_ID);
+    state.editor.md.editor?.dispatchCommand(
+      SELECT_BLOCK_COMMENT_COMMAND,
+      draftMark.id
+    );
+  };
+
   return createCallback(async (info) => {
     const editor = state.editor.md.editor;
     analytics.track('comment_create', { blockType: 'md' });
@@ -55,15 +83,42 @@ export function useCreateMessageComment(): MessageCommentOperations['createComme
     // A block discussion has no mark in the document to publish or commit.
     const blockMark = marks[anchorId];
     if (isBlockMark(blockMark)) {
-      const response = await createBlockMessage(
-        blockMark.block,
-        message.content,
-        message.mentions,
-        message.attachments
-      );
-      setActiveThread(response.id);
-      editor?.dispatchCommand(SELECT_BLOCK_COMMENT_COMMAND, anchorId);
-      deleteNewComments();
+      const draftMark: Mark = {
+        ...blockMark,
+        markNodes: { ...blockMark.markNodes },
+        block: { ...blockMark.block },
+      };
+      // While it posts, choosing Comment on the block opens a new draft
+      // instead of this one. The send shows the discussion optimistically
+      // under the draft's id.
+      setMarks(anchorId, 'isDraft', false);
+      let response: Awaited<ReturnType<typeof createBlockMessage>>;
+      try {
+        response = await createBlockMessage(
+          draftMark.block!,
+          message.content,
+          message.mentions,
+          message.attachments
+        );
+      } catch (error) {
+        restoreBlockDraft(draftMark);
+        throw error;
+      }
+      // A draft opened, or another discussion chosen, while this one posted
+      // keeps the selection.
+      const active = commentState.activeCommentThread;
+      const movedOn =
+        (active !== null && active !== threadId && active !== response.id) ||
+        (active === threadId &&
+          threads[threadId] !== undefined &&
+          threads[threadId]?.anchorId !== anchorId);
+      // The posted discussion takes the draft's place once it loads.
+      if (marks[anchorId] && !marks[anchorId].existsOnServer)
+        setMarks(anchorId, undefined);
+      if (!movedOn) {
+        setActiveThread(response.id);
+        editor?.dispatchCommand(SELECT_BLOCK_COMMENT_COMMAND, anchorId);
+      }
       return response;
     }
 
