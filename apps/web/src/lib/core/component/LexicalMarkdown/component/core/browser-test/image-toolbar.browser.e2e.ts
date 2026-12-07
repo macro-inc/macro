@@ -24,6 +24,17 @@ async function openFixture(page: Page) {
   return { editor, image };
 }
 
+type Box = { x: number; y: number; width: number; height: number };
+
+function overlaps(a: Box, b: Box) {
+  return (
+    a.y < b.y + b.height &&
+    b.y < a.y + a.height &&
+    a.x < b.x + b.width &&
+    b.x < a.x + a.width
+  );
+}
+
 async function savedMarkdown(page: Page) {
   await page.getByRole('button', { name: 'Save' }).click();
   return (await page.getByTestId('saved-markdown').textContent()) ?? '';
@@ -116,9 +127,27 @@ test('the More menu copies a link to the image in an opened document', async ({
   await image.click();
   await toolbar.getByRole('button', { name: 'More image actions' }).click();
   await page.getByRole('menuitem', { name: 'Copy link' }).click();
+  // The id the editor keeps for the image node, from its serialized state.
+  const imageNodeId = await page
+    .getByRole('textbox', { name: 'Document' })
+    .evaluate((root) => {
+      type Serialized = {
+        type: string;
+        $?: { id?: string };
+        children?: Serialized[];
+      };
+      const editor = Reflect.get(root, '__lexicalEditor');
+      const state: { root: Serialized } = editor.getEditorState().toJSON();
+      const find = (node: Serialized): string | undefined =>
+        node.type === 'image'
+          ? node.$?.id
+          : node.children?.map(find).find(Boolean);
+      return find(state.root);
+    });
+  expect(imageNodeId).toBeTruthy();
   await expect
     .poll(() => page.evaluate(() => navigator.clipboard.readText()))
-    .toMatch(/\/app\/md\/image-toolbar-doc\?node_id=[\w-]+$/);
+    .toMatch(new RegExp(`/app/md/image-toolbar-doc\\?node_id=${imageNodeId}$`));
 });
 
 test('the alt text popover leaves the picture visible', async ({

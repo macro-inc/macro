@@ -55,7 +55,10 @@ import {
   useContext,
 } from 'solid-js';
 import { match } from 'ts-pattern';
-import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
+import {
+  isWrapperWithIds,
+  LexicalWrapperContext,
+} from '../../context/LexicalWrapperContext';
 import { DRAG_DATA_FORMAT } from '../../plugins/draggable-block/draggableBlockPlugin';
 import {
   $upgradeDSSMediaUrl,
@@ -105,7 +108,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   const [editable, setEditable] = createSignal(editor()?.isEditable() ?? false);
   const canEdit = () => interactable() && editable();
   // The opened document, which both the document view and the legacy block
-  // provide; a channel or a preview has none, and so no link to the image.
+  // provide.
   const markdownDocument = useMaybeMarkdownDocument();
 
   const [viewerOpen, setViewerOpen] = createSignal(false);
@@ -342,9 +345,14 @@ export function MarkdownImage(props: ImageDecoratorProps) {
     return response.blob();
   };
 
+  // The opened document's own editor: only it keeps node ids the document
+  // resolves. A version in history, a comment or a channel has none.
+  const inDocumentEditor = () =>
+    markdownDocument !== undefined && isWrapperWithIds(lexicalWrapper);
+
   const linkedDocumentId = () => {
-    if (markdownDocument?.kind() !== 'document') return undefined;
-    return markdownDocument.documentId();
+    if (!inDocumentEditor()) return;
+    return markdownDocument?.documentId();
   };
 
   // Read when copying, so the link carries the node's id as it is then.
