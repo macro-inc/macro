@@ -1,6 +1,10 @@
 import type { Connector, ConnectorStatus } from '@queries/connectors';
 import { describe, expect, it } from 'vitest';
-import { capabilityFor, toConnectionsModel } from './model';
+import {
+  capabilityFor,
+  connectedAccountStatus,
+  toConnectionsModel,
+} from './model';
 
 function app(
   slug: string,
@@ -112,5 +116,41 @@ describe('toConnectionsModel', () => {
     expect(model.leftovers).toEqual([
       expect.objectContaining({ kind: 'server', title: 'Linear' }),
     ]);
+  });
+});
+
+describe('connectedAccountStatus', () => {
+  it('names the account a connected app is signed in to', () => {
+    const model = toConnectionsModel([
+      app('linear', 'connected', { accountLabel: 'someone@example.com' }),
+      app('stripe', 'connected', { accountLabel: 'Acme workspace' }),
+    ]);
+    const linear = capabilityFor(model, 'linear');
+    const stripe = model.leftovers[0];
+
+    expect(
+      connectedAccountStatus(linear?.status ?? 'off', linear?.accountLabel)
+    ).toBe('Connected · someone@example.com');
+    expect(
+      stripe.kind === 'app' &&
+        connectedAccountStatus(stripe.status, stripe.accountLabel)
+    ).toBe('Connected · Acme workspace');
+  });
+
+  it('keeps the plain word without an account or a working connection', () => {
+    const model = toConnectionsModel([
+      app('linear', 'connected', { accountLabel: null }),
+      app('notion', 'needsReauth', { accountLabel: 'someone@example.com' }),
+    ]);
+    const linear = capabilityFor(model, 'linear');
+    const notion = capabilityFor(model, 'notion');
+
+    expect(linear?.accountLabel).toBeUndefined();
+    expect(
+      connectedAccountStatus(linear?.status ?? 'off', linear?.accountLabel)
+    ).toBeUndefined();
+    expect(
+      connectedAccountStatus(notion?.status ?? 'off', notion?.accountLabel)
+    ).toBeUndefined();
   });
 });

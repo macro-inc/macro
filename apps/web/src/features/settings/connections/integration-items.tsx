@@ -41,6 +41,7 @@ import {
   CURATED_AI,
   type CuratedAiProvider,
   capabilityFor,
+  connectedAccountStatus,
 } from './model';
 import { providerIcon } from './provider-meta';
 import { useConnectionsView } from './view-state';
@@ -420,6 +421,10 @@ export function useAgentProviderItem(
     categories: AGENT_PROVIDER_CATEGORIES[provider],
     get status() {
       return status();
+    },
+    get statusLabel() {
+      const held = capabilityFor(model(), provider);
+      return held && connectedAccountStatus(held.status, held.accountLabel);
     },
     Actions,
   };

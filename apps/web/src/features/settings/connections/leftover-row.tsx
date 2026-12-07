@@ -23,7 +23,7 @@ import {
   IntegrationListRow,
   type IntegrationStatus,
 } from './integrations-list';
-import type { Leftover } from './model';
+import { connectedAccountStatus, type Leftover } from './model';
 
 /** Apps read as agent tools; servers added by URL are custom. */
 export function leftoverCategories(leftover: Leftover): string[] {
@@ -243,6 +243,11 @@ export function LeftoverRow(props: { leftover: Leftover }) {
         props.leftover.kind === 'server'
           ? 'Sign in required'
           : 'Reconnect required'
+      )
+      .with('connected', (status) =>
+        props.leftover.kind === 'app'
+          ? connectedAccountStatus(status, props.leftover.accountLabel)
+          : undefined
       )
       .otherwise(() => undefined);
 

@@ -20,6 +20,8 @@ export type Capability = {
   outcome: string;
   /** The connection's display name. */
   account: string;
+  /** The vendor account it is signed in to (an email or workspace). */
+  accountLabel?: string;
   status: CapabilityStatus;
   /** Its connector key, `app/{provider}`. */
   key: string;
@@ -48,6 +50,8 @@ export type Leftover =
       appSlug: string;
       status: CapabilityStatus;
       importAvailable: boolean;
+      /** The vendor account it is signed in to (an email or workspace). */
+      accountLabel?: string;
     };
 
 export type ConnectionsModel = {
@@ -93,6 +97,18 @@ function capabilityStatus(status: ConnectorStatus): CapabilityStatus {
     .exhaustive(() => 'not-connected' as const);
 }
 
+/**
+ * The row's status text for a connected app signed in to `accountLabel`
+ * ("Connected · someone@example.com"); `undefined` keeps the default word.
+ */
+export function connectedAccountStatus(
+  status: CapabilityStatus,
+  accountLabel: string | undefined
+): string | undefined {
+  if (status !== 'connected' || !accountLabel) return undefined;
+  return `Connected · ${accountLabel}`;
+}
+
 const parseUrl = Result.fromThrowable(
   (url: string) => new URL(url),
   () => ({ kind: 'invalid-url' as const })
@@ -136,6 +152,7 @@ export function toConnectionsModel(
             title: CURATED_AI[target.slug].title,
             outcome: CURATED_AI[target.slug].outcome,
             account: connector.name,
+            accountLabel: connector.accountLabel ?? undefined,
             status,
             key: connector.key,
             importAvailable: connector.importAvailable,
@@ -150,6 +167,7 @@ export function toConnectionsModel(
           appSlug: target.slug,
           status,
           importAvailable: connector.importAvailable,
+          accountLabel: connector.accountLabel ?? undefined,
         });
       })
       .exhaustive();

@@ -251,7 +251,8 @@ export function IntegrationListRow(props: {
         <Show when={dotState()}>
           {(state) => <StatusDot state={state()} />}
         </Show>
-        <span>{word() ?? '—'}</span>
+        {/* The word can name the account (an email). */}
+        <span class="ph-no-capture">{word() ?? '—'}</span>
       </div>
       <div role="cell" class="flex shrink-0 items-center justify-end gap-1">
         {props.children}

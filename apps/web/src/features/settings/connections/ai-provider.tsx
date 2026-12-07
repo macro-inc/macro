@@ -64,10 +64,13 @@ export function AiProviderPage(props: {
   const row = () => capabilityFor(props.model, props.provider);
   const status = () => row()?.status ?? 'not-connected';
   const indicator = () => statusIndicator(status());
-  // The connection's own name, when it says more than the app's.
+  // The account it is signed in to, and the connection's own name when it
+  // says more than the app's.
   const facts = () => {
     const account = row()?.account;
-    return account && account !== copy.title ? account : undefined;
+    const named = account && account !== copy.title ? account : undefined;
+    const shown = [row()?.accountLabel, named].filter(Boolean);
+    return shown.length > 0 ? shown.join(' · ') : undefined;
   };
   const update = useUpdateConnectorMutation();
   const remove = useRemoveConnectorMutation();
