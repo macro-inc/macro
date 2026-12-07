@@ -57,12 +57,12 @@ viewer-and-organizer case rendered no list and only the restriction text.
 
 ## Fix
 
-`ComposerRow` keeps the icon in its own column and the value's control, fill
-and hover in the value column; a two-line control reports itself so the icon
-stays on its first line, and resets when it unmounts. The four calendar
-settings use a row trigger across the value column with no fill at rest. The composer lists and
-counts `shownComposerGuests` (the chosen guests plus the viewer's own row)
-without changing what a save sends, under one short note.
+`ComposerRow` keeps the icon in its own column and the value's control, fill and
+hover in the value column; a two-line control reports itself so the icon stays on
+its first line, and resets when it unmounts. The four calendar settings use a row
+trigger across the value column with no fill at rest. The composer lists and counts
+`shownComposerGuests` (the chosen guests plus the viewer's own row) without changing
+what a save sends, under one short note.
 
 ## How it was found
 
