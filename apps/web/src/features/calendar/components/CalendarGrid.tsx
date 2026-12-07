@@ -73,8 +73,10 @@ import {
 import { isSameLocalDate } from '../utils/calendar-date';
 import {
   type CalendarEventTimeChange,
+  type CalendarEventTimeLock,
   calendarEventRenderId,
   calendarEventRenderIds,
+  calendarEventTimeLock,
 } from '../utils/event-interaction';
 import { dayDraftSelectionPlugin } from '../utils/fullcalendar-day-draft';
 import {
@@ -91,6 +93,7 @@ import { TIME_GRID_OPENING_SCROLL_TIME } from '../utils/time-grid-scroller';
 import { mergeWorkingLocationEvents } from '../utils/working-location-events';
 import { DayDraftContent } from './DayDraftContent';
 import { EventContent } from './EventContent';
+import { LockedEventDragFeedback } from './LockedEventDragFeedback';
 import {
   SessionBlockContent,
   SessionDragPreview,
@@ -112,6 +115,11 @@ const TASK_DUE_RANK = 'taskDueRank';
  * and only they carry it.
  */
 const EVENT_ORDER = `-${TASK_DUE_RANK},start,-duration,allDay,title`;
+/**
+ * How long a finger holds an event before it lifts to move, FullCalendar's
+ * default, shared with the lift of an event that won't move.
+ */
+const EVENT_LONG_PRESS_MS = 1000;
 
 function setCalendarEventColor(el: HTMLElement, event: CalendarEvent) {
   for (const [name, value] of Object.entries(
@@ -375,6 +383,7 @@ function CalendarGridHost(props: {
   initialScrollTop?: number;
   eventElements: Map<string, HTMLElement>;
   chipMounts: Accessor<undefined>;
+  lockOf: (chip: HTMLElement) => CalendarEventTimeLock | undefined;
   children?: CalendarGridProps['children'];
 }) {
   const calendar = useFullCalendar();
@@ -405,6 +414,11 @@ function CalendarGridHost(props: {
           class="calendar-view-host size-full min-w-0 min-h-0 overflow-hidden"
         />
       </div>
+      <LockedEventDragFeedback
+        host={element()}
+        lockOf={props.lockOf}
+        longPressDelay={EVENT_LONG_PRESS_MS}
+      />
       {props.children?.(handle)}
     </>
   );
@@ -605,6 +619,19 @@ export function CalendarGrid(props: CalendarGridProps) {
         ]
       : []),
   ]);
+  // Only a grid that moves events explains why one won't; the composer's
+  // preview is left alone, as it is on click.
+  const timeLockOf = (chip: HTMLElement) => {
+    if (
+      !props.onEventTimeChange ||
+      chip.classList.contains('fc-event-draggable')
+    )
+      return undefined;
+    const id = chipEventIds.get(chip);
+    if (id === undefined || id === props.composerPreviewId) return undefined;
+    const event = eventByRenderId(id);
+    return event ? calendarEventTimeLock(event) : undefined;
+  };
   const handleEventClick = ({ el, event, jsEvent }: EventClickArg) => {
     jsEvent.preventDefault();
     if (
@@ -705,6 +732,7 @@ export function CalendarGrid(props: CalendarGridProps) {
           });
       }}
       eventResizableFromStart
+      eventLongPressDelay={EVENT_LONG_PRESS_MS}
       eventDragStart={handleEventInteractionStart}
       eventDragStop={handleEventInteractionStop}
       eventDrop={(change) =>
@@ -902,6 +930,7 @@ export function CalendarGrid(props: CalendarGridProps) {
         initialScrollTop={props.initialScrollTop}
         eventElements={eventElements}
         chipMounts={chipMounts}
+        lockOf={timeLockOf}
         children={props.children}
       />
     </FullCalendar.Root>
