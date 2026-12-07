@@ -1,5 +1,6 @@
 import '@app/index.css';
 import { createNotificationSource } from '@app/features/notifications/notification-source';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
@@ -13,6 +14,7 @@ import type {
   QuickAccessList,
 } from '@core/context/quickAccess/types';
 import { UserContextProvider } from '@core/context/user';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createBlockOrchestrator } from '@core/orchestrator';
 import { useListKeyBindings } from '@core/util/useListKeyBindings';
 import { Property } from '@property';
@@ -240,6 +242,8 @@ function Fixture() {
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Fixture root missing');
+document.documentElement.dataset.touchDevice = String(isTouchDevice());
+applyTheme('Macro Light');
 render(
   () => (
     <QueryClientProvider client={queryClient}>
