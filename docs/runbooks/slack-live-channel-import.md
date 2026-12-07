@@ -1,5 +1,10 @@
 # Live Slack channel import: MCP contract investigation
 
+> **Superseded.** Pipedream has been removed from Macro: Slack import moves to
+> Slack's REST API through the connector service. This page is the record of
+> the Pipedream-era investigation, kept for its findings about Slack's data;
+> its commands and code paths no longer exist.
+
 ## Purpose and evidence status
 
 This contract supports importing the names and matched participants of selected

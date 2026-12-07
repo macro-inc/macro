@@ -2,8 +2,8 @@
 
 ## What it is
 
-Importers that bring work from other tools into Macro through Pipedream-
-connected providers: the shared import pipeline (`import`), its provider
+Importers that bring work from other tools into Macro through the user's
+connected apps (`crates/integrations/connectors`): the shared import pipeline (`import`), its provider
 importers (Asana, Attio, ClickUp, Google Drive, HubSpot, Jira, Linear, Notion)
 and the import tracker.
 
@@ -34,9 +34,16 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`import_notion`](import_notion/AGENTS.md) | Part of the Notion import feature. |
 | [`import_notion/core`](import_notion/core/AGENTS.md) (package `import_notion_core`) | Part of `import_notion`: the domain: models, ports and services. No I/O. |
 | [`import_notion/outbound`](import_notion/outbound/AGENTS.md) (package `import_notion_outbound`) | Part of `import_notion`: the outbound adapters behind the core's ports: storage, queues and external clients. |
-| [`import_tracker`](import_tracker/AGENTS.md) | Shared read-only issue tracker contracts and Pipedream transport. |
+| [`import_tracker`](import_tracker/AGENTS.md) | Shared read-only issue tracker contracts and the paced transport over a connection's API. |
 | [`import_tracker/core`](import_tracker/core/AGENTS.md) (package `import_tracker_core`) | Part of `import_tracker`: the domain: models, ports and services. No I/O. |
 | [`import_tracker/outbound`](import_tracker/outbound/AGENTS.md) (package `import_tracker_outbound`) | Part of `import_tracker`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+
+## Notes
+
+- An importer reads an app's REST API only through a connection that counts
+  with API access. Until the connector service lists REST definitions for
+  Asana, Attio, ClickUp and HubSpot (it lists them as MCP only, or not at
+  all), those importers report the app as not connected.
 
 ## Recipes
 

@@ -1,7 +1,7 @@
 # crates/importers
 
-Importers that bring work from other tools into Macro through Pipedream-
-connected providers: the shared import pipeline (`import`), its provider
+Importers that bring work from other tools into Macro through the user's
+connected apps (`crates/integrations/connectors`): the shared import pipeline (`import`), its provider
 importers (Asana, Attio, ClickUp, Google Drive, HubSpot, Jira, Linear, Notion)
 and the import tracker.
 

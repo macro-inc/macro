@@ -9,7 +9,7 @@ which renders the real card and dialog over in-memory connections.
   before every app imported with the agent, so Notion's row still reads as a
   native import.
 
-Live Pipedream authorization and agent imports are not shown: the hosted dev
+Live hosted authorization and agent imports are not shown: the hosted dev
 connection requires a signed-in account.
 
 - [Trailer](trailer.mp4): a 21-second walkthrough of the import cards, the Files
