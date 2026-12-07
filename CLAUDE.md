@@ -64,6 +64,7 @@ root. `python3 checks/run.py` verifies placement and boundaries.
 - Never `git stash` (shared across sessions). Use `\cd` instead of `cd`. Treat
   hosted dev data as real; `.cursor/*.sh` is Cursor Cloud only. Verify memory
   against code.
+- Use `just` to build, check, and test with telemetry.
 
 ## Before handing off
 

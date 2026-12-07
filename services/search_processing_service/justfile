@@ -4,7 +4,7 @@ deploy-dev:
   just ci::deploy-dev search-processing-service
 
 check:
-  SQLX_OFFLINE=true cargo check
+  SQLX_OFFLINE=true mj --name search-processing-service-check -- cargo check
 
 run-local:  
   cargo run

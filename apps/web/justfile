@@ -190,7 +190,7 @@ bundle mode:
     bun scripts/cache-wasm/cli.ts precompress --wasm src/lib/graphql-cache/wasm/cache_wasm_bg.wasm --out "$sidecar" &
     precompress=$!
     trap 'kill "$precompress" 2>/dev/null || true' EXIT
-    MODE="$1" NODE_ENV=production NODE_OPTIONS="{{node_heap}}" bun run --bun build
+    MODE="$1" NODE_ENV=production NODE_OPTIONS="{{node_heap}}" mj --name web-bundle -- bun run --bun build
     wait "$precompress" || echo "precompressing the cache WASM failed; package-dist compresses it instead" >&2
     trap - EXIT
     bun scripts/cache-wasm/cli.ts package-dist --dist dist --precompressed "$sidecar"
@@ -203,7 +203,7 @@ bundle mode:
 [private]
 build-tauri: build-wasm
     printf production > tauri/src-tauri/.macro-tauri-env
-    MODE=production NODE_ENV=production NODE_OPTIONS="{{node_heap}}" bun run --bun build
+    MODE=production NODE_ENV=production NODE_OPTIONS="{{node_heap}}" mj --name web-build-tauri -- bun run --bun build
     bun scripts/cache-wasm/cli.ts package-dist --dist dist
     bun scripts/cache-wasm/cli.ts remove-sidecar --dist dist
     find dist -type f -name '*.map' -delete
@@ -214,7 +214,7 @@ build-tauri: build-wasm
 [private]
 build-tauri-dev: build-cache-wasm build-agent-fold-wasm
     printf development > tauri/src-tauri/.macro-tauri-env
-    MODE=development NODE_ENV=production NODE_OPTIONS="{{node_heap}}" bun run --bun build
+    MODE=development NODE_ENV=production NODE_OPTIONS="{{node_heap}}" mj --name web-build-tauri-dev -- bun run --bun build
     bun scripts/cache-wasm/cli.ts package-dist --dist dist
     bun scripts/cache-wasm/cli.ts remove-sidecar --dist dist
     find dist -type f -name '*.map' -delete
@@ -246,42 +246,42 @@ test-watch:
 # The Linux dev shell points LD_LIBRARY_PATH at Nix libraries, which Playwright's
 # system-glibc Chromium can't load; Nix binaries find theirs through RPATH.
 test-signup-browser *ARGS:
-    env -u LD_LIBRARY_PATH bunx playwright test --config src/features/onboarding/browser-test/playwright.config.ts {{ARGS}}
-    env -u LD_LIBRARY_PATH bunx playwright test --config src/features/auth/browser-test/playwright.config.ts {{ARGS}}
+    env -u LD_LIBRARY_PATH mj --name web-test-signup-browser-onboarding -- bunx playwright test --config src/features/onboarding/browser-test/playwright.config.ts {{ARGS}}
+    env -u LD_LIBRARY_PATH mj --name web-test-signup-browser-auth -- bunx playwright test --config src/features/auth/browser-test/playwright.config.ts {{ARGS}}
 
 # Menus in every interface language, failing on clipped labels. Same
 # LD_LIBRARY_PATH caveat as the sign-up browser tests above.
 test-i18n-browser *ARGS:
-    env -u LD_LIBRARY_PATH bunx playwright test --config src/lib/i18n/browser-test/playwright.config.ts {{ARGS}}
+    env -u LD_LIBRARY_PATH mj --name web-test-i18n-browser -- bunx playwright test --config src/lib/i18n/browser-test/playwright.config.ts {{ARGS}}
 
 # Database grid layout under remote presence, in Chromium. Same
 # LD_LIBRARY_PATH caveat as the sign-up browser tests above.
 test-database-browser *ARGS:
-    env -u LD_LIBRARY_PATH bunx playwright test --config src/features/database/browser-test/playwright.config.ts {{ARGS}}
+    env -u LD_LIBRARY_PATH mj --name web-test-database-browser -- bunx playwright test --config src/features/database/browser-test/playwright.config.ts {{ARGS}}
 
 # Event details placement and guest editors on desktop and phone, and the
 # phone hour gutter at the current time, in Chromium over preview adapters.
 # Same LD_LIBRARY_PATH caveat as the sign-up browser tests above.
 test-calendar-details-browser *ARGS:
-    env -u LD_LIBRARY_PATH bunx playwright test --config src/features/calendar-view/browser-test/playwright.config.ts {{ARGS}}
+    env -u LD_LIBRARY_PATH mj --name web-test-calendar-details-browser -- bunx playwright test --config src/features/calendar-view/browser-test/playwright.config.ts {{ARGS}}
 
 # The agent screen viewer's layouts and the agent DM's top bar, in Chromium
 # over a stand-in transport and stubbed queries. Same LD_LIBRARY_PATH caveat as
 # the sign-up browser tests above.
 test-agent-screen-browser *ARGS:
-    env -u LD_LIBRARY_PATH bunx playwright test --config src/features/agent-screen/browser-test/playwright.config.ts {{ARGS}}
+    env -u LD_LIBRARY_PATH mj --name web-test-agent-screen-browser -- bunx playwright test --config src/features/agent-screen/browser-test/playwright.config.ts {{ARGS}}
 
 # The presentation editor over the real pptx engine wasm and corpus decks, and
 # its collaboration over the sync Worker in Miniflare, in Chromium. Builds the
 # engine and the Worker first when their sources changed. Same LD_LIBRARY_PATH
 # caveat as the sign-up browser tests above.
 test-pptx-browser *ARGS: ensure-pptx-engine-wasm ensure-sync-worker
-    env -u LD_LIBRARY_PATH bunx playwright test --config src/features/block-pptx/browser-test/playwright.config.ts {{ARGS}}
+    env -u LD_LIBRARY_PATH mj --name web-test-pptx-browser -- bunx playwright test --config src/features/block-pptx/browser-test/playwright.config.ts {{ARGS}}
 
 # Optimistic mutations through the real worker/WASM cache in Chromium. Same
 # LD_LIBRARY_PATH caveat as the sign-up browser tests above.
 test-functional *ARGS:
-    env -u LD_LIBRARY_PATH bunx playwright test --config tests/functional/playwright.config.ts {{ARGS}}
+    env -u LD_LIBRARY_PATH mj --name web-test-functional -- bunx playwright test --config tests/functional/playwright.config.ts {{ARGS}}
 
 # The channels suite (tests/channels-e2e/README.md) in Chromium against a
 # running local stack instance, whose address is read from the instance. Seed
@@ -294,20 +294,20 @@ test-channels-e2e instance *ARGS:
     # Assigned before it is exported: `export X=$(...)` hides a failure.
     proxy=$(jq -er .proxy_url <<<"$status")
     export CHANNELS_E2E_STACK_URL="$proxy"
-    env -u LD_LIBRARY_PATH bunx playwright test --config tests/channels-e2e/playwright.config.ts {{ARGS}}
+    env -u LD_LIBRARY_PATH mj --name web-test-channels-e2e -- bunx playwright test --config tests/channels-e2e/playwright.config.ts {{ARGS}}
 
 # The bundle the email browser suite serves (tests/email-e2e): every service on
 # the page's own origin, where the suite's front proxies to the email stack.
 # Suggestions are off: they are on in a development build only, and replace
 # the suggested actions of Home that the suite covers.
 build-email-e2e: build-wasm
-    MODE=development NODE_ENV=production VITE_LOCAL_SERVERS=ALL VITE_LOCAL_BACKEND_ORIGIN=same-origin VITE_LOCAL_ONLY=true VITE_ENABLE_GRAPHQL_SOUP=true VITE_ENABLE_INBOX_RESYNC=true VITE_ENABLE_SUGGESTIONS=false VITE_ENABLE_BROWSER_OTEL=false NODE_OPTIONS="{{node_heap}}" bun run --bun build
+    MODE=development NODE_ENV=production VITE_LOCAL_SERVERS=ALL VITE_LOCAL_BACKEND_ORIGIN=same-origin VITE_LOCAL_ONLY=true VITE_ENABLE_GRAPHQL_SOUP=true VITE_ENABLE_INBOX_RESYNC=true VITE_ENABLE_SUGGESTIONS=false VITE_ENABLE_BROWSER_OTEL=false NODE_OPTIONS="{{node_heap}}" mj --name web-build-email-e2e -- bun run --bun build
 
 # The built app in Chromium against the email stack; the root
 # `just email-e2e-browser` builds what this needs. Same LD_LIBRARY_PATH caveat
 # as the sign-up browser tests above.
 test-email-e2e-browser *ARGS:
-    env -u LD_LIBRARY_PATH bunx playwright test --config tests/email-e2e/playwright.config.ts {{ARGS}}
+    env -u LD_LIBRARY_PATH mj --name web-test-email-e2e-browser -- bunx playwright test --config tests/email-e2e/playwright.config.ts {{ARGS}}
 
 # The same suite on a running local stack instance (tests/email-e2e/README.md,
 # "The full-stack tier"); the root `just email-e2e-full-stack` starts the
@@ -361,7 +361,7 @@ test-email-e2e-full-stack instance *ARGS:
         export IMAP_LAB_IMAPS_PORT="$imaps"
         export EMAIL_E2E_STACK_MAILPIT_URL="http://localhost:$mailpit"
     fi
-    env -u LD_LIBRARY_PATH bunx playwright test --config tests/email-e2e/playwright.config.ts {{ARGS}}
+    env -u LD_LIBRARY_PATH mj --name web-test-email-e2e-full-stack -- bunx playwright test --config tests/email-e2e/playwright.config.ts {{ARGS}}
 
 # The coverage ledger of the email UI, from the last run of the browser suite
 # (tests/email-e2e/ledger/README.md). Reports only; `--enforce` fails on a
@@ -389,7 +389,7 @@ test-email-fixtures-browser *ARGS:
             echo "no test matches: $config $files" >&2
             exit 1
         fi
-        env -u LD_LIBRARY_PATH bunx playwright test --config "$config" $files --grep-invert @known-bug --retries 2 {{ARGS}} < /dev/null
+        env -u LD_LIBRARY_PATH mj --name web-test-email-fixtures-browser -- bunx playwright test --config "$config" $files --grep-invert @known-bug --retries 2 {{ARGS}} < /dev/null
     done <<'SUITES'
     src/features/email-compose/browser-test/playwright.config.ts -g alias.does.not.make|already-sent.background.save|sends.its.newest.text.once|sends.the.newest.text.once
     src/features/email-compose/browser-test/playwright.app.config.ts recipient-commit.app
@@ -404,11 +404,11 @@ test-email-fixtures-browser *ARGS:
     SUITES
 
 test-email-rendering:
-    bun run --cwd ../../packages/email-renderer test
-    bun run --cwd ../../packages/email-renderer test:browser
+    mj --name web-test-email-rendering-node -- bun run --cwd ../../packages/email-renderer test
+    mj --name web-test-email-rendering-browser -- bun run --cwd ../../packages/email-renderer test:browser
 
 test-email-rendering-update:
-    bun run --cwd ../../packages/email-renderer test:browser --update-snapshots
+    mj --name web-test-email-rendering-update -- bun run --cwd ../../packages/email-renderer test:browser --update-snapshots
 
 preview-prod:
     MODE=production NODE_ENV=production bun run preview:prod
@@ -423,7 +423,7 @@ storybook:
     cd src/components/ui && bun run storybook
 
 build-storybook:
-    cd src/components/ui && bun run build-storybook
+    cd src/components/ui && mj --name web-build-storybook -- bun run build-storybook
 
 java-build:
     bun scripts/createBackend.js
@@ -465,18 +465,18 @@ cycles-ci:
 # cache-wasm version (schema or engine changes alter the wasm without a bump).
 # cached-wasm-build.sh reuses an earlier build only when its inputs match.
 build-cache-wasm:
-    scripts/cached-wasm-build.sh cache-wasm {{justfile_directory()}}/src/lib/graphql-cache/wasm -- env CARGO_TARGET_DIR="{{cache_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/local_cache/cache_wasm --target web --release --out-dir {{justfile_directory()}}/src/lib/graphql-cache/wasm
+    mj --name web-build-cache-wasm -- scripts/cached-wasm-build.sh cache-wasm {{justfile_directory()}}/src/lib/graphql-cache/wasm -- env CARGO_TARGET_DIR="{{cache_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/local_cache/cache_wasm --target web --release --out-dir {{justfile_directory()}}/src/lib/graphql-cache/wasm
 
 # Build the production browser harness served by Vite preview.
 build-cache-wasm-browser-production: build-cache-wasm build-cache-wasm-browser-test-hooks
-    bunx --bun vite build --config src/lib/graphql-cache/worker/browser-test/vite.config.ts
+    mj --name web-build-cache-wasm-browser-production -- bunx --bun vite build --config src/lib/graphql-cache/worker/browser-test/vite.config.ts
     bun scripts/cache-wasm/cli.ts package-dist --dist src/lib/graphql-cache/worker/browser-test/.dist-production
 
 # Build the separate destructive-hook WASM used only by cache recovery tests.
 # Its distinct name keeps it outside the one-production-cache-WASM deploy gate.
 [private]
 build-cache-wasm-browser-test-hooks:
-    CARGO_TARGET_DIR="{{cache_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/local_cache/cache_wasm \
+    CARGO_TARGET_DIR="{{cache_wasm_target}}" mj --name web-build-cache-wasm-browser-test-hooks -- wasm-pack build {{justfile_directory()}}/../../crates/local_cache/cache_wasm \
       --target web --release \
       --out-name cache_wasm_browser_test_hooks \
       --out-dir {{justfile_directory()}}/src/lib/graphql-cache/wasm-browser-test \
@@ -485,21 +485,21 @@ build-cache-wasm-browser-test-hooks:
 # Exercise development and production asset URLs, lazy election, MIME,
 # fresh-scope startup, DB-ready, first-ready, and linear-memory budgets.
 test-cache-wasm-browser:
-    bunx --bun playwright test --config src/lib/graphql-cache/worker/browser-test/playwright.config.ts --project chromium --project firefox
-    bunx --bun playwright test --config src/lib/queries/soup/graphql/browser-test/playwright.config.ts --project chromium
-    bunx --bun playwright test --config src/lib/graphql-cache/worker/browser-test/playwright.production.config.ts --project chromium-production --project firefox-production
+    mj --name web-test-cache-wasm-browser-worker -- bunx --bun playwright test --config src/lib/graphql-cache/worker/browser-test/playwright.config.ts --project chromium --project firefox
+    mj --name web-test-cache-wasm-browser-soup -- bunx --bun playwright test --config src/lib/queries/soup/graphql/browser-test/playwright.config.ts --project chromium
+    mj --name web-test-cache-wasm-browser-production -- bunx --bun playwright test --config src/lib/graphql-cache/worker/browser-test/playwright.production.config.ts --project chromium-production --project firefox-production
 
 # Local profiling build: retain Rust symbols and DWARF source locations so an
 # exported Firefox profile can be symbolicated back to Rust files and lines.
 # This overwrites the gitignored release wasm package and is intentionally not
 # used by application or CI builds.
 build-cache-wasm-profile:
-    CARGO_TARGET_DIR="{{cache_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/local_cache/cache_wasm --target web --profile cache-wasm-profiling --out-dir {{justfile_directory()}}/src/lib/graphql-cache/wasm
+    CARGO_TARGET_DIR="{{cache_wasm_target}}" mj --name web-build-cache-wasm-profile -- wasm-pack build {{justfile_directory()}}/../../crates/local_cache/cache_wasm --target web --profile cache-wasm-profiling --out-dir {{justfile_directory()}}/src/lib/graphql-cache/wasm
 
 # Build the agent-fold wasm module into src/lib/core/agent-fold/wasm
 # (gitignored). The wrapper links the inbound layer's wasm-bindgen exports.
 build-agent-fold-wasm:
-    scripts/cached-wasm-build.sh agent_fold {{justfile_directory()}}/src/lib/core/agent-fold/wasm -- env CARGO_TARGET_DIR="{{agent_fold_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/ai/folds/agent_fold_wasm --out-name agent_fold --target web --release --out-dir {{justfile_directory()}}/src/lib/core/agent-fold/wasm -- --no-default-features
+    mj --name web-build-agent-fold-wasm -- scripts/cached-wasm-build.sh agent_fold {{justfile_directory()}}/src/lib/core/agent-fold/wasm -- env CARGO_TARGET_DIR="{{agent_fold_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/ai/folds/agent_fold_wasm --out-name agent_fold --target web --release --out-dir {{justfile_directory()}}/src/lib/core/agent-fold/wasm -- --no-default-features
 
 # Dev fast path: build the agent-fold wasm pkg only when it is missing or any
 # fold source is newer than the built artifact. A stale artifact folds with the
@@ -519,7 +519,7 @@ ensure-agent-fold-wasm:
 # Build the database-sql wasm module (the SQL engine's staged `Query`) into
 # src/lib/core/database-sql/wasm (gitignored).
 build-database-sql-wasm:
-    scripts/cached-wasm-build.sh database_sql {{justfile_directory()}}/src/lib/core/database-sql/wasm -- env CARGO_TARGET_DIR="{{database_sql_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/databases/database_sql/database_sql_wasm --out-name database_sql --target web --release --out-dir {{justfile_directory()}}/src/lib/core/database-sql/wasm
+    mj --name web-build-database-sql-wasm -- scripts/cached-wasm-build.sh database_sql {{justfile_directory()}}/src/lib/core/database-sql/wasm -- env CARGO_TARGET_DIR="{{database_sql_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/databases/database_sql/database_sql_wasm --out-name database_sql --target web --release --out-dir {{justfile_directory()}}/src/lib/core/database-sql/wasm
 
 # Dev fast path: build the database-sql wasm pkg only when it is missing or
 # any source it is compiled from is newer than the built artifact: the
@@ -547,13 +547,13 @@ ensure-database-sql-wasm:
 # Build the natural-time wasm module (English date phrases, read in the
 # browser) into src/lib/core/natural-time/wasm (gitignored).
 build-natural-time-wasm:
-    scripts/cached-wasm-build.sh natural_time {{justfile_directory()}}/src/lib/core/natural-time/wasm -- env CARGO_TARGET_DIR="{{natural_time_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/types/primitives/natural_time --target web --release --out-dir {{justfile_directory()}}/src/lib/core/natural-time/wasm
+    mj --name web-build-natural-time-wasm -- scripts/cached-wasm-build.sh natural_time {{justfile_directory()}}/src/lib/core/natural-time/wasm -- env CARGO_TARGET_DIR="{{natural_time_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/types/primitives/natural_time --target web --release --out-dir {{justfile_directory()}}/src/lib/core/natural-time/wasm
 
 # Build the password-import wasm module (1Password and Bitwarden export
 # parsing, hosted in a worker by the passwords import dialog) into
 # src/lib/core/password-import/wasm (gitignored).
 build-password-import-wasm:
-    scripts/cached-wasm-build.sh password_import_wasm {{justfile_directory()}}/src/lib/core/password-import/wasm -- env CARGO_TARGET_DIR="{{password_import_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/passwords/import/password_import_wasm --target web --release --out-dir {{justfile_directory()}}/src/lib/core/password-import/wasm
+    mj --name web-build-password-import-wasm -- scripts/cached-wasm-build.sh password_import_wasm {{justfile_directory()}}/src/lib/core/password-import/wasm -- env CARGO_TARGET_DIR="{{password_import_wasm_target}}" wasm-pack build {{justfile_directory()}}/../../crates/passwords/import/password_import_wasm --target web --release --out-dir {{justfile_directory()}}/src/lib/core/password-import/wasm
 
 # Dev fast path: build the password-import wasm pkg only when it is missing or
 # the adapter or parser sources are newer than the built artifact.
@@ -583,7 +583,7 @@ ensure-natural-time-wasm:
 # worker by the pptx block) into src/lib/core/pptx-engine/wasm (gitignored).
 # SIMD speeds up rasterization; every browser the app supports has it.
 build-pptx-engine-wasm:
-    scripts/cached-wasm-build.sh pptx_engine {{pptx_engine_wasm_out}} -- {{pptx_engine_wasm_build}}
+    mj --name web-build-pptx-engine-wasm -- scripts/cached-wasm-build.sh pptx_engine {{pptx_engine_wasm_out}} -- {{pptx_engine_wasm_build}}
     just --justfile "{{justfile()}}" pptx-engine-wasm-key > {{pptx_engine_wasm_out}}/input-key.txt
 
 # The hash of what the pptx-engine wasm is built from (the crates it compiles,
@@ -612,7 +612,7 @@ ensure-pptx-engine-wasm:
 # target/, which the dev shell's PATH doesn't reach, only when the package is
 # not cached.
 build-sync-worker:
-    scripts/cached-wasm-build.sh sync_service {{sync_service_dir}}/build -- bash -c 'tool="$1/bin/worker-build"; [ -x "$tool" ] || cargo install -q worker-build@0.8.4 --locked --root "$1"; cd "$0" && "$tool" --features create-default-state,bebop-owned-all' {{sync_service_dir}} {{worker_build_root}}
+    mj --name web-build-sync-worker -- scripts/cached-wasm-build.sh sync_service {{sync_service_dir}}/build -- bash -c 'tool="$1/bin/worker-build"; [ -x "$tool" ] || cargo install -q worker-build@0.8.4 --locked --root "$1"; cd "$0" && "$tool" --features create-default-state,bebop-owned-all' {{sync_service_dir}} {{worker_build_root}}
 
 # Dev fast path: build the sync Worker only when it is missing or any of its
 # sources (with the workspace crates it compiles, the lockfile and the
@@ -629,7 +629,7 @@ ensure-sync-worker:
 # Build the docx-engine wasm module (DOCX layout, rendering and editing, hosted
 # in a worker by the write block) into src/lib/core/docx-engine/wasm (gitignored).
 build-docx-engine-wasm:
-    scripts/cached-wasm-build.sh docx_engine {{justfile_directory()}}/src/lib/core/docx-engine/wasm -- env CARGO_TARGET_DIR="{{docx_engine_wasm_target}}" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128" wasm-pack build {{justfile_directory()}}/../../crates/engines/docx/docx_engine_wasm --out-name docx_engine --target web --release --out-dir {{justfile_directory()}}/src/lib/core/docx-engine/wasm
+    mj --name web-build-docx-engine-wasm -- scripts/cached-wasm-build.sh docx_engine {{justfile_directory()}}/src/lib/core/docx-engine/wasm -- env CARGO_TARGET_DIR="{{docx_engine_wasm_target}}" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128" wasm-pack build {{justfile_directory()}}/../../crates/engines/docx/docx_engine_wasm --out-name docx_engine --target web --release --out-dir {{justfile_directory()}}/src/lib/core/docx-engine/wasm
 
 # Dev fast path: build the docx-engine wasm pkg only when it is missing or any
 # engine source (including the pptx engine it builds on) is newer than it.
@@ -649,7 +649,7 @@ ensure-docx-engine-wasm:
 # Build the fig-engine wasm module (.fig parsing and tile rasterization, hosted
 # in workers by the fig block) into src/lib/core/fig-engine/wasm (gitignored).
 build-fig-engine-wasm:
-    scripts/cached-wasm-build.sh fig_engine {{justfile_directory()}}/src/lib/core/fig-engine/wasm -- env CARGO_TARGET_DIR="{{fig_engine_wasm_target}}" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128" wasm-pack build {{justfile_directory()}}/../../crates/engines/fig/fig_engine_wasm --out-name fig_engine --target web --profile fig-engine-wasm --out-dir {{justfile_directory()}}/src/lib/core/fig-engine/wasm
+    mj --name web-build-fig-engine-wasm -- scripts/cached-wasm-build.sh fig_engine {{justfile_directory()}}/src/lib/core/fig-engine/wasm -- env CARGO_TARGET_DIR="{{fig_engine_wasm_target}}" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128" wasm-pack build {{justfile_directory()}}/../../crates/engines/fig/fig_engine_wasm --out-name fig_engine --target web --profile fig-engine-wasm --out-dir {{justfile_directory()}}/src/lib/core/fig-engine/wasm
 
 # Dev fast path: build the fig-engine wasm pkg only when it is missing or any
 # engine source is newer than the built artifact.
@@ -667,7 +667,7 @@ ensure-fig-engine-wasm:
 # compositing, hosted in workers by the psd block) into
 # src/lib/core/psd-engine/wasm (gitignored).
 build-psd-engine-wasm:
-    scripts/cached-wasm-build.sh psd_engine {{justfile_directory()}}/src/lib/core/psd-engine/wasm -- env CARGO_TARGET_DIR="{{psd_engine_wasm_target}}" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128" wasm-pack build {{justfile_directory()}}/../../crates/engines/psd/psd_engine_wasm --out-name psd_engine --target web --profile psd-engine-wasm --out-dir {{justfile_directory()}}/src/lib/core/psd-engine/wasm
+    mj --name web-build-psd-engine-wasm -- scripts/cached-wasm-build.sh psd_engine {{justfile_directory()}}/src/lib/core/psd-engine/wasm -- env CARGO_TARGET_DIR="{{psd_engine_wasm_target}}" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128" wasm-pack build {{justfile_directory()}}/../../crates/engines/psd/psd_engine_wasm --out-name psd_engine --target web --profile psd-engine-wasm --out-dir {{justfile_directory()}}/src/lib/core/psd-engine/wasm
 
 # Dev fast path: build the psd-engine wasm pkg only when it is missing or any
 # engine source (or the fig engine it draws text with) is newer than it.
@@ -686,7 +686,7 @@ ensure-psd-engine-wasm:
 # rendering, hosted in workers by the ai block) into
 # src/lib/core/ai-engine/wasm (gitignored).
 build-ai-engine-wasm:
-    scripts/cached-wasm-build.sh ai_engine {{justfile_directory()}}/src/lib/core/ai-engine/wasm -- env CARGO_TARGET_DIR="{{ai_engine_wasm_target}}" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128" wasm-pack build {{justfile_directory()}}/../../crates/engines/illustrator/ai_engine_wasm --out-name ai_engine --target web --profile ai-engine-wasm --out-dir {{justfile_directory()}}/src/lib/core/ai-engine/wasm
+    mj --name web-build-ai-engine-wasm -- scripts/cached-wasm-build.sh ai_engine {{justfile_directory()}}/src/lib/core/ai-engine/wasm -- env CARGO_TARGET_DIR="{{ai_engine_wasm_target}}" CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS="-C target-feature=+simd128" wasm-pack build {{justfile_directory()}}/../../crates/engines/illustrator/ai_engine_wasm --out-name ai_engine --target web --profile ai-engine-wasm --out-dir {{justfile_directory()}}/src/lib/core/ai-engine/wasm
 
 # Dev fast path: build the ai-engine wasm pkg only when it is missing or any
 # engine source (or the fig engine it draws text with) is newer than it.

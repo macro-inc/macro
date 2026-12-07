@@ -4,7 +4,7 @@ deploy-dev:
 	just ci::deploy-dev convert-service
 
 check:
-	SQLX_OFFLINE=true cargo check
+	SQLX_OFFLINE=true mj --name convert-service-check -- cargo check
 
 create-localstack:
 	docker run -d --name localstack -p 4566:4566 -e SERVICES=sqs localstack/localstack

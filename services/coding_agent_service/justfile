@@ -1,14 +1,14 @@
 image := "agent-container"
 
 typecheck:
-    nix develop --command bunx tsc --noEmit
+    nix develop --command mj --name coding-agent-service-typecheck -- bunx tsc --noEmit
 
 # Regenerate src/protocol/generated.ts from the Rust types with Specta.
 gen-protocol:
     nix develop --command cargo run -p agent_runtime_protocol_core --bin export_types
 
 sdk:
-    cd ../../packages/sdk && bun install && bun run build
+    cd ../../packages/sdk && bun install && mj --name coding-agent-service-sdk -- bun run build
 
 build-image:
     cd container && docker build -t {{image}} .

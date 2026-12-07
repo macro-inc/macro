@@ -1,2 +1,2 @@
 test $FOO="hello" $BAR="world":
-    cargo test --all-features
+    mj --name macro-env-var-test -- cargo test --all-features

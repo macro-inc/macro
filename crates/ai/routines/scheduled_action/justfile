@@ -1,9 +1,9 @@
 
 build:
-  cargo build -p scheduled_action_core -p scheduled_action_inbound -p scheduled_action_outbound
+  mj --name scheduled-action-build -- cargo build -p scheduled_action_core -p scheduled_action_inbound -p scheduled_action_outbound
 
 check:
-  cargo clippy -p scheduled_action_core -p scheduled_action_inbound -p scheduled_action_outbound
+  mj --name scheduled-action-check -- cargo clippy -p scheduled_action_core -p scheduled_action_inbound -p scheduled_action_outbound
 
 run:
     #!/usr/bin/env bash

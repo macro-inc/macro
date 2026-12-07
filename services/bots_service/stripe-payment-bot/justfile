@@ -2,7 +2,7 @@ dev:
   bunx wrangler dev
 
 check:
-  bunx tsc --noEmit --project tsconfig.json
+  mj --name stripe-payment-bot-check -- bunx tsc --noEmit --project tsconfig.json
 
 test:
-  bun test
+  mj --name stripe-payment-bot-test -- bun test
