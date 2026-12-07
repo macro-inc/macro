@@ -1,0 +1,637 @@
+apps/web/src/lib/core/component/LexicalMarkdown/collaboration/browser-test/large-undo.browser.e2e.ts
+  s_14b19a76e4ba46::t_03043db668706a 66-93
+crates/ai/sessions/agent_session/core/AGENTS.md
+  s_14b19a76e4ba46::t_03043db668706a 46-49
+apps/web/src/lib/core/component/TopBar/ShareButton.tsx
+  s_14b19a76e4ba46::t_03043db668706a 2138-2140
+packages/teammate/behavior/redaction/index.ts
+  s_14b19a76e4ba46::t_03043db668706a 281-283,285-289,291-292,308,329,331,333,336,340,343-384,450-452,469-473,479-496,498-499,501
+apps/web/src/features/channels-view/components/rail/next/ExpandedChannelsRail.tsx
+  s_14b19a76e4ba46::t_03043db668706a 74,384-394,598-599
+apps/web/src/components/app/split-layout/layoutManager.ts
+  s_14b19a76e4ba46::t_03043db668706a 388,2124
+apps/web/src/features/changes/views/ChangesControls.tsx
+  s_14b19a76e4ba46::t_03043db668706a 31,35,37
+apps/web/src/lib/core/directive/touchHandler.ts
+  s_14b19a76e4ba46::t_03043db668706a 38,138,190-193
+apps/web/src/features/entity/extractors-notification/notification-copy-link.ts
+  s_14b19a76e4ba46::t_03043db668706a 2,4-5,13,21-26,29-30,52-61,66-69,74-75,80-81,98-121,123-152
+apps/web/src/lib/queries/call/call.ts
+  s_14b19a76e4ba46::t_03043db668706a 5,245,249-324
+  s_14b19a76e4ba46::t_c1a64a8065504e 325
+postmortems/2026/2026-12-07-pr14430-hide-the-changes-ready-card-once-the-pr-merges.md
+  s_14b19a76e4ba46::t_03043db668706a 1-67
+crates/graphql/graphql_properties/src/task_dependencies/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 78-81
+crates/ai/teammates/agent_egress/core/src/service/test/actor.rs
+  s_14b19a76e4ba46::t_03043db668706a 681-811
+tooling/xtask/crates/xtask_workflows/src/workflows/firecracker_image_rollout/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 711-713
+apps/web/src/features/drive-view/browser-test/drive-redesign.tsx
+  s_14b19a76e4ba46::t_03043db668706a 24,42,141-144,226-234,570-575,577-578,580-593,1198-1209,1484-1493
+apps/web/src/features/suggestions/suggestion-actions.ts
+  s_14b19a76e4ba46::t_03043db668706a 13-17,20,22-27,31,147-258,268-269
+apps/web/src/lib/split-router/history/solid-router.ts
+  s_14b19a76e4ba46::t_03043db668706a 18,109-113,134,149,230,375-379
+docs/agent-guide/navigation.md
+  s_14b19a76e4ba46::t_03043db668706a 258,263,296,675,687-688,699,766-772,2214-2217
+apps/web/src/features/changes/queries/pull-request-state.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 1-26
+apps/web/src/features/import-jobs/views/import-jobs-tray.tsx
+  s_14b19a76e4ba46::t_03043db668706a 3,5,52-57
+apps/web/src/lib/queries/email/integration.ts
+  s_14b19a76e4ba46::t_03043db668706a 9-16,20,39,43,46-74,77-79
+apps/web/src/routes/BasePath.test.tsx
+  s_14b19a76e4ba46::t_03043db668706a 5,19,48-51,176,340-350
+  s_14b19a76e4ba46::t_3d6e2329d01340 351-353
+crates/ai/suggestions/suggestions/AGENTS.md
+  s_14b19a76e4ba46::t_03043db668706a 29-31
+apps/web/src/features/channels-view/components/rail/next/browser-test/section-rows.tsx
+  s_14b19a76e4ba46::t_03043db668706a 1-196
+packages/sdk/generated/properties/index.ts
+  s_14b19a76e4ba46::t_03043db668706a 4
+postmortems/2026/2026-12-06-pr14289-say-bypass-applies-only-to-agents-set-to-always-bypass.md
+  s_14b19a76e4ba46::t_03043db668706a 1-62
+apps/web/src/features/block-agent/component/AgentComposer.test.tsx
+  s_14b19a76e4ba46::t_03043db668706a 150-154
+apps/web/src/components/app/mobile/browser-test/long-press-tap.browser.e2e.ts
+  s_14b19a76e4ba46::t_03043db668706a 124-166
+apps/web/src/features/changes/tests/mock-context.ts
+  s_14b19a76e4ba46::t_03043db668706a 16,75,95-96,124,139
+tooling/xtask/crates/xtask_workflows/src/workflows/cloud_storage_tests/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 171-211
+apps/web/src/features/agents-view/browser-test/session-composer.browser.e2e.ts
+  s_14b19a76e4ba46::t_03043db668706a 92-94,96-101,106,114,159-197,215-217,221,237,251,257-271,285-286
+apps/web/src/features/channels-view/components/rail/next/browser-test/playwright.config.ts
+  s_14b19a76e4ba46::t_03043db668706a 1-29
+apps/web/src/features/next-soup/email-trash-history.ts
+  s_14b19a76e4ba46::t_03043db668706a 1-89
+apps/web/src/features/granola-connect/primitives/create-granola-connection.ts
+  s_14b19a76e4ba46::t_03043db668706a 2,48-50
+crates/comms/call/outbound/src/pg_call_repo/test/scheduled_meeting_sessions.rs
+  s_14b19a76e4ba46::t_03043db668706a 14-16,18-20,23-24,31-32,140-165,527-607
+  s_14b19a76e4ba46::t_1b7c180d4e696d 608-609
+crates/search/soup/soup/SOURCE_ITEMS_ROLLOUT.md
+  s_14b19a76e4ba46::t_03043db668706a 16-17,74-75
+crates/integrations/connectors/outbound/src/macro_connect.rs
+  s_14b19a76e4ba46::t_03043db668706a 8,12,15
+apps/web/src/features/changes/queries/pull-request-state.ts
+  s_14b19a76e4ba46::t_03043db668706a 1-37
+apps/web/src/lib/queries/notification/graphql/shared-notification-query.ts
+  s_14b19a76e4ba46::t_03043db668706a 146-152
+crates/databases/properties/core/src/service.rs
+  s_14b19a76e4ba46::t_03043db668706a 210,222-223
+crates/databases/properties/inbound/src/axum_router/entities.rs
+  s_14b19a76e4ba46::t_03043db668706a 676,837,903-912,914-931
+apps/web/src/features/agent-screen/browser-test/stubs/channels.ts
+  s_14b19a76e4ba46::t_03043db668706a 2,7,11,17-18,20-23,25,29,33,37-38
+apps/web/src/lib/queries/agent-session/session.ts
+  s_14b19a76e4ba46::t_03043db668706a 13,15-19,72-85,93-94,107-119
+  s_14b19a76e4ba46::t_51293685358e5f 120
+crates/comms/mention_utils/src/serialize.rs
+  s_14b19a76e4ba46::t_03043db668706a 130-156,181-192,194-199
+  s_14b19a76e4ba46::t_b852096a0753d8 193,200
+crates/integrations/connectors/outbound/src/app_directory/merged/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 1-227
+crates/integrations/connectors/outbound/src/app_directory/native.rs
+  s_14b19a76e4ba46::t_03043db668706a 1-323
+crates/ai/sessions/agent_session/core/src/session/types.rs
+  s_14b19a76e4ba46::t_03043db668706a 94-95,97,106-109,122
+apps/web/src/components/app/mobile/browser-test/swipe-row-reflow.tsx
+  s_14b19a76e4ba46::t_03043db668706a 1-106
+apps/web/src/features/onboarding/core/next-target.ts
+  s_14b19a76e4ba46::t_03043db668706a 1,26-27,39-42
+apps/web/src/features/channels-view/AGENTS.md
+  s_14b19a76e4ba46::t_03043db668706a 38-39,47
+apps/web/src/features/next-soup/actions/make-delete-action.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 10,64,83-84,155-160,181-186,202-206,209,218-375
+  s_14b19a76e4ba46::t_debac3ecce1cc0 376
+apps/web/src/features/channel/Call/CallStartedNotifier.tsx
+  s_14b19a76e4ba46::t_03043db668706a 11-12,304-314
+postmortems/2026/2026-12-07-pr14450-list-a-rows-actions-when-its-command-menu-opens-beside.md
+  s_14b19a76e4ba46::t_03043db668706a 1-44
+.github/workflows/cloud_storage_tests.yml
+  s_14b19a76e4ba46::t_03043db668706a 931-933,939,1026-1028,1054
+apps/web/tests/email-e2e/states-thread-toasts.spec.ts
+  s_14b19a76e4ba46::t_03043db668706a 8-12,44-49,51-75,77-87,89-128
+tooling/xtask/crates/xtask_workflows/src/workflows/web_app_check_main.rs
+  s_14b19a76e4ba46::t_03043db668706a 10-11,534,921-931,947-949,958-960,970-972,982-984
+.config/nextest.toml
+  s_14b19a76e4ba46::t_03043db668706a 27-30
+crates/ai/sessions/agent_trigger/core/src/project_assignment.rs
+  s_14b19a76e4ba46::t_03043db668706a 303
+apps/web/src/lib/core/component/LexicalMarkdown/collaboration/browser-test/large-undo.tsx
+  s_14b19a76e4ba46::t_03043db668706a 13,30-32,38,62-69,90,96-98,173-202,292-293
+apps/web/src/lib/split-router/history/browser.ts
+  s_14b19a76e4ba46::t_03043db668706a 6,34-36,61,81,89,112,143,150
+apps/web/src/features/next-soup/actions/make-delete-action.ts
+  s_14b19a76e4ba46::t_03043db668706a 12,33-34
+apps/web/src/features/suggestions/browser-test/fixture.tsx
+  s_14b19a76e4ba46::t_03043db668706a 322-324
+crates/ai/suggestions/suggestions/core/src/item_mentions.rs
+  s_14b19a76e4ba46::t_03043db668706a 1-89
+apps/web/src/components/app/mobile/SwipableRow.tsx
+  s_14b19a76e4ba46::t_03043db668706a 56-57,246-252,255-258,260-261,263-264,271-307,662-664,724-728,731-734
+crates/integrations/connectors/outbound/src/macro_connect/vendor.rs
+  s_14b19a76e4ba46::t_03043db668706a 92-93,104,112,146-155
+docs/agent-guide/email.md
+  s_14b19a76e4ba46::t_03043db668706a 881-884,886-890,929,931-932
+services/document_storage_service/src/server.rs
+  s_14b19a76e4ba46::t_03043db668706a 499-501,2398,2483
+crates/graphql/graphql_properties/src/mutations.rs
+  s_14b19a76e4ba46::t_9667aa260fc9a6 654
+postmortems/2026/2026-12-04-pr13044-read-mounted-queries-again-after-a-socket-break.md
+  s_14b19a76e4ba46::t_03043db668706a 1-71
+postmortems/2026/2026-12-06-pr14282-stop-polling-a-session-the-viewer-is-refused.md
+  s_14b19a76e4ba46::t_03043db668706a 1-66
+apps/web/src/features/tasks-view/tasks-view-context.tsx
+  s_14b19a76e4ba46::t_03043db668706a 215,822-829,882
+crates/comms/connection/outbound/tests/recipient_trace.rs
+  s_14b19a76e4ba46::t_03043db668706a 1-63
+crates/ai/teammates/macrod/README.md
+  s_14b19a76e4ba46::t_03043db668706a 180-181
+services/document_storage_service/AGENTS.md
+  s_14b19a76e4ba46::t_03043db668706a 23
+docs/agent-guide/channels.md
+  s_14b19a76e4ba46::t_03043db668706a 2030,2039
+apps/web/src/features/changes/queries/pull-request-stats.ts
+  s_14b19a76e4ba46::t_03043db668706a 2,5,12-17,20-63,70,72,75,91,94,98-99,121-140
+postmortems/2026/2026-12-07-pr14469-filter-by-project-hover-card.md
+  s_14b19a76e4ba46::t_03043db668706a 1-54
+apps/web/src/lib/queries/undo.ts
+  s_14b19a76e4ba46::t_03043db668706a 31,121,170
+apps/web/src/features/changes/core/pull-request.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 1-64
+apps/web/src/features/drive-view/components/redesign/redesign-breadcrumbs.tsx
+  s_14b19a76e4ba46::t_03043db668706a 3,22,42-43,60,69-73,75-80,89-90,94-96,99-102,123,173
+apps/web/src/lib/queries/access-requests/requests.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 4,236-243
+  s_14b19a76e4ba46::t_126f8503975fd6 244-245
+apps/web/src/lib/queries/email/integration.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 32-35,103-119
+  s_14b19a76e4ba46::t_9089b9928877f4 120
+apps/web/src/features/channels-view/components/rail/next/section-rows-scroll.ts
+  s_14b19a76e4ba46::t_03043db668706a 1-202
+crates/databases/properties/core/src/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 4172-4228
+  s_14b19a76e4ba46::t_40260e8358b278 4171
+apps/web/src/lib/queries/agent-session/session.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 1-104
+.github/workspace-dep-closures.json
+  s_14b19a76e4ba46::t_03043db668706a 27151,27157
+apps/web/src/features/next-soup/actions/make-copy-link-action.ts
+  s_14b19a76e4ba46::t_03043db668706a 6,9
+postmortems/2026/2026-12-07-pr14446-copy-links-that-open-the-item-instead-of-home.md
+  s_14b19a76e4ba46::t_03043db668706a 1-75
+apps/web/src/features/usage/views/chat-usage.tsx
+  s_14b19a76e4ba46::t_03043db668706a 1-27
+apps/web/src/components/app/use-navigation-unread.ts
+  s_14b19a76e4ba46::t_03043db668706a 65-66,68-70,89-97
+apps/web/src/lib/core/connectors/connect-action.ts
+  s_14b19a76e4ba46::t_03043db668706a 4,27,31,37
+apps/web/src/features/changes/context/changes-context.ts
+  s_14b19a76e4ba46::t_03043db668706a 13,68-69
+apps/web/src/features/connector-import/views/import-dialog.tsx
+  s_14b19a76e4ba46::t_03043db668706a 3,6,95-100
+apps/web/src/components/app/app-sidebar/sidebar.tsx
+  s_14b19a76e4ba46::t_03043db668706a 83-92,427-429,448-449
+apps/web/src/features/tasks-view/components/TasksSidebar.tsx
+  s_14b19a76e4ba46::t_03043db668706a 51-56,61
+crates/ai/sessions/agent_session/core/src/service.rs
+  s_14b19a76e4ba46::t_03043db668706a 91-107,119-121,683,736-737,775-776,800,803-809,820,824,848,858,864-874,925,942-987
+crates/ai/suggestions/suggestions/core/src/service.rs
+  s_14b19a76e4ba46::t_03043db668706a 22,834,1700-1705,1716-1721,1723
+crates/comms/connection/outbound/Cargo.toml
+  s_14b19a76e4ba46::t_03043db668706a 17-20
+packages/sdk/specs/properties.json
+  s_14b19a76e4ba46::t_03043db668706a 538-545,800-807
+apps/web/src/features/tasks-view/components/task-board-property.tsx
+  s_14b19a76e4ba46::t_03043db668706a 9,95,122,124
+apps/web/src/features/tasks-view/components/task-list/TaskListEntity.tsx
+  s_14b19a76e4ba46::t_03043db668706a 62,142
+apps/web/src/lib/core/component/LexicalMarkdown/collaboration/CollabProvider.tsx
+  s_14b19a76e4ba46::t_03043db668706a 309-313,315-317,319-324,326-331,333-336,338,340-349
+apps/web/src/lib/service-clients/service-storage/graphql-email-archive-state.ts
+  s_14b19a76e4ba46::t_03043db668706a 33-34,41
+apps/web/src/features/changes/core/pull-request.ts
+  s_14b19a76e4ba46::t_03043db668706a 5-60
+apps/web/src/features/changes/primitives/create-changes.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 1-63
+apps/web/src/components/app/mobile/use-mobile-nav.ts
+  s_14b19a76e4ba46::t_03043db668706a 33-34,106,142
+apps/web/src/lib/queries/call/call-record-refresh.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 1-173
+crates/ai/sessions/agent_session/AGENTS.md
+  s_14b19a76e4ba46::t_03043db668706a 47
+crates/comms/connection/core/src/service.rs
+  s_14b19a76e4ba46::t_03043db668706a 84
+crates/integrations/connectors/outbound/AGENTS.md
+  s_14b19a76e4ba46::t_03043db668706a 7
+apps/docs/AI/bring-your-own.mdx
+  s_14b19a76e4ba46::t_03043db668706a 51,63-71,147-148
+apps/web/src/features/channels-view/components/rail/next/browser-test/section-rows.html
+  s_14b19a76e4ba46::t_03043db668706a 1-5
+apps/web/src/lib/service-clients/service-storage/graphql-soup.ts
+  s_14b19a76e4ba46::t_03043db668706a 983-988
+crates/search/soup/soup/outbound/src/pg_soup_repo/expanded/dynamic/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 836,842-855,858-862,871,873-875
+crates/search/soup/soup/outbound/src/pg_soup_repo/expanded/dynamic.rs
+  s_14b19a76e4ba46::t_03043db668706a 2758-2775,2777-2858,2889-2893,2895-2896,3060,3893-3895,3897-3921,3951,3968,4679-4680,4689
+apps/web/src/components/app/sidebar-next/customize-sidebar-modal.test.tsx
+  s_14b19a76e4ba46::t_03043db668706a 91-92,114
+apps/web/src/lib/queries/email/read-state.ts
+  s_14b19a76e4ba46::t_03043db668706a 13,67,77-83
+postmortems/2026/2026-12-07-pr14502-select-only-the-new-project-view-s-draft-in-the-sidebar.md
+  s_14b19a76e4ba46::t_03043db668706a 1-58
+apps/web/src/features/drive-view/views/mobile/drive-redesign-mobile.tsx
+  s_14b19a76e4ba46::t_03043db668706a 12,16,26,93,735-744,829-837,844-845,848,908-924
+  s_14b19a76e4ba46::t_48ea048dbdf878 925
+apps/web/src/features/suggestions/primitives/feed.ts
+  s_14b19a76e4ba46::t_03043db668706a 257-270,289-293,307,380-384,394-398
+  s_14b19a76e4ba46::t_fd5b0aff251213 256
+services/document_storage_service/src/soup_source_items/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 1-71
+apps/web/src/lib/core/component/LexicalMarkdown/collaboration/remote-cursor.tsx
+  s_14b19a76e4ba46::t_03043db668706a 216-228
+crates/ai/suggestions/suggestions/core/src/lib.rs
+  s_14b19a76e4ba46::t_03043db668706a 10
+apps/web/src/features/changes/primitives/create-changes.ts
+  s_14b19a76e4ba46::t_03043db668706a 43-47,93-103,114,136-142
+apps/web/src/lib/queries/email/observe-mutation-settlement.ts
+  s_14b19a76e4ba46::t_03043db668706a 1-38
+crates/integrations/connectors/core/src/catalog.rs
+  s_14b19a76e4ba46::t_03043db668706a 64-68
+apps/web/src/features/usage/chat-usage.tsx
+  s_14b19a76e4ba46::t_03043db668706a 2,7-8,12-16,29-30,32-34
+crates/graphql/graphql_properties/src/catalog/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 50-59
+apps/web/src/features/usage/components/chat-usage-dialog.tsx
+  s_14b19a76e4ba46::t_03043db668706a 1-81
+tooling/xtask/crates/xtask_workflows/src/workflows/code_check_cloud_storage/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 317,319-322
+crates/ai/sessions/agent_session/core/src/service/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 104-258,538-547,1597-1602,1610,1625-1630,1640-2086,3048,3939
+apps/web/src/features/suggestions/primitives/feed.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 12,89-93,277-285,288,290,436-473,512-515
+apps/web/src/lib/i18n/locales/en/settings-integrations.ts
+  s_14b19a76e4ba46::t_03043db668706a 7-9
+crates/ai/sessions/agent_session/core/src/session/actors.rs
+  s_14b19a76e4ba46::t_03043db668706a 46,144-147,181,194,199,217,227-236,259,393-399,637-639,689,869-896,900-904,909-910,913
+crates/ai/teammates/macrod/src/tui/platform.rs
+  s_14b19a76e4ba46::t_03043db668706a 37,42-45
+apps/web/src/features/onboarding/queries/tool-connect.ts
+  s_14b19a76e4ba46::t_03043db668706a 2,16,29-31
+crates/ai/teammates/agent_egress/core/src/service.rs
+  s_14b19a76e4ba46::t_03043db668706a 227-235
+postmortems/2026/2026-12-07-pr14452-open-a-row-on-the-first-tap-after-a-long-press.md
+  s_14b19a76e4ba46::t_03043db668706a 1-64
+crates/integrations/connectors/outbound/src/app_directory/merged.rs
+  s_14b19a76e4ba46::t_03043db668706a 1-198
+apps/web/src/features/settings/connections/integrations-view.tsx
+  s_14b19a76e4ba46::t_03043db668706a 3,140-145
+crates/search/soup/soup/outbound/Cargo.toml
+  s_14b19a76e4ba46::t_03043db668706a 32
+apps/web/src/components/app/mobile/browser-test/swipe-row-reflow.browser.e2e.ts
+  s_14b19a76e4ba46::t_03043db668706a 1-203
+crates/databases/properties/core/src/service_impl.rs
+  s_14b19a76e4ba46::t_03043db668706a 1558-1565,1653-1658
+.github/workflows/web-app-tests.yml
+  s_14b19a76e4ba46::t_03043db668706a 456-457,467,473,479,485
+docs/agent-guide/notifications.md
+  s_14b19a76e4ba46::t_03043db668706a 5-9,11-18,20,22-23,25-28,131-135,244-245
+postmortems/2026/2026-12-07-pr14438-read-collaboration-cursors-without-committing-pending-updates.md
+  s_14b19a76e4ba46::t_03043db668706a 1-44
+crates/ai/sessions/agent_session/core/src/session/tests.rs
+  s_14b19a76e4ba46::t_03043db668706a 4,1382,1408,1429,1454,1478-1479,1627,2207,2215,2268-2271,2292-2308,2363-2711
+  s_14b19a76e4ba46::t_9237286fc442dd 2712
+crates/macro_db/macro_db_client/README.md
+  s_14b19a76e4ba46::t_03043db668706a 25-36
+apps/web/src/features/channels-view/components/rail/next/ChannelRailVirtualizer.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 2,20-23,83,596-784
+crates/graphql/graphql_properties/src/catalog.rs
+  s_14b19a76e4ba46::t_9667aa260fc9a6 304-306
+apps/web/src/features/block-agent/primitives/create-connector-continuation.ts
+  s_14b19a76e4ba46::t_03043db668706a 1,3,49-52
+apps/web/src/features/changes/queries/pull-request-stats.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 10-14,103-160
+  s_14b19a76e4ba46::t_c05299437884d5 161
+apps/web/src/features/drive-view/views/redesign/drive-redesign-header.tsx
+  s_14b19a76e4ba46::t_03043db668706a 13,21,36,49-55,71-76,123-132,250,308-321,475-493
+apps/web/src/lib/queries/email/thread.ts
+  s_14b19a76e4ba46::t_03043db668706a 20,290,296,299-300
+apps/web/src/components/app/mobile/browser-test/swipe-row-reflow.html
+  s_14b19a76e4ba46::t_03043db668706a 1-5
+crates/integrations/connectors/outbound/src/composition.rs
+  s_14b19a76e4ba46::t_03043db668706a 9-11,16,30-32,35,146-150,200-204,239-246,248-252,258,278-286
+  s_14b19a76e4ba46::t_289159a1acd78a 287-288
+postmortems/2026/2026-12-07-pr14436-keep-passing-over-a-deleted-project-s-entries-after-reloads.md
+  s_14b19a76e4ba46::t_03043db668706a 1-91
+services/agent_harness_service/src/routine_code/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 1343
+apps/web/tests/email-e2e/organise-menus.spec.ts
+  s_14b19a76e4ba46::t_03043db668706a 10-11,19-36,119,134-171,173-177
+crates/comms/call/core/src/service.rs
+  s_14b19a76e4ba46::t_03043db668706a 43,512-545,1222-1225,1456-1459,1550-1552,1715,1868,1920,1989,2047-2049
+services/document_storage_service/src/lib.rs
+  s_14b19a76e4ba46::t_03043db668706a 17
+apps/web/src/components/app/app-sidebar/go-to-documents.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 35
+apps/web/src/features/tasks-view/components/task-list/TaskGridLayout.tsx
+  s_14b19a76e4ba46::t_03043db668706a 95,135-139,354
+apps/web/src/features/changes/README.md
+  s_14b19a76e4ba46::t_03043db668706a 37-45
+apps/web/src/features/usage/views/mobile/chat-usage.tsx
+  s_14b19a76e4ba46::t_03043db668706a 1-61
+apps/web/src/lib/core/mobile/usePreserveFocusOnButtonTaps.ts
+  s_14b19a76e4ba46::t_03043db668706a 28-29
+apps/web/src/lib/split-router/history/shared.ts
+  s_14b19a76e4ba46::t_03043db668706a 128-132,145-151,156,162-168,185-313
+  s_14b19a76e4ba46::t_b337485b37969e 314
+postmortems/2026/2026-12-07-pr14519-drop-a-trashed-thread-open-beside-mail-s-list-from-back-and-forward.md
+  s_14b19a76e4ba46::t_03043db668706a 1-73
+services/document_storage_service/src/soup_source_items.rs
+  s_14b19a76e4ba46::t_03043db668706a 1-69
+crates/platform/auth/secret_masking/proptest-regressions/test.txt
+  s_14b19a76e4ba46::t_03043db668706a 1-7
+postmortems/2026/2026-12-04-pr13655-open-a-session-without-mcp-servers-its-agent-refuses.md
+  s_14b19a76e4ba46::t_03043db668706a 1-87
+apps/web/src/components/app/mobile/browser-test/playwright.config.ts
+  s_14b19a76e4ba46::t_03043db668706a 34-39
+  s_14b19a76e4ba46::t_16a8c1f7bf6e18 33
+apps/web/src/lib/queries/notification/tests/shared-notification-query.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 226-233
+crates/platform/auth/secret_masking/src/lib.rs
+  s_14b19a76e4ba46::t_03043db668706a 131-133
+apps/web/src/lib/service-clients/service-storage/graphql-soup-websocket.ts
+  s_14b19a76e4ba46::t_03043db668706a 79-82,393-395,491-517,551-555,759-762,771-772,793-794
+crates/platform/auth/secret_masking/src/shapes.rs
+  s_14b19a76e4ba46::t_03043db668706a 10-12,162-163,165-178,196,219,225,230-270,276
+crates/comms/call/core/src/service/meetings.rs
+  s_14b19a76e4ba46::t_03043db668706a 517-520,628,680-682,794-796,814-816
+apps/web/src/features/changes/agent-session-changes.tsx
+  s_14b19a76e4ba46::t_03043db668706a 16-17,43-51,56-57
+postmortems/2026/2026-12-04-pr13656-wait-out-a-handshake-the-session-actor-still-allows.md
+  s_14b19a76e4ba46::t_03043db668706a 1-73
+apps/web/src/features/suggestions/AGENTS.md
+  s_14b19a76e4ba46::t_03043db668706a 14-16
+apps/web/src/features/suggestions/suggestion-items.tsx
+  s_14b19a76e4ba46::t_03043db668706a 13
+apps/web/src/features/tasks-view/views/task-board-view.tsx
+  s_14b19a76e4ba46::t_03043db668706a 68,185-189
+docs/agent-guide/documents.md
+  s_14b19a76e4ba46::t_03043db668706a 3679-3685
+crates/comms/call/core/src/service/test/meeting_invites.rs
+  s_14b19a76e4ba46::t_03043db668706a 394
+postmortems/2026/2026-12-04-pr13674-mount-only-the-sidebar-rows-a-section-shows.md
+  s_14b19a76e4ba46::t_03043db668706a 1-91
+apps/web/src/lib/split-router/router/url.ts
+  s_14b19a76e4ba46::t_03043db668706a 48-60,98,101-106,112-122
+apps/web/src/lib/split-router/tests/history.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 7,82-107,122-218,414-417,592-614,701
+crates/graphql/graphql_properties/src/mutations/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 481,485-486,547,549-563,579,582,616,619,650-683
+  s_14b19a76e4ba46::t_6701d54295e74c 684-686
+postmortems/2026/2026-12-04-pr13673-attach-a-suggestion-s-items-when-it-opens-in-chat-or-runs.md
+  s_14b19a76e4ba46::t_03043db668706a 1-66
+docs/development/ci.md
+  s_14b19a76e4ba46::t_03043db668706a 109-113
+apps/web/src/lib/queries/access-requests/requests.ts
+  s_14b19a76e4ba46::t_03043db668706a 10,164-167
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_14b19a76e4ba46::t_03043db668706a 923
+postmortems/2026/2026-12-04-pr13658-find-a-harness-that-runs-under-another-name-in-the-panel.md
+  s_14b19a76e4ba46::t_03043db668706a 1-66
+apps/web/src/features/entity/extractors-notification/notification-stacks.tsx
+  s_14b19a76e4ba46::t_03043db668706a 103
+packages/teammate/behavior/redaction/test/redaction.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 54,60-61,69-72
+  s_14b19a76e4ba46::t_64e54f33c14101 73
+crates/macro_db/macro_db_migrator/src/test/task_dependencies.rs
+  s_14b19a76e4ba46::t_03043db668706a 4-5,46-56,64,80-103
+apps/web/src/features/email-view/queries/email-input-cases.fixtures.ts
+  s_14b19a76e4ba46::t_03043db668706a 159
+apps/web/src/features/drive-view/browser-test/drive-redesign.browser.e2e.ts
+  s_14b19a76e4ba46::t_03043db668706a 1,14-56,1232-1515,1700-1744
+crates/integrations/connectors/outbound/src/composition/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 5,81-82,85,88-120
+crates/platform/auth/secret_masking/src/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 44-45,58-65,114-135,179-181,219-252,264-278
+  s_14b19a76e4ba46::t_53984f95c02a86 279
+apps/web/src/features/block-email/component/useEmailThreadTools.tsx
+  s_14b19a76e4ba46::t_03043db668706a 15,234,248-251,265-266
+crates/ai/suggestions/suggestions/core/Cargo.toml
+  s_14b19a76e4ba46::t_03043db668706a 21
+crates/comms/call/core/src/service/reconcile.rs
+  s_14b19a76e4ba46::t_03043db668706a 35-51,83,97,102-104,112,115
+crates/comms/mention_utils/src/serialize/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 131-165
+postmortems/2026/2026-12-06-pr14284-run-macro-s-executecode-when-it-carries-the-turn-id.md
+  s_14b19a76e4ba46::t_03043db668706a 1-61
+crates/ai/sessions/agent_session/core/src/session/session.rs
+  s_14b19a76e4ba46::t_03043db668706a 73-83,117-119,148-150,225-231,307-309,323-329,337-338,624-626,665-667,677-679,731,762-848,917-918,921,923,934-937,969-972,1389-1465
+postmortems/2026/2026-12-04-pr13628-update-the-tests-that-keep-main-tests-red-on-main.md
+  s_14b19a76e4ba46::t_03043db668706a 1-169
+postmortems/2026/2026-12-04-pr12506-keep-messages-whole-in-swipe-rows-when-a-phone-turns.md
+  s_14b19a76e4ba46::t_03043db668706a 1-68
+apps/web/src/lib/split-router/README.md
+  s_14b19a76e4ba46::t_03043db668706a 67-69,73-75,80-84
+crates/ai/sessions/agent_session/core/src/connection/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 654
+crates/ai/teammates/macrod/src/tui/ui/pages/config.rs
+  s_14b19a76e4ba46::t_03043db668706a 127
+apps/web/src/lib/core/connectors/connect-failure.ts
+  s_14b19a76e4ba46::t_03043db668706a 1-17
+tooling/xtask/crates/xtask_workflows/src/workflows/code_check_cloud_storage.rs
+  s_14b19a76e4ba46::t_03043db668706a 21-22,401,403,406-410,424-447,495,526,536
+apps/web/src/features/channels-view/components/rail/next/ChannelRailVirtualizer.tsx
+  s_14b19a76e4ba46::t_03043db668706a 266-267,269-277
+crates/databases/properties/outbound/src/task_dependency_queries/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 5-16,263,267-271,365,367-373,386-387,679,681-685,758-765
+apps/web/src/lib/split-router/tests/router.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 3,139-152,158-240,244,1234-1326
+  s_14b19a76e4ba46::t_829923fe90149c 1327
+crates/comms/call/AGENTS.md
+  s_14b19a76e4ba46::t_03043db668706a 3,7-9,33-38,49-50
+rules/ast-grep/tsx-no-device-composition.yml
+  s_14b19a76e4ba46::t_03043db668706a 49
+docs/agent-guide/files.md
+  s_14b19a76e4ba46::t_03043db668706a 619-634,665-666
+apps/web/src/lib/service-clients/service-storage/graphql-soup-websocket.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 117,1033-1222
+  s_14b19a76e4ba46::t_f0a7cb6667af43 1223
+apps/web/src/features/notifications-inbox/create-app-row-menu.ts
+  s_14b19a76e4ba46::t_03043db668706a 110-111
+crates/platform/auth/secret_masking/src/random.rs
+  s_14b19a76e4ba46::t_03043db668706a 117-119,138-143,149-176,178
+docs/agent-guide/soup-live-updates.md
+  s_14b19a76e4ba46::t_03043db668706a 51-56
+apps/web/src/features/entity/extractors-notification/notification-row.tsx
+  s_14b19a76e4ba46::t_03043db668706a 350-351
+apps/web/src/lib/i18n/locales/en/ai-usage.ts
+  s_14b19a76e4ba46::t_03043db668706a 1,11-12
+crates/ai/suggestions/suggestions/core/src/item_mentions/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 1-46
+apps/web/src/features/channel/Call/tests/call-events.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 1-5,7-11,18,21-57,63,66-67,80-90
+postmortems/2026/2026-12-04-pr13262-open-notifications-without-waiting-for-feature-flags.md
+  s_14b19a76e4ba46::t_03043db668706a 1-125
+postmortems/2026/2026-12-06-pr14266-report-a-refused-archive-undo.md
+  s_14b19a76e4ba46::t_03043db668706a 1-50
+crates/ai/teammates/macrod/src/tui/process/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 3,5-11,14-26,30,37,41-83,95-173
+crates/integrations/connectors/outbound/src/app_directory/native/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 1-263
+docs/agent-guide/tasks.md
+  s_14b19a76e4ba46::t_03043db668706a 204-208,789,1681-1683
+apps/web/src/components/app/app-sidebar/sidebar-links.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 11-12,19,29,32
+apps/web/src/features/notifications-inbox/route-views.tsx
+  s_14b19a76e4ba46::t_03043db668706a 13-14
+crates/integrations/connectors/outbound/src/app_directory/native_apps.json
+  s_14b19a76e4ba46::t_03043db668706a 1-3527
+apps/web/src/features/agents-view/views/NewChatPage.tsx
+  s_14b19a76e4ba46::t_03043db668706a 790-792
+apps/web/src/features/agents-view/views/NewChatPage.test.tsx
+  s_14b19a76e4ba46::t_03043db668706a 147-151
+crates/platform/auth/secret_masking/fixtures.json
+  s_14b19a76e4ba46::t_03043db668706a 520-567
+apps/web/tests/email-e2e/README.md
+  s_14b19a76e4ba46::t_03043db668706a 80-83
+apps/web/src/components/app/AGENTS.md
+  s_14b19a76e4ba46::t_03043db668706a 28-33,37-42
+crates/comms/call/core/src/service/test/channel_startup.rs
+  s_14b19a76e4ba46::t_03043db668706a 7,34-43,81,152,180,185,187
+apps/web/src/features/channel/Call/call-events.ts
+  s_14b19a76e4ba46::t_03043db668706a 3-7,9,127-128,142-143,190-197,286-287,304-308,334-339
+crates/local_cache/soup_filter_cache_adapter/src/mail/test/viewer_inboxes.rs
+  s_14b19a76e4ba46::t_03043db668706a 33
+crates/search/soup/soup/outbound/src/pg_soup_repo/expanded/dynamic/feed.rs
+  s_14b19a76e4ba46::t_03043db668706a 849-850,863-864,904
+crates/ai/primitives/agent_tools/src/tool_context/test/import_link_access.rs
+  s_14b19a76e4ba46::t_03043db668706a 402,463-464,469
+crates/databases/properties/outbound/src/task_dependency_queries/test/canonical.rs
+  s_14b19a76e4ba46::t_03043db668706a 18,91-99,116,252-424
+  s_14b19a76e4ba46::t_8baf271fdb9914 425
+crates/databases/properties/README.md
+  s_14b19a76e4ba46::t_03043db668706a 166-173
+crates/integrations/connectors/outbound/src/macro_connect/source.rs
+  s_14b19a76e4ba46::t_03043db668706a 32
+docs/agent-guide/home.md
+  s_14b19a76e4ba46::t_03043db668706a 3,5-8,315,318-321,388-389,394-397
+postmortems/2026/2026-12-04-pr13824-let-the-browser-s-back-reach-a-thread-whose-trash-was-undone.md
+  s_14b19a76e4ba46::t_03043db668706a 31
+crates/databases/properties/inbound/src/axum_router.rs
+  s_14b19a76e4ba46::t_03043db668706a 106-107
+crates/graphql/graphql_properties/AGENTS.md
+  s_14b19a76e4ba46::t_03043db668706a 15
+crates/comms/call/core/src/service/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 12,435,442-455,477,1261-1290,1424,1428,1439-1445,1448,1452,1457,1461,1675,1708-1713,1722-1727,1729-1731,1766
+crates/integrations/connectors/outbound/src/macro_connect/catalog.rs
+  s_14b19a76e4ba46::t_03043db668706a 1-44
+apps/web/src/features/onboarding/core/next-target.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 59-61
+apps/web/src/components/app/sidebar-next/default-page.ts
+  s_14b19a76e4ba46::t_03043db668706a 58-59
+apps/web/src/features/property/component/EntityFilterActions.tsx
+  s_14b19a76e4ba46::t_03043db668706a 1-63
+packages/sdk/generated/properties/types.gen.ts
+  s_14b19a76e4ba46::t_03043db668706a 1145,1147,1158-1159,1354,1356,1367
+  s_14b19a76e4ba46::t_908c43f9ae19a9 1368
+apps/web/src/lib/i18n/browser-test/menus.tsx
+  s_14b19a76e4ba46::t_03043db668706a 112-113,118
+apps/web/src/lib/split-router/history/types.ts
+  s_14b19a76e4ba46::t_03043db668706a 46-51
+apps/web/src/lib/constants/defaultRoute.ts
+  s_14b19a76e4ba46::t_03043db668706a 6-12
+apps/web/src/lib/service-clients/service-storage/graphql-soup.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 126,373-374,2266-2279
+crates/graphql/graphql_properties/src/task_dependencies.rs
+  s_14b19a76e4ba46::t_03043db668706a 391-393
+apps/web/src/features/email-view/components/EmailList.tsx
+  s_14b19a76e4ba46::t_03043db668706a 589-592
+apps/web/src/features/property/component/ListPropertyValue.tsx
+  s_14b19a76e4ba46::t_03043db668706a 11,18-19,69,82,109,111
+crates/ai/teammates/agent_egress/core/src/service/actor.rs
+  s_14b19a76e4ba46::t_03043db668706a 17-62
+apps/web/src/features/property/browser-test/outside-assignee.browser.e2e.ts
+  s_14b19a76e4ba46::t_03043db668706a 29-53,83,85-89,91-93,286-367
+  s_14b19a76e4ba46::t_94e5401ac34b38 368
+crates/databases/properties/core/src/error.rs
+  s_14b19a76e4ba46::t_03043db668706a 31-36
+tooling/xtask/crates/xtask_workflows/src/workflows/agent_runtime_rollout/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 61-63
+apps/web/src/routes/BasePath.tsx
+  s_14b19a76e4ba46::t_03043db668706a 1,10,125-129
+crates/ai/sessions/agent_inmem/core/src/agent.rs
+  s_14b19a76e4ba46::t_03043db668706a 23-26,739-748
+apps/web/src/features/suggestions/suggestion-actions.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 3,5-11,225-337
+  s_14b19a76e4ba46::t_a4e4e9e436072b 338
+apps/web/src/features/entity/extractors-notification/notification-copy-link.test.ts
+  s_14b19a76e4ba46::t_03043db668706a 3-4,7,10-11,33,49,80,215-443
+apps/web/src/lib/core/component/LexicalMarkdown/component/misc/TableSelectionActionBar.tsx
+  s_14b19a76e4ba46::t_03043db668706a 68-92,98-100,105-112
+crates/platform/auth/secret_masking/AGENTS.md
+  s_14b19a76e4ba46::t_03043db668706a 22-26
+crates/macro_db/macro_db_client/migrations/20261207172409_drop_task_dependency_json_trigger.sql
+  s_14b19a76e4ba46::t_03043db668706a 1-7
+apps/web/src/features/property/browser-test/outside-assignee.tsx
+  s_14b19a76e4ba46::t_03043db668706a 3,17,29-30,32,144-209,211-217,245-246
+crates/ai/suggestions/suggestions/inbound/tests/service/runs.rs
+  s_14b19a76e4ba46::t_03043db668706a 18-19,21-23,254
+apps/web/src/features/tasks-view/components/task-list/TaskList.tsx
+  s_14b19a76e4ba46::t_03043db668706a 120,684
+postmortems/2026/2026-12-06-pr14360-mask-what-masking-again-would-find.md
+  s_14b19a76e4ba46::t_03043db668706a 1-77
+crates/databases/properties/inbound/src/axum_router/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 639-714,1237-1239
+  s_14b19a76e4ba46::t_6758d8353b301c 638,1240
+docs/runbooks/source-items.md
+  s_14b19a76e4ba46::t_03043db668706a 19,99-100,166-183
+crates/ai/teammates/macrod/src/tui/process.rs
+  s_14b19a76e4ba46::t_03043db668706a 8-10,17-23,26-64,66-67,69,72-77,84,87-88
+tooling/xtask/crates/xtask_workflows/src/workflows/web_app_tests/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 139-150,222-246,268,270-275,308,310-315
+apps/web/src/features/next-soup/actions/entity-url.ts
+  s_14b19a76e4ba46::t_03043db668706a 1-55
+apps/web/src/components/app/use-navigation-unread.test.tsx
+  s_14b19a76e4ba46::t_03043db668706a 22,82,211,220,223
+crates/ai/sessions/agent_session/core/src/service/presentation.rs
+  s_14b19a76e4ba46::t_03043db668706a 56
+apps/web/src/features/usage/components/chat-usage-meter.tsx
+  s_14b19a76e4ba46::t_03043db668706a 9,14,17-19,23,28,32,36-94
+crates/databases/system_properties/outbound/src/pgpool/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 687-701
+apps/web/src/features/channels-view/components/rail/next/browser-test/section-rows.browser.e2e.ts
+  s_14b19a76e4ba46::t_03043db668706a 1-90
+apps/web/src/features/suggestions/context/suggestions-source.ts
+  s_14b19a76e4ba46::t_03043db668706a 56-63
+crates/integrations/connectors/outbound/src/app_directory.rs
+  s_14b19a76e4ba46::t_03043db668706a 1-4,15-16,20,147-148,151
+crates/ai/teammates/agent_egress/core/src/service/test.rs
+  s_14b19a76e4ba46::t_03043db668706a 316-317,320,328,333-337,355,357-358
+apps/web/src/features/onboarding/browser-test/onboarding.browser.e2e.ts
+  s_14b19a76e4ba46::t_03043db668706a 417-419,432-436
+crates/comms/connection/outbound/src/connection_gateway_client.rs
+  s_14b19a76e4ba46::t_03043db668706a 54
+Cargo.lock
+  s_14b19a76e4ba46::t_c69326581864e3 7647,7652,25884,26952
+apps/web/src/lib/service-clients/service-properties/openapi.json
+  s_14b19a76e4ba46::t_554b537df87f75 538-545,800-807
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "38d3cc271c52eb3107ae41736bf0784f949afae4",
+  "prompts": {},
+  "sessions": {
+    "s_14b19a76e4ba46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b37b9518-5b96-4527-9669-fcd8bd5b5864",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
