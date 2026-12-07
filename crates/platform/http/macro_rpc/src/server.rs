@@ -249,13 +249,23 @@ impl RpcServer {
         shutdown: CancellationToken,
     ) {
         let acceptor = tokio_rustls::TlsAcceptor::from(tls);
+        let mut backoff = AcceptBackoff::default();
         loop {
             let (stream, peer) = tokio::select! {
                 () = shutdown.cancelled() => break,
                 accepted = listener.accept() => match accepted {
-                    Ok(accepted) => accepted,
+                    Ok(accepted) => {
+                        backoff.reset();
+                        accepted
+                    }
                     Err(error) => {
                         tracing::warn!(error = %error, "rpc accept failed");
+                        if let Some(pause) = backoff.after(&error) {
+                            tokio::select! {
+                                () = shutdown.cancelled() => break,
+                                () = tokio::time::sleep(pause) => {}
+                            }
+                        }
                         continue;
                     }
                 },
@@ -382,6 +392,44 @@ impl RpcServer {
         if let Err(error) = result {
             tracing::debug!(error = %error, "rpc connection ended");
         }
+    }
+}
+
+/// The first pause after an accept error that is not one connection's.
+const FIRST_ACCEPT_BACKOFF: Duration = Duration::from_millis(5);
+/// The longest pause between accepts.
+const MAX_ACCEPT_BACKOFF: Duration = Duration::from_secs(1);
+
+/// How long the accept loop pauses after an error. A connection that
+/// failed before it was accepted is retried at once; any other error
+/// (out of file descriptors or memory) repeats until something frees up,
+/// so the loop pauses, doubling up to [`MAX_ACCEPT_BACKOFF`], instead of
+/// spinning.
+#[derive(Debug, Default)]
+struct AcceptBackoff {
+    next: Option<Duration>,
+}
+
+impl AcceptBackoff {
+    /// The pause after `error`, if any.
+    fn after(&mut self, error: &std::io::Error) -> Option<Duration> {
+        use std::io::ErrorKind;
+        if matches!(
+            error.kind(),
+            ErrorKind::ConnectionAborted
+                | ErrorKind::ConnectionReset
+                | ErrorKind::ConnectionRefused
+        ) {
+            return None;
+        }
+        let pause = self.next.unwrap_or(FIRST_ACCEPT_BACKOFF);
+        self.next = Some((pause * 2).min(MAX_ACCEPT_BACKOFF));
+        Some(pause)
+    }
+
+    /// A connection was accepted: the next error starts over.
+    fn reset(&mut self) {
+        self.next = None;
     }
 }
 

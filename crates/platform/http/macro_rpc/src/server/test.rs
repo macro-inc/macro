@@ -10,7 +10,7 @@ use tonic_health::pb::health_check_response::ServingStatus;
 use tonic_health::pb::health_client::HealthClient;
 use tower::ServiceExt;
 
-use super::{RpcServer, ServerBuilder, ServerSettings};
+use super::{AcceptBackoff, RpcServer, ServerBuilder, ServerSettings};
 use crate::deadline::ServerDeadlineLayer;
 
 /// A channel to `server` over an in-memory connection.
@@ -106,6 +106,26 @@ async fn shutdown_ends_a_health_watch_instead_of_waiting_on_it() {
 
     let ended = statuses.message().await.unwrap_err();
     assert_eq!(ended.code(), tonic::Code::Unavailable);
+}
+
+#[test]
+fn a_persistent_accept_error_backs_off_and_one_connections_does_not() {
+    let out_of_files = std::io::Error::from_raw_os_error(24);
+    let aborted = std::io::Error::from(std::io::ErrorKind::ConnectionAborted);
+    let mut backoff = AcceptBackoff::default();
+
+    let pauses: Vec<_> = (0..10).map(|_| backoff.after(&out_of_files)).collect();
+    let after_aborted = backoff.after(&aborted);
+    backoff.reset();
+    let after_reset = backoff.after(&out_of_files);
+
+    assert_eq!(
+        pauses,
+        [5, 10, 20, 40, 80, 160, 320, 640, 1000, 1000]
+            .map(|millis| Some(Duration::from_millis(millis)))
+    );
+    assert_eq!(after_aborted, None);
+    assert_eq!(after_reset, Some(Duration::from_millis(5)));
 }
 
 /// Whether a connection to a server with `settings` has ended once a
