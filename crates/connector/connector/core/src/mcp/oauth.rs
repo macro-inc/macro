@@ -35,6 +35,8 @@ pub(crate) struct TokenResponse {
     expires_in: Option<Seconds>,
     refresh_token: Option<String>,
     scope: Option<String>,
+    /// An OpenID Connect ID token, when the server sends one.
+    id_token: Option<String>,
 }
 
 /// `expires_in` as servers send it: a number, or (some) a numeric string.
@@ -56,6 +58,11 @@ impl Seconds {
 }
 
 impl TokenResponse {
+    /// The OpenID Connect ID token, if any.
+    pub(crate) fn id_token(&self) -> Option<&str> {
+        self.id_token.as_deref()
+    }
+
     /// The scopes granted, when the server says (RFC 6749 section 5.1).
     pub(crate) fn scopes(&self) -> Option<Vec<Scope>> {
         self.scope.as_deref().map(split_scopes)

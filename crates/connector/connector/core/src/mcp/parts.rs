@@ -1,7 +1,9 @@
 //! The parts of an MCP provider spec besides the connect method.
 //!
-//! - `McpIdentify`: proves a new token with the MCP handshake (`handshake`);
-//!   the account is the server itself (MCP has no standard "who am I").
+//! - `McpIdentify`: proves a new token with the MCP handshake (`handshake`).
+//!   MCP has no standard "who am I": the account is what a definition's
+//!   identify tool says, else what the authorization server said at connect
+//!   (`account`), else the server itself.
 //! - `McpEndpoints`: the host lock. `/` is the server URL; any other path
 //!   stays on the server's origin, so the token goes nowhere else.
 //! - `McpSigner`: `Authorization: Bearer`.
@@ -14,9 +16,10 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use url::Url;
 
+use super::account::{ACCOUNT_ID, ACCOUNT_LABEL, Named};
 use super::challenge::bearer;
 use super::client::issuing_client;
-use super::handshake::{prove_token, retry_after};
+use super::handshake::{IdentifyTool, prove_token, retry_after};
 use super::oauth::{TokenOutcome, form_request, sensitive, token_request};
 use super::server_url::{canonical_server_url, text};
 use super::{ISSUER, McpDeps, RESOURCE, SERVER_URL};
@@ -57,11 +60,12 @@ fn config_get<'a>(config: &'a ConnectionConfig, key: &str) -> Result<&'a str> {
 
 pub(crate) struct McpIdentify {
     fixed: Option<Url>,
+    tool: Option<IdentifyTool>,
 }
 
 impl McpIdentify {
-    pub(crate) fn new(fixed: Option<Url>) -> Self {
-        McpIdentify { fixed }
+    pub(crate) fn new(fixed: Option<Url>, tool: Option<IdentifyTool>) -> Self {
+        McpIdentify { fixed, tool }
     }
 }
 
@@ -73,12 +77,29 @@ impl Identify for McpIdentify {
         config: &ConnectionConfig,
     ) -> Result<Identity> {
         let server = server_of(self.fixed.as_ref(), config)?;
-        prove_token(upstream).await?;
-        Ok(Identity {
-            account: Account {
+        let from_tool = prove_token(upstream, self.tool.as_ref()).await?;
+        let from_server = || {
+            let id = config.0.get(ACCOUNT_ID)?.clone();
+            let label = config
+                .0
+                .get(ACCOUNT_LABEL)
+                .cloned()
+                .unwrap_or_else(|| id.clone());
+            Some(Named { id, label })
+        };
+        let account = match from_tool.or_else(from_server) {
+            Some(named) => Account {
+                id: AccountId(named.id),
+                label: named.label,
+            },
+            // No one named: the account is the server itself.
+            None => Account {
                 id: AccountId(text(&server)),
                 label: server.host_str().unwrap_or_default().to_owned(),
             },
+        };
+        Ok(Identity {
+            account,
             config: ConnectionConfig::default(),
         })
     }

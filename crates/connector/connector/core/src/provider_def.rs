@@ -146,4 +146,22 @@ pub struct IdentifyDef {
     pub label: String,
     #[serde(default)]
     pub config: BTreeMap<String, String>,
+    /// For an MCP server: the tool that says who consented, called in the
+    /// handshake's session. `account_id` and `label` then point into its
+    /// result's data (`structuredContent`, else the first text content as
+    /// JSON). Without it the account is the server itself, unless the
+    /// authorization server's `id_token` or userinfo names the user.
+    #[serde(default)]
+    pub tool: Option<IdentifyToolDef>,
+}
+
+/// An MCP tool call that identifies the account.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct IdentifyToolDef {
+    /// The tool's name, e.g. `get_me`.
+    pub name: String,
+    /// Its arguments; empty when omitted.
+    #[serde(default)]
+    pub arguments: serde_json::Map<String, serde_json::Value>,
 }

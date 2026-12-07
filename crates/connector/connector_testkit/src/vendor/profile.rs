@@ -128,6 +128,11 @@ pub(super) struct Mcp {
     /// The authorization server's issuer, e.g. `https://auth.mcp.example.com`.
     pub(super) issuer: String,
     pub(super) registration: McpRegistration,
+    /// Whether token responses carry an `id_token` ([`Profile::mcp_id_token`]).
+    pub(super) id_token: bool,
+    /// Whether the authorization server has a userinfo endpoint
+    /// ([`Profile::mcp_userinfo`]).
+    pub(super) userinfo: bool,
     /// Whether the authorization server offers RFC 7009 revocation (a
     /// `revocation_endpoint` and `/revoke`); see [`Profile::mcp_revocation`].
     pub(super) revocation: bool,
@@ -317,6 +322,7 @@ impl Profile {
             dead: DeadStyle::Status401,
             fixed: Vec::new(),
             mcp_sessions: false,
+            identify_tool: None,
         }
     }
 
@@ -372,6 +378,7 @@ impl Profile {
                 m.required_scopes = scopes.iter().map(|s| s.0.clone()).collect();
                 m.params = params.iter().map(|(k, v)| (k.clone(), v.clone())).collect();
             }
+            p.identify_tool = super::mcp::IdentifyToolSpec::of(identify_def);
             return Ok(p);
         }
         if api_def.mcp_endpoint.is_some() && !matches!(connect, ConnectDef::Oauth2Code { .. }) {
@@ -500,6 +507,9 @@ impl Profile {
         };
         carries(&api.auth, Shape::of(&kind)).map_err(|e| at("api.auth", e))?;
         let mut p = Profile::base(def.id.0.clone(), kind, vec![api]);
+        if api_def.mcp_endpoint.is_some() {
+            p.identify_tool = super::mcp::IdentifyToolSpec::of(identify_def);
+        }
         match (connect, &p.kind) {
             (ConnectDef::Oauth2Code { pkce, .. }, _) => p.pkce = *pkce,
             (_, Kind::Form(f)) if !matches!(f.credential, FormCred::ClientCredentials(_)) => {
@@ -608,6 +618,8 @@ impl Profile {
             path,
             url_resource: false,
             registration,
+            id_token: false,
+            userinfo: false,
             revocation: true,
             scopes: vec!["mcp:read".into(), "mcp:write".into()],
             required_scopes: Vec::new(),

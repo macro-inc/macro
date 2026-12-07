@@ -126,6 +126,7 @@ macro_rules! flows_suite {
             #[tokio::test] async a_stateful_mcp_server_connects_and_its_session_id_passes_through_the_proxy,
             #[tokio::test] async disconnect_reports_whether_the_grant_was_revoked_upstream,
             #[tokio::test] async a_credential_that_wont_open_means_reauth_and_tells_macro,
+            #[tokio::test] async an_mcp_server_that_names_the_account_gives_each_account_its_connection,
             #[tokio::test] async an_alias_connects_with_its_parents_oauth_app_and_is_its_own_provider,
             #[tokio::test] async an_alias_calls_go_under_its_own_base_url,
             #[tokio::test] async declined_consent_fails_the_session_and_lands_with_only_the_session_id,

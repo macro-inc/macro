@@ -56,7 +56,12 @@ impl State {
         if let Some(endpoint) = &api.mcp_endpoint
             && rest == endpoint.as_str()
         {
-            return self.mcp_endpoint(v, seen.url.host_str().unwrap_or_default(), seen);
+            return self.mcp_endpoint(
+                v,
+                seen.url.host_str().unwrap_or_default(),
+                seen,
+                Some(account),
+            );
         }
         let acct = &self.vendors[v].accounts[account];
         if let Some(id) = &api.identify

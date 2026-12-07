@@ -61,3 +61,9 @@ with why. Only the project manager makes them.
   204). Why: deleting a connection doesn't revoke the grant at the vendor
   (CS-72), and Macro's disconnect UI must be able to say when it wasn't.
   Approved by the launch manager.
+- 2026-12-07: `IdentifyDef::tool: Option<IdentifyToolDef { name, arguments }>`
+  (optional, additive). Why: an MCP connection's account was the server, so
+  a second account at the same server replaced the first's grant and Macro
+  showed the server's host as the label; a definition can now name the tool
+  that says who consented (`account_id`/`label` point into its result).
+  Approved by the launch manager.

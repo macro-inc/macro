@@ -10,9 +10,13 @@ api:
   base_url: https://mcp.notion.com
   mcp_endpoint: /mcp
   auth: { kind: bearer }
-# MCP has no "who am I": the account is the server itself, proven by the MCP
-# handshake (initialize) at the endpoint.
+# The account is the Notion user, labelled by workspace as the REST `notion`
+# provider is: after the MCP handshake the service calls `notion-get-self`
+# ("Call with {}"), whose structuredContent is
+# `{"workspace": {"id", "name"}, "user": {"type", "id", "name", "email"}}`
+# (seen live 2026-12-07).
 identify:
   request: POST /
-  account_id: /result/serverInfo/name
-  label: /result/serverInfo/name
+  account_id: /user/id
+  label: /workspace/name
+  tool: { name: notion-get-self }

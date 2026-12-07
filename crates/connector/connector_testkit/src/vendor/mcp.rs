@@ -12,13 +12,41 @@ use url::Url;
 use super::api::{misbehaves_on, misbehaving};
 use super::profile::{Kind, Mcp};
 use super::state::{Client, Dead, GrantKind, State, not_found};
-use super::template::Vars;
+use super::template::{Vars, set_pointer};
 use super::{MCP_SESSION_HEADER, McpRegistration, MetadataFetch, Refusal, Seen, wire};
 
 /// The protocol version the server reports.
 const PROTOCOL_VERSION: &str = "2026-07-28";
 /// How long the vendor says its metadata may be cached.
 const CACHE: &str = "max-age=3600";
+
+/// The tool an MCP endpoint answers with the caller's account.
+#[derive(Clone, Debug)]
+pub(super) struct IdentifyToolSpec {
+    pub(super) name: String,
+    /// Where the account ID goes in the answer (a JSON pointer).
+    pub(super) account_id: String,
+    /// Where its label goes.
+    pub(super) label: String,
+}
+
+impl IdentifyToolSpec {
+    /// A definition's `identify.tool`, if it has one.
+    pub(super) fn of(identify: &connector_core::provider_def::IdentifyDef) -> Option<Self> {
+        identify.tool.as_ref().map(|tool| IdentifyToolSpec {
+            name: tool.name.clone(),
+            account_id: identify.account_id.clone(),
+            label: identify.label.clone(),
+        })
+    }
+}
+
+/// Who an authorized MCP request comes from, for the identify tool.
+pub(super) struct Who<'a> {
+    pub(super) tool: &'a IdentifyToolSpec,
+    pub(super) id: String,
+    pub(super) label: String,
+}
 
 /// A Client ID Metadata Document an authorize request needs fetched first.
 pub(super) struct CimdFetch {
@@ -68,6 +96,7 @@ impl State {
             "/authorize" => wire::text(400, "this page is for a browser, not a server"),
             "/token" if post => self.token_endpoint(v, seen, &Vars::new(), &rules),
             "/revoke" if post && m.revocation => self.revoke_endpoint(v, seen, &rules),
+            "/userinfo" if get && m.userinfo => self.userinfo(v, seen),
             "/register" if post && m.registration != McpRegistration::Cimd => {
                 self.register(v, seen)
             }
@@ -88,6 +117,9 @@ impl State {
             "authorization_response_iss_parameter_supported": true,
             "scopes_supported": m.scopes,
         });
+        if m.userinfo {
+            doc["userinfo_endpoint"] = json!(m.endpoint("/userinfo"));
+        }
         if m.revocation {
             doc["revocation_endpoint"] = json!(m.endpoint("/revoke"));
             doc["revocation_endpoint_auth_methods_supported"] = json!(methods);
@@ -184,8 +216,12 @@ impl State {
     fn rpc(&mut self, v: usize, m: &Mcp, server: &Url, seen: &Seen) -> Response<Bytes> {
         let metadata = Mcp::resource_metadata_url(server);
         let resource = m.resource_of(server);
+        let mut caller = None;
         let challenge = match self.token_grant(v, wire::bearer(seen), &[GrantKind::OAuth]) {
-            Ok(g) if self.grants[g].resource.as_deref() == Some(resource.as_str()) => None,
+            Ok(g) if self.grants[g].resource.as_deref() == Some(resource.as_str()) => {
+                caller = Some(self.grants[g].account);
+                None
+            }
             Ok(_) | Err(Dead::Unknown | Dead::Expired | Dead::Revoked) => Some(format!(
                 r#"Bearer error="invalid_token", resource_metadata="{metadata}""#
             )),
@@ -208,13 +244,42 @@ impl State {
         {
             return misbehaving(bad, Some(&metadata));
         }
-        self.mcp_endpoint(v, server.host_str().unwrap_or_default(), seen)
+        self.mcp_endpoint(v, server.host_str().unwrap_or_default(), seen, caller)
+    }
+
+    /// OpenID Connect userinfo for a live token: `sub` and `email`.
+    fn userinfo(&mut self, v: usize, seen: &Seen) -> Response<Bytes> {
+        match self.token_grant(v, wire::bearer(seen), &[GrantKind::OAuth]) {
+            Ok(g) => {
+                let account = &self.vendors[v].accounts[self.grants[g].account].spec;
+                wire::json(200, &json!({ "sub": account.id, "email": account.label }))
+            }
+            Err(_) => wire::json(401, &json!({ "error": "invalid_token" })),
+        }
+    }
+
+    /// The caller's account for vendor `v`'s identify tool, if it has one.
+    fn who(&self, v: usize, account: Option<usize>) -> Option<Who<'_>> {
+        let tool = self.vendors[v].profile.identify_tool.as_ref()?;
+        let spec = &self.vendors[v].accounts[account?].spec;
+        Some(Who {
+            tool,
+            id: spec.id.clone(),
+            label: spec.label.clone(),
+        })
     }
 
     /// An authorized request at the MCP endpoint of vendor `v` (on host
     /// `host`): JSON-RPC, through the vendor's sessions when it keeps them
     /// ([`super::Profile::mcp_sessions`]).
-    pub(super) fn mcp_endpoint(&mut self, v: usize, host: &str, seen: &Seen) -> Response<Bytes> {
+    pub(super) fn mcp_endpoint(
+        &mut self,
+        v: usize,
+        host: &str,
+        seen: &Seen,
+        caller: Option<usize>,
+    ) -> Response<Bytes> {
+        let answer = |state: &Self| rpc_answer(host, seen, state.who(v, caller).as_ref());
         let not_allowed = || {
             wire::json_with(
                 405,
@@ -225,7 +290,7 @@ impl State {
         let vendor = &mut self.vendors[v];
         if !vendor.profile.mcp_sessions {
             return if seen.method == http::Method::POST {
-                rpc_answer(host, seen)
+                answer(self)
             } else {
                 not_allowed()
             };
@@ -254,7 +319,7 @@ impl State {
             vendor.stats.mcp_sessions_opened += 1;
             let id = format!("mcp-session-{}", vendor.stats.mcp_sessions_opened);
             vendor.mcp_sessions.insert(id.clone(), false);
-            let answer = rpc_answer(host, seen);
+            let answer = answer(self);
             return with_session(answer, &id, wants_sse(seen));
         };
         let Some(ready) = vendor.mcp_sessions.get_mut(&id) else {
@@ -268,7 +333,7 @@ impl State {
             _ if !*ready => return session_refused(400, "Bad Request: Session not initialized"),
             _ => {}
         }
-        rpc_answer(host, seen)
+        answer(self)
     }
 
     /// The document an authorize request at a CIMD server names by its
@@ -383,7 +448,7 @@ fn with_session(answer: Response<Bytes>, id: &str, sse: bool) -> Response<Bytes>
 
 /// The JSON-RPC answer of an MCP server named `host` to an authorized
 /// request: `server/discover`/`initialize`, `tools/list`, `tools/call`.
-pub(super) fn rpc_answer(host: &str, seen: &Seen) -> Response<Bytes> {
+pub(super) fn rpc_answer(host: &str, seen: &Seen, who: Option<&Who<'_>>) -> Response<Bytes> {
     let rpc_error = |id: Value, code: i64, message: &str| {
         wire::json(
             200,
@@ -406,18 +471,26 @@ pub(super) fn rpc_answer(host: &str, seen: &Seen) -> Response<Bytes> {
     let Some(id) = req.get("id").cloned() else {
         return wire::answer(202, &[], wire::JSON, Bytes::new());
     };
-    let result = match method.unwrap_or_default() {
-        "server/discover" | "initialize" => json!({
+    let called = req.pointer("/params/name").and_then(Value::as_str);
+    let identify = who.filter(|w| called == Some(w.tool.name.as_str()));
+    let result = match (method.unwrap_or_default(), identify) {
+        ("server/discover" | "initialize", _) => json!({
             "protocolVersion": PROTOCOL_VERSION,
             "serverInfo": { "name": host, "version": "1.0.0" },
             "capabilities": { "tools": {} },
         }),
-        "tools/list" => json!({ "tools": [{
+        ("tools/list", _) => json!({ "tools": [{
             "name": "echo",
             "description": "Echoes its arguments",
             "inputSchema": { "type": "object" },
         }]}),
-        "tools/call" => {
+        ("tools/call", Some(who)) => {
+            let mut data = json!({});
+            set_pointer(&mut data, &who.tool.label, json!(who.label));
+            set_pointer(&mut data, &who.tool.account_id, json!(who.id));
+            json!({ "content": [{ "type": "text", "text": data.to_string() }], "isError": false })
+        }
+        ("tools/call", None) => {
             let args = req
                 .pointer("/params/arguments")
                 .cloned()

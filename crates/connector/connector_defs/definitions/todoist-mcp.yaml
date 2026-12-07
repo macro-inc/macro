@@ -8,12 +8,14 @@ api:
   base_url: https://ai.todoist.net
   mcp_endpoint: /mcp
   auth: { kind: bearer }
-# MCP has no "who am I": the account is the server itself, proven by the MCP
-# handshake (initialize) at the endpoint.
+# The account is the Todoist user: after the MCP handshake the service
+# calls `user-info` (no arguments), whose structuredContent is
+# `{"userId", "fullName", "email", "timezone", ...}` (seen live 2026-12-07).
 identify:
   request: POST /
-  account_id: /result/serverInfo/name
-  label: /result/serverInfo/name
+  account_id: /userId
+  label: /email
+  tool: { name: user-info }
 # Disconnect never revokes (revoker: revoke_never): Todoist's revocation
 # endpoint (https://todoist.com/api/v1/revoke) refuses a public client: a
 # revoke with only client_id answers 401 (error_code 477, "Unauthorized"),

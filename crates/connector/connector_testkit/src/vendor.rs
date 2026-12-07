@@ -458,6 +458,9 @@ pub struct Profile {
     fixed: Vec<profile::Fixed>,
     /// Whether its MCP endpoint keeps sessions ([`Profile::mcp_sessions`]).
     mcp_sessions: bool,
+    /// The tool its MCP endpoint says who the caller is with
+    /// ([`Profile::mcp_identify_tool`]).
+    identify_tool: Option<mcp::IdentifyToolSpec>,
 }
 
 /// How an MCP authorization server lets clients in.
@@ -514,6 +517,40 @@ impl Profile {
     /// vendors.
     pub fn mcp_sessions(mut self, on: bool) -> Self {
         self.mcp_sessions = on;
+        self
+    }
+
+    /// Makes its MCP endpoint answer `tools/call` of tool `name` (any
+    /// arguments) with the caller's account: a JSON object, as the first
+    /// text content, holding the account ID at pointer `account_id` and its
+    /// label at `label` (GitHub's `get_me`: `/id`, `/login`). A catalog
+    /// definition with `identify.tool` gets this from the definition.
+    pub fn mcp_identify_tool(mut self, name: &str, account_id: &str, label: &str) -> Self {
+        self.identify_tool = Some(mcp::IdentifyToolSpec {
+            name: name.to_owned(),
+            account_id: account_id.to_owned(),
+            label: label.to_owned(),
+        });
+        self
+    }
+
+    /// For an MCP server: its authorization server's token responses carry
+    /// an OpenID Connect `id_token` (unsigned) whose `sub` is the account ID
+    /// and `email` its label. No effect on other vendors.
+    pub fn mcp_id_token(mut self, on: bool) -> Self {
+        if let profile::Kind::Mcp(m) = &mut self.kind {
+            m.id_token = on;
+        }
+        self
+    }
+
+    /// For an MCP server: its authorization server lists a
+    /// `userinfo_endpoint` (`/userinfo`) answering a live token with
+    /// `{"sub": <account ID>, "email": <label>}`. No effect on other vendors.
+    pub fn mcp_userinfo(mut self, on: bool) -> Self {
+        if let profile::Kind::Mcp(m) = &mut self.kind {
+            m.userinfo = on;
+        }
         self
     }
 

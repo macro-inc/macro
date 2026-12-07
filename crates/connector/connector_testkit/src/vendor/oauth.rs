@@ -544,6 +544,16 @@ impl State {
             holder["refresh_token"] = json!(r);
         }
         holder["scope"] = json!(self.grants[g].scopes.join(" "));
+        if let Kind::Mcp(m) = &self.vendors[v].profile.kind
+            && m.id_token
+        {
+            let spec = &self.vendors[v].accounts[self.grants[g].account].spec;
+            holder["id_token"] = json!(unsigned_jwt(&json!({
+                "iss": m.issuer,
+                "sub": spec.id,
+                "email": spec.label,
+            })));
+        }
         let mut body = if parents.is_empty() {
             holder
         } else {
@@ -671,4 +681,15 @@ impl State {
         })();
         res.unwrap_or_else(|e| e.answer(false))
     }
+}
+
+/// An unsigned JWT (`alg: none`) carrying `claims`, as a fake `id_token`.
+fn unsigned_jwt(claims: &Value) -> String {
+    use base64::Engine;
+    let enc = |v: &Value| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(v.to_string());
+    format!(
+        "{}.{}.",
+        enc(&json!({ "alg": "none", "typ": "JWT" })),
+        enc(claims)
+    )
 }

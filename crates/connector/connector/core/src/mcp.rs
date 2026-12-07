@@ -17,10 +17,12 @@
 //! - `discovery`: the probe, both metadata documents, and their cache.
 //! - `client`: choosing or registering the client at an issuer.
 //! - `oauth`: PKCE and token-endpoint requests.
+//! - `account`: who consented, from an `id_token` or userinfo.
 //! - `handshake`: the MCP handshake identify proves a token with.
 //! - `connect`: the connect method.
 //! - `parts`: identify, endpoints, signer, classify, refresher, revoker.
 
+mod account;
 pub(crate) mod challenge;
 mod client;
 mod connect;
@@ -31,8 +33,21 @@ mod parts;
 mod server_url;
 
 /// The catalog proves a token for an own-client MCP server (`oauth2_code`
-/// with `api.mcp_endpoint`) with the same handshake.
+/// with `api.mcp_endpoint`) with the same handshake, and identify tool.
 pub(crate) use parts::McpIdentify;
+
+/// A definition's MCP identify tool (`identify.tool`), with the account ID
+/// and label pointers into its result.
+pub(crate) fn identify_tool(def: &ProviderDef) -> Option<IdentifyTool> {
+    let identify = def.identify.as_ref()?;
+    let tool = identify.tool.as_ref()?;
+    Some(IdentifyTool {
+        name: tool.name.clone(),
+        arguments: tool.arguments.clone(),
+        account_id: identify.account_id.clone(),
+        label: identify.label.clone(),
+    })
+}
 
 #[cfg(test)]
 mod fakes;
@@ -54,6 +69,7 @@ pub use server_url::{canonical_server_url, mcp_provider_id, server_url_of};
 
 use connect::{Asks, CatalogAsks, McpConnect, ServerOf, subdomain_field};
 use discovery::Discovery;
+use handshake::IdentifyTool;
 use parts::{McpClassify, McpEndpoints, McpRefresher, McpRevoker, McpSigner};
 
 /// The MCP revision this module follows; sent on the discovery probe.
@@ -125,7 +141,7 @@ impl Mcp {
         };
         Ok((
             id,
-            Arc::new(self.spec(info, ServerOf::Fixed(server), Asks::default())),
+            Arc::new(self.spec(info, ServerOf::Fixed(server), Asks::default(), None)),
         ))
     }
 
@@ -213,10 +229,16 @@ impl Mcp {
             prefer_registration: def.hooks.get(CONNECT_HOOK).map(String::as_str)
                 == Some(PREFER_REGISTRATION),
         });
-        Ok(self.spec(info, server, asks))
+        Ok(self.spec(info, server, asks, identify_tool(def)))
     }
 
-    fn spec(&self, info: Provider, server: ServerOf, asks: Asks) -> ProviderSpec {
+    fn spec(
+        &self,
+        info: Provider,
+        server: ServerOf,
+        asks: Asks,
+        tool: Option<IdentifyTool>,
+    ) -> ProviderSpec {
         let fixed = match &server {
             ServerOf::Fixed(url) => Some(url.clone()),
             ServerOf::Subdomain { .. } => None,
@@ -224,7 +246,7 @@ impl Mcp {
         ProviderSpec {
             info,
             connect: Box::new(McpConnect::new(server, asks, self.deps.clone())),
-            identify: Box::new(McpIdentify::new(fixed.clone())),
+            identify: Box::new(McpIdentify::new(fixed.clone(), tool)),
             endpoints: Box::new(McpEndpoints::new(fixed)),
             signer: Box::new(McpSigner),
             classify: Box::new(McpClassify),

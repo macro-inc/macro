@@ -11,6 +11,7 @@ use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use url::Url;
 
+use super::account;
 use super::client::{client_for, issuing_client};
 use super::discovery::{Discovered, https};
 use super::oauth::{TokenOutcome, s256, token_request};
@@ -53,6 +54,10 @@ struct Pending {
     scopes: Vec<Scope>,
     /// Config to save with the grant: `server_url`, and a typed subdomain.
     config: BTreeMap<String, String>,
+    /// The authorization server's userinfo endpoint, asked who consented
+    /// when the token response has no `id_token`.
+    #[serde(default)]
+    userinfo_endpoint: Option<String>,
 }
 
 pub(crate) struct McpConnect {
@@ -222,6 +227,7 @@ impl McpConnect {
             redirect_uri: ctx.callback.to_string(),
             scopes,
             config,
+            userinfo_endpoint: found.auth.userinfo_endpoint.as_ref().map(Url::to_string),
         };
 
         let mut to = found.auth.authorization_endpoint.clone();
@@ -244,6 +250,22 @@ impl McpConnect {
         }
         let bytes = serde_json::to_vec(&pending).map_err(|_| Error::Unavailable)?;
         Ok(Advance::Show(Step::Redirect(to), FlowState(bytes)))
+    }
+
+    /// Who consented, from the authorization server's userinfo endpoint;
+    /// `None` when it has none or doesn't say.
+    async fn ask_userinfo(
+        &self,
+        ctx: &ConnectContext<'_>,
+        userinfo: &Option<String>,
+        issuer: &str,
+        config: &BTreeMap<String, String>,
+        credential: &crate::model::Credential,
+    ) -> Option<account::Named> {
+        let userinfo = Url::parse(userinfo.as_deref()?).ok()?;
+        let issuer = Url::parse(issuer).ok()?;
+        let server = Url::parse(config.get(SERVER_URL)?).ok()?;
+        account::from_userinfo_endpoint(ctx.http, &userinfo, &issuer, &server, credential).await
     }
 
     async fn finish(
@@ -317,13 +339,26 @@ impl McpConnect {
             }
         };
 
+        let scopes = token.scopes().unwrap_or(p.scopes);
+        let from_id_token = token.id_token().and_then(account::from_id_token);
+        let credential = token.credential(None, self.deps.clock.now());
+        let named = match from_id_token {
+            Some(named) => Some(named),
+            None => {
+                self.ask_userinfo(ctx, &p.userinfo_endpoint, &p.issuer, &p.config, &credential)
+                    .await
+            }
+        };
         let mut config = p.config;
         config.insert(RESOURCE.to_owned(), p.resource);
         config.insert(ISSUER.to_owned(), p.issuer);
         config.insert(CLIENT_ID.to_owned(), p.client_id);
-        let scopes = token.scopes().unwrap_or(p.scopes);
+        if let Some(named) = named {
+            config.insert(account::ACCOUNT_ID.to_owned(), named.id);
+            config.insert(account::ACCOUNT_LABEL.to_owned(), named.label);
+        }
         Ok(Advance::Done(Grant {
-            credential: token.credential(None, self.deps.clock.now()),
+            credential,
             config: ConnectionConfig(config),
             scopes,
             client: Some(client_id),

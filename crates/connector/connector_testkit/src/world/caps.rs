@@ -63,7 +63,8 @@ pub fn caps(name: &str) -> Caps {
 ///   revoker hook is `revoke_never`) or the `github_revoke` hook, or an MCP
 ///   server (its authorization server revokes) without `revoke_never`;
 /// - separate accounts: anything but an MCP server (`mcp_oauth`, or OAuth
-///   code with an `mcp_endpoint`), whose account is the server itself.
+///   code with an `mcp_endpoint`) without an `identify.tool`, whose account
+///   is the server itself.
 ///
 /// Panics on an unresolved definition (no `connect`).
 pub fn for_def(def: &ProviderDef) -> Caps {
@@ -74,6 +75,8 @@ pub fn for_def(def: &ProviderDef) -> Caps {
     // An MCP server's account is the server itself: one connection per
     // user per server, whoever signs in.
     let mcp_server = def.api.as_ref().is_some_and(|a| a.mcp_endpoint.is_some());
+    // Unless a tool says who consented.
+    let named = def.identify.as_ref().is_some_and(|i| i.tool.is_some());
     let revoker = def.hooks.get("revoker").map(String::as_str);
     let (consent_page, refreshes, revokes_upstream, separate_accounts) = match connect {
         ConnectDef::Oauth2Code { revoke_url, .. } => (
@@ -84,7 +87,7 @@ pub fn for_def(def: &ProviderDef) -> Caps {
                 Some("github_revoke") => true,
                 _ => revoke_url.is_some(),
             },
-            !mcp_server,
+            !mcp_server || named,
         ),
         ConnectDef::AppInstall { .. } => (true, true, false, true),
         ConnectDef::Form { credential, .. } => (
@@ -93,7 +96,7 @@ pub fn for_def(def: &ProviderDef) -> Caps {
             false,
             true,
         ),
-        ConnectDef::McpOauth { .. } => (true, true, revoker != Some("revoke_never"), false),
+        ConnectDef::McpOauth { .. } => (true, true, revoker != Some("revoke_never"), named),
     };
     Caps {
         consent_page,

@@ -518,7 +518,7 @@ fn api_parts(
     let mut identify = identify(def, provided, kinds, e);
     if let Some(endpoint) = &api.mcp_endpoint {
         // An MCP server has no "who am I": the account is the server, proven
-        // with the MCP handshake, as MCP connections are.
+        // with the MCP handshake (and its identify tool), as MCP connections are.
         let server = UrlTemplate::parse_base(&api.base_url)
             .ok()
             .filter(|t| t.vars().next().is_none())
@@ -530,7 +530,10 @@ fn api_parts(
                 ))
                 .ok()
             });
-        identify = Some(Box::new(McpIdentify::new(server)));
+        identify = Some(Box::new(McpIdentify::new(
+            server,
+            crate::mcp::identify_tool(def),
+        )));
     }
     (endpoints, signer, identify)
 }
@@ -1183,6 +1186,24 @@ fn identify(
     ] {
         if !pointer(p) {
             e.add(at, "a JSON pointer starts with /");
+        }
+    }
+    if let Some(tool) = &d.tool {
+        let mcp = def.api.as_ref().is_some_and(|a| a.mcp_endpoint.is_some());
+        if !mcp {
+            e.add(
+                "identify.tool",
+                "only an MCP server (api.mcp_endpoint) has tools",
+            );
+        }
+        if tool.name.trim().is_empty() {
+            e.add("identify.tool.name", "empty");
+        }
+        if d.account_id.is_empty() {
+            e.add(
+                "identify.account_id",
+                "an identify tool needs a pointer to the account ID",
+            );
         }
     }
     for (k, p) in &d.config {

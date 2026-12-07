@@ -77,10 +77,27 @@ does instead. Decisions marked *(manager)* came from `connector-build`.
   shape for `hubspot-mcp`, `meta-mcp`): `google-*-mcp` (10), `github-mcp`,
   `hubspot-mcp`, `dropbox-mcp`, `pipedrive-mcp`, `meta-mcp`. Each sends
   Connect's `resource` in `params` and PKCE, as rmcp did; the catalog adds
-  no `resource` of its own. Identify is MCP `serverInfo` (the catalog uses
-  MCP's identify for any provider with an `mcp_endpoint`), so the account is the
-  server: one connection per user per server, and no per-user label for a
-  Google account.
+  no `resource` of its own. The catalog uses MCP's identify for any provider
+  with an `mcp_endpoint` (see "MCP accounts").
+- **MCP accounts**: MCP has no standard "who am I". Identify takes the
+  account from a definition's `identify.tool` (a tool called in the
+  handshake's session), else the token response's `id_token`, else the
+  authorization server's userinfo endpoint, else the server itself (one
+  connection per user per server; a second account replaces the first on
+  the same ConnectionId, and the label is the server's host). With tools:
+  `github-mcp` (`get_me`), `notion-mcp` (`notion-get-self`), `todoist-mcp`
+  (`user-info`), each checked against the live tool's answer. Userinfo
+  listed (2026-12-07, may need an `openid` scope the grants lack, so
+  opportunistic): `apify-mcp`, `attio-mcp`, `posthog-mcp`, `todoist-mcp`,
+  `vercel-mcp`; no MCP authorization server we connect to was seen to
+  send an `id_token`. Still the server, pending a live `tools/list`:
+  `stripe-mcp` (`get_stripe_account_info`?), `jira-mcp`, `confluence-mcp`,
+  `trello-mcp` (Atlassian's `atlassianUserInfo`?), `hubspot-mcp`,
+  `sentry-mcp` (`whoami`?), and every other MCP definition; the Google
+  MCP servers have no identity tool. Linear has no MCP definition (its MCP
+  server is reached through the REST `linear` connection, whose identify
+  names the viewer). Connections made before this keep the server as
+  their account: reconnecting makes a new connection beside the old one.
 - **REST hosts on own-client MCP grants**: those tokens were issued with
   `resource` = the MCP server. Google and GitHub tokens are not audience
   bound, so their REST hosts are allowed hosts. Dropbox

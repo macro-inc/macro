@@ -460,6 +460,81 @@ pub async fn a_credential_that_wont_open_means_reauth_and_tells_macro(imp: &dyn 
     world.assert_no_canary_leaked();
 }
 
+/// An MCP server whose authorization server or identify tool says who
+/// consented gives each account its own connection: its `id_token`, its
+/// userinfo, or a definition's `identify.tool` (`get_me`). Two accounts are
+/// two ConnectionIds labelled by account; the same account again keeps its
+/// ConnectionId. Without any of them the account is still the server, so a
+/// second account replaces the first on the same ConnectionId.
+pub async fn an_mcp_server_that_names_the_account_gives_each_account_its_connection(
+    imp: &dyn Implementation,
+) {
+    let with_tool = {
+        let text = include_str!("../../fixtures/modes/mcp_catalog.yaml")
+            .replace("account_id: /result/serverInfo/name", "account_id: /id")
+            .replace(
+                "label: /result/serverInfo/name",
+                "label: /login\n  tool: { name: get_me }",
+            );
+        let def = crate::defs::parse(&text).expect("mcp_catalog with an identify tool");
+        let resolved = crate::defs::resolve(&def, &[]).expect("resolves");
+        let mut mode = modes::mcp_catalog();
+        mode.profile = crate::Profile::from_def(&resolved).expect("a vendor plays it");
+        mode.def = Some(def);
+        mode.resolved = Some(resolved);
+        mode
+    };
+    let mut id_token = modes::mcp_cimd();
+    id_token.profile = id_token.profile.mcp_id_token(true);
+    let mut userinfo = modes::mcp_dcr();
+    userinfo.profile = userinfo.profile.mcp_userinfo(true);
+    for mode in [id_token, userinfo, with_tool] {
+        let world = world(imp, vec![mode.clone()]).await;
+        let ada = World::user("ada");
+        let alice = world.connect_ok(&ada, &mode, "alice").await;
+        let bob = world.connect_ok(&ada, &mode, "bob").await;
+        assert_eq!(
+            (alice.account.id.0.as_str(), alice.account.label.as_str()),
+            ("alice", "Alice"),
+            "{}",
+            mode.name
+        );
+        assert_eq!(bob.account.id.0, "bob", "{}", mode.name);
+        assert_ne!(
+            alice.id, bob.id,
+            "{}: two accounts, two connections",
+            mode.name
+        );
+        let again = world.connect_ok(&ada, &mode, "alice").await;
+        assert_eq!(
+            again.id, alice.id,
+            "{}: the same account keeps its id",
+            mode.name
+        );
+        let listed = world.service.list(&ada).await.expect("list");
+        assert_eq!(listed.len(), 2, "{}: {listed:?}", mode.name);
+        for conn in [&alice, &bob] {
+            let reply = world.call_api(&ada, &conn.id, &mode).await.expect("call");
+            assert_eq!(reply.status, 200, "{}", mode.name);
+        }
+        assert!(world.vendor.strays().is_empty(), "{}", mode.name);
+        world.assert_no_canary_leaked();
+    }
+
+    // Nothing names the account: it is the server, as before.
+    let world = world(imp, vec![modes::mcp_cimd()]).await;
+    let mode = world.mode("mcp_cimd").clone();
+    let ada = World::user("ada");
+    let alice = world.connect_ok(&ada, &mode, "alice").await;
+    let bob = world.connect_ok(&ada, &mode, "bob").await;
+    assert_eq!(alice.id, bob.id, "one connection per server");
+    assert_eq!(
+        Some(alice.account.label.as_str()),
+        mode.profile.name.split('/').next()
+    );
+    world.assert_no_canary_leaked();
+}
+
 /// The parent and its alias: the alias's vendor is the parent's.
 async fn alias_world(imp: &dyn Implementation) -> (World, Mode, Mode) {
     let world = world(

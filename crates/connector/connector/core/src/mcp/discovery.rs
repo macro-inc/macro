@@ -57,6 +57,8 @@ pub(crate) struct AuthServerMetadata {
     pub(crate) token_endpoint: Url,
     pub(crate) registration_endpoint: Option<Url>,
     pub(crate) revocation_endpoint: Option<Url>,
+    /// OpenID Connect userinfo, where the server lists one.
+    pub(crate) userinfo_endpoint: Option<Url>,
     pub(crate) scopes_supported: Vec<Scope>,
     /// With RFC 8414's default (`client_secret_basic`) filled in.
     pub(crate) token_endpoint_auth_methods: Vec<String>,
@@ -107,6 +109,7 @@ struct RawAuthServer {
     token_endpoint: Option<String>,
     registration_endpoint: Option<String>,
     revocation_endpoint: Option<String>,
+    userinfo_endpoint: Option<String>,
     #[serde(default)]
     scopes_supported: Vec<String>,
     response_types_supported: Option<Vec<String>>,
@@ -353,6 +356,10 @@ fn check_auth_server(issuer: &str, raw: RawAuthServer) -> Result<AuthServerMetad
         token_endpoint: required("token_endpoint", raw.token_endpoint)?,
         registration_endpoint: optional("registration_endpoint", raw.registration_endpoint)?,
         revocation_endpoint: optional("revocation_endpoint", raw.revocation_endpoint)?,
+        // Opportunistic: a bad one only means no userinfo.
+        userinfo_endpoint: optional("userinfo_endpoint", raw.userinfo_endpoint)
+            .ok()
+            .flatten(),
         scopes_supported: raw.scopes_supported.into_iter().map(Scope).collect(),
         token_endpoint_auth_methods: raw
             .token_endpoint_auth_methods_supported
