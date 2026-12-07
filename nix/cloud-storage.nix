@@ -1276,10 +1276,45 @@
         )
       );
 
+      # mj wraps the heavy command of every heavy `just` recipe and records
+      # its time and resource use (tooling/mj/AGENTS.md). It has its own
+      # lockfile, so the dev shell builds it without the root workspace. It
+      # shares the local telemetry settings crate, so the source is both.
+      mjArgs = {
+        # The root Cargo.toml only supplies local_telemetry_config's
+        # `workspace = true` versions; mj has its own workspace and lockfile.
+        src = pkgs.lib.fileset.toSource {
+          root = ../.;
+          fileset = pkgs.lib.fileset.unions [
+            ../Cargo.toml
+            (craneLib.fileset.commonCargoSources ../tooling/mj)
+            (craneLib.fileset.commonCargoSources ../tooling/local_telemetry_config)
+          ];
+        };
+        cargoToml = ../tooling/mj/Cargo.toml;
+        cargoLock = ../tooling/mj/Cargo.lock;
+        postUnpack = ''
+          cd $sourceRoot/tooling/mj
+          sourceRoot="."
+        '';
+        strictDeps = true;
+      };
+      mjCargoArtifacts = craneLib.buildDepsOnly mjArgs;
+      mj = craneLib.buildPackage (
+        mjArgs
+        // {
+          cargoArtifacts = mjCargoArtifacts;
+          # The tests run as `checks.mj`, so a test cannot block the dev shell.
+          doCheck = false;
+          meta.mainProgram = "mj";
+        }
+      );
+
       shellTools =
         with pkgs;
         [
           kache
+          mj
           daytona
           goalert-mcp
           goalert-mcp-macro
@@ -1370,6 +1405,7 @@
     {
       checks = {
         code-mode-assets = codeModeAssets;
+        mj = craneLib.cargoTest (mjArgs // { cargoArtifacts = mjCargoArtifacts; });
         # Deploy builds compile [patch.crates-io] crates from the pruned
         # source, and deps-only builds from their dummy source, so their real
         # code (not mkDummySrc's stubs) must be in both. Each vendored crate
@@ -1524,6 +1560,7 @@
           nextestArchive
           goalert-mcp
           goalert-mcp-macro
+          mj
           ;
         default = cargoArtifacts;
         code-mode-assets = codeModeAssets;

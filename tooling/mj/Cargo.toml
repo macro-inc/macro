@@ -1,0 +1,53 @@
+[package]
+name = "mj"
+version = "0.1.0"
+edition = "2024"
+description = "Runs a heavy build command and records its time and resource use"
+publish = false
+
+# Standalone, with its own lockfile: mj wraps every heavy `just` recipe, so the
+# dev shell builds it on its own instead of compiling the root workspace.
+[workspace]
+
+[dependencies]
+async-trait = "0.1"
+bytes = "1"
+clap = { version = "4", features = ["derive"] }
+futures-executor = { version = "0.3", default-features = false, features = ["std"] }
+http = "1"
+libc = "0.2"
+# The settings file, off switch and token provisioning that local build
+# telemetry (xtask_local_telemetry) uses too.
+local_telemetry_config = { path = "../local_telemetry_config" }
+nom = "8"
+# Keep these on the root workspace's opentelemetry version (a repository check
+# compares them). HTTP/protobuf only, through mj's own blocking ureq client:
+# no tokio, reqwest or gRPC.
+opentelemetry = { version = "0.31", default-features = false, features = ["trace", "metrics"] }
+opentelemetry-http = { version = "0.31", default-features = false }
+opentelemetry-otlp = { version = "0.31", default-features = false, features = ["http-proto", "gzip-http", "trace", "metrics"] }
+opentelemetry_sdk = { version = "0.31", default-features = false, features = ["trace", "metrics"] }
+serde = { version = "1", features = ["derive"] }
+sha2 = "0.10"
+serde_json = "1"
+strum = { version = "0.27", features = ["derive"] }
+thiserror = "2"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "std"] }
+# rustls (ring + webpki roots): the ingest is https.
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+url = "2"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[dev-dependencies]
+flate2 = "1"
+opentelemetry-proto = { version = "0.31", default-features = false, features = ["gen-tonic-messages", "trace", "metrics"] }
+prost = "0.14"
+tempfile = "3"
+tiny_http = "0.12"
