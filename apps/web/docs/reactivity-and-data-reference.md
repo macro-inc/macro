@@ -97,6 +97,11 @@ exceptions, adoption, and review.
   mutation cached for the session. Running it with
   `queryClient.getMutationCache().build(...).execute(...)` from module-scope
   options leaves no observer, as `recordHistoryView` in `queries/history` does.
+  The reverse holds too: a module-level cache that outlives views makes its
+  signals at module scope or under `createRoot(..., null)`, not during the
+  read that first needs them. Solid's dev build records the current owner on
+  each signal, so the user-name cache kept the first reader's closed tab
+  alive (`untrack` clears the listener, not the owner).
 - **FE-75** "Large" means thousands of rows, or rows with nested arrays. A
   query result is a store proxy, so every field read in a tracked scope
   creates a signal: walking a 14,700-channel list tracked held about seven
