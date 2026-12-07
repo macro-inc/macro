@@ -2193,7 +2193,7 @@ fn every_common_field_is_checked() {
             Box::new(|d| {
                 api_mut(d).auth = crate::provider_def::AuthDef::Header {
                     name: "X-Key".into(),
-                    template: "Key {token} {x}".into(),
+                    template: "Key {token} {x".into(),
                 }
             }),
         ),
@@ -2203,7 +2203,7 @@ fn every_common_field_is_checked() {
             Box::new(|d| {
                 api_mut(d).auth = crate::provider_def::AuthDef::Header {
                     name: "X-Key".into(),
-                    template: "Key }".into(),
+                    template: "Key".into(),
                 }
             }),
         ),
