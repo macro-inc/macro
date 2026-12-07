@@ -13,6 +13,8 @@ CRM sync to `crates/databases/crm`, computers to `crates/ai/teammates/hosted_run
 
 ## Gotchas
 
+- Keep default link share, interface language, and blocked-task completion policy on `PatchTeamRequest`.
+
 - Team-admin mutations refuse programs and bots (`refuse_programs`, 403); an
   agent account's own key counts as a person.
 - One team per user is enforced only by `team_owner_id_unique` and

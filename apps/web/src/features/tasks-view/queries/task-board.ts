@@ -58,9 +58,13 @@ export function toBoardTask(
   return {
     id: task.id,
     name: task.name,
+    isBlocked: task.isBlocked,
     dueDate: getTaskDueDate(task),
+
     closed: isTaskClosed(task, categories),
-    subtypeCompleted: isTaskCompleted(task, categories),
+    subtypeCompleted: task.subType?.is_completed === true,
+    completed: isTaskCompleted(task, categories),
+
     deadline: calendar
       ? taskDueDateBucket(getTaskDueDate(task), calendar)
       : undefined,

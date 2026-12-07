@@ -7,7 +7,13 @@ depend on its service trait and models, never its adapters.
 
 ## Gotchas
 
-- Keep the string/number value union unchanged; expose nullable `status { category }` on `GraphqlPropertyOption` in `src/definitions.rs`, not on entity values in `src/objects.rs`.
+- Keep value unions; expose nullable `status { category }` on `GraphqlPropertyOption`, not values.
+- Keep `GraphqlTaskDependencyState` flat with canonical task IDs; `load_dependent_tasks` authorizes the root and one hop through the request loader.
+- `src/task_dependencies.rs` holds request-scoped dependency facts; `setTaskProperty` returns the edited assignment and reciprocal normalized states.
+- Forward `SetEntityPropertyInput.addIds`/`removeIds` as deltas while retaining legacy `value`; use transactional reciprocal IDs rather than pre/post reads.
+- Blocking writes use `set_task_blocking_with_effects` with a primary View receipt; Blocked by and ordinary setters retain Edit checks.
+- Project individual blocker facts only with View receipts; preserve aggregate `isBlocked` without exposing inaccessible blockers.
+- Map typed dependency contention to retryable `DEPENDENCY_BUSY`, endpoint denial to `DEPENDENCY_FORBIDDEN`, and completion rejection to `TASK_BLOCKED` through wrapped report contexts; do not classify display text.
 
 - Catalog mutations (`src/catalog.rs`) make the same properties-service call
   as their REST route, with the same team receipt and managed-definition

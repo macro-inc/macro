@@ -40,7 +40,7 @@ nested model specifies otherwise.
 | `property_option.deleted` | An option is deleted. `value` is the pre-delete snapshot. | `option_id`, `property_definition_id`, `owner` (omitted on older events), `actor_user_id`, `value` |
 | `entity_property.updated` | An entity value is set, replaced, attached with a null value, changed by an option add/remove, or has a deleted option stripped from it. Bulk operations emit one event for each actual `(entity, property_definition)` mutation. | `entity_property_id`, `entity_id`, `entity_type`, `property_definition_id`, `actor_user_id`, `source` (the outside event behind the change; the key is omitted when there is none), `value`, `updated_at` |
 | `entity_property.deleted` | One entity-property row is deleted. | `entity_property_id`, `entity_id`, `entity_type`, `property_definition_id`, `actor_user_id` |
-| `entity_properties.cleared` | `delete_entity_properties` successfully wipes all property values for an entity, including the document-deletion path. One clear event replaces per-value deletion events. | `entity_id`, `entity_type`, `actor_user_id` |
+| `entity_properties.cleared` | `delete_entity_properties` successfully wipes all property values for an entity, including the document-deletion path. One clear event replaces per-value deletion events for the deleted entity; surviving task dependency endpoints receive canonical `entity_property.updated` events after the cleanup transaction commits. | `entity_id`, `entity_type`, `actor_user_id` |
 
 `entity_property.updated.value` is the complete new value and may be `null` when
 the row remains attached without a value. UUID and timestamp fields serialize as
@@ -142,6 +142,62 @@ Parent Task and Subtasks writes update reciprocal task relationships in the
 same transaction. Version 1 emits `entity_property.updated` only for the entity
 targeted by the API call; it omits a separate event for each reciprocally
 updated task.
+
+Depends On and Blocking are reciprocal task-only system properties. Indexed
+`task_dependency_edges` and their JSON assignments change in one transaction;
+foreign-key cleanup removes references from surviving tasks. Writers require
+Edit on the task being blocked and View on newly added blockers. Removing
+Blocked by references needs only Edit on the blocked task, including when the
+removed blocker is hidden. Blocking requires bulk Edit on changed dependents.
+Nonexistent legacy desired task IDs are dropped before endpoint authorization;
+existing non-task references remain invalid. Permission-service faults remain
+separate from typed endpoint denials.
+A view-only primary blocker uses `set_task_blocking_with_effects`; ordinary
+property setters remain Edit-only. Retained inaccessible references do not block
+unrelated edits. The transaction still locks
+the source and all old/new endpoints and compares the complete expected snapshot for legacy replacements.
+Modern `add_ids` / `remove_ids` writes authorize only requested changes, lock
+current and requested endpoints, and apply changes to current edges without
+replacing concurrent unrelated links. Transactional before/after receipts retain
+reciprocal effects. Both REST and GraphQL retain legacy `value` replacements;
+`setTaskProperty` returns the affected states for delta writes too. Self-dependencies and direct two-task cycles have typed errors; longer cycles
+remain allowed so each request uses bounded reverse-edge probes rather than a
+tenant-sized recursive walk. Edits accept up to 1,000 references and have a
+transaction deadline. Statement-level transition tables rebuild each changed
+endpoint once; unique-key lookup fences keep stale statistics from scanning all
+task assignments. Canonical before/after receipts publish property events for
+both endpoints, including removals, keeping search indexing and realtime current.
+The request-scoped GraphQL loader batches facts, and `setTaskProperty` returns
+normalized affected states. Status and lifecycle events refresh related tasks
+through independently authorized, batched realtime patches.
+
+A task remains blocked until every non-deleted prerequisite has Status Completed
+or Canceled. Settings → Blocks → Tasks shows personal completion policy and,
+for team members, a separate team policy. Both default false. Owners and admins
+edit team policy; members read it. Users always control their personal policy.
+The task catalog binding pins the personal, team, or system controller at task
+creation. A personal task uses only its bound user setting; a team task uses only
+its bound team setting. Sharing, membership, numbering, and recipient teams do not
+change the controller after creation. Missing or deleted controllers default false
+without changing scope. Blocked completion without a binding is refused; unblocked
+legacy task creation can proceed before its binding is captured. Admission takes a
+nonwaiting share lock on the controller and returns a retryable conflict during a
+concurrent policy toggle. GraphQL, REST, tools, and direct Status writers share
+this atomic storage guard. Dependency reads expose the pinned policy to status
+controls. Unavailable blocker details require their own access receipt and remain
+hidden.
+
+`resolve_task_completion_policy` supplies the policy decision for both reads and
+locked admission. `task_status_is_completed(jsonb)` preserves builtin completion
+semantics and lets category metadata extend the predicate without replacing
+policy resolution or controller/endpoint locking.
+
+`PgTaskSettingsRepository::update_in_transaction` persists personal or team policy
+inside a caller-owned transaction for atomic catalog saves. Callers supply
+SERIALIZABLE isolation, statement and lock timeouts, and domain/program
+authorization before writing; they commit or roll back the transaction. The SQL
+still checks the selected team membership and owner/admin role at write time.
+The existing settings patch retains its own isolation, timeouts, and commit.
 
 There is no `property.updated` event because no endpoint currently edits a
 property definition. A future definition-edit operation can add that event as a

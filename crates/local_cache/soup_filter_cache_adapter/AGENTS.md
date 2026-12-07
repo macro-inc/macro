@@ -14,6 +14,7 @@ See [client crates](../../clients/AGENTS.md).
 ## Gotchas
 
 - Rebuild `soup-flat-v7` task Status membership from raw property snapshots before canonicalization; never promote older property proof, and invalidate proof contradicted by a fresh capsule.
+- `src/task_dependency.rs` registers task-specific replay in both hosts; apply authored deltas to the preceding effective graph, preserve teammate links and hidden-prerequisite conservatism, and keep legacy full-set decoding.
 
 - Stay wasm-compatible: no `sqlx` or native-only crates in default features;
   native-only test fixtures go under the non-wasm `dev-dependencies` target.

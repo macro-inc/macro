@@ -12,5 +12,6 @@ their own entity filters. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/
 
 ## Gotchas
 
+- Classify task completion from the selected option's stored category; the open-work filter excludes completed and canceled, never labels or one builtin UUID.
 - Treat DATE property literals as non-matches; keep DATE filtering on Soup or
   OpenSearch instead of frecency.

@@ -44,8 +44,12 @@ export type TaskBoardTask = {
   projectIds: readonly string[];
   dueDate?: string;
   closed?: boolean;
+  /** Raw server subtype hint; optimistic status moves update completed instead. */
   subtypeCompleted?: boolean;
+  /** Completion for display; a present Status assignment overrides subtype hints. */
+  completed?: boolean;
   deadline?: TaskDueDateBucket;
+  isBlocked?: boolean;
 };
 
 export type TaskBoardColumn = {

@@ -36,8 +36,10 @@ export function movedTask(
       return {
         ...task,
         statusId: move.toLane || undefined,
+        completed: status?.completed ?? false,
+
         closed: status?.closed ?? false,
-        subtypeCompleted: status?.completed ?? false,
+        subtypeCompleted: task.subtypeCompleted,
       };
     }
     case 'priority':

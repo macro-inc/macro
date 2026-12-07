@@ -1,4 +1,5 @@
 import type { IUser } from '@core/user';
+import type { TaskStatusCategories } from '@property/utils/task-status';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import type { StatusOptionMetadata } from '@service-properties/generated/schemas/statusOptionMetadata';
 import type { Accessor } from 'solid-js';
@@ -6,8 +7,12 @@ import type { Accessor } from 'solid-js';
 export type SelectableOption = {
   id: string;
   label: string;
+
   statusMetadata?: StatusOptionMetadata;
   color?: string | null;
+
+  disabled?: boolean;
+  disabledReason?: string;
 };
 
 export type OptionSelectorConfig = {
@@ -50,6 +55,12 @@ export type EntitySelectorConfig = {
   emptyMessage?: string;
   specificEntityType?: EntityType | EntityType[] | null;
   selfFilter?: { entityType: EntityType; blockId?: string };
+  /** Blocking can select only dependents with cached Edit or Owner permission. */
+  requireTaskEdit?: boolean;
+  /** Hide new finished task choices for dependency properties only. */
+  filterClosedTasks?: boolean;
+  /** Authorized status catalog snapshot, when available. */
+  statusCategories?: Accessor<TaskStatusCategories>;
   /** Entities already linked to the destination are not selectable again. */
   excludedIds?: Accessor<ReadonlySet<string>>;
   /**

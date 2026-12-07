@@ -1,10 +1,9 @@
 # properties
 
-Entity properties, options/tags, values, and CRM pipelines/stages. Publishes
-mutation events to `macro.properties`; read the event catalog in `README.md`
-before changing writers. Keep sort/group SQL in Soup and definition authorization
-consistent across filters, grouping and sorting. Layers: [`core`](core/AGENTS.md),
-[`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
+Entity property definitions, options, values and CRM stages. Publishes to
+`macro.properties`; read `README.md` before changing writes. Soup owns sort/group
+SQL; keep definition authorization consistent.
+Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Checks
 
@@ -14,8 +13,10 @@ consistent across filters, grouping and sorting. Layers: [`core`](core/AGENTS.md
 
 ## Gotchas
 
-- Task Status catalog and selection rules: [README](README.md#task-status-catalog-and-selections).
-
+- Read the Status catalog, dependency-write, and completion contracts in [README.md](README.md).
+- Cleanup locks roots and discovered neighbors despite missing subtype metadata; validate discovery and publish surviving receipts after commit.
+- Await link COMMIT; use statement and lock timeouts, never an outer Tokio deadline.
+- Ignore malformed pre-write cleanup neighbors; decode post-write values strictly.
 - Enforce definition access in `service_impl/visibility.rs` for value reads
   and writes: personal fields follow their owner, team fields require membership,
   and database columns inherit row access. Clear-all is internal cleanup only.
@@ -41,10 +42,7 @@ consistent across filters, grouping and sorting. Layers: [`core`](core/AGENTS.md
   writer's zone, which only GraphQL `setEntityProperty.timeZone` sends.
 - `ExternalChat` has no property-storage mapping; AI property and tag adapters
   omit legacy chat targets.
-- `WholeDayDates` is the per-user `enable-whole-day-dates` rollout (on locally,
-  the PostHog flag elsewhere, off without a client or on a failed load). Answers
-  are cached a minute (10 s after a failure): each load is a billed PostHog
-  call. With it, `SetEntityProperty` stores a timeless date at 00:00 UTC of the
-  written date. Its description tells callers to send midnight in the user's
-  zone, right with the rollout on or off. Import, task date firings and
-  project templates read the same port.
+- `WholeDayDates` uses `enable-whole-day-dates` (on locally, PostHog elsewhere,
+  off on missing client/failure). Cache 1 min, failures 10 s. When on, store
+  timeless dates at 00:00 UTC; descriptions request the writer's midnight.
+  Imports, task date firings and project templates read the same port.

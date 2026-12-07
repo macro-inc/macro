@@ -485,6 +485,20 @@ export function TaskList(props: TaskListProps) {
               : `${timestampHeaderWidth()}px`,
         }}
       >
+        <Show
+          when={
+            source.dependencyLoad?.error() &&
+            props.referencePropertyIds?.some(
+              (id) =>
+                id === SYSTEM_PROPERTY_IDS.DEPENDS_ON ||
+                id === SYSTEM_PROPERTY_IDS.BLOCKING
+            )
+          }
+        >
+          <span role="alert" class="sr-only">
+            {t('entityActions.taskDependenciesFailed')}
+          </span>
+        </Show>
         <div
           class="flex min-h-0 min-w-0 flex-col px-2 @min-[640px]/u-list:px-3 mobile:px-1"
           classList={{ 'size-full': !props.scrollContainer }}
@@ -651,6 +665,7 @@ export function TaskList(props: TaskListProps) {
                               }}
                             >
                               <TaskListEntity
+                                dependencyLoad={source.dependencyLoad}
                                 referencePropertyIds={
                                   props.referencePropertyIds
                                 }

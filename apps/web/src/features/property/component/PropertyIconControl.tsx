@@ -6,7 +6,9 @@ import { PropertyEmptyIcon } from '../extractors/PropertyEmpty';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import { Property } from '../property';
 import type { Property as PropertyValue } from '../types';
+import { builtinStatusCategory, isClosedCategory } from '../utils/task-status';
 import { hasValue } from '../utils/typeGuards';
+import { TaskDependencyHoverCard } from '../views/task-dependency-hover-card';
 
 /** Shared leading Status/Priority editor for task and project rows. */
 export function PropertyIconControl(props: {
@@ -14,6 +16,8 @@ export function PropertyIconControl(props: {
   canEdit: boolean;
   onSave: PropertySaveFn;
   completed?: boolean;
+  blocked?: boolean;
+  taskId?: string;
 }) {
   const isStatus = () =>
     props.property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS;
@@ -49,15 +53,33 @@ export function PropertyIconControl(props: {
               >
                 <Switch>
                   <Match when={isStatus()}>
-                    <TaskStatusIcon
-                      statusId={statusId()}
-                      category={status()?.category}
-                      color={option()?.color ?? undefined}
-                      completed={props.completed ?? false}
-                      size="xs"
-                      decorative
-                      class="size-4.5"
-                    />
+                    <TaskDependencyHoverCard
+                      taskId={props.taskId ?? ''}
+                      disabled={
+                        !props.blocked ||
+                        !!isClosedCategory(
+                          status()?.category ??
+                            builtinStatusCategory(statusId()) ??
+                            (statusId()
+                              ? undefined
+                              : props.completed
+                                ? 'completed'
+                                : 'unstarted')
+                        )
+                      }
+                      class="size-4"
+                    >
+                      <TaskStatusIcon
+                        statusId={statusId()}
+                        category={status()?.category}
+                        color={option()?.color ?? undefined}
+                        completed={props.completed ?? false}
+                        blocked={props.blocked}
+                        size="fill"
+                        badgeSize="md"
+                        decorative
+                      />
+                    </TaskDependencyHoverCard>
                   </Match>
                   <Match when={hasValue(shown())}>
                     <Property.Icon
@@ -74,7 +96,9 @@ export function PropertyIconControl(props: {
                 </Switch>
               </Property.Pill>
             </Property.Tooltip>
-            <Property.PopoverEditor />
+            <Property.PopoverEditor
+              taskId={isStatus() ? props.taskId : undefined}
+            />
           </>
         );
       }}
