@@ -39,6 +39,20 @@ fn insufficient_scope_403_becomes_missing_scope() {
     assert_eq!(
         c.classify(
             &head(
+                403,
+                &[(
+                    "www-authenticate",
+                    r#"Bearer error="invalid_token", scope="files:write""#
+                )]
+            ),
+            b""
+        ),
+        Verdict::Fine,
+        "a 403 challenge for another reason is the server's answer too"
+    );
+    assert_eq!(
+        c.classify(
+            &head(
                 401,
                 &[("www-authenticate", r#"Bearer error="invalid_token""#)]
             ),
@@ -380,4 +394,15 @@ async fn a_refused_client_is_unavailable_not_a_revoked_grant() {
             .await;
         assert!(matches!(refreshed, Err(Error::Unavailable)), "{error}");
     }
+}
+
+#[test]
+fn a_request_naming_only_another_authority_is_refused_not_sent_to_the_server() {
+    let e = McpEndpoints::new(Some(u(SERVER)));
+    let uri: http::Uri = "evil.example:443".parse().unwrap();
+    assert!(uri.scheme().is_none() && uri.authority().is_some());
+    assert!(matches!(
+        e.resolve(&ConnectionConfig::default(), &uri),
+        Err(Error::Invalid(_))
+    ));
 }

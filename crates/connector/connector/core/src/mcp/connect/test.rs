@@ -561,3 +561,54 @@ async fn authorization_servers_on_private_hosts_are_refused_before_any_fetch() {
         );
     }
 }
+
+#[test]
+fn a_subdomain_is_one_dns_label_of_at_most_63_characters() {
+    assert!(is_dns_label("a"));
+    assert!(is_dns_label(&"a".repeat(63)));
+    assert!(is_dns_label("my-shop1"));
+    for bad in [
+        String::new(),
+        "a".repeat(64),
+        "-a".into(),
+        "a-".into(),
+        "a.b".into(),
+        "a_b".into(),
+    ] {
+        assert!(!is_dns_label(&bad), "{bad}");
+    }
+}
+
+#[tokio::test]
+async fn a_callback_without_iss_connects_when_the_server_does_not_promise_it() {
+    let (env, mut world) = (env(), World::new());
+    world.asm["authorization_response_iss_parameter_supported"] = json!(false);
+    let (to, state) = env.start(&world, &[]).await.unwrap();
+    let q = query(&to);
+    let grant = env
+        .callback(&world, state, &[("code", "code-1"), ("state", &q["state"])])
+        .await
+        .unwrap();
+    assert!(matches!(grant.credential, Credential::Token { .. }));
+}
+
+#[tokio::test]
+async fn a_metadata_document_that_is_down_is_unavailable_not_missing() {
+    for (route, status) in [
+        (
+            "GET https://mcp.example.com/.well-known/oauth-protected-resource/mcp",
+            503,
+        ),
+        (
+            "GET https://auth.example.com/.well-known/oauth-authorization-server",
+            429,
+        ),
+    ] {
+        let (env, mut world) = (env(), World::new());
+        world.routes.insert(route.into(), (status, String::new()));
+        assert!(
+            matches!(env.start(&world, &[]).await, Err(Error::Unavailable)),
+            "{route} {status}"
+        );
+    }
+}

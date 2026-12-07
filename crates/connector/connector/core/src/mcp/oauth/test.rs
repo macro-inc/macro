@@ -96,3 +96,45 @@ async fn an_unreadable_2xx_token_answer_is_unavailable_not_bad_input() {
         "a definite non-Bearer token is still refused as such"
     );
 }
+
+#[tokio::test]
+async fn the_granted_scopes_are_read_when_the_server_names_them() {
+    let Ok(TokenOutcome::Issued(token)) = ask(
+        200,
+        r#"{"access_token":"a","token_type":"Bearer","scope":"files:read  offline_access"}"#,
+    )
+    .await
+    else {
+        panic!("expected a token")
+    };
+    assert_eq!(
+        token.scopes(),
+        Some(vec![
+            Scope("files:read".into()),
+            Scope("offline_access".into())
+        ])
+    );
+    let Ok(TokenOutcome::Issued(token)) =
+        ask(200, r#"{"access_token":"a","token_type":"Bearer"}"#).await
+    else {
+        panic!("expected a token")
+    };
+    assert_eq!(token.scopes(), None);
+}
+
+#[tokio::test]
+async fn a_busy_or_failing_token_endpoint_is_unavailable_not_a_refusal() {
+    for status in [429, 500, 503] {
+        assert!(
+            matches!(
+                ask(status, r#"{"error":"invalid_grant"}"#).await,
+                Err(Error::Unavailable)
+            ),
+            "{status}"
+        );
+    }
+    let Ok(TokenOutcome::Refused(error, _)) = ask(400, r#"{"error":"invalid_grant"}"#).await else {
+        panic!("a 400 is a refusal")
+    };
+    assert_eq!(error, "invalid_grant");
+}

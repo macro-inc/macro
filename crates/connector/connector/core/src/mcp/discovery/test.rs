@@ -97,3 +97,98 @@ fn authorization_server_endpoints_must_be_https() {
         "the issuer is compared as a string"
     );
 }
+
+fn discovered(challenged: &[&str], server: &[&str], auth_server: &[&str]) -> Discovered {
+    let scopes = |s: &[&str]| s.iter().map(|x| Scope((*x).into())).collect::<Vec<_>>();
+    let url = |s: &str| Url::parse(s).unwrap();
+    Discovered {
+        resource: ResourceMetadata {
+            resource: "https://mcp.example.com/mcp".into(),
+            authorization_servers: vec!["https://auth.example.com".into()],
+            scopes_supported: scopes(server),
+        },
+        auth: AuthServerMetadata {
+            issuer: "https://auth.example.com".into(),
+            authorization_endpoint: url("https://auth.example.com/authorize"),
+            token_endpoint: url("https://auth.example.com/token"),
+            registration_endpoint: None,
+            revocation_endpoint: None,
+            scopes_supported: scopes(auth_server),
+            token_endpoint_auth_methods: vec![],
+            client_id_metadata_document_supported: false,
+            iss_parameter_supported: false,
+        },
+        challenged: scopes(challenged),
+    }
+}
+
+#[test]
+fn offline_access_is_asked_only_when_offered_and_only_once() {
+    let names = |d: Discovered| {
+        d.default_scopes()
+            .into_iter()
+            .map(|s| s.0)
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(names(discovered(&[], &["a"], &["a"])), ["a"]);
+    assert_eq!(
+        names(discovered(&[], &["a"], &["a", OFFLINE_ACCESS])),
+        ["a", OFFLINE_ACCESS]
+    );
+    assert_eq!(
+        names(discovered(
+            &["b", OFFLINE_ACCESS],
+            &["a"],
+            &[OFFLINE_ACCESS]
+        )),
+        ["b", OFFLINE_ACCESS]
+    );
+}
+
+fn clocked(now: u64) -> (Discovery, Arc<super::super::fakes::TestClock>) {
+    let clock = Arc::new(super::super::fakes::TestClock(
+        std::sync::atomic::AtomicU64::new(now),
+    ));
+    (Discovery::new(clock.clone()), clock)
+}
+
+fn set(clock: &super::super::fakes::TestClock, now: u64) {
+    clock.0.store(now, std::sync::atomic::Ordering::SeqCst);
+}
+
+fn doc() -> ResourceMetadata {
+    discovered(&[], &[], &[]).resource
+}
+
+#[test]
+fn a_cached_document_expires_at_its_expiry() {
+    let (d, clock) = clocked(1_000);
+    d.put(&d.resources, "k".into(), MIN_TTL_SECS, doc());
+    set(&clock, 1_000 + MIN_TTL_SECS - 1);
+    assert!(d.hit(&d.resources, "k").is_some());
+    set(&clock, 1_000 + MIN_TTL_SECS);
+    assert!(d.hit(&d.resources, "k").is_none());
+}
+
+#[test]
+fn a_full_cache_drops_only_what_has_expired_and_never_grows_past_its_cap() {
+    let (d, clock) = clocked(1_000);
+    for i in 0..MAX_CACHED - 2 {
+        d.put(&d.resources, format!("live-{i}"), 1_000, doc());
+    }
+    d.put(&d.resources, "expired".into(), 100, doc());
+    d.put(&d.resources, "at-expiry".into(), 200, doc());
+
+    // Full: the two expired entries (one exactly at its expiry) make room.
+    set(&clock, 1_200);
+    d.put(&d.resources, "new".into(), 300, doc());
+    assert!(d.hit(&d.resources, "new").is_some());
+    assert!(d.hit(&d.resources, "live-0").is_some(), "live entries stay");
+    // One slot is left, so the next document is kept too.
+    d.put(&d.resources, "new-2".into(), 300, doc());
+    assert!(d.hit(&d.resources, "new-2").is_some());
+    // Full of live entries: nothing more is cached.
+    d.put(&d.resources, "overflow".into(), 300, doc());
+    assert!(d.hit(&d.resources, "overflow").is_none());
+    assert!(d.hit(&d.resources, "live-0").is_some());
+}

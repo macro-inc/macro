@@ -17,7 +17,9 @@ use super::call::{QuerySigner, standard_verdict};
 use super::hooks::{Hook, Hooks};
 use super::oauth::{RefreshToken, Rfc7009, TokenEndpoint, TokenStyle};
 use super::sigv4::{Sigv4Signer, hex, hmac};
-use super::template::{HostPattern, UrlTemplate};
+use super::template::{
+    HostPattern, PathTemplate, UrlTemplate, ValueKind, check_caller_path, is_name,
+};
 use super::*;
 use crate::conventions::{ISSUING_CLIENT_KEY, session_of_state};
 use crate::mcp::challenge::bearer;
@@ -856,6 +858,135 @@ fn templates_keep_placeholders_inside_one_label_or_segment() {
     assert!(UrlTemplate::parse("https://{a}.b.example.com/ex/{id}/x?k=v").is_ok());
 }
 
+#[test]
+fn each_value_kind_refuses_what_its_pattern_leaves_out() {
+    let cases: [(ValueKind, &[&str], &[&str]); 4] = [
+        (
+            ValueKind::Numeric,
+            &["1", "12345678901234567890"],
+            &["", "123456789012345678901", "12a", "abc"],
+        ),
+        (
+            ValueKind::Label,
+            &["shop", "my-shop1"],
+            &["", "-a", "a-", "A", "a.b"],
+        ),
+        (
+            ValueKind::Segment,
+            &["a", "a.b", "x_y~z-1", &"a".repeat(128)],
+            &["", ".", "..", "a/b", "a?b", &"a".repeat(129)],
+        ),
+        (
+            ValueKind::Text,
+            &["Acme Inc.", &"é".repeat(256)],
+            &["", "a\nb", "\u{7f}", &"a".repeat(257)],
+        ),
+    ];
+    for (kind, good, bad) in cases {
+        for v in good {
+            assert!(kind.check(v), "{kind:?} accepts {v:?}");
+        }
+        for v in bad {
+            assert!(!kind.check(v), "{kind:?} refuses {v:?}");
+        }
+    }
+}
+
+#[test]
+fn a_refused_value_names_the_shape_it_must_have() {
+    for (kind, want) in [
+        (ValueKind::Numeric, "number"),
+        (ValueKind::Label, "lowercase letters"),
+        (ValueKind::Segment, "ID ("),
+        (ValueKind::Text, "valid value"),
+    ] {
+        match kind.checked("field", "") {
+            Err(Error::Invalid(m)) => assert!(m.contains(want), "{kind:?}: {m}"),
+            other => panic!("{kind:?}: {other:?}"),
+        }
+    }
+}
+
+#[test]
+fn names_start_with_a_lowercase_letter() {
+    for good in ["a", "shop_id", "a1", &"a".repeat(64)] {
+        assert!(is_name(good), "{good}");
+    }
+    for bad in ["", "1abc", "_x", "Abc", "a-b", "a.b", &"a".repeat(65)] {
+        assert!(!is_name(bad), "{bad}");
+    }
+}
+
+#[test]
+fn a_brace_in_a_label_or_segment_is_a_placeholder_that_does_not_fill_it() {
+    for bad in [
+        "{shop.example.com",
+        "shop}.example.com",
+        "{Shop}.example.com",
+    ] {
+        let e = HostPattern::parse(bad).expect_err(bad);
+        assert!(e.contains("placeholder"), "{bad}: {e}");
+    }
+    for bad in ["/x/{id", "/x/id}"] {
+        let e = PathTemplate::parse(bad).expect_err(bad);
+        assert!(e.contains("placeholder"), "{bad}: {e}");
+    }
+}
+
+#[test]
+fn literal_path_segments_are_never_empty_or_dot_segments() {
+    assert!(PathTemplate::parse("/ex/jira/{cloud_id}/v1.2").is_ok());
+    for bad in [
+        "/a//b",
+        "/a/./b",
+        "/a/../b",
+        "/a/%2e%2E/b",
+        "/a/%2E/b",
+        "/a/x%2ex/b",
+        "/a b",
+        "x/y",
+    ] {
+        assert!(PathTemplate::parse(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn a_url_template_keeps_its_literal_query_and_refuses_any_brace_in_it() {
+    let t = UrlTemplate::parse("https://auth.example.com/authorize?owner=user").unwrap();
+    assert_eq!(t.query(), Some("owner=user"));
+    assert_eq!(
+        UrlTemplate::parse("https://auth.example.com/authorize")
+            .unwrap()
+            .query(),
+        None
+    );
+    for bad in [
+        "https://api.example.com/x?a={",
+        "https://api.example.com/x?a=}",
+    ] {
+        assert!(UrlTemplate::parse(bad).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn caller_paths_start_with_a_slash_and_hold_no_backslash_fragment_or_dot_segment() {
+    for good in ["/", "/v1/users/me", "/a.b/c?x=..", "/a?b=%5c"] {
+        assert!(check_caller_path(good).is_ok(), "{good}");
+    }
+    for bad in [
+        "v1/users",
+        "",
+        "/a\\b",
+        "/a#b",
+        "/a%5Cb",
+        "/a/../b",
+        "/a/%2e%2e/b",
+        "/./a",
+    ] {
+        assert!(check_caller_path(bad).is_err(), "{bad}");
+    }
+}
+
 // =====================================================================
 // Identify
 // =====================================================================
@@ -907,6 +1038,30 @@ async fn identify_refuses_a_credential_the_provider_rejects_or_an_answer_without
                 Some(Error::Invalid(_))
             ),
             "{status} {body}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn identify_treats_an_answer_outside_2xx_as_unavailable() {
+    let spec = spec(NOTION, &oauth_secrets());
+    let (credential, cfg) = (token("tok", None), config(&[]));
+    let account =
+        r#"{"bot":{"owner":{"user":{"id":"u-1"}},"workspace_name":"Acme","workspace_id":"w-9"}}"#;
+    for status in [302, 404, 500] {
+        let net = FakeNet::new(move |_| reply(status, account));
+        let up = SpecUpstream {
+            spec: &spec,
+            credential: &credential,
+            config: &cfg,
+            http: &net,
+        };
+        assert!(
+            matches!(
+                spec.identify.identify(&up, &cfg).await.err(),
+                Some(Error::Unavailable)
+            ),
+            "{status}"
         );
     }
 }

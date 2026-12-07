@@ -51,3 +51,10 @@ fn garbage_stops_parsing_without_inventing_challenges() {
     assert_eq!(cs[0].param("scope"), None);
     assert!(bearer(&http::HeaderMap::new()).is_none());
 }
+
+#[test]
+fn a_parameter_opening_a_second_header_belongs_to_no_challenge() {
+    let cs = challenges(&headers(&["Bearer", r#"scope="x""#]));
+    assert_eq!(cs.len(), 1);
+    assert_eq!(cs[0].param("scope"), None);
+}

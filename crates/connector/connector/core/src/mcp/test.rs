@@ -83,3 +83,15 @@ fn a_root_server_keeps_its_slash_as_the_resource_a_catalog_sends() {
     assert_eq!(server.to_string(), "https://mcp.apify.com/");
     assert_eq!(server_url::text(&server), "https://mcp.apify.com");
 }
+
+#[test]
+fn mcp_dcr_does_not_make_a_templated_base_url_a_fixed_server() {
+    let env = env();
+    // `{` in a path still parses as a URL (percent-encoded), so only the
+    // hook's own guard keeps this from becoming a fixed server.
+    let def: ProviderDef = serde_yaml::from_str(
+        "id: m\nname: M\nconnect: { kind: mcp_oauth }\napi: { base_url: 'https://mcp.example.com/{tenant}', mcp_endpoint: /mcp, auth: { kind: bearer } }\nhooks: { connect: mcp_dcr }\n",
+    )
+    .unwrap();
+    assert!(matches!(env.mcp.for_def(&def), Err(Error::Invalid(_))));
+}

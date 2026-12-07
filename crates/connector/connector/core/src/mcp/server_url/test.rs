@@ -55,3 +55,41 @@ fn the_provider_id_and_the_url_agree() {
         );
     }
 }
+
+#[test]
+fn a_pasted_url_may_be_up_to_2048_bytes() {
+    let base = "https://mcp.example.com/";
+    let of_len = |n: usize| format!("{base}{}", "a".repeat(n - base.len()));
+    assert!(canonical_server_url(&of_len(MAX_URL_LEN)).is_ok());
+    for n in [MAX_URL_LEN + 1, MAX_URL_LEN + 100] {
+        assert!(
+            matches!(canonical_server_url(&of_len(n)), Err(Error::Invalid(_))),
+            "{n}"
+        );
+    }
+}
+
+#[test]
+fn the_refusal_says_whether_the_host_is_private_or_an_address() {
+    let why = |s: &str| match canonical_server_url(s) {
+        Err(Error::Invalid(m)) => m,
+        other => panic!("{s}: {other:?}"),
+    };
+    assert!(why("https://printer.local/mcp").contains("public host"));
+    assert!(why("https://127.0.0.1/mcp").contains("not an IP address"));
+}
+
+#[test]
+fn only_the_slash_of_an_empty_path_is_dropped_from_the_text() {
+    for kept in [
+        "https://mcp.example.com/a/",
+        "https://mcp.example.com/?next=/",
+        "https://mcp.example.com/#/",
+    ] {
+        assert_eq!(text(&Url::parse(kept).unwrap()), kept);
+    }
+    assert_eq!(
+        text(&Url::parse("https://mcp.example.com").unwrap()),
+        "https://mcp.example.com"
+    );
+}
