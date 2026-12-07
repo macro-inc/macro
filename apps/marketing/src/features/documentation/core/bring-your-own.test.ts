@@ -15,7 +15,7 @@ const page = readFileSync(
 
 it('gives the current macrod setup steps', () => {
   for (const step of [
-    'crates/ai/teammates/macrod/install/install.sh',
+    'releases/latest/download/macrod-install.sh',
     '**Quickstart**',
     '**Claude Code in herdr**',
     '**Create and pair**',

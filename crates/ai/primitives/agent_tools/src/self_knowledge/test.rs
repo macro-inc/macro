@@ -5,7 +5,7 @@ use super::ABOUT_MACRO;
 #[test]
 fn macrod_section_gives_the_current_setup_steps() {
     for step in [
-        "crates/ai/teammates/macrod/install/install.sh",
+        "releases/latest/download/macrod-install.sh",
         "Run `macrod`",
         "**Quickstart**",
         "**Workspace**",
