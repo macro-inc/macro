@@ -146,9 +146,11 @@ impl SessionRepo for PgSessionRepo {
             return Err(Error::Invalid("a session can't finish as Pending".into()));
         }
         // One statement: concurrent finishes serialise on the row lock, and a
-        // loser re-checks `outcome IS NULL` against the winner's row.
+        // loser re-checks `outcome IS NULL` against the winner's row. The
+        // flow state goes with it: nothing reads it once finished, and a
+        // parked grant (a sealed credential) must not outlive the flow.
         let done = sqlx::query(
-            "UPDATE sessions SET outcome = $2, finished_at = now() \
+            "UPDATE sessions SET outcome = $2, finished_at = now(), state = ''::bytea \
              WHERE id = $1 AND outcome IS NULL",
         )
         .bind(&id.0)

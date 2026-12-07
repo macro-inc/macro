@@ -283,6 +283,48 @@ async fn flow_state_is_sealed_and_bound_to_its_session(pool: PgPool) {
     assert_eq!(own.state.0, b"second-plaintext-state-9e1b");
 }
 
+/// Finishing a session clears its sealed flow state (here expired or failed;
+/// connected is the same statement): a grant parked for confirmation must
+/// not stay in the table until the row is purged.
+#[sqlx::test(migrator = "super::MIGRATOR")]
+async fn finishing_a_session_clears_its_flow_state(pool: PgPool) {
+    let repo = PgSessionRepo::new(pool.clone(), sealer());
+    let outcomes = [
+        ("sess_clear_expired", SessionOutcome::Expired),
+        (
+            "sess_clear_failed",
+            SessionOutcome::Failed {
+                reason: "declined".into(),
+            },
+        ),
+    ];
+    for (id, outcome) in outcomes {
+        repo.create(session(id, b"parked-grant-credential"))
+            .await
+            .expect("create");
+        let id = SessionId(id.into());
+        repo.finish(&id, outcome).await.expect("finish");
+
+        let state: Vec<u8> = sqlx::query_scalar("SELECT state FROM sessions WHERE id = $1")
+            .bind(&id.0)
+            .fetch_one(&pool)
+            .await
+            .expect("the finished row");
+        assert!(state.is_empty(), "{} kept its flow state", id.0);
+        assert_eq!(repo.pending(&id).await.map(drop), Err(Error::NotFound));
+    }
+
+    // A pending session keeps its state.
+    repo.create(session("sess_clear_pending", b"still-pending"))
+        .await
+        .expect("create");
+    let pending = repo
+        .pending(&SessionId("sess_clear_pending".into()))
+        .await
+        .expect("pending");
+    assert_eq!(pending.state.0, b"still-pending");
+}
+
 #[sqlx::test(migrator = "super::MIGRATOR")]
 async fn dcr_client_secrets_are_sealed_and_bound_to_their_client(pool: PgPool) {
     let registry = PgClientRegistry::new(pool.clone(), sealer());
