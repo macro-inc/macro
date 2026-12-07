@@ -14,6 +14,13 @@
 //! carried, so a callback whose `state` doesn't match is refused before the
 //! method sees it (and the session stays as it was), and the last form, so a
 //! typed credential identify refuses is asked for again with a reason.
+//!
+//! A callback consumes the expected `state` (saved cleared) before the method
+//! runs, so a replay is refused before any exchange; `set_state` has no
+//! compare-and-swap, so two truly simultaneous callbacks can still both
+//! exchange, and the vendor's one-time code refuses the second. `complete`
+//! and `fail` treat a `finish` another request won as done: a stored
+//! connection is still reported, and the browser still goes back to Macro.
 
 use std::collections::BTreeMap;
 
@@ -248,6 +255,15 @@ impl HostedFlow for ConnectorService {
                     ));
                 }
             }
+            // Consume the state before the method runs, so a replayed or
+            // retried callback is refused before it can exchange the code
+            // again. (Narrows the window; `set_state` has no compare-and-swap,
+            // and `complete` and `fail` cope with losing the finish.)
+            let consumed = Kept {
+                expect_state: None,
+                ..kept
+            };
+            self.ports.sessions.set_state(&id, consumed.save()?).await?;
             self.advance(stored, Input::Callback(query)).await
         }
         .instrument(span)
@@ -425,10 +441,21 @@ impl ConnectorService {
             self.reseal(&row, &grant.credential, expires_at).await?;
         }
         let connection = row.connection;
-        self.ports
+        if let Err(e) = self
+            .ports
             .sessions
             .finish(&session.id, SessionOutcome::Connected(connection.clone()))
-            .await?;
+            .await
+        {
+            // Another request for this session finished it first. The
+            // connection is stored all the same, so Macro is told about it
+            // and the browser goes back; Macro reads the session's outcome.
+            tracing::warn!(
+                session = %session.id.0,
+                error = super::error_kind(&e),
+                "connector.finish_lost"
+            );
+        }
         self.ports
             .events
             .publish(Event::Connected(connection.clone()))
@@ -459,12 +486,19 @@ impl ConnectorService {
         }
     }
 
-    /// Ends the flow as failed and sends the browser back to Macro.
+    /// Ends the flow as failed and sends the browser back to Macro. A flow
+    /// another request already finished goes back to Macro too: the
+    /// session's outcome is the first finish.
     async fn fail(&self, session: &StoredSession, reason: String) -> Result<Screen> {
-        self.ports
+        match self
+            .ports
             .sessions
             .finish(&session.id, SessionOutcome::Failed { reason })
-            .await?;
+            .await
+        {
+            Ok(()) | Err(Error::Invalid(_)) => {}
+            Err(e) => return Err(e),
+        }
         tracing::Span::current().record("outcome", "failed");
         Ok(Screen::Done {
             redirect: back_to_macro(&session.callback_url, &session.id),

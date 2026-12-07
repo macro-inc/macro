@@ -587,3 +587,17 @@ async fn a_401_after_an_early_refresh_refreshes_again_from_the_new_version() {
     assert_eq!(h.token_of(&id).await, "alice-3");
     assert_eq!(h.repo.row(&id).version, 3);
 }
+
+#[tokio::test]
+async fn a_refusal_of_a_credential_already_replaced_marks_nothing() {
+    let h = Harness::new();
+    let ada = user("ada");
+    let id = h.stored(&ada, "c1", "alice-1", None).await;
+    *h.http.status.lock().unwrap() = Some(403);
+    // A reconnect stores a new credential while the call is out.
+    *h.repo.on_get.lock().unwrap() = Some((2, Box::new(|row| row.version += 1)));
+    let res = h.service.call(&ada, &id, get("/v1/x")).await;
+    assert_eq!(res.map(|r| r.status()), Err(Error::Unavailable));
+    assert_eq!(h.repo.row(&id).connection.status, Status::Active);
+    assert!(h.events().is_empty());
+}

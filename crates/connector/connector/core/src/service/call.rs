@@ -147,7 +147,7 @@ impl ConnectorService {
                     (credential, version) = (fresh.credential, fresh.version);
                 }
                 Verdict::Expired | Verdict::Revoked => {
-                    return Err(self.needs_reauth(user, id).await);
+                    return Err(self.needs_reauth(user, id, version).await);
                 }
                 Verdict::MissingScope(needed) => return Err(Error::MissingScope { needed }),
                 Verdict::RateLimited { retry_after_secs } => {

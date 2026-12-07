@@ -49,7 +49,7 @@ impl ConnectorService {
         );
         let res = async {
             let Some(refresher) = &spec.refresher else {
-                return Err(self.needs_reauth(user, id).await);
+                return Err(self.needs_reauth(user, id, version).await);
             };
             let _guard = self.ports.refresh_lock.acquire(id).await?;
             let latest = self.ports.connections.get(user, id).await?;
@@ -85,7 +85,7 @@ impl ConnectorService {
                     })
                 }
                 Ok(Refreshed::Revoked) | Err(Error::NeedsReauth(_)) => {
-                    Err(self.needs_reauth(user, id).await)
+                    Err(self.needs_reauth(user, id, version).await)
                 }
                 Err(e) => Err(e),
             }
@@ -120,8 +120,27 @@ impl ConnectorService {
     }
 
     /// Marks the connection `NeedsReauth`, tells Macro, and returns the error
-    /// the caller gets.
-    pub(super) async fn needs_reauth(&self, user: &MacroUserId, id: &ConnectionId) -> Error {
+    /// the caller gets. `version` is the row version of the credential the
+    /// provider refused: if the row has moved past it (a reconnect or
+    /// another refresh stored a new credential meanwhile), nothing is marked
+    /// and the caller gets `Unavailable`, safe to retry with the new one.
+    /// The re-read and `set_status` aren't atomic (the repo has no
+    /// compare-and-swap on status), so a reconnect landing between them can
+    /// still be marked; the user then reconnects again.
+    pub(super) async fn needs_reauth(
+        &self,
+        user: &MacroUserId,
+        id: &ConnectionId,
+        version: u64,
+    ) -> Error {
+        match self.ports.connections.get(user, id).await {
+            Ok(row) if row.version != version => return Error::Unavailable,
+            Ok(_) => {}
+            Err(e) => {
+                tracing::warn!(connection = %id.0, error = super::error_kind(&e), "connector.set_status_failed");
+                return Error::NeedsReauth(id.clone());
+            }
+        }
         match self
             .ports
             .connections

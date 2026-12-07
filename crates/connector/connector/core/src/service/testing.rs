@@ -301,6 +301,8 @@ impl ConnectionRepo for MemRepo {
 #[derive(Default)]
 pub struct MemSessions {
     pub sessions: Mutex<BTreeMap<SessionId, StoredSession>>,
+    /// `finish` answers `Invalid`, as if another request finished first.
+    pub refuse_finish: std::sync::atomic::AtomicBool,
 }
 
 impl MemSessions {
@@ -337,6 +339,9 @@ impl SessionRepo for MemSessions {
         Ok(())
     }
     async fn finish(&self, id: &SessionId, outcome: SessionOutcome) -> Result<()> {
+        if self.refuse_finish.load(Ordering::SeqCst) {
+            return Err(Error::Invalid("finished".into()));
+        }
         let mut sessions = self.sessions.lock().unwrap();
         let s = sessions.get_mut(id).ok_or(Error::NotFound)?;
         if !matches!(s.outcome, SessionOutcome::Pending) {

@@ -459,3 +459,62 @@ fn state_comparison_is_exact() {
     assert!(!same("sess.abc", "sess.ab"));
     assert!(!same("", "x"));
 }
+
+#[tokio::test]
+async fn a_connect_that_loses_the_finish_still_reports_its_connection_and_goes_back() {
+    let h = Harness::new();
+    let ada = user("ada");
+    let session = begin(&h, &ada).await;
+    let at = to_vendor(&h, &session).await;
+    // Another request finishes the session between this one's checks and
+    // its finish.
+    h.sessions.refuse_finish.store(true, Ordering::SeqCst);
+    let screen = h.service.callback(back(&at, "alice-1")).await.unwrap();
+    assert_back_to_macro(&screen, &session);
+    let connected: Vec<_> = h
+        .events()
+        .into_iter()
+        .filter(|e| matches!(e, Event::Connected(_)))
+        .collect();
+    assert_eq!(
+        connected.len(),
+        1,
+        "Macro hears of the stored connection once"
+    );
+    assert_eq!(h.repo.rows.lock().unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn a_failure_that_loses_the_finish_still_goes_back_to_macro() {
+    let h = Harness::new();
+    let ada = user("ada");
+    let session = begin(&h, &ada).await;
+    let at = to_vendor(&h, &session).await;
+    h.sessions.refuse_finish.store(true, Ordering::SeqCst);
+    let declined = BTreeMap::from([
+        ("error".to_owned(), "access_denied".to_owned()),
+        ("state".to_owned(), at["state"].clone()),
+    ]);
+    let screen = h.service.callback(declined).await.unwrap();
+    assert_back_to_macro(&screen, &session);
+}
+
+#[tokio::test]
+async fn a_callback_consumes_its_state_so_a_second_one_is_refused_before_any_exchange() {
+    let h = Harness::new();
+    let ada = user("ada");
+    let session = begin(&h, &ada).await;
+    let at = to_vendor(&h, &session).await;
+    // The first callback can't finish the session, so it stays pending: only
+    // the consumed state stands between a second callback and the code.
+    h.sessions.refuse_finish.store(true, Ordering::SeqCst);
+    h.service.callback(back(&at, "alice-1")).await.unwrap();
+    assert_eq!(h.connect.exchanges.load(Ordering::SeqCst), 1);
+    let again = h.service.callback(back(&at, "alice-1")).await;
+    assert!(matches!(again, Err(Error::Invalid(_))), "{again:?}");
+    assert_eq!(
+        h.connect.exchanges.load(Ordering::SeqCst),
+        1,
+        "no second token request"
+    );
+}
