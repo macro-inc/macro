@@ -42,7 +42,7 @@ source: written
 
 # fix(cargo): declare the features each crate's own build and tests need
 
-[#14478](https://github.com/macro-inc/macro/pull/14478), merged YYYY-MM-DD.
+[#14478](https://github.com/macro-inc/macro/pull/14478), opened 2026-12-07.
 
 ## Symptom
 
