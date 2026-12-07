@@ -5,13 +5,14 @@
 //! arguments) and fails with a [`ConversionError`] naming the field.
 
 use macro_rpc::convert::{ConversionError, date_time, invalid, required, timestamp};
+use macro_user_id::cowlike::CowLike;
 use uuid::Uuid;
 
 use crate::api::{
-    CompletedMicrosoftGrant, FusionAuthUserId, GithubAccessToken, GithubLink, GoogleAccessToken,
-    IdentityProviderName, InboxGrantRelocation, LinkedEmail, MacroUserIdStr, MicrosoftAccessToken,
-    MicrosoftGrantBinding, ReleasedMicrosoftGrant, StripeCustomerId, SubscriptionPeriod,
-    SubscriptionScope,
+    AgentEnrollment, CompletedMicrosoftGrant, ComputerId, EnrollmentGeneration, FusionAuthUserId,
+    GithubAccessToken, GithubLink, GoogleAccessToken, IdentityProviderName, InboxGrantRelocation,
+    LinkedEmail, MacroUserIdStr, MicrosoftAccessToken, MicrosoftGrantBinding,
+    ReleasedMicrosoftGrant, StripeCustomerId, SubscriptionPeriod, SubscriptionScope,
 };
 use crate::generated as proto;
 
@@ -293,5 +294,67 @@ impl TryFrom<proto::SubscriptionPeriod> for SubscriptionPeriod {
             start: date_time(period.start, "period.start")?,
             end: date_time(period.end, "period.end")?,
         })
+    }
+}
+
+pub(crate) fn removal_request(
+    request: proto::FinishAgentRemovalRequest,
+) -> Result<(Uuid, MacroUserIdStr<'static>), ConversionError> {
+    Ok((
+        uuid(&request.team_id, "team_id")?,
+        agent_user_id(&request.agent_user_id)?,
+    ))
+}
+
+fn agent_user_id(value: &str) -> Result<MacroUserIdStr<'static>, ConversionError> {
+    MacroUserIdStr::parse_from_str(value)
+        .map(MacroUserIdStr::into_owned)
+        .map_err(|_| invalid("agent_user_id", "not a macro user id"))
+}
+
+impl From<(ComputerId, EnrollmentGeneration)> for proto::AgentEnrollmentRequest {
+    fn from((computer, generation): (ComputerId, EnrollmentGeneration)) -> Self {
+        Self {
+            computer_id: computer.to_string(),
+            generation: Some(generation.get()),
+        }
+    }
+}
+
+impl TryFrom<proto::AgentEnrollmentRequest> for (ComputerId, EnrollmentGeneration) {
+    type Error = ConversionError;
+
+    fn try_from(request: proto::AgentEnrollmentRequest) -> Result<Self, ConversionError> {
+        Ok((
+            ComputerId::new_from_uuid(uuid(&request.computer_id, "computer_id")?),
+            EnrollmentGeneration::new(required(request.generation, "generation")?),
+        ))
+    }
+}
+
+impl From<AgentEnrollment> for proto::AgentEnrollment {
+    fn from(mut enrollment: AgentEnrollment) -> Self {
+        Self {
+            agent_user_id: enrollment.agent_user_id.as_ref().to_owned(),
+            environment: enrollment.take_environment().into_iter().collect(),
+        }
+    }
+}
+
+impl TryFrom<proto::AgentEnrollment> for AgentEnrollment {
+    type Error = ConversionError;
+
+    fn try_from(mut enrollment: proto::AgentEnrollment) -> Result<Self, ConversionError> {
+        let agent_user_id = agent_user_id(&enrollment.agent_user_id).inspect_err(|_| {
+            use zeroize::Zeroize;
+
+            for value in enrollment.environment.values_mut() {
+                value.zeroize();
+            }
+        })?;
+        Ok(Self::new(
+            agent_user_id,
+            enrollment.environment.into_iter().collect(),
+        ))
     }
 }

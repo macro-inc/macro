@@ -1,9 +1,13 @@
 //! The internal API's own types: what callers send and get back. Tokens
 //! are secrets, so their types never print them.
 
+use std::collections::BTreeMap;
+
 use chrono::{DateTime, Utc};
 use uuid::Uuid;
 
+pub use computer_id::ComputerId;
+pub use computer_types::EnrollmentGeneration;
 pub use macro_user_id::user_id::MacroUserIdStr;
 pub use shared_types::authentication::github_token::GithubAccessToken;
 pub use shared_types::authentication::google_token::GoogleAccessToken;
@@ -178,4 +182,52 @@ pub struct SubscriptionPeriod {
     pub start: DateTime<Utc>,
     /// First instant after the period.
     pub end: DateTime<Utc>,
+}
+
+/// An agent's account and guest environment. Values are wiped on drop.
+#[derive(PartialEq, Eq)]
+pub struct AgentEnrollment {
+    /// The account that runs on the guest.
+    pub agent_user_id: MacroUserIdStr<'static>,
+    environment: BTreeMap<String, String>,
+}
+
+impl AgentEnrollment {
+    /// Wrap the environment produced by the team-agent service.
+    pub fn new(
+        agent_user_id: MacroUserIdStr<'static>,
+        environment: BTreeMap<String, String>,
+    ) -> Self {
+        Self {
+            agent_user_id,
+            environment,
+        }
+    }
+
+    /// The environment to validate for delivery to the guest.
+    pub fn environment(&self) -> &BTreeMap<String, String> {
+        &self.environment
+    }
+
+    pub(crate) fn take_environment(&mut self) -> BTreeMap<String, String> {
+        std::mem::take(&mut self.environment)
+    }
+}
+
+impl std::fmt::Debug for AgentEnrollment {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("AgentEnrollment")
+            .finish_non_exhaustive()
+    }
+}
+
+impl Drop for AgentEnrollment {
+    fn drop(&mut self) {
+        use zeroize::Zeroize;
+
+        for value in self.environment.values_mut() {
+            value.zeroize();
+        }
+    }
 }

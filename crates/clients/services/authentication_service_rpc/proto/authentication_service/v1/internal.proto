@@ -4,7 +4,7 @@
 // comments define what each field means.
 //
 // Callers authenticate with mTLS: the server accepts only the client
-// certificates it pins, one per calling service.
+// certificates signed by the internal CA and authorizes each method by service identity.
 //
 // Errors: every error the service answers carries a `google.rpc.ErrorInfo`
 // detail whose `domain` is `authentication-service.macro.com` and whose
@@ -202,4 +202,36 @@ message SubscriptionPeriod {
 message GetSubscriptionPeriodResponse {
   // Unset when no non-canceled subscription matches.
   SubscriptionPeriod period = 1;
+}
+
+service TeamAgentOperations {
+  // Finish an operator-initiated removal. Safe to repeat.
+  rpc FinishAgentRemoval(FinishAgentRemovalRequest) returns (FinishAgentRemovalResponse);
+  // Mint credentials for a new guest.
+  rpc IssueAgentEnrollment(AgentEnrollmentRequest) returns (AgentEnrollmentResponse);
+  // Mint credentials for a running guest without immediately revoking its key.
+  rpc RedeliverAgentEnrollment(AgentEnrollmentRequest) returns (AgentEnrollmentResponse);
+}
+
+message FinishAgentRemovalRequest {
+  string team_id = 1;
+  string agent_user_id = 2;
+}
+
+message FinishAgentRemovalResponse {}
+
+message AgentEnrollmentRequest {
+  string computer_id = 1;
+  optional uint32 generation = 2;
+}
+
+message AgentEnrollmentResponse {
+  // Absent for a computer that runs no agent.
+  AgentEnrollment enrollment = 1;
+}
+
+message AgentEnrollment {
+  string agent_user_id = 1;
+  // Environment variables, including credentials.
+  map<string, string> environment = 2;
 }

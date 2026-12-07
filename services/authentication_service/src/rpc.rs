@@ -22,6 +22,7 @@ use crate::domain::microsoft::MicrosoftAuth;
 pub(crate) mod account_links;
 pub(crate) mod ai_billing;
 pub(crate) mod provider_tokens;
+pub(crate) mod team_agents;
 
 #[cfg(test)]
 mod fakes;

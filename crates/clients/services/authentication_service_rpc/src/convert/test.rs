@@ -203,3 +203,28 @@ fn a_macro_user_id_is_read_lowercased_and_garbage_is_refused() {
         &macro_user_id("ada", "user_id").unwrap_err()
     ));
 }
+
+proptest::proptest! {
+    #[test]
+    fn enrollment_preserves_agent_environment(
+        value in "[a-zA-Z0-9]{0,64}",
+        generation in proptest::num::u32::ANY,
+        computer in proptest::num::u128::ANY,
+    ) {
+        let computer = crate::api::ComputerId::new_from_uuid(uuid::Uuid::from_u128(computer));
+        let generation = crate::api::EnrollmentGeneration::new(generation);
+        let request = crate::generated::AgentEnrollmentRequest::from((computer, generation));
+        proptest::prop_assert_eq!(request.try_into(), Ok((computer, generation)));
+
+        let enrollment = crate::api::AgentEnrollment::new(
+            crate::api::MacroUserIdStr::try_from_email("agent@example.com").unwrap(),
+            [("AGENT_KEY".to_owned(), value.clone())].into(),
+        );
+        let wire = crate::generated::AgentEnrollment::from(enrollment);
+        let decoded = crate::api::AgentEnrollment::try_from(wire).unwrap();
+        proptest::prop_assert_eq!(decoded.agent_user_id.as_ref(), "macro|agent@example.com");
+        proptest::prop_assert_eq!(&decoded.environment()["AGENT_KEY"], &value);
+        let debug = format!("{decoded:?}");
+        proptest::prop_assert!(!debug.contains("AGENT_KEY"));
+    }
+}

@@ -73,6 +73,12 @@ pub enum Rpc {
     Settle,
     /// `AiBilling.GetSubscriptionPeriod`.
     GetSubscriptionPeriod,
+    /// `TeamAgentOperations.FinishAgentRemoval`.
+    FinishAgentRemoval,
+    /// `TeamAgentOperations.IssueAgentEnrollment`.
+    IssueAgentEnrollment,
+    /// `TeamAgentOperations.RedeliverAgentEnrollment`.
+    RedeliverAgentEnrollment,
 }
 
 impl Rpc {
@@ -105,6 +111,9 @@ impl Rpc {
             }
             // AI usage is metered by the harness.
             Self::Settle | Self::GetSubscriptionPeriod => &[AgentHarnessService],
+            Self::FinishAgentRemoval
+            | Self::IssueAgentEnrollment
+            | Self::RedeliverAgentEnrollment => &[AgentHarnessService],
         };
         callers.contains(&caller)
     }

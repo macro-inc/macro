@@ -23,7 +23,8 @@ use crate::generated as proto;
 use crate::generated::account_links_server::AccountLinksServer;
 use crate::generated::ai_billing_server::AiBillingServer;
 use crate::generated::provider_tokens_server::ProviderTokensServer;
-use crate::service::{AccountLinks, AiBilling, ProviderTokens};
+use crate::generated::team_agent_operations_server::TeamAgentOperationsServer;
+use crate::service::{AccountLinks, AiBilling, ProviderTokens, TeamAgentOperations};
 
 /// Largest message either side encodes or decodes. Every message is small.
 pub const MAX_MESSAGE_BYTES: usize = 1024 * 1024;
@@ -68,6 +69,20 @@ where
             inner: billing,
         })))
         .descriptor_set(crate::generated::FILE_DESCRIPTOR_SET)
+}
+
+/// Add the harness-only team agent operations to the internal server built
+/// with [`add_services`], which registers the shared reflection descriptors.
+pub fn add_team_agent_operations<Agents>(
+    server: ServerBuilder,
+    agents: Arc<Agents>,
+) -> ServerBuilder
+where
+    Agents: TeamAgentOperations<Error = ErrorResponse>,
+{
+    server.add_service(configured!(TeamAgentOperationsServer::new(Adapter {
+        inner: agents,
+    })))
 }
 
 fn status(error: ErrorResponse) -> Status {
@@ -316,6 +331,57 @@ where
             .map_err(status)?;
         Ok(Response::new(proto::GetSubscriptionPeriodResponse {
             period: period.map(Into::into),
+        }))
+    }
+}
+
+#[tonic::async_trait]
+impl<Agents> proto::team_agent_operations_server::TeamAgentOperations for Adapter<Agents>
+where
+    Agents: TeamAgentOperations<Error = ErrorResponse>,
+{
+    async fn finish_agent_removal(
+        &self,
+        request: Request<proto::FinishAgentRemovalRequest>,
+    ) -> Result<Response<proto::FinishAgentRemovalResponse>, Status> {
+        authorize(&request, Rpc::FinishAgentRemoval)?;
+        let (team_id, agent) = convert::removal_request(request.into_inner()).map_err(malformed)?;
+        self.inner
+            .finish_agent_removal(team_id, agent)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(proto::FinishAgentRemovalResponse {}))
+    }
+
+    async fn issue_agent_enrollment(
+        &self,
+        request: Request<proto::AgentEnrollmentRequest>,
+    ) -> Result<Response<proto::AgentEnrollmentResponse>, Status> {
+        authorize(&request, Rpc::IssueAgentEnrollment)?;
+        let (computer, generation) = request.into_inner().try_into().map_err(malformed)?;
+        let enrollment = self
+            .inner
+            .issue_agent_enrollment(computer, generation)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(proto::AgentEnrollmentResponse {
+            enrollment: enrollment.map(Into::into),
+        }))
+    }
+
+    async fn redeliver_agent_enrollment(
+        &self,
+        request: Request<proto::AgentEnrollmentRequest>,
+    ) -> Result<Response<proto::AgentEnrollmentResponse>, Status> {
+        authorize(&request, Rpc::RedeliverAgentEnrollment)?;
+        let (computer, generation) = request.into_inner().try_into().map_err(malformed)?;
+        let enrollment = self
+            .inner
+            .redeliver_agent_enrollment(computer, generation)
+            .await
+            .map_err(status)?;
+        Ok(Response::new(proto::AgentEnrollmentResponse {
+            enrollment: enrollment.map(Into::into),
         }))
     }
 }

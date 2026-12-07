@@ -5,9 +5,10 @@
 use std::future::Future;
 
 use crate::api::{
-    CompletedMicrosoftGrant, FusionAuthUserId, GithubLink, GoogleAccessToken, IdentityProviderName,
-    InboxGrantRelocation, LinkedEmail, MacroUserIdStr, MicrosoftAccessToken, MicrosoftGrantBinding,
-    ReleasedMicrosoftGrant, StripeCustomerId, SubscriptionPeriod, SubscriptionScope,
+    AgentEnrollment, CompletedMicrosoftGrant, ComputerId, EnrollmentGeneration, FusionAuthUserId,
+    GithubLink, GoogleAccessToken, IdentityProviderName, InboxGrantRelocation, LinkedEmail,
+    MacroUserIdStr, MicrosoftAccessToken, MicrosoftGrantBinding, ReleasedMicrosoftGrant,
+    StripeCustomerId, SubscriptionPeriod, SubscriptionScope,
 };
 use crate::errors::CallError;
 
@@ -122,4 +123,33 @@ pub trait AiBilling: Send + Sync + 'static {
         customer: StripeCustomerId,
         scope: SubscriptionScope,
     ) -> impl Future<Output = Result<Option<SubscriptionPeriod>, Self::Error>> + Send;
+}
+
+/// Operator actions for agent teammates and the computers they run on.
+pub trait TeamAgentOperations: Send + Sync + 'static {
+    /// Why a request failed.
+    type Error: CallError;
+
+    /// Complete a removal. Safe to repeat. Returns `NotFound` if the team
+    /// has neither the agent's seat nor its computer.
+    fn finish_agent_removal(
+        &self,
+        team_id: uuid::Uuid,
+        agent: MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+
+    /// Mint credentials for a new guest. `None` if it runs no agent.
+    fn issue_agent_enrollment(
+        &self,
+        computer: ComputerId,
+        generation: EnrollmentGeneration,
+    ) -> impl Future<Output = Result<Option<AgentEnrollment>, Self::Error>> + Send;
+
+    /// Mint credentials for a running guest, keeping its old key until the
+    /// guest reports online with the new one. `None` if it runs no agent.
+    fn redeliver_agent_enrollment(
+        &self,
+        computer: ComputerId,
+        generation: EnrollmentGeneration,
+    ) -> impl Future<Output = Result<Option<AgentEnrollment>, Self::Error>> + Send;
 }

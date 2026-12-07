@@ -1068,6 +1068,7 @@ async fn run_server() -> anyhow::Result<()> {
     let internal_rpc_server = InternalRpcServer::start(
         &config.internal_rpc_credentials(),
         internal_rpc,
+        team_agents_service.clone(),
         INTERNAL_RPC_PORT,
     )
     .await?;
@@ -1259,6 +1260,7 @@ impl InternalRpcServer {
     async fn start<Github, Billing, Payments>(
         credentials: &authentication_service_rpc::client::InternalRpcCredentials,
         rpc: Arc<crate::rpc::AuthRpc<Github, Billing, Payments>>,
+        team_agents: Arc<crate::api::context::TeamAgentsServiceType>,
         port: u16,
     ) -> anyhow::Result<Self>
     where
@@ -1277,6 +1279,8 @@ impl InternalRpcServer {
         .context("INTERNAL_RPC_CERTIFICATE, INTERNAL_RPC_PRIVATE_KEY and INTERNAL_RPC_CA_BUNDLE do not make a TLS configuration")?;
         let settings = macro_rpc::server::ServerSettings {
             max_connection_age: Some(INTERNAL_RPC_MAX_CONNECTION_AGE),
+            // Leave the longest in-flight call its full deadline after GOAWAY.
+            max_connection_age_grace: authentication_service_rpc::client::AGENT_REMOVAL_TIMEOUT,
             ..Default::default()
         };
         let server = authentication_service_rpc::server::add_services(
@@ -1284,6 +1288,10 @@ impl InternalRpcServer {
             rpc.clone(),
             rpc.clone(),
             rpc,
+        );
+        let server = authentication_service_rpc::server::add_team_agent_operations(
+            server,
+            Arc::new(crate::rpc::team_agents::TeamAgentRpc(team_agents)),
         )
         .build()
         .await

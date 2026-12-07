@@ -14,14 +14,14 @@ use tokio_util::task::TaskTracker;
 use uuid::Uuid;
 
 use crate::api::{
-    CompletedMicrosoftGrant, FusionAuthUserId, GithubAccessToken, GithubLink, GoogleAccessToken,
-    IdentityProviderName, InboxGrantRelocation, LinkedEmail, MacroUserIdStr, MicrosoftAccessToken,
-    MicrosoftGrantBinding, ReleasedMicrosoftGrant, StripeCustomerId, SubscriptionPeriod,
-    SubscriptionScope,
+    AgentEnrollment, CompletedMicrosoftGrant, ComputerId, EnrollmentGeneration, FusionAuthUserId,
+    GithubAccessToken, GithubLink, GoogleAccessToken, IdentityProviderName, InboxGrantRelocation,
+    LinkedEmail, MacroUserIdStr, MicrosoftAccessToken, MicrosoftGrantBinding,
+    ReleasedMicrosoftGrant, StripeCustomerId, SubscriptionPeriod, SubscriptionScope,
 };
 use crate::client::AuthRpcClient;
 use crate::errors::{ErrorCode, ErrorResponse};
-use crate::service::{AccountLinks, AiBilling, ProviderTokens};
+use crate::service::{AccountLinks, AiBilling, ProviderTokens, TeamAgentOperations};
 
 const LINK: &str = "0195f1a2-0000-7000-8000-000000000001";
 const OWNER: &str = "0195f1a2-0000-7000-8000-000000000002";
@@ -241,11 +241,12 @@ async fn connect(
         ServerBuilder::new(ServerSettings::default()),
         Arc::clone(&auth),
         Arc::clone(&auth),
-        auth,
-    )
-    .build()
-    .await
-    .unwrap();
+        Arc::clone(&auth),
+    );
+    let server = crate::server::add_team_agent_operations(server, auth)
+        .build()
+        .await
+        .unwrap();
     let (client_io, server_io) = tokio::io::duplex(1024 * 1024);
     let peer = identity.map(PeerIdentity::new);
     tokio::spawn(async move {
@@ -500,6 +501,189 @@ async fn a_caller_the_policy_does_not_list_is_refused_without_reaching_the_servi
         // No domain code: callers must not read it as a refused grant.
         assert_eq!(refused.code(), None);
         assert_eq!(refused.grpc_code(), tonic::Code::PermissionDenied);
+    }
+    assert!(auth.calls().is_empty());
+}
+
+impl TeamAgentOperations for FakeAuth {
+    type Error = ErrorResponse;
+
+    async fn finish_agent_removal(
+        &self,
+        team_id: Uuid,
+        agent: MacroUserIdStr<'static>,
+    ) -> Result<(), ErrorResponse> {
+        self.record(format!("finish {team_id} {agent}"));
+        if team_id.is_nil() {
+            return Err(ErrorResponse::new(ErrorCode::ComputerBusy, "computer busy"));
+        }
+        if team_id == Uuid::from_u128(3) {
+            return Err(ErrorResponse::new(ErrorCode::NotFound, "agent gone"));
+        }
+        Ok(())
+    }
+
+    async fn issue_agent_enrollment(
+        &self,
+        computer: ComputerId,
+        generation: EnrollmentGeneration,
+    ) -> Result<Option<AgentEnrollment>, ErrorResponse> {
+        self.record(format!("issue {computer} {generation}"));
+        Ok(Some(AgentEnrollment::new(
+            user(LINKED_USER),
+            [("AGENT_KEY".to_owned(), "test-value".to_owned())].into(),
+        )))
+    }
+
+    async fn redeliver_agent_enrollment(
+        &self,
+        computer: ComputerId,
+        generation: EnrollmentGeneration,
+    ) -> Result<Option<AgentEnrollment>, ErrorResponse> {
+        self.record(format!("redeliver {computer} {generation}"));
+        if computer.as_uuid().is_nil() {
+            return Err(ErrorResponse::new(ErrorCode::NotFound, "computer gone"));
+        }
+        Ok(None)
+    }
+}
+
+#[tokio::test]
+async fn the_harness_can_finish_removal_and_enroll_agents_over_the_wire() {
+    let auth = Arc::new(FakeAuth::default());
+    let (harness, _) = connect(Arc::clone(&auth), Some(HARNESS)).await;
+    let team = Uuid::from_u128(1);
+    let computer = ComputerId::new_from_uuid(Uuid::from_u128(2));
+    let generation = EnrollmentGeneration::new(u32::MAX);
+
+    harness
+        .finish_agent_removal(team, user(LINKED_USER))
+        .await
+        .unwrap();
+    let issued = harness
+        .issue_agent_enrollment(computer, generation)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(issued.agent_user_id, user(LINKED_USER));
+    assert_eq!(issued.environment()["AGENT_KEY"], "test-value");
+    assert_eq!(
+        harness
+            .redeliver_agent_enrollment(computer, generation)
+            .await
+            .unwrap(),
+        None
+    );
+
+    assert_eq!(
+        code(
+            harness
+                .finish_agent_removal(Uuid::nil(), user(LINKED_USER))
+                .await
+        ),
+        Some(ErrorCode::ComputerBusy)
+    );
+    let missing_team = Uuid::from_u128(3);
+    assert_eq!(
+        code(
+            harness
+                .finish_agent_removal(missing_team, user(LINKED_USER))
+                .await
+        ),
+        Some(ErrorCode::NotFound)
+    );
+    let missing = ComputerId::new_from_uuid(Uuid::nil());
+    assert_eq!(
+        code(
+            harness
+                .redeliver_agent_enrollment(missing, generation)
+                .await
+        ),
+        Some(ErrorCode::NotFound)
+    );
+    assert_eq!(
+        auth.calls(),
+        [
+            format!("finish {team} {LINKED_USER}"),
+            format!("issue {computer} {generation}"),
+            format!("redeliver {computer} {generation}"),
+            format!("finish {} {LINKED_USER}", Uuid::nil()),
+            format!("finish {missing_team} {LINKED_USER}"),
+            format!("redeliver {missing} {generation}"),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn team_agent_operations_refuse_other_callers_before_reaching_the_service() {
+    let auth = Arc::new(FakeAuth::default());
+    let computer = ComputerId::new_from_uuid(Uuid::from_u128(2));
+    let generation = EnrollmentGeneration::new(3);
+
+    for identity in [
+        Some(EMAIL),
+        Some("spiffe://macro.com/local/calendar-service"),
+        Some("spiffe://macro.com/local/document-storage-service"),
+        None,
+    ] {
+        let (caller, _) = connect(Arc::clone(&auth), identity).await;
+        for refused in [
+            caller
+                .finish_agent_removal(Uuid::from_u128(1), user(LINKED_USER))
+                .await
+                .unwrap_err(),
+            caller
+                .issue_agent_enrollment(computer, generation)
+                .await
+                .unwrap_err(),
+            caller
+                .redeliver_agent_enrollment(computer, generation)
+                .await
+                .unwrap_err(),
+        ] {
+            assert_eq!(refused.grpc_code(), tonic::Code::PermissionDenied);
+            assert_eq!(refused.code(), None);
+        }
+    }
+    assert!(auth.calls().is_empty());
+}
+
+#[tokio::test]
+async fn malformed_team_agent_requests_do_not_reach_the_service() {
+    use crate::generated::{
+        AgentEnrollmentRequest, FinishAgentRemovalRequest,
+        team_agent_operations_client::TeamAgentOperationsClient,
+    };
+
+    let auth = Arc::new(FakeAuth::default());
+    let (_, channel) = connect(Arc::clone(&auth), Some(HARNESS)).await;
+    let mut raw = TeamAgentOperationsClient::new(channel);
+
+    for refused in [
+        raw.finish_agent_removal(FinishAgentRemovalRequest {
+            team_id: Uuid::from_u128(1).to_string(),
+            agent_user_id: "invalid".to_owned(),
+        })
+        .await
+        .unwrap_err(),
+        raw.issue_agent_enrollment(AgentEnrollmentRequest {
+            computer_id: "invalid".to_owned(),
+            generation: Some(3),
+        })
+        .await
+        .unwrap_err(),
+        raw.redeliver_agent_enrollment(AgentEnrollmentRequest {
+            computer_id: Uuid::from_u128(2).to_string(),
+            generation: None,
+        })
+        .await
+        .unwrap_err(),
+    ] {
+        assert_eq!(refused.code(), tonic::Code::InvalidArgument);
+        assert_eq!(
+            RpcError::<crate::AuthErrors>::from_status(&refused, false).code(),
+            Some(ErrorCode::InvalidRequest)
+        );
     }
     assert!(auth.calls().is_empty());
 }

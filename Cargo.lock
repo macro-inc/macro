@@ -4060,12 +4060,15 @@ name = "authentication_service_rpc"
 version = "0.1.0"
 dependencies = [
  "chrono",
+ "computer_id",
+ "computer_types",
  "hyper-util",
  "macro_rpc",
  "macro_rpc_build",
  "macro_user_id",
  "nom 8.0.0",
  "pretty_assertions",
+ "proptest",
  "prost 0.14.3",
  "prost-types 0.14.3",
  "shared_types",

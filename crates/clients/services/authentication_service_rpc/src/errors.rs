@@ -22,6 +22,8 @@ pub enum ErrorCode {
     /// The request conflicts with what exists, e.g. deleting an active
     /// user.
     Conflict,
+    /// A runtime update or recovery is holding the agent's computer.
+    ComputerBusy,
     /// The request is malformed.
     InvalidRequest,
     /// The service or a provider behind it cannot answer now; retry later.
@@ -42,7 +44,9 @@ impl ErrorCodes for AuthErrors {
 
     fn grpc_code(code: ErrorCode) -> Code {
         match code {
-            ErrorCode::ReauthorizationRequired | ErrorCode::Conflict => Code::FailedPrecondition,
+            ErrorCode::ReauthorizationRequired | ErrorCode::Conflict | ErrorCode::ComputerBusy => {
+                Code::FailedPrecondition
+            }
             ErrorCode::Forbidden => Code::PermissionDenied,
             ErrorCode::NotFound => Code::NotFound,
             ErrorCode::InvalidRequest => Code::InvalidArgument,

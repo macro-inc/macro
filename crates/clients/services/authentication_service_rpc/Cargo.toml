@@ -7,6 +7,8 @@ description = "The authentication service's internal API as a gRPC service: prot
 
 [dependencies]
 chrono = { workspace = true }
+computer_id = { workspace = true }
+computer_types = { workspace = true }
 macro_rpc = { workspace = true }
 macro_user_id = { workspace = true }
 nom = { workspace = true }
@@ -27,6 +29,7 @@ macro_rpc_build = { workspace = true }
 [dev-dependencies]
 hyper-util = { workspace = true, features = ["tokio"] }
 pretty_assertions = { workspace = true }
+proptest = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "io-util"] }
 tokio-util = { workspace = true, features = ["rt"] }
 tower = { workspace = true }
