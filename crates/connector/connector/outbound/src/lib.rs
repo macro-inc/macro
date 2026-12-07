@@ -14,3 +14,6 @@ pub mod vault;
 // Postgres repositories and webhook events.
 pub mod events;
 pub mod postgres;
+
+// The reqwest transport.
+pub mod transport;
