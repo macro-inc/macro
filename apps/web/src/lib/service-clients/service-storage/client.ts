@@ -36,6 +36,7 @@ import type { AccessiblePipeline as PipelineResponse } from './generated/schemas
 import type { AccessLevel } from './generated/schemas/accessLevel';
 import type { AccountManagerDecision } from './generated/schemas/accountManagerDecision';
 import type { AccountManagerGrant } from './generated/schemas/accountManagerGrant';
+import type { AccountManagerPair } from './generated/schemas/accountManagerPair';
 import type { AccountManagersList } from './generated/schemas/accountManagersList';
 import type { AddParticipantsRequest } from './generated/schemas/addParticipantsRequest';
 import type { AddPinRequest } from './generated/schemas/addPinRequest';
@@ -81,6 +82,8 @@ import type { CreateEntityMentionRequest } from './generated/schemas/createEntit
 import type { CreateEntityMentionResponse } from './generated/schemas/createEntityMentionResponse';
 import type { CreateMarkdownDocumentRequest } from './generated/schemas/createMarkdownDocumentRequest';
 import type { CreateMarkdownHandler200 } from './generated/schemas/createMarkdownHandler200';
+import type { CreatePresentationRequest } from './generated/schemas/createPresentationRequest';
+import type { CreatePresentationResponse } from './generated/schemas/createPresentationResponse';
 import type { CreateProjectResponse } from './generated/schemas/createProjectResponse';
 import type { CreateSkillHandler200 } from './generated/schemas/createSkillHandler200';
 import type { CreateSkillRequest } from './generated/schemas/createSkillRequest';
@@ -113,6 +116,8 @@ import type { GetAttachmentReferencesResponse } from './generated/schemas/getAtt
 import type { GetBatchChannelPreviewRequest } from './generated/schemas/getBatchChannelPreviewRequest';
 import type { GetBatchChannelPreviewResponse } from './generated/schemas/getBatchChannelPreviewResponse';
 import type { GetBatchProjectPreviewResponse } from './generated/schemas/getBatchProjectPreviewResponse';
+import type { GetCompanyByDomainParams } from './generated/schemas/getCompanyByDomainParams';
+import type { GetCompanyByDomainResponse } from './generated/schemas/getCompanyByDomainResponse';
 import type { GetContactByEmailParams } from './generated/schemas/getContactByEmailParams';
 import type { GetContactByEmailResponse } from './generated/schemas/getContactByEmailResponse';
 import type { GetDocumentPermissionsResponseDataV2 } from './generated/schemas/getDocumentPermissionsResponseDataV2';
@@ -146,6 +151,7 @@ import type { MergeBlock } from './generated/schemas/mergeBlock';
 import type { MergeErrorResponse } from './generated/schemas/mergeErrorResponse';
 import type { MergePreview } from './generated/schemas/mergePreview';
 import type { MergePreviewRequest } from './generated/schemas/mergePreviewRequest';
+import type { OutsideTeamPeopleResponse } from './generated/schemas/outsideTeamPeopleResponse';
 import type { PairingDetails } from './generated/schemas/pairingDetails';
 import type { PatchChannelRequest } from './generated/schemas/patchChannelRequest';
 import type { PatchHarnessRequest } from './generated/schemas/patchHarnessRequest';
@@ -162,6 +168,7 @@ import type { SearchContactsResponse } from './generated/schemas/searchContactsR
 import type { SetChannelPictureRequest } from './generated/schemas/setChannelPictureRequest';
 import type { SetContactCompanyRequest } from './generated/schemas/setContactCompanyRequest';
 import type { SetContactEmailRequest } from './generated/schemas/setContactEmailRequest';
+import type { SetContactLinkedinRequest } from './generated/schemas/setContactLinkedinRequest';
 import type { SetContactNameRequest } from './generated/schemas/setContactNameRequest';
 import type { SharePermissionV2 } from './generated/schemas/sharePermissionV2';
 import type { SkillDescriptionBody } from './generated/schemas/skillDescriptionBody';
@@ -692,14 +699,15 @@ export const storageServiceClient = {
 
   async getTeamAvailability(
     body: TeamAvailabilityRequest,
-    signal?: AbortSignal
+    options?: Pick<FetchWithTokenInit, 'signal' | 'trace'>
   ) {
     return await dssFetch<TeamAvailability>(
       '/calendar-events/team/availability',
       {
         method: 'POST',
         body: JSON.stringify(body),
-        signal,
+        signal: options?.signal,
+        trace: options?.trace,
       }
     );
   },
@@ -955,6 +963,14 @@ export const storageServiceClient = {
         method: 'GET',
       })
     ).map((result) => result.grants);
+  },
+
+  /** The newest grant between the caller and `counterpartyId`, either way round, in any status. */
+  async getAccountManagerPair(args: { counterpartyId: string }) {
+    return await dssFetch<AccountManagerPair>(
+      `/account-managers/with/${encodeURIComponent(args.counterpartyId)}`,
+      { method: 'GET' }
+    );
   },
 
   async getAccountManagerGrant(args: { id: string }) {
@@ -1550,6 +1566,13 @@ export const storageServiceClient = {
     });
   },
 
+  async createPresentation(request: CreatePresentationRequest) {
+    return await dssFetch<CreatePresentationResponse>(
+      '/documents/create_presentation',
+      { method: 'POST', body: JSON.stringify(request) }
+    );
+  },
+
   async createSpreadsheetDocument(request: {
     documentName: string;
     projectId?: string;
@@ -1856,6 +1879,17 @@ export const storageServiceClient = {
     return result;
   },
 
+  /** A PNG an AI tool rendered from this deck, read with the viewer's access. */
+  async getPresentationRender(args: {
+    documentId: string;
+    fileId: string;
+  }): Promise<Result<Uint8Array, ResultError<FetchWithTokenErrorCode>[]>> {
+    return dssFetch<Uint8Array>(
+      `/documents/${encodeURIComponent(args.documentId)}/presentation/renders/${encodeURIComponent(args.fileId)}`,
+      { method: 'GET' }
+    );
+  },
+
   async fetchCachedSnapshot(
     documentId: string
   ): Promise<Result<Uint8Array, ResultError<FetchWithTokenErrorCode>[]>> {
@@ -1925,6 +1959,22 @@ export const storageServiceClient = {
     return await dssFetch<GithubPullRequestTasksResponse>(
       '/documents/github_prs/tasks',
       { method: 'POST', body: JSON.stringify({ githubKeys }) }
+    );
+  },
+
+  /** People outside the caller's team who can open a task or project. */
+  async getOutsideTeamPeople({
+    entityType,
+    entityId,
+  }: {
+    entityType: 'document' | 'initiative';
+    entityId: string;
+  }): Promise<
+    Result<OutsideTeamPeopleResponse, ResultError<FetchWithTokenErrorCode>[]>
+  > {
+    return await dssFetch<OutsideTeamPeopleResponse>(
+      `/entity/${entityType}/${encodeURIComponent(entityId)}/outside_team_people`,
+      { method: 'GET' }
     );
   },
 
@@ -2618,9 +2668,13 @@ export const storageServiceClient = {
       ).map((result) => result.data);
     },
   },
-  async getDeletedItems() {
+  async getDeletedItems(params) {
+    const query = new URLSearchParams();
+    if (params.limit !== undefined) query.set('limit', String(params.limit));
+    if (params.cursor) query.set('cursor', params.cursor);
+    const suffix = query.size > 0 ? `?${query.toString()}` : '';
     return (
-      await dssFetch<TypedSuccessResponse>('/recents/deleted', {
+      await dssFetch<TypedSuccessResponse>(`/recents/deleted${suffix}`, {
         method: 'GET',
       })
     ).map((result) => result.data);
@@ -2704,6 +2758,16 @@ export const storageServiceClient = {
     return await dssFetch<CrmCompanyResponse>(
       `/crm/companies/${companyId}${query}`,
       { method: 'GET' }
+    );
+  },
+  async getCompanyByDomain({
+    domain,
+    signal,
+  }: GetCompanyByDomainParams & { signal?: AbortSignal }) {
+    const query = new URLSearchParams({ domain });
+    return await dssFetch<GetCompanyByDomainResponse>(
+      `/crm/companies/by-domain?${query.toString()}`,
+      { method: 'GET', signal }
     );
   },
   async listCompanyContactsPage({
@@ -2803,6 +2867,25 @@ export const storageServiceClient = {
       method: 'PUT',
       body: JSON.stringify(body),
     });
+  },
+  async setContactLinkedin({
+    contactId,
+    ...body
+  }: { contactId: string } & SetContactLinkedinRequest) {
+    return await fetchWithToken<CrmContactResponse, 'BAD_REQUEST'>(
+      `${dssHost}/crm/contacts/${contactId}/linkedin`,
+      {
+        method: 'PUT',
+        body: JSON.stringify(body),
+        errorResponseHandler: contactEditErrorHandler,
+      }
+    );
+  },
+  async removeContactLinkedin({ contactId }: { contactId: string }) {
+    return await fetchWithToken<CrmContactResponse, 'BAD_REQUEST'>(
+      `${dssHost}/crm/contacts/${contactId}/linkedin`,
+      { method: 'DELETE', errorResponseHandler: contactEditErrorHandler }
+    );
   },
   async setContactEmail({
     contactId,
@@ -2910,6 +2993,12 @@ export const storageServiceClient = {
     return await dssFetch<CrmTeamSettingsResponse>('/crm/settings', {
       method: 'PUT',
       body: JSON.stringify(body),
+    });
+  },
+  async getCrmTeamStages() {
+    return await dssFetch<CrmStagesResponse>('/crm/stages', {
+      method: 'GET',
+      cache: 'no-store',
     });
   },
   async replaceCrmTeamStages(body: ReplaceCrmStagesRequest) {

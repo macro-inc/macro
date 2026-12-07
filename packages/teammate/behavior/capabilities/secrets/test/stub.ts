@@ -31,6 +31,7 @@ import {
   AgentEditableMetadata,
   type AgentItemAccess,
   type AgentSearchHit,
+  CredentialUse,
   type ErrorCode,
   headers,
   type ItemKind,
@@ -63,6 +64,8 @@ type Item = {
   /** Shared with the team, or private to the person who made it. */
   readonly share: 'team' | 'private';
   totpSeed?: string;
+  /** Where its value may be sent as a credential; agents can't change it once set. */
+  use?: z.infer<typeof CredentialUse>;
 };
 
 type Grant = { permission: Permission; approved: boolean };
@@ -104,12 +107,16 @@ const statusOf: Record<ErrorCode, number> = {
   forbidden: 403,
   invalid_request: 400,
   unsupported_kind: 400,
+  credential_use_required: 409,
   field_not_set: 409,
   rate_limited: 429,
   version_conflict: 409,
   vault_busy: 409,
   vault_unavailable: 503,
   vault_not_provisioned: 409,
+  vault_setting_up: 409,
+  vault_setup_failed: 409,
+  vault_needs_recovery: 409,
 };
 
 const refuse = (code: ErrorCode, retryAfterMs?: number): Response =>
@@ -137,12 +144,14 @@ const Create = z.strictObject({
   name: z.string().min(1).max(200),
   url: z.string().nullable().optional(),
   secret: z.looseObject({ kind: z.string() }),
+  use: CredentialUse.optional(),
 });
 const Patch = z.strictObject({
   operationId: UuidV7,
   expectedVersion: z.number().int(),
   secretPatch: z.looseObject({ kind: z.string() }).optional(),
   metadataPatch: AgentEditableMetadata.optional(),
+  use: CredentialUse.optional(),
 });
 const SetTotp = z.strictObject({
   operationId: UuidV7,
@@ -175,6 +184,27 @@ const slotsOf = (secret: ItemSecret): Slots =>
         fields: [],
       };
 
+/** What the agent sends to post a request card. */
+const CredentialAsk = z.object({
+  channelId: z.string().min(1),
+  need: z.enum(['login', 'card', 'code', 'api_key']),
+  host: z.string().nullable(),
+  purpose: z.string().min(1).max(500),
+});
+
+/** A request card the agent posted, and what came of it. */
+type Card = z.infer<typeof CredentialAsk> & {
+  readonly requestId: string;
+  status: 'open' | 'answered' | 'pending_review' | 'declined' | 'expired';
+  item: {
+    readonly teamId: string;
+    readonly itemId: string;
+    readonly kind: ItemKind;
+    readonly version: number;
+  } | null;
+  readonly expiresAt: string;
+};
+
 export const stubVault = ({
   clock,
   teamId,
@@ -189,6 +219,17 @@ export const stubVault = ({
 }) => {
   const items = new Map<string, Item>();
   const grants = new Map<string, Grant>();
+  const cards = new Map<string, Card>();
+  /** Conversations the agent isn't in: a card there is refused as not found. */
+  const outside = new Set<string>();
+  /** How many more new cards the vault takes before it rate-limits. */
+  const cardBudget = { left: Number.POSITIVE_INFINITY };
+  const cardState = ({ requestId, status, item, expiresAt }: Card) => ({
+    requestId,
+    status,
+    item,
+    expiresAt,
+  });
   const requests = new Map<string, Request>();
   const revisions = new Map<string, number>();
   const operations = new Map<string, Written>();
@@ -258,6 +299,7 @@ export const stubVault = ({
     url: item.url,
     version: item.version,
     access: access(item),
+    credentialUse: item.use ?? null,
   });
 
   const requestState = (item: Item): AccessRequestState => {
@@ -387,6 +429,7 @@ export const stubVault = ({
           version: 1,
           creator: true,
           share: 'team',
+          ...(input.use === undefined ? {} : { use: input.use }),
         };
         items.set(item.id, item);
         // Creation grants the creator Edit, needing no approval.
@@ -397,6 +440,42 @@ export const stubVault = ({
           body: { item: hit(item), version: item.version },
         };
       });
+    }
+
+    if (parts[0] === 'credential-requests') {
+      if (parts.length === 1 && method === 'POST') {
+        const parsed = CredentialAsk.safeParse(await body(request));
+        if (!parsed.success) return refuse('invalid_request');
+        const ask = parsed.data;
+        if (outside.has(ask.channelId)) return refuse('not_found');
+        // One open card per need and host in a channel: asking again answers with it.
+        const open = [...cards.values()].find(
+          (card) =>
+            card.status === 'open' &&
+            card.channelId === ask.channelId &&
+            card.need === ask.need &&
+            card.host === ask.host
+        );
+        if (open !== undefined) return json(200, cardState(open));
+        if (cardBudget.left <= 0) return refuse('rate_limited', 90_000);
+        cardBudget.left -= 1;
+        const card: Card = {
+          requestId: newId(),
+          ...ask,
+          status: 'open',
+          item: null,
+          expiresAt: isoText(clock.now().add({ hours: 24 })),
+        };
+        cards.set(card.requestId, card);
+        return json(201, cardState(card));
+      }
+      if (parts.length === 2 && method === 'GET') {
+        const card = cards.get(decodeURIComponent(parts[1] ?? ''));
+        return card === undefined
+          ? refuse('not_found')
+          : json(200, cardState(card));
+      }
+      return refuse('not_found');
     }
 
     if (parts[0] !== 'items' || parts[1] === undefined)
@@ -490,9 +569,16 @@ export const stubVault = ({
       });
     }
 
-    const { operationId, expectedVersion, secretPatch, metadataPatch } =
+    const { operationId, expectedVersion, secretPatch, metadataPatch, use } =
       Patch.parse(input);
     if (!access(item).canUpdate) return refuse('forbidden');
+    // An agent can't change a pin: a different use is refused, the same one is a no-op.
+    if (
+      use !== undefined &&
+      item.use !== undefined &&
+      JSON.stringify(use) !== JSON.stringify(item.use)
+    )
+      return refuse('forbidden');
     if (!isAgentKind(item.kind)) return refuse('unsupported_kind');
     const typedPatch =
       secretPatch === undefined
@@ -523,6 +609,7 @@ export const stubVault = ({
       }
       if (metadataPatch?.name !== undefined) item.name = metadataPatch.name;
       if (metadataPatch?.url !== undefined) item.url = metadataPatch.url;
+      if (use !== undefined) item.use = use;
       item.version += 1;
       return { status: 200, body: { item: hit(item), version: item.version } };
     });
@@ -557,6 +644,28 @@ export const stubVault = ({
     fetch: handle,
     calls,
     flags,
+    /** The request cards the agent posted, by id. */
+    cards,
+    outside,
+    cardBudget,
+    /** A person answers card `requestId` with the item `itemId`: the agent gets its handle only. */
+    answerCard: (requestId: string, itemId: string) => {
+      const card = cards.get(requestId);
+      const item = items.get(itemId);
+      if (card === undefined || item === undefined) return;
+      card.status = 'answered';
+      card.item = {
+        teamId: item.teamId,
+        itemId: item.id,
+        kind: item.kind,
+        version: item.version,
+      };
+    },
+    /** Card `requestId` ends unanswered. */
+    endCard: (requestId: string, status: 'declined' | 'expired') => {
+      const card = cards.get(requestId);
+      if (card !== undefined) card.status = status;
+    },
     /** An item someone else made: shared with the agent only if the owner does so. */
     add: (item: {
       readonly name: string;

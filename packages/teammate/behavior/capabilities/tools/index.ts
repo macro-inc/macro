@@ -5,6 +5,7 @@
  */
 import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
+import { maskSecrets } from '../../redaction/index.ts';
 import { credentialLog } from './config.ts';
 import type { ToolsContext } from './context.ts';
 import {
@@ -12,7 +13,6 @@ import {
   checkSecret,
   newPassword,
   printedValue,
-  redact,
 } from './secrets.ts';
 import { totp } from './totp.ts';
 
@@ -43,8 +43,8 @@ export const hasCredential = (
  *
  * Not for you to call: your credentials come from your computer's enrollment
  * and your scripts never hold one, so this refuses; ask your owner to add a
- * credential instead. Where credentials can be stored (a self-hosted agent's
- * own process), the only way a password or key is stored. Give exactly one of:
+ * credential instead. Where a credentials store takes one, the only way a
+ * password or key is stored. Give exactly one of:
  * - `generate: true`: a new 32-character password, which nobody ever sees.
  * - `fromCommand`: a program and its arguments; what it prints is stored (a
  *   JSON string is unwrapped). Use it to take a key straight from where it
@@ -161,11 +161,17 @@ export const useCredential = async (
     env: Object.fromEntries(variables),
     timeoutMs: tools.commandTimeoutMs,
   });
-  const secrets = [typed ?? '', ...variables.map(([, value]) => value)];
+  const known = [
+    ...(stdin === undefined || typed === undefined
+      ? []
+      : [{ name: stdin.credential, value: typed }]),
+    ...variables.map(([variable, value]) => ({ name: variable, value })),
+  ];
   return {
     code: ran.code,
-    stdout: redact(ran.stdout, secrets),
-    stderr: redact(ran.stderr, secrets),
+    // Exactly what was handed over, however short (a TOTP code).
+    stdout: maskSecrets(ran.stdout, { known, shortestKnown: 1 }).value,
+    stderr: maskSecrets(ran.stderr, { known, shortestKnown: 1 }).value,
   };
 };
 

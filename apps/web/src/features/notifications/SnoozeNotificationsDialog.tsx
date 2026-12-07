@@ -6,6 +6,7 @@ import { Telemetry } from '@macro-inc/observability';
 import { useBulkNotificationPreferencesMutation } from '@queries/notification/unsubscribes';
 import type { UserUnsubscribe } from '@service-notification/generated/schemas/userUnsubscribe';
 import {
+  type DialogHandle,
   type ManagedDialogProps,
   type OpenDialogOptions,
   openDialog,
@@ -117,7 +118,7 @@ function SnoozeNotificationsDialog(
 export function openSnoozeNotifications(
   items: UserUnsubscribe[],
   options?: OpenDialogOptions
-) {
+): DialogHandle | undefined {
   const unique = [
     ...new Map(
       items.map((item) => [`${item.item_type}:${item.item_id}`, item])
@@ -125,8 +126,8 @@ export function openSnoozeNotifications(
   ];
   // Context menus use the app host's lifetime; persistent hosts can supply
   // their owner so mobile drawers inherit the parent's dismissal layer.
-  if (unique.length)
-    openDialog(SnoozeNotificationsDialog, { items: unique }, options);
+  if (!unique.length) return;
+  return openDialog(SnoozeNotificationsDialog, { items: unique }, options);
 }
 
 function SnoozeSectionDialog(

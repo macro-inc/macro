@@ -4,8 +4,8 @@
 //
 // It reads the OTel metrics search-processing-service records in
 // services/search_processing_service/src/inbound/kafka_consumer/metrics.rs,
-// the offset reset counter crates/kafka_util records for every consumer, and
-// the publish counter crates/macro_event_broker records in every service that
+// the offset reset counter crates/platform/events/kafka_util records for every consumer, and
+// the publish counter crates/platform/events/macro_event_broker records in every service that
 // publishes events. Their names and tags are this file's contract; renaming
 // one there silently empties its widgets and turns its monitor into missing
 // data.
@@ -63,7 +63,7 @@
 //
 // - `search.freshness.probe_seconds`: seconds from a write the API
 //   acknowledged to the first search that showed it (histogram), recorded by
-//   services/search_freshness_probe in src/outbound/metrics.rs. The probe acts
+//   services/search_freshness_probe_service in src/outbound/metrics.rs. The probe acts
 //   as its own user through the public gateway, one round a minute per kind
 //   of round, by `entity_type` (`document`, `message`, `project`, `property`,
 //   `agent_session`, `call`), tagged `operation` (`create`, `edit`,

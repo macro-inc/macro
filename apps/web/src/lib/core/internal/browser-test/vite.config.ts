@@ -4,6 +4,7 @@ import { defineConfig } from 'vite';
 import solid from 'vite-plugin-solid';
 import solidSvg from 'vite-plugin-solid-svg';
 import tsconfigPaths from 'vite-tsconfig-paths';
+import { sandboxedFrameBundle } from '../../../../../scripts/sandboxed-frame-bundle.ts';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
 const webDirectory = fileURLToPath(new URL('../../../../../', import.meta.url));
@@ -96,15 +97,6 @@ export default defineConfig({
         )
           return `${webDirectory}/src/lib/core/context/quickAccess/context.ts`;
         if (
-          importer?.endsWith('/crm/filter-adapter.tsx') &&
-          [
-            '@app/preferences/make-flagged-persisted',
-            '@components/app/split-layout/entry-state',
-            '@core/user/util',
-          ].includes(source)
-        )
-          return `${directory}/soup-filter-adapters.tsx`;
-        if (
           importer?.endsWith('/queries/contacts/recipient-source.ts') &&
           [
             '@core/context/channels',
@@ -123,10 +115,7 @@ export default defineConfig({
           ].includes(source)
         )
           return `${directory}/calendar-adapters.tsx`;
-        if (
-          importer?.includes('/next-soup/filters/') ||
-          importer?.endsWith('/crm/collection-filters.ts')
-        ) {
+        if (importer?.includes('/next-soup/filters/')) {
           if (source === '@entity')
             return `${directory}/filter-entity-adapters.ts`;
           if (source === '@notifications')
@@ -146,6 +135,7 @@ export default defineConfig({
           return `${directory}/soup-filter-adapters.tsx`;
       },
     },
+    sandboxedFrameBundle({ root: webDirectory, minify: false }),
     tailwindcss(),
     solid(),
     solidSvg({ defaultAsComponent: true }),
@@ -154,6 +144,10 @@ export default defineConfig({
   resolve: {
     dedupe: ['solid-js'],
     alias: [
+      {
+        find: '@components/app/GlobalAppState',
+        replacement: `${directory}/call-sharing-shell.ts`,
+      },
       {
         find: /^@core\/user$/,
         replacement: `${directory}/calendar-adapters.tsx`,
@@ -171,6 +165,7 @@ export default defineConfig({
         '@core/user/use-contact-filter-options': `${directory}/list-filter-adapters.tsx`,
         '@app/lib/analytics/posthog': `${directory}/list-filter-adapters.tsx`,
         '@property/tags/use-tag-filter-group': `${directory}/list-filter-adapters.tsx`,
+        '@property/tags/drop-deleted-tags': `${directory}/list-filter-adapters.tsx`,
         '../context/drive-context': `${directory}/list-filter-adapters.tsx`,
         '../email-view/filters/use-email-filters': `${directory}/list-filter-adapters.tsx`,
         'loro-crdt': 'loro-crdt/base64',

@@ -3,10 +3,13 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::ErrorResponse;
-use models_email::api;
+use email_types::api;
+use shared_types::response::ErrorResponse;
 use utoipa::ToSchema;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use strum_macros::AsRefStr;
 use thiserror::Error;
@@ -61,27 +64,40 @@ pub async fn list_links_handler(
         .into_iter()
         .map(|entry| {
             let sync_status = match entry.sync_status {
-                email::domain::models::EmailSyncStatus::Syncing => api::link::SyncStatus::Syncing,
-                email::domain::models::EmailSyncStatus::UpToDate => api::link::SyncStatus::UpToDate,
-                email::domain::models::EmailSyncStatus::Error => api::link::SyncStatus::Error,
-                email::domain::models::EmailSyncStatus::NeedsReauth => {
+                email_core::models::EmailSyncStatus::Syncing => api::link::SyncStatus::Syncing,
+                email_core::models::EmailSyncStatus::UpToDate => api::link::SyncStatus::UpToDate,
+                email_core::models::EmailSyncStatus::Error => api::link::SyncStatus::Error,
+                email_core::models::EmailSyncStatus::NeedsReauth => {
                     api::link::SyncStatus::NeedsReauth
                 }
-                email::domain::models::EmailSyncStatus::MailboxUnavailable => {
+                email_core::models::EmailSyncStatus::MailboxUnavailable => {
                     api::link::SyncStatus::MailboxUnavailable
                 }
-                email::domain::models::EmailSyncStatus::Inactive => api::link::SyncStatus::Inactive,
+                email_core::models::EmailSyncStatus::Inactive => api::link::SyncStatus::Inactive,
             };
             let inbox = entry.facts;
-            api::link::Link::new(
-                inbox.link,
-                api::settings::Settings::from(inbox.settings),
+            let link = inbox.link;
+            api::link::Link {
+                id: link.id,
+                macro_id: link.macro_id,
+                fusionauth_user_id: link.fusionauth_user_id,
+                email_address: link.email_address,
+                photo_url: inbox.photo_url,
+                provider: api::link::UserProvider::from(link.provider),
+                is_sync_active: link.is_sync_active,
                 sync_status,
-                inbox.photo_url,
-                entry.needs_calendar_permission,
-                inbox.calendar_disabled,
-                inbox.has_calendar_data,
-            )
+                mailbox_issue: inbox.mailbox_issue,
+                unreadable_messages: inbox.unreadable_messages,
+                needs_reauth: link.needs_reauth,
+                needs_calendar_permission: entry.needs_calendar_permission,
+                calendar_disabled: inbox.calendar_disabled,
+                has_calendar_data: inbox.has_calendar_data,
+                settings: api::settings::Settings::from(inbox.settings),
+                is_primary: link.is_primary,
+                is_own: entry.access == email_core::mailbox::catalog::InboxAccess::Own,
+                created_at: link.created_at,
+                updated_at: link.updated_at,
+            }
         })
         .collect();
 

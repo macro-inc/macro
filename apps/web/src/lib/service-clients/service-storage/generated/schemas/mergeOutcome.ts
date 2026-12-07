@@ -4,7 +4,9 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+
 import type { MergeRecordType } from './mergeRecordType';
+import type { PeopleMergeOutcome } from './peopleMergeOutcome';
 
 /**
  * A committed merge.
@@ -16,6 +18,8 @@ export interface MergeOutcome {
   mergeId: string;
   /** The records merged into it; their ids now open the record that stays. */
   mergedIds: string[];
+  /** The people merges a company merge ran in the same commit. */
+  peopleMerges?: PeopleMergeOutcome[];
   /** The kind of record merged. */
   recordType: MergeRecordType;
   /** The record that stays. */

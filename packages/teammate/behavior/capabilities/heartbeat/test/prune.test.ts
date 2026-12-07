@@ -118,7 +118,7 @@ test('prune removes old run logs, trims logs and history, and a missing director
     join,
     now,
   });
-  expect(pruned).toEqual({ removed: 1, trimmed: 2 });
+  expect(pruned).toEqual({ removed: 1, trimmed: 2, rolled: 0 });
   expect([...disk.files]).toEqual([
     ['log/agent/heartbeat.jsonl', '3\n'],
     ['log/agent/new-run.log', 'x'],

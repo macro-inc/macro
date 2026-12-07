@@ -7,6 +7,7 @@ import { createSignal, type JSX, Show } from 'solid-js';
 import { dayName, localDay } from '../core/entry-days';
 import { formatLength } from '../core/format-length';
 import { MAX_ENTRY_MINUTES } from '../core/parse-length';
+import { loggedMinutes } from '../core/timer-clock';
 
 /** What to log for a timer that ran past the limit. */
 export type OverLimitChoice =
@@ -27,7 +28,7 @@ const HOUR_MS = 60 * MINUTE_MS;
 const LOCAL_INPUT = "yyyy-MM-dd'T'HH:mm";
 
 function minutesBetween(fromMs: number, toMs: number): number {
-  return Math.max(1, Math.round((toMs - fromMs) / 60_000));
+  return loggedMinutes((toMs - fromMs) / 1000);
 }
 
 function timeOfDay(moment: Date): string {
@@ -79,9 +80,10 @@ export function OverLimitDialog(props: OverLimitDialogProps): JSX.Element {
   // An entry is at most 24 hours, so a stated stop is too.
   const latestStopMs = () =>
     Math.min(props.nowMs, startMs() + MAX_ENTRY_MINUTES * MINUTE_MS);
+  // A stop that rounds to no time would save nothing; Discard says that.
   const stoppedValid = () =>
     !Number.isNaN(stoppedMs()) &&
-    stoppedMs() > startMs() &&
+    minutesBetween(startMs(), stoppedMs()) > 0 &&
     stoppedMs() <= latestStopMs();
   const stoppedHint = () => {
     if (!stoppedValid()) return '';

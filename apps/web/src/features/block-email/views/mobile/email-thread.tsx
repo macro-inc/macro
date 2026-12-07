@@ -53,6 +53,7 @@ function MobileEmailThreadHeader(
           actions.markUnread,
           actions.markRead,
           actions.askMacro,
+          actions.draftReply,
           actions.createTask,
           actions.createEvent,
           actions.share,

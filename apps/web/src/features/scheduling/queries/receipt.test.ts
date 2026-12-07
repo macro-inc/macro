@@ -7,7 +7,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
 import { createComponent, createRoot, createSignal, untrack } from 'solid-js';
 import { expect, it, vi } from 'vitest';
-import { RescheduleRefusedError } from '../core/booking-error';
+import { RescheduleRefusedError, TimeTakenError } from '../core/booking-error';
 import type { BookingReceipt } from '../core/types';
 import { createBookingReceiptSource } from './public';
 
@@ -114,25 +114,25 @@ const confirmed: BookingReceipt = {
 };
 
 it.each([
-  [422, true],
-  [400, false],
-])(
-  'treats only a %i reschedule as the host calendar refusing it',
-  async (status, refused) => {
-    const { source, done } = mountSource();
-    vi.mocked(schedulingClient.reschedule).mockResolvedValueOnce(
-      err([{ code: 'HTTP_ERROR', message: `HTTP error! status: ${status}` }])
-    );
-    try {
-      const outcome = source.reschedule('2026-10-19T17:00:00Z');
-      await expect(outcome).rejects.toBeInstanceOf(
-        refused ? RescheduleRefusedError : ThrownResultError
-      );
-    } finally {
-      done();
-    }
+  [422, 'the host calendar refusing it', RescheduleRefusedError],
+  [409, 'the new time no longer free', TimeTakenError],
+  [400, 'an error', ThrownResultError],
+] as const)('treats a %i reschedule as %s', async (status, _, refusal) => {
+  const { source, done } = mountSource();
+  vi.mocked(schedulingClient.reschedule).mockResolvedValueOnce(
+    err([
+      status === 409
+        ? { code: 'CONFLICT', message: 'Resource conflict' }
+        : { code: 'HTTP_ERROR', message: `HTTP error! status: ${status}` },
+    ])
+  );
+  try {
+    const outcome = source.reschedule('2026-10-19T17:00:00Z');
+    await expect(outcome).rejects.toBeInstanceOf(refusal);
+  } finally {
+    done();
   }
-);
+});
 
 it('keeps a cancellation on the receipt when the refresh after it fails', async () => {
   vi.useFakeTimers();
@@ -230,6 +230,7 @@ async function readReceiptThrough(
       calls: read.mock.calls.length,
       status: source.receipt.data?.booking.status,
       failed: source.receipt.isError,
+      failure: source.failure(),
     };
   } finally {
     read.mockImplementation(async () =>
@@ -247,6 +248,7 @@ it.each(TRANSIENT_FAILURES)(
       calls: 2,
       status: 'confirmed',
       failed: false,
+      failure: undefined,
     });
   }
 );
@@ -255,16 +257,40 @@ it('shows the failure once three retries have not reached the booking', async ()
   const failure = TRANSIENT_FAILURES[0][1];
   expect(
     await readReceiptThrough([[failure], [failure], [failure], [failure]])
-  ).toEqual({ calls: 4, status: undefined, failed: true });
-});
-
-it.each(REFUSALS)('does not retry %s', async (_, failure) => {
-  expect(await readReceiptThrough([[failure]])).toEqual({
-    calls: 1,
+  ).toEqual({
+    calls: 4,
     status: undefined,
     failed: true,
+    failure: 'unreachable',
   });
 });
+
+it.each(REFUSALS)(
+  'does not retry %s, and says the link is not valid',
+  async (_, failure) => {
+    expect(await readReceiptThrough([[failure]])).toEqual({
+      calls: 1,
+      status: undefined,
+      failed: true,
+      failure: 'invalid-link',
+    });
+  }
+);
+
+it.each([
+  ['a rate limit', { code: 'HTTP_ERROR', message: 'HTTP error! status: 429' }],
+  ['an unreadable answer', { code: 'INVALID_JSON', message: 'Invalid JSON' }],
+] as [string, ResultError<BaseFetchErrorCode>][])(
+  'offers Try again after %s, which the link is not to blame for',
+  async (_, failure) => {
+    expect(await readReceiptThrough([[failure]])).toEqual({
+      calls: 1,
+      status: undefined,
+      failed: true,
+      failure: 'unreachable',
+    });
+  }
+);
 
 function withStatus(status: BookingReceipt['booking']['status']) {
   return { ...confirmed, booking: { ...confirmed.booking, status } };

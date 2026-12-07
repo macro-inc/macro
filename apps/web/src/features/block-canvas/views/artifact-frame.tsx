@@ -12,8 +12,15 @@ import {
   ARTIFACT_SANDBOX,
   artifactThemeTokens,
   composeArtifactDocument,
+  isArtifactEditMessage,
   isArtifactLoadMarker,
 } from '../core/artifact-document';
+
+interface FrameLoad {
+  content: string;
+  generation: number;
+  reload: number | undefined;
+}
 
 /**
  * Runs artifact HTML in an opaque-origin frame, laid out at its design size and
@@ -30,6 +37,23 @@ export function ArtifactFrame(props: {
   eager?: boolean;
   /** A navigation key pressed while focus is inside the frame. */
   onKey?: (key: string) => void;
+  /** Show the finished look: no arrival animation, every fragment revealed. */
+  still?: boolean;
+  /** How many of a slide's fragments are revealed. */
+  step?: number;
+  /**
+   * The frame made this change of `html` itself and already shows it, so it
+   * keeps running instead of loading again.
+   */
+  inPlace?: boolean;
+  /** Load again when this changes, dropping what the frame changed itself. */
+  reload?: number;
+  /** Let the person pick and retype elements; what they do arrives in `onEdit`. */
+  editing?: boolean;
+  /** A message from the editing script. It reports; the host decides. */
+  onEdit?: (message: Record<string, unknown>) => void;
+  /** How the host sends the editing script a command. */
+  onCommands?: (send: (command: Record<string, unknown>) => void) => void;
 }) {
   let host!: HTMLDivElement;
   let frame: HTMLIFrameElement | undefined;
@@ -46,18 +70,40 @@ export function ArtifactFrame(props: {
       size().height / props.designHeight
     );
   const loadToken = crypto.randomUUID();
+  const editToken = crypto.randomUUID();
+  // Composed only while on screen: a canvas can hold hundreds of artifacts.
   const srcdoc = createMemo(() =>
-    composeArtifactDocument(
-      props.html,
-      artifactThemeTokens(document.documentElement),
-      artifacts.library(),
-      loadToken
-    )
+    visible()
+      ? composeArtifactDocument(
+          props.html,
+          artifactThemeTokens(document.documentElement),
+          artifacts.library(),
+          loadToken,
+          {
+            component: artifacts.component,
+            images: artifacts.images,
+            still: props.still,
+            editToken: props.editing ? editToken : undefined,
+          }
+        )
+      : undefined
   );
-  const mounted = createMemo(() => ({
-    content: srcdoc(),
-    generation: generation(),
-  }));
+  // The source the current load shows, with the changes it made itself.
+  let showing: string | undefined;
+  // A new load reloads the frame.
+  const mounted = createMemo<FrameLoad | undefined>((previous) => {
+    const content = srcdoc();
+    if (content === undefined) return undefined;
+    const load = { content, generation: generation(), reload: props.reload };
+    const html = props.html;
+    const keep =
+      !!props.inPlace &&
+      html !== showing &&
+      previous?.generation === load.generation &&
+      previous.reload === load.reload;
+    showing = html;
+    return keep ? previous : load;
+  });
   createEffect(
     on(srcdoc, () => {
       restarts = [];
@@ -79,15 +125,40 @@ export function ArtifactFrame(props: {
     else setGeneration((value) => value + 1);
   };
 
+  // The frame's origin is opaque, so there is no origin to address it by.
+  const sendStep = () => {
+    if (props.step === undefined) return;
+    frame?.contentWindow?.postMessage({ macroSlideStep: props.step }, '*');
+  };
+  createEffect(on(() => props.step, sendStep, { defer: true }));
+  props.onCommands?.((command) =>
+    frame?.contentWindow?.postMessage({ macroEditCommand: command }, '*')
+  );
+
   onMount(() => {
-    const forwardKey = (event: MessageEvent) => {
+    // Everything the frame says is a request the host may ignore, never data it trusts.
+    const onFrameMessage = (event: MessageEvent) => {
       if (!frame || event.source !== frame.contentWindow) return;
 
-      const key: unknown = event.data?.macroArtifactKey;
-      if (typeof key === 'string') props.onKey?.(key);
+      const data: unknown = event.data;
+      if (!data || typeof data !== 'object') return;
+
+      if (isArtifactEditMessage(data, editToken)) {
+        if (props.editing) props.onEdit?.(data);
+        return;
+      }
+
+      if (
+        'macroArtifactKey' in data &&
+        typeof data.macroArtifactKey === 'string'
+      )
+        props.onKey?.(data.macroArtifactKey);
+
+      // A slide has loaded: show it at the step the host is on.
+      if ('macroSlideFragments' in data) sendStep();
     };
-    window.addEventListener('message', forwardKey);
-    onCleanup(() => window.removeEventListener('message', forwardKey));
+    window.addEventListener('message', onFrameMessage);
+    onCleanup(() => window.removeEventListener('message', onFrameMessage));
 
     const sizes = new ResizeObserver(([entry]) => {
       if (!entry) return;
@@ -118,7 +189,7 @@ export function ArtifactFrame(props: {
           </div>
         }
       >
-        <Show when={visible() ? mounted() : undefined} keyed>
+        <Show when={mounted()} keyed>
           {(mount) => {
             let element: HTMLIFrameElement | undefined;
             let loads = 0;

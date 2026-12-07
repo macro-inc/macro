@@ -13,17 +13,18 @@ document.documentElement.dataset.touchDevice = String(isTouchDevice());
  * The agent card's day preview of a drafted event, 14:00 to 15:00 on
  * 2 January 2030, over the calendar's own sources and occurrences.
  * `?created=<event id>` names the event the draft became, as a confirmed
- * review reports it.
+ * review reports it. `?end=<local date-time>` moves the draft's end, so a
+ * later day turns the preview into a week of the days it spans.
  */
 function Fixture() {
-  const createdEventId =
-    new URLSearchParams(location.search).get('created') ?? undefined;
+  const params = new URLSearchParams(location.search);
+  const createdEventId = params.get('created') ?? undefined;
   const controller = createCalendarEventFormController({
     initialValue: {
       title: 'Drafted review',
       allDay: false,
       start: '2030-01-02T14:00',
-      end: '2030-01-02T15:00',
+      end: params.get('end') ?? '2030-01-02T15:00',
       recurrenceLines: [],
       guests: '',
       location: '',

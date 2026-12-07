@@ -1,0 +1,19 @@
+[package]
+name = "graphql_channel"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+tracing = { workspace = true }
+chrono = { workspace = true }
+async-graphql = { workspace = true }
+graphql_common = { workspace = true }
+macro_user_id = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+channels_core = {workspace = true,  default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }

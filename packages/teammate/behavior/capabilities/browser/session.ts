@@ -8,25 +8,62 @@
  * and takes its snapshot. Only `context.ts` uses it.
  */
 import { mkdir, rename, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import {
   type Browser,
   type BrowserContext,
   type Dialog,
+  type ElementHandle,
+  errors,
   type Locator,
   type Page,
   chromium as playwright,
 } from 'playwright-core';
+import { match } from 'ts-pattern';
+import { z } from 'zod';
+import { maskSecrets } from '../../redaction/index.ts';
+import { navigatedAway } from '../captcha/isolated.ts';
 import {
+  type AriaRole,
+  type FastAct,
+  maskSeen,
   mostSnapshot,
   mostText,
+  nothingPasted,
   type Places,
   type Seen,
   type Step,
+  staleMark,
   type TabInfo,
   type Target,
   wrapped,
 } from './browse.ts';
+import {
+  type Activation,
+  type Clearance,
+  type Control,
+  ControlSchema,
+  type Danger,
+  DangerousAction,
+  dangerOf,
+  verdictOf,
+} from './danger.ts';
+import type { BrowserEvent } from './events.ts';
+import {
+  type FieldKind,
+  fieldRefs,
+  type Observed,
+  observe,
+} from './fast/observe.ts';
 import { readWithin, writeWithin } from './files.ts';
+import {
+  cardFields,
+  maskColor,
+  maskStyle,
+  pngSize,
+  secretMark,
+  secretSelector,
+} from './shot.ts';
 
 /** How long an action waits for its element before it fails with the page as it is. */
 export const actionTimeoutMs = 5_000;
@@ -44,7 +81,7 @@ type Live = {
   readonly browser: Browser;
   readonly context: BrowserContext;
   page: Page;
-  readonly events: string[];
+  readonly events: BrowserEvent[];
   dialog: Dialog | undefined;
   /** The tab the open dialog is on. */
   dialogPage: Page | undefined;
@@ -63,7 +100,20 @@ export type SessionPorts = {
   readonly join: (...parts: readonly string[]) => string;
   /** Where a screenshot and an upload may really be, for a sandboxed script; anywhere when absent. */
   readonly places?: Places;
+  /** A PNG of the whole screen, as the display shows it now. */
+  readonly captureScreen: () => Promise<Uint8Array>;
+  /** The milliseconds between keys when typing key by key: the agent's `typingKeyDelayMs` setting, read at each typing. */
+  readonly keyDelayMs: () => Promise<number>;
+  /**
+   * Uses up an approval people gave (`confirmWithPeople`) for one action of
+   * `danger`: true only when it was approved for that danger, unexpired and
+   * unused. Absent, no approval is usable, so every dangerous step refuses.
+   */
+  readonly useApproval?: (approval: string, danger: Danger) => Promise<boolean>;
 };
+
+/** A code split over one box per character moves focus on each key: never type it faster than this. */
+const splitCodeKeyDelayMs = 40;
 
 /** An error for a browser that never answered: the step didn't reach it. */
 const unreachable = (error: unknown): Error =>
@@ -90,6 +140,164 @@ const locate = (page: Page, target: Target): Locator => {
 
 const control = 2;
 
+/** How long a fast-loop action waits for its element: the loop decides again rather than wait. */
+const fastActionMs = 2_500;
+/** How long after a paste the field is read again: a page's own paste handler may set the value a moment late. */
+const pasteSettleMs = 300;
+/** How long after typing into a combobox the loop waits for its suggestions, at most. */
+const suggestionsWithinMs = 400;
+/** How long a fast-loop WAIT waits. */
+const fastWaitMs = 500;
+/** How far a fast-loop scroll goes, as a share of the viewport's height. */
+const scrollShare = 0.8;
+
+/** A wait that may run out: the loop goes on with the page as it is. Anything else is an error. */
+const unlessTimedOut = (error: unknown): void => {
+  if (!(error instanceof errors.TimeoutError)) throw error;
+};
+
+/** A navigation the action started destroys the page's scripts mid-wait: the page has moved on, which is settled enough. */
+const unlessNavigated = (error: unknown): void => {
+  if (!navigatedAway(error)) throw error;
+};
+
+/** What a snapshot shows in place of a hidden value: the code the fast loop typed. */
+const hiddenValue = '…[hidden: the code from your mailbox]';
+
+/** What a field takes, from its `type`, `autocomplete` and `inputmode`: never typed by a model when a password. */
+const fieldKind = async (field: Locator): Promise<FieldKind | undefined> => {
+  const [type, autocomplete, inputMode] = await Promise.all([
+    field.getAttribute('type', { timeout: fastActionMs }),
+    field.getAttribute('autocomplete', { timeout: fastActionMs }),
+    field.getAttribute('inputmode', { timeout: fastActionMs }),
+  ]);
+  if (
+    type === 'password' ||
+    /current-password|new-password/.test(autocomplete ?? '')
+  )
+    return 'password';
+  if (/one-time-code/.test(autocomplete ?? '')) return 'code';
+  if (
+    type === 'email' ||
+    /\bemail\b/.test(autocomplete ?? '') ||
+    inputMode === 'email'
+  )
+    return 'email';
+  return undefined;
+};
+
+const ViewportSchema = z.object({ width: z.number(), height: z.number() });
+
+/** A role the snapshot named, as Playwright's getByRole takes it. */
+const RoleSchema = z.custom<AriaRole>((value) => typeof value === 'string');
+
+/**
+ * Marks a field the agent pasted a vault value into, or read one from, so
+ * every screenshot blacks it out (`shot.ts`), whatever kind of field it is.
+ */
+const markSecret = (field: Locator): Promise<void> =>
+  field.evaluate(
+    (
+      element: { readonly setAttribute: (name: string, value: string) => void },
+      name: string
+    ) => element.setAttribute(name, ''),
+    secretMark,
+    { timeout: actionTimeoutMs }
+  );
+
+/** As much of an element as `controlOf` reads in the page. */
+type PageControl = {
+  readonly tagName: string;
+  readonly getAttribute: (name: string) => string | null;
+  readonly innerText?: string;
+  readonly value?: unknown;
+  readonly form?: PageForm | null;
+  readonly labels?: ArrayLike<{ readonly innerText: string }> | null;
+  readonly closest: (selector: string) => PageForm | null;
+  readonly ownerDocument: PageForm;
+};
+
+/** A form, or the document outside one. */
+type PageForm = {
+  readonly querySelector: (selector: string) => PageControl | null;
+};
+
+/** What a step would activate, read from the page (`danger.ts`). */
+const controlOf = async (
+  field: Locator,
+  activation: Activation
+): Promise<Control> =>
+  ControlSchema.parse(
+    await field.evaluate(
+      (element: PageControl, { card, enter }) => {
+        const clean = (text: string) =>
+          text.replace(/\s+/g, ' ').trim().slice(0, 200);
+        const said = (node: PageControl) =>
+          clean(
+            node.getAttribute('aria-label') ??
+              (node.tagName === 'INPUT' && typeof node.value === 'string'
+                ? node.value
+                : (node.innerText ?? ''))
+          ) || clean(node.getAttribute('title') ?? '');
+        const tag = element.tagName.toLowerCase();
+        const type = (element.getAttribute('type') ?? '').toLowerCase();
+        const form = element.form ?? element.closest('form');
+        const submitButton =
+          (tag === 'button' && (type === '' || type === 'submit')) ||
+          (tag === 'input' && (type === 'submit' || type === 'image'));
+        // Enter in a form's field submits it, as its submit button would.
+        const submitter =
+          enter && !submitButton && form !== null
+            ? form.querySelector(
+                'button:not([type]), button[type="submit" i], input[type="submit" i], input[type="image" i]'
+              )
+            : null;
+        const label = element.labels?.[0]?.innerText;
+        const name =
+          submitter !== null
+            ? said(submitter)
+            : (label === undefined ? '' : clean(label)) || said(element);
+        return {
+          tag,
+          type,
+          name,
+          submits:
+            form !== null &&
+            (submitButton ||
+              (enter && (submitter !== null || tag === 'input'))),
+          cardForm:
+            (form ?? element.ownerDocument).querySelector(card) !== null,
+        };
+      },
+      { card: cardFields.join(', '), enter: activation === 'enter' },
+      { timeout: actionTimeoutMs }
+    )
+  );
+
+/** A page's host name, without its port, for a mandate's site. */
+const hostnameOf = (url: string): string => {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
+  }
+};
+
+/** `seen`, with the dangerous control the step was let activate, for its span. */
+const withCleared = (cleared: Seen['cleared'], seen: Seen): Seen =>
+  cleared === undefined ? seen : { ...seen, cleared };
+
+/** Keys that activate the focused control. */
+const activatingKeys: Readonly<Record<string, Activation>> = {
+  Enter: 'enter',
+  NumpadEnter: 'enter',
+  ' ': 'click',
+  Space: 'click',
+};
+
+/** Elements whose value is their `value`, not their text. */
+const formFields: readonly string[] = ['input', 'textarea', 'select'];
+
 /** Opens the session; nothing connects until the first step. */
 export const browserSession = ({
   endpoint,
@@ -97,6 +305,9 @@ export const browserSession = ({
   snapshots,
   join,
   places,
+  captureScreen,
+  keyDelayMs,
+  useApproval,
 }: SessionPorts) => {
   let live: Promise<Live> | undefined;
 
@@ -104,7 +315,10 @@ export const browserSession = ({
     page.on('dialog', (dialog) => {
       session.dialog = dialog;
       session.dialogPage = page;
-      session.events.push(`a ${dialog.type()} dialog opened`);
+      session.events.push({
+        name: 'computer.browser.dialog',
+        type: dialog.type(),
+      });
       session.dialogShown?.();
     });
     // Answered elsewhere (the owner, a script's own connection): only that dialog.
@@ -114,7 +328,11 @@ export const browserSession = ({
       session.dialogPage = undefined;
     });
     page.on('close', () => {
-      session.events.push(`a tab closed: ${page.url()}`);
+      session.events.push({
+        name: 'computer.browser.tab',
+        change: 'closed',
+        url: page.url(),
+      });
       if (session.dialogPage === page) {
         session.dialog = undefined;
         session.dialogPage = undefined;
@@ -158,9 +376,11 @@ export const browserSession = ({
     context.on('page', (opened) => {
       watch(session, opened);
       session.page = opened;
-      session.events.push(
-        `a new tab opened and is now current: ${opened.url() || 'loading'}`
-      );
+      session.events.push({
+        name: 'computer.browser.tab',
+        change: 'opened',
+        url: opened.url(),
+      });
     });
     // Playwright doesn't take over downloads in a browser it attached to, so
     // the browser saves them itself, here, and says when each is done.
@@ -175,7 +395,11 @@ export const browserSession = ({
       if (name === undefined || state === 'inProgress') return;
       names.delete(guid);
       if (state !== 'completed') {
-        session.events.push(`a download was canceled: ${name}`);
+        session.events.push({
+          name: 'computer.browser.download',
+          change: 'canceled',
+          file: name,
+        });
         return;
       }
       // Saved under its guid; named so two downloads of one file never collide.
@@ -189,8 +413,13 @@ export const browserSession = ({
       );
       session.events.push(
         moved
-          ? `download saved: ${path}`
-          : `a download couldn't be saved: ${name}`
+          ? {
+              name: 'computer.browser.download',
+              change: 'saved',
+              file: name,
+              path,
+            }
+          : { name: 'computer.browser.download', change: 'failed', file: name }
       );
     });
     await cdp.send('Browser.setDownloadBehavior', {
@@ -278,10 +507,13 @@ export const browserSession = ({
     {
       snapshot = true,
       from = live.page,
+      hidden = [],
     }: {
       readonly snapshot?: boolean;
       /** The tab the result describes: the one its data came from. */
       readonly from?: Page;
+      /** Values the snapshot shows as `hiddenValue`. */
+      readonly hidden?: readonly string[];
     } = {}
   ): Promise<Seen> => {
     const page = from;
@@ -294,21 +526,30 @@ export const browserSession = ({
             message: live.dialog.message(),
             defaultValue: live.dialog.defaultValue(),
           };
-    const base = { url: page.url(), title, ...more };
+    const pages = live.context.pages();
+    const tab = { index: pages.indexOf(page), count: pages.length };
+    const base = { url: page.url(), title, tab, ...more };
     const events = () => ({ events: live.events.splice(0) });
     if (dialog !== undefined) return { ...base, ...events(), dialog };
     if (!snapshot) return { ...base, ...events() };
     // A dialog that opens while the snapshot is taken would hang it.
     const opens = dialogOpens(live);
-    const full = await Promise.race([
+    const taken = await Promise.race([
       page.ariaSnapshot({ mode: 'ai', timeout: snapshotWithinMs }),
       opens.shown,
     ]).finally(opens.done);
-    if (full === 'dialog')
+    if (taken === 'dialog')
       return seen(live, more, { snapshot: false, from: page });
+    // Masked before it is cut or written: a cut can't split a token, and the
+    // file the agent reads has none either. `step` counts them on its span.
+    const { value: masked, count: snapshotMasked } = maskSecrets(taken);
+    const full = hidden.reduce(
+      (text, value) => text.replaceAll(value, hiddenValue),
+      masked
+    );
     live.snapshots++;
     if (full.length <= mostSnapshot)
-      return { ...base, ...events(), snapshot: full };
+      return { ...base, ...events(), snapshot: full, snapshotMasked };
     await mkdir(snapshots, { recursive: true });
     const path = join(snapshots, `${Date.now()}-${live.snapshots}.yaml`);
     await writeFile(path, full);
@@ -317,6 +558,7 @@ export const browserSession = ({
       ...events(),
       snapshot: `${full.slice(0, mostSnapshot)}\n… (cut at ${mostSnapshot} of ${full.length} characters: the whole snapshot is in fullSnapshot)`,
       fullSnapshot: path,
+      snapshotMasked,
     };
   };
 
@@ -353,16 +595,66 @@ export const browserSession = ({
     return seen(live);
   };
 
-  /** A failed step's error, carrying the page as it is now so the next step can use fresh refs. */
+  /**
+   * A failed step's error, carrying the page as it is now so the next step
+   * can use fresh refs, with the secrets in both masked like a result's.
+   */
   const failed = async (live: Live, error: unknown): Promise<Error> => {
     const now = await seen(live).catch(() => undefined);
-    const why =
+    const why = maskSecrets(
       error instanceof Error
         ? (error.message.split('\n')[0] ?? '')
-        : String(error);
+        : String(error)
+    ).value;
     return new Error(
-      `${why}\nThe page may have changed: use the refs of the page as it is now.${now === undefined ? '' : `\n${JSON.stringify(wrapped(now))}`}`
+      `${why}\nThe page may have changed: use the refs of the page as it is now.${now === undefined ? '' : `\n${JSON.stringify(wrapped(maskSeen(now).value))}`}`
     );
+  };
+
+  /**
+   * Lets a dangerous control by only with the step's clearance (`danger.ts`):
+   * a mandate that covers it here, or an approval used up for it now.
+   * Otherwise refuses, before anything is activated.
+   */
+  const clear = async (
+    live: Live,
+    danger: Danger | undefined,
+    clearance: Clearance
+  ): Promise<Seen['cleared']> => {
+    const verdict = verdictOf(danger, clearance, hostnameOf(live.page.url()));
+    return match(verdict)
+      .with({ kind: 'safe' }, () => undefined)
+      .with({ kind: 'mandated' }, ({ danger: mandated }) => ({
+        danger: mandated,
+        by: 'mandated' as const,
+      }))
+      .with({ kind: 'needs_approval' }, async ({ danger: asked, approval }) => {
+        const used =
+          useApproval === undefined
+            ? false
+            : await useApproval(approval, asked);
+        if (!used) throw new DangerousAction(asked, 'approval_unusable');
+        return { danger: asked, by: 'approved' as const };
+      })
+      .with({ kind: 'refused' }, ({ danger: refused }) => {
+        throw new DangerousAction(refused);
+      })
+      .exhaustive();
+  };
+
+  /** Reads the control a step would activate and clears it (`clear`). */
+  const guard = async (
+    live: Live,
+    field: Locator,
+    activation: Activation,
+    clearance: Clearance
+  ): Promise<Seen['cleared']> => {
+    const control = await controlOf(field, activation).catch(
+      async (error: unknown) => {
+        throw await failed(live, error);
+      }
+    );
+    return clear(live, dangerOf(control, activation), clearance);
   };
 
   const refuseWhileDialog = async (live: Live) => {
@@ -382,8 +674,29 @@ export const browserSession = ({
       }))
     );
 
+  /**
+   * Pastes the clipboard into the field, then checks the field grew: a
+   * clipboard that held nothing (its one paste used, or its 20 seconds up)
+   * pastes nothing, and Chromium doesn't say so. Only the field's length is
+   * read, never its value. A page may set the value a moment later (its own
+   * paste handler), so the field is read again after `pasteSettleMs`; one
+   * that is gone by then (a code field that submitted itself, a page that
+   * moved on) took the paste. Only a field still there and no longer than
+   * before fails.
+   */
   const paste = async (page: Page, locator: Locator) => {
     await locator.focus({ timeout: actionTimeoutMs });
+    const before = await locator.evaluate(
+      (field: {
+        readonly value?: unknown;
+        readonly textContent: string | null;
+      }) =>
+        typeof field.value === 'string'
+          ? field.value.length
+          : (field.textContent ?? '').length,
+      undefined,
+      { timeout: actionTimeoutMs }
+    );
     const cdp = await page.context().newCDPSession(page);
     const key = { key: 'v', code: 'KeyV', modifiers: control };
     try {
@@ -396,6 +709,33 @@ export const browserSession = ({
     } finally {
       await cdp.detach().catch(() => undefined);
     }
+    const after = await locator
+      .evaluate(
+        (
+          field: {
+            readonly value?: unknown;
+            readonly textContent: string | null;
+            readonly isConnected: boolean;
+          },
+          settleMs: number
+        ) =>
+          new Promise<number | undefined>((resolve) =>
+            setTimeout(() => {
+              if (!field.isConnected) return resolve(undefined);
+              resolve(
+                typeof field.value === 'string'
+                  ? field.value.length
+                  : (field.textContent ?? '').length
+              );
+            }, settleMs)
+          ),
+        pasteSettleMs,
+        { timeout: fastActionMs }
+      )
+      .catch(() => undefined);
+    if (after !== undefined && after <= before) throw new Error(nothingPasted);
+    // A field that left the page after the paste can't be in a screenshot.
+    if (after !== undefined) await markSecret(locator);
   };
 
   const upload = async (
@@ -449,6 +789,269 @@ export const browserSession = ({
     }
   };
 
+  /** The fast loop's view of the current tab: one snapshot with boxes, then the secret fields' types. */
+  const observed = async (live: Live): Promise<Observed> => {
+    const page = live.page;
+    const opens = dialogOpens(live);
+    const read = Promise.all([
+      page.ariaSnapshot({ mode: 'ai', boxes: true, timeout: snapshotWithinMs }),
+      page
+        .evaluate('({ width: innerWidth, height: innerHeight })')
+        .then((value) => ViewportSchema.parse(value)),
+    ]);
+    const got = await Promise.race([read, opens.shown]).finally(opens.done);
+    if (got === 'dialog')
+      throw new Error(
+        'a dialog is open: answer it (answerDialog) before anything else'
+      );
+    const [taken, viewport] = got;
+    // Masked before any model reads it: refs and roles stay, so steps still act on the real element.
+    const snapshot = maskSecrets(taken).value;
+    live.snapshots++;
+    const kinds = await Promise.all(
+      fieldRefs(snapshot, viewport).map(
+        async (ref) =>
+          [
+            ref,
+            // A field whose kind can't be read counts as a password: never typed by a model.
+            await fieldKind(page.getByRef(ref)).catch(
+              (): FieldKind => 'password'
+            ),
+          ] as const
+      )
+    );
+    const of = (kind: FieldKind) =>
+      kinds.flatMap(([ref, each]) => (each === kind ? [ref] : []));
+    return observe({
+      url: page.url(),
+      title: maskSecrets(await page.title().catch(() => '')).value,
+      snapshot,
+      viewport,
+      secrets: of('password'),
+      codes: of('code'),
+      emails: of('email'),
+    });
+  };
+
+  /** A short settle for the fast loop: a navigation's DOM, two frames, and a combobox's suggestions. */
+  const settleQuickly = async (page: Page, typedInCombobox: boolean) => {
+    await page
+      .waitForLoadState('domcontentloaded', { timeout: loadedWithinMs })
+      .catch(unlessTimedOut);
+    if (typedInCombobox)
+      await page
+        .getByRole('option')
+        .first()
+        .waitFor({ state: 'visible', timeout: suggestionsWithinMs })
+        .catch(unlessTimedOut);
+    else
+      await page
+        .evaluate(
+          'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)))'
+        )
+        .catch(unlessNavigated);
+  };
+
+  /**
+   * One fast-loop operation on the node it was decided on. It refuses
+   * (`Stale`) when the tab moved to another URL or the node is gone or now
+   * something else; Playwright's own checks refuse a hidden, disabled or
+   * covered one. Then the next observation.
+   */
+  const fastAct = async (
+    live: Live,
+    act: FastAct,
+    clearance: Clearance
+  ): Promise<Seen> => {
+    let typed: number | undefined;
+    await refuseWhileDialog(live);
+    const page = live.page;
+    if (act.expect !== undefined && page.url() !== act.expect.url)
+      throw new Error(`${staleMark} the page moved on since the decision`);
+    const node = act.ref === undefined ? undefined : page.getByRef(act.ref);
+    if (node !== undefined && act.expect !== undefined) {
+      // A locator's own ariaSnapshot would forget the page's refs: match by role and name instead.
+      const role = RoleSchema.parse(act.expect.role);
+      const same = await node
+        .and(
+          page.getByRole(role, {
+            name: act.expect.name,
+            exact: true,
+          })
+        )
+        .count();
+      if (same === 0)
+        throw new Error(`${staleMark} the element changed since the decision`);
+    }
+    const cleared =
+      act.operation === 'CLICK' && node !== undefined
+        ? await guard(live, node, 'click', clearance)
+        : undefined;
+    const opens = dialogOpens(live);
+    const run = async (): Promise<void> => {
+      const target = () => {
+        if (node === undefined)
+          throw new Error(`${act.operation} needs an element`);
+        return node;
+      };
+      const given = (value: string | undefined, what: string): string => {
+        if (value === undefined)
+          throw new Error(`${act.operation} needs ${what}`);
+        return value;
+      };
+      switch (act.operation) {
+        case 'CLICK':
+          return target().click({ timeout: fastActionMs });
+        case 'TYPE_TEXT':
+          // A code split over one box per character moves focus on each key.
+          if (act.keys === true) {
+            await target().click({ timeout: fastActionMs });
+            typed = Math.max(await keyDelayMs(), splitCodeKeyDelayMs);
+            return target().pressSequentially(given(act.text, 'text'), {
+              delay: typed,
+              timeout: fastActionMs * 4,
+            });
+          }
+          return target().fill(given(act.text, 'text'), {
+            timeout: fastActionMs,
+          });
+        case 'SELECT':
+          await target().selectOption(
+            { label: given(act.option, 'an option') },
+            { timeout: fastActionMs }
+          );
+          return;
+        case 'SCROLL_UP':
+        case 'SCROLL_DOWN': {
+          // The agent's own browser has no fixed viewport: ask the page.
+          const { height } = ViewportSchema.parse(
+            await page.evaluate('({ width: innerWidth, height: innerHeight })')
+          );
+          const sign = act.operation === 'SCROLL_UP' ? -1 : 1;
+          return page.mouse.wheel(0, sign * height * scrollShare);
+        }
+        case 'WAIT':
+          return page.waitForTimeout(fastWaitMs);
+      }
+    };
+    try {
+      await Promise.race([run(), opens.shown]);
+    } catch (error) {
+      opens.done();
+      throw await failed(live, error);
+    }
+    opens.done();
+    const keys = typed === undefined ? {} : { keyDelayMs: typed };
+    if (live.dialog !== undefined)
+      return withCleared(cleared, await seen(live, keys, { snapshot: false }));
+    await settleQuickly(
+      live.page,
+      act.operation === 'TYPE_TEXT' && act.expect?.role === 'combobox'
+    );
+    return withCleared(
+      cleared,
+      await seen(
+        live,
+        { ...keys, observed: await observed(live) },
+        { snapshot: false }
+      )
+    );
+  };
+
+  /**
+   * Puts the mask style on every frame of every open tab, since the display
+   * may show any of them, not only the current one: returns how many secret
+   * fields they hold and how to take the styles off. A frame that can't be
+   * masked refuses the capture, so nothing is taken unmasked.
+   */
+  const maskEveryTab = async (
+    live: Live
+  ): Promise<{
+    readonly masked: number;
+    readonly unmask: () => Promise<void>;
+  }> => {
+    const frames = live.browser
+      .contexts()
+      .flatMap((context) => context.pages())
+      .flatMap((page) => page.frames());
+    const styles: ElementHandle[] = [];
+    const unmask = async (): Promise<void> => {
+      await Promise.all(
+        styles.map((style) =>
+          style
+            .evaluate((element: { readonly remove: () => void }) =>
+              element.remove()
+            )
+            .catch(() => undefined)
+        )
+      );
+    };
+    let masked = 0;
+    try {
+      for (const frame of frames) {
+        styles.push(await frame.addStyleTag({ content: maskStyle }));
+        masked += await frame.locator(secretSelector).count();
+      }
+    } catch (error) {
+      await unmask();
+      throw new Error(
+        `screen: a tab that may be on the screen could not be masked, so nothing was captured (${error instanceof Error ? error.message : String(error)}); take a screenshot of the page instead`
+      );
+    }
+    return { masked, unmask };
+  };
+
+  /**
+   * A PNG of what a screenshot step asks for, with every secret field
+   * blacked out (`shot.ts`), and how many there were: on the current tab,
+   * or for the screen, on every open tab. The screen is read from the
+   * display, so for it the pages themselves are masked by a style while the
+   * frame is taken, then the style is taken away.
+   */
+  const shoot = async (
+    live: Live,
+    action: Extract<Step, { readonly kind: 'screenshot' }>
+  ): Promise<{ readonly bytes: Uint8Array; readonly masked: number }> => {
+    const page = live.page;
+    const secrets = page.locator(secretSelector);
+    const masked = await secrets.count();
+    const options = {
+      mask: [secrets],
+      maskColor,
+      timeout: actionTimeoutMs,
+    };
+    if (action.element !== undefined)
+      return {
+        bytes: await locate(page, action.element).screenshot(options),
+        masked,
+      };
+    const area = action.area ?? { kind: 'page' };
+    if (area.kind === 'page')
+      return {
+        bytes: await page.screenshot({
+          ...options,
+          fullPage: area.fullPage ?? false,
+        }),
+        masked,
+      };
+    if (area.kind === 'region') {
+      const { x, y, width, height } = area;
+      return {
+        bytes: await page.screenshot({
+          ...options,
+          clip: { x, y, width, height },
+        }),
+        masked,
+      };
+    }
+    const everyTab = await maskEveryTab(live);
+    try {
+      return { bytes: await captureScreen(), masked: everyTab.masked };
+    } finally {
+      await everyTab.unmask();
+    }
+  };
+
   const run = async (live: Live, action: Step): Promise<Seen> => {
     switch (action.kind) {
       case 'open':
@@ -456,31 +1059,47 @@ export const browserSession = ({
           page.goto(action.url, { timeout: navigationTimeoutMs })
         );
       case 'snapshot':
-        return seen(live);
-      case 'click':
-        return act(live, (page) =>
-          action.double === true
-            ? locate(page, action.target).dblclick({ timeout: actionTimeoutMs })
-            : locate(page, action.target).click({ timeout: actionTimeoutMs })
+        return seen(live, {}, { hidden: action.hidden ?? [] });
+      case 'click': {
+        await refuseWhileDialog(live);
+        const cleared = await guard(
+          live,
+          locate(live.page, action.target),
+          'click',
+          action
         );
+        return withCleared(
+          cleared,
+          await act(live, (page) =>
+            action.double === true
+              ? locate(page, action.target).dblclick({
+                  timeout: actionTimeoutMs,
+                })
+              : locate(page, action.target).click({ timeout: actionTimeoutMs })
+          )
+        );
+      }
       case 'fill':
         return act(live, (page) =>
           locate(page, action.target).fill(action.text, {
             timeout: actionTimeoutMs,
           })
         );
-      case 'type':
+      case 'type': {
+        const delay = await keyDelayMs();
         // Like fill, it replaces what the field held.
-        return act(live, async (page) => {
+        const typed = await act(live, async (page) => {
           const field = locate(page, action.target);
           // Select what it holds and delete it: unlike fill, this works on any focusable widget.
           await field.press('ControlOrMeta+a', { timeout: actionTimeoutMs });
           await field.press('Delete', { timeout: actionTimeoutMs });
           await field.pressSequentially(action.text, {
-            delay: 30,
+            delay,
             timeout: actionTimeoutMs,
           });
         });
+        return { ...typed, keyDelayMs: delay };
+      }
       case 'paste':
         return act(live, (page) => paste(page, locate(page, action.target)));
       case 'select':
@@ -489,22 +1108,45 @@ export const browserSession = ({
             timeout: actionTimeoutMs,
           })
         );
-      case 'check':
-        return act(live, (page) =>
-          locate(page, action.target).setChecked(action.checked, {
-            timeout: actionTimeoutMs,
-          })
+      case 'check': {
+        await refuseWhileDialog(live);
+        const cleared = action.checked
+          ? await guard(live, locate(live.page, action.target), 'check', action)
+          : undefined;
+        return withCleared(
+          cleared,
+          await act(live, (page) =>
+            locate(page, action.target).setChecked(action.checked, {
+              timeout: actionTimeoutMs,
+            })
+          )
         );
+      }
       case 'hover':
         return act(live, (page) =>
           locate(page, action.target).hover({ timeout: actionTimeoutMs })
         );
       case 'press': {
         const { key, target } = action;
-        return act(live, (page) =>
-          target === undefined
-            ? page.keyboard.press(key)
-            : locate(page, target).press(key, { timeout: actionTimeoutMs })
+        const activation = activatingKeys[key];
+        let cleared: Seen['cleared'];
+        if (activation !== undefined) {
+          await refuseWhileDialog(live);
+          const focused =
+            target === undefined
+              ? live.page.locator('*:focus').first()
+              : locate(live.page, target);
+          // Nothing focused: the key goes to the page itself.
+          if (target !== undefined || (await focused.count()) > 0)
+            cleared = await guard(live, focused, activation, action);
+        }
+        return withCleared(
+          cleared,
+          await act(live, (page) =>
+            target === undefined
+              ? page.keyboard.press(key)
+              : locate(page, target).press(key, { timeout: actionTimeoutMs })
+          )
         );
       }
       case 'upload':
@@ -558,18 +1200,17 @@ export const browserSession = ({
       case 'screenshot': {
         await refuseWhileDialog(live);
         const page = live.page;
-        const fullPage = action.fullPage ?? false;
-        if (places === undefined)
-          await page.screenshot({ path: action.path, fullPage });
-        else
-          await writeWithin(
-            action.path,
-            places.writes,
-            await page.screenshot({ fullPage })
-          );
+        const { bytes, masked } = await shoot(live, action);
+        if (places === undefined) {
+          await mkdir(dirname(action.path), { recursive: true });
+          await writeFile(action.path, bytes);
+        } else await writeWithin(action.path, places.writes, bytes);
         return seen(
           live,
-          { path: action.path },
+          {
+            path: action.path,
+            shot: { ...pngSize(bytes), bytes: bytes.length, masked },
+          },
           { snapshot: false, from: page }
         );
       }
@@ -587,12 +1228,32 @@ export const browserSession = ({
         }
         return seen(live, {}, { snapshot: false });
       }
-      case 'page': {
-        const page = live.page;
+      case 'observe':
+        await refuseWhileDialog(live);
         return seen(
           live,
-          { attach: { endpoint, targetId: await targetOf(page) } },
-          { snapshot: false, from: page }
+          { observed: await observed(live) },
+          { snapshot: false }
+        );
+      case 'act':
+        return fastAct(live, action.act, action);
+      case 'page': {
+        const page = live.page;
+        // A script's raw page passes no guard: a page that takes payment needs an approval for it.
+        const takesPayment =
+          (await page.locator(cardFields.join(', ')).count()) > 0;
+        const cleared = await clear(
+          live,
+          takesPayment ? 'payment' : undefined,
+          action
+        );
+        return withCleared(
+          cleared,
+          await seen(
+            live,
+            { attach: { endpoint, targetId: await targetOf(page) } },
+            { snapshot: false, from: page }
+          )
         );
       }
     }
@@ -601,27 +1262,53 @@ export const browserSession = ({
   // One step at a time: two scripts' steps on one tab would take each other's
   // events, dialogs and current tab.
   let queue: Promise<unknown> = Promise.resolve();
-  const one = async (
-    action: Step,
+  const inTurn = <Value>(
+    work: (live: Live) => Promise<Value>,
     ready?: () => Promise<void>
-  ): Promise<Seen> => {
-    const live = await session();
-    await current(live);
-    // Its turn has come: who drives may have changed while it waited.
-    await ready?.();
-    return run(live, action);
+  ): Promise<Value> => {
+    const one = async (): Promise<Value> => {
+      const live = await session();
+      await current(live);
+      // Its turn has come: who drives may have changed while it waited.
+      await ready?.();
+      // The tab the agent works in is the one on its screen, so its owner
+      // watches and can take over the real page, never a background tab.
+      await live.page.bringToFront();
+      return work(live);
+    };
+    const next = queue.then(one, one);
+    queue = next.catch(() => undefined);
+    return next;
+  };
+
+  /**
+   * The value of a field (an input's value, else its text) on the current
+   * tab: for the agent's own process to store in the vault, never to return
+   * to a script or the model.
+   */
+  const fieldValue = async (live: Live, target: Target): Promise<string> => {
+    await refuseWhileDialog(live);
+    const locator = locate(live.page, target);
+    // A form field holds its value; anything else (a token shown as text)
+    // holds it as its text.
+    const element = await locator.evaluate(
+      (found: { readonly localName: string }) => found.localName,
+      undefined,
+      { timeout: actionTimeoutMs }
+    );
+    await markSecret(locator);
+    return formFields.includes(element)
+      ? locator.inputValue({ timeout: actionTimeoutMs })
+      : locator.innerText({ timeout: actionTimeoutMs });
   };
 
   return {
     /** Does one step on the current tab, after any step already running. */
-    step: (action: Step, ready?: () => Promise<void>): Promise<Seen> => {
-      const next = queue.then(
-        () => one(action, ready),
-        () => one(action, ready)
-      );
-      queue = next.catch(() => undefined);
-      return next;
-    },
+    step: (action: Step, ready?: () => Promise<void>): Promise<Seen> =>
+      inTurn((live) => run(live, action), ready),
+    /** Reads one element's value, in turn with the steps. Never for a script or the model. */
+    read: (target: Target, ready?: () => Promise<void>): Promise<string> =>
+      inTurn((live) => fieldValue(live, target), ready),
     /** Disconnects; the browser keeps running. */
     close: async () => {
       const current = live;

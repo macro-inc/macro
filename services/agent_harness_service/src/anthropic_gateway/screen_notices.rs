@@ -12,9 +12,12 @@
 
 use axum::body::Bytes;
 use axum::http::HeaderMap;
-use computer_screen::domain::models::{AgentNotice, NoticeClaim, PendingNotice};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::Value;
+use {
+    computer_screen_core::models::AgentNotice, computer_screen_core::models::NoticeClaim,
+    computer_screen_core::models::PendingNotice,
+};
 
 use crate::computers::screen::Screens;
 
@@ -103,7 +106,7 @@ struct Framed<'a> {
 
 /// The frame of one notice. The JSON escapes `<`, `>` and `&`, so a note
 /// or a name can't close the frame early.
-fn frame(pending: &PendingNotice) -> String {
+pub(crate) fn frame(pending: &PendingNotice) -> String {
     let framed = Framed {
         id: pending.claim.id,
         notice: &pending.notice,

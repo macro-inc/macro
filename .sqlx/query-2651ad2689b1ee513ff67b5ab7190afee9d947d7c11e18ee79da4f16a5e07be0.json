@@ -1,0 +1,77 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, wake_id, task_id, kind AS \"kind: WorkLogKind\", summary, detail, occurred_at\n            FROM teammate_work_log\n            WHERE agent_user_id = $1\n              AND kind = 'revert_requested'\n              AND (occurred_at, id) < (COALESCE($2::timestamptz, 'infinity'), COALESCE($3::uuid, 'ffffffff-ffff-ffff-ffff-ffffffffffff'))\n            ORDER BY occurred_at DESC, id DESC\n            LIMIT $4\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "wake_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "task_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "kind: WorkLogKind",
+        "type_info": {
+          "Custom": {
+            "name": "teammate_work_log_kind",
+            "kind": {
+              "Enum": [
+                "note",
+                "take_over",
+                "hand_back",
+                "captcha",
+                "sign_in",
+                "self_change",
+                "revert_requested",
+                "tests"
+              ]
+            }
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "summary",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "detail",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 6,
+        "name": "occurred_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Timestamptz",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "2651ad2689b1ee513ff67b5ab7190afee9d947d7c11e18ee79da4f16a5e07be0"
+}

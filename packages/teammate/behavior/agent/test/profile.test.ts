@@ -18,3 +18,11 @@ test("its limits follow the event's source, with a default for the rest", () => 
   expect(at(event('calls')).budgetUsd).toBeGreaterThan(0);
   expect(at(event('calls')).timeoutMs).toBeGreaterThan(0);
 });
+
+test('a diagnosis is short and cheap: a few turns, a small budget', () => {
+  expect(at(event('capabilityFailures'))).toMatchObject({
+    budgetUsd: 0.5,
+    maxTurns: 8,
+  });
+  expect(at(event('conversations')).maxTurns).toBeUndefined();
+});

@@ -1,0 +1,2298 @@
+diff --git a/.agents/skills/create-ai-tool/SKILL.md b/.agents/skills/create-ai-tool/SKILL.md
+index 9ea12efb9dd..f6f254399f9 100644
+--- a/.agents/skills/create-ai-tool/SKILL.md
++++ b/.agents/skills/create-ai-tool/SKILL.md
+@@ -17,7 +17,7 @@ Study an existing tool for patterns:
+ - `crates/documents/documents/src/inbound/toolset/` — tools: `read_content.rs`, `read_metadata.rs`, `create_document.rs`
+ - `crates/email/email/src/inbound/toolset/` — tools: `send_email.rs`, `get_thread.rs`, `update_thread_labels.rs`
+ - `crates/search/soup/src/inbound/toolset/` — tool: `list_entities.rs`
+-- `crates/comms/call/src/inbound/toolset/` — call-related tools
++- `crates/comms/call/inbound/src/toolset/` — call-related tools
+ 
+ Each tool is a struct that derives `JsonSchema` and `Deserialize`, with `#[schemars(title = "...", description = "...")]` on the struct and `#[schemars(description = "...")]` on each field. The struct implements `AsyncTool<Context>` from the `ai_toolset` crate.
+ 
+diff --git a/crates/comms/AGENTS.md b/crates/comms/AGENTS.md
+index 30c9cb84cdd..c842bf7616a 100644
+--- a/crates/comms/AGENTS.md
++++ b/crates/comms/AGENTS.md
+@@ -13,7 +13,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
+ | --- | --- |
+ | [`ai_chat`](ai_chat/AGENTS.md) | Part of AI chat: chats and chat messages, persistence, HTTP/toolset adapters, and lifecycle events. |
+ | [`call`](call/AGENTS.md) | Part of Calls: Macro's video/audio call management (hexagonal), using LiveKit as the RTC backend — call lifecycle, LiveKit rooms, recordings, and in-call chat. |
+-| [`call/core`](call/core/AGENTS.md) (package `call_core`) | Part of `call`: the domain: models, ports and services. No I/O. |
++| [`call/core`](call/core/AGENTS.md) (package `call_core`) | Part of `call`: the domain: models, ports and services. No direct adapter I/O. |
+ | [`call/inbound`](call/inbound/AGENTS.md) (package `call_inbound`) | Part of `call`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+ | [`call/outbound`](call/outbound/AGENTS.md) (package `call_outbound`) | Part of `call`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+ | [`channel_bots`](channel_bots/AGENTS.md) | Part of Chat and Documents: built-in agents for document comments and channel messages. |
+diff --git a/crates/comms/call/AGENTS.md b/crates/comms/call/AGENTS.md
+index 5cf02e06579..13db94ca0f1 100644
+--- a/crates/comms/call/AGENTS.md
++++ b/crates/comms/call/AGENTS.md
+@@ -43,6 +43,16 @@ in-call chat.
+ 
+ ## Boundaries
+ 
++- Core consumes the same canonical `activity_core`, `connection_core`,
++  `entity_access_core`, `messages_core`, `notification_core`, and
++  `macro_event_broker_core` contracts, with defaults disabled. The facade retains
++  the original feature activation outside core; no constructor or type shim is added.
++- Soup conversion (`core/src/soup.rs`) is pure mapping, so it lives in the core; the facade keeps the unconditional `call::soup` alias.
++- HTTP routes return a local `CallHttpError` wrapping the unchanged domain error;
++  status, JSON, redaction, refusal helpers, and policy remain unchanged.
++- `test-utils` is a default-off core feature for generated mocks and an adapter-test
++  wrapper around the private generic speaker-enrollment helper. Only adapter
++  dev-dependencies enable it; normal facade features do not forward it.
+ - The Postgres repository keeps AccessLevel SQLx codecs private; decoded values
+   return to the canonical public enum before domain policy or public results.
+ 
+@@ -62,6 +72,8 @@ in-call chat.
+ 
+ ## Checks
+ 
++- Test `call_core`, `call_inbound`, and `call_outbound` individually; outbound
++  SQLx tests require a separately selected owned database operation.
+ - `cargo test -p call` (`SQLX_OFFLINE` unset).
+ - `just -f crates/comms/call/justfile check` for an all-features compile check.
+ 
+diff --git a/crates/comms/call/Cargo.toml b/crates/comms/call/Cargo.toml
+index 72673eb8f1a..2f99f09c8b6 100644
+--- a/crates/comms/call/Cargo.toml
++++ b/crates/comms/call/Cargo.toml
+@@ -8,7 +8,6 @@ version = "0.1.0"
+ ai_tools = [
+   "ports",
+   "call_core/ai_tools",
+-  "dep:call_inbound",
+   "call_inbound/ai_tools",
+   "call_outbound?/ai_tools",
+ ]
+@@ -18,21 +17,20 @@ default = [
+   "outbound",
+   "ports",
+   "call_core/default",
+-  "call_inbound?/default",
++  "call_inbound/default",
+   "call_outbound?/default",
+ ]
+ inbound = [
+   "entity_access/inbound",
+   "ports",
+   "call_core/inbound",
+-  "dep:call_inbound",
+   "call_inbound/inbound",
+   "call_outbound?/inbound",
+ ]
+ outbound = [
+   "ports",
+   "call_core/outbound",
+-  "call_inbound?/outbound",
++  "call_inbound/outbound",
+   "dep:call_outbound",
+   "call_outbound/outbound",
+ ]
+@@ -42,10 +40,14 @@ ports = ["dep:entity_access", "dep:messages", "call_core/ports"]
+ workspace-hack = { version = "0.1", path = "../../workspace-hack" }
+ activity = { workspace = true }
+ call_core = { workspace = true, default-features = false }
+-call_inbound = { workspace = true, default-features = false, optional = true }
++call_inbound = { workspace = true, default-features = false }
+ call_outbound = { workspace = true, default-features = false, optional = true }
+ connection = { workspace = true, features = ["ports"] }
+ entity_access = { workspace = true, optional = true, features = ["ports"] }
+ macro_event_broker = { workspace = true }
+ messages = { workspace = true, features = ["ports"], optional = true }
+ notification = { workspace = true, default-features = true }
++
++# Retain existing facade feature activation; policy uses the same core contracts.
++[package.metadata.cargo-shear]
++ignored = ["activity", "connection", "macro_event_broker", "messages", "entity_access", "notification"]
+diff --git a/crates/comms/call/core/AGENTS.md b/crates/comms/call/core/AGENTS.md
+index 29f84ee9dc1..eaa03bf550a 100644
+--- a/crates/comms/call/core/AGENTS.md
++++ b/crates/comms/call/core/AGENTS.md
+@@ -2,10 +2,19 @@
+ 
+ ## What it is
+ 
+-Part of `call` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
++Part of `call` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No direct adapter I/O.
+ 
+ ## Boundaries
+ 
++- Models, lifecycle and access policy use canonical core contracts with defaults
++  disabled. `ports` enables services, import entry points and typed authorization.
++  Schema and orchestration dependencies can have transitive I/O activation;
++  this boundary excludes direct adapter imports, not the entire transitive closure.
++- `test-utils` is default-off and supplies generated mock ports plus a test-only
++  delegation to the private production enrollment helper. Adapter dev-dependencies
++  opt in; keep SQLx fixtures, pools and adapters out of core tests.
++- `models::permitted_team_memory_intent` remains the single ports-gated policy
++  function; the database lifecycle adapter calls it across the crate boundary.
+ - Depends on: nothing in the family.
+ - Used by: the facade and the other layers of the family; crates that need only the models and ports.
+ 
+diff --git a/crates/comms/call/core/Cargo.toml b/crates/comms/call/core/Cargo.toml
+index 846d6d35a86..ac5eddcaea7 100644
+--- a/crates/comms/call/core/Cargo.toml
++++ b/crates/comms/call/core/Cargo.toml
+@@ -14,45 +14,48 @@ default = [
+ ]
+ inbound = [
+   "dep:utoipa",
+-  "entity_access/inbound",
+   "item_filters/schema",
+   "ports",
+ ]
+ outbound = ["ports"]
+ ports = [
+-  "dep:entity_access",
++  "dep:entity_access_core",
+   "dep:tokio",
+   "dep:async-trait",
+-  "dep:messages",
++  "dep:messages_core",
+   "dep:futures",
+ ]
+ 
++test-utils = ["dep:mockall", "ports"]
++
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-activity = { workspace = true }
++activity_core = { workspace = true, default-features = false }
+ anyhow = { workspace = true }
+ async-trait = { workspace = true, optional = true }
+ bot_id = { workspace = true }
+ chrono = { workspace = true }
+-connection = { workspace = true, features = ["ports"] }
+-entity_access = { workspace = true, optional = true, features = ["ports"] }
++connection_core = { workspace = true, default-features = false, features = ["ports"] }
++entity_access_core = { workspace = true, default-features = false, optional = true, features = ["ports"] }
+ entity_kind = { workspace = true }
+ entity_mutation = { workspace = true }
+ filter_ast = { workspace = true }
+ futures = { workspace = true, optional = true }
+ invite_email = { workspace = true }
+ item_filters = { workspace = true, default-features = true }
+-macro_event_broker = { workspace = true }
++macro_event_broker_core = { workspace = true, default-features = false }
+ macro_event_topics = { workspace = true }
+ macro_user_id = { workspace = true }
+ macro_uuid = { workspace = true }
+-messages = { workspace = true, features = ["ports"], optional = true }
+-notification = { workspace = true, default-features = true }
++mockall = { workspace = true, optional = true }
++messages_core = { workspace = true, default-features = false, features = ["ports"], optional = true }
++notification_core = { workspace = true, default-features = false }
+ pagination_types = { workspace = true }
+ permissions_types = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
++soup_types = { workspace = true }
+ strum = { workspace = true }
+ subtle = { workspace = true }
+ thiserror = { workspace = true }
+@@ -62,10 +65,6 @@ utoipa = { workspace = true, optional = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
+-channels_outbound = { workspace = true, default-features = true }
+-macro_db_migrator = { workspace = true }
+ mockall = { workspace = true }
+-pgvector = { workspace = true }
+ rootcause = { workspace = true }
+-sqlx = { workspace = true }
+ tokio = { workspace = true }
+diff --git a/crates/comms/call/core/src/activity.rs b/crates/comms/call/core/src/activity.rs
+index 68455add4a4..d5b0201f99b 100644
+--- a/crates/comms/call/core/src/activity.rs
++++ b/crates/comms/call/core/src/activity.rs
+@@ -9,7 +9,7 @@
+ #[cfg(test)]
+ mod test;
+ 
+-use ::activity::{
++use ::activity_core::{
+     Action, Activity, ActivitySource, Actor, CallStart, CommonAction, DomainActivity, EntityType,
+     Ingest,
+ };
+@@ -45,7 +45,7 @@ impl DomainActivity for CallStartedActivity {
+ /// recorded against the call and stays out of the channel's timeline.
+ struct CallThreadEndedActivity {
+     call_id: String,
+-    end: ::activity::domain::models::CallEnd,
++    end: ::activity_core::models::CallEnd,
+ }
+ 
+ impl DomainActivity for CallThreadEndedActivity {
+@@ -61,7 +61,7 @@ impl DomainActivity for CallThreadEndedActivity {
+ /// Channel-targeted completion of a call.
+ struct CallEndedActivity {
+     channel_id: String,
+-    end: ::activity::domain::models::CallEnd,
++    end: ::activity_core::models::CallEnd,
+ }
+ 
+ impl DomainActivity for CallEndedActivity {
+@@ -90,7 +90,7 @@ impl ActivitySource for CallTopicEvent {
+                     None,
+                     CallThreadEndedActivity {
+                         call_id: m.call_id.to_string(),
+-                        end: ::activity::domain::models::CallEnd {
++                        end: ::activity_core::models::CallEnd {
+                             call_id: m.call_id.to_string(),
+                             duration_ms: m
+                                 .duration_ms
+@@ -110,7 +110,7 @@ impl ActivitySource for CallTopicEvent {
+                     None,
+                     CallEndedActivity {
+                         channel_id: channel_id.to_string(),
+-                        end: ::activity::domain::models::CallEnd {
++                        end: ::activity_core::models::CallEnd {
+                             call_id: m.call_id.to_string(),
+                             duration_ms: m
+                                 .duration_ms
+diff --git a/crates/comms/call/core/src/activity/test.rs b/crates/comms/call/core/src/activity/test.rs
+index 5ea784d065b..193e905994a 100644
+--- a/crates/comms/call/core/src/activity/test.rs
++++ b/crates/comms/call/core/src/activity/test.rs
+@@ -1,9 +1,9 @@
+-use ::activity::Action;
++use ::activity_core::Action;
+ use chrono::Utc;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use uuid::Uuid;
+ 
+-use macro_event_broker::Event;
++use macro_event_broker_core::Event;
+ 
+ use super::*;
+ use crate::events::{CallRecordDeletedMetadata, CallStartedMetadata};
+@@ -69,7 +69,7 @@ fn archived_calls_record_duration_without_requiring_a_recording() {
+         assert_eq!(rows[0].occurred_at, ended_at);
+         assert_eq!(
+             rows[0].action,
+-            Action::CallEnded(::activity::domain::models::CallEnd {
++            Action::CallEnded(::activity_core::models::CallEnd {
+                 call_id: Uuid::from_u128(5).to_string(),
+                 duration_ms: duration_ms.unwrap_or(480_000).max(0),
+             })
+@@ -103,7 +103,7 @@ fn call_started_yields_channel_and_call_activities() {
+     assert_eq!(activities[0].entity_id, channel_id.to_string());
+     assert_eq!(
+         activities[0].action,
+-        Action::CallStarted(::activity::CallStart {
++        Action::CallStarted(::activity_core::CallStart {
+             call_id: call_id.to_string()
+         })
+     );
+diff --git a/crates/comms/call/core/src/entity_mutation.rs b/crates/comms/call/core/src/entity_mutation.rs
+index caceaed0da8..5c49c5d99b2 100644
+--- a/crates/comms/call/core/src/entity_mutation.rs
++++ b/crates/comms/call/core/src/entity_mutation.rs
+@@ -3,7 +3,7 @@
+ #[cfg(test)]
+ mod test;
+ 
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessError, EditAccessLevel, EntityAccessReceipt, ViewAccessLevel,
+ };
+ use entity_kind::Entity;
+@@ -11,7 +11,7 @@ use entity_mutation::{
+     DeleteEntityPermanently, EntityMutationEffect, EntityMutationErrorCode, RenameEntity,
+     UpdateEntitySharePolicy,
+ };
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ use permissions_types::share_permission::UpdateSharePermissionRequestV2;
+ 
+ use super::{
+@@ -19,8 +19,8 @@ use super::{
+     ports::CallService,
+     service::CallServiceImpl,
+ };
+-use connection::domain::ports::ConnectionService;
+-use notification::domain::{ports::VoipPushSender, service::NotificationIngress};
++use connection_core::ports::ConnectionService;
++use notification_core::{ports::VoipPushSender, service::NotificationIngress};
+ 
+ use crate::ports::{
+     CallRepository, CallRtcClient, CallSummarizer, RecordingStorage, VoiceRepository,
+@@ -89,7 +89,7 @@ where
+     R: CallRepository,
+     C: CallRtcClient,
+     Cn: ConnectionService,
+-    E: entity_access::domain::ports::EntityAccessService,
++    E: entity_access_core::ports::EntityAccessService,
+     N: NotificationIngress,
+     S: RecordingStorage,
+     Sm: CallSummarizer,
+@@ -126,7 +126,7 @@ where
+     R: CallRepository,
+     C: CallRtcClient,
+     Cn: ConnectionService,
+-    E: entity_access::domain::ports::EntityAccessService,
++    E: entity_access_core::ports::EntityAccessService,
+     N: NotificationIngress,
+     S: RecordingStorage,
+     Sm: CallSummarizer,
+@@ -163,7 +163,7 @@ where
+     R: CallRepository,
+     C: CallRtcClient,
+     Cn: ConnectionService,
+-    E: entity_access::domain::ports::EntityAccessService,
++    E: entity_access_core::ports::EntityAccessService,
+     N: NotificationIngress,
+     S: RecordingStorage,
+     Sm: CallSummarizer,
+diff --git a/crates/comms/call/core/src/events.rs b/crates/comms/call/core/src/events.rs
+index 20a78b60cee..3a293c50981 100644
+--- a/crates/comms/call/core/src/events.rs
++++ b/crates/comms/call/core/src/events.rs
+@@ -8,7 +8,7 @@
+ mod test;
+ 
+ use chrono::{DateTime, Utc};
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroCallsTopic;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+diff --git a/crates/comms/call/core/src/events/test.rs b/crates/comms/call/core/src/events/test.rs
+index cb7c818735e..96ac1e80d97 100644
+--- a/crates/comms/call/core/src/events/test.rs
++++ b/crates/comms/call/core/src/events/test.rs
+@@ -1,5 +1,5 @@
+ use chrono::{DateTime, Utc};
+-use macro_event_broker::{Event, MacroEvent};
++use macro_event_broker_core::{Event, MacroEvent};
+ use macro_event_topics::{MacroCallsTopic, Topic};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde_json::{Value, json};
+diff --git a/crates/comms/call/core/src/imports.rs b/crates/comms/call/core/src/imports.rs
+index a7a4348a5ad..a7123d33ca4 100644
+--- a/crates/comms/call/core/src/imports.rs
++++ b/crates/comms/call/core/src/imports.rs
+@@ -10,7 +10,7 @@ use super::records::{
+ use super::service::publish_call_event;
+ use async_trait::async_trait;
+ use chrono::{DateTime, Utc};
+-use macro_event_broker::MacroEventBroker;
++use macro_event_broker_core::MacroEventBroker;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::Serialize;
+ use uuid::Uuid;
+diff --git a/crates/comms/call/core/src/imports/test.rs b/crates/comms/call/core/src/imports/test.rs
+index a25bc751f33..b72502fdece 100644
+--- a/crates/comms/call/core/src/imports/test.rs
++++ b/crates/comms/call/core/src/imports/test.rs
+@@ -1,7 +1,7 @@
+ use super::*;
+ use crate::events::CallTopicEvent;
+ use crate::records::{CallProvider, ExternalCallId};
+-use macro_event_broker::{EventBrokerError, MacroEvent};
++use macro_event_broker_core::{EventBrokerError, MacroEvent};
+ use std::sync::{Arc, Mutex};
+ 
+ const CALL_ID: Uuid = Uuid::from_u128(0x0198a1b2_c3d4_7e5f_8061_728394a5b6c7);
+diff --git a/crates/comms/call/core/src/lib.rs b/crates/comms/call/core/src/lib.rs
+index 5dd254b03e3..9caf0729d7a 100644
+--- a/crates/comms/call/core/src/lib.rs
++++ b/crates/comms/call/core/src/lib.rs
+@@ -14,6 +14,9 @@ pub mod notification_events;
+ /// Domain models for calls.
+ pub mod models;
+ 
++/// Conversion into the Soup wire model.
++pub mod soup;
++
+ /// Unified entity-mutation capability impls.
+ #[cfg(feature = "ports")]
+ pub mod entity_mutation;
+diff --git a/crates/comms/call/core/src/models.rs b/crates/comms/call/core/src/models.rs
+index c6c35d7dabf..79ce61a8469 100644
+--- a/crates/comms/call/core/src/models.rs
++++ b/crates/comms/call/core/src/models.rs
+@@ -949,6 +949,6 @@ impl From<TeamSharePolicyError> for CallError {
+ /// Team memory may only include calls associated with a channel.
+ /// Standalone invitations and their records always keep team sharing disabled.
+ #[cfg(feature = "ports")]
+-pub(crate) fn permitted_team_memory_intent(channel_id: Option<Uuid>, enabled: bool) -> bool {
++pub fn permitted_team_memory_intent(channel_id: Option<Uuid>, enabled: bool) -> bool {
+     channel_id.is_some() && enabled
+ }
+diff --git a/crates/comms/call/core/src/notification_events.rs b/crates/comms/call/core/src/notification_events.rs
+index 5698305b8bb..f095657c485 100644
+--- a/crates/comms/call/core/src/notification_events.rs
++++ b/crates/comms/call/core/src/notification_events.rs
+@@ -3,7 +3,7 @@
+ #[cfg(test)]
+ mod test;
+ 
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroCallNotificationsTopic;
+ use serde::{Deserialize, Serialize};
+ use uuid::Uuid;
+diff --git a/crates/comms/call/core/src/notification_events/test.rs b/crates/comms/call/core/src/notification_events/test.rs
+index c47077e0141..0c42b4ba81f 100644
+--- a/crates/comms/call/core/src/notification_events/test.rs
++++ b/crates/comms/call/core/src/notification_events/test.rs
+@@ -1,5 +1,5 @@
+ use super::*;
+-use macro_event_broker::MacroEvent as _;
++use macro_event_broker_core::MacroEvent as _;
+ use macro_event_topics::Topic as _;
+ use serde_json::json;
+ 
+diff --git a/crates/comms/call/core/src/ports.rs b/crates/comms/call/core/src/ports.rs
+index 0846f917690..6035ecd99e9 100644
+--- a/crates/comms/call/core/src/ports.rs
++++ b/crates/comms/call/core/src/ports.rs
+@@ -10,12 +10,12 @@ use std::pin::Pin;
+ 
+ use chrono::{DateTime, Utc};
+ 
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use uuid::Uuid;
+ 
+ use item_filters::ast::{LiteralTree, call::CallLiteral};
+-use notification::domain::models::apple::VoipPushPayload;
++use notification_core::models::apple::VoipPushPayload;
+ 
+ use permissions_types::share_permission::team_share::TeamShareFacts;
+ 
+@@ -755,7 +755,7 @@ pub trait CallSummarizer: Send + Sync + 'static {
+ }
+ 
+ /// RTC client port for interacting with the real-time communication service (e.g., LiveKit).
+-#[cfg_attr(test, mockall::automock)]
++#[cfg_attr(any(test, feature = "test-utils"), mockall::automock)]
+ pub trait CallRtcClient: Send + Sync + 'static {
+     /// Create a new RTC room with the given name.
+     fn create_room(&self, room_name: &str) -> impl Future<Output = anyhow::Result<()>> + Send;
+@@ -882,7 +882,7 @@ pub trait CallRtcClient: Send + Sync + 'static {
+ }
+ 
+ /// Service interface for call operations.
+-#[cfg_attr(test, mockall::automock)]
++#[cfg_attr(any(test, feature = "test-utils"), mockall::automock)]
+ pub trait CallService: Send + Sync + 'static {
+     /// Whether explicit programmatic call routes are enabled for this caller.
+     fn programmatic_calls_enabled<'a>(
+diff --git a/crates/comms/call/core/src/service.rs b/crates/comms/call/core/src/service.rs
+index 80b23e55b7e..696ffe3c88f 100644
+--- a/crates/comms/call/core/src/service.rs
++++ b/crates/comms/call/core/src/service.rs
+@@ -10,24 +10,24 @@ mod meetings;
+ mod orphan_rooms;
+ mod reconcile;
+ 
+-use connection::domain::ports::ConnectionService;
+-use entity_access::domain::models::{
++use connection_core::ports::ConnectionService;
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType,
+     ViewAccessLevel,
+ };
+-use entity_access::domain::ports::EntityAccessService;
+-use macro_event_broker::{MacroEventBroker, NoopMacroEventBroker};
++use entity_access_core::ports::EntityAccessService;
++use macro_event_broker_core::{MacroEventBroker, NoopMacroEventBroker};
+ use macro_user_id::cowlike::CowLike;
+ use macro_user_id::user_id::MacroUserIdStr;
+-use notification::domain::models::apple::VoipPushPayload;
+-use notification::domain::models::apple::{
++use notification_core::models::apple::VoipPushPayload;
++use notification_core::models::apple::{
+     APNSPushNotification, Alert, AlertDictionary, Aps, PushNotificationData,
+ };
+-use notification::domain::models::{
++use notification_core::models::{
+     NotifCollapseKey, Notification, NotificationExtIos, SendNotificationRequestBuilder,
+ };
+-use notification::domain::ports::VoipPushSender;
+-use notification::domain::service::NotificationIngress;
++use notification_core::ports::VoipPushSender;
++use notification_core::service::NotificationIngress;
+ use permissions_types::share_permission::access_level::AccessLevel;
+ use permissions_types::share_permission::team_share::{
+     AuthorizedTeamShareCommand, TeamShareLevel, TeamShareRequest, authorize_team_share,
+@@ -3013,3 +3013,21 @@ impl<R: CallRepository> CallRecordReader for CallRecordQueryServiceImpl<R> {
+         authorized_call_record(&self.repo, &receipt).await
+     }
+ }
++
++/// Development-only entry point for adapter integration coverage.
++#[cfg(feature = "test-utils")]
++pub mod test_utils {
++    use super::*;
++
++    /// Exercise the private production enrollment helper with adapter ports.
++    pub async fn enroll_stable_speaker_voices_for_call_record<
++        R: CallRepository,
++        Vr: VoiceRepository,
++    >(
++        repo: &R,
++        voice_repo: &Vr,
++        call_record_id: Uuid,
++    ) {
++        super::enroll_stable_speaker_voices_for_call_record(repo, voice_repo, call_record_id).await;
++    }
++}
+diff --git a/crates/comms/call/core/src/service/guest_chat.rs b/crates/comms/call/core/src/service/guest_chat.rs
+index ce4aa2e0f00..57657a06b42 100644
+--- a/crates/comms/call/core/src/service/guest_chat.rs
++++ b/crates/comms/call/core/src/service/guest_chat.rs
+@@ -1,7 +1,7 @@
+ //! Call session authorization for the shared guest discussion boundary.
+ use super::*;
+ use crate::meetings::GuestId;
+-use messages::domain::{
++use messages_core::{
+     ports::MessageError,
+     service::guest_chat::{GuestCallAccess, GuestCallAuthorizer},
+ };
+diff --git a/crates/comms/call/core/src/service/test.rs b/crates/comms/call/core/src/service/test.rs
+index 67b02adc2a8..40275e71755 100644
+--- a/crates/comms/call/core/src/service/test.rs
++++ b/crates/comms/call/core/src/service/test.rs
+@@ -4,18 +4,18 @@ use std::sync::{Arc, Mutex, OnceLock};
+ use std::time::Duration;
+ 
+ use chrono::{DateTime, Utc};
+-use connection::domain::models::{ConnectionError, InvalidationEvent};
+-use connection::domain::ports::ConnectionService;
+-use entity_access::domain::models::{
++use connection_core::models::{ConnectionError, InvalidationEvent};
++use connection_core::ports::ConnectionService;
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessReceipt, EntityType, ViewAccessLevel,
+ };
+-use entity_access::domain::ports::NoOpEntityAccessService;
++use entity_access_core::ports::NoOpEntityAccessService;
+ use entity_mutation::{DeleteEntityPermanently, UpdateEntitySharePolicy};
+-use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker};
++use macro_event_broker_core::{EventBrokerError, MacroEvent, MacroEventBroker};
+ use macro_user_id::cowlike::CowLike;
+ use macro_user_id::user_id::MacroUserIdStr;
+-use notification::domain::models::apple::VoipPushPayload;
+-use notification::domain::service::NotificationIngress;
++use notification_core::models::apple::VoipPushPayload;
++use notification_core::service::NotificationIngress;
+ use permissions_types::share_permission::UpdateSharePermissionRequestV2;
+ use permissions_types::share_permission::access_level::AccessLevel;
+ use permissions_types::share_permission::team_share::{
+@@ -53,9 +53,6 @@ use super::{
+     group_recipients_by_channel_name, resolve_ring_status,
+ };
+ 
+-#[cfg(feature = "outbound")]
+-use macro_db_migrator::MACRO_DB_MIGRATIONS;
+-
+ fn user(email: &'static str) -> MacroUserIdStr<'static> {
+     MacroUserIdStr::try_from_email(email).unwrap()
+ }
+@@ -443,14 +440,14 @@ struct StubNotificationIngress;
+ impl NotificationIngress for StubNotificationIngress {
+     async fn send_notification<
+         'a,
+-        T: notification::domain::models::Notification + Clone + 'static,
++        T: notification_core::models::Notification + Clone + 'static,
+         U: serde::Serialize + Send + Sync + 'static,
+     >(
+         &'a self,
+-        _request: notification::domain::models::request::SendNotificationRequest<'a, T, U>,
++        _request: notification_core::models::request::SendNotificationRequest<'a, T, U>,
+     ) -> Result<
+-        Option<notification::domain::models::NotificationResult<'a>>,
+-        rootcause::Report<notification::domain::service::SendNotificationError>,
++        Option<notification_core::models::NotificationResult<'a>>,
++        rootcause::Report<notification_core::service::SendNotificationError>,
+     > {
+         unreachable!("notification sending is not exercised by get_or_create_call tests")
+     }
+@@ -581,18 +578,19 @@ fn mock_get_or_create_repo_storing(
+     repo
+ }
+ 
+-type BaseGetOrCreateCallService<Cn, B = macro_event_broker::NoopMacroEventBroker> = CallServiceImpl<
+-    MockCallRepository,
+-    MockRtcClient,
+-    Cn,
+-    NoOpEntityAccessService,
+-    StubNotificationIngress,
+-    StubRecordingStorage,
+-    NoopCallSummarizer,
+-    (),
+-    NoOpVoiceRepository,
+-    B,
+->;
++type BaseGetOrCreateCallService<Cn, B = macro_event_broker_core::NoopMacroEventBroker> =
++    CallServiceImpl<
++        MockCallRepository,
++        MockRtcClient,
++        Cn,
++        NoOpEntityAccessService,
++        StubNotificationIngress,
++        StubRecordingStorage,
++        NoopCallSummarizer,
++        (),
++        NoOpVoiceRepository,
++        B,
++    >;
+ 
+ fn build_get_or_create_service<B: MacroEventBroker + Clone, Cn: ConnectionService>(
+     mut repo: MockCallRepository,
+@@ -1283,7 +1281,7 @@ fn build_webhook_service(
+     repo: MockCallRepository,
+     rtc_client: MockCallRtcClient,
+     event_broker: RecordingEventBroker,
+-) -> impl CallService + messages::domain::service::guest_chat::GuestCallAuthorizer {
++) -> impl CallService + messages_core::service::guest_chat::GuestCallAuthorizer {
+     build_webhook_service_with_connection(repo, rtc_client, StubConnectionService, event_broker)
+ }
+ 
+@@ -1292,7 +1290,7 @@ fn build_webhook_service_with_connection<Cn: ConnectionService>(
+     rtc_client: MockCallRtcClient,
+     connection_service: Cn,
+     event_broker: RecordingEventBroker,
+-) -> impl CallService + messages::domain::service::guest_chat::GuestCallAuthorizer {
++) -> impl CallService + messages_core::service::guest_chat::GuestCallAuthorizer {
+     repo.expect_archive_call_if_program_only()
+         .returning(|_| Box::pin(async { Ok(None) }));
+     let service: BaseWebhookCallService<Cn> = CallServiceImpl::new(
+@@ -3290,71 +3288,6 @@ async fn summarized_event_reports_ai_name_persistence() {
+     }
+ }
+ 
+-#[cfg(feature = "outbound")]
+-const CALL1: Uuid = Uuid::from_u128(0x00000000_0000_0000_0000_0000000ca110);
+-#[cfg(feature = "outbound")]
+-const MACRO_USER_A: Uuid = Uuid::from_u128(0xaaaaaaaa_aaaa_aaaa_aaaa_aaaaaaaaaaa1);
+-#[cfg(feature = "outbound")]
+-const MACRO_USER_B: Uuid = Uuid::from_u128(0xbbbbbbbb_bbbb_bbbb_bbbb_bbbbbbbbbbb2);
+-
+-#[cfg(feature = "outbound")]
+-fn axis_unit_vector(axis: usize) -> Vec<f32> {
+-    let mut v = vec![0.0_f32; 256];
+-    v[axis] = 1.0;
+-    v
+-}
+-
+-#[cfg(feature = "outbound")]
+-async fn insert_voice(
+-    pool: &sqlx::Pool<sqlx::Postgres>,
+-    voice_id: Uuid,
+-    axis: usize,
+-) -> anyhow::Result<()> {
+-    sqlx::query("INSERT INTO voice (id, embedding) VALUES ($1, $2)")
+-        .bind(voice_id)
+-        .bind(pgvector::Vector::from(axis_unit_vector(axis)))
+-        .execute(pool)
+-        .await?;
+-    Ok(())
+-}
+-
+-#[cfg(feature = "outbound")]
+-async fn insert_user_mapping(
+-    pool: &sqlx::Pool<sqlx::Postgres>,
+-    user_id: &MacroUserIdStr<'_>,
+-    macro_user_id: Uuid,
+-) -> anyhow::Result<()> {
+-    sqlx::query(
+-        r#"
+-        INSERT INTO macro_user (id, username, email, stripe_customer_id)
+-        VALUES ($1, $2, $3, $4)
+-        ON CONFLICT (id) DO NOTHING
+-        "#,
+-    )
+-    .bind(macro_user_id)
+-    .bind(user_id.as_ref())
+-    .bind(user_id.email_str())
+-    .bind(format!("cus_{macro_user_id}"))
+-    .execute(pool)
+-    .await?;
+-
+-    sqlx::query(
+-        r#"
+-        INSERT INTO "User" (id, email, "stripeCustomerId", macro_user_id)
+-        VALUES ($1, $2, $3, $4)
+-        ON CONFLICT (id) DO UPDATE SET macro_user_id = EXCLUDED.macro_user_id
+-        "#,
+-    )
+-    .bind(user_id.as_ref())
+-    .bind(user_id.email_str())
+-    .bind(format!("cus_{macro_user_id}"))
+-    .bind(macro_user_id)
+-    .execute(pool)
+-    .await?;
+-
+-    Ok(())
+-}
+-
+ #[test]
+ fn extract_key_from_full_s3_url() {
+     let url = "https://macro-call-recording-prod.s3.amazonaws.com/calls/0195cea6-fc16-72f2-93b6-144df711f270/2026-04-10T210832.mp4";
+@@ -3927,81 +3860,6 @@ async fn get_ring_status_reports_declined_for_the_token_identity() {
+     assert_eq!(response.status, RingStatus::Declined);
+ }
+ 
+-#[cfg(feature = "outbound")]
+-#[sqlx::test(
+-    fixtures(path = "../../../fixtures", scripts("call_repo")),
+-    migrator = "MACRO_DB_MIGRATIONS"
+-)]
+-async fn enroll_stable_speaker_voices_links_all_voices_for_consistent_diarized_speakers(
+-    pool: sqlx::Pool<sqlx::Postgres>,
+-) -> anyhow::Result<()> {
+-    use crate::models::TranscriptSegmentRequest;
+-    use crate::ports::{CallRepository as _, VoiceRepository as _};
+-    use call_outbound::{pg_call_repo::PgCallRepo, pg_voice_repo::PgVoiceRepo};
+-    use chrono::{Duration, Utc};
+-
+-    let call_repo = PgCallRepo::new(
+-        pool.clone(),
+-        std::sync::Arc::new(channels_outbound::channel_name::PgChannelNames::new(
+-            pool.clone(),
+-        )),
+-    );
+-    let voice_repo = PgVoiceRepo::new(pool.clone());
+-    let user_a = MacroUserIdStr::parse_from_str("macro|user-a@example.test")?;
+-    let user_b = MacroUserIdStr::parse_from_str("macro|user-b@example.test")?;
+-    let voice_a = macro_uuid::generate_uuid_v7();
+-    let voice_b = macro_uuid::generate_uuid_v7();
+-    let now = Utc::now();
+-
+-    insert_user_mapping(&pool, &user_a, MACRO_USER_A).await?;
+-    insert_user_mapping(&pool, &user_b, MACRO_USER_B).await?;
+-    insert_voice(&pool, voice_a, 0).await?;
+-    insert_voice(&pool, voice_b, 1).await?;
+-
+-    let segments = [
+-        ("stable-a-1", user_a.as_ref(), Some("spk-a0"), voice_a),
+-        ("stable-a-2", user_a.as_ref(), Some("spk-a0"), voice_b),
+-        ("ambiguous-b-1", user_b.as_ref(), Some("spk-b0"), voice_a),
+-        ("ambiguous-b-2", user_b.as_ref(), Some("spk-b1"), voice_b),
+-    ];
+-
+-    for (idx, (segment_id, speaker_id, diarized_speaker_id, voice_id)) in
+-        segments.into_iter().enumerate()
+-    {
+-        let started_at = now + Duration::seconds(idx as i64);
+-        call_repo
+-            .create_transcript_segment(
+-                &CALL1,
+-                &TranscriptSegmentRequest {
+-                    segment_id: segment_id.to_string(),
+-                    speaker_id: speaker_id.to_string(),
+-                    diarized_speaker_id: diarized_speaker_id.map(str::to_string),
+-                    content: segment_id.to_string(),
+-                    started_at,
+-                    ended_at: Some(started_at + Duration::milliseconds(100)),
+-                    is_final: true,
+-                    stream_started_at: None,
+-                    embedding: None,
+-                },
+-                Some(voice_id),
+-            )
+-            .await?;
+-    }
+-
+-    let archived = call_repo.archive_call(&CALL1).await?;
+-
+-    super::enroll_stable_speaker_voices_for_call_record(&call_repo, &voice_repo, archived.call_id)
+-        .await;
+-
+-    let mut user_a_voices = voice_repo.get_user_voices(&MACRO_USER_A).await?;
+-    user_a_voices.sort();
+-    let mut expected = vec![voice_a, voice_b];
+-    expected.sort();
+-    assert_eq!(user_a_voices, expected);
+-    assert!(voice_repo.get_user_voices(&MACRO_USER_B).await?.is_empty());
+-    Ok(())
+-}
+-
+ fn invitation_for_test() -> crate::meetings::Meeting {
+     crate::meetings::Meeting {
+         id: Uuid::now_v7(),
+@@ -4022,14 +3880,14 @@ struct CallInviteIngress(Arc<AtomicUsize>);
+ impl NotificationIngress for CallInviteIngress {
+     async fn send_notification<
+         'a,
+-        T: notification::domain::models::Notification + Clone + 'static,
++        T: notification_core::models::Notification + Clone + 'static,
+         U: serde::Serialize + Send + Sync + 'static,
+     >(
+         &'a self,
+-        request: notification::domain::models::request::SendNotificationRequest<'a, T, U>,
++        request: notification_core::models::request::SendNotificationRequest<'a, T, U>,
+     ) -> Result<
+-        Option<notification::domain::models::NotificationResult<'a>>,
+-        rootcause::Report<notification::domain::service::SendNotificationError>,
++        Option<notification_core::models::NotificationResult<'a>>,
++        rootcause::Report<notification_core::service::SendNotificationError>,
+     > {
+         assert_eq!(T::TYPE_NAME, "call_invite");
+         let request = serde_json::to_value(request).unwrap();
+@@ -4676,7 +4534,7 @@ async fn call_record_reader_reports_a_deleted_record_as_not_found() {
+ 
+ #[test]
+ fn native_call_fallback_persists_only_users_with_unhandled_platforms() {
+-    use notification::domain::models::{MobilePushRecipients, NativeCallPushResult};
++    use notification_core::models::{MobilePushRecipients, NativeCallPushResult};
+     let fully_handled = user("fully@example.com");
+     let ios_fallback = user("ios-fallback@example.com");
+     let android_fallback = user("android-fallback@example.com");
+diff --git a/crates/comms/call/core/src/service/test/access.rs b/crates/comms/call/core/src/service/test/access.rs
+index 7dada52501f..162df5445a9 100644
+--- a/crates/comms/call/core/src/service/test/access.rs
++++ b/crates/comms/call/core/src/service/test/access.rs
+@@ -1,10 +1,10 @@
+ use std::collections::HashMap;
+ 
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, EntityAccessReceipt,
+     EntityPermission, EntityType, RequiredPermission, TeamRole, UserTeamInfo,
+ };
+-use entity_access::domain::ports::EntityAccessService;
++use entity_access_core::ports::EntityAccessService;
+ use macro_user_id::{
+     lowercased::Lowercase,
+     user_id::{MacroUserId, MacroUserIdStr},
+diff --git a/crates/comms/call/core/src/service/test/channel_startup.rs b/crates/comms/call/core/src/service/test/channel_startup.rs
+index 835c26cb45c..7a04fe4311f 100644
+--- a/crates/comms/call/core/src/service/test/channel_startup.rs
++++ b/crates/comms/call/core/src/service/test/channel_startup.rs
+@@ -40,14 +40,14 @@ struct RecordingNotificationIngress(mpsc::UnboundedSender<&'static str>);
+ impl NotificationIngress for RecordingNotificationIngress {
+     async fn send_notification<
+         'a,
+-        T: notification::domain::models::Notification + Clone + 'static,
++        T: notification_core::models::Notification + Clone + 'static,
+         U: serde::Serialize + Send + Sync + 'static,
+     >(
+         &self,
+-        _: notification::domain::models::request::SendNotificationRequest<'a, T, U>,
++        _: notification_core::models::request::SendNotificationRequest<'a, T, U>,
+     ) -> Result<
+-        Option<notification::domain::models::NotificationResult<'a>>,
+-        rootcause::Report<notification::domain::service::SendNotificationError>,
++        Option<notification_core::models::NotificationResult<'a>>,
++        rootcause::Report<notification_core::service::SendNotificationError>,
+     > {
+         self.0.send("push").unwrap();
+         Ok(None)
+@@ -264,7 +264,7 @@ async fn ended_call_does_not_ring_recipients() {
+         server_url: "wss://example.com".into(),
+         ring_status_base_url: None,
+         egress_s3_config: None,
+-        event_broker: macro_event_broker::NoopMacroEventBroker,
++        event_broker: macro_event_broker_core::NoopMacroEventBroker,
+     };
+     startup
+         .spawn(
+diff --git a/crates/comms/call/core/src/service/test/guest_chat.rs b/crates/comms/call/core/src/service/test/guest_chat.rs
+index ba593165e60..aa76ab8f0bd 100644
+--- a/crates/comms/call/core/src/service/test/guest_chat.rs
++++ b/crates/comms/call/core/src/service/test/guest_chat.rs
+@@ -1,6 +1,6 @@
+ use super::*;
+ use crate::meetings::MeetingRtcParticipant;
+-use messages::domain::{ports::MessageError, service::guest_chat::GuestCallAuthorizer};
++use messages_core::{ports::MessageError, service::guest_chat::GuestCallAuthorizer};
+ 
+ #[tokio::test]
+ async fn guest_chat_rejects_invalid_credentials_before_reading_calls() {
+diff --git a/crates/comms/call/inbound/src/soup.rs b/crates/comms/call/core/src/soup.rs
+similarity index 96%
+rename from crates/comms/call/inbound/src/soup.rs
+rename to crates/comms/call/core/src/soup.rs
+index 32cb5e45cdf..d59ff1af7c6 100644
+--- a/crates/comms/call/inbound/src/soup.rs
++++ b/crates/comms/call/core/src/soup.rs
+@@ -1,6 +1,6 @@
+ //! Conversion from call records into their Soup wire shape.
+ 
+-use call_core::models::{CallRecord, CallRecordParticipant};
++use crate::models::{CallRecord, CallRecordParticipant};
+ use item_filters::CallStatus;
+ use soup_types::call_record::{SoupCallRecord, SoupCallRecordGuest, SoupCallRecordParticipant};
+ 
+diff --git a/crates/comms/call/inbound/src/soup/test.rs b/crates/comms/call/core/src/soup/test.rs
+similarity index 100%
+rename from crates/comms/call/inbound/src/soup/test.rs
+rename to crates/comms/call/core/src/soup/test.rs
+diff --git a/crates/comms/call/inbound/AGENTS.md b/crates/comms/call/inbound/AGENTS.md
+index 3cf8853b360..4b4dcf50b7f 100644
+--- a/crates/comms/call/inbound/AGENTS.md
++++ b/crates/comms/call/inbound/AGENTS.md
+@@ -6,7 +6,9 @@ Part of `call` (see [the family's AGENTS.md](../AGENTS.md)): the inbound adapter
+ 
+ ## Boundaries
+ 
+-- Depends on: `call_core`.
++- Depends on: `call_core`; the local HTTP error wrapper preserves the domain
++  error mapping without giving core an HTTP dependency. Soup is an unconditional
++  module; HTTP and tool adapters retain their own feature gates.
+ - Used by: the `call` facade and composition roots.
+ 
+ ## Checks
+diff --git a/crates/comms/call/inbound/Cargo.toml b/crates/comms/call/inbound/Cargo.toml
+index 0b20874453b..4b5937ee838 100644
+--- a/crates/comms/call/inbound/Cargo.toml
++++ b/crates/comms/call/inbound/Cargo.toml
+@@ -52,17 +52,16 @@ rate_limit = { workspace = true, features = ["axum"], optional = true }
+ schemars = { workspace = true, optional = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
+-soup_types = { workspace = true }
+ tokio = { workspace = true, features = ["macros"] }
+ tracing = { workspace = true }
+ utoipa = { workspace = true, optional = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
++call_core = { workspace = true, default-features = false, features = ["ports", "test-utils"] }
+ bot_id = { workspace = true }
+ macro_user_id = { workspace = true }
+ model_user = { workspace = true }
+-pagination_types = { workspace = true }
+ rate_limit = { workspace = true, features = ["axum", "testing"] }
+ rootcause = { workspace = true }
+ tokio = { workspace = true }
+diff --git a/crates/comms/call/inbound/src/axum_router.rs b/crates/comms/call/inbound/src/axum_router.rs
+index a908ff63f92..b675d4b8f33 100644
+--- a/crates/comms/call/inbound/src/axum_router.rs
++++ b/crates/comms/call/inbound/src/axum_router.rs
+@@ -433,7 +433,7 @@ pub async fn get_or_create_call_handler<
+     access: ChannelAccessLevelExtractor<MemberParticipantRole, Svc, Auth>,
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     headers: HeaderMap,
+-) -> Result<Json<CallTokenResponse>, CallError> {
++) -> Result<Json<CallTokenResponse>, CallHttpError> {
+     refuse_program_token(user.authorization.user.attribution(), &headers)?;
+     let channel_id = Uuid::parse_str(&access.entity_access_receipt.entity().entity_id)
+         .map_err(|_| CallError::Internal(anyhow::anyhow!("invalid channel_id")))?;
+@@ -521,9 +521,9 @@ async fn refuse_program_link<Auth: MacroAuthorizationService>(
+     };
+     if program {
+         tracing::warn!("refused a meeting link to a program");
+-        return CallError::Forbidden(
++        return CallHttpError::from(CallError::Forbidden(
+             "An agent's program cannot make a meeting link for a call: anyone holding it can join as a guest. Tell the user to share the call from Macro.".to_string(),
+-        )
++        ))
+         .into_response();
+     }
+     next.run(axum::extract::Request::from_parts(parts, body))
+@@ -545,14 +545,14 @@ pub async fn start_call_handler<
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     headers: HeaderMap,
+     request: Option<Json<JoinCallRequest>>,
+-) -> Result<Json<CallTokenResponse>, CallError> {
++) -> Result<Json<CallTokenResponse>, CallHttpError> {
+     refuse_program_token(user.authorization.user.attribution(), &headers)?;
+     if !state
+         .service
+         .programmatic_calls_enabled(user.authorization.user.macro_user_id.clone())
+         .await
+     {
+-        return Err(CallError::NotFound("call".to_string()));
++        return Err(CallError::NotFound("call".to_string()).into());
+     }
+     let channel_id = Uuid::parse_str(&access.entity_access_receipt.entity().entity_id)
+         .map_err(|_| CallError::Internal(anyhow::anyhow!("invalid channel_id")))?;
+@@ -584,7 +584,7 @@ pub async fn join_call_handler<
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     headers: HeaderMap,
+     request: Option<Json<JoinCallRequest>>,
+-) -> Result<Json<CallTokenResponse>, CallError> {
++) -> Result<Json<CallTokenResponse>, CallHttpError> {
+     refuse_program_token(user.authorization.user.attribution(), &headers)?;
+     if !user.authorization.user.is_human_session()
+         && !state
+@@ -592,7 +592,7 @@ pub async fn join_call_handler<
+             .programmatic_calls_enabled(user.authorization.user.macro_user_id.clone())
+             .await
+     {
+-        return Err(CallError::NotFound("call".to_string()));
++        return Err(CallError::NotFound("call".to_string()).into());
+     }
+     Ok(Json(
+         state
+@@ -620,13 +620,13 @@ pub async fn leave_call_handler<
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     axum::extract::Path(call_id): axum::extract::Path<Uuid>,
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+-) -> Result<Json<LeaveCallResponse>, CallError> {
++) -> Result<Json<LeaveCallResponse>, CallHttpError> {
+     if !state
+         .service
+         .programmatic_calls_enabled(user.authorization.user.macro_user_id.clone())
+         .await
+     {
+-        return Err(CallError::NotFound("call".to_string()));
++        return Err(CallError::NotFound("call".to_string()).into());
+     }
+     Ok(Json(
+         state
+@@ -648,7 +648,7 @@ pub async fn get_call_ring_state_handler<
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     axum::extract::Path(call_id): axum::extract::Path<Uuid>,
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+-) -> Result<Json<RingStatusResponse>, CallError> {
++) -> Result<Json<RingStatusResponse>, CallHttpError> {
+     Ok(Json(
+         state
+             .service
+@@ -668,7 +668,7 @@ pub async fn get_live_calls_handler<
+ >(
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+-) -> Result<Json<LiveCallsResponse>, CallError> {
++) -> Result<Json<LiveCallsResponse>, CallHttpError> {
+     Ok(Json(
+         state
+             .service
+@@ -689,7 +689,7 @@ pub async fn get_call_participants_handler<
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     axum::extract::Path(call_id): axum::extract::Path<Uuid>,
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+-) -> Result<Json<LiveCallParticipantsResponse>, CallError> {
++) -> Result<Json<LiveCallParticipantsResponse>, CallHttpError> {
+     Ok(Json(
+         state
+             .service
+@@ -723,7 +723,7 @@ pub async fn check_active_call_handler<
+ >(
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     access: ChannelAccessLevelExtractor<MemberParticipantRole, Svc, Auth>,
+-) -> Result<axum::response::Response, CallError> {
++) -> Result<axum::response::Response, CallHttpError> {
+     let channel_id = Uuid::parse_str(&access.entity_access_receipt.entity().entity_id)
+         .map_err(|_| CallError::Internal(anyhow::anyhow!("invalid channel_id")))?;
+ 
+@@ -756,7 +756,7 @@ pub async fn get_active_calls_handler<
+ >(
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+-) -> Result<Json<ActiveCallsResponse>, CallError> {
++) -> Result<Json<ActiveCallsResponse>, CallHttpError> {
+     let response = state
+         .service
+         .get_active_calls(user.authorization.user.macro_user_id.clone())
+@@ -793,7 +793,7 @@ pub async fn get_call_record_handler<
+     access: CallAccessLevelExtractor<ViewAccessLevel, Svc, Auth>,
+     authorization: OptionalMacroAuthorizationExtractor<Auth, AnyPrincipal>,
+     headers: HeaderMap,
+-) -> Result<Json<CallRecord>, CallError> {
++) -> Result<Json<CallRecord>, CallHttpError> {
+     let record = state
+         .service
+         .get_call_record(access.entity_access_receipt)
+@@ -854,7 +854,7 @@ pub async fn get_call_recording_handler<
+ >(
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     access: CallAccessLevelExtractor<ViewAccessLevel, Svc, Auth>,
+-) -> Result<axum::response::Response, CallError> {
++) -> Result<axum::response::Response, CallHttpError> {
+     let recording = state
+         .service
+         .get_call_recording(access.entity_access_receipt)
+@@ -897,7 +897,7 @@ pub async fn delete_call_record_handler<
+ >(
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     access: CallAccessLevelExtractor<EditAccessLevel, Svc, Auth>,
+-) -> Result<StatusCode, CallError> {
++) -> Result<StatusCode, CallHttpError> {
+     state
+         .service
+         .delete_call_record(access.entity_access_receipt)
+@@ -939,7 +939,7 @@ pub async fn edit_call_record_handler<
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     access: CallAccessLevelExtractor<EditAccessLevel, Svc, Auth>,
+     Json(request): Json<EditCallRecordRequest>,
+-) -> Result<StatusCode, CallError> {
++) -> Result<StatusCode, CallHttpError> {
+     // A scoped session shares nothing; this route's path can't say whether
+     // its body does.
+     agent_correlation::context::refuse_sharing(
+@@ -983,7 +983,7 @@ pub async fn edit_call_transcript_handler<
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     access: CallAccessLevelExtractor<EditAccessLevel, Svc, Auth>,
+     Json(request): Json<EditCallTranscriptRequest>,
+-) -> Result<StatusCode, CallError> {
++) -> Result<StatusCode, CallHttpError> {
+     state
+         .service
+         .edit_call_transcript(access.entity_access_receipt, request)
+@@ -1020,7 +1020,7 @@ pub async fn toggle_share_with_team_handler<
+ >(
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     access: CallAccessLevelExtractor<EditAccessLevel, Svc, Auth>,
+-) -> Result<Json<bool>, CallError> {
++) -> Result<Json<bool>, CallHttpError> {
+     let new_value = state
+         .service
+         .toggle_share_with_team(access.entity_access_receipt)
+@@ -1055,11 +1055,12 @@ pub async fn get_batch_call_record_preview_handler<
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     Json(request): Json<GetBatchCallRecordPreviewRequest>,
+-) -> Result<Json<GetBatchCallRecordPreviewResponse>, CallError> {
++) -> Result<Json<GetBatchCallRecordPreviewResponse>, CallHttpError> {
+     if request.call_ids.len() > MAX_BATCH_CALL_IDS {
+         return Err(CallError::InvalidRequest(format!(
+             "call_ids exceeds maximum batch size of {MAX_BATCH_CALL_IDS}"
+-        )));
++        ))
++        .into());
+     }
+ 
+     let response = state
+@@ -1093,7 +1094,7 @@ pub async fn leave_or_end_call_handler<
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     access: CallWithChannelIdAccessLevelExtractor<MemberParticipantRole, Svc, Auth>,
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+-) -> Result<Json<LeaveCallResponse>, CallError> {
++) -> Result<Json<LeaveCallResponse>, CallHttpError> {
+     let channel_id = access.channel_id;
+ 
+     let response = state
+@@ -1139,7 +1140,7 @@ pub async fn decline_call_handler<
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     access: CallAccessLevelExtractor<DeclineCallPermission, Svc, Auth>,
+     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+-) -> Result<StatusCode, CallError> {
++) -> Result<StatusCode, CallHttpError> {
+     let call_id = Uuid::parse_str(&access.entity_access_receipt.entity().entity_id)
+         .map_err(|_| CallError::Internal(anyhow::anyhow!("invalid call_id in receipt")))?;
+ 
+@@ -1171,7 +1172,7 @@ pub async fn webhook_handler<S: CallService>(
+     State(state): State<WebhookRouterState<S>>,
+     headers: axum::http::HeaderMap,
+     body: String,
+-) -> Result<StatusCode, CallError> {
++) -> Result<StatusCode, CallHttpError> {
+     let auth_token = headers
+         .get(axum::http::header::AUTHORIZATION)
+         .and_then(|v| v.to_str().ok())
+@@ -1212,7 +1213,7 @@ pub async fn ring_status_handler<S: CallService>(
+     State(state): State<WebhookRouterState<S>>,
+     axum::extract::Path(call_id): axum::extract::Path<Uuid>,
+     headers: axum::http::HeaderMap,
+-) -> Result<Json<RingStatusResponse>, CallError> {
++) -> Result<Json<RingStatusResponse>, CallHttpError> {
+     let bearer = headers
+         .get(axum::http::header::AUTHORIZATION)
+         .and_then(|v| v.to_str().ok())
+@@ -1250,7 +1251,7 @@ pub async fn decline_ring_handler<S: CallService>(
+     State(state): State<WebhookRouterState<S>>,
+     axum::extract::Path(call_id): axum::extract::Path<Uuid>,
+     headers: axum::http::HeaderMap,
+-) -> Result<StatusCode, CallError> {
++) -> Result<StatusCode, CallHttpError> {
+     let bearer = headers
+         .get(axum::http::header::AUTHORIZATION)
+         .and_then(|v| v.to_str().ok())
+@@ -1288,7 +1289,7 @@ pub async fn transcript_handler<S: CallService>(
+     _access: InternalCallAccessExtractor,
+     axum::extract::Path(room_name): axum::extract::Path<Uuid>,
+     Json(segment): Json<TranscriptSegmentRequest>,
+-) -> Result<StatusCode, CallError> {
++) -> Result<StatusCode, CallHttpError> {
+     state
+         .service
+         .ingest_transcript_segment(&room_name, segment)
+@@ -1301,9 +1302,29 @@ pub async fn transcript_handler<S: CallService>(
+ // Error mapping
+ // ---------------------------------------------------------------------------
+ 
+-impl IntoResponse for CallError {
++/// HTTP representation of a call domain error.
++#[derive(Debug)]
++pub struct CallHttpError(CallError);
++
++impl From<CallError> for CallHttpError {
++    fn from(error: CallError) -> Self {
++        Self(error)
++    }
++}
++impl std::fmt::Display for CallHttpError {
++    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        std::fmt::Display::fmt(&self.0, formatter)
++    }
++}
++impl std::error::Error for CallHttpError {
++    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
++        Some(&self.0)
++    }
++}
++impl IntoResponse for CallHttpError {
+     fn into_response(self) -> axum::response::Response {
+-        let status_code = match &self {
++        let error = self.0;
++        let status_code = match &error {
+             CallError::NotFound(_) => StatusCode::NOT_FOUND,
+             CallError::Ended => StatusCode::GONE,
+             CallError::RateLimited => StatusCode::TOO_MANY_REQUESTS,
+@@ -1315,16 +1336,16 @@ impl IntoResponse for CallError {
+             CallError::Forbidden(_) => StatusCode::FORBIDDEN,
+             CallError::Conflict(_) => StatusCode::CONFLICT,
+             CallError::Internal(_) => {
+-                tracing::error!(error=?self, "internal server error");
++                tracing::error!(error=?error, "internal server error");
+                 StatusCode::INTERNAL_SERVER_ERROR
+             }
+         };
+ 
+-        let message = match &self {
++        let message = match &error {
+             CallError::Internal(_) => "internal server error".to_string(),
+             other => other.to_string(),
+         };
+-        let code = match &self {
++        let code = match &error {
+             CallError::InOtherCall => Some("in_other_call"),
+             CallError::AlreadyConnected => Some("already_connected"),
+             _ => None,
+diff --git a/crates/comms/call/inbound/src/axum_router/meetings.rs b/crates/comms/call/inbound/src/axum_router/meetings.rs
+index 38f4557f164..ade6fec231b 100644
+--- a/crates/comms/call/inbound/src/axum_router/meetings.rs
++++ b/crates/comms/call/inbound/src/axum_router/meetings.rs
+@@ -83,7 +83,7 @@ pub async fn invite<S: CallService, Svc: EntityAccessService, Auth: MacroAuthori
+     Path(token): Path<String>,
+     actor: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     Json(request): Json<InviteMeetingRequest>,
+-) -> Result<StatusCode, CallError> {
++) -> Result<StatusCode, CallHttpError> {
+     state
+         .service
+         .invite_to_meeting(
+@@ -108,7 +108,7 @@ pub async fn invite_permissions<
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     Path(token): Path<String>,
+     actor: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+-) -> Result<Json<MeetingInvitePermissions>, CallError> {
++) -> Result<Json<MeetingInvitePermissions>, CallHttpError> {
+     Ok(Json(
+         state
+             .service
+@@ -134,7 +134,7 @@ pub async fn invite_users<
+     Path(token): Path<String>,
+     actor: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     Json(request): Json<InviteMeetingUsersRequest>,
+-) -> Result<StatusCode, CallError> {
++) -> Result<StatusCode, CallHttpError> {
+     state
+         .service
+         .invite_users_to_meeting(
+@@ -153,7 +153,7 @@ pub async fn invite_users<
+ pub async fn prepare<S: CallService, Svc: EntityAccessService, Auth: MacroAuthorizationService>(
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     actor: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+-) -> Result<Json<call_core::meetings::MeetingPreparation>, CallError> {
++) -> Result<Json<call_core::meetings::MeetingPreparation>, CallHttpError> {
+     Ok(Json(
+         state
+             .service
+@@ -174,7 +174,7 @@ pub async fn cancel_preparation<
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     Path(id): Path<Uuid>,
+     actor: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+-) -> Result<StatusCode, CallError> {
++) -> Result<StatusCode, CallHttpError> {
+     state
+         .service
+         .cancel_meeting_preparation(actor.authorization.user.macro_user_id.clone(), id)
+@@ -191,7 +191,7 @@ pub async fn create<S: CallService, Svc: EntityAccessService, Auth: MacroAuthori
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     actor: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     Json(request): Json<CreateMeetingRequest>,
+-) -> Result<Json<Meeting>, CallError> {
++) -> Result<Json<Meeting>, CallHttpError> {
+     Ok(Json(
+         state
+             .service
+@@ -207,7 +207,7 @@ pub async fn create<S: CallService, Svc: EntityAccessService, Auth: MacroAuthori
+ pub async fn list<S: CallService, Svc: EntityAccessService, Auth: MacroAuthorizationService>(
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     actor: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+-) -> Result<Json<MeetingsResponse>, CallError> {
++) -> Result<Json<MeetingsResponse>, CallHttpError> {
+     let meetings = state
+         .service
+         .list_meetings(actor.authorization.user.macro_user_id.clone())
+@@ -226,7 +226,7 @@ pub async fn list_active<
+ >(
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     actor: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+-) -> Result<Json<ActiveMeetingsResponse>, CallError> {
++) -> Result<Json<ActiveMeetingsResponse>, CallHttpError> {
+     let meetings = state
+         .service
+         .list_active_meetings(actor.authorization.user.macro_user_id.clone())
+@@ -243,7 +243,7 @@ pub async fn cancel<S: CallService, Svc: EntityAccessService, Auth: MacroAuthori
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     Path(meeting_id): Path<Uuid>,
+     actor: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+-) -> Result<StatusCode, CallError> {
++) -> Result<StatusCode, CallHttpError> {
+     state
+         .service
+         .cancel_meeting(actor.authorization.user.macro_user_id.clone(), &meeting_id)
+@@ -259,7 +259,7 @@ pub async fn cancel<S: CallService, Svc: EntityAccessService, Auth: MacroAuthori
+ pub async fn share<S: CallService, Svc: EntityAccessService, Auth: MacroAuthorizationService>(
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     access: CallAccessLevelExtractor<ViewAccessLevel, Svc, Auth>,
+-) -> Result<Json<Meeting>, CallError> {
++) -> Result<Json<Meeting>, CallHttpError> {
+     Ok(Json(
+         state
+             .service
+@@ -280,7 +280,7 @@ pub async fn join<S: CallService, Svc: EntityAccessService, Auth: MacroAuthoriza
+     actor: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     headers: HeaderMap,
+     MeetingJoinBody(request): MeetingJoinBody,
+-) -> Result<Json<CallTokenResponse>, CallError> {
++) -> Result<Json<CallTokenResponse>, CallHttpError> {
+     super::refuse_program_token(actor.authorization.user.attribution(), &headers)?;
+     // Only SDK callers send options. The app and shipped native builds send no
+     // body and keep today's behavior: they switch calls, reclaim their identity
+@@ -344,7 +344,7 @@ impl<S: Send + Sync> FromRequest<S> for MeetingJoinBody {
+ pub async fn lookup<S: CallService>(
+     State(state): State<WebhookRouterState<S>>,
+     Path(token): Path<String>,
+-) -> Result<Json<Meeting>, CallError> {
++) -> Result<Json<Meeting>, CallHttpError> {
+     Ok(Json(
+         state
+             .service
+@@ -364,7 +364,7 @@ pub async fn guest_join<S: CallService>(
+     Path(token): Path<String>,
+     headers: HeaderMap,
+     Json(request): Json<GuestJoinRequest>,
+-) -> Result<Json<CallTokenResponse>, CallError> {
++) -> Result<Json<CallTokenResponse>, CallHttpError> {
+     refuse_code_execution_token(&headers)?;
+     Ok(Json(
+         state
+@@ -383,7 +383,7 @@ pub async fn leave<S: CallService>(
+     State(state): State<WebhookRouterState<S>>,
+     Path(token): Path<String>,
+     headers: axum::http::HeaderMap,
+-) -> Result<Json<LeaveCallResponse>, CallError> {
++) -> Result<Json<LeaveCallResponse>, CallHttpError> {
+     let bearer = headers
+         .get(axum::http::header::AUTHORIZATION)
+         .and_then(|v| v.to_str().ok())
+@@ -407,7 +407,7 @@ pub async fn update<S: CallService, Svc: EntityAccessService, Auth: MacroAuthori
+     Path(meeting_id): Path<Uuid>,
+     actor: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+     Json(request): Json<UpdateMeetingRequest>,
+-) -> Result<Json<Meeting>, CallError> {
++) -> Result<Json<Meeting>, CallHttpError> {
+     Ok(Json(
+         state
+             .service
+@@ -433,7 +433,7 @@ pub async fn participants<
+     State(state): State<CallRouterState<S, Svc, Auth>>,
+     Path(token): Path<String>,
+     actor: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+-) -> Result<Json<call_core::meetings::MeetingParticipants>, CallError> {
++) -> Result<Json<call_core::meetings::MeetingParticipants>, CallHttpError> {
+     Ok(Json(
+         state
+             .service
+@@ -453,7 +453,7 @@ pub async fn participants<
+ pub async fn guest_participants<S: CallService>(
+     State(state): State<WebhookRouterState<S>>,
+     Path(token): Path<String>,
+-) -> Result<Json<call_core::meetings::MeetingParticipants>, CallError> {
++) -> Result<Json<call_core::meetings::MeetingParticipants>, CallHttpError> {
+     Ok(Json(
+         state
+             .service
+diff --git a/crates/comms/call/inbound/src/axum_router/test.rs b/crates/comms/call/inbound/src/axum_router/test.rs
+index 39fc6e9baff..4650426514f 100644
+--- a/crates/comms/call/inbound/src/axum_router/test.rs
++++ b/crates/comms/call/inbound/src/axum_router/test.rs
+@@ -66,7 +66,11 @@ fn maps_domain_errors_to_status_codes() {
+ 
+     for (error, status) in cases {
+         let description = format!("{error:?}");
+-        assert_eq!(error.into_response().status(), status, "{description}");
++        assert_eq!(
++            super::CallHttpError::from(error).into_response().status(),
++            status,
++            "{description}"
++        );
+     }
+ }
+ 
+diff --git a/crates/comms/call/inbound/src/lib.rs b/crates/comms/call/inbound/src/lib.rs
+index 65fd15bda95..164db7458e6 100644
+--- a/crates/comms/call/inbound/src/lib.rs
++++ b/crates/comms/call/inbound/src/lib.rs
+@@ -12,6 +12,3 @@ pub mod stale_call_sweeper;
+ /// AI toolset exposing call records to agents.
+ #[cfg(feature = "ai_tools")]
+ pub mod toolset;
+-
+-/// Conversion into the Soup wire model.
+-pub mod soup;
+diff --git a/crates/comms/call/outbound/AGENTS.md b/crates/comms/call/outbound/AGENTS.md
+index fd6e18e7426..7b38c9b11a9 100644
+--- a/crates/comms/call/outbound/AGENTS.md
++++ b/crates/comms/call/outbound/AGENTS.md
+@@ -6,7 +6,9 @@ Part of `call` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapte
+ 
+ ## Boundaries
+ 
+-- Depends on: `call_core`.
++- Depends on: `call_core`; SQLx errors map locally to the original domain
++  Internal variant. Typed team-share outcomes remain unchanged. Enrollment
++  integration coverage uses a default-off core test wrapper and unchanged fixtures.
+ - Used by: the `call` facade and composition roots.
+ 
+ ## Checks
+diff --git a/crates/comms/call/outbound/Cargo.toml b/crates/comms/call/outbound/Cargo.toml
+index 6f63b338b1f..111aafa70b6 100644
+--- a/crates/comms/call/outbound/Cargo.toml
++++ b/crates/comms/call/outbound/Cargo.toml
+@@ -59,6 +59,7 @@ urlencoding = { workspace = true }
+ uuid = { workspace = true }
+ 
+ [dev-dependencies]
++call_core = { workspace = true, default-features = false, features = ["ports", "test-utils"] }
+ base64 = { workspace = true }
+ channels_outbound = { workspace = true, default-features = true }
+ macro_db_migrator = { workspace = true }
+diff --git a/crates/comms/call/outbound/src/pg_call_repo.rs b/crates/comms/call/outbound/src/pg_call_repo.rs
+index d5bf8dbef48..6224436446e 100644
+--- a/crates/comms/call/outbound/src/pg_call_repo.rs
++++ b/crates/comms/call/outbound/src/pg_call_repo.rs
+@@ -42,6 +42,10 @@ use call_core::models::{
+ };
+ use call_core::ports::CallRepository;
+ 
++fn map_database_error(error: sqlx::Error) -> CallError {
++    CallError::Internal(error.into())
++}
++
+ /// Name of the partial unique index enforcing one active call per user.
+ const ACTIVE_CALL_UNIQUE_INDEX: &str = "call_participants_one_active_per_user";
+ 
+@@ -452,7 +456,7 @@ impl CallRepository for PgCallRepo {
+         created_by: MacroUserIdStr<'_>,
+         channel_thread: bool,
+     ) -> Result<Option<Call>, CallError> {
+-        let mut tx = self.pool.begin().await?;
++        let mut tx = self.pool.begin().await.map_err(map_database_error)?;
+ 
+         // Create the share permission. Call access is channel-based by design,
+         // so the team default link-share preference intentionally does not
+@@ -472,7 +476,8 @@ impl CallRepository for PgCallRepo {
+             share_permission_id,
+         )
+         .execute(tx.as_mut())
+-        .await?;
++        .await
++        .map_err(map_database_error)?;
+ 
+         // insert channel share permission
+         sqlx::query!(
+@@ -485,7 +490,7 @@ impl CallRepository for PgCallRepo {
+             AccessLevel::Edit as _,
+         )
+         .execute(tx.as_mut())
+-        .await?;
++        .await.map_err(map_database_error)?;
+ 
+         // owner entity access row
+         entity_access_db_utils::insert_entity_access_row(
+@@ -496,7 +501,8 @@ impl CallRepository for PgCallRepo {
+             entity_access_db_utils::EntityAccessSourceType::User,
+             entity_access_db_utils::AccessLevel::Owner,
+         )
+-        .await?;
++        .await
++        .map_err(map_database_error)?;
+ 
+         entity_access_db_utils::insert_entity_access_row(
+             &mut tx,
+@@ -506,7 +512,8 @@ impl CallRepository for PgCallRepo {
+             entity_access_db_utils::EntityAccessSourceType::Channel,
+             entity_access_db_utils::AccessLevel::Edit,
+         )
+-        .await?;
++        .await
++        .map_err(map_database_error)?;
+ 
+         // `share_with_team` is the pending intent participants toggle during
+         // the call, translated into canonical team sharing when the call is
+@@ -529,7 +536,7 @@ impl CallRepository for PgCallRepo {
+             share_permission_id,
+         )
+         .fetch_optional(tx.as_mut())
+-        .await?;
++        .await.map_err(map_database_error)?;
+ 
+         // Another request won the race: drop everything, including the
+         // provisional permission rows, by never committing.
+@@ -544,10 +551,11 @@ impl CallRepository for PgCallRepo {
+                 call_id,
+             )
+             .execute(tx.as_mut())
+-            .await?;
++            .await
++            .map_err(map_database_error)?;
+         }
+ 
+-        tx.commit().await?;
++        tx.commit().await.map_err(map_database_error)?;
+ 
+         Ok(Some(Call {
+             id: r.id,
+@@ -1137,7 +1145,8 @@ impl CallRepository for PgCallRepo {
+             call_id,
+         )
+         .fetch_optional(&self.pool)
+-        .await?
++        .await
++        .map_err(map_database_error)?
+         .ok_or_else(|| edit::archived_call_conflict(call_id))?;
+         Ok((row.share_with_team, row.channel_id))
+     }
+@@ -1848,7 +1857,7 @@ impl CallRepository for PgCallRepo {
+         call_record_id: &Uuid,
+         args: &EditCallRecordRepoArgs,
+     ) -> Result<(), CallError> {
+-        let mut tx = self.pool.begin().await?;
++        let mut tx = self.pool.begin().await.map_err(map_database_error)?;
+ 
+         // Canonical team sharing first: it takes the shared guard before any
+         // `SharePermission` row lock and refuses an unauthorized team level.
+@@ -1861,7 +1870,9 @@ impl CallRepository for PgCallRepo {
+         .await?;
+ 
+         if let Some(share_permission) = args.share_permission.as_ref() {
+-            edit::update_share_permission(&mut tx, call_record_id, share_permission).await?;
++            edit::update_share_permission(&mut tx, call_record_id, share_permission)
++                .await
++                .map_err(map_database_error)?;
+         }
+ 
+         if let Some(share) = args.live_share_with_team {
+@@ -1874,10 +1885,12 @@ impl CallRepository for PgCallRepo {
+             } else {
+                 Some(custom_name)
+             };
+-            edit::set_custom_name(&mut tx, call_record_id, custom_name).await?;
++            edit::set_custom_name(&mut tx, call_record_id, custom_name)
++                .await
++                .map_err(map_database_error)?;
+         }
+ 
+-        tx.commit().await?;
++        tx.commit().await.map_err(map_database_error)?;
+         Ok(())
+     }
+ 
+diff --git a/crates/comms/call/outbound/src/pg_call_repo/call_list.rs b/crates/comms/call/outbound/src/pg_call_repo/call_list.rs
+index 7e2b735e0c9..3689a8967c3 100644
+--- a/crates/comms/call/outbound/src/pg_call_repo/call_list.rs
++++ b/crates/comms/call/outbound/src/pg_call_repo/call_list.rs
+@@ -55,7 +55,7 @@ pub(super) async fn list_call_records(
+     span.record("filter.property_clauses", property.clause_count);
+ 
+     let rows = sqlx::query_file!(
+-        "src/outbound/pg_call_repo/call_list/page.sql",
++        "src/pg_call_repo/call_list/page.sql",
+         user_id.as_ref(),
+         i64::from(limit),
+         !channel_ids.is_empty(),
+@@ -172,7 +172,7 @@ async fn load_people(
+     imported: &[Uuid],
+ ) -> Result<HashMap<Uuid, People>, sqlx::Error> {
+     let rows = sqlx::query_file!(
+-        "src/outbound/pg_call_repo/call_list/people.sql",
++        "src/pg_call_repo/call_list/people.sql",
+         live,
+         archived,
+         imported,
+diff --git a/crates/comms/call/outbound/src/pg_call_repo/edit.rs b/crates/comms/call/outbound/src/pg_call_repo/edit.rs
+index fba43ee82d6..063a3d871a6 100644
+--- a/crates/comms/call/outbound/src/pg_call_repo/edit.rs
++++ b/crates/comms/call/outbound/src/pg_call_repo/edit.rs
+@@ -74,7 +74,8 @@ pub(super) async fn set_live_share_with_team(
+         share,
+     )
+     .execute(transaction.as_mut())
+-    .await?
++    .await
++    .map_err(super::map_database_error)?
+     .rows_affected();
+     if updated == 0 {
+         return Err(archived_call_conflict(call_id));
+diff --git a/crates/comms/call/outbound/src/pg_call_repo/lifecycle.rs b/crates/comms/call/outbound/src/pg_call_repo/lifecycle.rs
+index fa613a55dd3..2205b3272ad 100644
+--- a/crates/comms/call/outbound/src/pg_call_repo/lifecycle.rs
++++ b/crates/comms/call/outbound/src/pg_call_repo/lifecycle.rs
+@@ -10,10 +10,12 @@ impl PgCallRepo {
+         require_empty: bool,
+         program_only_before: Option<DateTime<Utc>>,
+     ) -> Result<Option<ArchivedCall>, CallError> {
+-        let mut tx = self.pool.begin().await?;
++        let mut tx = self.pool.begin().await.map_err(super::map_database_error)?;
+         // The live share-with-team intent is translated into canonical team
+         // sharing below, so take the shared guard before moving any rows.
+-        share_permission_db_utils::team_share::acquire_guard(&mut tx).await?;
++        share_permission_db_utils::team_share::acquire_guard(&mut tx)
++            .await
++            .map_err(super::map_database_error)?;
+ 
+         // Fetch and lock the active call so concurrent archive_call callers serialize.
+         let call = sqlx::query!(
+@@ -27,7 +29,7 @@ impl PgCallRepo {
+             call_id,
+         )
+         .fetch_optional(tx.as_mut())
+-        .await?
++        .await.map_err(super::map_database_error)?
+         .ok_or_else(|| CallError::NotFound(call_id.to_string()))?;
+ 
+         if require_empty
+@@ -39,7 +41,8 @@ impl PgCallRepo {
+                 call_id,
+             )
+             .fetch_one(tx.as_mut())
+-            .await?
++            .await
++            .map_err(super::map_database_error)?
+         {
+             return Ok(None);
+         }
+@@ -58,7 +61,7 @@ impl PgCallRepo {
+                 before,
+             )
+             .fetch_one(tx.as_mut())
+-            .await?;
++            .await.map_err(super::map_database_error)?;
+             if !eligible {
+                 return Ok(None);
+             }
+@@ -98,7 +101,7 @@ impl PgCallRepo {
+             call.meeting_title,
+         )
+         .execute(tx.as_mut())
+-        .await?;
++        .await.map_err(super::map_database_error)?;
+ 
+         // Translate the live intent into canonical team sharing: View for the
+         // creator's current team when the toggle was on, nothing otherwise.
+@@ -118,7 +121,8 @@ impl PgCallRepo {
+             call_id,
+         )
+         .fetch_all(tx.as_mut())
+-        .await?;
++        .await
++        .map_err(super::map_database_error)?;
+ 
+         // Copy guests the same way; the archived rows keep the guest ids so
+         // transcript speaker ids remain resolvable to display names.
+@@ -133,7 +137,8 @@ impl PgCallRepo {
+             call_id,
+         )
+         .execute(tx.as_mut())
+-        .await?;
++        .await
++        .map_err(super::map_database_error)?;
+ 
+         // Copy transcripts to call_record_transcripts, rolling up consecutive
+         // segments that share both speaker_id and diarized_speaker_id when the
+@@ -213,14 +218,14 @@ impl PgCallRepo {
+             call_id,
+         )
+         .execute(tx.as_mut())
+-        .await?;
++        .await.map_err(super::map_database_error)?;
+ 
+         let channel_thread = sqlx::query_scalar!(
+             r#"SELECT discussion = 'channel_thread' AS "channel_thread!" FROM call_entities WHERE id = $1"#,
+             call_id,
+         )
+         .fetch_optional(tx.as_mut())
+-        .await?
++        .await.map_err(super::map_database_error)?
+         .unwrap_or(false);
+ 
+         // Delete the ephemeral call (cascades to call_participants and call_transcripts).
+@@ -231,7 +236,8 @@ impl PgCallRepo {
+             call_id,
+         )
+         .execute(tx.as_mut())
+-        .await?;
++        .await
++        .map_err(super::map_database_error)?;
+ 
+         let archived = ArchivedCall {
+             call_id: call.id,
+@@ -245,7 +251,7 @@ impl PgCallRepo {
+             channel_thread,
+         };
+ 
+-        tx.commit().await?;
++        tx.commit().await.map_err(super::map_database_error)?;
+         Ok(Some(archived))
+     }
+ }
+diff --git a/crates/comms/call/outbound/src/pg_call_repo/meetings.rs b/crates/comms/call/outbound/src/pg_call_repo/meetings.rs
+index 05406d8a772..d4dd979d1cd 100644
+--- a/crates/comms/call/outbound/src/pg_call_repo/meetings.rs
++++ b/crates/comms/call/outbound/src/pg_call_repo/meetings.rs
+@@ -15,7 +15,7 @@ impl PgCallRepo {
+             meeting.id, meeting.share_token.as_str(), meeting.user_id, meeting.title,
+             meeting.scheduled_start, meeting.scheduled_end, meeting.channel_id,
+             meeting.channel_call_id, meeting.call_id,
+-        ).fetch_one(&self.pool).await?;
++        ).fetch_one(&self.pool).await.map_err(super::map_database_error)?;
+         Ok(Meeting {
+             id: row.id,
+             share_token: MeetingToken::try_from(row.share_token)?,
+@@ -38,7 +38,7 @@ impl PgCallRepo {
+             r#"SELECT id, share_token, user_id, title, scheduled_start, scheduled_end, channel_id, channel_call_id, active_call_id
+                FROM call_meetings WHERE share_token = $1 AND cancelled_at IS NULL"#,
+             token.as_str(),
+-        ).fetch_optional(&self.pool).await?;
++        ).fetch_optional(&self.pool).await.map_err(super::map_database_error)?;
+         row.map(|row| {
+             Ok(Meeting {
+                 id: row.id,
+@@ -70,7 +70,7 @@ impl PgCallRepo {
+                LIMIT 1"#,
+             call_id,
+             include_cancelled,
+-        ).fetch_optional(&self.pool).await?;
++        ).fetch_optional(&self.pool).await.map_err(super::map_database_error)?;
+         row.map(|row| {
+             Ok(Meeting {
+                 id: row.id,
+@@ -94,7 +94,7 @@ impl PgCallRepo {
+                FROM call_meetings WHERE user_id = $1 AND cancelled_at IS NULL AND channel_id IS NULL
+                ORDER BY created_at DESC LIMIT 100"#,
+             user_id,
+-        ).fetch_all(&self.pool).await?;
++        ).fetch_all(&self.pool).await.map_err(super::map_database_error)?;
+         rows.into_iter()
+             .map(|row| {
+                 Ok(Meeting {
+@@ -143,7 +143,8 @@ impl PgCallRepo {
+             user_id,
+         )
+         .fetch_all(&self.pool)
+-        .await?;
++        .await
++        .map_err(super::map_database_error)?;
+         rows.into_iter()
+             .map(|row| {
+                 Ok(Meeting {
+@@ -168,14 +169,14 @@ impl PgCallRepo {
+         call_id: &Uuid,
+         users: &[MacroUserIdStr<'_>],
+     ) -> Result<(), CallError> {
+-        let mut tx = self.pool.begin().await?;
++        let mut tx = self.pool.begin().await.map_err(super::map_database_error)?;
+         // Match archival's lock order: call first, then meeting. Keep the session
+         // alive until its invitees commit without ever creating participation.
+         lifecycle::lock_active_call(&mut tx, call_id)
+             .await
+             .map_err(|error| match error {
+                 sqlx::Error::RowNotFound => CallError::NotFound("This call has ended".to_string()),
+-                error => error.into(),
++                error => super::map_database_error(error),
+             })?;
+         sqlx::query_scalar!(
+             r#"SELECT id FROM call_meetings
+@@ -185,7 +186,8 @@ impl PgCallRepo {
+             call_id,
+         )
+         .fetch_optional(tx.as_mut())
+-        .await?
++        .await
++        .map_err(super::map_database_error)?
+         .ok_or_else(|| CallError::NotFound("This call has ended".to_string()))?;
+         let user_ids: Vec<String> = users.iter().map(ToString::to_string).collect();
+         sqlx::query!(
+@@ -196,8 +198,9 @@ impl PgCallRepo {
+             &user_ids,
+         )
+         .execute(tx.as_mut())
+-        .await?;
+-        tx.commit().await?;
++        .await
++        .map_err(super::map_database_error)?;
++        tx.commit().await.map_err(super::map_database_error)?;
+         Ok(())
+     }
+ 
+@@ -211,7 +214,7 @@ impl PgCallRepo {
+         let row = sqlx::query!(
+             "UPDATE call_meetings SET title = COALESCE($3, title), scheduled_start = CASE WHEN $6 THEN NULL ELSE COALESCE($4, scheduled_start) END, scheduled_end = CASE WHEN $6 THEN NULL ELSE COALESCE($5, scheduled_end) END WHERE id = $1 AND user_id = $2 AND cancelled_at IS NULL RETURNING id, share_token, user_id, title, scheduled_start, scheduled_end, channel_id, channel_call_id, active_call_id",
+             meeting_id, user_id, request.title, request.scheduled_start, request.scheduled_end, request.clear_schedule,
+-        ).fetch_optional(&self.pool).await?;
++        ).fetch_optional(&self.pool).await.map_err(super::map_database_error)?;
+         row.map(|row| {
+             Ok(Meeting {
+                 id: row.id,
+@@ -237,7 +240,7 @@ impl PgCallRepo {
+         Ok(sqlx::query!(
+             "UPDATE call_meetings SET cancelled_at = COALESCE(cancelled_at, now()) WHERE id = $1 AND user_id = $2",
+             meeting_id, user_id,
+-        ).execute(&self.pool).await?.rows_affected() > 0)
++        ).execute(&self.pool).await.map_err(super::map_database_error)?.rows_affected() > 0)
+     }
+ 
+     #[tracing::instrument(err, skip(self))]
+@@ -246,17 +249,17 @@ impl PgCallRepo {
+         meeting_id: &Uuid,
+         candidate_call_id: &Uuid,
+     ) -> Result<(Call, bool), CallError> {
+-        let mut tx = self.pool.begin().await?;
++        let mut tx = self.pool.begin().await.map_err(super::map_database_error)?;
+         let meeting = sqlx::query!(
+             "SELECT id, user_id, active_call_id, channel_call_id FROM call_meetings WHERE id = $1 AND cancelled_at IS NULL FOR UPDATE",
+             meeting_id,
+-        ).fetch_optional(tx.as_mut()).await?.ok_or_else(|| CallError::NotFound("meeting".to_string()))?;
++        ).fetch_optional(tx.as_mut()).await.map_err(super::map_database_error)?.ok_or_else(|| CallError::NotFound("meeting".to_string()))?;
+         if let Some(call_id) = meeting.active_call_id
+             && let Some(call) = sqlx::query!(
+                 "SELECT id, channel_id, room_name, created_by, created_at, egress_id FROM calls WHERE id = $1",
+                 call_id,
+-            ).fetch_optional(tx.as_mut()).await? {
+-                tx.commit().await?;
++            ).fetch_optional(tx.as_mut()).await.map_err(super::map_database_error)? {
++                tx.commit().await.map_err(super::map_database_error)?;
+                 return Ok((Call { id: call.id, channel_id: call.channel_id, room_name: call.room_name, created_by: call.created_by, created_at: call.created_at, egress_id: call.egress_id }, false));
+         }
+         if meeting.channel_call_id.is_some() {
+@@ -268,7 +271,7 @@ impl PgCallRepo {
+         sqlx::query!(
+             r#"INSERT INTO "SharePermission" (id, "linkShare", "linkShareAccessLevel", "createdAt", "updatedAt")
+                VALUES ($1, NULL, NULL, NOW(), NOW())"#, share_permission_id,
+-        ).execute(tx.as_mut()).await?;
++        ).execute(tx.as_mut()).await.map_err(super::map_database_error)?;
+         entity_access_db_utils::insert_entity_access_row(
+             &mut tx,
+             &call_id,
+@@ -277,27 +280,30 @@ impl PgCallRepo {
+             entity_access_db_utils::EntityAccessSourceType::User,
+             entity_access_db_utils::AccessLevel::Owner,
+         )
+-        .await?;
++        .await
++        .map_err(super::map_database_error)?;
+         let call = sqlx::query!(
+             r#"INSERT INTO calls (id, channel_id, room_name, created_by, share_permission_id, share_with_team, meeting_id)
+                VALUES ($1, NULL, $2, $3, $4, FALSE, $5)
+                RETURNING id, channel_id, room_name, created_by, created_at, egress_id"#,
+             call_id, room_name, meeting.user_id, share_permission_id, meeting_id,
+-        ).fetch_one(tx.as_mut()).await?;
++        ).fetch_one(tx.as_mut()).await.map_err(super::map_database_error)?;
+         sqlx::query!(
+             "UPDATE call_meetings SET active_call_id = $1 WHERE id = $2",
+             call_id,
+             meeting_id
+         )
+         .execute(tx.as_mut())
+-        .await?;
++        .await
++        .map_err(super::map_database_error)?;
+         sqlx::query!(
+             "DELETE FROM call_meeting_preparations WHERE meeting_id = $1",
+             meeting_id
+         )
+         .execute(tx.as_mut())
+-        .await?;
+-        tx.commit().await?;
++        .await
++        .map_err(super::map_database_error)?;
++        tx.commit().await.map_err(super::map_database_error)?;
+         Ok((
+             Call {
+                 id: call.id,
+@@ -318,10 +324,12 @@ impl PgCallRepo {
+         guest_id: GuestId,
+         name: &str,
+     ) -> Result<(), CallError> {
+-        let mut tx = self.pool.begin().await?;
++        let mut tx = self.pool.begin().await.map_err(super::map_database_error)?;
+         // Serialize with archival so the guest is counted before the emptiness
+         // check or rejected after the call is deleted.
+-        lifecycle::lock_active_call(&mut tx, call_id).await?;
++        lifecycle::lock_active_call(&mut tx, call_id)
++            .await
++            .map_err(super::map_database_error)?;
+         sqlx::query!(
+             "INSERT INTO call_guests (id, call_id, display_name) VALUES ($1, $2, $3)",
+             guest_id.as_uuid(),
+@@ -329,8 +337,9 @@ impl PgCallRepo {
+             name,
+         )
+         .execute(tx.as_mut())
+-        .await?;
+-        tx.commit().await?;
++        .await
++        .map_err(super::map_database_error)?;
++        tx.commit().await.map_err(super::map_database_error)?;
+         Ok(())
+     }
+ 
+@@ -341,8 +350,10 @@ impl PgCallRepo {
+         guest_id: GuestId,
+         joined: bool,
+     ) -> Result<(), CallError> {
+-        let mut tx = self.pool.begin().await?;
+-        lifecycle::lock_active_call(&mut tx, call_id).await?;
++        let mut tx = self.pool.begin().await.map_err(super::map_database_error)?;
++        lifecycle::lock_active_call(&mut tx, call_id)
++            .await
++            .map_err(super::map_database_error)?;
+         sqlx::query!(
+             "UPDATE call_guests SET left_at = CASE WHEN $3 THEN NULL ELSE now() END WHERE call_id = $1 AND id = $2",
+             call_id,
+@@ -350,8 +361,8 @@ impl PgCallRepo {
+             joined,
+         )
+         .execute(tx.as_mut())
+-        .await?;
+-        tx.commit().await?;
++        .await.map_err(super::map_database_error)?;
++        tx.commit().await.map_err(super::map_database_error)?;
+         Ok(())
+     }
+ }
+diff --git a/crates/comms/call/outbound/src/pg_call_repo/preparations.rs b/crates/comms/call/outbound/src/pg_call_repo/preparations.rs
+index ffd8f285f17..ad1853ac107 100644
+--- a/crates/comms/call/outbound/src/pg_call_repo/preparations.rs
++++ b/crates/comms/call/outbound/src/pg_call_repo/preparations.rs
+@@ -7,10 +7,11 @@ impl PgCallRepo {
+         actor: &str,
+         preparation: &MeetingPreparation,
+     ) -> Result<(), CallError> {
+-        let mut tx = self.pool.begin().await?;
++        let mut tx = self.pool.begin().await.map_err(super::map_database_error)?;
+         sqlx::query!("DELETE FROM call_meeting_preparations WHERE expires_at <= now()")
+             .execute(tx.as_mut())
+-            .await?;
++            .await
++            .map_err(super::map_database_error)?;
+         sqlx::query!(
+             "INSERT INTO call_meeting_preparations (id, user_id, expires_at) VALUES ($1, $2, $3)",
+             preparation.id,
+@@ -18,8 +19,9 @@ impl PgCallRepo {
+             preparation.expires_at
+         )
+         .execute(tx.as_mut())
+-        .await?;
+-        tx.commit().await?;
++        .await
++        .map_err(super::map_database_error)?;
++        tx.commit().await.map_err(super::map_database_error)?;
+         Ok(())
+     }
+ 
+@@ -36,7 +38,7 @@ impl PgCallRepo {
+                WHERE id = $1 AND user_id = $2 AND meeting_id IS NULL AND expires_at > now()
+                AND EXISTS (SELECT 1 FROM call_meetings WHERE id = $3 AND user_id = $2 AND cancelled_at IS NULL)"#,
+             id, actor, meeting_id
+-        ).execute(&self.pool).await?;
++        ).execute(&self.pool).await.map_err(super::map_database_error)?;
+         Ok(())
+     }
+ 
+@@ -48,16 +50,16 @@ impl PgCallRepo {
+         Ok(sqlx::query!(
+             "DELETE FROM call_meeting_preparations WHERE id = $1 AND user_id = $2 AND meeting_id IS NULL",
+             id, actor
+-        ).execute(&self.pool).await?.rows_affected() > 0)
++        ).execute(&self.pool).await.map_err(super::map_database_error)?.rows_affected() > 0)
+     }
+ 
+     pub(super) async fn fetch_preparation(
+         &self,
+         meeting_id: &Uuid,
+     ) -> Result<Option<MeetingPreparation>, CallError> {
+-        Ok(sqlx::query_as!(MeetingPreparation,
++        sqlx::query_as!(MeetingPreparation,
+             "SELECT id, expires_at FROM call_meeting_preparations WHERE meeting_id = $1 AND expires_at > now()",
+             meeting_id
+-        ).fetch_optional(&self.pool).await?)
++        ).fetch_optional(&self.pool).await.map_err(super::map_database_error)
+     }
+ }
+diff --git a/crates/comms/call/outbound/src/pg_call_repo/team_share.rs b/crates/comms/call/outbound/src/pg_call_repo/team_share.rs
+index 6403ebba010..f3a06e2a603 100644
+--- a/crates/comms/call/outbound/src/pg_call_repo/team_share.rs
++++ b/crates/comms/call/outbound/src/pg_call_repo/team_share.rs
+@@ -27,11 +27,6 @@ use call_core::models::CallError;
+ 
+ // Repository operations that carry domain outcomes (conflicts, forbidden team
+ // levels) return `CallError`; plain database failures fold into `Internal`.
+-impl From<sqlx::Error> for CallError {
+-    fn from(error: sqlx::Error) -> Self {
+-        Self::Internal(error.into())
+-    }
+-}
+ 
+ /// Map a canonical team-share failure onto the call domain error.
+ ///
+@@ -74,7 +69,9 @@ async fn legacy_view_grant(
+     let Some(team_id) = facts.owner_team_id else {
+         return Ok(None);
+     };
+-    let level = direct_level(transaction.as_mut(), call_id, EntityType::Call, team_id).await?;
++    let level = direct_level(transaction.as_mut(), call_id, EntityType::Call, team_id)
++        .await
++        .map_err(super::map_database_error)?;
+     Ok(
+         (level == Some(AccessLevel::View)).then_some(TeamShareGrant {
+             team_id,
+@@ -91,7 +88,7 @@ pub(super) async fn get_team_share_facts(
+     call_id: &Uuid,
+ ) -> Result<TeamShareFacts, CallError> {
+     let entity = call_entity(call_id);
+-    let mut transaction = pool.begin().await?;
++    let mut transaction = pool.begin().await.map_err(super::map_database_error)?;
+     let mut facts = team_share::load_facts(&mut transaction, &entity)
+         .await
+         .map_err(|error| map_team_share_error(call_id, error))?;
+@@ -103,7 +100,10 @@ pub(super) async fn get_team_share_facts(
+             .await
+             .map_err(|error| map_team_share_error(call_id, error))?;
+     }
+-    transaction.commit().await?;
++    transaction
++        .commit()
++        .await
++        .map_err(super::map_database_error)?;
+     Ok(facts)
+ }
+ 
+@@ -133,7 +133,10 @@ pub(super) async fn translate_live_share_with_team(
+     let Some(team_id) = facts.owner_team_id else {
+         return Ok(());
+     };
+-    match direct_level(transaction.as_mut(), call_id, EntityType::Call, team_id).await? {
++    match direct_level(transaction.as_mut(), call_id, EntityType::Call, team_id)
++        .await
++        .map_err(super::map_database_error)?
++    {
+         None => team_share::initialize(transaction, &entity, TeamShareCreation::Call)
+             .await
+             .map_err(|error| map_team_share_error(call_id, error)),
+diff --git a/crates/comms/call/outbound/src/pg_call_repo/test.rs b/crates/comms/call/outbound/src/pg_call_repo/test.rs
+index 5a89e88fe57..c0d16f1923a 100644
+--- a/crates/comms/call/outbound/src/pg_call_repo/test.rs
++++ b/crates/comms/call/outbound/src/pg_call_repo/test.rs
+@@ -1,3 +1,5 @@
++mod enrollment;
++
+ use std::{ops::Deref, sync::Arc, sync::LazyLock};
+ 
+ use crate::pg_call_repo::PgCallRepo;
+diff --git a/crates/comms/call/outbound/src/pg_call_repo/test/enrollment.rs b/crates/comms/call/outbound/src/pg_call_repo/test/enrollment.rs
+new file mode 100644
+index 00000000000..6e5f19dcaae
+--- /dev/null
++++ b/crates/comms/call/outbound/src/pg_call_repo/test/enrollment.rs
+@@ -0,0 +1,142 @@
++//! Database enrollment coverage over the unchanged private core helper.
++
++use macro_db_migrator::MACRO_DB_MIGRATIONS;
++use macro_user_id::user_id::MacroUserIdStr;
++use uuid::Uuid;
++
++const CALL1: Uuid = Uuid::from_u128(0x00000000_0000_0000_0000_0000000ca110);
++const MACRO_USER_A: Uuid = Uuid::from_u128(0xaaaaaaaa_aaaa_aaaa_aaaa_aaaaaaaaaaa1);
++const MACRO_USER_B: Uuid = Uuid::from_u128(0xbbbbbbbb_bbbb_bbbb_bbbb_bbbbbbbbbbb2);
++
++fn axis_unit_vector(axis: usize) -> Vec<f32> {
++    let mut v = vec![0.0_f32; 256];
++    v[axis] = 1.0;
++    v
++}
++
++async fn insert_voice(
++    pool: &sqlx::Pool<sqlx::Postgres>,
++    voice_id: Uuid,
++    axis: usize,
++) -> anyhow::Result<()> {
++    sqlx::query("INSERT INTO voice (id, embedding) VALUES ($1, $2)")
++        .bind(voice_id)
++        .bind(pgvector::Vector::from(axis_unit_vector(axis)))
++        .execute(pool)
++        .await?;
++    Ok(())
++}
++
++async fn insert_user_mapping(
++    pool: &sqlx::Pool<sqlx::Postgres>,
++    user_id: &MacroUserIdStr<'_>,
++    macro_user_id: Uuid,
++) -> anyhow::Result<()> {
++    sqlx::query(
++        r#"
++        INSERT INTO macro_user (id, username, email, stripe_customer_id)
++        VALUES ($1, $2, $3, $4)
++        ON CONFLICT (id) DO NOTHING
++        "#,
++    )
++    .bind(macro_user_id)
++    .bind(user_id.as_ref())
++    .bind(user_id.email_str())
++    .bind(format!("cus_{macro_user_id}"))
++    .execute(pool)
++    .await?;
++
++    sqlx::query(
++        r#"
++        INSERT INTO "User" (id, email, "stripeCustomerId", macro_user_id)
++        VALUES ($1, $2, $3, $4)
++        ON CONFLICT (id) DO UPDATE SET macro_user_id = EXCLUDED.macro_user_id
++        "#,
++    )
++    .bind(user_id.as_ref())
++    .bind(user_id.email_str())
++    .bind(format!("cus_{macro_user_id}"))
++    .bind(macro_user_id)
++    .execute(pool)
++    .await?;
++
++    Ok(())
++}
++
++#[sqlx::test(
++    fixtures(path = "../../../../fixtures", scripts("call_repo")),
++    migrator = "MACRO_DB_MIGRATIONS"
++)]
++async fn enroll_stable_speaker_voices_links_all_voices_for_consistent_diarized_speakers(
++    pool: sqlx::Pool<sqlx::Postgres>,
++) -> anyhow::Result<()> {
++    use crate::{pg_call_repo::PgCallRepo, pg_voice_repo::PgVoiceRepo};
++    use call_core::models::TranscriptSegmentRequest;
++    use call_core::ports::{CallRepository as _, VoiceRepository as _};
++    use chrono::{Duration, Utc};
++
++    let call_repo = PgCallRepo::new(
++        pool.clone(),
++        std::sync::Arc::new(channels_outbound::channel_name::PgChannelNames::new(
++            pool.clone(),
++        )),
++    );
++    let voice_repo = PgVoiceRepo::new(pool.clone());
++    let user_a = MacroUserIdStr::parse_from_str("macro|user-a@example.test")?;
++    let user_b = MacroUserIdStr::parse_from_str("macro|user-b@example.test")?;
++    let voice_a = macro_uuid::generate_uuid_v7();
++    let voice_b = macro_uuid::generate_uuid_v7();
++    let now = Utc::now();
++
++    insert_user_mapping(&pool, &user_a, MACRO_USER_A).await?;
++    insert_user_mapping(&pool, &user_b, MACRO_USER_B).await?;
++    insert_voice(&pool, voice_a, 0).await?;
++    insert_voice(&pool, voice_b, 1).await?;
++
++    let segments = [
++        ("stable-a-1", user_a.as_ref(), Some("spk-a0"), voice_a),
++        ("stable-a-2", user_a.as_ref(), Some("spk-a0"), voice_b),
++        ("ambiguous-b-1", user_b.as_ref(), Some("spk-b0"), voice_a),
++        ("ambiguous-b-2", user_b.as_ref(), Some("spk-b1"), voice_b),
++    ];
++
++    for (idx, (segment_id, speaker_id, diarized_speaker_id, voice_id)) in
++        segments.into_iter().enumerate()
++    {
++        let started_at = now + Duration::seconds(idx as i64);
++        call_repo
++            .create_transcript_segment(
++                &CALL1,
++                &TranscriptSegmentRequest {
++                    segment_id: segment_id.to_string(),
++                    speaker_id: speaker_id.to_string(),
++                    diarized_speaker_id: diarized_speaker_id.map(str::to_string),
++                    content: segment_id.to_string(),
++                    started_at,
++                    ended_at: Some(started_at + Duration::milliseconds(100)),
++                    is_final: true,
++                    stream_started_at: None,
++                    embedding: None,
++                },
++                Some(voice_id),
++            )
++            .await?;
++    }
++
++    let archived = call_repo.archive_call(&CALL1).await?;
++
++    call_core::service::test_utils::enroll_stable_speaker_voices_for_call_record(
++        &call_repo,
++        &voice_repo,
++        archived.call_id,
++    )
++    .await;
++
++    let mut user_a_voices = voice_repo.get_user_voices(&MACRO_USER_A).await?;
++    user_a_voices.sort();
++    let mut expected = vec![voice_a, voice_b];
++    expected.sort();
++    assert_eq!(user_a_voices, expected);
++    assert!(voice_repo.get_user_voices(&MACRO_USER_B).await?.is_empty());
++    Ok(())
++}
+diff --git a/crates/comms/call/outbound/src/pg_imported_call_repo.rs b/crates/comms/call/outbound/src/pg_imported_call_repo.rs
+index a72d43ee0d4..5c6eb12d658 100644
+--- a/crates/comms/call/outbound/src/pg_imported_call_repo.rs
++++ b/crates/comms/call/outbound/src/pg_imported_call_repo.rs
+@@ -231,13 +231,9 @@ impl ImportedCallRepository for PgImportedCallRepository {
+         id: Uuid,
+     ) -> Result<Option<CallEntityRecord>, rootcause::Report> {
+         // One MVCC snapshot includes all children; no partially replaced transcript.
+-        let row = sqlx::query_file!(
+-            "src/outbound/pg_imported_call_repo/read.sql",
+-            user.as_ref(),
+-            id
+-        )
+-        .fetch_optional(&self.pool)
+-        .await?;
++        let row = sqlx::query_file!("src/pg_imported_call_repo/read.sql", user.as_ref(), id)
++            .fetch_optional(&self.pool)
++            .await?;
+         row.map(|row| serde_json::from_value(row.record).map_err(rootcause::Report::from))
+             .transpose()
+     }
+diff --git a/crates/comms/call/src/lib.rs b/crates/comms/call/src/lib.rs
+index 043d768bf79..566ba5918f0 100644
+--- a/crates/comms/call/src/lib.rs
++++ b/crates/comms/call/src/lib.rs
+@@ -2,7 +2,7 @@
+ //! Facade over the split `call` crates, kept so imports such as
+ //! `call::domain::...` keep working. New code should depend on the layer it
+ //! needs:
+-//! - `call_core`: the domain: models, ports and services. No I/O.
++//! - `call_core`: the domain: models, ports and services. No direct adapter I/O.
+ //! - `call_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+ //! - `call_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
+ 
+@@ -18,5 +18,4 @@ pub use call_inbound as inbound;
+ pub use call_outbound as outbound;
+ 
+ /// Conversion into the Soup wire model.
+-#[cfg(any(feature = "inbound", feature = "ai_tools"))]
+-pub use call_inbound::soup;
++pub use call_core::soup;

@@ -1,6 +1,7 @@
 import { expect, it } from 'vitest';
 import { agentInitial } from './agent-initial';
-import { getInitialsFromName } from './displayName';
+import { getInitialsFromName, shownEmail } from './displayName';
+import { emailToMacroId, type MacroId } from './macroId';
 
 it("draws an agent's avatar with one letter, even for a name of several words", () => {
   expect(agentInitial('ada')).toBe('A');
@@ -40,4 +41,25 @@ it('shows a question mark while there is no name', () => {
 it('leaves people with their two initials', () => {
   expect(getInitialsFromName('Ada Lovelace', 'ada@example.com')).toBe('AL');
   expect(getInitialsFromName('Ada', 'ada@example.com')).toBe('A');
+});
+
+it("shows an agent teammate's mailbox address, never its placeholder", () => {
+  const agent = emailToMacroId('timmy-2994fc@agents.macro.invalid') as MacroId;
+
+  expect(shownEmail(agent, { email: 'timmy@agents.example.com' })).toBe(
+    'timmy@agents.example.com'
+  );
+  // No mailbox yet, a name not read yet, or a server that serves the
+  // placeholder: nothing to show or copy.
+  expect(shownEmail(agent, { email: null })).toBeUndefined();
+  expect(shownEmail(agent, undefined)).toBeUndefined();
+  expect(
+    shownEmail(agent, { email: 'timmy-2994fc@agents.macro.INVALID' })
+  ).toBeUndefined();
+});
+
+it("shows a person's email as their id carries it", () => {
+  const person = emailToMacroId('Ada@Example.com') as MacroId;
+
+  expect(shownEmail(person, undefined)).toBe('Ada@Example.com');
 });

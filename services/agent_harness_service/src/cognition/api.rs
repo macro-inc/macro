@@ -3,7 +3,7 @@ use axum::Router;
 use axum::extract::DefaultBodyLimit;
 use axum::routing::post;
 use context::GLOBAL_CONTEXT;
-use model::version::{ServiceNameState, VersionedApiServiceName, validate_api_version};
+use shared_types::version::{ServiceNameState, VersionedApiServiceName, validate_api_version};
 use tower::ServiceBuilder;
 use tower_http::limit::RequestBodyLimitLayer;
 use utoipa::OpenApi;
@@ -11,7 +11,6 @@ use utoipa_swagger_ui::SwaggerUi;
 
 // Utilities
 mod citations;
-mod completions;
 mod confirmed_actions;
 pub mod context;
 mod decisions;
@@ -82,9 +81,9 @@ fn api_router(api_context: ApiContext) -> Router {
     let authorization_state = api_context.authorization_state.clone();
 
     let image_generation_state =
-        image_generation::inbound::axum_router::ImageGenerationRouterState {
+        image_generation_inbound::axum_router::ImageGenerationRouterState {
             service: std::sync::Arc::new(
-                image_generation::domain::service::AdmittedImageGenerationService::new(
+                image_generation_core::service::AdmittedImageGenerationService::new(
                     api_context
                         .tool_service_context
                         .image_generation_tool_context
@@ -97,8 +96,8 @@ fn api_router(api_context: ApiContext) -> Router {
             non_user_owners: api_context.non_user_owners,
         };
 
-    let web_state = web_search::inbound::axum_router::WebRouterState::new(
-        std::sync::Arc::new(web_search::domain::service::WebSearchService::new(
+    let web_state = web_search_inbound::axum_router::WebRouterState::new(
+        std::sync::Arc::new(web_search_core::service::WebSearchService::new(
             api_context.tool_service_context.web_search_provider.clone(),
             api_context.ai_admission.clone(),
             api_context.tool_service_context.recorder.clone(),
@@ -107,12 +106,12 @@ fn api_router(api_context: ApiContext) -> Router {
         authorization_state.clone(),
     );
 
-    let activity_state = activity::inbound::axum_router::ActivityRouterState::new(
+    let activity_state = activity_inbound::axum_router::ActivityRouterState::new(
         api_context.tool_service_context.activity_service.clone(),
         authorization_state.clone(),
     );
 
-    let skill_state = skills::inbound::axum_router::SkillRouterState::new(
+    let skill_state = skills_inbound::axum_router::SkillRouterState::new(
         api_context
             .tool_service_context
             .skill_tool_context
@@ -129,6 +128,7 @@ fn api_router(api_context: ApiContext) -> Router {
             post(structured_completion::structured_completion),
         )
         .route("/decisions", decisions::route())
+        .route("/decisions/batch", decisions::batch_route())
         .route(
             "/email/send-confirmed",
             post(confirmed_actions::send_confirmed_email),
@@ -137,7 +137,6 @@ fn api_router(api_context: ApiContext) -> Router {
             "/calendar/events/create-confirmed",
             post(confirmed_actions::create_confirmed_calendar_event),
         )
-        .route("/chat/completions", post(completions::handler))
         .route(
             "/database-query",
             post(database_query::generate_database_query),
@@ -146,49 +145,43 @@ fn api_router(api_context: ApiContext) -> Router {
         .nest("/citations", citations::router())
         .nest("/preview", preview::router())
         .nest("/id_mapping", id_mapping::router())
-        .merge(memory::inbound::axum_router::memory_router(
-            memory::inbound::axum_router::MemoryRouterState {
+        .merge(memory_inbound::axum_router::memory_router(
+            memory_inbound::axum_router::MemoryRouterState {
                 service: memory_service,
                 authorization_state: authorization_state.clone(),
             },
         ))
-        .merge(import::inbound::axum_router::import_router(
-            import::inbound::axum_router::ImportRouterState {
+        .merge(import_inbound::axum_router::import_router(
+            import_inbound::axum_router::ImportRouterState {
                 service: import_service,
                 authorization_state: authorization_state.clone(),
             },
         ))
-        .nest(
-            "/databases",
-            database_syncs::inbound::axum_router::database_syncs_router(
-                database_syncs::inbound::axum_router::DatabaseSyncsRouterState::new(
-                    api_context.database_syncs_service.clone(),
-                    api_context.entity_access_service.clone(),
-                    authorization_state.clone(),
-                ),
-            ),
-        )
-        .merge(onboarding::inbound::axum_router::onboarding_router(
-            onboarding::inbound::axum_router::OnboardingRouterState {
+        .merge(onboarding_inbound::axum_router::onboarding_router(
+            onboarding_inbound::axum_router::OnboardingRouterState {
                 service: onboarding_service,
                 authorization_state: authorization_state.clone(),
             },
         ))
-        .merge(ai_usage::inbound::ai_usage_router(
-            ai_usage::inbound::AiUsageRouterState {
+        .merge(ai_usage_inbound::ai_usage_router(
+            ai_usage_inbound::AiUsageRouterState {
                 service: usage_service,
                 authorization_state: authorization_state.clone(),
             },
         ))
         .merge(
-            image_generation::inbound::axum_router::image_generation_router(image_generation_state),
+            image_generation_inbound::axum_router::image_generation_router(image_generation_state),
         )
-        .merge(web_search::inbound::axum_router::web_router(web_state))
-        .merge(activity::inbound::axum_router::activity_router(
+        .merge(web_search_inbound::axum_router::web_router(web_state))
+        .merge(activity_inbound::axum_router::activity_router(
             activity_state,
         ))
-        .merge(skills::inbound::axum_router::skills_router(skill_state))
-        .merge(connectors::inbound::axum_router::connectors_router(
+        .merge(skills_inbound::axum_router::skills_router(skill_state))
+        .merge(connectors_inbound::axum_router::connectors_router(
+            api_context.connectors_state.clone(),
+        ))
+        // An agent teammate's owner connects its apps for it.
+        .merge(connectors_inbound::managed::managed_connectors_router(
             api_context.connectors_state.clone(),
         ))
         .with_state(api_context.clone());
@@ -200,15 +193,15 @@ fn api_router(api_context: ApiContext) -> Router {
     let app = Router::new()
         .nest("/{version}", internal_router.clone())
         .merge(internal_router)
-        .merge(connectors::inbound::callbacks::callbacks_router(
+        .merge(connectors_inbound::callbacks::callbacks_router(
             api_context.callbacks_state.clone(),
         ))
-        .merge(granola_sync::inbound::webhook_router(
+        .merge(granola_sync_inbound::webhook_router(
             api_context.granola_sync.clone(),
         ));
 
     match api_context.config.pipedream_webhook_secret.value() {
-        Some(secret) => app.merge(connectors::inbound::callbacks::pipedream_webhook_router(
+        Some(secret) => app.merge(connectors_inbound::callbacks::pipedream_webhook_router(
             secret.to_owned(),
         )),
         None => app,

@@ -16,7 +16,6 @@
   text-decoration:none;
 }
 .agents-setup-link svg { width:16px; height:16px; }
-.agents-connection-path .tutorial-video-embed { width:100%; margin:24px 0 0; }
 .agents-connections .agents-setup-link:hover { text-decoration:underline; text-underline-offset:4px; }
 .agents-mcp-disclosure { margin-top:40px; border-block:1px solid #ffffff20; }
 .agents-mcp-disclosure > summary {

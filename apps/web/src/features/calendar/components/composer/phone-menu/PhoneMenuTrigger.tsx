@@ -1,6 +1,7 @@
+import { sheetRowButtonClasses } from '@components/app/mobile/SheetRow';
 import CaretIcon from '@icon/system/regular/caret-down.svg';
 import { Button } from '@ui';
-import type { JSX } from 'solid-js';
+import { createUniqueId, type JSX } from 'solid-js';
 import { usePhoneComposerMenu } from '../../../context/phone-composer-menu-context';
 import type { PhoneMenuId } from '../../../primitives/phone-menu-pattern';
 
@@ -15,18 +16,23 @@ export interface PhoneMenuTriggerProps {
 }
 export function PhoneMenuTrigger(props: PhoneMenuTriggerProps) {
   const menus = usePhoneComposerMenu();
+  const valueId = createUniqueId();
   const opened = () =>
     menus.when.state.active === props.menu && !props.disabled;
   return (
     <Button
       variant="row"
-      size="sheet-row"
+      size="lg"
       fullWidth
-      class="grid grid-cols-[18px_minmax(0,1fr)_16px] gap-x-3 px-3 text-left font-normal"
+      class={sheetRowButtonClasses(
+        'grid grid-cols-[18px_minmax(0,1fr)_16px] gap-x-3 px-3 text-left font-normal'
+      )}
       classList={{
-        'text-ink-subtle': props.placeholder,
+        // A placeholder is tertiary text, as on the composer's other rows.
+        'text-ink-extra-muted': props.placeholder,
       }}
       aria-label={props.title}
+      aria-describedby={valueId}
       aria-expanded={opened()}
       disabled={props.disabled}
       onPointerDown={(event) => {
@@ -43,7 +49,9 @@ export function PhoneMenuTrigger(props: PhoneMenuTriggerProps) {
       }}
     >
       <span class="flex justify-center text-ink-muted">{props.icon}</span>
-      <span class="min-w-0 truncate">{props.value}</span>
+      <span id={valueId} class="min-w-0 truncate">
+        {props.value}
+      </span>
       <CaretIcon class="size-4 text-ink-subtle" />
     </Button>
   );

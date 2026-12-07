@@ -30,10 +30,12 @@ import {
 import { deleteRetiredScopeStores } from '@queries/persistence/account-scoped-stores';
 import { resetGraphqlSoupDoneSession } from '@queries/soup/graphql/done-session';
 import { resetSoupFeedInserts } from '@queries/soup/graphql/feed-inserts';
+import { clearSyncDebug } from '@queries/soup/sync/sync-debug';
 import { clearDocumentQueryCache } from '@queries/storage/document-cache';
 import { clearOfflineDocumentContexts } from '@queries/storage/documentLoad/offline-context-runtime';
 import { authServiceClient } from '@service-auth/client';
 import {
+  closeGraphqlSoupWebSockets,
   recordGraphqlMutationQueueCleared,
   setGraphqlSoupSessionActive,
 } from '@service-storage/graphql-soup';
@@ -42,7 +44,16 @@ import { createCallback } from '@solid-primitives/rootless';
 import { confirmDialog } from '@ui';
 import { getOwner } from 'solid-js';
 import { clearComposerStorage } from './clear-composer-storage';
-import { unregisterPushRegistrationsForLogout } from './push-registration-lifecycle';
+import {
+  hasPushRegistrations,
+  unregisterPushRegistrationsForLogout,
+} from './push-registration-lifecycle';
+import {
+  ensureFreshSession,
+  refreshSessionForSignOut,
+  resumeSessionRefresh,
+  suspendSessionRefresh,
+} from './session-refresh';
 
 const unauthenticatedUserInfo: UserInfoData = {
   id: '',
@@ -66,6 +77,11 @@ const unauthenticatedUserInfo: UserInfoData = {
 const RETIRED_STORE_DELETE_TIMEOUT_MS = 5000;
 /** Bounds emptying the recent background list behind its queued writes. */
 const RECENT_BACKGROUNDS_CLEAR_TIMEOUT_MS = 5000;
+/**
+ * Bounds the server sign-out, including the refresh and retry an older auth
+ * service needs: past it the device is signed out locally regardless.
+ */
+export const SERVER_SIGN_OUT_TIMEOUT_MS = 15_000;
 
 export function clearLocalAuthSession(
   cause: 'logout' | 'session-expired' = 'logout'
@@ -92,6 +108,9 @@ function clearLocalSession(
       'login=false; expires=Thu, 01 Jan 1970 00:00:00 UTC; max-age=0; path=/; SameSite=Lax';
     setEmailOutboxSession(undefined);
     syncLoginStorage(false);
+    // After the login marker is gone: the sync debug view records nothing
+    // from here on, even from a sync the cache wipe below restarts.
+    clearSyncDebug();
     const documentContextsCleared = clearOfflineDocumentContexts();
     clearDocumentQueryCache(queryClient);
     clearTeamCalendarQueries();
@@ -169,6 +188,73 @@ function clearLocalSession(
   });
 }
 
+/**
+ * Tells the auth service to clear this device's session cookies and end the
+ * account's single sign-on sessions, which it does from an expired access
+ * token too. An auth service that predates optional-auth logout answers
+ * 401 to an expired access token without clearing anything, so a 401 gets
+ * one refresh and one retry. Settles within SERVER_SIGN_OUT_TIMEOUT_MS; an
+ * answer after that still clears the cookies.
+ */
+export function endServerSession(): Promise<void> {
+  return Telemetry.span('auth.logout.server', async (span) => {
+    const ended = await raceTimeout(
+      signOutOfServer(span),
+      SERVER_SIGN_OUT_TIMEOUT_MS
+    );
+    span.setAttr('auth.logout.server_timed_out', ended === undefined);
+  });
+}
+
+async function signOutOfServer(span: Span): Promise<true> {
+  let result = await authServiceClient.logout();
+  if (
+    result.isErr() &&
+    result.error.some((error) => error.code === 'UNAUTHORIZED')
+  ) {
+    span.setAttr('auth.logout.retried', true);
+    const refreshed = await refreshSessionForSignOut();
+    if (refreshed.isOk()) result = await authServiceClient.logout();
+  }
+  span.setAttr('auth.logout.server_ok', result.isOk());
+  if (result.isErr()) {
+    span.setAttr(
+      'auth.logout.server_error',
+      result.error[0]?.code ?? 'UNKNOWN_ERROR'
+    );
+  }
+  return true;
+}
+
+/**
+ * Signs this device out of the server and clears what it kept locally. First
+ * nothing may refresh the session: a refresh or a Soup websocket reconnect
+ * (which refreshes) finishing after the server cleared the cookies would put
+ * the signed-out account's back.
+ */
+export async function signOutDevice(): Promise<void> {
+  let results: PromiseSettledResult<void>[];
+  try {
+    await suspendSessionRefresh();
+    closeGraphqlSoupWebSockets();
+    // Both settle before anything resumes: a refresh let through while the
+    // server is still signing out would land after it.
+    results = await Promise.allSettled([
+      clearLocalAuthSession(),
+      endServerSession(),
+    ]);
+  } catch (error) {
+    resumeSessionRefresh();
+    throw error;
+  }
+  const failed = results.find((result) => result.status === 'rejected');
+  if (failed) {
+    // Still signed in here: let the session refresh again.
+    resumeSessionRefresh();
+    throw failed.reason;
+  }
+}
+
 export function useLogout() {
   const analytics = useAnalytics();
   const owner = getOwner();
@@ -223,10 +309,17 @@ export function useLogout() {
     )
       return;
     clearPostLoginRedirect();
+    // Refresh first if the access token is stale: the unregister below may
+    // outlast its time box, and once signing out suspends refreshes, a late
+    // 401 could no longer refresh and retry, leaving this device registered.
+    // Only where something is registered: elsewhere the refresh would only
+    // mint tokens the sign-out discards, and one still under way holds the
+    // sign-out (which waits for it) for up to its 12 s deadline.
+    if (hasPushRegistrations()) await raceTimeout(ensureFreshSession(), 3000);
     // Must run before the session is torn down — the unregister call is
     // authenticated. Time-boxed so a hung request can't block logout.
     await raceTimeout(unregisterPushRegistrationsForLogout(), 3000);
-    await Promise.all([clearLocalAuthSession(), authServiceClient.logout()]);
+    await signOutDevice();
     analytics.track('sign_out');
     analytics.reset();
 

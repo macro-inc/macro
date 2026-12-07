@@ -10,6 +10,13 @@ import type { MergeRecordType } from './mergeRecordType';
  * The records a merge names.
  */
 export interface MergePreviewRequest {
+  /** For a company merge whose review lists `peopleMerges`: whom each
+group keeps, one contact from each group (of several, the lowest id).
+A group left out keeps its default `keep`: someone not archived,
+under the company that stays when the group has someone there, else
+under the first merged company, in the order named, that has someone
+in the group. */
+  keepPeople?: string[];
   /** The kind of record merged. */
   recordType: MergeRecordType;
   /**

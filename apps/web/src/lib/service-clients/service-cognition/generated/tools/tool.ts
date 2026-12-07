@@ -185,7 +185,7 @@ type ToolParserMap = {
   };
   EditPresentation: {
     call: types.EditPresentation;
-    response: types.PresentationEditOutcome;
+    response: types.EditPresentationResponse;
   };
   EditSpreadsheet: {
     call: types.EditSpreadsheet;
@@ -247,9 +247,17 @@ type ToolParserMap = {
     call: types.ImportFromAsana;
     response: types.TrackerImportResponse;
   };
+  ImportFromAttio: {
+    call: types.ImportFromAttio;
+    response: types.AttioImportResponse;
+  };
   ImportFromClickup: {
     call: types.ImportFromClickup;
     response: types.TrackerImportResponse;
+  };
+  ImportFromGoogleDrive: {
+    call: types.ImportFromGoogleDrive;
+    response: types.GoogleDriveImportResponse;
   };
   ImportFromHubspot: {
     call: types.ImportFromHubspot;
@@ -497,6 +505,10 @@ type ToolParserMap = {
   };
   RenameItem: { call: types.RenameItem; response: types.RenameItemResponse };
   RenderCanvas: { call: types.RenderCanvas; response: types.CanvasRender };
+  RenderPresentation: {
+    call: types.RenderPresentation;
+    response: types.RenderPresentationResponse;
+  };
   ResolveComment: {
     call: types.ResolveComment;
     response: types.ResolveCommentResponse;
@@ -779,7 +791,7 @@ const toolParserMap = {
   },
   EditPresentation: {
     call: schemas.EditPresentation,
-    response: schemas.PresentationEditOutcome,
+    response: schemas.EditPresentationResponse,
   },
   EditSpreadsheet: {
     call: schemas.EditSpreadsheet,
@@ -847,9 +859,17 @@ const toolParserMap = {
     call: schemas.ImportFromAsana,
     response: schemas.TrackerImportResponse,
   },
+  ImportFromAttio: {
+    call: schemas.ImportFromAttio,
+    response: schemas.AttioImportResponse,
+  },
   ImportFromClickup: {
     call: schemas.ImportFromClickup,
     response: schemas.TrackerImportResponse,
+  },
+  ImportFromGoogleDrive: {
+    call: schemas.ImportFromGoogleDrive,
+    response: schemas.GoogleDriveImportResponse,
   },
   ImportFromHubspot: {
     call: schemas.ImportFromHubspot,
@@ -1133,6 +1153,10 @@ const toolParserMap = {
     response: schemas.RenameItemResponse,
   },
   RenderCanvas: { call: schemas.RenderCanvas, response: schemas.CanvasRender },
+  RenderPresentation: {
+    call: schemas.RenderPresentation,
+    response: schemas.RenderPresentationResponse,
+  },
   ResolveComment: {
     call: schemas.ResolveComment,
     response: schemas.ResolveCommentResponse,
@@ -1429,7 +1453,7 @@ type ToolDataMap = {
   };
   EditPresentation: {
     call: types.EditPresentation;
-    response: types.PresentationEditOutcome;
+    response: types.EditPresentationResponse;
   };
   EditSpreadsheet: {
     call: types.EditSpreadsheet;
@@ -1491,9 +1515,17 @@ type ToolDataMap = {
     call: types.ImportFromAsana;
     response: types.TrackerImportResponse;
   };
+  ImportFromAttio: {
+    call: types.ImportFromAttio;
+    response: types.AttioImportResponse;
+  };
   ImportFromClickup: {
     call: types.ImportFromClickup;
     response: types.TrackerImportResponse;
+  };
+  ImportFromGoogleDrive: {
+    call: types.ImportFromGoogleDrive;
+    response: types.GoogleDriveImportResponse;
   };
   ImportFromHubspot: {
     call: types.ImportFromHubspot;
@@ -1741,6 +1773,10 @@ type ToolDataMap = {
   };
   RenameItem: { call: types.RenameItem; response: types.RenameItemResponse };
   RenderCanvas: { call: types.RenderCanvas; response: types.CanvasRender };
+  RenderPresentation: {
+    call: types.RenderPresentation;
+    response: types.RenderPresentationResponse;
+  };
   ResolveComment: {
     call: types.ResolveComment;
     response: types.ResolveCommentResponse;

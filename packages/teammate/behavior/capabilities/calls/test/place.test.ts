@@ -7,12 +7,13 @@ import {
   placedTtlMs,
   sweepPlaced,
 } from '../arbiter.ts';
-import { after } from '../config.ts';
+import { after, placedCallId, placedLedgerId } from '../config.ts';
 import { idList, ledger } from '../ledger.ts';
 import {
   askedByMessage,
   askerLine,
   macroPlaceFacts,
+  namesSomeoneElse,
   noAnswerLine,
   type Order,
   openingLine,
@@ -33,7 +34,9 @@ const dee = 'macro|dee@example.com';
 const hour = 3_600_000;
 const now = Temporal.Instant.fromEpochMilliseconds(1_000 * 24 * hour);
 const ago = (ms: number) => after(now, -ms);
-const user = (id: string) => ({ kind: 'user', id }) as const;
+const user = (id: string, agent = false) =>
+  ({ kind: 'user', id, agent }) as const;
+const tod = 'macro|tod@example.com';
 const context = (over: Partial<PlaceContext> = {}): PlaceContext => ({
   me: assistant,
   owner,
@@ -61,6 +64,53 @@ const called = (target: string, before: number, id: string): PlaceRow => ({
 const over = (id: string): PlaceRow => ({ at: now, id, event: 'ended' });
 const channel = (name: string, members: readonly string[]) =>
   ({ kind: 'channel', id: 'c', name, members }) as const;
+
+test("another teammate may be called on the agent's own work, within the agent limits, and never as a chain", () => {
+  expect(mayPlace(request({ target: user(tod, true) }), context())).toEqual({
+    ok: true,
+    rule: 'teammate',
+  });
+  // A person can't have it ring another teammate for them.
+  expect(
+    mayPlace(request({ target: user(tod, true), asked: said(cy) }), context())
+  ).toMatchObject({ ok: false, rule: 'third-party' });
+  // Called by an agent within the hour: no call to another.
+  expect(
+    mayPlace(
+      request({ target: user(tod, true) }),
+      context({ calledByAgentAt: ago(hour / 2) })
+    )
+  ).toMatchObject({ ok: false, rule: 'chain' });
+  expect(
+    mayPlace(
+      request({ target: user(tod, true) }),
+      context({ calledByAgentAt: ago(hour * 2) })
+    )
+  ).toMatchObject({ ok: true, rule: 'teammate' });
+  // A person is still called as before, even right after an agent called.
+  expect(
+    mayPlace(request(), context({ calledByAgentAt: ago(hour / 2) }))
+  ).toMatchObject({ ok: false, rule: 'nobody-asked' });
+  // The same teammate at most once an hour.
+  const once = { ...called(tod, hour / 2, 'a'), agent: true };
+  expect(
+    mayPlace(
+      request({ target: user(tod, true) }),
+      context({ rows: [once, over('a')] })
+    )
+  ).toMatchObject({ ok: false, rule: 'agent-limit' });
+  // Ten agent calls a day, all teammates together, even on the owner's order.
+  const ten = Array.from({ length: 10 }, (_, index) => ({
+    ...called(`macro|agent${index}@example.com`, hour * 2, `t${index}`),
+    agent: true,
+  }));
+  expect(
+    mayPlace(
+      request({ target: user(tod, true), asked: said(owner) }),
+      context({ rows: ten })
+    )
+  ).toMatchObject({ ok: false, rule: 'agent-limit' });
+});
 
 test("the owner's order places the call, past the limits", () => {
   const rows = [
@@ -254,6 +304,12 @@ const then = (event: PlaceRow['event'], callId?: string): PlaceRow => ({
   callId,
 });
 
+test('a placed call seats under its ledger id, and a live call id is not one', () => {
+  expect<string>(placedCallId('p')).toBe('place-p');
+  expect(placedLedgerId(placedCallId('p'))).toBe('p');
+  expect(placedLedgerId('room-1')).toBeNull();
+});
+
 test('pendingPlaced: until a final row; it knows joined and answered, and the room its dial landed in', () => {
   expect(pendingPlaced([queued()])).toMatchObject([
     { id: 'p', joined: false, answered: false },
@@ -264,6 +320,7 @@ test('pendingPlaced: until a final row; it knows joined and answered, and the ro
   ]);
   expect(placedFor(rows, 'place-p')?.id).toBe('p');
   expect(placedFor(rows, 'place-q')).toBeNull();
+  expect(placedFor(rows, 'p')).toBeNull();
   for (const event of ['no_answer', 'ended', 'expired'] as const)
     expect(pendingPlaced([queued(), then(event)])).toEqual([]);
   // A queued row that couldn't be joined isn't a request.
@@ -336,6 +393,7 @@ const rig = (message?: Partial<Order>) => {
   const opened: string[] = [];
   const locks = { taken: 0, released: 0 };
   const ports: PlacePorts = {
+    calledByAgent: async () => undefined,
     me: async () => assistant,
     target: async (who) => user(who),
     channelFor: async (target) => {
@@ -503,6 +561,7 @@ test("Macro's facts: an email or id is a person, a DM channel is the person in i
       opened.push(id);
       return `dm-${id}`;
     },
+    isAgent: async (id) => id === tod,
     message: async () => ({
       author: cy,
       name: 'Cy',
@@ -643,4 +702,37 @@ test("placeCall: a who that's neither a person nor a channel id is refused befor
   expect(outcome).toMatchObject({ ok: false, rule: 'who' });
   expect(looked).toBe(0);
   expect((await rows.read()).at(-1)).toMatchObject({ rule: 'who' });
+});
+
+test('a request to call someone else names them; "call me" and "a call" name nobody', () => {
+  expect(namesSomeoneElse('Please call QA Teammate 2 and plan Thursday.')).toBe(
+    true
+  );
+  expect(namesSomeoneElse('can you ring Bo about the launch?')).toBe(true);
+  expect(namesSomeoneElse('phone them when you can')).toBe(true);
+  expect(namesSomeoneElse('call me when it is done')).toBe(false);
+  expect(namesSomeoneElse('Call me back please')).toBe(false);
+  expect(namesSomeoneElse("let's do a call")).toBe(false);
+  expect(namesSomeoneElse('call now?')).toBe(false);
+});
+
+test("placeCall never rings the one who asked to call someone else: the conversation it was asked in isn't who to call", async () => {
+  const { rows, ports, opened } = rig({
+    author: owner,
+    text: 'Please call QA Teammate 2 and plan a pretend meeting for Thursday.',
+  });
+  expect(
+    await placeCall({ target: owner, reason: 'x', message: asking }, ports)
+  ).toMatchObject({ ok: false, rule: 'someone-else' });
+  expect(opened).toEqual([]);
+  expect((await rows.read())[0]).toMatchObject({
+    event: 'refused',
+    asker: owner,
+    target: owner,
+    rule: 'someone-else',
+  });
+  // The person they named is the call, on the owner's order.
+  expect(
+    await placeCall({ target: dee, reason: 'x', message: asking }, ports)
+  ).toMatchObject({ ok: true, rule: 'owner-order' });
 });

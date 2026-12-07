@@ -1,0 +1,22 @@
+[package]
+edition = "2024"
+name = "favorites_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+entity_access_core = {workspace = true, default-features = false}
+entity_kind = { workspace = true }
+macro_user_id = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+tracing = {workspace = true}
+utoipa = {workspace = true}
+
+[dev-dependencies]
+cowlike = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+uuid = { workspace = true, features = ["v7"] }

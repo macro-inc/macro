@@ -7,6 +7,12 @@ import { Show } from 'solid-js';
 import { type BannerStatus, STATUS_LABELS } from '../core/status';
 
 /**
+ * Keeps a mouse press on the close button from taking the keyboard: the
+ * banner goes away under it, and focus would fall to the page.
+ */
+const keepKeyboard = (event: MouseEvent) => event.preventDefault();
+
+/**
  * The full-width bar across the top of the app while Macro is degraded or
  * down. On touch devices it sits under the status bar, so it pads itself by
  * the top safe area. With `onDismiss`, it shows a close button on the right.
@@ -50,6 +56,7 @@ export function StatusBanner(
             class="shrink-0"
             aria-label={t('common.dismiss')}
             onClick={() => props.onDismiss?.()}
+            onMouseDown={keepKeyboard}
           >
             <XIcon class="size-4" aria-hidden="true" />
           </Button>

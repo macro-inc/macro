@@ -9,8 +9,11 @@ use crate::domain::microsoft::{
     MicrosoftAuthService, MockMicrosoftGrantRepository, MockMicrosoftIdentityProvider,
     OUTLOOK_FLAG, token::MockMicrosoftTokenCipher,
 };
-use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
 use std::sync::Arc;
+use {
+    feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
+    feature_flags_core::fake::FakeFeatureFlags,
+};
 
 #[tokio::test]
 async fn domain_errors_map_to_safe_statuses() {
@@ -115,14 +118,47 @@ async fn providers_offer_outlook_only_when_the_switch_and_the_users_flag_allow()
         )
         .with_connections_enabled(switch)
         .with_feature_flags(configured.then_some(flags));
-        let providers = connection_providers(Some(&service), &user, None, false).await;
+        let providers = connection_providers(
+            Some(&service),
+            &user,
+            None,
+            false,
+            None::<&FakeFeatureFlags>,
+        )
+        .await;
         assert!(providers.gmail);
         assert_eq!(
             providers.outlook, offered,
             "switch {switch}, configured {configured}, load {load:?}"
         );
     }
-    assert!(!connection_providers(None, &user, None, false).await.outlook);
+    assert!(
+        !connection_providers(None, &user, None, false, None::<&FakeFeatureFlags>)
+            .await
+            .outlook
+    );
+}
+
+#[tokio::test]
+async fn an_imap_offer_is_independent_of_microsoft_consent() {
+    let user = MacroUserIdStr::try_from("macro|person@example.com".to_string()).unwrap();
+    let mut flags = FakeFeatureFlags::default();
+    flags.set(
+        user.clone(),
+        Ok(FlagSnapshot::new([(
+            email_types::service::link::IMAP_CONNECTIONS_FLAG.into(),
+            FlagValue::Boolean(true),
+        )])),
+    );
+    let offered = connection_providers(None, &user, None, false, Some(&flags)).await;
+    assert!(offered.imap);
+    assert!(!offered.outlook);
+    flags.set(user.clone(), Err("offline".into()));
+    assert!(
+        !connection_providers(None, &user, None, false, Some(&flags))
+            .await
+            .imap
+    );
 }
 
 #[tokio::test]
@@ -131,7 +167,7 @@ async fn flagged_off_user_gets_404_for_a_new_link_but_can_reconnect() {
     let reconnect = uuid::Uuid::now_v7();
     let mut repo = MockMicrosoftGrantRepository::new();
     repo.expect_connection_facts().times(2).returning(|_, id| {
-        Ok(email::domain::inbox_entitlement::InboxConnectionFacts {
+        Ok(email_core::inbox_entitlement::InboxConnectionFacts {
             professional: true,
             accessible_inboxes: 1,
             reconnecting: id.is_some(),

@@ -253,8 +253,8 @@ const nativeSessionServices = {
   'scheduled-action': SERVER_HOSTS['scheduled-action'],
   'agent-harness': SERVER_HOSTS['agent-harness'],
   preview: SERVER_HOSTS['preview'],
-  // Git remotes for agent workspaces; the app sends no requests to it.
-  'agent-git': undefined,
+  // Agent workspaces' git remotes; the app only mints clone tokens there.
+  'agent-git': SERVER_HOSTS['agent-git'],
 } satisfies Record<keyof Servers, string | undefined>;
 
 /**

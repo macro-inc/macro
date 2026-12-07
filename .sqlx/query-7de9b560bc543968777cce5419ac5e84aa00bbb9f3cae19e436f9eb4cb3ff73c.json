@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT COALESCE(\n                    (SELECT id FROM crm_contacts WHERE id = $1 AND team_id = $2),\n                    (SELECT alias.contact_id FROM crm_contact_aliases AS alias\n                     JOIN crm_contacts AS survivor ON survivor.id = alias.contact_id\n                     WHERE alias.retired_id = $1 AND survivor.team_id = $2)\n                ) AS \"id\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7de9b560bc543968777cce5419ac5e84aa00bbb9f3cae19e436f9eb4cb3ff73c"
+}

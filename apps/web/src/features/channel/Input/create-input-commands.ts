@@ -1,4 +1,5 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import { holdAutomaticReload } from '@core/util/reloadForNewerBuild';
 import { Telemetry } from '@macro-inc/observability';
 import type { Accessor } from 'solid-js';
 import type {
@@ -61,6 +62,10 @@ export function createInputCommands(
         // reset after it then has nothing left to import into the editor.
         deps.clearComposer?.();
         deps.reset();
+        // The message is only in this page now, so this holds automatic
+        // reloads until onSend settles and a failed draft is back. A surface
+        // whose onSend returns before delivery relies on the send's own hold.
+        const releaseReloadHold = holdAutomaticReload();
         try {
           await onSend(current);
           span.setAttr('composer.outcome', 'dispatched');
@@ -81,6 +86,7 @@ export function createInputCommands(
           throw error;
         } finally {
           deps.setIsSending(false);
+          releaseReloadHold();
         }
       });
     },

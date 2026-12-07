@@ -1,10 +1,10 @@
 use super::*;
-use databases::domain::models::{ColumnId, TableId};
-use databases_sql::SqlStatement;
-use databases_sql::toolset::QueryDatabaseResponse;
+use database_sql_runner_core::SqlStatement;
+use database_sql_runner_inbound::toolset::QueryDatabaseResponse;
 use serde_json::json;
 use std::collections::HashMap;
 use uuid::Uuid;
+use {databases_core::models::ColumnId, databases_core::models::TableId};
 
 const GUESTS: TableId =
     TableId::from_uuid(Uuid::from_u128(0x0e11_0000_0000_0000_0000_0000_0000_0001));
@@ -188,7 +188,7 @@ fn sql_schema_receipts_are_decoded_and_report_schema_activity() {
         read_versions: vec![],
         truncated_tables: vec![],
         statement: SqlStatement::Schema {
-            database_id: databases::domain::models::DatabaseId::new(),
+            database_id: databases_core::models::DatabaseId::generate(),
             summary: "Created database".into(),
         },
         summary: "Created database".into(),

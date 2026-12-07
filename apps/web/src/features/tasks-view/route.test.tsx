@@ -35,6 +35,9 @@ import {
   useTasksView,
 } from './tasks-view-context';
 
+vi.mock('@property/tags/drop-deleted-tags', () => ({
+  useDropDeletedTags: () => {},
+}));
 vi.mock('@service-storage/websocket', () => ({
   storageWS: { reconnectIfDisconnected: vi.fn() },
   createWebSocketJob: vi.fn(),
@@ -60,9 +63,13 @@ vi.mock('@components/app/split-layout/layoutUtils', () => ({
 vi.mock('@app/components/view-shell/use-inline-preview-layout', () => ({
   useInlinePreviewLayout: () => () => true,
 }));
+const guard = vi.hoisted(() => ({
+  select: vi.fn((..._args: unknown[]) => true),
+  canSelect: vi.fn((..._args: unknown[]) => true),
+}));
 vi.mock('@components/app/createPreviewSelectionGuard', () => ({
   createPreviewSelectionGuard: () =>
-    Object.assign(() => true, { canSelect: () => true }),
+    Object.assign(guard.select, { canSelect: guard.canSelect }),
 }));
 vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalNotificationSource: () => undefined,
@@ -394,4 +401,78 @@ describe.each([
       }
     }
   );
+});
+
+describe('a task another split already shows', () => {
+  it('hands that split the keyboard for a click or Enter, and keeps it here for a step', async () => {
+    const { router, dispose } = createRoot((dispose) => ({
+      router: createSplitRouter({
+        routes: {
+          definitions: [{ ...tasksSplitRoute, children: [taskDetailRoute] }],
+          defaultRoute: () => ({
+            matches: [{ id: tasksSplitRoute.id, params: {} }],
+          }),
+        },
+        history: createMemoryHistory('/tasks'),
+        paneStore: createMemoryPaneStore(),
+        policy: {
+          placeNewPane: () => ({ insertAt: 0 }),
+          closeAction: () => ({ type: 'keep' }),
+          activate: () => {},
+        },
+      }),
+      dispose,
+    }));
+    let view!: TasksViewContext;
+    const Capture = () => {
+      view = useTasksView();
+      return null;
+    };
+    let unmount = () => {};
+    try {
+      await router.ready;
+      const pane = router.panes()[0]!;
+      ({ unmount } = render(() => (
+        <SplitRouterProvider router={router}>
+          <PaneScope pane={pane}>
+            <TasksViewProvider
+              sourceFactory={() => ({
+                items: () => [],
+                isLoading: () => false,
+                isFetching: () => false,
+                isLoadingMore: () => false,
+                error: () => undefined,
+                refresh: async () => {},
+                hasMore: () => false,
+                loadMore: async () => {},
+                loadMoreGroup: async () => {},
+                sortsSearchResults: false,
+              })}
+            >
+              <Capture />
+            </TasksViewProvider>
+          </PaneScope>
+        </SplitRouterProvider>
+      )));
+      await router.settled();
+
+      view.openTask({ id: 'clicked-task' });
+      expect(guard.canSelect).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: 'clicked-task' }),
+        undefined,
+        { focus: true }
+      );
+
+      view.openTask({ id: 'stepped-task' }, { keepActive: true });
+      expect(guard.canSelect).toHaveBeenLastCalledWith(
+        expect.objectContaining({ id: 'stepped-task' }),
+        undefined,
+        { keepActive: true }
+      );
+    } finally {
+      unmount();
+      router.dispose();
+      dispose();
+    }
+  });
 });

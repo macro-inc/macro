@@ -161,9 +161,10 @@ const fakeMacro = () => {
     unreadable: (yes: boolean) => {
       unreadable = yes;
     },
-    live: async (message: Posted) => {
+    live: async (message: Posted, traceparent?: string) => {
       posted.push(message);
       await handler?.({
+        traceparent,
         target: { type: 'channel', channel },
         metadata: {
           message_id: message.id,
@@ -319,6 +320,40 @@ test('a message both replayed and caught up reaches the agent once, and a reply 
   expect(await nothingWithin(next())).toBe('nothing');
 });
 
+test("a live message carries its poster's trace, a malformed or all-zero one is dropped, and history has none", async () => {
+  const traceparent = `00-${'1'.repeat(32)}-${'2'.repeat(16)}-01`;
+  const backend = fakeMacro();
+  const { next } = listening(backend, { at: '2026-11-19T11:00:00Z' });
+
+  const first = next();
+  await Bun.sleep(10);
+  await backend.live(
+    { id: 'm1', at: '2026-11-19T11:30:00Z', text: 'hi' },
+    traceparent
+  );
+  expect((await first).traceparent).toBe(traceparent);
+
+  const second = next();
+  await backend.live(
+    { id: 'm2', at: '2026-11-19T11:31:00Z', text: 'there' },
+    'not-a-trace'
+  );
+  expect(await second).not.toHaveProperty('traceparent');
+
+  const third = next();
+  await backend.live(
+    { id: 'm2b', at: '2026-11-19T11:31:30Z', text: 'again' },
+    `00-${'0'.repeat(32)}-${'2'.repeat(16)}-01`
+  );
+  expect(await third).not.toHaveProperty('traceparent');
+
+  backend.post({ id: 'm3', at: '2026-11-19T11:32:00Z', text: 'missed' });
+  backend.options()?.onOpen?.(now);
+  const caughtUp = await within(next(), 'm3 was never caught up');
+  expect(caughtUp.entry.id).toBe('m3');
+  expect(caughtUp).not.toHaveProperty('traceparent');
+});
+
 test('the agent is listening only once the stream is open and a round trip worked', async () => {
   const backend = fakeMacro();
   const { chat, next } = listening(backend, undefined);
@@ -335,6 +370,29 @@ test('the agent is listening only once the stream is open and a round trip worke
   backend.options()?.onOpen?.(now);
   await within(chat.listening(), 'never listening');
   expect(backend.meCalls()).toBeGreaterThan(before);
+});
+
+test('a stream that dropped while the computer was hibernated catches up what was posted once it is woken', async () => {
+  const backend = fakeMacro();
+  const { next } = listening(backend, { at: '2026-11-19T11:00:00Z' });
+
+  const first = next();
+  await Bun.sleep(10);
+  backend.options()?.onOpen?.(now);
+  await backend.live({ id: 'before', at: '2026-11-19T11:59:00Z', text: 'hi' });
+  expect((await first).entry.id).toBe('before');
+  backend.options()?.onEventId?.('e1');
+
+  // Hibernated: the stream drops, and a DM is posted while nothing hears it.
+  backend.options()?.onDrop?.(now);
+  backend.post({ id: 'asleep', at: '2026-11-19T12:00:30Z', text: 'wake up' });
+  // That message woke the computer: the stream opens again.
+  backend.options()?.onOpen?.(new Date('2026-11-19T12:01:00Z'));
+  expect(
+    (await within(next(), 'what was posted while hibernated never arrived'))
+      .entry
+  ).toMatchObject({ id: 'asleep', dm: true, text: 'wake up' });
+  expect(await nothingWithin(next())).toBe('nothing');
 });
 
 test('a channel that cannot be read is skipped, and a later catch-up still runs', async () => {

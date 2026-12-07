@@ -40,7 +40,8 @@ export function createEmailInboxSource(
       email_address: inbox.email_address,
       photo_url: inbox.photo_url,
       sendAs: inbox.sendAs,
-      displayName: displayName(inbox.email_address),
+      // An IMAP inbox's saved From name is what recipients see.
+      displayName: inbox.sender_name ?? displayName(inbox.email_address),
       settings: {
         signature: inbox.settings.signature,
         signature_on_replies_forwards:

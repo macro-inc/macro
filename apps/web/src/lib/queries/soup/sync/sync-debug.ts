@@ -4,26 +4,43 @@
  *
  * The run loop (`stream.ts`) and `runCacheSync` (`backfill.ts`) record small
  * events; `reduceSyncDebug` folds them into one state the view reads. The
- * host reports a stream's lanes only when the stream ends, so lane progress
- * moves per stream. Recording never throws into the sync, and with no view
- * open it only folds the event: the signal has no readers.
+ * host reports a stream's lanes only when the stream ends, so these lanes
+ * move per stream; the view reads each lane's saved state from the cache for
+ * the rest (`lane-status.ts`). Recording never throws into the sync, and with
+ * no view open it only folds the event: the signal has no readers.
+ *
+ * Each run is a session, numbered per user across reloads. Its summary and
+ * the last `SYNC_DEBUG_STREAMS` streams are kept in browser storage
+ * (`sync-debug-history.ts`), so a reloaded page and the tabs that do not
+ * lead show what earlier sessions did. Only the latest stored session's tab
+ * writes there, and nothing is recorded without a signed-in session.
  *
  * The state lives at module level, not in a context, because the sync runs
  * in fibers outside any component tree, and only the tab that leads the sync
  * records anything: in another tab the state stays empty.
  */
+
+import { hasLoginCookie } from '@core/util/cookies';
 import type {
   SyncFailure,
   SyncPass,
   SyncRunOutcome,
 } from '@graphql-cache/sync-protocol';
-import { createSignal } from 'solid-js';
+import { createSignal, untrack } from 'solid-js';
 import type { PagedSyncReason } from './policy';
 import type { SyncResumeReason } from './resume';
+import {
+  readSyncDebugHistory,
+  removeSyncDebugHistory,
+  writeSyncDebugHistory,
+} from './sync-debug-history';
 import type { SyncPassOutcome, SyncStop } from './telemetry';
 
 /** Ended streams the view keeps, oldest dropped first. */
 export const SYNC_DEBUG_STREAMS = 50;
+
+/** Sessions whose summary the view keeps, oldest dropped first. */
+export const SYNC_DEBUG_SESSIONS = 20;
 
 /** Characters of a lane's error the view keeps. */
 const LANE_ERROR_CHARS = 200;
@@ -49,24 +66,27 @@ export type SyncDebugLane = {
   error?: string;
 };
 
+export type SyncDebugPassEnd = { at: number; outcome: SyncPassOutcome };
+
 export type SyncDebugPass = {
   pass: SyncPass;
+  /**
+   * The pass's start (its streams' `completedSince`), on the clock the cache
+   * stamps a lane's `completedAt` with: a lane completed since is done in
+   * this pass. A resumed sync keeps it.
+   */
   startedAt: number;
   /** Set when the pass ended; cleared when a resumed sync runs it again. */
-  ended?: { at: number; outcome: SyncPassOutcome };
+  ended?: SyncDebugPassEnd;
   streams: number;
-  /**
-   * A stream of this pass ended `complete`: the server declared every lane
-   * it had left, so `lanes` holds the pass's whole plan. Until then it holds
-   * only the lanes streams have reported.
-   */
-  planKnown: boolean;
-  /** In the order streams first reported them. */
+  /** The lanes its streams reported, in the order they first did. */
   lanes: SyncDebugLane[];
 };
 
 /** One ended stream, as the history lists it. */
 export type SyncDebugStream = {
+  /** The session (`SyncDebugState.run`) that ran it. */
+  session: number;
   pass: SyncPass;
   index: number;
   endedAt: number;
@@ -112,9 +132,44 @@ export type SyncDebugActivity =
       status?: number;
     };
 
+/** What the view shows of a session once it is over, or in another tab. */
+export type SyncDebugSessionSummary = {
+  number: number;
+  /** The tab that ran it (`SYNC_DEBUG_TAB` there). */
+  tab: string;
+  startedAt: number;
+  mode: 'streamed' | 'paged';
+  calendar: boolean;
+  pagedReason?: PagedSyncReason;
+  /** `cache.sync_session` of its streamed sync. */
+  session?: string;
+  passes: Partial<
+    Record<SyncPass, { startedAt: number; ended?: SyncDebugPassEnd }>
+  >;
+  syncedAt?: number;
+  interruptedAt?: number;
+};
+
+/** What browser storage keeps for the view: recent sessions and streams,
+ * oldest first. */
+export type SyncDebugHistory = {
+  sessions: SyncDebugSessionSummary[];
+  streams: SyncDebugStream[];
+};
+
 export type SyncDebugState = {
-  /** Which run this is; events from an earlier run are dropped. */
+  /**
+   * The session's number: each run of the sync is one, counted per user
+   * across reloads. Events from an earlier session are dropped.
+   */
   run: number;
+  /**
+   * The run's key within the tab that runs it, never reused there: events
+   * of an earlier run (another user's, too) are dropped.
+   */
+  key: number;
+  /** The tab that runs it. */
+  tab: string;
   startedAt: number;
   /** Whether this run was asked to stream (the streamed sync flag). */
   streamedFlag: boolean;
@@ -129,8 +184,11 @@ export type SyncDebugState = {
   resumedBy?: SyncResumeReason;
   passes: { first?: SyncDebugPass; second?: SyncDebugPass };
   activity?: SyncDebugActivity;
-  /** The last `SYNC_DEBUG_STREAMS` ended streams, oldest first. */
+  /** The last `SYNC_DEBUG_STREAMS` ended streams, oldest first, earlier
+   * sessions' included. */
   streams: SyncDebugStream[];
+  /** Earlier sessions, oldest first. */
+  earlier: SyncDebugSessionSummary[];
   /** The paged backfill's run, when it runs. */
   paged?: {
     startedAt: number;
@@ -146,7 +204,8 @@ export type SyncDebugRunOutcome = 'complete' | 'interrupted' | 'failed';
 
 /** An event of the current streamed sync, named by its session. */
 type SessionEvent =
-  | { type: 'pass_start'; pass: SyncPass }
+  /** `startedAt`: the pass's start as an ISO time, its `completedSince`. */
+  | { type: 'pass_start'; pass: SyncPass; startedAt: string }
   | { type: 'stream_start'; pass: SyncPass; index: number }
   | {
       type: 'stream_end';
@@ -168,17 +227,27 @@ type SessionEvent =
   | { type: 'resumed'; by: SyncResumeReason }
   | { type: 'pass_end'; pass: SyncPass; outcome: SyncPassOutcome };
 
-/** An event of the current run, named by its number. */
+/** An event of the current run, named by its key. */
 type RunEvent =
   | { type: 'paged_start'; reason: PagedSyncReason }
   | { type: 'paged_end'; outcome: SyncDebugRunOutcome }
   | { type: 'interrupted' };
 
 export type SyncDebugEvent =
-  | { type: 'run'; run: number; streamed: boolean; calendar: boolean }
+  | {
+      type: 'run';
+      /** The session's number. */
+      run: number;
+      key: number;
+      tab: string;
+      streamed: boolean;
+      calendar: boolean;
+      /** What earlier sessions left in browser storage. */
+      history?: SyncDebugHistory;
+    }
   | { type: 'session'; session: string }
   | (SessionEvent & { session: string })
-  | (RunEvent & { run: number });
+  | (RunEvent & { key: number });
 
 const sumLanes = (
   outcome: SyncRunOutcome,
@@ -190,12 +259,14 @@ const sumLanes = (
 
 /** The history entry for a stream that ended with `outcome`. */
 function endedStream(
+  session: number,
   event: Extract<SessionEvent, { type: 'stream_end' }>,
   at: number
 ): SyncDebugStream {
   const { outcome } = event;
   const written = outcome.ok ? outcome.result : outcome.partial;
   const stream: SyncDebugStream = {
+    session,
     pass: event.pass,
     index: event.index,
     endedAt: at,
@@ -259,13 +330,7 @@ function withStreamLanes(
     if (index === -1) lanes.push(lane);
     else lanes[index] = lane;
   }
-
-  const completed = outcome.ok && outcome.result.reason === 'complete';
-  return {
-    ...pass,
-    planKnown: pass.planKnown || completed,
-    lanes,
-  };
+  return { ...pass, lanes };
 }
 
 /** `pass` with the run loop's lane failure counts and skipped lanes. */
@@ -297,7 +362,7 @@ function completedPass(pass: SyncDebugPass): SyncDebugPass {
     (lane): SyncDebugLane =>
       lane.status === 'pending' ? { ...lane, status: 'done' } : lane
   );
-  return { ...pass, lanes, planKnown: true };
+  return { ...pass, lanes };
 }
 
 function sessionEvent(
@@ -308,13 +373,13 @@ function sessionEvent(
   switch (event.type) {
     case 'pass_start': {
       const before = state.passes[event.pass];
+      const startedAt = Date.parse(event.startedAt);
       const pass: SyncDebugPass = before
         ? { ...before, ended: undefined }
         : {
             pass: event.pass,
-            startedAt: at,
+            startedAt: Number.isNaN(startedAt) ? at : startedAt,
             streams: 0,
-            planKnown: false,
             lanes: [],
           };
       return { ...state, passes: { ...state.passes, [event.pass]: pass } };
@@ -339,9 +404,10 @@ function sessionEvent(
 
     case 'stream_end': {
       const pass = state.passes[event.pass];
-      const streams = [...state.streams, endedStream(event, at)].slice(
-        -SYNC_DEBUG_STREAMS
-      );
+      const streams = [
+        ...state.streams,
+        endedStream(state.run, event, at),
+      ].slice(-SYNC_DEBUG_STREAMS);
       const passes = pass
         ? {
             ...state.passes,
@@ -444,13 +510,16 @@ export function reduceSyncDebug(
   if (event.type === 'run') {
     return {
       run: event.run,
+      key: event.key,
+      tab: event.tab,
       startedAt: at,
       streamedFlag: event.streamed,
       calendar: event.calendar,
       mode: event.streamed ? 'streamed' : 'paged',
       resumes: 0,
       passes: {},
-      streams: [],
+      streams: event.history?.streams.slice(-SYNC_DEBUG_STREAMS) ?? [],
+      earlier: event.history?.sessions.slice(-SYNC_DEBUG_SESSIONS) ?? [],
     };
   }
   if (!state) return state;
@@ -463,33 +532,154 @@ export function reduceSyncDebug(
     if (event.session !== state.session) return state;
     return sessionEvent(state, event, at);
   }
-  if (event.run !== state.run) return state;
+  if (event.key !== state.key) return state;
   return runEvent(state, event, at);
 }
 
+/** What the view shows of `state` once its session is over. */
+export function sessionSummary(state: SyncDebugState): SyncDebugSessionSummary {
+  const summary: SyncDebugSessionSummary = {
+    number: state.run,
+    tab: state.tab,
+    startedAt: state.startedAt,
+    mode: state.mode,
+    calendar: state.calendar,
+    passes: {},
+  };
+  if (state.pagedReason) summary.pagedReason = state.pagedReason;
+  if (state.session !== undefined) summary.session = state.session;
+  for (const pass of ['first', 'second'] as const) {
+    const recorded = state.passes[pass];
+    if (!recorded) continue;
+    summary.passes[pass] = {
+      startedAt: recorded.startedAt,
+      ...(recorded.ended ? { ended: recorded.ended } : {}),
+    };
+  }
+  if (state.syncedAt !== undefined) summary.syncedAt = state.syncedAt;
+  if (state.interruptedAt !== undefined)
+    summary.interruptedAt = state.interruptedAt;
+  return summary;
+}
+
+/** What browser storage keeps of `state`: its session after the earlier
+ * ones, and its streams. */
+export function syncDebugHistory(state: SyncDebugState): SyncDebugHistory {
+  return {
+    sessions: [...state.earlier, sessionSummary(state)].slice(
+      -SYNC_DEBUG_SESSIONS
+    ),
+    streams: state.streams,
+  };
+}
+
+/** Events after which the stored history changes. */
+const STORED_EVENTS: ReadonlySet<SyncDebugEvent['type']> = new Set<
+  SyncDebugEvent['type']
+>([
+  'run',
+  'session',
+  'pass_start',
+  'stream_end',
+  'pass_end',
+  'paged_start',
+  'paged_end',
+  'interrupted',
+]);
+
+/** This tab, as stored sessions name it. */
+export const SYNC_DEBUG_TAB = crypto.randomUUID();
+
 const [syncDebug, setSyncDebug] = createSignal<SyncDebugState>();
-let runs = 0;
+/** The user whose sync this tab records, while it records one. */
+let recordingUser: string | undefined;
+/** The last session this tab numbered, for when storage cannot say. */
+let lastRun = 0;
+/** Keys this tab gave its runs, across users. */
+let runKeys = 0;
 
 /** The leader tab's sync, as far as this tab recorded it. */
 export { syncDebug };
 
+/**
+ * Whether a signed-in session runs. A sign-out clears the login marker before
+ * anything else (`clearLocalAuthSession`), so a sync the sign-out restarts or
+ * stops records nothing, and none is stored for the user signing out.
+ */
+const signedIn = () => hasLoginCookie();
+
+/**
+ * Stores `state`'s history for its user. A new run (`claim`) becomes the
+ * latest stored session; any other write goes through only while `state`'s
+ * session still is, so a tab that lost the lead, or another user's run,
+ * never writes over what the session after it stored.
+ */
+function storeHistory(user: string, state: SyncDebugState, claim: boolean) {
+  if (!claim) {
+    const latest = readSyncDebugHistory(user)?.sessions.at(-1);
+    if (latest?.number !== state.run || latest.tab !== state.tab) return;
+  }
+  writeSyncDebugHistory(user, syncDebugHistory(state));
+}
+
 /** Records `event` as happening now. Never throws. */
 export function recordSyncDebug(event: SyncDebugEvent): void {
   try {
-    const at = Date.now();
-    setSyncDebug((state) => reduceSyncDebug(state, event, at));
+    if (!signedIn()) return;
+    // Untracked: the sync records from inside effects, which must not
+    // come to depend on what they record.
+    const before = untrack(syncDebug);
+    const state = reduceSyncDebug(before, event, Date.now());
+    if (state === before) return;
+    setSyncDebug(state);
+    if (state && recordingUser !== undefined && STORED_EVENTS.has(event.type))
+      storeHistory(recordingUser, state, event.type === 'run');
   } catch {
     // The debug view must never affect cache sync.
   }
 }
 
-/** Starts recording a new run of the sync; returns its number for the
- * run's own events. */
+/**
+ * Starts recording a new run of `user`'s sync as the session after the last
+ * one browser storage holds for them; returns the run's key for its own
+ * events. Another user's history is replaced. Without a signed-in session it
+ * records nothing.
+ */
 export function recordSyncDebugRun(
+  user: string,
   streamed: boolean,
   calendar: boolean
 ): number {
-  runs += 1;
-  recordSyncDebug({ type: 'run', run: runs, streamed, calendar });
-  return runs;
+  runKeys += 1;
+  const key = runKeys;
+  try {
+    if (!signedIn()) return key;
+    if (recordingUser !== user) lastRun = 0;
+    recordingUser = user;
+    const history = readSyncDebugHistory(user);
+    const stored = history?.sessions.at(-1)?.number ?? 0;
+    lastRun = Math.max(lastRun, stored) + 1;
+    recordSyncDebug({
+      type: 'run',
+      run: lastRun,
+      key,
+      tab: SYNC_DEBUG_TAB,
+      streamed,
+      calendar,
+      ...(history ? { history } : {}),
+    });
+  } catch {
+    // The debug view must never affect cache sync.
+  }
+  return key;
+}
+
+/** Forgets the recorded sync and its stored history (sign-out, once the
+ * login marker is cleared). Events the stopping sync still records are
+ * dropped. */
+export function clearSyncDebug(): void {
+  recordingUser = undefined;
+  lastRun = 0;
+  setSyncDebug(undefined);
+  removeSyncDebugHistory();
 }

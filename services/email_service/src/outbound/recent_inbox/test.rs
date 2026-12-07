@@ -1,7 +1,7 @@
 use std::cell::Cell;
 
-use email_api_client::domain::models::{MessageWithCalendarParts, RateLimitOrigin};
-use email_api_client::domain::ports::AlwaysAllowRateLimiter;
+use email_api_client_core::models::{MessageWithCalendarParts, RateLimitOrigin};
+use email_api_client_core::ports::AlwaysAllowRateLimiter;
 use serde_json::json;
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
@@ -262,4 +262,56 @@ fn an_outlook_sent_window_dates_mail_by_when_it_was_sent() {
     // Each falls back on the other date when its own is missing.
     assert_eq!(window_date(arrived, None, true), arrived);
     assert_eq!(window_date(None, sent, false), sent);
+}
+
+#[tokio::test]
+async fn unsupported_imap_context_never_calls_the_provider() {
+    let engine = super::super::email_api::imap::fake::FakeImapEngine::new();
+    let db = sqlx::PgPool::connect_lazy("postgres://unused@127.0.0.1:1/unused").unwrap();
+    db.close().await;
+    let gateway = super::super::email_api::imap::ImapMailboxGateway {
+        engine: engine.clone(),
+        class: imap_engine_core::models::OperationClass::Interactive,
+        health: email_outbound::mailbox_pg::PgMailboxSync::new(
+            db,
+            email_core::models::UserProvider::Imap,
+        ),
+    };
+    let mailbox = MailboxKey {
+        link_id: Uuid::now_v7(),
+        sync_generation: 1,
+        grant_generation: 1,
+    };
+    for read in [
+        RecentRead {
+            folder: RecentMailFolder::Sent,
+            limit: 10,
+            since: None,
+        },
+        RecentRead {
+            folder: RecentMailFolder::Inbox,
+            limit: 10,
+            since: Some("2026-11-01T00:00:00Z".parse().unwrap()),
+        },
+        RecentRead {
+            folder: RecentMailFolder::Inbox,
+            limit: 101,
+            since: None,
+        },
+    ] {
+        assert!(matches!(
+            imap_recent_messages(&gateway, mailbox, read).await,
+            Err(RecentInboxReadError::Unsupported)
+        ));
+    }
+    assert!(engine.calls().is_empty());
+    assert_eq!(
+        imap_recent_limit(RecentRead {
+            folder: RecentMailFolder::Inbox,
+            limit: 100,
+            since: None
+        })
+        .unwrap(),
+        100
+    );
 }

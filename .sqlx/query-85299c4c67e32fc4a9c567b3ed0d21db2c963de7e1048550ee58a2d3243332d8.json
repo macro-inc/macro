@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT EXISTS (SELECT 1 FROM \"PdfHighlightAnchor\" WHERE uuid = $1)\n           AND EXISTS (SELECT 1 FROM \"PdfHighlightRect\" WHERE \"pdfHighlightAnchorId\" = $1)\n           AS \"saved!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "saved!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "85299c4c67e32fc4a9c567b3ed0d21db2c963de7e1048550ee58a2d3243332d8"
+}

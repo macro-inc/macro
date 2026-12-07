@@ -17,6 +17,7 @@ const mocks = vi.hoisted(() => ({
     success: vi.fn(() => 7),
     dismiss: vi.fn(),
     failure: vi.fn(),
+    isNewest: vi.fn(() => true),
   },
 }));
 
@@ -104,7 +105,11 @@ describe('useNotificationStackActions', () => {
     expect(mocks.override).toHaveBeenCalledExactlyOnceWith(['n1', 'n2'], true);
     expect(mocks.toast.success).toHaveBeenCalledExactlyOnceWith(
       'Marked as done',
-      expect.anything()
+      expect.objectContaining({ duration: 3_000 })
+    );
+    expect(mocks.toast.success.mock.calls[0]).toHaveProperty(
+      '1.hideOnMobile',
+      true
     );
     expect(mocks.done).toHaveBeenCalledWith(['n1', 'n2']);
 

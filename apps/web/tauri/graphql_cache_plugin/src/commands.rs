@@ -27,7 +27,7 @@ use cache_core::link_patch::{OptimisticLinkPatch, QueryRevalidation};
 use cache_core::meta::Schema;
 use cache_core::query_inspection::{CachedQueryInstance, CachedQueryVariant};
 use cache_core::search::{SearchPage, SearchRequest};
-use cache_core::sync::SyncStartArgs;
+use cache_core::sync::{SyncLaneState, SyncStartArgs};
 use cache_core::{
     engine::HydrationScope,
     people::{
@@ -1019,6 +1019,7 @@ pub async fn graphql_cache_enqueue_optimistic_mutation<R: Runtime>(
     operation_name: Option<String>,
     variables: Option<Variables>,
     data: serde_json::Value,
+    task_dependency_recipe: Option<cache_core::task_dependency::TaskDependencyRecipe>,
     link_patches: Option<Vec<OptimisticLinkPatch>>,
     revalidations: Option<Vec<QueryRevalidation>>,
     identity_bindings: Option<Vec<cache_core::identity::IdentityBinding>>,
@@ -1047,6 +1048,7 @@ pub async fn graphql_cache_enqueue_optimistic_mutation<R: Runtime>(
             lease_expires_at_ms,
             client_metadata,
             uncertain_calendar_event_keys.unwrap_or_default(),
+            task_dependency_recipe,
         )
         .await?;
     emit_ops_affected(
@@ -1461,4 +1463,14 @@ pub async fn graphql_cache_sync_fence(
 ) -> Result<(), String> {
     engine_handle(&state)?.sync_fence(keys).await;
     Ok(())
+}
+
+/// Saved state of every streamed sync lane that has run against this
+/// database, for the app's sync debug view. Only reads, between a run's
+/// frames (`EngineHandle::sync_lane_states`).
+#[tauri::command]
+pub async fn graphql_cache_sync_lanes(
+    state: State<'_, CacheState>,
+) -> Result<Vec<SyncLaneState>, String> {
+    engine_handle(&state)?.sync_lane_states().await
 }

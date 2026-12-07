@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import type { Trace } from '../../../agent/claude.ts';
+import type { Trace } from '../../../agent/trace.ts';
 import { streamOutages } from '../context.ts';
 
 test('each drop of the events stream is a reconnect span that lasts until the stream reopens, with the running count', async () => {

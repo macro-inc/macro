@@ -6,13 +6,11 @@ import { queryClient } from '@queries/client';
 import { connectorKeys } from '@queries/connectors/keys';
 import { type MutationCallbacks, withCallbacks } from '@queries/utils';
 import { scheduledActionClient } from '@service-scheduled-action/client';
-import {
-  type ActionConfiguration,
-  type ActionConfigurationUpdate,
-  type InProgressExecution,
-  RoutineAppsCode,
-  type ScheduledAction,
-} from '@service-scheduled-action/generated/schemas';
+import type { ActionConfiguration } from '@service-scheduled-action/generated/schemas/actionConfiguration';
+import type { ActionConfigurationUpdate } from '@service-scheduled-action/generated/schemas/actionConfigurationUpdate';
+import type { InProgressExecution } from '@service-scheduled-action/generated/schemas/inProgressExecution';
+import { RoutineAppsCode } from '@service-scheduled-action/generated/schemas/routineAppsCode';
+import type { ScheduledAction } from '@service-scheduled-action/generated/schemas/scheduledAction';
 import {
   keepPreviousData,
   queryOptions,

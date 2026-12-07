@@ -1044,9 +1044,7 @@ describe('new routine', () => {
     openNewRoutine();
     expect(screen.queryByRole('button', { name: 'Create routine' })).toBeNull();
     fireEvent.click(
-      await screen.findByRole('button', {
-        name: 'Start a routine from Morning brief',
-      })
+      await screen.findByRole('button', { name: 'Use template Sort my inbox' })
     );
     expect(host.started).toHaveBeenCalledOnce();
     expect(host.create).not.toHaveBeenCalled();
@@ -1055,16 +1053,13 @@ describe('new routine', () => {
     expect(
       screen.getByRole<HTMLInputElement>('textbox', { name: 'Routine name' })
         .value
-    ).toBe('Morning brief');
-    expect(
-      screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Instructions' })
-        .value
-    ).toMatch(/Summarize my day/);
+    ).toBe('Sort my inbox');
+    expect(loadRoutineComposerDraft()?.steps).toMatchObject([{ kind: 'code' }]);
     expect(
       screen.getByRole<HTMLTextAreaElement>('textbox', {
         name: 'Routine description',
       }).value
-    ).toBe('Weekdays at 9, sum up my day');
+    ).toBe('AI labels new email by topic');
   });
 
   it('offers no templates while Macro’s templates are flagged off', async () => {
@@ -1074,7 +1069,7 @@ describe('new routine', () => {
     expect(screen.queryByRole('region', { name: 'Templates' })).toBeNull();
     expect(
       screen.queryByRole('button', {
-        name: 'Start a routine from Morning brief',
+        name: /^Use template /,
       })
     ).toBeNull();
   });
@@ -1180,15 +1175,41 @@ describe('new routine', () => {
     const [page, top] = icons();
     expect(top?.outerHTML).toBe(page?.outerHTML);
     for (const glyph of [page, top]) {
-      expect(
-        glyph?.closest<HTMLElement>('[data-slot="routine-icon"]')?.style.color
-      ).toBe('rgb(229, 72, 77)');
+      // The colour its tile on the page is drawn in, else its own.
+      const painted =
+        glyph?.closest<HTMLElement>('[data-slot="routine-tile"]') ??
+        glyph?.closest<HTMLElement>('[data-slot="routine-icon"]');
+      expect(painted?.style.color).toBe('rgb(229, 72, 77)');
     }
     inputPrompt();
     await addScheduled();
     create();
     await waitFor(() => expect(host.create).toHaveBeenCalledOnce());
     expect(host.create.mock.calls[0][0]).toMatchObject({ appearance: look });
+  });
+
+  it('greys the header tile while Enabled is off, as the list shows it', async () => {
+    startRoutineDraft({
+      ...newRoutineDraft(undefined, {
+        defaultModel: 'claude-sonnet-4-6',
+        codeSteps: false,
+      }),
+      name: 'Bug triage',
+      appearance: { color: 'red' },
+    });
+    await mount();
+    const tile = () =>
+      screen
+        .getByLabelText('Routine name')
+        .closest('header')
+        ?.querySelector<HTMLElement>('[data-slot="routine-tile"]');
+    await waitFor(() => expect(tile()?.style.color).toBe('rgb(229, 72, 77)'));
+    const enabled = screen.getByRole('switch', { name: 'Enabled' });
+    fireEvent.click(enabled);
+    expect(tile()?.style.color).toBe('');
+    expect(tile()?.classList).toContain('text-ink-placeholder');
+    fireEvent.click(enabled);
+    expect(tile()?.style.color).toBe('rgb(229, 72, 77)');
   });
 });
 

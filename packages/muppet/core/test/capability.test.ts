@@ -5,6 +5,7 @@ import {
   module,
   program,
   type Signatures,
+  skill,
   summarize,
 } from '../capability.ts';
 import { codeMode } from '../code.ts';
@@ -26,13 +27,20 @@ const ffmpeg = program({
   docs: 'ffmpeg -i in out',
 });
 
-const catalog: Catalog = { greeting, ffmpeg };
+const logIn = skill({
+  name: 'macro/log-in',
+  version: 3,
+  summary: 'Use when you must sign in to a website.',
+  docs: 'input: { site: string }',
+});
+
+const catalog: Catalog = { greeting, ffmpeg, [logIn.name]: logIn };
 
 const signatures: Signatures = async (file, names) =>
   `signatures of ${names.join(', ')} in ${file}`;
 
 describe('catalog', () => {
-  test('summarizes every capability in one line, a module with its functions', () => {
+  test('summarizes every capability in one line, a module with its functions, and leaves skills out', () => {
     expect(summarize(catalog)).toBe(
       '- greeting (module): Greets people. Functions: greet.\n- ffmpeg (program): Converts media.'
     );
@@ -57,6 +65,12 @@ describe('catalog', () => {
         'import { greet } from "/agent/greeting.ts";',
         'signatures of greet in /agent/greeting.ts',
       ].join('\n\n')
+    );
+  });
+
+  test('describes a skill by its full name', async () => {
+    expect(await docs(catalog, ['macro/log-in'], signatures)).toBe(
+      '## macro/log-in (skill)\nUse when you must sign in to a website.\n\ninput: { site: string }'
     );
   });
 

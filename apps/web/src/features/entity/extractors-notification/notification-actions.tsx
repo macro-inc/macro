@@ -1,10 +1,11 @@
+import { createMarkedDoneNotice } from '@app/features/next-soup/actions/marked-done-notice';
 import { useMaybeSoup } from '@app/features/next-soup/soup-context';
 import { restoreSoupFocus } from '@app/features/next-soup/utils';
+import { t } from '@app/lib/i18n';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
-import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg?component-solid';
 import { Telemetry } from '@macro-inc/observability';
 import type { NotificationStack, UnifiedNotification } from '@notifications';
 import {
@@ -74,11 +75,16 @@ export function useNotificationStackActions(props: NotificationActionsProps) {
     context: MarkStackDoneContext
   ) => {
     const ids = variables.notificationIds;
-    let toastId: number | undefined;
     let disposed = false;
-    const dismiss = () => {
-      if (toastId !== undefined) toast.dismiss(toastId);
-    };
+    const notice = createMarkedDoneNotice(() => {
+      fireAndForget(
+        handle.undo({
+          onError: () => toast.failure(t('entityActions.toastUndoFailed')),
+        }),
+        'notifications'
+      );
+    });
+    const dismiss = notice.dismiss;
 
     const restoreFocus = () => {
       if (props.entityId) soup?.focus.set(props.entityId);
@@ -87,27 +93,7 @@ export function useNotificationStackActions(props: NotificationActionsProps) {
 
     const showToast = () => {
       if (disposed) return;
-      toastId = toast.success('Marked as done', {
-        dismissStyle: 'icon',
-        actionLayout: 'inline',
-        actions: [
-          {
-            label: 'Undo',
-            icon: ArrowCounterClockwise,
-            onClick: () => {
-              fireAndForget(
-                handle.undo({
-                  onError: () => toast.failure('Failed to undo'),
-                }),
-                'notifications'
-              );
-            },
-          },
-        ],
-        duration: 10_000,
-        stack: true,
-        hideOnMobile: true,
-      });
+      notice.show(t('entityActions.toastMarkedDone'));
     };
 
     const stackHandle = pushUndo({
@@ -170,7 +156,7 @@ export function useNotificationStackActions(props: NotificationActionsProps) {
       context?.handle?.dispose();
       context?.rollback();
       context?.finish(false);
-      toast.failure('Failed to mark as done');
+      toast.failure(t('entityActions.toastMarkDoneFailed'));
     },
   }));
 

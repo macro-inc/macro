@@ -138,11 +138,11 @@ it('should rollback on error', async () => {
 
   const cleanup = renderWithClient(TestComponent);
   await mutatePromise;
-  await new Promise((r) => setTimeout(r, 10)); // Wait for rollback
 
-  // Assert cache was restored
-  const items = getItemsFromCache();
-  expect(items).toHaveLength(1);
+  // Assert cache was restored (use waitFor rather than wall-clock sleeps; see FE-77)
+  await waitFor(() => {
+    expect(getItemsFromCache()).toHaveLength(1);
+  });
 
   cleanup();
 });

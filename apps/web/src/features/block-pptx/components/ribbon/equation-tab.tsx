@@ -7,6 +7,7 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import MathOperations from '@icon/system/regular/math-operations.svg';
 import TextAa from '@icon/system/regular/text-aa.svg';
+import TextAlignCenter from '@icon/system/regular/text-align-center.svg';
 import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import {
   BUILT_IN_EQUATIONS,
@@ -22,7 +23,12 @@ import type {
   EquationPicture,
 } from '../../primitives/create-equation-editor';
 import { matchInk } from '../equation-editor';
-import { RibbonGroup, RibbonPopover, RibbonTextButton } from './controls';
+import {
+  RibbonGroup,
+  RibbonPopover,
+  RibbonStack,
+  RibbonTextButton,
+} from './controls';
 
 /** A rendered picture of linear text (the editor caches them). */
 export function EquationThumb(props: {
@@ -71,7 +77,7 @@ export function BuiltInEquations(props: {
 }) {
   return (
     <div
-      class="flex max-h-[60vh] w-80 flex-col gap-0.5 overflow-y-auto"
+      class="flex max-h-[60vh] min-w-80 flex-col gap-0.5 overflow-y-auto"
       data-testid="pptx-equation-builtins"
     >
       <div class="px-1 pt-1 pb-1 font-medium text-ink-muted text-xs">
@@ -105,6 +111,7 @@ function StructureMenu(props: {
 }) {
   return (
     <RibbonPopover
+      large
       label={props.gallery.label}
       text={props.gallery.label}
       icon={<span class="sr-only">{props.gallery.label}</span>}
@@ -149,6 +156,7 @@ export function EquationTab(props: {
     <>
       <RibbonGroup label="Tools">
         <RibbonPopover
+          large
           label="Equation"
           text="Equation"
           icon={<MathOperations class="size-3.5" />}
@@ -166,33 +174,36 @@ export function EquationTab(props: {
             />
           )}
         </RibbonPopover>
-        <RibbonTextButton
-          aria-label="Linear format"
-          tooltip="Edit the equation as linear (LaTeX) text"
-          data-testid="pptx-equation-linear"
-          disabled={props.readonly}
-          onClick={() => eq.reveal(true)}
-        >
-          <TextAa />
-          Linear
-        </RibbonTextButton>
-        <RibbonTextButton
-          aria-label="Display"
-          tooltip="Put the equation on its own line (display) or inline"
-          aria-pressed={eq.display()}
-          class={eq.display() ? 'bg-accent-bg text-accent' : undefined}
-          data-testid="pptx-equation-display-toggle"
-          disabled={props.readonly}
-          onClick={() => {
-            eq.reveal();
-            eq.setDisplay(!eq.display());
-          }}
-        >
-          Display
-        </RibbonTextButton>
+        <RibbonStack>
+          <RibbonTextButton
+            aria-label="Linear format"
+            tooltip="Edit the equation as linear (LaTeX) text"
+            data-testid="pptx-equation-linear"
+            disabled={props.readonly}
+            onClick={() => eq.reveal(true)}
+          >
+            <TextAa class="size-4" />
+            Linear
+          </RibbonTextButton>
+          <RibbonTextButton
+            aria-label="Display"
+            tooltip="Put the equation on its own line (display) or inline"
+            aria-pressed={eq.display()}
+            data-testid="pptx-equation-display-toggle"
+            disabled={props.readonly}
+            onClick={() => {
+              eq.reveal();
+              eq.setDisplay(!eq.display());
+            }}
+          >
+            <TextAlignCenter />
+            Display
+          </RibbonTextButton>
+        </RibbonStack>
       </RibbonGroup>
       <RibbonGroup label="Symbols">
         <RibbonPopover
+          large
           label="Symbols"
           text="Symbols"
           icon={<span class="text-sm leading-none">±∞</span>}

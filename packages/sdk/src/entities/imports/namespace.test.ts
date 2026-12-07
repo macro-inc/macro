@@ -157,6 +157,38 @@ describe('ImportNamespace', () => {
     expect(requests).toEqual([]);
   });
 
+  test('recordImported refuses a Google Drive item, which only the reviewed import writes', async () => {
+    const { client, requests } = importsClient();
+
+    await expect(
+      new ImportNamespace(client).recordImported(
+        {
+          source: 'google_drive',
+          foreignId: '1DocPlan00000000001',
+          metadata: {},
+        },
+        Task.byId(client, 'task-1'),
+      ),
+    ).rejects.toThrow(
+      'A google_drive import is recorded only by the reviewed Google Drive import',
+    );
+    expect(requests).toEqual([]);
+  });
+
+  test('recordImported refuses an Attio record, which only the reviewed import writes', async () => {
+    const { client, requests } = importsClient();
+
+    await expect(
+      new ImportNamespace(client).recordImported(
+        { source: 'attio', foreignId: 'w:companies:r', metadata: {} },
+        Task.byId(client, 'task-1'),
+      ),
+    ).rejects.toThrow(
+      'An attio import is recorded only by the reviewed Attio import',
+    );
+    expect(requests).toEqual([]);
+  });
+
   test('recordImported refuses a ClickUp task, which only the reviewed import writes', async () => {
     const { client, requests } = importsClient();
 

@@ -1,8 +1,9 @@
 import { t } from '@app/lib/i18n';
 import { ScopedPortal } from '@core/component/ScopedPortal';
 import { Popover } from '@kobalte/core/popover';
-import { Button } from '@ui';
+import { Button, MenuLayer } from '@ui';
 import { type JSX, Show } from 'solid-js';
+import { closeMenuWithoutCreatingEvent } from '../../utils/open-event-outside-press';
 import { MonthYearPicker, type MonthYearPickerProps } from './MonthPicker';
 
 export type MonthYearPickerPopoverProps = Omit<
@@ -40,34 +41,37 @@ export function MonthYearPickerPopover(props: MonthYearPickerPopoverProps) {
       </Popover.Trigger>
       <Show when={props.open}>
         <ScopedPortal scope="local">
-          <Popover.Content
-            class="menu-surface z-action-menu w-74 max-w-[calc(100vw-1rem)] p-3"
-            onOpenAutoFocus={(event) => event.preventDefault()}
-            onEscapeKeyDown={(event) => event.preventDefault()}
-          >
-            <Popover.Title class="sr-only">
-              {t('calendar.chooseMonth')}
-            </Popover.Title>
-            <MonthYearPicker
-              value={props.value}
-              today={props.today}
-              initialFocus={props.focusGoToDate ? 'goToDate' : 'month'}
-              showGoToDateHotkey={props.showGoToDateHotkey}
-              onCancel={close}
-              onChange={(date) => {
-                close();
-                props.onChange(date);
-              }}
-              onGoToDate={(date) => {
-                close();
-                props.onGoToDate?.(date);
-              }}
+          <MenuLayer>
+            <Popover.Content
+              class="menu-surface z-action-menu w-74 max-w-[calc(100vw-1rem)] p-3"
+              onOpenAutoFocus={(event) => event.preventDefault()}
+              onEscapeKeyDown={(event) => event.preventDefault()}
+              onPointerDownOutside={closeMenuWithoutCreatingEvent}
             >
-              <MonthYearPicker.Header />
-              <MonthYearPicker.Grid />
-              <MonthYearPicker.Footer />
-            </MonthYearPicker>
-          </Popover.Content>
+              <Popover.Title class="sr-only">
+                {t('calendar.chooseMonth')}
+              </Popover.Title>
+              <MonthYearPicker
+                value={props.value}
+                today={props.today}
+                initialFocus={props.focusGoToDate ? 'goToDate' : 'month'}
+                showGoToDateHotkey={props.showGoToDateHotkey}
+                onCancel={close}
+                onChange={(date) => {
+                  close();
+                  props.onChange(date);
+                }}
+                onGoToDate={(date) => {
+                  close();
+                  props.onGoToDate?.(date);
+                }}
+              >
+                <MonthYearPicker.Header />
+                <MonthYearPicker.Grid />
+                <MonthYearPicker.Footer />
+              </MonthYearPicker>
+            </Popover.Content>
+          </MenuLayer>
         </ScopedPortal>
       </Show>
     </Popover>

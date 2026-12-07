@@ -16,3 +16,19 @@ query RecoverEmailThreadFolderRow($threadId: ID!) {
 		}
 	}
 }
+
+# What a Trash takes out of a thread's Mail membership, read before it so its
+# Undo can put the thread back at once.
+fragment EmailTrashRestoreFields on GraphqlSoupEmailThread {
+	__typename
+	id
+	cacheProjection
+	inboxVisible
+	isSignal
+	latestInboundMessageTs
+	latestNonSpamMessageTs
+	latestOutboundMessageTs
+	mailAllPreview { __typename id }
+	mailDraftPreview { __typename id }
+	mailSentPreview { __typename id }
+}

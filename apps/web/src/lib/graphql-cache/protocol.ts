@@ -1,3 +1,4 @@
+import type { TaskDependencyRecipe } from './authority.generated';
 /** Explicit local entities resolved atomically from a committed mutation response. */
 export type IdentityBindingWire = {
   deleteRecord?: boolean;
@@ -994,6 +995,7 @@ export type CacheRequest = {
       operationName?: string;
       variables?: Record<string, unknown>;
       data: unknown;
+      taskDependencyRecipe?: TaskDependencyRecipe;
       linkPatches?: OptimisticLinkPatchWire[];
       revalidations?: QueryRevalidationWire[];
       clientMetadata?: Record<string, unknown>;
@@ -1102,6 +1104,8 @@ export type CacheRequest = {
    */
   | { kind: 'sync-stop'; run?: number }
   | { kind: 'sync-fence'; keys: string[] }
+  /** Every lane's saved state (`SyncLaneState[]`), for the sync debug view. */
+  | { kind: 'sync-lanes' }
 );
 
 /** Stable machine-readable cache RPC rejection codes. */

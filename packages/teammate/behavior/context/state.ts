@@ -10,10 +10,14 @@ import type { StatePaths } from '@macro-inc/muppet/core/state';
  *   Kept apart so it can move to another store later.
  * - run: never committed, volatile. Queues, cursors, locks, per-run records.
  * - log: never committed. Logs and recordings, pruned.
- * - jobs: committed. The library's record of the jobs the agent hands
- *   itself, one digest per job (`capabilities/jobs/digest.ts`), which Macro
- *   indexes from the repository for the owner's dashboard. Only the library
+ * - jobs: committed. The library's own records about jobs (the wakes
+ *   digest) and a tests digest (`tests/<day>.jsonl`,
+ *   `capabilities/jobs/tests.ts`) of each check land ran. Only the library
  *   writes it; it has no owners.
+ *
+ * The jobs themselves are not state: each is a page of its own,
+ * `.jobs/<id>.md` at the top of the repository (`capabilities/jobs/file.ts`),
+ * which Macro indexes for the owner's dashboard.
  *
  * Each capability or area has its own directory in each bucket, which only
  * it writes. `capability` is its memory directory, and `shared` is the
@@ -26,8 +30,10 @@ export type State = StatePaths & {
   readonly log: (owner: string) => string;
   /** A file in the shared memory, e.g. `notes.md`. */
   readonly sharedFile: (name: string) => string;
-  /** The job digests' directory. */
+  /** The library's records about jobs (`state/jobs`): the wakes digest. */
   readonly jobs: string;
+  /** The jobs, one file each: `.jobs/` at the top of the repository. */
+  readonly jobFiles: string;
 };
 
 export const buckets = {
@@ -43,6 +49,7 @@ export type Bucket = keyof typeof buckets;
 const stateDirectory = 'state';
 const sharedDirectory = 'shared';
 const jobsDirectory = 'jobs';
+const jobFilesDirectory = '.jobs';
 
 export const state = ({
   root,
@@ -63,5 +70,6 @@ export const state = ({
     run: bucket('run'),
     log: bucket('log'),
     jobs: join(root, stateDirectory, jobsDirectory),
+    jobFiles: join(root, jobFilesDirectory),
   };
 };

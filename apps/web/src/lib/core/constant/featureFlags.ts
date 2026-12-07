@@ -117,6 +117,15 @@ export function isFeatureEnabled(flag: Flag): boolean {
 }
 
 /**
+ * Imperative snapshot that tells "off" from "not answered yet": `undefined`
+ * until PostHog has an answer for the flag. Env/`default` override wins.
+ */
+export function featureFlagAnswer(flag: RemoteFlag): boolean | undefined {
+  if (flag.override !== undefined) return flag.override;
+  return analytics.posthog.isFeatureEnabled(flag.key);
+}
+
+/**
  * Shows the SQL behind database answers and tool results. Off everywhere;
  * turn on locally with VITE_SHOW_DATABASE_SQL=true.
  */
@@ -155,6 +164,17 @@ export const enableDesktopTabs = defineFlag({
 export const enableAgentTeammates = defineFlag({
   key: 'enable-agent-teammates',
   env: 'ENABLE_AGENT_TEAMMATES',
+  default: DEV_MODE_ENV || undefined,
+});
+
+/**
+ * The teammate sidebar's People pane: who an agent teammate knows, read from
+ * its computer through the harness for its owner. The harness checks the
+ * same key (`crates/platform/config/feature_flags`) and answers 404 when it is off.
+ */
+export const enableTeammatePeople = defineFlag({
+  key: 'enable-teammate-people',
+  env: 'ENABLE_TEAMMATE_PEOPLE',
   default: DEV_MODE_ENV || undefined,
 });
 
@@ -201,6 +221,18 @@ export const enableFirstPromptOnCreate = defineFlag({
 export const enableGantt = defineFlag({
   key: 'enable-gantt',
   env: 'ENABLE_GANTT',
+  default: LOCAL_ONLY || undefined,
+});
+
+/**
+ * Redesigned Drive workspace (unified My Drive hierarchy, List/Grid/Columns
+ * views, inline rename and folder creation, Shared with me provenance, Trash,
+ * and undoable moves/deletes). Visible in local previews; deployed apps defer
+ * to PostHog. Override with VITE_ENABLE_DRIVE_REDESIGN.
+ */
+export const enableDriveRedesign = defineFlag({
+  key: 'enable-drive-redesign',
+  env: 'ENABLE_DRIVE_REDESIGN',
   default: LOCAL_ONLY || undefined,
 });
 
@@ -541,10 +573,41 @@ export const enableTimeTracking = defineFlag({
   default: onInDev,
 });
 
+/**
+ * Google Drive's reviewed import (`ImportFromGoogleDrive`): its Drive row in
+ * the files import dialog runs the Drive importer instead of the agent-led
+ * import. Off everywhere, dev included, until it has been proven on a real
+ * Drive; PostHog decides, and the backend refuses `ImportFromGoogleDrive` and
+ * reports Drive's agent-led import under the same key.
+ */
+export const enableGoogleDriveImport = defineFlag({
+  key: 'enable-google-drive-import',
+  env: 'ENABLE_GOOGLE_DRIVE_IMPORT',
+});
+
+/**
+ * The Attio CRM import: its row in the CRM import dialog and its import
+ * action. Off everywhere, dev included, until the REST reader is proved
+ * against a real Attio workspace; PostHog decides. The rollout gates the
+ * catalog row here and the importer, which refuses `ImportFromAttio` under the
+ * same key; the connectors endpoint's `importAvailable` reports only whether
+ * the user's connection can be imported from, whatever the flag.
+ */
+export const enableAttioImport = defineFlag({
+  key: 'enable-attio-import',
+  env: 'ENABLE_ATTIO_IMPORT',
+});
+
 /** Task-composer template selection, authoring, and saved-draft recovery. */
 export const enableTaskTemplates = defineFlag({
   key: 'enable-task-templates',
   env: 'ENABLE_TASK_TEMPLATES',
+  default: onInDev,
+});
+
+export const enableProjectTemplates = defineFlag({
+  key: 'enable-project-templates',
+  env: 'ENABLE_PROJECT_TEMPLATES',
   default: onInDev,
 });
 
@@ -563,6 +626,15 @@ export const enableEmailWideSearch = defineFlag({
 export const enableEmailFocus = defineFlag({
   key: 'enable-email-focus',
   env: 'ENABLE_EMAIL_FOCUS',
+  default: onInDev,
+});
+
+// Draft reply in Mail: a thread's reply row writes an AI reply to its latest
+// message as a saved draft, and Settings → Email can have Focus threads
+// drafted ahead of time. The email service reads the same flag per person.
+export const enableEmailDraftReply = defineFlag({
+  key: 'enable-email-draft-reply',
+  env: 'ENABLE_EMAIL_DRAFT_REPLY',
   default: onInDev,
 });
 
@@ -677,6 +749,16 @@ export const enableCalendarTeamOoo = defineFlag({
   default: onInDev,
 });
 
+// Tasks on the calendar: the side panel's Tasks section (my open tasks, soonest
+// due first) and a flag on each task's due day in the all-day row, month and
+// agenda. Purely additive: when off, the section never mounts and no task
+// query is issued. Read together with enable-task-start-date.
+export const enableCalendarTasks = defineFlag({
+  key: 'enable-calendar-tasks',
+  env: 'ENABLE_CALENDAR_TASKS',
+  default: onInDev,
+});
+
 // Read-only team calendar projections; the server separately controls rollout.
 export const enableCalendarTeamSharing = defineFlag({
   key: 'enable-calendar-team-sharing',
@@ -759,6 +841,16 @@ export const enableChannelNotificationSettings = defineFlag({
   default: onInDev,
 });
 
+// Notification settings for one agent session (Everything, Only when it
+// needs me, Custom, Nothing) in its row, title and phone menus. On in
+// development; deployed environments defer to PostHog. Override with
+// VITE_ENABLE_AGENT_SESSION_NOTIFICATION_SETTINGS.
+export const enableAgentSessionNotificationSettings = defineFlag({
+  key: 'enable-agent-session-notification-settings',
+  env: 'ENABLE_AGENT_SESSION_NOTIFICATION_SETTINGS',
+  default: onInDev,
+});
+
 // Opt-in vertical resizing for desktop Chat sections. Keep it off in development
 // too so sections use their natural height unless PostHog or a local override enables it.
 export const enableChatSidebarSectionResize = defineFlag({
@@ -837,18 +929,8 @@ export const enableAgentNotifications = defineFlag({
   default: LOCAL_ONLY || undefined,
 });
 
-// The unified notifications view: the /notifications route (redirects to Home
-// when off), the rail bell, its go-to hotkey, and the mobile dock bell's
-// target. PostHog-gated with a dev-mode default; override with
-// VITE_ENABLE_UNIFIED_NOTIFICATIONS.
-export const enableUnifiedNotifications = defineFlag({
-  key: 'enable-unified-notifications',
-  env: 'ENABLE_UNIFIED_NOTIFICATIONS',
-  default: onInDev,
-});
-
 // Keep navigation numbers off in every environment while unread counts are
-// being investigated. Unified unread dots continue to use the subscription.
+// being investigated. Unread dots continue to use the subscription.
 export const enableNavigationUnreadCounts = defineFlag({
   env: 'ENABLE_NAVIGATION_UNREAD_COUNTS',
   default: false,
@@ -857,14 +939,6 @@ export const enableNavigationUnreadCounts = defineFlag({
 // Agents home: pending updates from coding agents shown as a stack under the
 // new-chat composer, and the Open PRs section in the Agents sidebar.
 // Override with VITE_ENABLE_AGENT_UPDATES.
-// Work: what an account registered as its work, in DMs with agent accounts and
-// in calls.
-export const enableAgentWork = defineFlag({
-  key: 'enable-agent-work',
-  env: 'ENABLE_AGENT_WORK',
-  default: onInDev,
-});
-
 export const enableAgentUpdates = defineFlag({
   key: 'enable-agent-updates',
   env: 'ENABLE_AGENT_UPDATES',
@@ -901,8 +975,8 @@ export const enableCodexAgents = defineFlag({
 });
 
 // Macro's built-in routine templates (Sort my inbox, Morning brief, ...): the
-// strip above the routines list and New routine's Templates section. Not
-// shared templates, which follow enable-routine-sharing.
+// desktop preview, Discover library, and New routine's Templates section.
+// Shared templates follow enable-routine-sharing.
 export const enableRoutineStarterTemplates = defineFlag({
   key: 'enable-routine-starter-templates',
   env: 'ENABLE_ROUTINE_STARTER_TEMPLATES',
@@ -992,6 +1066,30 @@ export const enablePptxEditor = defineFlag({
 });
 
 /**
+ * New shared presentations share slide text as rich text (collaborative
+ * format 2), so people typing in one text box merge character by character.
+ * Every version of the app since this flag reads format 2; nothing writes
+ * it while this is off. Off everywhere, dev included, until the reading
+ * versions are deployed and older tabs have aged out (format-1-only tabs
+ * refuse format-2 presentations rather than misread them).
+ */
+export const officeCrdtPptxText = defineFlag({
+  key: 'office-crdt-pptx-text',
+  env: 'OFFICE_CRDT_PPTX_TEXT',
+});
+
+/**
+ * New PowerPoint presentations from the create menus (Launcher, a project's
+ * New menu, and the mobile create sheet). Needs the editor too. Off by
+ * default everywhere, dev included, until the blank-deck flow is ready to
+ * show: PostHog decides; `VITE_ENABLE_PPTX_CREATE=true` turns it on locally.
+ */
+export const enablePptxCreate = defineFlag({
+  key: 'enable-pptx-create',
+  env: 'ENABLE_PPTX_CREATE',
+});
+
+/**
  * The in-browser Photoshop editor (`block-psd`). Off shows uploaded `.psd`
  * and `.psb` files for download only, and hides creating them. On in dev;
  * deployed environments follow PostHog.
@@ -1025,6 +1123,18 @@ export const enableAiEditor = defineFlag({
 });
 
 /**
+ * Slides (`block-canvas`): New deck in the create menus, a canvas's Slides
+ * view, and importing Claude decks. Off keeps a canvas on its board, as
+ * before, and refuses deck imports; Claude design canvases still import. On
+ * in dev; deployed environments follow PostHog.
+ */
+export const enableSlides = defineFlag({
+  key: 'enable-slides',
+  env: 'ENABLE_SLIDES',
+  default: onInDev,
+});
+
+/**
  * Automatic in-app feature tours on desktop views (`features/tours`). Follows
  * PostHog everywhere, including the local dev server; set
  * VITE_ENABLE_IN_APP_TOURS=true to turn tours on locally.
@@ -1043,6 +1153,18 @@ export const enableInAppTours = defineFlag({
 export const enableWhatsappLinked = defineFlag({
   key: 'enable-whatsapp-linked',
   env: 'ENABLE_WHATSAPP_LINKED',
+});
+
+/**
+ * Asks iOS app users for an App Store rating after a successful action
+ * (`lib/core/mobile/appReview.ts`). Off in dev too, until PostHog turns it
+ * on: Apple shows the prompt at most three times a year, so an ask spent on
+ * a development build is one a real moment can't use. Override locally with
+ * VITE_ENABLE_IOS_APP_REVIEW_PROMPT=true.
+ */
+export const enableIosAppReviewPrompt = defineFlag({
+  key: 'enable-ios-app-review-prompt',
+  env: 'ENABLE_IOS_APP_REVIEW_PROMPT',
 });
 
 /**
@@ -1077,4 +1199,28 @@ export const enableAsanaImport = defineFlag({
 export const enableClickupImport = defineFlag({
   key: 'enable-clickup-import',
   env: 'ENABLE_CLICKUP_IMPORT',
+});
+
+/**
+ * A task or project date without a time, held at 00:00 UTC, is that calendar
+ * day for every viewer: the app reads it as that day, writes whole days that
+ * way, and sends its time zone so lists compare them by the viewer's day. Off
+ * keeps today's instants.
+ */
+export const enableWholeDayDates = defineFlag({
+  key: 'enable-whole-day-dates',
+  env: 'ENABLE_WHOLE_DAY_DATES',
+  default: onInDev,
+});
+
+/**
+ * The third-party integrations outage notice, on Agents and at the top of
+ * Settings → Integrations, while our main connector provider (Pipedream) is
+ * down. Off by default everywhere, dev
+ * included, so PostHog alone turns it on and off without a deploy. Override
+ * locally with VITE_PIPEDREAM_OUTAGE_BANNER=true.
+ */
+export const pipedreamOutageBanner = defineFlag({
+  key: 'pipedream-outage-banner',
+  env: 'PIPEDREAM_OUTAGE_BANNER',
 });

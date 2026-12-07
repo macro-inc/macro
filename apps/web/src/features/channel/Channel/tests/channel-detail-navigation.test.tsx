@@ -1,9 +1,5 @@
 import { createBlockOrchestrator } from '@core/orchestrator';
 import type { DirectoryChannel } from '@queries/channel/directory-core';
-import {
-  directoryChannel,
-  directoryParticipant,
-} from '@queries/channel/tests/directory-channel';
 import { cleanup, render } from '@solidjs/testing-library';
 import {
   type Accessor,
@@ -23,7 +19,6 @@ const mocks = vi.hoisted(() => ({
   joinRequested: false,
   native: false,
   channel: undefined as DirectoryChannel | undefined,
-  dmWork: [] as { direct: boolean; members: readonly string[] }[],
   restoredMessages: [] as unknown[],
   entryState: undefined as Record<string, unknown> | undefined,
   navigationCause: 'fresh',
@@ -33,24 +28,19 @@ const mocks = vi.hoisted(() => ({
 }));
 
 const analytics = vi.hoisted(() => ({ pageView: vi.fn(), track: vi.fn() }));
-vi.mock('@app/features/agent-work/views/dm-work', () => ({
-  DmWorkProvider: (props: {
-    isDirectMessage: boolean;
-    participantIds: readonly string[];
-    children: unknown;
-  }) => {
-    createComputed(() =>
-      mocks.dmWork.push({
-        direct: props.isDirectMessage,
-        members: props.participantIds,
-      })
-    );
-    return props.children;
-  },
-  DmWorkPanel: () => null,
-  DmWorkToggle: () => null,
+// None of these conversations is a DM with an agent teammate.
+vi.mock('@app/features/teammate-sidebar/context/teammate-sidebar', () => ({
+  useTeammateSidebar: () => undefined,
 }));
-
+vi.mock('@app/features/teammate-sidebar/views/teammate-header-face', () => ({
+  TeammateHeaderFace: (props: { children: unknown }) => props.children,
+}));
+vi.mock('@app/features/teammate-sidebar/views/teammate-sidebar', () => ({
+  TeammateSidebarProvider: (props: { children: unknown }) => props.children,
+  TeammateSidebarFrame: (props: { children: unknown }) => props.children,
+  TeammateSidebarToggle: () => null,
+  useDmTeammate: () => () => undefined,
+}));
 vi.mock('@app/lib/analytics/analytics-context', () => ({
   useAnalytics: () => analytics,
 }));
@@ -190,7 +180,6 @@ beforeEach(() => {
   mocks.joinRequested = false;
   mocks.native = false;
   mocks.channel = undefined;
-  mocks.dmWork.length = 0;
   mocks.restoredMessages.length = 0;
   mocks.entryState = undefined;
   mocks.navigationCause = 'fresh';
@@ -199,33 +188,6 @@ beforeEach(() => {
   mocks.callTabIds.length = 0;
 });
 afterEach(cleanup);
-
-describe('channel detail DM work', () => {
-  // The REST list counted a DM's bot among its participants, and DM Work
-  // decides whose work to show from every member; the directory keeps bots
-  // apart, so the detail adds them back.
-  it('hands DM Work every member of the DM, its bot included', () => {
-    mocks.channel = directoryChannel(CHANNEL_ID, {
-      channelType: 'direct_message',
-      participants: [directoryParticipant('viewer')],
-      botParticipants: [
-        {
-          botId: 'agent-bot',
-          role: 'member',
-          joinedAt: '2026-11-01T00:00:00+00:00',
-          leftAt: null,
-        },
-      ],
-    });
-    render(() => (
-      <ChannelDetail channelId={CHANNEL_ID}>{() => null}</ChannelDetail>
-    ));
-    expect(mocks.dmWork.at(-1)).toEqual({
-      direct: true,
-      members: ['viewer', 'bot|agent-bot'],
-    });
-  });
-});
 
 describe('channel detail navigation', () => {
   it('counts one open per channel shown', async () => {

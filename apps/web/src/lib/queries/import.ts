@@ -201,7 +201,15 @@ export function useCancelNotionImportMutation() {
 }
 
 function workspaceImportReportQueryOptions(
-  source: 'notion' | 'linear' | 'jira' | 'hubspot' | 'asana' | 'clickup'
+  source:
+    | 'notion'
+    | 'linear'
+    | 'jira'
+    | 'hubspot'
+    | 'attio'
+    | 'asana'
+    | 'clickup'
+    | 'google_drive'
 ) {
   return queryOptions({
     queryKey: importKeys.workspace(source).queryKey,
@@ -214,7 +222,14 @@ function workspaceImportReportQueryOptions(
 /** A reviewed workspace report, isolated by source and refreshed on pushes. */
 export function useWorkspaceImportReportQuery(
   source: Accessor<
-    'notion' | 'linear' | 'jira' | 'hubspot' | 'asana' | 'clickup'
+    | 'notion'
+    | 'linear'
+    | 'jira'
+    | 'hubspot'
+    | 'attio'
+    | 'asana'
+    | 'clickup'
+    | 'google_drive'
   >
 ) {
   createConnectionWebsocketEffect((message) => {
@@ -232,7 +247,14 @@ export function useWorkspaceImportReportQuery(
 /** Cancel only the workspace source displayed by this review. */
 export function useCancelWorkspaceImportMutation(
   source: Accessor<
-    'notion' | 'linear' | 'jira' | 'hubspot' | 'asana' | 'clickup'
+    | 'notion'
+    | 'linear'
+    | 'jira'
+    | 'hubspot'
+    | 'attio'
+    | 'asana'
+    | 'clickup'
+    | 'google_drive'
   >
 ) {
   return useMutation(() => ({

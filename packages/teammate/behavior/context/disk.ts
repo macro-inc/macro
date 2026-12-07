@@ -3,6 +3,11 @@ import type { z } from 'zod';
 
 /** The filesystem, injected. A superset of lib's `Files`. */
 export type Disk = Files & {
+  /**
+   * Creates the file only if nothing is at the path, atomically: of two
+   * processes creating one path, exactly one gets true.
+   */
+  readonly create: (path: string, text: string) => Promise<boolean>;
   /** Adds to the end of the file, creating it and its directory if needed. */
   readonly append: (path: string, text: string) => Promise<void>;
   /** Removes a file or a directory and everything in it. Nothing happens if it isn't there. */

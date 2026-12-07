@@ -1,4 +1,7 @@
+import { t } from '@app/lib/i18n';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { TextField } from '@ui';
+import { keepTitleOnOneLine } from './title-input';
 
 /** The event title field shared by full and embedded event composers. */
 export function EventTitleInput(props: {
@@ -19,8 +22,11 @@ export function EventTitleInput(props: {
         rows={1}
         autoResize
         submitOnEnter
-        placeholder="New event"
-        aria-label="Title"
+        enterkeyhint={isTouchDevice() ? 'done' : undefined}
+        aria-multiline="false"
+        onBeforeInput={keepTitleOnOneLine}
+        placeholder={t('calendar.addTitle')}
+        aria-label={t('calendar.composerTitle')}
         autofocus={props.autofocus}
       />
     </TextField>

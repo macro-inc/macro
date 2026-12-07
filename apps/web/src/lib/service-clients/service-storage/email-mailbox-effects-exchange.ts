@@ -24,6 +24,69 @@ import {
 
 const FOLDER_RECOVERY_TIMEOUT_MS = 2_500;
 
+export type EmailTrashAcknowledgement = {
+  mutationUuid: string;
+  /** The queue's transaction, for an answer the queue sent. */
+  transactionId?: string;
+  threadIds: readonly string[];
+};
+const trashAcknowledgementListeners = new Set<
+  (acknowledgement: EmailTrashAcknowledgement) => void
+>();
+
+/** Hears which threads each Trash's or restore's answer accepted, by its
+ * optimistic mutation id, whether the caller sent it or the queue replayed it:
+ * a replay's settlement says only that the write committed. */
+export function onEmailTrashAcknowledged(
+  listener: (acknowledgement: EmailTrashAcknowledgement) => void
+) {
+  trashAcknowledgementListeners.add(listener);
+  return () => {
+    trashAcknowledgementListeners.delete(listener);
+  };
+}
+
+export function publishEmailTrashAcknowledgement(
+  acknowledgement: EmailTrashAcknowledgement
+) {
+  for (const listener of [...trashAcknowledgementListeners])
+    listener(acknowledgement);
+}
+
+function trashMutationUuid(operation: Operation) {
+  const input: unknown = operation.variables?.input;
+  if (
+    typeof input !== 'object' ||
+    input === null ||
+    !('field' in input) ||
+    input.field !== 'TRASHED'
+  )
+    return;
+  const claimed = queueAttemptOf(operation)?.mutation?.uuid;
+  if (claimed) return claimed;
+  const options: unknown = operation.context.optimisticMutation;
+  if (
+    typeof options === 'object' &&
+    options !== null &&
+    'uuid' in options &&
+    typeof options.uuid === 'string'
+  )
+    return options.uuid;
+}
+
+function acknowledgeTrash(
+  result: OperationResult<SetEmailThreadFolderStatesMutation>
+) {
+  const rows = result.data?.setEmailThreadFolderStates;
+  const mutationUuid = trashMutationUuid(result.operation);
+  if (!rows || !mutationUuid) return;
+  publishEmailTrashAcknowledgement({
+    mutationUuid,
+    transactionId: queueAttemptOf(result.operation)?.transactionId,
+    threadIds: rows.filter((row) => !row.error).map((row) => row.threadId),
+  });
+}
+
 function mailboxOperationKind(operation: Operation) {
   if (operation.kind === 'query' && operation.context.emailMailboxRecovery)
     return 'query';
@@ -195,9 +258,9 @@ export function createEmailMailboxEffectsExchange(
           if (!kind) return fromValue(result);
           const error = mailboxServerFailure(result);
           if (error) return fromValue({ ...result, data: undefined, error });
-          return kind === 'mutation'
-            ? fromPromise(recover(result))
-            : fromValue(result);
+          if (kind === 'query') return fromValue(result);
+          acknowledgeTrash(result);
+          return fromPromise(recover(result));
         })
       );
   };

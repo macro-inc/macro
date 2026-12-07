@@ -3,22 +3,25 @@
 
 use std::time::Duration;
 
-use hosted_runtimes::domain::{
-    agent::{AgentEnrollment, AgentEnrollmentError, AgentEnrollmentFuture, AgentEnrollmentSource},
-    enrollment::EnrollmentGeneration,
-    ids::ComputerId,
-};
-use macro_authorization::INTERNAL_API_KEY_HEADER;
+use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
 use reqwest::{StatusCode, header::HeaderValue};
+use {
+    hosted_runtimes_core::agent::AgentEnrollment,
+    hosted_runtimes_core::agent::AgentEnrollmentError,
+    hosted_runtimes_core::agent::AgentEnrollmentFuture,
+    hosted_runtimes_core::agent::AgentEnrollmentSource,
+    hosted_runtimes_core::enrollment::EnrollmentGeneration, hosted_runtimes_core::ids::ComputerId,
+};
 
 #[cfg(test)]
 mod test;
 
-/// Calls `POST /internal/team_agent_enrollment/{computer}/{generation}`.
-/// Neither response bodies nor credentials are logged.
+/// Calls `POST /internal/team_agent_enrollment/{computer}/{generation}`, and
+/// `.../redeliver` for a running guest. Neither response bodies nor
+/// credentials are logged.
 pub(crate) struct AuthAgentEnrollment {
     http: reqwest::Client,
-    base: macro_service_urls::AuthServiceUrl,
+    base: service_urls::AuthServiceUrl,
     key: HeaderValue,
 }
 
@@ -34,22 +37,25 @@ impl AuthAgentEnrollment {
             http: reqwest::Client::builder()
                 .timeout(Duration::from_secs(60))
                 .build()?,
-            base: macro_service_urls::AuthServiceUrl::new()?,
+            base: service_urls::AuthServiceUrl::new()?,
             key,
         })
     }
 
+    /// `route` is the enrollment route's last segment, if any: empty for a
+    /// new guest's, `/redeliver` for the running guest's.
     async fn fetch(
         &self,
         computer: ComputerId,
         generation: EnrollmentGeneration,
+        route: &str,
     ) -> Result<Option<AgentEnrollment>, AgentEnrollmentError> {
         let mut headers = reqwest::header::HeaderMap::new();
         macro_tower_layers::inject_trace_headers(&mut headers);
         let response = self
             .http
             .post(format!(
-                "{}/internal/team_agent_enrollment/{computer}/{}",
+                "{}/internal/team_agent_enrollment/{computer}/{}{route}",
                 self.base.trim_end_matches('/'),
                 generation.get()
             ))
@@ -83,7 +89,23 @@ impl AgentEnrollmentSource for AuthAgentEnrollment {
             generation = generation.get()
         );
         Box::pin(tracing::Instrument::instrument(
-            self.fetch(computer, generation),
+            self.fetch(computer, generation, ""),
+            span,
+        ))
+    }
+
+    fn redeliver(
+        &self,
+        computer: ComputerId,
+        generation: EnrollmentGeneration,
+    ) -> AgentEnrollmentFuture<'_> {
+        let span = tracing::info_span!(
+            "computers.agent_enrollment.redeliver",
+            %computer,
+            generation = generation.get()
+        );
+        Box::pin(tracing::Instrument::instrument(
+            self.fetch(computer, generation, "/redeliver"),
             span,
         ))
     }

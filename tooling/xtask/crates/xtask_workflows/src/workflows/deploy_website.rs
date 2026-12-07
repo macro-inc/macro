@@ -99,7 +99,11 @@ pub fn deploy_website() -> Workflow {
 fn build_deploy() -> Job {
     Job::default()
         .name("Build and Deploy Website")
-        .runs_on(runners::Runner::Mid.with_cache_tag(vars::WEB_CI_CACHE_TAG))
+        .runs_on(
+            runners::Runner::Mid
+                .with_cache_tag(vars::WEB_CI_CACHE_TAG)
+                .with_environment_priority(environment()),
+        )
         // One leg at a time, in list order: with fail-fast, a failed dev deploy
         // cancels the queued prod leg.
         .strategy(Strategy {

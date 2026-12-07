@@ -1,12 +1,14 @@
 //! Solver runs: the budget an agent teammate's CAPTCHA run spends. Every
-//! `/brain/fireworks` model call and every `/brain/captcha/solve` takes one
-//! unit from a live run named by the `x-macro-solver-run` header, and every
+//! `/brain/fireworks` model call, `/brain/captcha/solve` and
+//! `/brain/captcha/recognize` takes one unit from a live run named by the
+//! `x-macro-solver-run` header, and every
 //! count lives in Postgres ([`pg::PgSolverRuns`]), so the caps hold across
 //! replicas and deploys.
 //!
 //! A run lives [`RunLimits::lifetime`] and allows
 //! [`RunLimits::model_calls`] model calls, [`RunLimits::model_calls_in_flight`]
-//! of them at once, and [`RunLimits::solves`] solves. An agent has at most
+//! of them at once, [`RunLimits::solves`] solves and
+//! [`RunLimits::recognitions`] recognitions. An agent has at most
 //! [`RunLimits::concurrent`] unexpired runs and starts at most
 //! [`RunLimits::hourly`] an hour and [`RunLimits::daily`] a day, so the
 //! per-run call cap is also the calls-per-hour bound (runs an hour × calls a
@@ -17,16 +19,16 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use ai_usage::UsageTracking;
-use ai_usage::financial::{FinalizeInvocation, InvocationId};
+use ai_usage_core::UsageTracking;
 use async_trait::async_trait;
 use axum::http::HeaderMap;
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
+use {ai_usage_core::financial::FinalizeInvocation, ai_usage_core::financial::InvocationId};
 
-use crate::captcha_gateway::SolveOutcome;
+use crate::captcha_gateway::{RecognitionKind, RecognizeOutcome, SolveOutcome};
 
 pub(crate) mod pg;
 
@@ -58,6 +60,9 @@ pub(crate) struct RunLimits {
     pub(crate) model_calls: u16,
     pub(crate) model_calls_in_flight: u16,
     pub(crate) solves: u16,
+    /// Image recognitions: the fallback solver reads a tile grid, a puzzle
+    /// or a text image, and acts on the page itself.
+    pub(crate) recognitions: u16,
     pub(crate) concurrent: u16,
     pub(crate) hourly: u16,
     pub(crate) daily: u16,
@@ -70,6 +75,7 @@ impl Default for RunLimits {
             model_calls: 16,
             model_calls_in_flight: 2,
             solves: 2,
+            recognitions: 6,
             concurrent: 1,
             hourly: 20,
             daily: 100,
@@ -232,7 +238,7 @@ pub(crate) enum RunRefusal {
     Expired,
     /// Ended early: by its tool, or when its last solve finished.
     Ended,
-    /// Its model calls or solves are used up.
+    /// Its model calls, solves or recognitions are used up.
     Exhausted,
     /// [`RunLimits::model_calls_in_flight`] calls are already running.
     Busy,
@@ -361,12 +367,67 @@ pub(crate) trait SolveLedger: Send + Sync {
     ) -> Result<(), LedgerError>;
 }
 
+/// A recognition to claim under its `recognizeId`.
+#[derive(Debug, Clone)]
+pub(crate) struct RecognitionClaim {
+    pub(crate) recognize_id: Uuid,
+    pub(crate) run: SolverRunId,
+    pub(crate) agent: MacroUserIdStr<'static>,
+    pub(crate) kind: RecognitionKind,
+    /// At most this many of the agent's recognitions run at once.
+    pub(crate) concurrent: u8,
+    /// An unfinished recognition older than this died with its process: it
+    /// no longer counts as running, and its `recognizeId` replays
+    /// `vendorError`.
+    pub(crate) abandoned_after: Duration,
+    /// The vendor blocked our key: a new recognition is refused, a known one
+    /// still replays.
+    pub(crate) key_blocked: bool,
+}
+
+/// What claiming a recognition answered.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) enum RecognitionClaimed {
+    /// Recorded as running and taken from the run: send it to the vendor.
+    New,
+    /// This agent's `recognizeId` finished before: replay its answer.
+    Finished(RecognizeOutcome),
+    /// This agent's `recognizeId` is still running.
+    InProgress,
+    /// Another agent, or another run, used this `recognizeId`.
+    OtherAgent,
+    BudgetExceeded(BudgetLimit),
+    KeyBlocked,
+    Refused(RunRefusal),
+}
+
+/// The recognitions ledger: idempotency, the per-run cap and the per-agent
+/// concurrency cap. A recognition never ends its run: the agent still acts
+/// on the page with its answer.
+#[async_trait]
+pub(crate) trait RecognitionLedger: Send + Sync {
+    /// Look up `claim.recognize_id`, or record it as a new recognition taken
+    /// from its run, all under one per-agent lock.
+    async fn claim_recognition(
+        &self,
+        claim: &RecognitionClaim,
+    ) -> Result<RecognitionClaimed, LedgerError>;
+
+    /// Record a recognition's answer and CapSolver task.
+    async fn finish_recognition(
+        &self,
+        recognize_id: Uuid,
+        outcome: &RecognizeOutcome,
+        task_id: Option<&str>,
+    ) -> Result<(), LedgerError>;
+}
+
 /// Deliver one observation to the `ai_usage` tracking journal: `begin` then
 /// `finalize`, three tries. Observations never deny or alter the call they
 /// describe, so a failure is logged, not returned.
 pub(crate) async fn track(
     tracking: Arc<dyn UsageTracking>,
-    invocation: ai_usage::TrackedInvocation,
+    invocation: ai_usage_core::TrackedInvocation,
     evidence: FinalizeInvocation,
 ) {
     let id: InvocationId = invocation.invocation_id;

@@ -1,3 +1,7 @@
+import {
+  enableRoutineSharing,
+  isFeatureEnabled,
+} from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
@@ -13,11 +17,12 @@ import type {
   RoutineRowOperations,
 } from '../context/routine-sources';
 import { pendingCodeReview, taskSdk } from '../core/code-review';
-import type { ScheduleDraft } from '../core/draft';
+import type { DraftTemplate, ScheduleDraft } from '../core/draft';
 import type { UnusableItem } from '../core/knobs';
 import type { RoutineSnapshot } from '../core/routine';
 import { withDraftSteps } from '../core/routine-draft';
 import { picksItems, programSteps } from '../core/routine-steps';
+import { templateReview } from '../core/template-draft';
 import { isClaimActive, scheduleToEntity } from './entities';
 import {
   draftFromSchedule,
@@ -44,6 +49,7 @@ import {
   useUnusableItemsQuery,
   useUpdateScheduleMutation,
 } from './schedules';
+import { useActivateTemplateMutation } from './templates';
 import { unusableItemsFromWire } from './unusable-items';
 
 function toRoutine(schedule: ScheduledActionResponse): RoutineSnapshot {
@@ -89,8 +95,6 @@ const REFUSED_READ_CODES = ['UNAUTHORIZED', 'FORBIDDEN', 'NOT_FOUND'];
 type DetailCallbacks = {
   onError(title: string, error: unknown): void;
   onDuplicated(id: string): void;
-  /** The sub-routine became the owner's own routine. */
-  onKept(): void;
 };
 
 export function createRoutineDetailSource(
@@ -181,7 +185,6 @@ export function createRoutineDetailSource(
     return found?.id ? { id: found.id, name: found.name } : undefined;
   });
   const keep = useDetachScheduleMutation({
-    onSuccess: () => callbacks.onKept(),
     onError: (error) => callbacks.onError('Failed to keep the routine', error),
   });
   const [approving, setApproving] = createSignal(false);
@@ -238,10 +241,16 @@ export function createRoutineDetailSource(
       const current = raw();
       const steps = proposal && programSteps(proposal.task);
       const draft = current && toRoutine(current).draft;
-      if (!steps || !draft || approving()) return;
+      if (!proposal || !steps || !draft || approving()) return;
       setApproving(true);
       try {
-        await save(withDraftSteps(draft, steps));
+        // An upgrade rewrites its sub-routines' code with the routine's.
+        const subRoutines =
+          'steps' in proposal.task ? proposal.task.sub_routines : undefined;
+        await save({
+          ...withDraftSteps(draft, steps),
+          ...(subRoutines ? { subRoutines } : {}),
+        });
         activate.mutate({ scheduleId: id(), enabled: true });
         await upgrades.refetch();
       } catch (error) {
@@ -254,15 +263,54 @@ export function createRoutineDetailSource(
   };
 }
 
+/**
+ * Creates a new routine. One opened from a shared template is created by
+ * activating the template, which records where it came from and counts it.
+ */
 export function createRoutineCreatorSource(): RoutineCreatorSource {
   const mutation = useCreateScheduleMutation();
+  const activation = useActivateTemplateMutation();
+  const activate = (draft: ScheduleDraft & { template: DraftTemplate }) => {
+    // Templates follow the sharing flag at every entry point.
+    if (!isFeatureEnabled(enableRoutineSharing))
+      return Promise.reject(new Error('Routine sharing is unavailable.'));
+    // Every value the template couldn't fill in must be filled in first.
+    if (templateReview(draft, new Date())?.missing.length)
+      return Promise.reject(
+        new Error('Fill in the values the template couldn’t.')
+      );
+    return Telemetry.span('routine.template.activate', async (span) => {
+      span.setAttr('routine.template_id', draft.template.id);
+      span.setAttr(
+        'routine.template.needs_pick',
+        draft.template.references.filter(
+          (reference) => reference.state === 'needs_pick'
+        ).length
+      );
+      try {
+        const routine = await activation.mutateAsync({
+          templateId: draft.template.id,
+          body: draftToCreateBody(draft),
+          parentSpan: span,
+        });
+        if (routine.id) span.setAttr('routine.id', routine.id);
+        return routine;
+      } catch (cause) {
+        span.error('Template activation failed');
+        throw cause;
+      }
+    });
+  };
   return {
-    pending: () => mutation.isPending,
+    pending: () => mutation.isPending || activation.isPending,
     async create(draft) {
-      const created = await mutation.mutateAsync({
-        body: draftToCreateBody(draft),
-        suggestionId: draft.suggestionId,
-      });
+      const { template } = draft;
+      const created = template
+        ? await activate({ ...draft, template })
+        : await mutation.mutateAsync({
+            body: draftToCreateBody(draft),
+            suggestionId: draft.suggestionId,
+          });
       if (!created.id) throw new Error('Created routine has no ID');
       return created.id;
     },
@@ -303,8 +351,6 @@ type RowOperationCallbacks = {
   ): void;
   onRunStarted(): void;
   onDuplicated(id: string): void;
-  /** The sub-routine became the owner's own routine. */
-  onKept(): void;
 };
 
 /** How long a stopped run shows Stopping… at most, should its end not arrive. */
@@ -371,7 +417,6 @@ export function createRoutineRowOperations(
     'duplicate'
   );
   const keep = useDetachScheduleMutation({
-    onSuccess: () => callbacks.onKept(),
     onError: (error) => callbacks.onError('keep', error),
   });
   const stop = useStopRoutineRunMutation({
