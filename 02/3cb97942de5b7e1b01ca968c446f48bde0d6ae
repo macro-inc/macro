@@ -1,0 +1,49 @@
+postmortems/2026/2026-12-07-pr14488-let-agents-that-never-chose-follow-their-machines-permission-bypass.md
+  s_14e77524d3b47d::t_c76cebb367f822 9-10,16,24-25,32,35-36,40,60,68
+crates/ai/sessions/agent_harness/core/src/service/lifecycle.rs
+  s_14e77524d3b47d::t_47cc354cea9fbb 413-414
+crates/ai/cloud_agents/bots/core/src/models.rs
+  s_14e77524d3b47d::t_73679d6f38bd16 504
+packages/sdk/specs/storage.json
+  s_14e77524d3b47d::t_73679d6f38bd16 67544
+crates/ai/code_mode/system_skills/src/configure_agent.rs
+  s_14e77524d3b47d::t_2bfd8a7761d5a5 35
+crates/ai/sessions/agent_harness/core/src/model/test.rs
+  s_14e77524d3b47d::t_47cc354cea9fbb 431-460
+  s_14e77524d3b47d::t_806e63b3cf13f6 461-472
+crates/macro_db/macro_db_client/migrations/20261207183914_clear_forced_agent_permission_prompts.sql
+  s_14e77524d3b47d::t_b6a5da573bf58e 1-18
+apps/web/src/lib/core/component/AI/component/tool/Agents.tsx
+  s_14e77524d3b47d::t_5f909ff32e1928 35
+packages/sdk/src/entities/agents/agent.ts
+  s_14e77524d3b47d::t_2bfd8a7761d5a5 143,147
+  s_14e77524d3b47d::t_9030078ca269ce 107,111,125,164,169,187,204
+packages/sdk/generated/storage/types.gen.ts
+  s_14e77524d3b47d::t_73679d6f38bd16 20067
+crates/ai/sessions/agent_harness/core/src/model.rs
+  s_14e77524d3b47d::t_47cc354cea9fbb 390-417
+apps/web/src/lib/service-clients/service-storage/generated/schemas/patchAgentRequest.ts
+  s_14e77524d3b47d::t_bd89790c6d57c1 27
+apps/web/src/lib/service-clients/service-storage/generated/schemas/patchAgentRequestAutoAcceptPermissions.ts
+  s_14e77524d3b47d::t_ff62d97b35b47b 11
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_14e77524d3b47d::t_0da3bbb51d41ff 1057
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_14e77524d3b47d::t_fe28c99ec4bbfc 67544
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "023cb97942de5b7e1b01ca968c446f48bde0d6ae",
+  "prompts": {},
+  "sessions": {
+    "s_14e77524d3b47d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9e831684-4bb8-4221-8715-278e769795c3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
