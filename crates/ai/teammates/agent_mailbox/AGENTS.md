@@ -2,7 +2,7 @@
 
 Each agent teammate's own inbox at a provider (DeadSimple, `MailProvider`
 port), hosted by email_service and provisioned and released by
-authentication_service. Design: [agent mailboxes](../../../../docs/design/agent-mailboxes.md).
+authentication_service. Design: [agent mailboxes](../../../../docs/design/agent-mailboxes.md). Role model for `pattern-external-provider`; keep it exemplary, change the skill when you change the shape.
 
 ## Checks
 

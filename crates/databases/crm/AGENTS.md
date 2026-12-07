@@ -2,7 +2,7 @@
 
 CRM (Sales): companies, contacts and deal pipelines, email-driven population,
 and their HTTP, AI-tool and GraphQL surfaces. Features `lookup`, `search` and
-`email_discovery` are read-only sqlx slices: give a new caller the narrowest. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
+`email_discovery` are read-only sqlx slices: give a new caller the narrowest. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md). Role model for `pattern-database`; keep it exemplary, change the skill when you change the shape.
 
 ## Checks
 

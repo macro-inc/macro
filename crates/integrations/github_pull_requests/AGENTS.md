@@ -1,5 +1,7 @@
 # github_pull_requests
 
+Role model for `pattern-permissions`; keep it exemplary, change the skill when you change the shape.
+
 The pull request model behind agent session changesets and PR review, stored as
 `foreign_entity` records: merge rules for refreshed GitHub data, listing, and the
 changeset/diff path (`changes`). GitHub App auth, webhooks and account linking →

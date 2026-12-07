@@ -2,7 +2,7 @@
 
 The `CalendarEvent` entity, its Google, Outlook and invitation sources,
 occurrences, mutations, reminders and team availability. Scheduling lives in
-`crates/calendar/calendar_scheduling`; the sync outbox in `services/calendar_service`. Layers: `core`, `inbound`, `outbound`.
+`crates/calendar/calendar_scheduling`; the sync outbox in `services/calendar_service`. Layers: `core`, `inbound`, `outbound`. Role model for `pattern-queues`; keep it exemplary, change the skill when you change the shape.
 
 ## Checks
 
