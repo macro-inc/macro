@@ -1545,6 +1545,7 @@ async fn run_server() -> anyhow::Result<()> {
         messages_outbound::entity_access_audience::EntityAccessMessageAudience(
             (*entity_access_service).clone(),
         ),
+        crate::service::activity::ChannelParticipants(PgChannelsRepo::new(db.clone())),
     );
     consumer_tracker.spawn({
         let cancellation_token = consumer_cancellation_token.clone();

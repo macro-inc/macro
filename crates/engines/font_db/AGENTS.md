@@ -31,7 +31,7 @@ substitutes, variable instances, and fonts embedded in documents.
 ## Checks
 
 - `cargo test -p font_db`
-- Also `cargo test -p fig_engine` and `cargo test -p pptx_engine`, its callers.
+- Also `cargo test -p fig_engine` and `cargo test -p pptx_native_engine`, its callers.
 
 ## Gotchas
 
