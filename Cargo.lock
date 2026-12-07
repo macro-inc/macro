@@ -1140,6 +1140,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "agent_harness_rpc"
+version = "0.1.0"
+dependencies = [
+ "hyper-util",
+ "macro_rpc",
+ "macro_rpc_build",
+ "macro_user_id",
+ "model_owner",
+ "nom 8.0.0",
+ "pretty_assertions",
+ "proptest",
+ "prost 0.14.3",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tonic",
+ "tonic-prost",
+ "tower 0.5.3",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+ "zeroize",
+]
+
+[[package]]
 name = "agent_harness_service"
 version = "0.1.0"
 dependencies = [
@@ -1170,6 +1196,7 @@ dependencies = [
  "agent_harness_core",
  "agent_harness_inbound",
  "agent_harness_outbound",
+ "agent_harness_rpc",
  "agent_inmem_core",
  "agent_inmem_inbound",
  "agent_inmem_outbound",
@@ -1352,6 +1379,7 @@ dependencies = [
  "macro_kms",
  "macro_middleware",
  "macro_queues",
+ "macro_rpc",
  "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
@@ -1406,6 +1434,7 @@ dependencies = [
  "serde_json",
  "service_urls",
  "share_permission_db_utils",
+ "shared_entity_registry",
  "shared_types",
  "skills_inbound",
  "soup_core",

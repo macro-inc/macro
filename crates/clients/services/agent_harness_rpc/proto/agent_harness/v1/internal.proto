@@ -1,0 +1,182 @@
+// The agent harness service's internal API over gRPC: what other Macro
+// services ask of it. This file is the wire's source of truth; Rust code
+// sees only the SDK's types (`agent_harness_rpc`), whose doc comments define
+// what each field means.
+//
+// Callers authenticate with mTLS: a certificate of the environment's
+// internal CA, whose URI SAN names the calling service.
+//
+// Errors: every error the service answers carries a `google.rpc.ErrorInfo`
+// detail whose `domain` is `agent-harness-service.macro.com` and whose
+// `reason` is the SDK's `ErrorCode` in UPPER_SNAKE_CASE (`NOT_FOUND`,
+// `TEAM_MISMATCH`, ...); the gRPC code alone is coarser.
+
+syntax = "proto3";
+
+package agent_harness.v1;
+
+// Agent teammates' workspace repos. Every call is safe to repeat: creating
+// again re-keys the same repo, and the rest converge.
+service AgentRepos {
+  // Create an agent's repo and mint its token, or re-key it for the same
+  // team. The answer's token is the only copy; earlier ones stop working.
+  rpc CreateRepo(CreateRepoRequest) returns (CreateRepoResponse);
+  // Recreate a missing repo under the token it was created with, never
+  // replacing a live one.
+  rpc EnsureRepo(EnsureRepoRequest) returns (EnsureRepoResponse);
+  // Delete an agent's repo. Succeeds when there is none.
+  rpc DeleteRepo(DeleteRepoRequest) returns (DeleteRepoResponse);
+  // The voice committed in an agent's repo, if it has a valid one.
+  rpc GetVoice(GetVoiceRequest) returns (GetVoiceResponse);
+  // Commit a voice to an agent's repo.
+  rpc SetVoice(SetVoiceRequest) returns (SetVoiceResponse);
+  // Commit a rename or job description change to an agent's repo.
+  rpc SetProfile(SetProfileRequest) returns (SetProfileResponse);
+}
+
+// Removal of what the harness holds for an owner that is going away (a
+// deleted user, team or agent). Every call converges: repeating it after a
+// lost answer changes nothing more.
+service OwnedEntities {
+  // Delete one agent session if the given owner holds it.
+  rpc PurgeOwnedAgentSession(PurgeOwnedRequest) returns (PurgeOwnedResponse);
+  // Delete one scheduled action if the given owner holds it.
+  rpc PurgeOwnedScheduledAction(PurgeOwnedRequest) returns (PurgeOwnedResponse);
+  // Delete every agent session a user owns.
+  rpc DeleteUserAgentSessions(DeleteUserEntitiesRequest) returns (DeleteUserEntitiesResponse);
+  // Delete every scheduled action a user owns.
+  rpc DeleteUserScheduledActions(DeleteUserEntitiesRequest) returns (DeleteUserEntitiesResponse);
+  // Remove and revoke every connected app an agent teammate holds.
+  rpc RemoveAgentConnections(RemoveAgentConnectionsRequest) returns (RemoveAgentConnectionsResponse);
+}
+
+// AgentRepos.
+
+// Who an agent is, written into its repo when the repo is created.
+message PersonaSeed {
+  // The creating admin's Macro user id (`macro|<email>`): the agent's owner.
+  optional string creator_id = 1;
+  // Display name.
+  string name = 2;
+  // What the agent is responsible for.
+  string job_description = 3;
+  // How the agent behaves and talks.
+  string personality = 4;
+  // The Aura-2 voice model chosen at invite; absent keeps the default.
+  optional string voice = 5;
+}
+
+message CreateRepoRequest {
+  // The agent's Macro user id.
+  string agent_user_id = 1;
+  // The team whose admins may read the repo (a UUID).
+  string team_id = 2;
+  PersonaSeed seed = 3;
+}
+
+message CreateRepoResponse {
+  // The repo token (`mrt_<64 hex>`): the HTTP Basic password for clone and
+  // push. A secret.
+  string token = 1;
+}
+
+message EnsureRepoRequest {
+  string agent_user_id = 1;
+  string team_id = 2;
+  PersonaSeed seed = 3;
+  // The token the repo was created with. A secret.
+  string token = 4;
+}
+
+message EnsureRepoResponse {}
+
+message DeleteRepoRequest {
+  string agent_user_id = 1;
+}
+
+message DeleteRepoResponse {}
+
+message GetVoiceRequest {
+  string agent_user_id = 1;
+  // The agent's team, already authorized by the caller.
+  string team_id = 2;
+}
+
+message GetVoiceResponse {
+  // The committed Aura-2 model; absent when the repo has no valid
+  // `config/voice.json`.
+  optional string model = 1;
+}
+
+message SetVoiceRequest {
+  string agent_user_id = 1;
+  // The agent's team, already authorized by the caller.
+  string team_id = 2;
+  // The Aura-2 model, such as `aura-2-thalia-en`.
+  string model = 3;
+}
+
+message SetVoiceResponse {}
+
+message SetProfileRequest {
+  string agent_user_id = 1;
+  // The agent's team, already authorized by the caller.
+  string team_id = 2;
+  // The agent's new display name; absent keeps it.
+  optional string name = 3;
+  // The agent's new job description (may be empty); absent keeps it.
+  optional string job_description = 4;
+}
+
+message SetProfileResponse {
+  // False when the agent has no repo yet: the seed it is created from must
+  // carry the change.
+  bool repo_exists = 1;
+}
+
+// OwnedEntities.
+
+// The principal an entity is owned by.
+message Owner {
+  oneof kind {
+    // A Macro user id (`macro|<email>`).
+    string user = 1;
+    // A bot id (`bot|<uuid>`).
+    string bot = 2;
+    // A team id (a UUID).
+    string team = 3;
+  }
+}
+
+message PurgeOwnedRequest {
+  // The entity's id (a UUID).
+  string id = 1;
+  // Who the caller believes owns it.
+  Owner owner = 2;
+}
+
+enum PurgeOutcome {
+  PURGE_OUTCOME_UNSPECIFIED = 0;
+  // The entity is gone, including when it already was.
+  PURGE_OUTCOME_PURGED = 1;
+  // Another owner holds it; nothing was deleted.
+  PURGE_OUTCOME_OWNED_ELSEWHERE = 2;
+}
+
+message PurgeOwnedResponse {
+  PurgeOutcome outcome = 1;
+}
+
+message DeleteUserEntitiesRequest {
+  // The user's Macro user id.
+  string user_id = 1;
+}
+
+message DeleteUserEntitiesResponse {}
+
+message RemoveAgentConnectionsRequest {
+  // The agent teammate's Macro user id.
+  string agent_user_id = 1;
+}
+
+message RemoveAgentConnectionsResponse {}

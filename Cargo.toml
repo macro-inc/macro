@@ -208,6 +208,7 @@ members = [
   "crates/calendar/calendar_scheduling/core",
   "crates/calendar/calendar_scheduling/inbound",
   "crates/calendar/calendar_scheduling/outbound",
+  "crates/clients/services/agent_harness_rpc",
   "crates/clients/services/authentication_service_rpc",
   "crates/clients/services/computer_wake_client",
   "crates/clients/services/connect_client",
@@ -1037,6 +1038,7 @@ agent_git_outbound = { path = "crates/ai/teammates/agent_git/outbound", default-
 agent_harness_core = { path = "crates/ai/sessions/agent_harness/core", default-features = false }
 agent_harness_inbound = { path = "crates/ai/sessions/agent_harness/inbound", default-features = false }
 agent_harness_outbound = { path = "crates/ai/sessions/agent_harness/outbound", default-features = false }
+agent_harness_rpc = { path = "crates/clients/services/agent_harness_rpc" }
 agent_inmem_core = { path = "crates/ai/sessions/agent_inmem/core", default-features = false }
 agent_inmem_inbound = { path = "crates/ai/sessions/agent_inmem/inbound", default-features = false }
 agent_inmem_outbound = { path = "crates/ai/sessions/agent_inmem/outbound", default-features = false }

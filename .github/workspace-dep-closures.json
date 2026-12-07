@@ -2166,6 +2166,23 @@
       "crates/types/primitives/s3_key",
       "crates/workspace_hack"
     ],
+    "agent_harness_rpc": [
+      "crates/clients/services/agent_harness_rpc",
+      "crates/platform/config/macro_config",
+      "crates/platform/config/macro_config_derive",
+      "crates/platform/config/macro_env",
+      "crates/platform/config/macro_env_var",
+      "crates/platform/config/remote_env_var",
+      "crates/platform/http/macro_rpc",
+      "crates/platform/http/macro_rpc_build",
+      "crates/platform/http/macro_tower_layers",
+      "crates/platform/http/pinned_tls",
+      "crates/types/ids/bot_id",
+      "crates/types/ids/macro_user_id",
+      "crates/types/models/model_owner",
+      "crates/types/primitives/cowlike",
+      "crates/workspace_hack"
+    ],
     "agent_harness_service": [
       "crates/accounts/last_online_tracker",
       "crates/accounts/last_online_tracker/core",
@@ -2363,6 +2380,7 @@
       "crates/calendar/calendar_scheduling/core",
       "crates/calendar/calendar_scheduling/inbound",
       "crates/calendar/calendar_scheduling/outbound",
+      "crates/clients/services/agent_harness_rpc",
       "crates/clients/services/authentication_service_rpc",
       "crates/clients/services/computer_wake_client",
       "crates/clients/services/connect_client",
