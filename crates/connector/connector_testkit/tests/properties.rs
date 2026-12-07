@@ -4,8 +4,9 @@
 //!   slashes, `@`, `%`, unicode) makes the service send a request, or the
 //!   browser, anywhere outside the connection's allowed hosts: the input is
 //!   either served on an allowed host or refused with `Invalid`.
-//! - The caller's `Authorization` and hop-by-hop headers never reach the
-//!   vendor; other headers pass through unchanged.
+//! - The caller's `Authorization`, hop-by-hop headers and the headers
+//!   `Connection` names never reach the vendor; other headers pass through
+//!   unchanged.
 //! - Session IDs never repeat across begins.
 //!
 //! Each property connects (or begins) once before generating inputs, then
@@ -287,9 +288,16 @@ fn no_typed_shop_moves_the_flow_off_its_own_host() {
     assert!(world.vendor.strays().is_empty());
 }
 
-/// What a caller sends: an `Authorization` value, hop-by-hop headers, and
-/// end-to-end headers that must pass through.
-type CallerHeaders = (String, Vec<(&'static str, String)>, Vec<(String, String)>);
+/// What a caller sends: an `Authorization` value, hop-by-hop headers (their
+/// values without `-`, so they never name an `x-test-` header), end-to-end
+/// headers, and which of those a `Connection` header names (hop-by-hop
+/// too, RFC 9110 §7.6.1).
+type CallerHeaders = (
+    String,
+    Vec<(&'static str, String)>,
+    Vec<(String, String)>,
+    Vec<bool>,
+);
 
 fn headers() -> impl Strategy<Value = CallerHeaders> {
     (
@@ -301,12 +309,13 @@ fn headers() -> impl Strategy<Value = CallerHeaders> {
         prop::collection::vec(
             (
                 prop::sample::select(HOP_BY_HOP.to_vec()),
-                "[a-z0-9 ,=-]{1,16}",
+                "[a-z0-9 ,=]{1,16}",
             ),
             0..HOP_BY_HOP.len(),
         ),
         prop::collection::btree_map("x-test-[a-z0-9]{1,10}", "[A-Za-z0-9._-]{1,20}", 0..4)
-            .prop_map(|m| m.into_iter().collect()),
+            .prop_map(|m| m.into_iter().collect::<Vec<_>>()),
+        prop::collection::vec(any::<bool>(), 4),
     )
 }
 
@@ -315,7 +324,7 @@ fn caller_authorization_and_hop_by_hop_headers_never_reach_the_vendor() {
     let rt = runtime();
     let (world, mode, conn) = connected(&rt, "oauth_code");
     let ada = World::user("ada");
-    run(&headers(), |(auth, hops, custom)| {
+    run(&headers(), |(auth, hops, custom, nominate)| {
         let mut req = api_request(&mode);
         let h = req.headers_mut();
         h.insert(http::header::AUTHORIZATION, auth.parse().expect("header"));
@@ -326,6 +335,18 @@ fn caller_authorization_and_hop_by_hop_headers_never_reach_the_vendor() {
             h.insert(
                 http::HeaderName::try_from(name.as_str()).expect("name"),
                 value.parse().expect("header"),
+            );
+        }
+        let (named, kept): (Vec<_>, Vec<_>) = custom
+            .iter()
+            .zip(&nominate)
+            .partition(|(_, nominated)| **nominated);
+        let named: Vec<&String> = named.into_iter().map(|((n, _), _)| n).collect();
+        if !named.is_empty() {
+            let list: Vec<&str> = named.iter().map(|n| n.as_str()).collect();
+            h.append(
+                http::header::CONNECTION,
+                list.join(", ").parse().expect("header"),
             );
         }
         let before = world.vendor.requests().len();
@@ -350,7 +371,13 @@ fn caller_authorization_and_hop_by_hop_headers_never_reach_the_vendor() {
                     .count()
                     <= 1
             );
-            for (name, value) in &custom {
+            for name in &named {
+                prop_assert!(
+                    !s.headers.contains_key(name.as_str()),
+                    "{name}, named by Connection, reached the vendor"
+                );
+            }
+            for ((name, value), _) in &kept {
                 prop_assert_eq!(
                     s.headers.get(name.as_str()).map(|v| v.as_bytes()),
                     Some(value.as_bytes()),
