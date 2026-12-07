@@ -1478,6 +1478,7 @@ async fn queue(
             identity_bindings: Vec::new(),
             mutation_data: serde_json::json!({}),
             link_patches: Vec::new(),
+            task_dependency_recipe: None,
             revalidations: Vec::new(),
             projection_mutations,
             uncertain_calendar_event_keys: Vec::new(),

@@ -665,8 +665,12 @@ desktop app, which is already installed and keeps the page in Settings only.
 Search checks individual setting titles and keywords, tolerates common typos,
 and shows the parent page below each control result. Selecting a result opens
 that page, scrolls to its section or row, and briefly highlights it. Each
-built-in integration is a result that highlights its Integrations row. Try
-`singature`, `email digest`, `calendar color`, `granola`, or `cursor`. Arrow Down from search
+built-in integration is a result that highlights its Integrations row. Every
+row of Settings → Calendar is a result, found by its English words in any
+interface language, its row carrying an English `target` because its label is
+translated; its time zone rows and Team sharing are listed only while their flags
+are on. Try `singature`, `email digest`, `calendar color`, `time zone`, `busy`,
+`granola`, or `cursor`. Arrow Down from search
 focuses the first result; Tab moves through controls normally. Escape in the
 search field clears the query. Clearing search restores the grouped navigation. Keyboard shortcuts are listed
 by category with the action on the left and keys on the right; expand **Keyboard
