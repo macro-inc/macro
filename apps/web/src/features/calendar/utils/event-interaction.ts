@@ -65,9 +65,10 @@ export function canEditCalendarEventTime(event: CalendarEvent) {
  * someone tries to drag it: the calendar is read-only, the viewer is a guest
  * the organizer doesn't let change it, it repeats, or only the event itself
  * can change it (an instant, or a timed event drawn across days in the all-day
- * row). A cancelled occurrence gives no reason; it has no time to change.
+ * row), or it was cancelled.
  */
 export type CalendarEventTimeLock =
+  | 'cancelled'
   | 'read-only'
   | 'organizer-only'
   | 'repeating'
@@ -77,7 +78,7 @@ export type CalendarEventTimeLock =
 export function calendarEventTimeLock(
   event: CalendarEvent
 ): CalendarEventTimeLock | undefined {
-  if (event.isCancelled) return undefined;
+  if (event.isCancelled) return 'cancelled';
   if (guestEditsRestricted(event)) return 'organizer-only';
   if (!canEditCalendarEvent(event)) return 'read-only';
   if (event.recurrenceLines.length > 0 || event.recurrenceId !== undefined)
@@ -95,6 +96,7 @@ export function calendarEventTimeLock(
 /** The one line that says why an occurrence won't move. */
 export function calendarEventTimeLockMessage(lock: CalendarEventTimeLock) {
   return match(lock)
+    .with('cancelled', () => t('calendar.timeLockCancelled'))
     .with('read-only', () => t('calendar.timeLockReadOnly'))
     .with('organizer-only', () => t('calendar.timeLockOrganizerOnly'))
     .with('repeating', () => t('calendar.timeLockRepeating'))

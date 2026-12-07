@@ -575,6 +575,7 @@ export default {
   outOfOfficeDeclinesNone:
     'Your calendar will show you as away for this time; conflicting invitations are left untouched.',
   guestEditsRestricted: 'Only the organizer can change this event.',
+  timeLockCancelled: "Cancelled events can't be moved",
   timeLockReadOnly: 'This calendar is read-only',
   timeLockOrganizerOnly: 'Only the organizer can reschedule this event',
   timeLockRepeating: "Repeating events can't be dragged",

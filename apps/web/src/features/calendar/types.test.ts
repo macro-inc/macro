@@ -516,14 +516,19 @@ describe('calendarEventTimeLock', () => {
     expect(calendarEventTimeLock(meeting)).toBe('organizer-only');
   });
 
-  it('gives a cancelled occurrence no reason', () => {
+  it('says a cancelled occurrence is cancelled, whatever else holds it', () => {
     const cancelled = event((source) => {
       source.occurrence.isCancelled = true;
+      source.event.recurrenceLines = ['RRULE:FREQ=WEEKLY'];
     });
-    expect(calendarEventTimeLock(cancelled)).toBeUndefined();
+    expect(calendarEventTimeLock(cancelled)).toBe('cancelled');
+    expect(mapCalendarEventToFullCalendar(cancelled).startEditable).toBe(false);
   });
 
   it('says each reason in one line', () => {
+    expect(calendarEventTimeLockMessage('cancelled')).toBe(
+      "Cancelled events can't be moved"
+    );
     expect(calendarEventTimeLockMessage('read-only')).toBe(
       'This calendar is read-only'
     );
