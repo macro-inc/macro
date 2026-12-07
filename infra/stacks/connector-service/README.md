@@ -191,7 +191,8 @@ migration group).
 The same steps for dev and then prod; each needs the approver's explicit OK, and
 agents never run them unasked. `connector-service` stays `bootstrap_pending` in
 `.github/services-config.json` until prod's first deploy, so pushes to `main` and
-releases skip it until then.
+releases skip it until then. Its `bootstrapped_environments` (`[dev]`) lets a manual
+`deploy-service-generic.yml` run deploy dev meanwhile; prod is refused until it is listed.
 
 1. **Doppler project.** Deploy the `doppler-projects` stack (its only stack is
    `prod`; it manages every project's `dev` and `prd` configs):
