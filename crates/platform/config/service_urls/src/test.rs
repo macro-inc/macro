@@ -853,11 +853,6 @@ fn service_url_converts_to_string() {
 }
 
 #[test]
-fn connect_api_url_parses() {
-    assert_parses_for_all_environments(ConnectApiUrl::default_for_environment);
-}
-
-#[test]
 fn connector_urls_parse() {
     assert_parses_for_all_environments(ConnectorPublicUrl::default_for_environment);
     assert_parses_for_all_environments(ConnectorLegacyPublicUrl::default_for_environment);

@@ -4,14 +4,12 @@
 //! them: the app catalog and the server sign-ins the OAuth callback finishes.
 //!
 //! Call one of them once per process, at startup: the flag's cache, the
-//! overlay table's cache and Connect's catalog cache live in what it builds.
+//! overlay table's cache live in what it builds.
 
 use crate::app_directory::NoAppDirectory;
 use crate::github_link::GithubLinkSource;
 use crate::github_link::auth_service::AuthServiceGithubLink;
 use crate::guarded_http::{AddressPolicy, McpHttp};
-use crate::hosted_connections::{HostedRepo, Provider};
-use crate::macro_connect::{ConnectSource, ConnectVendorClient};
 use crate::mcp_runtime::RmcpRuntime;
 use crate::native::oauth::OAuthService;
 use crate::native::pg_server_repo::PgServerRepo;
@@ -47,7 +45,6 @@ pub type Permitted<'a> = connectors_core::models::Permitted<'a, mcp_toolset::Mcp
 
 // The types a process fills [`ConnectorsConfig`] with, named here so the
 // composition root never reaches into a source's module.
-pub use crate::macro_connect::ConnectConfig;
 pub use crate::native::models::{AesKey, OAuthClientMetadata};
 #[cfg(feature = "providers")]
 pub use crate::native::provider_registry::PreRegisteredProviders;
@@ -70,8 +67,6 @@ pub struct ConnectorsConfig {
     /// registering one on the fly.
     #[cfg(feature = "providers")]
     pub mcp_pre_registered: PreRegisteredProviders,
-    /// Macro Connect, when this process has its key.
-    pub connect: Option<ConnectConfig>,
     /// The flag provider, when this process has its key. Without one,
     /// nobody is on Macro Connect.
     pub feature_flags: Option<FeatureFlagsConfig>,
@@ -107,8 +102,7 @@ pub struct Composed {
 /// The connection services over every source this process is configured
 /// for.
 ///
-/// Native servers and the GitHub link are always on; Macro Connect only with
-/// its key.
+/// Native servers and the GitHub link are always on.
 pub fn build(
     config: ConnectorsConfig,
     pool: PgPool,
@@ -152,20 +146,7 @@ pub fn compose(
         &config.app_origin,
     )?;
 
-    let connect = config
-        .connect
-        .map(ConnectVendorClient::new)
-        .transpose()?
-        .map(Arc::new);
-
-    let mut sources: Vec<Arc<dyn Source<McpServer>>> = vec![native.clone(), Arc::new(github)];
-    if let Some(vendor) = connect {
-        sources.push(Arc::new(ConnectSource::new(
-            vendor,
-            HostedRepo::new(pool.clone(), Provider::Connect),
-            None,
-        )));
-    }
+    let sources: Vec<Arc<dyn Source<McpServer>>> = vec![native.clone(), Arc::new(github)];
 
     let flags = config
         .feature_flags

@@ -433,8 +433,7 @@ impl ApiHandle {
     }
 
     /// Whether the connection downloads file contents byte for byte
-    /// ([`ApiConnectionsService::call_bytes`](crate::ApiConnectionsService::call_bytes));
-    /// Macro Connect's does not.
+    /// ([`ApiConnectionsService::call_bytes`](crate::ApiConnectionsService::call_bytes)).
     pub fn downloads_bytes(&self) -> bool {
         self.connection.downloads_bytes()
     }

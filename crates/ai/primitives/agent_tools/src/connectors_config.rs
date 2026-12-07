@@ -7,8 +7,7 @@ use macro_env::Environment;
 use macro_env_var::maybe_env_var;
 use secretsmanager_client::{SecretManager, SecretsManager};
 use {
-    connectors_outbound::composition::AesKey, connectors_outbound::composition::ConnectConfig,
-    connectors_outbound::composition::ConnectorsConfig,
+    connectors_outbound::composition::AesKey, connectors_outbound::composition::ConnectorsConfig,
     connectors_outbound::composition::FeatureFlagsConfig,
     connectors_outbound::composition::OAuthClientMetadata,
     connectors_outbound::composition::PreRegisteredProviders,
@@ -19,8 +18,6 @@ maybe_env_var! {
         /// Secrets Manager name (or local value) of the key native MCP
         /// servers' credentials are encrypted with.
         McpCredentialsKeySecretName,
-        /// Macro's customer key for the Macro Connect API.
-        ConnectCustomerKey,
         /// PostHog project token.
         PosthogApiKey,
         /// Regional PostHog origin; defaults to the US origin.
@@ -68,36 +65,11 @@ pub async fn connectors_config_from_env(
         mcp_credentials_key,
         mcp_oauth_client: mcp_oauth_client()?,
         mcp_pre_registered: pre_registered_providers(),
-        connect: connect_config(value!(connect_customer_key).as_deref())?,
         feature_flags: feature_flags_config(
             value!(posthog_api_key).as_deref(),
             value!(posthog_host).as_deref(),
         ),
     }))
-}
-
-/// Macro Connect for `customer_key`, or `None` without a key (Connect off).
-/// Connect sends consent back to the cognition service's callback page,
-/// whichever host builds it.
-pub fn connect_config(customer_key: Option<&str>) -> anyhow::Result<Option<ConnectConfig>> {
-    let Some(customer_key) = customer_key.filter(|key| !key.trim().is_empty()) else {
-        return Ok(None);
-    };
-    Ok(Some(ConnectConfig {
-        api_url: service_urls::ConnectApiUrl::new()?.to_string(),
-        customer_key: customer_key.to_owned(),
-        callback_url: connect_callback_url()?,
-    }))
-}
-
-/// Where Macro Connect sends the browser after consent.
-fn connect_callback_url() -> anyhow::Result<url::Url> {
-    let public_url = service_urls::CognitionPublicUrl::new()?;
-    url::Url::parse(&format!(
-        "{}/pipedream/mcp/connect/callback",
-        public_url.as_str().trim_end_matches('/')
-    ))
-    .context("Connect callback is not a URL")
 }
 
 /// The OAuth client Macro signs in to users' MCP servers as: its metadata
@@ -127,7 +99,7 @@ pub fn pre_registered_providers() -> PreRegisteredProviders {
 }
 
 /// The PostHog project the rollout flag is read from, or `None` without a
-/// project token: nobody is on Macro Connect.
+/// project token: nobody is on the connector service.
 pub fn feature_flags_config(
     api_key: Option<&str>,
     host: Option<&str>,

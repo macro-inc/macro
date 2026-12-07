@@ -1,17 +1,16 @@
 //! The public routes vendors and authorization servers call: the OAuth
-//! callback and client metadata document for servers signed in to by URL,
-//! and Macro Connect's consent page.
+//! callback and client metadata document for servers signed in to by URL.
 //!
 //! Their paths are registered with third parties, so they never change.
-//! None is authenticated as a user: the OAuth callback trusts only its
-//! one-time state, and the consent page records nothing.
+//! Neither is authenticated as a user: the OAuth callback trusts only its
+//! one-time state.
 
 use crate::{ConnectorHook, fire};
 use axum::{
     Json, Router,
     extract::{Query, State},
     http::StatusCode,
-    response::{Html, IntoResponse},
+    response::IntoResponse,
     routing::get,
 };
 use connectors_core::sign_in::ServerSignInService;
@@ -27,8 +26,6 @@ mod test;
 pub const OAUTH_CALLBACK_PATH: &str = "/mcp/servers/auth/callback";
 /// The client metadata document's path, Macro's OAuth client id.
 pub const CLIENT_METADATA_PATH: &str = "/mcp/servers/auth/client-metadata";
-/// The page Macro Connect sends the browser to after consent.
-pub const CONSENT_CALLBACK_PATH: &str = "/pipedream/mcp/connect/callback";
 
 /// What the callback routes run on.
 pub struct CallbacksState<G> {
@@ -61,8 +58,8 @@ impl<G: ServerSignInService> CallbacksState<G> {
     }
 }
 
-/// The OAuth callback, the client metadata document and the Connect consent
-/// page. Mount outside authentication.
+/// The OAuth callback and the client metadata document. Mount outside
+/// authentication.
 pub fn callbacks_router<G, Global>(state: CallbacksState<G>) -> Router<Global>
 where
     G: ServerSignInService,
@@ -71,7 +68,6 @@ where
     Router::new()
         .route(OAUTH_CALLBACK_PATH, get(oauth_callback::<G>))
         .route(CLIENT_METADATA_PATH, get(client_metadata::<G>))
-        .route(CONSENT_CALLBACK_PATH, get(consent_callback))
         .with_state(state)
 }
 
@@ -196,26 +192,4 @@ pub async fn client_metadata<G: ServerSignInService>(
     State(state): State<CallbacksState<G>>,
 ) -> Json<serde_json::Value> {
     Json(state.sign_ins.client_metadata())
-}
-
-/// Query Macro Connect appends to the consent callback.
-#[derive(Debug, Deserialize)]
-struct ConsentCallbackQuery {
-    /// `connected` or `error`.
-    status: Option<String>,
-}
-
-const CONSENT_CONNECTED: &str = "<!doctype html><meta charset=utf-8><title>Connected</title><p>Connected. You can close this window and return to Macro.</p><script>window.close()</script>";
-const CONSENT_FAILED: &str = "<!doctype html><meta charset=utf-8><title>Not connected</title><p>The connection did not finish. Close this window and try again in Macro.</p>";
-
-/// The page Connect sends the browser to after consent. It records nothing:
-/// the app, polling `POST /connectors/{kind}/{id}/complete`, records the
-/// connection once Connect confirms it, so nothing in this unauthenticated
-/// request is trusted.
-#[tracing::instrument(skip_all, fields(status = query.status.as_deref()))]
-async fn consent_callback(Query(query): Query<ConsentCallbackQuery>) -> Html<&'static str> {
-    Html(match query.status.as_deref() {
-        Some("connected") => CONSENT_CONNECTED,
-        _ => CONSENT_FAILED,
-    })
 }

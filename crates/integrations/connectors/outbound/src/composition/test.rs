@@ -1,5 +1,5 @@
 //! The composed services over the real native store and overlay table, with
-//! Connect unconfigured and the account link unreachable.
+//! the account link unreachable.
 
 use super::*;
 use connectors_core::models::{AddedBy, ConnectorKey, ServerUrl, Status};
@@ -28,7 +28,6 @@ fn setup() -> (ConnectorsConfig, Arc<redis::Client>, AuthServiceClient) {
         ),
         #[cfg(feature = "providers")]
         mcp_pre_registered: PreRegisteredProviders::empty(),
-        connect: None,
         feature_flags: None,
     };
     let redis = Arc::new(redis::Client::open("redis://127.0.0.1:9").unwrap());

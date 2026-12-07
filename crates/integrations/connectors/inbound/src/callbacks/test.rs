@@ -148,22 +148,3 @@ async fn the_client_metadata_document_is_public() {
         "https://macro.test/mcp/servers/auth/client-metadata"
     );
 }
-
-#[tokio::test]
-async fn the_consent_page_says_whether_it_connected() {
-    let (connected, page) = get(
-        router(&Arc::default()),
-        "/pipedream/mcp/connect/callback?status=connected",
-    )
-    .await;
-    let (failed, failure) = get(
-        router(&Arc::default()),
-        "/pipedream/mcp/connect/callback?status=error",
-    )
-    .await;
-
-    assert_eq!(connected, StatusCode::OK);
-    assert!(page.contains("Connected."));
-    assert_eq!(failed, StatusCode::OK);
-    assert!(failure.contains("did not finish"));
-}

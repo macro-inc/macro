@@ -876,7 +876,6 @@ fn test_connectors(pool: sqlx::PgPool) -> connectors_outbound::composition::Comp
                 "http://localhost/mcp/servers/auth/callback".to_string(),
             ),
             mcp_pre_registered: connectors_outbound::composition::PreRegisteredProviders::empty(),
-            connect: None,
             feature_flags: None,
         },
         pool,

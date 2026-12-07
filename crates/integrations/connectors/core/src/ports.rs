@@ -257,7 +257,7 @@ pub trait ApiConnection: Send + Sync {
     }
 
     /// Whether [`call_bytes`](Self::call_bytes) can carry a raw body. A
-    /// source that cannot (Macro Connect) keeps the default refusal.
+    /// source that cannot keeps the default refusal.
     fn downloads_bytes(&self) -> bool {
         false
     }

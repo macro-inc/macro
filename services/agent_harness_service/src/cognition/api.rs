@@ -186,9 +186,8 @@ fn api_router(api_context: ApiContext) -> Router {
         ))
         .with_state(api_context.clone());
 
-    // Authorization servers and Macro Connect call these themselves, at
-    // paths registered with them, so they sit outside the authenticated
-    // router.
+    // Authorization servers call these themselves, at paths registered
+    // with them, so they sit outside the authenticated router.
     Router::new()
         .nest("/{version}", internal_router.clone())
         .merge(internal_router)

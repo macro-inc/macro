@@ -103,15 +103,6 @@ service_url! {
 }
 
 service_url! {
-    /// Macro Connect API base URL: Macro's OAuth broker for MCP connectors.
-    pub struct ConnectApiUrl {
-        local: "http://localhost:8080",
-        dev: "https://connect-dev.macro.com",
-        prod: "https://connect.macro.com",
-    }
-}
-
-service_url! {
     /// The endpoint the connector service (`services/connector_service`)
     /// POSTs its signed connection events to (`connector_outbound::events`):
     /// cognition's `POST /connectors/events` on its public origin
@@ -589,8 +580,6 @@ pub struct ServiceUrls {
     pub mcp_chatgpt_service_url: McpChatgptServiceUrl,
     /// Public integration callback base, preserving registered OAuth redirect URIs.
     pub cognition_public_url: CognitionPublicUrl,
-    /// Macro Connect API base URL: Macro's OAuth broker for MCP connectors.
-    pub connect_api_url: ConnectApiUrl,
     /// The connector service's private API.
     pub connector_service_url: ConnectorServiceUrl,
     /// Link unfurl service API URL.
@@ -656,7 +645,6 @@ impl ServiceUrls {
             mcp_public_url: McpPublicUrl::new_for_environment(environment)?,
             mcp_chatgpt_service_url: McpChatgptServiceUrl::new_for_environment(environment)?,
             cognition_public_url: CognitionPublicUrl::new_for_environment(environment)?,
-            connect_api_url: ConnectApiUrl::new_for_environment(environment)?,
             connector_service_url: ConnectorServiceUrl::new_for_environment(environment)?,
             unfurl_service_url: UnfurlServiceUrl::new_for_environment(environment)?,
             contacts_service_url: ContactsServiceUrl::new_for_environment(environment)?,
@@ -700,7 +688,6 @@ impl ServiceUrls {
             mcp_public_url: McpPublicUrl::default_for_environment(environment),
             mcp_chatgpt_service_url: McpChatgptServiceUrl::default_for_environment(environment),
             cognition_public_url: CognitionPublicUrl::default_for_environment(environment),
-            connect_api_url: ConnectApiUrl::default_for_environment(environment),
             connector_service_url: ConnectorServiceUrl::default_for_environment(environment),
             unfurl_service_url: UnfurlServiceUrl::default_for_environment(environment),
             contacts_service_url: ContactsServiceUrl::default_for_environment(environment),
