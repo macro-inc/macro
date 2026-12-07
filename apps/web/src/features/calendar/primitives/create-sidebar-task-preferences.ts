@@ -1,5 +1,5 @@
 import { makePersistedState } from '@app/lib/persistence';
-import { beginInteraction, usePending } from '@app/observability/flow';
+import { beginInteraction } from '@app/observability/flow';
 import { createUserScopedStorage } from '@core/util/userScopedStorage';
 import { type Accessor, createMemo, createSignal } from 'solid-js';
 import { z } from 'zod';
@@ -27,7 +27,6 @@ export function createSidebarTaskPreferences(
       },
     });
   });
-  usePending('calendar.tasks.restore', () => false);
   const change = (id: string, added: boolean) => {
     if (!userId()) return;
     const interaction = beginInteraction(
