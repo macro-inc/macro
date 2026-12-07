@@ -26,6 +26,7 @@ use crate::connector_connections::{
 };
 use apps::ProviderCatalog;
 use bytes::Bytes;
+use chrono::{DateTime, Utc};
 use connector_core::model::{
     Body, Caller, ConnectOptions, ConnectTarget, Connection, ConnectionId, Error as ServiceError,
     Provider, RevokeOutcome, Secret, SessionId, Status,
@@ -44,6 +45,7 @@ use http_body_util::BodyExt as _;
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
 use rootcause::Report;
+use std::cmp::Reverse;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use tracing::field::Empty;
@@ -373,12 +375,15 @@ fn revocation_of(outcome: RevokeOutcome) -> Revocation {
     }
 }
 
-/// A row's place among one app's: enabled first, then working, then by id,
-/// so the answer never depends on row order.
-fn rank(row: &ConnectorConnectionRow) -> (bool, bool, &str) {
+/// A row's place among one app's: enabled first, then working, then the
+/// one the user connected most recently, so connecting another account
+/// moves the app onto it; then by id, so the answer never depends on row
+/// order.
+fn rank(row: &ConnectorConnectionRow) -> (bool, bool, Reverse<DateTime<Utc>>, &str) {
     (
         !row.enabled,
         row.status != ConnectionStatus::Active,
+        Reverse(row.connected_at),
         row.connection_id.as_str(),
     )
 }
@@ -399,6 +404,7 @@ pub(crate) fn row_of(
         status: status_of(connection.status),
         enabled: true,
         name,
+        connected_at: Utc::now(),
     }
 }
 

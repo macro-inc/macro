@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n                    UPDATE connector_connections\n                    SET status = $3, updated_at = NOW()\n                    WHERE user_id = $1 AND connection_id = $2\n                    RETURNING connection_id, user_id, provider_id, app_slug,\n                              account_label, status, enabled, name\n                    ",
+  "query": "\n                    DELETE FROM connector_connections\n                    WHERE user_id = $1 AND connection_id = $2\n                    RETURNING connection_id, user_id, provider_id, app_slug,\n                              account_label, status, enabled, name, created_at\n                    ",
   "describe": {
     "columns": [
       {
@@ -42,11 +42,15 @@
         "ordinal": 7,
         "name": "name",
         "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at",
+        "type_info": "Timestamptz"
       }
     ],
     "parameters": {
       "Left": [
-        "Text",
         "Text",
         "Text"
       ]
@@ -59,8 +63,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "05db2a58e227f013b8e2ec88c696f789cfa332b434bafd64cfab1c95b3568c0c"
+  "hash": "7980f9f49efae9912be3fdb0b88c988c44e3934b26e9c4becafeb2906e0f6f0a"
 }

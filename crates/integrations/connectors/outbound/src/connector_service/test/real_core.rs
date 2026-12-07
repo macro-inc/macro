@@ -178,17 +178,9 @@ fn begun(step: ConnectStep) -> ConnectSession {
     }
 }
 
-/// A Granola API key connected through the real core makes its user a
-/// holder of the app `granola`, and Granola sync's absolute
-/// `public-api.granola.ai` URL reaches the vendor through the proxy with the
-/// key as its bearer, answering the vendor's body.
-#[sqlx::test(
-    migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("users"))
-)]
-async fn a_granola_key_holds_the_app_and_calls_granola_through_the_proxy(pool: PgPool) {
-    let mode = granola_mode();
-    let world = World::new(&InProcess, 11, PROD_ORIGIN, vec![mode.clone()]).await;
+/// Granola's shipped definition played in a world, and the source over it.
+async fn granola_world(pool: &PgPool) -> (World, ConnectorServiceSource) {
+    let world = World::new(&InProcess, 11, PROD_ORIGIN, vec![granola_mode()]).await;
     let ports = Ports(Inbound {
         connect: world.service.connect.clone(),
         connections: world.service.connections.clone(),
@@ -207,11 +199,21 @@ async fn a_granola_key_holds_the_app_and_calls_granola_through_the_proxy(pool: P
         },
         reqwest::Client::new(),
     );
-    let granola = app("granola");
-    assert!(source.holders(&granola).await.unwrap().is_empty());
+    (world, source)
+}
 
-    // Connecting Granola begins its REST provider's key form; the browser
-    // types alice's key and lands on the web app's callback.
+/// The vendor that plays Granola.
+const GRANOLA_VENDOR: &str = "granola";
+
+/// Connecting Granola begins its REST provider's key form; the browser
+/// types `account`'s key and lands on the web app's callback, which
+/// completes the flow.
+async fn connect_granola(
+    world: &World,
+    source: &ConnectorServiceSource,
+    account: &str,
+) -> SourceConnection<McpServer> {
+    let granola = app("granola");
     let session = begun(
         source
             .start_connect(
@@ -224,11 +226,11 @@ async fn a_granola_key_holds_the_app_and_calls_granola_through_the_proxy(pool: P
     );
     let landing = world
         .browser()
-        .connect(&session, &mode.profile.name, &Consent::approve("alice"))
+        .connect(&session, GRANOLA_VENDOR, &Consent::approve(account))
         .await
         .unwrap();
     let confirm = world.confirm_code(&landing).unwrap();
-    let connected = source
+    source
         .complete_connect(
             &owner(),
             &granola,
@@ -238,7 +240,43 @@ async fn a_granola_key_holds_the_app_and_calls_granola_through_the_proxy(pool: P
             }),
         )
         .await
+        .unwrap()
+}
+
+/// The bearer of the last request the vendor saw.
+fn last_bearer(world: &World) -> Option<String> {
+    let seen = world.vendor.requests();
+    seen.last()?
+        .headers
+        .get(http::header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned)
+}
+
+fn bearer_of(world: &World, account: &str) -> String {
+    let key = world
+        .vendor
+        .typed(GRANOLA_VENDOR, account, "api_key")
         .unwrap();
+    format!("Bearer {key}")
+}
+
+const NOTES_URL: &str = "https://public-api.granola.ai/v1/notes?page_size=10&cursor=page-2";
+
+/// A Granola API key connected through the real core makes its user a
+/// holder of the app `granola`, and Granola sync's absolute
+/// `public-api.granola.ai` URL reaches the vendor through the proxy with the
+/// key as its bearer, answering the vendor's body.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn a_granola_key_holds_the_app_and_calls_granola_through_the_proxy(pool: PgPool) {
+    let (world, source) = granola_world(&pool).await;
+    let granola = app("granola");
+    assert!(source.holders(&granola).await.unwrap().is_empty());
+
+    let connected = connect_granola(&world, &source, "alice").await;
 
     assert_eq!(source.holders(&granola).await.unwrap(), [owner()]);
     let rows = ConnectorConnectionsRepo::new(pool.clone())
@@ -257,34 +295,63 @@ async fn a_granola_key_holds_the_app_and_calls_granola_through_the_proxy(pool: P
         Some(rows[0].connection_id.as_str())
     );
 
-    let notes = api
-        .call(get(
-            "https://public-api.granola.ai/v1/notes?page_size=10&cursor=page-2",
-        ))
-        .await
-        .unwrap();
+    let notes = api.call(get(NOTES_URL)).await.unwrap();
     assert_eq!(notes.status, http::StatusCode::OK, "{}", notes.body);
     // The vendor answers its notes list (identify's request) for alice's
     // key only: the newest note's owner is her account.
     let body: serde_json::Value = serde_json::from_str(&notes.body).unwrap();
     assert!(body["notes"][0]["owner"]["email"].is_string(), "{body}");
-    assert_eq!(world.vendor.stats(&mode.profile.name).refused_calls, 0);
+    assert_eq!(world.vendor.stats(GRANOLA_VENDOR).refused_calls, 0);
 
-    let key = world
-        .vendor
-        .typed(&mode.profile.name, "alice", "api_key")
-        .unwrap();
     let seen = world.vendor.requests();
-    let call = seen.last().unwrap();
-    assert_eq!(
-        call.url.as_str(),
-        "https://public-api.granola.ai/v1/notes?page_size=10&cursor=page-2"
-    );
-    assert_eq!(
-        call.headers
-            .get(http::header::AUTHORIZATION)
-            .and_then(|v| v.to_str().ok()),
-        Some(format!("Bearer {key}").as_str())
-    );
+    assert_eq!(seen.last().unwrap().url.as_str(), NOTES_URL);
+    assert_eq!(last_bearer(&world), Some(bearer_of(&world, "alice")));
     assert!(world.vendor.strays().is_empty());
+}
+
+/// Connecting a second Granola account beside the first moves the app onto
+/// it: the app's API is the newest connection's, whichever id sorts first,
+/// and connecting the first again moves it back.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn the_granola_account_connected_last_is_the_one_called(pool: PgPool) {
+    let (world, source) = granola_world(&pool).await;
+    let first = connect_granola(&world, &source, "alice").await;
+    let second = connect_granola(&world, &source, "bob").await;
+    let rows = ConnectorConnectionsRepo::new(pool.clone())
+        .list(&owner())
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 2, "two accounts, two connections");
+    let (alice_id, bob_id) = (
+        first.api.unwrap().credential_identity().unwrap().to_owned(),
+        second
+            .api
+            .unwrap()
+            .credential_identity()
+            .unwrap()
+            .to_owned(),
+    );
+    assert_ne!(alice_id, bob_id);
+
+    for (account, id) in [("bob", &bob_id), ("alice", &alice_id)] {
+        let counted = source
+            .complete_connect(&owner(), &app("granola"), None)
+            .await
+            .unwrap();
+        let api = counted.api.unwrap();
+        assert_eq!(api.credential_identity(), Some(id.as_str()));
+        let answer = api.call(get(NOTES_URL)).await.unwrap();
+        assert_eq!(answer.status, http::StatusCode::OK, "{}", answer.body);
+        assert_eq!(last_bearer(&world), Some(bearer_of(&world, account)));
+        // Connecting alice again keeps her connection id and makes it the
+        // newest.
+        let again = connect_granola(&world, &source, "alice").await;
+        assert_eq!(
+            again.api.unwrap().credential_identity(),
+            Some(alice_id.as_str())
+        );
+    }
 }

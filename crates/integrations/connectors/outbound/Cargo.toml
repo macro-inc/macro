@@ -19,6 +19,7 @@ async-trait = { workspace = true }
 authentication_service_client = { workspace = true }
 base64 = { workspace = true }
 bytes = { workspace = true }
+chrono = { workspace = true }
 connector_client = { workspace = true }
 connector_core = { workspace = true }
 connector_token = { workspace = true }

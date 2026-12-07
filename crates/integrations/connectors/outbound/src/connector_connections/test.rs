@@ -18,6 +18,7 @@ fn row(owner: &str, connection_id: &str, app_slug: &str) -> ConnectorConnectionR
         status: ConnectionStatus::Active,
         enabled: true,
         name: format!("{app_slug} name"),
+        connected_at: day(1),
     }
 }
 
@@ -35,6 +36,11 @@ async fn add_other_user(pool: &PgPool) {
     .execute(pool)
     .await
     .unwrap();
+}
+
+/// A time on `day` of December 2026, as the table stores it (whole seconds).
+fn day(day: u32) -> DateTime<Utc> {
+    chrono::TimeZone::with_ymd_and_hms(&Utc, 2026, 12, day, 9, 0, 0).unwrap()
 }
 
 fn ids(rows: &[ConnectorConnectionRow]) -> Vec<&str> {
@@ -91,6 +97,7 @@ async fn upsert_keeps_name_and_toggles_as_asked(pool: PgPool) {
     let mut again = row(OWNER, "conn", "linear");
     again.account_label = "new@example.com".to_owned();
     again.status = ConnectionStatus::NeedsReauth;
+    again.connected_at = day(2);
     let kept = repo
         .upsert(&again, OnExisting::KeepToggle)
         .await
@@ -100,6 +107,8 @@ async fn upsert_keeps_name_and_toggles_as_asked(pool: PgPool) {
     assert_eq!(kept.account_label, "new@example.com");
     assert_eq!(kept.status, ConnectionStatus::NeedsReauth);
     assert!(!kept.enabled);
+    // Only the user connecting it again moves when it was connected.
+    assert_eq!(kept.connected_at, day(1));
 
     let on = repo
         .upsert(&again, OnExisting::TurnOn)
@@ -108,6 +117,11 @@ async fn upsert_keeps_name_and_toggles_as_asked(pool: PgPool) {
         .unwrap();
     assert!(on.enabled);
     assert_eq!(on.name, "Work Linear");
+    assert_eq!(on.connected_at, day(2));
+    assert_eq!(
+        repo.list(&user(OWNER)).await.unwrap()[0].connected_at,
+        day(2)
+    );
 }
 
 /// A connection id another user holds is never taken over or changed.

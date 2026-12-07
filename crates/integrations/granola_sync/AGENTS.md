@@ -37,7 +37,6 @@ the key already sees is gated by `enable-granola-backfill`. Layers: [`core`](cor
   `public-api.granola.ai`); `granola-mcp` alone gives no API, so its user is
   not a holder. The connection id names the credential, so a reconnect
   mid-read is `CredentialChanged`. A second Granola account connected beside
-  the first is another connection; the one that counts is the lowest id
-  (`rank` in connectors' `connector_service.rs`), not the newest.
+  the first is another connection, and the one connected last counts.
 - Reconcile can't see a reconnect to another Granola account; the connect
-  hook's restart moves the webhook.
+  hook's restart moves the webhook to the newest key.

@@ -106,6 +106,8 @@ enum MidRead {
     Nothing,
     /// Removes Granola and connects the same account again.
     ConnectsAgain,
+    /// Connects a second Granola account beside the first.
+    ConnectsAnotherAccount,
 }
 
 /// The testkit's inbound ports as the one object the source takes, with
@@ -186,13 +188,17 @@ impl Proxy for Ports {
         } else {
             MidRead::Nothing
         };
-        if let MidRead::ConnectsAgain = mid_read {
-            let connectors = self.connectors.get().unwrap();
-            connectors
-                .remove(user, &ConnectorKey::App(granola()))
-                .await
-                .unwrap();
-            connect(&self.world, connectors, "alice").await;
+        let connectors = self.connectors.get().unwrap();
+        match mid_read {
+            MidRead::Nothing => {}
+            MidRead::ConnectsAgain => {
+                connectors
+                    .remove(user, &ConnectorKey::App(granola()))
+                    .await
+                    .unwrap();
+                connect(&self.world, connectors, "alice").await;
+            }
+            MidRead::ConnectsAnotherAccount => connect(&self.world, connectors, "bob").await,
         }
         answer
     }
@@ -312,6 +318,61 @@ impl BackfillRollout for Everyone {
     }
 }
 
+type SyncOverConnectors = Service<
+    PgSyncRepository,
+    GranolaApi<Connectors>,
+    ConnectedAccounts<Connectors>,
+    StandardWebhooks,
+>;
+
+/// Granola sync as the process composes it, over `connectors`, recording
+/// imported calls in `calls`.
+fn sync_service(
+    pool: &PgPool,
+    connectors: &Arc<Connectors>,
+    calls: Arc<RecordedCalls>,
+) -> SyncOverConnectors {
+    Service {
+        repo: PgSyncRepository::new(pool.clone(), &[7; 32]),
+        granola: GranolaApi(connectors.clone()),
+        accounts: ConnectedAccounts(connectors.clone()),
+        verifier: StandardWebhooks,
+        calls,
+        backfill_rollout: Arc::new(Everyone),
+        public_url: "https://macro.example.com".to_owned(),
+    }
+}
+
+fn syncing() -> Connection {
+    Connection {
+        id: Uuid::now_v7(),
+        namespace: Uuid::now_v7(),
+        user_id: user(),
+        scope: Scope::All,
+        enabled: true,
+        endpoint_id: None,
+        secret: None,
+        started_at: chrono::Utc::now(),
+        last_synced_at: None,
+        last_error: None,
+    }
+}
+
+fn bearer(request: &connector_testkit::vendor::Seen) -> Option<String> {
+    request
+        .headers
+        .get(http::header::AUTHORIZATION)
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned)
+}
+
+fn bearer_of(world: &World, account: &str) -> String {
+    format!(
+        "Bearer {}",
+        world.vendor.typed(VENDOR, account, "api_key").unwrap()
+    )
+}
+
 /// A Granola key connected in Macro makes its user a holder; a sync round
 /// registers the webhook with that key, and backfill lists the user's notes
 /// and records each as a call, every request through the service's proxy.
@@ -332,15 +393,7 @@ async fn a_sync_round_lists_and_records_notes_through_the_connector_service(pool
     let (world, connectors) = connectors(&pool, mode, MidRead::Nothing).await;
     let connectors = Arc::new(connectors);
     let calls = Arc::new(RecordedCalls::default());
-    let service = Service {
-        repo: PgSyncRepository::new(pool.clone(), &[7; 32]),
-        granola: GranolaApi(connectors.clone()),
-        accounts: ConnectedAccounts(connectors.clone()),
-        verifier: StandardWebhooks,
-        calls: calls.clone(),
-        backfill_rollout: Arc::new(Everyone),
-        public_url: "https://macro.example.com".to_owned(),
-    };
+    let service = sync_service(&pool, &connectors, calls.clone());
     assert!(service.accounts.holders().await.unwrap().is_empty());
 
     connect(&world, &connectors, "alice").await;
@@ -386,34 +439,18 @@ async fn a_sync_round_lists_and_records_notes_through_the_connector_service(pool
 }
 
 /// The connection the service names is the credential: a note read across
-/// the user removing and connecting Granola again is a credential change,
-/// and is not admitted.
-#[sqlx::test(
-    migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../fixtures", scripts("example_user"))
-)]
-async fn connecting_again_mid_read_is_a_credential_change(pool: PgPool) {
+/// the user reconnecting Granola is a credential change, and is not
+/// admitted.
+async fn a_reconnect_mid_read_is_a_credential_change(pool: PgPool, mid_read: MidRead) {
     let mode = granola_mode(&[
         (&format!("/v1/notes/{NOTE}"), note()),
         (&format!("/v1/notes/{NOTE}/transcript"), transcript()),
     ]);
-    let (world, connectors) = connectors(&pool, mode, MidRead::ConnectsAgain).await;
+    let (world, connectors) = connectors(&pool, mode, mid_read).await;
     connect(&world, &connectors, "alice").await;
     let api = GranolaApi(Arc::new(connectors));
-    let syncing = Connection {
-        id: Uuid::now_v7(),
-        namespace: Uuid::now_v7(),
-        user_id: user(),
-        scope: Scope::All,
-        enabled: true,
-        endpoint_id: None,
-        secret: None,
-        started_at: chrono::Utc::now(),
-        last_synced_at: None,
-        last_error: None,
-    };
 
-    let Err(error) = api.meeting(&syncing, &NoteId(NOTE.to_owned())).await else {
+    let Err(error) = api.meeting(&syncing(), &NoteId(NOTE.to_owned())).await else {
         panic!("a note read across a reconnect was admitted");
     };
 
@@ -432,4 +469,79 @@ async fn connecting_again_mid_read_is_a_credential_change(pool: PgPool) {
         read.contains(&format!("/v1/notes/{NOTE}/transcript")),
         "{read:?}"
     );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../fixtures", scripts("example_user"))
+)]
+async fn connecting_again_mid_read_is_a_credential_change(pool: PgPool) {
+    a_reconnect_mid_read_is_a_credential_change(pool, MidRead::ConnectsAgain).await;
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../fixtures", scripts("example_user"))
+)]
+async fn connecting_another_account_mid_read_is_a_credential_change(pool: PgPool) {
+    a_reconnect_mid_read_is_a_credential_change(pool, MidRead::ConnectsAnotherAccount).await;
+}
+
+/// A second Granola account connected beside the first takes over: the
+/// connect hook's restart registers the webhook with the new key, and notes
+/// are read with it.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../fixtures", scripts("example_user"))
+)]
+async fn a_second_account_connected_beside_the_first_is_the_one_synced(pool: PgPool) {
+    let mode = granola_mode(&[
+        (&format!("/v1/notes/{NOTE}"), note()),
+        (&format!("/v1/notes/{NOTE}/transcript"), transcript()),
+        (
+            "/v1/webhook-endpoints",
+            json!({"id": "wh_1", "signing_secret": "whsec_dGVzdA=="}),
+        ),
+        ("/v1/webhook-endpoints/wh_1", json!({})),
+    ]);
+    let (world, connectors) = connectors(&pool, mode, MidRead::Nothing).await;
+    let connectors = Arc::new(connectors);
+    let service = sync_service(&pool, &connectors, Arc::default());
+    connect(&world, &connectors, "alice").await;
+    service.reconcile().await.unwrap();
+    let first = service.repo.by_user(&user()).await.unwrap().unwrap();
+
+    connect(&world, &connectors, "bob").await;
+    service.connected(user()).await.unwrap();
+
+    let restarted = service.repo.by_user(&user()).await.unwrap().unwrap();
+    assert_ne!(restarted.id, first.id);
+    assert!(restarted.enabled);
+    assert_eq!(restarted.namespace, first.namespace);
+    let registrations: Vec<Option<String>> = world
+        .vendor
+        .requests()
+        .iter()
+        .filter(|r| r.method == http::Method::POST)
+        .map(bearer)
+        .collect();
+    assert_eq!(
+        registrations,
+        [
+            Some(bearer_of(&world, "alice")),
+            Some(bearer_of(&world, "bob"))
+        ]
+    );
+
+    let call = service
+        .granola
+        .meeting(&restarted, &NoteId(NOTE.to_owned()))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(call.source.external_id.as_ref(), NOTE);
+    let seen = world.vendor.requests();
+    let read = seen.last().unwrap();
+    assert_eq!(read.url.path(), format!("/v1/notes/{NOTE}/transcript"));
+    assert_eq!(bearer(read), Some(bearer_of(&world, "bob")));
 }

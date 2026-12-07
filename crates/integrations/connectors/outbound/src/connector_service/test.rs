@@ -210,16 +210,20 @@ fn source(pool: &PgPool, service: &FakeService) -> ConnectorServiceSource {
 }
 
 async fn store(pool: &PgPool, id: &str, provider: &str, slug: &str) {
+    store_at(pool, id, provider, slug, 1).await;
+}
+
+/// Stores the connection as the user connected it on `day` of December 2026.
+async fn store_at(pool: &PgPool, id: &str, provider: &str, slug: &str, day: u32) {
+    let mut row = row_of(
+        &owner(),
+        &app(slug),
+        &connection(id, provider),
+        format!("{slug} name"),
+    );
+    row.connected_at = chrono::TimeZone::with_ymd_and_hms(&Utc, 2026, 12, day, 9, 0, 0).unwrap();
     ConnectorConnectionsRepo::new(pool.clone())
-        .upsert(
-            &row_of(
-                &owner(),
-                &app(slug),
-                &connection(id, provider),
-                format!("{slug} name"),
-            ),
-            OnExisting::TurnOn,
-        )
+        .upsert(&row, OnExisting::TurnOn)
         .await
         .unwrap()
         .unwrap();
@@ -253,8 +257,9 @@ fn refusal_of(error: &Report) -> Option<&SourceRefusal> {
 async fn one_app_two_providers_is_one_connection_with_both_surfaces(pool: PgPool) {
     let service = FakeService::with_catalog();
     store(&pool, "conn_rest", "notion", "notion").await;
-    store(&pool, "conn_mcp_b", "notion-mcp", "notion").await;
-    store(&pool, "conn_mcp_a", "notion-mcp", "notion").await;
+    store_at(&pool, "conn_mcp_b", "notion-mcp", "notion", 2).await;
+    store_at(&pool, "conn_mcp_a", "notion-mcp", "notion", 1).await;
+    store_at(&pool, "conn_mcp_c", "notion-mcp", "notion", 2).await;
     store(&pool, "conn_linear", "linear", "linear").await;
     let source = source(&pool, &service);
 
@@ -270,8 +275,9 @@ async fn one_app_two_providers_is_one_connection_with_both_surfaces(pool: PgPool
     let notion = &connections[1];
     assert_eq!(notion.source, SourceKind::ConnectorService);
     assert!(notion.mcp.is_some() && notion.api.is_some());
-    // The MCP connection with the lowest id leads.
-    assert_eq!(notion.source_id, "conn_mcp_a");
+    // The MCP connection the user connected last leads, the lowest id
+    // among those connected at once.
+    assert_eq!(notion.source_id, "conn_mcp_b");
     assert_eq!(
         notion.api.as_ref().unwrap().credential_identity(),
         Some("conn_rest")
@@ -283,13 +289,13 @@ async fn one_app_two_providers_is_one_connection_with_both_surfaces(pool: PgPool
 
     // A turned-off or broken account loses to a working one.
     sqlx::query!(
-        "UPDATE connector_connections SET status = 'needs_reauth' WHERE connection_id = 'conn_mcp_a'"
+        "UPDATE connector_connections SET status = 'needs_reauth' WHERE connection_id = 'conn_mcp_b'"
     )
     .execute(&pool)
     .await
     .unwrap();
     let again = source.connections(&owner()).await.unwrap();
-    assert_eq!(again[1].source_id, "conn_mcp_b");
+    assert_eq!(again[1].source_id, "conn_mcp_c");
     assert_eq!(again[1].grant, GrantState::Working);
 }
 

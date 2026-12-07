@@ -8022,6 +8022,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "bytes",
+ "chrono",
  "connector_client",
  "connector_core",
  "connector_defs",

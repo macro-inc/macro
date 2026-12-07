@@ -87,6 +87,9 @@ impl ServiceEvents for RepoServiceEvents {
                     enabled: true,
                     name: self.name(&provider, &app).await,
                     provider_id: provider.0,
+                    // Kept for a row the user already has: an event never
+                    // moves which connection counts.
+                    connected_at: chrono::Utc::now(),
                 };
                 match self
                     .repo

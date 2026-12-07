@@ -11,6 +11,7 @@
 //! which serves background syncs. A connection id another user holds is
 //! never read or changed through someone else's call.
 
+use chrono::{DateTime, Utc};
 use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
@@ -75,6 +76,11 @@ pub(crate) struct ConnectorConnectionRow {
     pub(crate) enabled: bool,
     /// The display name.
     pub(crate) name: String,
+    /// When the user last connected it (column `created_at`): stored on
+    /// insert, and moved only when the user connects it again
+    /// ([`OnExisting::TurnOn`]), never by an event. Among one app's rows,
+    /// the newest counts.
+    pub(crate) connected_at: DateTime<Utc>,
 }
 
 /// What storing a connection the user already has does to their toggle.
@@ -144,7 +150,7 @@ impl ConnectorConnectionsRepo {
         let rows = sqlx::query!(
             r#"
             SELECT connection_id, user_id, provider_id, app_slug, account_label,
-                   status, enabled, name
+                   status, enabled, name, created_at
             FROM connector_connections
             WHERE user_id = $1
             ORDER BY app_slug, connection_id
@@ -166,6 +172,7 @@ impl ConnectorConnectionsRepo {
                     status: ConnectionStatus::parse(&row.status)?,
                     enabled: row.enabled,
                     name: row.name,
+                    connected_at: row.created_at,
                 })
             })
             .collect()
@@ -342,7 +349,7 @@ impl ConnectorConnectionsRepo {
                     SET status = $3, updated_at = NOW()
                     WHERE user_id = $1 AND connection_id = $2
                     RETURNING connection_id, user_id, provider_id, app_slug,
-                              account_label, status, enabled, name
+                              account_label, status, enabled, name, created_at
                     "#,
                     user.as_ref(),
                     connection_id,
@@ -362,6 +369,7 @@ impl ConnectorConnectionsRepo {
                             &row.status,
                             row.enabled,
                             row.name,
+                            row.created_at,
                         )
                     })
                     .transpose()?
@@ -375,7 +383,7 @@ impl ConnectorConnectionsRepo {
                     DELETE FROM connector_connections
                     WHERE user_id = $1 AND connection_id = $2
                     RETURNING connection_id, user_id, provider_id, app_slug,
-                              account_label, status, enabled, name
+                              account_label, status, enabled, name, created_at
                     "#,
                     user.as_ref(),
                     connection_id,
@@ -394,6 +402,7 @@ impl ConnectorConnectionsRepo {
                             &row.status,
                             row.enabled,
                             row.name,
+                            row.created_at,
                         )
                     })
                     .transpose()?
@@ -435,18 +444,20 @@ async fn upsert_in(
         r#"
         INSERT INTO connector_connections
             (connection_id, user_id, provider_id, app_slug, account_label,
-             status, enabled, name)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+             status, enabled, name, created_at)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $10)
         ON CONFLICT (connection_id) DO UPDATE
         SET provider_id = EXCLUDED.provider_id,
             app_slug = EXCLUDED.app_slug,
             account_label = EXCLUDED.account_label,
             status = EXCLUDED.status,
             enabled = connector_connections.enabled OR $9,
+            created_at = CASE WHEN $9 THEN EXCLUDED.created_at
+                              ELSE connector_connections.created_at END,
             updated_at = NOW()
         WHERE connector_connections.user_id = EXCLUDED.user_id
         RETURNING connection_id, user_id, provider_id, app_slug, account_label,
-                  status, enabled, name
+                  status, enabled, name, created_at
         "#,
         row.connection_id,
         row.user.as_ref(),
@@ -457,6 +468,7 @@ async fn upsert_in(
         row.enabled,
         row.name,
         turn_on,
+        row.connected_at,
     )
     .fetch_optional(&mut **transaction)
     .await
@@ -473,6 +485,7 @@ async fn upsert_in(
                 &row.status,
                 row.enabled,
                 row.name,
+                row.created_at,
             )
         })
         .transpose()
@@ -491,6 +504,7 @@ fn stored_row(
     status: &str,
     enabled: bool,
     name: String,
+    connected_at: DateTime<Utc>,
 ) -> Result<ConnectorConnectionRow, Report> {
     Ok(ConnectorConnectionRow {
         connection_id,
@@ -501,6 +515,7 @@ fn stored_row(
         status: ConnectionStatus::parse(status)?,
         enabled,
         name,
+        connected_at,
     })
 }
 
