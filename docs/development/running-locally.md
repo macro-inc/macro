@@ -467,6 +467,10 @@ services, with its own settings from `xtask_local`'s `connector.rs`:
   `CONNECTOR_TOKEN_SIGNING_KID`/`CONNECTOR_TOKEN_SIGNING_KEY` for an issuer
   and key it trusts through `--env-file`; the harness and document storage
   refuse `CONNECTOR_TOKEN_AUDIENCE` outside `ENVIRONMENT=local`.
+  `CONNECTOR_CALLBACK_ORIGIN` (an https origin, or http on `localhost` or
+  `127.0.0.1`; also local only) sends a hosted flow's end to
+  `<origin>/app/connectors/callback/...` instead of the app origin, e.g. a
+  recorder whose callback you replay in a signed-in browser.
 - **Events:** the connector posts its signed events to cognition in-network
   (`/cognition/connectors/events`), signed with a fixed local key that both
   are given as `CONNECTOR_EVENTS_SIGNING_SECRET` (xtask_local's

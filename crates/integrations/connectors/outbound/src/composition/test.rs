@@ -134,6 +134,7 @@ fn local_key_service(audience: &str) -> (ConnectorServiceConfig, connector_token
         },
         issuer: "authentication-service-local.example.com".to_owned(),
         audience: audience.to_owned(),
+        callback_origin: None,
     };
     let public = connector_token::PublicKey {
         kid: "local".to_owned(),
@@ -187,4 +188,24 @@ async fn another_deployments_audience_is_refused_outside_a_local_stack(pool: PgP
         .unwrap()
         .to_string();
     assert!(error.contains("CONNECTOR_TOKEN_AUDIENCE"), "{error}");
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_callback_origin_is_refused_outside_a_local_stack(pool: PgPool) {
+    let (config, redis, auth_service) = setup();
+    let (service, _) = local_key_service(connector_token_audience(Environment::Develop));
+    let deployed = ConnectorsConfig {
+        environment: Environment::Develop,
+        connector_service: Some(ConnectorServiceConfig {
+            callback_origin: Some(Url::parse("http://localhost:4123").unwrap()),
+            ..service
+        }),
+        ..config
+    };
+
+    let error = compose(deployed, pool, redis, auth_service)
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(error.contains("CONNECTOR_CALLBACK_ORIGIN"), "{error}");
 }

@@ -105,6 +105,7 @@ async fn connect_and_call_through_the_real_core(pool: PgPool) {
         ConnectorServiceSettings {
             service_url: Url::parse(SERVICE_URL).unwrap(),
             app_origin: Url::parse(WEB_ORIGIN).unwrap(),
+            callback_origin: None,
         },
         reqwest::Client::new(),
     );
@@ -200,6 +201,7 @@ async fn granola_world(pool: &PgPool) -> (World, ConnectorServiceSource) {
         ConnectorServiceSettings {
             service_url: Url::parse(SERVICE_URL).unwrap(),
             app_origin: Url::parse(WEB_ORIGIN).unwrap(),
+            callback_origin: None,
         },
         reqwest::Client::new(),
     );

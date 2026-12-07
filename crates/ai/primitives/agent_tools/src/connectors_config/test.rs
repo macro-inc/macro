@@ -17,7 +17,13 @@ fn keys(kms: Option<&str>, kid: Option<&str>, key: Option<&str>) -> ConnectorTok
 }
 
 fn config(keys: ConnectorTokenKeys) -> anyhow::Result<Option<ConnectorServiceConfig>> {
-    connector_service_config(keys, Some(ISSUER.to_owned()), AUDIENCE.to_owned(), &aws())
+    connector_service_config(
+        keys,
+        Some(ISSUER.to_owned()),
+        AUDIENCE.to_owned(),
+        None,
+        &aws(),
+    )
 }
 
 #[test]
@@ -63,9 +69,15 @@ fn no_key_is_no_connector_service() {
             .is_none()
     );
     assert!(
-        connector_service_config(keys(None, None, None), None, AUDIENCE.to_owned(), &aws())
-            .unwrap()
-            .is_none()
+        connector_service_config(
+            keys(None, None, None),
+            None,
+            AUDIENCE.to_owned(),
+            None,
+            &aws()
+        )
+        .unwrap()
+        .is_none()
     );
 }
 
@@ -82,6 +94,7 @@ fn a_key_without_an_issuer_is_refused() {
             keys(Some(KEY_ID), None, None),
             None,
             AUDIENCE.to_owned(),
+            None,
             &aws()
         )
         .is_err()
@@ -91,6 +104,7 @@ fn a_key_without_an_issuer_is_refused() {
             keys(None, Some("local"), Some("pem")),
             None,
             AUDIENCE.to_owned(),
+            None,
             &aws()
         )
         .is_err()
@@ -132,5 +146,80 @@ fn the_audience_override_is_refused_outside_a_local_stack() {
             .unwrap_err()
             .to_string();
         assert!(error.contains("CONNECTOR_TOKEN_AUDIENCE"), "{error}");
+    }
+}
+
+#[test]
+fn unset_callback_origin_is_the_app_origin() {
+    for environment in [
+        Environment::Local,
+        Environment::Develop,
+        Environment::Production,
+    ] {
+        assert!(
+            connector_callback_origin(environment, None)
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            connector_callback_origin(environment, Some(" "))
+                .unwrap()
+                .is_none()
+        );
+    }
+}
+
+#[test]
+fn a_local_stack_takes_a_loopback_or_https_callback_origin() {
+    for origin in [
+        "http://localhost:4123",
+        "http://127.0.0.1:4123/",
+        "https://recorder.example.com",
+    ] {
+        let parsed = connector_callback_origin(Environment::Local, Some(origin))
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            parsed.as_str().trim_end_matches('/'),
+            origin.trim_end_matches('/')
+        );
+    }
+    let config = connector_service_config(
+        keys(None, Some("local"), Some("pem")),
+        Some(ISSUER.to_owned()),
+        AUDIENCE.to_owned(),
+        connector_callback_origin(Environment::Local, Some("http://localhost:4123")).unwrap(),
+        &aws(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(
+        config.callback_origin.unwrap().as_str(),
+        "http://localhost:4123/"
+    );
+}
+
+#[test]
+fn a_plain_http_or_non_origin_callback_is_refused() {
+    for origin in [
+        "http://recorder.example.com",
+        "ftp://localhost",
+        "http://localhost:4123/somewhere",
+        "not a url",
+    ] {
+        assert!(
+            connector_callback_origin(Environment::Local, Some(origin)).is_err(),
+            "{origin}"
+        );
+    }
+}
+
+#[test]
+fn the_callback_origin_is_refused_outside_a_local_stack() {
+    for environment in [Environment::Develop, Environment::Production] {
+        let error = connector_callback_origin(environment, Some("http://localhost:4123"))
+            .unwrap_err()
+            .to_string();
+        assert!(error.contains("CONNECTOR_CALLBACK_ORIGIN"), "{error}");
     }
 }

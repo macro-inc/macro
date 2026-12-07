@@ -41,6 +41,9 @@ maybe_env_var! {
         /// environment's own: a local stack calling a deployed connector
         /// service. Refused outside `ENVIRONMENT=local`.
         ConnectorTokenAudience,
+        /// The origin hosted flows end at in place of the app's: a local
+        /// stack's recorder. Refused outside `ENVIRONMENT=local`.
+        ConnectorCallbackOrigin,
         /// `true` turns the connector service's rollout on for everyone on
         /// a local stack, which has no PostHog project to read it from.
         ConnectorServiceLocalRollout,
@@ -98,6 +101,7 @@ pub async fn connectors_config_from_env(
             },
             value!(macro_api_token_issuer),
             connector_token_audience(environment, value!(connector_token_audience).as_deref())?,
+            connector_callback_origin(environment, value!(connector_callback_origin).as_deref())?,
             &aws,
         )?,
         connector_service_local_rollout: connector_service_local_rollout(
@@ -137,6 +141,35 @@ pub fn connector_token_audience(
     }
 }
 
+/// Where the connector service's hosted flows end instead of the app
+/// origin: with `CONNECTOR_CALLBACK_ORIGIN` set (`value`), that origin, so a
+/// local stack can send a flow's end to a recorder and replay it in a
+/// signed-in browser. An `https` origin, or `http` on `localhost` or
+/// `127.0.0.1`. Refused outside `ENVIRONMENT=local`; blank is unset.
+pub fn connector_callback_origin(
+    environment: Environment,
+    value: Option<&str>,
+) -> anyhow::Result<Option<url::Url>> {
+    let Some(value) = value.map(str::trim).filter(|value| !value.is_empty()) else {
+        return Ok(None);
+    };
+    anyhow::ensure!(
+        matches!(environment, Environment::Local),
+        "CONNECTOR_CALLBACK_ORIGIN is for local stacks only, not {environment}"
+    );
+    let origin = url::Url::parse(value).context("CONNECTOR_CALLBACK_ORIGIN is not a URL")?;
+    let loopback = matches!(origin.host_str(), Some("localhost" | "127.0.0.1"));
+    anyhow::ensure!(
+        origin.scheme() == "https" || (origin.scheme() == "http" && loopback),
+        "CONNECTOR_CALLBACK_ORIGIN must be https, or http on localhost or 127.0.0.1"
+    );
+    anyhow::ensure!(
+        origin.path() == "/" && origin.query().is_none() && origin.fragment().is_none(),
+        "CONNECTOR_CALLBACK_ORIGIN must be an origin, with no path"
+    );
+    Ok(Some(origin))
+}
+
 /// The connector token signing key settings a process read.
 #[derive(Debug, Default)]
 pub struct ConnectorTokenKeys {
@@ -150,7 +183,8 @@ pub struct ConnectorTokenKeys {
 
 /// The connector service, when the process holds a connector token signing
 /// key, with `MACRO_API_TOKEN_ISSUER` as the tokens' issuer and `audience`
-/// ([`connector_token_audience`]) as their audience:
+/// ([`connector_token_audience`]) as their audience, hosted flows ending at
+/// `callback_origin` ([`connector_callback_origin`]) when set:
 /// `CONNECTOR_TOKEN_KMS_KEY_ID` signs with that KMS key (reached with
 /// `aws`), `CONNECTOR_TOKEN_SIGNING_KID` and `CONNECTOR_TOKEN_SIGNING_KEY`
 /// together with a local key. Without a key there are no hosted
@@ -160,6 +194,7 @@ pub fn connector_service_config(
     keys: ConnectorTokenKeys,
     issuer: Option<String>,
     audience: String,
+    callback_origin: Option<url::Url>,
     aws: &macro_aws_config::SdkConfig,
 ) -> anyhow::Result<Option<ConnectorServiceConfig>> {
     let blank = |value: Option<String>| value.filter(|value| !value.trim().is_empty());
@@ -190,6 +225,7 @@ pub fn connector_service_config(
         signing,
         issuer,
         audience,
+        callback_origin,
     }))
 }
 

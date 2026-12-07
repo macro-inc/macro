@@ -50,6 +50,10 @@ maybe_env_vars!(
     /// environment's own, so a local stack can call a deployed connector
     /// service. Refused outside `ENVIRONMENT=local`.
     pub struct ConnectorTokenAudience;
+    /// The origin the connector service's hosted flows end at in place of
+    /// the app's: a local stack's recorder. Refused outside
+    /// `ENVIRONMENT=local`.
+    pub struct ConnectorCallbackOrigin;
     /// The secret the connector service signs its events with. Unset, the
     /// events route is not mounted.
     pub struct ConnectorEventsSigningSecret;
@@ -134,6 +138,8 @@ pub struct Config {
     pub connector_token_signing_key: ConnectorTokenSigningKey,
     /// The connector tokens' audience, overridden on a local stack.
     pub connector_token_audience: ConnectorTokenAudience,
+    /// Where hosted flows end instead of the app origin, on a local stack.
+    pub connector_callback_origin: ConnectorCallbackOrigin,
     /// The secret the connector service's events are signed with.
     pub connector_events_signing_secret: ConnectorEventsSigningSecret,
     /// The connector service's rollout on for everyone, locally.
@@ -214,6 +220,10 @@ impl Config {
                     self.environment,
                     self.connector_token_audience.value(),
                 )?,
+                agent_tools::connectors_config::connector_callback_origin(
+                    self.environment,
+                    self.connector_callback_origin.value(),
+                )?,
                 aws,
             )?,
             connector_service_local_rollout:
@@ -287,6 +297,7 @@ impl Config {
             connector_token_signing_kid: ConnectorTokenSigningKid::Unset,
             connector_token_signing_key: ConnectorTokenSigningKey::Unset,
             connector_token_audience: ConnectorTokenAudience::Unset,
+            connector_callback_origin: ConnectorCallbackOrigin::Unset,
             connector_events_signing_secret: ConnectorEventsSigningSecret::Unset,
             connector_service_local_rollout: ConnectorServiceLocalRollout::Unset,
             internal_api_key: InternalApiKey::Comptime(""),

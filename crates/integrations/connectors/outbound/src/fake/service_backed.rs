@@ -41,6 +41,7 @@ where
     let settings = ConnectorServiceSettings {
         service_url: Url::parse(SERVICE_URL).unwrap_or_else(|error| panic!("fake set-up: {error}")),
         app_origin,
+        callback_origin: None,
     };
     let source = ConnectorServiceSource::new(
         service,

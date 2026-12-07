@@ -105,6 +105,9 @@ pub(crate) struct ConnectorServiceSettings {
     pub(crate) service_url: Url,
     /// The web app's origin (`AppServiceUrl`), where hosted flows end.
     pub(crate) app_origin: Url,
+    /// Where hosted flows end instead of `app_origin`: a local stack's
+    /// recorder (`CONNECTOR_CALLBACK_ORIGIN`), never set outside one.
+    pub(crate) callback_origin: Option<Url>,
 }
 
 /// The connector service as a [`Source`].
@@ -157,13 +160,19 @@ impl ConnectorServiceSource {
     }
 
     /// Where the hosted flow for `key` sends the browser back: the web app's
-    /// callback for the key, and for a managed account, that account too.
+    /// callback for the key, and for a managed account, that account too,
+    /// at the callback origin when one is set.
     pub(crate) fn callback_url(
         &self,
         app: &ConnectorId,
         account: Option<&MacroUserIdStr<'static>>,
     ) -> Result<Url, Report> {
-        let mut url = self.settings.app_origin.clone();
+        let mut url = self
+            .settings
+            .callback_origin
+            .as_ref()
+            .unwrap_or(&self.settings.app_origin)
+            .clone();
         url.set_query(None);
         url.set_fragment(None);
         {

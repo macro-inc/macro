@@ -114,6 +114,10 @@ pub struct ConnectorServiceConfig {
     /// Refused outside `ENVIRONMENT=local` unless it is the environment's
     /// own.
     pub audience: String,
+    /// Where hosted flows end instead of the app origin: on a local stack, a
+    /// recorder whose callback is replayed in a signed-in browser
+    /// (`CONNECTOR_CALLBACK_ORIGIN`). Refused outside `ENVIRONMENT=local`.
+    pub callback_origin: Option<Url>,
 }
 
 /// The key connector tokens are signed with.
@@ -268,6 +272,14 @@ pub fn compose(
                         config.environment
                     ));
                 }
+                if service.callback_origin.is_some()
+                    && !matches!(config.environment, Environment::Local)
+                {
+                    return Err(rootcause::report!(
+                        "CONNECTOR_CALLBACK_ORIGIN is for local stacks only, not {}",
+                        config.environment
+                    ));
+                }
                 let pool_for_events = pool.clone();
                 let source = connector_service_source(service, &config.app_origin, pool)?;
                 let catalog = source.catalog();
@@ -310,7 +322,7 @@ pub fn compose(
 
 /// The connector service as a source: tokens signed with the configured
 /// key, the service at `ConnectorServiceUrl`, hosted flows ending at
-/// `app_origin`.
+/// `app_origin` or the configured callback origin.
 fn connector_service_source(
     config: ConnectorServiceConfig,
     app_origin: &Url,
@@ -341,6 +353,7 @@ fn connector_service_source(
         ConnectorServiceSettings {
             service_url,
             app_origin: app_origin.clone(),
+            callback_origin: config.callback_origin,
         },
         mcp_http,
     ))

@@ -203,6 +203,15 @@ impl ConnectorTokens for CountingTokens {
 }
 
 fn source(pool: &PgPool, service: &FakeService) -> ConnectorServiceSource {
+    source_ending_at(pool, service, None)
+}
+
+/// [`source`], hosted flows ending at `callback_origin` when set.
+fn source_ending_at(
+    pool: &PgPool,
+    service: &FakeService,
+    callback_origin: Option<&str>,
+) -> ConnectorServiceSource {
     ConnectorServiceSource::new(
         Arc::new(service.clone()),
         Arc::new(CountingTokens::default()),
@@ -210,6 +219,7 @@ fn source(pool: &PgPool, service: &FakeService) -> ConnectorServiceSource {
         ConnectorServiceSettings {
             service_url: Url::parse(SERVICE_URL).unwrap(),
             app_origin: Url::parse(APP_ORIGIN).unwrap(),
+            callback_origin: callback_origin.map(|origin| Url::parse(origin).unwrap()),
         },
         reqwest::Client::new(),
     )
@@ -516,6 +526,36 @@ async fn managed_callback_names_the_account(pool: PgPool) {
             .as_str(),
         "https://app.example.com/app/connectors/callback/app/notion/macro%7Cowner%40example.com"
     );
+}
+
+/// A local stack's callback origin takes the flow's end in place of the
+/// app origin, plain http on loopback included; begin is sent it.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../fixtures", scripts("users"))
+)]
+async fn a_callback_origin_takes_the_flows_end(pool: PgPool) {
+    for origin in ["http://localhost:4123", "http://127.0.0.1:4123"] {
+        let service = FakeService::with_catalog();
+        let source = source_ending_at(&pool, &service, Some(origin));
+
+        assert_eq!(
+            source
+                .callback_url(&app("notion"), Some(&owner()))
+                .unwrap()
+                .as_str(),
+            format!("{origin}/app/connectors/callback/app/notion/macro%7Cowner%40example.com")
+        );
+        connect_notion(&source, None).await;
+        let begun = service.state().begun.clone();
+        assert_eq!(
+            begun
+                .iter()
+                .map(|(_, url)| url.as_str())
+                .collect::<Vec<_>>(),
+            [format!("{origin}/app/connectors/callback/app/notion")]
+        );
+    }
 }
 
 /// Confirming stores the connection, turned on, and answers it; a wrong
@@ -858,6 +898,7 @@ async fn upstream_tokens_carry_the_calling_agent_and_session(pool: PgPool) {
         ConnectorServiceSettings {
             service_url: Url::parse(SERVICE_URL).unwrap(),
             app_origin: Url::parse(APP_ORIGIN).unwrap(),
+            callback_origin: None,
         },
         reqwest::Client::new(),
     );
@@ -1133,6 +1174,7 @@ async fn dialing_a_rest_connection_serving_mcp_sends_the_override(pool: PgPool) 
         ConnectorServiceSettings {
             service_url: Url::parse(&format!("http://127.0.0.1:{port}")).unwrap(),
             app_origin: Url::parse(APP_ORIGIN).unwrap(),
+            callback_origin: None,
         },
         reqwest::Client::new(),
     );
@@ -1197,6 +1239,7 @@ async fn dialing_carries_the_dialers_trace_context(pool: PgPool) {
         ConnectorServiceSettings {
             service_url: Url::parse(&format!("http://127.0.0.1:{port}")).unwrap(),
             app_origin: Url::parse(APP_ORIGIN).unwrap(),
+            callback_origin: None,
         },
         reqwest::Client::new(),
     );
