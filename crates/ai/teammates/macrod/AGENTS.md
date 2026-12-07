@@ -10,10 +10,11 @@ shows them in a terminal panel. See `docs/architecture/macro-computers.md`.
 - `cargo nextest run -p macrod` (~20 s; nextest kills a test
   stuck past two minutes). Plain `cargo test` has no such limit.
 - `just run` here serves `<repo root>/macrod.toml`, not `~/.macrod/macrod.toml`.
-- Release: `OPENSSL_NO_VENDOR=0 just build-static` (Nix devshell); after panel,
+- Release: `just build-static` (Nix devshell); after panel,
   relay or allocator changes run `e2e/memory_soak.py --binary` on it.
 - `cargo tree -p macrod -i rdkafka-sys --target
-  x86_64-unknown-linux-musl` must find nothing (breaks static/Windows builds).
+  x86_64-unknown-linux-musl` must find nothing (breaks static/Windows builds);
+  so must `-i openssl-sys` (the musl build has no OpenSSL to link).
 
 ## Gotchas
 

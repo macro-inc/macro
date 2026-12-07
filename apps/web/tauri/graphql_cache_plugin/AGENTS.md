@@ -39,6 +39,8 @@ side is `src/lib/graphql-cache/host/tauri-host.ts`.
   no response generation.
 - Keep `apps/web/tauri/Cargo.lock` in sync when shared client crates change,
   and run `cargo fmt` against the Tauri workspace manifest.
+- Register the Soup task replay adapter when constructing the shared engine.
+  Keep native and browser dependency-delta and cancellation policy identical.
 
 ## Checks
 

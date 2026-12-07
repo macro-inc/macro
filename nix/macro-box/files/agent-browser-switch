@@ -1,6 +1,6 @@
 # `agent-browser-switch <published> <applied> <busy> <request>`: in the
 # agent's sandbox, restarts the agent's browser when what it should run on
-# (<published>, `agent-browser-net`'s) differs from what it started with
+# (<published>, the guest daemon's) differs from what it started with
 # (<applied>, root's snapshot; `browser_key`, files/agent-browser-common).
 # A missing or invalid <published> is direct, Macro unreachable.
 #

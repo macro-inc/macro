@@ -109,83 +109,24 @@ impl Drop for AgentEnv {
 pub struct AgentEnrollment {
     /// The agent's Macro account.
     pub agent_user_id: MacroUserIdStr<'static>,
-    /// The environment the guest's brain runs with. Never the computer's
-    /// browser network key, which the agent must not read.
+    /// The environment the guest's brain runs with.
     pub env: AgentEnv,
-    /// The computer's browser network key, apart from `env`: only the
-    /// browser network gets it ([`Self::deliver_command`]). An older issuer
-    /// leaves it out, so its computers get no key and browse directly.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub browser_network_key: Option<AgentSecret>,
 }
-
-/// What the browser network reads from the agent's environment besides
-/// the computer's browser network key (`nix/macro-box/files/agent-browser-net`).
-const BROWSER_NETWORK_VARIABLES: [&str; 4] = [
-    "OVERRIDE_AGENT_HARNESS_SERVICE_URL",
-    "MACRO_GATEWAY",
-    "OVERRIDE_AGENT_HARNESS_EGRESS_URL",
-    "MACRO_API_KEY",
-];
 
 impl AgentEnrollment {
-    /// The guest daemon's `agent.deliver`: the agent's environment, and
-    /// apart from it what the browser network loads (the computer's browser
-    /// network key and the addresses and key it needs). Without a browser
-    /// network key the browser network gets nothing, and the agent's browser
-    /// browses directly.
+    /// The guest daemon's `agent.deliver`: the agent's environment.
     pub fn deliver_command(&self) -> teammate_guest_protocol::command::AgentCommand {
-        use teammate_guest_protocol::command::{AgentCommand, BROWSER_NETWORK_KEY, Environment};
+        use teammate_guest_protocol::command::{AgentCommand, Environment};
 
-        let environment: BTreeMap<String, String> = self
-            .env
-            .expose()
-            .iter()
-            .map(|(key, value)| (key.as_str().to_owned(), value.clone()))
-            .collect();
-        let mut browser_network = BTreeMap::new();
-        if let Some(key) = &self.browser_network_key {
-            browser_network.insert(BROWSER_NETWORK_KEY.to_owned(), key.expose().to_owned());
-            for name in BROWSER_NETWORK_VARIABLES {
-                if let Some(value) = environment.get(name) {
-                    browser_network.insert(name.to_owned(), value.clone());
-                }
-            }
-        }
         AgentCommand::Deliver {
-            environment: Environment(environment),
-            browser_network: Environment(browser_network),
+            environment: Environment(
+                self.env
+                    .expose()
+                    .iter()
+                    .map(|(key, value)| (key.as_str().to_owned(), value.clone()))
+                    .collect(),
+            ),
         }
-    }
-}
-
-/// A credential for the computer, apart from the agent's environment.
-/// Debug never shows it, and it is wiped when dropped.
-#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(transparent)]
-pub struct AgentSecret(String);
-
-impl AgentSecret {
-    /// Wrap a credential.
-    pub fn new(value: String) -> Self {
-        Self(value)
-    }
-
-    /// The credential itself, for the computer only.
-    pub fn expose(&self) -> &str {
-        &self.0
-    }
-}
-
-impl std::fmt::Debug for AgentSecret {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("AgentSecret(..)")
-    }
-}
-
-impl Drop for AgentSecret {
-    fn drop(&mut self) {
-        zeroize::Zeroize::zeroize(&mut self.0);
     }
 }
 
