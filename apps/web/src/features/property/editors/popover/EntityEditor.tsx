@@ -386,7 +386,7 @@ function EntityEditorSelector(
       >
         <p class="border-t border-edge-muted px-3 py-2 text-xs text-ink-muted">
           Agents assigned to this project automatically take on tasks created in
-          or moved into it. A private agent only takes tasks its owner adds;
+          or moved into it. A private agent only works on tasks its owner adds;
           assign a team agent to also cover tasks your teammates add.
         </p>
       </Show>
