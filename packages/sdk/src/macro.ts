@@ -779,6 +779,14 @@ export {
   AgentVault,
   PasswordNamespace,
 } from './entities/passwords/namespace';
+export {
+  Presentation,
+  PresentationChangedError,
+  type PresentationCopied,
+  type PresentationEdited,
+  type PresentationEditOptions,
+  type PresentationRead,
+} from './entities/presentations/presentation';
 export type { EntityReference } from './entities/reference';
 export type { ReferralLink } from './entities/referrals/namespace';
 export type {
