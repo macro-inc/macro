@@ -157,6 +157,11 @@ export interface EditorComponentProps {
   autofocus?: boolean;
   class?: string;
   portalScope?: PortalScope;
+  /**
+   * Where the link editor and link preview mount. Unset, the editor mounts in
+   * its containing block and the preview on the page.
+   */
+  linkMenuPortalScope?: PortalScope;
   refFn?: (ref: HTMLDivElement) => void;
   onConnect?: () => void;
 }

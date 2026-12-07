@@ -77,7 +77,9 @@ On desktop, each workspace activity view keeps its title, **New**, and expandabl
 **Search** in one header row, including when empty or loading. Command-F expands
 and focuses Search; Escape leaves it with the query kept, and Close clears and
 closes it. Phone activity views keep the
-search field and creation action below the CRM navigation tabs. Record-detail
+search field and filter controls below the CRM navigation tabs and put
+**+ Task**, **+ Email**, **+ Note**, or **+ Call** in the floating action
+above the dock (without duplicating it in the header). Record-detail
 tabs retain their own section toolbar.
 
 Activity rows show stored Companies and Contacts reference pills in the shared
@@ -173,8 +175,10 @@ header like Companies; on touch the filter button opens a drawer with only its
 **Sort** section (Last contacted, A to Z, Z to A). `Search people` matches name or
 email on the server after a short typing pause, so results include contacts not
 yet scrolled into view. The desktop header has the title, shared **New** menu,
-and expandable Search; choose **Contact** from New. On touch, **New contact**
-is unchanged. The **Visible / Archived** filter selects one view on People,
+and expandable Search; choose **Contact** from New. On touch, the floating
+action above the dock reads **+ Contact** (opening the same New contact dialog
+and navigating to the created contact) and People omits a duplicate inline
+**New contact** button below the tabs. The **Visible / Archived** filter selects one view on People,
 Companies and company Team. Archived is available to admins/owners; People recovery
 is scoped to their current team. Search and sorting stay in place when switching.
 Archived rows carry a chip. Open a record and choose **Restore** beside its identity
@@ -301,9 +305,7 @@ filters lead the strip when available. On mobile, pipelines omit their title
 and sharing row and use an edge-to-edge table, below the top safe area and above
 the bottom dock. The compact **Pipeline actions** button in the table toolbar
 opens rename, **Export CSV**, **Import CSV** (editors) and sharing controls;
-only owners see **Trash pipeline**, which requires confirmation. Sharing opens the existing share dialog. Companies uses
-the full-frame list with the global **+ Company** action above the dock. People keeps its search and **New contact** below the tab
-strip. The embedded detail stack stays out of the mobile flow, so selecting a
+only owners see **Trash pipeline**, which requires confirmation. Sharing opens the existing share dialog. On touch, the floating action above the dock follows the active CRM view instead of staying **+ Company** everywhere: **+ Company** on Companies, lists, and company pipelines; **+ Contact** on People and contact pipelines; **+ Entry** on editable generic pipelines (omitting the duplicate toolbar **Add entry**, and hiding the floating pill when read-only); and **+ Task**, **+ Email**, **+ Note**, or **+ Call** on Sales activity tabs (each omitting the duplicate inline header button). CRM Settings suppresses the floating pill, and members without CRM access on a shared pipeline keep the app-wide **+ New** pill and toolbar **Add entry**. People keeps its search and visibility menu below the tab strip. The embedded detail stack stays out of the mobile flow, so selecting a
 row navigates in place.
 
 Verify touch spacing with a nonzero top safe area (for example 47px): the CRM

@@ -306,40 +306,47 @@ export function CollabProvider(props: CollabProviderProps) {
       return;
     }
 
-    props.editor.read(() => {
-      const selection = $getSelection();
+    // Not `editor.read()`: this can run inside update listeners, where `read()`
+    // would commit a pending update and run every update listener again.
+    props.editor.getEditorState().read(
+      () => {
+        const selection = $getSelection();
 
-      if (!selection) {
-        return;
-      }
+        if (!selection) {
+          return;
+        }
 
-      // Convert the current selection to a set of LoroCursors
-      const cursors = $convertLexicalSelectionToCursors(
-        loroManager,
-        props.mappings,
-        selection
-      );
+        // Convert the current selection to a set of LoroCursors
+        const cursors = $convertLexicalSelectionToCursors(
+          loroManager,
+          props.mappings,
+          selection
+        );
 
-      if (!cursors) {
-        console.warn('CollabProvider: Failed to convert selection to cursors');
-        return;
-      }
+        if (!cursors) {
+          console.warn(
+            'CollabProvider: Failed to convert selection to cursors'
+          );
+          return;
+        }
 
-      let localSelection: LexicalSelectionAwareness = {
-        anchor: cursors.anchor,
-        focus: cursors.focus,
-      };
+        let localSelection: LexicalSelectionAwareness = {
+          anchor: cursors.anchor,
+          focus: cursors.focus,
+        };
 
-      let format = $isRangeSelection(selection) ? selection.format : 0;
+        let format = $isRangeSelection(selection) ? selection.format : 0;
 
-      // Update the local awareness with the new cursors
-      // If a engine is configured, it will sync the local awareness to other peers
-      awareness.updateLocalAwareness(localSelection);
-      return {
-        awareness,
-        format,
-      };
-    });
+        // Update the local awareness with the new cursors
+        // If a engine is configured, it will sync the local awareness to other peers
+        awareness.updateLocalAwareness(localSelection);
+        return {
+          awareness,
+          format,
+        };
+      },
+      { editor: props.editor }
+    );
   }
 
   /** Handle the cursor state after successful sync from Lexical->Loro */

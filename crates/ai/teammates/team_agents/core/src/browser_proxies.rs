@@ -2,7 +2,8 @@
 //! on them.
 //!
 //! Each proxy is one exit IP the provider sold. An agent's computer leases
-//! one while its browser runs and renews the lease every few minutes; the
+//! one while its browser runs: the harness holding its guest's socket asks
+//! for it every few minutes on its behalf and pushes it to the guest; the
 //! lease ends when renewals stop (a crashed or lost computer after
 //! [`LEASE_STALE_AFTER`], a computer asleep or stopped after
 //! [`PAUSED_GRACE`]), when the agent is removed (the row's foreign key), or
@@ -23,12 +24,10 @@ use macro_user_id::user_id::MacroUserIdStr;
 use opentelemetry::global;
 use uuid::Uuid;
 
-use super::browser_network::key::BrowserNetworkKey;
 use super::browser_network::{
-    AgentBrowserNetwork, DirectReason, LeaseRenewal, LeaseRenewed, ProxyFailed, ProxyUpstream,
-    RenewLease, bypass_hosts,
+    AgentBrowserNetwork, DirectReason, ProxyFailed, ProxyUpstream, bypass_hosts,
 };
-use super::models::{ComputerState, TeamAgentError, TeamAgentRecord};
+use super::models::{ComputerId, ComputerState, TeamAgentError, TeamAgentRecord};
 use super::ports::{Computers, EnrollmentEnvironment, TeamAgentRepository};
 use lease::{
     CheckWeight, ComputerPause, ImportAction, Listed, NewestEvent, Observation, StaleAction,
@@ -51,9 +50,9 @@ pub use ports::{BrowserProxyStore, ProbeVerdict, ProxyCredentialsCipher, ProxyPr
 mod test;
 
 /// A lease not renewed for this long, on a computer that isn't asleep or
-/// stopped, ends: its browser crashed or its computer is gone. A waiter
+/// stopped, ends: its guest's socket is gone or its computer is. A waiter
 /// whose computer hasn't asked for this long keeps its place but isn't
-/// served. The computer renews every 5 minutes.
+/// served. The harness renews every 5 minutes while the socket is up.
 pub const LEASE_STALE_AFTER: Duration = Duration::minutes(15);
 
 /// A computer asleep or stopped keeps its lease this long after its last
@@ -73,6 +72,14 @@ pub const LOW_WATER: f64 = 0.8;
 /// Most events one page holds.
 pub const MAX_EVENTS_PAGE: u16 = 100;
 
+/// The address the computer probes its route to: Macro's gateway.
+const GATEWAY_VARIABLE: &str = "MACRO_GATEWAY";
+
+/// The addresses have no gateway, so no route can be checked.
+#[derive(Debug, thiserror::Error)]
+#[error("the agent addresses name no gateway")]
+struct NoGateway;
+
 /// Most proxies one round checks.
 const CHECK_LIMIT: u16 = 16;
 
@@ -84,29 +91,33 @@ const IMPORT_ATTEMPTS: u8 = 3;
 
 /// The pool, for agents' computers and for operators.
 pub trait BrowserProxyService: Send + Sync + 'static {
-    /// The agent whose computer holds `key`, its browser network key:
-    /// [`TeamAgentError::Forbidden`] for any other credential, the agent's own
-    /// key among them, so only that computer's browser network reads a
-    /// proxy's sign-in.
-    fn computer(
+    /// The agent `computer_id` runs, and its team: what the harness holding
+    /// the computer's guest socket asks for it as.
+    /// [`TeamAgentError::NotFound`] for a computer that runs no agent.
+    fn caller_of(
         &self,
-        key: &BrowserNetworkKey,
+        computer_id: ComputerId,
     ) -> impl Future<Output = Result<ComputerCaller, TeamAgentError>> + Send;
 
-    /// The calling computer's browser network: its agent's lease (taken now
-    /// if a proxy is free, in line otherwise), or direct while it waits.
+    /// The computer's browser network: its agent's lease, renewed (taken now
+    /// if a proxy is free, in line otherwise), or direct while it waits. The
+    /// harness asks on the computer's behalf while its guest is connected,
+    /// which is what keeps the lease and the place in line.
     fn own_network(
         &self,
         caller: ComputerCaller,
     ) -> impl Future<Output = Result<AgentBrowserNetwork, TeamAgentError>> + Send;
 
-    /// The computer renews the lease its browser runs on (or, browsing
-    /// directly, asks whether a proxy freed up).
-    fn renew(
+    /// What the computer's guest says its browser runs on, about the lease
+    /// `on` (the proxy and generation it was pushed): recorded once per
+    /// transition (a fallback once by its id), and only while the agent
+    /// still holds `on`.
+    fn observed(
         &self,
         caller: ComputerCaller,
-        renewal: RenewLease,
-    ) -> impl Future<Output = Result<LeaseRenewed, TeamAgentError>> + Send;
+        on: (Uuid, i64),
+        observation: Observation,
+    ) -> impl Future<Output = Result<(), TeamAgentError>> + Send;
 
     /// The computer reports its proxy failing: Macro checks it at once, and
     /// a failed check makes it bad and moves the agent to another proxy. The
@@ -232,10 +243,10 @@ enum NetworkMode {
     Direct,
 }
 
-/// The agent and team a browser network key was issued for.
+/// The agent a computer runs, and its team.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ComputerCaller {
-    /// The agent whose computer holds the key.
+    /// The agent the computer runs.
     pub agent: MacroUserIdStr<'static>,
     /// Its team.
     pub team: Uuid,
@@ -751,22 +762,28 @@ where
     Env: EnrollmentEnvironment,
 {
     #[tracing::instrument(
-        name = "team_agents.browser_network.computer",
+        name = "team_agents.browser_network.caller",
         skip_all,
-        fields(agent_user_id = tracing::field::Empty),
+        fields(computer_id = %computer_id, agent_user_id = tracing::field::Empty),
         err
     )]
-    async fn computer(&self, key: &BrowserNetworkKey) -> Result<ComputerCaller, TeamAgentError> {
-        let caller = self
-            .store
-            .computer_for_key(key.hash())
+    async fn caller_of(&self, computer_id: ComputerId) -> Result<ComputerCaller, TeamAgentError> {
+        let agent = self
+            .computers
+            .agent_of(computer_id)
+            .await?
+            .ok_or(TeamAgentError::NotFound)?;
+        tracing::Span::current().record("agent_user_id", telemetry_id(&agent));
+        let record = self
+            .agents
+            .get(&agent)
             .await
             .map_err(TeamAgentError::internal)?
-            .ok_or(TeamAgentError::Forbidden(
-                "the browser network takes only its computer's browser network key",
-            ))?;
-        tracing::Span::current().record("agent_user_id", telemetry_id(&caller.agent));
-        Ok(caller)
+            .ok_or(TeamAgentError::NotFound)?;
+        Ok(ComputerCaller {
+            agent,
+            team: record.team_id,
+        })
     }
 
     #[tracing::instrument(
@@ -813,6 +830,11 @@ where
             tracing::field::display(proxy.country),
         );
         let addresses = self.environment.environment()?;
+        let gateway = addresses
+            .iter()
+            .find(|(name, _)| *name == GATEWAY_VARIABLE)
+            .map(|(_, value)| value.clone())
+            .ok_or_else(|| TeamAgentError::internal(NoGateway))?;
         Ok(AgentBrowserNetwork::Residential {
             proxy_id: proxy.id,
             generation,
@@ -821,6 +843,7 @@ where
             locale: proxy.country.locale().to_owned(),
             upstream: self.upstream(&proxy).await?,
             bypass: bypass_hosts(&addresses),
+            gateway,
             valid_for_seconds: valid_for.map(seconds),
         })
     }
@@ -875,72 +898,26 @@ where
     }
 
     #[tracing::instrument(
-        name = "team_agents.browser_network.renew",
+        name = "team_agents.browser_network.observed",
         skip_all,
         fields(
             agent_user_id = tracing::field::Empty,
-            proxy_id = ?renewal.proxy_id,
-            generation = ?renewal.generation,
-            fallback = ?renewal.fallback,
-            lease = tracing::field::Empty,
+            proxy_id = %on.0,
+            generation = on.1,
+            observation = ?observation,
         ),
         err
     )]
-    async fn renew(
+    async fn observed(
         &self,
         caller: ComputerCaller,
-        renewal: RenewLease,
-    ) -> Result<LeaseRenewed, TeamAgentError> {
+        on: (Uuid, i64),
+        observation: Observation,
+    ) -> Result<(), TeamAgentError> {
         let ComputerCaller { agent, team } = caller;
-        let span = tracing::Span::current();
-        span.record("agent_user_id", telemetry_id(&agent));
-        // Settling renews whatever lease the agent ends up with: a computer
-        // still on an older lease, or direct while it waits for a quiet
-        // moment to switch, is alive, so the wait never loses the new one.
-        let held = self.hold(&agent, team).await?;
-
-        let renewed = lease::renewal(
-            &renewal,
-            held.as_ref()
-                .map(|current| (current.lease.proxy.id, current.lease.generation)),
-        );
-        span.record("lease", tracing::field::display(renewed));
-        // A fallback is recorded once by its id, and only while the agent
-        // still holds the lease it fell back from (or, one from before any
-        // lease, whatever it holds); a return to residential only on the
-        // lease the agent holds.
-        let held_lease = held
-            .as_ref()
-            .map(|current| (current.lease.proxy.id, current.lease.generation));
-        let observation = match renewal.fallback {
-            Some(fallback) => Some((
-                fallback.proxy_id.zip(fallback.generation),
-                Observation::Fallback {
-                    reason: fallback.reason,
-                    id: fallback.id,
-                },
-            )),
-            None if renewed == LeaseRenewal::Kept => Some((held_lease, Observation::Residential)),
-            None => None,
-        };
-        if let Some((on, observation)) = observation {
-            self.observe(&agent, on, observation).await?;
-        }
-        if renewed != LeaseRenewal::Kept {
-            tracing::info!(
-                agent_user_id = %telemetry_id(&agent),
-                lease = %renewed,
-                "agent browser proxy lease changed"
-            );
-        }
-        let valid_for_seconds = match renewed {
-            LeaseRenewal::Kept => held.and_then(|current| current.valid_for).map(seconds),
-            LeaseRenewal::Changed | LeaseRenewal::None => None,
-        };
-        Ok(LeaseRenewed {
-            lease: renewed,
-            valid_for_seconds,
-        })
+        tracing::Span::current().record("agent_user_id", telemetry_id(&agent));
+        self.agent_with_computer(&agent, team).await?;
+        self.observe(&agent, Some(on), observation).await
     }
 
     #[tracing::instrument(

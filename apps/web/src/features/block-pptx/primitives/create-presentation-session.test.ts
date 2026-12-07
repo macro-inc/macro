@@ -13,6 +13,7 @@ function deck(title: string, ids = [256, 257]): DeckOutline {
   return {
     width: 960,
     height: 540,
+    masters: [],
     layouts: [],
     themeColors: [],
     tableStyles: [],
@@ -20,6 +21,7 @@ function deck(title: string, ids = [256, 257]): DeckOutline {
       id,
       index,
       layout: 'Title Only',
+      background: { kind: 'none', own: false },
       hidden: false,
       title,
       shapes: [],

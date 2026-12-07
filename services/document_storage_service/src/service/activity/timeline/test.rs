@@ -69,11 +69,13 @@ async fn full_or_closed_delivery_queue_never_blocks_persistence() {
     .unwrap();
 }
 
-/// Subscribers of one parent, recording that access was consulted.
-struct Watching(HashSet<String>);
+/// Subscribers of one parent; `None` when the gateway cannot say.
+struct Watching(Option<HashSet<String>>);
 impl MessageRealtime for Watching {
     async fn subscribers(&self, _: &MessageParent) -> Result<HashSet<String>, rootcause::Report> {
-        Ok(self.0.clone())
+        self.0
+            .clone()
+            .ok_or_else(|| rootcause::report!("error decoding response body"))
     }
     async fn send(
         &self,
@@ -81,6 +83,14 @@ impl MessageRealtime for Watching {
         _: HashSet<String>,
     ) -> Result<(), rootcause::Report> {
         unreachable!("timeline activity has its own payload")
+    }
+}
+
+/// The parent's current members.
+struct Members(HashSet<String>);
+impl TimelineMembers for Members {
+    async fn members(&self, _: &MessageParent) -> Result<HashSet<String>, rootcause::Report> {
+        Ok(self.0.clone())
     }
 }
 
@@ -111,19 +121,70 @@ async fn live_activity_reaches_watchers_who_can_still_view() {
         allowed: users(&["member", "team-viewer"]),
         asked: Default::default(),
     };
-    let watching = Watching(users(&["member", "team-viewer", "removed"]));
+    let watching = Watching(Some(users(&["member", "team-viewer", "removed"])));
     assert_eq!(
-        viewers(&watching, &access, &parent).await.unwrap(),
+        viewers(&watching, &access, &Members(HashSet::new()), &parent)
+            .await
+            .unwrap(),
         users(&["member", "team-viewer"])
     );
 
-    // Nobody watching: nothing to authorize.
+    // Nobody watching and no members: nothing to authorize.
     let asked = *access.asked.lock().unwrap();
     assert!(
-        viewers(&Watching(HashSet::new()), &access, &parent)
-            .await
-            .unwrap()
-            .is_empty()
+        viewers(
+            &Watching(Some(HashSet::new())),
+            &access,
+            &Members(HashSet::new()),
+            &parent
+        )
+        .await
+        .unwrap()
+        .is_empty()
     );
     assert_eq!(*access.asked.lock().unwrap(), asked);
+}
+
+/// An agent's request card reaches the channel's people like its messages do,
+/// though their tab has stopped pinging the channel (a hidden tab, a lapsed
+/// heartbeat).
+#[tokio::test]
+async fn live_activity_reaches_members_who_are_not_watching() {
+    let parent = MessageParent::Channel(CHANNEL);
+    let access = Access {
+        allowed: users(&["owner", "agent", "team-viewer"]),
+        asked: Default::default(),
+    };
+    assert_eq!(
+        viewers(
+            &Watching(Some(users(&["team-viewer"]))),
+            &access,
+            &Members(users(&["owner", "agent"])),
+            &parent
+        )
+        .await
+        .unwrap(),
+        users(&["owner", "agent", "team-viewer"])
+    );
+}
+
+/// The gateway failing to list watchers still delivers to the members.
+#[tokio::test]
+async fn live_activity_reaches_members_when_watchers_are_unknown() {
+    let parent = MessageParent::Channel(CHANNEL);
+    let access = Access {
+        allowed: users(&["owner", "agent"]),
+        asked: Default::default(),
+    };
+    assert_eq!(
+        viewers(
+            &Watching(None),
+            &access,
+            &Members(users(&["owner", "agent"])),
+            &parent
+        )
+        .await
+        .unwrap(),
+        users(&["owner", "agent"])
+    );
 }
