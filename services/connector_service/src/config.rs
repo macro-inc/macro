@@ -104,7 +104,8 @@ pub struct Config {
     /// `{"kid": "...", "pem": "-----BEGIN PUBLIC KEY-----..."}`. A new key is
     /// added here before the signer switches to it. A kid starting
     /// `devtest-` is a dev test key (local stacks minting against deployed
-    /// dev) and is refused when `ENVIRONMENT=prod`.
+    /// dev): it verifies only test users (`macro|<name>@example.com`) and is
+    /// refused when `ENVIRONMENT=prod`.
     pub connector_token_public_keys: Vec<PublicKey>,
     /// `macro_aws_config`'s LocalStack endpoint. Read here only to refuse it
     /// unless `ENVIRONMENT=local`.
@@ -299,6 +300,11 @@ pub enum ConfigError {
     DevTestKeyInProduction(String),
     #[error("CONNECTOR_TOKEN_ISSUER, CONNECTOR_TOKEN_AUDIENCE or CONNECTOR_TOKEN_PUBLIC_KEYS: {0}")]
     Tokens(#[from] KeyError),
+    #[error(
+        "OVERRIDE_CONNECTOR_HOSTED_URL: the hosted origin {hosted} differs from the public origin \
+         {public}; that is for local development and dev only and is refused in production"
+    )]
+    HostedOriginInProduction { hosted: String, public: String },
     #[error("PORT and PUBLIC_PORT must differ: the private API never shares the public listener")]
     SamePort,
 }
@@ -380,7 +386,8 @@ impl Config {
             self.connector_token_issuer.clone(),
             self.connector_token_audience.clone(),
             &self.connector_token_public_keys,
-        )?;
+        )?
+        .restrict_kids(DEV_TEST_KID_PREFIX, is_test_subject);
 
         Ok(Settings {
             environment: self.environment,
@@ -437,9 +444,40 @@ impl Config {
     }
 }
 
+/// The origin hosted pages are linked on when it differs from the public
+/// one (`None` when equal): behind dev's callback forward, in dev's
+/// deployment and a local run overriding `ConnectorHostedUrl`. Refused when
+/// `ENVIRONMENT=prod`, like the other dev-only settings.
+pub fn hosted_origin(
+    environment: Environment,
+    hosted: Url,
+    public: &Url,
+) -> Result<Option<Url>, ConfigError> {
+    if hosted == *public {
+        return Ok(None);
+    }
+    if matches!(environment, Environment::Production) {
+        return Err(ConfigError::HostedOriginInProduction {
+            hosted: hosted.to_string(),
+            public: public.to_string(),
+        });
+    }
+    Ok(Some(hosted))
+}
+
 /// What the kid of a dev test signing key starts with: a key local stacks
 /// mint connector tokens with against deployed dev, never trusted in prod.
 const DEV_TEST_KID_PREFIX: &str = "devtest-";
+
+/// The only subjects a dev test key may act for: test users,
+/// `macro|<name>@example.com`. Real dev users' grants stay out of reach of
+/// whoever holds the test key's private half.
+fn is_test_subject(subject: &str) -> bool {
+    subject
+        .strip_prefix("macro|")
+        .and_then(|email| email.strip_suffix("@example.com"))
+        .is_some_and(|name| !name.is_empty() && !name.contains('@'))
+}
 
 /// Anything but a local run.
 fn is_hosted(environment: Environment) -> bool {

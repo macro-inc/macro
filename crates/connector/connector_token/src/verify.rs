@@ -55,6 +55,10 @@ pub enum VerifyError {
     Lifetime,
 }
 
+/// Which subjects (the lowercased `macro|<email>`) a restricted key may
+/// verify tokens for ([`Verifier::restrict_kids`]).
+pub type SubjectRule = fn(&str) -> bool;
+
 /// Verifies connector tokens: ES256 only, against its keys by `kid`, its
 /// issuer and audience, and the lifetime rules.
 #[derive(Clone)]
@@ -62,6 +66,8 @@ pub struct Verifier {
     issuer: String,
     audience: String,
     keys: HashMap<String, DecodingKey>,
+    /// Kids starting with `.0` verify only subjects `.1` accepts.
+    restricted: Vec<(String, SubjectRule)>,
 }
 
 impl std::fmt::Debug for Verifier {
@@ -72,6 +78,10 @@ impl std::fmt::Debug for Verifier {
             .field("issuer", &self.issuer)
             .field("audience", &self.audience)
             .field("kids", &kids)
+            .field(
+                "restricted_kid_prefixes",
+                &self.restricted.iter().map(|(p, _)| p).collect::<Vec<_>>(),
+            )
             .finish()
     }
 }
@@ -137,7 +147,18 @@ impl Verifier {
             issuer,
             audience,
             keys: by_kid,
+            restricted: Vec::new(),
         })
+    }
+
+    /// Restricts the keys whose `kid` starts with `prefix` to the subjects
+    /// `allowed` accepts (given the lowercased `macro|<email>`): a token they
+    /// sign for any other `sub` is refused as [`VerifyError::Subject`]. Other
+    /// keys are unaffected.
+    #[must_use]
+    pub fn restrict_kids(mut self, prefix: impl Into<String>, allowed: SubjectRule) -> Self {
+        self.restricted.push((prefix.into(), allowed));
+        self
     }
 
     /// The `kid`s it trusts.
@@ -167,10 +188,10 @@ impl Verifier {
         let raw = jsonwebtoken::decode::<RawClaims>(token, key, &validation)
             .map_err(|e| refusal(e.kind()))?
             .claims;
-        self.check(raw, now)
+        self.check(&kid, raw, now)
     }
 
-    fn check(&self, raw: RawClaims, now: u64) -> Result<Claims, VerifyError> {
+    fn check(&self, kid: &str, raw: RawClaims, now: u64) -> Result<Claims, VerifyError> {
         // jsonwebtoken checked these; only a string `aud` (one audience)
         // and `iss` equal to ours pass here.
         let iss = raw.iss.filter(|iss| *iss == self.issuer);
@@ -183,6 +204,14 @@ impl Verifier {
         let sub = MacroUserIdStr::parse_from_str(&sub)
             .map(CowLike::into_owned)
             .map_err(|_| VerifyError::Subject)?;
+        let subject = sub.to_string();
+        let refused = self
+            .restricted
+            .iter()
+            .any(|(prefix, allowed)| kid.starts_with(prefix.as_str()) && !allowed(&subject));
+        if refused {
+            return Err(VerifyError::Subject);
+        }
         let (Some(iat), Some(exp), Some(jti)) = (raw.iat, raw.exp, raw.jti) else {
             return Err(VerifyError::Malformed);
         };

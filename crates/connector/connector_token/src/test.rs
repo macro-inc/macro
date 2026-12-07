@@ -342,6 +342,42 @@ fn refuses_a_bad_or_missing_subject() {
 }
 
 #[test]
+fn restricted_kids_verify_only_the_subjects_they_allow() {
+    let (test, other) = (key("test-1"), key("k1"));
+    let v = verifier(&[&test, &other]).restrict_kids("test-", |sub| sub.ends_with("@example.com"));
+    let for_user = |user: &str| with(claims_json(), "sub", json!(user));
+
+    let allowed = v.verify(&forge(&test, &header("test-1"), &for_user(USER)), NOW);
+    assert_eq!(
+        allowed.map(|claims| claims.sub.to_string()),
+        Ok(USER.to_owned())
+    );
+    assert_eq!(
+        v.verify(
+            &forge(
+                &test,
+                &header("test-1"),
+                &for_user("macro|someone@macro.example")
+            ),
+            NOW
+        ),
+        Err(VerifyError::Subject)
+    );
+    // Unrestricted kids are unaffected.
+    assert!(
+        v.verify(
+            &forge(
+                &other,
+                &header("k1"),
+                &for_user("macro|someone@macro.example")
+            ),
+            NOW
+        )
+        .is_ok()
+    );
+}
+
+#[test]
 fn refuses_missing_times_or_id() {
     let k = key("k1");
     let v = verifier(&[&k]);

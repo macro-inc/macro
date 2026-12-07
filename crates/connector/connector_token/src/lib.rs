@@ -31,7 +31,7 @@ mod test;
 pub use claims::{Claims, Issue, MAX_LIFETIME_SECS};
 pub use keys::{KeyError, KeyPair, PublicKey, generate_keypair};
 pub use sign::{MintError, PemSigner, SignError, Signer, der_signature_to_raw, mint};
-pub use verify::{CLOCK_SKEW_SECS, Verifier, VerifyError};
+pub use verify::{CLOCK_SKEW_SECS, SubjectRule, Verifier, VerifyError};
 
 /// The JWS algorithm every connector token uses.
 pub const ALGORITHM: &str = "ES256";

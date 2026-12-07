@@ -62,8 +62,10 @@ pub use crate::native::provider_registry::PreRegisteredProviders;
 const FLAG_READ_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Who the catalog is read as: `GET /providers` names no user of its own,
-/// but every call to the connector service carries a connector token.
-const CATALOG_READER: &str = "macro|connectors-catalog@macro.com";
+/// but every call to the connector service carries a connector token. A
+/// reserved `example.com` address, no real account, so a dev test key (which
+/// verifies only `@example.com` subjects) can read the catalog too.
+const CATALOG_READER: &str = "macro|connectors-catalog@example.com";
 
 /// Opening a connection to the connector service for an MCP session.
 const SERVICE_CONNECT_TIMEOUT: Duration = Duration::from_secs(5);

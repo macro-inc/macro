@@ -616,6 +616,82 @@ fn a_dev_test_signing_key_loads_in_local_and_dev_and_is_refused_in_prod_naming_i
     assert!(production.settings().is_ok());
 }
 
+/// A token for `user` signed by `pair` as `kid`, checked by `settings`.
+async fn verify_as(
+    settings: &Settings,
+    kid: &str,
+    pair: &connector_token::KeyPair,
+    user: &str,
+) -> Result<connector_token::Claims, connector_token::VerifyError> {
+    let now = 1_800_000_000;
+    let claims = connector_token::Claims::issue(
+        connector_token::Issue {
+            issuer: "local".into(),
+            audience: "connector-service-local".into(),
+            user: connector_core::model::MacroUserId::try_from(user.to_owned()).expect("a user"),
+            agent_id: None,
+            agent_session_id: None,
+            routine_id: None,
+            ttl_secs: 60,
+        },
+        now,
+    )
+    .expect("claims");
+    let signer = connector_token::PemSigner::from_pkcs8_pem(kid, pair.private_pem.as_str())
+        .expect("a signer");
+    let token = connector_token::mint(&signer, &claims)
+        .await
+        .expect("a token");
+    settings.token_verifier.verify(&token, now)
+}
+
+#[tokio::test]
+async fn a_dev_test_key_verifies_only_test_users() {
+    let (test, other) = (
+        connector_token::generate_keypair().expect("a key pair"),
+        connector_token::generate_keypair().expect("a key pair"),
+    );
+    let settings = Config {
+        environment: Environment::Develop,
+        connector_local_secrets_file: None,
+        connector_secret_ids: Some(vec!["connector/service".to_owned()]),
+        connector_token_public_keys: vec![
+            PublicKey {
+                kid: "devtest-local-1".into(),
+                pem: test.public_pem.clone(),
+            },
+            PublicKey {
+                kid: "k1".into(),
+                pem: other.public_pem.clone(),
+            },
+        ],
+        ..local_config()
+    }
+    .settings()
+    .expect("settings check");
+
+    let test_user = "macro|x@example.com";
+    let real_user = "macro|someone@macro.com";
+    let verified = verify_as(&settings, "devtest-local-1", &test, test_user).await;
+    assert_eq!(
+        verified.map(|claims| claims.sub.to_string()),
+        Ok(test_user.to_owned())
+    );
+    for user in [
+        real_user,
+        "macro|x@sub.example.com",
+        "macro|x@example.com.evil.test",
+    ] {
+        assert_eq!(
+            verify_as(&settings, "devtest-local-1", &test, user).await,
+            Err(connector_token::VerifyError::Subject),
+            "{user}"
+        );
+    }
+    // Other kids still verify any user.
+    assert!(verify_as(&settings, "k1", &other, real_user).await.is_ok());
+}
+
 #[test]
 fn extra_callback_origins_load_in_local_and_dev_and_are_refused_in_prod() {
     let env = Env::clear();
@@ -698,4 +774,33 @@ fn an_extra_callback_origin_must_be_a_bare_origin() {
         ..dev_http
     };
     assert!(dev_loopback.settings().is_ok());
+}
+
+#[test]
+fn a_hosted_origin_apart_from_the_public_one_is_refused_in_prod() {
+    let public = Url::parse("https://connect.example.com").expect("a URL");
+    let hosted = Url::parse("https://connector.example.com").expect("a URL");
+    for environment in [
+        Environment::Local,
+        Environment::Develop,
+        Environment::Production,
+    ] {
+        assert_eq!(
+            hosted_origin(environment, public.clone(), &public).ok(),
+            Some(None),
+            "{environment:?}"
+        );
+    }
+    for environment in [Environment::Local, Environment::Develop] {
+        assert_eq!(
+            hosted_origin(environment, hosted.clone(), &public).ok(),
+            Some(Some(hosted.clone())),
+            "{environment:?}"
+        );
+    }
+    let refused = hosted_origin(Environment::Production, hosted, &public);
+    assert!(
+        matches!(refused, Err(ConfigError::HostedOriginInProduction { .. })),
+        "{refused:?}"
+    );
 }

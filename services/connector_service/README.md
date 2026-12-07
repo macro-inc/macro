@@ -29,7 +29,7 @@ in the process environment.
 | `CONNECTOR_CALLBACK_FORWARD` | local and dev | `<key>:<port>` of dev's callback forward (below): every OAuth `state` starts `fwd.<key>.<port>.`; dev's deployment uses `connectordev:443`; refused in prod |
 | `CONNECTOR_EXTRA_CALLBACK_ORIGINS` | local and dev | JSON array of bare origins (`https://host[:port]`; `http` only locally or on localhost) a connect may return the browser to besides `AppServiceUrl`, e.g. a local Macro stack, or its loopback recorder, against dev's deployment; refused in prod |
 | `CONNECTOR_TOKEN_ISSUER`, `CONNECTOR_TOKEN_AUDIENCE` | yes | the connector token's `iss` and `aud` (`connector_token`), as Macro mints it: locally `local` and `connector-service-local`; dev and prod the authentication service's issuer and `connector-service-dev` / `-prod` |
-| `CONNECTOR_TOKEN_PUBLIC_KEYS` | yes | JSON array of `{kid, pem}` P-256 public keys the token is verified with; a `devtest-` kid (a dev test key for local stacks against deployed dev) is refused in prod |
+| `CONNECTOR_TOKEN_PUBLIC_KEYS` | yes | JSON array of `{kid, pem}` P-256 public keys the token is verified with; a `devtest-` kid (a dev test key for local stacks against deployed dev) verifies only test users (`macro|<name>@example.com`) and is refused in prod |
 | `LOCAL_AWS_URL` | local only | LocalStack (`macro_aws_config`); refused unless local |
 
 Callers send a connector token (`crates/connector/connector_token`): ES256,
@@ -170,5 +170,6 @@ without the prefix (e.g. a marketplace install, which has no `state`) stays
 there. Dev's own deployment works the same way: it is served on
 `https://connector.dev.macro.com` (`ConnectorHostedUrl`) with
 `CONNECTOR_CALLBACK_FORWARD=connectordev:443`, while its public origin stays
-dev's registered host. Prod has no forward: `CONNECTOR_CALLBACK_FORWARD` and
-any `devtest-` kid in `CONNECTOR_TOKEN_PUBLIC_KEYS` are refused there.
+dev's registered host. Prod has no forward: `CONNECTOR_CALLBACK_FORWARD`,
+any `devtest-` kid in `CONNECTOR_TOKEN_PUBLIC_KEYS`, and a hosted origin other
+than the public one (`OVERRIDE_CONNECTOR_HOSTED_URL`) are refused there.

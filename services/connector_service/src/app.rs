@@ -35,7 +35,7 @@ use tokio::net::TcpListener;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
 
-use crate::config::{SecretsSource, Settings};
+use crate::config::{self, SecretsSource, Settings};
 use crate::health;
 use crate::scheduler::{self, DeliverEvents, ExpireSessions, RefreshDue};
 
@@ -235,16 +235,19 @@ fn service_config(settings: &Settings) -> Result<ServiceConfig, Report> {
     let public_origin = ConnectorPublicUrl::new()?.parse_url()?;
     let legacy_origin = ConnectorLegacyPublicUrl::new()?.parse_url()?;
     // Differs behind dev's callback forward: dev's deployment, and a local
-    // run overriding it; never in prod.
-    let hosted_origin = ConnectorHostedUrl::new()?.parse_url()?;
-    let hosted_origin = (hosted_origin != public_origin).then(|| {
+    // run overriding it; refused in prod.
+    let hosted_origin = config::hosted_origin(
+        settings.environment,
+        ConnectorHostedUrl::new()?.parse_url()?,
+        &public_origin,
+    )?;
+    if let Some(hosted_origin) = &hosted_origin {
         tracing::warn!(
             hosted_origin = %hosted_origin,
             public_origin = %public_origin,
             "hosted pages are linked on another origin than the public one (behind dev's callback forward)"
         );
-        hosted_origin
-    });
+    }
     // Dev only (refused in production): e.g. a local Macro stack tested
     // against dev's deployment.
     let callback_origins: Vec<Url> = std::iter::once(AppServiceUrl::new()?.parse_url()?)
