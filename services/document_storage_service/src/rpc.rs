@@ -36,8 +36,7 @@ pub(crate) async fn serve(
         DocumentStorageServiceRpcUrl::default_for_environment(config.environment)
     };
     let port = endpoint
-        .as_str()
-        .parse::<url::Url>()
+        .parse_url()
         .context("invalid DSS RPC endpoint URL")?
         .port()
         .context("DSS RPC endpoint must specify a port")?;
