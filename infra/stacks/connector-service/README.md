@@ -100,3 +100,41 @@ Every deploy runs `connector_service migrate` before it updates the service:
 roles. To rerun a migration by hand, run the script with the same environment (the
 values are in the stack: `migrationTaskDefinitionArn`, the private subnets, the
 migration group).
+
+## First deploy of an environment
+
+The same steps for dev and then prod; each needs the approver's explicit OK, and
+agents never run them unasked. `connector-service` stays `bootstrap_pending` in
+`.github/services-config.json` until prod's first deploy, so pushes to `main` and
+releases skip it until then.
+
+1. **Doppler project.** Deploy the `doppler-projects` stack (its only stack is
+   `prod`; it manages every project's `dev` and `prd` configs):
+   `gh workflow run deploy-pulumi-stack.yml -f environment=prod -f pulumi-service-name=doppler-projects`.
+   It creates the `connector-service` project and the `/doppler-sync/connector-service/<env>`
+   secret the task reads.
+2. **Access the key policies name.** Confirm `connector-service:deployPrincipalArn`
+   is the IAM principal behind the deploy workflows' `AWS_ACCESS_KEY` secret, and
+   that the IAM Identity Center permission set `ConnectorBreakGlass` exists. That
+   principal also needs `ecs:RunTask`, `ecs:DescribeTasks`, `ecs:StopTask` and
+   `iam:PassRole` for the migration step.
+3. **The stack.** `gh workflow run deploy-service-generic.yml -f service=connector-service -f environment=<env>`
+   (on `main` after the merge). It builds the image, creates the network, keys,
+   database, edges and secrets, writes the infra-made Doppler values, runs the
+   migration task, then the service. Takes 30-60 minutes (RDS Multi-AZ, NAT).
+   The tasks fail their boot check until step 4: the deploy doesn't wait for a
+   steady state, so it still succeeds.
+4. **Secret values.** An operator fills `connector/<env>/service` and each
+   `connector/<env>/provider/<id>` with `aws secretsmanager put-secret-value
+   --secret-id <name> --secret-string file:///dev/stdin` (never on the command
+   line), then `aws ecs update-service --force-new-deployment` on the service.
+5. **Check.** Both tasks healthy on both target groups; from a task in the shared
+   VPC, `curl https://connector.<dev.>macro-internal.com/health`; from outside,
+   `curl -H 'Host: <public host>' https://<albDnsName>/health` and
+   `/v1/oauth/client-metadata.json` (no public DNS record exists yet: pointing the
+   public hostname at `albDnsName` is a separate, approved change).
+6. **Callers.** agent_harness_service and document_storage_service sign
+   connector tokens with `alias/connector-token-<env>`; the token public key is
+   already in the connector's Doppler config.
+7. **Monitoring.** The approver applies `infra/stacks/monitoring`.
+8. After prod's first deploy, a one-line PR removes `bootstrap_pending`.
