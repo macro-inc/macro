@@ -564,6 +564,40 @@ test('10. scrolling the selected text out of view hides the toolbar until it ret
 });
 
 for (const theme of ['light', 'dark']) {
+  test(`12. toolbar menus stay inside a 720 px tall viewport in ${theme} mode`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await openFixture(page, { theme });
+    await selectText(page, centeredParagraph);
+    const toolbar = page.getByRole('toolbar');
+    const menu = page.getByRole('menu');
+    for (const name of [colorButtonName, 'Body', 'Align', 'More']) {
+      await toolbar.getByRole('button', { name, exact: true }).click();
+      await expect(menu).toBeVisible();
+      const box = await menu.boundingBox();
+      expect(box, name).not.toBeNull();
+      expect(box?.y ?? -1, name).toBeGreaterThanOrEqual(0);
+      expect((box?.y ?? 0) + (box?.height ?? 0), name).toBeLessThanOrEqual(720);
+      await page.keyboard.press('Escape');
+      await expect(menu).toBeHidden();
+    }
+    await toolbar.getByRole('button', { name: colorButtonName }).click();
+    const lastHighlight = colorChoice(page, 'Highlight', 'Purple');
+    await lastHighlight.click();
+    await expect(lastHighlight).toHaveAttribute('aria-checked', 'true');
+    await expect(lastHighlight).toBeInViewport({ ratio: 1 });
+    const screenshotDir = process.env.MARKDOWN_TOOLBAR_SCREENSHOT_DIR;
+    if (screenshotDir) {
+      await page.screenshot({
+        path: join(screenshotDir, `${theme}-color-720.png`),
+        animations: 'disabled',
+      });
+    }
+  });
+}
+
+for (const theme of ['light', 'dark']) {
   test(`captures the selection toolbar in ${theme} mode`, async ({ page }) => {
     test.setTimeout(120_000);
     const screenshotDir = process.env.MARKDOWN_TOOLBAR_SCREENSHOT_DIR;

@@ -130,7 +130,10 @@ export function ColorMenu(props: TextStyleMenuProps) {
         </span>
         <CaretDown class="size-3 shrink-0" />
       </Dropdown.Trigger>
-      <Dropdown.Content class="w-50" {...props.focus}>
+      <Dropdown.Content
+        class="max-h-(--kb-popper-content-available-height) w-50 overflow-y-auto"
+        {...props.focus}
+      >
         <Dropdown.Group>
           <Dropdown.GroupLabel>Text</Dropdown.GroupLabel>
           <ColorRow
@@ -216,7 +219,10 @@ export function AlignMenu(props: TextStyleMenuProps) {
         <Dynamic component={current().icon} class="size-4 shrink-0" />
         <CaretDown class="size-3 shrink-0" />
       </Dropdown.Trigger>
-      <Dropdown.Content class="w-[150px]" {...props.focus}>
+      <Dropdown.Content
+        class="max-h-(--kb-popper-content-available-height) w-[150px] overflow-y-auto"
+        {...props.focus}
+      >
         <Dropdown.Group>
           <For each={ALIGN_OPTIONS}>
             {(option) => (

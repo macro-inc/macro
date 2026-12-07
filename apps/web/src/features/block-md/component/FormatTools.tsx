@@ -605,6 +605,7 @@ export function FormatTools(props: {
           <TextAA class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
         </Dropdown.Trigger>
         <Dropdown.Content
+          class="max-h-(--kb-popper-content-available-height) overflow-y-auto"
           onCloseAutoFocus={() => {
             lastFocusedEditor()?.focus();
           }}
@@ -668,6 +669,7 @@ export function FormatTools(props: {
         </Dropdown.Trigger>
         <Show when={!props.buttonIsDisabled()}>
           <Dropdown.Content
+            class="max-h-(--kb-popper-content-available-height) overflow-y-auto"
             onCloseAutoFocus={() => {
               lastFocusedEditor()?.focus();
             }}
@@ -725,6 +727,7 @@ export function FormatTools(props: {
       </Dropdown.Trigger>
       <Show when={!buttonIsDisabled()}>
         <Dropdown.Content
+          class="max-h-(--kb-popper-content-available-height) overflow-y-auto"
           onCloseAutoFocus={() => {
             lastFocusedEditor()?.focus();
           }}
@@ -772,6 +775,7 @@ export function FormatTools(props: {
       </Dropdown.Trigger>
       <Show when={!buttonIsDisabled()}>
         <Dropdown.Content
+          class="max-h-(--kb-popper-content-available-height) overflow-y-auto"
           onCloseAutoFocus={() => {
             lastFocusedEditor()?.focus();
           }}
@@ -1206,6 +1210,7 @@ export function FormatTools(props: {
               </Dropdown.Trigger>
               <Show when={!buttonIsDisabled()}>
                 <Dropdown.Content
+                  class="max-h-(--kb-popper-content-available-height) overflow-y-auto"
                   onCloseAutoFocus={() => {
                     lastFocusedEditor()?.focus();
                   }}
