@@ -13,6 +13,8 @@ const TOKEN_KEY_ID = '1234abcd-12ab-34cd-56ef-1234567890ab';
 const TOKEN_KEY = `arn:aws:kms:us-east-1:${ACCOUNT}:key/${TOKEN_KEY_ID}`;
 const SYNC_SECRET = `arn:aws:secretsmanager:us-east-1:${ACCOUNT}:secret:/doppler-sync/connector-service/dev/doppler-abc`;
 
+const EXTRA_KEY = { kid: 'devtest-example-1', pem: 'TEST PEM' };
+
 const DB_ADDRESS = 'connector-dev.example.us-east-1.rds.amazonaws.com';
 
 const resources: pulumi.runtime.MockResourceArgs[] = [];
@@ -132,8 +134,10 @@ beforeAll(async () => {
     vaultKeyArn: VAULT_KEY,
     tokenKeyId: TOKEN_KEY_ID,
     tokenPublicKeys: pulumi.output([{ kid: TOKEN_KEY_ID, pem: 'PEM' }]),
+    extraTokenPublicKeys: [EXTRA_KEY],
     secretArns,
     tokenIssuer: 'authentication-service-dev.macro.com',
+    writeCallerConfig: true,
   });
   await pulumi.runtime.waitForRPCs();
 });
@@ -521,8 +525,10 @@ describe('doppler', () => {
       CONNECTOR_TOKEN_AUDIENCE: 'connector-service-dev',
       CONNECTOR_TOKEN_ISSUER: 'authentication-service-dev.macro.com',
     });
+    // The KMS key first, then dev's test keys.
     expect(JSON.parse(values.CONNECTOR_TOKEN_PUBLIC_KEYS)).toEqual([
       { kid: TOKEN_KEY_ID, pem: 'PEM' },
+      EXTRA_KEY,
     ]);
     const ids = JSON.parse(values.CONNECTOR_SECRET_IDS);
     expect(ids).toHaveLength(25);
@@ -547,6 +553,36 @@ describe('doppler', () => {
     expect(JSON.parse(connector.CONNECTOR_TOKEN_PUBLIC_KEYS)[0].kid).toBe(
       harness.CONNECTOR_TOKEN_KMS_KEY_ID
     );
+  });
+
+  test('writes no caller project when writeCallerConfig is off, and its own values either way', async () => {
+    const { dopplerSecrets } = await import('./doppler');
+    const secrets = (writeCallerConfig: boolean) =>
+      dopplerSecrets({
+        stackName: 'dev',
+        databaseUrl: 'url',
+        vaultKeyArn: VAULT_KEY,
+        tokenKeyId: TOKEN_KEY_ID,
+        tokenPublicKeys: [{ kid: TOKEN_KEY_ID, pem: 'PEM' }],
+        extraTokenPublicKeys: [],
+        secretArns: [],
+        tokenIssuer: 'iss',
+        eventsSigningSecret: 'secret',
+        writeCallerConfig,
+      });
+    const projects = (writeCallerConfig: boolean) =>
+      [...new Set(secrets(writeCallerConfig).map((s) => s.project))].sort();
+    expect(projects(false)).toEqual(['connector-service']);
+    expect(projects(true)).toEqual([
+      'agent-harness-service',
+      'cloud-storage-service',
+      'connector-service',
+    ]);
+    const own = (writeCallerConfig: boolean) =>
+      secrets(writeCallerConfig)
+        .filter((s) => s.project === 'connector-service')
+        .map((s) => s.resourceName);
+    expect(own(false)).toEqual(own(true));
   });
 
   test('the events secret is generated, 64 alphanumerics', () => {

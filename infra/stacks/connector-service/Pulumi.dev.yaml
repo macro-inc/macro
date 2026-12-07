@@ -6,8 +6,8 @@ config:
   # Data only: everything else (sizes, counts, retention, protections) is code.
   # Never 10.0.0.0/16 (the shared VPC) or another stack's VPC.
   connector-service:vpcCidr: 10.42.0.0/16
-  # The service's public origins (`service_urls`: ConnectorPublicUrl first,
-  # then ConnectorLegacyPublicUrl; settings.test.ts holds them equal). One
+  # The service's OAuth identity hosts (`service_urls`: ConnectorPublicUrl
+  # first, then ConnectorLegacyPublicUrl; settings.test.ts holds them equal). One
   # ACM certificate covers all of them; the stack makes no DNS record for
   # them, not even the certificate's validation records (README).
   connector-service:publicHostnames:
@@ -21,3 +21,27 @@ config:
   # connector keys' policies. Inferred from IAM (an Administrators user whose
   # key CI uses); confirm before the first deploy.
   connector-service:deployPrincipalArn: arn:aws:iam::569036502058:user/cdk-deploy-user
+  # Dev only, each refused on prod (settings.ts): the additive dev deploy
+  # (README, Additive dev deploy). The identity hosts above stay on old dev
+  # Macro Connect, which forwards OAuth callbacks to the served host.
+  # Served host (`service_urls` ConnectorHostedUrl's dev host): on the
+  # public certificate, with its validation record and an alias to the ALB,
+  # both made by this stack.
+  connector-service:servedHostname: connector.dev.macro.com
+  # An existing SSM box in the shared VPC: the consumer endpoint's group (this
+  # stack's own) admits it on 443, for a port-forward to the private API.
+  connector-service:tunnelSecurityGroupName: gab-opensearch-tunnel
+  # On the private certificate; resolves to 127.0.0.1, the forward's end.
+  connector-service:tunnelHostname: connector-tunnel.dev.macro-internal.com
+  # A test signing key's public half, trusted after the KMS key (the binary
+  # refuses `devtest-` kids outside dev).
+  connector-service:extraTokenPublicKeys:
+    - kid: devtest-bigpickle-1
+      pem: |
+        -----BEGIN PUBLIC KEY-----
+        MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAERqY4IZMt1MNgF+IF3xVwWi6ZGtJN
+        va3k/yB+moBj5aBHkkTWV/ChU/dI/gdqshsGrEw5DWoHNCNDWQngrNTe+w==
+        -----END PUBLIC KEY-----
+  # The callers (harness, DSS) keep their own Doppler values while old dev
+  # Macro Connect serves them: write none into their projects.
+  connector-service:writeCallerConfig: false

@@ -10,6 +10,8 @@ export type PrivateApi = {
   /** The NLB's group; the task group admits it on PRIVATE_PORT. */
   securityGroup: aws.ec2.SecurityGroup;
   endpointServiceName: pulumi.Output<string>;
+  /** The consumer endpoint's regional DNS name (a dev tunnel forwards to it). */
+  endpointDnsName: pulumi.Output<string>;
   /** The target group is attached to the NLB once these exist. */
   ready: pulumi.Resource[];
 };
@@ -33,6 +35,13 @@ export function createPrivateApi(args: {
   consumerSecurityGroupIds: { name: string; id: pulumi.Input<string> }[];
   /** The public `macro-internal.com` zone (certificate and alias record). */
   zoneId: pulumi.Input<string>;
+  /**
+   * Dev only: an SSM box in the shared VPC whose port-forward reaches the
+   * consumer endpoint (`groupId`, admitted on TLS_PORT), and a name in the
+   * zone on the certificate that resolves to 127.0.0.1 (`hostname`), so a
+   * local client at the forward's end verifies TLS.
+   */
+  tunnel?: { groupId?: pulumi.Input<string>; hostname?: string };
   tags: Record<string, string>;
 }): PrivateApi {
   const {
@@ -43,30 +52,44 @@ export function createPrivateApi(args: {
     sharedVpcId,
     consumerSecurityGroupIds,
     zoneId,
+    tunnel,
     tags,
   } = args;
+  const tunnelHostname = tunnel?.hostname;
 
   const certificate = new aws.acm.Certificate(`${name}-private`, {
     domainName: hostname,
+    subjectAlternativeNames: tunnelHostname ? [tunnelHostname] : [],
     validationMethod: 'DNS',
     tags,
   });
-  const validation = certificate.domainValidationOptions[0];
-  const validationRecord = new aws.route53.Record(
-    `${name}-private-validation`,
-    {
+  const validationRecord = (resourceName: string, host: string) => {
+    const option = certificate.domainValidationOptions.apply((options) => {
+      const match = options.find((o) => o.domainName === host);
+      if (!match) {
+        throw new Error(`no ACM validation option for ${host}`);
+      }
+      return match;
+    });
+    return new aws.route53.Record(resourceName, {
       zoneId,
-      name: validation.resourceRecordName,
-      type: validation.resourceRecordType,
-      records: [validation.resourceRecordValue],
+      name: option.resourceRecordName,
+      type: option.resourceRecordType,
+      records: [option.resourceRecordValue],
       ttl: 300,
-    }
-  );
+    });
+  };
+  const validationRecords = [
+    validationRecord(`${name}-private-validation`, hostname),
+    ...(tunnelHostname
+      ? [validationRecord(`${name}-tunnel-validation`, tunnelHostname)]
+      : []),
+  ];
   const validatedCertificate = new aws.acm.CertificateValidation(
     `${name}-private`,
     {
       certificateArn: certificate.arn,
-      validationRecordFqdns: [validationRecord.fqdn],
+      validationRecordFqdns: validationRecords.map((record) => record.fqdn),
     }
   );
 
@@ -150,6 +173,17 @@ export function createPrivateApi(args: {
       }
     );
   }
+  if (tunnel?.groupId) {
+    new aws.vpc.SecurityGroupIngressRule(`${name}-consumer-in-tunnel`, {
+      securityGroupId: consumerSecurityGroup.id,
+      description: 'HTTPS from the dev SSM tunnel box',
+      referencedSecurityGroupId: tunnel.groupId,
+      ipProtocol: 'tcp',
+      fromPort: TLS_PORT,
+      toPort: TLS_PORT,
+      tags,
+    });
+  }
   const consumerEndpoint = new aws.ec2.VpcEndpoint(`${name}-consumer`, {
     vpcId: sharedVpcId,
     serviceName: endpointService.serviceName,
@@ -181,11 +215,23 @@ export function createPrivateApi(args: {
     ],
   });
 
+  if (tunnelHostname) {
+    // Only the end of an SSM port-forward on the caller's own machine.
+    new aws.route53.Record(`${name}-tunnel`, {
+      zoneId,
+      name: tunnelHostname,
+      type: 'A',
+      records: ['127.0.0.1'],
+      ttl: 300,
+    });
+  }
+
   return {
     targetGroup,
     loadBalancer,
     securityGroup,
     endpointServiceName: endpointService.serviceName,
+    endpointDnsName: consumerEndpoint.dnsEntries[0].dnsName,
     ready: [listener, accepter],
   };
 }

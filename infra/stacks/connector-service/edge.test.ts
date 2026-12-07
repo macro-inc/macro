@@ -8,6 +8,10 @@ const resources: pulumi.runtime.MockResourceArgs[] = [];
 const IMAGE_URI =
   '569036502058.dkr.ecr.us-east-1.amazonaws.com/connector-service-dev@sha256:abc';
 const PUBLIC_HOSTS = ['connect.dev.macro.com', 'connect-dev.macro.com'];
+const SERVED_HOST = 'connector.dev.macro.com';
+const TUNNEL_HOST = 'connector-tunnel.dev.macro-internal.com';
+/** A second private API and public edge without the dev-only options (prod's shape). */
+const BARE = 'connector-service-bare';
 
 beforeAll(async () => {
   pulumi.runtime.setAllConfig({ 'aws:region': 'us-east-1' });
@@ -23,6 +27,9 @@ beforeAll(async () => {
             arnSuffix: `suffix/${args.name}`,
             publicIp: `203.0.113.${resources.length}`,
             serviceName: `com.amazonaws.vpce.${args.name}`,
+            fqdn: args.inputs.name,
+            dnsName: `${args.name}.elb.example.com`,
+            zoneId: args.inputs.zoneId ?? 'Z-alb',
             domainValidationOptions: (
               [
                 args.inputs.domainName,
@@ -110,12 +117,33 @@ beforeAll(async () => {
       { name: 'document-storage-service', id: 'sg-dss' },
     ],
     zoneId: 'Z-internal',
+    tunnel: { groupId: 'sg-tunnel', hostname: TUNNEL_HOST },
     tags,
   });
   const publicEdge = createPublicEdge({
     name,
     network,
     hostnames: PUBLIC_HOSTS,
+    served: { hostname: SERVED_HOST, zoneId: 'Z-public' },
+    tags,
+  });
+  createPrivateApi({
+    name: BARE,
+    network,
+    hostname: 'connector.macro-internal.com',
+    accountId: '569036502058',
+    sharedVpcId: 'vpc-shared',
+    consumerSecurityGroupIds: [
+      { name: 'agent-harness-service', id: 'sg-harness' },
+    ],
+    zoneId: 'Z-internal',
+    tunnel: {},
+    tags,
+  });
+  createPublicEdge({
+    name: BARE,
+    network,
+    hostnames: ['connect.macro.com'],
     tags,
   });
   const role = (roleName: string) =>
@@ -144,8 +172,18 @@ beforeAll(async () => {
   await pulumi.runtime.waitForRPCs();
 });
 
+/** The dev-shaped stack's resources of a type (the bare copy's left out). */
 function ofType(type: string) {
-  return resources.filter((resource) => resource.type === type);
+  return resources.filter(
+    (resource) => resource.type === type && !resource.name.startsWith(BARE)
+  );
+}
+
+/** The bare (prod-shaped) copy's resources of a type. */
+function bareOfType(type: string) {
+  return resources.filter(
+    (resource) => resource.type === type && resource.name.startsWith(BARE)
+  );
 }
 
 function one(type: string, name?: string) {
@@ -225,18 +263,89 @@ describe('private API', () => {
     ).toMatchObject({ vpcEndpointId: 'connector-service-dev-consumer-id' });
   });
 
-  test("the consumer endpoint admits only the harness's and DSS's groups", () => {
+  test("the consumer endpoint admits only the harness's and DSS's groups, and dev's tunnel box", () => {
     const consumerGroup = 'connector-service-dev-consumer-sg-id';
     const rules = ofType(
       'aws:vpc/securityGroupIngressRule:SecurityGroupIngressRule'
     ).filter((rule) => rule.inputs.securityGroupId === consumerGroup);
     expect(
       rules.map((rule) => rule.inputs.referencedSecurityGroupId).sort()
-    ).toEqual(['sg-dss', 'sg-harness']);
+    ).toEqual(['sg-dss', 'sg-harness', 'sg-tunnel']);
     for (const rule of rules) {
       expect(rule.inputs).toMatchObject({ fromPort: 443, toPort: 443 });
       expect(rule.inputs.cidrIpv4).toBeUndefined();
     }
+  });
+
+  test('adds rules only to its own groups, and none without a tunnel', () => {
+    const ownGroups = new Set(
+      [
+        ...ofType('aws:ec2/securityGroup:SecurityGroup'),
+        ...bareOfType('aws:ec2/securityGroup:SecurityGroup'),
+      ].map((group) => `${group.name}-id`)
+    );
+    for (const type of [
+      'aws:vpc/securityGroupIngressRule:SecurityGroupIngressRule',
+      'aws:vpc/securityGroupEgressRule:SecurityGroupEgressRule',
+      'aws:ec2/securityGroupRule:SecurityGroupRule',
+    ]) {
+      for (const rule of [...ofType(type), ...bareOfType(type)]) {
+        expect(ownGroups.has(rule.inputs.securityGroupId)).toBe(true);
+      }
+    }
+    expect(
+      bareOfType(
+        'aws:vpc/securityGroupIngressRule:SecurityGroupIngressRule'
+      ).filter((rule) => rule.inputs.referencedSecurityGroupId === 'sg-tunnel')
+    ).toEqual([]);
+  });
+
+  test("dev's tunnel name is on the private certificate, validated here, and resolves to 127.0.0.1", async () => {
+    expect(
+      one('aws:acm/certificate:Certificate', 'connector-service-dev-private')
+    ).toMatchObject({
+      domainName: 'connector.dev.macro-internal.com',
+      subjectAlternativeNames: [TUNNEL_HOST],
+    });
+    expect(
+      one(
+        'aws:route53/record:Record',
+        'connector-service-dev-tunnel-validation'
+      )
+    ).toMatchObject({
+      zoneId: 'Z-internal',
+      type: 'CNAME',
+      name: `_v.${TUNNEL_HOST}`,
+    });
+    const validation = one(
+      'aws:acm/certificateValidation:CertificateValidation',
+      'connector-service-dev-private'
+    );
+    expect(await resolved(validation.validationRecordFqdns)).toEqual([
+      '_v.connector.dev.macro-internal.com',
+      `_v.${TUNNEL_HOST}`,
+    ]);
+    expect(
+      one('aws:route53/record:Record', 'connector-service-dev-tunnel')
+    ).toEqual(
+      expect.objectContaining({
+        zoneId: 'Z-internal',
+        name: TUNNEL_HOST,
+        type: 'A',
+        records: ['127.0.0.1'],
+        ttl: 300,
+      })
+    );
+    // Prod's shape: no tunnel name, record or SAN.
+    const bareCertificate = bareOfType('aws:acm/certificate:Certificate').find(
+      (c) => c.name === `${BARE}-private`
+    );
+    expect(bareCertificate?.inputs.subjectAlternativeNames).toEqual([]);
+    expect(
+      bareOfType('aws:route53/record:Record')
+        .map((record) => record.name)
+        .sort()
+    ).toEqual([`${BARE}-private`, `${BARE}-private-validation`]);
   });
 
   test('the private name is an alias to the consumer endpoint', () => {
@@ -251,28 +360,78 @@ describe('private API', () => {
 });
 
 describe('public edge', () => {
-  test('one certificate covers every configured host', () => {
+  test('one certificate covers every identity host and the served host', () => {
     expect(
       one('aws:acm/certificate:Certificate', 'connector-service-dev-public')
     ).toMatchObject({
       domainName: PUBLIC_HOSTS[0],
-      subjectAlternativeNames: PUBLIC_HOSTS.slice(1),
+      subjectAlternativeNames: [...PUBLIC_HOSTS.slice(1), SERVED_HOST],
     });
   });
 
-  test('makes no record in macro.com: it waits on the existing validation records', async () => {
+  test('in macro.com, only the served host gets records: its validation and an alias to the ALB', async () => {
+    const publicRecords = ofType('aws:route53/record:Record').filter(
+      (record) => record.inputs.zoneId !== 'Z-internal'
+    );
+    expect(publicRecords.map((record) => record.name).sort()).toEqual([
+      'connector-service-dev-served',
+      'connector-service-dev-served-validation',
+    ]);
+    for (const record of publicRecords) {
+      expect(record.inputs.zoneId).toBe('Z-public');
+      expect(record.inputs.allowOverwrite).toBeUndefined();
+      for (const identity of PUBLIC_HOSTS) {
+        expect(record.inputs.name).not.toContain(identity);
+      }
+    }
     expect(
-      ofType('aws:route53/record:Record').filter(
-        (record) => record.inputs.zoneId !== 'Z-internal'
+      one(
+        'aws:route53/record:Record',
+        'connector-service-dev-served-validation'
       )
-    ).toEqual([]);
+    ).toMatchObject({ name: `_v.${SERVED_HOST}`, type: 'CNAME', ttl: 300 });
+    expect(
+      one('aws:route53/record:Record', 'connector-service-dev-served')
+    ).toMatchObject({
+      name: SERVED_HOST,
+      type: 'A',
+      aliases: [
+        {
+          name: 'connector-service-dev-alb.elb.example.com',
+          zoneId: 'Z-alb',
+          evaluateTargetHealth: false,
+        },
+      ],
+    });
+    // Waits on the identity hosts' existing records and the served host's own.
     const validation = one(
       'aws:acm/certificateValidation:CertificateValidation',
       'connector-service-dev-public'
     );
     expect(await resolved(validation.validationRecordFqdns)).toEqual(
-      PUBLIC_HOSTS.map((host) => `_v.${host}`)
+      [...PUBLIC_HOSTS, SERVED_HOST].map((host) => `_v.${host}`)
     );
+  });
+
+  test("prod's shape makes no macro.com record and no SAN beyond its hosts", async () => {
+    expect(
+      bareOfType('aws:route53/record:Record').filter(
+        (record) => record.inputs.zoneId !== 'Z-internal'
+      )
+    ).toEqual([]);
+    const certificate = bareOfType('aws:acm/certificate:Certificate').find(
+      (c) => c.name === `${BARE}-public`
+    );
+    expect(certificate?.inputs).toMatchObject({
+      domainName: 'connect.macro.com',
+      subjectAlternativeNames: [],
+    });
+    const validation = bareOfType(
+      'aws:acm/certificateValidation:CertificateValidation'
+    ).find((v) => v.name === `${BARE}-public`);
+    expect(await resolved(validation?.inputs.validationRecordFqdns)).toEqual([
+      '_v.connect.macro.com',
+    ]);
   });
 
   test('forwards only the connect, OAuth and health paths; the rest is a 404', () => {

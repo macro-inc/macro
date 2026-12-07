@@ -122,6 +122,8 @@ const doppler = writeDopplerConfig({
   tokenPublicKeys: keys.tokenPublicKeys,
   secretArns: providerSecrets.secretArns,
   tokenIssuer: settings.tokenIssuer,
+  extraTokenPublicKeys: settings.extraTokenPublicKeys,
+  writeCallerConfig: settings.writeCallerConfig,
 });
 
 const privateApi = createPrivateApi({
@@ -132,12 +134,34 @@ const privateApi = createPrivateApi({
   sharedVpcId: sharedVpc.vpcId,
   consumerSecurityGroupIds,
   zoneId: internalZone.zoneId,
+  tunnel: {
+    // Dev only (settings.ts): an existing SSM box in the shared VPC, looked
+    // up like the harness's group; the rule is on this stack's own group.
+    groupId:
+      settings.tunnelSecurityGroupName === undefined
+        ? undefined
+        : aws.ec2.getSecurityGroupOutput({
+            name: settings.tunnelSecurityGroupName,
+            vpcId: sharedVpc.vpcId,
+          }).id,
+    hostname: settings.tunnelHostname,
+  },
   tags,
 });
 const publicEdge = createPublicEdge({
   name,
   network,
   hostnames: settings.publicHostnames,
+  served:
+    settings.servedHostname === undefined
+      ? undefined
+      : {
+          hostname: settings.servedHostname,
+          zoneId: aws.route53.getZoneOutput({
+            name: 'macro.com',
+            privateZone: false,
+          }).zoneId,
+        },
   tags,
 });
 const service = createService({
@@ -169,6 +193,10 @@ export const migrationLogGroupName = service.migrationLogGroup.name;
 export const ecrRepositoryUrl = service.image.ecr.url;
 export const privateEndpointServiceName = privateApi.endpointServiceName;
 export const privateHostname = settings.privateHostname;
+/** The consumer endpoint's DNS name: where a dev SSM port-forward points. */
+export const privateEndpointDnsName = privateApi.endpointDnsName;
+/** The host the public edge is served on, when it isn't the identity host. */
+export const servedHostname = settings.servedHostname;
 export const publicHostnames = settings.publicHostnames;
 /** CONNECTOR_TOKEN_PUBLIC_KEYS: the token key's public half, `[{kid, pem}]`. */
 export const tokenPublicKeys = keys.tokenPublicKeys;

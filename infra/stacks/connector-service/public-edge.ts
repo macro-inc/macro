@@ -120,50 +120,68 @@ export function webAclRules(name: string): aws.types.input.wafv2.WebAclRule[] {
 /**
  * The public edge, serving only the hosted pages: an internet-facing ALB in
  * the public subnets behind a WAF web ACL, one ACM certificate for every name
- * in `hostnames` (validated by records it doesn't own), HTTP redirected to HTTPS,
- * and only PUBLIC_PATHS forwarded to the tasks' PUBLIC_PORT; anything else is
- * a 404 at the listener.
+ * in `hostnames` (validated by records it doesn't own) and the optional
+ * `served` host, HTTP redirected to HTTPS, and only PUBLIC_PATHS forwarded to
+ * the tasks' PUBLIC_PORT; anything else is a 404 at the listener.
  *
- * It creates no DNS record at all for the hostnames: not their own (which
- * names point here, and when, is a separate cutover step) and not the
- * certificate's validation records (they exist already; see below).
+ * It creates no DNS record at all for `hostnames` (the OAuth identity hosts):
+ * not their own (which names point here, and when, is a separate cutover
+ * step) and not the certificate's validation records (they exist already; see
+ * below). Only `served` (dev's additive deploy) gets records, both made here
+ * in its zone: its validation record and an alias to the ALB.
  */
 export function createPublicEdge(args: {
   name: string;
   network: Network;
   hostnames: string[];
+  /** A host this stack owns outright, in the public `macro.com` zone. */
+  served?: { hostname: string; zoneId: pulumi.Input<string> };
   tags: Record<string, string>;
 }): PublicEdge {
-  const { name, network, hostnames, tags } = args;
+  const { name, network, hostnames, served, tags } = args;
   const [primary, ...aliases] = hostnames;
 
   const certificate = new aws.acm.Certificate(`${name}-public`, {
     domainName: primary,
-    subjectAlternativeNames: aliases,
+    subjectAlternativeNames: served ? [...aliases, served.hostname] : aliases,
     validationMethod: 'DNS',
     tags,
   });
-  // No validation records here: ACM's validation CNAME for a name is the same
-  // for every certificate in the account, and these names' records already
-  // exist, owned by the stack that serves the hosts today (old Macro Connect,
-  // `macro-connect-<stack>`). Making them again would fight that stack over
-  // one record (and `allowOverwrite` would let this stack's destroy delete
-  // it). The validation only waits for the existing records, and fails in
-  // minutes, not ACM's 75, if one is missing (README: Public edge).
+  const validationOption = (host: string) =>
+    certificate.domainValidationOptions.apply((options) => {
+      const match = options.find((o) => o.domainName === host);
+      if (!match) {
+        throw new Error(`no ACM validation option for ${host}`);
+      }
+      return match;
+    });
+  // No validation records for `hostnames`: ACM's validation CNAME for a name
+  // is the same for every certificate in the account, and these names'
+  // records already exist, owned by the stack that serves the hosts today
+  // (old Macro Connect, `macro-connect-<stack>`). Making them again would
+  // fight that stack over one record (and `allowOverwrite` would let this
+  // stack's destroy delete it). The validation only waits for the existing
+  // records, and fails in minutes, not ACM's 75, if one is missing (README:
+  // Public edge). The served host is new: its record is this stack's.
+  const servedValidation = served && validationOption(served.hostname);
+  const servedValidationRecord =
+    served &&
+    servedValidation &&
+    new aws.route53.Record(`${name}-served-validation`, {
+      zoneId: served.zoneId,
+      name: servedValidation.resourceRecordName,
+      type: servedValidation.resourceRecordType,
+      records: [servedValidation.resourceRecordValue],
+      ttl: 300,
+    });
   const validatedCertificate = new aws.acm.CertificateValidation(
     `${name}-public`,
     {
       certificateArn: certificate.arn,
-      validationRecordFqdns: certificate.domainValidationOptions.apply(
-        (options) =>
-          hostnames.map((host) => {
-            const match = options.find((o) => o.domainName === host);
-            if (!match) {
-              throw new Error(`no ACM validation option for ${host}`);
-            }
-            return match.resourceRecordName;
-          })
-      ),
+      validationRecordFqdns: [
+        ...hostnames.map((host) => validationOption(host).resourceRecordName),
+        ...(servedValidationRecord ? [servedValidationRecord.fqdn] : []),
+      ],
     },
     { customTimeouts: { create: CERTIFICATE_VALIDATION_TIMEOUT } }
   );
@@ -330,6 +348,21 @@ export function createPublicEdge(args: {
     },
     { dependsOn: [wafLogging] }
   );
+
+  if (served) {
+    new aws.route53.Record(`${name}-served`, {
+      zoneId: served.zoneId,
+      name: served.hostname,
+      type: 'A',
+      aliases: [
+        {
+          name: loadBalancer.dnsName,
+          zoneId: loadBalancer.zoneId,
+          evaluateTargetHealth: false,
+        },
+      ],
+    });
+  }
 
   return {
     targetGroup,

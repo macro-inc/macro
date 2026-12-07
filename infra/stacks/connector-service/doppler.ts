@@ -11,6 +11,7 @@ import * as random from '@pulumi/random';
 import * as doppler from '@pulumiverse/doppler';
 import { stack } from '../../packages/shared';
 import { PRIVATE_PORT, PUBLIC_PORT } from './constants';
+import type { TokenPublicKey } from './settings';
 
 export const DOPPLER_PROJECT = 'connector-service';
 
@@ -48,7 +49,9 @@ export function dopplerValues(args: {
   stackName: string;
   databaseUrl: pulumi.Input<string>;
   vaultKeyArn: pulumi.Input<string>;
-  tokenPublicKeys: pulumi.Input<{ kid: string; pem: string }[]>;
+  tokenPublicKeys: pulumi.Input<TokenPublicKey[]>;
+  /** Dev's test keys (`connector-service:extraTokenPublicKeys`), after the KMS key. */
+  extraTokenPublicKeys: TokenPublicKey[];
   secretArns: pulumi.Input<string>[];
   tokenIssuer: string;
   eventsSigningSecret: pulumi.Input<string>;
@@ -60,7 +63,11 @@ export function dopplerValues(args: {
     CONNECTOR_DATABASE_URL: args.databaseUrl,
     CONNECTOR_KMS_KEY_ID: args.vaultKeyArn,
     CONNECTOR_SECRET_IDS: pulumi.jsonStringify(args.secretArns),
-    CONNECTOR_TOKEN_PUBLIC_KEYS: pulumi.jsonStringify(args.tokenPublicKeys),
+    CONNECTOR_TOKEN_PUBLIC_KEYS: pulumi.jsonStringify(
+      pulumi
+        .output(args.tokenPublicKeys)
+        .apply((keys) => [...keys, ...args.extraTokenPublicKeys])
+    ),
     CONNECTOR_TOKEN_AUDIENCE: tokenAudience(args.stackName),
     CONNECTOR_TOKEN_ISSUER: args.tokenIssuer,
     CONNECTOR_EVENTS_SIGNING_SECRET: args.eventsSigningSecret,
@@ -91,13 +98,56 @@ export function callerDopplerValues(args: {
   };
 }
 
+/**
+ * Every Doppler secret the stack writes, by project and key: its own, and its
+ * callers' unless `writeCallerConfig` is off (dev's additive deploy, where the
+ * callers keep the values they have).
+ */
+export function dopplerSecrets(args: {
+  stackName: string;
+  databaseUrl: pulumi.Input<string>;
+  vaultKeyArn: pulumi.Input<string>;
+  tokenKeyId: pulumi.Input<string>;
+  tokenPublicKeys: pulumi.Input<TokenPublicKey[]>;
+  extraTokenPublicKeys: TokenPublicKey[];
+  secretArns: pulumi.Input<string>[];
+  tokenIssuer: string;
+  eventsSigningSecret: pulumi.Input<string>;
+  writeCallerConfig: boolean;
+}): {
+  resourceName: string;
+  project: string;
+  name: string;
+  value: pulumi.Input<string>;
+}[] {
+  const own = Object.entries(dopplerValues(args)).map(([name, value]) => ({
+    resourceName: `connector-doppler-${name}`,
+    project: DOPPLER_PROJECT,
+    name,
+    value,
+  }));
+  const callers = args.writeCallerConfig
+    ? Object.entries(callerDopplerValues(args)).flatMap(([project, values]) =>
+        Object.entries(values).map(([name, value]) => ({
+          resourceName: `connector-caller-doppler-${project}-${name}`,
+          project,
+          name,
+          value,
+        }))
+      )
+    : [];
+  return [...own, ...callers];
+}
+
 export function writeDopplerConfig(args: {
   databaseUrl: pulumi.Output<string>;
   vaultKeyArn: pulumi.Input<string>;
   tokenKeyId: pulumi.Input<string>;
-  tokenPublicKeys: pulumi.Output<{ kid: string; pem: string }[]>;
+  tokenPublicKeys: pulumi.Output<TokenPublicKey[]>;
+  extraTokenPublicKeys: TokenPublicKey[];
   secretArns: pulumi.Output<string>[];
   tokenIssuer: string;
+  writeCallerConfig: boolean;
 }): { ready: pulumi.Resource[] } {
   const config = dopplerConfig(stack);
   // The HMAC key the connector signs the events it posts to the harness
@@ -109,28 +159,20 @@ export function writeDopplerConfig(args: {
     { length: 64, special: false },
     { protect: true }
   ).result;
-  const secret = (
-    resourceName: string,
-    project: string,
-    name: string,
-    value: pulumi.Input<string>
-  ) => new doppler.Secret(resourceName, { project, config, name, value });
-
-  const ready = Object.entries(
-    dopplerValues({ ...args, stackName: stack, eventsSigningSecret })
-  ).map(([name, value]) =>
-    secret(`connector-doppler-${name}`, DOPPLER_PROJECT, name, value)
-  );
-  for (const [project, values] of Object.entries(
-    callerDopplerValues({ tokenKeyId: args.tokenKeyId, eventsSigningSecret })
-  )) {
-    for (const [name, value] of Object.entries(values)) {
-      secret(
-        `connector-caller-doppler-${project}-${name}`,
-        project,
-        name,
-        value
-      );
+  const ready: pulumi.Resource[] = [];
+  for (const secret of dopplerSecrets({
+    ...args,
+    stackName: stack,
+    eventsSigningSecret,
+  })) {
+    const resource = new doppler.Secret(secret.resourceName, {
+      project: secret.project,
+      config,
+      name: secret.name,
+      value: secret.value,
+    });
+    if (secret.project === DOPPLER_PROJECT) {
+      ready.push(resource);
     }
   }
   return { ready };

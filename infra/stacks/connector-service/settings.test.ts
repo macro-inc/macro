@@ -1,52 +1,96 @@
+import { YAML } from 'bun';
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
+import { generateKeyPairSync } from 'node:crypto';
 import { join } from 'node:path';
-import { parsePublicHostnames, parseVpcCidr } from './settings';
+import {
+  DEV_ONLY_KEYS,
+  parseExtraTokenPublicKeys,
+  parsePublicHostnames,
+  parseSettings,
+  parseVpcCidr,
+  type RawSettings,
+} from './settings';
 
-/** Top-level `config:` keys of a stack file, and their values as text. */
-function stackConfig(stackName: string): Map<string, string> {
+/** A stack file's `config:` map, parsed. */
+function stackConfig(stackName: string): Map<string, unknown> {
   const text = readFileSync(
     join(__dirname, `Pulumi.${stackName}.yaml`),
     'utf8'
   );
-  const entries = new Map<string, string>();
-  let key: string | undefined;
-  for (const line of text.split('\n')) {
-    const top = /^ {2}([a-z-]+:[A-Za-z]+):\s*(.*)$/.exec(line);
-    if (top) {
-      key = top[1];
-      entries.set(key, top[2]);
-    } else if (key && /^ {4}- /.test(line)) {
-      entries.set(key, `${entries.get(key)} ${line.trim()}`.trim());
-    }
-  }
-  return entries;
+  const parsed = YAML.parse(text) as { config: Record<string, unknown> };
+  return new Map(Object.entries(parsed.config));
 }
+
+/** The `connector-service:*` values of a stack file, as readSettings sees them. */
+function rawSettings(stackName: string): RawSettings {
+  const prefix = 'connector-service:';
+  return Object.fromEntries(
+    [...stackConfig(stackName)]
+      .filter(([key]) => key.startsWith(prefix))
+      .map(([key, value]) => [key.slice(prefix.length), value])
+  ) as RawSettings;
+}
+
+const TEST_PEM = generateKeyPairSync('ec', { namedCurve: 'P-256' })
+  .publicKey.export({ type: 'spki', format: 'pem' })
+  .toString();
+
+const SHARED_KEYS = [
+  'aws:allowedAccountIds',
+  'aws:region',
+  'connector-service:deployPrincipalArn',
+  'connector-service:privateHostname',
+  'connector-service:publicHostnames',
+  'connector-service:tokenIssuer',
+  'connector-service:vpcCidr',
+];
+const DEV_ONLY = DEV_ONLY_KEYS.map((key) => `connector-service:${key}`);
+/** The stack's own Doppler token (a secret set with `pulumi config set --secret`). */
+const OPTIONAL_KEYS = ['doppler:dopplerToken'];
 
 describe('stack config', () => {
   const dev = stackConfig('dev');
   const prod = stackConfig('prod');
-
-  test('dev and prod set the same keys: they differ only in data', () => {
-    expect([...dev.keys()].sort()).toEqual([...prod.keys()].sort());
-    expect(dev.size).toBeGreaterThan(0);
-  });
+  const pinned = (config: Map<string, unknown>) =>
+    [...config.keys()].filter((key) => !OPTIONAL_KEYS.includes(key)).sort();
 
   test('carries only data, never sizes, counts or protections', () => {
-    expect([...dev.keys()].sort()).toEqual([
-      'aws:allowedAccountIds',
-      'aws:region',
-      'connector-service:deployPrincipalArn',
-      'connector-service:privateHostname',
-      'connector-service:publicHostnames',
-      'connector-service:tokenIssuer',
-      'connector-service:vpcCidr',
+    expect(pinned(prod)).toEqual(SHARED_KEYS);
+    expect(pinned(dev)).toEqual([...SHARED_KEYS, ...DEV_ONLY].sort());
+  });
+
+  test('prod sets none of the dev-only keys', () => {
+    for (const key of DEV_ONLY) {
+      expect(prod.has(key)).toBe(false);
+    }
+  });
+
+  test('both stack files pass readSettings for their stack', () => {
+    const dev = parseSettings(rawSettings('dev'), 'dev');
+    expect(dev).toMatchObject({
+      servedHostname: 'connector.dev.macro.com',
+      tunnelSecurityGroupName: 'gab-opensearch-tunnel',
+      tunnelHostname: 'connector-tunnel.dev.macro-internal.com',
+      writeCallerConfig: false,
+    });
+    expect(dev.extraTokenPublicKeys.map((key) => key.kid)).toEqual([
+      'devtest-bigpickle-1',
     ]);
+    expect(parseSettings(rawSettings('prod'), 'prod')).toMatchObject({
+      servedHostname: undefined,
+      tunnelSecurityGroupName: undefined,
+      tunnelHostname: undefined,
+      extraTokenPublicKeys: [],
+      writeCallerConfig: true,
+    });
   });
 
   test('the two VPCs never overlap', () => {
-    const devCidr = parseVpcCidr(dev.get('connector-service:vpcCidr') ?? '');
-    const prodCidr = parseVpcCidr(prod.get('connector-service:vpcCidr') ?? '');
+    const devCidr = parseVpcCidr(String(dev.get('connector-service:vpcCidr')));
+    const prodCidr = parseVpcCidr(
+      String(prod.get('connector-service:vpcCidr'))
+    );
     expect(devCidr).not.toBe(prodCidr);
   });
 });
@@ -71,27 +115,24 @@ function serviceUrl(struct: string, env: 'dev' | 'prod'): string {
 /** `publicHostnames` of a stack file, in order. */
 function publicHosts(stackName: string): string[] {
   return parsePublicHostnames(
-    (stackConfig(stackName).get('connector-service:publicHostnames') ?? '')
-      .split(' ')
-      .filter((word) => word !== '-')
+    stackConfig(stackName).get('connector-service:publicHostnames')
   );
 }
 
-describe('public hostnames are the service origins', () => {
-  // The binary's OAuth identity (redirect_uri, CIMD client IDs, hosted links)
-  // is on these origins: the certificate must cover them, primary first.
+const host = (struct: string, env: 'dev' | 'prod') =>
+  new URL(serviceUrl(struct, env)).host;
+
+describe('public hostnames are the OAuth identity hosts', () => {
+  // The binary's OAuth identity (redirect_uri, CIMD client IDs) is on these
+  // origins: the certificate must cover them, primary first.
   for (const env of ['dev', 'prod'] as const) {
-    test(`${env}: ConnectorPublicUrl first, then the legacy and hosted hosts`, () => {
-      const host = (struct: string) => new URL(serviceUrl(struct, env)).host;
-      const primary = host('ConnectorPublicUrl');
-      const expected = [
+    test(`${env}: ConnectorPublicUrl first, then the legacy host`, () => {
+      expect(publicHosts(env)).toEqual([
         ...new Set([
-          primary,
-          host('ConnectorLegacyPublicUrl'),
-          host('ConnectorHostedUrl'),
+          host('ConnectorPublicUrl', env),
+          host('ConnectorLegacyPublicUrl', env),
         ]),
-      ];
-      expect(publicHosts(env)).toEqual(expected);
+      ]);
     });
   }
 
@@ -101,6 +142,14 @@ describe('public hostnames are the service origins', () => {
       'connect-dev.macro.com',
     ]);
     expect(publicHosts('prod')).toEqual(['connect.macro.com']);
+  });
+
+  test("dev's served host is ConnectorHostedUrl's; prod serves on its identity host", () => {
+    expect(stackConfig('dev').get('connector-service:servedHostname')).toBe(
+      host('ConnectorHostedUrl', 'dev')
+    );
+    expect(host('ConnectorHostedUrl', 'dev')).toBe('connector.dev.macro.com');
+    expect(publicHosts('prod')).toContain(host('ConnectorHostedUrl', 'prod'));
   });
 });
 
@@ -141,6 +190,94 @@ describe('settings', () => {
     ]) {
       expect(() => parsePublicHostnames(value)).toThrow(
         'connector-service:publicHostnames'
+      );
+    }
+  });
+
+  const base: RawSettings = {
+    vpcCidr: '10.42.0.0/16',
+    publicHostnames: ['connect.dev.macro.com'],
+    privateHostname: 'connector.dev.macro-internal.com',
+    tokenIssuer: 'authentication-service-dev.macro.com',
+  };
+  const devOnlyValues: Required<
+    Pick<RawSettings, (typeof DEV_ONLY_KEYS)[number]>
+  > = {
+    servedHostname: 'connector.dev.macro.com',
+    tunnelSecurityGroupName: 'gab-opensearch-tunnel',
+    tunnelHostname: 'connector-tunnel.dev.macro-internal.com',
+    extraTokenPublicKeys: [{ kid: 'devtest-a', pem: TEST_PEM }],
+    writeCallerConfig: false,
+  };
+
+  test('prod refuses each dev-only key, naming it', () => {
+    for (const key of DEV_ONLY_KEYS) {
+      const raw = { ...base, [key]: devOnlyValues[key] };
+      expect(() => parseSettings(raw, 'prod')).toThrow(
+        `connector-service:${key} is dev only`
+      );
+      expect(() => parseSettings(raw, 'dev')).not.toThrow();
+    }
+    // Even the default value: prod's file never names the key.
+    expect(() =>
+      parseSettings({ ...base, writeCallerConfig: true }, 'prod')
+    ).toThrow('connector-service:writeCallerConfig is dev only');
+  });
+
+  test('writes caller config unless told not to; only a boolean', () => {
+    expect(parseSettings(base, 'dev').writeCallerConfig).toBe(true);
+    expect(
+      parseSettings({ ...base, writeCallerConfig: false }, 'dev')
+        .writeCallerConfig
+    ).toBe(false);
+    expect(() =>
+      parseSettings({ ...base, writeCallerConfig: 'false' }, 'dev')
+    ).toThrow('connector-service:writeCallerConfig');
+  });
+
+  test('the served host is a macro.com host other than the identity hosts', () => {
+    for (const servedHostname of [
+      'connect.dev.macro.com',
+      'connector.example.com',
+      'https://connector.dev.macro.com',
+    ]) {
+      expect(() => parseSettings({ ...base, servedHostname }, 'dev')).toThrow(
+        'connector-service:servedHostname'
+      );
+    }
+    expect(() =>
+      parseSettings({ ...base, tunnelHostname: 'connector.macro.com' }, 'dev')
+    ).toThrow('connector-service:tunnelHostname');
+  });
+
+  test('extra token keys: distinct devtest- kids, PEM public keys only', () => {
+    expect(parseExtraTokenPublicKeys(undefined)).toEqual([]);
+    expect(
+      parseExtraTokenPublicKeys([{ kid: 'devtest-a', pem: TEST_PEM }])
+    ).toEqual([{ kid: 'devtest-a', pem: TEST_PEM }]);
+    const { privateKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+    const privatePem = privateKey
+      .export({ type: 'pkcs8', format: 'pem' })
+      .toString();
+    for (const value of [
+      'devtest-a',
+      [{ kid: 'prod-a', pem: TEST_PEM }],
+      [{ kid: 'devtest-a' }],
+      [{ kid: 'devtest-a', pem: privatePem }],
+      [{ kid: 'devtest-a', pem: 'not a key' }],
+      [
+        {
+          kid: 'devtest-a',
+          pem: '-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----\n',
+        },
+      ],
+      [
+        { kid: 'devtest-a', pem: TEST_PEM },
+        { kid: 'devtest-a', pem: TEST_PEM },
+      ],
+    ]) {
+      expect(() => parseExtraTokenPublicKeys(value)).toThrow(
+        'connector-service:extraTokenPublicKeys'
       );
     }
   });
