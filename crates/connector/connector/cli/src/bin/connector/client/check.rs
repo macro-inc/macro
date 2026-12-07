@@ -1,4 +1,4 @@
-//! `check`: Tod's live check, on the connector service. Successor of Macro
+//! `check`: the operator's live check, on the connector service. Successor of Macro
 //! Connect's `connect_integration --live` (its `docs/testing.md`, "The
 //! `--json` report"): the same lines and the same JSON shape, so the
 //! scheduler that parses it needs only a new command.

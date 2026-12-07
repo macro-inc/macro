@@ -3,7 +3,7 @@
 `cargo mutants` (cargo-mutants 27.1.0, `nix shell nixpkgs#cargo-mutants`) on
 `connector_core`, one run per part, each against the core's unit tests. Every
 survivor is listed with the test that kills it now, or a one-line reason. Per
-Eric's 2026-12-06 order the runs were stopped where they stood and not re-run
+the project owner's 2026-12-06 order the runs were stopped where they stood and not re-run
 after the kill tests or review 1's fixes, so a "killed by" line is the test's
 claim, not a second run's verdict, except where the gap run (last section)
 re-tested it: every survivor in `catalog/template.rs`, `catalog/identify.rs`,
@@ -48,7 +48,7 @@ To re-run one part: `cargo mutants -p connector_core -f 'crates/connector/connec
 
 ## catalog
 
-Run: cargo-mutants 27.1.0, `-p connector_core -f src/catalog.rs -f 'src/catalog/**' -e '**/test.rs' --test-package connector_core`, on connector-catalog 5dadc3f2f7 (core unit tests only; testkit and connector_defs suites not run per mutant). 897 mutants: 681 caught, 131 missed, 78 unviable, 7 timeout (the 7 timeouts are in the alias cycle loop and the old hand-written WWW-Authenticate parser, since deleted in bbcb9d2eda). Kill tests added in 826c8be794 and 0c62a8ea28 (plus 701215e766, b243178f99); per Eric's stop order they were not re-verified with a second mutants run. Line numbers are from 5dadc3f2f7.
+Run: cargo-mutants 27.1.0, `-p connector_core -f src/catalog.rs -f 'src/catalog/**' -e '**/test.rs' --test-package connector_core`, on connector-catalog 5dadc3f2f7 (core unit tests only; testkit and connector_defs suites not run per mutant). 897 mutants: 681 caught, 131 missed, 78 unviable, 7 timeout (the 7 timeouts are in the alias cycle loop and the old hand-written WWW-Authenticate parser, since deleted in bbcb9d2eda). Kill tests added in 826c8be794 and 0c62a8ea28 (plus 701215e766, b243178f99); per the project owner's stop order they were not re-verified with a second mutants run. Line numbers are from 5dadc3f2f7.
 
 - `catalog/alias.rs:49:29: replace == with != in chain` — killed by catalog::test::an_alias_through_another_alias_names_the_link_that_breaks
 - `catalog/build.rs:152:9: delete match arm ConnectDef::Form{credential:FormCredential::Basic, ..} in shape` — killed by catalog::test::form_fields_must_fit_their_credential_and_the_signer (basic / signing-secret form under bearer)

@@ -15,7 +15,7 @@
 //! - `call <conn> <METHOD> <path>`: one proxied request; the status and
 //!   headers on stderr, the body streamed to stdout.
 //! - `mcp <conn> tools|call`: [`mcp`].
-//! - `check`: [`check`], Tod's live check.
+//! - `check`: [`check`], the operator's live check.
 //!
 //! There is no refresh command: the service has no refresh route. A call
 //! refreshes a token due within `REFRESH_EARLY_SECS`, and the scheduler

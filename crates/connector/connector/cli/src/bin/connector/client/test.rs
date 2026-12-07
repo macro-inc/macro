@@ -49,7 +49,7 @@ fn report() -> CheckReport {
     )
 }
 
-/// The shape Tod's scheduler parses (Connect's `docs/testing.md`, "The
+/// The shape the operator's scheduler parses (Connect's `docs/testing.md`, "The
 /// `--json` report"), plus `connection`.
 #[test]
 fn the_json_report_has_connects_shape() {

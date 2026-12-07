@@ -1,7 +1,7 @@
 # connector: interface changes
 
 Changes to the frozen interfaces (`core/src/ports`, `provider.rs`,
-`provider_def.rs`, `model.rs`) after Eric approved them on 2026-12-06, each
+`provider_def.rs`, `model.rs`) after the project owner approved them on 2026-12-06, each
 with why. Only the project manager makes them.
 
 - 2026-12-06: `rustfmt` applied to the frozen files; formatting only, no
@@ -19,7 +19,7 @@ with why. Only the project manager makes them.
   forwarded connect link stored the victim's grant under the attacker's
   account. Per RFC 6749 §10.12 and RFC 9700 §4.7 the callback now parks the
   grant and Macro's signed-in web app confirms it with a one-time code.
-  Eric approved this change.
+  The project owner approved this change.
 - 2026-12-06: `Caller` (user, and the token's `agent_id`, `routine_id`,
   `token_id`), `MacroTokens::verify_caller` and `Proxy::call_as` (both
   defaulting to the user alone), and optional `agent_id`, `routine_id`,

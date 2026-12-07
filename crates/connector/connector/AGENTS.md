@@ -20,6 +20,6 @@ The connector service, as a hexagonal family. Layers: [`core`](core/AGENTS.md), 
 
 ## Interface changes
 
-Every change to the frozen interfaces since Eric approved them, with why:
+Every change to the frozen interfaces since the project owner approved them, with why:
 [INTERFACE_CHANGES.md](INTERFACE_CHANGES.md). Only the project manager
 approves one; add its entry there in the same change.

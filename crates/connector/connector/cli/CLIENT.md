@@ -46,7 +46,7 @@ landing's `session` and `confirm`, and finish each with `confirm`.
 
 ## check
 
-Tod's live check on this service: per connection, MCP `initialize`,
+The operator's live check on this service: per connection, MCP `initialize`,
 `tools/list` and one read-only tool (`READ_TOOLS`), or one REST read through
 the proxy (`REST_READS`; a unit test requires one per API definition).
 `--json` prints the report Macro Connect's check printed (its
