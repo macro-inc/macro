@@ -1,0 +1,21 @@
+docs/development/running-locally.md
+  s_91ea37978eb92c::t_f4074d7844a010 448,451,472
+  s_91ea37978eb92c::t_4409bd3a37bbbf 517-526
+  s_91ea37978eb92c::t_496bd04a376c3d 436-447,449-450,452-471,473-516,527
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1ff9f134f9c870d72b11e888dcdbc467734e9e0a",
+  "prompts": {},
+  "sessions": {
+    "s_91ea37978eb92c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fd1d8a56-a63b-440c-8f81-ff8884a22fb6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
