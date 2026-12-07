@@ -4,6 +4,7 @@
  * Document Cognition Service
  * OpenAPI spec version: 1.0.0
  */
+import type { ConnectorAccountLabel } from './connectorAccountLabel';
 import type { ConnectorStatus } from './connectorStatus';
 import type { ConnectorTarget } from './connectorTarget';
 
@@ -12,6 +13,9 @@ import type { ConnectorTarget } from './connectorTarget';
 which provider holds the connection.
  */
 export interface Connector {
+  /** The vendor account its connection is signed in to (an email or
+workspace), when known: which account, never which provider. */
+  accountLabel?: ConnectorAccountLabel;
   /** Whether its connection provides the app's REST API. */
   api: boolean;
   /** Whether the user can connect it from here. */

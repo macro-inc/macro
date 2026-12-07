@@ -626,6 +626,11 @@ export type ConnectedServer = {
  */
 export type Connector = {
     /**
+     * The vendor account its connection is signed in to (an email or
+     * workspace), when known: which account, never which provider.
+     */
+    accountLabel?: string | null;
+    /**
      * Whether its connection provides the app's REST API.
      */
     api: boolean;

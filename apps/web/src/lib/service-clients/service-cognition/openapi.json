@@ -4987,6 +4987,10 @@
           "importAvailable"
         ],
         "properties": {
+          "accountLabel": {
+            "type": ["string", "null"],
+            "description": "The vendor account its connection is signed in to (an email or\nworkspace), when known: which account, never which provider."
+          },
           "api": {
             "type": "boolean",
             "description": "Whether its connection provides the app's REST API."

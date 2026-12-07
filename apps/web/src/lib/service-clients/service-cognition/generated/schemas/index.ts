@@ -107,6 +107,7 @@ export * from './confirmedNotionWrites';
 export * from './connectCompletion';
 export * from './connectedServer';
 export * from './connector';
+export * from './connectorAccountLabel';
 export * from './connectorKind';
 export * from './connectorOauthCallbackParams';
 export * from './connectorStatus';
