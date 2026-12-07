@@ -2,7 +2,9 @@
 
 use std::time::Duration;
 
-use macro_rpc::client::{ConnectError, Endpoint, Idempotency, Method, TracedChannel, traced, unary};
+use macro_rpc::client::{
+    ConnectError, Endpoint, Idempotency, Method, TracedChannel, traced, unary,
+};
 use macro_user_id::user_id::MacroUserIdStr;
 use tonic::transport::Channel;
 use uuid::Uuid;
@@ -10,7 +12,9 @@ use uuid::Uuid;
 use crate::errors::DssErrors;
 use crate::proto::cleanup_client::CleanupClient;
 use crate::proto::cleanup_server::SERVICE_NAME;
-use crate::{Cleanup, DssRpcError, OwnedEntityPurge, StarterGuide, proto, server::MAX_MESSAGE_BYTES};
+use crate::{
+    Cleanup, DssRpcError, OwnedEntityPurge, StarterGuide, proto, server::MAX_MESSAGE_BYTES,
+};
 
 /// A lazy, cloneable client for the internal DSS listener.
 #[derive(Clone)]
@@ -36,7 +40,10 @@ impl DssRpcClient {
 }
 
 const fn method(method: &'static str) -> Method {
-    Method { service: SERVICE_NAME, method }
+    Method {
+        service: SERVICE_NAME,
+        method,
+    }
 }
 
 impl Cleanup for DssRpcClient {
@@ -47,7 +54,9 @@ impl Cleanup for DssRpcClient {
             method("DeleteUserItems"),
             Idempotency::Idempotent,
             Duration::from_secs(120),
-            proto::DeleteUserItemsRequest { user: Some(user.into()) },
+            proto::DeleteUserItemsRequest {
+                user: Some(user.into()),
+            },
             |request| {
                 let mut client = self.0.clone();
                 async move { client.delete_user_items(request).await }
@@ -77,7 +86,9 @@ impl Cleanup for DssRpcClient {
             method("PurgeTeamVault"),
             Idempotency::Idempotent,
             Duration::from_secs(30),
-            proto::PurgeTeamVaultRequest { team_id: team_id.to_string() },
+            proto::PurgeTeamVaultRequest {
+                team_id: team_id.to_string(),
+            },
             |request| {
                 let mut client = self.0.clone();
                 async move { client.purge_team_vault(request).await }
@@ -95,7 +106,9 @@ impl Cleanup for DssRpcClient {
             method("InitializeStarterDocs"),
             Idempotency::Once,
             Duration::from_secs(120),
-            proto::InitializeStarterDocsRequest { acting_user: Some(acting_user.into()) },
+            proto::InitializeStarterDocsRequest {
+                acting_user: Some(acting_user.into()),
+            },
             |request| {
                 let mut client = self.0.clone();
                 async move { client.initialize_starter_docs(request).await }

@@ -1,6 +1,10 @@
 use crate::api::context::{ApiContext, AuthorizationService};
 use crate::service::starter_docs;
-use axum::{extract::State, http::StatusCode, response::{IntoResponse, Json, Response}};
+use axum::{
+    extract::State,
+    http::StatusCode,
+    response::{IntoResponse, Json, Response},
+};
 use macro_authorization_inbound::{MacroAuthorizationExtractor, UserOrInternal};
 use shared_types::document_storage_service_internal::{
     InitializeStarterDocsResponse, StarterDocHowToGuide,
@@ -27,5 +31,6 @@ pub async fn handler(
             document_id: guide_id.to_string(),
             document_name: starter_docs::HOW_TO_GUIDE_NAME.to_string(),
         }),
-    }).into_response())
+    })
+    .into_response())
 }

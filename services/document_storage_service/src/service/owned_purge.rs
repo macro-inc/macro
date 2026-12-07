@@ -48,17 +48,17 @@ where
         entity_id: Uuid,
         owner: &Owner,
     ) -> Result<OwnedPurgeOutcome, PurgeError> {
-    let purged = match entity_type {
-        RegisteredEntityType::Document => self.documents.purge_owned(entity_id, owner).await,
-        RegisteredEntityType::Chat => self.chats.purge_owned(entity_id, owner).await,
-        RegisteredEntityType::Project => self.projects.purge_owned(entity_id, owner).await,
-        RegisteredEntityType::AgentSession
-        | RegisteredEntityType::ScheduledAction
-        | RegisteredEntityType::ExternalChat => {
-            tracing::warn!("this kind does not support DSS team cleanup");
-            return Err(PurgeError::Unsupported);
-        }
-    };
+        let purged = match entity_type {
+            RegisteredEntityType::Document => self.documents.purge_owned(entity_id, owner).await,
+            RegisteredEntityType::Chat => self.chats.purge_owned(entity_id, owner).await,
+            RegisteredEntityType::Project => self.projects.purge_owned(entity_id, owner).await,
+            RegisteredEntityType::AgentSession
+            | RegisteredEntityType::ScheduledAction
+            | RegisteredEntityType::ExternalChat => {
+                tracing::warn!("this kind does not support DSS team cleanup");
+                return Err(PurgeError::Unsupported);
+            }
+        };
         purged.map_err(|error| {
             tracing::error!(error = ?error, "unable to purge the owned entity");
             PurgeError::Failed

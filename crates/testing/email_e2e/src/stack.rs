@@ -413,6 +413,12 @@ impl Stack {
         // What the scenario set stays on top, as it was at the first start.
         self.worker_env.extend(options.env.iter().cloned());
 
+        let authority = macro_rpc::test_support::InternalRpcAuthority::generate()
+            .context("could not generate the DSS test RPC authority")?;
+        let credentials = authority
+            .issue("spiffe://macro.com/local/document-storage-service")
+            .context("could not issue DSS test RPC credentials")?;
+
         let mut attempt = 0;
         loop {
             attempt += 1;
@@ -426,6 +432,24 @@ impl Stack {
                     email_env: &self.worker_env,
                 },
             );
+            env.extend([
+                (
+                    "INTERNAL_RPC_CERTIFICATE".into(),
+                    credentials.certificate_pem.clone(),
+                ),
+                (
+                    "INTERNAL_RPC_PRIVATE_KEY".into(),
+                    credentials.private_key_pem.to_string(),
+                ),
+                (
+                    "INTERNAL_RPC_CA_BUNDLE".into(),
+                    credentials.ca_bundle_pem.clone(),
+                ),
+                (
+                    "OVERRIDE_DOCUMENT_STORAGE_SERVICE_RPC_URL".into(),
+                    "https://127.0.0.1:0".into(),
+                ),
+            ]);
             env.extend(options.env.iter().cloned());
 
             // Held until now, so no listener of the harness took it.

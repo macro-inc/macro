@@ -588,9 +588,8 @@ impl ServiceUrls {
             document_storage_service_rpc_url: DocumentStorageServiceRpcUrl::new_for_environment(
                 environment,
             )?,
-            document_storage_service_rpc_identity: DocumentStorageServiceRpcIdentity::new_for_environment(
-                environment,
-            )?,
+            document_storage_service_rpc_identity:
+                DocumentStorageServiceRpcIdentity::new_for_environment(environment)?,
             convert_service_url: ConvertServiceUrl::new_for_environment(environment)?,
             search_processing_service_url: SearchProcessingServiceUrl::new_for_environment(
                 environment,
@@ -638,9 +637,8 @@ impl ServiceUrls {
             document_storage_service_rpc_url: DocumentStorageServiceRpcUrl::default_for_environment(
                 environment,
             ),
-            document_storage_service_rpc_identity: DocumentStorageServiceRpcIdentity::default_for_environment(
-                environment,
-            ),
+            document_storage_service_rpc_identity:
+                DocumentStorageServiceRpcIdentity::default_for_environment(environment),
             convert_service_url: ConvertServiceUrl::default_for_environment(environment),
             search_processing_service_url: SearchProcessingServiceUrl::default_for_environment(
                 environment,

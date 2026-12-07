@@ -17,9 +17,6 @@ pub const DEFAULT_PRESIGNED_URL_BROWSER_CACHE_EXPIRY_SECONDS: u64 = 840; // reme
 env_vars! {
     /// PostHog project key for backend feature flags.
     pub struct PosthogApiKey;
-    pub struct InternalRpcCertificate;
-    pub struct InternalRpcPrivateKey;
-    pub struct InternalRpcCaBundle;
     pub struct DatabaseUrl;
     pub struct DatabaseUrlReadonly;
     pub struct DocumentStorageBucket;
@@ -105,9 +102,6 @@ maybe_env_vars! {
 #[derive(macro_config::MacroConfig)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
 pub struct Config {
-    pub internal_rpc_certificate: InternalRpcCertificate,
-    pub internal_rpc_private_key: InternalRpcPrivateKey,
-    pub internal_rpc_ca_bundle: InternalRpcCaBundle,
     pub openbao_address: OpenbaoAddress,
     pub passwords_jwt_issuer: PasswordsJwtIssuer,
     pub passwords_jwt_signing_key: PasswordsJwtSigningKey,

@@ -18,7 +18,9 @@ pub fn uuid(value: &str, field: &'static str) -> Result<Uuid, ConversionError> {
 
 impl From<&MacroUserIdStr<'_>> for proto::MacroUser {
     fn from(user: &MacroUserIdStr<'_>) -> Self {
-        Self { id: user.to_string() }
+        Self {
+            id: user.to_string(),
+        }
     }
 }
 

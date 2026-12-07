@@ -1,6 +1,6 @@
 use crate::api::context::ApiContext;
-use macro_user_id::cowlike::CowLike;
 use entity_kind::EntityType;
+use macro_user_id::cowlike::CowLike;
 use macro_user_id::user_id::MacroUserIdStr;
 use model_owner::CreationPrincipal;
 use properties_types::api::{AddPropertyOptionRequest, AddStringOptionRequest, SetPropertyValue};
@@ -90,10 +90,7 @@ const STARTER_DOC_ID_NAMESPACE: uuid::Uuid =
 /// user id and document name). Every retry — including a concurrent
 /// duplicate webhook delivery — computes the same id, so the primary key
 /// dedupes creation instead of a rerun seeding a document twice.
-pub(crate) fn starter_doc_id(
-    user_id: &MacroUserIdStr<'_>,
-    document_name: &str,
-) -> uuid::Uuid {
+pub(crate) fn starter_doc_id(user_id: &MacroUserIdStr<'_>, document_name: &str) -> uuid::Uuid {
     uuid::Uuid::new_v5(
         &STARTER_DOC_ID_NAMESPACE,
         format!("{}:{document_name}", user_id.as_ref()).as_bytes(),

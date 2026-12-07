@@ -3,9 +3,12 @@
 use std::{future::Future, sync::Arc, time::Duration};
 
 use anyhow::Context;
-use document_storage_rpc::{Cleanup, ErrorCode, ErrorResponse, OwnedEntityKind, OwnedEntityPurge, StarterGuide};
+use document_storage_rpc::{
+    Cleanup, ErrorCode, ErrorResponse, OwnedEntityKind, OwnedEntityPurge, StarterGuide,
+};
 use entity_registry_core::{OwnedPurgeOutcome, RegisteredEntityType};
 use macro_rpc::server::{ServerBuilder, ServerSettings};
+use macro_rpc::tls::InternalRpcCredentials;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use passwords_core::models::{Error as VaultError, TeamId};
 use service_urls::DocumentStorageServiceRpcUrl;
@@ -38,13 +41,14 @@ pub(crate) async fn serve(
         .context("invalid DSS RPC endpoint URL")?
         .port()
         .context("DSS RPC endpoint must specify a port")?;
-    let certificate = config.internal_rpc_certificate.as_ref();
-    let expiry = macro_rpc::tls::report_certificate_expiry(certificate)
+    let credentials =
+        InternalRpcCredentials::load().context("could not load DSS RPC credentials")?;
+    let expiry = macro_rpc::tls::report_certificate_expiry(&credentials.certificate_pem)
         .context("DSS RPC certificate is not readable")?;
     let tls = macro_rpc::tls::server_config(
-        config.internal_rpc_ca_bundle.as_ref(),
-        certificate,
-        config.internal_rpc_private_key.as_ref(),
+        &credentials.ca_bundle_pem,
+        &credentials.certificate_pem,
+        &credentials.private_key_pem,
     )
     .context("DSS RPC TLS configuration is invalid")?;
     let tasks = TaskTracker::new();
@@ -54,7 +58,10 @@ pub(crate) async fn serve(
     };
     let server = document_storage_rpc::server::add_service(
         ServerBuilder::new(settings),
-        Arc::new(DssCleanup { state, tasks: tasks.clone() }),
+        Arc::new(DssCleanup {
+            state,
+            tasks: tasks.clone(),
+        }),
     )
     .build()
     .await
@@ -62,14 +69,20 @@ pub(crate) async fn serve(
     let listener = TcpListener::bind(([0, 0, 0, 0], port))
         .await
         .context("failed to bind DSS RPC listener")?;
-    tracing::info!(port = listener.local_addr()?.port(), "DSS RPC API listening");
+    tracing::info!(
+        port = listener.local_addr()?.port(),
+        "DSS RPC API listening"
+    );
 
     tasks.spawn(server.serve_tls(listener, Arc::new(tls), tasks.clone(), stop.clone()));
     tasks.close();
     Ok(async move {
         let _expiry = expiry;
         stop.cancel();
-        if tokio::time::timeout(DRAIN_TIMEOUT, tasks.wait()).await.is_err() {
+        if tokio::time::timeout(DRAIN_TIMEOUT, tasks.wait())
+            .await
+            .is_err()
+        {
             tracing::warn!("DSS RPC drain timed out");
         }
     })
@@ -91,7 +104,10 @@ impl DssCleanup {
             .await
             .map_err(|error| {
                 tracing::error!(?error, "DSS cleanup task failed");
-                ErrorResponse { code: ErrorCode::Internal, message: "cleanup task failed" }
+                ErrorResponse {
+                    code: ErrorCode::Internal,
+                    message: "cleanup task failed",
+                }
             })?
     }
 }
@@ -106,7 +122,10 @@ impl Cleanup for DssCleanup {
         self.run(async move {
             delete_user_items::delete_user_items(&db, &sqs, user.as_ref())
                 .await
-                .map_err(|_| ErrorResponse { code: ErrorCode::Internal, message: "user item deletion failed" })
+                .map_err(|_| ErrorResponse {
+                    code: ErrorCode::Internal,
+                    message: "user item deletion failed",
+                })
         })
         .await
     }
@@ -155,7 +174,10 @@ impl Cleanup for DssCleanup {
                     _ => ErrorCode::Internal,
                 };
                 tracing::warn!(%error, %team_id, "team vault purge failed");
-                ErrorResponse { code, message: "team vault purge failed" }
+                ErrorResponse {
+                    code,
+                    message: "team vault purge failed",
+                }
             })
         })
         .await
@@ -170,7 +192,10 @@ impl Cleanup for DssCleanup {
         self.run(async move {
             let id = starter_docs::initialize(&state, &user, None)
                 .await
-                .map_err(|_| ErrorResponse { code: ErrorCode::Internal, message: "starter document initialization incomplete" })?;
+                .map_err(|_| ErrorResponse {
+                    code: ErrorCode::Internal,
+                    message: "starter document initialization incomplete",
+                })?;
             Ok(Some(StarterGuide {
                 document_id: id,
                 document_name: starter_docs::HOW_TO_GUIDE_NAME.to_owned(),

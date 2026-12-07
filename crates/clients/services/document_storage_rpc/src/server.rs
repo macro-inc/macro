@@ -3,8 +3,8 @@
 use std::sync::Arc;
 
 use macro_rpc::convert::ConversionError;
-use macro_rpc::required;
 use macro_rpc::error::{error_status, invalid_argument};
+use macro_rpc::required;
 use macro_rpc::server::{PeerIdentity, ServerBuilder};
 use tonic::{Request, Response, Status};
 
@@ -23,9 +23,13 @@ pub fn add_service<T: Cleanup<Error = ErrorResponse>>(
         .max_decoding_message_size(MAX_MESSAGE_BYTES)
         .max_encoding_message_size(MAX_MESSAGE_BYTES);
     for encoding in macro_rpc::COMPRESSION {
-        service = service.accept_compressed(encoding).send_compressed(encoding);
+        service = service
+            .accept_compressed(encoding)
+            .send_compressed(encoding);
     }
-    server.add_service(service).descriptor_set(proto::DESCRIPTORS)
+    server
+        .add_service(service)
+        .descriptor_set(proto::DESCRIPTORS)
 }
 
 #[derive(Clone, Copy)]
@@ -35,7 +39,9 @@ enum CallerService {
 
 impl CallerService {
     fn from_identity(identity: &str) -> Option<Self> {
-        let (environment, service) = identity.strip_prefix("spiffe://macro.com/")?.split_once('/')?;
+        let (environment, service) = identity
+            .strip_prefix("spiffe://macro.com/")?
+            .split_once('/')?;
         if environment.is_empty() {
             return None;
         }
@@ -68,12 +74,14 @@ impl Rpc {
 /// Only the authentication service may select the user for account lifecycle
 /// operations or choose the entity and owner for team lifecycle operations.
 fn authorize<T>(request: &Request<T>, rpc: Rpc) -> Result<(), Status> {
-    let caller = PeerIdentity::of(request)
-        .and_then(|peer| CallerService::from_identity(peer.as_str()));
+    let caller =
+        PeerIdentity::of(request).and_then(|peer| CallerService::from_identity(peer.as_str()));
     if caller.is_some_and(|caller| rpc.allows(caller)) {
         return Ok(());
     }
-    Err(Status::permission_denied("caller cannot perform this DSS operation"))
+    Err(Status::permission_denied(
+        "caller cannot perform this DSS operation",
+    ))
 }
 
 fn malformed(error: ConversionError) -> Status {
@@ -94,7 +102,9 @@ impl<T: Cleanup<Error = ErrorResponse>> proto::cleanup_server::Cleanup for Adapt
     ) -> Result<Response<proto::Empty>, Status> {
         authorize(&req, Rpc::DeleteUserItems)?;
         let req = req.into_inner();
-        let user = required!(req.user).and_then(convert::macro_user).map_err(malformed)?;
+        let user = required!(req.user)
+            .and_then(convert::macro_user)
+            .map_err(malformed)?;
         self.0.delete_user_items(&user).await.map_err(failure)?;
         Ok(Response::new(proto::Empty {}))
     }
@@ -125,8 +135,16 @@ impl<T: Cleanup<Error = ErrorResponse>> proto::cleanup_server::Cleanup for Adapt
     ) -> Result<Response<proto::InitializeStarterDocsResponse>, Status> {
         authorize(&req, Rpc::InitializeStarterDocs)?;
         let req = req.into_inner();
-        let user = required!(req.acting_user).and_then(convert::macro_user).map_err(malformed)?;
-        let guide = self.0.initialize_starter_docs(&user).await.map_err(failure)?;
-        Ok(Response::new(proto::InitializeStarterDocsResponse { guide: guide.map(Into::into) }))
+        let user = required!(req.acting_user)
+            .and_then(convert::macro_user)
+            .map_err(malformed)?;
+        let guide = self
+            .0
+            .initialize_starter_docs(&user)
+            .await
+            .map_err(failure)?;
+        Ok(Response::new(proto::InitializeStarterDocsResponse {
+            guide: guide.map(Into::into),
+        }))
     }
 }

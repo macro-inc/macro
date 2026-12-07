@@ -19,6 +19,7 @@ macro_auth = { workspace = true, features = ["testing"] }
 macro_aws_config = { workspace = true, features = ["sqs"] }
 macro_db_migrator = { workspace = true }
 macro_event_topics = { workspace = true }
+macro_rpc = { workspace = true, features = ["test-support"] }
 macro_user_id = { workspace = true }
 outlook_emulator = { workspace = true }
 rdkafka = { workspace = true }
