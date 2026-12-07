@@ -395,8 +395,11 @@ Re-enabling a folder creates a new stream while retaining its known messages.
 - `pubsub::crm_population` consumes `EmailCrmPopulationQueue` separately from
   backfill, using its own pool (one connection per worker,
   `application_name=email-crm-population`). `CRM_POPULATION_QUEUE_WORKERS`
-  defaults to 2 per task. Six fleet slots bound active population work; each
-  team's four slots are tried once, never waited for.
+  defaults to 2 per task. With healthy lease renewals, six fleet slots bound
+  active population work; each team's four slots are tried once, never waited
+  for. The existing Redis leases last 120 s and renew every 30 s. Lost
+  renewal does not cancel running work, so an expired lease can let work
+  overlap after a prolonged outage; the per-process pool remains capped.
 - FIFO groups serialize a mailbox while visibility holds. Team refusal hides
   the message for 5 s doubling to 1 h. Storage failures back off from 30 s to
   15 min and stop after six attempts; history pages and missing pending entries
