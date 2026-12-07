@@ -26,7 +26,6 @@ import {
 import { match } from 'ts-pattern';
 import {
   CUSTOM_TRANSFORMERS,
-  EXTERNAL_STANDARD_TRANSFORMERS,
   STANDARD_TRANSFORMERS,
 } from './customTransformers';
 import {
@@ -34,13 +33,11 @@ import {
   HTML_TEXT_FORMAT_TRANSFORMERS,
 } from './htmlTextFormats';
 import { I_IMAGE_CONSTRAINED, IMAGE } from './image';
-import { codeSpans } from './inlineCode';
 import {
   E_BLOCK_EQUATION_NODE,
   E_INLINE_EQUATION_NODE,
   I_EQUATION_NODE,
 } from './katex';
-import { withMarkdownExportScope } from './markdownExportSelection';
 import {
   E_AGENT_SESSION_MENTION,
   E_BOOKING_LINK_MENTION,
@@ -231,8 +228,9 @@ export const I_TABLE_NODE: ElementTransformer = {
               header: HEADER_ATTR_BY_STATE[cell.__headerState],
               align: cell.getFormatType() || undefined,
             })}>`;
-            output += withMarkdownExportScope(null, () =>
-              $convertToMarkdownString(internalTransformersWithinTables, cell)
+            output += $convertToMarkdownString(
+              internalTransformersWithinTables,
+              cell
             ).replace(/\n/g, '\\n');
             output += `</${TAG_TABLE_CELL}>`;
           }
@@ -287,7 +285,7 @@ export const I_TABLE_NODE: ElementTransformer = {
           }
 
           $convertFromMarkdownString(
-            restoreCellMarkdown(cellContent, true),
+            cellContent.replace(/\\n/g, '\n').replaceAll('<br>', ''),
             internalTransformersWithinTables,
             cellNode
           );
@@ -351,7 +349,7 @@ const tableCellTransformers: Transformer[] = [
 const externalTransformersWithinTables: Transformer[] = [
   ...tableCellTransformers,
   ...EXTERNAL_HTML_TEXT_FORMAT_TRANSFORMERS,
-  ...EXTERNAL_STANDARD_TRANSFORMERS,
+  ...STANDARD_TRANSFORMERS,
   UNKNOWN_MENTION, // Last: the fallback for tags nothing above recognizes
 ];
 
@@ -390,22 +388,6 @@ function getTableColumnsSize(table: TableNode): number {
   return $isTableRowNode(row) ? row.getChildrenSize() : 0;
 }
 
-function restoreCellMarkdown(markdown: string, internal = false): string {
-  const restoreText = (text: string) => {
-    const restored = text.replace(/\\n/g, '\n');
-    return internal ? restored.replaceAll('<br>', '') : restored;
-  };
-  const parts: string[] = [];
-  let offset = 0;
-  for (const { start, end } of codeSpans(markdown)) {
-    parts.push(restoreText(markdown.slice(offset, start)));
-    parts.push(markdown.slice(start, end));
-    offset = end;
-  }
-  parts.push(restoreText(markdown.slice(offset)));
-  return parts.join('');
-}
-
 function createTableCell(
   cellContent: string,
   transformers: Transformer[]
@@ -414,7 +396,7 @@ function createTableCell(
   // Export escapes cell newlines as `\n` so rows stay on one line; restore
   // them so multi-line content (lists, multiple blocks) survives the trip.
   $convertFromMarkdownString(
-    restoreCellMarkdown(cellContent).trim(),
+    cellContent.replace(/\\n/g, '\n').trim(),
     transformers,
     cellNode,
     true
@@ -645,14 +627,9 @@ export const E_TABLE_NODE: ElementTransformer = {
         }
 
         if (mapCell.startRow === row && mapCell.startColumn === column) {
-          const cellContent = withMarkdownExportScope(
-            null,
-            () =>
-              $convertToMarkdownString(
-                externalTransformersWithinTables,
-                mapCell.cell
-              ),
-            true
+          const cellContent = $convertToMarkdownString(
+            externalTransformersWithinTables,
+            mapCell.cell
           )
             .replace(/\n/g, '\\n')
             .trim();

@@ -56,21 +56,17 @@ Internal Markdown stores text color as `<span data-color="red">text</span>`.
 Highlights use `==text==` for yellow and add `data-highlight` to a span for
 other colors, as in
 `==<span data-color="red" data-highlight="blue">text</span>==`.
-Unrecognized color tokens are discarded while the span's text is retained.
-External Markdown writes highlights as `<mark data-highlight="true">text</mark>`
+When a span follows a closing `==` delimiter directly, its `data-highlight`
+attribute carries the highlight on its own. Unrecognized color tokens are
+discarded while the span's text is retained.
+External Markdown writes ordinary text highlights as `<mark data-highlight="true">text</mark>`
 and drops colors. Every importer reads the attributed tag as a highlight.
 External import also recognizes bare `<mark>` as a highlight. Internal and
 combined import reserve the bare tag for comment marks.
 
-Inline code uses Markdown backtick delimiters and retains native bold, italic,
-and strikethrough. Export drops text color, yellow and named highlights,
-underline, superscript, subscript, and other styles without a native Markdown
-mark on code. These formats remain in Lexical editor state. Bare HTML code
-tags remain document text in all importers.
-
-When a color or highlight wrapper needs its own emphasis boundary beside
-inline code, the wrapper contains the ordinary text's emphasis. For example,
-an emphasized blue highlight can use `<span data-highlight="blue">==<em>text</em>==</span>`.
+Inline code uses the native Markdown transformers and their existing behavior
+for format flags. Text color and named highlight CSS are omitted from inline
+code in Markdown and remain in Lexical editor state.
 
 Center and right alignment are stored on the first line of a paragraph or
 heading, as in `## Title <!-- md-align: right -->`. Alignment is read from the

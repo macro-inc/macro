@@ -12,7 +12,6 @@ import { $createMarkNode, MarkNode } from '@lexical/mark';
 import {
   $convertFromMarkdownString,
   type ElementTransformer,
-  INLINE_CODE,
   type MultilineElementTransformer,
   TEXT_FORMAT_TRANSFORMERS,
   type TextFormatTransformer,
@@ -49,17 +48,10 @@ import { findNextAutoLinkMatch } from '../utils/auto-link';
 import { HTML_ENTITIES } from '../utils/html-entities';
 import { isAllowedLinkUrl } from '../utils/link-url';
 import {
-  ESCAPED_MARKDOWN_PUNCTUATION,
   HTML_TEXT_FORMAT_TRANSFORMERS,
   hasStoredTextColors,
   wrapTextWithHtmlFormats,
 } from './htmlTextFormats';
-import {
-  $isInlineCode,
-  $isStyledInlineCode,
-  NATIVE_INLINE_CODE,
-  startsWithWideCodeSpan,
-} from './inlineCode';
 import { $readExportText } from './markdownExportSelection';
 import {
   replaceTextWithUnknownMention,
@@ -123,7 +115,6 @@ export function codeFenceLines(lines: readonly string[]): boolean[] {
       if (closingFence.test(line.trimEnd())) closingFence = undefined;
       return true;
     }
-    if (startsWithWideCodeSpan(line)) return false;
     const fence = CODE_FENCE_START.exec(line.trimEnd())?.[0];
     if (fence === undefined) return false;
     const length = fence.trim().length;
@@ -169,12 +160,7 @@ export const PRESERVE_LINES: ConversionOnlyTransformer<ElementTransformer> = {
       const content = node.getTextContent();
       // A decorator with no text content - an await spinner, say - is still
       // a child worth exporting, not a blank line.
-      if (
-        !content.trim() &&
-        !node
-          .getChildren()
-          .some((child) => $isDecoratorNode(child) || $isInlineCode(child))
-      ) {
+      if (!content.trim() && !node.getChildren().some($isDecoratorNode)) {
         return `\n${EMPTY_PARAGRAPH_LINE}\n`;
       }
     }
@@ -262,8 +248,13 @@ function exportUnlinkedText(
 ): string {
   const text = node.getTextContent();
   const link = findNextAutoLinkMatch(text, 'common-tlds');
-  if (!link) return wrapTextWithHtmlFormats(node, false, exportFormat);
-  const styledText = hasStoredTextColors(node)
+  const styled = hasStoredTextColors(node);
+  if (!link) {
+    return styled
+      ? wrapTextWithHtmlFormats(node, false, exportFormat)
+      : exportFormat(node, text);
+  }
+  const styledText = styled
     ? wrapTextWithHtmlFormats(node, false, exportFormat)
     : undefined;
   return wrapXml('m-link', {
@@ -278,11 +269,7 @@ function exportUnlinkedText(
 
 const LINK_LABEL_TRANSFORMERS = [
   ...HTML_TEXT_FORMAT_TRANSFORMERS,
-  ...TEXT_FORMAT_TRANSFORMERS.filter(
-    (transformer) => transformer !== INLINE_CODE
-  ),
-  NATIVE_INLINE_CODE,
-  ESCAPED_MARKDOWN_PUNCTUATION,
+  ...TEXT_FORMAT_TRANSFORMERS,
 ];
 
 function $importStyledLinkLabel(text: unknown, markdown: unknown): TextNode[] {
@@ -304,11 +291,8 @@ function $importStyledLinkLabel(text: unknown, markdown: unknown): TextNode[] {
 export const LINK_XML: TextMatchTransformer = {
   dependencies: [LinkNode, UnlinkedTextNode, UnknownMentionNode],
   export: (node, exportChildren, exportFormat) => {
-    if ($isUnlinkedTextNode(node)) {
-      return $isInlineCode(node)
-        ? null
-        : exportUnlinkedText(node, exportFormat);
-    }
+    if ($isUnlinkedTextNode(node))
+      return exportUnlinkedText(node, exportFormat);
     if ($isAutoLinkNode(node) && node.getIsUnlinked()) {
       return node
         .getChildren()
@@ -318,9 +302,7 @@ export const LINK_XML: TextMatchTransformer = {
     }
     if (!$isLinkNode(node)) return null;
     const label = node.getAllTextNodes();
-    const styledText = label.some(
-      (text) => hasStoredTextColors(text) || $isStyledInlineCode(text)
-    )
+    const styledText = label.some(hasStoredTextColors)
       ? exportChildren(node)
       : undefined;
     // Keep a plain label for readers that only know the original link payload.
@@ -382,7 +364,6 @@ export const LINK_XML: TextMatchTransformer = {
 export const UNLINKED_TEXT: TextMatchTransformer = {
   ...LINK_XML,
   export: (node, _exportChildren, exportFormat) => {
-    if ($isInlineCode(node)) return null;
     if (
       !$isUnlinkedTextNode(node) &&
       !($isAutoLinkNode(node) && node.getIsUnlinked())
@@ -392,11 +373,13 @@ export const UNLINKED_TEXT: TextMatchTransformer = {
       ? [node]
       : node.getChildren().filter($isTextNode);
     return texts
-      .map((text) =>
-        wrapTextWithHtmlFormats(text, true, (node, content) =>
-          exportFormat(node, content).replace(/[:.@/]/g, '\\$&')
-        )
-      )
+      .map((text) => {
+        const exportEscaped = (node: TextNode, content: string) =>
+          exportFormat(node, content).replace(/[:.@/]/g, '\\$&');
+        return hasStoredTextColors(text)
+          ? wrapTextWithHtmlFormats(text, true, exportEscaped)
+          : exportEscaped(text, text.getTextContent());
+      })
       .join('');
   },
 };
