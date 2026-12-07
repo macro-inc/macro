@@ -22,6 +22,12 @@ const CONTENT = {
     },
     graphic: EmptyStateEmailGraphic,
     action: 'New email',
+    get mobileAction() {
+      return t('create.emailLabel');
+    },
+    get mobileAriaLabel() {
+      return t('mobile.newEmail');
+    },
     description:
       'Email your CRM companies and people to see those conversations here.',
   },
@@ -34,6 +40,12 @@ const CONTENT = {
     },
     graphic: EmptyStateDocGraphic,
     action: 'New note',
+    get mobileAction() {
+      return t('create.noteLabel');
+    },
+    get mobileAriaLabel() {
+      return t('mobile.newNote');
+    },
     description:
       'Create a note and link a company or person through its Companies or Contacts property.',
   },
@@ -46,6 +58,12 @@ const CONTENT = {
     },
     graphic: EmptyStateCallsGraphic,
     action: 'New call',
+    get mobileAction() {
+      return t('mobile.call');
+    },
+    get mobileAriaLabel() {
+      return t('mobile.newCall');
+    },
     description:
       'Start a call with your CRM contacts, or link a company or person to an existing call.',
   },
@@ -96,6 +114,8 @@ function ActivityList(props: {
       search={state.search}
       onSearchChange={(search) => setState('search', search)}
       createLabel={content().action}
+      mobileCreateLabel={content().mobileAction}
+      mobileCreateAriaLabel={content().mobileAriaLabel}
       onCreate={create}
       controls={
         <ActivityControls

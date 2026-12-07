@@ -86,7 +86,9 @@ host stops, computers come back stopped or hibernated, never lost.
   each); a size added to the limits later is added to every golden in a new snapshot. A computer is a
   `zfs clone` of the latest snapshot, so it shares the golden's blocks and a
   move sends only its own (`zfs send -i`). Spare disk sets (clones made
-  ahead) make a create a rename.
+  ahead) make a create a rename. A golden is deleted only through `DELETE
+  /v1/goldens`, which drops its spares and then runs `zfs destroy` without
+  `-R`, so it is refused while any other dataset is cloned from it.
 - **XFS** with reflink: computers' rootfs and `/home` are reflinks of the
   golden's and of per-size templates.
 

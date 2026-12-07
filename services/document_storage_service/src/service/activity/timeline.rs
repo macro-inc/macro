@@ -1,5 +1,6 @@
 //! Best-effort realtime delivery is isolated from durable activity ingestion.
 use activity_core::timeline::TimelineActivity;
+use channels_core::ports::ChannelRepo;
 use connection_gateway_client::client::ConnectionGatewayClient;
 use futures::StreamExt;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
@@ -45,15 +46,17 @@ pub(crate) struct TimelinePublisher(mpsc::Sender<QueuedActivities>);
 
 impl TimelinePublisher {
     /// Compose a bounded delivery worker for the service's tracked task lifecycle.
-    pub(crate) fn new<R, A, CA, P>(
+    pub(crate) fn new<R, A, M, CA, P>(
         client: ConnectionGatewayClient,
         realtime: R,
         access: A,
+        members: M,
         channel_updates: ChannelActivityUpdates<CA, P>,
     ) -> (Self, impl Future<Output = ()> + Send)
     where
         R: MessageRealtime,
         A: MessageAudienceAccess,
+        M: TimelineMembers,
         CA: ChannelTimelineAudience,
         P: ChannelTimelineUpdatePublisher,
     {
@@ -62,9 +65,45 @@ impl TimelinePublisher {
             client,
             realtime,
             access,
+            members,
             channel_updates,
         };
         (Self(sender), deliver(receiver, delivery))
+    }
+}
+
+/// The people a parent's live messages reach whether or not they are watching
+/// it: a channel's participants. A channel message goes to all of them, so its
+/// timeline facts (an agent's request card among them) must too, or a card
+/// posted while the viewer's tab stopped pinging appears only after a reload.
+pub(crate) trait TimelineMembers: Send + Sync + 'static {
+    /// Current members; empty for parents whose messages reach watchers only.
+    fn members(
+        &self,
+        parent: &MessageParent,
+    ) -> impl Future<Output = Result<HashSet<String>, rootcause::Report>> + Send;
+}
+
+/// A channel's current participants, read the way channel message delivery
+/// reads them.
+pub(crate) struct ChannelParticipants<R>(pub(crate) R);
+
+impl<R: ChannelRepo> TimelineMembers for ChannelParticipants<R> {
+    async fn members(&self, parent: &MessageParent) -> Result<HashSet<String>, rootcause::Report> {
+        let MessageParent::Channel(channel_id) = parent else {
+            return Ok(HashSet::new());
+        };
+        let participants = self
+            .0
+            .get_participants(*channel_id)
+            .await
+            .map_err(|error| {
+                rootcause::report!("failed to read channel participants: {}", error.into())
+            })?;
+        Ok(participants
+            .into_iter()
+            .map(|participant| participant.user_id)
+            .collect())
     }
 }
 
@@ -100,10 +139,11 @@ impl<R: channels_core::ports::ChannelRepo> ChannelTimelineAudience
 }
 
 /// Everything the delivery worker sends through.
-struct Delivery<R, A, CA, P> {
+struct Delivery<R, A, M, CA, P> {
     client: ConnectionGatewayClient,
     realtime: R,
     access: A,
+    members: M,
     channel_updates: ChannelActivityUpdates<CA, P>,
 }
 
@@ -163,12 +203,13 @@ fn by_parent(
     parents
 }
 
-async fn deliver<R, A, CA, P>(
+async fn deliver<R, A, M, CA, P>(
     mut receiver: mpsc::Receiver<QueuedActivities>,
-    delivery: Delivery<R, A, CA, P>,
+    delivery: Delivery<R, A, M, CA, P>,
 ) where
     R: MessageRealtime,
     A: MessageAudienceAccess,
+    M: TimelineMembers,
     CA: ChannelTimelineAudience,
     P: ChannelTimelineUpdatePublisher,
 {
@@ -216,13 +257,14 @@ fn by_parent_with_origins(
 
 /// Sends one parent's activity to its watchers and, for a channel, publishes
 /// its sequenced activity as live timeline updates; both run concurrently.
-async fn deliver_parent<R, A, CA, P>(
-    delivery: &Delivery<R, A, CA, P>,
+async fn deliver_parent<R, A, M, CA, P>(
+    delivery: &Delivery<R, A, M, CA, P>,
     parent: MessageParent,
     activities: Vec<TimelineActivityEvent>,
 ) where
     R: MessageRealtime,
     A: MessageAudienceAccess,
+    M: TimelineMembers,
     CA: ChannelTimelineAudience,
     P: ChannelTimelineUpdatePublisher,
 {
@@ -242,35 +284,52 @@ async fn deliver_parent<R, A, CA, P>(
         &delivery.client,
         &delivery.realtime,
         &delivery.access,
+        &delivery.members,
         parent.clone(),
         &activities,
     );
     futures::join!(live_updates, watchers);
 }
 
-/// Users watching the parent who can still view it.
-async fn viewers<R: MessageRealtime, A: MessageAudienceAccess>(
+/// The parent's members and the users watching it, of whom those who can still
+/// view it. Either source alone still reaches its users when the other fails.
+async fn viewers<R: MessageRealtime, A: MessageAudienceAccess, M: TimelineMembers>(
     realtime: &R,
     access: &A,
+    members: &M,
     parent: &MessageParent,
 ) -> Result<HashSet<String>, rootcause::Report> {
-    let candidates = realtime.subscribers(parent).await?;
+    let (watching, members) = tokio::join!(realtime.subscribers(parent), members.members(parent));
+    let candidates = match (watching, members) {
+        (Ok(watching), Ok(members)) => watching.into_iter().chain(members).collect(),
+        (Ok(found), Err(error)) | (Err(error), Ok(found)) => {
+            tracing::warn!(
+                ?error,
+                ?parent,
+                "timeline activity reaches only part of its audience"
+            );
+            found
+        }
+        (Err(error), Err(_)) => return Err(error),
+    };
     if candidates.is_empty() {
         return Ok(candidates);
     }
     access.viewers(parent, candidates).await
 }
 
-/// Like `message_update`, only users watching the parent who can still view it
-/// receive the facts. Anyone else reads them with the timeline.
-async fn deliver_to_viewers<R: MessageRealtime, A: MessageAudienceAccess>(
+/// Like `message_update`, the parent's members and anyone watching it receive
+/// the facts, if they can still view it. Anyone else reads them with the
+/// timeline.
+async fn deliver_to_viewers<R: MessageRealtime, A: MessageAudienceAccess, M: TimelineMembers>(
     client: &ConnectionGatewayClient,
     realtime: &R,
     access: &A,
+    members: &M,
     parent: MessageParent,
     activities: &[TimelineActivityEvent],
 ) {
-    let viewers = match viewers(realtime, access, &parent).await {
+    let viewers = match viewers(realtime, access, members, &parent).await {
         Ok(viewers) if viewers.is_empty() => return,
         Ok(viewers) => viewers,
         Err(error) => {
