@@ -159,7 +159,9 @@ message CreateComputerRequest {
   string computer_id = 1;
   string control_plane_id = 2;
   uint32 generation = 3;
-  string pairing_id = 4;
+  // The harness pairing the enrollment claims: a person's computer's. An
+  // agent's guest daemon claims its own credential, with no pairing.
+  optional string pairing_id = 4;
   string image = 5;
   ComputerRole role = 6;
   ComputerResources resources = 7;
@@ -182,7 +184,8 @@ message DestroyComputerResponse {}
 message SetEnrollmentRequest {
   string computer_id = 1;
   uint32 generation = 2;
-  string pairing_id = 3;
+  // The harness pairing the enrollment claims; absent on an agent's computer.
+  optional string pairing_id = 3;
   // The opaque enrollment document, as JSON. Carries a device secret.
   bytes enrollment_json = 4;
 }
@@ -390,7 +393,9 @@ message Computer {
   string computer_id = 1;
   string control_plane_id = 2;
   uint32 generation = 3;
-  string pairing_id = 4;
+  // The harness pairing the enrollment claims: a person's computer's. An
+  // agent's guest daemon claims its own credential, with no pairing.
+  optional string pairing_id = 4;
   string image = 5;
   ComputerRole role = 6;
   ComputerResources resources = 7;

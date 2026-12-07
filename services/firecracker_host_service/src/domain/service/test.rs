@@ -505,7 +505,7 @@ pub(super) fn create_request(generation: u32, start: bool) -> CreateComputer {
     CreateComputer {
         control_plane_id: ControlPlaneId::try_new("dev").unwrap(),
         generation: EnrollmentGeneration::new(generation),
-        pairing_id: PairingId::new_from_uuid(Uuid::from_u128(9)),
+        pairing_id: Some(PairingId::new_from_uuid(Uuid::from_u128(9))),
         image: GuestImage::try_new("macro-box/2026-11-17").unwrap(),
         role: firecracker_host_api::ComputerRole::Person,
         resources: ComputerResources {
@@ -764,6 +764,132 @@ async fn clearing_the_enrollment_keeps_it_out_of_later_boots() {
             .await
             .unwrap()
             .enrollment_present
+    );
+}
+
+/// A running guest's replaced enrollment restarts the daemon that claims
+/// it: macrod's enrollment on a person's computer, the teammate guest
+/// daemon on an agent's, whose enrollment has no pairing.
+#[tokio::test]
+async fn a_replaced_enrollment_restarts_the_claiming_daemon_of_the_computers_role() {
+    for (role, pairing_id, restart) in [
+        (
+            firecracker_host_api::ComputerRole::Person,
+            Some(PairingId::new_from_uuid(Uuid::from_u128(10))),
+            "systemctl restart macrod-enroll.service macrod.service",
+        ),
+        (
+            firecracker_host_api::ComputerRole::Agent,
+            None,
+            "systemctl restart teammate-guest.service",
+        ),
+    ] {
+        let host = host_with(FakeStore::default(), FakeMachines::default(), 2).await;
+        host.service
+            .create(
+                computer_id(),
+                CreateComputer {
+                    role,
+                    pairing_id: None,
+                    ..create_request(1, true)
+                },
+            )
+            .await
+            .unwrap();
+        host.machines.guest_runs.lock().unwrap().clear();
+
+        let enrolled = host
+            .service
+            .set_enrollment(
+                computer_id(),
+                firecracker_host_api::SetEnrollment {
+                    generation: EnrollmentGeneration::new(1),
+                    pairing_id,
+                    enrollment: EnrollmentDocument(serde_json::json!({})),
+                },
+            )
+            .await
+            .unwrap();
+
+        assert_eq!(enrolled.pairing_id, pairing_id);
+        assert_eq!(
+            *host.machines.guest_runs.lock().unwrap(),
+            vec![restart.to_owned()]
+        );
+    }
+}
+
+/// The same through the gRPC API (the client, the server adapter and
+/// `GrpcHost` over the real service): an agent's computer is created and
+/// re-enrolled with no pairing, and the re-enrollment restarts its teammate
+/// guest daemon.
+#[tokio::test]
+async fn an_agents_unpaired_re_enrollment_over_grpc_restarts_its_guest_daemon() {
+    use firecracker_host_rpc::HostControl;
+    use firecracker_host_rpc::client::HostRpcClient;
+    use hyper_util::rt::TokioIo;
+    use tokio_util::sync::CancellationToken;
+
+    let host = host_with(FakeStore::default(), FakeMachines::default(), 2).await;
+    let server = firecracker_host_rpc::server::add_control(
+        macro_rpc::server::ServerBuilder::new(macro_rpc::server::ServerSettings::default()),
+        Arc::new(crate::inbound::grpc::GrpcHost::new(host.service.clone())),
+    )
+    .build()
+    .await
+    .unwrap();
+    let (client_io, server_io) = tokio::io::duplex(1024 * 1024);
+    tokio::spawn(async move {
+        server
+            .serve_connection(
+                server_io,
+                tokio_util::task::TaskTracker::new(),
+                CancellationToken::new(),
+            )
+            .await;
+    });
+    let mut client_io = Some(client_io);
+    let channel = tonic::transport::Endpoint::from_static("http://in-process")
+        .connect_with_connector(tower::service_fn(move |_| {
+            let io = client_io.take();
+            async move {
+                io.map(TokioIo::new)
+                    .ok_or(std::io::Error::other("one connection"))
+            }
+        }))
+        .await
+        .unwrap();
+    let client = HostRpcClient::over_channel(channel, std::time::Duration::from_secs(30));
+
+    let created = client
+        .create(
+            computer_id(),
+            CreateComputer {
+                role: firecracker_host_api::ComputerRole::Agent,
+                pairing_id: None,
+                ..create_request(1, true)
+            },
+        )
+        .await
+        .unwrap();
+    host.machines.guest_runs.lock().unwrap().clear();
+    let enrolled = client
+        .set_enrollment(
+            computer_id(),
+            firecracker_host_api::SetEnrollment {
+                generation: EnrollmentGeneration::new(1),
+                pairing_id: None,
+                enrollment: EnrollmentDocument(serde_json::json!({})),
+            },
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(created.pairing_id, None);
+    assert_eq!(enrolled.pairing_id, None);
+    assert_eq!(
+        *host.machines.guest_runs.lock().unwrap(),
+        vec!["systemctl restart teammate-guest.service".to_owned()]
     );
 }
 

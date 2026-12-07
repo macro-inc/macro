@@ -1,12 +1,12 @@
 import { createRoot, createSignal } from 'solid-js';
 import { expect, it } from 'vitest';
-import { createEmailMobileSearch } from './create-email-mobile-search';
+import { createMobileListSearch } from './create-mobile-list-search';
 
 function setup(options: { search?: string; available?: boolean } = {}) {
   return createRoot((dispose) => {
     const [search, setSearch] = createSignal(options.search ?? '');
     const [available, setAvailable] = createSignal(options.available ?? true);
-    const page = createEmailMobileSearch({ available, search, setSearch });
+    const page = createMobileListSearch({ available, search, setSearch });
     return { page, search, setSearch, setAvailable, dispose };
   });
 }

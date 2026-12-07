@@ -292,7 +292,9 @@ impl From<Computer> for proto::Computer {
             computer_id: computer.computer_id.to_string(),
             control_plane_id: computer.control_plane_id.as_str().to_owned(),
             generation: computer.generation.get(),
-            pairing_id: computer.pairing_id.as_uuid().to_string(),
+            pairing_id: computer
+                .pairing_id
+                .map(|pairing| pairing.as_uuid().to_string()),
             image: computer.image.as_str().to_owned(),
             previous_image: computer
                 .previous_image
@@ -317,7 +319,7 @@ impl TryFrom<proto::Computer> for Computer {
             computer_id: computer_id(&computer.computer_id)?,
             control_plane_id: control_plane_id(&computer.control_plane_id)?,
             generation: EnrollmentGeneration::new(computer.generation),
-            pairing_id: pairing_id(&computer.pairing_id)?,
+            pairing_id: computer.pairing_id.as_deref().map(pairing_id).transpose()?,
             image: guest_image(&computer.image, "image")?,
             previous_image: computer
                 .previous_image
@@ -350,7 +352,9 @@ pub(crate) fn create_computer_request(
         computer_id: computer_id.to_string(),
         control_plane_id: request.control_plane_id.as_str().to_owned(),
         generation: request.generation.get(),
-        pairing_id: request.pairing_id.as_uuid().to_string(),
+        pairing_id: request
+            .pairing_id
+            .map(|pairing| pairing.as_uuid().to_string()),
         image: request.image.as_str().to_owned(),
         role: proto::ComputerRole::from(request.role).into(),
         resources: Some(request.resources.into()),
@@ -367,7 +371,7 @@ impl TryFrom<proto::CreateComputerRequest> for (ComputerId, CreateComputer) {
         let create = CreateComputer {
             control_plane_id: control_plane_id(&request.control_plane_id)?,
             generation: EnrollmentGeneration::new(request.generation),
-            pairing_id: pairing_id(&request.pairing_id)?,
+            pairing_id: request.pairing_id.as_deref().map(pairing_id).transpose()?,
             image: guest_image(&request.image, "image")?,
             role: computer_role(request.role)?,
             resources: required_into!(request.resources)?,
@@ -386,7 +390,9 @@ pub(crate) fn set_enrollment_request(
     proto::SetEnrollmentRequest {
         computer_id: computer_id.to_string(),
         generation: request.generation.get(),
-        pairing_id: request.pairing_id.as_uuid().to_string(),
+        pairing_id: request
+            .pairing_id
+            .map(|pairing| pairing.as_uuid().to_string()),
         enrollment_json: enrollment_json(&request.enrollment),
     }
 }
@@ -397,7 +403,7 @@ impl TryFrom<proto::SetEnrollmentRequest> for (ComputerId, SetEnrollment) {
     fn try_from(request: proto::SetEnrollmentRequest) -> Result<Self, Self::Error> {
         let set = SetEnrollment {
             generation: EnrollmentGeneration::new(request.generation),
-            pairing_id: pairing_id(&request.pairing_id)?,
+            pairing_id: request.pairing_id.as_deref().map(pairing_id).transpose()?,
             enrollment: enrollment(&request.enrollment_json)?,
         };
         Ok((computer_id(&request.computer_id)?, set))

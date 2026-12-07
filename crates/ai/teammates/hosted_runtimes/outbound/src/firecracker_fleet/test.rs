@@ -282,7 +282,7 @@ fn host_computer(control_plane_id: &str, generation: u32, state: PowerState) -> 
         computer_id: COMPUTER_ID,
         control_plane_id: ControlPlaneId::try_new(control_plane_id).unwrap(),
         generation: EnrollmentGeneration::new(generation),
-        pairing_id: PairingId::new_from_uuid(Uuid::from_u128(1)),
+        pairing_id: Some(PairingId::new_from_uuid(Uuid::from_u128(1))),
         image: GuestImage::try_new("macro-box/2026-11-17").unwrap(),
         previous_image: None,
         role: ComputerRole::Person,
@@ -307,12 +307,12 @@ struct FixtureEnrollment {
     claimed: bool,
     /// Issue an agent teammate's enrollment.
     agent: bool,
-    checked: std::sync::Mutex<Vec<PairingId>>,
+    checked: std::sync::Mutex<Vec<Option<PairingId>>>,
     issued: std::sync::atomic::AtomicUsize,
 }
 
 impl FleetEnrollment for FixtureEnrollment {
-    async fn claimed(&self, pairing: PairingId) -> Result<bool, EnrollmentIssueError> {
+    async fn claimed(&self, pairing: Option<PairingId>) -> Result<bool, EnrollmentIssueError> {
         self.checked.lock().unwrap().push(pairing);
         Ok(self.claimed)
     }
@@ -370,7 +370,7 @@ async fn a_new_computer_is_restored_with_its_shape_and_enrollment() {
     assert_eq!(request.generation, EnrollmentGeneration::new(1));
     assert_eq!(
         request.pairing_id,
-        PairingId::new_from_uuid(Uuid::from_u128(1))
+        Some(PairingId::new_from_uuid(Uuid::from_u128(1)))
     );
     assert_eq!(
         request.image,
@@ -434,6 +434,10 @@ async fn an_agent_teammates_computer_is_restored_as_an_agent_from_the_agent_imag
         GuestImage::try_new("macro-box-agent/2026-11-17").unwrap()
     );
     assert_eq!(request.role, ComputerRole::Agent);
+    // Its guest daemon claims with the guest secret: no harness pairing.
+    assert_eq!(request.pairing_id, None);
+    assert_eq!(request.enrollment.0["role"], "agent");
+    assert!(request.enrollment.0.get("guest_secret").is_some());
 }
 
 #[tokio::test]
@@ -462,7 +466,7 @@ async fn a_claimed_guest_completes_creation_without_a_new_enrollment() {
     assert_eq!(image, GuestImage::try_new("macro-box/2026-11-17").unwrap());
     assert_eq!(
         *enrollment.checked.lock().unwrap(),
-        vec![PairingId::new_from_uuid(Uuid::from_u128(1))]
+        vec![Some(PairingId::new_from_uuid(Uuid::from_u128(1)))]
     );
     assert_eq!(
         enrollment.issued.load(std::sync::atomic::Ordering::SeqCst),
@@ -504,7 +508,7 @@ async fn an_unclaimed_guest_gets_a_fresh_enrollment_and_is_started() {
     assert_eq!(request.generation, EnrollmentGeneration::new(1));
     assert_eq!(
         request.pairing_id,
-        PairingId::new_from_uuid(Uuid::from_u128(1))
+        Some(PairingId::new_from_uuid(Uuid::from_u128(1)))
     );
     assert_eq!(
         request.enrollment.0["computer_id"],

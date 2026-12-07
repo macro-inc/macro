@@ -236,7 +236,7 @@ fn create_request(image: &str) -> CreateComputer {
     CreateComputer {
         control_plane_id: ControlPlaneId::try_new("test").unwrap(),
         generation: EnrollmentGeneration::new(1),
-        pairing_id: PairingId::new_from_uuid(Uuid::from_u128(9)),
+        pairing_id: Some(PairingId::new_from_uuid(Uuid::from_u128(9))),
         image: GuestImage::try_new(image).unwrap(),
         role: ComputerRole::Agent,
         resources: ComputerResources {
@@ -374,13 +374,26 @@ async fn the_client_and_the_grpc_server_agree_on_every_call() {
             computer_id(),
             SetEnrollment {
                 generation: EnrollmentGeneration::new(1),
-                pairing_id,
+                pairing_id: Some(pairing_id),
                 enrollment: EnrollmentDocument(serde_json::json!({})),
             },
         )
         .await
         .unwrap();
-    assert_eq!(enrolled.pairing_id, pairing_id);
+    assert_eq!(enrolled.pairing_id, Some(pairing_id));
+    // An agent's guest claims its own credential: its enrollment has no pairing.
+    let unpaired = client
+        .set_enrollment(
+            computer_id(),
+            SetEnrollment {
+                generation: EnrollmentGeneration::new(1),
+                pairing_id: None,
+                enrollment: EnrollmentDocument(serde_json::json!({})),
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(unpaired.pairing_id, None);
     client.clear_enrollment(computer_id()).await.unwrap();
     assert!(
         !client

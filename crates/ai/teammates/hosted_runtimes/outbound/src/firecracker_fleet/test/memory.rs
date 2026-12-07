@@ -35,7 +35,7 @@ fn guest(
         computer_id: ComputerId::new_from_uuid(Uuid::from_u128(computer_id)),
         control_plane_id: ControlPlaneId::try_new(control_plane_id).unwrap(),
         generation: EnrollmentGeneration::new(1),
-        pairing_id: PairingId::new_from_uuid(Uuid::from_u128(1)),
+        pairing_id: Some(PairingId::new_from_uuid(Uuid::from_u128(1))),
         image: GuestImage::try_new("macro-box/2026-11-17").unwrap(),
         previous_image: None,
         role: ComputerRole::Person,

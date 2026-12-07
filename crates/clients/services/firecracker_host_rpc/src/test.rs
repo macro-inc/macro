@@ -51,7 +51,9 @@ fn computer(state: PowerState) -> Computer {
         computer_id: computer_id(KNOWN),
         control_plane_id: ControlPlaneId::try_new("test").unwrap(),
         generation: EnrollmentGeneration::new(1),
-        pairing_id: PairingId::parse_uuid_str("0195f1a2-0000-7000-8000-000000000002").unwrap(),
+        pairing_id: Some(
+            PairingId::parse_uuid_str("0195f1a2-0000-7000-8000-000000000002").unwrap(),
+        ),
         image: image(),
         previous_image: None,
         role: ComputerRole::Person,
@@ -419,7 +421,9 @@ async fn every_control_call_answers_over_the_wire_what_the_host_answers() {
     let create = CreateComputer {
         control_plane_id: ControlPlaneId::try_new("test").unwrap(),
         generation: EnrollmentGeneration::new(1),
-        pairing_id: PairingId::parse_uuid_str("0195f1a2-0000-7000-8000-000000000003").unwrap(),
+        pairing_id: Some(
+            PairingId::parse_uuid_str("0195f1a2-0000-7000-8000-000000000003").unwrap(),
+        ),
         image: image(),
         role: ComputerRole::Agent,
         resources: ComputerResources {
@@ -434,7 +438,9 @@ async fn every_control_call_answers_over_the_wire_what_the_host_answers() {
     };
     let set = SetEnrollment {
         generation: EnrollmentGeneration::new(1),
-        pairing_id: PairingId::parse_uuid_str("0195f1a2-0000-7000-8000-000000000004").unwrap(),
+        pairing_id: Some(
+            PairingId::parse_uuid_str("0195f1a2-0000-7000-8000-000000000004").unwrap(),
+        ),
         enrollment: EnrollmentDocument(serde_json::json!({})),
     };
     let limits = HostLimits::new(1 << 34, Some(1 << 32), Some(1 << 33), vec![10]).unwrap();
@@ -568,7 +574,9 @@ async fn the_hosts_error_code_reaches_the_client() {
     let (client, _) = connect(Arc::new(FakeHost::default()), ServerSettings::default()).await;
     let set = SetEnrollment {
         generation: EnrollmentGeneration::new(9),
-        pairing_id: PairingId::parse_uuid_str("0195f1a2-0000-7000-8000-000000000004").unwrap(),
+        pairing_id: Some(
+            PairingId::parse_uuid_str("0195f1a2-0000-7000-8000-000000000004").unwrap(),
+        ),
         enrollment: EnrollmentDocument(serde_json::json!({})),
     };
 

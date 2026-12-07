@@ -34,7 +34,7 @@ fn computer() -> Computer {
         computer_id: computer_id(),
         control_plane_id: ControlPlaneId::try_new("dev").unwrap(),
         generation: EnrollmentGeneration::new(3),
-        pairing_id: PairingId::parse_uuid_str(PAIRING_ID).unwrap(),
+        pairing_id: Some(PairingId::parse_uuid_str(PAIRING_ID).unwrap()),
         image: GuestImage::try_new("macro-box/2026-11-24").unwrap(),
         previous_image: Some(GuestImage::try_new("macro-box/2026-11-17").unwrap()),
         role: ComputerRole::Agent,
@@ -313,7 +313,7 @@ fn create() -> CreateComputer {
     CreateComputer {
         control_plane_id: ControlPlaneId::try_new("dev").unwrap(),
         generation: EnrollmentGeneration::new(1),
-        pairing_id: PairingId::parse_uuid_str(PAIRING_ID).unwrap(),
+        pairing_id: Some(PairingId::parse_uuid_str(PAIRING_ID).unwrap()),
         image: GuestImage::try_new("macro-box/2026-11-24").unwrap(),
         role: ComputerRole::Person,
         resources: ComputerResources {
@@ -355,7 +355,7 @@ fn a_create_survives_the_round_trip_and_bad_enrollment_json_is_refused_without_i
 fn an_enrollment_and_a_system_disk_survive_the_round_trip() {
     let set = SetEnrollment {
         generation: EnrollmentGeneration::new(4),
-        pairing_id: PairingId::parse_uuid_str(PAIRING_ID).unwrap(),
+        pairing_id: Some(PairingId::parse_uuid_str(PAIRING_ID).unwrap()),
         enrollment: EnrollmentDocument(serde_json::json!({"a": 1})),
     };
     let replace = proto::ReplaceSystemDiskRequest {
@@ -378,6 +378,53 @@ fn an_enrollment_and_a_system_disk_survive_the_round_trip() {
             }
         ))
     );
+}
+
+#[test]
+fn an_agents_computer_has_no_pairing_and_a_bad_pairing_is_refused() {
+    let unpaired_create = CreateComputer {
+        pairing_id: None,
+        role: ComputerRole::Agent,
+        ..create()
+    };
+    let unpaired_set = SetEnrollment {
+        generation: EnrollmentGeneration::new(4),
+        pairing_id: None,
+        enrollment: EnrollmentDocument(serde_json::json!({})),
+    };
+    let unpaired_computer = Computer {
+        pairing_id: None,
+        ..computer()
+    };
+    let create_wire = super::create_computer_request(computer_id(), unpaired_create.clone());
+    let bad_pairing = proto::CreateComputerRequest {
+        pairing_id: Some("not a uuid".to_owned()),
+        ..create_wire.clone()
+    };
+
+    assert_eq!(create_wire.pairing_id, None);
+    assert_eq!(
+        <(ComputerId, CreateComputer)>::try_from(create_wire),
+        Ok((computer_id(), unpaired_create))
+    );
+    assert_eq!(
+        <(ComputerId, SetEnrollment)>::try_from(super::set_enrollment_request(
+            computer_id(),
+            unpaired_set.clone()
+        )),
+        Ok((computer_id(), unpaired_set))
+    );
+    assert_eq!(
+        Computer::try_from(proto::Computer::from(unpaired_computer.clone())),
+        Ok(unpaired_computer)
+    );
+    assert!(matches!(
+        <(ComputerId, CreateComputer)>::try_from(bad_pairing),
+        Err(ConversionError::Invalid {
+            field: "pairing_id",
+            ..
+        })
+    ));
 }
 
 #[test]
