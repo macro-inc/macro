@@ -2,7 +2,9 @@
 //!
 //! [`capture`] installs, once per process, a global subscriber that formats
 //! every event and every span's fields (those given when the span opens and
-//! those recorded later), at every level, into one buffer.
+//! those recorded later), at every level, into one buffer. Span lines carry
+//! the span's ID (`opened #7`, `recorded #7`), which the subscriber reuses
+//! once the span closes.
 //! `#[tracing::instrument]` records a function's arguments by `Debug`, so a
 //! credential passed to an instrumented function shows up here. Set
 //! `RUST_LOG` to also print the logs to the test's output.
@@ -63,16 +65,21 @@ impl<S> Layer<S> for Capture
 where
     S: Subscriber + for<'a> LookupSpan<'a>,
 {
-    fn on_new_span(&self, attrs: &Attributes<'_>, _id: &Id, _ctx: Context<'_, S>) {
+    fn on_new_span(&self, attrs: &Attributes<'_>, id: &Id, _ctx: Context<'_, S>) {
         let meta = attrs.metadata();
-        let mut line = start(&format!("span {}::{} opened", meta.target(), meta.name()));
+        let mut line = start(&format!(
+            "span {}::{} opened #{}",
+            meta.target(),
+            meta.name(),
+            id.into_u64()
+        ));
         attrs.record(&mut Fields(&mut line));
         lines().push(line);
     }
 
     fn on_record(&self, id: &Id, values: &Record<'_>, ctx: Context<'_, S>) {
         let name = ctx.metadata(id).map_or("?", |m| m.name());
-        let mut line = start(&format!("span {name} recorded"));
+        let mut line = start(&format!("span {name} recorded #{}", id.into_u64()));
         values.record(&mut Fields(&mut line));
         lines().push(line);
     }

@@ -182,6 +182,7 @@ macro_rules! security_suite {
             #[tokio::test] async confirm_before_the_callback_is_not_found,
             #[tokio::test] async confirm_after_the_session_expires_is_not_found,
             #[tokio::test] async the_confirm_code_goes_nowhere_but_macros_landing,
+            #[tokio::test] async spans_name_the_connection_provider_and_outcome_never_the_user,
         }
     };
 }

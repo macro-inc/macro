@@ -913,7 +913,7 @@ async fn neither_the_code_nor_the_session_id_reaches_a_span_or_log() {
     let _ = h.service.confirm(&ada, &session.id, &confirm).await;
     let text = captured();
     for seen in [
-        "connector.begin",
+        "connector.connect",
         "connector.page",
         "connector.callback",
         "connector.confirm",

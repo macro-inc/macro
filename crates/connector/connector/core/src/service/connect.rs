@@ -152,11 +152,12 @@ impl Connect for ConnectorService {
         opts: ConnectOptions,
     ) -> Result<ConnectSession> {
         let span = tracing::info_span!(
-            "connector.begin",
+            "connector.connect",
             provider = tracing::field::Empty,
             session = tracing::field::Empty,
+            outcome = tracing::field::Empty,
         );
-        async {
+        let res = async {
             let back = &opts.callback_url;
             if !self
                 .config
@@ -221,8 +222,14 @@ impl Connect for ConnectorService {
                 expires_at,
             })
         }
-        .instrument(span)
-        .await
+        .instrument(span.clone())
+        .await;
+        let outcome = match &res {
+            Ok(_) => "started",
+            Err(e) => super::error_kind(e),
+        };
+        span.record("outcome", outcome);
+        res
     }
 
     async fn session(&self, user: &MacroUserId, id: &SessionId) -> Result<SessionOutcome> {

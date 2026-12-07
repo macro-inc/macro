@@ -1061,3 +1061,112 @@ pub async fn the_confirm_code_goes_nowhere_but_macros_landing(imp: &dyn Implemen
     world.assert_sealed_rows_hold_no_plaintext();
     world.assert_no_canary_leaked();
 }
+
+/// The spans a trace is read by: `connector.connect` (provider, session tag,
+/// outcome), `connector.call` (connection, provider, host, status, outcome)
+/// and `connector.refresh` (connection, provider, outcome), never the user
+/// (a Macro user ID is an email) or the session ID.
+pub async fn spans_name_the_connection_provider_and_outcome_never_the_user(
+    imp: &dyn Implementation,
+) {
+    // A seed of its own, so the IDs below are this test's.
+    let world = World::new(
+        imp,
+        SEED ^ 0x5fa2,
+        PROD_ORIGIN,
+        vec![modes::oauth_pkce_rotating()],
+    )
+    .await;
+    let mode = world.mode("oauth_pkce_rotating").clone();
+    let provider = conn_provider(&mode);
+    let ada = World::user("ada");
+    let conn = world.connect_ok(&ada, &mode, "alice").await;
+    world.vendor.controls(&mode.profile.name).expire_tokens();
+    let reply = world.call_api(&ada, &conn.id, &mode).await.expect("call");
+    assert_eq!(reply.status, 200);
+
+    let session = world
+        .sessions
+        .sessions()
+        .into_iter()
+        .map(|s| s.id)
+        .next()
+        .expect("the flow's session");
+    let lines = world.canaries.logged();
+    let connection = format!("connection={}", conn.id.0);
+    let provider = format!("provider={provider}");
+    let tag = format!("session={}", connector_core::conventions::session_tag(&session));
+
+    let connect = span_text(&lines, "connector.connect", &tag);
+    let call = span_text(&lines, "connector.call", &connection);
+    let refresh = span_text(&lines, "connector.refresh", &connection);
+    for (span, text, needles) in [
+        ("connect", &connect, vec![provider.as_str(), "outcome=started"]),
+        (
+            "call",
+            &call,
+            vec![
+                provider.as_str(),
+                "host=",
+                "status=200",
+                "outcome=answered",
+            ],
+        ),
+        ("refresh", &refresh, vec![provider.as_str(), "outcome=refreshed"]),
+    ] {
+        for needle in needles {
+            assert!(text.contains(needle), "{span} has no {needle}: {text}");
+        }
+    }
+    for text in [&connect, &call, &refresh] {
+        assert!(!text.contains("@example.com"), "the user is in a span: {text}");
+        assert!(!text.contains(&session.0), "the session ID is in a span: {text}");
+    }
+    world.assert_no_canary_leaked();
+}
+
+/// Everything captured for the span `name` that has `needle` in one of its
+/// lines: its opening and every record, matched by span ID (which the
+/// subscriber reuses once a span closes, so only the lines between that
+/// span's opening and the next opening of the same ID). Panics if no such
+/// span was captured.
+fn span_text(lines: &[String], name: &str, needle: &str) -> String {
+    let id_of = |line: &str| -> Option<String> {
+        let (_, rest) = line.split_once(&format!("{name} "))?;
+        let rest = rest
+            .strip_prefix("opened #")
+            .or_else(|| rest.strip_prefix("recorded #"))?;
+        rest.split_once(':').map(|(id, _)| id.to_owned())
+    };
+    let at = lines
+        .iter()
+        .position(|l| id_of(l).is_some() && l.contains(needle))
+        .unwrap_or_else(|| panic!("no {name} span with {needle} was captured"));
+    let Some(id) = id_of(&lines[at]) else {
+        panic!("no span ID on {}", lines[at]);
+    };
+    let opened = format!("{name} opened #{id}:");
+    let recorded = format!("{name} recorded #{id}:");
+    let first = lines[..=at]
+        .iter()
+        .rposition(|l| l.contains(&opened))
+        .unwrap_or(at);
+    let last = lines[at + 1..]
+        .iter()
+        .position(|l| l.contains(&opened))
+        .map_or(lines.len(), |i| at + 1 + i);
+    lines[first..last]
+        .iter()
+        .filter(|l| l.contains(&opened) || l.contains(&recorded))
+        .cloned()
+        .collect::<Vec<_>>()
+        .join("\n")
+}
+
+/// The provider a catalog mode connects.
+fn conn_provider(mode: &Mode) -> String {
+    match &mode.target {
+        connector_core::model::ConnectTarget::Provider(id) => id.0.clone(),
+        other => panic!("mode {} is not a catalog provider: {other:?}", mode.name),
+    }
+}
