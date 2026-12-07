@@ -260,10 +260,15 @@ async fn deleting_task_properties_removes_both_directions(
     Ok(())
 }
 
-#[sqlx::test(migrator = "JSON_BRIDGE_MIGRATIONS")]
+#[sqlx::test(migrations = false)]
 async fn legacy_property_writer_fails_fast_behind_graph_writer(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
+    // SQLx owns this fresh test database; CI can clone it from a migrated template.
+    sqlx::raw_sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+        .execute(&pool)
+        .await?;
+    JSON_BRIDGE_MIGRATIONS.run(&pool).await?;
     let id = Uuid::now_v7();
     task(&pool, id).await?;
     let mut graph = pool.begin().await?;
@@ -671,8 +676,13 @@ async fn cleanup_racing_first_link_leaves_no_edges_or_assignments(
     Ok(())
 }
 
-#[sqlx::test(migrator = "JSON_BRIDGE_MIGRATIONS")]
+#[sqlx::test(migrations = false)]
 async fn legacy_repository_contention_is_typed(pool: Pool<Postgres>) -> anyhow::Result<()> {
+    // Recreate the historical schema only inside this fresh SQLx test database.
+    sqlx::raw_sql("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
+        .execute(&pool)
+        .await?;
+    JSON_BRIDGE_MIGRATIONS.run(&pool).await?;
     use properties_core::error::PropertiesErr;
     use properties_core::ports::PropertiesRepo;
     let id = Uuid::now_v7();
