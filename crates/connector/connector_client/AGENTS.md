@@ -20,7 +20,8 @@ and the `connector client` CLI both use it. Family guide:
 ## Checks
 
 - `cargo test -p connector_client`: unit tests, and `tests/suites.rs`, the
-  testkit's `service_suites!` through the client over a localhost socket.
+  testkit's `service_suites!` and `caller_suite!` through the client over
+  a localhost socket.
 
 ## Gotchas
 

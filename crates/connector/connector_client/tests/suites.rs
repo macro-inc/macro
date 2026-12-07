@@ -35,8 +35,8 @@ use connector_client::{BearerTokens, ConnectorClient};
 use connector_core::catalog::DefinitionCatalog;
 use connector_core::model::BoxError;
 use connector_core::model::{
-    Body, ConnectOptions, ConnectSession, ConnectTarget, Connection, ConnectionId, MacroUserId,
-    Provider, Result, Secret, SessionId, SessionOutcome,
+    Body, Caller, ConnectOptions, ConnectSession, ConnectTarget, Connection, ConnectionId,
+    MacroUserId, Provider, Result, Secret, SessionId, SessionOutcome,
 };
 use connector_core::ports::inbound::{Connect, Connections, Proxy};
 use connector_core::ports::outbound::Transport;
@@ -54,6 +54,12 @@ use tokio::sync::oneshot;
 use url::Url;
 
 connector_testkit::service_suites!(OverSocket);
+
+/// The caller suite (not in `service_suites!`): the caller's agent, routine
+/// and token ID ride the token the client mints for it to the audit.
+mod caller {
+    connector_testkit::caller_suite!(super::OverSocket);
+}
 
 /// Where the servers and clients run: not the test's runtime (see the
 /// module docs).
@@ -83,8 +89,8 @@ struct TestBearer(Arc<TestMacroTokens>);
 
 #[async_trait]
 impl BearerTokens for TestBearer {
-    async fn token(&self, user: &MacroUserId) -> Result<Secret> {
-        Ok(Secret(self.0.issue(user)))
+    async fn token(&self, caller: &Caller) -> Result<Secret> {
+        Ok(Secret(self.0.issue_caller(caller)))
     }
 }
 
@@ -232,6 +238,16 @@ impl Proxy for Socket {
     ) -> Result<http::Response<Body>> {
         let (client, user, id) = (self.client.clone(), user.clone(), id.clone());
         on_sockets(async move { client.call(&user, &id, req).await }).await
+    }
+
+    async fn call_as(
+        &self,
+        caller: &Caller,
+        id: &ConnectionId,
+        req: http::Request<Bytes>,
+    ) -> Result<http::Response<Body>> {
+        let (client, caller, id) = (self.client.clone(), caller.clone(), id.clone());
+        on_sockets(async move { client.call_as(&caller, &id, req).await }).await
     }
 }
 

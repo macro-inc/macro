@@ -35,7 +35,7 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use clap::{Args, Subcommand};
 use connector_client::{BearerTokens, ConnectorClient, StaticToken};
-use connector_core::model::{ConnectionId, Error, MacroUserId, Secret};
+use connector_core::model::{Caller, ConnectionId, Error, MacroUserId, Secret};
 use connector_core::ports::inbound::{Connections, Proxy};
 use http_body_util::BodyExt;
 use macro_env_var::maybe_env_vars;
@@ -157,7 +157,10 @@ pub(crate) struct Session {
 impl Session {
     /// A bearer for the user, for a transport outside `ConnectorClient` (MCP).
     pub(crate) async fn bearer(&self) -> Result<Secret, Report> {
-        self.tokens.token(&self.user).await.map_err(service)
+        self.tokens
+            .token(&Caller::user(self.user.clone()))
+            .await
+            .map_err(service)
     }
 }
 
@@ -239,9 +242,14 @@ struct Minted(LocalMinter);
 
 #[async_trait]
 impl BearerTokens for Minted {
-    async fn token(&self, user: &MacroUserId) -> connector_core::model::Result<Secret> {
+    async fn token(&self, caller: &Caller) -> connector_core::model::Result<Secret> {
+        let scope = Scope {
+            agent: caller.agent_id,
+            agent_session: None,
+            routine: caller.routine_id,
+        };
         self.0
-            .mint(user.clone(), Scope::default(), MAX_LIFETIME_SECS)
+            .mint(caller.user.clone(), scope, MAX_LIFETIME_SECS)
             .await
             .map(Secret)
             .map_err(|e| Error::Invalid(format!("minting a token failed: {e}")))

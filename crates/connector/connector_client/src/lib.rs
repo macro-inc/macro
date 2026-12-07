@@ -12,7 +12,8 @@
 //! # How each call crosses
 //!
 //! - Every request carries `Authorization: Bearer <token>` from a
-//!   [`BearerTokens`] for the user the call acts for, and the current span's
+//!   [`BearerTokens`] for the caller (the user the call acts for; with
+//!   `Proxy::call_as`, also its agent and routine), and the current span's
 //!   W3C trace context (`macro_tower_layers::inject_trace_headers`).
 //!   `Connect::providers` names no user: it acts for the client's
 //!   providers caller ([`ConnectorClient::with_providers_caller`]), or use
@@ -54,8 +55,9 @@ use std::time::Duration;
 use async_trait::async_trait;
 use bytes::Bytes;
 use connector_core::model::{
-    Body, BoxError, ConnectOptions, ConnectSession, ConnectTarget, Connection, ConnectionId,
-    ERROR_HEADER, Error, MacroUserId, Provider, Result, Secret, SessionId, SessionOutcome,
+    Body, BoxError, Caller, ConnectOptions, ConnectSession, ConnectTarget, Connection,
+    ConnectionId, ERROR_HEADER, Error, MacroUserId, Provider, Result, Secret, SessionId,
+    SessionOutcome,
 };
 use connector_core::ports::inbound::{Connect, Connections, Proxy};
 use http::{HeaderMap, HeaderName, Method, StatusCode, header};
@@ -95,16 +97,21 @@ const HOP_BY_HOP: [&str; 9] = [
 /// Seconds a `RateLimited` waits when the answer gave no `Retry-After`.
 const DEFAULT_RETRY_AFTER_SECS: u64 = 1;
 
-/// Mints the bearer token the service accepts for a Macro user (a Macro
-/// user token; the service verifies it and takes the user from it).
+/// Mints the bearer token the service accepts for a caller (a connector
+/// token; the service verifies it and takes the user, and for the audit the
+/// agent, routine and token ID, from it).
 ///
 /// `#[async_trait]`: held as `Arc<dyn BearerTokens>`, so the client isn't
 /// generic over how tokens are made.
 #[async_trait]
 pub trait BearerTokens: Send + Sync {
-    /// A token naming `user`. An error fails the call before anything is
-    /// sent; return `Unavailable` for an outage.
-    async fn token(&self, user: &MacroUserId) -> Result<Secret>;
+    /// A token naming `caller.user`, and `caller.agent_id` and
+    /// `caller.routine_id` when set. `caller.token_id` is a minter's to
+    /// honour or replace (a minter that makes its own `jti` ignores it).
+    /// Every port call but `Proxy::call_as` passes the user alone
+    /// (`Caller::user`). An error fails the call before anything is sent;
+    /// return `Unavailable` for an outage.
+    async fn token(&self, caller: &Caller) -> Result<Secret>;
 }
 
 /// The same token for every call, whatever user it names: a CLI given
@@ -113,7 +120,7 @@ pub struct StaticToken(pub Secret);
 
 #[async_trait]
 impl BearerTokens for StaticToken {
-    async fn token(&self, _user: &MacroUserId) -> Result<Secret> {
+    async fn token(&self, _caller: &Caller) -> Result<Secret> {
         Ok(self.0.clone())
     }
 }
@@ -236,10 +243,10 @@ impl ConnectorClient {
         url
     }
 
-    /// Headers every request carries: the user's bearer token and the
+    /// Headers every request carries: the caller's bearer token and the
     /// current span's trace context.
-    async fn headers(&self, user: &MacroUserId) -> Result<HeaderMap> {
-        let token = self.tokens.token(user).await.inspect_err(|error| {
+    async fn headers(&self, caller: &Caller) -> Result<HeaderMap> {
+        let token = self.tokens.token(caller).await.inspect_err(|error| {
             tracing::warn!(kind = kind(error), "the bearer token could not be minted");
         })?;
         let mut value = http::HeaderValue::try_from(format!("Bearer {}", token.0))
@@ -263,7 +270,7 @@ impl ConnectorClient {
         let mut request = self
             .http
             .request(method, url)
-            .headers(self.headers(user).await?)
+            .headers(self.headers(&Caller::user(user.clone())).await?)
             .timeout(self.call_timeout);
         if let Some(body) = body {
             request = request.json(body);
@@ -517,6 +524,29 @@ impl Proxy for ConnectorClient {
         id: &ConnectionId,
         req: http::Request<Bytes>,
     ) -> Result<http::Response<Body>> {
+        self.proxy(&Caller::user(user.clone()), id, req).await
+    }
+
+    /// The token minted for `caller` carries its agent and routine (and,
+    /// where the minter honours it, its token ID) to the service's audit.
+    async fn call_as(
+        &self,
+        caller: &Caller,
+        id: &ConnectionId,
+        req: http::Request<Bytes>,
+    ) -> Result<http::Response<Body>> {
+        self.proxy(caller, id, req).await
+    }
+}
+
+impl ConnectorClient {
+    /// `Proxy::call_as`: see the crate docs.
+    async fn proxy(
+        &self,
+        caller: &Caller,
+        id: &ConnectionId,
+        req: http::Request<Bytes>,
+    ) -> Result<http::Response<Body>> {
         let (parts, body) = req.into_parts();
         let span = tracing::info_span!(
             "connector_client.proxy",
@@ -540,7 +570,7 @@ impl Proxy for ConnectorClient {
                     .map_err(|_| Error::Invalid("not a base URL a header can carry".into()))?;
                 headers.insert(BASE_URL_OVERRIDE, value);
             }
-            headers.extend(self.headers(user).await?);
+            headers.extend(self.headers(caller).await?);
 
             let response = self
                 .http
