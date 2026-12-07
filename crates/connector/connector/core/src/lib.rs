@@ -7,7 +7,10 @@
 //! - `model`: the data they exchange.
 //! - `service`: `ConnectorService`, which implements every inbound port.
 //! - `catalog`: `DefinitionCatalog`, which builds specs from definitions.
+//! - `conventions`: the OAuth `state` shape and the issuing-client config key
+//!   the pipelines, catalog and MCP share.
 pub mod catalog;
+pub mod conventions;
 pub mod model;
 pub mod ports;
 pub mod provider;
