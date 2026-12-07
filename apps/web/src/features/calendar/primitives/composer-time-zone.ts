@@ -179,10 +179,20 @@ export function namedTimeZoneLabel(
 /** The composer's zone as its control shows it. */
 export function composerTimeZoneLabel(
   timeZone: string,
-  namesPlace: boolean
+  namesPlace: boolean,
+  start?: string
 ): string {
+  const instant = start ? clockInstantIn(start, timeZone) : undefined;
+  const short = instant
+    ? new Intl.DateTimeFormat(formatLocale(), {
+        timeZone,
+        timeZoneName: 'short',
+      })
+        .formatToParts(instant)
+        .find((part) => part.type === 'timeZoneName')?.value
+    : undefined;
   return namedTimeZoneLabel(
-    shortTimeZoneLabel(timeZone, formatLocale()),
+    short ?? shortTimeZoneLabel(timeZone, formatLocale()),
     timeZone,
     namesPlace
   );
