@@ -314,6 +314,15 @@ export type MergeTagRequest = {
 };
 
 /**
+ * Setting write scoped to the controller the user last viewed.
+ */
+export type PatchTaskSettingsRequest = {
+    prevent_completing_blocked_tasks: boolean;
+    scope: TaskSettingsScope;
+    team_id?: string | null;
+};
+
+/**
  * Request to share one of the caller's personal labels with their team.
  */
 export type PromoteTagRequest = {
@@ -594,6 +603,14 @@ export type SelectStringOption = {
  * Type-safe request for setting entity property values.
  */
 export type SetEntityPropertyRequest = {
+    /**
+     * Task dependencies to add to the currently stored relationships.
+     */
+    add_ids?: Array<string> | null;
+    /**
+     * Task dependencies to remove from the currently stored relationships.
+     */
+    remove_ids?: Array<string> | null;
     value?: null | SetPropertyValue;
 };
 
@@ -666,6 +683,30 @@ export type TagSetResponse = {
     options: Array<PropertyOptionResponse>;
     scope: TagScope;
 };
+
+/**
+ * A policy and the caller's edit capability.
+ */
+export type TaskCompletionSettings = {
+    can_edit: boolean;
+    prevent_completing_blocked_tasks: boolean;
+    scope: TaskSettingsScope;
+    team_id?: string | null;
+    team_name?: string | null;
+};
+
+/**
+ * Both policies available to the authenticated user.
+ */
+export type TaskSettings = {
+    personal: TaskCompletionSettings;
+    team?: null | TaskCompletionSettings;
+};
+
+/**
+ * The account or team that controls one completion policy.
+ */
+export type TaskSettingsScope = 'personal' | 'team';
 
 /**
  * Request to update a property option in place. Omitted fields keep their current value.
@@ -1101,9 +1142,9 @@ export type BulkUpdateEntityPropertyOptionsData = {
 
 export type BulkUpdateEntityPropertyOptionsErrors = {
     /**
-     * Invalid request, a property is not multi-select, or an option does not belong to its property
+     * Invalid request, invalid options, or DEPENDENCY_OPTION_DELTA_UNSUPPORTED for Blocked by/Blocking. Use PUT /properties/entities/{entity_type}/{entity_id}/{property_id} with add_ids/remove_ids for dependencies.
      */
-    400: unknown;
+    400: string;
     /**
      * No edit access to the entity
      */
@@ -1113,6 +1154,8 @@ export type BulkUpdateEntityPropertyOptionsErrors = {
      */
     500: unknown;
 };
+
+export type BulkUpdateEntityPropertyOptionsError = BulkUpdateEntityPropertyOptionsErrors[keyof BulkUpdateEntityPropertyOptionsErrors];
 
 export type BulkUpdateEntityPropertyOptionsResponses = {
     /**
@@ -1149,7 +1192,7 @@ export type SetEntityPropertyErrors = {
      */
     400: unknown;
     /**
-     * No edit access to the entity
+     * Insufficient access to the entity or changed task dependencies
      */
     403: unknown;
     /**
@@ -1308,9 +1351,9 @@ export type BulkUpdateEntitiesPropertyOptionsData = {
 
 export type BulkUpdateEntitiesPropertyOptionsErrors = {
     /**
-     * Invalid request, the property is not multi-select, or an option does not belong to the property
+     * Invalid request, invalid options, or DEPENDENCY_OPTION_DELTA_UNSUPPORTED for Blocked by/Blocking. Use PUT /properties/entities/{entity_type}/{entity_id}/{property_id} with add_ids/remove_ids for dependencies.
      */
-    400: unknown;
+    400: string;
     /**
      * Unauthenticated
      */
@@ -1320,6 +1363,8 @@ export type BulkUpdateEntitiesPropertyOptionsErrors = {
      */
     500: unknown;
 };
+
+export type BulkUpdateEntitiesPropertyOptionsError = BulkUpdateEntitiesPropertyOptionsErrors[keyof BulkUpdateEntitiesPropertyOptionsErrors];
 
 export type BulkUpdateEntitiesPropertyOptionsResponses = {
     /**
@@ -1451,3 +1496,42 @@ export type PromoteTagResponses = {
 };
 
 export type PromoteTagResponse = PromoteTagResponses[keyof PromoteTagResponses];
+
+export type GetTaskSettingsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/properties/task_settings';
+};
+
+export type GetTaskSettingsErrors = {
+    401: unknown;
+    404: unknown;
+    500: unknown;
+};
+
+export type GetTaskSettingsResponses = {
+    200: TaskSettings;
+};
+
+export type GetTaskSettingsResponse = GetTaskSettingsResponses[keyof GetTaskSettingsResponses];
+
+export type PatchTaskSettingsData = {
+    body: PatchTaskSettingsRequest;
+    path?: never;
+    query?: never;
+    url: '/properties/task_settings';
+};
+
+export type PatchTaskSettingsErrors = {
+    401: unknown;
+    403: unknown;
+    409: unknown;
+    500: unknown;
+};
+
+export type PatchTaskSettingsResponses = {
+    200: TaskSettings;
+};
+
+export type PatchTaskSettingsResponse = PatchTaskSettingsResponses[keyof PatchTaskSettingsResponses];

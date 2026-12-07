@@ -160,7 +160,7 @@ for (const { locale, messages } of LANGUAGES) {
     });
 
     // Class web-cal-interface-language: when this fails, a guest who may not
-    // invite others reads why, and forwards, in English.
+    // invite others forwards in English.
     test('forward an invitation in the interface language', async ({
       page,
     }) => {
@@ -169,9 +169,6 @@ for (const { locale, messages } of LANGUAGES) {
         'guests=forward',
         words.closeEventDetails
       );
-      await expect(
-        details.getByText(words.guestInvitesRestrictedForward, { exact: true })
-      ).toBeVisible();
       await details
         .getByRole('button', { name: words.forwardInvitation, exact: true })
         .click();

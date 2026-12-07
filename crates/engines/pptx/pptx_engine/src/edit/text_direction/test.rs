@@ -278,7 +278,10 @@ fn format_body_writes_and_outlines_every_direction() {
         assert!(body_pr(&mut pres).contains(&format!(r#"vert="{value}""#)));
         let mut again = Presentation::open(pres.save().unwrap()).unwrap();
         let outline = again.slide_outline(0).unwrap();
-        assert_eq!(outline.shapes[0].text_direction, Some(value));
+        assert_eq!(
+            outline.shapes[0].text_direction.as_ref().map(|n| n.name()),
+            Some(value)
+        );
     }
 }
 
@@ -391,7 +394,10 @@ fn table_cells_take_a_direction() {
     assert!(xml.contains(r#"<a:tcPr vert="vert270""#), "{xml}");
     let outline = pres.slide_outline_with_fonts(0, fonts()).unwrap();
     let table = outline.shapes[0].table.as_ref().unwrap();
-    assert_eq!(table.cells[0][0].text_direction, Some("vert270"));
+    assert_eq!(
+        table.cells[0][0].text_direction.as_ref().map(|n| n.name()),
+        Some("vert270")
+    );
     assert_eq!(table.cells[0][1].text_direction, None);
     // The row grows to the word's length running up the cell.
     assert!(

@@ -699,14 +699,15 @@ export const storageServiceClient = {
 
   async getTeamAvailability(
     body: TeamAvailabilityRequest,
-    signal?: AbortSignal
+    options?: Pick<FetchWithTokenInit, 'signal' | 'trace'>
   ) {
     return await dssFetch<TeamAvailability>(
       '/calendar-events/team/availability',
       {
         method: 'POST',
         body: JSON.stringify(body),
-        signal,
+        signal: options?.signal,
+        trace: options?.trace,
       }
     );
   },

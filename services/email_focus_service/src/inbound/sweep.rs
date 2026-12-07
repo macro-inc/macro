@@ -74,6 +74,8 @@ where
                     inboxes_left = report.inboxes_left,
                     inboxes_failed = report.inboxes_failed,
                     inboxes_read_in_full = report.inboxes_read_in_full,
+                    inboxes_read_partway = report.inboxes_read_partway,
+                    ruled_out = report.ruled_out,
                     candidates = report.candidates,
                     classified = report.classified,
                     redecided = report.redecided,

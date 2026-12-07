@@ -43,6 +43,10 @@ vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => false }));
 vi.mock('./use-open-event-email', () => ({ useOpenEventEmail: () => vi.fn() }));
 vi.mock('@queries/calendar/mutations', () => ({
   useInviteCalendarEventGuestsMutation: () => ({ mutateAsync: mocks.invite }),
+  isCalendarEventGone: (error: unknown) =>
+    ['not_found', 'occurrence_not_found'].includes(
+      (error as { code?: string }).code ?? ''
+    ),
   isGuestInviteRefused: (error: unknown) =>
     (error as { code?: string }).code === 'guests_cannot_invite',
   isGuestListHiddenRefusal: (error: unknown) =>
@@ -198,8 +202,6 @@ function renderGuests(
 const RESTRICTED = 'Only the organizer can invite guests.';
 const HIDDEN =
   'Guests cannot be added while the organizer hides the guest list.';
-const FORWARD_INSTEAD =
-  "You can forward the invitation instead. The people you send it to get the event by email but won't be on the guest list.";
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -339,17 +341,16 @@ describe('adding guests from event details', () => {
     expect(mocks.success).not.toHaveBeenCalled();
   });
 
-  it('explains and offers to forward instead when the organizer does not let guests invite', () => {
+  it('offers to forward instead, unexplained, when the organizer does not let guests invite', () => {
     renderGuests(event({ viewerCan: { ...MAY_INVITE, inviteGuests: false } }));
 
     expect(screen.queryByRole('button', { name: 'Add guests' })).toBeNull();
-    expect(screen.getByText(`${RESTRICTED} ${FORWARD_INSTEAD}`)).toBeTruthy();
     expect(
       screen.getByRole('button', { name: 'Forward invitation' })
     ).toBeTruthy();
   });
 
-  it('switches to the explanation once the organizer turns inviting off', () => {
+  it('drops Add guests once the organizer turns inviting off', () => {
     const [current, setCurrent] = createSignal(event());
     render(() => {
       const invites = createGuestInviteController(
@@ -381,10 +382,10 @@ describe('adding guests from event details', () => {
     );
 
     expect(screen.queryByRole('button', { name: 'Add guests' })).toBeNull();
-    expect(screen.getByText(`${RESTRICTED} ${FORWARD_INSTEAD}`)).toBeTruthy();
+    expect(screen.queryByText(RESTRICTED, { exact: false })).toBeNull();
   });
 
-  it('switches to the explanation when the organizer refuses the invitation', async () => {
+  it('offers forwarding instead when the organizer refuses the invitation', async () => {
     mocks.invite.mockRejectedValue({ code: 'guests_cannot_invite' });
     const user = userEvent.setup();
     renderGuests(event());
@@ -397,7 +398,6 @@ describe('adding guests from event details', () => {
 
     await waitFor(() => expect(mocks.failure).toHaveBeenCalledWith(RESTRICTED));
     expect(screen.queryByRole('button', { name: 'Add guests' })).toBeNull();
-    expect(screen.getByText(`${RESTRICTED} ${FORWARD_INSTEAD}`)).toBeTruthy();
     expect(
       screen.getByRole('button', { name: 'Forward invitation' })
     ).toBeTruthy();
@@ -420,8 +420,7 @@ describe('adding guests from event details', () => {
     expect(screen.getByText('Guest list hidden')).toBeTruthy();
     expect(screen.queryByText('1 attendee')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Add guests' })).toBeNull();
-    expect(screen.getByText(`${HIDDEN} ${FORWARD_INSTEAD}`)).toBeTruthy();
-    expect(screen.queryByText(RESTRICTED, { exact: false })).toBeNull();
+    expect(screen.queryByText(HIDDEN, { exact: false })).toBeNull();
     expect(
       screen.getByRole('button', { name: 'Forward invitation' })
     ).toBeTruthy();
@@ -446,7 +445,7 @@ describe('adding guests from event details', () => {
     expect(screen.getByRole('button', { name: 'Email guests' })).toBeTruthy();
   });
 
-  it('switches to the hidden-list explanation when the server finds the list hidden', async () => {
+  it('offers forwarding instead when the server finds the list hidden', async () => {
     mocks.invite.mockRejectedValue({ code: 'guest_list_hidden' });
     const user = userEvent.setup();
     renderGuests(event());
@@ -459,7 +458,31 @@ describe('adding guests from event details', () => {
 
     await waitFor(() => expect(mocks.failure).toHaveBeenCalledWith(HIDDEN));
     expect(screen.queryByRole('button', { name: 'Add guests' })).toBeNull();
-    expect(screen.getByText(`${HIDDEN} ${FORWARD_INSTEAD}`)).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Forward invitation' })
+    ).toBeTruthy();
+  });
+
+  it('says plainly that the event is gone when it was removed elsewhere', async () => {
+    mocks.invite.mockRejectedValue({
+      code: 'occurrence_not_found',
+      message:
+        'the targeted occurrence was not found on the recurring event; the calendar was out of date and has been refreshed',
+    });
+    const user = userEvent.setup();
+    renderGuests(event());
+
+    await user.click(screen.getByRole('button', { name: 'Add guests' }));
+    await user.click(
+      screen.getByRole('button', { name: 'Suggest Ada Lovelace' })
+    );
+    await user.click(screen.getByRole('button', { name: 'Send invitations' }));
+
+    await waitFor(() =>
+      expect(mocks.failure).toHaveBeenCalledExactlyOnceWith(
+        'This event was deleted or cancelled.'
+      )
+    );
   });
 
   it('offers no guest addresses to copy or email when the viewer is the only guest', () => {
@@ -637,7 +660,7 @@ describe('forwarding the invitation from event details', () => {
     expect(
       screen.queryByRole('button', { name: 'Forward invitation' })
     ).toBeNull();
-    expect(screen.getByText(RESTRICTED)).toBeTruthy();
+    expect(screen.queryByText(RESTRICTED, { exact: false })).toBeNull();
   });
 
   it('forwards whether or not guest invites are on, since it adds no guests', () => {
@@ -645,7 +668,7 @@ describe('forwarding the invitation from event details', () => {
     expect(
       screen.getByRole('button', { name: 'Forward invitation' })
     ).toBeTruthy();
-    expect(screen.getByText(`${RESTRICTED} ${FORWARD_INSTEAD}`)).toBeTruthy();
+    expect(screen.queryByText(RESTRICTED, { exact: false })).toBeNull();
   });
 
   it('offers nothing on a team projection or a read-only copy', () => {

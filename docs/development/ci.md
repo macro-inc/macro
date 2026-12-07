@@ -15,7 +15,9 @@ conflicts with `main` or was last pushed before `PR CI` existed: merge `main`
 in, push, and add the label again.
 
 `PR CI` runs the static, verification and code generation checks: lint,
-types, clippy, ast-grep rules, generated code, migrations and schemas. Of the
+types, clippy, ast-grep rules, the Python repository checks in `checks/`
+(always, with no path filter, including the fix-PR postmortem check), generated
+code, migrations and schemas. Of the
 web app's Vitest suite it runs only the files a change can break: those it
 changes and those importing what it changes (`Test (changed files)`, `vitest
 --changed` against `main`). It runs none of the workspace Rust, functional or
@@ -104,7 +106,11 @@ that failed with their step, and the test cases the JUnit reports name
 (artifacts `main-tests-report-*`: the Vitest shards and each nextest run,
 including the Deno and OpenSearch ones). The functional and browser suites
 write no JUnit report, and a job that failed before its tests ran has none:
-the message then names only the job and step.
+the message then names only the job and step. A failure stops nothing behind
+it: nextest runs every workspace test, the Deno and OpenSearch runs follow a
+failed workspace run, and the browser suites after the sign-up suite run
+when an earlier one fails. The run shows every failure; the message names
+each failed job's first failed step and the first eight failed tests.
 
 1. Open the run and the failed job's log.
 2. Run the failing test locally: `bun run test <file>` in `apps/web`,

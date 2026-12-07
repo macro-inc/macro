@@ -122,6 +122,21 @@ export const draftSchema = z.object({
       calendar: [],
       message: [],
     }),
+  /**
+   * What inference found for the draft as it stands, so a draft brought back
+   * shows it as it was instead of inferring it again. Any change drops it.
+   */
+  inferred: z
+    .object({
+      scores: scoresSchema.optional(),
+      extracted: z
+        .object({
+          intent: intentSchema,
+          suggested: z.array(z.enum(fieldsSchema.keyof().options)),
+        })
+        .optional(),
+    })
+    .optional(),
 });
 export type Draft = z.infer<typeof draftSchema>;
 export function emptyDraft(): Draft {
