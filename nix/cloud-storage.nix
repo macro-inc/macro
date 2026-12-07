@@ -100,6 +100,15 @@
       # Rust local HTTP clients embed only the public proxy CA, never its keys.
       localCaFilter = path: _type: pkgs.lib.hasSuffix "/infra/local/certs/ca.pem" (toString path);
       binFilter = path: _type: builtins.match ".*\\.bin$" path != null;
+      # `crates/connector/connector_defs` embeds its provider definitions and
+      # `connect_apps.yaml` with `include_str!`. Only these `.yaml` files:
+      # matching every `.yaml` would pull workflows and infra into the Rust
+      # source hash.
+      connectorDefsFilter =
+        path: _type:
+        builtins.match ".*/crates/connector/connector_defs/(definitions/[^/]*|connect_apps)\\.yaml$" (
+          toString path
+        ) != null;
       # agent_git embeds the starter agent across the crate boundary, every
       # file but its installed packages, which are not Cargo sources or
       # generic assets.
@@ -121,6 +130,7 @@
         || (routineCatalogFilter path type)
         || (templateCssFilter path type)
         || (binFilter path type)
+        || (connectorDefsFilter path type)
         || (starterAgentFilter path type)
         || (craneLib.filterCargoSources path type);
       cloudStorageSrc = pkgs.lib.cleanSourceWith {
@@ -559,6 +569,11 @@
           serviceName = "connection-gateway";
           packageName = "connection_gateway";
           binaries = [ "connection_gateway_service" ];
+        }
+        {
+          serviceName = "connector-service";
+          packageName = "connector_service";
+          binaries = [ "connector_service" ];
         }
         {
           serviceName = "contacts-service";

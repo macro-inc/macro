@@ -15,6 +15,7 @@ const SERVICES: &[&str] = &[
     "bulk-upload",
     "calendar-service",
     "connection-gateway",
+    "connector-service",
     "contacts-service",
     "convert-service",
     "deleted-item-poller",

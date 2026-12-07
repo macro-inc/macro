@@ -13,6 +13,7 @@ const SERVICE_NAMES = [
   'static-file-service',
   'image-proxy-service',
   'connection-gateway',
+  'connector-service',
   'agent-schedule-service',
   'mcp-server',
   'email-service',
