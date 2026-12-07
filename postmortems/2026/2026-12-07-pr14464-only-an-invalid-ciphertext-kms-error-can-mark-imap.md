@@ -7,14 +7,14 @@ crates:
   - "macro_kms"
   - "imap_engine"
 paths:
-  - "crates/email/imap_engine/outbound/src/crypto.rs
-crates/email/imap_engine/outbound/src/crypto/test/fleet.rs
-crates/platform/auth/macro_kms/AGENTS.md
-crates/platform/auth/macro_kms/src/aws.rs
-crates/platform/auth/macro_kms/src/direct/test.rs
-crates/platform/auth/macro_kms/src/error.rs
-crates/platform/auth/macro_kms/src/fake.rs
-docs/architecture/imap-engine.md"
+  - "crates/email/imap_engine/outbound/src/crypto.rs"
+  - "crates/email/imap_engine/outbound/src/crypto/test/fleet.rs"
+  - "crates/platform/auth/macro_kms/AGENTS.md"
+  - "crates/platform/auth/macro_kms/src/aws.rs"
+  - "crates/platform/auth/macro_kms/src/direct/test.rs"
+  - "crates/platform/auth/macro_kms/src/error.rs"
+  - "crates/platform/auth/macro_kms/src/fake.rs"
+  - "docs/architecture/imap-engine.md"
   - "postmortems/2026/2026-12-07-pr14464-only-an-invalid-ciphertext-kms-error-can-mark-imap.md"
 severity: user-facing
 source: written
