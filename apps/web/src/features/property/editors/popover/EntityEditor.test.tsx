@@ -480,7 +480,7 @@ describe('assigning an agent through task and project properties', () => {
       expect(screen.getByText('Agent')).toBeTruthy();
       expect(
         screen.queryByText(
-          'Agents assigned to this project automatically take on tasks created in or moved into it. Use a shared team agent for tasks added by teammates.'
+          'Agents assigned to this project automatically take on tasks created in or moved into it. A private agent only takes tasks its owner adds; assign a team agent to also cover tasks your teammates add.'
         ) !== null
       ).toBe(selfFilter?.entityType === 'INITIATIVE');
       fireEvent.input(screen.getByRole('textbox'), {
@@ -542,7 +542,7 @@ describe('assigning an agent through task and project properties', () => {
     expect(screen.queryByText('Research assistant')).toBeNull();
     expect(
       screen.queryByText(
-        'Agents assigned to this project automatically take on tasks created in or moved into it. Use a shared team agent for tasks added by teammates.'
+        'Agents assigned to this project automatically take on tasks created in or moved into it. A private agent only takes tasks its owner adds; assign a team agent to also cover tasks your teammates add.'
       )
     ).toBeNull();
   });
