@@ -441,6 +441,27 @@ async fn an_oversized_part_is_too_long_before_any_call() {
 
 #[tokio::test]
 async fn turned_off_for_the_caller_reads_and_translates_nothing() {
+    /// Fails the test if the gate lets a request reach the cache or source.
+    struct Untouched;
+    impl TranslationCache for Untouched {
+        type Err = std::io::Error;
+        async fn get(&self, _key: &str) -> Result<Option<String>, Self::Err> {
+            panic!("the cache was read for a caller with translation off")
+        }
+        async fn put(&self, _key: &str, _value: &str) -> Result<(), Self::Err> {
+            panic!("the cache was written for a caller with translation off")
+        }
+    }
+    #[async_trait::async_trait]
+    impl TranslationSource for Untouched {
+        async fn load(
+            &self,
+            _user: MacroUserIdStr<'static>,
+            _message: &TranslationMessage,
+        ) -> Result<StoredContent, TranslationError> {
+            panic!("the message was read for a caller with translation off")
+        }
+    }
     let masking = Arc::new(Paragraphs::default());
     let rollout = Arc::new(Rollout {
         off: true,
@@ -448,12 +469,12 @@ async fn turned_off_for_the_caller_reads_and_translates_nothing() {
     });
     let calls = Arc::new(AtomicUsize::new(0));
     let service = TranslationService::new(
-        MemoryCache::default(),
+        Untouched,
         Fake {
             calls: calls.clone(),
             reply: translated,
         },
-        Arc::new(Source(ContentFormat::Markdown, "Hello".to_owned())),
+        Arc::new(Untouched),
         masking.clone(),
         rollout.clone(),
     );

@@ -238,8 +238,20 @@ impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
         }
     }
 
-    /// Check the rollout and authorize, then answer from the cache or
-    /// translate the stored content.
+    /// Check the rollout first, then authorize and answer from the cache or
+    /// translate the stored content. Off is an ordinary answer, not an error
+    /// on the span.
+    pub async fn translate(
+        &self,
+        user: MacroUserIdStr<'static>,
+        request: TranslateRequest,
+    ) -> Result<TranslateResponse, TranslationError> {
+        if !self.rollout.enabled(&user).await {
+            return Err(TranslationError::Disabled);
+        }
+        self.translate_enabled(user, request).await
+    }
+
     #[tracing::instrument(name = "translation.translate", skip_all, err, fields(
         message_type = request.message.kind(),
         message_id = %request.message.id(),
@@ -255,16 +267,12 @@ impl<C: TranslationCache, T: Translator> TranslationService<C, T> {
         retries = tracing::field::Empty,
         outcome = tracing::field::Empty,
     ))]
-    pub async fn translate(
+    async fn translate_enabled(
         &self,
         user: MacroUserIdStr<'static>,
         request: TranslateRequest,
     ) -> Result<TranslateResponse, TranslationError> {
         let span = tracing::Span::current();
-        if !self.rollout.enabled(&user).await {
-            span.record("outcome", "disabled");
-            return Err(TranslationError::Disabled);
-        }
         let language = Language::from_str(&request.target_language)
             .map_err(|_| TranslationError::InvalidRequest)?;
         span.record("target_language", language.as_str());

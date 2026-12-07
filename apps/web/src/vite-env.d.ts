@@ -20,6 +20,7 @@ interface ImportMetaEnv {
   readonly VITE_OTEL_EXPORTER_URL?: string;
   readonly VITE_OTEL_ENV?: string;
   readonly VITE_ENABLE_BROWSER_OTEL?: string;
+  readonly VITE_ENABLE_MESSAGE_TRANSLATION?: string;
   /** `true` logs each `perfMark` as a `[perf]` console line. */
   readonly VITE_PERF_LOG?: string;
   readonly VITE_ENABLE_TASK_TEMPLATES?: string;

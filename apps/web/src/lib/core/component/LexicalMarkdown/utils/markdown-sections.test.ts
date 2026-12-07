@@ -6,9 +6,10 @@ import {
 } from '@app/features/message-translation/core/detect-language';
 import type { TranslationReply } from '@app/features/message-translation/core/translation';
 import {
+  createEmailTranslation,
   createMessageTranslation,
   TranslatableMarkdown,
-  translationFeatureLoaded,
+  translationFeatureRequested,
 } from '@app/features/message-translation/message-translation';
 import { createTranslation } from '@app/features/message-translation/primitives/create-translation';
 import { emailDetectionText } from '@app/features/message-translation/primitives/language-detection';
@@ -313,11 +314,19 @@ describe('message translation with its flag off', () => {
     const idle = vi.spyOn(globalThis, 'setTimeout');
     const markdown = `${FRENCH}\n\n**Merci**`;
     let translation!: ReturnType<typeof createMessageTranslation>;
+    let email!: ReturnType<typeof createEmailTranslation>;
+    const shown: (string | undefined)[] = [];
     const flagged = render(() =>
       withFlags(() => {
         translation = createMessageTranslation({
           message: () => ({ id: 'message', content: markdown }),
           enabled: () => true,
+        });
+        email = createEmailTranslation({
+          html: () => `<p>${FRENCH}</p>`,
+          messageId: () => 'email',
+          enabled: () => true,
+          onChange: (html) => shown.push(html),
         });
         return createComponent(TranslatableMarkdown, {
           markdown,
@@ -330,12 +339,17 @@ describe('message translation with its flag off', () => {
     const plain = render(() =>
       createComponent(StaticMarkdown, { markdown, target: 'internal' })
     );
+    // With the flag on, every eligible message asks for the feature at once.
+    expect(translationFeatureRequested()).toBe(false);
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(flagged.container.innerHTML).toBe(plain.container.innerHTML);
     expect(
       flagged.container.querySelector('[data-message-translation]')
     ).toBeNull();
-    expect(translationFeatureLoaded()).toBe(false);
+    expect(translationFeatureRequested()).toBe(false);
+    expect(email.visible()).toBe(false);
+    await email.toggle();
+    expect(shown).toEqual([]);
     expect(translation.visible()).toBe(false);
     await translation.toggle();
     expect(translation.translatedMarkdown()).toBeUndefined();

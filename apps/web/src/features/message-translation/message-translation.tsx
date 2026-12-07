@@ -21,20 +21,25 @@ import type { TranslationHandle } from './core/translation';
 
 type Implementation = typeof import('./implementation');
 
+const RETRY_MS = 30_000;
 const [implementation, setImplementation] = createSignal<Implementation>();
+// A failed chunk load asks the waiting messages to try again later.
+const [retries, setRetries] = createSignal(0);
 let requested = false;
 
-/** Whether the feature module has loaded; it never does while the flag is off. */
-export const translationFeatureLoaded = () => implementation() !== undefined;
+/** Whether the feature module was asked for; it never is while the flag is off. */
+export const translationFeatureRequested = () => requested;
 
 function loadImplementation() {
   if (requested) return;
   requested = true;
   import('./implementation').then(
     (module) => setImplementation(() => module),
-    () => {
-      requested = false;
-    }
+    () =>
+      setTimeout(() => {
+        requested = false;
+        setRetries((count) => count + 1);
+      }, RETRY_MS)
   );
 }
 
@@ -46,13 +51,15 @@ function whenEnabled<T>(
   enabled: Accessor<boolean>,
   create: (loaded: Implementation) => T
 ): Accessor<T | undefined> {
+  const eligible = createMemo(enabled);
   const active = createMemo(() => {
-    if (!enabled()) return;
+    if (!eligible()) return;
     const flag = useFeatureFlag(enableMessageTranslation);
     return createMemo(() => {
       if (!flag().enabled) return;
       const loaded = implementation();
       if (!loaded) {
+        retries();
         loadImplementation();
         return;
       }
