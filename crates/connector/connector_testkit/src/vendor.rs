@@ -116,9 +116,15 @@
 //! unauthenticated POST with
 //! 401 `WWW-Authenticate: Bearer resource_metadata="<url>", scope="mcp:read"`;
 //! the metadata is at `/.well-known/oauth-protected-resource<server path>`
-//! only, naming the server URL as `resource` (no trailing slash for a root
-//! URL) and `https://auth.<server host>` as its authorization server, whose
-//! metadata is at `/.well-known/oauth-authorization-server`. `resource` is
+//! only, naming the server URL as `resource` (a server named by URL without
+//! the trailing slash of a root URL; a catalog server exactly as `url`
+//! serializes it, as Macro Connect sent it) and `https://auth.<server host>`
+//! as its authorization server, whose metadata is at
+//! `/.well-known/oauth-authorization-server`. A catalog server whose host
+//! has a placeholder (`{subdomain}.zendesk.com`) is one server per account
+//! (the connect page asks the placeholder first, typed as the account's
+//! config value) with one authorization server, `https://auth.<the host's
+//! fixed labels>`; authorize must name the consenting account's server. `resource` is
 //! required, exactly, on authorize (else the callback carries
 //! `error=invalid_target`), token and refresh requests (else 400
 //! `invalid_target`). DCR: `POST /register`, JSON, `redirect_uris` all https,

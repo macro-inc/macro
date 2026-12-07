@@ -19,9 +19,8 @@
 //! Parameters are compared byte for byte, encoded, in any order: Connect
 //! itself used two orders (its REST flow and rmcp's).
 //!
-//! Red until `connector_core` implements the connect pipeline; also red for
-//! the definitions the fake vendor can't play yet (own-client MCP servers,
-//! Zendesk's per-account server).
+//! Zendesk's per-account server was recorded for one account; its vendor
+//! gives alice that account's subdomain.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -393,9 +392,8 @@ async fn authorize_urls_equal_connects_on_every_host() {
 }
 
 /// What a vendor holds, alone: the authorize endpoint, `client_id` and
-/// `redirect_uri`. This stays green when only the scopes or `resource`
-/// drift (connector-mcp picks MCP scopes and `resource` from discovery, by
-/// design; GAPS.md), which the test above reports.
+/// `redirect_uri`, so a drift in the scopes or `resource` alone is told
+/// apart from one in what the vendor holds.
 #[tokio::test]
 async fn the_parts_vendors_hold_equal_connects_on_every_host() {
     each_golden(

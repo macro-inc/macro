@@ -32,12 +32,10 @@ vendors hold. Group guide: [`connector`](../AGENTS.md).
   connector-mcp); a new one is agreed there first.
 - New identify endpoints and API bases need a vendor-docs source in a
   comment.
-- Every definition passes its journey and goldens except the ones MCP
-  authorization still owes (connector-mcp); the parse, map and
-  `fixture_check_*` tests stay green.
+- Every definition passes its journey and its goldens; keep it so.
 
 ## Checks
 
-- `cargo test -p connector_defs` (parse, map and fixture checks green)
+- `cargo test -p connector_defs` (all green)
 - `python3 -I fixtures/authorize/generate.py ~/macro-connect 30d466b`
   leaves `git diff` empty
