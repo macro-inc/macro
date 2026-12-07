@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
       _handle: unknown,
       notice: {
         restored?: () => void;
+        failed?: () => void;
         onQueuedRestore?: (settled: Promise<boolean>) => void;
       }
     ) => notice.restored?.()
@@ -144,6 +145,47 @@ describe('makeDeleteAction.execute', () => {
         expect.anything()
       );
       expect(onDeleted).toHaveBeenCalledWith([email]);
+    });
+
+    it('lets Back reach the threads again once Undo restores them, not when it fails', async () => {
+      mocks.splitManager = {};
+      const releaseHistory = vi.fn();
+      const pressUndo = async (outcome: 'restored' | 'failed') => {
+        mocks.removeHistory.mockReturnValueOnce(releaseHistory);
+        mocks.undoTrashWithNotice.mockImplementationOnce(
+          async (_handle, notice) => notice[outcome]?.()
+        );
+        await execute([email]);
+        (
+          mocks.success.mock.calls.at(-1)![1] as {
+            actions: { onClick: () => void }[];
+          }
+        ).actions[0].onClick();
+        await Promise.resolve();
+      };
+
+      await pressUndo('failed');
+      expect(releaseHistory).not.toHaveBeenCalled();
+      await pressUndo('restored');
+      expect(releaseHistory).toHaveBeenCalledOnce();
+    });
+
+    it('lets Back reach the threads again when the Trash fails', async () => {
+      mocks.splitManager = {};
+      const releaseHistory = vi.fn();
+      mocks.removeHistory.mockReturnValueOnce(releaseHistory);
+      let refuse!: (error: Error) => void;
+      mocks.trashEmails.mockReturnValueOnce({
+        done: new Promise<void>((_, reject) => {
+          refuse = reject;
+        }),
+        undo: vi.fn(),
+      });
+
+      await execute([email]);
+      expect(releaseHistory).not.toHaveBeenCalled();
+      refuse(new Error('refused'));
+      await vi.waitFor(() => expect(releaseHistory).toHaveBeenCalledOnce());
     });
 
     it('drops trashed threads from split history', async () => {

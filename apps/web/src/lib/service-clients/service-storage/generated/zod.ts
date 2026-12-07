@@ -88013,7 +88013,11 @@ export const passwordsAgentSearchResponse = zod
                 grantPermission: zod
                   .union([
                     zod.null(),
-                    zod.enum(['view', 'edit']).describe('Grant capability.'),
+                    zod
+                      .enum(['view', 'edit'])
+                      .describe(
+                        'Grant capability; stored and sent as its snake_case name.'
+                      ),
                   ])
                   .optional(),
                 pendingRequestId: zod
@@ -88247,7 +88251,11 @@ export const passwordsAgentCreateResponse = zod
             grantPermission: zod
               .union([
                 zod.null(),
-                zod.enum(['view', 'edit']).describe('Grant capability.'),
+                zod
+                  .enum(['view', 'edit'])
+                  .describe(
+                    'Grant capability; stored and sent as its snake_case name.'
+                  ),
               ])
               .optional(),
             pendingRequestId: zod
@@ -88498,7 +88506,11 @@ export const passwordsAgentUpdateResponse = zod
             grantPermission: zod
               .union([
                 zod.null(),
-                zod.enum(['view', 'edit']).describe('Grant capability.'),
+                zod
+                  .enum(['view', 'edit'])
+                  .describe(
+                    'Grant capability; stored and sent as its snake_case name.'
+                  ),
               ])
               .optional(),
             pendingRequestId: zod
@@ -88606,7 +88618,9 @@ export const passwordsAgentRequestAccessHeader = zod.object({
 
 export const passwordsAgentRequestAccessBody = zod
   .object({
-    permission: zod.enum(['view', 'edit']).describe('Grant capability.'),
+    permission: zod
+      .enum(['view', 'edit'])
+      .describe('Grant capability; stored and sent as its snake_case name.'),
   })
   .describe('Access request body.');
 
@@ -88623,7 +88637,11 @@ export const passwordsAgentRequestAccessResponse = zod
         grantPermission: zod
           .union([
             zod.null(),
-            zod.enum(['view', 'edit']).describe('Grant capability.'),
+            zod
+              .enum(['view', 'edit'])
+              .describe(
+                'Grant capability; stored and sent as its snake_case name.'
+              ),
           ])
           .optional(),
         pendingRequestId: zod
@@ -88651,7 +88669,11 @@ export const passwordsAgentRequestAccessResponse = zod
     permission: zod
       .union([
         zod.null(),
-        zod.enum(['view', 'edit']).describe('Grant capability.'),
+        zod
+          .enum(['view', 'edit'])
+          .describe(
+            'Grant capability; stored and sent as its snake_case name.'
+          ),
       ])
       .optional(),
     requestId: zod
@@ -88691,7 +88713,11 @@ export const passwordsAgentMyRequestResponse = zod
         grantPermission: zod
           .union([
             zod.null(),
-            zod.enum(['view', 'edit']).describe('Grant capability.'),
+            zod
+              .enum(['view', 'edit'])
+              .describe(
+                'Grant capability; stored and sent as its snake_case name.'
+              ),
           ])
           .optional(),
         pendingRequestId: zod
@@ -88719,7 +88745,11 @@ export const passwordsAgentMyRequestResponse = zod
     permission: zod
       .union([
         zod.null(),
-        zod.enum(['view', 'edit']).describe('Grant capability.'),
+        zod
+          .enum(['view', 'edit'])
+          .describe(
+            'Grant capability; stored and sent as its snake_case name.'
+          ),
       ])
       .optional(),
     requestId: zod
@@ -89105,7 +89135,11 @@ export const passwordsAgentAccessRequestsResponse = zod
                 grantPermission: zod
                   .union([
                     zod.null(),
-                    zod.enum(['view', 'edit']).describe('Grant capability.'),
+                    zod
+                      .enum(['view', 'edit'])
+                      .describe(
+                        'Grant capability; stored and sent as its snake_case name.'
+                      ),
                   ])
                   .optional(),
                 pendingRequestId: zod
@@ -89139,7 +89173,11 @@ export const passwordsAgentAccessRequestsResponse = zod
             permission: zod
               .union([
                 zod.null(),
-                zod.enum(['view', 'edit']).describe('Grant capability.'),
+                zod
+                  .enum(['view', 'edit'])
+                  .describe(
+                    'Grant capability; stored and sent as its snake_case name.'
+                  ),
               ])
               .optional(),
             requestId: zod
@@ -90811,7 +90849,11 @@ export const passwordsAgentResolveRequestBody = zod
     zod
       .object({
         decision: zod.enum(['approve']),
-        permission: zod.enum(['view', 'edit']).describe('Grant capability.'),
+        permission: zod
+          .enum(['view', 'edit'])
+          .describe(
+            'Grant capability; stored and sent as its snake_case name.'
+          ),
         revision: zod
           .number()
           .describe('Request revision observed by the reviewer.'),
@@ -90841,7 +90883,11 @@ export const passwordsAgentResolveRequestResponse = zod
         grantPermission: zod
           .union([
             zod.null(),
-            zod.enum(['view', 'edit']).describe('Grant capability.'),
+            zod
+              .enum(['view', 'edit'])
+              .describe(
+                'Grant capability; stored and sent as its snake_case name.'
+              ),
           ])
           .optional(),
         pendingRequestId: zod
@@ -90869,7 +90915,11 @@ export const passwordsAgentResolveRequestResponse = zod
     permission: zod
       .union([
         zod.null(),
-        zod.enum(['view', 'edit']).describe('Grant capability.'),
+        zod
+          .enum(['view', 'edit'])
+          .describe(
+            'Grant capability; stored and sent as its snake_case name.'
+          ),
       ])
       .optional(),
     requestId: zod
@@ -90919,7 +90969,11 @@ export const passwordsAgentRevokeResponse = zod
     grantPermission: zod
       .union([
         zod.null(),
-        zod.enum(['view', 'edit']).describe('Grant capability.'),
+        zod
+          .enum(['view', 'edit'])
+          .describe(
+            'Grant capability; stored and sent as its snake_case name.'
+          ),
       ])
       .optional(),
     pendingRequestId: zod
@@ -91148,7 +91202,9 @@ export const passwordsGrantsResponseItem = zod
       .describe(
         'Grant recipient category. Agent grants are managed only through the agent\naccess routes and never appear in, or count toward, human sharing.'
       ),
-    permission: zod.enum(['view', 'edit']).describe('Grant capability.'),
+    permission: zod
+      .enum(['view', 'edit'])
+      .describe('Grant capability; stored and sent as its snake_case name.'),
   })
   .describe('Explicit grant within a team vault.');
 export const passwordsGrantsResponse = zod.array(passwordsGrantsResponseItem);
@@ -91181,7 +91237,9 @@ export const passwordsShareBody = zod
               ),
             permission: zod
               .enum(['view', 'edit'])
-              .describe('Grant capability.'),
+              .describe(
+                'Grant capability; stored and sent as its snake_case name.'
+              ),
           })
           .describe('Explicit grant within a team vault.')
       )

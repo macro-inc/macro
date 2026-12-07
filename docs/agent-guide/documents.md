@@ -1773,6 +1773,9 @@ stay.
 | Start or end of the text (while typing) | Ctrl+Home, Ctrl+End | Cmd+Up, Cmd+Down |
 | Show tabs only | Ctrl+F1 | Ctrl+F1 |
 
+When a caret shortcut is waiting for typed text to lay out, a later click or
+drag takes precedence.
+
 **KeyTips** (Windows and Linux; PowerPoint for Mac has none, and Option is a
 typing key there). Tap Alt or press F10, and each ribbon tab
 shows its letter (`pptx-keytips`, badges `[data-keytip]`): H Home, N Insert,

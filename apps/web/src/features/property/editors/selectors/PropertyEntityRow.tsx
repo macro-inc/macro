@@ -11,7 +11,7 @@ import {
   useItemIdentityQuery,
 } from '@queries/preview';
 import { InlineCheckbox } from '@ui';
-import { createEffect, createMemo, Show } from 'solid-js';
+import { createEffect, createMemo, type JSX, Show } from 'solid-js';
 import type { CombinedEntity } from './entityUtils';
 import { OptionCheckBox } from './OptionCheckBox';
 
@@ -61,6 +61,8 @@ export function PropertyEntityRow(props: {
   multiselect: boolean;
   visibleCheckboxes?: boolean;
   inSheet: boolean;
+  /** A status mark after the name. */
+  accessory?: JSX.Element;
   dependencyTask?: boolean;
   onToggle: () => void;
   onMouseEnter: () => void;
@@ -91,7 +93,7 @@ export function PropertyEntityRow(props: {
   return (
     <>
       <Show when={props.divider}>
-        <div class="my-1 border-t border-edge-muted" />
+        <div class="my-1 border-t border-edge-divider" />
       </Show>
       <Show when={props.heading}>
         {(heading) => (
@@ -203,6 +205,7 @@ export function PropertyEntityRow(props: {
               </Show>
             </Show>
           </span>
+          {props.accessory}
           <Show when={isBotPrincipalId(props.entity.id)}>
             <span class="shrink-0 text-xs text-ink-muted">Agent</span>
           </Show>
@@ -227,6 +230,7 @@ export type AddressRow = {
 export function PropertyAddressRow(props: {
   row: AddressRow;
   multiselect: boolean;
+  visibleCheckboxes?: boolean;
   highlighted: boolean;
   onMouseEnter: () => void;
 }) {
@@ -241,7 +245,11 @@ export function PropertyAddressRow(props: {
     >
       <Show when={props.multiselect && props.row.checkbox}>
         <div class="shrink-0">
-          <OptionCheckBox checked={false} multiselect />
+          <OptionCheckBox
+            checked={false}
+            multiselect
+            visible={props.visibleCheckboxes}
+          />
         </div>
       </Show>
       <div class="flex items-center gap-2 flex-1 min-w-0">
