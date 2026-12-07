@@ -88,7 +88,12 @@ impl Cleanup for CleanupFixture {
     }
 
     async fn purge_team_vault(&self, team_id: Uuid) -> Result<(), Self::Error> {
-        let (expected_team, result) = self.0.lock().unwrap().pop_front().expect("unexpected vault purge");
+        let (expected_team, result) = self
+            .0
+            .lock()
+            .unwrap()
+            .pop_front()
+            .expect("unexpected vault purge");
         assert_eq!(team_id, expected_team);
         result
     }
@@ -134,8 +139,14 @@ async fn empty_team_skips_disabled_vault_rpc_but_existing_state_requires_acknowl
     repository.close_team(TeamId(team)).await.unwrap();
     use document_storage_rpc::{ErrorCode, ErrorResponse};
     for answer in [
-        Err(ErrorResponse { code: ErrorCode::Internal, message: "rejected" }),
-        Err(ErrorResponse { code: ErrorCode::VaultUnavailable, message: "provider unavailable" }),
+        Err(ErrorResponse {
+            code: ErrorCode::Internal,
+            message: "rejected",
+        }),
+        Err(ErrorResponse {
+            code: ErrorCode::VaultUnavailable,
+            message: "provider unavailable",
+        }),
         Ok(()),
     ] {
         let acknowledged = answer.is_ok();

@@ -26,8 +26,7 @@ use secretsmanager_client::SecretManager;
 use service_urls::AppServiceUrl;
 use service_urls::{
     ConnectionGatewayUrl, DocumentStorageServiceRpcIdentity, DocumentStorageServiceRpcUrl,
-    EmailServiceUrl, GoogleOauthAuthorizationUrl,
-    StaticFilePublicUrl, StaticFileServiceUrl,
+    EmailServiceUrl, GoogleOauthAuthorizationUrl, StaticFilePublicUrl, StaticFileServiceUrl,
 };
 use sqlx::postgres::PgPoolOptions;
 use static_file_service_client::StaticFileServiceClient;
@@ -300,16 +299,19 @@ async fn run_server() -> anyhow::Result<()> {
     let static_file_public_url = StaticFilePublicUrl::new()?.to_string();
     let google_authorization_url = url::Url::parse(GoogleOauthAuthorizationUrl::new()?.as_str())
         .context("Google OAuth authorization URL is not a URL")?;
+    let rpc_credentials = macro_rpc::tls::InternalRpcCredentials::load()
+        .context("could not load internal RPC credentials")?;
     let document_storage_rpc = DssRpcClient::new(&macro_rpc::client::Endpoint {
         url: DocumentStorageServiceRpcUrl::new()?.to_string(),
         connect_timeout: std::time::Duration::from_secs(5),
         credentials: macro_rpc::client::Credentials::CaSigned {
-            ca_bundle_pem: config.internal_rpc_ca_bundle.as_ref().to_owned(),
-            certificate_pem: config.internal_rpc_certificate.as_ref().to_owned(),
-            key_pem: config.internal_rpc_private_key.as_ref().to_owned().into(),
+            ca_bundle_pem: rpc_credentials.ca_bundle_pem,
+            certificate_pem: rpc_credentials.certificate_pem,
+            key_pem: rpc_credentials.private_key_pem,
             server_identity: DocumentStorageServiceRpcIdentity::new()?.to_string(),
         },
-    }).context("failed to configure document storage RPC client")?;
+    })
+    .context("failed to configure document storage RPC client")?;
 
     let email_service_client =
         email_outbound::EmailServiceHttpClient::new(EmailServiceUrl::new()?.to_string());

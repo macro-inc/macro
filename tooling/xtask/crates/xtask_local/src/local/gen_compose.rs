@@ -183,6 +183,12 @@ pub fn generate(
         {
             environment.extend(credentials.env());
         }
+        if svc.compose_name == "authentication-service" {
+            environment.push((
+                "OVERRIDE_DOCUMENT_STORAGE_SERVICE_RPC_URL",
+                "https://document-storage-service:8447",
+            ));
+        }
         let pubsub_workers_env = microsoft_emulator::pubsub_workers_env(instance);
         if sidecars.outlook_emulator && svc.compose_name == microsoft_emulator::PUBSUB_WORKERS {
             environment.extend(
