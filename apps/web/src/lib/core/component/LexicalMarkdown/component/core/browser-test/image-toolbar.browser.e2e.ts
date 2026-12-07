@@ -158,3 +158,52 @@ test('the image toolbar is reachable from the keyboard', async ({
   await expect(area).toHaveCount(0);
   expect(await savedMarkdown(page)).not.toMatch(/"crop"/);
 });
+
+test('a read-only image reaches its toolbar from the keyboard', async ({
+  page,
+}, testInfo) => {
+  test.skip(testInfo.project.name !== 'desktop', 'Keyboard path on desktop.');
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  const { image } = await openFixture(page);
+  const toolbar = page.getByRole('toolbar', { name: 'Image' });
+
+  // The document turns read-only after the image mounted, and back and forth.
+  const lock = page.getByRole('button', { name: 'Make read-only' });
+  const unlock = page.getByRole('button', { name: 'Make editable' });
+  await lock.click();
+  await unlock.click();
+  await lock.click();
+  await unlock.click();
+  await lock.click();
+  await expect(toolbar).toHaveCount(0);
+
+  // Shift+Tab back from the button after the document lands on the image,
+  // which shows the toolbar without editing actions.
+  await page.getByRole('button', { name: 'Insert image' }).focus();
+  await page.keyboard.press('Shift+Tab');
+  const frame = page.getByRole('group', { name: 'Chart' });
+  await expect(frame).toBeFocused();
+  await expect(toolbar).toBeVisible();
+  await expect(toolbar.getByRole('button', { name: 'Crop' })).toHaveCount(0);
+
+  // Tab enters the toolbar, Escape returns to the image.
+  await page.keyboard.press('Tab');
+  await expect(toolbar.getByRole('button').first()).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(frame).toBeFocused();
+
+  // Enter opens the image larger and closing it returns to the image;
+  // leaving the image hides the toolbar.
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await expect(async () => {
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 1000 });
+  }).toPass();
+  await expect(frame).toBeFocused();
+  await page.getByRole('heading', { name: 'Image toolbar' }).click();
+  await expect(toolbar).toHaveCount(0);
+  await expect(image).toBeVisible();
+  expect(errors).toEqual([]);
+});
