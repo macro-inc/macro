@@ -16,7 +16,7 @@ import {
   type CalendarGridTaskDues,
 } from '../components/CalendarGrid';
 import { useCalendarOccurrenceData } from '../hooks/use-calendar-occurrence-data';
-import type { CalendarGridPeriodView } from '../types';
+import type { CalendarGridPeriodView, CalendarSource } from '../types';
 
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
 
@@ -67,11 +67,30 @@ const TASK_DUES: CalendarGridTaskDues | undefined =
 // opened and the moves the grid asked to save instead of saving them.
 const DRAG = params.get('drag') === '1';
 
+// The events' calendar, with the inbox address meetings are read against, as
+// the calendar page passes it. Only for `?drag=1`, so other views keep the
+// default calendar.
+const DRAG_SOURCES = new Map<string, CalendarSource>([
+  [
+    'calendar-1',
+    {
+      id: 'calendar-1',
+      name: 'Calendar',
+      color: 'blue',
+      emailAddress: 'viewer@example.com',
+      isPrimary: true,
+    },
+  ],
+]);
+
 function Fixture() {
   const [range, setRange] = createSignal<CalendarOccurrenceQueryRange>();
   const [opened, setOpened] = createSignal<string[]>([]);
   const [moved, setMoved] = createSignal<string[]>([]);
-  const data = useCalendarOccurrenceData({ range });
+  const data = useCalendarOccurrenceData({
+    range,
+    sourceById: DRAG ? () => DRAG_SOURCES : undefined,
+  });
   const settings = {
     initialView: VIEW,
     showDayHeaders: true,

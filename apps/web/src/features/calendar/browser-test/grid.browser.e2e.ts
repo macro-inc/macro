@@ -393,9 +393,9 @@ const readOnlyWeekly = () => {
   return item;
 };
 
-// Tuesday 13:00 to 14:00, New York time: a weekly meeting that reached the
-// viewer through a group address, so it lists no row of theirs and they may
-// do nothing with it.
+// Tuesday 13:00 to 14:00, New York time: someone else's weekly meeting that
+// reached the calendar's inbox through a group address, so it lists no row of
+// the inbox's and the viewer may do nothing with it.
 const groupWeekly = () => {
   const item = organizedEvent({
     id: 'event-group-weekly',
@@ -405,6 +405,15 @@ const groupWeekly = () => {
     recurrenceLines: ['RRULE:FREQ=WEEKLY'],
   });
   item.event.organizerEmail = 'alex@example.com';
+  item.event.attendees = ['alex@example.com', 'team@example.com'].map(
+    (email, index) => ({
+      email,
+      isOrganizer: index === 0,
+      isOptional: false,
+      isSelf: false,
+      responseStatus: 'accepted',
+    })
+  );
   item.event.viewerCan = {
     editDetails: false,
     inviteGuests: false,
