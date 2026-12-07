@@ -43,8 +43,10 @@ does instead. Decisions marked *(manager)* came from `connector-build`.
     `GET /v1/oauth/clients/{partition}/client-metadata.json` on that host
     with Connect's document: `client_id` = that URL, `redirect_uris` = the
     host's shared `/v1/oauth/callback`, the rest as the shared document
-    (services/connect_api/src/main.rs `partition_client_metadata`). Refresh
-    sends that URL as `client_id`, so it goes in the connection's config.
+    (services/connect_api/src/main.rs `partition_client_metadata`). The
+    core serves it for each partition in `ServiceConfig.cimd_partitions`
+    (Macro's, set at deploy). Refresh sends that URL as `client_id`, so it
+    goes in the connection's config.
     `{partition}` is 32 lowercase hex digits, the first 16 bytes of
     SHA-256(`connect-oauth-client:<customer id>`) (domain/oauth.rs
     `client_partition`); for Macro's grants, Macro's customer ID.
@@ -54,23 +56,11 @@ does instead. Decisions marked *(manager)* came from `connector-build`.
     the registration itself (client ID and secret, by issuer) in the
     `ClientRegistry`; the callback path is needed only to authorize again on
     that registration, which new consents don't do.
-- **MCP scopes and `resource`** (connector-mcp, by design, MCP 2026-07-28):
-  scope = the 401 challenge's, else the resource metadata's
-  `scopes_supported`, plus `offline_access` when the authorization server
-  lists it, plus the definition's; `resource` = the resource metadata's
-  string. Connect sent the registry's scopes, else `offline_access` alone,
-  and `resource` = the server URL as url::Url writes it. So the full-URL
-  golden (`authorize_urls_equal_connects_on_every_host`) is expected to
-  differ, while the vendor-held parts (endpoint, `client_id`,
-  `redirect_uri`) still match:
-  - scopes Connect never asked for, from `scopes_supported`: apify (1),
-    apollo (72), calendly (3), clickup (2), confluence and jira (40),
-    notion (1), posthog (156), quo (9), sentry (5), stripe (1), supabase
-    (13), todoist (1); and beyond Connect's `offline_access`: attio (3),
-    cloudflare (2), netlify (4);
-  - `resource`: airtable (metadata `https://mcp.airtable.com`, Connect
-    `https://mcp.airtable.com/mcp`), apify and stripe (no trailing slash in
-    the metadata; Connect sent one).
+- **MCP scopes and `resource`** *(manager)*: solved. Catalog MCP servers
+  send exactly Connect's scopes (the definition's, else `offline_access`
+  alone when the authorization server lists it) and `resource` (the server
+  URL as url::Url writes it), so `authorize_urls_equal_connects_on_every_host`
+  matches Connect byte for byte on every host.
 - **Own-client MCP servers** (`oauth2_code` + `api.mcp_endpoint`, Nango's
   shape for `hubspot-mcp`, `meta-mcp`): `google-*-mcp` (10), `github-mcp`,
   `hubspot-mcp`, `dropbox-mcp`, `pipedrive-mcp`, `meta-mcp`. Each sends
@@ -88,8 +78,11 @@ does instead. Decisions marked *(manager)* came from `connector-build`.
   with an MCP-bound one. HubSpot's MCP auth app tokens: undocumented for
   `api.hubapi.com`, so none.
 - **Keep-alive**: Netlify's refresh tokens die after 7 idle days
-  (`refresh_token_expires_in`); Connect refreshed idle grants every minute.
-  The definition has no field for it; the service needs a sweep.
+  (`refresh_token_expires_in`); Connect refreshed idle grants by that
+  deadline. The core's sweep (`Housekeeping::refresh_due`) refreshes tokens
+  whose access token nears expiry, which keeps the chain alive only while
+  the sweep runs more often than the refresh token's idle limit; the
+  definition has no field for a refresh-token deadline.
 - **Google identify**: `GET /oauth2/v3/userinfo` gives `sub`; the grants
   hold `openid` but not `email` (adding it would change the consent Google
   verified), so the label is usually the account ID.

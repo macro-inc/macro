@@ -2,9 +2,9 @@
 //! runs the conformance journey against a vendor built from itself, the way
 //! `connector_testkit/tests/definitions.rs` runs its fixture definitions.
 //!
-//! The catalog and the pipelines are `todo!()` until `connector_core` lands
-//! them, so the catalog and journey tests are red until then; the parse and
-//! map tests are green now.
+//! All green: every definition parses, maps from a Connect row, passes the
+//! catalog's check, and passes its journey (own-client MCP servers,
+//! Zendesk's per-account server and every hook included).
 
 use std::collections::BTreeSet;
 use std::sync::Arc;
