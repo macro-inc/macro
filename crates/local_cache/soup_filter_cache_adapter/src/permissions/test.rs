@@ -568,8 +568,19 @@ fn a_cold_device_with_an_unreadable_queued_write_still_completes_a_denial() {
             .await
             .unwrap();
         queue_draft_save(&mut engine).await;
+        let mut original_requests = engine
+            .storage()
+            .load_mutation_queue()
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|entry| (entry.id, entry.mutation.request))
+            .collect::<Vec<_>>();
         let mut storage = engine.into_storage();
-        storage.enqueue_mutation(unreadable_write()).await.unwrap();
+        let unreadable = unreadable_write();
+        let original_request = unreadable.mutation.request.clone();
+        let unreadable_id = storage.enqueue_mutation(unreadable).await.unwrap();
+        original_requests.push((unreadable_id, original_request));
         storage.try_close().unwrap();
 
         // The next start: nothing has hydrated the queue yet, and it cannot.
@@ -614,7 +625,7 @@ fn a_cold_device_with_an_unreadable_queued_write_still_completes_a_denial() {
         // Both commands remain dispatchable after the cold denial, including
         // the command whose copied overlay could not be decoded.
         let mut sender = reopened.into_storage();
-        for expected in &queued {
+        for (expected_id, expected_request) in original_requests {
             let claimed = sender
                 .claim_next_mutation(cache_core::queue::MutationClaimRequest {
                     owner: "sender".into(),
@@ -624,8 +635,8 @@ fn a_cold_device_with_an_unreadable_queued_write_still_completes_a_denial() {
                 .await
                 .unwrap()
                 .expect("queued command remains sendable");
-            assert_eq!(claimed.queued.id, expected.id);
-            assert_eq!(claimed.queued.mutation.request, expected.mutation.request);
+            assert_eq!(claimed.queued.id, expected_id);
+            assert_eq!(claimed.queued.mutation.request, expected_request);
             sender
                 .complete_mutation(
                     claimed.queued.id,

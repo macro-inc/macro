@@ -946,15 +946,17 @@ A proven denial or loss/change of team scope clears all cached content in one
 `Durability::Durable` transaction with the new authority marker. It reuses the
 schema-reset clearing machinery: records, derived tables and sync lanes go;
 identity metadata and queued commands stay. Queued overlays retire without
-requiring their normalized payloads to decode. Invalid overlay source text
-becomes an empty overlay, so a corrupted copy cannot leave the cache half-closed.
+requiring their normalized payloads to decode. Readable identity and recovery
+fields survive malformed copied fields in the known source envelope. Unreadable
+source text becomes an empty overlay, so a corrupted copy cannot leave the cache
+half-closed.
 The request, retry state and authored recovery metadata remain dispatchable.
 
 The owner publishes the committed authority to every window. Each window
 announces a storage reset that preserves the queue, restarting backfill and
 other reset listeners without interrupting claimed writes. Page-side session
 and response-generation fences remain. TanStack snapshots retire except for
-the owner's privacy controls; unknown query families retire. A regrant keeps
-records fetched while denied. Activity feeds also discard their pushed rows,
+the owner's privacy controls; unknown query families retire. A same-team regrant
+keeps records fetched while denied; changing teams clears them. Activity feeds also discard their pushed rows,
 whose payloads can contain CRM merge names outside the query cache. Older native binaries retain selective retirement
 until a store update; the OTA web bundle uses the same IPC contract.

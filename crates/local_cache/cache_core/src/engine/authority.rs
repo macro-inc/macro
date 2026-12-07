@@ -356,7 +356,9 @@ impl<S: Storage> Engine<S> {
         // A running sync read its pages under the old access: it must write
         // none of them, even one begun before the cache had an authority.
         self.reset_epoch = Uuid::now_v7();
-        self.sync_fence.forget_all();
+        // The account is unchanged. Keep recent edit fences so a new run
+        // reading a lagging replica cannot undo an edit refetched after the
+        // clear; their normal expiry and completed-run release still apply.
         let affected_ops = self.deps.all_ops();
         self.advance_revision()?;
         Ok(AuthorityTransition {

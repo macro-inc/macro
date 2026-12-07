@@ -1431,8 +1431,8 @@ native CRM without waiting for a network proof.
 A proven denial or team change clears every cached record and derived table in
 one durable transaction with the new ready policy and generation. Identity
 metadata and queued commands survive; copied overlays retire without decoding
-queued request or normalized-update blobs. A failed transaction leaves the prior
-cache and authority intact. Legacy incomplete markers from selective retirement
+queued request or normalized-update blobs. A definite rollback leaves the prior cache and authority intact. An uncertain
+COMMIT or durable WAL flush outcome requires storage recovery. Legacy incomplete markers from selective retirement
 finish through this clear before cached content is returned. Initial allowed or
 team-less proofs preserve offline data and the existing generation. A same-team
 regrant keeps data fetched while denied; an unchanged ready policy needs no owner
