@@ -7708,7 +7708,24 @@ name = "connector_outbound"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "bytes",
  "connector_core",
+ "connector_testkit",
+ "egress_guard",
+ "flate2",
+ "futures",
+ "hickory-resolver",
+ "http 1.4.0",
+ "http-body-util",
+ "hyper 1.9.0",
+ "hyper-util",
+ "reqwest 0.13.4",
+ "rustls",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-rustls",
+ "tracing",
+ "url",
  "workspace-hack",
 ]
 

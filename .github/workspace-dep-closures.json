@@ -9484,6 +9484,7 @@
       "crates/connector/connector",
       "crates/connector/connector/core",
       "crates/connector/connector/outbound",
+      "crates/platform/http/egress_guard",
       "crates/types/ids/macro_user_id",
       "crates/types/primitives/cowlike",
       "crates/workspace_hack"
