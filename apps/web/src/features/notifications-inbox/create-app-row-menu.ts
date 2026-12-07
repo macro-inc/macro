@@ -107,8 +107,8 @@ export function createAppRowMenu(entity: Accessor<EntityData>): InboxRowMenu {
       );
     },
     canOpenInNewTab,
-    hasLink: hasNotificationLink,
-    copyLink: copyNotificationLink,
+    hasLink: (notification) => hasNotificationLink(notification, entity()),
+    copyLink: (notification) => copyNotificationLink(notification, entity()),
     markEmailRead: async (threadId) => {
       const marked = await ResultAsync.fromPromise(
         markEmailThreadSeen({ threadId, unread: true }),

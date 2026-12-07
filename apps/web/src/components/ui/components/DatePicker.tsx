@@ -14,7 +14,7 @@ import { cn } from '../utils/classname';
 import { formatDateValue, parseDateValue } from '../utils/date';
 import { Button } from './Button';
 import { Calendar } from './Calendar';
-import { type InputSize, inputClasses } from './Input';
+import { type InputSize, type InputVariant, inputClasses } from './Input';
 import { MenuLayer } from './Layer';
 
 export type DatePickerProps = Omit<
@@ -30,6 +30,8 @@ export type DatePickerProps = Omit<
   required?: boolean;
   placeholder?: string;
   size?: InputSize;
+  /** The field's look: an outlined field (default) or a filled value field. */
+  variant?: InputVariant;
 };
 
 /**
@@ -48,6 +50,7 @@ export function DatePicker(props: DatePickerProps) {
     'required',
     'placeholder',
     'size',
+    'variant',
     'class',
     'disabled',
     'name',
@@ -118,6 +121,7 @@ export function DatePicker(props: DatePickerProps) {
           .filter(Boolean)
           .join(' ')}
         class={inputClasses({
+          variant: local.variant,
           size: local.size,
           class: cn(
             'flex items-center justify-between gap-2 text-left font-normal',

@@ -576,7 +576,7 @@ current-user hook, or display resolvers.
 | Query adapters | `createRoot` with a fake client; dispose roots after each test | Request variables, enabled gates, decoding, cursors, cache behavior, source lifecycle |
 | Primitives | `createRoot` with fake feature sources and controlled domain data/status | Loading/error/ready decisions, grouping, background failures, pagination actions, changing inputs |
 | `@ui` primitives / stateful controls | Unmocked `.test.tsx` (zero `vi.mock()`) when DOM-event logic cannot live in pure TS | Accessible states, keyboard/focus transitions, emitted callbacks |
-| Composed views / host integration | Backend-free Playwright `browser-test/` over fake context (see FE-55) | Flag gates, mounting, layout/overflow, real mentions, navigation, focus/scroll behavior |
+| Composed views / host integration | CI-wired Playwright suite under `apps/web/tests/` or local-app verification (see FE-81) | Flag gates, mounting, layout/overflow, real mentions, navigation, focus/scroll behavior |
 
 The reference's
 [mock-context.ts](../../apps/web/src/features/activity/tests/mock-context.ts) supplies
@@ -600,12 +600,12 @@ available, or inspect and exercise the import boundary when migrating it.
 See [my-activity.test.ts](../../apps/web/src/features/activity/primitives/my-activity.test.ts)
 for feature data and capability behavior exercised through a fake context.
 
-The same fakes make whole-feature browser tests possible without a backend.
-`features/onboarding` and `features/auth` keep an in-memory fake of their context
-in `tests/` and a `browser-test/` fixture. The fixture mounts the real views over
-that fake, with no module aliasing, and persists the fake in sessionStorage so
-OAuth and checkout round trips are real page loads. CI runs both suites on every
-web PR through `just test-signup-browser`.
+Add composed UI tests to an existing CI-wired Playwright suite under
+`apps/web/tests/`. Use normal app entry points for full-app flows and explicit
+interfaces for controlled inputs. Keep feature-local HTML roots and E2E specs
+out of `apps/web/src/` and preserve the app's module graph in test Vite configs.
+Use `just run_local` or the `local-preview` skill to verify UI interactions
+that do not need a new automated test.
 
 For a frontend implementation change, run the relevant tests and checks from
 `apps/web` with dependencies installed:

@@ -1,6 +1,4 @@
 import {
-  dayTimeOptions,
-  endTimeOptions,
   matchTypedTime,
   parseTimeValue,
   type TimeOption,
@@ -25,6 +23,7 @@ import {
 import {
   changeDay,
   type DateField,
+  pickerTimeOptions,
   pickTime,
   type StartDue,
 } from '../../utils/start-due';
@@ -83,17 +82,9 @@ export function StartDueTimes(props: StartDueTimesProps) {
     return startOfDay(value() ?? other ?? new Date());
   };
 
-  const options = createMemo<TimeOption[]>(() => {
-    const { start, due, wholeDay } = props.dates;
-    if (props.field === 'due' && start && (!due || isSameDay(start, due))) {
-      const ends = endTimeOptions(format(start, 'HH:mm'), props.hour12);
-      // Beside a date without a time there is no length to label times with.
-      return wholeDay
-        ? ends.map((option) => ({ ...option, detail: undefined }))
-        : ends;
-    }
-    return dayTimeOptions(props.hour12);
-  });
+  const options = createMemo(() =>
+    pickerTimeOptions(props.dates, props.field, props.hour12)
+  );
 
   const optionAt = (option: TimeOption) =>
     addDays(anchorDay(), option.dayOffset);

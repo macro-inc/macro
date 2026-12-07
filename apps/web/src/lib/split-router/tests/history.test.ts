@@ -4,6 +4,7 @@ import { createBrowserHistory } from '../history/browser';
 import { createMemoryHistory } from '../history/memory';
 import {
   createForgottenEntries,
+  createShownLocations,
   readSlice,
   STATE_KEY,
   STEP_TIMEOUT_MS,
@@ -76,6 +77,142 @@ describe('forgotten entries', () => {
     forgotten.add(['e1']);
     expect(forgotten.shows(at('/a', 'e1'))).toBe(true);
     expect(forgotten.shows(at('/a', 'e2'))).toBe(false);
+  });
+
+  it('keeps an entry forgotten until every removal releases it', () => {
+    const forgotten = createForgottenEntries(window.sessionStorage);
+    const releaseFirst = forgotten.add(['e1']);
+    const releaseSecond = forgotten.add(['e1', 'e2']);
+
+    releaseSecond();
+    expect(forgotten.shows(at('/a', 'e1'))).toBe(true);
+    expect(forgotten.shows(at('/b', 'e2'))).toBe(false);
+    releaseSecond();
+    expect(forgotten.shows(at('/a', 'e1'))).toBe(true);
+
+    releaseFirst();
+    expect(forgotten.shows(at('/a', 'e1'))).toBe(false);
+  });
+
+  it('does not release an entry forgotten before a reload', () => {
+    createForgottenEntries(window.sessionStorage).add(['e1']);
+    const reloaded = createForgottenEntries(window.sessionStorage);
+    reloaded.add(['e1'])();
+
+    expect(reloaded.shows(at('/a', 'e1'))).toBe(true);
+    expect(
+      createForgottenEntries(window.sessionStorage).shows(at('/a', 'e1'))
+    ).toBe(true);
+  });
+
+  it('stops forgetting what it was told to, after a reload too', () => {
+    const forgotten = createForgottenEntries(window.sessionStorage);
+    const remember = forgotten.add(['e1', 'e2']);
+    forgotten.add(['e3']);
+
+    remember();
+    expect(forgotten.shows(at('/a', 'e1'))).toBe(false);
+    expect(forgotten.shows(at('/a', 'e3'))).toBe(true);
+    const reloaded = createForgottenEntries(window.sessionStorage);
+    expect(reloaded.shows(at('/a', 'e2'))).toBe(false);
+    expect(reloaded.shows(at('/a', 'e3'))).toBe(true);
+  });
+});
+
+describe('shown locations', () => {
+  it('keeps what each browser entry last showed through a reload, without pane state', () => {
+    const before = createShownLocations(window.sessionStorage);
+    before.add(
+      {
+        ...parseLocation('/mail'),
+        state: {
+          panes: [{ pane: 'p1' as PaneId, entry: 'e1', state: { scroll: 40 } }],
+        },
+      },
+      0
+    );
+    before.add(at('/drive', 'e2'), 1);
+    before.add(at('/mail/t1', 'e1'), 0);
+    before.add(parseLocation('/outside'), 2);
+
+    const reloaded = createShownLocations(window.sessionStorage);
+    expect(reloaded.list()).toEqual([at('/drive', 'e2'), at('/mail/t1', 'e1')]);
+  });
+
+  it('drops what a host entry showed once a replace overwrites it', () => {
+    const shown = createShownLocations(window.sessionStorage);
+    shown.add(at('/drive', 'e1'), 0);
+    shown.add(at('/mail', 'e2'), 1);
+    shown.add(at('/mail/t1', 'e3'), 1, at('/mail', 'e2'));
+
+    expect(createShownLocations(window.sessionStorage).list()).toEqual([
+      at('/drive', 'e1'),
+      at('/mail/t1', 'e3'),
+    ]);
+  });
+
+  it('drops the overwritten record when a replacement has no pane state', () => {
+    const shown = createShownLocations(window.sessionStorage);
+    shown.add(at('/mail', 'e1'), 0);
+    shown.add(at('/mail/t1', 'e2'), 1);
+    shown.add(parseLocation('/outside'), 1, at('/mail/t1', 'e2'));
+
+    expect(createShownLocations(window.sessionStorage).list()).toEqual([
+      at('/mail', 'e1'),
+    ]);
+  });
+
+  it('keeps another browser entry showing the same pane entry after a replace', () => {
+    const shown = createShownLocations(window.sessionStorage);
+    shown.add(at('/mail', 'e1'), 0);
+    shown.add(at('/mail/t1', 'e2'), 1);
+    shown.add(at('/mail', 'e1'), 1, at('/mail/t1', 'e2'));
+    shown.add(at('/drive', 'e3'), 1, at('/mail', 'e1'));
+
+    expect(createShownLocations(window.sessionStorage).list()).toEqual([
+      at('/mail', 'e1'),
+      at('/drive', 'e3'),
+    ]);
+  });
+
+  it('keeps entries from an earlier document when its history index restarts', () => {
+    createShownLocations(window.sessionStorage).add(at('/mail', 'e1'), 0);
+    const reloaded = createShownLocations(window.sessionStorage);
+    reloaded.add(at('/drive', 'e2'), 0);
+
+    expect(createShownLocations(window.sessionStorage).list()).toEqual([
+      at('/mail', 'e1'),
+      at('/drive', 'e2'),
+    ]);
+  });
+
+  it('keeps only the newest locations', () => {
+    const shown = createShownLocations(window.sessionStorage);
+    for (let entry = 0; entry <= 100; entry += 1) {
+      shown.add(at(`/md/${entry}`, `e${entry}`), entry);
+    }
+
+    const kept = createShownLocations(window.sessionStorage).list();
+    expect(kept).toHaveLength(100);
+    expect(kept[0]).toEqual(at('/md/1', 'e1'));
+    expect(kept.at(-1)).toEqual(at('/md/100', 'e100'));
+  });
+
+  it('starts over from a record it cannot read', () => {
+    window.sessionStorage.setItem(`${STATE_KEY}:shown`, '{');
+    expect(createShownLocations(window.sessionStorage).list()).toEqual([]);
+
+    window.sessionStorage.setItem(
+      `${STATE_KEY}:shown`,
+      JSON.stringify([
+        { index: 0, location: { path: '/mail' } },
+        { index: 1, location: at('/drive', 'e2') },
+        null,
+      ])
+    );
+    expect(createShownLocations(window.sessionStorage).list()).toEqual([
+      at('/drive', 'e2'),
+    ]);
   });
 });
 
@@ -274,6 +411,10 @@ describe('browser history', () => {
     expect(window.location.pathname).toBe('/app/projects');
     expect(readSlice(window.history.state)?.index).toBe(0);
     expect(changes).toEqual([]);
+    expect(createShownLocations(window.sessionStorage).list()).toEqual([
+      at('/projects', 'list'),
+      at('/projects', 'list'),
+    ]);
     history.write(at('/drive', 'drive'), { mode: 'push' });
     expect(readSlice(window.history.state)?.index).toBe(1);
     stop();
@@ -448,6 +589,29 @@ describe('Solid Router history', () => {
     dispose();
   });
 
+  it('remembers the entries Back and Forward land on, for after a reload', () => {
+    vi.useFakeTimers();
+    const router = createFakeSolidRouter('/app/home');
+    const writer = adapterFor(router);
+    writer.write(at('/home', 'e1'), { mode: 'replace' });
+    vi.runAllTimers();
+    writer.write(at('/project', 'e2'), { mode: 'push' });
+    vi.runAllTimers();
+    // As if the tab had shown them before it kept a record.
+    window.sessionStorage.clear();
+
+    const dispose = createRoot((dispose) => {
+      adapterFor(router).subscribe(() => {});
+      return dispose;
+    });
+    router.pop(-1);
+    router.pop(1);
+    dispose();
+
+    const reloaded = adapterFor(router).shown?.() ?? [];
+    expect(reloaded.map(({ path }) => path)).toEqual(['/home', '/project']);
+  });
+
   it('shows where Back started in a forgotten first entry nothing comes before', async () => {
     vi.useFakeTimers();
     const router = createFakeSolidRouter('/app/project');
@@ -534,6 +698,7 @@ describe('Solid Router history', () => {
       });
       expect(history.forget).toBeUndefined();
       expect(history.skip).toBeUndefined();
+      expect(history.shown).toBeUndefined();
 
       const back = router.pop(-1);
       expect(back.preventDefault).not.toHaveBeenCalled();
