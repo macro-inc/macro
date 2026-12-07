@@ -92,5 +92,6 @@ pub fn map_project_item(
         updated_at,
         deleted_at,
         parent_id,
+        initiative_id: None,
     })
 }
