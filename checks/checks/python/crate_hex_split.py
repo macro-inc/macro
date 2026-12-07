@@ -265,6 +265,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/search/source_items": "not_hexagonal",
     "crates/search/feeds/work_feed": ("no_inbound", "no_outbound"),
     "crates/platform/config/service_urls": "platform",
+    "crates/testing/agent_git_integration_tests": "testing",
     "crates/testing/agent_mailbox_fake_vendor": "testing",
     "crates/testing/backend_integration_tests": "testing",
     "crates/testing/capsolver_emulator": "testing",

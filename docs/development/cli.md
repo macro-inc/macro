@@ -1,6 +1,6 @@
 # Rust CLI development
 
-Use standard clap derive for command-line tools. The [pattern skill](../../.agents/skills/pattern-cli/SKILL.md) summarizes the rules. The [brain migrations CLI](../../crates/ai/teammates/agent_git/cli/src/bin/brain_migrations/main.rs) demonstrates explicit environment selection, typed arguments and stable read output.
+Use standard clap derive for command-line tools. The [pattern skill](../../.agents/skills/pattern-cli/SKILL.md) summarizes the rules. The [`teammates_admin brain-migrations` subcommand](../../tooling/teammates_admin/src/brain_migrations.rs) demonstrates explicit environment selection, typed arguments and stable read output.
 
 ## Place the code
 

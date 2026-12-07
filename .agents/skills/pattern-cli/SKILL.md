@@ -22,27 +22,30 @@ family/                     standalone-tool/src/
     src/bin/<name>/inbound.rs
 ```
 
+The [`teammates_admin brain-migrations` subcommand](../../../tooling/teammates_admin/src/brain_migrations.rs)
+reuses the operator CLI's explicit `--env` selection and typed exit codes.
+
 ```rust
-use clap::{Parser, Subcommand, ValueEnum};
 use std::path::PathBuf;
-
-#[derive(Parser)]
-struct Cli {
-    #[arg(long, value_enum)]
-    env: Env,
-    #[command(subcommand)]
-    command: Command,
-}
-
-#[derive(Clone, Copy, ValueEnum)]
-enum Env {
-    Dev,
-    Prod,
-}
+use agent_git_core::migrations::MigrationNumber;
+use clap::Subcommand;
+use macro_user_id::user_id::MacroUserIdStr;
 
 #[derive(Subcommand)]
-enum Command {
-    Inspect { key_file: PathBuf },
+enum BrainMigrationCommand {
+    Status {
+        #[arg(value_parser = parse_agent)]
+        agent: MacroUserIdStr<'static>,
+        #[arg(long)]
+        internal_api_key_file: PathBuf,
+    },
+    Unanswered {
+        number: MigrationNumber,
+        #[arg(long, default_value_t = 100)]
+        limit: u32,
+        #[arg(long)]
+        internal_api_key_file: PathBuf,
+    },
 }
 ```
 

@@ -134,14 +134,15 @@ answered.
 
 ## CLI
 
-`cargo run -p agent_git_cli --bin brain-migrations -- --env <dev|prod>
---internal-api-key-file <path> <command>` reads the selected deployment. Use
-the internal key for that deployment. The command uses the fixed agent git
-service URL selected by `--env`. Existing `ENVIRONMENT` and
-`OVERRIDE_AGENT_GIT_SERVICE_URL` settings leave that selection unchanged.
+Run the read-only commands through
+`teammates_admin --env <local|dev|prod> brain-migrations`. Pass
+`--internal-api-key-file <path>` to either verb with the selected
+environment's internal API key.
 
-- `status <agent>` prints one teammate's answers as JSON.
+- `status <agent>` prints the migration number, status and decision time.
 - `unanswered <NN> [--limit N]` prints one ID per line for teammates who haven't answered.
+
+Pass `--json` for scripted output. See the [operator guide](../runbooks/teammates-admin.md#brain-migrations).
 
 There is no server-side request or remind: the runtime raises pending
 migrations itself.
@@ -164,7 +165,7 @@ migrations itself.
 
 - Each migration commit shows in the teammate's Activity with Revert, like a
   self-change; reverting is `git revert` of `commit` (when `reversible`).
-- The `brain-migrations` skill (`.agents/skills/`), and the first real
+- Guidance for brain migrations and the first real
   migration when a brain's layout next changes.
 
 ## Guardrails
