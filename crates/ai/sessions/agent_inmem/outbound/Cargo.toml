@@ -23,6 +23,7 @@ http-body-util = { workspace = true }
 macro_uuid = { workspace = true }
 genai_telemetry = { workspace = true }
 mcp_toolset = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
 model_owner = { workspace = true }
 non_empty = { workspace = true }
 rmcp = { workspace = true, features = ["client", "transport-streamable-http-client"] }
@@ -32,6 +33,7 @@ sse-stream = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["sync", "rt", "time", "macros"] }
 tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
 url = { workspace = true }
 agent_api_keys_core = {workspace = true, default-features = false}
 agent_egress_core = {workspace = true, default-features = false}
@@ -54,10 +56,8 @@ futures = { workspace = true }
 macro_db_migrator = { workspace = true }
 macro_user_id = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util"] }
-opentelemetry = { workspace = true, features = ["trace"] }
 opentelemetry_sdk = { workspace = true, features = ["trace"] }
 tokio-util = { workspace = true }
-tracing-opentelemetry = { workspace = true }
 tracing-subscriber = { workspace = true }
 trigger_context = { workspace = true }
 uuid = { workspace = true }

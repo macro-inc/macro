@@ -450,9 +450,17 @@ where
         },
         config,
     );
+    // rmcp's serve loop runs as long as the session and keeps the span it
+    // was started in: under the turn's span it would hold the turn open
+    // while the session sits in the pool. It runs in a root span of its
+    // own, linked to the handshake, so the turn ends when the turn does.
+    let initialize = tracing::info_span!("agent.mcp.initialize", server = %name);
+    let session = tracing::info_span!(parent: None, "agent.mcp.session", server = %name);
+    session.follows_from(&initialize);
     let running = match client_info()
         .serve(transport)
-        .instrument(tracing::info_span!("agent.mcp.initialize", server = %name))
+        .instrument(session)
+        .instrument(initialize)
         .await
     {
         Ok(running) => running,

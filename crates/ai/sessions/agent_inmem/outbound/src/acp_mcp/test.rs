@@ -450,3 +450,57 @@ async fn a_tool_call_reaches_the_proxy_in_its_callers_trace_without_its_context(
         }
     }
 }
+
+/// Records the names of spans as they close.
+#[derive(Clone, Default)]
+struct Closed(Arc<std::sync::Mutex<Vec<String>>>);
+
+impl<S> tracing_subscriber::Layer<S> for Closed
+where
+    S: tracing::Subscriber + for<'span> tracing_subscriber::registry::LookupSpan<'span>,
+{
+    fn on_close(&self, id: tracing::span::Id, ctx: tracing_subscriber::layer::Context<'_, S>) {
+        if let Some(span) = ctx.span(&id) {
+            self.0.lock().unwrap().push(span.name().to_owned());
+        }
+    }
+}
+
+/// The pool keeps only a turn's trace context, never its span: the turn's
+/// span closes when the turn ends, while its session stays pooled.
+#[tokio::test]
+async fn a_pooled_session_does_not_hold_its_turns_span_open() {
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    let closed = Closed::default();
+    let _subscriber =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(closed.clone()));
+    tracing::callsite::rebuild_interest_cache();
+    let egress = StubEgress::open();
+    let connector = connector(Arc::clone(&egress));
+
+    for turn in ["first_turn", "second_turn"] {
+        let span = tracing::info_span!("turn", name = turn);
+        let tools = connector
+            .connect(vec![server("hubspot", "session-token")])
+            .instrument(span)
+            .await
+            .expect("tools");
+        drop(tools);
+    }
+
+    let turns = closed
+        .0
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|name| *name == "turn")
+        .count();
+    assert_eq!(
+        turns,
+        2,
+        "both turns' spans closed: {:?}",
+        closed.0.lock().unwrap()
+    );
+    assert_eq!(egress.initializes(), 1, "the session stayed pooled");
+}

@@ -14,34 +14,45 @@ use std::sync::{Arc, Mutex};
 
 use futures::stream::BoxStream;
 use http::{HeaderName, HeaderValue};
+use opentelemetry::trace::TraceContextExt as _;
 use rmcp::model::ClientJsonRpcMessage;
 use rmcp::transport::streamable_http_client::{
     SseError, StreamableHttpClient, StreamableHttpError, StreamableHttpPostResponse,
 };
 use sse_stream::Sse;
 use tracing::Instrument as _;
+use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 
-/// The span a pooled session's requests run in.
+/// The trace a pooled session's requests without context of their own join.
+///
+/// Holds the taker's OpenTelemetry context, never its `tracing::Span`: a
+/// span handle kept in the pool would hold the turn's span open (and its
+/// export back) until the next turn took the session or the pool reaped it.
 #[derive(Clone)]
-pub(super) struct Origin(Arc<Mutex<tracing::Span>>);
+pub(super) struct Origin(Arc<Mutex<opentelemetry::Context>>);
 
 impl Origin {
-    /// An origin in the current span.
+    /// An origin in the current span's trace.
     pub(super) fn current() -> Self {
-        Self(Arc::new(Mutex::new(tracing::Span::current())))
+        Self(Arc::new(Mutex::new(tracing::Span::current().context())))
     }
 
-    /// Run the session's requests in the current span from now on.
+    /// Join the current span's trace from now on.
     pub(super) fn set_current(&self) {
         if let Ok(mut origin) = self.0.lock() {
-            *origin = tracing::Span::current();
+            *origin = tracing::Span::current().context();
         }
     }
 
+    /// A fresh span for one request, parented on the origin's context.
     fn span(&self) -> tracing::Span {
-        self.0
-            .lock()
-            .map_or_else(|_| tracing::Span::none(), |origin| origin.clone())
+        let span = tracing::info_span!("agent.mcp.request");
+        if let Ok(origin) = self.0.lock()
+            && origin.span().span_context().is_valid()
+        {
+            let _ = span.set_parent(origin.clone());
+        }
+        span
     }
 }
 
