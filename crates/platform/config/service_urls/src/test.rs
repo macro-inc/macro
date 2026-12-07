@@ -31,6 +31,16 @@ fn auth_service_url_parses() {
 }
 
 #[test]
+fn agent_harness_rpc_url_parses() {
+    assert_parses_for_all_environments(AgentHarnessRpcUrl::default_for_environment);
+}
+
+#[test]
+fn agent_harness_rpc_identity_parses() {
+    assert_parses_for_all_environments(AgentHarnessRpcIdentity::default_for_environment);
+}
+
+#[test]
 fn auth_service_rpc_url_parses() {
     assert_parses_for_all_environments(AuthServiceRpcUrl::default_for_environment);
 }

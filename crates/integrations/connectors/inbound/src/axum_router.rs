@@ -176,6 +176,21 @@ where
         self.on_removed = Some(hook);
         self
     }
+
+    /// Remove every connection an agent teammate's `account` holds,
+    /// revoking each where its provider can, and announce each that went as
+    /// removed. One that would not go fails the call once the rest are
+    /// gone, so calling again finishes the job. For the service removing
+    /// the teammate (the internal route and the harness's internal gRPC
+    /// API), never a person.
+    pub async fn remove_agent_connections(
+        &self,
+        account: &AgentAccount,
+    ) -> Result<(), ConnectorsError> {
+        let closed = self.connectors.remove_all(account).await;
+        fire(self.on_removed.as_ref(), account.user(), &closed.removed).await;
+        closed.failure.map_or(Ok(()), Err)
+    }
 }
 
 /// The authenticated `/connectors` routes.
@@ -700,10 +715,6 @@ where
         .map_err(|_| ConnectorsHttpError::InvalidRequest("not a user id".to_owned()))?
         .into_owned();
     let account = AgentAccount::new(user).ok_or(ConnectorsHttpError::NotAnAgent)?;
-    let closed = state.connectors.remove_all(&account).await;
-    fire(state.on_removed.as_ref(), account.user(), &closed.removed).await;
-
-    closed
-        .failure
-        .map_or(Ok(StatusCode::NO_CONTENT), |error| Err(error.into()))
+    state.remove_agent_connections(&account).await?;
+    Ok(StatusCode::NO_CONTENT)
 }

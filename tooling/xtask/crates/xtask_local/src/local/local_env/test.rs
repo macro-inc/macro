@@ -326,6 +326,10 @@ fn emits_in_network_service_url_overrides() {
             "https://authentication-service:8445",
         ),
         (
+            "OVERRIDE_AGENT_HARNESS_RPC_URL",
+            "https://agent-harness-service:8449",
+        ),
+        (
             "OVERRIDE_SCHEDULED_ACTION_SERVICE_URL",
             "http://agent-harness-service:8080/scheduled-action",
         ),

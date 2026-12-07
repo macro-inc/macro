@@ -600,6 +600,8 @@ fn live_check_error(error: &(dyn std::error::Error + 'static)) -> rootcause::Rep
 /// Scheduling routes and workers owned by the harness process.
 pub struct SchedulingRuntime {
     pub router: Router,
+    /// Owner removal of scheduled actions, for the internal gRPC API.
+    pub(crate) owned_actions: Arc<dyn crate::rpc::OwnedActions>,
     lifecycle: ServiceLifecycle,
 }
 
@@ -1313,6 +1315,7 @@ where
         service: draft_jobs,
         authorization_state: authorization_state.clone(),
     };
+    let owned_actions: Arc<dyn crate::rpc::OwnedActions> = service.clone();
     let state = ScheduledActionRouterState {
         service,
         access_service: access,
@@ -1333,7 +1336,11 @@ where
             macro_tower_layers::MacroRequestIdAndTracingLayer::new(Duration::from_millis(200))
                 .into_inner(),
         );
-    Ok(SchedulingRuntime { router, lifecycle })
+    Ok(SchedulingRuntime {
+        router,
+        owned_actions,
+        lifecycle,
+    })
 }
 
 fn mount_router(routes: Router) -> Router {

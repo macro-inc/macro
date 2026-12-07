@@ -11,6 +11,7 @@ use std::process::Command;
 use std::sync::Arc;
 
 use agent_git_core::migrations::service::BrainMigrationService;
+use agent_git_core::ports::AgentGitService;
 use agent_git_core::template::WORKSPACE_TEMPLATE;
 use agent_git_outbound::bare_repo_store::BareRepoStore;
 use agent_git_outbound::pg_repo_repository::PgRepoRepository;
@@ -60,7 +61,8 @@ pub(crate) struct AgentGitSettings<'config> {
     pub pushes_per_minute: u32,
 }
 
-/// The routes, nested under `/agent-git`. `git_tasks` tracks the running
+/// The routes, nested under `/agent-git`, and the service they run on (the
+/// internal gRPC API serves it too). `git_tasks` tracks the running
 /// `git http-backend` processes; drain it after the HTTP server stops.
 pub(crate) async fn router<Auth>(
     settings: AgentGitSettings<'_>,
@@ -68,7 +70,7 @@ pub(crate) async fn router<Auth>(
     authorization: MacroAuthorizationState<Auth>,
     git_tasks: TaskTracker,
     feature_flags: Option<feature_flags_outbound::posthog::PostHogFeatureFlags>,
-) -> anyhow::Result<Router>
+) -> anyhow::Result<(Router, Arc<impl AgentGitService>)>
 where
     Auth: MacroAuthorizationService,
 {
@@ -106,9 +108,10 @@ where
         },
         WORKSPACE_TEMPLATE,
     );
+    let service = Arc::new(service);
     let public_base_url = AgentGitServiceUrl::new()?.to_string();
     let state = AgentGitRouterState::new(
-        Arc::new(service),
+        Arc::clone(&service),
         authorization.clone(),
         public_base_url.trim_end_matches('/').to_owned(),
         Arc::new(IndexAfterPush(Arc::clone(&migrations))),
@@ -121,7 +124,7 @@ where
             authorization,
         )));
     // No compression layer: pack streams are already compressed.
-    Ok(Router::new().nest(GATEWAY_PATH_PREFIX, routes).layer(
+    let router = Router::new().nest(GATEWAY_PATH_PREFIX, routes).layer(
         TraceLayer::new_for_http()
             .make_span_with(macro_tower_layers::MakeSpanWithRemoteParent)
             .on_request(())
@@ -129,7 +132,8 @@ where
                 std::time::Duration::from_millis(200),
             ))
             .on_failure(macro_tower_layers::CustomOnFailure),
-    ))
+    );
+    Ok((router, service))
 }
 
 /// The image must carry git with its `http-backend`; say so at startup

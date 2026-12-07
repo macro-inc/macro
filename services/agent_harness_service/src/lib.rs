@@ -50,6 +50,7 @@ mod public_mcp;
 mod pull_request_archive;
 mod routine_code;
 mod routine_sessions;
+mod rpc;
 mod runtime_commands;
 mod runtime_gauges;
 mod runtime_operations;
@@ -2669,7 +2670,7 @@ pub async fn run() -> anyhow::Result<()> {
         ),
     );
     let agent_git_tasks = tokio_util::task::TaskTracker::new();
-    let agent_git_router = agent_git::router(
+    let (agent_git_router, agent_git_service) = agent_git::router(
         agent_git::AgentGitSettings {
             repo_storage_root: &config.repo_storage_root,
             max_repo_size_bytes: config.max_repo_size_bytes,
@@ -2679,6 +2680,18 @@ pub async fn run() -> anyhow::Result<()> {
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         agent_git_tasks.clone(),
         feature_flags.clone(),
+    )
+    .await?;
+    // The internal API other services call over mTLS gRPC, beside HTTP.
+    let internal_rpc_server = rpc::InternalRpcServer::start(
+        &config.internal_rpc_credentials(),
+        Arc::new(rpc::HarnessRpc {
+            git: agent_git_service,
+            sessions: harness.clone(),
+            actions: Arc::clone(&scheduling_runtime.owned_actions),
+            connections: Arc::clone(&cognition_runtime.agent_connections),
+        }),
+        rpc::INTERNAL_RPC_PORT,
     )
     .await?;
     let screen_router = computer_operator.as_ref().map(|operator| {
@@ -3337,6 +3350,8 @@ pub async fn run() -> anyhow::Result<()> {
         }
     }
 
+    // Lets internal calls in flight finish; connections take no new calls.
+    internal_rpc_server.stop().await;
     service_shutdown.cancel();
     computer_tasks.close();
     computer_tasks.wait().await;

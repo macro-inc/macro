@@ -79,6 +79,9 @@ mod test;
 pub struct CognitionRuntime {
     /// Routes mounted on the harness's public listener.
     pub router: axum::Router,
+    /// Agent teammates' connections, removed for the internal gRPC API as
+    /// the `/connectors` routes remove them.
+    pub(crate) agent_connections: Arc<dyn crate::rpc::AgentConnections>,
     workers: Vec<tokio_util::task::AbortOnDropHandle<()>>,
     cancellation: tokio_util::sync::CancellationToken,
 }
@@ -1093,7 +1096,7 @@ pub async fn build(
                 redis: (*redis_client).clone(),
             },
         },
-        connectors_state,
+        connectors_state: connectors_state.clone(),
         callbacks_state,
         connectors: composed.connectors.clone(),
         granola_sync,
@@ -1107,6 +1110,7 @@ pub async fn build(
         .collect();
     Ok(CognitionRuntime {
         router,
+        agent_connections: Arc::new(connectors_state),
         workers,
         cancellation,
     })

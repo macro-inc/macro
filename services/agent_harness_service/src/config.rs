@@ -454,6 +454,16 @@ impl Config {
         .context("failed to build the authentication service gRPC client")
     }
 
+    /// This service's internal gRPC identity, which its own internal gRPC
+    /// API serves under.
+    pub fn internal_rpc_credentials(&self) -> macro_rpc::tls::InternalRpcCredentials {
+        macro_rpc::tls::InternalRpcCredentials {
+            certificate_pem: self.internal_rpc_certificate.as_ref().to_owned(),
+            private_key_pem: self.internal_rpc_private_key.0.clone(),
+            ca_bundle_pem: self.internal_rpc_ca_bundle.as_ref().to_owned(),
+        }
+    }
+
     /// Load the configuration from the environment.
     pub fn from_env() -> anyhow::Result<Self> {
         let enforcement = ai_usage_outbound::config::load_ai_usage_enforcement()

@@ -72,6 +72,28 @@ service_url! {
 }
 
 service_url! {
+    /// The agent harness service's internal gRPC API (`agent_harness_rpc`):
+    /// mTLS, reached inside the VPC through an internal load balancer that
+    /// passes TLS through.
+    pub struct AgentHarnessRpcUrl {
+        local: "https://localhost:8449",
+        dev: "https://agent-harness-rpc.dev.internal.macro.com:8449",
+        prod: "https://agent-harness-rpc.internal.macro.com:8449",
+    }
+}
+
+service_url! {
+    /// The identity the agent harness service's internal gRPC certificate
+    /// names (its URI SAN, issued by the environment's internal CA): what a
+    /// caller checks instead of [`AgentHarnessRpcUrl`]'s host.
+    pub struct AgentHarnessRpcIdentity {
+        local: "spiffe://macro.com/local/agent-harness-service",
+        dev: "spiffe://macro.com/dev/agent-harness-service",
+        prod: "spiffe://macro.com/prd/agent-harness-service",
+    }
+}
+
+service_url! {
     /// The authentication service's internal gRPC API
     /// (`authentication_service_rpc`): mTLS, reached inside the VPC through
     /// an internal load balancer that passes TLS through.
