@@ -1,0 +1,24 @@
+id: rust-session-funding-built-by-hosts
+snapshots:
+  ? |
+    fn new() -> Self { Self { funding: SessionFunding::new(Arc::new(NoAgentKeys), Arc::new(DisabledAiAdmissionService)) } }
+  : labels:
+    - source: SessionFunding::new(Arc::new(NoAgentKeys), Arc::new(DisabledAiAdmissionService))
+      style: primary
+      start: 35
+      end: 115
+    - source: SessionFunding::new
+      style: secondary
+      start: 35
+      end: 54
+  ? |
+    fn new() -> Self { Self { funding: agent_api_keys::domain::SessionFunding::new(keys, admission) } }
+  : labels:
+    - source: agent_api_keys::domain::SessionFunding::new(keys, admission)
+      style: primary
+      start: 35
+      end: 95
+    - source: agent_api_keys::domain::SessionFunding::new
+      style: secondary
+      start: 35
+      end: 78
