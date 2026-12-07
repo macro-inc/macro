@@ -1,0 +1,42 @@
+apps/web/src/lib/urql-solid/infinite-query-observer.ts
+  s_c6497c2eed73cd::t_94e2995104fd11 412-416,756
+  s_c6497c2eed73cd::t_acb3fb113ecd32 197
+apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.ts
+  s_c6497c2eed73cd::t_b05da481d4ffa3 885-887
+  s_c6497c2eed73cd::t_1e13e1eab3ef30 154
+apps/web/src/lib/graphql-cache/exchange/parked-readers.ts
+  s_c6497c2eed73cd::t_7006c612bb4028 1-54
+apps/web/src/lib/urql-solid/create-base-query.ts
+  s_c6497c2eed73cd::t_acb3fb113ecd32 85,156
+  s_c6497c2eed73cd::t_1e13e1eab3ef30 2,17
+  s_c6497c2eed73cd::t_9fa5926e96bde4 9,12,37-38,165-173
+  s_c6497c2eed73cd::t_d4db99c4f26e52 174
+apps/web/src/lib/graphql-cache/exchange/deferred-query-rereads.ts
+  s_c6497c2eed73cd::t_b05da481d4ffa3 2-7,10-14,17,20,25-26,35,38-39,53-54
+apps/web/src/lib/graphql-cache/exchange/deferred-query-rereads.test.ts
+  s_c6497c2eed73cd::t_47309d08ebb9c4 3-8,124-170
+apps/web/src/lib/urql-solid/observer.ts
+  s_c6497c2eed73cd::t_94e2995104fd11 18-22
+apps/web/src/lib/graphql-cache/AGENTS.md
+  s_c6497c2eed73cd::t_13b9e6496c68bb 15-17
+apps/web/src/lib/urql-solid/query-observer.ts
+  s_c6497c2eed73cd::t_1e13e1eab3ef30 17
+  s_c6497c2eed73cd::t_94e2995104fd11 83,179-192,299
+  s_c6497c2eed73cd::t_9fa5926e96bde4 81-82,231-232
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f115b11e2bd4d056a1dc1d42aaf33b82887ea895",
+  "prompts": {},
+  "sessions": {
+    "s_c6497c2eed73cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f29fbe23-e97a-462c-8f5a-e8d3e11f9012",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
