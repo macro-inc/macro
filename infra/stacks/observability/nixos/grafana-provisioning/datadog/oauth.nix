@@ -59,7 +59,6 @@ in
             q.words [
               "exchange_code_for_token failed"
               "MCP OAuth provider rejected authorization"
-              "Pipedream connect flow failed"
             ]
           }" | target=~"connectors.*" | error!~${cancelled} | reason!~${cancelled} [1h]))'';
         }
