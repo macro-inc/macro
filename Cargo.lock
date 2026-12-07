@@ -7722,6 +7722,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "connector_e2e"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "bytes",
+ "connector_core",
+ "connector_inbound",
+ "connector_outbound",
+ "connector_testkit",
+ "futures",
+ "http 1.4.0",
+ "http-body-util",
+ "lazy-regex",
+ "macro_auth",
+ "macro_kms",
+ "serde",
+ "serde_json",
+ "sqlx",
+ "tokio",
+ "tower 0.5.3",
+ "url",
+ "workspace-hack",
+]
+
+[[package]]
 name = "connector_inbound"
 version = "0.1.0"
 dependencies = [

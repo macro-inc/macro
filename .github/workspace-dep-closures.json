@@ -9485,6 +9485,26 @@
       "crates/types/primitives/cowlike",
       "crates/workspace_hack"
     ],
+    "connector_e2e": [
+      "crates/connector/connector",
+      "crates/connector/connector/core",
+      "crates/connector/connector/inbound",
+      "crates/connector/connector/outbound",
+      "crates/connector/connector_testkit",
+      "crates/platform/auth/macro_auth",
+      "crates/platform/auth/macro_kms",
+      "crates/platform/config/macro_env",
+      "crates/platform/config/macro_env_var",
+      "crates/platform/config/remote_env_var",
+      "crates/platform/http/egress_guard",
+      "crates/platform/http/macro_tower_layers",
+      "crates/testing/connector_e2e",
+      "crates/types/ids/macro_user_id",
+      "crates/types/ids/macro_uuid",
+      "crates/types/primitives/cowlike",
+      "crates/types/primitives/model_error_response",
+      "crates/workspace_hack"
+    ],
     "connector_inbound": [
       "crates/connector/connector",
       "crates/connector/connector/core",

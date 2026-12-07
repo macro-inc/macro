@@ -513,6 +513,7 @@ members = [
   "crates/testing/agent_mailbox_fake_vendor",
   "crates/testing/backend_integration_tests",
   "crates/testing/capsolver_emulator",
+  "crates/testing/connector_e2e",
   "crates/testing/connectors_e2e",
   "crates/testing/email_e2e",
   "crates/testing/gmail_emulator",

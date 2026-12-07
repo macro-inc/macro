@@ -270,6 +270,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/testing/agent_mailbox_fake_vendor": "testing",
     "crates/testing/backend_integration_tests": "testing",
     "crates/testing/capsolver_emulator": "testing",
+    "crates/testing/connector_e2e": "testing",
     "crates/testing/connectors_e2e": "testing",
     "crates/testing/email_e2e": "testing",
     "crates/testing/gmail_emulator": "testing",

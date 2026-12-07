@@ -1,0 +1,30 @@
+[package]
+edition = "2024"
+name = "connector_e2e"
+publish = false
+version = "0.1.0"
+description = "Test support: the connector service as production wires it, in one process: the inbound routers over the real core and catalog, on the Postgres adapters, with the testkit's FakeVendor as the transport."
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+async-trait = { workspace = true }
+axum = { workspace = true }
+bytes = { workspace = true }
+connector_core = { workspace = true }
+connector_inbound = { workspace = true }
+connector_outbound = { workspace = true }
+connector_testkit = { workspace = true }
+futures = { workspace = true }
+http = { workspace = true }
+http-body-util = { workspace = true }
+macro_auth = { workspace = true, features = ["testing"] }
+macro_kms = { workspace = true, features = ["fake"] }
+lazy-regex = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+tower = { workspace = true, features = ["util"] }
+url = { workspace = true }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt", "sync", "time"] }
