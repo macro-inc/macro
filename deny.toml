@@ -224,6 +224,8 @@ deny = [
     "agent_git_cli",             # Repo create span tests only (dev-dependency)
     "agent_harness_service",     # Code-execution trace parenting tests only (dev-dependency)
     "agent_session_core",             # GenAI span tests
+    "agent_egress_outbound",     # Pooled MCP session trace-propagation tests only (dev-dependency)
+    "agent_inmem_outbound",      # Pooled MCP session span tests only (dev-dependency)
     "agent_session_inbound",     # Session route trace-context tests only (dev-dependency)
     "agent_tools",                  # Import writer no-email/no-tag trace tests only (dev-dependency)
     "ai_billing_outbound",                # Background usage span propagation tests only
@@ -233,6 +235,8 @@ deny = [
     "channels_inbound",          # Dev logging only
     "code_execution_outbound",   # Deno exit span field tests only (dev-dependency)
     "connectors_outbound",       # Connector-service trace propagation tests only (dev-dependency)
+    "connector_inbound",         # Connector surface trace-context tests only (dev-dependency)
+    "connector_testkit",         # Test-only crate: captures tracing output for canary-secret scans
     "macrod",                    # Standalone daemon logging setup
     "contacts_inbound",          # Worker-round trace and no-email span tests only (dev-dependency)
     "contacts_outbound",         # Queue trace tests only (dev-dependency)
