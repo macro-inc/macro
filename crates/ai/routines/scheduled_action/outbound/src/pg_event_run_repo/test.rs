@@ -1307,9 +1307,19 @@ async fn recent_admissions_count_runs_for_events_since_a_time_up_to_a_limit(pool
     let other = action(&pool, json!([{"events": ["document.updated"]}])).await;
     let now = Utc::now();
     let window = now - chrono::Duration::hours(1);
-    admit(&repo, id, &event_published_at(now - chrono::Duration::hours(2))).await;
+    admit(
+        &repo,
+        id,
+        &event_published_at(now - chrono::Duration::hours(2)),
+    )
+    .await;
     for _ in 0..3 {
-        admit(&repo, id, &event_published_at(now - chrono::Duration::minutes(5))).await;
+        admit(
+            &repo,
+            id,
+            &event_published_at(now - chrono::Duration::minutes(5)),
+        )
+        .await;
     }
     admit(&repo, other, &event_published_at(now)).await;
     // A finished run still counts.

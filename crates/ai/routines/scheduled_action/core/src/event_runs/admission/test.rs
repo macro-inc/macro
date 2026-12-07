@@ -736,8 +736,7 @@ async fn the_budget_counts_only_runs_inside_its_window() {
     // Events published two hours ago, against a one-hour window.
     let old = |event: IncomingEvent| IncomingEvent {
         event_id: macro_uuid::Uuid::from_u128(
-            (u128::try_from((Utc::now() - chrono::Duration::hours(2)).timestamp_millis())
-                .unwrap()
+            (u128::try_from((Utc::now() - chrono::Duration::hours(2)).timestamp_millis()).unwrap()
                 << 80)
                 | (0x7 << 76)
                 | (0b10 << 62)

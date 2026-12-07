@@ -1285,11 +1285,10 @@ impl IncomingEvent {
             EventPayload::Message(MessageFact::AttachmentCreated(data)) => {
                 bot_invoker(&data.actor, data.triggered_by.as_deref())
             }
-            EventPayload::Message(MessageFact::Patched(data)) => {
-                data.completed_reply.as_ref().and_then(|reply| {
-                    bot_invoker(&reply.sender, reply.triggered_by.as_deref())
-                })
-            }
+            EventPayload::Message(MessageFact::Patched(data)) => data
+                .completed_reply
+                .as_ref()
+                .and_then(|reply| bot_invoker(&reply.sender, reply.triggered_by.as_deref())),
             EventPayload::Property(PropertyTopicEvent::EntityPropertyUpdated(data)) => {
                 data.on_behalf_of.as_ref().map(|user| user.as_ref())
             }
