@@ -1,10 +1,11 @@
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
-import type { Accessor, JSX, Signal } from 'solid-js';
+import type { Accessor, Component, JSX, Signal } from 'solid-js';
 import type { RoutineRowMenuActions } from '../components/routine-row-menu';
 import {
   type RoutinesDiscover,
   RoutinesList,
+  type RoutinesListMobileLayoutProps,
 } from '../components/routines-list';
 import type { RoutineListSource } from '../context/routine-sources';
 import type { RoutineTemplate } from '../core/routine-templates';
@@ -12,11 +13,12 @@ import type { RoutineRow } from '../core/types';
 import { createRoutineRows } from '../primitives/routines-list';
 import type { RoutineListTab } from '../routine-navigation';
 import { toggleRoutine } from '../routine-toggle';
-import { MobileRoutinesListLayout } from './mobile/routines-list-header';
 
 export function RoutinesListView(props: {
   source: RoutineListSource;
   userId: Accessor<string | undefined>;
+  /** The touch list's frame, from the entry that picks the device. */
+  mobileLayout?: Component<RoutinesListMobileLayoutProps>;
   mobileLeading?: JSX.Element;
   search?: Signal<string>;
   registerSearchFocus?: (focus: () => void) => void;
@@ -45,7 +47,7 @@ export function RoutinesListView(props: {
     toggleRoutine(props.source, row, { undo: !isTouchDevice() });
   return (
     <RoutinesList
-      mobileLayout={MobileRoutinesListLayout}
+      mobileLayout={props.mobileLayout}
       mobileLeading={props.mobileLeading}
       search={props.search}
       registerSearchFocus={props.registerSearchFocus}

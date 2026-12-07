@@ -40,6 +40,7 @@ import { useRoutineRowMenuActions } from './routine-row-menu-actions';
 import { RoutinesDraftInput } from './routines-draft-input';
 import {
   MobileRoutinesCreateAction,
+  MobileRoutinesListLayout,
   MobileRoutinesListLeading,
 } from './views/mobile/routines-list-header';
 import { RoutinesListView } from './views/routines-list';
@@ -115,6 +116,7 @@ function RoutinesContent() {
         <>
           <MobileRoutinesCreateAction onCreate={create} />
           <RoutinesListView
+            mobileLayout={MobileRoutinesListLayout}
             mobileLeading={
               <MobileRoutinesListLeading
                 fromDrawer={fromWorkspaceDrawer()}

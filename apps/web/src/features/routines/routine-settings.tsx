@@ -8,6 +8,7 @@ import { useRoutinesDiscover } from '../routine-suggestions/routine-suggestions'
 import { getErrorMessage } from './core/routine-draft';
 import { createRoutineListSource } from './queries/routine-sources';
 import { useRoutineRowMenuActions } from './routine-row-menu-actions';
+import { MobileRoutinesListLayout } from './views/mobile/routines-list-header';
 import { RoutinesListView } from './views/routines-list';
 
 /** Settings → Routines: the touch entry to the list the Agents sidebar links on desktop. */
@@ -35,6 +36,7 @@ export function RoutineSettings() {
       <RoutinesListView
         source={source}
         userId={userId}
+        mobileLayout={MobileRoutinesListLayout}
         discover={discover()}
         onCreate={create}
         onOpen={open}
