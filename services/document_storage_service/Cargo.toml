@@ -136,6 +136,8 @@ password_realtime_core = { workspace = true }
 password_realtime_inbound = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 macro_tower_layers = { workspace = true }
+document_storage_rpc = { workspace = true }
+macro_rpc = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 mockall = { workspace = true }

@@ -3620,7 +3620,10 @@ async fn run_server() -> anyhow::Result<()> {
         });
     }
 
-    let server_result = api::setup_and_serve(api_context).await;
+    let rpc_stop = CancellationToken::new();
+    let drain_rpc = crate::rpc::serve(api_context.clone(), rpc_stop.clone()).await?;
+    let server_result = api::setup_and_serve(api_context, rpc_stop).await;
+    drain_rpc.await;
 
     // Stops and resumes of call recordings answered before the shutdown
     // finish their media steps on their own tasks.

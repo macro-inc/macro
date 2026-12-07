@@ -177,6 +177,24 @@ service_url! {
 }
 
 service_url! {
+    /// The internal mTLS listener for document storage.
+    pub struct DocumentStorageServiceRpcUrl {
+        local: "https://localhost:8447",
+        dev: "https://dss-rpc.dev.internal.macro.com:8447",
+        prod: "https://dss-rpc.internal.macro.com:8447",
+    }
+}
+
+service_url! {
+    /// The URI SAN expected on the document storage RPC certificate.
+    pub struct DocumentStorageServiceRpcIdentity {
+        local: "spiffe://macro.com/local/document-storage-service",
+        dev: "spiffe://macro.com/dev/document-storage-service",
+        prod: "spiffe://macro.com/prd/document-storage-service",
+    }
+}
+
+service_url! {
     /// Email service API URL.
     pub struct EmailServiceUrl {
         local: "http://localhost:8087",
@@ -488,6 +506,10 @@ pub struct ServiceUrls {
     pub auth_service_url: AuthServiceUrl,
     /// Document storage service API URL.
     pub document_storage_service_url: DocumentStorageServiceUrl,
+    /// Document storage's internal RPC address.
+    pub document_storage_service_rpc_url: DocumentStorageServiceRpcUrl,
+    /// Document storage's internal RPC certificate identity.
+    pub document_storage_service_rpc_identity: DocumentStorageServiceRpcIdentity,
     /// Convert service API URL.
     pub convert_service_url: ConvertServiceUrl,
     /// Search processing service API URL.
@@ -563,6 +585,12 @@ impl ServiceUrls {
             document_storage_service_url: DocumentStorageServiceUrl::new_for_environment(
                 environment,
             )?,
+            document_storage_service_rpc_url: DocumentStorageServiceRpcUrl::new_for_environment(
+                environment,
+            )?,
+            document_storage_service_rpc_identity: DocumentStorageServiceRpcIdentity::new_for_environment(
+                environment,
+            )?,
             convert_service_url: ConvertServiceUrl::new_for_environment(environment)?,
             search_processing_service_url: SearchProcessingServiceUrl::new_for_environment(
                 environment,
@@ -605,6 +633,12 @@ impl ServiceUrls {
             app_service_url: AppServiceUrl::default_for_environment(environment),
             auth_service_url: AuthServiceUrl::default_for_environment(environment),
             document_storage_service_url: DocumentStorageServiceUrl::default_for_environment(
+                environment,
+            ),
+            document_storage_service_rpc_url: DocumentStorageServiceRpcUrl::default_for_environment(
+                environment,
+            ),
+            document_storage_service_rpc_identity: DocumentStorageServiceRpcIdentity::default_for_environment(
                 environment,
             ),
             convert_service_url: ConvertServiceUrl::default_for_environment(environment),

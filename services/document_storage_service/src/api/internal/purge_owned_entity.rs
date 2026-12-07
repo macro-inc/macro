@@ -9,8 +9,6 @@
 #[cfg(test)]
 mod test;
 
-use std::sync::Arc;
-
 use axum::{
     extract::{Path, Query, State},
     http::StatusCode,
@@ -26,36 +24,10 @@ use {
 };
 
 use crate::api::context::AuthorizationService;
+use crate::service::owned_purge::{OwnedPurgeState, PurgeError};
 
 /// Path of the route under `/internal`.
 pub(super) const ROUTE: &str = "/owned/{entity_type}/{entity_id}";
-
-/// The owning services the route purges through, one per kind DSS owns.
-pub(crate) struct OwnedPurgeState<D, C, P> {
-    documents: Arc<D>,
-    chats: Arc<C>,
-    projects: Arc<P>,
-}
-
-impl<D, C, P> OwnedPurgeState<D, C, P> {
-    pub(crate) fn new(documents: Arc<D>, chats: Arc<C>, projects: Arc<P>) -> Self {
-        Self {
-            documents,
-            chats,
-            projects,
-        }
-    }
-}
-
-impl<D, C, P> Clone for OwnedPurgeState<D, C, P> {
-    fn clone(&self) -> Self {
-        Self {
-            documents: Arc::clone(&self.documents),
-            chats: Arc::clone(&self.chats),
-            projects: Arc::clone(&self.projects),
-        }
-    }
-}
 
 #[derive(Debug, serde::Deserialize)]
 pub(super) struct OwnerQuery {
@@ -80,23 +52,10 @@ where
     C: PurgeOwnedEntity + 'static,
     P: PurgeOwnedEntity + 'static,
 {
-    let purged = match entity_type {
-        RegisteredEntityType::Document => state.documents.purge_owned(entity_id, &owner).await,
-        RegisteredEntityType::Chat => state.chats.purge_owned(entity_id, &owner).await,
-        RegisteredEntityType::Project => state.projects.purge_owned(entity_id, &owner).await,
-        RegisteredEntityType::AgentSession
-        | RegisteredEntityType::ScheduledAction
-        | RegisteredEntityType::ExternalChat => {
-            tracing::warn!("this kind does not support DSS team cleanup");
-            return StatusCode::BAD_REQUEST;
-        }
-    };
-    match purged {
+    match state.purge(entity_type, entity_id, &owner).await {
         Ok(OwnedPurgeOutcome::Purged) => StatusCode::NO_CONTENT,
         Ok(OwnedPurgeOutcome::OwnedElsewhere) => StatusCode::CONFLICT,
-        Err(error) => {
-            tracing::error!(error = ?error, "unable to purge the owned entity");
-            StatusCode::INTERNAL_SERVER_ERROR
-        }
+        Err(PurgeError::Unsupported) => StatusCode::BAD_REQUEST,
+        Err(PurgeError::Failed) => StatusCode::INTERNAL_SERVER_ERROR,
     }
 }

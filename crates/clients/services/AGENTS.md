@@ -6,6 +6,9 @@ deployed Macro service (`*_service_client`, `connection_gateway_client`,
 host agent's REST contract (`firecracker_host_api`), and the Redis-backed
 `macro_cache_client` and `macro_sha_count_client`.
 
+The typed `document_storage_rpc` contract serves account and team cleanup over
+CA-signed mTLS.
+
 Each crate holds no domain logic; a service's URL comes from
 `crates/platform/config/service_urls` (see `.agents/rules/config-and-service-urls.md`).
 Group notes and the crate table: [`../README.md`](../README.md).

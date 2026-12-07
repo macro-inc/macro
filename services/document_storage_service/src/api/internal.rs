@@ -1,7 +1,5 @@
 mod purge_owned_entity;
 
-pub(crate) use purge_owned_entity::OwnedPurgeState;
-
 use super::{
     context::ApiContext,
     documents::{export_document, get_document_version},

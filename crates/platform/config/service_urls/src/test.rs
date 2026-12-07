@@ -33,6 +33,8 @@ fn auth_service_url_parses() {
 #[test]
 fn document_storage_service_url_parses() {
     assert_parses_for_all_environments(DocumentStorageServiceUrl::default_for_environment);
+    assert_parses_for_all_environments(DocumentStorageServiceRpcUrl::default_for_environment);
+    assert_parses_for_all_environments(DocumentStorageServiceRpcIdentity::default_for_environment);
 }
 
 #[test]

@@ -12,6 +12,7 @@ pub mod model;
 mod outbound;
 mod passwords_cleanup;
 mod released_attachments;
+mod rpc;
 mod server;
 mod service;
 

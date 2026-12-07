@@ -1,3 +1,4 @@
+use crate::service::owned_purge::OwnedPurgeState;
 use contacts_core::list_writes::ListWritesGate;
 use contacts_core::service::SqsContactsIngress;
 use contacts_outbound::ingress::SqsContactsQueue;
@@ -674,7 +675,7 @@ pub(crate) type DssChatMutationService = ai_chat_core::service::ChatServiceImpl<
 
 /// State of `DELETE /internal/owned/{entity_type}/{entity_id}`.
 pub(crate) type DssOwnedPurgeState =
-    super::internal::OwnedPurgeState<DssDocumentPurger, DssChatMutationService, ProjectService>;
+    OwnedPurgeState<DssDocumentPurger, DssChatMutationService, ProjectService>;
 
 /// Concrete unified entity mutation service wired into GraphQL.
 pub(crate) type DssEntityMutationService =

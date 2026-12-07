@@ -43,6 +43,11 @@ DSS composes document/item CRUD and cross-entity APIs. Soup GraphQL lives in
 - A new REST route registers in `src/api/swagger.rs` (query-only schemas
   too), then `bun run gen-api cloud-storage` in `apps/web`.
 
+- Account and team lifecycle cleanup has a separate mTLS listener on 8447.
+  Only the authentication service may call it. The listener shares the
+  cleanup operations with REST while callers roll over. Enable the private
+  target group after the running tasks listen on that port.
+
 ## Checks
 - `cargo test -p document_storage_service` (`SQLX_OFFLINE` unset; MacroDB and
   Redis via `just run_dbs`, DynamoDB via `just ensure::ensure_dynamodb` here).

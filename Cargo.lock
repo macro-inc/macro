@@ -9796,6 +9796,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "document_storage_rpc"
+version = "0.1.0"
+dependencies = [
+ "hyper-util",
+ "macro_rpc",
+ "macro_rpc_build",
+ "macro_user_id",
+ "model_owner",
+ "proptest",
+ "prost 0.14.3",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tonic",
+ "tonic-prost",
+ "tower 0.5.3",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "document_storage_service"
 version = "0.1.0"
 dependencies = [
@@ -9901,6 +9923,7 @@ dependencies = [
  "dictation_core",
  "dictation_inbound",
  "dictation_outbound",
+ "document_storage_rpc",
  "document_sub_type",
  "document_sync_core",
  "document_sync_inbound",
@@ -10003,6 +10026,7 @@ dependencies = [
  "macro_event_broker_outbound",
  "macro_middleware",
  "macro_queues",
+ "macro_rpc",
  "macro_sha_count_client",
  "macro_sync_service_jwt",
  "macro_tower_layers",

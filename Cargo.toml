@@ -210,6 +210,7 @@ members = [
   "crates/calendar/calendar_scheduling/outbound",
   "crates/clients/services/computer_wake_client",
   "crates/clients/services/connect_client",
+  "crates/clients/services/document_storage_rpc",
   "crates/clients/services/firecracker_host_api",
   "crates/clients/vendors/gmail_client",
   "crates/clients/vendors/loops_client",
@@ -904,6 +905,7 @@ tokio-util = "0.7.13"
 tokio-vsock = "0.7.2"
 tonic = { version = "0.14.6", default-features = false }
 tonic-health = { version = "0.14.6", default-features = false }
+tonic-prost = "0.14.6"
 tonic-prost-build = { version = "0.14.6", default-features = false }
 tonic-reflection = { version = "0.14.6", default-features = false }
 tonic-types = "0.14.6"
@@ -1184,6 +1186,7 @@ dictation_inbound = { path = "crates/ai/primitives/dictation/inbound", default-f
 dictation_outbound = { path = "crates/ai/primitives/dictation/outbound", default-features = false }
 document_id = { path = "crates/types/ids/document_id" }
 document_permission_types = { path = "crates/types/models/document_permission_types", default-features = false }
+document_storage_rpc = { path = "crates/clients/services/document_storage_rpc" }
 document_storage_service_client = { path = "crates/clients/services/document_storage_service_client" }
 document_sub_type = { path = "crates/types/models/document_sub_type", default-features = false }
 document_sync_core = { path = "crates/documents/document_sync/core", default-features = false }
@@ -1377,6 +1380,8 @@ macro_kms = { path = "crates/platform/auth/macro_kms" }
 macro_middleware = { path = "crates/platform/http/macro_middleware", default-features = false }
 macro_queues = { path = "crates/platform/events/macro_queues" }
 macro_redis = { path = "crates/clients/vendors/macro_redis" }
+macro_rpc = { path = "crates/platform/http/macro_rpc" }
+macro_rpc_build = { path = "crates/platform/http/macro_rpc_build" }
 macro_sha_count_client = { path = "crates/clients/services/macro_sha_count_client" }
 macro_sync_service_jwt = { path = "crates/types/models/macro_sync_service_jwt" }
 macro_tower_layers = { path = "crates/platform/http/macro_tower_layers" }

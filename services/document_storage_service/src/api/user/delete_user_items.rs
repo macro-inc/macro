@@ -29,66 +29,13 @@ pub struct Params {
             (status = 500, body=GenericErrorResponse),
         )
     )]
-#[tracing::instrument(skip(ctx, _auth))]
 pub async fn delete_user_items_handler(
     State(ctx): State<ApiContext>,
     _auth: MacroAuthorizationExtractor<AuthorizationService, InternalOnly>,
     Path(Params { user_id }): Path<Params>,
 ) -> Result<Response, Response> {
-    tracing::info!("deleting user dss items");
-    let mut transaction = ctx.db.begin().await.map_err(|e| {
-        tracing::error!(error=?e, "failed to begin transaction");
-        (StatusCode::INTERNAL_SERVER_ERROR).into_response()
-    })?;
-
-    let document_ids =
-        macro_db_client::user::delete_user_dss_items::delete_documents::delete_user_documents(
-            &mut transaction,
-            &user_id,
-        )
+    crate::service::delete_user_items::delete_user_items(&ctx.db, &ctx.sqs_client, &user_id)
         .await
-        .map_err(|e| {
-            tracing::error!(error=?e, "failed to delete user documents");
-            (StatusCode::INTERNAL_SERVER_ERROR).into_response()
-        })?;
-
-    macro_db_client::user::delete_user_dss_items::delete_chats::delete_user_chats(
-        &mut transaction,
-        &user_id,
-    )
-    .await
-    .map_err(|e| {
-        tracing::error!(error=?e, "failed to delete user chats");
-        (StatusCode::INTERNAL_SERVER_ERROR).into_response()
-    })?;
-
-    macro_db_client::user::delete_user_dss_items::delete_projects::delete_user_projects(
-        &mut transaction,
-        &user_id,
-    )
-    .await
-    .map_err(|e| {
-        tracing::error!(error=?e, "failed to delete user projects");
-        (StatusCode::INTERNAL_SERVER_ERROR).into_response()
-    })?;
-
-    transaction.commit().await.map_err(|e| {
-        tracing::error!(error=?e, "failed to commit transaction");
-        (StatusCode::INTERNAL_SERVER_ERROR).into_response()
-    })?;
-
-    let document_ids_with_owner: Vec<(String, String)> = document_ids
-        .into_iter()
-        .map(|id| (id, user_id.to_string()))
-        .collect();
-
-    if let Err(e) = ctx
-        .sqs_client
-        .bulk_enqueue_document_delete_with_owner(document_ids_with_owner)
-        .await
-    {
-        tracing::error!(error=?e, "failed to enqueue document delete");
-    }
-
-    Ok((StatusCode::OK).into_response())
+        .map_err(|_| StatusCode::INTERNAL_SERVER_ERROR.into_response())?;
+    Ok(StatusCode::OK.into_response())
 }

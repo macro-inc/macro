@@ -7,6 +7,7 @@ import {
   DATADOG_API_KEY,
   DEFAULT_CONTINUE_BEFORE_STEADY_STATE,
   EcsDeploymentFailureAlarm,
+  InternalRpcLoadBalancer,
   withTelemetry,
   ServiceTargetGroup,
 } from '../../packages/resources';
@@ -326,6 +327,33 @@ export class CloudStorageService extends pulumi.ComponentResource {
 
     this.targetGroup = gatewayTargetGroup.target_group;
 
+    const rpcPort = 8447;
+    const rpc = new InternalRpcLoadBalancer(
+      `dss-rpc-${stack}`,
+      {
+        vpcId: vpc.vpcId,
+        subnetIds: vpc.privateSubnetIds,
+        dnsName:
+          stack === 'prod'
+            ? 'dss-rpc.internal.macro.com'
+            : 'dss-rpc.dev.internal.macro.com',
+        port: rpcPort,
+        callerSecurityGroups: {
+          authentication: aws.ec2.getSecurityGroupOutput({
+            vpcId: vpc.vpcId,
+            name: `authentication-service-sg-${stack}`,
+          }).id,
+        },
+        targetSecurityGroupId: this.serviceSg.id,
+        tags: this.tags,
+      },
+      { parent: this }
+    );
+    // Register tasks after their deployed image starts listening on the RPC port.
+    const registerRpcTargets =
+      new pulumi.Config().getBoolean('register_rpc_targets') ?? false;
+
+
     const dopplerEcsEnvironment = new DopplerEcsEnvironment(
       BASE_NAME,
       { tags: this.tags },
@@ -347,13 +375,21 @@ export class CloudStorageService extends pulumi.ComponentResource {
           enable: true,
           rollback: true,
         },
-        // Register tasks only with the shared gateway.
         loadBalancers: [
           {
             targetGroupArn: gatewayTargetGroup.target_group.arn,
             containerName: 'service',
             containerPort: serviceContainerPort,
           },
+          ...(registerRpcTargets
+            ? [
+                {
+                  targetGroupArn: rpc.targetGroup.arn,
+                  containerName: 'service',
+                  containerPort: rpcPort,
+                },
+              ]
+            : []),
         ],
         taskDefinitionArgs: {
           taskRole: {
@@ -366,7 +402,7 @@ export class CloudStorageService extends pulumi.ComponentResource {
             service: {
               name: BASE_NAME,
               image: image.image.imageUri,
-              stopTimeout: 10, // 10 seconds to force kill the task
+              stopTimeout: registerRpcTargets ? 40 : 10,
               cpu: stack === 'prod' ? 2048 : 512,
               memory: stack === 'prod' ? 4096 : 2048,
               environment: [...(containerEnvVars ?? [])],
@@ -391,6 +427,7 @@ export class CloudStorageService extends pulumi.ComponentResource {
                   containerPort: serviceContainerPort,
                   targetGroup: this.targetGroup,
                 },
+                { containerPort: rpcPort },
               ],
             },
           }),
@@ -410,7 +447,7 @@ export class CloudStorageService extends pulumi.ComponentResource {
         // ECS refuses a service whose target group is not yet associated with
         // a load balancer; it is the listener rule that creates that
         // association
-        dependsOn: [gatewayTargetGroup.listener_rule],
+        dependsOn: [gatewayTargetGroup.listener_rule, rpc.listener],
       }
     );
 

@@ -13,3 +13,7 @@ pub mod saved_views;
 
 pub mod project_templates;
 pub mod task_templates;
+
+pub(crate) mod delete_user_items;
+pub(crate) mod owned_purge;
+pub(crate) mod starter_docs;

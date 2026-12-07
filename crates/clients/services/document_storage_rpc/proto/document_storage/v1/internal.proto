@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+package document_storage.v1;
+
+service Cleanup {
+  rpc DeleteUserItems(DeleteUserItemsRequest) returns (Empty);
+  rpc PurgeOwnedEntity(PurgeOwnedEntityRequest) returns (Empty);
+  rpc PurgeTeamVault(PurgeTeamVaultRequest) returns (Empty);
+  rpc InitializeStarterDocs(InitializeStarterDocsRequest) returns (InitializeStarterDocsResponse);
+}
+
+message Empty {}
+
+message MacroUser {
+  string id = 1;
+}
+
+message DeleteUserItemsRequest {
+  MacroUser user = 1;
+}
+
+enum OwnedEntityKind {
+  OWNED_ENTITY_KIND_UNSPECIFIED = 0;
+  OWNED_ENTITY_KIND_DOCUMENT = 1;
+  OWNED_ENTITY_KIND_CHAT = 2;
+  OWNED_ENTITY_KIND_PROJECT = 3;
+}
+
+message PurgeOwnedEntityRequest {
+  OwnedEntityKind kind = 1;
+  string entity_id = 2;
+  string owner_principal = 3;
+}
+
+message PurgeTeamVaultRequest {
+  string team_id = 1;
+}
+
+message InitializeStarterDocsRequest {
+  MacroUser acting_user = 1;
+}
+
+message StarterGuide {
+  string document_id = 1;
+  string document_name = 2;
+}
+
+message InitializeStarterDocsResponse {
+  StarterGuide guide = 1;
+}

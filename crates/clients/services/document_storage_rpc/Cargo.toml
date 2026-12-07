@@ -1,0 +1,32 @@
+[package]
+edition = "2024"
+name = "document_storage_rpc"
+publish = false
+version = "0.1.0"
+description = "Typed internal document storage RPC client and server contract."
+
+[dependencies]
+macro_rpc = { workspace = true }
+macro_user_id = { workspace = true }
+model_owner = { workspace = true }
+prost = { workspace = true }
+strum = { workspace = true, features = ["derive"] }
+thiserror = { workspace = true }
+tonic = { workspace = true, features = ["codegen"] }
+tonic-prost = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+
+[build-dependencies]
+macro_rpc_build = { workspace = true }
+
+[dev-dependencies]
+hyper-util = { workspace = true, features = ["tokio"] }
+proptest = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt", "io-util"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tower = { workspace = true }
+
+[package.metadata.cargo-shear]
+# Used by generated code.
+ignored = ["prost", "tonic-prost"]
