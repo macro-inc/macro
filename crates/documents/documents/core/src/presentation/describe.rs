@@ -7,7 +7,7 @@ use pptx_engine::edit::{
 };
 use pptx_engine::inspect::{
     AnimationOutline, ChartOutline, CommentOutline, DeckOutline, EffectsOutline, EquationOutline,
-    HeaderFooterOutline, PictureOutline, ShapeKindName, ShapeOutline, SlideOutline,
+    HeaderFooterOutline, PictureOutline, PictureRecolor, ShapeKindName, ShapeOutline, SlideOutline,
     SmartArtOutline, TableOutline,
 };
 use std::fmt::Write as _;
@@ -120,6 +120,7 @@ fn shape(out: &mut String, s: &ShapeOutline, depth: usize, animations: &[Animati
     let hidden = if s.hidden { " hidden" } else { "" };
     let direction = s
         .text_direction
+        .as_ref()
         .map(|d| format!(" text direction={d}"))
         .unwrap_or_default();
     let _ = writeln!(
@@ -322,7 +323,7 @@ fn picture_line(p: &PictureOutline) -> Option<String> {
             parts.push(format!("{name} {:+.0}%", v * 100.0));
         }
     }
-    if p.recolor != "none" {
+    if p.recolor != PictureRecolor::None {
         parts.push(format!("recolor {}", p.recolor));
     }
     if p.transparency != 0.0 {
@@ -335,7 +336,7 @@ fn picture_line(p: &PictureOutline) -> Option<String> {
 fn effects_line(e: &EffectsOutline) -> String {
     let mut parts = Vec::new();
     if let Some(s) = &e.shadow {
-        parts.push(match s.preset {
+        parts.push(match &s.preset {
             Some(preset) => format!("shadow {preset}"),
             None => format!(
                 "{} shadow {} blur {:.0} pt, {:.0} pt at {:.0}°",
@@ -350,7 +351,7 @@ fn effects_line(e: &EffectsOutline) -> String {
         parts.push(format!("soft edges {} pt", s.size_pt));
     }
     if let Some(r) = &e.reflection {
-        parts.push(match r.preset {
+        parts.push(match &r.preset {
             Some(preset) => format!("reflection {preset}"),
             None => format!("reflection {:.0}%", r.size_pct),
         });
@@ -363,7 +364,7 @@ fn effects_line(e: &EffectsOutline) -> String {
 fn chart_lines(out: &mut String, chart: &ChartOutline, pad: &str) {
     let grouping = chart
         .grouping
-        .as_deref()
+        .as_ref()
         .map(|g| format!(" {g}"))
         .unwrap_or_default();
     let title = chart
@@ -373,7 +374,7 @@ fn chart_lines(out: &mut String, chart: &ChartOutline, pad: &str) {
         .unwrap_or_default();
     let legend = chart
         .legend
-        .as_deref()
+        .as_ref()
         .map(|l| format!(", legend {l}"))
         .unwrap_or_else(|| ", no legend".to_owned());
     let labels = if chart.data_labels {
@@ -438,7 +439,7 @@ fn table_cell(table: &TableOutline, r: usize, c: usize) -> String {
             None => "{merged}".to_owned(),
         };
     }
-    let text = match cell.text_direction {
+    let text = match &cell.text_direction {
         Some(d) => format!("{text} {{text direction {d}}}"),
         None => text,
     };
