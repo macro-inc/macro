@@ -66,6 +66,25 @@ test.describe('desktop', () => {
     await expect.poll(() => shownRow(page)).toBe('dm-noor');
   });
 
+  test("a preview's own Mark done completes the shown row and moves on", async ({
+    page,
+  }) => {
+    await openInbox(page);
+    await page.locator('#dm-ana').click();
+    await expect.poll(() => shownRow(page)).toBe('dm-ana');
+
+    // As an email's checkmark in its top bar.
+    await page.getByRole('button', { name: 'Mark dm-ana done' }).click();
+    await expect.poll(() => doneIds(page)).toEqual(['dm-ana']);
+    await expect.poll(() => shownRow(page)).toBe('dm-leo');
+    await expect.poll(() => focusedRow(page)).toBe('dm-leo');
+
+    await page.getByRole('button', { name: 'Mark dm-leo done' }).click();
+    await expect.poll(() => doneIds(page)).toEqual(['dm-ana', 'dm-leo']);
+    await expect.poll(() => shownRow(page)).toBe('dm-mara');
+    await expect.poll(() => focusedRow(page)).toBe('dm-mara');
+  });
+
   test('e right after Down completes the row Down reached, and the preview moves past it', async ({
     page,
   }) => {

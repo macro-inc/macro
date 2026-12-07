@@ -9,6 +9,7 @@ import { t } from '@app/lib/i18n';
 import { type PaneId, SplitRouter } from '@app/lib/split-router';
 import { SplitRouterProvider } from '@app/lib/split-router/solid/context';
 import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
+import { useMaybePreviewPanel } from '@components/app/PreviewPanel';
 import { SplitHeaderLeft } from '@components/app/split-layout/components/SplitHeader';
 import {
   SplitLayoutContext,
@@ -560,13 +561,18 @@ const ROUTER = {
 
 /**
  * Stands in for the block a row previews: its title in the preview's top bar,
- * as a real block contributes it, and a body naming what it shows.
+ * as a real block contributes it, with a Mark done as an email's checkmark,
+ * and a body naming what it shows.
  */
 function StandInBlock(props: { id: string }) {
+  const preview = useMaybePreviewPanel();
   return (
     <>
       <SplitHeaderLeft>
         <span class="truncate text-sm font-semibold">{props.id}</span>
+        <button type="button" onClick={() => preview?.markDone()?.()}>
+          Mark {props.id} done
+        </button>
       </SplitHeaderLeft>
       <div data-preview-stand-in={props.id} class="p-4 text-sm">
         Preview of {props.id}
