@@ -1,0 +1,15 @@
+import{O as e,V as t,et as n,g as r}from"./cream-preview-DX971XbI.js";var i=e(`<kbd>;`),a=e(`<kbd>↑`),o=e(`<kbd>↓`),s=e(`<kbd>enter`),c=e(`<kbd>esc`),l=e(`<kbd>space`);function u(e){let n={a:`a`,code:`code`,h3:`h3`,li:`li`,p:`p`,strong:`strong`,ul:`ul`,...e.components},{Tip:u}=n;return u||f(`Tip`,!0),[t(n.p,{get children(){return[`Snippets are reusable pieces of markdown — a meeting-notes template, a standard reply, a code-review checklist — that you can drop into anything you're writing. Type `,r(i),` in any markdown area, pick a snippet, and its content is inserted at your cursor.`]}}),`
+`,t(n.p,{get children(){return[`A snippet is a full markdown document, so it supports everything the `,t(n.a,{href:`/documents#guide`,children:`document editor`}),` does: headings, lists, checklists, tables, code blocks, and the rest. Edit a snippet at any time and every future insertion uses the updated content.`]}}),`
+`,t(n.h3,{id:`guide-creating-or-inserting-a-snippet`,children:`Creating or inserting a snippet`}),`
+`,t(n.p,{get children(){return[`Choose `,t(n.strong,{children:`Snippet`}),` from the `,t(n.strong,{children:`Create`}),` menu, or choose `,t(n.strong,{children:`New → Snippet`}),` in `,t(n.a,{href:`/drive#guide`,children:`Drive`}),`.`]}}),`
+`,t(n.h3,{id:`guide-inserting-a-snippet`,children:`Inserting a snippet`}),`
+`,t(n.p,{get children(){return[`Type `,r(i),` at the start of a line or after a space to open the snippets menu. It works in every markdown surface — documents, tasks, channel messages, canvas text boxes, and agent instructions.`]}}),`
+`,t(n.ul,{get children(){return[`
+`,t(n.li,{children:`Keep typing to filter snippets by name`}),`
+`,t(n.li,{get children(){return[r(a),` / `,r(o),` to navigate, `,r(s),` to insert`]}}),`
+`,t(n.li,{get children(){return[r(c),` or `,r(l),` to dismiss the menu and keep the `,t(n.code,{children:`;`}),` as regular text`]}}),`
+`]}}),`
+`,t(n.p,{children:`The snippet's markdown is inserted at your cursor with formatting intact.`}),`
+`,t(n.h3,{id:`guide-sharing-with-your-team`,children:`Sharing with your team`}),`
+`,t(n.p,{get children(){return[`Snippets are personal when created. To share one, open it and turn on `,t(n.strong,{children:`Share with team`}),` in the Sharing section of the side panel. Shared snippets show up in every teammate's `,r(i),` menu, and teammates can edit them — useful for keeping a single source of truth for templates the whole team uses.`]}}),`
+`,t(u,{get children(){return t(n.p,{children:`Snippets work well for anything you type more than twice: weekly update formats, onboarding checklists, support replies, PR descriptions, or boilerplate legal language.`})}})]}function d(e={}){let{wrapper:r}=e.components||{};return r?t(r,n(e,{get children(){return t(u,e)}})):u(e)}function f(e,t){throw Error(`Expected `+(t?`component`:`object`)+" `"+e+"` to be defined: you likely forgot to import, pass, or provide it.")}export{d as default};

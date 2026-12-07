@@ -1,0 +1,1 @@
+var e=new URL(`mark-desync-placeholder-D49X5ZqM.jpg`,import.meta.url).href;export{e as t};

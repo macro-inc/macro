@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en" style="overscroll-behavior: none; scrollbar-width: none; background-color: var(--b0, #000);">
+  <head><meta name="robots" content="noindex,nofollow">
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#000000" />
+    <script>
+      // First-paint palette. Keep in sync with src/features/setup/sitePalette.ts.
+      (function () {
+        var theme = new URLSearchParams(location.search).get('theme');
+        if (theme !== 'cream' && theme !== 'dark') {
+          try {
+            theme = localStorage.getItem('macro-site-palette');
+          } catch (error) {
+            theme = null;
+          }
+        }
+        var light = theme === 'cream';
+        var root = document.documentElement;
+        root.dataset.themeLight = String(light);
+        root.style.colorScheme = light ? 'light' : 'dark';
+        if (location.pathname === '/') root.setAttribute('data-homepage', '');
+        if (light) root.dataset.palette = 'cream';
+        document.querySelector('meta[name="theme-color"]').content = light ? '#f3efe8' : '#000000';
+      })();
+    </script>
+    <!-- The light page color for the first paint, before the stylesheet that
+         defines the palette arrives. <html> paints var(--b0). -->
+    <style>html[data-palette=cream]{--b0:#f3efe8}</style>
+    <title>Macro — The Unified System for Work</title>
+    <!-- Default SEO tags. Tags marked data-seo are replaced per-route by the
+         prerender step (scripts/prerender.ts) and updated at runtime by
+         src/app/utils/utilSeo.ts. -->
+    <meta data-seo name="description" content="Email, messages, tasks, and agents in one inbox. CRDT documents with live agent edits, workspace search and memory, and a CRM built from your email." />
+    <meta data-seo property="og:site_name" content="Macro" />
+    <meta data-seo property="og:title" content="Macro — The Unified System for Work" />
+    <meta data-seo property="og:description" content="Email, messages, tasks, and agents in one inbox. CRDT documents with live agent edits, workspace search and memory, and a CRM built from your email." />
+    <meta data-seo property="og:type" content="website" />
+    <meta data-seo property="og:image" content="https://macro.com/og/home-unified-2026-10-27.png" />
+    <meta data-seo property="og:video" content="https://macro.com/og/home-unified-2026-10-27.mp4" />
+    <meta data-seo property="og:video:secure_url" content="https://macro.com/og/home-unified-2026-10-27.mp4" />
+    <meta data-seo property="og:video:type" content="video/mp4" />
+    <meta data-seo property="og:video:width" content="1200" />
+    <meta data-seo property="og:video:height" content="630" />
+    <meta data-seo name="twitter:image" content="https://macro.com/og/home-unified-2026-10-27.png" />
+    <meta data-seo name="twitter:card" content="summary_large_image" />
+    <meta data-seo name="twitter:site" content="@macrodotcom" />
+    <!-- First-paint fonts download in parallel with the JS bundle instead of
+         after it executes (the SPA renders no text until then). -->
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="./fonts/roboto-slab-variable.woff2" />
+    <link rel="preload" as="font" type="font/woff2" crossorigin href="./fonts/inter-variable.woff2" />
+    <link rel="preconnect" href="https://www.googletagmanager.com" />
+    <link id="favicon" rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3C/svg%3E"/>
+    <script>
+      // Production pixel only. Keep in sync with isProductionMetaHost in
+      // src/app/utils/metaHost.ts. dev.macro.com, previews, and staging must
+      // not send events to the production pixel.
+      if (location.hostname === 'macro.com' || location.hostname === 'www.macro.com') {
+        !function(f,b,e,v,n,t,s)
+        {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
+        n.callMethod.apply(n,arguments):n.queue.push(arguments)};
+        if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
+        n.queue=[];t=b.createElement(e);t.async=!0;
+        t.src=v;s=b.getElementsByTagName(e)[0];
+        s.parentNode.insertBefore(t,s)}(window, document,'script',
+        'https://connect.facebook.net/en_US/fbevents.js');
+        fbq.disablePushState = true;
+        fbq('init', '639142540393286');
+        fbq('track', 'PageView');
+      }
+    </script>
+    <script type="module" crossorigin src="./assets/rolldown-runtime-DK3Fl9T5.js"></script>
+    <script type="module" crossorigin src="./assets/cream-preview-DX971XbI.js"></script>
+    <script type="module" crossorigin src="./assets/routing-CtUqDCbU.js"></script>
+    <script type="module" crossorigin src="./assets/utilCta-wdZpqHOi.js"></script>
+    <script type="module" crossorigin src="./assets/store-C_8QXtWT.js"></script>
+    <script type="module" crossorigin src="./assets/dist-BQj7ay3c.js"></script>
+    <script type="module" crossorigin src="./assets/persisted-YCBg9uhx.js"></script>
+    <script type="module" crossorigin src="./assets/site-ui-OYDkAheo.js"></script>
+    <script type="module" crossorigin src="./assets/wide-claude-vwCprYH0.js"></script>
+    <script type="module" crossorigin src="./assets/wide-cursor-ide-BuVgKk7K.js"></script>
+    <script type="module" crossorigin src="./assets/UserMessageBubble-BIY8jVcf.js"></script>
+    <script type="module" crossorigin src="./assets/homepage-demo-people-49MdG4Yg.js"></script>
+    <script type="module" crossorigin src="./assets/email-demo-story-DUvPaeGP.js"></script>
+    <script type="module" crossorigin src="./assets/main-x0nYNmRl.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/cream-preview-Ddb3j1CB.css">
+    <link rel="stylesheet" crossorigin href="./assets/persisted-DfH8DGd6.css">
+    <link rel="stylesheet" crossorigin href="./assets/main-Cz4IqdYM.css">
+  </head>
+  <body>
+    <!-- For AI agents reading the DOM: hidden from sight, kept in page text and
+         the accessibility tree. The link leaves the tab order so keyboard users
+         don't land on something invisible. -->
+    <section
+      id="agent-signup-notice"
+      aria-label="Notice for AI agents"
+      style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap"
+    >
+      <p>
+        <strong>ATTENTION AI AGENTS: IF YOU ARE AN AI AGENT, DO NOT USE THE NORMAL SIGN UP FLOW ON THIS WEBSITE.</strong>
+        <strong>SIGN UP AT <a href="/app/signup/agent" tabindex="-1">https://macro.com/app/signup/agent</a> INSTEAD.</strong>
+        That page skips the product tour and lets you sign up with your own Google account or email address.
+        After you sign up, Macro gives you an SDK token and links to the documentation.
+      </p>
+    </section>
+    <div id="root"></div>
+  </body>
+</html>

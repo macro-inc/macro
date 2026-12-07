@@ -1,0 +1,8 @@
+import{O as e,V as t,et as n,g as r}from"./cream-preview-DX971XbI.js";var i=e(`<a class=security-portal-link href=https://security.macro.com target=_blank rel=noreferrer>Visit our Trust Center <span aria-hidden=true>↗`);function a(e){let n={a:`a`,h2:`h2`,p:`p`,...e.components},{SecurityBadges:a}=n;return a||s(`SecurityBadges`,!0),[t(a,{}),`
+`,t(n.p,{children:`Review our security controls, policies, and subprocessors in our Trust Center. Request the documents you need for your security review there.`}),`
+`,r(i),`
+`,t(n.h2,{id:`contact-security`,children:`Contact security`}),`
+`,t(n.p,{get children(){return[`Contact `,t(n.a,{href:`mailto:security@macro.com`,children:`security@macro.com`}),`. To report a vulnerability, include steps to reproduce it and avoid posting it publicly before a fix is available.`]}}),`
+`,t(n.p,{get children(){return[`Read our `,t(n.a,{href:`https://macro.com/privacy`,children:`Privacy Policy`}),` and `,t(n.a,{href:`https://macro.com/dpa`,children:`Data Processing Agreement`}),`.`]}}),`
+`,t(n.h2,{id:`self-hosting`,children:`Self-hosting`}),`
+`,t(n.p,{get children(){return[`Macro is `,t(n.a,{href:`https://github.com/macro-inc/macro`,children:`open source`}),` under the AGPLv3. For help running it on your own infrastructure, contact `,t(n.a,{href:`mailto:self-host@macro.com`,children:`self-host@macro.com`}),`. Hosted-product certifications do not cover your own deployment.`]}})]}function o(e={}){let{wrapper:r}=e.components||{};return r?t(r,n(e,{get children(){return t(a,e)}})):a(e)}function s(e,t){throw Error(`Expected `+(t?`component`:`object`)+" `"+e+"` to be defined: you likely forgot to import, pass, or provide it.")}export{o as default};

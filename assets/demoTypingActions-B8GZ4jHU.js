@@ -1,0 +1,1 @@
+function e(e,t,n=80){let r=Array.from(e);return r.map((e,i)=>({delay:i===0?n:/[.!?]/.test(r[i-1])?230:/[,;:]/.test(r[i-1])?150:r[i-1]===` `?95:42+i*7%5*9,run:()=>t(r.slice(0,i+1).join(``))}))}export{e as t};
