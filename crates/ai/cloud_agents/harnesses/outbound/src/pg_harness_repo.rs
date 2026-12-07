@@ -368,6 +368,12 @@ impl HarnessRepo for PgHarnessRepo {
             .map_err(Into::into)
     }
 
+    async fn upsert_hosted_harness(&self, harness: NewHarness) -> Result<HarnessId, Self::Err> {
+        self.upsert_hosted_harness_inner(harness)
+            .await
+            .map_err(Into::into)
+    }
+
     async fn computer_harness(
         &self,
         computer_id: ComputerId,

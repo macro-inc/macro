@@ -119,7 +119,7 @@ export type EntityConversationProps = {
   label?: string;
   /** The composer is rendered elsewhere, such as a floating mobile accessory. */
   hideComposer?: boolean;
-  /** Render nothing while there is no root to show. */
+  /** Hide empty writable discussions; keep view-only access notices visible. */
   hideWhenEmpty?: boolean;
   children?: (conversation: ConversationPresentation) => JSX.Element;
 };
@@ -238,6 +238,11 @@ export function EntityConversation(props: EntityConversationProps) {
           {t('common.loadNewerMessages')}
         </button>
       </Show>
+      <Show when={!props.canWrite && !unavailable() && query.isSuccess}>
+        <p class="mt-4 text-xs text-ink-muted">
+          {t('common.discussionViewOnly')}
+        </p>
+      </Show>
     </StaticMarkdownContext>
   );
   return (
@@ -247,6 +252,7 @@ export function EntityConversation(props: EntityConversationProps) {
         <Show
           when={
             !props.hideWhenEmpty ||
+            !props.canWrite ||
             messages().length > 0 ||
             query.isError ||
             unavailable()

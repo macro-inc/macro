@@ -23,6 +23,9 @@ The browser-only wasm-bindgen shell that exposes `cache-core`, `cache-turso` and
   stale pages are rejected before persistence. Missing sync, SQL or reference
   support never falls back to directory enumeration or remote SQL.
 - A failed WAL flush latches a physical reset.
+- A sliced hydrate or query write (`prepareWrite` ... `commitWrite`) writes its
+  response only at the commit, so a stop between slices leaves the cache
+  without it (`src/shell/test/prepared_write.rs`).
 - Mail profiles v5/v6 need the matching native engine; the server sends v5
   only after capability negotiation, and older clients get v2.
 - Email send persistence belongs to the frontend email journal, never the

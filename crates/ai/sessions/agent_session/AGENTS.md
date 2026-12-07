@@ -6,10 +6,9 @@ Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](o
 
 ## Gotchas
 
-- MCP credentials never enter the log: storage and readers go through
-  `agent_fold_core::log::redact_stored_frame`. A new server-to-runtime
-  method is stored without params until it joins `STORED_WHOLE_METHODS`; add
-  only methods whose params hold no credential.
+- Strip MCP credentials with `agent_fold_core::log::redact_stored_frame` on log
+  reads and writes. Store server-to-runtime params only for
+  `STORED_WHOLE_METHODS` entries with credential-free params.
 - Only a directly authenticated person with edit access answers permissions
   and elicitations. A program's or routine's prompt records
   `PrompterKind::Program` (the user's access, never their decision); unknown
@@ -43,6 +42,7 @@ Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](o
 - A merged CRM record's old-id rows check as its survivor (`visible_crm_history`).
 - Activity summaries read only reader-visible labels;
   `disable-agent-activity-summary` is the kill switch.
+- An agent without HTTP MCP that refuses its MCP servers is opened again without them.
 
 Docs: [notifications](../../../../docs/design/agent-session-notifications.md),
 [alerts runbook](../../../../docs/runbooks/agent-sessions.md).
