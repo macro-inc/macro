@@ -31,6 +31,7 @@ vi.mock('@notifications', () => ({
   getChannelNotificationParams: mocks.channelParams,
 }));
 
+import { copyCalendarEventMentionTarget } from '@app/features/calendar-view/copy-event-mention';
 import {
   createRoutesManifest,
   decodePane,
@@ -369,4 +370,52 @@ it("without the row's item, opens an email notification's thread", async () => {
     id: emailThreadRoute.id,
     params: { threadId: 'thread-1' },
   });
+});
+
+it('links a Customers discussion at its message on the record', async () => {
+  const discussion = {
+    entity_id: 'contact-1',
+    entity_type: 'crm_contact',
+    notification_metadata: {
+      tag: 'crm_discussion',
+      content: { messageId: 'message-1', threadId: 'message-1' },
+    },
+  } as UnifiedNotification;
+  const entity = {
+    type: 'crm_contact',
+    id: 'contact-1',
+    name: 'Ada Example',
+    hidden: false,
+  } as EntityData;
+
+  mocks.writeText.mockResolvedValue(undefined);
+  expect(await copyNotificationLink(discussion, entity)).toBe(true);
+  expect(openedRoute(copied())).toEqual({
+    id: legacyContentRoute.id,
+    params: { type: 'contact', id: 'contact-1' },
+  });
+  expect(new URL(copied()).searchParams.get('comment_id')).toBe('message-1');
+});
+
+it('copies a pinged calendar event as the calendar copies it', async () => {
+  const ping = {
+    entity_id: 'event-1',
+    entity_type: 'calendar_event',
+    notification_metadata: { tag: 'ping', content: { body: 'Agenda is up' } },
+  } as UnifiedNotification;
+  const entity = {
+    type: 'calendar_event',
+    id: 'event-1',
+    name: 'Standup',
+    status: 'confirmed',
+  } as EntityData;
+
+  vi.mocked(copyCalendarEventMentionTarget).mockResolvedValue(true);
+  expect(hasNotificationLink(ping, entity)).toBe(true);
+  expect(await copyNotificationLink(ping, entity)).toBe(true);
+  expect(copyCalendarEventMentionTarget).toHaveBeenCalledWith(
+    { eventId: 'event-1', title: 'Standup' },
+    { silent: true }
+  );
+  expect(mocks.writeText).not.toHaveBeenCalled();
 });

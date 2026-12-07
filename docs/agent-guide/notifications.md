@@ -135,8 +135,10 @@ another) and **Open in new tab** where the app has tabs, **Copy Link**, then
 **Mute** and **Notification settings** for the item where Home offers them.
 On an unfolded notification, Mark Done completes only that notification, as
 its own Mark done does. Copy Link copies the link Home's Copy Link gives the
-item (`/app/md/…`, `/app/task/…`, `/app/mail/…`), and a channel notification's
-link opens at its message: an unfolded notification's own, a row's newest. Mark Read clears the row's unread dot as opening it
+item (`/app/md/…`, `/app/task/…`, `/app/mail/…`). A channel notification's link
+opens at its message (an unfolded notification's own, a row's newest), a
+Customers discussion's at its message on the record, and an event's is the
+calendar's copy of the event. Mark Read clears the row's unread dot as opening it
 does, and on an email row also marks the mail read. Escape gives the list the
 keyboard back on that row, so `e` or the arrows go on from it.
 

@@ -2,6 +2,7 @@ import { copyCalendarEventMentionTarget } from '@app/features/calendar-view/copy
 import { getEntityUrl } from '@app/features/next-soup/actions/entity-url';
 import { toast } from '@core/component/Toast/Toast';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
+import { COMMENT_LINK_PARAM } from '@core/messages/comment-link';
 import { buildSimpleEntityUrl } from '@core/util/url';
 import { getWebOrigin } from '@core/util/webOrigin';
 import {
@@ -17,9 +18,9 @@ import type { EntityData } from '../types/entity';
  * whether the link reached the clipboard; failures toast.
  *
  * The calendar is a singleton block, so an event has no `/app/calendar_event`
- * route to address it by id — a reminder copies the calendar's deep link for
- * the occurrence it fired for, with the mention flavor behind it so a paste
- * into an editor stays a live mention.
+ * route to address it by id — an event notification copies the calendar's
+ * deep link (a reminder's, for the occurrence it fired for), with the mention
+ * flavor behind it so a paste into an editor stays a live mention.
  *
  * `entity` is the item the notification's row shows; with it, the link is the
  * one Home's Copy Link gives that item.
@@ -48,6 +49,15 @@ export async function copyNotificationLink(
       { silent: true }
     );
   }
+  if (notification.entity_type === 'calendar_event') {
+    return copyCalendarEventMentionTarget(
+      {
+        eventId: notification.entity_id,
+        title: entity?.name || '(No title)',
+      },
+      { silent: true }
+    );
+  }
   const url = notificationUrl(notification, entity);
   return url ? copyText(url) : false;
 }
@@ -61,6 +71,7 @@ export function hasNotificationLink(
   return (
     tag === 'calendar_event_reminder' ||
     tag === 'calendar_event_join_request' ||
+    notification.entity_type === 'calendar_event' ||
     notificationUrl(notification, entity) !== undefined
   );
 }
@@ -93,6 +104,20 @@ function notificationUrl(
         discussionId: metadata.content.messageId,
       }),
     });
+  // A Customers record opens at the Discussion message it is about.
+  if (
+    notification.entity_type === 'crm_company' ||
+    notification.entity_type === 'crm_contact'
+  )
+    return buildSimpleEntityUrl(
+      {
+        type: fileTypeToBlockName(notification.entity_type),
+        id: notification.entity_id,
+      },
+      metadata.tag === 'crm_discussion'
+        ? { [COMMENT_LINK_PARAM]: metadata.content.messageId }
+        : undefined
+    );
   // A channel notification links the message it is about.
   const { params } = getChannelNotificationParams(notification);
   if (params)
