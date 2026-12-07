@@ -10,6 +10,7 @@ import {
   withDatabaseLinkParams,
 } from '@app/features/block-database/database-route';
 import { SPREADSHEET_COMMENT_PARAMS } from '@app/features/block-spreadsheet/core/spreadsheet-comments';
+import { wordDetailSearch } from '@app/features/block-write/word-route';
 import {
   CALENDAR_ROUTE_ID,
   CALENDAR_SEARCH_NAMESPACE,
@@ -57,10 +58,13 @@ import {
 } from '@app/features/routines/routine-navigation';
 import { bookingLinksSearch } from '@app/features/scheduling/booking-links-search';
 import { forYouSearch } from '@app/features/suggestions/for-you-search';
+import { projectDetailSearch } from '@app/features/tasks-view/project-detail-search';
 import {
   defineRoute,
   type Entry,
+  parsePaneSearch,
   routeParams,
+  type SplitReference,
   type SplitRouteInfo,
 } from '@app/lib/split-router';
 import { callDetailSearch } from '@block-call/call-route';
@@ -332,6 +336,7 @@ export const driveRootDocumentRoute = defineRoute({
   search: [
     markdownDetailSearch.namespace,
     pdfDetailSearch.namespace,
+    wordDetailSearch.namespace,
     databaseDetailSearch.namespace,
   ],
   path: ':documentType/:documentId',
@@ -352,6 +357,7 @@ export const driveFolderDocumentRoute = defineRoute({
   search: [
     markdownDetailSearch.namespace,
     pdfDetailSearch.namespace,
+    wordDetailSearch.namespace,
     databaseDetailSearch.namespace,
   ],
   path: ':documentType/:documentId',
@@ -372,6 +378,7 @@ export const driveTabDocumentRoute = defineRoute({
   search: [
     markdownDetailSearch.namespace,
     pdfDetailSearch.namespace,
+    wordDetailSearch.namespace,
     databaseDetailSearch.namespace,
   ],
   path: ':documentType/:documentId',
@@ -404,7 +411,7 @@ export const driveTabRoute = defineRoute({
   id: 'drive-tab',
   path: ':tab',
   aliases: ['tab/:tab'],
-  params: z.object({ tab: z.enum(['recent', 'shared']) }),
+  params: z.object({ tab: z.enum(['recent', 'shared', 'starred', 'trash']) }),
   state: driveDetailTrailSchema,
 });
 
@@ -493,6 +500,17 @@ export const agentChatsRoute = defineRoute({
   toReference: ({ id }) => uuidRouteReference(id, 'chat'),
 });
 
+/** The Agents workspace with an agent's direct message beside its sidebar. */
+export const agentDmsRoute = defineRoute({
+  info: OPEN_TO_AGENTS,
+  id: 'agent-dms',
+  path: 'agents/dm/:id',
+  params: z.object({ id: z.string() }),
+  mountKey: AGENTS_WORKSPACE_MOUNT,
+  claim: ({ id }) => ({ namespace: 'block', id: `channel:${id}` }),
+  toReference: ({ id }) => uuidRouteReference(id, 'channel'),
+});
+
 export const channelDetailRoute = defineRoute({
   info: OPEN_TO_AGENTS,
   id: 'channels-channel',
@@ -530,6 +548,19 @@ export const homeChannelRoute = defineRoute({
   path: 'channel/:channelId',
 });
 
+/** The URL keys a document block reads its location from, by block type. */
+function documentLocationKeys(type: unknown): string[] {
+  if (
+    type === 'md' ||
+    type === 'task' ||
+    type === 'snippet' ||
+    type === 'skill'
+  )
+    return Object.values(MARKDOWN_URL_PARAMS);
+  if (type === 'pdf') return Object.values(PDF_URL_PARAMS);
+  return type === 'spreadsheet' ? [MARKDOWN_URL_PARAMS.commentId] : [];
+}
+
 export const homeDocumentRoute = defineRoute({
   ...driveRootDocumentRoute,
   id: 'home-document',
@@ -538,19 +569,8 @@ export const homeDocumentRoute = defineRoute({
     documentType: z.enum(DRIVE_DOCUMENT_TYPES),
     documentId: z.string().min(1),
   }),
-  externalSearch: (entry: Readonly<Entry>) => {
-    const type = routeParams(entry.location.route).documentType;
-    if (
-      type === 'md' ||
-      type === 'task' ||
-      type === 'snippet' ||
-      type === 'skill'
-    ) {
-      return Object.values(MARKDOWN_URL_PARAMS);
-    }
-    if (type === 'pdf') return Object.values(PDF_URL_PARAMS);
-    return type === 'spreadsheet' ? [MARKDOWN_URL_PARAMS.commentId] : [];
-  },
+  externalSearch: (entry: Readonly<Entry>) =>
+    documentLocationKeys(routeParams(entry.location.route).documentType),
   remountKey: ({ documentType, documentId }) =>
     `${homeBaseBlockType(documentType)}:${documentId}`,
 });
@@ -566,16 +586,7 @@ export const homePreviewRoute = defineRoute({
     const type = routeParams(entry.location.route).blockType;
     if (type === 'channel') return Object.values(CHANNEL_URL_PARAMS);
     if (type === 'email') return Object.values(EMAIL_URL_PARAMS);
-    if (
-      type === 'md' ||
-      type === 'task' ||
-      type === 'snippet' ||
-      type === 'skill'
-    ) {
-      return Object.values(MARKDOWN_URL_PARAMS);
-    }
-    if (type === 'pdf') return Object.values(PDF_URL_PARAMS);
-    return type === 'spreadsheet' ? [MARKDOWN_URL_PARAMS.commentId] : [];
+    return documentLocationKeys(type);
   },
   remountKey: ({ blockType, previewId }) =>
     `${homeBaseBlockType(blockType)}:${previewId}`,
@@ -650,6 +661,7 @@ export const routinesRoute = defineRoute({
   info: OPEN_TO_AGENTS,
   id: ROUTINES_ROUTE_ID,
   path: 'routines',
+  mountKey: AGENTS_WORKSPACE_MOUNT,
   claim: () => ({ namespace: 'component', id: 'routines' }),
 });
 
@@ -735,6 +747,17 @@ export const projectTaskRoute = defineRoute({
   externalSearch: Object.values(MARKDOWN_URL_PARAMS),
 });
 
+/** A link to a project's discussion message mentions the project at that message. */
+function projectReference(
+  projectId: string,
+  discussionId: string | undefined
+): SplitReference | undefined {
+  const reference = uuidRouteReference(projectId, 'initiative');
+  const commentId = z.guid().safeParse(discussionId).data;
+  if (!reference || !commentId) return reference;
+  return { ...reference, params: { [COMMENT_LINK_PARAM]: commentId } };
+}
+
 export const projectDetailRoute = defineRoute({
   info: OPEN_TO_AGENTS,
   id: 'tasks-project',
@@ -748,7 +771,12 @@ export const projectDetailRoute = defineRoute({
     namespace: 'block',
     id: `initiative:${projectId}`,
   }),
-  toReference: ({ projectId }) => uuidRouteReference(projectId, 'initiative'),
+  toReference: ({ projectId }, query) =>
+    projectReference(
+      projectId,
+      parsePaneSearch(query.toString())[0]?.[projectDetailSearch.namespace]
+        ?.discussionId?.[0]
+    ),
 });
 
 export const tasksProjectsRoute = defineRoute({
@@ -1070,6 +1098,7 @@ const debugComponentIds = [
         'user-icon',
         'dynamic-ui',
         'agent-ui',
+        'calendar-composer-debug',
         'agent-progress',
         'agent-changes-ui',
         'diff-view-ui',
@@ -1115,7 +1144,9 @@ export const legacyContentRoute = defineRoute({
     if (type === 'email') return Object.values(EMAIL_URL_PARAMS);
     if (type === 'channel') return Object.values(CHANNEL_URL_PARAMS);
     if (type === 'company' || type === 'contact') return [COMMENT_LINK_PARAM];
-    return [];
+    // A touch page shows documents here, as full blocks that read the link's
+    // comment or place from the URL.
+    return documentLocationKeys(type);
   },
   claim: ({ type, id }) => {
     const content = decodeLegacyPair(type, id);
@@ -1125,6 +1156,9 @@ export const legacyContentRoute = defineRoute({
 
     if (content.type === 'component') {
       const [section, conversationId] = agentsRouteSegments(content.id) ?? [];
+      if (section === 'agent-dms' && conversationId) {
+        return { namespace: 'block', id: `channel:${conversationId}` };
+      }
       if (section && conversationId) {
         return {
           namespace: section === 'agent-chats' ? 'chat' : 'agent',
@@ -1141,10 +1175,8 @@ export const legacyContentRoute = defineRoute({
   },
   toReference: ({ type, id }, query) => {
     const project = type === 'component' ? parseProjectRoute(id) : undefined;
-    // A project mention opens the project, not one of its discussions.
-    if (project?.discussionId) return;
     return project
-      ? uuidRouteReference(project.id, 'initiative')
+      ? projectReference(project.id, project.discussionId)
       : withDatabaseLinkParams(uuidRouteReference(id, type), query);
   },
 });

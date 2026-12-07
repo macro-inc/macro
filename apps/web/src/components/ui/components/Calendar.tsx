@@ -1,3 +1,4 @@
+import { formatLocale, t } from '@app/lib/i18n';
 import { formatLocalDate } from '@core/util/local-date';
 import CorvuCalendar, {
   type RootSingleProps as CorvuCalendarRootSingleProps,
@@ -98,7 +99,7 @@ export function Calendar(props: CalendarProps) {
                 variant="ghost"
                 size="icon-sm"
                 action="prev-month"
-                aria-label="Go to previous month"
+                aria-label={t('common.previousMonth')}
               >
                 <CaretLeftIcon class="size-3" />
               </CorvuCalendar.Nav>
@@ -107,7 +108,7 @@ export function Calendar(props: CalendarProps) {
                 variant="ghost"
                 size="icon-sm"
                 action="next-month"
-                aria-label="Go to next month"
+                aria-label={t('common.nextMonth')}
               >
                 <CaretRightIcon class="size-3" />
               </CorvuCalendar.Nav>
@@ -128,10 +129,21 @@ const MONTH_RANGE_YEARS = 100;
 const MONTH_OPTION_HEIGHT = 32;
 const DRAWER_MONTH_OPTION_HEIGHT = 44;
 
-export const formatCalendarMonth = new Intl.DateTimeFormat(undefined, {
-  month: 'long',
-  year: 'numeric',
-}).format;
+const monthFormats = new Map<string, Intl.DateTimeFormat>();
+
+/** A month and year, e.g. "October 2026", in the interface's date locale. */
+export function formatCalendarMonth(month: Date): string {
+  const locale = formatLocale();
+  let format = monthFormats.get(locale);
+  if (!format) {
+    format = new Intl.DateTimeFormat(locale, {
+      month: 'long',
+      year: 'numeric',
+    });
+    monthFormats.set(locale, format);
+  }
+  return format.format(month);
+}
 
 type MonthOption = {
   date: Date;
@@ -165,7 +177,7 @@ function CalendarMonthDropdown(props: CalendarMonthSelectorProps) {
       <Dropdown.Trigger
         variant="ghost"
         size="sm"
-        aria-label="Choose month"
+        aria-label={t('common.chooseMonth')}
         class="max-w-full min-w-0 justify-start"
       >
         <span class="min-w-0 truncate">{formatCalendarMonth(props.month)}</span>
@@ -341,7 +353,9 @@ export function CalendarMonthMenu(props: CalendarMonthMenuProps) {
       class="relative"
       role={props.presentation === 'radio-group' ? 'radiogroup' : undefined}
       aria-label={
-        props.presentation === 'radio-group' ? 'Choose month' : undefined
+        props.presentation === 'radio-group'
+          ? t('common.chooseMonth')
+          : undefined
       }
       onKeyDown={handleKeyDown}
     >
@@ -406,8 +420,8 @@ export function CalendarMonthMenu(props: CalendarMonthMenuProps) {
       <Show when={props.presentation === 'radio-group'}>
         <div class="flex pt-3">
           <Button
-            aria-label="Go To Today"
-            tooltip="Go To Today"
+            aria-label={t('common.goToToday')}
+            tooltip={t('common.goToToday')}
             fullWidth
             variant="ghost"
             size="sm"
@@ -420,7 +434,7 @@ export function CalendarMonthMenu(props: CalendarMonthMenuProps) {
               focusIndex(todayIndex());
             }}
           >
-            Go To Today
+            {t('common.goToToday')}
           </Button>
         </div>
       </Show>
@@ -450,7 +464,7 @@ export function CalendarMonthMenu(props: CalendarMonthMenuProps) {
             >
               <ArrowUpIcon aria-hidden="true" class="size-3" />
             </Show>
-            Today
+            {t('common.today')}
           </button>
         </div>
       </Show>
@@ -475,9 +489,9 @@ function CalendarTable(props: {
 }) {
   const calendar = CorvuCalendar.useContext();
   const longWeekday = () =>
-    new Intl.DateTimeFormat(undefined, { weekday: 'long' });
+    new Intl.DateTimeFormat(formatLocale(), { weekday: 'long' });
   const narrowWeekday = () =>
-    new Intl.DateTimeFormat(undefined, { weekday: 'narrow' });
+    new Intl.DateTimeFormat(formatLocale(), { weekday: 'narrow' });
   return (
     <CorvuCalendar.Table class="w-full table-fixed border-collapse">
       <thead>

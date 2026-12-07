@@ -23,6 +23,9 @@ export default defineConfig(
     input: `./specs/${service}.json`,
     output: {
       path: `./generated/${service}`,
+      // Name each module's file, so NodeNext consumers resolve the generated
+      // declarations instead of reading them as `any`.
+      module: { extension: '.js' },
       // Keep regeneration consistent with diff checks without reformatting the SDK.
       postProcess: [
         {

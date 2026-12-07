@@ -1,4 +1,8 @@
 import { pickPhotoLibraryMediaOrFiles } from '@core/mobile/nativePhotoLibrary';
+import {
+  acceptList,
+  pickUploadFilesOrOpenInput,
+} from '@core/util/desktopUploadPicker';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isPlatform } from '@core/util/platform';
 import PaperclipIcon from '@icon/system/regular/paperclip.svg';
@@ -47,6 +51,16 @@ export function AttachFilesAction(
     fireAndForget(commands.attachFiles(files), 'channel-input');
   };
 
+  // The desktop app picks natively, so large files upload from disk.
+  const pickAndAttach = async () => {
+    const files = await pickUploadFilesOrOpenInput(
+      () => fileInputRef?.click(),
+      { multiple: true, accept: acceptList(accept()) }
+    );
+    if (files.length > 0) await commands.attachFiles(files);
+  };
+  const openPicker = () => fireAndForget(pickAndAttach(), 'channel-input');
+
   return (
     <>
       <input
@@ -66,7 +80,7 @@ export function AttachFilesAction(
           () => {
             if (!fileInputRef) return;
             setFilePickerAccept(fileInputRef, accept());
-            fileInputRef.click();
+            openPicker();
           },
           () => {
             if (!fileInputRef) return;
@@ -78,7 +92,7 @@ export function AttachFilesAction(
         <InputActionButton
           label="Attach files"
           disabled={props.disabled}
-          onClick={() => fileInputRef?.click()}
+          onClick={openPicker}
         >
           {props.children ?? (
             <PaperclipIcon class="size-5 touch:size-6 shrink-0 pointer-events-none" />

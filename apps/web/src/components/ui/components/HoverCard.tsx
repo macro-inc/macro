@@ -3,11 +3,12 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { Placement } from '@floating-ui/dom';
 import { type JSX, type ParentProps, Show } from 'solid-js';
 import { cn } from '../utils/classname';
-import { Surface } from './Surface';
+import { MenuSurface, type SurfaceProps } from './Surface';
 
 type HoverCardProps = ParentProps<{
   triggerClass?: string;
   contentClass?: string;
+  depth?: SurfaceProps['depth'];
   placement?: Placement;
   content: JSX.Element;
   as?: 'div' | 'span' | 'button';
@@ -22,6 +23,10 @@ type HoverCardProps = ParentProps<{
    * instead of stacking it on top of the popover.
    */
   disabled?: boolean;
+  /** Controlled content admission, with the shared hover timing and coordination. */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  isolateClicks?: boolean;
   /** Rich hover cards in the same group share one open nested branch. */
   chokeGroup?: string | false;
 }>;
@@ -59,16 +64,16 @@ export function HoverCard(props: HoverCardProps) {
       <CoreHoverCard
         trigger={props.children}
         content={
-          <Surface
+          <MenuSurface
             class={cn(
               'menu-surface rounded-xl flex items-center justify-center p-2 text-ink-muted text-xs wrap-break-word',
               props.contentClass
             )}
-            depth={3}
+            depth={props.depth}
             hideBorder
           >
             {props.content}
-          </Surface>
+          </MenuSurface>
         }
         placement={props.placement ?? 'bottom'}
         overflowPadding={16}
@@ -84,6 +89,9 @@ export function HoverCard(props: HoverCardProps) {
         triggerOnClick={props.triggerOnClick}
         triggerTabIndex={props.triggerTabIndex}
         disabled={props.disabled}
+        open={props.open}
+        onOpenChange={props.onOpenChange}
+        isolateClicks={props.isolateClicks}
         chokeGroup={props.chokeGroup}
       />
     </Show>

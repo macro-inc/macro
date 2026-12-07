@@ -85,6 +85,13 @@ afterEach(() => {
   client.clear();
 });
 
+const NIL = '00000000-0000-0000-0000-000000000000';
+
+/** A mounted list's registered input. */
+function list(filters: object) {
+  return { initial: { filters } };
+}
+
 function mount() {
   let source!: ReturnType<typeof useBlockedDomains>;
   render(() => {
@@ -112,7 +119,7 @@ it.each([true, false])(
       registerActiveGraphqlSoupQuery({
         isEnabled: () => true,
         cacheMaintained: () => true,
-        body: () => ({ ccf: { l: { hidden: false } } }),
+        input: () => list({ crmCompanyFilter: { literal: { hidden: false } } }),
         refresh,
       })
     );
@@ -120,10 +127,11 @@ it.each([true, false])(
     onTestFinished(
       registerActiveGraphqlSoupQuery({
         isEnabled: () => true,
-        body: () => ({
-          ccf: { l: { id: '00000000-0000-0000-0000-000000000000' } },
-          crmf: { l: { id: '00000000-0000-0000-0000-000000000000' } },
-        }),
+        input: () =>
+          list({
+            crmCompanyFilter: { literal: { id: NIL } },
+            crmContactFilter: { literal: { id: NIL } },
+          }),
         refresh: unrelatedRefresh,
       })
     );
@@ -145,62 +153,57 @@ it.each([true, false])(
 );
 
 it.each([
+  { input: list({ crmCompanyFilter: { literal: { id: NIL } } }), refreshes: 0 },
   {
-    body: { ccf: { l: { id: '00000000-0000-0000-0000-000000000000' } } },
+    input: list({
+      crmCompanyFilter: { literal: { id: NIL } },
+      crmContactFilter: null,
+    }),
     refreshes: 0,
   },
   {
-    body: {
-      ccf: { l: { id: '00000000-0000-0000-0000-000000000000' } },
-      crmf: null,
-    },
-    refreshes: 0,
-  },
-  {
-    body: {
-      ccf: {
-        '&': [
-          { l: { hidden: false } },
-          { l: { id: '00000000-0000-0000-0000-000000000000' } },
-        ],
+    input: list({
+      crmCompanyFilter: {
+        and: {
+          left: { literal: { hidden: false } },
+          right: { literal: { id: NIL } },
+        },
       },
-    },
+    }),
     refreshes: 0,
   },
   {
-    body: {
-      ccf: {
-        '|': [
-          { l: { hidden: false } },
-          { l: { id: '00000000-0000-0000-0000-000000000000' } },
-        ],
+    input: list({
+      crmCompanyFilter: {
+        or: {
+          left: { literal: { hidden: false } },
+          right: { literal: { id: NIL } },
+        },
       },
-    },
+    }),
     refreshes: 1,
   },
   {
-    body: {
-      ccf: { '!': { l: { id: '00000000-0000-0000-0000-000000000000' } } },
-    },
+    input: list({ crmCompanyFilter: { not: { literal: { id: NIL } } } }),
     refreshes: 1,
   },
   {
-    body: {
-      ccf: { l: { id: '00000000-0000-0000-0000-000000000000' } },
-      crmf: { l: { hidden: false } },
-    },
+    input: list({
+      crmCompanyFilter: { literal: { id: NIL } },
+      crmContactFilter: { literal: { hidden: false } },
+    }),
     refreshes: 1,
   },
-  { body: undefined, refreshes: 0 },
+  { input: undefined, refreshes: 0 },
 ])(
-  'scopes mounted-list refreshes to CRM readers: $body',
-  async ({ body, refreshes }) => {
+  'scopes mounted-list refreshes to CRM readers: $input',
+  async ({ input, refreshes }) => {
     const refresh = vi.fn(async () => {});
     onTestFinished(
       registerActiveGraphqlSoupQuery({
         isEnabled: () => true,
         cacheMaintained: () => true,
-        body: () => body,
+        input: () => input,
         refresh,
       })
     );
@@ -221,7 +224,7 @@ it('keeps cached CRM records when the server rejects the block', async () => {
   onTestFinished(
     registerActiveGraphqlSoupQuery({
       isEnabled: () => true,
-      body: () => ({}),
+      input: () => list({}),
       refresh,
     })
   );

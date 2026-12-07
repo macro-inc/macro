@@ -141,10 +141,10 @@ describe('Chat detail composer focus', () => {
     expect(detail().autofocus).toBe('true');
   });
 
-  it('focuses the composer of a conversation opened with a click', () => {
+  it('leaves focus in the rail for a conversation opened with a click', () => {
     document.documentElement.dataset.modality = 'mouse';
     render(() => <ChannelDetailView channel={channel} />);
-    expect(detail().autofocus).toBe('true');
+    expect(detail().autofocus).toBe('false');
   });
 
   it('leaves focus in the rail for a conversation reached by arrowing', () => {

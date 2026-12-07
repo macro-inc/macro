@@ -1,36 +1,52 @@
 import { NIL_UUID } from '@app/features/soup/filters';
+import {
+  firstPageRecord,
+  recordedFirstPage,
+} from '@queries/soup/graphql/first-page-golden';
 import { describe, expect, it } from 'vitest';
 import {
-  buildChannelCallsQuery,
   buildChannelCallsSearchRequest,
+  channelCallsSoupInput,
 } from './channel-calls-query';
 
 const CHANNEL_ID = 'channel-1';
 
-describe('buildChannelCallsQuery', () => {
+describe('channelCallsSoupInput', () => {
+  it('sends the first page it sent before', () => {
+    expect(
+      firstPageRecord(
+        channelCallsSoupInput('00000000-0000-4000-8000-0000000000c1')
+      )
+    ).toEqual(recordedFirstPage('channels.calls'));
+  });
+
   it('lists calls newest first', () => {
-    expect(buildChannelCallsQuery(CHANNEL_ID).params).toEqual({
-      expand: true,
+    const { limit, sortMethod, sortDirection } =
+      channelCallsSoupInput(CHANNEL_ID);
+    expect({ limit, sortMethod, sortDirection }).toEqual({
       limit: 100,
-      sort_method: 'updated_at',
-      sort_direction: 'desc',
+      sortMethod: 'UPDATED_AT',
+      sortDirection: 'DESC',
     });
   });
 
-  it('scopes callf to the channel and confines every other entity target', () => {
-    const { body } = buildChannelCallsQuery(CHANNEL_ID);
+  it('scopes calls to the channel and confines every other entity target', () => {
+    const { filters } = channelCallsSoupInput(CHANNEL_ID);
+    const nil = (field: string) => ({ literal: { [field]: NIL_UUID } });
 
-    expect(body.callf).toEqual({ l: { ChannelId: CHANNEL_ID } });
-    expect(body.df).toEqual({ l: { id: NIL_UUID } });
-    expect(body.ef).toEqual({ l: { ThreadId: NIL_UUID } });
-    expect(body.chanf).toEqual({ l: { ChannelId: NIL_UUID } });
-    expect(body.cthf).toEqual({ l: { ChannelId: NIL_UUID } });
-    expect(body.cf).toEqual({ l: { cid: NIL_UUID } });
-    expect(body.pf).toEqual({ l: { pid: NIL_UUID } });
-    expect(body.calf).toEqual({ l: { id: NIL_UUID } });
-    expect(body.fef).toEqual({ l: { id: NIL_UUID } });
-    expect(body.ccf).toEqual({ l: { id: NIL_UUID } });
-    expect(body.asf).toEqual({ l: { id: NIL_UUID } });
+    expect(filters?.callFilter).toEqual({
+      literal: { channelId: CHANNEL_ID },
+    });
+    expect(filters?.documentFilter).toEqual(nil('id'));
+    expect(filters?.emailFilter).toEqual({ tree: nil('threadId') });
+    expect(filters?.channelFilter).toEqual(nil('channelId'));
+    expect(filters?.channelThreadFilter).toEqual(nil('channelId'));
+    expect(filters?.chatFilter).toEqual(nil('chatId'));
+    expect(filters?.projectFilter).toEqual(nil('projectId'));
+    expect(filters?.calendarEventFilter).toEqual(nil('id'));
+    expect(filters?.foreignEntityFilter).toEqual(nil('id'));
+    expect(filters?.crmCompanyFilter).toEqual(nil('id'));
+    expect(filters?.agentSessionFilter).toEqual(nil('id'));
   });
 });
 

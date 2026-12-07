@@ -1,7 +1,8 @@
 import { t } from '@app/lib/i18n';
 import { triggerFocusInput } from '@core/directive/focusInput';
 import { isEditableInput } from '@core/util/isEditableInput';
-import { Button } from '@ui';
+import MagnifyingGlass from '@icon/system/regular/magnifying-glass.svg';
+import { Button, InputGroup } from '@ui';
 import {
   type Accessor,
   createComputed,
@@ -154,7 +155,9 @@ function Header(props: {
 }) {
   const sheet = usePickerSheet();
   return (
-    <div class="grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pt-4 pb-2">
+    // The title keeps to the room Cancel and Done leave it and wraps there,
+    // so a long one (German, Finnish) never runs under the buttons.
+    <div class="grid shrink-0 grid-cols-[minmax(max-content,1fr)_minmax(0,max-content)_minmax(max-content,1fr)] items-center gap-2 px-4 pt-4 pb-2">
       <Button
         variant="ghost"
         class="justify-self-start"
@@ -162,7 +165,7 @@ function Header(props: {
       >
         {t('mobile.cancel')}
       </Button>
-      <MobileDrawer.Title class="text-base font-semibold text-ink">
+      <MobileDrawer.Title class="min-w-0 text-center text-base font-semibold text-balance text-ink">
         {props.title}
       </MobileDrawer.Title>
       <Button
@@ -173,6 +176,30 @@ function Header(props: {
       >
         {t('mobile.done')}
       </Button>
+    </div>
+  );
+}
+
+/** Shared filled search for picker bodies and immediate-selection mobile sheets. */
+function Search(props: {
+  label: string;
+  value: string;
+  onValueChange: (value: string) => void;
+}) {
+  return (
+    <div class="shrink-0 px-4 py-2">
+      <InputGroup size="xl" variant="value">
+        <InputGroup.Addon>
+          <MagnifyingGlass class="size-5" />
+        </InputGroup.Addon>
+        <InputGroup.Input
+          type="text"
+          aria-label={props.label}
+          placeholder={props.label}
+          value={props.value}
+          onInput={(event) => props.onValueChange(event.currentTarget.value)}
+        />
+      </InputGroup>
     </div>
   );
 }
@@ -204,10 +231,11 @@ function Body(props: { children: JSX.Element }) {
  * ```tsx
  * <PickerSheet.Root open={open()} onCancel={close}>
  *   <PickerSheet.Header title="Guests" onDone={applyAndClose} />
+ *   <PickerSheet.Search label="Search" value={query()} onValueChange={setQuery} />
  *   <PickerSheet.Body>
- *     <GuestPicker fillHeight ... />
+ *     <GuestOptions fillHeight ... />
  *   </PickerSheet.Body>
  * </PickerSheet.Root>
  * ```
  */
-export const PickerSheet = { Root, Header, Body };
+export const PickerSheet = { Root, Header, Search, Body };

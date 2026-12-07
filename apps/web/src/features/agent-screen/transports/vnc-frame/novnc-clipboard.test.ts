@@ -2,6 +2,7 @@ import { deflateSync } from 'node:zlib';
 import RFB, { type RfbChannel } from '@novnc/novnc';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createRfbClientFilter } from './client-filter';
+import { announceGuestClipboard } from './guest-clipboard';
 
 /**
  * The real noVNC, view only as the frame runs it, against an Xvnc-shaped
@@ -242,6 +243,21 @@ describe('noVNC with an Xvnc-shaped clipboard', () => {
     for (const format of server.pixelFormats) {
       expect(format).toEqual({ bitsPerPixel: 32, depth: 24, trueColour: true });
     }
+    rfb.disconnect();
+  });
+
+  it('hands the guest clipboard on as text, staying view only', async () => {
+    const { server, rfb, failures } = await viewer();
+    const copied: string[] = [];
+    announceGuestClipboard(rfb, (text) => copied.push(text));
+
+    server.selection('Café crème');
+    server.more();
+    await new Promise((resolve) => setTimeout(resolve, 20));
+
+    expect(copied).toEqual(['Café crème']);
+    expect(rfb._viewOnly).toBe(true);
+    expect(failures).toEqual([]);
     rfb.disconnect();
   });
 

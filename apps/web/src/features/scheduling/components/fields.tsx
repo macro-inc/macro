@@ -152,6 +152,7 @@ export function TimeZoneInput(props: {
   value: string;
   onChange: (zone: string) => void;
   disabled?: boolean;
+  class?: string;
 }) {
   return (
     <fieldset disabled={props.disabled} class="min-w-0">
@@ -160,7 +161,10 @@ export function TimeZoneInput(props: {
         onChange={props.onChange}
         options={timezoneOptions()}
         disabled={props.disabled}
-        class="h-10 w-full rounded-lg border-edge bg-surface-2 px-3"
+        class={cn(
+          'h-10 w-full rounded-lg border-edge bg-surface-2 px-3',
+          props.class
+        )}
       />
     </fieldset>
   );

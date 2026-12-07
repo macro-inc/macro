@@ -1,6 +1,8 @@
 import type { EntityDetailNavigationOptions } from '@app/components/entity-detail/entity-detail-target';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { t } from '@app/lib/i18n';
 import { enableTimeTracking } from '@core/constant/featureFlags';
+import { Skeleton } from '@ui/components/Skeleton';
 import { type JSX, Show, Suspense } from 'solid-js';
 import {
   REPORT_TASK_PARTS,
@@ -39,7 +41,9 @@ function reportProps(props: ProjectTimeProps) {
 export function ProjectTimeTab(props: ProjectTimeProps): JSX.Element {
   const view = reportProps(props);
   return (
-    <Suspense>
+    <Suspense
+      fallback={<Skeleton.List label={t('common.loading')} variant="entity" />}
+    >
       <TimeTrackingProvider>
         <ProjectTimeDesktop {...view} save={saveCsv} />
       </TimeTrackingProvider>
@@ -53,7 +57,11 @@ export function ProjectTimeEntry(props: ProjectTimeProps): JSX.Element {
   const view = reportProps(props);
   return (
     <Show when={flag().enabled}>
-      <Suspense>
+      <Suspense
+        fallback={
+          <Skeleton.List label={t('common.loading')} variant="entity" />
+        }
+      >
         <TimeTrackingProvider>
           <MobileProjectTime {...view} />
         </TimeTrackingProvider>

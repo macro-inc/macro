@@ -9,7 +9,7 @@ The target: 99% of live changes searchable within 60 s per entity type, and
 99.9% within 5 minutes, over 7 days. A change that never reaches search counts
 as a miss. Most of these monitors watch the indexer's backlog and losses. The
 probe monitors measure search end to end: the
-[freshness probe](../../services/search_freshness_probe/AGENTS.md) writes a
+[freshness probe](../../services/search_freshness_probe_service/AGENTS.md) writes a
 random word into an entity of its own user through the public API once a
 minute per entity type, then searches for it the way a client does.
 
@@ -245,7 +245,7 @@ gone by the time the alert arrives.
   cause is a prefix query that expands only the first few hundred words of a
   shard starting with the prefix, before permission filtering, as
   `match_phrase_prefix` with `max_expansions` 256 did; the probe's word sorts
-  after them. Check how `crates/opensearch_client/src/search/query.rs`
+  after them. Check how `crates/clients/vendors/opensearch_client/src/search/query.rs`
   (`child_content_query`) builds content prefixes, and what deployed last.
 - To reproduce, as any user: create a private document whose body is one word
   `conzz` plus random letters, wait until an exact search finds that word,
@@ -292,11 +292,19 @@ and take `x-internal-auth-key`.
 | `macro.agent_session_lifecycle` | `POST /internal/backfill/agent-sessions` | `agent_session_ids` |
 | `macro.projects` | `POST /internal/backfill/projects` | `updated_after`, `updated_before` |
 | `macro.calendar` | `POST /internal/backfill/calendar-events` | `updated_after`, `updated_before` |
-| `macro.properties` | `POST /internal/backfill/properties` | `entity_type` |
+| `macro.properties` | `POST /internal/backfill/properties` | `entity_type` (required), `updated_after`, `updated_before` (only with `updated_after`) |
 
 - The time filters read the source's last-update time, so a window catches
   rows changed in it. A route without one rereads everything in scope;
   narrow it with ids from the source database.
+- A property edit does not change its entity's own update time, so after an
+  outage also run the properties backfill for the window, once for each
+  entity type search indexes properties of (`document`, `task`, `thread`,
+  `chat`, `project`, `call_record`, `calendar_event`), one type at a time,
+  watching the read replica's IO and lag. The window is made for an outage
+  under about a day old: each day of age adds a tenth or so of
+  `entity_properties` to what it reads (see the service README). A cleared
+  property deletes its row, so no window finds it.
 - Deletions are not in the source any more, so only an agent-session backfill
   by id finds them (see [Offset reset](#offset-reset)).
 - Poll `GET /internal/backfill/{job_id}` until the job finishes, then search for

@@ -11,7 +11,7 @@ import { computerFailureMessage } from '../core/computer-display';
 import { ClaudeSignInFlow } from './claude-sign-in-flow';
 
 /**
- * Sign in with Claude from a computer's or agent's row, outside guided setup.
+ * Sign in with Claude from a computer's row, outside guided setup.
  * Its one secondary action is Macro credits: on credits already, it only
  * closes; signed in (or expired), it signs the computer out first.
  */
@@ -19,16 +19,6 @@ export function ClaudeSignInDialog(props: {
   harnessId: string;
   entry: ClaudeSignInEntry;
   onClose: () => void;
-  /** Replaces the default title, e.g. "Connect Ada to your Claude plan". */
-  title?: string;
-  /** Replaces the default line under the title. */
-  description?: string;
-  /** Replaces the default small print about who can use the sign-in. */
-  footnote?: string;
-  /** Replaces the default toast once signed in. */
-  onSignedIn?: () => void;
-  /** Replaces the default question before signing out to Macro credits. */
-  switchToCredits?: { title: string; body: string };
 }) {
   const signOut = useClaudeSignOutMutation();
   const mode = useClaudeModeQuery(() => props.harnessId);
@@ -37,8 +27,8 @@ export function ClaudeSignInDialog(props: {
   const onCredits = () => mode.isPending || mode.data?.mode !== 'own_account';
   const switchToCredits = async () => {
     const confirmed = await confirmDialog({
-      title: props.switchToCredits?.title ?? t('computers.claudeSwitchTitle'),
-      body: props.switchToCredits?.body ?? t('computers.claudeSwitchBody'),
+      title: t('computers.claudeSwitchTitle'),
+      body: t('computers.claudeSwitchBody'),
       confirmLabel: t('computers.claudeSwitchToCredits'),
     });
     if (!confirmed) return;
@@ -63,9 +53,7 @@ export function ClaudeSignInDialog(props: {
         <ClaudeSignInFlow
           harnessId={props.harnessId}
           entry={props.entry}
-          title={props.title}
-          description={props.description}
-          footnote={props.footnote ?? t('computers.claudeSharedAccount')}
+          footnote={t('computers.claudeSharedAccount')}
           secondary={
             onCredits()
               ? {
@@ -82,8 +70,7 @@ export function ClaudeSignInDialog(props: {
           onSignedIn={(closed) => {
             // Closed already: a dialog opened since is another sign-in.
             if (!closed) props.onClose();
-            if (props.onSignedIn) props.onSignedIn();
-            else toast.success(t('computers.claudeSignedIn'));
+            toast.success(t('computers.claudeSignedIn'));
           }}
         />
       </ActionDialogShell>

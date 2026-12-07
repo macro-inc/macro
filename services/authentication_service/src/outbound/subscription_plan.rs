@@ -2,33 +2,34 @@
 use crate::service::subscription_plan::{
     PersonalSubscription, PlanAction, PlanChangeError, PlanGateway,
 };
+use crate::service::subscription_status::billing::BillingInterval;
 use crate::service::subscription_status::{SubscriptionPlanFacts, SubscriptionStatusGateway};
-use ai_billing::domain::SubscriptionScope;
-use hosted_runtimes::domain::models::BillingInterval;
+use ai_billing_core::SubscriptionScope;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use std::sync::Arc;
-use teams::domain::{
-    customer_repo::CustomerRepository,
-    model::{SeatDowngrade, SeatPlan, SeatPrices},
+use teams_outbound::sdk::SeatPrices;
+use {
+    teams_core::customer_repo::CustomerRepository, teams_core::model::SeatDowngrade,
+    teams_core::model::SeatPlan,
 };
 /// Composed with the owning billing adapter through its domain port.
 #[derive(Clone)]
-pub struct StripePlanGateway<Customers, Teams, Computers> {
+pub struct StripePlanGateway<Customers, Teams> {
     db: PgPool,
     stripe: Arc<stripe::Client>,
     prices: SeatPrices,
     customer: Customers,
-    billing: super::subscription_billing::StripeBillingReader<Teams, Computers>,
+    billing: super::subscription_billing::StripeBillingReader<Teams>,
 }
-impl<Customers, Teams, Computers> StripePlanGateway<Customers, Teams, Computers> {
+impl<Customers, Teams> StripePlanGateway<Customers, Teams> {
     /// Inject customer storage, provider client and billing domain capabilities.
     pub fn new(
         db: PgPool,
         stripe: Arc<stripe::Client>,
         prices: SeatPrices,
         customer: Customers,
-        billing: super::subscription_billing::StripeBillingReader<Teams, Computers>,
+        billing: super::subscription_billing::StripeBillingReader<Teams>,
     ) -> Self {
         Self {
             db,
@@ -83,10 +84,9 @@ impl<Customers, Teams, Computers> StripePlanGateway<Customers, Teams, Computers>
     }
 }
 impl<
-    Customers: CustomerRepository,
-    Teams: teams::domain::team_repo::TeamRepository,
-    Computers: hosted_runtimes::domain::ports::ComputerRepo,
-> PlanGateway for StripePlanGateway<Customers, Teams, Computers>
+    Customers: CustomerRepository<stripe_sdk_types::StripeSdk>,
+    Teams: teams_core::team_repo::TeamRepository<stripe_sdk_types::StripeSdk>,
+> PlanGateway for StripePlanGateway<Customers, Teams>
 {
     async fn personal_subscription(
         &self,
@@ -154,7 +154,7 @@ impl<
         .map_err(|error| match error {
             // Not sold at the subscription's interval: Premium on an annual
             // subscription.
-            teams::domain::model::CustomerError::PlanUnavailable(_) => {
+            teams_core::model::CustomerError::PlanUnavailable(_) => {
                 PlanChangeError::PlanUnavailable
             }
             error => anyhow::Error::from(error).into(),
@@ -164,10 +164,9 @@ impl<
 }
 
 impl<
-    Customers: CustomerRepository,
-    Teams: teams::domain::team_repo::TeamRepository,
-    Computers: hosted_runtimes::domain::ports::ComputerRepo,
-> SubscriptionStatusGateway for StripePlanGateway<Customers, Teams, Computers>
+    Customers: CustomerRepository<stripe_sdk_types::StripeSdk>,
+    Teams: teams_core::team_repo::TeamRepository<stripe_sdk_types::StripeSdk>,
+> SubscriptionStatusGateway for StripePlanGateway<Customers, Teams>
 {
     async fn billing_access(
         &self,
@@ -208,10 +207,15 @@ impl<
                 stripe::RecurringInterval::Year => Some(BillingInterval::Year),
                 stripe::RecurringInterval::Day | stripe::RecurringInterval::Week => None,
             });
+        let trial_end = (subscription.status == stripe::SubscriptionStatus::Trialing)
+            .then_some(subscription.trial_end)
+            .flatten()
+            .and_then(|end| chrono::DateTime::from_timestamp(end, 0));
         Ok(Some(SubscriptionPlanFacts {
             period_end,
             interval,
             scheduled_change,
+            trial_end,
             billing: if read_billing {
                 self.billing
                     .read(&self.stripe, &subscription, scope, user)

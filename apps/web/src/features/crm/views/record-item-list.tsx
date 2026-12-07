@@ -62,6 +62,8 @@ export function RecordItemList(props: {
   groupByDate?: boolean;
   /** Date field matching the list's server-side ordering. */
   dateField?: 'updated_at' | 'created_at' | 'viewed_at';
+  /** Show only the first rows and stop paging. */
+  limit?: number;
 }) {
   const { openEntity } = useCrmContext().createNavigation();
   const workspace = useOptionalCrmWorkspace();
@@ -80,6 +82,15 @@ export function RecordItemList(props: {
   const filteredItems = createMemo(() =>
     rows().filter((item) => recordItemMatchesSearch(item, props.search ?? ''))
   );
+  const visibleItems = createMemo(() => {
+    const items = filteredItems();
+    return props.limit === undefined ? items : items.slice(0, props.limit);
+  });
+  const contained = () => props.limit !== undefined;
+  const skeletonCount = () => {
+    if (props.limit !== undefined) return Math.min(props.limit, 3);
+    return props.panel ? 2 : undefined;
+  };
   const dateHeadings = createMemo(() => {
     if (!props.groupByDate) return [];
     const now = new Date();
@@ -115,13 +126,10 @@ export function RecordItemList(props: {
   usePending('crm.items', () => Boolean(loading()));
 
   return (
-    <div class="flex min-h-0 w-full flex-1 flex-col">
+    <div class={contained() ? 'w-full' : 'flex min-h-0 w-full flex-1 flex-col'}>
       <Switch>
         <Match when={loading()}>
-          <CrmListSkeleton
-            count={props.panel ? 2 : undefined}
-            panel={props.panel}
-          />
+          <CrmListSkeleton count={skeletonCount()} panel={props.panel} />
         </Match>
         <Match when={props.source.isError}>
           <Show
@@ -227,7 +235,7 @@ export function RecordItemList(props: {
                     </Show>
                   </Show>
                 </Show>
-                <For each={filteredItems()}>
+                <For each={visibleItems()}>
                   {(entity, index) => (
                     <>
                       <Show when={dateHeadings()[index()]}>
@@ -271,10 +279,10 @@ export function RecordItemList(props: {
               />
             }
           >
-            <Show when={props.source.hasNextPage}>
+            <Show when={!contained() && props.source.hasNextPage}>
               <div ref={setSentinelRef} class="h-px" />
             </Show>
-            <Show when={props.source.isFetchingNextPage}>
+            <Show when={!contained() && props.source.isFetchingNextPage}>
               <CrmListSkeleton
                 label="Loading more items"
                 count={2}

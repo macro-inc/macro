@@ -17,7 +17,7 @@ import {
 } from './contact-edit-refresh';
 import type { CrmRecordDependencies } from './dependencies';
 import { crmKeys } from './keys';
-import { listCanIncludeCrmContacts } from './list-refresh';
+import { inputCanIncludeCrmContacts } from './list-refresh';
 import { visibilityQueryFilter } from './visibility-refresh';
 
 export async function editContact(
@@ -74,8 +74,11 @@ export async function editContact(
         await span.span('crm.contact_edit.refresh', () =>
           Promise.all([
             refreshActiveGraphqlSoupQueries({
-              where: listCanIncludeCrmContacts,
-              unmaintainedOnly: !authoritative,
+              where: inputCanIncludeCrmContacts,
+              // Contact lists keep one contact per email. An email or
+              // company edit can hand a contact's place to another with its
+              // email, which the cache cannot vouch for.
+              unmaintainedOnly: false,
             }),
             deps.client.invalidateQueries({ predicate: lists }),
             deps.client.invalidateQueries({

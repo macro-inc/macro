@@ -439,6 +439,8 @@ const CHANNEL_BODY = {
       // into its names (`app.sketchpad.example` -> app, sketchpad, example), which
       // `content_text` keeps as one token. Being built in, it needs no
       // analysis settings, so the field is added to a live index in place.
+      // It keeps `_` inside a word, so the writer stores `_` as U+FF3F,
+      // which it splits at (opensearch_client `channels::link_for_index`).
       links: {
         type: 'text',
         analyzer: 'pattern',
@@ -720,6 +722,15 @@ const CALENDAR_EVENTS_BODY = {
         doc_values: true,
       },
       organizer_email: {
+        type: 'keyword',
+        index: true,
+        doc_values: true,
+      },
+      // Who made the event, lowercased. Google names a group calendar as the
+      // organizer of every event made on it, so on those events the creator
+      // is the person: search's organizer `me` counts one only when the
+      // caller created it.
+      creator_email: {
         type: 'keyword',
         index: true,
         doc_values: true,

@@ -1,4 +1,5 @@
 import {
+  isPhraseQuote,
   nameAsTyped,
   namesSomething,
 } from '@app/components/view-shell/search-terms';
@@ -8,7 +9,7 @@ import { match } from 'ts-pattern';
 /**
  * The operators the search service reads out of an email search
  * (`subject:lunch`, `from:ana`, `is:unread`, `after:2026/06/01`), by the
- * service's own rules (`crates/search_service/src/api/search/email_operators.rs`;
+ * service's own rules (`crates/search/search_service/inbound/src/api/search/email_operators.rs`;
  * both test suites read `typed_operators.json` beside it).
  */
 
@@ -74,6 +75,28 @@ const isLeftOutView = (
 /** The views `-in:` can leave out. */
 export const EMAIL_SEARCH_VIEWS_LEFT_OUT = SERVICE_VIEWS.filter(isLeftOutView);
 
+/**
+ * The folders the service's `in:` names that the search index never holds:
+ * a search in one finds nothing, and leaving one out changes nothing.
+ */
+export const EMAIL_UNSEARCHED_FOLDERS = ['trash', 'spam'] as const;
+
+export type EmailUnsearchedFolder = (typeof EMAIL_UNSEARCHED_FOLDERS)[number];
+
+export const isEmailUnsearchedFolder = (
+  value: string
+): value is EmailUnsearchedFolder =>
+  (EMAIL_UNSEARCHED_FOLDERS as readonly string[]).includes(value);
+
+/**
+ * Whether `in:` names one of Mail's views, or `focus`, the ranked list only
+ * the web app reads, by this lowercased value: anything else is a name.
+ */
+export const namesMailView = (value: string) =>
+  (SERVICE_VIEWS as readonly string[]).includes(value) ||
+  isEmailUnsearchedFolder(value) ||
+  value === 'focus';
+
 type OperatorToken = {
   exclude: boolean;
   /** The operator's name as typed, lowercased. */
@@ -90,12 +113,13 @@ const isValueKey = (key: string): key is EmailSearchValueKey =>
   Object.hasOwn(EMAIL_SEARCH_OPERATOR_VALUES, key);
 
 /**
- * A minus, then `name:value`, read as the service reads a term: quotes are
- * dropped and the spaces around what is left trimmed first, and a minus
- * counts only before something with a letter or digit that does not start
- * with another minus.
+ * A minus, then `name:value`, read as the service reads a term: one typed in
+ * quotes from its start is text to find, other quotes are dropped and the
+ * spaces around what is left trimmed first, and a minus counts only before
+ * something with a letter or digit that does not start with another minus.
  */
 function readToken(token: string): OperatorToken | undefined {
+  if (isPhraseQuote(token.trimStart().charAt(0))) return undefined;
   const term = nameAsTyped(token).trim();
   const body = term.slice(1);
   const exclude =
@@ -163,6 +187,7 @@ export function readsAsEmailSearchOperator(token: string): boolean {
     .with('subject', 'from', 'to', 'cc', 'bcc', () => hasWord(read.value))
     .with('label', () => true)
     .with('in', () => {
+      if (isEmailUnsearchedFolder(value)) return true;
       if ((SERVICE_VIEWS as readonly string[]).includes(value)) {
         return !(
           read.exclude &&
@@ -172,8 +197,15 @@ export function readsAsEmailSearchOperator(token: string): boolean {
       // Focus is a ranked list only the web app reads.
       return value !== 'focus';
     })
-    .with('is', 'has', (key) =>
-      (EMAIL_SEARCH_OPERATOR_VALUES[key] as readonly string[]).includes(value)
+    .with(
+      'is',
+      'has',
+      (key) =>
+        (EMAIL_SEARCH_OPERATOR_VALUES[key] as readonly string[]).includes(
+          value
+        ) ||
+        // The plural reads as Gmail's singular.
+        (key === 'has' && value === 'attachments')
     )
     .with('after', 'before', () => isDate(read.value))
     .with('newer_than', 'older_than', () => isSpan(value))
@@ -299,6 +331,8 @@ export type EmailSearchOperatorCompletion =
       person: EmailSearchPerson;
       /** Offered for a plain word that names them, not after an operator. */
       byName?: boolean;
+      /** The name it writes over, as typed, when offered by name. */
+      replaces?: string;
     }
   | {
       kind: 'label';

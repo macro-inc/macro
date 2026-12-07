@@ -68,7 +68,7 @@ export type FocusSeed = {
 /**
  * Has the thread in Focus as the worker would leave it (no stack runs its
  * model), classified on its latest message as the list orders mail
- * (`focus_for_threads` in `crates/email/src/outbound/focus_pg.rs`), with the
+ * (`focus_for_threads` in `crates/email/email/outbound/src/focus_pg.rs`), with the
  * due day's start in this machine's zone as the instant it comes due. The
  * dates count because they are stored with the verdict they belong to.
  */
@@ -154,6 +154,8 @@ export async function refuseOperation(
 export type Held = {
   /** How many are held now. */
   count: () => number;
+  /** Settles when the first request is held. */
+  arrived: Promise<void>;
   /** Lets the held ones and every later one through. */
   release: () => Promise<void>;
   /** Answers the held ones with a server error and stops holding. */
@@ -168,12 +170,18 @@ export async function holdRequests(
 ): Promise<Held> {
   const held: Route[] = [];
   let holding = true;
+  let arrive = () => {};
+  const arrived = new Promise<void>((resolve) => {
+    arrive = resolve;
+  });
   await page.route(url, (route) => {
     if (!holding || !select(route)) return route.fallback();
     held.push(route);
+    arrive();
   });
   return {
     count: () => held.length,
+    arrived,
     release: async () => {
       holding = false;
       for (const route of held.splice(0)) await route.fallback();

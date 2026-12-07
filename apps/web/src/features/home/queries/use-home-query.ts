@@ -23,10 +23,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { EntityData, WithNotification } from '@entity';
 import { unreadFilterFn } from '@entity/utils/filter';
 import type { UnifiedNotification } from '@notifications/types';
-import {
-  type SoupApiItemFilter,
-  useSoupAstItemsQuery,
-} from '@queries/soup/items';
+import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
 import { startOfDay, subWeeks } from 'date-fns';
 import {
   type Accessor,
@@ -49,11 +46,12 @@ import {
   type HomeAdmission,
 } from './home-admission';
 import { homeClock, homeTimestamp } from './home-date-buckets';
-import { soupItemMatchesHomeTab } from './home-item-filter';
+import { entityMatchesHomeTab } from './home-item-filter';
 import { searchListedHomeEntities } from './home-listed-search';
 import { getHomePagination } from './home-pagination';
 import {
-  buildHomeQuery,
+  buildHomeSoupInput,
+  HOME_RECENTS_INPUT,
   type HomeQueryCapabilities,
   type HomeViewContext,
 } from './home-query';
@@ -116,11 +114,14 @@ function matchesTab(
     .exhaustive(() => false);
 }
 
-// Cached query meta outlives the view; build the gate at module scope over the
-// plain tab value so it cannot retain this hook's scope.
-function homeTabInsertFilter(tab: HomeTab): SoupApiItemFilter {
-  return (item) => soupItemMatchesHomeTab(item, tab);
-}
+// Cached query meta outlives the view; build the gates at module scope over
+// the plain tab value so they cannot retain this hook's scope. One per tab:
+// the query's options rerun on every change, and a new gate each time makes
+// the list check its inserted rows again.
+const HOME_TAB_INSERT_FILTERS: Record<HomeTab, SoupEntityFilter> = {
+  signal: (entity) => entityMatchesHomeTab(entity, 'signal'),
+  noise: (entity) => entityMatchesHomeTab(entity, 'noise'),
+};
 
 /** Shared feed membership for the Home list and its sidebar unread indicator. */
 export function useHomeEntitiesQuery(
@@ -150,15 +151,15 @@ export function useHomeEntitiesQuery(
     })
   );
 
-  const queryArgs = createMemo(() => buildHomeQuery(viewContext()));
+  const input = createMemo(() => buildHomeSoupInput(viewContext()).initial);
 
   const requested = () => options.enabled?.() ?? true;
   // Signal's channel threads are the viewer's own, so wait for the viewer
   // like the Channels thread queries instead of fetching a page to discard.
   const awaitingViewer = () => requested() && !userId();
 
-  const query = useSoupAstItemsQuery(queryArgs, () => {
-    // Capture the tab alongside the query args so the insert gate stays bound
+  const query = useSoupItemsQuery(input, () => {
+    // Capture the tab alongside the query input so the insert gate stays bound
     // to the query it was registered on: after a tab switch the previous
     // tab's cached query keeps gating cache inserts by its own membership.
     const tab = viewContext().tab;
@@ -166,7 +167,7 @@ export function useHomeEntitiesQuery(
       enabled: requested() && Boolean(userId()),
       showSupportedForeignEntities: foreignEntities().enabled,
       meta: {
-        insertFilter: homeTabInsertFilter(tab),
+        insertFilter: HOME_TAB_INSERT_FILTERS[tab],
       },
     };
   });
@@ -293,18 +294,9 @@ function useSoupHomeDataSource(
     options.enabled() && state.tab === 'signal' && !isTouchDevice();
 
   // Activity's hydrated own-touch projection includes sent mail and chats even
-  // when they have no outstanding notifications. Its endpoint rejects email
-  // and channel filter trees, so Home applies its facets after merging.
-  const recentQuery = useSoupAstItemsQuery(
-    () => ({
-      params: {
-        expand: true,
-        limit: 100,
-        sort_method: 'touched_by_me',
-        sort_direction: 'desc',
-      },
-      body: {},
-    }),
+  // when they have no outstanding notifications.
+  const recentQuery = useSoupItemsQuery(
+    () => HOME_RECENTS_INPUT,
     () => ({ enabled: mergeRecents() })
   );
   const recentEntities = () =>

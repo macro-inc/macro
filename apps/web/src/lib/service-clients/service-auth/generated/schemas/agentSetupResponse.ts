@@ -4,13 +4,15 @@
  * authentication_service
  * OpenAPI spec version: 0.1.0
  */
+import type { AgentSetupResponseApiKey } from './agentSetupResponseApiKey';
 
 /**
  * What an agent needs to start using the SDK.
  */
 export interface AgentSetupResponse {
-  /** The agent's API key. Shown only here; repeating setup revokes it. */
-  api_key: string;
+  /** The agent's new API key, shown only here. Absent when setup already
+issued one and `rotate` was not asked: that key stays live. */
+  api_key?: AgentSetupResponseApiKey;
   /** Whether joining the inviting team failed. The invite stays pending:
 repeating setup tries again, and the invite link works after confirming. */
   team_join_failed: boolean;

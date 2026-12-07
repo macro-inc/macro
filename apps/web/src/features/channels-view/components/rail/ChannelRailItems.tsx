@@ -78,6 +78,7 @@ export function ChannelRailItemContextMenu(
       }
       return undefined;
     },
+    restoreFocus: rail.focusList,
   });
 
   return (

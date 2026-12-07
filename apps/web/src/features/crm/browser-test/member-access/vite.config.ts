@@ -72,9 +72,7 @@ export default defineConfig({
         '@app/features/next-soup/soup-view/filters-bar/mobile-filter-drawer',
         '@app/features/next-soup/soup-view/filters-bar/soup-active-filters-bar',
         '@app/features/next-soup/soup-view/filters-bar/soup-filters-bar',
-        '@app/features/next-soup/soup-view/filters-bar/soup-view-context-group',
         '@app/features/next-soup/soup-view/filters-bar/soup-view-context-sort',
-        '@app/features/next-soup/soup-view/filters-bar/unified-filter-dropdown',
         '@app/features/next-soup/soup-view/filters-bar/use-filter-refinements',
       ].map((find) => ({
         find,

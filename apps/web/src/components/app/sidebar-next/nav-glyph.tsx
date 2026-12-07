@@ -32,7 +32,9 @@ export const NavGlyph = (props: {
   >
     <Show
       when={props.iconActive}
-      fallback={<Dynamic component={props.icon} class="size-full" />}
+      fallback={
+        <Dynamic component={props.icon} aria-hidden="true" class="size-full" />
+      }
     >
       {(iconActive) => (
         <>

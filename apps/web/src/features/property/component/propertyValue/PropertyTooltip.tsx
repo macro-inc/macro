@@ -31,6 +31,9 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import type { DependencyMember } from '../../core/task-dependencies';
+import { EntityDisplayName } from '../EntityDisplayName';
+import { TaskReference } from '../TaskReference';
 import { PropertyValueIcon } from './PropertyValueIcon';
 
 type PropertyTooltipProps = ParentProps<{
@@ -38,6 +41,8 @@ type PropertyTooltipProps = ParentProps<{
   trailingAction?: JSX.Element;
   /** The text the pill shows in place of the value, such as a date range. */
   valueText?: string;
+  icon?: JSX.Element;
+  taskMembers?: readonly DependencyMember[];
 }>;
 
 /**
@@ -50,6 +55,7 @@ export const PropertyTooltip = (props: PropertyTooltipProps): JSX.Element => {
       property={props.property}
       trailingAction={props.trailingAction}
       valueText={props.valueText}
+      icon={props.icon}
     >
       <Switch>
         <Match when={isStringProperty(props.property) && props.property}>
@@ -62,9 +68,7 @@ export const PropertyTooltip = (props: PropertyTooltipProps): JSX.Element => {
           {(property) => <BooleanTooltipContent property={property()} />}
         </Match>
         <Match when={isDateProperty(props.property) && props.property}>
-          {(property) => (
-            <DateTooltipContent property={property()} text={props.valueText} />
-          )}
+          {(property) => <DateTooltipContent property={property()} />}
         </Match>
         <Match when={isDateRangeProperty(props.property) && props.property}>
           {(property) => <DateRangeTooltipContent property={property()} />}
@@ -73,7 +77,12 @@ export const PropertyTooltip = (props: PropertyTooltipProps): JSX.Element => {
           {(property) => <SelectTooltipContent property={property()} />}
         </Match>
         <Match when={isEntityProperty(props.property) && props.property}>
-          {(property) => <EntityTooltipContent property={property()} />}
+          {(property) => (
+            <EntityTooltipContent
+              property={property()}
+              taskMembers={props.taskMembers}
+            />
+          )}
         </Match>
         <Match when={isLinkProperty(props.property) && props.property}>
           {(property) => <LinkTooltipContent property={property()} />}
@@ -92,8 +101,7 @@ const TooltipWrapper = (props: PropertyTooltipProps) => {
     props.property.valueType === 'ENTITY' &&
     props.property.specificEntityType === 'INITIATIVE';
   const stacked = () => !singleSelect() || isProject();
-  const hasValue = () =>
-    Boolean(props.valueText) || propertyHasValue(props.property);
+  const hasValue = () => propertyHasValue(props.property);
   const trailingAction = children(() => props.trailingAction);
   return (
     <Show
@@ -119,15 +127,22 @@ const TooltipWrapper = (props: PropertyTooltipProps) => {
         >
           <div class="flex min-w-0 items-center gap-2 text-ink-muted">
             <Show
-              when={isProject()}
+              when={props.icon}
               fallback={
-                <PropertyDataTypeIcon
-                  property={props.property}
-                  class="size-3.5 shrink-0 text-ink-muted"
-                />
+                <Show
+                  when={isProject()}
+                  fallback={
+                    <PropertyDataTypeIcon
+                      property={props.property}
+                      class="size-3.5 shrink-0 text-ink-muted"
+                    />
+                  }
+                >
+                  <ProjectIcon class="size-3.5 shrink-0" />
+                </Show>
               }
             >
-              <ProjectIcon class="size-3.5 shrink-0" />
+              {props.icon}
             </Show>
             <span class="min-w-0 text-xs">{props.property.displayName}</span>
           </div>
@@ -194,17 +209,14 @@ const BooleanTooltipContent = (props: {
 
 const DateTooltipContent = (props: {
   property: Property & { valueType: 'DATE' };
-  text?: string;
 }) => {
   const displayValue = () =>
-    props.text ?? formatPropertyValue(props.property, props.property.value);
+    formatPropertyValue(props.property, props.property.value);
 
   return (
     <div class="flex items-center gap-1.5 flex-wrap">
       <ValueContainer>
-        <span class={props.text ? 'truncate max-w-72' : 'truncate max-w-37.5'}>
-          {displayValue()}
-        </span>
+        <span class="truncate max-w-37.5">{displayValue()}</span>
       </ValueContainer>
     </div>
   );
@@ -256,6 +268,7 @@ const SelectValueIcon = (props: {
 
 const EntityTooltipContent = (props: {
   property: Property & { valueType: 'ENTITY' };
+  taskMembers?: readonly DependencyMember[];
 }) => {
   const entities = () => props.property.value ?? [];
   const isUserType = () => props.property.specificEntityType === 'USER';
@@ -270,6 +283,21 @@ const EntityTooltipContent = (props: {
             </For>
           </div>
         </Match>
+        <Match when={props.property.specificEntityType === 'TASK'}>
+          <div class="flex w-full flex-col gap-1.5">
+            <For
+              each={
+                props.taskMembers ??
+                entities().map((entity) => ({
+                  id: entity.entity_id,
+                  visible: true,
+                }))
+              }
+            >
+              {(member) => <TaskReference {...member} size={16} link />}
+            </For>
+          </div>
+        </Match>
         <Match when={!isUserType()}>
           <For each={entities()}>
             {(entity) => <EntityValuePill entity={entity} />}
@@ -281,7 +309,7 @@ const EntityTooltipContent = (props: {
 };
 
 const EntityValuePill = (props: { entity: EntityReference }) => {
-  const { name, icon } = usePropertyEntityDisplay(
+  const { name, icon, isLoading } = usePropertyEntityDisplay(
     () => props.entity.entity_id,
     () => props.entity.entity_type,
     { fallbackIcon: null }
@@ -290,7 +318,11 @@ const EntityValuePill = (props: { entity: EntityReference }) => {
   return (
     <ValueContainer>
       <Show when={icon()}>{icon()}</Show>
-      <span class="min-w-0 truncate max-w-37.5">{name()}</span>
+      <EntityDisplayName
+        name={name()}
+        loading={isLoading()}
+        class="min-w-0 max-w-37.5"
+      />
     </ValueContainer>
   );
 };

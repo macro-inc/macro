@@ -9,6 +9,9 @@ vi.mock('./queries/compose-routine', () => ({ composeRoutine: compose }));
 vi.mock('@app/lib/analytics/posthog', () => ({
   useFeatureFlag: () => () => ({ enabled: true, loading: false }),
 }));
+vi.mock('@app/features/calendar-time-zone/calendar-time-zone', () => ({
+  useDefaultTimeZone: () => () => 'UTC',
+}));
 
 describe('routine AI composer', () => {
   it('drops a draft that arrives after the composer closed', async () => {

@@ -1,3 +1,8 @@
+import {
+  acceptList,
+  pickUploadFilesOrOpenInput,
+} from '@core/util/desktopUploadPicker';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { type Accessor, onCleanup } from 'solid-js';
 
 interface FileSelectorProps {
@@ -6,6 +11,12 @@ interface FileSelectorProps {
   acceptedFileExtensions?: string[];
   multiple?: boolean;
   id?: string;
+  /**
+   * The picked files go straight to the upload pipeline, so the desktop app
+   * may pick them natively and upload them from disk
+   * (`pickUploadFilesOrOpenInput`).
+   */
+  nativeUpload?: boolean;
 }
 
 declare module 'solid-js' {
@@ -78,8 +89,32 @@ export function fileSelector(
         accessor()?.onSelect(validFiles);
       }
     });
-    document.body.append(input);
-    input.click();
+    const openInput = () => {
+      document.body.append(input);
+      input.click();
+    };
+    if (!options?.nativeUpload) {
+      openInput();
+      return;
+    }
+    fireAndForget(
+      pickNatively(acceptString, options.multiple, openInput),
+      'file-selector'
+    );
+  };
+
+  const pickNatively = async (
+    accept: string,
+    multiple: boolean | undefined,
+    openInput: () => void
+  ) => {
+    const files = await pickUploadFilesOrOpenInput(openInput, {
+      multiple,
+      accept: acceptList(accept),
+    });
+    if (!element.isConnected) return;
+    const validFiles = files.filter(isFileTypeValid);
+    if (validFiles.length > 0) accessor()?.onSelect(validFiles);
   };
 
   element.addEventListener('click', clickInput);

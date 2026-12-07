@@ -8,6 +8,7 @@ import type {
   UpdateThreadStateRequest,
 } from '../../../generated/email/types.gen';
 import type { EmailFollowupCommand } from '../../../generated/storage/types.gen';
+import { documentCard, type MentionPart, wrapXml } from '../../mentions';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import type { Calendar } from '../calendar/calendar';
@@ -321,7 +322,8 @@ export class EmailThread extends PropertiedEntity<ThreadDetail> {
   }
 
   /**
-   * The messages in this thread, pre-seeded from the list endpoint.
+   * The thread's messages, newest first. Returns the newest 5 unless `limit`
+   * (at most 100) says otherwise.
    *
    * @readonly
    */
@@ -528,4 +530,36 @@ export class EmailThread extends PropertiedEntity<ThreadDetail> {
     type: 'email',
     make: (client, hit) => new EmailThread(client, hit.thread_id),
   });
+
+  /**
+   * A chip for it. It carries no mention: posting an email thread never
+   * shares it with a channel.
+   *
+   * @readonly
+   */
+  toMention(): MentionPart {
+    return {
+      tag: wrapXml('m-document-mention', {
+        documentId: this.id,
+        documentName: '',
+        blockName: 'email',
+        blockParams: {},
+      }),
+    };
+  }
+
+  /**
+   * A card for it. It shows the subject, people and latest message, live for
+   * each viewer with their own access, and never shares the thread with a
+   * channel.
+   *
+   * @readonly
+   */
+  toCard(): MentionPart {
+    return documentCard({
+      documentId: this.id,
+      documentName: '',
+      blockName: 'email',
+    });
+  }
 }

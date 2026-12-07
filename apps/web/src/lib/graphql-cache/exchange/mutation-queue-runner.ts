@@ -37,12 +37,14 @@
  * releases the claim the holder has on it then with the holder's own owner and
  * generation, so the head runs again without waiting out `QUEUE_LEASE_MS`. The
  * engine refuses the release once the claim has moved on. Inspections read the
- * whole queue, so the pump looks at most once per poll, plus twice for each
- * owner it saw leave: after the grace, and after a refused release.
+ * whole queue. The pump looks once per background poll, when a foreground
+ * caller needs to know whether a lease is being recovered, and to release or
+ * verify a departed owner's claim.
  */
 
 import { anyAbortSignal } from '@core/util/abort-signal';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import {
   type Client,
   CombinedError,
@@ -53,18 +55,24 @@ import {
 } from '@urql/core';
 import { type DocumentNode, Kind, parse } from 'graphql';
 import { match } from 'ts-pattern';
-import { mutationTraceParentOf } from '../../urql-solid/trace-parent-exchange';
+import {
+  mutationTraceParentOf,
+  TRACE_PARENT_CONTEXT_KEY,
+} from '../../urql-solid/trace-parent-exchange';
 import { UNKNOWN_CACHE_GENERATION } from '../generation-mirror';
+import { CacheSettlementUnwrittenError } from '../host/errors';
 import type { CacheHost } from '../host/types';
 import type {
   ClaimedMutation,
   CommitOptimisticWriteResult,
   EnqueueOptimisticMutationResult,
   MutationClaim,
+  MutationInspection,
   MutationLease,
   QueryRevalidationWire,
 } from '../protocol';
 import { cacheSessionGeneration } from '../session-generation';
+import { onlyEffectErrors } from './effect-errors';
 import type { MutationQueueOwner } from './mutation-queue-owner';
 import {
   failureDetails,
@@ -140,6 +148,9 @@ export type QueueAttemptContext = AttemptToken & {
   mutation?: ClaimedMutation;
   attemptCount: number;
   serverFailureCount: number;
+  /** A kept response that committed without its rows: its lists are read
+   * again when it is applied. */
+  rowsMissing?: boolean;
   /** Transport-only metadata; urql drops the response on error-free payloads. */
   response?: Response;
   telemetry?: MutationAttemptTelemetry;
@@ -165,11 +176,13 @@ export function queueAttemptOf(op: Operation): QueueAttemptContext | undefined {
 
 function withQueueAttempt(
   op: Operation,
-  attempt: QueueAttemptContext
+  attempt: QueueAttemptContext,
+  trace?: TraceContext
 ): Operation {
   return makeOperation(op.kind, op, {
     ...op.context,
     [QUEUE_ATTEMPT_CONTEXT_KEY]: attempt,
+    ...(trace && { [TRACE_PARENT_CONTEXT_KEY]: trace }),
   });
 }
 
@@ -207,6 +220,17 @@ type HeadClaim = {
   itemId: string;
   lease: MutationLease;
 };
+
+type HeadLeaseStatus = 'blocked' | 'recovering' | 'unleased';
+
+function activeClaimOf(entry?: MutationInspection): HeadClaim | undefined {
+  if (!entry?.lease || entry.lease.expiresAtMs <= Date.now()) return undefined;
+  return {
+    transactionId: entry.transactionId,
+    itemId: entry.uuid,
+    lease: entry.lease,
+  };
+}
 
 function sameClaim(a: HeadClaim, b: HeadClaim): boolean {
   return (
@@ -266,7 +290,12 @@ function mutationErrorCode(
 }
 
 /** Server response kept until its local commit succeeds. */
-type ConfirmedMutation = { transactionId: string; result: OperationResult };
+type ConfirmedMutation = {
+  transactionId: string;
+  result: OperationResult;
+  /** Its effect errors were cleared before it was kept. */
+  rowsMissing: boolean;
+};
 
 /** Phase of the claimed queue head; at most one attempt is active. */
 type HeadState =
@@ -327,6 +356,13 @@ type LiveQueuedOperation = {
   resolveRoute: (result: OperationResult | undefined) => void;
 };
 
+export type PendingMutationEnqueue = {
+  id: string;
+  routed: Promise<OperationResult | undefined>;
+  state: () => 'pending' | 'claimed' | 'retired';
+  release: () => void;
+};
+
 export type MutationQueueRunnerDeps = {
   host: CacheHost;
   client: Client;
@@ -385,11 +421,14 @@ export type MutationQueueRunner = {
   epoch: () => ClaimEpoch;
   /** False once a storage reset has retired `epoch`. */
   isCurrent: (epoch: StorageEpoch) => boolean;
+  /** Lets the local pump recognize the caller before enqueue acknowledges. */
+  trackEnqueue: (operation: Operation) => PendingMutationEnqueue;
   /** Holds a durably enqueued caller until the strict queue routes it. */
   admit: (
     op: Operation,
     enqueue: EnqueueOptimisticMutationResult,
-    epoch: ClaimEpoch
+    epoch: ClaimEpoch,
+    pending?: PendingMutationEnqueue
   ) => Promise<OperationResult | undefined>;
   /** Settles a queue attempt's network result. */
   settle: (
@@ -440,10 +479,21 @@ export function createMutationQueueRunner(
   const admissionFailures = new Map<string, number>();
   let drainRunning = false;
   let drainRequested = false;
+  let enqueueVersion = 0;
+  const pendingEnqueues = new Map<
+    string,
+    {
+      live: LiveQueuedOperation;
+      claim: () => void;
+      retire: (error?: Error) => void;
+    }
+  >();
   let deferredUntil: number | undefined;
   let drainTimer: ReturnType<typeof setTimeout> | undefined;
   // Lease owners whose page this runner is waiting to see go.
   const watchedOwners = new Set<string>();
+  // Hold foreground callers while a departed owner's head is being recovered.
+  const recoveringOwners = new Set<string>();
   // When a drain last inspected the queue for a held head.
   let headInspectedAt: number | undefined;
 
@@ -506,10 +556,69 @@ export function createMutationQueueRunner(
     scheduleDrain();
   }
 
-  function resolveLiveOperationsAsQueued(): void {
+  function trackEnqueue(operation: Operation): PendingMutationEnqueue {
+    const id = crypto.randomUUID();
+    let resolveRoute!: LiveQueuedOperation['resolveRoute'];
+    const routed = new Promise<OperationResult | undefined>((resolve) => {
+      resolveRoute = resolve;
+    });
+    let state: ReturnType<PendingMutationEnqueue['state']> = 'pending';
+    pendingEnqueues.set(id, {
+      live: { operation, resolveRoute },
+      claim: () => {
+        state = 'claimed';
+      },
+      retire: (error) => {
+        state = 'retired';
+        resolveRoute(
+          error && {
+            operation,
+            error: new CombinedError({ networkError: error }),
+            stale: false,
+            hasNext: false,
+          }
+        );
+      },
+    });
+    return {
+      id,
+      routed,
+      state: () => state,
+      release: () => pendingEnqueues.delete(id),
+    };
+  }
+
+  function attachPendingEnqueue(claimed: ClaimedMutation): void {
+    const id = claimed.clientMetadata?.liveEnqueueId;
+    if (typeof id !== 'string') return;
+    const pending = pendingEnqueues.get(id);
+    if (!pending) return;
+    pendingEnqueues.delete(id);
+    pending.claim();
+    liveQueuedOps.set(claimed.transactionId, pending.live);
+    notifyOptimisticMutationEnqueued(
+      pending.live.operation,
+      claimed.transactionId
+    );
+  }
+
+  function retirePendingEnqueues(error: Error): void {
+    for (const pending of pendingEnqueues.values()) pending.retire(error);
+    pendingEnqueues.clear();
+  }
+
+  function resolveLiveOperationAsQueued(transactionId: string): void {
+    const live = liveQueuedOps.get(transactionId);
+    if (!live) return;
+    liveQueuedOps.delete(transactionId);
+    live.resolveRoute(queuedMutationResult(live.operation, transactionId));
+  }
+
+  function resolveLiveOperationsAsQueued(queueProgressing = false): void {
     for (const [transactionId, live] of liveQueuedOps) {
-      liveQueuedOps.delete(transactionId);
-      live.resolveRoute(queuedMutationResult(live.operation, transactionId));
+      if (queueProgressing && optimisticContextOf(live.operation)?.waitForQueue)
+        continue;
+      resolveLiveOperationAsQueued(transactionId);
     }
   }
 
@@ -534,6 +643,11 @@ export function createMutationQueueRunner(
     if (!isCurrent(epoch) || !isNewClaim(claimed)) return;
     latestClaim = claimed;
     activeAttempt = attempt;
+    // The strict queue cannot claim this transaction until older rows leave.
+    for (const id of liveQueuedOps.keys())
+      if (BigInt(id) < BigInt(claimed.transactionId))
+        resolveLiveOperationAsQueued(id);
+    attachPendingEnqueue(claimed);
     const attemptTelemetry = telemetry.attempt(claimed);
     attempt.telemetry = attemptTelemetry;
     // Settlement ends a sent attempt; anything that returns before sending
@@ -554,17 +668,31 @@ export function createMutationQueueRunner(
     attemptTelemetry: MutationAttemptTelemetry,
     markSent: () => void
   ): Promise<void> {
+    const admissionTraceparent = claimed.clientMetadata?.admissionTraceparent;
+    const admissionTrace =
+      typeof admissionTraceparent === 'string'
+        ? Telemetry.remoteContext(admissionTraceparent)
+        : undefined;
     const confirmed = confirmedOf(head);
     if (confirmed?.transactionId === claimed.transactionId) {
       // claim → settling: re-apply the server's response before admission
       // hooks run, so they can never veto or resend a confirmed head.
       if (!transition(attempt, { kind: 'settling', confirmed })) return;
       deferredUntil = undefined;
-      await writeThrough({
-        ...confirmed.result,
-        operation: withQueueAttempt(confirmed.result.operation, attempt),
-      });
-      resolveLiveOperationsAsQueued();
+      attempt.rowsMissing = confirmed.rowsMissing;
+      const settle = () =>
+        writeThrough({
+          ...confirmed.result,
+          operation: withQueueAttempt(
+            confirmed.result.operation,
+            attempt,
+            attemptTelemetry.traceContext()
+          ),
+        });
+      await (admissionTrace
+        ? attemptTelemetry.run(settle, admissionTrace)
+        : settle());
+      resolveLiveOperationsAsQueued(deferredUntil === undefined);
       return;
     }
     // claim → preparing. Claiming another head proves the previous one was
@@ -594,7 +722,8 @@ export function createMutationQueueRunner(
         );
         if (!transition(attempt, IDLE)) return;
         attemptTelemetry.finish('discarded', { errorCode: 'LOCAL_SUPERSEDED' });
-        resolveLiveOperationsAsQueued();
+        resolveLiveOperationAsQueued(claimed.transactionId);
+        resolveLiveOperationsAsQueued(true);
         scheduleDrain();
         return;
       }
@@ -643,14 +772,8 @@ export function createMutationQueueRunner(
         throw new Error('superseded mutation was unexpectedly deferred');
       }
       attemptTelemetry.finish('superseded');
-      const live = liveQueuedOps.get(claimed.transactionId);
-      if (live) {
-        liveQueuedOps.delete(claimed.transactionId);
-        live.resolveRoute(
-          queuedMutationResult(live.operation, claimed.transactionId)
-        );
-      }
-      resolveLiveOperationsAsQueued();
+      resolveLiveOperationAsQueued(claimed.transactionId);
+      resolveLiveOperationsAsQueued(true);
       scheduleDrain();
       return;
     }
@@ -666,7 +789,10 @@ export function createMutationQueueRunner(
       );
     } else {
       let replayOperation: Operation | undefined;
-      attemptTelemetry.sent('replay');
+      attemptTelemetry.sent('replay', admissionTrace);
+      // No caller is left to name a trace, so the reads the reply starts
+      // join this attempt's.
+      const parent = attemptTelemetry.traceContext();
       try {
         const replay = client.mutation(
           replayDocument(claimed.query, claimed.operationName),
@@ -674,6 +800,7 @@ export function createMutationQueueRunner(
           {
             requestPolicy: 'network-only',
             [QUEUE_ATTEMPT_CONTEXT_KEY]: attempt,
+            ...(parent && { [TRACE_PARENT_CONTEXT_KEY]: parent }),
           }
         );
         await replay.toPromise().then((result) => {
@@ -717,7 +844,7 @@ export function createMutationQueueRunner(
       }
     }
     // Any other live operation is ordered behind the claimed head.
-    resolveLiveOperationsAsQueued();
+    resolveLiveOperationsAsQueued(true);
   }
 
   /** preparing → settling → idle, keeping a head its admission cannot judge yet. */
@@ -811,9 +938,9 @@ export function createMutationQueueRunner(
       return;
     }
     if (isActive(head)) {
-      // Every newly enqueued operation is behind the claimed head. Its
-      // caller can stop waiting; durable replay now owns the mutation.
-      resolveLiveOperationsAsQueued();
+      // The current head will wake the pump after settlement. Callers that
+      // need a server result can stay attached while the runner advances.
+      resolveLiveOperationsAsQueued(true);
       return;
     }
     if (drainRunning) return;
@@ -835,16 +962,60 @@ export function createMutationQueueRunner(
         storageGeneration,
         leaseOwner: owner.claimOwner(),
       };
-      const claimed = await host.claimNextMutation(
-        epoch.leaseOwner,
-        now,
-        now + QUEUE_LEASE_MS
-      );
+      const claimBeforeProbe = latestClaim;
+      const enqueueBeforeProbe = enqueueVersion;
+      const probeChanged = () =>
+        deferredUntil === undefined &&
+        (latestClaim !== claimBeforeProbe ||
+          enqueueVersion !== enqueueBeforeProbe ||
+          drainRequested);
+      const canInspectHead = () =>
+        !disposed &&
+        isCurrent(epoch) &&
+        deferredUntil === undefined &&
+        !isActive(head) &&
+        !probeChanged();
+      const claimHead = (at: number) =>
+        host.claimNextMutation(epoch.leaseOwner, at, at + QUEUE_LEASE_MS);
+      let claimed: ClaimedMutation | undefined;
+      let leaseStatus: HeadLeaseStatus = 'blocked';
+      try {
+        claimed = await claimHead(now);
+        if (!claimed && canInspectHead()) {
+          const foregroundWaiting = Array.from(liveQueuedOps.values()).some(
+            ({ operation }) => optimisticContextOf(operation)?.waitForQueue
+          );
+          if (foregroundWaiting) {
+            leaseStatus = await watchHeadLease(epoch, true);
+            // Another page may have released the lease after our first probe.
+            if (leaseStatus === 'unleased' && canInspectHead())
+              claimed = await claimHead(Date.now());
+          } else {
+            fireAndForget(
+              watchHeadLease(epoch, false),
+              'graphql-cache-mutation-queue'
+            );
+          }
+        }
+      } catch (error) {
+        if (!isCurrent(epoch)) return;
+        if (!probeChanged()) throw error;
+        scheduleDrain();
+        return;
+      }
       if (!claimed) {
-        resolveLiveOperationsAsQueued();
-        // Not this runner's backoff: another runner may hold the head.
-        if (deferredUntil === undefined)
-          fireAndForget(watchHeadLease(), 'graphql-cache-mutation-queue');
+        // Enqueue can take the head while the pump is waiting for its probe.
+        // An empty probe then says nothing about the live caller's progress.
+        if (!isCurrent(epoch)) return;
+        if (isActive(head)) {
+          resolveLiveOperationsAsQueued(true);
+          return;
+        }
+        if (probeChanged()) {
+          scheduleDrain();
+          return;
+        }
+        resolveLiveOperationsAsQueued(leaseStatus === 'recovering');
         // Short retries keep their deadline; uncertain five-minute lease
         // backoffs must not prevent regular polling after a wakeup.
         scheduleDrain(
@@ -873,25 +1044,42 @@ export function createMutationQueueRunner(
 
   /**
    * A page that reloads or closes mid-attempt leaves its claim on the head
-   * until the lease runs out, and every later mutation waits behind it. Looks
-   * at the head at most once per poll and watches the owner of its claim.
+   * until the lease runs out, and every later mutation waits behind it. Inspect
+   * the head before replying to a foreground caller or once per background poll.
    */
-  async function watchHeadLease(): Promise<void> {
+  async function watchHeadLease(
+    epoch: StorageEpoch,
+    foregroundWaiting: boolean
+  ): Promise<HeadLeaseStatus> {
     const now = Date.now();
     if (
+      !foregroundWaiting &&
       headInspectedAt !== undefined &&
       now - headInspectedAt < EMPTY_QUEUE_POLL_MS
     )
-      return;
+      return 'blocked';
     headInspectedAt = now;
-    let head: HeadClaim | undefined;
     try {
-      head = await inspectHeadClaim();
+      return await boundedMutationLifecycle(async () => {
+        const queued = await host.inspectMutations?.();
+        const first = queued?.[0];
+        if (!first || disposed || !isCurrent(epoch)) return 'blocked';
+        const claim = activeClaimOf(first);
+        if (!claim) return 'unleased';
+        const holder = claim.lease.owner;
+        if (recoveringOwners.has(holder)) return 'recovering';
+        const departed =
+          foregroundWaiting && (await owner.hasDeparted?.(holder));
+        if (disposed || !isCurrent(epoch)) return 'blocked';
+        fireAndForget(watchOwner(holder), 'graphql-cache-mutation-queue');
+        return departed || recoveringOwners.has(holder)
+          ? 'recovering'
+          : 'blocked';
+      });
     } catch {
       // The next drain that finds the head held looks again.
-      return;
+      return 'blocked';
     }
-    if (head) await watchOwner(head.lease.owner);
   }
 
   /**
@@ -903,46 +1091,63 @@ export function createMutationQueueRunner(
     const departure = owner.departed(holder);
     if (!departure) return;
     watchedOwners.add(holder);
+    const epoch = { storageGeneration };
     let next: string | undefined;
     try {
       await departure;
+      if (disposed || !isCurrent(epoch)) return;
+      recoveringOwners.add(holder);
       await wait(LEASE_RELEASE_GRACE_MS);
-      next = await releaseHeadOf(holder);
+      if (disposed || !isCurrent(epoch)) return;
+      next = await releaseHeadOf(holder, epoch);
     } catch {
       // Liveness is unknown after all, or the queue could not be read: the
       // lease runs out as before, and the next poll looks again.
+      if (isCurrent(epoch) && !isActive(head)) resolveLiveOperationsAsQueued();
       return;
     } finally {
       watchedOwners.delete(holder);
+      recoveringOwners.delete(holder);
     }
-    if (next) await watchOwner(next);
+    if (next) {
+      if (liveQueuedOps.size > 0) wakeDrain();
+      await watchOwner(next);
+    }
   }
 
   /**
    * Releases the head's claim if `departed` holds it. Returns the owner of a
    * claim that holds the head instead, to watch next.
    */
-  async function releaseHeadOf(departed: string): Promise<string | undefined> {
-    const head = await inspectHeadClaim();
-    if (!head) {
+  async function releaseHeadOf(
+    departed: string,
+    epoch: StorageEpoch
+  ): Promise<string | undefined> {
+    const claimedHead = await inspectHeadClaim();
+    if (disposed || !isCurrent(epoch)) return undefined;
+    if (!claimedHead) {
       wakeDrain();
       return undefined;
     }
-    if (head.lease.owner !== departed) return head.lease.owner;
+    if (claimedHead.lease.owner !== departed) return claimedHead.lease.owner;
     let after: HeadClaim | undefined;
     const outcome = await telemetry.releaseLease(
       {
-        transactionId: head.transactionId,
-        itemId: head.itemId,
-        expiresAtMs: head.lease.expiresAtMs,
+        transactionId: claimedHead.transactionId,
+        itemId: claimedHead.itemId,
+        expiresAtMs: claimedHead.lease.expiresAtMs,
       },
       async () => {
-        const released = await releaseLease(head);
+        const released = await releaseLease(claimedHead);
         after = released.after;
         return released.outcome;
       }
     );
-    if (outcome === 'failed') return undefined;
+    if (!isCurrent(epoch)) return undefined;
+    if (outcome === 'failed') {
+      if (!isActive(head)) resolveLiveOperationsAsQueued();
+      return undefined;
+    }
     if (outcome === 'released' || !after) {
       wakeDrain();
       return undefined;
@@ -953,10 +1158,7 @@ export function createMutationQueueRunner(
   /** The head's claim, unless it has none or it has run out. */
   async function inspectHeadClaim(): Promise<HeadClaim | undefined> {
     const queued = await host.inspectMutations?.();
-    const first = queued?.[0];
-    const lease = first?.lease;
-    if (!first || !lease || lease.expiresAtMs <= Date.now()) return undefined;
-    return { transactionId: first.transactionId, itemId: first.uuid, lease };
+    return activeClaimOf(queued?.[0]);
   }
 
   /**
@@ -1024,17 +1226,11 @@ export function createMutationQueueRunner(
   async function admit(
     op: Operation,
     enqueue: EnqueueOptimisticMutationResult,
-    epoch: ClaimEpoch
+    epoch: ClaimEpoch,
+    pending?: PendingMutationEnqueue
   ): Promise<OperationResult | undefined> {
-    notifyOptimisticMutationEnqueued(op);
-    // Enqueue IDs are monotonic and immutable. A delayed acknowledgement must
-    // not replace the live observer for a head already claimed by the pump.
-    const stale =
-      enqueue.initialClaim.kind === 'claimed'
-        ? !isNewClaim(enqueue.initialClaim.mutation)
-        : latestClaim !== undefined &&
-          BigInt(enqueue.transactionId) <= BigInt(latestClaim.transactionId);
-    if (!isCurrent(epoch) || stale)
+    if (!pending) notifyOptimisticMutationEnqueued(op, enqueue.transactionId);
+    if (!isCurrent(epoch))
       return queuedMutationResult(op, enqueue.transactionId);
     if (enqueue.upsertKind.kind === 'replaced-pending') {
       const removedId = enqueue.upsertKind.removedTransactionId;
@@ -1046,19 +1242,46 @@ export function createMutationQueueRunner(
         head = IDLE;
         deferredUntil = undefined;
       }
-      const superseded = liveQueuedOps.get(
-        enqueue.upsertKind.removedTransactionId
-      );
-      if (superseded) {
-        liveQueuedOps.delete(enqueue.upsertKind.removedTransactionId);
-        superseded.resolveRoute(
-          queuedMutationResult(
-            superseded.operation,
-            enqueue.upsertKind.removedTransactionId
-          )
-        );
-      }
+      resolveLiveOperationAsQueued(removedId);
     }
+    if (pending?.state() === 'claimed') return await pending.routed;
+    const abandoned = pending?.state() === 'retired';
+    pending?.release();
+    if (pending && !abandoned)
+      notifyOptimisticMutationEnqueued(op, enqueue.transactionId);
+    // Enqueue IDs are monotonic and immutable. A delayed acknowledgement must
+    // not replace the live observer for a head already claimed by the pump.
+    const initialClaim = enqueue.initialClaim;
+    const claim =
+      initialClaim.kind === 'claimed' && isNewClaim(initialClaim.mutation)
+        ? initialClaim.mutation
+        : undefined;
+    if (disposed || abandoned) {
+      if (claim) {
+        try {
+          await host.deferOptimisticWrite(
+            claim.transactionId,
+            { owner: epoch.leaseOwner, generation: claim.leaseGeneration },
+            Date.now(),
+            disposed
+              ? 'Queue runner disposed'
+              : 'Mutation caller left before admission'
+          );
+        } catch (error) {
+          options.onCacheError?.(error, op);
+        }
+      }
+      scheduleDrain();
+      return queuedMutationResult(op, enqueue.transactionId);
+    }
+    if (
+      !claim &&
+      latestClaim !== undefined &&
+      BigInt(enqueue.transactionId) <= BigInt(latestClaim.transactionId)
+    ) {
+      return queuedMutationResult(op, enqueue.transactionId);
+    }
+    enqueueVersion += 1;
     const routed = new Promise<OperationResult | undefined>((resolve) => {
       liveQueuedOps.set(enqueue.transactionId, {
         operation: op,
@@ -1066,23 +1289,16 @@ export function createMutationQueueRunner(
       });
     });
     try {
-      await match(enqueue.initialClaim)
-        .with({ kind: 'claimed' }, ({ mutation }) =>
-          routeClaimedMutation(mutation, epoch)
-        )
-        .with({ kind: 'not-runnable' }, () => {
-          resolveLiveOperationsAsQueued();
-          scheduleDrain();
-        })
-        .with({ kind: 'failed' }, ({ error }) => {
-          options.onCacheError?.(new Error(error), op);
-          resolveLiveOperationsAsQueued();
-          scheduleDrain(EMPTY_QUEUE_POLL_MS);
-        })
-        .exhaustive(() => {
-          resolveLiveOperationsAsQueued();
-          scheduleDrain();
-        });
+      if (claim) {
+        await routeClaimedMutation(claim, epoch);
+      } else if (initialClaim.kind === 'failed') {
+        options.onCacheError?.(new Error(initialClaim.error), op);
+        resolveLiveOperationsAsQueued();
+        scheduleDrain(EMPTY_QUEUE_POLL_MS);
+      } else {
+        resolveLiveOperationsAsQueued(true);
+        scheduleDrain();
+      }
     } catch (error) {
       // Enqueue already succeeded. Preserve durable-runner ownership even
       // if routing or claim rollback fails unexpectedly.
@@ -1135,6 +1351,7 @@ export function createMutationQueueRunner(
       | 'permanently-failed' = 'queued';
     let outcome: MutationAttemptOutcome = 'detached';
     let details: MutationAttemptDetails = {};
+    let cacheEffectsApplied: boolean | undefined;
     const response = result.error?.response ?? attempt.response;
     try {
       const httpServerFailure = (response?.status ?? 0) >= 500;
@@ -1150,6 +1367,16 @@ export function createMutationQueueRunner(
           }),
         };
       }
+      // The write committed and only its returned rows failed: settle it, and
+      // read the lists again below, rather than retry or roll back a write
+      // the server kept. A server failure keeps its retry. A kept response
+      // had its errors cleared already.
+      const rowsMissing =
+        attempt.rowsMissing === true ||
+        (!httpServerFailure &&
+          result.data != null &&
+          onlyEffectErrors(result.error));
+      if (rowsMissing) result = { ...result, error: undefined };
       if (result.error || result.data == null) {
         details = failureDetails(result.error, response);
         let retry = false;
@@ -1236,6 +1463,7 @@ export function createMutationQueueRunner(
         const confirmed: ConfirmedMutation = {
           transactionId: attempt.transactionId,
           result,
+          rowsMissing,
         };
         if (!transition(attempt, confirm(confirmed))) return detachedResult();
         await recordAttemptResult(attempt, result, false);
@@ -1325,6 +1553,7 @@ export function createMutationQueueRunner(
             );
         } else {
           disposition = 'committed';
+          cacheEffectsApplied = applies;
           outcome = 'committed';
           if (!applies) {
             await deps.revalidate(
@@ -1340,11 +1569,16 @@ export function createMutationQueueRunner(
               isCurrent(attempt)
             );
             if (replay) await replay;
+            // The saved reads cover only the lists the cache cannot keep.
+            // A write that committed without its rows leaves the others
+            // stale, and after a replay no caller is left to read them.
+            if (rowsMissing) details = { ...details, rowsMissing: true };
             if (isCurrent(attempt))
               await deps.revalidate(
                 committed.revalidations ?? [],
                 op,
-                deleted.attempted || replay ? undefined : committed.affectedOps
+                deleted.attempted || replay ? undefined : committed.affectedOps,
+                rowsMissing
               );
           }
         }
@@ -1361,12 +1595,20 @@ export function createMutationQueueRunner(
         // Preserve optimism and let a fresh durable claim decide.
         disposition = 'queued';
         outcome = 'ack-lost';
-        details = { ...details, retryDelayMs: QUEUE_LEASE_MS };
+        details = {
+          ...details,
+          retryDelayMs: QUEUE_LEASE_MS,
+          // A retired host refused it: no engine of this page can write it.
+          ...(error instanceof CacheSettlementUnwrittenError
+            ? { errorCode: 'LOCAL_SETTLEMENT_UNWRITTEN' }
+            : {}),
+        };
       }
     } finally {
       if (transition(attempt, release)) {
         liveQueuedOps.delete(attempt.transactionId);
         deferredUntil = retryAt;
+        if (retryAt !== undefined) resolveLiveOperationsAsQueued();
         scheduleDrain(
           retryAt === undefined ? 0 : Math.max(0, retryAt - Date.now())
         );
@@ -1385,12 +1627,15 @@ export function createMutationQueueRunner(
         : {
             kind: disposition,
             transactionId: attempt.transactionId,
+            ...(disposition === 'committed' ? { cacheEffectsApplied } : {}),
           }
     );
   }
 
   function resetStorage(): void {
     storageGeneration += 1;
+    retirePendingEnqueues(new Error('cache storage changed during enqueue'));
+    recoveringOwners.clear();
     admissionFailures.clear();
     activeAttempt = undefined;
     latestClaim = undefined;
@@ -1403,6 +1648,7 @@ export function createMutationQueueRunner(
   return {
     epoch: () => ({ storageGeneration, leaseOwner: owner.claimOwner() }),
     isCurrent,
+    trackEnqueue,
     admit,
     settle,
     start: () => {
@@ -1412,12 +1658,24 @@ export function createMutationQueueRunner(
     wake: wakeDrain,
     resetStorage,
     abandon: (operationKey) => {
+      for (const [id, pending] of pendingEnqueues) {
+        if (pending.live.operation.key !== operationKey) continue;
+        pendingEnqueues.delete(id);
+        pending.retire();
+      }
+      for (const [transactionId, live] of liveQueuedOps) {
+        if (live.operation.key !== operationKey) continue;
+        liveQueuedOps.delete(transactionId);
+        live.resolveRoute(undefined);
+      }
       for (const [attempt, key] of unanswered)
         if (key === operationKey) answered(attempt);
     },
     dispose: () => {
       disposed = true;
+      retirePendingEnqueues(new Error('Queue runner disposed'));
       clearTimeout(drainTimer);
+      resolveLiveOperationsAsQueued();
       letOwnerGo();
     },
   };

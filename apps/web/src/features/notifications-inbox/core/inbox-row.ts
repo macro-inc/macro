@@ -14,7 +14,8 @@ export type InboxRowType =
   | 'calendar_join_request'
   | 'access_requested'
   | 'access_granted'
-  | 'access_removed';
+  | 'access_removed'
+  | 'email_sharing_changed';
 
 /** Who a row is from, per its newest notification. */
 export type InboxActor =
@@ -190,6 +191,18 @@ export function unmarkRows(
 ): RowMarks {
   const next = new Map(marks);
   for (const rowId of rowIds) next.delete(rowId);
+  return next;
+}
+
+/** Lift marks that still hold the revision each row was marked at. */
+export function unmarkRevisions(
+  marks: RowMarks,
+  rows: readonly Pick<InboxRow<unknown>, 'id' | 'revision'>[]
+): RowMarks {
+  const next = new Map(marks);
+  for (const row of rows) {
+    if (next.get(row.id) === row.revision) next.delete(row.id);
+  }
   return next;
 }
 

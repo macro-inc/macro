@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE import_entity\n            SET status = 'staged',\n                last_error = 'the import was interrupted — select it again to retry',\n                updated_at = NOW()\n            WHERE user_id = $1 AND status = 'importing'\n              AND source = ANY($3::text[])\n              AND NOT (source = ANY($4::text[]) AND metadata->'plan' IS NOT NULL)\n              AND updated_at < NOW() - ($2::double precision * interval '1 second')\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Float8",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "39f29ad2d299ab53c575806e5081ed9ed8f3026258e383e248bc5bb1dad7356f"
+}

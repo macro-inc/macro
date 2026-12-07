@@ -243,6 +243,7 @@ function Fixture() {
                     setDownloads((d) => [...d, { name: n, size: blob.size }]),
                   notifyError: (m) => setErrors((x) => [...x, m]),
                   notifyInfo: (m) => setNotices((x) => [...x, m]),
+                  notifyHint: (m) => setNotices((x) => [...x, m]),
                   canEdit: () => editable,
                   fileKey: design ?? file ?? 'new',
                   comments: comments.store,

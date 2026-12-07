@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import type { CalendarEvent, CalendarSource } from '../types';
 import { calendarDisplayLabel } from './calendar-label';
 
@@ -102,7 +103,9 @@ export function eventAttribution(event: CalendarEvent): EventAttribution {
     organizer !== undefined && !sameAsCalendar(organizer, event.calendar);
 
   return {
-    calendarName: calendarDisplayLabel(event.calendar, false) || 'Calendar',
+    calendarName:
+      calendarDisplayLabel(event.calendar, false) ||
+      t('calendar.calendarFallbackName'),
     creator: showCreator ? creator : undefined,
     organizer: showOrganizer ? organizer : undefined,
   };

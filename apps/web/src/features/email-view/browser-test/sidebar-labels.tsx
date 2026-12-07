@@ -21,9 +21,18 @@ queryClient.setQueryData(authKeys.userInfo.queryKey, {
   authenticated: true,
 });
 
+// The second inbox's own account photo, which no Macro user has.
+const HOME_INBOX_PHOTO =
+  'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16"%3E%3Crect width="16" height="16" fill="%23e8913a"/%3E%3C/svg%3E';
+
 const LINKS = [
   { id: 'work', email_address: 'sam@acme.test', provider: 'GMAIL' },
-  { id: 'home', email_address: 'rivera@northwind.test', provider: 'OUTLOOK' },
+  {
+    id: 'home',
+    email_address: 'rivera@northwind.test',
+    provider: 'OUTLOOK',
+    photo_url: HOME_INBOX_PHOTO,
+  },
 ];
 
 const label = (
@@ -81,9 +90,7 @@ function Sidebar(props: { testId: string; picked?: string[] }) {
               (entry) => !props.picked || props.picked.includes(entry.linkId)
             )}
             grouped={(props.picked?.length ?? LINKS.length) > 1}
-            addressOf={(linkId) =>
-              LINKS.find((entry) => entry.id === linkId)?.email_address ?? ''
-            }
+            inboxOf={(linkId) => LINKS.find((entry) => entry.id === linkId)}
             activeIds={active()}
             onSelect={(id) =>
               setActive((current) => (current.includes(id) ? [] : [id]))

@@ -26,6 +26,7 @@ function host() {
     start: vi.fn(async (_args: SyncStartArgs) => COMPLETE),
     stop: vi.fn(async () => {}),
     fence: vi.fn(async () => {}),
+    lanes: vi.fn(async () => []),
   } satisfies SyncHost;
 }
 

@@ -56,6 +56,8 @@ export type MarkdownShellProps = EditorComponentProps & {
   config: EditorBuilder;
   /** Accessible name independent of a changing visual placeholder. */
   ariaLabel?: string;
+  /** Whether the browser checks spelling; its default when left out. */
+  spellcheck?: boolean;
 };
 
 export const MarkdownShell: Component<MarkdownShellProps> = (props) => {
@@ -271,6 +273,7 @@ export const MarkdownShell: Component<MarkdownShellProps> = (props) => {
           showPlaceholder={showPlaceholder()}
           placeholder={props.placeholder}
           ariaLabel={props.ariaLabel}
+          spellcheck={props.spellcheck}
         />
 
         <DecoratorRenderer editor={editor} />
@@ -414,6 +417,7 @@ export const MarkdownShell: Component<MarkdownShellProps> = (props) => {
             <Show when={builderConfig.links?.floatingMenu}>
               <FloatingLinkMenu
                 autoLinkMatchMode={builderConfig.links?.autoLinkMatchMode}
+                portalScope={props.linkMenuPortalScope}
               />
             </Show>
             <Show when={builderConfig.floatingFormatMenu}>

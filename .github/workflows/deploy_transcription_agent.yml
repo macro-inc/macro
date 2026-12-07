@@ -1,0 +1,107 @@
+# DO NOT EDIT — regenerate with `cargo x workflows` (from the repository root).
+# Source: tooling/xtask/crates/xtask_workflows/src/workflows/deploy_transcription_agent.rs
+name: Deploy Transcription Agent
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/deploy_transcription_agent.yml
+      - services/transcription_service/**
+  workflow_call:
+    inputs:
+      environment:
+        description: The environment to deploy to. e.g. (dev, prod)
+        required: true
+        type: string
+    secrets:
+      AWS_ACCESS_KEY:
+        required: true
+      AWS_SECRET_ACCESS_KEY:
+        required: true
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: The environment to deploy to
+        required: true
+        type: choice
+        options:
+          - dev
+          - prod
+        default: dev
+permissions:
+  contents: read
+jobs:
+  deploy:
+    name: Deploy to LiveKit Cloud
+    runs-on: namespace-profile-linux-small;job.priority=${{ (inputs.environment || 'dev') == 'prod' && '10' || '50' }}
+    defaults:
+      run:
+        working-directory: services/transcription_service
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          clean: 'false'
+          persist-credentials: 'false'
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@e7f100cf4c008499ea8adda475de1042d6975c7b
+        with:
+          aws-region: us-east-1
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      - name: Install the LiveKit CLI
+        run: |
+          set -euo pipefail
+          archive="$RUNNER_TEMP/lk_2.19.4_linux_amd64.tar.gz"
+          curl -fsSL --retry 6 --retry-all-errors --connect-timeout 20 --max-time 120 -o "$archive" "https://github.com/livekit/livekit-cli/releases/download/v2.19.4/lk_2.19.4_linux_amd64.tar.gz"
+          echo "cb0f769201faa13956a3999bee078ec63fd5f22b855a79c09d648283e50debae  $archive" | sha256sum --check --quiet
+          mkdir -p "$RUNNER_TEMP/lk"
+          tar -xzf "$archive" -C "$RUNNER_TEMP/lk" lk
+          echo "$RUNNER_TEMP/lk" >> "$GITHUB_PATH"
+      - name: Deploy with lk agent deploy
+        run: |
+          # Deploys services/transcription_service (the working directory) to the LiveKit Cloud
+          # agent of $DEPLOY_ENVIRONMENT. LiveKit Cloud builds the image and rolls it out.
+          set -euo pipefail
+
+          case "$DEPLOY_ENVIRONMENT" in
+            dev | prod) ;;
+            *)
+              echo "Unknown environment '$DEPLOY_ENVIRONMENT': expected dev or prod" >&2
+              exit 1
+              ;;
+          esac
+
+          # The project credentials are in the cloud-storage-service Doppler config,
+          # which Doppler syncs to Secrets Manager for the ECS services.
+          secret_id="/doppler-sync/cloud-storage-service/$DEPLOY_ENVIRONMENT/doppler"
+          config=$(aws secretsmanager get-secret-value --region us-east-1 --secret-id "$secret_id" --query SecretString --output text)
+          LIVEKIT_URL=$(jq -r '.LIVEKIT_SERVER_URL // empty' <<<"$config")
+          LIVEKIT_API_KEY=$(jq -r '.LIVEKIT_API_KEY // empty' <<<"$config")
+          LIVEKIT_API_SECRET=$(jq -r '.LIVEKIT_API_SECRET // empty' <<<"$config")
+          unset config
+          for name in LIVEKIT_URL LIVEKIT_API_KEY LIVEKIT_API_SECRET; do
+            if [ -z "${!name}" ]; then
+              echo "$secret_id has no ${name/LIVEKIT_URL/LIVEKIT_SERVER_URL}" >&2
+              exit 1
+            fi
+          done
+          echo "::add-mask::$LIVEKIT_API_KEY"
+          echo "::add-mask::$LIVEKIT_API_SECRET"
+          export LIVEKIT_URL LIVEKIT_API_KEY LIVEKIT_API_SECRET
+
+          # livekit.toml names the project and agent. lk refuses credentials whose URL is
+          # another project's, so a dev/prod mix-up fails here instead of deploying.
+          cp "livekit.$DEPLOY_ENVIRONMENT.toml" livekit.toml
+          lk agent deploy --yes
+        env:
+          DEPLOY_ENVIRONMENT: ${{ inputs.environment || 'dev' }}
+          LK_NO_SKILLS_PROMPT: '1'
+concurrency:
+  group: deploy-transcription-agent-${{ inputs.environment || 'dev' }}
+  cancel-in-progress: false

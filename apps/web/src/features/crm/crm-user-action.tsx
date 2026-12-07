@@ -1,14 +1,21 @@
 import { useCrmContactByEmailQuery } from '@app/features/crm/record-adapter';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { UserCardAction } from '@core/component/userCardActions';
+import { openExternalUrl } from '@core/util/url';
 import WideContact from '@icon/system/regular/address-book.svg';
+import OpenExternal from '@icon/system/regular/arrow-square-out.svg';
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import { crmAccessAllowed } from '@service-storage/crm-access-authority';
 import type { Accessor } from 'solid-js';
 
-export function createCrmUserCardAction(
+/**
+ * A CRM contact's actions on a user card: Open contact, then Open LinkedIn
+ * when the contact has a LinkedIn profile. Both need a contact the viewer can
+ * open, so members without CRM access get neither.
+ */
+export function createCrmUserCardActions(
   email: Accessor<string | undefined>
-): Accessor<UserCardAction | undefined> {
+): Accessor<UserCardAction[]> {
   const { openWithSplit } = useSplitLayout();
   const currentTeamQuery = useCurrentTeamQuery(crmAccessAllowed);
   // Guarded reads: an unguarded `data` suspends whoever renders the card, and
@@ -35,13 +42,28 @@ export function createCrmUserCardAction(
 
   return () => {
     const contact = crmContact();
-    return contact
-      ? {
-          id: 'open-contact',
-          label: 'Open contact',
-          icon: WideContact,
-          onSelect: (event) => openContact(event, contact.id),
-        }
-      : undefined;
+    if (!contact) return [];
+    const actions: UserCardAction[] = [
+      {
+        id: 'open-contact',
+        label: 'Open contact',
+        icon: WideContact,
+        onSelect: (event) => openContact(event, contact.id),
+      },
+    ];
+    const linkedinUrl = contact.linkedinUrl;
+    if (linkedinUrl) {
+      actions.push({
+        id: 'open-linkedin',
+        label: 'Open LinkedIn',
+        icon: OpenExternal,
+        onSelect: (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          openExternalUrl(linkedinUrl);
+        },
+      });
+    }
+    return actions;
   };
 }

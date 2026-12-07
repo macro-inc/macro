@@ -1,13 +1,20 @@
 import Text from '@icon/system/regular/text-t.svg';
 import type { TextGeometry } from '@macro-inc/graphics';
 import { Show } from 'solid-js';
+import type { TextAlign } from '../core/text-codec';
 import type { InspectorNumberScrub } from '../primitives/create-inspector-preview';
 import { InspectorField } from './inspector-field';
 import { InspectorNumberField } from './inspector-number-field';
 import { InspectorSection } from './inspector-section';
 import { InspectorSelect } from './inspector-select';
+import { FLUSH_ALIGNMENTS, TextAlignGroup } from './text-align-group';
+
 export function TextInspector(props: {
   label?: boolean;
+  /** How the text is aligned; undefined when its blocks differ. */
+  align?: TextAlign;
+  /** Align the whole text; absent where it cannot be aligned from here. */
+  onAlign?: (align: TextAlign) => void;
   onScrub: () => InspectorNumberScrub;
   geometry: Pick<TextGeometry, 'fontSize' | 'fontFamily'> &
     Partial<Pick<TextGeometry, 'autoWidth'>>;
@@ -43,6 +50,18 @@ export function TextInspector(props: {
           />
         </InspectorField>
       </div>
+      <Show when={props.onAlign}>
+        {(onAlign) => (
+          <InspectorField label="Align">
+            <TextAlignGroup
+              alignments={FLUSH_ALIGNMENTS}
+              value={props.align}
+              prefix="text "
+              onChange={(align) => onAlign()(align)}
+            />
+          </InspectorField>
+        )}
+      </Show>
       <Show when={!props.label}>
         <button
           type="button"

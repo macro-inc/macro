@@ -1,5 +1,5 @@
 use super::*;
-use channels::domain::models::ChannelType;
+use channels_core::models::ChannelType;
 use comms_db_client::messages::get_channel_message::ChannelMessageInfo;
 
 #[test]
@@ -100,7 +100,7 @@ fn unreachable_opensearch() -> OpensearchClient {
     .unwrap()
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn a_message_whose_channel_is_gone_has_nothing_to_index(pool: sqlx::PgPool) {
     let update = process_channel_message_update(
         &unreachable_opensearch(),
@@ -115,7 +115,7 @@ async fn a_message_whose_channel_is_gone_has_nothing_to_index(pool: sqlx::PgPool
     assert_eq!(update, ChannelMessageUpdate::ChannelGone);
 }
 
-#[sqlx::test(migrations = "../../crates/macro_db_client/migrations")]
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
 async fn a_missing_message_in_a_live_channel_stays_an_error(pool: sqlx::PgPool) {
     let channel_id = Uuid::now_v7();
     sqlx::query!(

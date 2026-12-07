@@ -46,7 +46,7 @@ import { SavedQuery, type SaveQueryOptions } from './saved-query';
  * | Values | Column type |
  * | --- | --- |
  * | a person: host, owner, assignee, attendee, author | person column, `entity(USER)` |
- * | a Macro document, task, company, call, channel or project | `entity(DOCUMENT)`, `entity(TASK)`, `entity(COMPANY)`, `entity(CALL_RECORD)`, `entity(CHANNEL)`, `entity(PROJECT)` |
+ * | a Macro document, task, project, company, call, channel or folder | `entity(DOCUMENT)`, `entity(TASK)`, `entity(INITIATIVE)`, `entity(COMPANY)`, `entity(CALL_RECORD)`, `entity(CHANNEL)`, `entity(PROJECT)` |
  * | a row of another table in the database | relation |
  * | a status, stage or category | select; `select[]` or tag for several |
  * | money, counts, scores | number |

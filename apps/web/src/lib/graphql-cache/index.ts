@@ -54,6 +54,7 @@ export type {
   CacheHost,
   CacheReadArgs,
   CacheWriteArgs,
+  EntityFilterOptions,
   InspectQueryArgs,
   InspectQueryVariantsArgs,
 } from './host/types';
@@ -65,7 +66,6 @@ export type {
   CacheReadPriority,
   CacheRequest,
   CacheResponse,
-  CacheRevision,
   CalendarCommitArgs,
   CalendarCommitCacheResult,
   CalendarFreshness,

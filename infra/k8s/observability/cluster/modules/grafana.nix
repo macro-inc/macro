@@ -426,16 +426,39 @@ let
           description = "Ingest gave up sending those batches to Loki (otelcol.exporter.otlphttp.loki): Loki down or out of reach past the retries (those logs are lost), or answering 400 (Loki stored the rest of each batch, and its discarding alert counts what it refused).";
         }
       )
-      (lossRule {
-        uid = "cluster-alloy-remote-write-behind";
-        title = "Alloy remote write falling behind (observability cluster)";
-        # Normally under 40 s.
-        expr = ''max by (pod, component_id) (prometheus_remote_storage_highest_timestamp_in_seconds{job="observability/alloy"}) - max by (pod, component_id) (prometheus_remote_storage_queue_highest_sent_timestamp_seconds{job="observability/alloy"})'';
-        threshold = 300;
-        summary = "{{ $labels.pod }}'s {{ $labels.component_id }} is {{ with $values.B }}{{ printf \"%.0f\" .Value }}{{ end }} s behind.";
-        description = "The newest sample it sent to Mimir is more than five minutes older than the newest it has: it is retrying or its queue is backed up, and what it can't send in time is lost. For the samplers this is the span metrics.";
-      })
-    ];
+    ]
+    ++ (
+        let
+          newest = ''max by (pod, component_id) (prometheus_remote_storage_highest_timestamp_in_seconds{job="observability/alloy"})'';
+          sent = ''max by (pod, component_id) (prometheus_remote_storage_queue_highest_sent_timestamp_seconds{job="observability/alloy"})'';
+        in
+        [
+          (lossRule {
+            uid = "cluster-alloy-remote-write-behind";
+            title = "Alloy remote write falling behind (observability cluster)";
+            # Normally under 40 s. The sent timestamp starts at 0 and moves on
+            # a queue's first completed send, so a queue that hasn't sent yet
+            # (a new pod) is left to the rule below rather than read as 56
+            # years behind (2026-12-01, the CloudWatch publisher's first
+            # minutes).
+            expr = "${newest} - (${sent} > 0)";
+            threshold = 300;
+            summary = "{{ $labels.pod }}'s {{ $labels.component_id }} is {{ with $values.B }}{{ printf \"%.0f\" .Value }}{{ end }} s behind.";
+            description = "The newest sample it sent to Mimir is more than five minutes older than the newest it has: it is retrying or its queue is backed up, and what it can't send in time is lost. For the samplers this is the span metrics.";
+          })
+          (lossRule {
+            uid = "cluster-alloy-remote-write-never-sent";
+            title = "Alloy remote write has sent nothing (observability cluster)";
+            # A queue with samples whose first send hasn't completed. The
+            # CloudWatch publisher stamps samples 10-15 minutes old, so a
+            # healthy first send can take a few scrapes.
+            expr = "${newest} > 0 and on (pod, component_id) ${sent} == 0";
+            for = "15m";
+            summary = "{{ $labels.pod }}'s {{ $labels.component_id }} has samples but hasn't completed a send to Mimir.";
+            description = "Its queue's newest sent timestamp is still 0 after 15 minutes with samples: every send since the pod started is failing or retrying. Check the pod's remote_write errors.";
+          })
+        ]
+    );
   };
   inherit (provisioning.alerting) muteAlways;
   rootPolicy = builtins.head provisioning.alerting.policies.policies;
@@ -574,6 +597,12 @@ let
   ini = lib.recursiveUpdate (import "${host}/grafana.nix") {
     server = server // {
       http_addr = "0.0.0.0";
+      # A "Request Completed" line for every request, not only failures: its
+      # time_ms and referer (the page that asked) are how the Grafana
+      # performance dashboard breaks panel-query latency down by dashboard.
+      # The node Alloy strips the user's email and the referer's query string
+      # from these lines (platform/alloy-node.alloy).
+      router_logging = true;
     };
     security.secret_key = secretFile "grafana" "grafana_secret_key";
     # The on-call page (grafana-provisioning/slo/dashboards.nix) for everyone
@@ -812,6 +841,11 @@ in
         ingress = [
           {
             from = [ (workload.pods { "app.kubernetes.io/name" = "edge"; }) ];
+            ports = workload.tcpPorts [ 3000 ];
+          }
+          # The node Alloy scrapes /metrics (backends/default.nix).
+          {
+            from = [ { namespaceSelector.matchLabels."kubernetes.io/metadata.name" = "alloy"; } ];
             ports = workload.tcpPorts [ 3000 ];
           }
           {

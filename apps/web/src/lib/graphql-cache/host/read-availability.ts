@@ -21,7 +21,8 @@ export function isReadOnlyCacheRequest(kind: CacheRequest['kind']): boolean {
     kind === 'inspect-query-variants' ||
     // Stopping and fencing change no storage; a parked engine has no run.
     kind === 'sync-stop' ||
-    kind === 'sync-fence'
+    kind === 'sync-fence' ||
+    kind === 'sync-lanes'
   );
 }
 

@@ -1,4 +1,3 @@
-import { DEFAULT_THREAD_MESSAGES_LIMIT } from '@core/constant/pagination';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
 import { emailClient } from '@service-email/client';
@@ -7,17 +6,16 @@ import {
   getGraphqlCacheHost,
   getGraphqlSoupClient,
 } from '@service-storage/graphql-soup';
+import { emailThreadPageVariables } from './graphql/thread-page-variables';
 
 /** REST discard and label 404s need a fresh thread lookup before cache eviction. */
 export async function refreshEmailThreadCache(threadId: string): Promise<void> {
   if (!getGraphqlCacheHost()) return;
   try {
     const result = await getGraphqlSoupClient()
-      .query(
-        EmailThreadPageDocument,
-        { threadId, offset: 0, limit: DEFAULT_THREAD_MESSAGES_LIMIT },
-        { requestPolicy: 'network-only' }
-      )
+      .query(EmailThreadPageDocument, emailThreadPageVariables(threadId), {
+        requestPolicy: 'network-only',
+      })
       .toPromise();
     if (result.error) {
       Telemetry.error(result.error);
@@ -53,22 +51,6 @@ export async function updateEmailThreadLabel(
 ) {
   fenceEditedThread(args.thread_id);
   const result = await emailClient.updateThreadLabel(args);
-  if (result.isOk()) fenceEditedThread(args.thread_id);
-  if (
-    result.isErr() &&
-    result.error.some((error) => error.code === 'NOT_FOUND')
-  ) {
-    await refreshEmailThreadCache(args.thread_id);
-  }
-  return result;
-}
-
-/** Refresh missing threads after semantic mailbox writes, just as for label writes. */
-export async function updateEmailThreadState(
-  args: Parameters<typeof emailClient.updateThreadState>[0]
-) {
-  fenceEditedThread(args.thread_id);
-  const result = await emailClient.updateThreadState(args);
   if (result.isOk()) fenceEditedThread(args.thread_id);
   if (
     result.isErr() &&

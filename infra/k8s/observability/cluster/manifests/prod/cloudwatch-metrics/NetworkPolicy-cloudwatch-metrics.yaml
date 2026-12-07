@@ -1,0 +1,27 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: cloudwatch-metrics
+  namespace: observability
+spec:
+  egress:
+    - ports:
+        - port: 8080
+          protocol: TCP
+      to:
+        - podSelector: {}
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: alloy
+      ports:
+        - port: 12345
+          protocol: TCP
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: cloudwatch-metrics
+      app.kubernetes.io/name: alloy
+  policyTypes:
+    - Ingress
+    - Egress

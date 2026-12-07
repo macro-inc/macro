@@ -9,7 +9,7 @@ verified live against a local stack (`just run_local`, which needs no terminal: 
 | --- | --- |
 | [login.md](login.md) | Passwordless login end to end, Mailpit, known crash + recovery |
 | [navigation.md](navigation.md) | Routes, sidebar, command menu, keyboard model, splits |
-| [documents.md](documents.md) | Creating docs, typing in the editor, AI edit, comments, Word (DOCX) editor, PowerPoint presentations, Figma designs, Photoshop and Illustrator editors, Photoshop and Illustrator documents (AI tools, search), side panel |
+| [documents.md](documents.md) | Creating docs, typing in the editor, prompt blocks, AI edit, comments, Word (DOCX) editor, PowerPoint presentations, Figma designs, video review and comments, Photoshop and Illustrator editors, Photoshop and Illustrator documents (AI tools, search), side panel |
 | [databases.md](databases.md) | Properties, records, kanban boards, saved views, AI questions, live answers |
 | [forms.md](forms.md) | Forms: create doors, builder (drag and drop, gates), respond route, Responses grid, sharing, polls |
 | [ai-chat.md](ai-chat.md) | Standalone and doc-scoped AI chat |
@@ -33,7 +33,7 @@ verified live against a local stack (`just run_local`, which needs no terminal: 
 | [settings.md](settings.md) | Settings sections, including Slack import and team membership |
 | [onboarding.md](onboarding.md) | Onboarding resume links, bypass, and setup plan |
 | [setup-cards.md](setup-cards.md) | Sidebar import and setup cards, the connector import dialog, and permanent dismissal |
-| [canvas.md](canvas.md) | Canvas colors and link paste |
+| [canvas.md](canvas.md) | Canvas touch navigation and layout, colors, link paste, images, artifacts, decks and slides, Claude imports, multiplayer and AI editing |
 | [soup-live-updates.md](soup-live-updates.md) | Live updates in flat Soup lists |
 | [ui-conventions.md](ui-conventions.md) | Shared UI behavior: list loading, top bars, dialog actions, user cards, information panels |
 | [browser-technique.md](browser-technique.md) | Generic chrome-devtools MCP lessons learned on this app |
@@ -42,6 +42,11 @@ verified live against a local stack (`just run_local`, which needs no terminal: 
 Local stack conventions used in examples: frontend `http://localhost:<fe>/app`, backend proxy
 `https://localhost:<be>` (checked-in self-signed cert; trust `infra/local/certs/ca.pem`), Mailpit `http://localhost:<mp>` (ports come from the `--instance`;
 e.g. the `lgtm` instance uses 27910 / 27909 / 27908).
+
+A headless browser (Playwright or Puppeteer) gets no PostHog feature flags:
+PostHog answers a `HeadlessChrome` user agent with an empty flag list, so
+every flagged surface reads off. Set a normal Chrome `userAgent` on the
+browser context when a check depends on a flag.
 
 For remote browser testing, trust `infra/local/certs/ca.pem` and open the
 printed `https://<hostname>:<proxy-port>/app/` URL. The launcher calls `hostname`

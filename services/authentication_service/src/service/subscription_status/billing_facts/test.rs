@@ -1,9 +1,5 @@
 use super::*;
-use hosted_runtimes::domain::size::{
-    CatalogEntryId, ComputerResources, ComputerSize, DiskGib, MemoryGib, Vcpus,
-};
 use std::str::FromStr;
-use uuid::Uuid;
 
 fn billing() -> SubscriptionBillingFacts {
     SubscriptionBillingFacts {
@@ -14,7 +10,6 @@ fn billing() -> SubscriptionBillingFacts {
             RecurringItem {
                 kind: RecurringItemKind::Seat(SeatPlan::Premium),
                 price_id: stripe::PriceId::from_str("price_premium").unwrap(),
-                computer_id: None,
                 quantity: 3,
                 unit_amount: 2500,
                 name: "Seats".to_owned(),
@@ -22,15 +17,13 @@ fn billing() -> SubscriptionBillingFacts {
             RecurringItem {
                 kind: RecurringItemKind::Other,
                 price_id: stripe::PriceId::from_str("price_large_recorded").unwrap(),
-                computer_id: None,
                 quantity: 1,
                 unit_amount: 10000,
-                name: "Computers".to_owned(),
+                name: "Macro computer (billed before computers were free)".to_owned(),
             },
             RecurringItem {
                 kind: RecurringItemKind::Other,
                 price_id: stripe::PriceId::from_str("price_unrelated").unwrap(),
-                computer_id: None,
                 quantity: 2,
                 unit_amount: 500,
                 name: "Other subscription item".to_owned(),
@@ -42,40 +35,6 @@ fn billing() -> SubscriptionBillingFacts {
             },
             BillingSeat {
                 plan: Some(SeatPlan::Premium),
-            },
-        ],
-        computers: vec![
-            BillingComputer {
-                id: ComputerId::new_from_uuid(Uuid::from_u128(1)),
-                catalog_entry: CatalogEntry {
-                    id: CatalogEntryId::try_new("large@2026-10".to_owned()).unwrap(),
-                    size: ComputerSize::Large,
-                    resources: ComputerResources {
-                        vcpus: Vcpus::new(8),
-                        memory_gib: MemoryGib::new(16),
-                        disk_gib: DiskGib::new(200),
-                    },
-                },
-                price_id: Some(stripe::PriceId::from_str("price_large_recorded").unwrap()),
-                name: ComputerName::try_new("Build box").unwrap(),
-                status: ComputerStatusKind::Ready,
-                included: false,
-            },
-            BillingComputer {
-                id: ComputerId::new_from_uuid(Uuid::from_u128(2)),
-                catalog_entry: CatalogEntry {
-                    id: CatalogEntryId::try_new("standard@2026-10".to_owned()).unwrap(),
-                    size: ComputerSize::Standard,
-                    resources: ComputerResources {
-                        vcpus: Vcpus::new(4),
-                        memory_gib: MemoryGib::new(8),
-                        disk_gib: DiskGib::new(100),
-                    },
-                },
-                price_id: None,
-                name: ComputerName::try_new("Included box").unwrap(),
-                status: ComputerStatusKind::SettingUp,
-                included: true,
             },
         ],
         next_invoice: Some(SubscriptionNextInvoice {
@@ -100,15 +59,13 @@ fn real_amounts_reconcile_without_inventing_prices_or_invoice_adjustments() {
         result.subscription_total
     );
     assert_eq!(result.next_invoice.unwrap().amount, 17321);
-    let included = result.line_items.iter().find(|item| item.included).unwrap();
-    assert_eq!(included.amount, 0);
-    assert_eq!(included.computer_id, Some(Uuid::from_u128(2)));
-    let paid = result
+    // A computer item still on the subscription is an ordinary line.
+    let computer = result
         .line_items
         .iter()
-        .find(|item| item.computer_id == Some(Uuid::from_u128(1)))
+        .find(|item| item.amount == 10000)
         .unwrap();
-    assert_eq!(paid.amount, 10000);
+    assert_eq!(computer.kind, SubscriptionBillingLineKind::Other);
 }
 
 #[test]
@@ -144,7 +101,6 @@ fn multiple_prices_for_the_same_plan_do_not_double_allocate_members() {
     facts.items.push(RecurringItem {
         kind: RecurringItemKind::Seat(SeatPlan::Premium),
         price_id: stripe::PriceId::from_str("price_premium").unwrap(),
-        computer_id: None,
         quantity: 2,
         unit_amount: 2750,
         name: "Another seat item".to_owned(),
@@ -167,52 +123,4 @@ fn quantities_that_overflow_wire_amounts_are_unavailable() {
     let mut facts = billing();
     facts.items[0].quantity = u64::MAX;
     assert!(facts.render().is_none());
-}
-
-#[test]
-fn typed_computer_billing_fields_keep_the_existing_json_schema() {
-    use utoipa::PartialSchema;
-    let billing = billing().render().expect("billing facts");
-    let value = serde_json::to_value(&billing).expect("serialize");
-    let computer = value["lineItems"]
-        .as_array()
-        .expect("items")
-        .iter()
-        .find(|item| item["computerId"] == Uuid::from_u128(1).to_string())
-        .expect("paid computer");
-    assert_eq!(computer["status"], "ready");
-    let schema = serde_json::to_value(SubscriptionBillingLineItem::schema()).expect("schema");
-    assert!(schema["properties"]["status"]["$ref"].is_null());
-}
-
-#[test]
-fn metadata_links_a_computer_without_inferring_its_size_from_a_new_price() {
-    let mut facts = billing();
-    facts.items[1].price_id = stripe::PriceId::from_str("price_replaced").unwrap();
-    facts.items[1].computer_id = Some(ComputerId::new_from_uuid(Uuid::from_u128(1)));
-    let result = facts.render().unwrap();
-    let row = result
-        .line_items
-        .iter()
-        .find(|row| row.computer_id == Some(Uuid::from_u128(1)))
-        .unwrap();
-    assert_eq!(row.size, Some(ComputerSize::Large));
-    assert_eq!(row.amount, 10000);
-}
-
-#[test]
-fn duplicate_provider_items_do_not_allocate_the_same_computer_twice() {
-    let mut facts = billing();
-    facts.items.push(facts.items[1].clone());
-    let result = facts.render().unwrap();
-    assert!(
-        !result
-            .line_items
-            .iter()
-            .any(|row| row.computer_id == Some(Uuid::from_u128(1)))
-    );
-    assert_eq!(
-        result.line_items.iter().map(|row| row.amount).sum::<i64>(),
-        result.subscription_total
-    );
 }

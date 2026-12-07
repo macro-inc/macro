@@ -354,9 +354,43 @@ it('reads a plain word of three letters or more as a name being typed', () => {
   // An accent typed as a combining mark is still a name.
   expect(emailSearchNameBeingTyped('Jose\u0301')).toBe('Jose\u0301');
   expect(emailSearchNameBeingTyped('o’neil')).toBe('o’neil');
-  for (const text of ['an', 'ana ', 'from:ana', '-ana', '"ana', 'q3x']) {
+  // A name word may hold digits, and the last word of a whole name is the
+  // one to look people up by.
+  expect(emailSearchNameBeingTyped('gab test3')).toBe('test3');
+  expect(emailSearchNameBeingTyped('budget Pine Martin')).toBe('Martin');
+  for (const text of ['an', 'ana ', 'from:ana', '-ana', '"ana', '2026']) {
     expect(emailSearchNameBeingTyped(text)).toBeUndefined();
   }
+});
+
+it('offers the person a whole name names, and writes over the whole name', () => {
+  createRoot((dispose) => {
+    const [search, setSearch] = createSignal('');
+    const suggestions = createEmailSearchSuggestions({
+      userId: () => 'user-a',
+      search,
+      setSearch,
+      hasResults: () => true,
+      openedThread: () => undefined,
+      isResult: () => true,
+      scopeAvailable: () => true,
+      // In the source's order, a colleague whose name starts like the last
+      // word first.
+      people: () => [
+        { id: 'u5', email: 'leo@example.com', name: 'Leo Martinez' },
+        { id: 'u6', email: 'pine@example.com', name: 'Pine Martin' },
+      ],
+    });
+    suggestions.setFocused(true);
+    setSearch('budget Pine Martin');
+    expect(recentListed(suggestions)).toEqual([
+      'from:pine@example.com ',
+      'to:pine@example.com ',
+    ]);
+    suggestions.pick(0);
+    expect(search()).toBe('budget from:pine@example.com ');
+    dispose();
+  });
 });
 
 it('lists recent searches only while the field has focus', () => {
@@ -685,6 +719,34 @@ it('leaves out after in: the labels that read as a view, which label: still offe
       'label:"Arch review" ',
       'label:Archive ',
     ]);
+    dispose();
+  });
+});
+
+it('leaves out after in: a label named like a folder search can’t reach', () => {
+  createRoot((dispose) => {
+    const [search, setSearch] = createSignal('');
+    const suggestions = createEmailSearchSuggestions({
+      userId: () => 'user-a',
+      search,
+      setSearch,
+      hasResults: () => true,
+      openedThread: () => undefined,
+      isResult: () => true,
+      scopeAvailable: () => true,
+      people: () => [],
+      labels: () => [
+        { name: 'Spam', kind: 'label' as const },
+        { name: 'Spam reports', kind: 'label' as const },
+      ],
+    });
+    suggestions.setFocused(true);
+
+    // `in:Spam` would read as the Spam folder, which search doesn't reach.
+    setSearch('in:spa');
+    expect(recentListed(suggestions)).toEqual(['in:"Spam reports" ']);
+    setSearch('label:spa');
+    expect(recentListed(suggestions)).toContain('label:Spam ');
     dispose();
   });
 });

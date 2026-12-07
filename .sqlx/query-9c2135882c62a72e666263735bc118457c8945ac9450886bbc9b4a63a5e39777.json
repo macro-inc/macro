@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE granola_sync_connections SET\n                backfill_cursor = CASE WHEN $7 AND NOT $4 THEN $3 ELSE backfill_cursor END,\n                backfill_completed_at = CASE WHEN $4 THEN now() ELSE NULL END,\n                backfill_attempts = CASE WHEN $6 THEN backfill_attempts - 1\n                    WHEN $5::double precision IS NULL THEN 0 ELSE backfill_attempts END,\n                backfill_available_at = now() + make_interval(secs => COALESCE($5::double precision, 0)),\n                backfill_handled = CASE WHEN $7 THEN '{}' ELSE backfill_handled END,\n                backfill_skipped = CASE WHEN jsonb_array_length($8::jsonb) = 0 THEN backfill_skipped\n                    ELSE (\n                        WITH combined AS MATERIALIZED (\n                            SELECT backfill_skipped || $8::jsonb AS entries,\n                                jsonb_array_length(backfill_skipped) + jsonb_array_length($8::jsonb) - $11 AS discard\n                        )\n                        SELECT COALESCE(jsonb_agg(entry ORDER BY position), '[]'::jsonb)\n                        FROM combined\n                        CROSS JOIN LATERAL jsonb_array_elements(entries)\n                            WITH ORDINALITY AS kept(entry, position)\n                        WHERE position > discard\n                    )\n                    END,\n                backfill_gave_up = COALESCE($9, backfill_gave_up),\n                backfill_deferrals = CASE WHEN $10 THEN backfill_deferrals + 1 ELSE 0 END,\n                backfill_note_failures = CASE WHEN $7 THEN '{}' ELSE backfill_note_failures END,\n                backfill_seen_cursors = CASE WHEN $4 OR $12 THEN '{}'\n                    WHEN $13::bytea IS NOT NULL THEN array_append(backfill_seen_cursors, $13)\n                    ELSE backfill_seen_cursors END,\n                backfill_restarted = backfill_restarted OR $12,\n                backfill_listing_failures = CASE WHEN $14 THEN backfill_listing_failures + 1\n                    WHEN $6 THEN backfill_listing_failures ELSE 0 END,\n                backfill_lease_id = NULL\n            WHERE id = $1 AND enabled AND backfill_lease_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Bool",
+        "Float8",
+        "Bool",
+        "Bool",
+        "Jsonb",
+        "Text",
+        "Bool",
+        "Int4",
+        "Bool",
+        "Bytea",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9c2135882c62a72e666263735bc118457c8945ac9450886bbc9b4a63a5e39777"
+}

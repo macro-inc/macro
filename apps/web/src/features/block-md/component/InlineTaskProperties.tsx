@@ -1,3 +1,5 @@
+import { useCrmRecordRows } from '@app/features/crm/crm-record-properties';
+import { t } from '@app/lib/i18n';
 import { ProgressChip } from '@core/component/LexicalMarkdown/component/status/Progress';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
@@ -14,7 +16,10 @@ import {
   PropertiesProvider,
   type PropertySaveHandler,
 } from '@property/context/PropertiesContext';
-import { resolvePinnedPropertyIds } from '@property/core/pinned-property-ids';
+import {
+  resolvePinnedPropertyIds,
+  withStartDatePinned,
+} from '@property/core/pinned-property-ids';
 import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
 import { useEntityProperties } from '@property/hooks';
 import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
@@ -25,16 +30,13 @@ import type {
   PropertyApiValues,
 } from '@property/types';
 import { isDateProperty } from '@property/utils';
-import {
-  type DateField,
-  dateFieldOf,
-  formatStartDue,
-  startDueOf,
-} from '@property/utils/start-due';
+import { type DateField, dateFieldOf } from '@property/utils/start-due';
+import { TaskDependencyPills } from '@property/views/task-dependency-pills';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { isTemporaryGraphqlProperty } from '@queries/properties/graphql-optimistic';
 import { useTagsQuery } from '@queries/properties/tags';
 import { Key } from '@solid-primitives/keyed';
+import { Skeleton } from '@ui';
 import {
   createEffect,
   createMemo,
@@ -61,30 +63,49 @@ export function InlineTaskProperties() {
 
   const { properties, refetch, addProperty, removeProperty } =
     useEntityProperties(blockId, entityType, false);
+  // With start dates, a task's Start Date pill sits right before its Due Date
+  // pill, and the two pin together through the due date's pin.
+  const startDateEnabled = useStartDateEnabled();
+  const pairsDates = () => documentKind === 'task' && startDateEnabled();
   const defaultDefinitionIds = () =>
     documentKind === 'task'
       ? [...getDefaultPinnedProperties('task'), SYSTEM_PROPERTY_IDS.PROJECT]
       : [];
   const pins = createPinnedProperties(
     () => state.editor.md.editor,
-    defaultDefinitionIds
+    defaultDefinitionIds,
+    pairsDates
   );
+  const crmRecordRows = useCrmRecordRows();
   const titleProperties = () => {
-    const fetched = properties();
-    return documentKind === 'task' &&
-      !fetched.some(
-        (property) =>
-          property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.PROJECT
-      )
-      ? [...fetched, buildTaskProjectDefaultProperty()]
-      : fetched;
+    // Someone who can't use CRM sees no Companies or Contacts pill either.
+    const hidden = crmRecordRows.hiddenDefinitionIds();
+    const fetched = properties().filter(
+      (property) => !hidden.includes(property.propertyDefinitionId)
+    );
+    if (documentKind !== 'task') return fetched;
+    const has = (definitionId: string) =>
+      fetched.some(
+        (property) => property.propertyDefinitionId === definitionId
+      );
+    return [
+      ...fetched,
+      ...(has(SYSTEM_PROPERTY_IDS.PROJECT)
+        ? []
+        : [buildTaskProjectDefaultProperty()]),
+      ...(pairsDates() && !has(SYSTEM_PROPERTY_IDS.START_DATE)
+        ? [buildStartDateDefaultProperty()]
+        : []),
+    ];
   };
-  const titlePinnedIds = () =>
-    resolvePinnedPropertyIds(
+  const titlePinnedIds = () => {
+    const ids = resolvePinnedPropertyIds(
       titleProperties(),
       pins.ids(),
       defaultDefinitionIds()
     );
+    return pairsDates() ? withStartDatePinned(ids, titleProperties()) : ids;
+  };
   const tagSets = useTagsQuery();
   const tagDefinitionIds = () =>
     new Set(
@@ -130,6 +151,7 @@ export function InlineTaskProperties() {
     const order: readonly string[] = [
       SYSTEM_PROPERTY_IDS.STATUS,
       SYSTEM_PROPERTY_IDS.PRIORITY,
+      ...(pairsDates() ? [SYSTEM_PROPERTY_IDS.START_DATE] : []),
       SYSTEM_PROPERTY_IDS.DUE_DATE,
       SYSTEM_PROPERTY_IDS.PROJECT,
       SYSTEM_PROPERTY_IDS.ASSIGNEES,
@@ -163,18 +185,6 @@ export function InlineTaskProperties() {
       saveOne(property, { valueType: 'DATE', value: date }),
   };
 
-  // A task's start and due dates share one picker, and the due date's pill
-  // reads as their range once a start is set.
-  const startDateEnabled = useStartDateEnabled();
-  // While Unlink saves, both dates read as cleared, so the pill steps from the
-  // range straight to empty; a failed save drops this and the dates return.
-  const [unlinkingDates, setUnlinkingDates] = createSignal(false);
-  const shownDate = <T extends Property>(property: T): T =>
-    unlinkingDates() &&
-    isDateProperty(property) &&
-    dateFieldOf(property.propertyDefinitionId)
-      ? { ...property, value: null }
-      : property;
   const dateEnd = (field: DateField): DateProperty | undefined => {
     const definitionId =
       field === 'start'
@@ -184,56 +194,10 @@ export function InlineTaskProperties() {
       titleProperties().find(
         (candidate) => candidate.propertyDefinitionId === definitionId
       ) ?? (field === 'start' ? buildStartDateDefaultProperty() : undefined);
-    return property && isDateProperty(property)
-      ? shownDate(property)
-      : undefined;
+    return property && isDateProperty(property) ? property : undefined;
   };
-  const datesText = (property: Property) => {
-    if (
-      documentKind !== 'task' ||
-      !startDateEnabled() ||
-      property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.DUE_DATE
-    ) {
-      return undefined;
-    }
-    return formatStartDue(startDueOf(dateEnd('start'), property));
-  };
-  // Unlink on the dates pill clears what it shows: both ends, as Clear both.
-  const datesUnlink = (property: Property) => {
-    if (
-      documentKind !== 'task' ||
-      !startDateEnabled() ||
-      property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.DUE_DATE
-    ) {
-      return undefined;
-    }
-    const setEnds = () =>
-      (['start', 'due'] as const)
-        .map(dateEnd)
-        .filter(
-          (end): end is DateProperty =>
-            !!end && !end.propertyId.startsWith('pending:') && end.value != null
-        );
-    return {
-      available: () => setEnds().length > 0,
-      clear: async () => {
-        const ends = setEnds();
-        setUnlinkingDates(true);
-        try {
-          await saveMutation.mutateAsync({
-            properties: ends.map((end) => ({
-              entityId: blockId,
-              entityType,
-              property: end,
-              apiValues: { valueType: 'DATE' as const, value: null },
-            })),
-          });
-        } finally {
-          setUnlinkingDates(false);
-        }
-      },
-    };
-  };
+  // Each date pill opens its own date's picker, which also saves the other
+  // date when a rule between them moves it.
   const datesEditor = (definitionId: string) => {
     const field = dateFieldOf(definitionId);
     if (documentKind !== 'task' || !field) return undefined;
@@ -244,9 +208,29 @@ export function InlineTaskProperties() {
       saveOther: (property, value) => saveOne(property, value),
     });
   };
+  // Start and Due tell the two date pills apart, in place of their names.
+  const datePrefix = (property: Property) => {
+    if (!pairsDates()) return undefined;
+    const field = dateFieldOf(property.propertyDefinitionId);
+    if (!field) return undefined;
+    return field === 'start' ? t('taskDates.start') : t('taskDates.due');
+  };
 
   return (
-    <Suspense>
+    <Suspense
+      fallback={
+        <Show when={documentKind === 'task' || documentKind === 'document'}>
+          <Skeleton.Root
+            label={t('documentLoading.properties')}
+            class="flex flex-wrap items-center gap-1.5"
+          >
+            <Skeleton.Box radius="full" class="h-6 w-20" />
+            <Skeleton.Box radius="full" class="h-6 w-24" />
+            <Skeleton.Box radius="full" class="h-6 w-16" />
+          </Skeleton.Root>
+        </Show>
+      }
+    >
       <Show when={shouldShowRow()}>
         <PropertiesProvider
           entityId={blockId}
@@ -266,6 +250,9 @@ export function InlineTaskProperties() {
           onPropertyAddFailed={clearPendingPin}
           onPropertyDeleted={refetch}
           saveHandler={saveHandler}
+          selectorHiddenDefinitionIds={() => [
+            ...crmRecordRows.hiddenDefinitionIds(),
+          ]}
         >
           <InlineFetchedEntityTagsPill
             entityId={blockId}
@@ -275,6 +262,22 @@ export function InlineTaskProperties() {
             class={documentKind === 'task' ? 'touch:min-h-9' : undefined}
             showAddButton={documentKind === 'document' && canEdit()}
           />
+          <Show
+            when={
+              documentKind === 'task' &&
+              !inlineProperties().some(
+                (property) =>
+                  property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS
+              )
+            }
+          >
+            <TaskDependencyPills
+              taskId={blockId}
+              properties={properties}
+              canEdit={canEdit()}
+              onSave={saveOne}
+            />
+          </Show>
           {/* A placeholder keeps its chip, and a pick in it, when saving assigns its ID. */}
           <Key each={inlineProperties()} by="propertyDefinitionId">
             {(property) => {
@@ -283,26 +286,43 @@ export function InlineTaskProperties() {
                 untrack(() => property().propertyDefinitionId)
               );
               return (
-                <InlinePropertyValue
-                  property={shownDate(property())}
-                  entityId={blockId}
-                  showLabel={
-                    documentKind === 'task' &&
-                    property().propertyDefinitionId ===
-                      SYSTEM_PROPERTY_IDS.DUE_DATE
-                      ? false
-                      : undefined
-                  }
-                  canManage={
-                    !property().propertyId.startsWith('pending:') ||
-                    defaultDefinitionIds().includes(
-                      property().propertyDefinitionId
-                    )
-                  }
-                  valueText={datesText(shownDate(property()))}
-                  editor={editor}
-                  unlink={datesUnlink(property())}
-                />
+                <>
+                  <InlinePropertyValue
+                    property={property()}
+                    entityId={blockId}
+                    showLabel={
+                      (documentKind === 'task' &&
+                        property().propertyDefinitionId ===
+                          SYSTEM_PROPERTY_IDS.DUE_DATE) ||
+                      datePrefix(property())
+                        ? false
+                        : undefined
+                    }
+                    canManage={
+                      !property().propertyId.startsWith('pending:') ||
+                      defaultDefinitionIds().includes(
+                        property().propertyDefinitionId
+                      ) ||
+                      !!datePrefix(property())
+                    }
+                    editor={editor}
+                    prefix={datePrefix(property())}
+                  />
+                  <Show
+                    when={
+                      documentKind === 'task' &&
+                      property().propertyDefinitionId ===
+                        SYSTEM_PROPERTY_IDS.STATUS
+                    }
+                  >
+                    <TaskDependencyPills
+                      taskId={blockId}
+                      properties={properties}
+                      canEdit={canEdit()}
+                      onSave={saveOne}
+                    />
+                  </Show>
+                </>
               );
             }}
           </Key>

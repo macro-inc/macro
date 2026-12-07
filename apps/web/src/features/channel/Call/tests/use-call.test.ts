@@ -42,4 +42,23 @@ describe('call view errors', () => {
     error = 'Unable to join the call. Please check your connection.';
     expect(call.joinError()).toBe(error);
   });
+
+  it('restores failures only in their selected waiting-room session', () => {
+    state = {
+      t: 'failed',
+      channelId: 'channel-1',
+      intent: { kind: 'join', callId: 'call-1' },
+      error: new Error('offline'),
+    };
+    error = 'Unable to join the call. Please check your connection.';
+    let selected = 'call-1';
+    const call = useCall(() => 'channel-1', { callId: () => selected });
+    expect(call.joinError()).toBe(error);
+    selected = 'call-2';
+    expect(call.joinError()).toBeNull();
+    selected = 'call-1';
+    expect(call.joinError()).toBe(error);
+    state = { t: 'active', call: { channelId: 'channel-1', callId: 'call-1' } };
+    expect(call.joinError()).toBeNull();
+  });
 });

@@ -13,6 +13,7 @@ import {
   useSearchContext,
 } from '@app/features/soup';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
+import { usePending } from '@app/observability/flow';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import {
   type EntityData,
@@ -22,16 +23,17 @@ import {
   taskCustomPropertyReferences,
 } from '@entity';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
+import type { TaskDependencyLoad } from '@property/context/task-dependency-load';
+import { PROPERTY_OPTION_IDS } from '@property/identifiers';
+import { createTaskDependencyStatesSource } from '@property/queries/task-dependencies';
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
 import { createGroupedSoupQueries } from '@queries/soup/grouped/create-grouped-soup-queries';
-import {
-  type SoupApiItemFilter,
-  useSoupAstItemsQuery,
-} from '@queries/soup/items';
-import { mapApiSoupItemToEntity } from '@queries/soup/transform-utils';
+import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
-import { type Accessor, createMemo } from 'solid-js';
+import { mapGraphqlProperties } from '@service-storage/graphql-soup';
+import { type Accessor, createMemo, createSignal } from 'solid-js';
+import { validate as validateUuid } from 'uuid';
 import { sortTasks } from '../constants';
 import {
   type DateBucketBoundaries,
@@ -53,7 +55,11 @@ import type {
   TasksViewState,
 } from '../types';
 import { createScopedTaskSearch } from './scoped-task-search';
-import { buildTaskQuery } from './task-query';
+import {
+  type BuildTaskQueryOptions,
+  buildFlatTaskSoupInput,
+  buildTaskSoupInput,
+} from './task-query';
 import { buildTaskSearchRequest } from './task-search';
 
 export type TasksDataSourceInput = Pick<
@@ -86,6 +92,11 @@ export type UseTasksDataSourceOptions = {
   networkPaused?: Accessor<boolean>;
   board?: Accessor<boolean>;
   calendar?: Accessor<DateBucketBoundaries>;
+  /**
+   * The zone the list compares whole days in, sent with its Soup input and
+   * mirrored by its local sort; none while whole days are off.
+   */
+  wholeDayZone?: Accessor<string | undefined>;
 };
 
 export type TasksDataSourceItem = SoupRow<TaskEntityWithProperties>;
@@ -99,6 +110,7 @@ export type TasksDataSource = ListDataSource<TasksDataSourceItem> & {
   boardSearching?: Accessor<boolean>;
   boardLoading?: Accessor<boolean>;
   groupError?: (groupId: string) => unknown;
+  dependencyLoad?: TaskDependencyLoad;
 };
 
 type TaskGroupContinuationReader = {
@@ -155,16 +167,12 @@ function taskInsertFilter(
   context: TaskViewContext,
   reference: TaskReferenceScope | undefined,
   crm: TaskCrmScope | undefined
-): SoupApiItemFilter {
-  return (item) => {
-    const entity = mapApiSoupItemToEntity(item);
-    return (
-      isTaskEntity(entity) &&
-      taskMatchesView(entity, context) &&
-      (!reference || referencesEntity(entity, reference)) &&
-      (!crm || namesCrmRecord(entity, crm))
-    );
-  };
+): SoupEntityFilter {
+  return (entity) =>
+    isTaskEntity(entity) &&
+    taskMatchesView(entity, context) &&
+    (!reference || referencesEntity(entity, reference)) &&
+    (!crm || namesCrmRecord(entity, crm));
 }
 
 function dateGroupLabel(
@@ -187,6 +195,7 @@ export function useTasksDataSource(
 ): TasksDataSource {
   const notificationSource = useGlobalNotificationSource();
   const calendar = options.calendar ?? createDateBucketBoundariesSignal();
+  const timeZone = () => options.wholeDayZone?.();
   const dueDate = () => taskDueDatePredicate(state.dueDate, calendar());
   const startDate = () => taskStartDatePredicate(state.startDate, calendar());
   const attachNotifications = (entity: TaskEntityWithProperties) =>
@@ -206,8 +215,8 @@ export function useTasksDataSource(
       ? Boolean(options.userId())
       : tagFacetReady(state.facets, options.tagSetsReady()));
 
-  const queryArgsFor = (nameContains?: string) =>
-    buildTaskQuery({
+  const queryOptionsFor = (nameContains?: string) =>
+    ({
       tab: state.tab,
       userId: options.userId(),
       facets: state.facets,
@@ -221,9 +230,10 @@ export function useTasksDataSource(
       dueDate: dueDate(),
       startDate: startDate(),
       calendar: calendar(),
+      timeZone: timeZone(),
       searching: !!state.search.trim(),
-    });
-  const queryArgs = () => queryArgsFor();
+    }) satisfies BuildTaskQueryOptions;
+  const queryInput = () => buildTaskSoupInput(queryOptionsFor());
 
   const scoped = Boolean(options.reference || options.crm);
   const viewContext = (): TaskViewContext => ({
@@ -235,7 +245,7 @@ export function useTasksDataSource(
     startDate: startDate(),
   });
 
-  const query = useSoupAstItemsQuery(queryArgs, () => ({
+  const query = useSoupItemsQuery(queryInput, () => ({
     enabled: facetOptionsReady(),
     networkPaused: options.networkPaused?.(),
     keepPreviousData: scoped,
@@ -290,7 +300,8 @@ export function useTasksDataSource(
     return sortTasks(
       transformEntities(query.data?.entities ?? []),
       state.sort,
-      propertyDefinitions()
+      propertyDefinitions(),
+      timeZone()
     );
   }, []);
 
@@ -313,7 +324,8 @@ export function useTasksDataSource(
   const search = options.crm
     ? createScopedTaskSearch({
         text: () => state.search,
-        args: queryArgsFor,
+        input: (nameContains) =>
+          buildFlatTaskSoupInput(queryOptionsFor(nameContains)),
         enabled: facetOptionsReady,
       })
     : createSearchState({
@@ -335,6 +347,50 @@ export function useTasksDataSource(
           }),
       });
 
+  const dependencyTaskIds = createMemo<readonly string[]>(
+    () =>
+      search.isSearching() && !options.crm
+        ? search
+            .data()
+            .filter(isTaskEntity)
+            .filter((task) => task.isBlocked === undefined)
+            .map((task) => task.id)
+            .filter(validateUuid)
+        : [],
+    [],
+    {
+      equals: (a, b) =>
+        a.length === b.length && a.every((id, index) => id === b[index]),
+    }
+  );
+  const dependencyTaskIdSet = createMemo(() => new Set(dependencyTaskIds()));
+  const searchDependencies =
+    createTaskDependencyStatesSource(dependencyTaskIds);
+  usePending('tasks.dependencies.search', searchDependencies.pending);
+  const [retryingDependencyIds, setRetryingDependencyIds] =
+    createSignal<readonly string[]>();
+  const dependencyLoad = {
+    error: () =>
+      !!searchDependencies.error() ||
+      (dependencyTaskIds().length > 0 &&
+        retryingDependencyIds() === dependencyTaskIds()),
+    retrying: () =>
+      dependencyTaskIds().length > 0 &&
+      retryingDependencyIds() === dependencyTaskIds(),
+    appliesTo: (taskId: string) => dependencyTaskIdSet().has(taskId),
+    refresh: async () => {
+      const captured = dependencyTaskIds();
+      if (retryingDependencyIds() === captured) return;
+      setRetryingDependencyIds(captured);
+      try {
+        await searchDependencies.refresh();
+      } finally {
+        if (retryingDependencyIds() === captured)
+          setRetryingDependencyIds(undefined);
+      }
+    },
+  };
+
   const groupedQueries = createGroupedSoupQueries({
     groupedPaging: () => query.groupedPaging,
     initialPage: createMemo(() => {
@@ -343,14 +399,10 @@ export function useTasksDataSource(
       }
 
       const groups = query.data?.groups;
-      const items = query.data?.itemsById;
-      if (!groups || !items) return;
-      return { groups, items };
+      const entitiesById = query.data?.entitiesById;
+      if (!groups || !entitiesById) return;
+      return { groups, entitiesById };
     }),
-    groupByField: () => queryArgs().groupBy,
-    soupParams: () => queryArgs().params,
-    soupBody: () => queryArgs().body,
-    transport: () => query.transport,
     queryOptions: () => ({
       enabled: !search.isSearching() && facetOptionsReady(),
     }),
@@ -375,7 +427,42 @@ export function useTasksDataSource(
   const tasks = createMemo<TaskEntityWithProperties[]>((previous) => {
     if (!search.isSearching()) return baseTasks();
 
-    const results = transformEntities(search.data());
+    const facts = searchDependencies.states();
+    const enriched = search.data().map((entity) => {
+      if (!isTaskEntity(entity)) return entity;
+      const task: TaskEntityWithProperties = entity;
+      const dependency = searchDependencies.error()
+        ? undefined
+        : facts.get(entity.id);
+      if (!dependency) return entity;
+      const updated = mapGraphqlProperties(dependency.properties);
+      const replaced = new Set<string>([
+        SYSTEM_PROPERTY_IDS.STATUS,
+        SYSTEM_PROPERTY_IDS.DEPENDS_ON,
+        SYSTEM_PROPERTY_IDS.BLOCKING,
+      ]);
+      const properties = [
+        ...(task.properties ?? []).filter(
+          (property) => !replaced.has(property.definition.id)
+        ),
+        ...updated,
+      ];
+      const status = dependency.properties.find(
+        (property) =>
+          property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS
+      );
+      const completed =
+        status?.value?.__typename === 'GraphqlSelectOptionPropertyValue' &&
+        status.value.optionIds.includes(PROPERTY_OPTION_IDS.STATUS.COMPLETED);
+      return {
+        ...entity,
+        properties,
+        subType: { ...entity.subType, is_completed: completed },
+        isBlocked: dependency.isBlocked,
+        openBlockerIds: dependency.openBlockerIds,
+      };
+    });
+    const results = transformEntities(enriched);
     if (
       results.length === 0 &&
       previous.length > 0 &&
@@ -420,7 +507,8 @@ export function useTasksDataSource(
         const entities = sortTasks(
           deduplicateSoupEntities([...initialTasks, ...continuationTasks]),
           state.sort,
-          propertyDefinitions()
+          propertyDefinitions(),
+          timeZone()
         );
         const taskGroup: SoupGroup<TaskEntityWithProperties> = {
           id: group.key,
@@ -497,9 +585,9 @@ export function useTasksDataSource(
   const refresh = async () => {
     if (usesServiceSearch()) {
       await search.refetch();
+      await searchDependencies.refresh();
       return;
     }
-    if (query.transport !== 'graphql') groupedQueries.resetToInitialPage();
     await query.refresh();
   };
 
@@ -536,6 +624,7 @@ export function useTasksDataSource(
     boardRows,
     boardLoading,
     groupError: (id) => groupQueryFor(id)?.error(),
+    dependencyLoad,
     boardSearching: search.isSearching,
     isLoading,
     isFetching,

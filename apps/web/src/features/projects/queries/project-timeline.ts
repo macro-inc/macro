@@ -1,11 +1,19 @@
+import type { GanttCreation } from '@app/components/gantt/create-gantt-creation';
 import type { GanttTimedEnd } from '@app/components/gantt/gantt-time';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { DateProperty, Property } from '@property/types';
-import type { DateField } from '@property/utils/start-due';
+import {
+  type DateField,
+  type RescheduledEnd,
+  rescheduledStartDue,
+  startsAtDue,
+  type TimelineEnds,
+  timelineDates,
+} from '@property/utils/start-due';
 import type { Project } from '../core/project';
 
 type ProjectTimelineRow = {
-  project: Project;
+  project: Pick<Project, 'createdAt'>;
   properties: readonly Property[];
 };
 
@@ -19,21 +27,44 @@ function dateProperty(
   return property?.valueType === 'DATE' ? property : undefined;
 }
 
-/**
- * With start dates on, a bar starts at the Start Date, or at the created date
- * for a project without one.
- */
+function timelineEnds(
+  row: ProjectTimelineRow,
+  startDates: boolean
+): TimelineEnds {
+  return {
+    start: startDates
+      ? dateProperty(row, SYSTEM_PROPERTY_IDS.START_DATE)?.value
+      : undefined,
+    due: dateProperty(row, SYSTEM_PROPERTY_IDS.DUE_DATE)?.value,
+    dueHasTime: hasTime(row, SYSTEM_PROPERTY_IDS.DUE_DATE),
+    created: row.project.createdAt,
+  };
+}
+
+/** With start dates on, a bar starts at the Start Date (`timelineDates`). */
 export function projectTimelineDates(
   row: ProjectTimelineRow,
   startDates = false
 ) {
-  const start = startDates
-    ? dateProperty(row, SYSTEM_PROPERTY_IDS.START_DATE)?.value
-    : undefined;
-  return {
-    start: start ?? row.project.createdAt,
-    end: dateProperty(row, SYSTEM_PROPERTY_IDS.DUE_DATE)?.value,
-  };
+  return timelineDates(timelineEnds(row, startDates));
+}
+
+/** The saves a timeline drag of the project makes, with start dates on. */
+export function projectTimelineRescheduledEnds(
+  row: ProjectTimelineRow,
+  range: GanttCreation
+): RescheduledEnd[] {
+  const dates = projectTimelineDates(row, true);
+  if (dates.start == null) return [];
+  return rescheduledStartDue(
+    {
+      start: new Date(dates.start),
+      due: dates.end ? new Date(dates.end) : null,
+      wholeDay: projectTimelineWholeDay(row),
+      startsAtDue: startsAtDue(timelineEnds(row, true)),
+    },
+    range
+  );
 }
 
 function hasTime(row: ProjectTimelineRow, definitionId: string) {

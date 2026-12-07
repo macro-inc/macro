@@ -3,9 +3,9 @@ import type { PredicateConfig } from '@app/features/next-soup/filters/filter-sto
 import type { CrmCompanyEntity, EntityData } from '@entity';
 import '../../../../index.css';
 import { SearchBar } from '@app/components/view-shell';
+import { soupInputFromQuery } from '@app/features/next-soup/filters/filter-store/compile-graphql';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { registerActiveGraphqlSoupQuery } from '@queries/soup/graphql/active-queries';
-import { makeGraphqlSoupInput } from '@queries/soup/graphql/ast';
 import { createSoupLiveQuery } from '@queries/soup/graphql/create-soup-live-query';
 import { storageServiceClient } from '@service-storage/client';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
@@ -164,18 +164,19 @@ function Fixture() {
     queryFilters,
     soup: { predicates },
   });
+  const input = () =>
+    soupInputFromQuery(queryFilters.state, {
+      limit: 2,
+      sort: { method: 'UPDATED_AT' },
+    });
   const source = createSoupLiveQuery(
-    () =>
-      makeGraphqlSoupInput({
-        params: { limit: 2, sort_method: 'updated_at' },
-        body: queryFilters.compile(),
-      }).initial,
+    () => input().initial,
     () => ({ enabled: activeTab() === 'people' })
   );
   onCleanup(
     registerActiveGraphqlSoupQuery({
       isEnabled: source.isEnabled,
-      body: queryFilters.compile,
+      input,
       refresh: source.refresh,
     })
   );

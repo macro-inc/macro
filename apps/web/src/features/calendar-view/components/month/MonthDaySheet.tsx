@@ -1,22 +1,36 @@
+import {
+  type CalendarTaskDayItem,
+  isTaskDayItem,
+} from '@app/features/calendar/core/calendar-task';
+import type { CalendarTaskRowActions } from '@app/features/calendar/hooks/use-calendar-task-flags';
 import type {
   CalendarEvent,
   CalendarTimeFormat,
 } from '@app/features/calendar/types';
+import type { CalendarTaskItem } from '@app/features/calendar/utils/calendar-task-entity';
 import { formatLocale, t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Button } from '@ui';
-import { For } from 'solid-js';
+import { For, Show } from 'solid-js';
 import { PhoneMonthEvent } from '../PhoneMonthEvent';
+import { PhoneMonthTask } from '../PhoneMonthTask';
+
+/** A day's events and the tasks due on it, as the phone Month lists them. */
+export type PhoneMonthItem =
+  | CalendarEvent
+  | CalendarTaskDayItem<CalendarTaskItem>;
 
 export function MonthDaySheet(props: {
   open: boolean;
   date: Date;
-  events: CalendarEvent[];
+  events: PhoneMonthItem[];
   timeFormat: CalendarTimeFormat;
+  tasks: CalendarTaskRowActions;
   onOpenChange: (open: boolean) => void;
   onCreate: () => void;
   onSelect: (event: CalendarEvent, element: HTMLElement) => void;
+  onOpenTask: (task: CalendarTaskItem) => void;
   ref: (element: HTMLDivElement) => void;
 }) {
   return (
@@ -62,12 +76,29 @@ export function MonthDaySheet(props: {
                 </p>
               }
             >
-              {(event) => (
-                <PhoneMonthEvent
-                  event={event}
-                  timeFormat={props.timeFormat}
-                  onSelect={props.onSelect}
-                />
+              {(item) => (
+                <Show
+                  when={isTaskDayItem(item) ? item.task : undefined}
+                  fallback={
+                    <Show when={isTaskDayItem(item) ? undefined : item}>
+                      {(event) => (
+                        <PhoneMonthEvent
+                          event={event()}
+                          timeFormat={props.timeFormat}
+                          onSelect={props.onSelect}
+                        />
+                      )}
+                    </Show>
+                  }
+                >
+                  {(task) => (
+                    <PhoneMonthTask
+                      task={task()}
+                      actions={props.tasks}
+                      onOpen={props.onOpenTask}
+                    />
+                  )}
+                </Show>
               )}
             </For>
           </MobileDrawer.ScrollBody>

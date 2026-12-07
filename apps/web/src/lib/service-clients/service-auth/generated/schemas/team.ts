@@ -30,9 +30,15 @@ bookkeeping (no seat counts, no subscription backfill, no paying check). */
   /** The http(s) URL of the team's uploaded icon, or `None` when the
 team has none. */
   icon_url?: TeamIconUrl;
+  /** The team identifier. */
   id: string;
   language?: TeamLanguage;
+  /** The team display name. */
   name: string;
+  /** The team owner. */
   owner_id: string;
+  /** Whether tasks owned by this team cannot complete while blocked. */
+  prevent_completing_blocked_tasks: boolean;
+  /** The team slug. */
   slug: string;
 }

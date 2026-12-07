@@ -43,7 +43,7 @@ fn failures_keep_written_pages_and_report_progress() {
     assert_eq!(message, "stream closed without an end frame");
     assert_eq!(class, Some(SyncStreamFailureClass::Truncated));
     assert_eq!(partial.lanes[0].pages, 1);
-    let state = block_on(handle.sync_lane_states());
+    let state = block_on(handle.sync_lane_states()).unwrap();
     assert_eq!(state[0].resume, Some(json!({"cursor": "c1"})));
     assert_eq!(state[0].completed_at, None);
 }
@@ -80,7 +80,7 @@ fn a_body_that_goes_silent_is_given_up_as_stalled_keeping_written_pages() {
     assert_eq!(partial.lanes[0].pages, 1);
     // The connection is closed and the written page is the resume point.
     assert_eq!(opener.bodies.dropped(), 1);
-    let state = block_on(handle.sync_lane_states());
+    let state = block_on(handle.sync_lane_states()).unwrap();
     assert_eq!(state[0].resume, Some(json!({"cursor": "c1"})));
 }
 
@@ -157,7 +157,7 @@ fn stop_ends_a_waiting_run_while_reads_proceed_between_pages() {
     written_rx.recv_timeout(WAIT).unwrap();
 
     // The run waits for bytes without holding the engine.
-    let state = block_on(handle.sync_lane_states());
+    let state = block_on(handle.sync_lane_states()).unwrap();
     assert_eq!(state[0].pages, 1);
     assert_eq!(
         block_on(runs.start(handle.downgrade(), plan.clone(), |_| {}, None)),
@@ -330,7 +330,7 @@ fn the_body_is_read_ahead_while_pages_are_written() {
     );
     assert_eq!(published.lock().unwrap().len(), 6);
     assert_eq!(opener.bodies.dropped(), 1);
-    let state = block_on(handle.sync_lane_states());
+    let state = block_on(handle.sync_lane_states()).unwrap();
     assert_eq!((state[0].pages, state[0].items), (3, 5));
 }
 
@@ -410,7 +410,7 @@ fn a_broken_frame_closes_the_connection_and_keeps_the_resume_point() {
     assert_eq!(partial.lanes[0].pages, 1);
     // The reader was waiting on the server; failing closed the connection.
     assert_eq!(opener.bodies.dropped(), 1);
-    let state = block_on(handle.sync_lane_states());
+    let state = block_on(handle.sync_lane_states()).unwrap();
     assert_eq!(state[0].resume, Some(json!({"cursor": "c1"})));
 }
 

@@ -5,9 +5,6 @@ import {
 import { createMemo, createRoot } from 'solid-js';
 import { expect, it, vi } from 'vitest';
 
-vi.mock('./soup/normalized-cache/normalizer', () => ({
-  initSoupNormalizer: () => {},
-}));
 vi.mock('./persistence-scopes', () => ({
   createQueryPersistenceScopes: () => [
     {
@@ -19,6 +16,7 @@ vi.mock('./persistence-scopes', () => ({
         remove: () => {},
         flush: async () => {},
         clear: async () => {},
+        dispose: () => {},
         prune: async () => {},
       },
     },

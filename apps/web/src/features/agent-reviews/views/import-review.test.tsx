@@ -717,6 +717,47 @@ describe('import review', () => {
     }
   );
 
+  it('shows the notices of a ready plan with no rows, from its own report only', () => {
+    imports.entities = [];
+    const ready = (reviewId: string): NotionImportReport => ({
+      status: 'ready',
+      reviewId,
+      pages: 0,
+      dataSources: 0,
+      copy: 0,
+      tasks: 0,
+      skip: 0,
+      hand: 0,
+      documents: 0,
+      databases: 0,
+      databaseRows: 0,
+      taskRows: 0,
+      imported: 0,
+      waiting: 0,
+      writing: 0,
+      warnings: ['Skipped 2 unreadable Asana projects (1201, 1202).'],
+    });
+    const draft = {
+      source: 'asana' as const,
+      excluded: [],
+      shared: [],
+      personal: [],
+    };
+    imports.report = ready('review');
+    setup({ item: { draft } });
+    expect(
+      screen.getByText('Skipped 2 unreadable Asana projects (1201, 1202).')
+    ).toBeTruthy();
+    cleanup();
+
+    // Another review's report is not this card's.
+    imports.report = ready('another-review');
+    setup({ item: { draft } });
+    expect(
+      screen.queryByText('Skipped 2 unreadable Asana projects (1201, 1202).')
+    ).toBeNull();
+  });
+
   it('saves what the owner leaves out and imports the rest', async () => {
     const decide = setup();
     expect(
@@ -881,6 +922,7 @@ describe('import review', () => {
       handItems: [],
       failures: [],
       hubspot: null,
+      drive: null,
     };
     setup({ item: { status: 'completed' } });
     expect(
@@ -1044,6 +1086,7 @@ describe('import review', () => {
       'forbidden',
       'not_connected',
       'rate_limited',
+      'project_quota',
       'unreachable',
       'usage_refused',
       'interrupted',

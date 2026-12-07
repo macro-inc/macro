@@ -1,17 +1,21 @@
 //! macOS process memory. WebKit helpers are XPC services, not reliably children
-//! of the app. Resolve their responsible app PID rather than matching all WebKit
-//! processes or following PPIDs (which would include other apps / miss launchd).
+//! of the app, so they are attributed by their responsible app PID rather than
+//! by name alone (which would include other apps). Chromium (CEF) helpers are
+//! children of the app's own process; a helper that disclaims responsibility is
+//! still attributed through its parent PID.
 
 use std::ffi::CStr;
 use std::mem::{MaybeUninit, size_of};
 
+use super::process_roles::{frontend_status, role_for_path};
 use super::{FrontendStatus, MemorySample, ProcessMemory, ProcessRole};
 
 type ResponsiblePid = unsafe extern "C" fn(libc::pid_t) -> libc::pid_t;
 
 fn responsible_pid_api() -> Option<ResponsiblePid> {
-    // This macOS SPI is optional, resolved at runtime. If it disappears, report
-    // frontend coverage as unavailable; never replace it with process-name guesses.
+    // This macOS SPI is optional, resolved at runtime. If it disappears, only
+    // helpers that are the app's own children are attributed and WebKit coverage
+    // is reported unavailable; never replace it with process-name guesses.
     // Signature also used by chromium/base/process/process_info_mac.mm.
     let symbol = unsafe {
         libc::dlsym(
@@ -72,7 +76,7 @@ fn process_ids() -> std::io::Result<Vec<i32>> {
     Ok(pids)
 }
 
-fn webkit_role(pid: i32) -> Option<ProcessRole> {
+fn executable_path(pid: i32) -> Option<String> {
     let mut path = [0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
     // SAFETY: path is a writable byte buffer of the specified length.
     let size = unsafe { libc::proc_pidpath(pid, path.as_mut_ptr().cast(), path.len() as u32) };
@@ -80,20 +84,27 @@ fn webkit_role(pid: i32) -> Option<ProcessRole> {
         return None;
     }
     let path = CStr::from_bytes_until_nul(&path).ok()?.to_str().ok()?;
-    role_for_path(path)
+    Some(path.to_owned())
 }
 
-pub(super) fn role_for_path(path: &str) -> Option<ProcessRole> {
-    let name = path.rsplit('/').next()?;
-    if name == "com.apple.WebKit.WebContent" || name.starts_with("com.apple.WebKit.WebContent.") {
-        Some(ProcessRole::WebContent)
-    } else if name == "com.apple.WebKit.GPU" {
-        Some(ProcessRole::Gpu)
-    } else if name == "com.apple.WebKit.Networking" {
-        Some(ProcessRole::Network)
-    } else {
-        None
+fn parent_pid(pid: i32) -> Option<i32> {
+    let mut info = MaybeUninit::<libc::proc_bsdinfo>::zeroed();
+    let size = size_of::<libc::proc_bsdinfo>() as i32;
+    // SAFETY: libproc writes at most `size` bytes into this correctly sized buffer.
+    let written = unsafe {
+        libc::proc_pidinfo(
+            pid,
+            libc::PROC_PIDTBSDINFO,
+            0,
+            info.as_mut_ptr().cast(),
+            size,
+        )
+    };
+    if written != size {
+        return None;
     }
+    // SAFETY: a full-size write initialized the buffer.
+    Some(unsafe { info.assume_init() }.pbi_ppid as i32)
 }
 
 pub(super) fn sample(host_pid: u32) -> MemorySample {
@@ -108,10 +119,10 @@ pub(super) fn sample(host_pid: u32) -> MemorySample {
         Ok(memory) => sample.processes.push(memory),
         Err(error) => sample.error = Some(format!("native memory: {error}")),
     }
-    let Some(responsible_pid) = responsible_pid_api() else {
-        sample.error = Some("macOS process attribution unavailable".into());
-        return sample;
-    };
+    let responsible_pid = responsible_pid_api();
+    if responsible_pid.is_none() {
+        sample.error = Some("macOS responsible-process attribution unavailable".into());
+    }
     let pids = match process_ids() {
         Ok(pids) => pids,
         Err(error) => {
@@ -119,16 +130,21 @@ pub(super) fn sample(host_pid: u32) -> MemorySample {
             return sample;
         }
     };
+    // CEF names its helpers after the app's executable.
+    let host_path = executable_path(host_pid as i32).unwrap_or_default();
+    let host_name = host_path.rsplit('/').next().unwrap_or_default();
     let mut failed = false;
     for pid in pids {
         if pid <= 0 || pid as u32 == host_pid {
             continue;
         }
-        let Some(role) = webkit_role(pid) else {
+        let Some(role) = executable_path(pid).and_then(|path| role_for_path(&path, host_name))
+        else {
             continue;
         };
         // SAFETY: function pointer was resolved from libSystem with its C signature.
-        if unsafe { responsible_pid(pid) } != host_pid as i32 {
+        let responsible = responsible_pid.map(|responsible_pid| unsafe { responsible_pid(pid) });
+        if responsible != Some(host_pid as i32) && parent_pid(pid) != Some(host_pid as i32) {
             continue;
         }
         match memory(pid as u32, role) {
@@ -136,17 +152,9 @@ pub(super) fn sample(host_pid: u32) -> MemorySample {
             Err(_) => failed = true, // Helpers may exit during enumeration.
         }
     }
-    let has_frontend = sample
-        .processes
-        .iter()
-        .any(|p| p.role == ProcessRole::WebContent);
-    sample.frontend_status = match (has_frontend, failed) {
-        (true, false) => FrontendStatus::Available,
-        (true, true) => FrontendStatus::Partial,
-        (false, _) => FrontendStatus::Unavailable,
-    };
-    if !has_frontend && sample.error.is_none() {
-        sample.error = Some("No attributable WebContent process; launch the .app with open, not the executable from a terminal".into());
+    sample.frontend_status = frontend_status(&sample.processes, failed);
+    if sample.frontend_status == FrontendStatus::Unavailable && sample.error.is_none() {
+        sample.error = Some("No attributable WebContent or renderer process yet; launch a WKWebView build's .app with open, not its executable from a terminal".into());
     }
     sample
 }

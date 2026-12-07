@@ -2,14 +2,22 @@ import { useIsInsideHoverCard } from '@core/component/HoverCard';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { isEditableInput } from '@core/util/isEditableInput';
 import { cn, Dropdown } from '@ui';
+import type { DropdownContentProps } from '@ui/components/Dropdown';
 import { type JSX, onCleanup, onMount, useContext } from 'solid-js';
 import { PropertyRootContext } from '../../core/context';
 
 type EditorPopoverProps = {
   children: JSX.Element;
   class?: string;
+  depth?: DropdownContentProps['depth'];
   /** Mount inside the nearest portal scope when hosted in a modal. */
   portalScope?: 'local';
+  /** Where the popover mounts in place of the page body. */
+  mount?: HTMLElement;
+  /** Receives the positioned menu element for sibling surfaces anchored to it. */
+  contentRef?: (element: HTMLElement) => void;
+  /** A portaled child surface that also belongs to this editor. */
+  additionalContentRef?: () => HTMLElement | undefined;
   /**
    * Called on ESC or outside-interaction. Default: <Property.Root>'s closeEditor.
    * Override to save-on-close, or to host the popover outside a Property.Root.
@@ -70,7 +78,17 @@ export function EditorPopover(props: EditorPopoverProps) {
     });
   });
 
-  const handleInteractOutside = () => {
+  const handleInteractOutside = (
+    event: CustomEvent<{ originalEvent: Event }>
+  ) => {
+    const target = event.detail.originalEvent.target;
+    if (
+      target instanceof Node &&
+      props.additionalContentRef?.()?.contains(target)
+    ) {
+      event.preventDefault();
+      return;
+    }
     if (props.withClickBlock === false) {
       close();
       return;
@@ -121,6 +139,7 @@ export function EditorPopover(props: EditorPopoverProps) {
     // their own portal scope to keep focus and outside interactions local.
     <Dropdown.Content
       portalScope={props.portalScope}
+      mount={props.mount}
       class={cn(
         'max-h-96 overflow-hidden flex flex-col w-full max-w-70 p-0 text-sm',
         isInsideHoverCard && 'z-nested-action-menu!',
@@ -128,11 +147,14 @@ export function EditorPopover(props: EditorPopoverProps) {
       )}
       onInteractOutside={handleInteractOutside}
       onEscapeKeyDown={handleEscapeKeyDown}
-      ref={keepFocusOnMount}
+      ref={(element: HTMLElement) => {
+        keepFocusOnMount(element);
+        props.contentRef?.(element);
+      }}
       onOpenAutoFocus={keepFocusOnOpen}
       onPointerDown={keepFocusOnTap}
       onMouseDown={keepFocusOnTap}
-      depth={3}
+      depth={props.depth}
     >
       <Dropdown.Group
         class="p-0 gap-0 flex-1 min-h-0"

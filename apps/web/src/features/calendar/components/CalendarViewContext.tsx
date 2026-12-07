@@ -1,6 +1,8 @@
 import { useCalendarFocus } from '@app/features/calendar-view/calendar-focus-target';
 import { beginInteraction } from '@app/observability/flow';
 import { createAssertedContextProvider } from '@core/context/createContext';
+import { parseLocalDate } from '@core/util/local-date';
+import { Telemetry } from '@macro-inc/observability';
 import {
   type CalendarOccurrenceMove,
   type CalendarOccurrenceRef,
@@ -10,7 +12,10 @@ import {
   isCalendarOccurrenceMoving,
   onCalendarOccurrenceMoved,
 } from '@queries/calendar/graphql/mutations';
-import { subscribeToTeamCalendarReset } from '@queries/calendar/team-cache';
+import {
+  subscribeToTeamCalendarReset,
+  subscribeToTeamOutOfOfficeAnswers,
+} from '@queries/calendar/team-cache';
 import {
   batch,
   createEffect,
@@ -20,7 +25,13 @@ import {
   onCleanup,
   type ParentProps,
 } from 'solid-js';
+import type { CalendarDateRange } from '../context/calendar-navigation-context';
 import { useCalendarSources } from '../hooks/use-calendar-sources';
+import {
+  teamOooSourceOwnerId,
+  useTeamOooMemberSelection,
+} from '../hooks/use-team-ooo';
+import { createTeamCardReopen } from '../primitives/create-team-card-reopen';
 import {
   type CalendarEvent,
   type CalendarPeriodView,
@@ -42,10 +53,13 @@ interface CalendarDisplaySettings {
  * Reports the event the open details name. A selection that lands on what
  * replaced it also names the occurrence it landed on, which a moved event
  * changes: a link's locator for the one it replaced no longer leads to it.
+ * A landing that followed a move made in another tab or on another device
+ * says so, since nobody may be looking at it.
  */
 type FocusedEventIdChange = (
   eventId: string | undefined,
-  landedOccurrenceKey?: string
+  landedOccurrenceKey?: string,
+  movedElsewhere?: true
 ) => void;
 
 type CalendarViewContextProps = ParentProps<{
@@ -65,26 +79,36 @@ export function createCalendarEventSelection(
   // place of the selected one. It belongs to this selection alone, so a
   // later selection never follows an older move.
   const [following, setFollowing] = createSignal<CalendarOccurrenceRef>();
+  // The occurrence these details followed to after a move made elsewhere.
+  // Its chip can mount after the landing, which is still nobody's choice.
+  const [followedElsewhere, setFollowedElsewhere] = createSignal<string>();
+  // Names each choice of an event. Following what replaced it, or choosing
+  // the open occurrence again, keeps it, so the details stay mounted with
+  // whatever they have open.
+  const [key, setKey] = createSignal<number>();
+  let choices = 0;
 
   const close = (notify = true) => {
     const hadSelection = event() !== undefined || anchor() !== undefined;
     batch(() => {
+      setKey(undefined);
       setEvent(undefined);
       setAnchor(undefined);
       setFollowing(undefined);
+      setFollowedElsewhere(undefined);
     });
     if (notify && hadSelection) onFocusedEventIdChange?.(undefined);
   };
-  const show = (
+  const place = (
     nextEvent: CalendarEvent,
     nextAnchor: HTMLElement,
-    nextOrigin: 'grid' | 'agenda' = 'grid'
+    nextOrigin: 'grid' | 'agenda'
   ) => {
-    batch(() => {
-      setEvent(() => nextEvent);
-      setAnchor(nextAnchor);
-      setOrigin(nextOrigin);
-    });
+    setEvent(() => nextEvent);
+    setAnchor(nextAnchor);
+    setOrigin(nextOrigin);
+  };
+  const announce = (nextEvent: CalendarEvent) =>
     // Opaque team projections have no direct-event navigation capability,
     // and a local id the server never issued names no event to navigate to;
     // a created event is reported once it lands.
@@ -93,10 +117,23 @@ export function createCalendarEventSelection(
         ? undefined
         : serverEventId(nextEvent.eventId)
     );
+  const show = (
+    nextEvent: CalendarEvent,
+    nextAnchor: HTMLElement,
+    nextOrigin: 'grid' | 'agenda' = 'grid'
+  ) => {
+    batch(() => place(nextEvent, nextAnchor, nextOrigin));
+    announce(nextEvent);
   };
-  const select: typeof show = (...args) => {
-    setFollowing(undefined);
-    show(...args);
+  const select: typeof show = (nextEvent, nextAnchor, nextOrigin = 'grid') => {
+    batch(() => {
+      setFollowing(undefined);
+      setFollowedElsewhere(undefined);
+      if (key() === undefined || event()?.id !== nextEvent.id)
+        setKey(++choices);
+      place(nextEvent, nextAnchor, nextOrigin);
+    });
+    announce(nextEvent);
   };
   const refresh = (nextEvent: CalendarEvent) => {
     if (event()?.id === nextEvent.id) setEvent(nextEvent);
@@ -115,14 +152,25 @@ export function createCalendarEventSelection(
    * Moves the selection to what replaced it: a created event's server copy,
    * or the occurrence a move put in place of the selected one.
    */
-  const land = (nextEvent: CalendarEvent, nextChip?: HTMLElement) => {
+  const land = (
+    nextEvent: CalendarEvent,
+    nextChip?: HTMLElement,
+    remote?: true
+  ) => {
     batch(() => {
       setEvent(() => nextEvent);
       setFollowing(undefined);
+      setFollowedElsewhere(remote ? nextEvent.id : undefined);
       // A list selection stays on its row, as in `reanchor`.
       if (nextChip && origin() === 'grid') setAnchor(nextChip);
     });
-    onFocusedEventIdChange?.(nextEvent.eventId, nextEvent.occurrenceKey);
+    if (remote)
+      onFocusedEventIdChange?.(
+        nextEvent.eventId,
+        nextEvent.occurrenceKey,
+        remote
+      );
+    else onFocusedEventIdChange?.(nextEvent.eventId, nextEvent.occurrenceKey);
   };
   // A grid selection follows its chip when the grid replaces it. A list
   // selection stays on its row, so a chip mounting late never moves it. The
@@ -137,6 +185,11 @@ export function createCalendarEventSelection(
       createdCalendarEventId(nextEvent.eventId) === current.eventId
     )
       setAnchor(nextAnchor);
+    else if (followedElsewhere() === nextEvent.id)
+      batch(() => {
+        setEvent(() => nextEvent);
+        setAnchor(nextAnchor);
+      });
     else show(nextEvent, nextAnchor);
   };
 
@@ -146,6 +199,7 @@ export function createCalendarEventSelection(
     event,
     follow,
     following,
+    key,
     land,
     origin,
     reanchor,
@@ -213,6 +267,45 @@ function followedEvent(
 }
 
 /**
+ * Where a move made in another tab or on another device put a standalone
+ * event: its one occurrence on the page, under the key its new start gives it.
+ * Nothing here heard that move. A series' occurrences share its id, so none
+ * stands for another.
+ */
+function movedElsewhere(
+  selected: CalendarEvent,
+  eventsById: ReadonlyMap<string, CalendarEvent>
+): CalendarEvent | undefined {
+  if (selected.teamProjection) return undefined;
+  const [only, ...others] = [...eventsById.values()].filter(
+    (event) => event.eventId === selected.eventId
+  );
+  if (!only || others.length > 0 || isSeries(selected) || isSeries(only))
+    return undefined;
+  return only;
+}
+
+function isSeries(event: CalendarEvent) {
+  return event.recurrenceId !== undefined || event.recurrenceLines.length > 0;
+}
+
+/**
+ * Records open details the page moved or closed with no action of the
+ * person's, which nothing else would show.
+ */
+function recordPageOutcome(
+  outcome: 'followed_elsewhere' | 'closed_gone',
+  eventId: string
+) {
+  Telemetry.span('calendar.event.details.page_outcome', {
+    attributes: {
+      'calendar.details.outcome': outcome,
+      'calendar.event.id': eventId,
+    },
+  }).end();
+}
+
+/**
  * The shown item for the selection, by id: its own, or the local copy of a
  * landed create whose details already show the server's.
  */
@@ -231,25 +324,67 @@ export function selectionOnPage<Shown extends OccurrenceRef>(
   );
 }
 
+function occurrenceIntersectsRange(
+  event: CalendarEvent,
+  range: CalendarDateRange
+) {
+  const start = event.allDay
+    ? parseLocalDate(event.start)?.getTime()
+    : Date.parse(event.start);
+  const end = event.allDay
+    ? parseLocalDate(event.end)?.getTime()
+    : Date.parse(event.end);
+  if (
+    start === undefined ||
+    end === undefined ||
+    !Number.isFinite(start) ||
+    !Number.isFinite(end) ||
+    end < start ||
+    (event.allDay && end === start)
+  )
+    return false;
+  return (
+    start < range.end.getTime() &&
+    (end > range.start.getTime() ||
+      (start === end && start >= range.start.getTime()))
+  );
+}
 export const [CalendarViewContextProvider, useCalendarView] =
   createAssertedContextProvider(
     'CalendarViewContext',
     (props: CalendarViewContextProps) => {
       const [preferences, setPreferences] = useCalendarPreferences();
       const { sources, sourceById, sourcesReady } = useCalendarSources();
+      const teamMembers = useTeamOooMemberSelection();
       // Sources default to visible, so calendars discovered after a
       // preference was saved (or events whose calendar is still loading)
       // never silently disappear.
       const hiddenSourceIds = createMemo<ReadonlySet<string>>(
         () => new Set(preferences.hiddenSourceIds)
       );
-      const isSourceVisible = (sourceId: string) =>
-        !hiddenSourceIds().has(sourceId);
+      const isSourceVisible = (sourceId: string) => {
+        const owner = teamOooSourceOwnerId(sourceId);
+        if (owner !== undefined) return teamMembers.isMemberVisible(owner);
+        return !hiddenSourceIds().has(sourceId);
+      };
 
       const selection = createCalendarEventSelection(
         props.onFocusedEventIdChange
       );
+      // Only a ready page's missing grid occurrence can revoke saved pin intent.
+      const [invalidatedOccurrence, setInvalidatedOccurrence] = createSignal<
+        CalendarOccurrenceRef | undefined
+      >();
       const calendarFocus = useCalendarFocus();
+      const teamCards = createTeamCardReopen({
+        selected: selection.event,
+        close: selection.close,
+        focus: calendarFocus,
+        sources: {
+          subscribeToReset: subscribeToTeamCalendarReset,
+          subscribeToAnswers: subscribeToTeamOutOfOfficeAnswers,
+        },
+      });
       // A selection made while a row waits for its chip wins over that row.
       const selectEvent: typeof selection.select = (...args) => {
         // Ends one paint after the details open; a flow they mount joins it.
@@ -258,23 +393,12 @@ export const [CalendarViewContextProvider, useCalendarView] =
         });
         try {
           calendarFocus.cancelOccurrence();
+          teamCards.forget();
           selection.select(...args);
         } finally {
           interaction.end();
         }
       };
-      // A revoked OOO agenda entry can lie outside every mounted viewport.
-      // Close detached selections synchronously when authorization resets data.
-      const unsubscribeTeamReset = subscribeToTeamCalendarReset(() => {
-        calendarFocus.cancelOccurrence();
-        const selected = selection.event();
-        if (
-          selected?.teamProjection ||
-          selected?.calendar.id.startsWith('team-ooo:')
-        )
-          selection.close();
-      });
-      onCleanup(unsubscribeTeamReset);
       onCleanup(
         onCalendarOccurrenceMoved((move) => {
           if (move) selection.follow(move);
@@ -323,7 +447,10 @@ export const [CalendarViewContextProvider, useCalendarView] =
         },
       };
 
-      const closeEventDetails = () => selection.close();
+      const closeEventDetails = () => {
+        teamCards.forget();
+        selection.close();
+      };
       const answeredEvent = (localId: string) => {
         const item = createdCalendarOccurrence(localId);
         return (
@@ -338,7 +465,8 @@ export const [CalendarViewContextProvider, useCalendarView] =
       const refreshSelectedEventFromPage = (
         eventsById: ReadonlyMap<string, CalendarEvent>,
         rangeIsCurrent: boolean,
-        chipFor?: (id: string) => HTMLElement | undefined
+        chipFor?: (id: string) => HTMLElement | undefined,
+        currentRange?: CalendarDateRange
       ) => {
         const selected = selection.event();
         if (!selected) return;
@@ -346,10 +474,20 @@ export const [CalendarViewContextProvider, useCalendarView] =
           landedEvent(selected, eventsById, answeredEvent) ??
           followedEvent(selection.following(), eventsById);
         const event = landed ? undefined : eventsById.get(selected.id);
-        if (landed) {
-          if (isCalendarEventVisible(landed, isSourceVisible))
-            selection.land(landed, chipFor?.(landed.id));
+        // Only a current page can say where the event went, as only one
+        // can say it is gone; a list reads its own, possibly newer, copy.
+        const moved =
+          landed || event || !rangeIsCurrent || selection.origin() !== 'grid'
+            ? undefined
+            : movedElsewhere(selected, eventsById);
+        const landOn = (next: CalendarEvent, remote?: true) => {
+          const visible = isCalendarEventVisible(next, isSourceVisible);
+          if (visible) selection.land(next, chipFor?.(next.id), remote);
           else closeEventDetails();
+          return visible;
+        };
+        if (landed) {
+          landOn(landed);
         } else if (event) {
           if (isCalendarEventVisible(event, isSourceVisible))
             selection.refresh(event);
@@ -367,11 +505,28 @@ export const [CalendarViewContextProvider, useCalendarView] =
           // until the page draws the server's copy. A moved occurrence's
           // stay open until the move's answer names what replaced it.
           return;
+        } else if (moved) {
+          if (landOn(moved, true))
+            recordPageOutcome('followed_elsewhere', moved.eventId);
         } else if (
           (rangeIsCurrent || selected.teamProjection) &&
           selection.origin() === 'grid'
         ) {
           // Agenda selections can be outside the visible grid's date range.
+          // A team projection shortcut is not authoritative about its source.
+          if (
+            rangeIsCurrent &&
+            !selected.teamProjection &&
+            currentRange &&
+            occurrenceIntersectsRange(selected, currentRange) &&
+            isCalendarEventVisible(selected, isSourceVisible)
+          ) {
+            setInvalidatedOccurrence({
+              eventId: selected.eventId,
+              occurrenceKey: selected.occurrenceKey,
+            });
+            recordPageOutcome('closed_gone', selected.eventId);
+          }
           closeEventDetails();
         }
       };
@@ -381,28 +536,36 @@ export const [CalendarViewContextProvider, useCalendarView] =
         visible: boolean
       ) => {
         const hidden = new Set(preferences.hiddenSourceIds);
-        let changed = false;
+        const owners = sourceIds
+          .map(teamOooSourceOwnerId)
+          .filter((id) => id !== undefined);
+        let changed = teamMembers.setMembersVisible(owners, visible);
+        let hiddenChanged = false;
         for (const sourceId of sourceIds) {
-          if (visible) changed = hidden.delete(sourceId) || changed;
+          if (teamOooSourceOwnerId(sourceId) !== undefined) continue;
+          if (visible) hiddenChanged = hidden.delete(sourceId) || hiddenChanged;
           else if (!hidden.has(sourceId)) {
             hidden.add(sourceId);
-            changed = true;
+            hiddenChanged = true;
           }
         }
+        changed = hiddenChanged || changed;
         if (!changed) return;
-        setPreferences('hiddenSourceIds', [...hidden]);
-
+        if (hiddenChanged) setPreferences('hiddenSourceIds', [...hidden]);
+        if (!visible) closeHiddenEventDetails();
+      };
+      const closeHiddenEventDetails = () => {
         const selected = selection.event();
-        if (
-          !visible &&
-          selected &&
-          !isCalendarEventVisible(selected, isSourceVisible)
-        ) {
+        if (selected && !isCalendarEventVisible(selected, isSourceVisible))
           closeEventDetails();
-        }
       };
       const setSourceVisibility = (sourceId: string, visible: boolean) =>
         setSourcesVisibility([sourceId], visible);
+      // As with unchecking a teammate, only a choice that drops someone
+      // closes the card: one opened from the list while the overlay is off
+      // counts as hidden, and adding teammates must leave it open.
+      const dropsTeammate = (next: ReadonlySet<string>) =>
+        [...teamMembers.selectedMemberIds()].some((id) => !next.has(id));
 
       return {
         displaySettings,
@@ -410,10 +573,25 @@ export const [CalendarViewContextProvider, useCalendarView] =
         sourceById,
         sourcesReady,
         hiddenSourceIds,
+        teamOooMembers: teamMembers.members,
+        teamOooMemberIds: teamMembers.selectedMemberIds,
+        teamOooDefaultMemberIds: teamMembers.defaultMemberIds,
+        setTeamOooMembers: (ownerIds: readonly string[]) => {
+          const drops = dropsTeammate(new Set(ownerIds));
+          teamMembers.setMembers(ownerIds);
+          if (drops) closeHiddenEventDetails();
+        },
+        resetTeamOooMembers: () => {
+          const drops = dropsTeammate(teamMembers.defaultMemberIds());
+          teamMembers.resetMembers();
+          if (drops) closeHiddenEventDetails();
+        },
         isSourceVisible,
         setSourceVisibility,
         setSourcesVisibility,
         selectedEvent: selection.event,
+        selectedEventKey: selection.key,
+        invalidatedOccurrence,
         selectedEventAnchor: selection.anchor,
         setPeriodView: (periodView: CalendarPeriodView) => {
           setPreferences('periodView', periodView);

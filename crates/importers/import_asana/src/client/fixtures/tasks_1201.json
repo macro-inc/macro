@@ -1,0 +1,64 @@
+{
+  "_reference": "https://developers.asana.com/reference/gettasks?project=1201 with the importer's opt_fields (Task schema: https://developers.asana.com/reference/tasks)",
+  "data": [
+    {
+      "gid": "1301",
+      "resource_type": "task",
+      "resource_subtype": "default_task",
+      "name": "Draft landing copy",
+      "notes": "First pass at the hero text.",
+      "completed": false,
+      "due_on": "2026-12-15", "due_at": null,
+      "assignee": {"gid": "1001", "resource_type": "user"},
+      "parent": null,
+      "memberships": [
+        {"project": {"gid": "1201", "resource_type": "project"}, "section": {"gid": "1401", "resource_type": "section", "name": "In progress"}}
+      ],
+      "tags": [{"gid": "1501", "resource_type": "tag", "name": "copy"}],
+      "custom_fields": [{"gid": "1601", "resource_type": "custom_field", "display_value": "High"}],
+      "dependencies": [],
+      "num_subtasks": 1,
+      "permalink_url": "https://app.asana.com/0/1201/1301"
+    },
+    {
+      "gid": "1302",
+      "resource_type": "task",
+      "resource_subtype": "default_task",
+      "name": "Pick a domain",
+      "notes": "",
+      "completed": true,
+      "due_on": null, "due_at": null,
+      "assignee": null,
+      "parent": null,
+      "memberships": [
+        {"project": {"gid": "1202", "resource_type": "project"}, "section": {"gid": "1402", "resource_type": "section", "name": "Untitled section"}},
+        {"project": {"gid": "1201", "resource_type": "project"}, "section": {"gid": "1403", "resource_type": "section", "name": "Done"}}
+      ],
+      "tags": [],
+      "custom_fields": [{"gid": "1601", "resource_type": "custom_field", "display_value": null}],
+      "dependencies": [{"gid": "1301", "resource_type": "task"}],
+      "num_subtasks": 0,
+      "permalink_url": "https://app.asana.com/0/1201/1302"
+    },
+    {
+      "gid": "1303",
+      "resource_type": "task",
+      "resource_subtype": "milestone",
+      "name": "Launch",
+      "notes": "",
+      "completed": false,
+      "due_on": "2027-01-10", "due_at": null,
+      "assignee": {"gid": "1003", "resource_type": "user"},
+      "parent": null,
+      "memberships": [
+        {"project": {"gid": "1201", "resource_type": "project"}, "section": {"gid": "1404", "resource_type": "section", "name": "Planning"}}
+      ],
+      "tags": [],
+      "custom_fields": [],
+      "dependencies": [],
+      "num_subtasks": 0,
+      "permalink_url": "https://app.asana.com/0/1201/1303"
+    }
+  ],
+  "next_page": null
+}

@@ -21,7 +21,8 @@
  *
  * Every stream sends the cache's saved lane state, from which the server
  * plans it again, so a stream that follows a stop resumes rather than
- * restarts.
+ * restarts. The loop records its passes, streams and waits for the debug
+ * view in Settings → Debug (`sync-debug.ts`).
  */
 
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -53,7 +54,13 @@ import {
 } from './policy';
 import { type SyncResume, syncResumePauseMs, waitToResumeSync } from './resume';
 import { type SyncStreamStart, startSyncStream } from './start-stream';
-import { type SyncPassTrace, type SyncStop, traceSyncPass } from './telemetry';
+import { recordSyncDebug } from './sync-debug';
+import {
+  type SyncPassOutcome,
+  type SyncPassTrace,
+  type SyncStop,
+  traceSyncPass,
+} from './telemetry';
 
 /** Retries of a failing stream before the sync stops (`resume.ts`). */
 const SYNC_RETRY_COUNT = 5;
@@ -202,6 +209,9 @@ function attemptStream(
       stopped.abort();
     };
     signal.addEventListener('abort', interrupted, { once: true });
+    const streamed = { session: session.id, pass: start.pass, index };
+    const startedAt = Date.now();
+    recordSyncDebug({ type: 'stream_start', ...streamed });
     try {
       const outcome = await trace
         .stream(
@@ -211,6 +221,13 @@ function attemptStream(
           () => stop
         )
         .catch(appFailure);
+      recordSyncDebug({
+        type: 'stream_end',
+        ...streamed,
+        startedAt,
+        outcome,
+        ...(stop ? { stop } : {}),
+      });
       const boxed =
         stop === 'timebox' && !outcome.ok && outcome.failure.kind === 'aborted';
       return { outcome, boxed };
@@ -348,6 +365,13 @@ const runStream = Effect.fn('runSyncStream')(function* (
         const busyTooLong: SyncFallback = { fallback: 'busy_too_long' };
         return yield* Effect.fail(busyTooLong);
       }
+      recordSyncDebug({
+        type: 'wait',
+        session: session.id,
+        wait: 'busy',
+        ms: pause,
+        ...(failure.kind === 'http' ? { status: failure.status } : {}),
+      });
       yield* Effect.sleep(pause);
       continue;
     }
@@ -358,7 +382,14 @@ const runStream = Effect.fn('runSyncStream')(function* (
       continue;
     }
     if (retries === SYNC_RETRY_COUNT) return yield* Effect.fail(failure);
-    yield* Effect.sleep(SYNC_RETRY_PAUSE_MS * 2 ** retries);
+    const backoff = SYNC_RETRY_PAUSE_MS * 2 ** retries;
+    recordSyncDebug({
+      type: 'wait',
+      session: session.id,
+      wait: 'retry',
+      ms: backoff,
+    });
+    yield* Effect.sleep(backoff);
     retries += 1;
   }
 });
@@ -381,6 +412,49 @@ const markChannelLaneFailed = (session: SyncSession, progress: PassProgress) =>
     if (generation === undefined) return Effect.void;
     return Effect.promise(() => channels.checkpoint.failed(generation));
   });
+
+/**
+ * Counts the lanes `result` reports failed in `progress` and records the
+ * counts for the debug view. Returns the pause before the stream that
+ * retries them, as `recordFailedLanes` does.
+ */
+function recordPassLanes(
+  session: SyncSession,
+  progress: PassProgress,
+  result: SyncRunResult
+): number | undefined {
+  const retry = recordFailedLanes(progress.failures, result);
+  recordSyncDebug({
+    type: 'lane_failures',
+    session: session.id,
+    pass: progress.pass,
+    failures: [...progress.failures],
+    skipped: skippedLanes(progress.failures).skipLanes ?? [],
+  });
+  return retry;
+}
+
+/** The pause before a pass's next stream: between second-pass streams, and
+ * before a stream that retries failed lanes (`retry`). */
+function pauseBeforeNextStream(
+  session: SyncSession,
+  second: boolean,
+  retry: number | undefined
+): Effect.Effect<void> {
+  return Effect.suspend(() => {
+    const pause = second ? SECOND_PASS_STREAM.pauseMs : 0;
+    const wait = Math.max(pause, retry ?? 0);
+    if (wait > 0) {
+      recordSyncDebug({
+        type: 'wait',
+        session: session.id,
+        wait: retry === undefined ? 'pause' : 'lane_retry',
+        ms: wait,
+      });
+    }
+    return Effect.sleep(wait);
+  });
+}
 
 /**
  * One pass: streams until one completes with no lane left to retry. A failed
@@ -422,7 +496,7 @@ const runPass = Effect.fn('runPass')(function* (
     const result = end.boxed ? undefined : end.result;
     const written = end.boxed ? end.partial : end.result;
     const retry = result
-      ? recordFailedLanes(progress.failures, result)
+      ? recordPassLanes(session, progress, result)
       : undefined;
     yield* markChannelLaneFailed(session, progress);
     const refetch: boolean = !second && !refetched && result?.refetch === true;
@@ -442,8 +516,7 @@ const runPass = Effect.fn('runPass')(function* (
         ...(written ? { written } : {}),
       };
     }
-    const pause = second ? SECOND_PASS_STREAM.pauseMs : 0;
-    yield* Effect.sleep(Math.max(pause, retry ?? 0));
+    yield* pauseBeforeNextStream(session, second, retry);
   }
 });
 
@@ -471,20 +544,30 @@ function touchingChannels<A, E>(
   return Effect.scoped(Effect.forkScoped(touches).pipe(Effect.andThen(run)));
 }
 
-/** Ends `trace` with how its pass ended. */
-function endPassTrace(
+/** How a pass ended, and the `SyncFallback` that ended it, if one did. */
+function passOutcome(exit: Exit.Exit<unknown, SyncStopCause | SyncFallback>): {
+  outcome: SyncPassOutcome;
+  fallback?: SyncFallback;
+} {
+  if (Exit.isSuccess(exit)) return { outcome: 'complete' };
+  const failure = Exit.findErrorOption(exit);
+  if (Exit.hasInterrupts(exit)) return { outcome: 'interrupted' };
+  if (Option.isNone(failure)) return { outcome: 'defect' };
+  if ('fallback' in failure.value)
+    return { outcome: 'fallback', fallback: failure.value };
+  return { outcome: failure.value.kind };
+}
+
+/** Ends `trace` and the debug view's pass with how the pass ended. */
+function endPass(
+  session: SyncSession,
+  pass: SyncPass,
   trace: SyncPassTrace,
   exit: Exit.Exit<unknown, SyncStopCause | SyncFallback>
 ): void {
-  if (Exit.isSuccess(exit)) {
-    trace.end('complete');
-    return;
-  }
-  const failure = Exit.findErrorOption(exit);
-  if (Exit.hasInterrupts(exit)) trace.end('interrupted');
-  else if (Option.isNone(failure)) trace.end('defect');
-  else if ('fallback' in failure.value) trace.end('fallback', failure.value);
-  else trace.end(failure.value.kind);
+  const { outcome, fallback } = passOutcome(exit);
+  trace.end(outcome, fallback);
+  recordSyncDebug({ type: 'pass_end', session: session.id, pass, outcome });
 }
 
 /**
@@ -506,9 +589,17 @@ const runRemainingPasses = Effect.fn('runRemainingPasses')(function* (
     session.passes[pass] = progress;
     if (progress.complete) continue;
     const trace = traceSyncPass(session.id, pass, session.resumed);
+    recordSyncDebug({
+      type: 'pass_start',
+      session: session.id,
+      pass,
+      startedAt: progress.startedAt,
+    });
     const run = runPass(host, session, progress, trace);
     yield* (pass === 'first' ? touchingChannels(session, run) : run).pipe(
-      Effect.onExit((exit) => Effect.sync(() => endPassTrace(trace, exit)))
+      Effect.onExit((exit) =>
+        Effect.sync(() => endPass(session, pass, trace, exit))
+      )
     );
     progress.complete = true;
   }
@@ -545,6 +636,7 @@ export const runStreamedSyncUntilDone = Effect.fn('runStreamedSyncUntilDone')(
         ? { channels: { checkpoint: channels, settled: false } }
         : {}),
     };
+    recordSyncDebug({ type: 'session', session: session.id });
     while (true) {
       const exit = yield* Effect.exit(runRemainingPasses(host, session));
       if (Exit.isSuccess(exit)) return;
@@ -569,10 +661,18 @@ export const runStreamedSyncUntilDone = Effect.fn('runStreamedSyncUntilDone')(
         'cache.sync_outcome': failure.value.kind,
         'cache.sync_stops': session.stops,
       });
+      const pause = syncResumePauseMs(session.stops);
+      recordSyncDebug({
+        type: 'wait',
+        session: session.id,
+        wait: 'resume',
+        ms: pause,
+      });
       const by = yield* Effect.promise((signal) =>
-        waitToResumeSync(syncResumePauseMs(session.stops), signal)
+        waitToResumeSync(pause, signal)
       );
       session.resumed = { count: session.stops, by };
+      recordSyncDebug({ type: 'resumed', session: session.id, by });
     }
   }
 );

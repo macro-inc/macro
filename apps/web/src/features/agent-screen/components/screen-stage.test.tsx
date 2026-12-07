@@ -60,6 +60,7 @@ describe('ScreenStage keyboard', () => {
         driven
         drivingMe
         ownsKeyboard
+        offersTakeOver={false}
         takeOvers={0}
         focusOnTakeOver={false}
         stale={false}
@@ -120,6 +121,7 @@ describe('ScreenStage keyboard', () => {
         driven
         drivingMe
         ownsKeyboard
+        offersTakeOver={false}
         takeOvers={0}
         focusOnTakeOver={false}
         stale={false}
@@ -174,6 +176,7 @@ describe('ScreenStage keyboard', () => {
         driven
         drivingMe
         ownsKeyboard
+        offersTakeOver={false}
         takeOvers={0}
         focusOnTakeOver={false}
         stale={false}
@@ -241,6 +244,7 @@ describe('ScreenStage keyboard', () => {
         driven
         drivingMe={driving()}
         ownsKeyboard={owns()}
+        offersTakeOver={false}
         takeOvers={0}
         focusOnTakeOver={false}
         stale={false}

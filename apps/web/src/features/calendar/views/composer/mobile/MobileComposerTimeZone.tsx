@@ -1,17 +1,18 @@
 import {
-  shortTimeZoneLabel,
   timezoneOptions,
   timezoneOptionsWithCurrent,
 } from '@app/components/timezone-select/timezone-options';
 import { formatLocale, t } from '@app/lib/i18n';
+import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import GlobeIcon from '@icon/system/regular/globe.svg';
-import { Input } from '@ui';
 import { createMemo, createSignal } from 'solid-js';
 import { Virtualizer } from 'virtua/solid';
 import { PhoneMenu } from '../../../components/composer/phone-menu/PhoneMenu';
 import { PhoneMenuChoice } from '../../../components/composer/phone-menu/PhoneMenuChoice';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
 import { usePhoneComposerMenu } from '../../../context/phone-composer-menu-context';
+import { useCalendarTimeZoneSettingFlag } from '../../../hooks/use-calendar-ui-flag';
+import { composerTimeZoneLabel } from '../../../primitives/composer-time-zone';
 
 function TimeZoneChoices() {
   const model = useCalendarComposer();
@@ -32,15 +33,15 @@ function TimeZoneChoices() {
   );
   return (
     <>
-      <Input
-        variant="value"
-        aria-label={t('calendar.timeZone')}
-        placeholder={t('common.search')}
+      {/* As the calendar's own time zone sheet: the shared phone search over
+          the zones, virtualized in their own scroller. */}
+      <PickerSheet.Search
+        label={t('calendar.composerTimeZone')}
         value={search()}
-        onInput={(event) => setSearch(event.currentTarget.value)}
+        onValueChange={setSearch}
       />
-      <div class="h-[min(55dvh,22rem)] overflow-y-auto overscroll-contain scrollbar-hidden">
-        <Virtualizer data={filtered()} itemSize={56}>
+      <div class="h-[min(55dvh,22rem)] overflow-y-auto overscroll-contain px-2 scrollbar-hidden">
+        <Virtualizer data={filtered()} itemSize={60}>
           {(option) => (
             <PhoneMenuChoice
               label={option.label}
@@ -60,14 +61,16 @@ function TimeZoneChoices() {
 
 export function MobileComposerTimeZone() {
   const model = useCalendarComposer();
-  const label = () => shortTimeZoneLabel(model.timeZone(), formatLocale());
+  const namesPlace = useCalendarTimeZoneSettingFlag();
+  const label = () => composerTimeZoneLabel(model.timeZone(), namesPlace());
   return (
     <PhoneMenu
       menu="time-zone"
-      title={t('calendar.timeZone')}
+      title={t('calendar.composerTimeZone')}
       value={label()}
       icon={<GlobeIcon class="size-4" />}
       disabled={model.timeZoneIsDisabled()}
+      flush
     >
       <TimeZoneChoices />
     </PhoneMenu>

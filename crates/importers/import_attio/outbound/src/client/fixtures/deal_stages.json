@@ -1,0 +1,64 @@
+{
+  "data": [
+    {
+      "id": {
+        "workspace_id": "14beef7a-99f7-4534-a87e-70b564330a4c",
+        "object_id": "97052eb9-e65e-443f-a297-f2d9a4a7f703",
+        "attribute_id": "41252299-f8c7-4b5e-99c9-4ff8321d2f96",
+        "status_id": "11f07f01-c10f-4e05-a522-33e050bc5201"
+      },
+      "title": "Lead",
+      "is_archived": false,
+      "celebration_enabled": false,
+      "target_time_in_status": null
+    },
+    {
+      "id": {
+        "workspace_id": "14beef7a-99f7-4534-a87e-70b564330a4c",
+        "object_id": "97052eb9-e65e-443f-a297-f2d9a4a7f703",
+        "attribute_id": "41252299-f8c7-4b5e-99c9-4ff8321d2f96",
+        "status_id": "11f07f01-c10f-4e05-a522-33e050bc52ee"
+      },
+      "title": "In Progress",
+      "is_archived": false,
+      "celebration_enabled": false,
+      "target_time_in_status": null
+    },
+    {
+      "id": {
+        "workspace_id": "14beef7a-99f7-4534-a87e-70b564330a4c",
+        "object_id": "97052eb9-e65e-443f-a297-f2d9a4a7f703",
+        "attribute_id": "41252299-f8c7-4b5e-99c9-4ff8321d2f96",
+        "status_id": "11f07f01-c10f-4e05-a522-33e050bc5203"
+      },
+      "title": "Won \ud83c\udf89",
+      "is_archived": false,
+      "celebration_enabled": true,
+      "target_time_in_status": null
+    },
+    {
+      "id": {
+        "workspace_id": "14beef7a-99f7-4534-a87e-70b564330a4c",
+        "object_id": "97052eb9-e65e-443f-a297-f2d9a4a7f703",
+        "attribute_id": "41252299-f8c7-4b5e-99c9-4ff8321d2f96",
+        "status_id": "11f07f01-c10f-4e05-a522-33e050bc5204"
+      },
+      "title": "Lost",
+      "is_archived": false,
+      "celebration_enabled": false,
+      "target_time_in_status": null
+    },
+    {
+      "id": {
+        "workspace_id": "14beef7a-99f7-4534-a87e-70b564330a4c",
+        "object_id": "97052eb9-e65e-443f-a297-f2d9a4a7f703",
+        "attribute_id": "41252299-f8c7-4b5e-99c9-4ff8321d2f96",
+        "status_id": "11f07f01-c10f-4e05-a522-33e050bc5205"
+      },
+      "title": "Stalled",
+      "is_archived": true,
+      "celebration_enabled": false,
+      "target_time_in_status": null
+    }
+  ]
+}

@@ -1,6 +1,15 @@
-import type { TaskEntityWithProperties } from '@entity/types/entity';
+import type {
+  EntityData,
+  TaskEntityWithProperties,
+} from '@entity/types/entity';
+import { SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { PROPERTY_OPTION_IDS } from '@property/identifiers';
+import type { createTaskDependencyStatesSource } from '@property/queries/task-dependencies';
 import type { GroupedSoupPaging } from '@queries/soup/graphql/create-grouped-soup-live-query';
 import type { CreateGroupedSoupQueriesArgs } from '@queries/soup/grouped/create-grouped-soup-queries';
+import type { SoupItemsInput } from '@queries/soup/items';
+import { mapGraphqlProperties } from '@service-storage/graphql-soup';
+import { CombinedError } from '@urql/core';
 import { createRoot, createSignal } from 'solid-js';
 import { expect, it, vi } from 'vitest';
 
@@ -11,6 +20,19 @@ const fixture = vi.hoisted(() => ({
   calls: [] as { args: () => unknown; options?: () => unknown }[],
   searchState: vi.fn(),
   mapItem: vi.fn(),
+  search: undefined as Record<string, unknown> | undefined,
+  dependencies: undefined as
+    | ReturnType<typeof createTaskDependencyStatesSource>
+    | undefined,
+}));
+vi.mock('@property/queries/task-dependencies', () => ({
+  createTaskDependencyStatesSource: () =>
+    fixture.dependencies ?? {
+      states: () => new Map(),
+      pending: () => false,
+      error: () => undefined,
+      refresh: async () => {},
+    },
 }));
 vi.mock('@queries/properties/definitions', () => ({
   useListPropertiesQuery: () => ({ isSuccess: false, data: [] }),
@@ -26,6 +48,7 @@ vi.mock('@app/features/soup', async () => ({
   }),
   createSearchState: () => {
     fixture.searchState();
+    if (fixture.search) return fixture.search;
     return {
       isSearching: () => false,
       usesServiceSearch: () => false,
@@ -40,11 +63,8 @@ vi.mock('@entity', async () => ({
 vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalNotificationSource: () => ({ notificationsByEntity: () => ({}) }),
 }));
-vi.mock('@queries/soup/transform-utils', () => ({
-  mapApiSoupItemToEntity: fixture.mapItem,
-}));
 vi.mock('@queries/soup/items', () => ({
-  useSoupAstItemsQuery: (args: () => unknown, options?: () => unknown) => {
+  useSoupItemsQuery: (args: () => unknown, options?: () => unknown) => {
     fixture.calls.push({ args, options });
     return fixture.query;
   },
@@ -83,7 +103,7 @@ it('delegates grouped task pagination to the current Soup query owner', async ()
     },
     data: {
       entities: [task],
-      itemsById: {},
+      entitiesById: {},
       groups: [
         {
           key: 'todo',
@@ -247,7 +267,7 @@ it.each([false, true])(
       isPlaceholderData: false,
       data: {
         entities: [],
-        itemsById: {},
+        entitiesById: {},
         groups: [
           {
             key: 'todo',
@@ -329,7 +349,7 @@ it('exposes uncollapsed board rows and hides stale groups during query changes',
     },
     data: {
       entities: [task],
-      itemsById: {},
+      entitiesById: {},
       groups: [
         { key: 'todo', label: 'To do', totalCount: 1, itemIds: ['task'] },
       ],
@@ -437,11 +457,9 @@ it('keeps server-matched CRM tasks that only mention the record', () => {
           .items()
           .flatMap((row) => (row.kind === 'entity' ? [row.entity.id] : []))
       ).toEqual(['mention-only', 'linked']);
-      const query = fixture.calls[0]?.args() as {
-        body: Record<string, unknown>;
-      };
-      expect(query.body.crma).toEqual({ company: 'acme' });
-      expect(query.body.propf).toBeUndefined();
+      const query = fixture.calls[0]?.args() as SoupItemsInput;
+      expect(query.filters?.crmAssociation).toEqual({ company: 'acme' });
+      expect(query.filters?.propertiesFilter).toBeUndefined();
       // The search service cannot express the scope, so it is not used.
       expect(fixture.searchState).not.toHaveBeenCalled();
     } finally {
@@ -457,7 +475,7 @@ it('keeps CRM continuation rows the server returned for a group', () => {
     isPlaceholderData: false,
     data: {
       entities: [],
-      itemsById: {},
+      entitiesById: {},
       groups: [
         {
           key: 'todo',
@@ -510,14 +528,15 @@ it('admits only optimistic CRM tasks that name the record', () => {
     try {
       crmSource();
       const options = fixture.calls[0]?.options?.() as {
-        meta: { insertFilter: (item: unknown) => boolean };
+        meta: { insertFilter: (entity: EntityData) => boolean };
       };
-      fixture.mapItem.mockReturnValueOnce(crmTask('created', ['acme']));
-      expect(options.meta.insertFilter({})).toBe(true);
-      fixture.mapItem.mockReturnValueOnce(crmTask('unrelated', ['globex']));
-      expect(options.meta.insertFilter({})).toBe(false);
-      fixture.mapItem.mockReturnValueOnce(crmTask('cached'));
-      expect(options.meta.insertFilter({})).toBe(false);
+      expect(options.meta.insertFilter(crmTask('created', ['acme']))).toBe(
+        true
+      );
+      expect(options.meta.insertFilter(crmTask('unrelated', ['globex']))).toBe(
+        false
+      );
+      expect(options.meta.insertFilter(crmTask('cached'))).toBe(false);
     } finally {
       dispose();
     }
@@ -563,42 +582,44 @@ it('admits optimistic CRM tasks whose custom entity property names the record', 
     try {
       crmSource();
       const options = fixture.calls[0]?.options?.() as {
-        meta: { insertFilter: (item: unknown) => boolean };
+        meta: { insertFilter: (entity: EntityData) => boolean };
       };
-      fixture.mapItem.mockReturnValueOnce(
-        taskReferencing(personal, 'COMPANY', 'acme')
-      );
-      expect(options.meta.insertFilter({})).toBe(true);
-      fixture.mapItem.mockReturnValueOnce(
-        taskReferencing(overGraphql, 'COMPANY', 'acme')
-      );
-      expect(options.meta.insertFilter({})).toBe(true);
+      expect(
+        options.meta.insertFilter(taskReferencing(personal, 'COMPANY', 'acme'))
+      ).toBe(true);
+      expect(
+        options.meta.insertFilter(
+          taskReferencing(overGraphql, 'COMPANY', 'acme')
+        )
+      ).toBe(true);
       // The company's id as a contact, and another company, are not the record.
-      fixture.mapItem.mockReturnValueOnce(
-        taskReferencing(personal, 'CONTACT', 'acme')
-      );
-      expect(options.meta.insertFilter({})).toBe(false);
-      fixture.mapItem.mockReturnValueOnce(
-        taskReferencing(personal, 'COMPANY', 'globex')
-      );
-      expect(options.meta.insertFilter({})).toBe(false);
+      expect(
+        options.meta.insertFilter(taskReferencing(personal, 'CONTACT', 'acme'))
+      ).toBe(false);
+      expect(
+        options.meta.insertFilter(
+          taskReferencing(personal, 'COMPANY', 'globex')
+        )
+      ).toBe(false);
       // A built-in property and a database column are not custom properties.
-      fixture.mapItem.mockReturnValueOnce(
-        taskReferencing(
-          { is_system: true, owner: { scope: 'system' } },
-          'COMPANY',
-          'acme'
+      expect(
+        options.meta.insertFilter(
+          taskReferencing(
+            { is_system: true, owner: { scope: 'system' } },
+            'COMPANY',
+            'acme'
+          )
         )
-      );
-      expect(options.meta.insertFilter({})).toBe(false);
-      fixture.mapItem.mockReturnValueOnce(
-        taskReferencing(
-          { is_system: false, owner: { scope: 'database' } },
-          'COMPANY',
-          'acme'
+      ).toBe(false);
+      expect(
+        options.meta.insertFilter(
+          taskReferencing(
+            { is_system: false, owner: { scope: 'database' } },
+            'COMPANY',
+            'acme'
+          )
         )
-      );
-      expect(options.meta.insertFilter({})).toBe(false);
+      ).toBe(false);
     } finally {
       dispose();
     }
@@ -634,14 +655,12 @@ it('keeps activity membership in list and grouped paging and excludes optimistic
       );
       const call = fixture.calls[0];
       expect(
-        (call?.args() as { body: { crma: unknown } } | undefined)?.body.crma
-      ).toBe('activity');
-      expect(fixture.groupArgs?.soupBody().crma).toBe('activity');
+        (call?.args() as SoupItemsInput | undefined)?.filters?.crmAssociation
+      ).toEqual({ activity: true });
       const meta = call?.options?.() as {
-        meta: { insertFilter: (item: unknown) => boolean };
+        meta: { insertFilter: (entity: EntityData) => boolean };
       };
-      fixture.mapItem.mockReturnValueOnce(crmTask('linked', ['acme']));
-      expect(meta.meta.insertFilter({})).toBe(false);
+      expect(meta.meta.insertFilter(crmTask('linked', ['acme']))).toBe(false);
       expect(fixture.searchState).not.toHaveBeenCalled();
     } finally {
       dispose();
@@ -686,6 +705,429 @@ it('pauses task reads across project views and resumes when returning to tasks',
       expect(options?.()).toMatchObject({ enabled: true });
     } finally {
       dispose();
+    }
+  });
+});
+
+it.each([
+  'merge',
+  'missing',
+  'failure',
+  'recovery',
+  'primary failure',
+  'cleared',
+  'removed',
+])(
+  'keeps search rows and canonical assignments correct during %s',
+  (scenario) => {
+    type DependencySource = ReturnType<typeof createTaskDependencyStatesSource>;
+    type Facts = ReturnType<DependencySource['states']>;
+    const canonical: Facts extends Map<string, infer State> ? State : never = {
+      __typename: 'GraphqlTaskDependencyState',
+      id: 'search-first',
+      isBlocked: true,
+      openBlockerIds: ['blocker'],
+      visibleBlockerIds: ['blocker'],
+      properties: [
+        {
+          id: 'canonical-status',
+          propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS,
+          displayName: 'Status',
+          dataType: 'SELECT_STRING',
+          isMultiSelect: false,
+          specificEntityType: null,
+          isSystem: true,
+          isMetadata: false,
+          value: {
+            __typename: 'GraphqlSelectOptionPropertyValue',
+            optionIds: [PROPERTY_OPTION_IDS.STATUS.COMPLETED],
+          },
+        },
+      ],
+    };
+    const stale = mapGraphqlProperties([
+      { ...canonical.properties[0], id: 'stale-status' },
+      {
+        ...canonical.properties[0],
+        id: 'stale-depends',
+        propertyDefinitionId: SYSTEM_PROPERTY_IDS.DEPENDS_ON,
+      },
+      {
+        ...canonical.properties[0],
+        id: 'stale-blocking',
+        propertyDefinitionId: SYSTEM_PROPERTY_IDS.BLOCKING,
+      },
+      {
+        ...canonical.properties[0],
+        id: 'priority',
+        propertyDefinitionId: SYSTEM_PROPERTY_IDS.PRIORITY,
+      },
+      {
+        ...canonical.properties[0],
+        id: 'custom',
+        propertyDefinitionId: 'custom-definition',
+      },
+    ]);
+    const first: TaskEntityWithProperties = {
+      type: 'document',
+      fileType: 'md',
+      id: 'search-first',
+      name: 'Zebra',
+      ownerId: 'viewer',
+      subType: {
+        type: 'task',
+        is_completed: scenario === 'cleared' || scenario === 'removed',
+      },
+      properties: stale,
+    };
+    const second: TaskEntityWithProperties = {
+      ...first,
+      id: 'search-second',
+      name: 'Alpha',
+      properties: [],
+    };
+    const [facts, setFacts] = createSignal<Facts>(new Map());
+    const [failed, setFailed] = createSignal(false);
+    const primaryError = new Error('primary search failed');
+    fixture.dependencies = {
+      states: facts,
+      pending: () => false,
+      error: () => {
+        if (failed())
+          return new CombinedError({
+            networkError: new Error('enrichment failed'),
+          });
+        return undefined;
+      },
+      refresh: async () => {},
+    };
+    fixture.search = {
+      isSearching: () => true,
+      usesServiceSearch: () => true,
+      isSettling: () => false,
+      isLocalSearchSettling: () => false,
+      data: () => [first, second],
+      error: () => (scenario === 'primary failure' ? primaryError : undefined),
+      isLoading: () => false,
+      isFetching: () => false,
+      hasNextPage: () => false,
+    };
+    fixture.query = { isLoading: false, data: { entities: [] } };
+    createRoot((dispose) => {
+      try {
+        const source = useTasksDataSource(
+          {
+            tab: 'team-tasks',
+            search: 'task',
+            facets: {},
+            groupBy: 'none',
+            sort: [{ id: 'title' }],
+          },
+          {
+            userId: () => 'viewer',
+            tagSets: () => [],
+            tagSetsReady: () => true,
+            isGroupExpanded: () => true,
+          }
+        );
+        const rows = () =>
+          source
+            .items()
+            .flatMap((row) => (row.kind === 'entity' ? [row.entity] : []));
+        expect(rows().map((task) => task.id)).toEqual([
+          'search-first',
+          'search-second',
+        ]);
+        expect(rows()[0].isBlocked).toBeUndefined();
+        if (scenario !== 'missing') {
+          setFacts(
+            new Map([
+              [
+                first.id,
+                scenario === 'cleared'
+                  ? {
+                      ...canonical,
+                      properties: [{ ...canonical.properties[0], value: null }],
+                    }
+                  : scenario === 'removed'
+                    ? { ...canonical, properties: [] }
+                    : canonical,
+              ],
+            ])
+          );
+        }
+        if (
+          scenario === 'failure' ||
+          scenario === 'recovery' ||
+          scenario === 'primary failure'
+        ) {
+          setFailed(true);
+          expect(source.error()).toBe(
+            scenario === 'primary failure' ? primaryError : undefined
+          );
+          expect(rows()[0].isBlocked).toBeUndefined();
+          expect(rows()[0].properties).toEqual(stale);
+        }
+        if (scenario === 'recovery') setFailed(false);
+        expect(rows().map((task) => task.id)).toEqual([
+          'search-first',
+          'search-second',
+        ]);
+        if (
+          scenario === 'merge' ||
+          scenario === 'recovery' ||
+          scenario === 'cleared' ||
+          scenario === 'removed'
+        ) {
+          expect(rows()[0].isBlocked).toBe(true);
+          expect(rows()[0].openBlockerIds).toEqual(['blocker']);
+          expect(rows()[0].subType?.is_completed).toBe(
+            scenario !== 'cleared' && scenario !== 'removed'
+          );
+          expect(rows()[0].properties?.map((property) => property.id)).toEqual(
+            scenario === 'removed'
+              ? ['priority', 'custom']
+              : ['priority', 'custom', 'canonical-status']
+          );
+          expect(rows()[0].properties?.slice(0, 2)).toEqual(stale.slice(3));
+          expect(rows()[1].properties).toEqual([]);
+        } else {
+          expect(rows()[0].properties).toEqual(stale);
+          expect(rows()[0].isBlocked).toBeUndefined();
+          expect(rows()[0].subType?.is_completed).toBe(false);
+        }
+        expect(source.error()).toBe(
+          scenario === 'primary failure' ? primaryError : undefined
+        );
+      } finally {
+        dispose();
+        fixture.search = undefined;
+        fixture.dependencies = undefined;
+      }
+    });
+  }
+);
+
+it('keeps the dependency failure visible during a retry without refreshing the list', async () => {
+  const id = '00000000-0000-4000-8000-000000000001';
+  const task: TaskEntityWithProperties = {
+    type: 'document',
+    fileType: 'md',
+    id,
+    name: 'Task',
+    ownerId: 'viewer',
+    subType: { type: 'task', is_completed: false },
+    properties: [],
+  };
+  const [failed, setFailed] = createSignal(true);
+  const retrySent = Promise.withResolvers<void>();
+  const retryResponse = Promise.withResolvers<void>();
+  let dependencyReads = 0;
+  fixture.dependencies = {
+    states: () => new Map(),
+    pending: () => false,
+    error: () =>
+      failed()
+        ? new CombinedError({ networkError: new Error('offline') })
+        : undefined,
+    refresh: async () => {
+      dependencyReads++;
+      setFailed(false);
+      retrySent.resolve();
+      await retryResponse.promise;
+    },
+  };
+  fixture.search = {
+    isSearching: () => true,
+    usesServiceSearch: () => true,
+    isSettling: () => false,
+    isLocalSearchSettling: () => false,
+    data: () => [task, { ...task, id: 'local-task' }],
+    error: () => undefined,
+    isLoading: () => false,
+    isFetching: () => false,
+    hasNextPage: () => false,
+  };
+  fixture.query = { isLoading: false, data: { entities: [] } };
+  const dispose = createRoot((dispose) => {
+    const source = useTasksDataSource(
+      {
+        tab: 'team-tasks',
+        search: 'task',
+        facets: {},
+        groupBy: 'none',
+        sort: [],
+      },
+      {
+        userId: () => 'viewer',
+        tagSets: () => [],
+        tagSetsReady: () => true,
+        isGroupExpanded: () => true,
+      }
+    );
+    const load = source.dependencyLoad;
+    if (!load) throw new Error('missing dependency load');
+    expect(load.error()).toBe(true);
+    expect(load.appliesTo(id)).toBe(true);
+    expect(load.appliesTo('local-task')).toBe(false);
+    const retry = load.refresh();
+    return { dispose, load, retry };
+  });
+  try {
+    await retrySent.promise;
+    expect(dispose.load.error()).toBe(true);
+    expect(dispose.load.retrying?.()).toBe(true);
+    retryResponse.resolve();
+    await dispose.retry;
+    expect(dispose.load.error()).toBe(false);
+    expect(dispose.load.retrying?.()).toBe(false);
+    expect(dependencyReads).toBe(1);
+  } finally {
+    dispose.dispose();
+    fixture.search = undefined;
+    fixture.dependencies = undefined;
+  }
+});
+it('sends the whole-day zone the host gives with the list input, and none without one', () => {
+  fixture.calls = [];
+  fixture.query = {
+    isLoading: false,
+    isPending: false,
+    isPlaceholderData: false,
+    data: { entities: [] },
+  };
+  createRoot((dispose) => {
+    try {
+      const [zone, setZone] = createSignal<string | undefined>(
+        'Pacific/Auckland'
+      );
+      useTasksDataSource(
+        {
+          tab: 'team-tasks',
+          search: '',
+          facets: {},
+          groupBy: 'none',
+          sort: [{ id: 'due_date_earliest' }],
+        },
+        {
+          userId: () => 'viewer',
+          tagSets: () => [],
+          tagSetsReady: () => true,
+          isGroupExpanded: () => true,
+          wholeDayZone: zone,
+        }
+      );
+      const input = () =>
+        fixture.calls[0]?.args() as SoupItemsInput | undefined;
+      expect(input()?.timeZone).toBe('Pacific/Auckland');
+      setZone(undefined);
+      expect(input()).not.toHaveProperty('timeZone');
+    } finally {
+      dispose();
+    }
+  });
+});
+
+it('applies view facets to canonical search properties without reordering survivors', () => {
+  type DependencySource = ReturnType<typeof createTaskDependencyStatesSource>;
+  type Facts = ReturnType<DependencySource['states']>;
+  const status = (id: string, optionIds: string[]) => ({
+    __typename: 'GraphqlTaskDependencyState' as const,
+    id,
+    isBlocked: false,
+    completionPolicyEnabled: false,
+    openBlockerIds: [],
+    visibleBlockerIds: [],
+    properties: [
+      {
+        id: `status-${id}`,
+        propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS,
+        displayName: 'Status',
+        dataType: 'SELECT_STRING' as const,
+        isMultiSelect: false,
+        specificEntityType: null,
+        isSystem: true,
+        isMetadata: false,
+        value: {
+          __typename: 'GraphqlSelectOptionPropertyValue' as const,
+          optionIds,
+        },
+      },
+    ],
+  });
+  const staleStatus = mapGraphqlProperties(
+    status('first', [PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS]).properties
+  );
+  const first: TaskEntityWithProperties = {
+    type: 'document',
+    fileType: 'md',
+    id: 'first',
+    name: 'Zebra',
+    ownerId: 'viewer',
+    subType: { type: 'task', is_completed: false },
+    properties: staleStatus,
+  };
+  const second: TaskEntityWithProperties = {
+    ...first,
+    id: 'second',
+    name: 'Alpha',
+    properties: [],
+  };
+  const [facts, setFacts] = createSignal<Facts>(new Map());
+  fixture.dependencies = {
+    states: facts,
+    pending: () => false,
+    error: () => undefined,
+    refresh: async () => {},
+  };
+  fixture.search = {
+    isSearching: () => true,
+    usesServiceSearch: () => true,
+    isSettling: () => false,
+    isLocalSearchSettling: () => false,
+    data: () => [first, second],
+    error: () => undefined,
+    isLoading: () => false,
+    isFetching: () => false,
+    hasNextPage: () => false,
+  };
+  fixture.query = { isLoading: false, data: { entities: [] } };
+  createRoot((dispose) => {
+    try {
+      const source = useTasksDataSource(
+        {
+          tab: 'team-tasks',
+          search: 'task',
+          facets: { status: ['in-progress'] },
+          groupBy: 'none',
+          sort: [{ id: 'title' }],
+        },
+        {
+          userId: () => 'viewer',
+          tagSets: () => [],
+          tagSetsReady: () => true,
+          isGroupExpanded: () => true,
+        }
+      );
+      const ids = () =>
+        source
+          .items()
+          .flatMap((row) => (row.kind === 'entity' ? [row.entity.id] : []));
+      expect(ids()).toEqual(['first']);
+      setFacts(
+        new Map([
+          ['first', status('first', [PROPERTY_OPTION_IDS.STATUS.COMPLETED])],
+          [
+            'second',
+            status('second', [PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS]),
+          ],
+        ])
+      );
+      expect(ids()).toEqual(['second']);
+    } finally {
+      dispose();
+      fixture.search = undefined;
+      fixture.dependencies = undefined;
     }
   });
 });

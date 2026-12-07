@@ -1,0 +1,9 @@
+{
+  "_reference": "https://developers.asana.com/reference/getusers with opt_fields=name,email",
+  "data": [
+    {"gid": "1001", "resource_type": "user", "name": "Ada Admin", "email": "ada@example.com"},
+    {"gid": "1002", "resource_type": "user", "name": "Ben Builder", "email": "ben@example.com"},
+    {"gid": "1003", "resource_type": "user", "name": "Private Guest", "email": null}
+  ],
+  "next_page": null
+}

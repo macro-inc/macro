@@ -34,6 +34,7 @@ data:
       max_global_series_per_metric: 50000
       max_global_series_per_user: 450000
       otel_native_delta_ingestion: true
+      out_of_order_time_window: "30d"
     memberlist:
       bind_port: 7946
       cluster_label: "mimir.observability"

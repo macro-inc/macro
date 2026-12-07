@@ -8,6 +8,7 @@ import {
   useDatabaseDetailQuery,
   useDatabasesQuery,
 } from '@queries/storage/databases';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, For, Match, Show, Switch } from 'solid-js';
 import { AppAnswerDisplay } from './answer-display';
 import { QueryDatabasePicker } from './components/query-database-picker';
@@ -31,6 +32,8 @@ import { QueryEditor } from './views/query-editor';
 /** Source selection for a question inserted from the document slash menu. */
 export function ChooseQuestionSource(props: {
   initial: QueryDefinition;
+  /** Focus the prompt on mount; only for a question the person just opened or inserted. */
+  autoFocus?: boolean;
   onSave: (definition: QueryDefinition) => void;
   saveOnGenerate?: boolean;
   saving?: boolean;
@@ -58,7 +61,8 @@ export function ChooseQuestionSource(props: {
           name: databaseId()
             ? (availableDatabases().find(
                 (entry) => entry.database.id === databaseId()
-              )?.database.name ?? 'Database unavailable')
+              )?.database.name ??
+              (databases.isPending ? '' : 'Database unavailable'))
             : 'Automatic',
           tables: [],
         };
@@ -66,7 +70,7 @@ export function ChooseQuestionSource(props: {
   return (
     <AppAnswerDisplay>
       <QueryEditor
-        autoFocus
+        autoFocus={props.autoFocus}
         initial={{ ...props.initial, tableId: undefined }}
         schema={schema()}
         capabilities={capabilities}
@@ -79,7 +83,9 @@ export function ChooseQuestionSource(props: {
             }))}
             value={databaseId()}
             resolvedName={
-              resolvedSchema().databaseId ? resolvedSchema().name : undefined
+              resolvedSchema().databaseId
+                ? resolvedSchema().name || undefined
+                : undefined
             }
             loading={databases.isPending}
             onChange={setDatabaseId}
@@ -95,11 +101,6 @@ export function ChooseQuestionSource(props: {
           This database could not be opened. Choose Automatic or another source.
         </p>
       </Show>
-      <Show when={databaseId() && detail.isPending}>
-        <p role="status" class="px-4 pb-3 text-sm text-ink-muted">
-          Loading database…
-        </p>
-      </Show>
     </AppAnswerDisplay>
   );
 }
@@ -107,7 +108,13 @@ export function ChooseQuestionSource(props: {
 function SavedQuestionSql(props: { queryId: string }) {
   const definition = useDatabaseQueryDefinition(() => props.queryId);
   return (
-    <Switch fallback="Loading SQL…">
+    <Switch
+      fallback={
+        <Skeleton.Root label="Loading SQL">
+          <Skeleton.Text lines={3} size="xs" widths={['3/4', '1/2', '2/3']} />
+        </Skeleton.Root>
+      }
+    >
       <Match when={definition.isSuccess && definition.data}>
         {(saved) => saved().definition.query}
       </Match>
@@ -120,6 +127,7 @@ function SavedQuestionSql(props: { queryId: string }) {
 function AskQuestion(props: {
   source: SavedQuestion;
   sql?: string;
+  autoFocus?: boolean;
   onSave: (source: SavedQuestion) => void;
 }) {
   const [saving, setSaving] = createSignal(false);
@@ -140,6 +148,7 @@ function AskQuestion(props: {
   return (
     <>
       <ChooseQuestionSource
+        autoFocus={props.autoFocus}
         initial={{ ...props.source, sql: props.sql ?? '' }}
         onSave={(next) => fireAndForget(save(next), 'database-query')}
         saveOnGenerate={!!props.source.queryId}
@@ -168,14 +177,19 @@ function EditSavedQuestion(props: {
   return (
     <Switch
       fallback={
-        <p role="status" class="p-4 text-sm text-ink-muted">
-          Loading question…
-        </p>
+        <Skeleton.Root label="Loading question" class="flex flex-col gap-3 p-4">
+          <Skeleton.Box radius="lg" class="h-20 w-full" />
+          <span class="flex justify-between">
+            <Skeleton.Box radius="md" class="h-7 w-28" />
+            <Skeleton.Box radius="md" class="h-7 w-16" />
+          </span>
+        </Skeleton.Root>
       }
     >
       <Match when={definition.isSuccess && definition.data}>
         {(saved) => (
           <AskQuestion
+            autoFocus
             source={props.source}
             sql={saved().definition.query}
             onSave={props.onSave}
@@ -208,6 +222,11 @@ function TrackDatabase(props: { id: string; onChange: () => void }) {
 /** Production wiring is loaded only when a document query enters the viewport. */
 export function DatabaseLiveQuestion(props: {
   source: SavedQuestion;
+  /**
+   * Open a draft's editor, focusing its prompt: only on the page that just
+   * inserted it, never for a collaborator's draft or a reopened one.
+   */
+  openDraft?: boolean;
   onSave?: (source: SavedQuestion) => void;
   onDiscard?: () => void;
 }) {
@@ -235,6 +254,7 @@ export function DatabaseLiveQuestion(props: {
         )}
       </For>
       <LiveQuestion
+        openDraft={props.openDraft}
         source={props.source}
         answer={query.answer()}
         loading={query.loading()}
@@ -259,6 +279,7 @@ export function DatabaseLiveQuestion(props: {
                   when={props.source.queryId}
                   fallback={
                     <AskQuestion
+                      autoFocus={props.openDraft}
                       source={props.source}
                       onSave={(source) => {
                         props.onSave?.(source);

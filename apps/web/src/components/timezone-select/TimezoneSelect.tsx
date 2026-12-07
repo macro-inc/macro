@@ -1,8 +1,8 @@
 import { t } from '@app/lib/i18n';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
-import { Combobox } from '@kobalte/core/combobox';
-import { buttonClasses, Dropdown, Layer, selectTriggerClasses } from '@ui';
+import { Combobox, type ComboboxContentOptions } from '@kobalte/core/combobox';
+import { buttonClasses, Dropdown, MenuLayer, selectTriggerClasses } from '@ui';
 import { createEffect, createMemo, createSignal, on, Show } from 'solid-js';
 import { TimezoneListbox } from './TimezoneListbox';
 import { timezoneOptionsWithCurrent } from './timezone-options';
@@ -25,7 +25,8 @@ export function TimezoneSelect(props: {
   appearance?: 'default' | 'value' | 'ghost';
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
-  size?: 'sm' | 'md';
+  size?: 'sm' | 'md' | 'select';
+  onPointerDownOutside?: ComboboxContentOptions['onPointerDownOutside'];
 }) {
   let triggerRef: HTMLButtonElement | undefined;
   let searchRef: HTMLInputElement | undefined;
@@ -136,9 +137,10 @@ export function TimezoneSelect(props: {
               : undefined
           }
         >
-          <Layer depth={2}>
+          <MenuLayer>
             <Combobox.Content
               as={Dropdown.ContentFrame}
+              onPointerDownOutside={props.onPointerDownOutside}
               onInteractOutside={() => {
                 restoreTriggerFocus = false;
               }}
@@ -150,7 +152,7 @@ export function TimezoneSelect(props: {
               }}
               class="w-[24rem] max-w-[90vw] overflow-hidden"
             >
-              <div class="flex items-center gap-2 border-b border-edge-muted px-3 py-2">
+              <div class="flex items-center gap-2 border-b border-edge-divider px-3 py-2">
                 <SearchIcon class="size-3.5 shrink-0 text-ink-muted" />
                 <Combobox.Input
                   ref={searchRef}
@@ -179,7 +181,7 @@ export function TimezoneSelect(props: {
                 </Show>
               </Dropdown.GroupFrame>
             </Combobox.Content>
-          </Layer>
+          </MenuLayer>
         </Combobox.Portal>
       </Show>
     </Combobox>

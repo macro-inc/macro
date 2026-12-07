@@ -41,6 +41,7 @@ export type FakeOnboardingWorld = {
   inboxesToConnect: string[];
   /** Whether the server lets this user connect an Outlook inbox. */
   outlookAvailable: boolean;
+  imapSuggestion?: string;
   record: OnboardingRecord;
   teams: Team[];
   invites: TeamInvite[];
@@ -95,6 +96,8 @@ export type FakeOnboardingWorld = {
 export type FakeEvent = { event: string; data: unknown };
 
 export const FAKE_VIEWER_ID = 'macro|ada@acme.com';
+/** Owns the teams the viewer joins by invite. */
+export const FAKE_INVITER_ID = 'macro|owner@example.com';
 
 export function defaultFakeWorld(): FakeOnboardingWorld {
   return {
@@ -193,6 +196,8 @@ export function createFakeOnboarding(
     latencyMs?: number;
     /** The viewer's own delay; a host that just resolved sign-in already has it. */
     viewerLatencyMs?: number;
+    /** The team list's own delay: the app confirms it with the server on entry. */
+    teamsLatencyMs?: number;
   } = {}
 ) {
   const [world, setWorld] = createStore<FakeOnboardingWorld>({
@@ -226,6 +231,9 @@ export function createFakeOnboarding(
         ? { t: 'error' }
         : { t: 'ready', value: value() };
 
+  const [teamsSettled, setTeamsSettled] = createSignal(!options.teamsLatencyMs);
+  if (options.teamsLatencyMs)
+    setTimeout(() => setTeamsSettled(true), options.teamsLatencyMs);
   const [viewerSettled, setViewerSettled] = createSignal(
     !options.viewerLatencyMs
   );
@@ -270,6 +278,7 @@ export function createFakeOnboarding(
         })
       );
     },
+    createImapSuggestion: () => () => world.imapSuggestion,
     createOutlookAvailability: () => () => world.outlookAvailable,
     createToolCatalog: () => {
       const [search, setSearch] = createSignal('');
@@ -327,7 +336,10 @@ export function createFakeOnboarding(
       connect();
     },
     createTeamDirectory: () => ({
-      teams: () => loadable('teams', () => world.teams),
+      teams: () =>
+        teamsSettled()
+          ? loadable('teams', () => world.teams)
+          : { t: 'loading' },
       invites: () => loadable('teams', () => world.invites),
       contacts: () => ({ t: 'ready', value: world.contacts }),
       retry: () => call('retryTeams'),
@@ -338,7 +350,7 @@ export function createFakeOnboarding(
       );
       fail('createTeam');
       update((draft) => {
-        draft.teams = [{ name }];
+        draft.teams = [{ name, ownerId: draft.viewer?.id ?? FAKE_VIEWER_ID }];
       });
     },
     joinTeam: async (inviteId) => {
@@ -347,8 +359,12 @@ export function createFakeOnboarding(
       update((draft) => {
         const invite = draft.invites.find((item) => item.id === inviteId);
         draft.invites = draft.invites.filter((item) => item.id !== inviteId);
-        if (invite) draft.teams = [{ name: `${invite.invitedBy}'s team` }];
+        if (invite)
+          draft.teams = [
+            { name: `${invite.invitedBy}'s team`, ownerId: FAKE_INVITER_ID },
+          ];
       });
+      return true;
     },
     copyTeamInviteLink: async () => {
       call('copyTeamInviteLink');
@@ -396,6 +412,7 @@ export function createFakeOnboarding(
       });
       return { t: 'completed' };
     },
+    defaultPage: () => '/home',
     routineSuggestionsEnabled: () => world.routineSuggestionsEnabled,
     suggestionGenerationEnabled: () =>
       world.routineSuggestionsEnabled || world.suggestionsEnabled,

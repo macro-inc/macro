@@ -1,0 +1,48 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE hosted_runtime_host\n            SET admitting = $15, max_concurrent_starts = $16, cpu_allocation_percent = $17,\n                ram_allocation_percent = $18, reserved_vcpus = $19, reserved_memory_gib = $20,\n                oversell_factor = $21, memory_low_watermark_percent = $22,\n                memory_high_watermark_percent = $23, memory_hard_ceiling_percent = $24,\n                start_resident_memory_mib = $25, minimum_idle_seconds = $26,\n                memory_report_freshness_seconds = $27, updated_at = now()\n            WHERE name = $1\n              AND admitting = $2 AND max_concurrent_starts = $3 AND cpu_allocation_percent = $4\n              AND ram_allocation_percent = $5 AND reserved_vcpus = $6 AND reserved_memory_gib = $7\n              AND oversell_factor = $8 AND memory_low_watermark_percent = $9\n              AND memory_high_watermark_percent = $10 AND memory_hard_ceiling_percent = $11\n              AND start_resident_memory_mib = $12 AND minimum_idle_seconds = $13\n              AND memory_report_freshness_seconds = $14\n            RETURNING id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bool",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int8",
+        "Int4",
+        "Int4",
+        "Bool",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int4",
+        "Int8",
+        "Int4",
+        "Int4"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ba3aa04bd39af35dc506296eb11288070afd9158544ca51859ecd6105fcaa61f"
+}

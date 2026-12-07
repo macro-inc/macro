@@ -18,10 +18,15 @@ import { connect } from 'node:net';
 import { extname, join } from 'node:path';
 import type { Duplex } from 'node:stream';
 import { connect as connectSecurely } from 'node:tls';
+import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import type { CatalogPage } from '../../../src/lib/service-clients/service-cognition/generated/schemas/catalogPage';
 import type { Connector } from '../../../src/lib/service-clients/service-cognition/generated/schemas/connector';
 import { developmentAuthority, STACK_ADDRESS_FAMILY, send } from './http';
+
+export const DIST =
+  process.env.EMAIL_E2E_DIST ??
+  fileURLToPath(new URL('../../../dist', import.meta.url));
 
 export type SignedInUser = {
   email: string;
@@ -42,6 +47,8 @@ export type FrontOptions = {
   emailUrl: string;
   /** The stack's `document_storage_service`. */
   documentStorageUrl: string;
+  /** The DSS origin for upgrades, which the HTTP recording proxy cannot relay. */
+  documentStorageSocketOrigin?: string | null;
   internalApiKey: string;
   user: SignedInUser;
   /**
@@ -671,7 +678,14 @@ export async function startFront(options: FrontOptions): Promise<Front> {
           path: url.pathname,
           recorded: known?.path ?? url.pathname,
         }
-      : known && { ...known, recorded: known.path };
+      : known && {
+          ...known,
+          base:
+            known.service === 'dss'
+              ? (options.documentStorageSocketOrigin ?? known.base)
+              : known.base,
+          recorded: known.path,
+        };
     if (!target) {
       socket.destroy();
       return;

@@ -4,7 +4,6 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import SlidersIcon from '@icon/system/regular/sliders-horizontal.svg';
-import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import type { CollectionNode } from '@kobalte/core';
 import { Select } from '@kobalte/core/select';
@@ -213,6 +212,8 @@ interface CreatePropertyModalProps {
    * typed name duplicates that property, and stays open while it settles.
    */
   onUseBuiltIn?: (propertyDefinitionId: string) => void | Promise<void>;
+  /** Built-in properties the opener already shows: named, but not offered. */
+  hiddenBuiltInIds?: string[];
 }
 
 /** What the dialog says when the server refuses a create. */
@@ -309,6 +310,7 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
   );
   const canUseBuiltIn = (propertyDefinitionId: string) =>
     offersBuiltIns() &&
+    !props.hiddenBuiltInIds?.includes(propertyDefinitionId) &&
     queryReadyGate(usableBuiltInsQuery) &&
     usableBuiltInsQuery.data.some(
       (item) => definitionOf(item).id === propertyDefinitionId
@@ -931,24 +933,13 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
             </Button>
             <Button
               variant="primary"
-              class={cn('gap-3 ', pending() && 'gap-1.5')}
+              class="gap-3"
               onClick={handleCreateProperty}
               disabled={!canSubmit()}
+              loading={pending()}
             >
-              <Show
-                when={!pending()}
-                fallback={
-                  <>
-                    <span class="size-3 animate-spin">
-                      <LoadingSpinner class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-                    </span>
-                    Creating
-                  </>
-                }
-              >
-                Create
-                <Hotkey shortcut="cmd+enter" theme="current" />
-              </Show>
+              Create
+              <Hotkey shortcut="cmd+enter" theme="current" />
             </Button>
           </div>
         </CommandMenuShell.Footer>
