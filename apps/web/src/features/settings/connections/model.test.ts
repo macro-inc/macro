@@ -20,6 +20,7 @@ function app(
     mcp: true,
     api: false,
     importAvailable: false,
+    importConnectable: false,
     ...overrides,
   };
 }
@@ -38,6 +39,7 @@ function server(
     mcp: true,
     api: false,
     importAvailable: false,
+    importConnectable: false,
   };
 }
 

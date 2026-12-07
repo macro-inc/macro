@@ -50,7 +50,10 @@ function useProductionContext(): ImportJobsContext {
       };
     },
     reconnect(source) {
-      return connectConnector({ key: appConnectorKey(source) });
+      return connectConnector({
+        key: appConnectorKey(source),
+        surface: 'import',
+      });
     },
     openSession(sessionId) {
       globalSplitManager()?.openWithSplit(

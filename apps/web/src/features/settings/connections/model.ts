@@ -27,6 +27,11 @@ export type Capability = {
   key: string;
   /** Whether Macro can import from the app through this connection. */
   importAvailable: boolean;
+  /**
+   * Whether connecting the app again for its import adds the API this
+   * connection lacks (it was connected for its tools only).
+   */
+  importConnectable: boolean;
 };
 
 /** A held connector without a featured row of its own. */
@@ -156,6 +161,7 @@ export function toConnectionsModel(
             status,
             key: connector.key,
             importAvailable: connector.importAvailable,
+            importConnectable: connector.importConnectable,
           });
           return;
         }

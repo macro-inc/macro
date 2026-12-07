@@ -25,6 +25,7 @@ import type { GetChatPermissionsResponse } from './generated/schemas/getChatPerm
 import type { GetChatResponse } from './generated/schemas/getChatResponse';
 import type { GetChatsForAttachmentResponse } from './generated/schemas/getChatsForAttachmentResponse';
 import type { RemovedConnector } from './generated/schemas/removedConnector';
+import type { StartConnectRequest } from './generated/schemas/startConnectRequest';
 import type { StopChatStreamRequest } from './generated/schemas/stopChatStreamRequest';
 import type { StopChatStreamResponse } from './generated/schemas/stopChatStreamResponse';
 import type { StructuredCompletionRequest } from './generated/schemas/structuredCompletionRequest';
@@ -200,13 +201,16 @@ export const cognitionApiServiceClient = {
   /**
    * Begin connecting an app, or signing in to a server added by URL. `key`
    * is a connector key (`app/{slug}` or `server/{id}`), which is URL-safe.
+   * `surface: 'import'` connects an app for its import (the surface its
+   * importer reads); without it, the app's default.
    */
-  async startConnectorConnect(args: ConnectorArgs) {
+  async startConnectorConnect(args: ConnectorArgs & StartConnectRequest) {
+    const { key, account, ...body } = args;
     return (
-      await dcsFetch<ConnectStep>(
-        `${connectorsPath(args.account)}/${args.key}/connect`,
-        { method: 'POST' }
-      )
+      await dcsFetch<ConnectStep>(`${connectorsPath(account)}/${key}/connect`, {
+        method: 'POST',
+        ...(body.surface ? { body: JSON.stringify(body) } : {}),
+      })
     ).map((result) => result);
   },
 

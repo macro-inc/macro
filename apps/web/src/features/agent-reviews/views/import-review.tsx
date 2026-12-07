@@ -72,7 +72,7 @@ export function ImportReview(props: {
     setReconnecting(true);
     setReconnected(null);
     const outcome = await ResultAsync.fromPromise(
-      connectConnector({ key: appConnectorKey(source()) }),
+      connectConnector({ key: appConnectorKey(source()), surface: 'import' }),
       () => ({ kind: 'connect-failed' as const })
     );
     const result = outcome.isErr()

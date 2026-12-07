@@ -22,6 +22,10 @@ workspace), when known: which account, never which provider. */
   connectable: boolean;
   /** Whether Macro can import from it through its connection. */
   importAvailable: boolean;
+  /** Whether connecting it again for its import (`surface: import` on
+connect) would let Macro import from it: its connection lacks the
+REST API the import reads. */
+  importConnectable: boolean;
   /** The stable key, also its path under `/connectors/`. */
   key: string;
   /** Whether its connection provides MCP tools. */

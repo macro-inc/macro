@@ -30,7 +30,10 @@ export function AgentConnections(props: ParentProps) {
         .map((message) => message.key)
         .join(',')}`,
     connect: async (app) =>
-      await connectConnector({ key: appConnectorKey(app.appSlug) }),
+      await connectConnector({
+        key: appConnectorKey(app.appSlug),
+        surface: app.surface,
+      }),
     resume: async (app) => {
       const sessionId = state.sessionId();
       if (!sessionId) throw new Error('No agent session to continue');

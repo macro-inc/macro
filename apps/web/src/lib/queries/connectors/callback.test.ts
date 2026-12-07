@@ -33,6 +33,7 @@ function linear(status: Connector['status']): Connector {
     mcp: true,
     api: true,
     importAvailable: false,
+    importConnectable: false,
   };
 }
 

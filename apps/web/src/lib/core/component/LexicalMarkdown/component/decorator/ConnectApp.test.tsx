@@ -7,6 +7,8 @@ const mocks = vi.hoisted(() => ({
   openAgentsPage: vi.fn(),
   requestConnectApp: vi.fn(),
   connectedApps: new Set<string>(),
+  /** Connected apps whose connection lacks the API their import reads. */
+  importConnectable: new Set<string>(),
   cursor: {
     isSuccess: true,
     isLoading: false,
@@ -45,6 +47,10 @@ vi.mock('@queries/connectors', () => ({
   useConnectors: () => ({
     ready: () => true,
     connectedApps: () => mocks.connectedApps,
+    app: (slug: string) =>
+      mocks.connectedApps.has(slug)
+        ? { importConnectable: mocks.importConnectable.has(slug) }
+        : undefined,
   }),
 }));
 vi.mock('@queries/auth/cursor-api-key', () => ({
@@ -60,6 +66,7 @@ import { ConnectApp } from './ConnectApp';
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.connectedApps.clear();
+  mocks.importConnectable.clear();
   mocks.cursor.isLoading = false;
   mocks.codex.isLoading = false;
   mocks.codex.data = { connected: false, environmentId: null };
@@ -109,6 +116,56 @@ describe('connect-app chip', () => {
     expect(connect).not.toHaveBeenCalled();
   });
 
+  it("connects an importer's chip for the import", () => {
+    const connect = vi.fn(async () => {});
+    render(() => (
+      <AppConnectionContext.Provider value={{ connect, disabled: () => false }}>
+        <ConnectApp
+          appSlug="notion"
+          name="Notion"
+          target="connections"
+          surface="import"
+          key="node"
+          theme={{}}
+        />
+      </AppConnectionContext.Provider>
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'Connect Notion' }));
+    expect(connect).toHaveBeenCalledExactlyOnceWith({
+      appSlug: 'notion',
+      name: 'Notion',
+      surface: 'import',
+    });
+  });
+
+  it("keeps an importer's chip until the connection has what the import reads", () => {
+    mocks.connectedApps.add('notion');
+    mocks.importConnectable.add('notion');
+    const chip = (surface?: 'import') =>
+      render(() => (
+        <ConnectApp
+          appSlug="notion"
+          name="Notion"
+          target="connections"
+          surface={surface}
+          key="node"
+          theme={{}}
+        />
+      ));
+    const forImport = chip('import');
+    forImport.getByRole('button', { name: 'Connect Notion' });
+    fireEvent.click(forImport.getByRole('button', { name: 'Connect Notion' }));
+    expect(mocks.requestConnectApp).toHaveBeenCalledWith(
+      'notion',
+      undefined,
+      'import'
+    );
+    forImport.unmount();
+    // A plain chip reads the tools connection as connected.
+    const plain = chip();
+    expect(plain.queryByRole('button', { name: 'Connect Notion' })).toBeNull();
+  });
+
   it('sends an app chip to Integrations with the app queued', () => {
     render(() => (
       <ConnectApp
@@ -120,7 +177,11 @@ describe('connect-app chip', () => {
       />
     ));
     fireEvent.click(screen.getByRole('button', { name: 'Connect Linear' }));
-    expect(mocks.requestConnectApp).toHaveBeenCalledWith('linear');
+    expect(mocks.requestConnectApp).toHaveBeenCalledWith(
+      'linear',
+      undefined,
+      undefined
+    );
     expect(mocks.openAgentsPage).toHaveBeenCalledWith({}, 'connections');
     expect(mocks.openSettings).not.toHaveBeenCalled();
   });

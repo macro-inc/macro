@@ -1,3 +1,4 @@
+import type { ConnectAppSurface } from '@macro-inc/lexical-core';
 import type { ConnectOutcome } from '@queries/connectors';
 import { createSignal, onCleanup } from 'solid-js';
 
@@ -15,7 +16,10 @@ export function createConnectorContinuation(deps: {
   /** Whether the agent is working, so its turn can't be continued in place. */
   busy: () => boolean;
   revision: () => string;
-  connect: (app: { appSlug: string }) => Promise<ConnectOutcome>;
+  connect: (app: {
+    appSlug: string;
+    surface?: ConnectAppSurface;
+  }) => Promise<ConnectOutcome>;
   resume: (app: { appSlug: string; name: string }) => Promise<void>;
   notify: (message: string) => void;
 }) {
@@ -26,12 +30,19 @@ export function createConnectorContinuation(deps: {
   });
   const disabled = () => pending() || deps.disabled();
 
-  async function connect(app: { appSlug: string; name: string }) {
+  async function connect(app: {
+    appSlug: string;
+    name: string;
+    surface?: ConnectAppSurface;
+  }) {
     if (disposed || disabled()) return;
     const revision = deps.revision();
     setPending(true);
     try {
-      const outcome = await deps.connect({ appSlug: app.appSlug });
+      const outcome = await deps.connect({
+        appSlug: app.appSlug,
+        surface: app.surface,
+      });
       if (disposed) return;
       if (outcome !== 'connected') return;
       if (deps.disabled() || deps.busy() || revision !== deps.revision()) {
@@ -40,7 +51,7 @@ export function createConnectorContinuation(deps: {
         );
         return;
       }
-      await deps.resume(app);
+      await deps.resume({ appSlug: app.appSlug, name: app.name });
     } catch {
       if (!disposed)
         deps.notify(

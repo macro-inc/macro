@@ -955,7 +955,10 @@ describe('import review', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Reconnect Notion' }));
     await waitFor(() =>
-      expect(imports.connect).toHaveBeenCalledWith({ key: 'app/notion' })
+      expect(imports.connect).toHaveBeenCalledWith({
+        key: 'app/notion',
+        surface: 'import',
+      })
     );
 
     // The owner can still dismiss it, so the review does not stay pending.

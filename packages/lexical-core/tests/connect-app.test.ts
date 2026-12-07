@@ -70,6 +70,28 @@ describe('connect-app chip', () => {
     expect(exported).toContain(HARNESS_TAG);
   });
 
+  it("parses an importer's chip, which connects for the import, and round-trips it", () => {
+    const tag =
+      '<m-connect-app>{"appSlug":"notion","name":"Notion","surface":"import"}</m-connect-app>';
+    const editor = editorWith(`Connect it: ${tag}`);
+    const chip = inlineNodes(editor).find($isConnectAppNode);
+    expect(chip?.getAppSlug()).toBe('notion');
+    expect(chip?.getSurface()).toBe('import');
+    expect(chip?.exportJSON().surface).toBe('import');
+    const exported = editor
+      .getEditorState()
+      .read(() => $convertToMarkdownString(ALL_TRANSFORMERS));
+    expect(exported).toContain(tag);
+  });
+
+  it('connects the default for a surface it does not know', () => {
+    const editor = editorWith(
+      '<m-connect-app>{"appSlug":"notion","name":"Notion","surface":"everything"}</m-connect-app>'
+    );
+    const chip = inlineNodes(editor).find($isConnectAppNode);
+    expect(chip?.getSurface()).toBeUndefined();
+  });
+
   it('falls back to the unknown-mention chip for a target it does not know', () => {
     const editor = editorWith(
       '<m-connect-app>{"appSlug":"cursor","name":"Cursor","target":"desktop"}</m-connect-app>'

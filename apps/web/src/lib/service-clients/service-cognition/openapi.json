@@ -1569,7 +1569,7 @@
     "/connectors/{kind}/{id}/connect": {
       "post": {
         "tags": ["connectors"],
-        "summary": "Begin connecting an app, or signing in to a server added by URL. Answers\nthe step the user takes next.",
+        "summary": "Begin connecting an app, or signing in to a server added by URL. Answers\nthe step the user takes next. The body's `surface` asks for the provider\nserving one of the app's surfaces (`import` from an import entry point).",
         "operationId": "start_connector_connect",
         "parameters": [
           {
@@ -1591,6 +1591,23 @@
             }
           }
         ],
+        "requestBody": {
+          "description": "`{surface: \"import\"}` connects an app for its import (the surface its importer reads); omit it to connect the app's default.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/StartConnectRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -3737,6 +3754,23 @@
             }
           }
         ],
+        "requestBody": {
+          "description": "`{surface: \"import\"}` connects an app for its import (the surface its importer reads); omit it to connect the app's default.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/StartConnectRequest"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -4968,6 +5002,11 @@
         ],
         "description": "What the user must do next to connect. It never says whose flow it is."
       },
+      "ConnectSurface": {
+        "type": "string",
+        "description": "What a connect is for.",
+        "enum": ["mcp", "api", "import"]
+      },
       "ConnectedServer": {
         "type": "object",
         "description": "One of the user's usable connections, an app or a server added by URL,\nas the setup page sees it.",
@@ -4998,7 +5037,8 @@
           "connectable",
           "mcp",
           "api",
-          "importAvailable"
+          "importAvailable",
+          "importConnectable"
         ],
         "properties": {
           "accountLabel": {
@@ -5016,6 +5056,10 @@
           "importAvailable": {
             "type": "boolean",
             "description": "Whether Macro can import from it through its connection."
+          },
+          "importConnectable": {
+            "type": "boolean",
+            "description": "Whether connecting it again for its import (`surface: import` on\nconnect) would let Macro import from it: its connection lacks the\nREST API the import reads."
           },
           "key": {
             "type": "string",
@@ -8205,6 +8249,23 @@
           "name": {
             "type": "string",
             "description": "Display name or Slack handle."
+          }
+        }
+      },
+      "StartConnectRequest": {
+        "type": "object",
+        "description": "Beginning a connect. Every field is optional, and so is the body.",
+        "properties": {
+          "surface": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ConnectSurface",
+                "description": "What the connection is for, where an app has two ways to connect\n(its MCP tools and its REST API). Without it, the app's default."
+              }
+            ]
           }
         }
       },

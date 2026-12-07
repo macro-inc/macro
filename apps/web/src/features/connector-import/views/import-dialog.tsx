@@ -67,8 +67,10 @@ function ImportDialogBody(props: {
     if (connecting() === provider.appSlug) return 'connecting';
     if (!connections.ready()) return 'unknown';
     if (!connections.connected().has(provider.appSlug)) return 'disconnected';
-    return connections.importable().has(provider.appSlug)
-      ? 'connected'
+    if (connections.importable().has(provider.appSlug)) return 'connected';
+    // Connected for its tools only: connecting for the import adds its API.
+    return connections.importConnectable().has(provider.appSlug)
+      ? 'disconnected'
       : 'connected-no-import';
   }
 

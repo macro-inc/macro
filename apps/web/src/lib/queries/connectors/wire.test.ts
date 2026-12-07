@@ -21,6 +21,7 @@ const APP_CONNECTOR = {
   mcp: true,
   api: true,
   importAvailable: true,
+  importConnectable: false,
   accountLabel: 'someone@example.com',
 } as const satisfies Connector;
 

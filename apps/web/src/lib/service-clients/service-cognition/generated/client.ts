@@ -73,6 +73,8 @@ import type {
   SkillContentResponse,
   SkillErrorBody,
   SkillsResponse,
+  StartConnectorConnectBody,
+  StartManagedConnectorConnectBody,
   StopChatStreamError,
   StopChatStreamRequest,
   StopChatStreamResponse,
@@ -1729,7 +1731,8 @@ export const completeConnectorConnect = async (
 
 /**
  * @summary Begin connecting an app, or signing in to a server added by URL. Answers
-the step the user takes next.
+the step the user takes next. The body's `surface` asks for the provider
+serving one of the app's surfaces (`import` from an import entry point).
  */
 export type startConnectorConnectResponse200 = {
   data: ConnectStep;
@@ -1789,11 +1792,14 @@ export const getStartConnectorConnectUrl = (
 export const startConnectorConnect = async (
   kind: ConnectorKind,
   id: string,
+  startConnectorConnectBody: StartConnectorConnectBody,
   options?: RequestInit
 ): Promise<startConnectorConnectResponse> => {
   const res = await fetch(getStartConnectorConnectUrl(kind, id), {
     ...options,
     method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(startConnectorConnectBody),
   });
 
   const body = [204, 205, 304].includes(res.status) ? null : await res.text();
@@ -4271,6 +4277,7 @@ export const startManagedConnectorConnect = async (
   account: string,
   kind: ConnectorKind,
   id: string,
+  startManagedConnectorConnectBody: StartManagedConnectorConnectBody,
   options?: RequestInit
 ): Promise<startManagedConnectorConnectResponse> => {
   const res = await fetch(
@@ -4278,6 +4285,8 @@ export const startManagedConnectorConnect = async (
     {
       ...options,
       method: 'POST',
+      headers: { 'Content-Type': 'application/json', ...options?.headers },
+      body: JSON.stringify(startManagedConnectorConnectBody),
     }
   );
 

@@ -385,10 +385,15 @@ export function useAgentProviderItem(
   const name = CURATED_AI[provider].title;
   const status = () => agentToolStatus(model, provider);
   // Before connecting, Import connects first; after, the connection must
-  // provide what the import reads.
-  const importOffered = () =>
-    status() === 'available' ||
-    (capabilityFor(model(), provider)?.importAvailable ?? false);
+  // provide what the import reads, or connecting for the import must add it.
+  const importOffered = () => {
+    const capability = capabilityFor(model(), provider);
+    return (
+      status() === 'available' ||
+      (capability?.importAvailable ?? false) ||
+      (capability?.importConnectable ?? false)
+    );
+  };
 
   function Actions() {
     return (

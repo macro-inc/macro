@@ -1,3 +1,4 @@
+import type { ConnectAppSurface } from '@macro-inc/lexical-core';
 import { createSignal } from 'solid-js';
 
 /**
@@ -9,6 +10,8 @@ import { createSignal } from 'solid-js';
 export type PendingConnectRequest = {
   appSlug: string;
   intent?: 'import-slack-channels';
+  /** `import`: connect what the app's importer reads. */
+  surface?: ConnectAppSurface;
 };
 
 const [pendingConnectApp, setPendingConnectApp] =
@@ -17,9 +20,10 @@ const [pendingConnectApp, setPendingConnectApp] =
 /** Ask the Connections page to start connecting `appSlug` once it shows. */
 export function requestConnectApp(
   appSlug: string,
-  intent?: PendingConnectRequest['intent']
+  intent?: PendingConnectRequest['intent'],
+  surface?: ConnectAppSurface
 ) {
-  setPendingConnectApp({ appSlug, intent });
+  setPendingConnectApp({ appSlug, intent, surface });
 }
 
 /** The app slug waiting to be connected, if any. */

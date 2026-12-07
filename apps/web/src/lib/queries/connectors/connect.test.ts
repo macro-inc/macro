@@ -37,6 +37,7 @@ function linear(status: Connector['status']): Connector {
     mcp: true,
     api: true,
     importAvailable: false,
+    importConnectable: false,
   };
 }
 
@@ -98,6 +99,23 @@ describe('connecting on the hosted page', () => {
     expect(queryClient.getQueryData<Connector[]>(connectorListKey())).toEqual([
       linear('connected'),
     ]);
+  });
+
+  it('asks the server for what the connection is for', async () => {
+    const { deps, tab, callbackPage } = browser();
+    const pending = connectConnector(
+      { key: 'app/linear', surface: 'import' },
+      deps
+    );
+    await vi.waitFor(() => expect(tab.location.href).toBe(HOSTED));
+    expect(client.startConnectorConnect).toHaveBeenCalledWith({
+      key: 'app/linear',
+      account: undefined,
+      surface: 'import',
+    });
+    client.listConnectors.mockResolvedValue(ok([linear('connected')]));
+    await callbackPage('connected');
+    expect(await pending).toBe('connected');
   });
 
   it('fails when the callback page reports a failed flow', async () => {

@@ -31,14 +31,32 @@ const PRODUCTION_CONTEXT: ConnectorImportContext = {
             )
         )
     );
+    const importConnectable = createMemo<ReadonlySet<string>>(
+      () =>
+        new Set(
+          connectors
+            .list()
+            .flatMap((connector) =>
+              connector.target.type === 'app' && connector.importConnectable
+                ? [connector.target.slug]
+                : []
+            )
+        )
+    );
     return {
       connected: connectors.connectedApps,
       importable,
+      importConnectable,
       ready: connectors.ready,
     };
   },
+  // An app's import may read a surface it connects apart from its tools
+  // (Notion's REST API): connect the one the import reads.
   connect: async (app) =>
-    await connectConnector({ key: appConnectorKey(app.appSlug) }),
+    await connectConnector({
+      key: appConnectorKey(app.appSlug),
+      surface: 'import',
+    }),
   startAgentImport: (handoff) =>
     openChatWithInput(handoff.input, { instructions: handoff.instructions }),
 };

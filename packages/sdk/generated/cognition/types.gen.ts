@@ -601,6 +601,11 @@ export type ConnectStep = {
 };
 
 /**
+ * What a connect is for.
+ */
+export type ConnectSurface = 'mcp' | 'api' | 'import';
+
+/**
  * One of the user's usable connections, an app or a server added by URL,
  * as the setup page sees it.
  */
@@ -642,6 +647,12 @@ export type Connector = {
      * Whether Macro can import from it through its connection.
      */
     importAvailable: boolean;
+    /**
+     * Whether connecting it again for its import (`surface: import` on
+     * connect) would let Macro import from it: its connection lacks the
+     * REST API the import reads.
+     */
+    importConnectable: boolean;
     /**
      * The stable key, also its path under `/connectors/`.
      */
@@ -2495,6 +2506,13 @@ export type SlackParticipant = {
 };
 
 /**
+ * Beginning a connect. Every field is optional, and so is the body.
+ */
+export type StartConnectRequest = {
+    surface?: null | ConnectSurface;
+};
+
+/**
  * Error response for the stop endpoint.
  */
 export type StopChatStreamError = {
@@ -3872,7 +3890,10 @@ export type CompleteConnectorConnectResponses = {
 export type CompleteConnectorConnectResponse = CompleteConnectorConnectResponses[keyof CompleteConnectorConnectResponses];
 
 export type StartConnectorConnectData = {
-    body?: never;
+    /**
+     * `{surface: "import"}` connects an app for its import (the surface its importer reads); omit it to connect the app's default.
+     */
+    body?: null | StartConnectRequest;
     path: {
         /**
          * `app` or `server`.
@@ -5129,7 +5150,10 @@ export type CompleteManagedConnectorConnectResponses = {
 export type CompleteManagedConnectorConnectResponse = CompleteManagedConnectorConnectResponses[keyof CompleteManagedConnectorConnectResponses];
 
 export type StartManagedConnectorConnectData = {
-    body?: never;
+    /**
+     * `{surface: "import"}` connects an app for its import (the surface its importer reads); omit it to connect the app's default.
+     */
+    body?: null | StartConnectRequest;
     path: {
         /**
          * The managed account's Macro user id.

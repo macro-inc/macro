@@ -6,6 +6,7 @@ import {
 } from '@core/connectors/pendingConnect';
 import { fireAndForget } from '@core/util/fireAndForget';
 import PlusIcon from '@icon/system/regular/plus.svg';
+import type { ConnectAppSurface } from '@macro-inc/lexical-core';
 import {
   appConnectorKey,
   connectConnector,
@@ -110,7 +111,7 @@ function ConnectionsContent(props: IntegrationsViewProps) {
         return;
       }
       fireAndForget(
-        connectRequestedApp(requested.appSlug),
+        connectRequestedApp(requested.appSlug, requested.surface),
         'connections-settings'
       );
     })
@@ -119,7 +120,10 @@ function ConnectionsContent(props: IntegrationsViewProps) {
   onCleanup(() => {
     disposed = true;
   });
-  async function connectRequestedApp(appSlug: string) {
+  async function connectRequestedApp(
+    appSlug: string,
+    surface?: ConnectAppSurface
+  ) {
     try {
       const key = appConnectorKey(appSlug);
       // A request to connect a GitHub that is already held means its agent
@@ -133,7 +137,7 @@ function ConnectionsContent(props: IntegrationsViewProps) {
         view.openProvider('github');
         return;
       }
-      await connectConnector({ key });
+      await connectConnector({ key, surface });
     } catch {
       toast.failure(`Failed to connect ${appSlug}`);
     }

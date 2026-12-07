@@ -37,6 +37,26 @@ describe('connector routes', () => {
     );
   });
 
+  it('say what a connect is for only when it is for something', async () => {
+    await cognitionApiServiceClient.startConnectorConnect({
+      key: 'app/notion',
+      surface: 'import',
+    });
+    await cognitionApiServiceClient.startConnectorConnect({
+      key: 'app/notion',
+    });
+    expect(vi.mocked(fetchWithToken).mock.calls).toEqual([
+      [
+        'https://cognition.test/connectors/app/notion/connect',
+        { method: 'POST', body: JSON.stringify({ surface: 'import' }) },
+      ],
+      [
+        'https://cognition.test/connectors/app/notion/connect',
+        { method: 'POST' },
+      ],
+    ]);
+  });
+
   it("send a teammate's to its own routes, with the same bodies", async () => {
     await cognitionApiServiceClient.listConnectors({ account: AGENT });
     await cognitionApiServiceClient.addConnectorServer({

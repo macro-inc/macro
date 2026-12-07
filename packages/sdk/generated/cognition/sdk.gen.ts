@@ -338,10 +338,18 @@ export class Sdk extends HeyApiClient {
 
     /**
      * Begin connecting an app, or signing in to a server added by URL. Answers
-     * the step the user takes next.
+     * the step the user takes next. The body's `surface` asks for the provider
+     * serving one of the app's surfaces (`import` from an import entry point).
      */
     public startConnectorConnect<ThrowOnError extends boolean = false>(options: Options<StartConnectorConnectData, ThrowOnError>): RequestResult<StartConnectorConnectResponses, StartConnectorConnectErrors, ThrowOnError> {
-        return (options.client ?? this.client).post<StartConnectorConnectResponses, StartConnectorConnectErrors, ThrowOnError>({ url: '/connectors/{kind}/{id}/connect', ...options });
+        return (options.client ?? this.client).post<StartConnectorConnectResponses, StartConnectorConnectErrors, ThrowOnError>({
+            url: '/connectors/{kind}/{id}/connect',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
     }
 
     public generateDatabaseQuery<ThrowOnError extends boolean = false>(options: Options<GenerateDatabaseQueryData, ThrowOnError>): RequestResult<GenerateDatabaseQueryResponses, GenerateDatabaseQueryErrors, ThrowOnError> {
@@ -755,7 +763,14 @@ export class Sdk extends HeyApiClient {
      * Begin connecting an app, or signing in to a server, for a managed account.
      */
     public startManagedConnectorConnect<ThrowOnError extends boolean = false>(options: Options<StartManagedConnectorConnectData, ThrowOnError>): RequestResult<StartManagedConnectorConnectResponses, StartManagedConnectorConnectErrors, ThrowOnError> {
-        return (options.client ?? this.client).post<StartManagedConnectorConnectResponses, StartManagedConnectorConnectErrors, ThrowOnError>({ url: '/teammates/{account}/connectors/{kind}/{id}/connect', ...options });
+        return (options.client ?? this.client).post<StartManagedConnectorConnectResponses, StartManagedConnectorConnectErrors, ThrowOnError>({
+            url: '/teammates/{account}/connectors/{kind}/{id}/connect',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
     }
 
     /**

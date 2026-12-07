@@ -20,7 +20,7 @@ const VERSION = 2;
  * the session has not connected an app, and the tag the harness posts when
  * `@cursor` was mentioned by someone without a Cursor key. Mirrors the
  * backend's `CONNECT_APP_TAG`; the payload shape is
- * `{"appSlug": ..., "name": ..., "target"?: ...}`.
+ * `{"appSlug": ..., "name": ..., "target"?: ..., "surface"?: "import"}`.
  */
 export const CONNECT_APP_TAG = 'm-connect-app';
 
@@ -34,6 +34,19 @@ export type ConnectAppTarget = (typeof CONNECT_APP_TARGETS)[number];
 
 export const DEFAULT_CONNECT_APP_TARGET: ConnectAppTarget = 'connections';
 
+/**
+ * What a catalog app's chip connects it for: `import` from an importer that
+ * found the app not connected, which connects the surface the importer reads
+ * (Notion's REST API, apart from its MCP tools). Absent: the app's default.
+ */
+export type ConnectAppSurface = 'import';
+
+export function isConnectAppSurface(
+  value: unknown
+): value is ConnectAppSurface {
+  return value === 'import';
+}
+
 export type ConnectAppInfo = {
   /** Catalog app slug (`linear`) or a harness slug (`cursor`). */
   appSlug: string;
@@ -41,6 +54,8 @@ export type ConnectAppInfo = {
   name: string;
   /** Settings surface the chip connects through. */
   target: ConnectAppTarget;
+  /** What the app is connected for; absent for its default. */
+  surface?: ConnectAppSurface;
 };
 
 export type SerializedConnectAppNode = Spread<
@@ -75,6 +90,7 @@ export class ConnectAppNode extends DecoratorNode<
   __appSlug: string;
   __name: string;
   __target: ConnectAppTarget;
+  __surface: ConnectAppSurface | undefined;
 
   static getType() {
     return 'connect-app';
@@ -93,7 +109,8 @@ export class ConnectAppNode extends DecoratorNode<
       node.__appSlug,
       node.__name,
       node.__target,
-      node.__key
+      node.__key,
+      node.__surface
     );
   }
 
@@ -101,12 +118,14 @@ export class ConnectAppNode extends DecoratorNode<
     appSlug: string,
     name: string,
     target: ConnectAppTarget = DEFAULT_CONNECT_APP_TARGET,
-    key?: NodeKey
+    key?: NodeKey,
+    surface?: ConnectAppSurface
   ) {
     super(key);
     this.__appSlug = appSlug;
     this.__name = name;
     this.__target = target;
+    this.__surface = surface;
   }
 
   static importJSON(serializedNode: SerializedConnectAppNode) {
@@ -115,7 +134,10 @@ export class ConnectAppNode extends DecoratorNode<
       serializedNode.name,
       isConnectAppTarget(serializedNode.target)
         ? serializedNode.target
-        : DEFAULT_CONNECT_APP_TARGET
+        : DEFAULT_CONNECT_APP_TARGET,
+      isConnectAppSurface(serializedNode.surface)
+        ? serializedNode.surface
+        : undefined
     );
     $applyIdFromSerialized(node, serializedNode);
     return node;
@@ -127,6 +149,7 @@ export class ConnectAppNode extends DecoratorNode<
       appSlug: this.__appSlug,
       name: this.__name,
       target: this.__target,
+      ...(this.__surface ? { surface: this.__surface } : {}),
       type: ConnectAppNode.getType(),
       version: VERSION,
     };
@@ -137,6 +160,7 @@ export class ConnectAppNode extends DecoratorNode<
       appSlug: this.__appSlug,
       name: this.__name,
       target: this.__target,
+      surface: this.__surface,
     };
   }
 
@@ -178,6 +202,10 @@ export class ConnectAppNode extends DecoratorNode<
     return this.__target;
   }
 
+  getSurface(): ConnectAppSurface | undefined {
+    return this.__surface;
+  }
+
   decorate(_: LexicalEditor, config: EditorConfig) {
     const decorator = getDecorator<ConnectAppDecoratorProps>(ConnectAppNode);
     if (decorator) {
@@ -186,6 +214,7 @@ export class ConnectAppNode extends DecoratorNode<
           appSlug: this.__appSlug,
           name: this.__name,
           target: this.__target,
+          surface: this.__surface,
           key: this.getKey(),
           theme: config.theme,
         });
@@ -196,9 +225,12 @@ export class ConnectAppNode extends DecoratorNode<
 export function $createConnectAppNode(
   appSlug: string,
   name: string,
-  target: ConnectAppTarget = DEFAULT_CONNECT_APP_TARGET
+  target: ConnectAppTarget = DEFAULT_CONNECT_APP_TARGET,
+  surface?: ConnectAppSurface
 ): ConnectAppNode {
-  return $applyNodeReplacement(new ConnectAppNode(appSlug, name, target));
+  return $applyNodeReplacement(
+    new ConnectAppNode(appSlug, name, target, undefined, surface)
+  );
 }
 
 export function $isConnectAppNode(

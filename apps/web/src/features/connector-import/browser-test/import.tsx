@@ -25,6 +25,7 @@ const context: ConnectorImportContext = {
   createConnections: () => ({
     connected,
     importable: connected,
+    importConnectable: () => new Set<string>(),
     ready: () => true,
   }),
   connect: async (app) => {

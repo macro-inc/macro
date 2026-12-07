@@ -17,6 +17,7 @@ import { cognitionApiServiceClient } from '@service-cognition/client';
 import type {
   Connector,
   ConnectorStatus,
+  ConnectSurface,
 } from '@service-cognition/generated/schemas';
 import { readConnectors } from './connectors';
 import { connectorListKey } from './keys';
@@ -37,6 +38,12 @@ type ConnectArgs = {
    * to the vendor, with whichever vendor account they choose.
    */
   account?: string;
+  /**
+   * What the connection is for: `import` from an import entry point, which
+   * connects the surface the app's importer reads (Notion connects its REST
+   * API apart from its MCP tools). Without it, the app's default.
+   */
+  surface?: ConnectSurface;
 };
 
 /** What the connect does with the tab it reserved. */
@@ -116,6 +123,7 @@ export async function connectConnector(
       span.setAttr('connector.app_slug', args.key.slice('app/'.length));
     span.setAttr('connector.native', deps.native());
     span.setAttr('connector.managed', args.account !== undefined);
+    if (args.surface) span.setAttr('connector.surface', args.surface);
     try {
       const userId = currentUserId();
       const before = cachedStatus(args);
@@ -127,6 +135,7 @@ export async function connectConnector(
               await cognitionApiServiceClient.startConnectorConnect({
                 key: args.key,
                 account: args.account,
+                surface: args.surface,
               })
           )
       );

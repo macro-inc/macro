@@ -39,7 +39,14 @@ function ConnectCatalogApp(props: ConnectAppDecoratorProps) {
     <ConnectChip
       {...props}
       connected={() =>
-        connectors.ready() && connectors.connectedApps().has(props.appSlug)
+        connectors.ready() &&
+        connectors.connectedApps().has(props.appSlug) &&
+        // An importer's chip stays until the connection has what the import
+        // reads: an app connected for its tools only connects again.
+        !(
+          props.surface === 'import' &&
+          connectors.app(props.appSlug)?.importConnectable
+        )
       }
       loading={() => !connectors.ready() && !connectors.error()}
       icon={<ConnectorIcon appSlug={props.appSlug} class="size-3.5" />}
@@ -47,13 +54,17 @@ function ConnectCatalogApp(props: ConnectAppDecoratorProps) {
       onConnect={() => {
         if (inChat) {
           fireAndForget(
-            inChat.connect({ appSlug: props.appSlug, name: props.name }),
+            inChat.connect({
+              appSlug: props.appSlug,
+              name: props.name,
+              surface: props.surface,
+            }),
             'connect-app'
           );
           return;
         }
         // Integrations picks this up and starts connecting the app.
-        requestConnectApp(props.appSlug);
+        requestConnectApp(props.appSlug, undefined, props.surface);
         openAgentsPage(layout, 'connections');
       }}
     />

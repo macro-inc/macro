@@ -19,6 +19,7 @@ test('the session composer plus button lists connections and opens their setting
           mcp: true,
           api: true,
           importAvailable: false,
+          importConnectable: false,
         },
       ],
     })
