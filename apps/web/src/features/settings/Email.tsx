@@ -459,7 +459,7 @@ function BackfillProgressBar(props: { progress: BackfillProgress }) {
         <ArrowsClockwiseIcon class="size-3 shrink-0 animate-spin" />
         Backfilling…
       </span>
-      <div class="flex items-center gap-6 whitespace-nowrap text-xs text-ink-muted">
+      <div class="flex flex-wrap items-center gap-x-6 gap-y-1 text-xs text-ink-muted">
         <span>
           {props.progress.completed.toLocaleString()} of{' '}
           {props.progress.total.toLocaleString()} threads
@@ -539,6 +539,8 @@ function InboxRow(props: {
   onRemove: () => void;
   onTurnOffCalendar: () => void;
 }) {
+  const syncStatusShown = () =>
+    ENABLE_INBOX_SYNC_STATUS && !props.link.mailbox_issue;
   // Alone, the borderless Remove lines its label up with the text above it.
   const removeLeads = () => {
     const { link } = props;
@@ -606,47 +608,35 @@ function InboxRow(props: {
                   </span>
                 )}
               </Show>
+              {/* Live backfill progress (connection gateway) wins over the coarse
+                  sync_status while a backfill is actively running; it has its
+                  own line below. */}
               <Show
-                when={ENABLE_INBOX_SYNC_STATUS && !props.link.mailbox_issue}
+                when={
+                  syncStatusShown() &&
+                  !getBackfillProgress(props.link.id) &&
+                  props.link.sync_status !== SyncStatus.UP_TO_DATE
+                }
               >
-                <div class="min-h-5 empty:hidden">
-                  <Switch
-                    fallback={
-                      <Show
-                        when={props.link.sync_status !== SyncStatus.UP_TO_DATE}
-                      >
-                        <span
-                          class="flex min-h-5 items-center gap-1 text-xs"
-                          classList={{
-                            'text-failure': isSyncFailure(
-                              props.link.sync_status
-                            ),
-                            'text-ink-muted': !isSyncFailure(
-                              props.link.sync_status
-                            ),
-                          }}
-                        >
-                          <Show
-                            when={props.link.sync_status === SyncStatus.SYNCING}
-                          >
-                            <ArrowsClockwiseIcon class="size-3 animate-spin" />
-                          </Show>
-                          {syncStatusLabel(props.link.sync_status)}
-                        </span>
-                      </Show>
-                    }
-                  >
-                    {/* Live backfill progress (connection gateway) wins over the coarse
-                  sync_status while a backfill is actively running. */}
-                    <Match when={getBackfillProgress(props.link.id)}>
-                      {(progress) => (
-                        <BackfillProgressBar progress={progress()} />
-                      )}
-                    </Match>
-                  </Switch>
-                </div>
+                <span
+                  class="flex min-h-5 items-center gap-1 text-xs"
+                  classList={{
+                    'text-failure': isSyncFailure(props.link.sync_status),
+                    'text-ink-muted': !isSyncFailure(props.link.sync_status),
+                  }}
+                >
+                  <Show when={props.link.sync_status === SyncStatus.SYNCING}>
+                    <ArrowsClockwiseIcon class="size-3 animate-spin" />
+                  </Show>
+                  {syncStatusLabel(props.link.sync_status)}
+                </span>
               </Show>
             </div>
+            <Show
+              when={syncStatusShown() && getBackfillProgress(props.link.id)}
+            >
+              {(progress) => <BackfillProgressBar progress={progress()} />}
+            </Show>
           </div>
           <div class="flex max-w-full flex-wrap items-center gap-2 shrink-0">
             <Show
