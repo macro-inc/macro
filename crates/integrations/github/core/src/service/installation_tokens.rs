@@ -20,6 +20,7 @@
 //! minting a token needs a database handle and an HTTP client, and a caller
 //! that only wants a token should not have to construct the rest.
 
+use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
 use std::sync::{Mutex, PoisonError};
 
@@ -55,24 +56,24 @@ const TOKEN_CACHE_CAPACITY: NonZeroUsize = NonZeroUsize::new(1024).expect("non-z
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 struct TokenScope {
     installation: u64,
-    /// `owner/name`, lowercased: GitHub repository names are case-insensitive.
+    /// Lowercased: GitHub owner and repository names are ASCII and case-insensitive.
+    owner: String,
     repository: String,
-    /// Sorted, so the order a caller lists them in does not matter.
-    permissions: Vec<(String, String)>,
+    /// Permission name to level, collapsed exactly as the mint request collapses them (a name
+    /// listed twice keeps its last level), so a key always names the access its token has.
+    permissions: BTreeMap<String, String>,
 }
 
 impl TokenScope {
     fn new(installation: u64, owner: &str, repository: &str, permissions: &[(&str, &str)]) -> Self {
-        let mut permissions: Vec<_> = permissions
-            .iter()
-            .map(|(permission, level)| ((*permission).to_owned(), (*level).to_owned()))
-            .collect();
-        permissions.sort();
-        permissions.dedup();
         Self {
             installation,
-            repository: format!("{owner}/{repository}").to_lowercase(),
-            permissions,
+            owner: owner.to_ascii_lowercase(),
+            repository: repository.to_ascii_lowercase(),
+            permissions: permissions
+                .iter()
+                .map(|(permission, level)| ((*permission).to_owned(), (*level).to_owned()))
+                .collect(),
         }
     }
 }
@@ -89,7 +90,14 @@ pub struct InstallationTokenService<Installations, Client> {
     client: Client,
     /// Tokens kept for their lifetime, when enabled with
     /// [`InstallationTokenService::with_token_cache`].
-    tokens: Option<Mutex<LruCache<TokenScope, CachedToken>>>,
+    tokens: Option<TokenCache>,
+}
+
+/// Minted tokens by scope, and a lock so concurrent misses (a page loading its images at once)
+/// mint once instead of once each.
+struct TokenCache {
+    tokens: Mutex<LruCache<TokenScope, CachedToken>>,
+    minting: tokio::sync::Mutex<()>,
 }
 
 impl<Installations, Client> InstallationTokenService<Installations, Client>
@@ -115,7 +123,10 @@ where
     /// Reuse a minted token for its lifetime, in memory, for the same installation, repository
     /// and permissions. The user's claim on the installation is still checked on every call.
     pub fn with_token_cache(mut self) -> Self {
-        self.tokens = Some(Mutex::new(LruCache::new(TOKEN_CACHE_CAPACITY)));
+        self.tokens = Some(TokenCache {
+            tokens: Mutex::new(LruCache::new(TOKEN_CACHE_CAPACITY)),
+            minting: tokio::sync::Mutex::new(()),
+        });
         self
     }
 
@@ -152,7 +163,7 @@ where
         self.ensure_reachable(macro_user_id, installation).await?;
 
         let span = tracing::Span::current();
-        let Some(tokens) = &self.tokens else {
+        let Some(cache) = &self.tokens else {
             span.record("token_cache", "off");
             return self
                 .client
@@ -165,12 +176,18 @@ where
                 .await;
         };
         let scope = TokenScope::new(installation, owner, repository, permissions);
-        let now = Utc::now();
-        if let Some(token) = cached_token(tokens, &scope, now) {
+        if let Some(token) = cached_token(&cache.tokens, &scope, Utc::now()) {
+            span.record("token_cache", "hit");
+            return Ok(token);
+        }
+        // Whoever held the lock may have minted this scope's token meanwhile.
+        let _minting = cache.minting.lock().await;
+        if let Some(token) = cached_token(&cache.tokens, &scope, Utc::now()) {
             span.record("token_cache", "hit");
             return Ok(token);
         }
         span.record("token_cache", "miss");
+        let now = Utc::now();
 
         let token = self
             .client
@@ -178,13 +195,17 @@ where
             .await?;
         match token.expires_at() {
             Ok(expires_at) if expires_at - TOKEN_REFRESH_MARGIN > now => {
-                tokens.lock().unwrap_or_else(PoisonError::into_inner).put(
-                    scope,
-                    CachedToken {
-                        token: token.clone(),
-                        refresh_at: expires_at - TOKEN_REFRESH_MARGIN,
-                    },
-                );
+                cache
+                    .tokens
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .put(
+                        scope,
+                        CachedToken {
+                            token: token.clone(),
+                            refresh_at: expires_at - TOKEN_REFRESH_MARGIN,
+                        },
+                    );
             }
             // Too close to expiry to reuse, or an expiry we cannot read: use it once.
             Ok(_) => {}
