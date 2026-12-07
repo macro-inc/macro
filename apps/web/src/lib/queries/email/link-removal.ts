@@ -3,6 +3,7 @@ import type {
   ListLinksResponse,
 } from '@service-email/generated/schemas';
 import type { QueryClient } from '@tanstack/solid-query';
+import { createSignal } from 'solid-js';
 import type { QueryAccount } from '../auth/account-scope';
 
 // A server that predates `removing` omits it, which reads as not removing.
@@ -14,8 +15,40 @@ export function usableLinks(links: readonly EmailLink[]): EmailLink[] {
 // broadcast: observing another tab's removal never opts this tab into its toast.
 const pendingRemovals = new WeakMap<
   QueryClient,
-  Map<string, { account: QueryAccount; link: EmailLink }>
+  Map<string, { account: QueryAccount; link: EmailLink; announced: boolean }>
 >();
+const [removalVersion, setRemovalVersion] = createSignal(0);
+
+export function confirmedInboxRemovalIds(
+  client: QueryClient,
+  account: QueryAccount | undefined
+): ReadonlySet<string> {
+  removalVersion();
+  return new Set(
+    [...(pendingRemovals.get(client)?.entries() ?? [])]
+      .filter(
+        ([, removal]) =>
+          removal.account.userId === account?.userId &&
+          removal.account.session === account?.session
+      )
+      .map(([id]) => id)
+  );
+}
+
+/** Older servers omit removal state; keep successful disconnects disabled locally. */
+export function withConfirmedInboxRemovals(
+  client: QueryClient,
+  account: QueryAccount,
+  response: ListLinksResponse
+): ListLinksResponse {
+  const confirmed = confirmedInboxRemovalIds(client, account);
+  return {
+    ...response,
+    links: response.links.map((link) =>
+      confirmed.has(link.id) ? { ...link, removing: true } : link
+    ),
+  };
+}
 
 export function rememberInboxRemoval(
   client: QueryClient,
@@ -28,11 +61,13 @@ export function rememberInboxRemoval(
     pending = new Map();
     pendingRemovals.set(client, pending);
   }
-  pending.set(link.id, { account, link });
+  pending.set(link.id, { account, link, announced: false });
+  setRemovalVersion((version) => version + 1);
 }
 
 export function forgetInboxRemovals(client: QueryClient): void {
-  pendingRemovals.delete(client);
+  if (pendingRemovals.delete(client))
+    setRemovalVersion((version) => version + 1);
 }
 
 /** Consume only this tab's completed removals, once, in the initiating session. */
@@ -51,8 +86,11 @@ export function finishedRemovals(
       removal.account.session !== account.session
     ) {
       pending.delete(id);
-    } else if (!listed.has(id)) {
-      pending.delete(id);
+      setRemovalVersion((version) => version + 1);
+    } else if (!listed.has(id) && !removal.announced) {
+      // Keep the mark for this session: an older cached catalog must not offer
+      // the inbox again after the authoritative list confirms it is gone.
+      removal.announced = true;
       finished.push(removal.link);
     }
   }

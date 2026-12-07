@@ -2,7 +2,7 @@ import {
   TurnOffCalendarDialog,
   type TurnOffCalendarTarget,
 } from '@app/features/calendar/components/TurnOffCalendarDialog';
-import { formatLocale } from '@app/lib/i18n';
+import { formatLocale, t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import {
   ENABLE_INBOX_RESYNC,
@@ -166,11 +166,7 @@ export function EmailCard(props: { class?: string } = {}) {
     const target = removeTarget();
     if (!target) return;
     setRemoveTarget(null);
-    removeInboxMutation.mutate(target.id, {
-      onSuccess: () => {
-        if (!target.isOwn) toast.success('Inbox removed');
-      },
-    });
+    removeInboxMutation.mutate(target.id);
   };
 
   return (
@@ -625,7 +621,7 @@ function InboxRow(props: {
                   class="flex min-h-5 items-center gap-1 text-xs text-ink-muted"
                 >
                   <ArrowsClockwiseIcon class="size-3 animate-spin" />
-                  Removing…
+                  {t('emailAccounts.removing')}
                 </span>
               </Show>
               {/* Live backfill progress (connection gateway) wins over the coarse

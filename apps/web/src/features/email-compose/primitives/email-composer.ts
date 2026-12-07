@@ -1064,6 +1064,9 @@ export function createEmailComposer(props: EmailComposerOptions) {
           }
         }
       }
+      // An inbox can leave the usable catalog while persistence is pending.
+      // Never let a missing sender become the delivery adapter's default inbox.
+      if (activeInboxId() !== currentLink.id) return;
       // Already sent from another device: the composer was reset mid-save.
       if (session.isStale(epochBeforeSave)) return;
       const expectedLocalVersion = props.delivery.queueActive?.(activeInboxId())
@@ -1133,7 +1136,7 @@ export function createEmailComposer(props: EmailComposerOptions) {
           restoreBodyText: restoration?.bodyText,
           restoreBodyMacro: restoreMacro,
           message: {
-            sender_email: form.senderEmail() ?? link()?.email_address,
+            sender_email: form.senderEmail() ?? currentLink.email_address,
             to: convertToContactInfoArray(recipients.to),
             cc:
               recipients.cc.length > 0
@@ -1153,7 +1156,7 @@ export function createEmailComposer(props: EmailComposerOptions) {
             include_signature: includeSignature() ? undefined : false,
             draft_generation: draftGeneration(),
           },
-          inboxId: activeInboxId(),
+          inboxId: currentLink.id,
         });
 
         if (

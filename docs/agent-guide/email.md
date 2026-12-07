@@ -168,6 +168,10 @@ and other inbox pickers exclude it. Only the tab that successfully started the
 removal shows the completion toast, once; other tabs update their lists silently.
 Reloading that tab or changing sign-in drops the pending notice. Removing a
 delegated inbox still drops its row and shows its immediate confirmation.
+In the initiating session, a successful owned removal stays disabled even if
+an older server or cached catalog does not yet report its removal state. If
+the sender disappears while Send is saving the draft, the composer preserves
+the text and stops that send; it never substitutes another connected inbox.
 
 Each inbox row shows import progress and **Reconnect** when sign-in is needed;
 a delegate of an IMAP inbox sees **Ask the inbox owner to reconnect.** instead,

@@ -29,6 +29,7 @@ import {
   finishedRemovals,
   rememberInboxRemoval,
   usableLinks,
+  withConfirmedInboxRemovals,
   withInboxRemoved,
 } from './link-removal';
 import { refreshMailAccounts } from './mail-accounts';
@@ -106,7 +107,7 @@ export function emailLinksQueryOptions(
       signal.throwIfAborted();
       assertQueryAccount(account);
       announceFinishedRemovals(account, links);
-      return links;
+      return withConfirmedInboxRemovals(queryClient, account, links);
     },
     enabled: !!account && enabled,
     staleTime: LINK_STALE_TIME,
@@ -399,7 +400,13 @@ export function useRemoveInboxMutation(callbacks?: RemoveInboxCallbacks) {
           const removed = result?.previousLinks?.links.find(
             (link) => link.id === linkId
           );
-          if (removed) rememberInboxRemoval(queryClient, owner, removed);
+          if (removed) {
+            if (removed.macro_id === owner.userId) {
+              rememberInboxRemoval(queryClient, owner, removed);
+            } else {
+              toast.success('Inbox removed');
+            }
+          }
           // The server now reports an owned inbox as removing until its
           // teardown finishes, and a delegated one as gone. Reading it again
           // also moves the GraphQL account catalog (Mail's account list and
@@ -423,7 +430,11 @@ export function useRemoveInboxMutation(callbacks?: RemoveInboxCallbacks) {
           if (result?.previousLinks && isCurrentQueryAccount(owner)) {
             queryClient.setQueryData(
               emailKeys.links(owner.userId).queryKey,
-              result.previousLinks
+              withConfirmedInboxRemovals(
+                queryClient,
+                owner,
+                result.previousLinks
+              )
             );
           }
         },

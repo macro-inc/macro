@@ -1,3 +1,4 @@
+import { $getRoot } from 'lexical';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { message } from '../../email-message/tests/messages';
@@ -47,6 +48,67 @@ describe('standalone compose controller', () => {
           expect.objectContaining({ inboxId: expectedId })
         );
       } finally {
+        root.dispose();
+      }
+    }
+  );
+
+  it.each([true, false])(
+    'stops an in-flight send when its inbox disappears (explicit: %s)',
+    async (explicit) => {
+      const context = createComposeContext();
+      const inbox = {
+        id: 'inbox',
+        email_address: 'me@example.com',
+        settings: {},
+      };
+      const other = {
+        id: 'work',
+        email_address: 'work@example.com',
+        settings: {},
+      };
+      const [inboxes, setInboxes] = createSignal([inbox, other]);
+      context.accounts.inboxes = inboxes;
+      context.accounts.primaryId = () => inboxes()[0]?.id;
+      const saved =
+        Promise.withResolvers<
+          Awaited<ReturnType<typeof context.drafts.saveDraft>>
+        >();
+      vi.mocked(context.drafts.saveDraft).mockReturnValue(saved.promise);
+      const root = mountEmailComposer(context, undefined, {
+        initialInboxId: explicit ? 'inbox' : undefined,
+      });
+      try {
+        root.edit('Keep this authored message');
+        root.state.context.onSend();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(context.drafts.saveDraft).toHaveBeenCalled();
+        setInboxes([other]);
+        saved.resolve({
+          draftId: 'saved-draft',
+          threadId: 'saved-thread',
+          inboxId: 'inbox',
+        });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(context.delivery.sendMessage).not.toHaveBeenCalled();
+        expect(
+          root.editor.getEditorState().read(() => $getRoot().getTextContent())
+        ).toBe('Keep this authored message');
+
+        // The refused attempt did not complete or clear the composer.
+        setInboxes([inbox, other]);
+        root.state.context.onSend();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(context.delivery.sendMessage).toHaveBeenCalledOnce();
+        expect(context.delivery.sendMessage).toHaveBeenCalledWith(
+          expect.objectContaining({ inboxId: 'inbox' })
+        );
+      } finally {
+        saved.resolve({
+          draftId: 'saved-draft',
+          threadId: 'saved-thread',
+          inboxId: 'inbox',
+        });
         root.dispose();
       }
     }

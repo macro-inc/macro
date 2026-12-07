@@ -1,11 +1,14 @@
 import type { Link as EmailLink } from '@service-email/generated/schemas';
 import { QueryClient } from '@tanstack/solid-query';
+import { createMemo, createRoot } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import {
+  confirmedInboxRemovalIds,
   finishedRemovals,
   forgetInboxRemovals,
   rememberInboxRemoval,
   usableLinks,
+  withConfirmedInboxRemovals,
   withInboxRemoved,
 } from './link-removal';
 
@@ -35,6 +38,66 @@ describe('usableLinks', () => {
     expect(
       ids(usableLinks([link('a'), link('b', { removing: false })]))
     ).toEqual(['a', 'b']);
+  });
+});
+
+describe('confirmed removal state', () => {
+  const account = { userId: VIEWER, session: 1 };
+
+  it('survives old-server refetches and stale catalogs after completion', () => {
+    const client = new QueryClient();
+    const inbox = link('a');
+    const oldServer = { links: [inbox, link('b')] };
+    rememberInboxRemoval(client, account, inbox);
+    for (let read = 0; read < 2; read++) {
+      const response = withConfirmedInboxRemovals(client, account, oldServer);
+      expect(response.links[0].removing).toBe(true);
+      expect(response.links[1].removing).toBeUndefined();
+      expect(ids(usableLinks(response.links))).toEqual(['b']);
+    }
+    expect(finishedRemovals(client, account, { links: [] })).toEqual([inbox]);
+    expect(
+      withConfirmedInboxRemovals(client, account, oldServer).links[0].removing
+    ).toBe(true);
+    expect(finishedRemovals(client, account, { links: [] })).toEqual([]);
+    expect(oldServer.links[0].removing).toBeUndefined();
+    expect(confirmedInboxRemovalIds(new QueryClient(), account).size).toBe(0);
+    expect(
+      confirmedInboxRemovalIds(client, { ...account, session: 2 }).size
+    ).toBe(0);
+  });
+
+  it('updates a mounted catalog projection and clears it when the session resets', () => {
+    const client = new QueryClient();
+    const root = createRoot((dispose) => ({
+      dispose,
+      removing: createMemo(() =>
+        confirmedInboxRemovalIds(client, account).has('a')
+      ),
+    }));
+    try {
+      expect(root.removing()).toBe(false);
+      rememberInboxRemoval(client, account, link('a'));
+      expect(root.removing()).toBe(true);
+      forgetInboxRemovals(client);
+      expect(root.removing()).toBe(false);
+    } finally {
+      root.dispose();
+    }
+  });
+
+  it('preserves a concurrent successful removal when restoring an earlier failed-removal snapshot', () => {
+    const client = new QueryClient();
+    const beforeEitherRemoval = { links: [link('failed'), link('succeeded')] };
+    rememberInboxRemoval(client, account, beforeEitherRemoval.links[1]);
+    const restored = withConfirmedInboxRemovals(
+      client,
+      account,
+      beforeEitherRemoval
+    );
+    expect(ids(usableLinks(restored.links))).toEqual(['failed']);
+    expect(restored.links[1].removing).toBe(true);
+    expect(beforeEitherRemoval.links[1].removing).toBeUndefined();
   });
 });
 

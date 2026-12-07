@@ -3,8 +3,11 @@ import { type Span, Telemetry } from '@macro-inc/observability';
 import { MailAccountsDocument } from '@service-storage/graphql/generated/graphql';
 import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import { createRequest } from '@urql/core';
-import type { Accessor } from 'solid-js';
+import { type Accessor, createMemo } from 'solid-js';
 import { createLiveQuery } from '../../graphql-cache/solid/create-live-query';
+import { useQueryAccount } from '../auth/use-query-account';
+import { queryClient } from '../client';
+import { confirmedInboxRemovalIds } from './link-removal';
 
 /** Reconcile account edits with mounted composers and the durable catalog. */
 export function refreshMailAccounts(parentSpan?: Span): Promise<void> {
@@ -53,6 +56,7 @@ export function refreshMailAccounts(parentSpan?: Span): Promise<void> {
  * An inbox being removed is not in `links`, so nothing sends from or picks it;
  * `removing` lists it for account lists that show its removal. */
 export function useMailAccountsQuery(enabled: Accessor<boolean> = () => true) {
+  const account = useQueryAccount();
   const query = createLiveQuery(
     MailAccountsDocument,
     () => ({}),
@@ -60,52 +64,64 @@ export function useMailAccountsQuery(enabled: Accessor<boolean> = () => true) {
       enabled: enabled(),
       client: getGraphqlSoupClient(),
       requestPolicy: 'cache-and-network' as const,
-      select: (data) => ({
-        removing: data.user.emailLinks
-          .filter((link) => link.syncStatus === 'REMOVING')
-          .map((link) => ({
-            id: link.id,
-            email_address: link.emailAddress,
-            photo_url: link.photoUrl,
-          })),
-        links: data.user.emailLinks
-          .filter((link) => link.syncStatus !== 'REMOVING')
-          .map((link) => ({
-            id: link.id,
-            email_address: link.emailAddress,
-            provider: link.provider,
-            photo_url: link.photoUrl,
-            macro_id: link.macroId,
-            is_primary: link.isPrimary,
-            needs_reauth: link.needsReauth,
-            draft_is_signal: link.draftIsSignal,
-            sender_name: link.senderName ?? undefined,
-            sendAs:
-              link.sendAs?.map((sender) => ({
-                email_address: sender.emailAddress,
-                displayName: sender.displayName ?? undefined,
-              })) ?? null,
-            settings: {
-              signature: link.settings.signature,
-              signature_on_replies_forwards:
-                link.settings.signatureOnRepliesForwards,
-            },
-          })),
-      }),
+      select: (data) => data.user.emailLinks,
     })
   );
+  // Local confirmation must also hide an inbox when an older server or cached
+  // catalog still reports it as usable. This projection adds no cache reads.
+  const data = createMemo(() => {
+    const links = query.data;
+    if (!links) return undefined;
+    const confirmed = confirmedInboxRemovalIds(queryClient, account());
+    return {
+      removing: links
+        .filter(
+          (link) => link.syncStatus === 'REMOVING' || confirmed.has(link.id)
+        )
+        .map((link) => ({
+          id: link.id,
+          email_address: link.emailAddress,
+          photo_url: link.photoUrl,
+        })),
+      links: links
+        .filter(
+          (link) => link.syncStatus !== 'REMOVING' && !confirmed.has(link.id)
+        )
+        .map((link) => ({
+          id: link.id,
+          email_address: link.emailAddress,
+          provider: link.provider,
+          photo_url: link.photoUrl,
+          macro_id: link.macroId,
+          is_primary: link.isPrimary,
+          needs_reauth: link.needsReauth,
+          draft_is_signal: link.draftIsSignal,
+          sender_name: link.senderName ?? undefined,
+          sendAs:
+            link.sendAs?.map((sender) => ({
+              email_address: sender.emailAddress,
+              displayName: sender.displayName ?? undefined,
+            })) ?? null,
+          settings: {
+            signature: link.settings.signature,
+            signature_on_replies_forwards:
+              link.settings.signatureOnRepliesForwards,
+          },
+        })),
+    };
+  });
   return {
     get isPending() {
-      return !query.data && query.isLoading;
+      return !data() && query.isLoading;
     },
     get isError() {
-      return !query.data && !!query.error;
+      return !data() && !!query.error;
     },
     get isSuccess() {
-      return !!query.data;
+      return !!data();
     },
     get data() {
-      return query.data;
+      return data();
     },
   };
 }

@@ -17,6 +17,8 @@ paths:
   - ".sqlx/query-f5e6cf03b9244793f0ad2e6fb1d13491e4fa0bcfafd2bdcf6ccbb65cd01b128c.json"
   - "apps/docs/product/email.mdx"
   - "apps/web/src/features/email-compose/browser-test/sender-adapters.tsx"
+  - "apps/web/src/features/email-compose/primitives/email-composer.test.ts"
+  - "apps/web/src/features/email-compose/primitives/email-composer.ts"
   - "apps/web/src/features/email-compose/queries/inbox-source.test.ts"
   - "apps/web/src/features/email-view/components/EmailInboxSelector.tsx"
   - "apps/web/src/features/settings/Email.tsx"
@@ -74,7 +76,7 @@ The server records a removal (`disconnect_requested_at`, then `deleting_at`) and
 
 ## Fix
 
-The domain derives `Removing` first from either timestamp. REST `/email/links` adds `removing: bool` (keeping `sync_status: INACTIVE` for released clients), and GraphQL `syncStatus` gains `REMOVING`. The web's links and Mail account queries leave removing inboxes out of every picker by default. Settings and Mail's account switcher list them as "Removing…" with no actions, and only the tab that successfully started an owned removal announces when that inbox leaves the list. Pending notices stay in that tab’s query-client memory and are cleared on sign-in changes.
+The domain derives `Removing` first from either timestamp. REST `/email/links` adds `removing: bool` (keeping `sync_status: INACTIVE` for released clients), and GraphQL `syncStatus` gains `REMOVING`. The web's links and Mail account queries leave removing inboxes out of every picker by default. Settings and Mail's account switcher list them as "Removing…" with no actions, and only the tab that successfully started an owned removal announces when that inbox leaves the list. Pending notices and confirmed removal state stay in that tab’s query-client memory and are cleared on sign-in changes. The confirmation also keeps older server responses and stale catalogs from offering the inbox again. A send rechecks its captured inbox after saving, so removal during persistence cannot route it through another inbox. Delegated removals announce success from the mutation lifecycle even if Settings unmounts.
 
 ## How it was found
 
@@ -82,7 +84,7 @@ A user report of a disconnect that seemed not to take effect, then code reading 
 
 ## Prevention
 
-`link-removal.test.ts` covers the helpers the links read and the remove mutation use (own inbox marked removing, shared inbox dropped, removing inboxes left out of usable links, which inboxes finished removing, and completion notices confined to the initiating tab and session); a local stack walk covered their wiring in Settings and Mail; `email/email_db_client/src/links/get/test.rs` and `email/email/outbound/src/email_pg_repo/test/link.rs` cover both inbox reads reporting removal from disconnect through deletion; `email/email/core/src/models/link/test.rs` covers the status precedence.
+`link-removal.test.ts` covers own and delegated removals, old-server refetches, reactive confirmation state, and completion notices confined to the initiating tab and session. `email-composer.test.ts` removes an explicit or implicit sender while persistence is pending, checks that nothing sends and text survives, then verifies a retry. A local stack walk covered Settings and Mail; `email/email_db_client/src/links/get/test.rs` and `email/email/outbound/src/email_pg_repo/test/link.rs` cover both inbox reads reporting removal from disconnect through deletion; `email/email/core/src/models/link/test.rs` covers the status precedence.
 
 ## Prior art
 
