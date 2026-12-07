@@ -32,3 +32,21 @@ test('a solver names why by key, in place of the outcome’s own', () => {
     )
   ).toBe(true);
 });
+
+test('with tries left, a check that may clear on a fresh challenge is tried again; one no solver takes, or a spent cap, goes to a person at once', () => {
+  expect(nextStep({ outcome: 'stillChallenged' }, 2)).toBe(
+    'The solver could not clear this check. Try it again yourself: reload the page for a fresh check, then call solveCaptcha again (2 more tries for this page). Only once none are left, hand it to your owner.'
+  );
+  expect(nextStep({ outcome: 'injected' }, 1)).toContain(
+    'reload the page for a fresh check and call solveCaptcha again (1 more try for this page)'
+  );
+  for (const outcome of [
+    { outcome: 'unsupported', provider: 'hcaptcha' },
+    { outcome: 'budgetExceeded', limit: 'daily' },
+    { outcome: 'tooManyTries' },
+  ] as const)
+    expect(nextStep(outcome, 2)).toBe(nextStep(outcome));
+  expect(nextStep({ outcome: 'stillChallenged' })).toContain(
+    'unless your owner asks you to try again'
+  );
+});

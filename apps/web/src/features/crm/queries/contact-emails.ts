@@ -25,7 +25,8 @@ export function useContactEmailsQuery(
   emails: Accessor<string[]>,
   view: Accessor<EmailView>,
   signalView: Accessor<EmailSignalView>,
-  primaryLinkId: Accessor<string | undefined>
+  primaryLinkId: Accessor<string | undefined>,
+  pageSize?: number
 ) {
   return createQuery(
     () =>
@@ -33,6 +34,7 @@ export function useContactEmailsQuery(
         view: view(),
         signalView: signalView(),
         primaryLinkId: primaryLinkId(),
+        pageSize,
       }),
     () => ({
       enabled: emails().length > 0 && (view() !== 'me' || !!primaryLinkId()),

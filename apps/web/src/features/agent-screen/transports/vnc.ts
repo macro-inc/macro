@@ -6,7 +6,7 @@ import {
   sendControl,
   waitForOpen,
 } from './control';
-import { encodeInput } from './rfb-input';
+import { encodeInput, fromGuestClipboard } from './rfb-input';
 import type {
   ScreenEndReason,
   ScreenSession,
@@ -295,6 +295,10 @@ async function connectVnc(
         const width = frameSide(message.width);
         const height = frameSide(message.height);
         if (width && height) handlers.onFrameSize({ width, height });
+      } else if (message.type === 'clipboard') {
+        // The frame decodes guest bytes: take only what a clipboard can be.
+        const text = fromGuestClipboard(message.text);
+        if (text !== undefined) handlers.onClipboard(text);
       } else if (message.type === 'snapshot') {
         const bitmap = message.bitmap ?? undefined;
         // Too late: the loupe moved on; free the pixels.

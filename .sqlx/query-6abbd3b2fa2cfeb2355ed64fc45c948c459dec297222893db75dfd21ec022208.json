@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH removed AS (\n                       DELETE FROM user_agent_session_notification_setting\n                       WHERE user_id = $1 AND session_id = $2\n                   )\n                   SELECT EXISTS (\n                       SELECT 1 FROM agent_session WHERE id = $2\n                   ) AS \"exists!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "6abbd3b2fa2cfeb2355ed64fc45c948c459dec297222893db75dfd21ec022208"
+}

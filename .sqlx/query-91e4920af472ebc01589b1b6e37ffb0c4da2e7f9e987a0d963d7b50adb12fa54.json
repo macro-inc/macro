@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH reserved AS (\n            INSERT INTO crm_import_requests (team_id, request_id, kind, record_id)\n            VALUES ($1, $2, $3, $4)\n            ON CONFLICT (team_id, request_id) DO NOTHING\n            RETURNING kind, record_id, made_at, completed_at\n        )\n        SELECT kind AS \"kind!\", record_id AS \"record_id!\",\n               made_at IS NOT NULL AS \"made!\", completed_at IS NOT NULL AS \"completed!\"\n        FROM reserved\n        UNION ALL\n        SELECT kind, record_id, made_at IS NOT NULL, completed_at IS NOT NULL\n        FROM crm_import_requests\n        WHERE team_id = $1 AND request_id = $2\n        LIMIT 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "kind!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "record_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "made!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "completed!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "91e4920af472ebc01589b1b6e37ffb0c4da2e7f9e987a0d963d7b50adb12fa54"
+}

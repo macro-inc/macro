@@ -9,7 +9,7 @@ import { createSignal } from 'solid-js';
 
 /** Copy / Convert to text / Delete, behind a `⋯` trigger. */
 export function PasteActionsMenu(props: {
-  onCopy: () => void;
+  onCopy: () => Promise<boolean>;
   onConvertToText: () => void;
   onDelete: () => void;
   class?: string;
@@ -25,10 +25,12 @@ export function PasteActionsMenu(props: {
         </Dropdown.Trigger>
         <Dropdown.Content mount={portalMount()}>
           <Dropdown.Group>
-            <Dropdown.Item onSelect={props.onCopy}>
-              <Copy class="size-4 shrink-0" />
+            <Dropdown.CopyItem
+              icon={<Copy class="size-4 shrink-0" />}
+              onCopy={props.onCopy}
+            >
               <span class="flex-1 truncate">Copy</span>
-            </Dropdown.Item>
+            </Dropdown.CopyItem>
             <Dropdown.Item onSelect={props.onConvertToText}>
               <TextT class="size-4 shrink-0" />
               <span class="flex-1 truncate">Convert to text</span>

@@ -31,13 +31,13 @@ use std::{
     sync::{Arc, Mutex},
 };
 
-use ai_billing::DisabledAiAdmissionService;
-use ai_usage::{UsageAmount, UsageEvent, UsageRecorder};
+use ai_billing_core::DisabledAiAdmissionService;
 use axum::{Json, Router, extract::State, routing::get};
 use clap::Parser;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use serde_json::{Value, json};
 use uuid::Uuid;
+use {ai_usage_core::UsageAmount, ai_usage_core::UsageEvent, ai_usage_core::UsageRecorder};
 
 use crate::anthropic_gateway::brain::{
     BrainAccess, BrainAuthenticator, BrainCaller, BrainLookup, BrainRollout,
@@ -90,6 +90,7 @@ impl BrainAuthenticator for BenchAuthenticator {
             Ok(known.then(|| BrainCaller {
                 user_id: self.agent.clone(),
                 team_id: BENCH_TEAM,
+                payer: self.agent.clone(),
             }))
         })
     }
@@ -176,13 +177,15 @@ async fn serve() -> anyhow::Result<()> {
         }),
         rollout: BrainRollout::always_on(),
         admission: Arc::new(DisabledAiAdmissionService),
+        // Admission is off here, so nothing is refused for credits.
+        credit_pauses: Arc::new(NeverOutOfCredits),
     };
     let recorder = Arc::new(BenchUsage::default());
 
     let capsolver_key = CapsolverApiKey::new()?;
     let capsolver = captcha_gateway::Capsolver::new(
         capsolver_key.as_ref(),
-        macro_service_urls::CapsolverApiUrl::new()?.as_str(),
+        service_urls::CapsolverApiUrl::new()?.as_str(),
     )?;
     let firework_key = FireworkApiKey::new()?;
     let run_limits = solver_runs::RunLimits::default();
@@ -190,6 +193,8 @@ async fn serve() -> anyhow::Result<()> {
     let captcha = captcha_gateway::CaptchaGateway::new(
         access.clone(),
         capsolver,
+        // The bench solves proxyless, as a deployment without a pool does.
+        Arc::new(captcha_gateway::NoPool),
         recorder.clone(),
         captcha_gateway::Ledgers {
             runs: runs.clone(),
@@ -209,15 +214,16 @@ async fn serve() -> anyhow::Result<()> {
     tracing::info!(openai = openai_key.is_some(), "brain bench OpenAI");
     let openai = openai_key
         .map(|key| {
-            anyhow::Ok(brain_gateway::inbound::axum_router::openai_router(
-                brain_gateway::domain::service::BrainGateway::new(
-                    brain_gateway::outbound::openai::OpenaiWire::new(
-                        brain_gateway::outbound::openai::OPENAI_API_URL,
+            anyhow::Ok(brain_gateway_inbound::axum_router::openai_router(
+                brain_gateway_core::service::BrainGateway::new(
+                    brain_gateway_outbound::openai::OpenaiWire::new(
+                        brain_gateway_outbound::openai::OPENAI_API_URL,
                         key,
                     )?,
                     crate::brain_gateways::AccessCallers(access.clone()),
-                    Arc::new(brain_gateway::domain::ports::NoScreenNotices),
+                    Arc::new(brain_gateway_core::ports::NoScreenNotices),
                     recorder.clone(),
+                    Arc::new(brain_gateway_core::ports::NoWakeStamps),
                     tokio_util::task::TaskTracker::new(),
                 ),
             ))
@@ -241,19 +247,20 @@ async fn serve() -> anyhow::Result<()> {
         gemini_4 = gemini_4_key.is_some(),
         "brain bench Gemini"
     );
-    let gemini_4_host = macro_service_urls::GoogleGenerativeAiApiUrl::dev();
+    let gemini_4_host = service_urls::GoogleGenerativeAiApiUrl::dev();
     let google = gemini_key
         .map(|key| {
-            anyhow::Ok(brain_gateway::inbound::axum_router::google_router(
-                brain_gateway::domain::service::BrainGateway::new(
-                    brain_gateway::outbound::google::GoogleWire::new(
-                        macro_service_urls::GoogleGenerativeAiApiUrl::new()?.as_str(),
+            anyhow::Ok(brain_gateway_inbound::axum_router::google_router(
+                brain_gateway_core::service::BrainGateway::new(
+                    brain_gateway_outbound::google::GoogleWire::new(
+                        service_urls::GoogleGenerativeAiApiUrl::new()?.as_str(),
                         key,
                         gemini_4_key.map(|key| (gemini_4_host.as_str(), key)),
                     )?,
                     crate::brain_gateways::AccessCallers(access.clone()),
-                    Arc::new(brain_gateway::domain::ports::NoScreenNotices),
+                    Arc::new(brain_gateway_core::ports::NoScreenNotices),
                     recorder.clone(),
+                    Arc::new(brain_gateway_core::ports::NoWakeStamps),
                     tokio_util::task::TaskTracker::new(),
                 ),
             ))
@@ -282,4 +289,19 @@ async fn serve() -> anyhow::Result<()> {
     tracing::info!(address = %listener.local_addr()?, "brain bench listening");
     axum::serve(listener, app).await?;
     Ok(())
+}
+
+/// The bench's admission is off, so no call is refused for credits and no
+/// teammate is ever paused.
+struct NeverOutOfCredits;
+
+impl crate::teammates::CreditPauseRecorder for NeverOutOfCredits {
+    fn out_of_credits<'a>(
+        &'a self,
+        _agent: &'a MacroUserIdStr<'static>,
+        _payer: &'a MacroUserIdStr<'static>,
+        _reason: ai_billing_core::DenyReason,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>> {
+        unreachable!("the bench's admission never refuses")
+    }
 }

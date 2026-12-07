@@ -1,0 +1,173 @@
+diff --git a/crates/agents/codex_cloud_agents/core/Cargo.toml b/crates/agents/codex_cloud_agents/core/Cargo.toml
+index 9eaa68178d6..618e5d23bd6 100644
+--- a/crates/agents/codex_cloud_agents/core/Cargo.toml
++++ b/crates/agents/codex_cloud_agents/core/Cargo.toml
+@@ -11,7 +11,7 @@ futures = { workspace = true }
+ rootcause = { workspace = true }
+ serde = { workspace = true }
+ serde_json = { workspace = true }
+-tokio = { workspace = true, features = ["signal", "time", "io-std", "io-util", "sync"] }
++tokio = { workspace = true, features = ["time", "sync"] }
+ uuid = { workspace = true }
+ zeroize = { workspace = true }
+ 
+diff --git a/crates/agents/codex_cloud_agents/core/src/acp_session.rs b/crates/agents/codex_cloud_agents/core/src/acp_session.rs
+index 7db1d5c6271..06d6ef9bfa6 100644
+--- a/crates/agents/codex_cloud_agents/core/src/acp_session.rs
++++ b/crates/agents/codex_cloud_agents/core/src/acp_session.rs
+@@ -59,6 +59,40 @@ pub trait SessionStore: Send + Sync {
+     /// Verify this attachment still owns its management generation before provider calls.
+     fn validate(&self) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
+ }
++/// A shared store is a store, so adapters can hand out one journal per session.
++impl<Store: SessionStore + ?Sized> SessionStore for std::sync::Arc<Store> {
++    fn load(
++        &self,
++        id: &str,
++    ) -> impl Future<Output = Result<Option<StoredSession>, rootcause::Report>> + Send {
++        (**self).load(id)
++    }
++    fn save(
++        &self,
++        id: &str,
++        state: &StoredSession,
++    ) -> impl Future<Output = Result<(), rootcause::Report>> + Send {
++        (**self).save(id, state)
++    }
++    fn read(
++        &self,
++        id: &str,
++    ) -> impl Future<Output = Result<Vec<JournalEntry>, rootcause::Report>> + Send {
++        (**self).read(id)
++    }
++    fn append(
++        &self,
++        id: &str,
++        expected: i64,
++        turn: Option<&TurnId>,
++        input: &JournalInput,
++    ) -> impl Future<Output = Result<JournalEntry, rootcause::Report>> + Send {
++        (**self).append(id, expected, turn, input)
++    }
++    fn validate(&self) -> impl Future<Output = Result<(), rootcause::Report>> + Send {
++        (**self).validate()
++    }
++}
+ /// Session event delivery implemented by the inbound connection.
+ pub trait SessionSink: Send + Sync {
+     /// Queue one ordered event; errors stop local observation.
+diff --git a/crates/agents/codex_cloud_agents/inbound/src/acp/snapshots/codex_cloud_agents__inbound__acp__test__completed_messages_ignore_unordered_deltas_and_repeated_completions.snap b/crates/agents/codex_cloud_agents/inbound/src/acp/snapshots/codex_cloud_agents_inbound__acp__test__completed_messages_ignore_unordered_deltas_and_repeated_completions.snap
+similarity index 81%
+rename from crates/agents/codex_cloud_agents/inbound/src/acp/snapshots/codex_cloud_agents__inbound__acp__test__completed_messages_ignore_unordered_deltas_and_repeated_completions.snap
+rename to crates/agents/codex_cloud_agents/inbound/src/acp/snapshots/codex_cloud_agents_inbound__acp__test__completed_messages_ignore_unordered_deltas_and_repeated_completions.snap
+index 982c18dcbfa..e63c3ea57f9 100644
+--- a/crates/agents/codex_cloud_agents/inbound/src/acp/snapshots/codex_cloud_agents__inbound__acp__test__completed_messages_ignore_unordered_deltas_and_repeated_completions.snap
++++ b/crates/agents/codex_cloud_agents/inbound/src/acp/snapshots/codex_cloud_agents_inbound__acp__test__completed_messages_ignore_unordered_deltas_and_repeated_completions.snap
+@@ -1,5 +1,5 @@
+ ---
+-source: crates/codex_cloud_agents/src/inbound/acp/test.rs
++source: crates/agents/codex_cloud_agents/inbound/src/acp/test.rs
+ expression: updates
+ ---
+ [
+diff --git a/crates/agents/codex_cloud_agents/inbound/src/acp/snapshots/codex_cloud_agents__inbound__acp__test__distinct_complete_messages_have_markdown_boundaries_and_reset_on_new_turn.snap b/crates/agents/codex_cloud_agents/inbound/src/acp/snapshots/codex_cloud_agents_inbound__acp__test__distinct_complete_messages_have_markdown_boundaries_and_reset_on_new_turn.snap
+similarity index 89%
+rename from crates/agents/codex_cloud_agents/inbound/src/acp/snapshots/codex_cloud_agents__inbound__acp__test__distinct_complete_messages_have_markdown_boundaries_and_reset_on_new_turn.snap
+rename to crates/agents/codex_cloud_agents/inbound/src/acp/snapshots/codex_cloud_agents_inbound__acp__test__distinct_complete_messages_have_markdown_boundaries_and_reset_on_new_turn.snap
+index f40f8ab0e82..5b0f249dcb0 100644
+--- a/crates/agents/codex_cloud_agents/inbound/src/acp/snapshots/codex_cloud_agents__inbound__acp__test__distinct_complete_messages_have_markdown_boundaries_and_reset_on_new_turn.snap
++++ b/crates/agents/codex_cloud_agents/inbound/src/acp/snapshots/codex_cloud_agents_inbound__acp__test__distinct_complete_messages_have_markdown_boundaries_and_reset_on_new_turn.snap
+@@ -1,5 +1,5 @@
+ ---
+-source: crates/codex_cloud_agents/src/inbound/acp/test.rs
++source: crates/agents/codex_cloud_agents/inbound/src/acp/test.rs
+ expression: updates
+ ---
+ [
+diff --git a/crates/agents/codex_cloud_agents/inbound/src/acp/snapshots/codex_cloud_agents__inbound__acp__test__reported_gitkeep_citation.snap b/crates/agents/codex_cloud_agents/inbound/src/acp/snapshots/codex_cloud_agents_inbound__acp__test__reported_gitkeep_citation.snap
+similarity index 91%
+rename from crates/agents/codex_cloud_agents/inbound/src/acp/snapshots/codex_cloud_agents__inbound__acp__test__reported_gitkeep_citation.snap
+rename to crates/agents/codex_cloud_agents/inbound/src/acp/snapshots/codex_cloud_agents_inbound__acp__test__reported_gitkeep_citation.snap
+index c398b5281fd..0f88e462df4 100644
+--- a/crates/agents/codex_cloud_agents/inbound/src/acp/snapshots/codex_cloud_agents__inbound__acp__test__reported_gitkeep_citation.snap
++++ b/crates/agents/codex_cloud_agents/inbound/src/acp/snapshots/codex_cloud_agents_inbound__acp__test__reported_gitkeep_citation.snap
+@@ -1,5 +1,5 @@
+ ---
+-source: crates/codex_cloud_agents/src/inbound/acp/test.rs
++source: crates/agents/codex_cloud_agents/inbound/src/acp/test.rs
+ expression: updates
+ ---
+ [
+diff --git a/crates/agents/codex_cloud_agents/outbound/src/postgres_journal.rs b/crates/agents/codex_cloud_agents/outbound/src/postgres_journal.rs
+index a6d3b799907..9e79d11c98e 100644
+--- a/crates/agents/codex_cloud_agents/outbound/src/postgres_journal.rs
++++ b/crates/agents/codex_cloud_agents/outbound/src/postgres_journal.rs
+@@ -5,7 +5,7 @@ use codex_cloud_agents_core::acp_session::{SessionStore, StoredSession};
+ use codex_cloud_agents_core::cloud::TurnId;
+ use codex_cloud_agents_core::journal::{JournalEntry, JournalInput};
+ use sqlx::PgPool;
+-use std::sync::{Arc, OnceLock};
++use std::sync::OnceLock;
+ 
+ /// Journal for one Macro session and one activated runtime attachment.
+ pub struct PgCodexJournal {
+@@ -75,7 +75,7 @@ impl PgCodexJournal {
+     }
+ }
+ 
+-impl SessionStore for Arc<PgCodexJournal> {
++impl SessionStore for PgCodexJournal {
+     async fn load(&self, id: &str) -> Result<Option<StoredSession>, rootcause::Report> {
+         self.check_id(id)?;
+         let mut tx = self.pool.begin().await.map_err(|e| rootcause::report!(e))?;
+diff --git a/crates/agents/codex_cloud_agents/outbound/src/postgres_journal/test.rs b/crates/agents/codex_cloud_agents/outbound/src/postgres_journal/test.rs
+index d9268a2e685..c9ec5435159 100644
+--- a/crates/agents/codex_cloud_agents/outbound/src/postgres_journal/test.rs
++++ b/crates/agents/codex_cloud_agents/outbound/src/postgres_journal/test.rs
+@@ -1,4 +1,5 @@
+ use super::*;
++use std::sync::Arc;
+ use uuid::Uuid;
+ 
+ /// CI clones every test database from a `template1` that already holds the macrodb
+diff --git a/crates/agents/codex_connection/core/Cargo.toml b/crates/agents/codex_connection/core/Cargo.toml
+index ecb334c4553..4587b90998f 100644
+--- a/crates/agents/codex_connection/core/Cargo.toml
++++ b/crates/agents/codex_connection/core/Cargo.toml
+@@ -8,7 +8,7 @@ publish = false
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ async-trait = { workspace = true }
+ chrono = { workspace = true }
+-codex_cloud_agents = { workspace = true }
++codex_cloud_agents_core = { workspace = true }
+ macro_user_id = { workspace = true }
+ serde = { workspace = true }
+ thiserror = { workspace = true }
+diff --git a/crates/agents/codex_connection/core/src/lib.rs b/crates/agents/codex_connection/core/src/lib.rs
+index 6365ad093c7..4538e95399e 100644
+--- a/crates/agents/codex_connection/core/src/lib.rs
++++ b/crates/agents/codex_connection/core/src/lib.rs
+@@ -5,8 +5,8 @@
+ 
+ use async_trait::async_trait;
+ use chrono::{DateTime, Utc};
+-use codex_cloud_agents::domain::cloud::CloudId;
+-use codex_cloud_agents::domain::{Credentials, Environment, Secret};
++use codex_cloud_agents_core::cloud::CloudId;
++use codex_cloud_agents_core::{Credentials, Environment, Secret};
+ use serde::{Deserialize, Serialize};
+ use uuid::Uuid;
+ 
+diff --git a/crates/agents/codex_connection/core/src/service.rs b/crates/agents/codex_connection/core/src/service.rs
+index 05b22de7903..542681849f5 100644
+--- a/crates/agents/codex_connection/core/src/service.rs
++++ b/crates/agents/codex_connection/core/src/service.rs
+@@ -1,7 +1,7 @@
+ //! Owner policy and device-flow orchestration over encrypted repository and OAuth ports.
+ 
+ use super::*;
+-use codex_cloud_agents::domain::{DeviceLogin, LoginPoll, OAuth};
++use codex_cloud_agents_core::{DeviceLogin, LoginPoll, OAuth};
+ use std::{sync::Arc, time::Duration};
+ 
+ /// Connection lifecycle implementation; only the composition root chooses adapters.

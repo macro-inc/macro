@@ -12,16 +12,24 @@ import { z } from 'zod';
 import { type Disk, readJson, writeJson } from '../../context/disk.ts';
 
 export const Receipt = z.object({
-  /** A top-level post or a thread reply, both confirmed by the message id Macro gave back; or a reaction. */
-  kind: z.enum(['post', 'reply', 'reaction']),
+  /**
+   * A top-level post or a thread reply, both confirmed by the message id
+   * Macro gave back; a reaction; an email sent or queued from the agent's
+   * own mailbox, in `emailChannel`; or an approval card asked in a
+   * conversation (`confirmWithPeople`).
+   */
+  kind: z.enum(['post', 'reply', 'reaction', 'email', 'approval']),
   channelId: z.string(),
-  /** The posted message's id, or the reacted-to message's. */
+  /** The posted message's id, the reacted-to message's, the email's (sent or queued), or the approval request's. */
   messageId: z.string(),
   /** The thread a reply went to. */
   root: z.string().optional(),
   at: z.string(),
 });
 export type Receipt = z.infer<typeof Receipt>;
+
+/** Where an email's receipt is filed: never a Macro channel id. */
+export const emailChannel = 'email';
 
 /** What a wake sent, by its receipts. */
 export type Delivery = 'posted' | 'reacted' | 'none';

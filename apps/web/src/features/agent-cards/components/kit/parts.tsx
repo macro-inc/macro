@@ -1,4 +1,6 @@
+import { t } from '@app/lib/i18n';
 import { Card, cn, Item } from '@ui';
+import { Skeleton as UiSkeleton } from '@ui/components/Skeleton';
 import type { ParentProps } from 'solid-js';
 
 const MONTHS = [
@@ -94,23 +96,31 @@ export function CardGroupHeader(props: ParentProps) {
 export function Skeleton(props: { width: string; height?: string }) {
   return (
     <span
-      class="skeleton-shimmer block rounded bg-skeleton"
+      class="block"
       style={{ width: props.width, height: props.height ?? '10px' }}
-    />
+    >
+      <UiSkeleton.Root label={t('common.loading')} class="size-full">
+        <UiSkeleton.Box radius="sm" class="size-full" />
+      </UiSkeleton.Root>
+    </span>
   );
 }
 
 /** A card's placeholder while its item loads: its media and two bars. */
 export function SkeletonSingle() {
   return (
-    <Card.Header class="flex-1 justify-center" aria-busy="true">
-      <Item class="gap-3 border-0 p-0">
-        <Item.Media class="skeleton-shimmer self-center bg-skeleton" />
-        <Item.Content class="gap-2">
-          <Skeleton width="62%" />
-          <Skeleton width="38%" height="8px" />
-        </Item.Content>
-      </Item>
+    <Card.Header class="flex-1 justify-center">
+      <UiSkeleton.Root label={t('common.loading')}>
+        <Item class="gap-3 border-0 p-0">
+          <Item.Media class="self-center">
+            <UiSkeleton.Box class="size-full" />
+          </Item.Media>
+          <Item.Content class="gap-2">
+            <Skeleton width="62%" />
+            <Skeleton width="38%" height="8px" />
+          </Item.Content>
+        </Item>
+      </UiSkeleton.Root>
     </Card.Header>
   );
 }

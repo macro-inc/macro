@@ -49,8 +49,10 @@ export function UnifiedModelTriggerContent() {
         <span class="min-w-0 truncate text-ink-muted">{label()}</span>
       </span>
       <Show when={showModel()}>
-        <span class="flex shrink-0 items-center gap-1 text-ink-extra-muted">
-          <span>{model()}</span>
+        {/* Takes only the width the agent's name leaves (no basis of its
+            own), so a long model never hides which agent runs the session. */}
+        <span class="flex min-w-0 flex-1 items-center gap-1 text-ink-extra-muted">
+          <span class="min-w-0 truncate">{model()}</span>
           <Show when={state.modelKept}>
             <PinFill class="size-3.5 shrink-0" />
           </Show>

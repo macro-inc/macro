@@ -12,6 +12,41 @@ afterEach(() => {
 });
 
 describe('CopyButton', () => {
+  it('announces a successful copy outside the button, keeping its name', async () => {
+    const copy = vi.fn().mockResolvedValue(true);
+    render(() => (
+      <CopyButton aria-label="Copy link" onClick={copy} icon={<svg />} />
+    ));
+    const button = screen.getByRole('button', { name: 'Copy link' });
+    fireEvent.click(button);
+    await Promise.resolve();
+    const status = document.querySelector('[data-copy-announcer]');
+    expect(status?.getAttribute('aria-live')).toBe('polite');
+    // Kobalte's modal dialogs leave live announcers exposed.
+    expect(status?.getAttribute('data-live-announcer')).toBe('true');
+    // Attached empty first, then written, so the first copy is spoken too.
+    expect(status?.textContent).toBe('');
+    await vi.advanceTimersByTimeAsync(100);
+    expect(status?.textContent).toBe('Copied');
+    expect(button.contains(status)).toBe(false);
+    expect(screen.getByRole('button', { name: 'Copy link' })).toBe(button);
+  });
+
+  it('announces nothing when the copy fails', async () => {
+    document.querySelector('[data-copy-announcer]')?.remove();
+    render(() => (
+      <CopyButton
+        aria-label="Copy link"
+        onClick={() => Promise.resolve(false)}
+        icon={<svg />}
+      />
+    ));
+    fireEvent.click(screen.getByRole('button', { name: 'Copy link' }));
+    await Promise.resolve();
+    await vi.advanceTimersByTimeAsync(100);
+    expect(document.querySelector('[data-copy-announcer]')).toBeNull();
+  });
+
   it('copies inside editor containers that stop native click propagation', async () => {
     const copy = vi.fn().mockResolvedValue(undefined);
     render(() => (

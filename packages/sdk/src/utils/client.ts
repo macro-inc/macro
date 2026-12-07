@@ -10,6 +10,7 @@ import { Sdk as NotificationSdk } from '../../generated/notification/sdk.gen';
 import { Sdk as PropertiesSdk } from '../../generated/properties/sdk.gen';
 import { Sdk as ScheduledActionSdk } from '../../generated/scheduled-action/sdk.gen';
 import { Sdk as SearchSdk } from '../../generated/search/sdk.gen';
+import { Sdk as StaticFilesSdk } from '../../generated/static-files/sdk.gen';
 import { createClient } from '../../generated/storage/client';
 import { Sdk as StorageSdk } from '../../generated/storage/sdk.gen';
 import type { Bot } from '../../generated/storage/types.gen';
@@ -25,7 +26,6 @@ import {
 } from '../config';
 import { BotsNamespace } from '../entities/bots/namespace';
 import { User } from '../entities/users/user';
-import { MacroEvents } from '../events/receiver';
 import { type LocalPortmap, resolveLocalPortmap } from '../local-portmap';
 import { observeSdk } from './activity';
 import { withSearchLimit } from './concurrency';
@@ -125,11 +125,17 @@ export class MacroClient {
 
   readonly storage: StorageSdk;
 
+  readonly staticFiles: StaticFilesSdk;
+
   readonly webAppUrl: string;
 
   readonly wsVerify?: string;
 
-  readonly events: MacroEvents;
+  /**
+   * Secret that verifies persisted webhook deliveries
+   * (`opts.webhookSecret` or `MACRO_WEBHOOK_SECRET`).
+   */
+  readonly webhookSecret?: string;
 
   /** Resolved authentication config (distinct from `auth`, the auth-service SDK). */
   readonly authConfig: MacroAuth;
@@ -248,13 +254,17 @@ export class MacroClient {
       'storage',
       opts.onRequest,
     );
+    this.staticFiles = observeSdk(
+      new StaticFilesSdk({ client: this.makeClient(hosts['static-files']) }),
+      'static-files',
+      opts.onRequest,
+    );
 
     const envWebhookSecret =
       typeof process !== 'undefined'
         ? process.env.MACRO_WEBHOOK_SECRET
         : undefined;
-    const webhookSecret = opts.webhookSecret ?? envWebhookSecret;
-    this.events = new MacroEvents(this, webhookSecret);
+    this.webhookSecret = opts.webhookSecret ?? envWebhookSecret;
   }
 
   /** Whether requests have a user identity accepted by acting-user endpoints. */
@@ -289,6 +299,23 @@ export class MacroClient {
       throw error;
     });
     return this.selfPrincipal;
+  }
+
+  /**
+   * GET a URL on one of Macro's hosts as the caller, with the credential and
+   * trace context every SDK request carries: for a file the generated
+   * clients don't serve, such as a static image's bytes.
+   */
+  async fetchAs(url: string, signal?: AbortSignal): Promise<Response> {
+    const headers = new Headers();
+    for (const [name, value] of await requestAuthHeaders(
+      this.authConfig,
+      this.requestedAs,
+    )) {
+      headers.set(name, value);
+    }
+    if (this.traceContext) injectTraceContext(headers);
+    return fetch(url, { headers, signal });
   }
 
   private makeClient(baseUrl: string) {

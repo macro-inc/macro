@@ -11,7 +11,9 @@ import type { StatePaths } from '@macro-inc/muppet/core/state';
  * - run: never committed, volatile. Queues, cursors, locks, per-run records.
  * - log: never committed. Logs and recordings, pruned.
  * - jobs: committed. The library's own records about jobs (the wakes
- *   digest). Only the library writes it; it has no owners.
+ *   digest) and a tests digest (`tests/<day>.jsonl`,
+ *   `capabilities/jobs/tests.ts`) of each check land ran. Only the library
+ *   writes it; it has no owners.
  *
  * The jobs themselves are not state: each is a page of its own,
  * `.jobs/<id>.md` at the top of the repository (`capabilities/jobs/file.ts`),

@@ -5,10 +5,10 @@ use std::collections::HashSet;
 use std::pin::Pin;
 use std::sync::Arc;
 
-use favorites::domain::ports::FavoritesService as _;
+use entity_kind::Entity;
+use favorites_core::ports::FavoritesService as _;
 use macro_user_id::user_id::MacroUserIdStr;
-use model_entity::Entity;
-use soup::inbound::axum_router::SoupFavoritesReader;
+use soup_inbound::axum_router::SoupFavoritesReader;
 
 use crate::api::context::FavoritesServiceType;
 

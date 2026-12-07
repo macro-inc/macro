@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   clampViewport,
   FIT_VIEWPORT,
-  fillViewport,
   frameTransform,
   keepInView,
   layoutFrame,
@@ -17,7 +16,6 @@ import {
 const LANDSCAPE: ViewGeometry = {
   container: { width: 960, height: 600 },
   frame: { width: 1920, height: 1080 },
-  rotation: 0,
 };
 
 describe('layoutFrame', () => {
@@ -56,33 +54,6 @@ describe('visibleFrameRect', () => {
     expect(
       visibleFrameRect(LANDSCAPE, { zoom: 1.5, panX: 300, panY: 0 })
     ).toEqual({ left: 60, top: 0, width: 900, height: 600 });
-  });
-});
-
-describe('fillViewport', () => {
-  const PORTRAIT: ViewGeometry = {
-    container: { width: 390, height: 600 },
-    frame: { width: 1280, height: 800 },
-    rotation: 0,
-  };
-
-  it('covers a portrait container with a landscape frame, top-left in view', () => {
-    const viewport = fillViewport(PORTRAIT);
-    expect(layoutFrame(PORTRAIT, viewport)).toEqual({
-      scale: 0.75,
-      width: 960,
-      height: 600,
-      left: 0,
-      top: 0,
-    });
-  });
-
-  it('is fit when the frame already fills the container', () => {
-    const exact: ViewGeometry = {
-      ...LANDSCAPE,
-      container: { width: 960, height: 540 },
-    };
-    expect(fillViewport(exact)).toEqual(FIT_VIEWPORT);
   });
 });
 
@@ -133,52 +104,13 @@ describe('toGuestPoint', () => {
       )
     ).toEqual({ x: 860, y: 540 });
   });
-
-  it('undoes each quarter turn', () => {
-    // A portrait phone showing the landscape guest turned clockwise: scale 0.5,
-    // the guest's top-left at the viewer's top-right.
-    const turned: ViewGeometry = {
-      container: { width: 540, height: 960 },
-      frame: { width: 1920, height: 1080 },
-      rotation: 90,
-    };
-    expect(toGuestPoint(turned, FIT_VIEWPORT, { x: 539.9, y: 0 })).toEqual({
-      x: 0,
-      y: 0,
-    });
-    expect(toGuestPoint(turned, FIT_VIEWPORT, { x: 0, y: 0 })).toEqual({
-      x: 0,
-      y: 1079,
-    });
-    expect(
-      toGuestPoint({ ...turned, rotation: 270 }, FIT_VIEWPORT, { x: 0, y: 0 })
-    ).toEqual({ x: 1919, y: 0 });
-    expect(
-      toGuestPoint({ ...LANDSCAPE, rotation: 180 }, FIT_VIEWPORT, {
-        x: 0,
-        y: 30,
-      })
-    ).toEqual({ x: 1919, y: 1079 });
-  });
 });
 
 describe('frameTransform', () => {
   it('places the guest top-left where toGuestPoint reads it', () => {
     expect(frameTransform(LANDSCAPE, FIT_VIEWPORT)).toBe(
-      'translate(0px, 30px) rotate(0deg) scale(0.5)'
+      'translate(0px, 30px) scale(0.5)'
     );
-    // Rotated: guest (0,0) scales to (0,0), turns to (0,0), lands at (540,0),
-    // the viewer's top-right, which toGuestPoint maps back to guest (0,0).
-    expect(
-      frameTransform(
-        {
-          container: { width: 540, height: 960 },
-          frame: { width: 1920, height: 1080 },
-          rotation: 90,
-        },
-        FIT_VIEWPORT
-      )
-    ).toBe('translate(540px, 0px) rotate(90deg) scale(0.5)');
   });
 });
 
@@ -235,11 +167,10 @@ describe('keepInView', () => {
     );
   });
 
-  it('maps guest pixels back to the viewer under rotation', () => {
-    const portrait: ViewGeometry = { ...LANDSCAPE, rotation: 90 };
+  it('maps guest pixels back to the viewer', () => {
     const zoomed = { zoom: 2, panX: 40, panY: -20 };
     const guest = { x: 700, y: 300 };
-    const viewer = toViewerPoint(portrait, zoomed, guest);
-    expect(toGuestPoint(portrait, zoomed, viewer)).toEqual(guest);
+    const viewer = toViewerPoint(LANDSCAPE, zoomed, guest);
+    expect(toGuestPoint(LANDSCAPE, zoomed, viewer)).toEqual(guest);
   });
 });

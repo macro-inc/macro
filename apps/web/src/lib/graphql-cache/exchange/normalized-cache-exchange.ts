@@ -89,6 +89,7 @@ import {
   TRACE_PARENT_CONTEXT_KEY,
 } from '../../urql-solid/trace-parent-exchange';
 import { CacheWriteSupersededError } from '../host/errors';
+import { isCacheNavigationCancellation } from '../host/navigation-error';
 import type { CacheHost } from '../host/types';
 import {
   type CacheReadPriority,
@@ -127,7 +128,9 @@ import {
 } from './live-query';
 import { createMutationQueueOwner } from './mutation-queue-owner';
 import {
+  type ClaimEpoch,
   createMutationQueueRunner,
+  type PendingMutationEnqueue,
   QUEUE_LEASE_MS,
   QUEUE_REQUEST_TIMEOUT_MS,
   queueAttemptOf,
@@ -138,7 +141,10 @@ import {
   type MutationQueueTelemetry,
   NOOP_MUTATION_QUEUE_TELEMETRY,
 } from './mutation-queue-telemetry';
-import type { QueryRevalidation } from './optimistic';
+import type {
+  OptimisticMutationContext,
+  QueryRevalidation,
+} from './optimistic';
 import {
   normalizedEntityKey,
   notifyOptimisticMutationEnqueued,
@@ -444,12 +450,14 @@ export interface NormalizedCacheExchangeOptions {
   ) => Promise<void>;
   /** Domain-specific deletions inferred from a successful server response. */
   deletedRecordKeys?: (result: OperationResult) => string[];
-  /** Return true to transfer a committed query refresh to an active reader's queue.
-   * Persisted descriptors without an owner retain the normal network fallback. */
+  /** Return true to transfer a committed query refresh to an active reader's
+   * queue, or to a later write that reads it again. Persisted descriptors
+   * without an owner retain the normal network fallback. */
   delegateRevalidation?: (
     client: Client,
     query: QueryRevalidation,
-    trace?: TraceContext
+    trace?: TraceContext,
+    mutation?: Operation
   ) => boolean;
   /** Recover membership dependencies for imperative or durably replayed queries. */
   externalWriteTypes?: (operation: Operation) => readonly string[] | undefined;
@@ -1075,7 +1083,8 @@ export function normalizedCacheExchange(
               options.delegateRevalidation?.(
                 client,
                 query,
-                refetchAll ? parent : undefined
+                refetchAll ? parent : undefined,
+                mutation
               ) === true;
             return [{ revalidation, ...query, delegated }];
           } catch (error) {
@@ -1305,6 +1314,29 @@ export function normalizedCacheExchange(
           enqueueForward(op);
           return undefined;
         }
+        const pending = optimistic.waitForQueue
+          ? mutationQueue.trackEnqueue(op)
+          : undefined;
+        const persisted = persistOptimisticMutation(
+          op,
+          optimistic,
+          epoch,
+          pending
+        );
+        if (!pending) return await persisted;
+        try {
+          return await Promise.race([persisted, pending.routed]);
+        } finally {
+          pending.release();
+        }
+      }
+
+      async function persistOptimisticMutation(
+        op: Operation,
+        optimistic: OptimisticMutationContext,
+        epoch: ClaimEpoch,
+        pending?: PendingMutationEnqueue
+      ): Promise<OperationResult | undefined> {
         const args = {
           generation:
             optimistic.authorizationEpoch ?? cacheSessionGeneration.capture(),
@@ -1313,10 +1345,13 @@ export function normalizedCacheExchange(
           operationName: operationName(op),
           variables: op.variables as Record<string, unknown> | undefined,
           data: optimistic.optimisticResponse,
+          taskDependencyRecipe: optimistic.taskDependencyRecipe,
           linkPatches: optimistic.linkPatches,
           revalidations: optimistic.revalidations,
           identityBindings: optimistic.identityBindings,
-          clientMetadata: optimistic.clientMetadata,
+          clientMetadata: pending
+            ? { ...optimistic.clientMetadata, liveEnqueueId: pending.id }
+            : optimistic.clientMetadata,
           uncertainCalendarEventKeys: optimistic.uncertainCalendarEventKeys,
         };
         const now = Date.now();
@@ -1335,6 +1370,12 @@ export function normalizedCacheExchange(
         try {
           enqueue = await host.enqueueOptimisticMutation(args, claim);
         } catch (error) {
+          // A claim can prove durability before a lost response. A retired
+          // caller must never trigger a fallback send or enqueue.
+          if (pending && pending.state() !== 'pending') {
+            enqueueTelemetry.failed('uncertain');
+            return await pending.routed;
+          }
           // Whatever else changed meanwhile, this write is nowhere. Sending it
           // now would put it ahead of writes its caller has made since.
           if (isWriteNotAdmittedError(error)) {
@@ -1386,7 +1427,9 @@ export function normalizedCacheExchange(
             { cause: error }
           );
           console.warn(`[graphql-cache] ${degraded.message}`, error);
-          options.onCacheError?.(degraded, op);
+          // A page leaving refused the patches, not the cache: nothing degraded.
+          if (!isCacheNavigationCancellation(error))
+            options.onCacheError?.(degraded, op);
           try {
             enqueue = await host.enqueueOptimisticMutation(
               {
@@ -1408,6 +1451,10 @@ export function normalizedCacheExchange(
               claim
             );
           } catch (fallbackError) {
+            if (pending && pending.state() !== 'pending') {
+              enqueueTelemetry.failed('uncertain');
+              return await pending.routed;
+            }
             if (isWriteNotAdmittedError(fallbackError)) {
               enqueueTelemetry.failed('not-admitted');
               options.onCacheError?.(fallbackError, op);
@@ -1446,7 +1493,7 @@ export function normalizedCacheExchange(
           linkPatchesDegraded,
           engine: enqueue.engine,
         });
-        return await mutationQueue.admit(op, enqueue, epoch);
+        return await mutationQueue.admit(op, enqueue, epoch, pending);
       }
 
       /**
@@ -2068,7 +2115,7 @@ export function normalizedCacheExchange(
 
       // Optimistic mutations are held after durable enqueue until the strict
       // queue runner claims them. Operations behind the head emit a queued
-      // disposition immediately; the head emits its network disposition.
+      // disposition unless their caller needs the head's network disposition.
       const mutationPrep$ = pipe(
         shared,
         filter((op) => op.kind === 'mutation'),

@@ -19,6 +19,37 @@ describe('readChannelFindQuery', () => {
     expect(read('')).toEqual({ kind: 'nothing' });
   });
 
+  it('keeps an OR between words, as the phrase it finds holds it', () => {
+    expect(read('more or less')).toEqual({
+      kind: 'search',
+      words: 'more or less',
+      senderIds: [],
+    });
+    expect(read('from:me sooner or later')).toEqual({
+      kind: 'search',
+      words: 'sooner or later',
+      senderIds: [VIEWER],
+    });
+  });
+
+  it('finds an OR typed in quotes as a word, with an OR beside it only between words', () => {
+    expect(read('tea OR "OR"')).toEqual({
+      kind: 'search',
+      words: 'tea OR OR',
+      senderIds: [],
+    });
+    expect(read('OR "OR" tea')).toEqual({
+      kind: 'search',
+      words: 'OR tea',
+      senderIds: [],
+    });
+    expect(read('from:me tea OR "OR" coffee')).toEqual({
+      kind: 'search',
+      words: 'tea OR OR coffee',
+      senderIds: [VIEWER],
+    });
+  });
+
   it('keeps the messages from: names, with or without words beside it', () => {
     expect(read('from:me')).toEqual({
       kind: 'search',
@@ -32,8 +63,8 @@ describe('readChannelFindQuery', () => {
     });
     expect(read('type:channel "from:me" budget')).toEqual({
       kind: 'search',
-      words: 'budget',
-      senderIds: [VIEWER],
+      words: 'from:me budget',
+      senderIds: [],
     });
   });
 
@@ -58,6 +89,7 @@ describe('readChannelFindQuery', () => {
       'tag:finance',
       'assignee:me budget',
       'in:#general budget',
+      '-from:me budget',
     ]) {
       expect(read(text)).toEqual({
         kind: 'search',

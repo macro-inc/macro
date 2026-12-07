@@ -10,6 +10,7 @@ import { Button, cn, Spinner } from '@ui';
 import type { Component, JSX } from 'solid-js';
 import { createSignal, For, onCleanup, onMount, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { keepKeyboardOnNoticePress } from './notice-press-focus';
 
 export enum ToastType {
   SUCCESS = 'success',
@@ -48,6 +49,10 @@ interface ToastAction {
   trailingIcon?: boolean;
   variant?: 'primary' | 'secondary' | 'danger' | 'accent';
   onClick: () => void;
+  /** A mouse press leaves the keyboard where it was, for an action that hands
+   *  it on itself: the button would otherwise close with its notice and drop
+   *  the keyboard on the page. */
+  keepFocus?: boolean;
 }
 
 type ToastActionLayout = 'stacked' | 'inline';
@@ -224,12 +229,37 @@ function dismiss(toastId: number) {
   toaster.dismiss(toastId);
 }
 
+/**
+ * Toasts the user closed that may still be playing their exit animation. The
+ * toaster keeps a closing toast until the animation ends, so a region that
+ * remounts first would show it again.
+ */
+const closedByUser = new Set<number>();
+
+/** Drop the toasts the user closed; called when a toast region unmounts. */
+export function forgetClosedToasts(): void {
+  for (const toastId of closedByUser) dismiss(toastId);
+  closedByUser.clear();
+}
+
 // Tell users that an action has failed, because of us
 function failure(
   message: string,
   options?: ToastActionOptions
 ): number | undefined {
   return createToast(message, ToastType.FAILURE, options);
+}
+
+/**
+ * Work still under way: a spinner instead of a check. It expires like any
+ * toast unless `persistent` holds it until `replace` turns it into its
+ * outcome.
+ */
+function loading(
+  message: string,
+  options?: ToastActionOptions
+): number | undefined {
+  return createToast(message, ToastType.LOADING, options);
 }
 
 // Tell users that an action has failed, because of them
@@ -239,6 +269,12 @@ function alert(
 ): number | undefined {
   return createToast(message, ToastType.ALERT, options);
 }
+
+/**
+ * Keeps a mouse press on a notice's button from taking the keyboard: the
+ * notice closes under it, and focus would fall to the page.
+ */
+const keepKeyboard = (event: MouseEvent) => event.preventDefault();
 
 function ActionButtons(props: {
   actions: ToastAction[];
@@ -255,6 +291,7 @@ function ActionButtons(props: {
           variant="secondary"
           aria-label={props.dismissLabel}
           onClick={() => props.onDismiss?.()}
+          onMouseDown={keepKeyboard}
         >
           {props.dismissLabel}
         </Toast.CloseButton>
@@ -264,6 +301,7 @@ function ActionButtons(props: {
           <Button
             size="sm"
             onClick={action.onClick}
+            onMouseDown={action.keepFocus ? keepKeyboard : undefined}
             variant={action.variant ?? 'primary'}
             class="max-w-full"
           >
@@ -356,6 +394,10 @@ function ToastFrame(props: ToastContentProps & { replaced: boolean }) {
     showDismiss() &&
     (!hasActions() || props.dismissStyle === 'icon') &&
     !isMobile();
+  const dismissByUser = () => {
+    closedByUser.add(props.toastId);
+    props.onUserDismiss?.();
+  };
   const [height, setHeight] = createSignal<number>();
   let surface!: HTMLDivElement;
 
@@ -378,6 +420,7 @@ function ToastFrame(props: ToastContentProps & { replaced: boolean }) {
   return (
     <Toast
       toastId={props.toastId}
+      onMouseDown={keepKeyboardOnNoticePress}
       data-macro-toast
       data-toast-id={props.toastId}
       data-replaced={props.replaced ? '' : undefined}
@@ -387,9 +430,9 @@ function ToastFrame(props: ToastContentProps & { replaced: boolean }) {
       style={{ '--toast-height': height() ? `${height()}px` : undefined }}
       persistent={props.persistent}
       duration={props.duration ?? 4500}
-      onSwipeEnd={() => props.onUserDismiss?.()}
+      onSwipeEnd={dismissByUser}
       onEscapeKeyDown={(event) => {
-        if (!event.defaultPrevented) props.onUserDismiss?.();
+        if (!event.defaultPrevented) dismissByUser();
       }}
     >
       <div ref={surface} class="macro-toast-surface">
@@ -448,7 +491,7 @@ function ToastFrame(props: ToastContentProps & { replaced: boolean }) {
                         actions={actions()}
                         showDismiss={showDismissAction()}
                         dismissLabel={dismissLabel()}
-                        onDismiss={props.onUserDismiss}
+                        onDismiss={dismissByUser}
                       />
                     </div>
                   </Show>
@@ -466,7 +509,7 @@ function ToastFrame(props: ToastContentProps & { replaced: boolean }) {
                       actions={actions()}
                       showDismiss={showDismissAction()}
                       dismissLabel={dismissLabel()}
-                      onDismiss={props.onUserDismiss}
+                      onDismiss={dismissByUser}
                     />
                   </div>
                 </Show>
@@ -482,7 +525,7 @@ function ToastFrame(props: ToastContentProps & { replaced: boolean }) {
                       actions={actions()}
                       showDismiss={showDismissAction()}
                       dismissLabel={dismissLabel()}
-                      onDismiss={props.onUserDismiss}
+                      onDismiss={dismissByUser}
                     />
                   </div>
                 </Show>
@@ -499,7 +542,8 @@ function ToastFrame(props: ToastContentProps & { replaced: boolean }) {
                 'absolute right-2 z-10',
                 singleRow() ? 'top-1/2 -translate-y-1/2' : 'top-2'
               )}
-              onClick={() => props.onUserDismiss?.()}
+              onClick={dismissByUser}
+              onMouseDown={keepKeyboard}
             >
               <XIcon class="size-4" />
             </Toast.CloseButton>
@@ -850,6 +894,7 @@ export const toast = {
   success,
   failure,
   alert,
+  loading,
   promise,
   embed,
   custom,

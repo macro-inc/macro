@@ -4,17 +4,19 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { PasswordCredentialHost } from './passwordCredentialHost';
 import type { PasswordCredentialScheme } from './passwordCredentialScheme';
 
 /**
  * Where and how an item's value may be sent when an agent uses it as a
-credential. Pinned once per item; agents cannot change it.
+credential. Pinned once per item; agents cannot change it. Every value is
+valid: it is checked whenever it is deserialized or built.
  */
 export interface PasswordCredentialUse {
-  /** One to five https hostnames, each exact (`slack.com`) or with one
-leading wildcard label (`*.slack.com`). Lower-cased; no scheme, port,
-path or IP address. */
-  hosts: string[];
+  /** One to five distinct https hostnames, each exact (`example.com`) or with
+one leading wildcard label (`*.example.com`). Lower-cased; no scheme,
+port, path or IP address. */
+  hosts: PasswordCredentialHost[];
   /** How the value is sent. */
   scheme: PasswordCredentialScheme;
 }

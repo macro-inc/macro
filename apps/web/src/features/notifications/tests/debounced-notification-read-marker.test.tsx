@@ -62,11 +62,16 @@ describe('background notification read markers', () => {
 
   it('marks email immediately and does not repeat the read while it stays mounted', async () => {
     const view = render(() => (
-      <EmailReadMarker notificationSource={source} threadId="thread" />
+      <EmailReadMarker
+        notificationSource={source}
+        threadId="thread"
+        unread={() => true}
+      />
     ));
     dispose = view.unmount;
     expect(mocks.markThread).toHaveBeenCalledExactlyOnceWith({
       threadId: 'thread',
+      unread: true,
     });
     await vi.advanceTimersByTimeAsync(2_000);
     expect(mocks.markThread).toHaveBeenCalledTimes(1);
@@ -75,7 +80,11 @@ describe('background notification read markers', () => {
   it('clears the notifications of an email but leaves it unread when marking read on open is off', () => {
     mocks.markReadOnOpen = false;
     const view = render(() => (
-      <EmailReadMarker notificationSource={source} threadId="thread" />
+      <EmailReadMarker
+        notificationSource={source}
+        threadId="thread"
+        unread={() => false}
+      />
     ));
     dispose = view.unmount;
     expect(mocks.markInBackground).toHaveBeenCalledExactlyOnceWith(source, {
@@ -146,6 +155,7 @@ describe('background notification read markers', () => {
         notificationSource={source}
         threadId="thread"
         debounceTime={10}
+        unread={() => false}
       />
     ));
     dispose = view.unmount;
@@ -156,6 +166,7 @@ describe('background notification read markers', () => {
     });
     expect(mocks.markThread).toHaveBeenCalledExactlyOnceWith({
       threadId: 'thread',
+      unread: false,
     });
     complete();
   });
@@ -213,6 +224,7 @@ describe('read markers in a pane an agent opened', () => {
           notificationSource={source}
           threadId="thread"
           debounceTime={0}
+          unread={() => false}
         />
       ))
     );
@@ -233,6 +245,7 @@ describe('read markers in a pane an agent opened', () => {
           notificationSource={source}
           threadId="thread"
           debounceTime={0}
+          unread={() => false}
         />
       ))
     );

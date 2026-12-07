@@ -11,11 +11,12 @@ import { fill as fillPrompt } from '../../prompt/fill.ts';
 import { solveCaptcha } from '../captcha/index.ts';
 import type { MailboxContext } from '../mailbox/index.ts';
 import { onPage, type Stepped, type Target } from './browse.ts';
-import type { BrowserContext } from './context.ts';
+import type { BrowserContext, Saved, SaveToVault } from './context.ts';
 import { type Outcome, runSubgoal as runFast } from './fast/loop.ts';
 import { beginMail } from './fast/mailbox.ts';
-import { decideThroughMacro, writeThroughMacro } from './fast/platform.ts';
+import { decideThroughMacro } from './fast/platform.ts';
 import docs from './prompt.md' with { type: 'text' };
+import type { Shot, ShotArea } from './shot.ts';
 
 type Needs = Pick<BrowserContext, 'browser' | 'trace' | 'join' | 'clock'>;
 
@@ -23,7 +24,7 @@ type Needs = Pick<BrowserContext, 'browser' | 'trace' | 'join' | 'clock'>;
 type SolverNeeds = Parameters<typeof solveCaptcha>[0];
 
 type FastNeeds = Needs &
-  Pick<BrowserContext, 'macro'> &
+  Pick<BrowserContext, 'macro' | 'writeBrowserField'> &
   MailboxContext &
   SolverNeeds;
 
@@ -48,7 +49,7 @@ export const runSubgoal = (
     {
       step: needs.browser.step,
       decide: decideThroughMacro(needs.macro),
-      write: writeThroughMacro(needs.macro),
+      write: needs.writeBrowserField,
       mail: () =>
         beginMail({
           mailbox: needs.mailbox,
@@ -61,6 +62,38 @@ export const runSubgoal = (
     },
     { goal, ...(maxSteps === undefined ? {} : { maxSteps }) }
   );
+
+/** One search result: the page's title, its URL and a snippet that answers the query. */
+export type SearchResult = {
+  readonly title: string;
+  readonly url: string;
+  readonly snippet: string;
+};
+
+/** The most results a search returns. */
+const searchResultsCap = 10;
+
+/**
+ * Searches the web through Macro's search service, not a search engine's
+ * page: search engines show a browser like yours a human check. Returns the
+ * best matches first, each with a snippet that often answers on its own;
+ * open a result with `openPage` when you need the page.
+ */
+export const searchWeb = (
+  needs: Pick<BrowserContext, 'macro' | 'trace'>,
+  {
+    query,
+    maxResults,
+  }: { readonly query: string; readonly maxResults?: number }
+): Promise<readonly SearchResult[]> =>
+  needs.trace('browser.search_web', async (span) => {
+    const client = await needs.macro();
+    const { results } = await client.web.search(query, {
+      maxResults: Math.min(maxResults ?? 5, searchResultsCap),
+    });
+    span.set('browser.search_results', results.length);
+    return results.map(({ title, url, snippet }) => ({ title, url, snippet }));
+  });
 
 /** Opens a page in your current tab (http or https only) and returns its snapshot. */
 export const openPage = (
@@ -75,15 +108,26 @@ export const openPage = (
 export const snapshot = (needs: Needs): Promise<Stepped> =>
   needs.browser.step({ kind: 'snapshot' });
 
-/** Clicks an element: `{ ref }` from the latest snapshot, or `{ role, name }`, `{ text }`, `{ label }`, `{ placeholder }`, `{ selector }`. */
+/** An approval people gave for a dangerous action (`confirmWithPeople`'s `requestId`), used up by the step that takes it. */
+type Approved = { readonly approval?: string };
+
+const approved = (approval: string | undefined) =>
+  approval === undefined ? {} : { approval };
+
+/** Clicks an element: `{ ref }` from the latest snapshot, or `{ role, name }`, `{ text }`, `{ label }`, `{ placeholder }`, `{ selector }`. A dangerous one needs `approval`. */
 export const click = (
   needs: Needs,
-  { double, ...target }: Target & { readonly double?: boolean }
+  {
+    double,
+    approval,
+    ...target
+  }: Target & { readonly double?: boolean } & Approved
 ): Promise<Stepped> =>
   needs.browser.step({
     kind: 'click',
     target,
     ...(double === undefined ? {} : { double }),
+    ...approved(approval),
   });
 
 /** Replaces what is in a field with `value`. Never a password or a code: paste those (pasteInto). */
@@ -103,10 +147,24 @@ export const type = (
 /**
  * Pastes the clipboard into a field: how a password or a one-time code from
  * the vault goes into a login form. Copy it first (copySecret or
- * copySecretCode); the clipboard holds it for one paste.
+ * copySecretCode); the clipboard holds it for one paste or 20 seconds. A
+ * paste that left the field as it was fails with `nothing_pasted:`: copy
+ * it again, then paste at once (a second failure means the page refuses
+ * pastes there).
  */
 export const pasteInto = (needs: Needs, target: Target): Promise<Stepped> =>
   needs.browser.step({ kind: 'paste', target });
+
+/**
+ * Stores what a field on the page holds (a token a page shows you, masked)
+ * in your team's vault, by its snapshot `ref`, without it passing through
+ * you: your running process reads it and stores it. `item` is a new one
+ * (`{ name, kind: 'api' | 'login', url?, use? }`, created with its `secret`
+ * or `password`) or a hit you may edit; `field` is which of its fields the
+ * value is. Returns the stored item, never the value.
+ */
+export const saveToVault = (needs: Needs, input: SaveToVault): Promise<Saved> =>
+  needs.browser.save(input);
 
 /** Picks options of a native `<select>` by value or label. */
 export const select = (
@@ -114,12 +172,21 @@ export const select = (
   { values, ...target }: Target & { readonly values: readonly string[] }
 ): Promise<Stepped> => needs.browser.step({ kind: 'select', target, values });
 
-/** Checks (or with `checked: false` unchecks) a checkbox, radio or switch. */
+/** Checks (or with `checked: false` unchecks) a checkbox, radio or switch. Accepting terms needs `approval`. */
 export const check = (
   needs: Needs,
-  { checked, ...target }: Target & { readonly checked?: boolean }
+  {
+    checked,
+    approval,
+    ...target
+  }: Target & { readonly checked?: boolean } & Approved
 ): Promise<Stepped> =>
-  needs.browser.step({ kind: 'check', target, checked: checked ?? true });
+  needs.browser.step({
+    kind: 'check',
+    target,
+    checked: checked ?? true,
+    ...approved(approval),
+  });
 
 export const hover = (needs: Needs, target: Target): Promise<Stepped> =>
   needs.browser.step({ kind: 'hover', target });
@@ -127,12 +194,17 @@ export const hover = (needs: Needs, target: Target): Promise<Stepped> =>
 /** Presses a key or chord (`Enter`, `Tab`, `ArrowDown`, `Control+A`) where the focus is, or `on` an element. */
 export const press = (
   needs: Needs,
-  { key, on }: { readonly key: string; readonly on?: Target }
+  {
+    key,
+    on,
+    approval,
+  }: { readonly key: string; readonly on?: Target } & Approved
 ): Promise<Stepped> =>
   needs.browser.step({
     kind: 'press',
     key,
     ...(on === undefined ? {} : { target: on }),
+    ...approved(approval),
   });
 
 /** Uploads files: the target is the file input, or the button that opens the file chooser. */
@@ -178,14 +250,26 @@ export const readPage = (
   });
 
 /**
- * Saves a PNG of the current tab (under your private state unless `path` is
- * given) and returns its `path`: Read it to see what the snapshot can't show.
+ * Takes a screenshot and saves it as a PNG (under your private state unless
+ * `path` is given): of the current tab by default (`fullPage` for all of
+ * it), `'screen'` for your whole screen, `{ region: { x, y, width, height } }`
+ * for a part of the tab (CSS pixels from its top left), or `{ element }` for
+ * one element (a `ref` from the latest snapshot, or any other target).
+ * Password, card and code fields, and any field you pasted a vault value
+ * into, come out blacked out. Returns its `path`, `width`, `height`, `bytes`
+ * and how many fields were `masked`, never the picture: Read the path to see
+ * it, or send it to people with a chat function's `screenshots`.
  */
-export const screenshotPage = (
+export const screenshot = async (
   needs: Needs,
-  input: { readonly path?: string; readonly fullPage?: boolean } = {}
-): Promise<Stepped> =>
-  needs.browser.step({
+  input: {
+    readonly target?: ShotTarget;
+    readonly fullPage?: boolean;
+    readonly path?: string;
+  } = {}
+): Promise<Screenshot> => {
+  const target = input.target ?? 'page';
+  const stepped = await needs.browser.step({
     kind: 'screenshot',
     path:
       input.path ??
@@ -193,8 +277,43 @@ export const screenshotPage = (
         needs.browser.config.screenshots,
         `${needs.clock.now().epochMilliseconds}.png`
       ),
-    ...(input.fullPage === undefined ? {} : { fullPage: input.fullPage }),
+    ...shotOf(target, input.fullPage),
   });
+  if (stepped.path === undefined || stepped.shot === undefined)
+    throw new Error('the browser saved no screenshot');
+  return { path: stepped.path, ...stepped.shot };
+};
+
+/** What a screenshot shows: the current tab, the whole screen, a region of the tab, or one element. */
+export type ShotTarget =
+  | 'page'
+  | 'screen'
+  | {
+      readonly region: {
+        readonly x: number;
+        readonly y: number;
+        readonly width: number;
+        readonly height: number;
+      };
+    }
+  | { readonly element: Target };
+
+/** A screenshot on disk: where it is, its size, and how many secret fields it blacked out. */
+export type Screenshot = Shot & { readonly path: string };
+
+/** The step's `area` or `element` for a screenshot's target. */
+const shotOf = (
+  target: ShotTarget,
+  fullPage: boolean | undefined
+): { readonly area: ShotArea } | { readonly element: Target } => {
+  if (target === 'page')
+    return {
+      area: { kind: 'page', ...(fullPage === undefined ? {} : { fullPage }) },
+    };
+  if (target === 'screen') return { area: { kind: 'screen' } };
+  if ('region' in target) return { area: { kind: 'region', ...target.region } };
+  return { element: target.element };
+};
 
 /**
  * Runs `run` with your current tab as a Playwright `Page`, for what the
@@ -205,7 +324,10 @@ export const screenshotPage = (
  */
 export const withPage = (
   needs: Needs,
-  { run }: { readonly run: (page: Page) => Promise<unknown> }
+  {
+    run,
+    approval,
+  }: { readonly run: (page: Page) => Promise<unknown> } & Approved
 ): Promise<string> =>
   onPage(
     {
@@ -221,6 +343,8 @@ export const withPage = (
         return { elapsed, cancel: () => clearTimeout(timer) };
       },
       trace: needs.trace,
+      hold: needs.browser.busy.hold,
+      ...approved(approval),
     },
     run
   );
@@ -229,17 +353,19 @@ export const withPage = (
 export const browserModule = module({
   name: 'browser',
   summary:
-    'Your own browser, on your screen, signed in to what you sign in to: hand a page subgoal to the fast loop (runSubgoal), or open pages, see them as snapshots, click, fill, upload, answer dialogs, switch tabs, paste a vault secret into a login form, screenshot, and withPage for anything else. Use it for anything on a web page.',
+    'Your own browser, on your screen, signed in to what you sign in to: search the web (searchWeb), hand a page subgoal to the fast loop (runSubgoal), or open pages, see them as snapshots, click, fill, upload, answer dialogs, switch tabs, paste a vault secret into a login form, screenshot the page, a part of it or the whole screen, and withPage for anything else. Use it for anything on a web page.',
   docs: fillPrompt(docs),
   file: import.meta.path,
   functions: {
     runSubgoal,
+    searchWeb,
     openPage,
     snapshot,
     click,
     fill,
     type,
     pasteInto,
+    saveToVault,
     select,
     check,
     hover,
@@ -251,7 +377,7 @@ export const browserModule = module({
     tabs,
     switchTab,
     readPage,
-    screenshotPage,
+    screenshot,
     withPage,
   },
 });

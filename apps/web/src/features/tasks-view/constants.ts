@@ -254,6 +254,14 @@ export function isTaskDateSort(id: TaskSortId): boolean {
   return id.startsWith('due_date_') || id.startsWith('start_date_');
 }
 
+/**
+ * Whether a list query rerun for a text search keeps this sort. It swaps a
+ * date sort for Updated, newest first.
+ */
+export function searchKeepsTaskSort(id: TaskSortId): boolean {
+  return !isTaskDateSort(id);
+}
+
 export function taskPropertySort(id: TaskSortId): TaskPropertySort | undefined {
   return TASK_SORT_OPTIONS.find((option) => option.id === id)?.property;
 }
@@ -285,11 +293,15 @@ function sortTasksByTitle(
   });
 }
 
-/** Property order matches Soup: missing last, then newest update and descending ID. */
+/**
+ * Property order matches Soup: missing last, then newest update and
+ * descending ID. `timeZone` is the one the list's Soup input sent.
+ */
 export function sortTasks(
   items: TaskEntityWithProperties[],
   selections: SortSelection<TaskSortId>[],
-  definitions?: ReadonlyMap<string, PropertyDefinitionDomain>
+  definitions?: ReadonlyMap<string, PropertyDefinitionDomain>,
+  timeZone?: string
 ): TaskEntityWithProperties[] {
   const selection = selections[0];
   if (selection?.id === 'title') {
@@ -311,7 +323,8 @@ export function sortTasks(
         (property) =>
           property.definition.id === propertySort.propertyDefinitionId
       ),
-      definition?.options
+      definition?.options,
+      timeZone
     );
   return [...items].sort((left, right) => {
     const a = key(left);

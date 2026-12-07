@@ -11,13 +11,15 @@ const COPY = new Proxy({} as AgentSetupCopy, {
 
 describe('agentSetupMarkdown', () => {
   it('gives the token, the SDK and docs, with no step that pairs a local agent', () => {
-    const markdown = agentSetupMarkdown({
+    const page = agentSetupMarkdown({
       copy: COPY,
       apiKey: 'token',
       teamJoinFailed: false,
       openAppUrl: 'https://app.test/done',
     });
+    const markdown = `${page.token}\n\n${page.rest}`;
 
+    expect(page.token).toContain('```text\ntoken\n```');
     expect(markdown).toContain('npm install @macro-inc/sdk');
     expect(markdown).not.toContain('macrod');
     expect(
@@ -30,6 +32,20 @@ describe('agentSetupMarkdown', () => {
         'https://sdk.macro.com',
       ])
     );
+  });
+
+  it('says an issued token was shown before and still links to confirming', () => {
+    const page = agentSetupMarkdown({
+      copy: COPY,
+      apiKey: undefined,
+      teamJoinFailed: true,
+      openAppUrl: 'https://app.test/done',
+    });
+
+    expect(page.token).toContain('tokenIssued');
+    expect(page.token).toContain('teamJoinFailed');
+    expect(page.token).not.toContain('```text');
+    expect(page.rest).toContain('(https://app.test/done)');
   });
 });
 

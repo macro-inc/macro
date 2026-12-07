@@ -1,66 +1,50 @@
 # teammate
 
-## What it is
-
-`@macro-inc/teammate`: everything an agent teammate does, as one versioned
-package (`version` in `package.json`, semver). Its capabilities, their prompts,
-the charter, the composer, the guards and the Claude brain. An agent's own
-repository (rendered from `../starter-agent`) is who it is: `agent.json`,
-`AGENT.md` (standing instructions), `config/`, its own `capabilities/`
-(loaded by `behavior/context/own.ts`), its memory, and the `teammate`
-version it was made for. The repository's `cli.ts` imports this package's.
-
-## Start here
-
-- `ARCHITECTURE.md`: layout and the rules the code keeps (no casts, IO only in
-  `behavior/context`, paths only through config).
-- `PROMPTS.md`: every prompt each wake, call and side model gets, and the plan.
-- `behavior/index.ts`: the whole behavior; `index.ts` builds the real context;
-  `cli.ts` is `bin/agent` (`commands.ts` for everything run as the agent).
-- `eval/`: `bin/agent eval`, the brain evaluation (Pi brain spec): 27 fixtures
-  woken through each arm's real brain, charter, requests and guards, in a world
-  of stand-in Macro capabilities. Each stand-in is checked against the real
-  function with `mirror` (`eval/world/mirror.ts`), so a changed signature fails
-  the typecheck: change the stand-in with it. Runs need no teammate
-  environment; arm A uses the machine's Claude Code login, browser tasks need
-  `EVAL_CHROMIUM` or `chromium` on PATH. Results land in `results.md`.
-
-## Prompts
-
-Prompt prose is a `.md` file beside the code that fills it in (`fill` from
-`behavior/prompt/fill.ts`: `{{name}}` placeholders; a missing or unused value
-throws). The charter is `behavior/prompt/charter.ts`: product sections around
-the repository's `AGENT.md`. Change wording in the file, never in a TypeScript
-string; `behavior/prompt/test/prompts.test.ts` snapshots every prompt, so a
-wording change is reviewed as its snapshot diff (`bun test --update-snapshots`).
-
-## Boundaries
-
-- Depends on: `@macro-inc/muppet` (runtime, `muppetApi` here ≤ its
-  `apiLevel`), `@macro-inc/sdk`, `@macro-inc/observability`.
-- Used by: every agent repository, through `node_modules/@macro-inc/teammate`,
-  placed there by the agent's image (TypeScript source, no build).
+`@macro-inc/teammate`: everything an agent teammate does (capabilities, prompts,
+charter, guards, the Pi brain) as one versioned package, read as TypeScript
+source from each agent's image. An agent's own repository, rendered from
+`../starter-agent`, holds who it is and imports `cli.ts`. Read `ARCHITECTURE.md`
+(no casts, IO only in `behavior/context`, paths only through config),
+`TESTING.md` and `PROMPTS.md`.
 
 ## Checks
 
-Run from this directory, after `bun install` at the root and `bun run build`
-in `packages/sdk`:
-
-- `bun run check` (typecheck and tests); `just check` for Biome.
-- `../starter-agent`: `bun run check` runs the repository against this package.
+After the root `bun install` and `bun run build` in `packages/sdk`:
+`bun run check` here and in `../starter-agent` (typecheck, tests, scenarios),
+`just check` for Biome. The Pi brain's `offline.test.ts` needs `unshare` and `strace`.
 
 ## Gotchas
 
-- `capabilities/<area>/index.ts` re-exports `behavior/capabilities/<area>`:
-  the path models guess for a capability (`@macro-inc/teammate/capabilities/chat`),
-  named in the charter's "How you run". A new area gets its file there too
-  (`test/capability-paths.test.ts` fails without it).
-
-- Anything in an agent's repository is read from `config.root` (the
-  workspace), never beside this package: the package is read-only on a
-  computer. `config/screen.json` is the example: the agent tunes it.
-- Raise `version` once per release, not per change: it is in the root
-  `bun.lock`, so a bump also refreshes `nix-support/node_modules-hashes.json`.
-  Raise `muppetApi` only after muppet's `apiLevel`.
-- Its third-party packages are locked by `bun.lock` here
+- Prompt wording lives in Markdown filled by `behavior/prompt/fill.ts`, never in
+  TypeScript strings; `behavior/prompt/test/prompts.test.ts` snapshots them.
+- Chips and cards come from the SDK's `msg`/`card` (`charter/chips.md`).
+  `behavior/redaction`'s shapes are a copy of `crates/platform/auth/secret_masking`'s, held
+  equal by a test: change the crate, then copy.
+- A new capability area gets `capabilities/<area>/index.ts` re-exporting
+  `behavior/capabilities/<area>` (`test/capability-paths.test.ts`).
+- Scripts run under bwrap without credentials: fetch and push go through
+  `heartbeat.git`, the agent's own git only through `agentGit`, never by hand.
+- Read the agent's repository from `config.root`, never beside this package,
+  which is read-only on a computer.
+- Owner-configurable behaviors (booleans or bounded ints) belong in
+  `behavior/capabilities/settings/registry.ts` (`config/behavior.json`), so the
+  agent can list (`mySettings`) and change them (`setMySetting`, which commits
+  that file alone so migrations never see a dirty brain).
+- The call voice is listed and changed the same way, as the `voice` key
+  (`SettingKey` is `BehaviorSettingKey` plus `voice`), but stays in
+  `config/voice.json`: `setMySetting({ key: 'voice' })` goes through the
+  profile's `setVoice`. Never put it in `BehaviorSettings`. `change_voice`
+  rejoins an active call at once.
+- Code asks for a model role (`behavior/agent/roles.ts`), never a model.
+- Read refusals by their typed code (`crates/ai/teammates/brain_gateway/contract/refusals.json`).
+- Only the agent's process cancels a job; others forward over the relay.
+- Eval stand-ins are type-checked against the real functions
+  (`eval/world/mirror.ts`): change them together.
+- Raise `version` once per release: it is in the root `bun.lock`, so a bump also
+  refreshes `nix-support/node_modules-hashes.json`. Raise `muppetApi` only after
+  muppet's `apiLevel`.
+- A change to files every brain has (standing instructions, config keys, state
+  layout) is a [brain migration](../../docs/design/brain-migrations.md) plus the
+  same change in `../starter-agent`.
+- Third-party packages are locked by this `bun.lock`
   (`tooling/scripts/starter-agent-lock.sh`), which the image installs from.

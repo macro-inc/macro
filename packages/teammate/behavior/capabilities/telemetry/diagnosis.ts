@@ -45,6 +45,53 @@ export type Decision =
 const same = (line: FailureLine, failed: CapabilityFailed): boolean =>
   line.name === failed.name && line.errorClass === failed.errorClass;
 
+/** The limits every wake the agent starts by itself keeps: a diagnosis, a stuck check. */
+export type SelfWakeLimits = {
+  /** At most one of the same kind in this long. */
+  readonly sameEvery: Temporal.Duration;
+  /** At most this many a day. */
+  readonly perDay: number;
+  /** None once the day has spent this share of its cap. */
+  readonly spentShare: number;
+};
+
+/** Why the limits held a self-started wake back. */
+export type Held = 'recent' | 'daily' | 'budget';
+
+/**
+ * The one guard on wakes the agent starts by itself: `same` are when wakes
+ * of the same kind were decided, `all` when any of this kind of wake was,
+ * `spent` what today's runs cost, `dayBegan` when the owner's today began.
+ */
+export const withinLimits = ({
+  limits,
+  same,
+  all,
+  now,
+  dayBegan,
+  spent,
+  perDayUsd,
+}: {
+  readonly limits: SelfWakeLimits;
+  readonly same: readonly Temporal.Instant[];
+  readonly all: readonly Temporal.Instant[];
+  readonly now: Temporal.Instant;
+  readonly dayBegan: Temporal.Instant;
+  readonly spent: number;
+  readonly perDayUsd: number;
+}): { readonly kind: 'go' } | { readonly kind: 'skip'; readonly why: Held } => {
+  const since = (at: Temporal.Instant, from: Temporal.Instant) =>
+    Temporal.Instant.compare(at, from) >= 0;
+  const recentFrom = now.subtract(limits.sameEvery);
+  if (same.some((at) => since(at, recentFrom)))
+    return { kind: 'skip', why: 'recent' };
+  if (all.filter((at) => since(at, dayBegan)).length >= limits.perDay)
+    return { kind: 'skip', why: 'daily' };
+  if (spent >= perDayUsd * limits.spentShare)
+    return { kind: 'skip', why: 'budget' };
+  return { kind: 'go' };
+};
+
 /**
  * Whether the limits let this failure wake the agent now: `lines` are the
  * records so far (a diagnosis's line is dated when it was decided), `spent`
@@ -66,19 +113,21 @@ export const decide = ({
   readonly perDayUsd: number;
 }): Decision => {
   const diagnosed = lines.filter((line) => line.wake === 'diagnosed');
-  const since = (line: FailureLine, from: Temporal.Instant) =>
-    Temporal.Instant.compare(instant(line.at), from) >= 0;
-  const recentFrom = now.subtract(diagnosisLimits.sameFailureEvery);
-  if (diagnosed.some((line) => same(line, failed) && since(line, recentFrom)))
-    return { kind: 'skip', why: 'recent' };
-  if (
-    diagnosed.filter((line) => since(line, dayBegan)).length >=
-    diagnosisLimits.perDay
-  )
-    return { kind: 'skip', why: 'daily' };
-  if (spent >= perDayUsd * diagnosisLimits.spentShare)
-    return { kind: 'skip', why: 'budget' };
-  return { kind: 'go' };
+  return withinLimits({
+    limits: {
+      sameEvery: diagnosisLimits.sameFailureEvery,
+      perDay: diagnosisLimits.perDay,
+      spentShare: diagnosisLimits.spentShare,
+    },
+    same: diagnosed
+      .filter((line) => same(line, failed))
+      .map((line) => instant(line.at)),
+    all: diagnosed.map((line) => instant(line.at)),
+    now,
+    dayBegan,
+    spent,
+    perDayUsd,
+  });
 };
 
 const inWake = (span: SpanRecord, wakeId: string): boolean =>

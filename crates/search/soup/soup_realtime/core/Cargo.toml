@@ -1,0 +1,23 @@
+[package]
+edition = "2024"
+name = "soup_realtime_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+broadcast = {workspace = true}
+futures = {workspace = true}
+macro_event_broker_core = { workspace = true }
+macro_event_topics = { workspace = true }
+macro_user_id = { workspace = true }
+entity_kind = { workspace = true }
+rootcause = {workspace = true}
+serde = { workspace = true }
+tokio = {workspace = true, features = ["sync", "time"]}
+tokio-retry = {workspace = true}
+tracing = {workspace = true}
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util", "time"] }

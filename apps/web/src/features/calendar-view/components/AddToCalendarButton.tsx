@@ -1,3 +1,4 @@
+import { inEnglishWhen, t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import CalendarPlusIcon from '@icon/system/regular/calendar-plus.svg';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
@@ -14,17 +15,17 @@ import { createMemo, For, Match, Show, Switch } from 'solid-js';
 /** Tell the viewer why a snapshot did not reach their calendar. */
 export function toastAddToCalendarFailure(error: unknown) {
   if (isAlreadyOnCalendar(error)) {
-    toast.failure('This event is already on your calendar');
+    toast.failure(t('calendar.alreadyOnCalendar'));
   } else if (isJoinRequestOpen(error)) {
-    toast.failure("You've asked to join this event", {
-      subtext: "It reaches your calendar once you're added as a guest.",
+    toast.failure(t('calendar.addAskedToJoin'), {
+      subtext: t('calendar.addAskedToJoinDetail'),
     });
   } else if (isCopyRefused(error)) {
-    toast.failure("Google Calendar won't add this event to that calendar", {
-      subtext: 'Download the .ics file to add it another way.',
+    toast.failure(t('calendar.addRefusedByGoogle'), {
+      subtext: t('calendar.addRefusedDetail'),
     });
   } else {
-    toast.failure('Failed to add the event to your calendar');
+    toast.failure(t('calendar.addToCalendarFailed'));
   }
 }
 
@@ -37,7 +38,11 @@ export function AddToCalendarButton(props: {
   pending: boolean;
   onAdd: (calendarId: string | undefined) => void;
   onMenuOpenChange?: (open: boolean) => void;
+  /** Words it in English, for a surface not translated yet. */
+  english?: boolean;
 }) {
+  const label = () =>
+    inEnglishWhen(props.english, () => t('calendar.addToCalendar'));
   const calendars = useVisibleCalendarsQuery();
   // Only Google imports a copy under the meeting's own UID, which is what
   // lets the event resolve to it. Reading `data` while the list is pending
@@ -73,13 +78,15 @@ export function AddToCalendarButton(props: {
                 : 'size-4 shrink-0 touch:size-6'
             }
           />
-          Add to calendar
+          {label()}
         </Button>
       }
     >
       <Match when={needsGoogleCalendar()}>
         <span role="status" class="text-xs text-ink-muted">
-          Adding shared events requires a writable Google calendar.
+          {inEnglishWhen(props.english, () =>
+            t('calendar.addToCalendarNeedsGoogle')
+          )}
         </span>
       </Match>
       <Match when={targetCalendars().length > 1}>
@@ -96,7 +103,7 @@ export function AddToCalendarButton(props: {
                   : 'size-4 shrink-0 touch:size-6'
               }
             />
-            Add to calendar
+            {label()}
             <CaretDownIcon
               class={
                 props.size === 'xs'

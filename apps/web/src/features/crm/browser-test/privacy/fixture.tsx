@@ -1,4 +1,6 @@
 import '../../../../index.css';
+import { EmailLinksContextProvider } from '@core/context/emailLinks';
+import { UserContextProvider } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { authKeys } from '@queries/auth/keys';
@@ -93,7 +95,11 @@ if (root)
                 {new URLSearchParams(location.search).has(
                   'selective-settings'
                 ) ? (
-                  <SelectiveSettingsFixture />
+                  <UserContextProvider>
+                    <EmailLinksContextProvider>
+                      <SelectiveSettingsFixture />
+                    </EmailLinksContextProvider>
+                  </UserContextProvider>
                 ) : (
                   <Fixture />
                 )}

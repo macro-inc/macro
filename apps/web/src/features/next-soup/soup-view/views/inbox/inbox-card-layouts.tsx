@@ -17,7 +17,6 @@ import { UserIcon } from '@core/component/UserIcon';
 import { useUserId } from '@core/context/user';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { formatRelativeDay } from '@core/util/dateParser';
-import { plural } from '@core/util/string';
 import {
   DraftBadge,
   type EntityData,
@@ -53,6 +52,7 @@ import {
   pingedBy,
   pingPlace,
   reactionText,
+  withoutReplyQuotes,
 } from '@notifications/notification-metadata';
 import {
   getNotificationAgentSender,
@@ -67,7 +67,7 @@ import {
 import type { PropertyApiValues, Property as PropertyT } from '@property/types';
 import { senderFromStorageId } from '@queries/messages/message-sender';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
-import { EntityType } from '@service-storage/generated/schemas';
+import { EntityType } from '@service-storage/generated/schemas/entityType';
 import { Key } from '@solid-primitives/keyed';
 import { Avatar, cn, Tooltip } from '@ui';
 import { parseISO } from 'date-fns';
@@ -84,10 +84,14 @@ import { Dynamic } from 'solid-js/web';
 import { match, P } from 'ts-pattern';
 import { InboxCard } from './InboxCard';
 import {
+  attachmentSummary,
   getGithubTitle,
   getInboxTaskProperties,
   getNotificationTag,
   itemContent,
+  notifiedAttachments,
+  replyCardContent,
+  sentOnlyAttachments,
 } from './utils';
 
 export interface InboxCardLayoutProps {
@@ -669,12 +673,6 @@ function CardClampedMarkdown(props: {
   );
 }
 
-/** Fallback shown in place of message text when a message is just attachments. */
-const attachmentSummary = (count: number): string | undefined =>
-  count <= 0
-    ? undefined
-    : `sent ${count === 1 ? 'an' : count} ${plural('attachment', count)}`;
-
 export function ChannelCardLayout(
   props: InboxCardLayoutProps & {
     icon?: JSX.Element;
@@ -743,7 +741,16 @@ export function ChannelCardLayout(
     const latestMessage =
       value.type === 'channel' ? value.latestRootMessage : undefined;
 
-    const contentIsAttachmentSummary = !content?.trim() && !!latestMessage;
+    const contentIsAttachmentSummary = sentOnlyAttachments(
+      content,
+      latestMessage && {
+        content: latestMessage.content,
+        hasAttachments: notifiedAttachments(
+          latestMessage.messageId,
+          props.item.notification
+        ),
+      }
+    );
 
     return {
       title: buildActionLabel({
@@ -834,6 +841,69 @@ export function ChannelMessageCardLayout(props: InboxCardLayoutProps) {
   );
 }
 
+/** A thread card's lines: where, the message, and the original it answers.
+ * Messages show without the quotes they open with, and one with no text
+ * of its own says what it sent. */
+function threadCardText(item: InboxCardDisplayItem): {
+  title: string | undefined;
+  context?: string;
+  content: string | undefined;
+  contentIsAttachmentSummary: boolean;
+  contextIsAttachmentSummary: boolean;
+} {
+  if (item.entity.type !== 'channel_thread') {
+    return {
+      title: '',
+      content: '',
+      contentIsAttachmentSummary: false,
+      contextIsAttachmentSummary: false,
+    };
+  }
+
+  const metadata = item.notification?.notification_metadata;
+  const location = channelLocation(item.entity);
+
+  const rootAttachments = item.entity.attachments;
+
+  let content: string | undefined;
+  let context: string | undefined;
+  let contentIsAttachmentSummary = false;
+  let contextIsAttachmentSummary = false;
+  if (metadata?.tag === 'channel_message_reply') {
+    // Current message is the reply; the quoted context is the original (root).
+    const reply = replyCardContent({
+      messageContent: metadata.content.messageContent,
+      hasAttachments: metadata.content.hasAttachments,
+      previewAttachments: item.entity.thread.preview.find(
+        (candidate) => candidate.id === metadata.content.messageId
+      )?.attachments.length,
+    });
+    content = reply.content;
+    contentIsAttachmentSummary = reply.isAttachmentSummary;
+    const original = withoutReplyQuotes(item.entity.content).trim();
+    context = original.length
+      ? original
+      : attachmentSummary(rootAttachments.length);
+    contextIsAttachmentSummary = !original.length && !!context;
+  } else {
+    // Root message: fall back to an attachment summary when it has no text.
+    content = itemContent(item.entity, item.notification);
+    if (!content?.trim()) {
+      const summary = attachmentSummary(rootAttachments.length);
+      content = summary ?? content;
+      contentIsAttachmentSummary = !!summary;
+    }
+  }
+
+  return {
+    title: location,
+    context,
+    content,
+    contentIsAttachmentSummary,
+    contextIsAttachmentSummary,
+  };
+}
+
 export function ChannelThreadCardLayout(props: InboxCardLayoutProps) {
   const isLatestNotificationReply = createMemo(() => {
     const notification = props.item.notification;
@@ -883,60 +953,7 @@ export function ChannelThreadCardLayout(props: InboxCardLayoutProps) {
   const originalSenderLabel = () =>
     originalSenderId() === currentUserId() ? 'You' : originalSenderName();
 
-  const text = createMemo(() => {
-    if (props.item.entity.type !== 'channel_thread') {
-      return {
-        title: '',
-        content: '',
-        contentIsAttachmentSummary: false,
-        contextIsAttachmentSummary: false,
-      };
-    }
-
-    const metadata = props.item.notification?.notification_metadata;
-    const location = channelLocation(props.item.entity);
-
-    const rootAttachments = props.item.entity.attachments;
-
-    let content: string | undefined;
-    let context: string | undefined;
-    let contentIsAttachmentSummary = false;
-    let contextIsAttachmentSummary = false;
-    if (metadata?.tag === 'channel_message_reply') {
-      // Current message is the reply; the quoted context is the original (root).
-      content = metadata.content.messageContent;
-      if (!content.trim()) {
-        const reply = props.item.entity.thread.preview.find(
-          (candidate) => candidate.id === metadata.content.messageId
-        );
-        // Empty channel messages must contain at least one attachment. The
-        // preview gives us the exact count when that reply is included.
-        content = attachmentSummary(reply?.attachments.length || 1);
-        contentIsAttachmentSummary = true;
-      }
-      const original = props.item.entity.content.trim();
-      context = original.length
-        ? original
-        : attachmentSummary(rootAttachments.length);
-      contextIsAttachmentSummary = !original.length && !!context;
-    } else {
-      // Root message: fall back to an attachment summary when it has no text.
-      content = itemContent(props.item.entity, props.item.notification);
-      if (!content?.trim()) {
-        const summary = attachmentSummary(rootAttachments.length);
-        content = summary ?? content;
-        contentIsAttachmentSummary = !!summary;
-      }
-    }
-
-    return {
-      title: location,
-      context,
-      content,
-      contentIsAttachmentSummary,
-      contextIsAttachmentSummary,
-    };
-  });
+  const text = createMemo(() => threadCardText(props.item));
 
   // The one bespoke card kept on raw InboxCard.Root: unlike BaseCard's shape,
   // its title sits inside the body row (icon and timestamp align to it), with
@@ -1052,7 +1069,7 @@ export function DocumentCardLayout(props: InboxCardLayoutProps) {
     if (metadata?.tag === 'document_mention') {
       return {
         action: buildActionLabel({ sender: senderName(), action: 'shared' }),
-        content: metadata.content.messageContent,
+        content: withoutReplyQuotes(metadata.content.messageContent),
       };
     }
 

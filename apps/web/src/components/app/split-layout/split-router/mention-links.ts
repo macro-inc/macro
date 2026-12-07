@@ -7,6 +7,8 @@ import {
   decodeSegment,
   type Entry,
   externalSearchKeys,
+  parsePaneSearch,
+  replacePaneSearchParams,
   type SplitReference,
   type SplitRoutesManifest,
   splitPanePaths,
@@ -69,6 +71,10 @@ export function createMacroMentionLinkResolver(
     if (!leaf) return;
 
     const query = new URLSearchParams(link.query);
+    // Routes read their pane's search at the first position, as on navigation.
+    replacePaneSearchParams(query, [
+      parsePaneSearch(link.query)[panes.length - 1],
+    ]);
     const reference = routes.byId
       .get(leaf.id)
       ?.definition.toReference?.(leaf.params, query);

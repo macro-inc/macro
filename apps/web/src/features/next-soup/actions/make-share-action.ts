@@ -28,10 +28,7 @@ export const makeShareAction = () => {
     const [first, ...others] = shareable;
     if (!first) return;
 
-    if (others.length === 0) {
-      await openGlobalShareModal({ entity: first });
-      return;
-    }
+    if (others.length === 0) return openGlobalShareModal({ entity: first });
 
     openBulkEditModal({ view: 'share', entities: shareable, ...bulk });
   };
@@ -42,20 +39,26 @@ export const makeShareAction = () => {
   ) => {
     const focusedId = soup.focus.id();
 
-    await execute(entities, {
+    return execute(entities, {
       onFinish: () => {
         soup.selection.clear();
         if (focusedId) {
           soup.focus.set(focusedId);
         }
-        fireAndForget(restoreSoupFocus(focusedId), 'entity-actions');
+        fireAndForget(
+          (soup.restoreFocus ?? restoreSoupFocus)(focusedId),
+          'entity-actions'
+        );
       },
       onCancel: () => {
         const firstEntity = entities[0];
         if (firstEntity) {
           soup.focus.set(firstEntity.id);
         }
-        fireAndForget(restoreSoupFocus(firstEntity?.id), 'entity-actions');
+        fireAndForget(
+          (soup.restoreFocus ?? restoreSoupFocus)(firstEntity?.id),
+          'entity-actions'
+        );
       },
     });
   };

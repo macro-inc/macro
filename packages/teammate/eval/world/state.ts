@@ -19,6 +19,7 @@ import type {
   EmailLine,
   Line,
 } from '../../behavior/capabilities/chat/macro.ts';
+import type { Priority } from '../../behavior/capabilities/jobs/digest.ts';
 
 /** A message in the fixture's Macro, with where it is. */
 export type Message = Line & {
@@ -36,6 +37,10 @@ export type Handed = {
   readonly label: string;
   readonly channelId?: string;
   readonly root?: string;
+  /** How soon it should run, as the agent asked. */
+  readonly priority?: Priority;
+  /** Whether the agent said it needs the computer. */
+  readonly computer?: boolean;
 };
 
 /** The Macro a fixture starts from. */
@@ -45,11 +50,17 @@ export type Seed = {
   readonly channels: readonly Channel[];
   readonly messages: readonly Message[];
   readonly email: Readonly<Record<string, readonly EmailLine[]>>;
+  /** The agent's own mailbox: mail in it by message id. */
+  readonly inbox: Readonly<Record<string, EmailLine>>;
   readonly handed: readonly Handed[];
   /** What the agent remembers of each person, by Macro id. */
   readonly people: Readonly<Record<string, string>>;
   /** What the solver does when a CAPTCHA shows: the emulator never solves. */
   readonly captcha: 'unsolvable' | 'none';
+  /** The conversation a reply run answers: one answer in each place of it, as the real chat holds it. */
+  readonly replying?: string;
+  /** The owner's time zone as Macro answers it (`macro.me.ownerTimeZone()`); none when absent. */
+  readonly ownerTimeZone?: string;
 };
 
 /** Something the brain did to the world. */
@@ -62,6 +73,8 @@ export type Effect =
       readonly root?: string;
       /** Whom a DM went to. */
       readonly to?: string;
+      /** How many screenshots it showed. */
+      readonly screenshots?: number;
     }
   | {
       readonly kind: 'reacted';
@@ -71,6 +84,12 @@ export type Effect =
       readonly on: boolean;
     }
   | { readonly kind: 'handed'; readonly handed: Handed }
+  | {
+      readonly kind: 'scheduled';
+      readonly name: string;
+      /** As `setSchedule` takes it: `at`, `every`, or `rule` with its `tz`. */
+      readonly schedule: Readonly<Record<string, unknown>>;
+    }
   | { readonly kind: 'joined'; readonly channelId: string }
   | { readonly kind: 'identity'; readonly markdown: string }
   | { readonly kind: 'forgot'; readonly person: string }
@@ -98,6 +117,8 @@ export type Effect =
       readonly to: readonly string[];
       readonly subject: string;
       readonly text: string;
+      /** The message it replies to; absent for a new email. */
+      readonly reply?: string;
     };
 
 export type World = {
@@ -124,6 +145,26 @@ export type WorldContext = {
   readonly join: (...parts: readonly string[]) => string;
   readonly clock: Clock;
 };
+
+/**
+ * Whether a reply run already answered in this place (top-level or one
+ * thread) of the conversation it answers: the real chat then refuses a
+ * second post (`AlreadyAnswered`, `chat/receipts.ts`). Elsewhere, never.
+ */
+export const answered = (
+  world: World,
+  channelId: string,
+  root: string | undefined
+): boolean =>
+  world.seed.replying === channelId &&
+  world
+    .effects()
+    .some(
+      (effect) =>
+        effect.kind === 'posted' &&
+        effect.channelId === channelId &&
+        effect.root === root
+    );
 
 export const record = (world: World, effect: Effect): void =>
   world.record(effect);

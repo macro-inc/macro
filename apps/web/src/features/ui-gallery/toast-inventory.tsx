@@ -309,7 +309,7 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
     trigger: 'An email send is queued and can still be undone.',
     behavior: '4.5 seconds initially · then the server undo deadline',
     create: (dismiss) => ({
-      toastType: ToastType.SUCCESS,
+      toastType: ToastType.LOADING,
       message: 'Sending…',
       dismissStyle: 'icon',
       actionLayout: 'inline',
@@ -325,7 +325,7 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
     trigger: 'An email is queued while the device is offline.',
     behavior: '4.5 seconds initially · then the server undo deadline',
     create: (dismiss) => ({
-      toastType: ToastType.SUCCESS,
+      toastType: ToastType.LOADING,
       message: 'Email queued to send',
       dismissStyle: 'icon',
       actionLayout: 'inline',
@@ -681,6 +681,19 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
     }),
   },
   {
+    name: 'Link copied',
+    category: 'Clipboard',
+    source: 'features/next-soup/actions/make-copy-link-action.ts',
+    trigger:
+      'A link is copied by a keyboard shortcut or from the command menu.',
+    behavior:
+      '4.5 seconds · copy buttons that stay on screen turn their icon into a check instead; copy items in menus close with no toast',
+    create: () => ({
+      toastType: ToastType.SUCCESS,
+      message: t('entityActions.toastLinkCopied'),
+    }),
+  },
+  {
     name: 'Routine started',
     category: 'Routine feedback',
     source: 'features/agent-cards/components/routine-card.tsx',
@@ -713,17 +726,6 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
       toastType: ToastType.ALERT,
       message: 'Could not run routine',
       subtext: 'Failed to fetch',
-    }),
-  },
-  {
-    name: 'Email marked unread',
-    category: 'Entity feedback',
-    source: 'features/next-soup/actions/make-mark-unread-action.ts',
-    trigger: 'Several email conversations are marked unread.',
-    behavior: '3 seconds · hidden on mobile',
-    create: () => ({
-      toastType: ToastType.SUCCESS,
-      message: t('entityActions.toastMarkedUnreadCount', { count: 3 }),
     }),
   },
   {
@@ -846,7 +848,7 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
     name: 'File downloaded',
     category: 'File transfer',
     source: 'features/block-pdf/util/pdf-file-actions.ts',
-    trigger: 'An exported DOCX document is saved successfully.',
+    trigger: 'An exported DOCX document is saved in the desktop app.',
     behavior: '4.5 seconds',
     create: () => ({
       toastType: ToastType.SUCCESS,
@@ -865,15 +867,16 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
     }),
   },
   {
-    name: 'Attachment download failed',
+    name: 'Unable to download file',
     category: 'File transfer',
-    source: 'features/email-message/attachment-action-adapter.ts',
-    trigger: 'The attachment download request fails.',
+    source: 'lib/core/util/createFileDownload.ts',
+    trigger:
+      'A file or email attachment download fails to load its bytes or its address.',
     behavior: '4.5 seconds',
     create: () => ({
       toastType: ToastType.FAILURE,
-      message: 'Download failed',
-      subtext: 'Please try again',
+      message: 'Unable to download file',
+      subtext: 'Try again. The file may no longer be available.',
     }),
   },
   {

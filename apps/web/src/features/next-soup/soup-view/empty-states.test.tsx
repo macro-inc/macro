@@ -20,6 +20,7 @@ const VALUES: SearchOperatorValues = {
   people: [{ id: 'u1', email: 'pine.martin@example.com', name: 'Pine Martin' }],
   tags: [],
   inboxes: [],
+  ownInboxes: [],
   channels: [{ id: 'c1', name: 'launchpad' }],
 };
 const view = vi.hoisted(() => ({
@@ -27,6 +28,9 @@ const view = vi.hoisted(() => ({
   awaiting: false,
   people: undefined as SearchOperatorValues['people'] | undefined,
   channelsLoading: false,
+  // Every channel joined, as the server names them, while the channel list
+  // still pages in.
+  joined: [] as { id: string; name: string | null }[],
 
   setSearchText: vi.fn(),
   focusSearchField: vi.fn(),
@@ -104,6 +108,13 @@ vi.mock('./filters-bar/search-operator-values', () => ({
 }));
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'macro|me@example.com',
+  useIsAuthenticated: () => () => true,
+}));
+vi.mock('@queries/channel/joined-names', () => ({
+  joinedChannelNamesQueryOptions: (userId: string) => ({
+    queryKey: ['joined-channel-names', userId],
+    queryFn: async () => view.joined,
+  }),
 }));
 // The contacts directory the people resolver reads: whom each name names, or
 // a failed read. A name it doesn't list names nobody.
@@ -129,6 +140,7 @@ beforeEach(() => {
   view.awaiting = false;
   view.people = undefined;
   view.channelsLoading = false;
+  view.joined = [];
   directory.people = {};
   directory.asked = [];
   view.setSearchText.mockReset();
@@ -208,6 +220,19 @@ describe('Search with nothing found', () => {
     );
     expect(view.setSearchText).toHaveBeenCalledWith('budget in:#launchpad');
     expect(view.focusSearchField).toHaveBeenCalled();
+  });
+
+  it('offers the closest channel before the channel list has paged it in', async () => {
+    view.text = 'budget in:#boatz';
+    view.joined = [{ id: 'c9', name: 'boats' }];
+    renderSearch();
+    expect(screen.getByRole('status').textContent).toContain(
+      'No channel named “boatz”.'
+    );
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Did you mean #boats?' })
+    );
+    expect(view.setSearchText).toHaveBeenCalledWith('budget in:#boats');
   });
 
   it('names a channel or label for in: without #, with the closest', () => {
@@ -338,6 +363,42 @@ describe('a person named in a search that found nothing', () => {
     await settle();
     expect(directory.asked).toEqual([]);
     expect(state()).not.toContain('No person named');
+  });
+});
+
+describe('operators that share no kind of item', () => {
+  const state = () => screen.getByRole('status').textContent ?? '';
+
+  it.each([
+    ['type:task from:me', '“type:task” and “from:me”'],
+    [
+      'status:open OR status:missed from:me author:me',
+      '“status:open OR status:missed from:me” and “author:me”',
+    ],
+  ])('says %s finds different kinds of items', (text, operators) => {
+    view.text = text;
+    renderSearch();
+    expect(state()).toContain(`${operators} find different kinds of items.`);
+  });
+
+  it('asks no name beside them and calls none missing', async () => {
+    view.text = 'from:pine assignee:me';
+    renderSearch();
+    await settle();
+    expect(directory.asked).toEqual([]);
+    expect(state()).toContain(
+      '“from:pine” and “assignee:me” find different kinds of items.'
+    );
+    expect(state()).not.toContain('No person named');
+  });
+
+  it('names no channel beside them and offers no fix', () => {
+    view.text = 'in:#launch assignee:me';
+    renderSearch();
+    expect(state()).toContain(
+      '“in:#launch” and “assignee:me” find different kinds of items.'
+    );
+    expect(screen.queryByRole('button', { name: /Did you mean/ })).toBeNull();
   });
 });
 

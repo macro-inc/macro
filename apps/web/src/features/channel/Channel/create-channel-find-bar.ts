@@ -14,7 +14,7 @@ import { useNamedPeople } from '@queries/contacts/named-people';
 import { threadRepliesQueryOptions } from '@queries/messages/thread-replies';
 import { messageTimelineQueryOptions } from '@queries/messages/timeline';
 import { useSearchChannelQuery } from '@queries/soup/search';
-import { ChannelSortTimestamp } from '@service-search/generated/models';
+import { ChannelSortTimestamp } from '@service-search/generated/models/channelSortTimestamp';
 import {
   type Accessor,
   createEffect,
@@ -41,6 +41,8 @@ type CreateChannelFindBarOptions = {
   goToMessage: (messageId: string, replyId?: string) => void;
   clearSelection: () => void;
   isMessageLoaded: (messageId: string) => boolean;
+  /** Takes focus when the bar closes with nowhere to give it back to. */
+  focusMessageList: () => void;
 };
 
 export type ChannelFindBar = FindBarController & {
@@ -236,6 +238,7 @@ export function createChannelFindBar(
         options.clearSelection();
         retryFailedNames();
       },
+      fallbackFocus: options.focusMessageList,
     }
   );
 

@@ -44,7 +44,10 @@ import {
   type Query,
   type QueryStore,
 } from '@app/features/next-soup/filters/filter-store/query-store';
-import { useFeaturedDocuments } from '@app/features/next-soup/queries/featured-documents';
+import {
+  featuredRowReads,
+  useFeaturedRows,
+} from '@app/features/next-soup/queries/featured-rows';
 import {
   getViewPreset,
   type SoupViewSortMethod,
@@ -52,10 +55,9 @@ import {
 } from '@app/features/next-soup/sidebar/soup-filter-presets';
 import { createSearchState } from '@app/features/next-soup/soup-view/create-search-state';
 import {
-  featuredDocumentIds,
   featureSearchResults,
   rankBestMatches,
-  withFeaturedDocumentData,
+  withFeaturedRowData,
 } from '@app/features/next-soup/soup-view/featured-search-results';
 import {
   createTagFilter,
@@ -228,6 +230,8 @@ export interface SoupViewContextValues {
   featuredIds: Accessor<string[]>;
   /** Search's other matching chats, waiting behind one row under its best matches. */
   moreChatCount: Accessor<number>;
+  /** Those chats once that row lists them in place, until they fold again. */
+  shownChatIds: Accessor<string[]>;
   /**
    * Gives the view what typed operator names reach; the Search field, the
    * only place they are typed, provides it while it is mounted.
@@ -242,6 +246,7 @@ export interface SoupViewContextValues {
   /** Gives the view the Search field's focus, while the field is mounted. */
   provideSearchFieldFocus: (focus: (() => void) | undefined) => void;
   showMoreChats: () => void;
+  hideMoreChats: () => void;
   items: Accessor<SoupEntity[]>;
   rows: Accessor<SoupRow[]>;
   isSearchServiceLoading: Accessor<boolean>;
@@ -288,17 +293,7 @@ export const useMaybeSoupView = () => useContext(SoupViewContext);
 
 /** Optional policies supplied by the owning collection surface. */
 export type CollectionExtensions = {
-  propertyGrouping?: {
-    value(entity: EntityData, definitionId: string): string | undefined;
-    label(value: string, definitionId: string): string | undefined;
-    order(definitionId: string): readonly string[];
-  };
   filterContext?: () => Partial<FilterContext>;
-  selectFilters?: import('./collection-select-filter').CollectionSelectFilter[];
-  groupOptions?: {
-    visible: Accessor<boolean>;
-    options: import('./group-options').GroupOption[];
-  };
 };
 
 export interface SoupViewContextProviderProps
@@ -806,17 +801,9 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         : soup.sort.active()
   );
 
-  const isClientPropertyGroup = createMemo(
-    () =>
-      !!props.extensions?.propertyGrouping &&
-      groupByField()?.type === 'property'
-  );
-
   // The group-by actually sent to the backend (drives the grouped queries).
   const serverGroupByField = createMemo(() =>
-    isClientPropertyGroup() || groupByField()?.type === 'date'
-      ? undefined
-      : groupByField()
+    groupByField()?.type === 'date' ? undefined : groupByField()
   );
 
   // The inbox surfaces channel threads the current user participates in —
@@ -1243,10 +1230,27 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
 
   const itemsSource = () => soupItemsSource;
 
-  const featuredDocuments = ENABLE_FEATURED_SEARCH_RESULTS
-    ? useFeaturedDocuments(() =>
-        featuredDocumentIds(search.localFuzzyResults())
-      )
+  const [chatsShownFor, setChatsShownFor] = createSignal<string>();
+  // A search narrowed to one kind lists every chat, so nothing folds.
+  const chatsNarrowed = () =>
+    soup.predicates.orIds().some((id) => id in SEARCH_INDEX_SEEDS) ||
+    operatorFilters()?.indexes?.length === 1;
+  const chatsFolded = () =>
+    chatsShownFor() !== search.localSearchText() && !chatsNarrowed();
+
+  const featuredRows = ENABLE_FEATURED_SEARCH_RESULTS
+    ? (() => {
+        const reads = createMemo(() =>
+          featuredRowReads(search.localFuzzyResults(), {
+            searchView: activeListView() === 'search',
+            text: search.localSearchText(),
+            chatsFolded: chatsFolded(),
+          })
+        );
+        const listed = useFeaturedRows(() => reads().listed);
+        const unfolded = useFeaturedRows(() => reads().unfolded);
+        return () => [...listed(), ...unfolded()];
+      })()
     : () => [];
 
   const localDrafts = createLocalDraftSource(() => true);
@@ -1388,9 +1392,9 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         ];
       }
 
-      const local = withFeaturedDocumentData(
+      const local = withFeaturedRowData(
         search.localFuzzyResults(),
-        featuredDocuments()
+        featuredRows()
       );
       const service = shownServiceRows();
 
@@ -1576,7 +1580,6 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   // Search leads with its best few name matches and folds the other chats
   // behind one row, unless it is narrowed to one kind; other views feature
   // every name match.
-  const [chatsShownFor, setChatsShownFor] = createSignal<string>();
   const featuredSearch = createLazyMemo(() => {
     if (!ENABLE_FEATURED_SEARCH_RESULTS || !search.isSearching()) return;
     const entities = baseEntities();
@@ -1584,17 +1587,14 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       return {
         ...featureSearchResults(entities, search.featuredIds()),
         moreChats: [],
+        shownChats: [],
       };
     const shown = new Set(entities.map((entity) => entity.id));
     const ranked = rankBestMatches(
       search.localFuzzyResults().filter((entity) => shown.has(entity.id)),
       search.localSearchText()
     );
-    const fold =
-      chatsShownFor() !== search.localSearchText() &&
-      !soup.predicates.orIds().some((id) => id in SEARCH_INDEX_SEEDS) &&
-      operatorFilters()?.indexes?.length !== 1;
-    if (!fold)
+    if (!chatsFolded())
       return {
         ...featureSearchResults(
           entities,
@@ -1603,6 +1603,7 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
           ranked.others
         ),
         moreChats: [],
+        shownChats: chatsNarrowed() ? [] : ranked.moreChats,
       };
     return {
       ...featureSearchResults(
@@ -1612,10 +1613,17 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
         ranked.others
       ),
       moreChats: ranked.moreChats,
+      shownChats: [],
     };
   });
   const moreChatCount = () => featuredSearch()?.moreChats.length ?? 0;
+  const shownChatIds = createMemo(
+    () => featuredSearch()?.shownChats ?? [],
+    [],
+    { equals: arrayEquals }
+  );
   const showMoreChats = () => setChatsShownFor(search.localSearchText());
+  const hideMoreChats = () => setChatsShownFor(undefined);
 
   const entities = () => featuredSearch()?.entities ?? baseEntities();
   const featuredIds = createMemo(
@@ -1668,18 +1676,8 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
   const groupPageError = (groupKey: string) =>
     groupQueryFor(groupKey)?.error() ?? null;
 
-  const resolveGroupLabel = (key: string): string | undefined => {
-    const field = groupByField();
-    const definitionId =
-      field?.type === 'property' ? field.propertyDefinitionId : '';
-    return (
-      props.extensions?.propertyGrouping?.label(key, definitionId) ??
-      getPropertyOptionLabel(key)
-    );
-  };
-
   const buildGroupMeta = (group: ApiGroupMeta): GroupMeta => {
-    const resolvedLabel = resolveGroupLabel(group.key) ?? group.label;
+    const resolvedLabel = getPropertyOptionLabel(group.key) ?? group.label;
     return {
       key: group.key,
       value: group.key,
@@ -1690,109 +1688,10 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     };
   };
 
-  // Group key an entity falls under for a property grouping: the first
-  // select-option id / entity-reference id, or '' for "Not set".
-  const clientPropertyGroupKey = (
-    entity: SoupEntity,
-    propertyDefinitionId: string
-  ): string => {
-    const properties = 'properties' in entity ? (entity.properties ?? []) : [];
-    const property = properties.find(
-      (p) => p.definition.id === propertyDefinitionId
-    );
-    const value = property?.value;
-    if (!value) return '';
-    if (value.type === 'SelectOption' || value.type === 'Link') {
-      const first = value.value[0];
-      return typeof first === 'string' ? first : '';
-    }
-    if (value.type === 'EntityReference') {
-      const first = value.value[0];
-      return first && typeof first === 'object' && 'entity_id' in first
-        ? String(first.entity_id)
-        : '';
-    }
-    return '';
-  };
-
   const builtRows = createMemo((): SoupRow[] => {
     if (searchAwaitingInput()) return [];
     const field = groupByField();
     const groups = itemsSource().data()?.groups;
-
-    // Client-side property grouping (Customers view): bucket the flat
-    // (paginated) list by property value; option order comes from the
-    // statically-known stage options, then label, with "Not set" last.
-    if (enabled() && isClientPropertyGroup() && !search.isSearching()) {
-      const definitionId =
-        field?.type === 'property' ? field.propertyDefinitionId : '';
-      // Stage grouping resolves through the active deal-stage set so legacy
-      // system-stage values land in the matching custom-stage bucket.
-      const buckets = new Map<string, SoupEntity[]>();
-      for (const entity of entities()) {
-        const key =
-          props.extensions?.propertyGrouping?.value(entity, definitionId) ??
-          clientPropertyGroupKey(entity, definitionId);
-        const bucket = buckets.get(key);
-        if (bucket) {
-          bucket.push(entity);
-        } else {
-          buckets.set(key, [entity]);
-        }
-      }
-
-      const stageOrder =
-        props.extensions?.propertyGrouping?.order(definitionId) ?? [];
-      const order = [...buckets.keys()].sort((a, b) => {
-        if (a === '') return 1;
-        if (b === '') return -1;
-        const aStage = stageOrder.indexOf(a);
-        const bStage = stageOrder.indexOf(b);
-        if (aStage !== -1 || bStage !== -1) {
-          return (
-            (aStage === -1 ? stageOrder.length : aStage) -
-            (bStage === -1 ? stageOrder.length : bStage)
-          );
-        }
-        const aLabel = resolveGroupLabel(a) ?? a;
-        const bLabel = resolveGroupLabel(b) ?? b;
-        return aLabel.localeCompare(bLabel);
-      });
-
-      const groupedRows: SoupRow[] = [];
-      let index = 0;
-      for (const key of order) {
-        const groupEntities = buckets.get(key)!;
-        const groupMeta: GroupMeta = {
-          key,
-          value: key,
-          label: key === '' ? 'Not set' : (resolveGroupLabel(key) ?? key),
-          count: groupEntities.length,
-          isExpanded: () => soup.grouping.isExpanded(key),
-          toggle: () => soup.grouping.toggle(key),
-        };
-        groupedRows.push(
-          soup.buildRow({
-            id: `header:${key}`,
-            index: index++,
-            original: groupEntities[0],
-            group: groupMeta,
-            isGrouped: true,
-          })
-        );
-        for (const entity of groupEntities) {
-          groupedRows.push(
-            soup.buildRow({
-              id: entity.id,
-              index: index++,
-              original: entity,
-              group: groupMeta,
-            })
-          );
-        }
-      }
-      return groupedRows;
-    }
 
     // Client-side date grouping: reuse the single flat (paginated) list and
     // regenerate date buckets from whatever's loaded — no per-group fetching.
@@ -2083,11 +1982,13 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     setSearchPaused,
     featuredIds,
     moreChatCount,
+    shownChatIds,
     provideOperatorLookup,
     searchOperatorLookup: () => operatorLookup()?.(),
     focusSearchField: () => searchFieldFocus?.(),
     provideSearchFieldFocus,
     showMoreChats,
+    hideMoreChats,
     isSearchServiceLoading: () =>
       search.isSearchServiceLoading() || readsOnWithoutRows(),
     isLocalSearchSettling: search.isLocalSearchSettling,
@@ -2121,7 +2022,7 @@ export const SoupViewStateProvider: FlowComponent<{
 }> = (props) => (
   <SoupViewContext.Provider value={props.state.context}>
     {props.children}
-    <Suspense>
+    <Suspense fallback={null}>
       <SyncWithSoup soup={props.state.context.soup} rows={props.state.rows()} />
     </Suspense>
   </SoupViewContext.Provider>

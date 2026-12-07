@@ -2,21 +2,30 @@
 
 use std::{collections::HashMap, sync::Arc};
 
-use agent_session::domain::coding_agents::{
-    CodingAgent, CodingAgentCandidate, CodingAgentDirectory, CodingAgentError,
-    CodingAgentServiceImpl,
-};
-use agent_session::domain::routines::RoutineSessions;
-use agent_session::domain::updates::CodingAgentUpdatesRepo;
-use agent_session::inbound::coding_agents::{CodingAgentsState, coding_agents_router};
+use agent_session_core::routines::RoutineSessions;
+use agent_session_core::updates::CodingAgentUpdatesRepo;
 use axum::Router;
-use bots::domain::ports::BotService;
-use codex_connection::domain::ConnectionService;
-use harness_id::HarnessId;
-use harnesses::domain::ports::HarnessRepo;
-use macro_authorization::{MacroAuthorizationService, MacroAuthorizationState};
+use bots_core::ports::BotService;
+use codex_connection_core::ConnectionService;
+use harness_id::{HarnessId, HarnessSlug};
+use harnesses_core::ports::HarnessRepo;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
+use {
+    agent_session_core::coding_agents::CodingAgent,
+    agent_session_core::coding_agents::CodingAgentCandidate,
+    agent_session_core::coding_agents::CodingAgentDirectory,
+    agent_session_core::coding_agents::CodingAgentError,
+    agent_session_core::coding_agents::CodingAgentServiceImpl,
+};
+use {
+    agent_session_inbound::coding_agents::CodingAgentsState,
+    agent_session_inbound::coding_agents::coding_agents_router,
+};
+use {
+    macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 #[cfg(test)]
 mod test;
@@ -66,16 +75,35 @@ impl<Bots: BotService, Harnesses: HarnessRepo> CodingAgentDirectory
                     .map_err(|_| CodingAgentError::OperationFailed)
             },
         )?;
+        // A persona whose slug names no runtime is left out, not the list.
+        let agents = agents
+            .into_iter()
+            .filter_map(|agent| match HarnessSlug::parse(&agent.harness) {
+                Ok(harness) => Some((agent, harness)),
+                Err(error) => {
+                    tracing::warn!(
+                        table = "agent_configs",
+                        bot_id = %agent.bot.id,
+                        error = %error,
+                        "skipping a coding agent whose harness slug names no runtime"
+                    );
+                    None
+                }
+            })
+            .collect::<Vec<_>>();
         // Persona visibility is already authorized by the bots domain. A
         // shared-channel persona may use a private harness the caller cannot
         // administer or list, so read only that persona's bound runtime facts.
         let harness_ids = agents
             .iter()
-            .filter(|agent| agent.harness == harness_id::MACROD_HARNESS_SLUG)
-            .filter_map(|agent| agent.harness_id)
+            .filter(|(_, harness)| *harness == HarnessSlug::Macrod)
+            .filter_map(|(agent, _)| agent.harness_id)
             .collect::<Vec<_>>();
         let harnesses = connected_harnesses(&self.harnesses, harness_ids).await?;
-        let codex_connected = if agents.iter().any(|agent| agent.harness == "codex-cloud") {
+        let codex_connected = if agents
+            .iter()
+            .any(|(_, harness)| *harness == HarnessSlug::CodexCloud)
+        {
             match &self.codex {
                 Some(codex) => {
                     let status = codex
@@ -108,8 +136,8 @@ impl<Bots: BotService, Harnesses: HarnessRepo> CodingAgentDirectory
             codex: codex_connected,
             harnesses,
         };
-        candidates.extend(agents.into_iter().map(|agent| {
-            let available = connections.available(&agent.harness, agent.harness_id);
+        candidates.extend(agents.into_iter().map(|(agent, harness)| {
+            let available = connections.available(&harness, agent.harness_id);
             CodingAgentCandidate {
                 agent: CodingAgent {
                     id: agent.bot.id.as_uuid(),
@@ -145,7 +173,7 @@ async fn connected_harnesses(
     Ok(connected)
 }
 
-fn codex_available(status: &codex_connection::domain::ConnectionStatus) -> bool {
+fn codex_available(status: &codex_connection_core::ConnectionStatus) -> bool {
     status.connected && status.environment_id.is_some()
 }
 
@@ -157,16 +185,17 @@ struct RuntimeConnections {
 }
 
 impl RuntimeConnections {
-    fn available(&self, harness: &str, harness_id: Option<HarnessId>) -> bool {
+    fn available(&self, harness: &HarnessSlug, harness_id: Option<HarnessId>) -> bool {
         match harness {
-            "cursor" => self.cursor,
-            "codex-cloud" => self.codex,
-            "in-memory" | "macro-inmem" => true,
-            harness_id::MACROD_HARNESS_SLUG => harness_id
+            HarnessSlug::Cursor => self.cursor,
+            HarnessSlug::CodexCloud => self.codex,
+            HarnessSlug::InMemory | HarnessSlug::MacroInMemory => true,
+            HarnessSlug::Macrod => harness_id
                 .and_then(|id| self.harnesses.get(&id))
                 .copied()
                 .unwrap_or(false),
-            _ => false,
+            // Whether a self-hosted runtime is dialed in is not tracked here.
+            HarnessSlug::SelfHosted(_) => false,
         }
     }
 }

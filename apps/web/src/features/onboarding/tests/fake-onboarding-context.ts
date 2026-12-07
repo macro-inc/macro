@@ -41,6 +41,7 @@ export type FakeOnboardingWorld = {
   inboxesToConnect: string[];
   /** Whether the server lets this user connect an Outlook inbox. */
   outlookAvailable: boolean;
+  imapSuggestion?: string;
   record: OnboardingRecord;
   teams: Team[];
   invites: TeamInvite[];
@@ -277,6 +278,7 @@ export function createFakeOnboarding(
         })
       );
     },
+    createImapSuggestion: () => () => world.imapSuggestion,
     createOutlookAvailability: () => () => world.outlookAvailable,
     createToolCatalog: () => {
       const [search, setSearch] = createSignal('');
@@ -362,6 +364,7 @@ export function createFakeOnboarding(
             { name: `${invite.invitedBy}'s team`, ownerId: FAKE_INVITER_ID },
           ];
       });
+      return true;
     },
     copyTeamInviteLink: async () => {
       call('copyTeamInviteLink');
@@ -409,6 +412,7 @@ export function createFakeOnboarding(
       });
       return { t: 'completed' };
     },
+    defaultPage: () => '/home',
     routineSuggestionsEnabled: () => world.routineSuggestionsEnabled,
     suggestionGenerationEnabled: () =>
       world.routineSuggestionsEnabled || world.suggestionsEnabled,

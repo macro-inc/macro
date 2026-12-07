@@ -2,14 +2,10 @@ import { t } from '@app/lib/i18n';
 import type { EntityData } from '@entity';
 import ArchiveIcon from '@icon/system/regular/archive.svg';
 import ArrowCounterClockwiseIcon from '@icon/system/regular/arrow-counter-clockwise.svg';
-import CurrencyDollarIcon from '@icon/system/regular/currency-dollar.svg';
-import FlagIcon from '@icon/system/regular/flag.svg';
 import GitMergeIcon from '@icon/system/regular/git-merge.svg';
-import UserIcon from '@icon/system/regular/user.svg';
 import { useIsTeamAdmin } from '@queries/team/teams';
 import type { Component, JSX } from 'solid-js';
 import type { EntityActionListState } from '../next-soup/actions/entity-action-context';
-import { makeSetCompanyPropertyAction } from './crm-actions';
 import { makeHideCompanyAction } from './crm-hide-action';
 import {
   mergeActionLabel,
@@ -35,7 +31,6 @@ export function createCrmEntityActionItems() {
     setHidden: (companyId, hidden) =>
       hiddenMutation.mutateAsync({ companyId, hidden }),
   });
-  const setCompanyPropertyAction = makeSetCompanyPropertyAction();
   const canMerge = useCanMerge();
   const returnFocusToRow = useReturnFocusToRow();
 
@@ -43,30 +38,9 @@ export function createCrmEntityActionItems() {
     entities: EntityData[],
     soup: EntityActionListState
   ): CrmEntityActionItem[] => {
-    const canExecuteAll = (canExecute: (entity: EntityData) => boolean) =>
-      entities.length > 0 && entities.every(canExecute);
-    // CRM group: Set stage/owner/revenue on the whole company
-    // selection, Archive / Restore for a single company.
+    // CRM group: Archive / Restore for a single company, Merge for a
+    // selection of companies or people.
     const crmItems: CrmEntityActionItem[] = [];
-
-    for (const [field, label, icon] of [
-      ['stage', 'Set stage', FlagIcon],
-      ['owner', 'Set owner', UserIcon],
-      ['revenue', 'Set revenue', CurrencyDollarIcon],
-    ] as const) {
-      if (
-        !canExecuteAll((entity) =>
-          setCompanyPropertyAction.canExecute(entity, field)
-        )
-      )
-        continue;
-      crmItems.push({
-        id: `set-${field}`,
-        label,
-        icon,
-        onClick: () => setCompanyPropertyAction.execute(entities, field),
-      });
-    }
 
     const singleEntity = entities.length === 1 ? entities[0] : undefined;
     if (

@@ -49,6 +49,7 @@ export function ShowFeatureFlag(props: { children?: JSX.Element }) {
 export function useTagFilterGroup() {
   return () => ({ id: 'tags', label: 'Tags', options: [] });
 }
+export function useDropDeletedTags() {}
 
 export function useContactFilterOptionsWithEmpty(
   selected: Accessor<readonly string[]>,

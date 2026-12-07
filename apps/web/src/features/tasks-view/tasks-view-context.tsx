@@ -44,7 +44,9 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { useStartDatesOff } from '@property/hooks/useStartDateEnabled';
+import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
+import { useWholeDayDates } from '@property/utils/whole-day';
 import type { ContextProviderProps } from '@solid-primitives/context';
 import deepEqual from 'fast-deep-equal';
 import {
@@ -123,6 +125,8 @@ export type TasksViewProviderProps = ContextProviderProps & {
   onCreateTask?: (options?: TaskCreateOptions) => void;
   /** Hides each task's project when every task shares the host's project. */
   hideTaskProject?: boolean;
+  /** Hides each task's assignees when every task has the host's assignee. */
+  hideTaskAssignees?: boolean;
   savedViewTeam?: Accessor<{ id: string; name: string } | undefined>;
   /** Main Tasks supplies independent queries; embedded lists leave them out. */
   savedViewsSource?: () => SavedViewsSource;
@@ -145,6 +149,8 @@ export type TasksViewContext = {
   scopeKey?: string;
   state: Store<TasksViewState>;
   calendar: Accessor<DateBucketBoundaries>;
+  /** The zone lists compare whole days in; none while whole days are off. */
+  wholeDayZone: Accessor<string | undefined>;
   savedViews?: TaskSavedViewDraft;
   savedViewsList?: SavedViewsSource;
   savedViewSource?: SavedViewSource;
@@ -168,6 +174,7 @@ export type TasksViewContext = {
   facetContext: Accessor<TaskFacetContext>;
   createTask?: TasksViewProviderProps['onCreateTask'];
   showTaskProject: Accessor<boolean>;
+  showTaskAssignees: Accessor<boolean>;
   showProjectFilter: Accessor<boolean>;
   ganttEnabled: Accessor<boolean>;
   setState: SetStoreFunction<TasksViewState>;
@@ -193,6 +200,8 @@ export type TasksViewContext = {
       keepActive?: boolean;
     }
   ) => boolean;
+  /** Whether another split already shows the task, so it can't open here. */
+  taskShownElsewhere: (taskId: string) => boolean;
   closeTask: () => void;
   setTab: (tab: TasksTab) => void;
   setFacets: (facets: TasksViewState['facets']) => void;
@@ -203,7 +212,8 @@ export type TasksViewContext = {
   filterByTag: (optionId: string) => void;
   /** Filters by one assignee the same way, from an assignee's hover card. */
   filterByAssignee: (userId: string) => void;
-  setPrimarySort: (id: TaskSortId) => void;
+  filterByProject: (projectId: string) => void;
+  setPrimarySort: (id: TaskSortId, reversed?: boolean) => void;
   isSidebarSectionOpen: (id: string) => boolean;
   setSidebarSectionOpen: (id: string, open: boolean) => void;
 };
@@ -237,6 +247,8 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
   const ganttFlag = useFeatureFlag(enableGantt);
   const ganttEnabled = () => ganttFlag().enabled;
   const calendar = createDateBucketBoundariesSignal();
+  const wholeDays = useWholeDayDates();
+  const wholeDayZone = () => (wholeDays() ? calendar().timeZone : undefined);
 
   const initial = props.initialState ?? {};
   const initialTab = initial.tab ?? 'my-tasks';
@@ -571,6 +583,7 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
       },
       board: () => state.layout === 'board',
       calendar,
+      wholeDayZone,
     })
   );
   type ActivationHandler = (
@@ -770,6 +783,23 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     closeTask();
     setState('facets', reconcile(normalizeFacetSelection(facets)));
   };
+  // Written in place, without closing the open task: nothing the person did.
+  useDropDeletedTags({
+    selected: () => state.facets.tags ?? [],
+    remove: (deleted) =>
+      setState(
+        'facets',
+        reconcile(
+          normalizeFacetSelection({
+            ...state.facets,
+            tags: (state.facets.tags ?? []).filter(
+              (id) => !deleted.includes(id)
+            ),
+          })
+        )
+      ),
+    enabled: () => !state.savedViewActive,
+  });
 
   // Filters by a single tag without changing tabs. Used by the inline
   // "filter by tag" button on entity rows.
@@ -786,6 +816,14 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     setState(
       'facets',
       reconcile(normalizeFacetSelection({ assignees: [userId] }))
+    );
+  };
+
+  const filterByProject = (projectId: string) => {
+    closeTask();
+    setState(
+      'facets',
+      reconcile(normalizeFacetSelection({ project: [projectId] }))
     );
   };
 
@@ -823,7 +861,9 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     },
     state,
     calendar,
+    wholeDayZone,
     showTaskProject,
+    showTaskAssignees: () => !props.hideTaskAssignees,
     showProjectFilter: () => !props.hideTaskProject,
     ganttEnabled,
     setState: setStateWithSearch,
@@ -832,11 +872,14 @@ export const [TasksViewProvider, useTasksView] = createAssertedContextProvider<
     list,
     registerListActivationHandler,
     openTask,
+    taskShownElsewhere: (taskId: string) =>
+      selectPreview.shownElsewhere(taskSelection(taskId)),
     closeTask,
     setTab: (tab: TasksTab) => runViewNavigation(() => setTabNow(tab)),
     setFacets,
     filterByTag,
     filterByAssignee,
+    filterByProject,
     setPrimarySort,
     isSidebarSectionOpen,
     setSidebarSectionOpen,

@@ -521,6 +521,18 @@ export const thread = {
       ],
       viewports: ['phone'],
     },
+    {
+      id: 'AL-915',
+      surface: 'SL-35',
+      fn: ['F-119'],
+      action: 'delete a saved reply draft without opening it',
+      trigger: 'tap the trash beside the "Draft" preview row under a message',
+      source: [
+        'src/features/email-thread/components/draft-reply-preview.tsx',
+        'src/features/email-thread/primitives/discard-reply-draft.ts',
+      ],
+      viewports: ['phone'],
+    },
     // SL-36
     {
       id: 'AL-168',
@@ -713,7 +725,7 @@ export const thread = {
       surface: 'SL-40',
       fn: ['F-157'],
       action:
-        'Connect calendar (starts the add-inbox flow with calendar scope)',
+        "Connect calendar (asks the inbox's own consent for calendar access, or connects a Google account with mail and calendar)",
       trigger: 'card "Connect calendar" button when no calendar is connected',
       source: [CARD, INVITATION],
     },
@@ -964,6 +976,21 @@ export const thread = {
       note: 'tested: "Marked as not done" with Undo and "Failed to undo"; the same toast is raised from the header and title menu of an open thread (was STL-612, STL-613). "Marked as done" from an open thread is not asserted here',
     },
     {
+      id: 'STL-998',
+      surface: 'SL-28',
+      fn: ['F-198'],
+      state:
+        'toast "This thread already has a draft"; "Failed to draft a reply" with Try again',
+      trigger:
+        'Draft reply on a thread whose latest message has a reply draft, or one being written; the request fails',
+      source: ['src/features/email-thread/draft-reply-adapter.tsx'],
+      toasts: [
+        'src/features/email-thread/draft-reply-adapter.tsx#emailThread.draftReplyExists',
+        'src/features/email-thread/draft-reply-adapter.tsx#emailThread.draftReplyFailed',
+      ],
+      flag: 'enable-email-draft-reply',
+    },
+    {
       id: 'STL-075',
       surface: 'SL-28',
       fn: ['F-071', 'F-072'],
@@ -992,27 +1019,25 @@ export const thread = {
       id: 'STL-076',
       surface: 'SL-28',
       fn: ['F-069'],
-      state: 'toast "Marked as unread" / "Failed to mark as unread"',
-      trigger: 'mark unread from thread',
+      state: 'toast "Failed to mark as unread"',
+      trigger: 'mark unread from thread fails',
       source: [READ],
       toasts: [
-        'src/features/email-thread/thread-read-adapter.ts#Marked as unread',
         'src/features/email-thread/thread-read-adapter.ts#Failed to mark as unread',
       ],
-      note: 'the unread toggle and title menu report the settled write after the thread closes, including a write queued behind the opening read; the success toast is hidden on mobile (was STL-609, STL-610)',
+      note: 'the unread toggle and title menu report a refused write after the thread closes, including a write queued behind the opening read; a write that goes through raises no notice: the thread closes (STL-611) or the envelope turns to Mark as read (STL-072) (was STL-609, STL-610)',
     },
     {
       id: 'STL-077',
       surface: 'SL-28',
       fn: ['F-068'],
-      state: 'toast "Marked as read" / "Failed to mark as read"',
-      trigger: 'mark read from thread',
+      state: 'toast "Failed to mark as read"',
+      trigger: 'mark read from thread fails',
       source: [READ],
       toasts: [
-        'src/features/email-thread/thread-read-adapter.ts#Marked as read',
         'src/features/email-thread/thread-read-adapter.ts#Failed to mark as read',
       ],
-      note: 'the success toast is hidden on mobile; the same toasts are raised from the unread toggle and the title menu (was STL-609, STL-610)',
+      note: 'the same toast is raised from the unread toggle and the title menu; a write that goes through raises no notice: the envelope turns to Mark as unread (STL-072) (was STL-609, STL-610)',
     },
     {
       id: 'STL-105',
@@ -1155,12 +1180,10 @@ export const thread = {
       id: 'STL-092',
       surface: 'SL-39',
       fn: ['F-127'],
-      state: 'toast "Download failed"',
+      state: 'toast "Unable to download file"',
       trigger: 'attachment download fails',
-      source: [ATTACHMENTS],
-      toasts: [
-        'src/features/email-message/attachment-action-adapter.ts#Download failed',
-      ],
+      // The shared file download controller raises it, outside email's code.
+      source: [ATTACHMENTS, 'src/lib/core/util/createFileDownload.ts'],
     },
     {
       id: 'STL-093',
@@ -1236,7 +1259,7 @@ export const thread = {
       trigger: 'Add to calendar succeeds',
       source: [INVITATION],
       toasts: [
-        'src/features/email-thread/calendar-invitation.tsx#Added to your calendar',
+        'src/features/email-thread/calendar-invitation.tsx#calendar.addedToCalendar',
       ],
       flag: 'enable-calendar-add-shared-event',
       needs: 'the calendar service',
@@ -1263,7 +1286,7 @@ export const thread = {
       trigger:
         'create an event from a thread before the first writable calendar is discovered',
       source: [
-        'src/features/calendar/components/composer/event-form-parts.tsx',
+        'src/features/calendar/components/composer/actions/ComposerSubmit.tsx',
       ],
       viewports: ['desktop'],
       providers: ['gmail'],
@@ -1408,7 +1431,7 @@ export const thread = {
       surface: 'SL-44',
       fn: ['F-120', 'F-140'],
       state:
-        'operation descriptions, e.g. "This draft changed in your mailbox. Choose which version to keep…", "Delivery could not be confirmed…", "Your mail provider rejected this send…"',
+        'operation descriptions, e.g. "This draft changed in your mailbox. Choose which version to keep…", "Delivery could not be confirmed…", "This message was not submitted. Try sending again."',
       trigger: 'per operation state and issue',
       source: ['src/features/email-message/core/message-operation.ts'],
     },

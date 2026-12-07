@@ -6,10 +6,19 @@ import {
   setGraphqlEmailThreadArchived,
   setGraphqlEmailThreadsArchived,
 } from '@service-storage/graphql-email-archive-state';
-import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
+import {
+  getGraphqlCacheHost,
+  getGraphqlSoupClient,
+} from '@service-storage/graphql-soup';
+import {
+  QueryAccountChangedError,
+  queryAccountSession,
+} from '../auth/account-scope';
 import { invalidateEmailReminderCollection } from '../reminders/email-collection';
 import { getUnmaintainedGraphqlSoupRevalidations } from '../soup/graphql/active-queries';
 import { updateEntitySharePolicy } from '../storage/entity-mutations';
+import { observeEmailMutationSettlement } from './observe-mutation-settlement';
+import { noteEmailThreadsDone } from './trash-visibility';
 
 /** Provider operations used by email's production adapters alongside shared mutations. */
 export const scheduleEmailMessage = (
@@ -27,19 +36,47 @@ export type EmailArchiveDisposition = 'committed' | 'queued';
 export async function archiveEmailThread({
   id,
   value,
+  awaitQueuedSettlement = false,
 }: {
   id: string;
   value: boolean;
+  awaitQueuedSettlement?: boolean;
 }): Promise<EmailArchiveDisposition> {
-  const disposition = await setGraphqlEmailThreadArchived(
-    getGraphqlSoupClient(),
-    id,
-    value,
-    getUnmaintainedGraphqlSoupRevalidations()
-  );
-  if (disposition === 'committed')
-    fireAndForget(invalidateEmailReminderCollection(), 'email-reminders');
-  return disposition;
+  const giveBack = value ? noteEmailThreadsDone([id]) : undefined;
+  const client = getGraphqlSoupClient();
+  const host = awaitQueuedSettlement ? getGraphqlCacheHost() : undefined;
+  const session = queryAccountSession();
+  const uuid = host && crypto.randomUUID();
+  const tracked =
+    host && uuid ? observeEmailMutationSettlement(host, uuid) : undefined;
+  try {
+    let disposition = await setGraphqlEmailThreadArchived(
+      client,
+      id,
+      value,
+      getUnmaintainedGraphqlSoupRevalidations(),
+      uuid
+    );
+    if (disposition === 'queued' && tracked) {
+      const result = await tracked.settlement;
+      if (!result || result.status === 'superseded')
+        throw new Error('Email archive change did not settle');
+      if (result.status === 'permanently-failed') throw new Error(result.error);
+      disposition = 'committed';
+    }
+    if (awaitQueuedSettlement && queryAccountSession() !== session)
+      throw new QueryAccountChangedError();
+    if (disposition === 'committed')
+      fireAndForget(invalidateEmailReminderCollection(), 'email-reminders');
+    return disposition;
+  } catch (error) {
+    if (awaitQueuedSettlement && queryAccountSession() !== session)
+      throw new QueryAccountChangedError();
+    giveBack?.([id]);
+    throw error;
+  } finally {
+    tracked?.stop();
+  }
 }
 
 /** The email service's per-request cap (`MAX_BULK_ARCHIVE_THREADS`). */
@@ -52,6 +89,7 @@ export async function archiveEmailThreads(
   ids: string[],
   value: boolean
 ): Promise<PromiseSettledResult<EmailArchiveDisposition>[]> {
+  const giveBack = value ? noteEmailThreadsDone(ids) : undefined;
   const requests: Promise<PromiseSettledResult<EmailArchiveDisposition>[]>[] =
     [];
   for (let start = 0; start < ids.length; start += ARCHIVE_THREADS_PER_REQUEST)
@@ -62,6 +100,7 @@ export async function archiveEmailThreads(
       )
     );
   const results = (await Promise.all(requests)).flat();
+  giveBack?.(ids.filter((_, index) => results[index]?.status === 'rejected'));
   if (
     results.some(
       (result) => result.status === 'fulfilled' && result.value === 'committed'

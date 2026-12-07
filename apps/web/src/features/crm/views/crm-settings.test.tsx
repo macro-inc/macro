@@ -19,6 +19,8 @@ const state = vi.hoisted(() => ({
     | undefined,
   retryAccess: vi.fn(async () => {}),
   customized: false,
+  stagesFailed: false,
+  retryStages: vi.fn(async () => {}),
   sourceMounted: vi.fn(),
   sourceDisposed: vi.fn(),
   privacyMounted: vi.fn(),
@@ -30,6 +32,15 @@ const state = vi.hoisted(() => ({
   setBlocked: vi.fn(),
   blocked: [] as string[],
 }));
+
+const emptyQuery = () => ({
+  data: [],
+  isPending: false,
+  isSuccess: true,
+  isLoading: false,
+  isError: false,
+  refetch: vi.fn(),
+});
 
 vi.mock('./email-privacy', () => ({
   CrmEmailPrivacySettings: (props: {
@@ -49,6 +60,16 @@ vi.mock('../context/crm-context', () => ({
     retryAccess: state.retryAccess,
     feedback: { success: vi.fn() },
     MemberAccess: () => <p>Who can use CRM</p>,
+    isTeamAdmin: () => () => state.role !== 'member',
+    userId: () => 'me',
+    createMailboxRemoval: () => ({
+      createSharedMailboxes: () => emptyQuery(),
+      createTrash: () => emptyQuery(),
+      createTrashRemoval: () => emptyQuery(),
+      preview: vi.fn(),
+      remove: vi.fn(),
+      restore: vi.fn(),
+    }),
   }),
 }));
 vi.mock('./use-crm', () => {
@@ -99,13 +120,14 @@ vi.mock('./use-crm', () => {
       companies: () => [],
       query: { isLoading: false },
     }),
-    useDealStages: () => {
+    useDefaultStages: () => {
       trackSource('stages');
       return {
         stages: () => DEFAULT_STAGES,
         isCustomized: () => state.customized,
         isLoading: () => false,
-        isError: () => false,
+        isError: () => state.stagesFailed,
+        retry: state.retryStages,
       };
     },
     useReplaceCrmStagesMutation: () => ({
@@ -127,6 +149,8 @@ beforeEach(() => {
   state.accessState = undefined;
   state.retryAccess.mockClear();
   state.customized = false;
+  state.stagesFailed = false;
+  state.retryStages.mockClear();
   state.sourceMounted.mockReset();
   state.sourceDisposed.mockReset();
   state.privacyMounted.mockReset();
@@ -256,6 +280,18 @@ it('shows members the stages without letting them change anything', () => {
   expect(screen.queryByRole('textbox')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Customize' })).toBeNull();
   expect(screen.queryByText('Closed stages')).toBeNull();
+});
+
+it('offers a retry when the stages could not be loaded', () => {
+  state.stagesFailed = true;
+  render(() => <Crm />);
+
+  expect(screen.getByRole('alert').textContent).toBe(
+    'Stages could not be loaded.'
+  );
+  expect(screen.queryByRole('button', { name: 'Customize' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(state.retryStages).toHaveBeenCalledOnce();
 });
 
 it('copies the default stages when an admin customizes them', () => {

@@ -47,11 +47,6 @@ pub enum GateError {
     /// A pixel format other than 32 bits per pixel, true colour.
     #[error("only 32-bit true-colour pixels are allowed")]
     PixelFormat,
-    /// The drive ended while the guest's clipboard was on its way to the
-    /// driver: the rest of it must not pass, and the viewer already has its
-    /// start, so the stream can't go on.
-    #[error("the drive ended in the middle of a clipboard")]
-    ClipboardCut,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -306,7 +301,7 @@ fn message(bytes: &[u8]) -> Result<Option<(usize, Verdict)>, GateError> {
 }
 
 /// Where the server side is in Xvnc's stream.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 enum ServerState {
     Version,
     SecurityTypes,
@@ -315,14 +310,36 @@ enum ServerState {
     Message,
     /// Inside a FramebufferUpdate, with this many rectangles to go.
     Rectangles(u16),
-    /// The body of a message or rectangle: passed on, or dropped.
+    /// The body of a message or rectangle, and what becomes of it.
     Body {
         remaining: u64,
-        keep: bool,
-        /// Kept only while the viewer drives: a clipboard.
-        while_driving: bool,
+        fate: Fate,
         then: AfterBody,
     },
+}
+
+/// What becomes of a body.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Fate {
+    /// Passed on as it arrives.
+    Pass,
+    /// Dropped.
+    Drop,
+    /// The guest's clipboard, for the driver: held until it is whole (its
+    /// header included), then handed over as [`Relayed::Clipboard`] for the
+    /// relay to decide on. Dropped instead once the drive ends.
+    Hold(Vec<u8>),
+}
+
+/// What the server side relays, in stream order.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Relayed {
+    /// Bytes for the viewer.
+    Bytes(Vec<u8>),
+    /// A whole ServerCutText (the guest's clipboard) for a viewer who drove
+    /// while it arrived. The relay passes it only if the viewer still drives
+    /// and no vault secret is on the guest's clipboard.
+    Clipboard(Vec<u8>),
 }
 
 /// What follows a body.
@@ -346,11 +363,9 @@ impl From<AfterBody> for ServerState {
 enum Header {
     /// `needed` bytes are needed to decide.
     Needs(usize),
-    /// Pass (or drop) the header, then a body of `body` bytes, then go on.
+    /// Header and body (`body` bytes) share `fate`, then go on.
     Decided {
-        keep: bool,
-        /// The body passes only while the viewer drives.
-        while_driving: bool,
+        fate: Fate,
         body: u64,
         then: ServerState,
     },
@@ -358,7 +373,10 @@ enum Header {
 
 /// Frames Xvnc's server→client stream for one viewer and drops its
 /// clipboard (ServerCutText) while the viewer doesn't drive: a person who
-/// only watches never reads what the driver pastes or the agent copies.
+/// only watches never reads what the driver pastes or the agent copies. A
+/// driver's clipboard is held whole and handed over on its own
+/// ([`Relayed::Clipboard`]), at most [`MAX_CLIPBOARD_BYTES`]; a longer one
+/// is dropped.
 /// Pixel data passes without being decoded or held: only headers are
 /// buffered. The viewer's [`RfbGate`] keeps the encodings to those it can
 /// frame; anything else ends the connection.
@@ -366,6 +384,13 @@ enum Header {
 pub struct RfbServerFilter {
     state: ServerState,
     header: Vec<u8>,
+}
+
+/// Moves what `forward` holds into `relayed` as one [`Relayed::Bytes`].
+fn flush(relayed: &mut Vec<Relayed>, forward: &mut Vec<u8>) {
+    if !forward.is_empty() {
+        relayed.push(Relayed::Bytes(std::mem::take(forward)));
+    }
 }
 
 fn u32_at(bytes: &[u8], at: usize) -> Option<u64> {
@@ -384,37 +409,42 @@ impl RfbServerFilter {
     }
 
     /// Take `input` from Xvnc and return what goes on to the viewer.
-    pub fn filter(&mut self, mut input: &[u8], driving: bool) -> Result<Vec<u8>, GateError> {
+    pub fn filter(&mut self, mut input: &[u8], driving: bool) -> Result<Vec<Relayed>, GateError> {
+        let mut relayed = Vec::new();
         let mut forward = Vec::with_capacity(input.len());
         loop {
             if let ServerState::Body {
                 remaining,
-                keep,
-                while_driving,
+                fate,
                 then,
-            } = self.state
+            } = &mut self.state
             {
-                if keep && while_driving && !driving {
-                    return Err(GateError::ClipboardCut);
+                if matches!(fate, Fate::Hold(_)) && !driving {
+                    *fate = Fate::Drop;
                 }
                 let available = u64::try_from(input.len()).unwrap_or(u64::MAX);
-                let taken = remaining.min(available);
+                let taken = (*remaining).min(available);
                 let split = usize::try_from(taken).unwrap_or(input.len());
                 let (body, rest) = input.split_at(split);
-                if keep {
-                    forward.extend_from_slice(body);
+                match fate {
+                    Fate::Pass => forward.extend_from_slice(body),
+                    Fate::Drop => {}
+                    Fate::Hold(held) => held.extend_from_slice(body),
                 }
                 input = rest;
-                if taken < remaining {
-                    self.state = ServerState::Body {
-                        remaining: remaining - taken,
-                        keep,
-                        while_driving,
-                        then,
-                    };
-                    return Ok(forward);
+                *remaining -= taken;
+                if *remaining > 0 {
+                    break;
                 }
-                self.state = then.into();
+                let then = *then;
+                if let ServerState::Body {
+                    fate: Fate::Hold(held),
+                    ..
+                } = std::mem::replace(&mut self.state, then.into())
+                {
+                    flush(&mut relayed, &mut forward);
+                    relayed.push(Relayed::Clipboard(held));
+                }
                 continue;
             }
             match self.header(driving)? {
@@ -424,54 +454,58 @@ impl RfbServerFilter {
                         continue;
                     }
                     if input.is_empty() {
-                        return Ok(forward);
+                        break;
                     }
                     let (taken, rest) = input.split_at(missing.min(input.len()));
                     self.header.extend_from_slice(taken);
                     input = rest;
                     if self.header.len() < needed {
-                        return Ok(forward);
+                        break;
                     }
                 }
-                Header::Decided {
-                    keep,
-                    while_driving,
-                    body,
-                    then,
-                } => {
-                    if keep {
-                        forward.extend_from_slice(&self.header);
-                    }
-                    self.header.clear();
-                    self.state = if body == 0 {
-                        then
-                    } else {
-                        let after = match then {
-                            ServerState::Rectangles(left) => AfterBody::Rectangles(left),
-                            _ => AfterBody::Message,
-                        };
-                        ServerState::Body {
-                            remaining: body,
-                            keep,
-                            while_driving,
-                            then: after,
+                Header::Decided { fate, body, then } => {
+                    let header = std::mem::take(&mut self.header);
+                    let fate = match fate {
+                        Fate::Pass => {
+                            forward.extend_from_slice(&header);
+                            Fate::Pass
                         }
+                        Fate::Drop => Fate::Drop,
+                        Fate::Hold(_) => Fate::Hold(header),
+                    };
+                    if body == 0 {
+                        if let Fate::Hold(held) = fate {
+                            flush(&mut relayed, &mut forward);
+                            relayed.push(Relayed::Clipboard(held));
+                        }
+                        self.state = then;
+                        continue;
+                    }
+                    let after = match then {
+                        ServerState::Rectangles(left) => AfterBody::Rectangles(left),
+                        _ => AfterBody::Message,
+                    };
+                    self.state = ServerState::Body {
+                        remaining: body,
+                        fate,
+                        then: after,
                     };
                 }
             }
         }
+        flush(&mut relayed, &mut forward);
+        Ok(relayed)
     }
 
     /// What the header so far decides, in the current state.
     fn header(&mut self, driving: bool) -> Result<Header, GateError> {
         let header = self.header.as_slice();
         let pass = |body: u64, then: ServerState| Header::Decided {
-            keep: true,
-            while_driving: false,
+            fate: Fate::Pass,
             body,
             then,
         };
-        Ok(match self.state {
+        Ok(match &self.state {
             ServerState::Body { .. } => unreachable!("bodies are passed before headers"),
             ServerState::Version => match header.get(..12) {
                 None => Header::Needs(12),
@@ -530,15 +564,23 @@ impl RfbServerFilter {
                 // ServerCutText; a negative length is the extended clipboard's.
                 Some(3) => match header.get(4..8) {
                     None => Header::Needs(8),
-                    Some(length) => Header::Decided {
-                        keep: driving,
-                        while_driving: true,
-                        body: u64::from(
+                    Some(length) => {
+                        let body = u64::from(
                             i32::from_be_bytes([length[0], length[1], length[2], length[3]])
                                 .unsigned_abs(),
-                        ),
-                        then: ServerState::Message,
-                    },
+                        );
+                        let fits =
+                            usize::try_from(body).is_ok_and(|body| body <= MAX_CLIPBOARD_BYTES);
+                        Header::Decided {
+                            fate: if driving && fits {
+                                Fate::Hold(Vec::new())
+                            } else {
+                                Fate::Drop
+                            },
+                            body,
+                            then: ServerState::Message,
+                        }
+                    }
                 },
                 // EndOfContinuousUpdates
                 Some(150) => pass(0, ServerState::Message),

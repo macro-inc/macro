@@ -4,9 +4,12 @@ import {
   enableCalendarGuestInvites,
   enableCalendarInvitationForward,
   enableCalendarSearchUi,
+  enableCalendarTasks,
   enableCalendarTeamOoo,
   enableCalendarTeamSharing,
   enableCalendarTimeZoneSetting,
+  enableTaskStartDate,
+  enableTimeTracking,
 } from '@core/constant/featureFlags';
 import type { Accessor } from 'solid-js';
 
@@ -26,6 +29,27 @@ export function useCalendarSearchUiFlag(): Accessor<boolean> {
 export function useCalendarTeamOooFlag(): Accessor<boolean> {
   const flag = useFeatureFlag(enableCalendarTeamOoo);
   return () => flag().enabled;
+}
+
+/**
+ * Whether the calendar shows tasks: the side panel's Tasks section and each
+ * task's due flag on its day. It needs task start dates, which it ships with.
+ */
+export function useCalendarTasksFlag(): Accessor<boolean> {
+  const tasks = useFeatureFlag(enableCalendarTasks);
+  const startDates = useFeatureFlag(enableTaskStartDate);
+  return () => tasks().enabled && startDates().enabled;
+}
+
+/**
+ * Whether the calendar shows a task's planned and logged time and plans a
+ * task dropped on a slot: the calendar's tasks with time tracking, whose
+ * timer and entries the blocks show.
+ */
+export function useCalendarSessionsFlag(): Accessor<boolean> {
+  const tasks = useCalendarTasksFlag();
+  const timeTracking = useFeatureFlag(enableTimeTracking);
+  return () => tasks() && timeTracking().enabled;
 }
 
 /** Whether a guest the organizer allows to invite may add guests. */

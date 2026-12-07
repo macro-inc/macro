@@ -15,6 +15,7 @@ import {
   type RecurrenceConfig,
   WEEKDAY_CODES,
 } from '@app/features/calendar/utils/recurrence';
+import { t } from '@app/lib/i18n';
 import { formatLocalDate, parseLocalDate } from '@core/util/local-date';
 import { TZDateMini } from '@date-fns/tz';
 import type { EventTime } from '@service-calendar/generated/schemas/eventTime';
@@ -70,7 +71,7 @@ export function buildCalendarToolPreviewEvent(
     calendarId: input.calendar?.id ?? input.values.calendarId,
     eventType: input.values.eventType,
     sourceCalendarIds: [],
-    title: input.values.title.trim() || 'New event',
+    title: input.values.title.trim() || t('calendar.newEvent'),
     calendar,
     visibleCalendars: [calendar],
     location: input.values.location || undefined,

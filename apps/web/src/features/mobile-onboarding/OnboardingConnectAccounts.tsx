@@ -55,7 +55,6 @@ export function OnboardingConnectAccounts() {
     if (githubLinked()) return;
     if (DEBUG_FAKE_GITHUB) {
       setDebugGithubConnected(true);
-      toast.success('GitHub connected (debug)');
       return;
     }
     try {

@@ -1,13 +1,16 @@
+import { moveSuggestionHighlight } from '@app/components/view-shell/list-search-keys';
 import { SearchOperatorOverlay } from '@app/components/view-shell/search-operator-text';
 import { SearchTipsSheet } from '@app/components/view-shell/search-tips';
 import { EMAIL_SEARCH_DOCS_URL } from '@app/constants/docs-links';
 import { t } from '@app/lib/i18n';
-import { MobileHeader } from '@components/app/mobile-header/mobile-header';
+import {
+  MobileListSearchField,
+  useMobileListSearchEscape,
+} from '@components/app/mobile/MobileListSearchField';
 import InfoIcon from '@icon/system/regular/info.svg';
-import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { Button, CommandMenuSearchInput } from '@ui';
-import { createSignal, onCleanup, onMount, Show } from 'solid-js';
+import { createSignal, Show, untrack } from 'solid-js';
 import { EmailSearchSuggestionList } from '../../components/EmailSearchSuggestionList';
 import { emailSearchTips } from '../../components/EmailSearchTips';
 import type { EmailSearchSuggestions } from '../../search/create-email-search-suggestions';
@@ -24,28 +27,17 @@ export function EmailMobileSearchField(props: {
   suggestions: EmailSearchSuggestions;
   /** Clears the search and returns to the mailbox. */
   onCancel: () => void;
+  /** Returns to the mailbox, keeping the search for the next opening. */
+  onLeave: () => void;
+  /** The page opened on a kept search: focusing it first selects it. */
+  restored?: boolean;
   ref: (input: HTMLInputElement) => void;
 }) {
   let input: HTMLInputElement | undefined;
   const [tipsOpen, setTipsOpen] = createSignal(false);
+  let selectOnFocus = untrack(() => props.restored ?? false);
 
-  // Escape leaves the page, as Cancel does, from the field and after Search
-  // has dropped its focus, since a hardware keyboard can still press it.
-  // Android Back arrives as this Escape, so it is marked handled or the app
-  // would also go back. A menu or sheet holds focus while open and keeps its
-  // own Escape.
-  onMount(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Escape' || event.defaultPrevented) return;
-      if (isComposing(event) || !input?.isConnected) return;
-      if (event.target !== input && event.target !== document.body) return;
-
-      event.preventDefault();
-      props.onCancel();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    onCleanup(() => document.removeEventListener('keydown', onKeyDown));
-  });
+  useMobileListSearchEscape({ input: () => input, onLeave: props.onLeave });
 
   // Keeps the keyboard up for presses on the field's own controls.
   const keepFocus = (event: Event) => event.preventDefault();
@@ -54,15 +46,9 @@ export function EmailMobileSearchField(props: {
   // does.
   const moveInSuggestions = (event: KeyboardEvent) => {
     const suggestions = props.suggestions;
+    if (moveSuggestionHighlight(suggestions, event)) return true;
+
     const active = suggestions.active();
-    if (event.key === 'ArrowDown' && active < suggestions.count() - 1) {
-      suggestions.setActive(active + 1);
-      return true;
-    }
-    if (event.key === 'ArrowUp' && active >= 0) {
-      suggestions.setActive(active - 1);
-      return true;
-    }
     if (event.key !== 'Enter' || active < 0) return false;
 
     const editsQuery = suggestions.editsQuery?.(active) ?? false;
@@ -72,12 +58,36 @@ export function EmailMobileSearchField(props: {
   };
 
   return (
-    <div class="flex w-full min-w-0 items-center gap-2">
-      <MobileHeader.Island class="min-w-0 flex-1 gap-2 pr-1">
-        <SearchIcon
-          aria-hidden="true"
-          class="size-4 shrink-0 text-ink-extra-muted"
-        />
+    <>
+      <MobileListSearchField
+        onCancel={props.onCancel}
+        trailing={
+          <Show
+            when={props.search}
+            fallback={
+              <Button
+                aria-label={t('searchOperators.tips')}
+                variant="ghost"
+                size="icon-sm"
+                onClick={() => setTipsOpen(true)}
+              >
+                <InfoIcon class="size-4" />
+              </Button>
+            }
+          >
+            <Button
+              aria-label={t('emailViews.clearSearch')}
+              variant="ghost"
+              size="icon-sm"
+              onPointerDown={keepFocus}
+              onMouseDown={keepFocus}
+              onClick={() => props.setSearch('')}
+            >
+              <XIcon class="size-4" />
+            </Button>
+          </Show>
+        }
+      >
         {/* Operators (`in:sent`) are drawn as tokens behind the text. */}
         <div class="relative flex min-w-0 flex-1">
           <SearchOperatorOverlay
@@ -100,7 +110,13 @@ export function EmailMobileSearchField(props: {
             class="text-base text-transparent caret-ink [&::-webkit-search-cancel-button]:hidden"
             value={props.search}
             onInput={(event) => props.setSearch(event.currentTarget.value)}
-            onFocus={() => props.suggestions.setFocused(true)}
+            onFocus={(event) => {
+              props.suggestions.setFocused(true);
+              if (!selectOnFocus) return;
+
+              selectOnFocus = false;
+              event.currentTarget.select();
+            }}
             onBlur={() => props.suggestions.setFocused(false)}
             onKeyDown={(event) => {
               if (isComposing(event)) return;
@@ -115,44 +131,14 @@ export function EmailMobileSearchField(props: {
             }}
           />
         </div>
-        {/* The empty field offers its tips where the X clears typed text. */}
-        <Show
-          when={props.search}
-          fallback={
-            <Button
-              aria-label={t('searchOperators.tips')}
-              variant="ghost"
-              size="icon-sm"
-              onClick={() => setTipsOpen(true)}
-            >
-              <InfoIcon class="size-4" />
-            </Button>
-          }
-        >
-          <Button
-            aria-label={t('emailViews.clearSearch')}
-            variant="ghost"
-            size="icon-sm"
-            onPointerDown={keepFocus}
-            onMouseDown={keepFocus}
-            onClick={() => props.setSearch('')}
-          >
-            <XIcon class="size-4" />
-          </Button>
-        </Show>
-      </MobileHeader.Island>
-      <MobileHeader.Island class="!px-1">
-        <Button variant="ghost" size="sm" onClick={props.onCancel}>
-          {t('common.cancel')}
-        </Button>
-      </MobileHeader.Island>
+      </MobileListSearchField>
       <SearchTipsSheet
         tips={emailSearchTips()}
         docsUrl={EMAIL_SEARCH_DOCS_URL}
         open={tipsOpen()}
         onOpenChange={setTipsOpen}
       />
-    </div>
+    </>
   );
 }
 

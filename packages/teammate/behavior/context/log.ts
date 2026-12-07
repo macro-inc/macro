@@ -6,6 +6,10 @@ import { type Disk, jsonLine } from './disk.ts';
 /** The log a failure goes to: a handler's, a wake's, a diagnosis's, the ring's. */
 export const failuresLog = 'failures';
 
+/** An error's class for a log line or a span: its name, or its type when it isn't an `Error`; never its message, which could quote a request or a value. */
+export const errorClass = (error: unknown): string =>
+  error instanceof Error ? error.name : typeof error;
+
 /**
  * Logs you can read back: JSONL with an instant on every line, one file per
  * stream, and one index with a line per run. Secrets in an entry's text are

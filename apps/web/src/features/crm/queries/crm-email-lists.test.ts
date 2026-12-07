@@ -149,6 +149,24 @@ describe('CRM email list inputs', () => {
     }
   );
 
+  it.each(['company', 'contact'] as const)(
+    "a %s's recent emails read the Emails list's mail, five threads a page",
+    (kind) => {
+      const build =
+        kind === 'company' ? companyEmailsSoupInput : contactEmailsSoupInput;
+      const values = kind === 'company' ? domains(2) : addresses(2);
+      const state: CrmEmailListState = {
+        view: 'team',
+        signalView: 'all',
+        primaryLinkId: LINK_ID,
+      };
+      const list = build(values, state);
+      const preview = build(values, { ...state, pageSize: 5 });
+      expect(list.limit).toBe(100);
+      expect(preview).toEqual({ ...list, limit: 5 });
+    }
+  );
+
   it.each([250, 500])(
     'regroups a scope of %i addresses within the depth limit',
     (count) => {

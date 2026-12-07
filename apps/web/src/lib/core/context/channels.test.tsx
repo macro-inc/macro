@@ -2,7 +2,6 @@
  * @vitest-environment jsdom
  */
 
-import { dmWorkAccount } from '@app/features/agent-work/core/work-visibility';
 import { Telemetry } from '@macro-inc/observability';
 import type { DirectoryChannel } from '@queries/channel/directory-core';
 import { channelUuid } from '@queries/channel/tests/channel-uuid';
@@ -623,24 +622,5 @@ describe('channelMemberIds', () => {
       botParticipants: [bot('bot-1')],
     });
     expect(channelMemberIds(channel)).toEqual(['viewer', 'peer', 'bot|bot-1']);
-  });
-
-  it('keeps a DM with a person and a bot from reading as an agent DM', () => {
-    const channel = directoryChannel('dm', {
-      channelType: 'direct_message',
-      participants: [
-        directoryParticipant('viewer'),
-        directoryParticipant('agent'),
-      ],
-      botParticipants: [bot('bot-1')],
-    });
-    expect(
-      dmWorkAccount({
-        isDirectMessage: true,
-        participantIds: channelMemberIds(channel),
-        viewerId: 'viewer',
-        isAgentAccount: (id) => id === 'agent',
-      })
-    ).toBeUndefined();
   });
 });

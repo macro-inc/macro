@@ -791,9 +791,12 @@ rec {
     entry: extra:
     {
       inherit (entry) title unit;
-      description = "Grafana's paging rule `${entry.uid}` reads this query (prod-alerts.nix): it fires when the ${entry.reducer} over ${toString (entry.window / 60)} minutes is ${entry.firesWhen} the band. ${
-        lib.optionalString (entry ? runbook) "Runbook: docs/runbooks/${entry.runbook}."
-      }";
+      description = "${
+        if entry ? recover then
+          "Grafana's rule `${entry.uid}` reads this query (prod-alerts.nix): it fires when the ${entry.reducer} over ${toString (entry.window / 60)} minutes reaches the band and resolves when the ${entry.recoverReducer} is back past ${builtins.toJSON entry.recover}."
+        else
+          "Grafana's paging rule `${entry.uid}` reads this query (prod-alerts.nix): it fires when the ${entry.reducer} over ${toString (entry.window / 60)} minutes is ${entry.firesWhen} the band."
+      } ${lib.optionalString (entry ? runbook) "Runbook: docs/runbooks/${entry.runbook}."}";
       targets = [
         (cloudwatch {
           inherit (entry.metric) namespace dimensions statistic;
@@ -821,7 +824,13 @@ rec {
       status = {
         data = "prod";
         fidelity = "same";
-        note = "Same CloudWatch metric and band as the Datadog monitor; Grafana's rule `${entry.uid}` pages on it.";
+        note =
+          if entry ? recover then
+            "Same CloudWatch metric and band as the Datadog monitor, which also recovers past ${builtins.toJSON entry.recover}; Grafana's rule `${entry.uid}` ${
+              if entry.pages or false then "pages" else "notifies"
+            } on it."
+          else
+            "Same CloudWatch metric and band as the Datadog monitor; Grafana's rule `${entry.uid}` pages on it.";
       };
     }
     // extra;

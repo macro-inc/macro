@@ -1,0 +1,19 @@
+[package]
+name = "usage_ledger_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+chrono = { workspace = true }
+opentelemetry = { workspace = true, features = ["metrics"] }
+rootcause = { workspace = true }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+usage_ledger_core = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }
+macro_user_id = { workspace = true }

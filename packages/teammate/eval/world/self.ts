@@ -5,12 +5,21 @@
  */
 import { module } from '@macro-inc/muppet/core/capability';
 import type * as identity from '../../behavior/capabilities/identity/index.ts';
-import type { Delivery } from '../../behavior/capabilities/jobs/digest.ts';
+import type {
+  Delivery,
+  Priority,
+} from '../../behavior/capabilities/jobs/digest.ts';
 import type * as later from '../../behavior/capabilities/later/index.ts';
 import type * as people from '../../behavior/capabilities/people/index.ts';
 import type { Acknowledged } from '../../behavior/contracts.ts';
 import { mirror } from './mirror.ts';
-import { type Handed, identityOf, record, type WorldContext } from './state.ts';
+import {
+  answered,
+  type Handed,
+  identityOf,
+  record,
+  type WorldContext,
+} from './state.ts';
 
 /** Where a task reports, from the tasks handed over before the run or during it. */
 const taskOf = ({ world }: WorldContext, taskId: string): Handed => {
@@ -31,6 +40,8 @@ const deliver = (
   text: string
 ): Delivery['status'] => {
   if (task.channelId === undefined) return 'none';
+  // The ack is the reply run's one answer there; after another, it isn't posted.
+  if (answered(context.world, task.channelId, task.root)) return 'none';
   record(context.world, {
     kind: 'posted',
     channelId: task.channelId,
@@ -55,6 +66,8 @@ export const doLater = async (
     readonly channelId?: string;
     readonly root?: string;
     readonly ack?: string;
+    readonly priority?: Priority;
+    readonly computer?: boolean;
   }
 ): Promise<{ readonly id: string; readonly ack: Acknowledged }> => {
   if (asked.task.trim() === '') throw new Error('task: empty');
@@ -86,7 +99,9 @@ export const listLater = async ({ world }: WorldContext): Promise<string> => {
 /**
  * Tells whoever is waiting on a task you're doing where it stands, in a
  * plain line: kind "blocker" for something you can't get past on your own,
- * or "milestone" for progress worth knowing.
+ * or "milestone" for progress worth knowing. `stillWaiting` says the blocker
+ * the task was resumed from still stands; no task here was resumed from one,
+ * so, as in the runtime then, it is ignored and the line is reported.
  */
 export const reportProgress = async (
   context: WorldContext,
@@ -98,6 +113,7 @@ export const reportProgress = async (
     readonly taskId: string;
     readonly kind: 'milestone' | 'blocker';
     readonly text: string;
+    readonly stillWaiting?: boolean;
   }
 ): Promise<{ readonly delivery: Delivery['status'] }> => {
   if (text.trim() === '') throw new Error('text: empty');
@@ -176,7 +192,8 @@ export const readIdentity = async ({
 
 /**
  * Writes who you are, replacing what was there. `markdown` is the whole of
- * it, in your own words: your name, your purpose, how you work.
+ * it, in your own words: your name, your purpose, how you work, and your
+ * profile (the facts a sign-up form asks of a person, which you choose).
  */
 export const writeIdentity = async (
   { world }: WorldContext,
@@ -203,7 +220,7 @@ export const laterModule = module({
 export const peopleModule = module({
   name: 'people',
   summary:
-    'Your relationships: what you remember of someone, and forgetting it. All of it stays on this machine.',
+    'Your relationships: what you remember of someone, and forgetting it. All of it is yours alone.',
   file: import.meta.path,
   functions: mirror<typeof people>()({ whatIRemember, forgetPerson }),
 });

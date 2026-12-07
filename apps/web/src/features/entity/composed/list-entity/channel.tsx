@@ -15,6 +15,7 @@ import { Entity } from '../../entity';
 import { SearchContent } from '../../extractors-search/search-content';
 import { SearchSender } from '../../extractors-search/search-sender';
 import type { ChannelEntity, ChannelMessageEntity } from '../../types/entity';
+import { searchMemberAddress } from '../../types/search';
 import { firstContentHit } from './shared';
 
 /**
@@ -96,18 +97,20 @@ function ChannelMessage(props: {
  */
 export function ChannelMessageSingleLine(props: {
   entity: ChannelMessageEntity;
+  setContainerRef: (el: HTMLElement) => void;
+  chars: number;
 }) {
   const hit = () => firstContentHit(props.entity);
   return (
-    <span class="flex items-center gap-1 min-w-0 truncate">
-      <span class="shrink-0 text-ink-muted text-xs whitespace-nowrap">
+    <span class="flex flex-1 items-center gap-1 min-w-0 truncate">
+      <span class="max-w-1/2 shrink-0 truncate text-ink-muted text-xs">
         {channelListName({
           name: props.entity.channelName,
           channelType: props.entity.channelType,
         })}
       </span>
       <Show when={props.entity.senderId}>
-        {(id) => <UserIcon id={id()} size="sm" />}
+        {(id) => <UserIcon id={id()} size="sm" suppressClick />}
       </Show>
       <Show when={hit()}>
         {(h) => (
@@ -116,9 +119,12 @@ export function ChannelMessageSingleLine(props: {
           </span>
         )}
       </Show>
-      <span class="text-ink/50 font-normal truncate min-w-0">
+      <span
+        ref={props.setContainerRef}
+        class="text-ink/50 font-normal truncate flex-1 min-w-0"
+      >
         <Show when={hit()} fallback={props.entity.content}>
-          {(h) => <SearchContent hit={h()} singleLine />}
+          {(h) => <SearchContent hit={h()} singleLine chars={props.chars} />}
         </Show>
       </span>
     </span>
@@ -127,6 +133,8 @@ export function ChannelMessageSingleLine(props: {
 
 export function ChannelMessageNarrowBody(props: {
   entity: ChannelMessageEntity;
+  setContainerRef: (el: HTMLElement) => void;
+  chars: number;
 }) {
   const hit = () => firstContentHit(props.entity);
   return (
@@ -136,12 +144,15 @@ export function ChannelMessageNarrowBody(props: {
           <>
             <span class="text-ink-muted text-xs flex items-center gap-1">
               <Show when={props.entity.senderId}>
-                {(id) => <UserIcon id={id()} size="sm" />}
+                {(id) => <UserIcon id={id()} size="sm" suppressClick />}
               </Show>
               <SearchSender hit={h()} />
             </span>
-            <span class="text-ink-extra-muted truncate">
-              <SearchContent hit={h()} />
+            <span
+              ref={props.setContainerRef}
+              class="text-ink-extra-muted truncate"
+            >
+              <SearchContent hit={h()} chars={props.chars} />
             </span>
           </>
         )}
@@ -178,6 +189,8 @@ export function ChannelLatestMessageNarrowBody(props: {
 
 export function ChannelMessageWideContent(props: {
   entity: ChannelMessageEntity;
+  setContainerRef: (el: HTMLElement) => void;
+  chars: number;
 }) {
   const hit = () => firstContentHit(props.entity);
   return (
@@ -190,7 +203,7 @@ export function ChannelMessageWideContent(props: {
           })}
         </span>
         <Show when={props.entity.senderId}>
-          {(id) => <UserIcon id={id()} size="sm" />}
+          {(id) => <UserIcon id={id()} size="sm" suppressClick />}
         </Show>
         <Show when={hit()}>
           {(h) => (
@@ -200,9 +213,12 @@ export function ChannelMessageWideContent(props: {
           )}
         </Show>
       </span>
-      <div class="text-ink/50 font-medium flex-1 min-w-0 overflow-hidden">
+      <div
+        ref={props.setContainerRef}
+        class="text-ink/50 font-medium flex-1 min-w-0 overflow-hidden"
+      >
         <Show when={hit()} fallback={props.entity.content}>
-          {(h) => <SearchContent hit={h()} singleLine />}
+          {(h) => <SearchContent hit={h()} singleLine chars={props.chars} />}
         </Show>
       </div>
     </>
@@ -213,23 +229,33 @@ export function ChannelWideContent(props: {
   entity: ChannelEntity;
   showLatestMessage: boolean;
 }) {
+  const latestMessage = () =>
+    props.showLatestMessage ? props.entity.latestMessage : undefined;
+  const memberAddress = () => searchMemberAddress(props.entity);
   return (
     <Show
-      when={props.showLatestMessage && props.entity.latestMessage}
+      when={latestMessage() || memberAddress()}
       fallback={
         <span class="truncate flex gap-2">
           <Entity.Title entity={props.entity} />
         </span>
       }
     >
-      {(msg) => (
-        <>
-          <span class="w-(--title-width) shrink-0 truncate flex gap-2">
-            <Entity.Title entity={props.entity} />
+      <span class="w-(--title-width) shrink-0 truncate flex gap-2">
+        <Entity.Title entity={props.entity} hideMemberAddress />
+      </span>
+      {/* The name column is too narrow for the address beside the name, and
+          every channel row in the list puts it in the same place. */}
+      <Show when={memberAddress()}>
+        {(address) => (
+          <span class="ph-no-capture text-ink-extra-muted truncate max-w-1/3 shrink-0">
+            {address()}
           </span>
-          <ChannelMessage message={msg()} />
-        </>
-      )}
+        )}
+      </Show>
+      <Show when={latestMessage()}>
+        {(msg) => <ChannelMessage message={msg()} />}
+      </Show>
     </Show>
   );
 }

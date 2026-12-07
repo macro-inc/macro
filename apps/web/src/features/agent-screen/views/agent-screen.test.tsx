@@ -157,7 +157,6 @@ function renderView(
     const input = createScreenInput({
       frame: () => session.store.frame,
       container: () => ({ width: 960, height: 540 }),
-      rotation: () => 0,
       sendsInput: session.drivingMe,
       send: (event) => session.sendInput(event),
       onHandBackHold: () => session.handBack(null),
@@ -429,7 +428,7 @@ describe('a refused Take over', () => {
     fireEvent.click(screen.getByRole('button', { name: /^Take over/ }));
     connections[0].handlers.onError({
       code: 'agentNotPausable',
-      message: 'could not freeze the agent',
+      message: 'could not tell the agent',
     });
     await vi.advanceTimersByTimeAsync(0);
 
@@ -452,8 +451,8 @@ describe('what the viewer says the agent does while someone drives', () => {
     ['desktop', AgentScreen],
     ['phone', MobileAgentScreen],
   ])(
-    '%s: paused only when the server holds the agent',
-    async (_device, View) => {
+    '%s: waits to use the computer only when the server holds it',
+    async (device, View) => {
       vi.useFakeTimers();
       const connections: Connection[] = [];
       const { unmount } = renderView(View, connections);
@@ -466,7 +465,14 @@ describe('what the viewer says the agent does while someone drives', () => {
       ).toBeTruthy();
 
       connections[0].handlers.onState({ ...state(true), agentHeld: true });
-      expect(screen.getByText(/Scout is paused · tools held/)).toBeTruthy();
+      expect(screen.queryByText(/is paused/)).toBeNull();
+      expect(
+        screen.getByText(
+          device === 'desktop'
+            ? 'You’re driving · Scout waits to use the computer'
+            : 'You’re driving'
+        )
+      ).toBeTruthy();
       unmount();
     }
   );

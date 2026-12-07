@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                        UPDATE harness_pairing_requests\n                        SET device_secret_hash = $2\n                        WHERE id = $1 AND status = $3\n                        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "544a899de3ba185534f6dcc035c52a5c87db00773d589e573dc1d43b5b595c85"
+}

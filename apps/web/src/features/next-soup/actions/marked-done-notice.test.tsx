@@ -2,6 +2,7 @@ import { toast } from '@core/component/Toast/Toast';
 import { ToastRegion } from '@core/component/Toast/ToastRegion';
 import { toaster } from '@kobalte/core/toast';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createMarkedDoneNotice } from './marked-done-notice';
 
@@ -14,6 +15,9 @@ vi.mock('@core/component/UploadProgress/UploadProgressIndicator', () => ({
 beforeEach(() => {
   mobile.value = false;
   vi.useFakeTimers();
+  // jsdom has no pointer capture, which the toast reads as a press ends.
+  Element.prototype.hasPointerCapture = () => false;
+  Element.prototype.releasePointerCapture = () => undefined;
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -55,6 +59,23 @@ it('keeps one notice through a run of dones, with the latest done’s Undo', () 
   expect(dones[4].undo).toHaveBeenCalledOnce();
   for (const done of dones.slice(0, 4))
     expect(done.undo).not.toHaveBeenCalled();
+});
+
+it('leaves the keyboard where it was when its Undo is clicked', async () => {
+  const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+  render(() => (
+    <>
+      <input aria-label="Task title" />
+      <ToastRegion />
+    </>
+  ));
+  const field = screen.getByRole('textbox', { name: 'Task title' });
+  field.focus();
+  const [done] = markDoneInARow(1);
+
+  await user.click(screen.getByRole('button', { name: 'Undo' }));
+  expect(done.undo).toHaveBeenCalledOnce();
+  expect(document.activeElement).toBe(field);
 });
 
 it('leaves the latest done’s notice up when an earlier done is undone', () => {

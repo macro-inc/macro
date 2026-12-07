@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO agent_browser_network_events (id, agent_id, at, kind, reason)\n            SELECT event.id, event.agent_id, clock_timestamp(), 'direct', 'none_free'\n            FROM UNNEST($1::uuid[], $2::text[]) WITH ORDINALITY AS event (id, agent_id, position)\n            JOIN team_agents t\n              ON t.user_id = event.agent_id AND t.browser_proxy_waiting_since IS NOT NULL\n            ORDER BY event.position\n            RETURNING agent_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "agent_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "5835a8c324d27cb662b37935d36f2902daebd0b70864afc0532760d93585c12b"
+}

@@ -696,22 +696,47 @@ describe('onboarding flow', () => {
     });
   });
 
-  it('passes over the team step for someone who already joined a team', async () => {
-    const { fake } = setup({
+  it('passes over the team step and the plan for someone who already joined a free team', async () => {
+    const { fake, navigate } = setup({
       resume: 'tools',
       world: { teams: [ACME] },
     });
     await heading('Connect your tools.');
     click('Continue');
-    await heading('Free Claude & GPT for 30 days.');
+    // Only the team's owner buys a plan, for the whole team.
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledExactlyOnceWith('/home')
+    );
     expect(screen.queryByText("You're on Acme")).toBeNull();
+    expect(screen.queryByText('Free Claude & GPT for 30 days.')).toBeNull();
     expect(fake.events()).toContainEqual({
       event: 'onboarding_v4_team',
       data: { action: 'already_on_team' },
     });
-    click('Back to previous step');
-    await heading('Connect your tools.');
   });
+
+  it.each([
+    { entry: 'saved plan step', options: { resume: 'plan' as const } },
+    { entry: 'plan step link', options: { step: 'plan' } },
+  ])(
+    'finishes a $entry on Free for a member of someone else’s team',
+    async ({ options }) => {
+      const { navigate, redirect } = setup({
+        ...options,
+        world: { teams: [ACME] },
+        teamsLatencyMs: 20,
+      });
+      // Only the team's owner buys a plan; a member's checkout is refused.
+      await waitFor(() =>
+        expect(navigate).toHaveBeenCalledExactlyOnceWith('/home')
+      );
+      expect(screen.queryByText('Free Claude & GPT for 30 days.')).toBeNull();
+      expect(
+        screen.queryByRole('button', { name: 'Start 30 day trial' })
+      ).toBeNull();
+      expect(redirect).not.toHaveBeenCalled();
+    }
+  );
 
   it('finishes from the tools step for a licensed member of a team', async () => {
     const { navigate } = setup({
@@ -809,6 +834,28 @@ describe('onboarding flow', () => {
     await waitFor(() =>
       expect(navigate).toHaveBeenCalledExactlyOnceWith('/home')
     );
+  });
+
+  it('finishes a free team member on Free without offering a plan', async () => {
+    const { fake, navigate, redirect } = setup({
+      resume: 'team',
+      world: { teams: [ACME] },
+    });
+    await heading('Built for teams.');
+    click('Continue');
+
+    await waitFor(() =>
+      expect(navigate).toHaveBeenCalledExactlyOnceWith('/home')
+    );
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(
+      screen.queryByRole('button', { name: 'Start 30 day trial' })
+    ).toBeNull();
+    expect(redirect).not.toHaveBeenCalled();
+    expect(fake.events()).toContainEqual({
+      event: 'onboarding_v4_team',
+      data: { action: 'already_on_team' },
+    });
   });
 
   it('lets a licensed member retry a failed save from the team step', async () => {
@@ -1304,6 +1351,58 @@ describe('after a Microsoft sign-up', () => {
     ).toBeNull();
     expect(screen.getByRole('button', { name: 'Skip for now' })).toBeTruthy();
     expect(screen.queryByText('Continuing with Microsoft')).toBeNull();
+  });
+
+  it.each([
+    ['Continue with Google', 'google'],
+    ['Continue with Microsoft', 'microsoft'],
+  ])(
+    'keeps %s independent of an extra IMAP suggestion',
+    async (label, provider) => {
+      const { fake } = setup({
+        resume: 'work',
+        world: { imapSuggestion: 'ada@example.com', outlookAvailable: true },
+      });
+      await heading('Connect your work email.');
+      click(label);
+      await waitFor(() =>
+        expect(connects(fake.calls())).toEqual([`connectInbox:${provider}`])
+      );
+    }
+  );
+
+  it('starts Google directly when IMAP is extra and Microsoft is unavailable', async () => {
+    const { fake } = setup({
+      resume: 'work',
+      world: { imapSuggestion: 'ada@example.com', outlookAvailable: false },
+    });
+    await heading('Connect your work email.');
+    click('Continue with Google');
+    await waitFor(() =>
+      expect(connects(fake.calls())).toEqual(['connectInbox:google'])
+    );
+  });
+
+  it('opens IMAP enrollment from the suggested sign-in address without claiming calendar access', async () => {
+    const { fake } = setup({
+      resume: 'work',
+      world: { imapSuggestion: 'ada@example.com', outlookAvailable: true },
+    });
+    await heading('Connect your work email.');
+    expect(
+      screen.getByRole('button', { name: 'Continue with Google' })
+    ).toBeTruthy();
+    expect(
+      screen.getByRole('button', { name: 'Continue with Microsoft' })
+    ).toBeTruthy();
+    expect(screen.queryByText(/Your password stays with Google/)).toBeNull();
+    expect(
+      screen.getByRole('button', { name: 'Use a different account' })
+    ).toBeTruthy();
+    click('Connect ada@example.com');
+    await waitFor(() =>
+      expect(connects(fake.calls())).toEqual(['connectInbox:imap'])
+    );
   });
 
   it('leaves a Google sign-up to choose, with both providers offered', async () => {

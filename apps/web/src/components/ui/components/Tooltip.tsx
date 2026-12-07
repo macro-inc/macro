@@ -5,10 +5,12 @@ import {
   Tooltip as KobalteTooltip,
   type TooltipTriggerProps as KobalteTooltipTriggerProps,
 } from '@kobalte/core/tooltip';
+import { mergeRefs } from '@solid-primitives/refs';
 import {
   type Accessor,
   type ComponentProps,
   createContext,
+  createMemo,
   createSignal,
   For,
   onCleanup,
@@ -39,6 +41,10 @@ export function tooltipClasses(options: TooltipClassOptions = {}): string {
 const TooltipContext = createContext<{
   visible: Accessor<boolean>;
   close: () => void;
+  dismiss: () => void;
+  /** The trigger was pressed: no tooltip until the pointer leaves it. */
+  press: () => void;
+  release: () => void;
 }>();
 
 type TooltipRootProps = ComponentProps<typeof KobalteTooltip> & {
@@ -56,8 +62,18 @@ function TooltipRoot(props: TooltipRootProps) {
     'measureTarget',
   ]);
   const [open, setOpen] = createSignal(local.defaultOpen ?? false);
+  // Kobalte cannot close a tooltip its owner holds open (`open`), yet its layer
+  // still takes every Escape, so a dialog around it never closes. Escape hides
+  // it until the owner lets go or Kobalte opens it again, like any tooltip.
+  const held = createMemo(() => local.open === true);
+  const holds = createMemo((count: number) => (held() ? count + 1 : count), 0);
+  const [dismissedHold, setDismissedHold] = createSignal<number>();
+  const dismissed = () => held() && dismissedHold() === holds();
   const [mounted, setMounted] = createSignal(false);
   onMount(() => setMounted(true));
+  // A press means the control is in use: its tooltip would only cover what
+  // it opens, so it stays hidden until the pointer leaves, as on desktops.
+  const [pressed, setPressed] = createSignal(false);
   const allowsOpen = () => {
     if (!local.measureTarget) return true;
     const target = local.measureTarget();
@@ -71,16 +87,31 @@ function TooltipRoot(props: TooltipRootProps) {
   const visible = () =>
     enabled() &&
     (local.open ?? open()) &&
+    !dismissed() &&
+    !pressed() &&
     (!local.measureTarget || (mounted() && allowsOpen()));
   const changeOpen = (value: boolean) => {
-    const next = value && enabled() && allowsOpen();
+    const next = value && enabled() && allowsOpen() && !pressed();
+    if (next) setDismissedHold(undefined);
     setOpen(next);
     local.onOpenChange?.(next);
   };
 
   return (
     <TooltipContext.Provider
-      value={{ visible, close: () => changeOpen(false) }}
+      value={{
+        visible,
+        close: () => changeOpen(false),
+        dismiss: () => {
+          setDismissedHold(holds());
+          changeOpen(false);
+        },
+        press: () => {
+          setPressed(true);
+          changeOpen(false);
+        },
+        release: () => setPressed(false),
+      }}
     >
       <KobalteTooltip
         placement="bottom"
@@ -110,12 +141,31 @@ function TooltipTrigger<T extends ValidComponent = 'button'>(
   // A removed trigger retires its popup through Solid's lifecycle, not a
   // document-wide observer. Disposing the root also disposes its portal.
   onCleanup(() => context?.close());
-  return <KobalteTooltip.Trigger<T> {...props} />;
+  const watchPresses = (element: HTMLElement) => {
+    const press = () => context?.press();
+    const release = () => context?.release();
+    element.addEventListener('pointerdown', press);
+    element.addEventListener('pointerleave', release);
+    onCleanup(() => {
+      element.removeEventListener('pointerdown', press);
+      element.removeEventListener('pointerleave', release);
+    });
+  };
+  return (
+    <KobalteTooltip.Trigger<T>
+      {...props}
+      ref={mergeRefs(props.ref as (el: HTMLElement) => void, watchPresses)}
+    />
+  );
 }
 
 function TooltipContent(props: ComponentProps<typeof KobalteTooltip.Content>) {
   const context = useContext(TooltipContext);
-  const [local, rest] = splitProps(props, ['class', 'children']);
+  const [local, rest] = splitProps(props, [
+    'class',
+    'children',
+    'onEscapeKeyDown',
+  ]);
   return (
     <Show when={context?.visible()}>
       {/* Kobalte wraps the content in a positioner of the same size, which
@@ -123,6 +173,10 @@ function TooltipContent(props: ComponentProps<typeof KobalteTooltip.Content>) {
       <div class="contents [&>[data-popper-positioner]]:pointer-events-none">
         <KobalteTooltip.Content
           {...rest}
+          onEscapeKeyDown={(event) => {
+            local.onEscapeKeyDown?.(event);
+            if (!event.defaultPrevented) context?.dismiss();
+          }}
           class={cn(
             // Kobalte mutates inline pointer-events as its layer stack changes.
             'pointer-events-none! z-tool-tip max-w-[calc(100vw-32px)]',
@@ -175,6 +229,7 @@ type TooltipProps = ParentProps<{
   tabIndex?: number;
   disabled?: boolean;
   open?: boolean;
+  measureTarget?: TooltipRootProps['measureTarget'];
 }>;
 
 /** Assembled tooltip; use the compound parts to keep a control as the trigger. */
@@ -195,6 +250,7 @@ function TooltipComponent(props: TooltipProps) {
       disabled={props.disabled}
       open={props.open}
       placement={props.placement}
+      measureTarget={props.measureTarget}
     >
       <TooltipTrigger
         class={cn('inline-flex items-center', props.class)}

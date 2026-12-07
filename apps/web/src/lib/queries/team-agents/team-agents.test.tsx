@@ -24,6 +24,7 @@ vi.mock('@service-auth/team-agents', () => ({
 import { teamAgentsClient } from '@service-auth/team-agents';
 import { teamAgentKeys } from './keys';
 import {
+  fetchTeamAgents,
   teamAgentsPollInterval,
   useCreateTeamAgentMutation,
   useRemoveTeamAgentMutation,
@@ -106,6 +107,79 @@ describe('teamAgentsPollInterval', () => {
   });
 });
 
+describe('reading the team agents', () => {
+  it('keeps a status line pushed meanwhile over an older one the read returns', async () => {
+    // A push landed after the server answered the read.
+    testQueryClient.setQueryData<TeamAgents>(
+      teamAgentKeys.list('team-1').queryKey,
+      {
+        agents: [
+          {
+            ...grace,
+            activity: {
+              line: 'Solving the CAPTCHA…',
+              kind: 'working',
+              at: '2026-12-01T10:00:05Z',
+            },
+          },
+        ],
+      }
+    );
+    vi.mocked(teamAgentsClient.list).mockResolvedValue(
+      ok({
+        agents: [
+          {
+            ...grace,
+            name: 'Grace Hopper',
+            activity: {
+              line: 'Reading the inbox',
+              kind: 'working',
+              at: '2026-12-01T10:00:00Z',
+            },
+          },
+          ada,
+        ],
+      })
+    );
+
+    expect(await fetchTeamAgents('team-1')).toEqual({
+      agents: [
+        {
+          ...grace,
+          name: 'Grace Hopper',
+          activity: {
+            line: 'Solving the CAPTCHA…',
+            kind: 'working',
+            at: '2026-12-01T10:00:05Z',
+          },
+        },
+        ada,
+      ],
+    });
+
+    // A newer line from the server replaces the cached one.
+    vi.mocked(teamAgentsClient.list).mockResolvedValue(
+      ok({
+        agents: [
+          {
+            ...grace,
+            activity: {
+              line: 'Idle',
+              kind: 'idle',
+              at: '2026-12-01T10:01:00Z',
+            },
+          },
+        ],
+      })
+    );
+    expect((await fetchTeamAgents('team-1')).agents[0]?.activity).toEqual({
+      line: 'Idle',
+      kind: 'idle',
+      at: '2026-12-01T10:01:00Z',
+    });
+  });
+});
+
 describe('team agent mutations', () => {
   it('adds the invited agent to the roster and refreshes the team', async () => {
     testQueryClient.setQueryData<TeamAgents>(
@@ -122,7 +196,6 @@ describe('team agent mutations', () => {
         name: 'Ada',
         jobDescription: 'Triage support email.',
         personality: 'Warm.',
-        size: 'standard',
         avatarUrl: null,
         purchaseKey: 'purchase-1',
       },

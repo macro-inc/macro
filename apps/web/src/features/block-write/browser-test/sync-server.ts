@@ -1,5 +1,5 @@
 import { createHmac } from 'node:crypto';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { Miniflare } from 'miniflare';
 
@@ -26,10 +26,10 @@ export function syncToken(documentId: string, user: string, access = 'edit') {
 
 /**
  * Boot the compiled Rust sync Worker in an isolated Miniflare instance. Build
- * `services/sync-service/build/worker/shim.mjs` first (`just worker-build`).
+ * `services/sync_service/build/worker/shim.mjs` first (`just worker-build`).
  */
 export async function startSyncServer() {
-  const syncPath = `${root}/services/sync-service`;
+  const syncPath = `${root}/services/sync_service`;
   const server = new Miniflare({
     host: '127.0.0.1',
     port: 0,
@@ -65,11 +65,13 @@ export async function startSyncServer() {
   });
   const url = (await server.ready).toString();
   const db = await server.getD1Database('USER_PEER_MAPPING');
-  for (const file of ['0001_add_users.sql', '0002_add_blame.sql']) {
-    const sql = readFileSync(
-      `${syncPath}/database/user-peer-mapping/migrations/${file}`,
-      'utf8'
-    );
+  // Every migration, in order, as `wrangler d1 migrations apply` runs them: a
+  // Worker that writes a column a newer migration added fails every request.
+  const migrations = `${syncPath}/database/user-peer-mapping/migrations`;
+  for (const file of readdirSync(migrations)
+    .filter((name) => name.endsWith('.sql'))
+    .sort()) {
+    const sql = readFileSync(`${migrations}/${file}`, 'utf8');
     for (const statement of sql
       .split(';')
       .map((part) => part.trim())

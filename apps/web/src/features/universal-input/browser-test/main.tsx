@@ -1,3 +1,4 @@
+import { interfaceLanguageReady } from '@app/lib/i18n';
 import { initializeUiOperationTelemetry } from '@app/observability/ui-operation';
 import { UserMention } from '@core/component/LexicalMarkdown/component/decorator/UserMention';
 import { setDecorator, UserMentionNode } from '@macro-inc/lexical-core';
@@ -27,4 +28,5 @@ if (new URLSearchParams(location.search).has('trace')) {
 
 setDecorator(UserMentionNode, UserMention);
 
+await interfaceLanguageReady(10_000);
 render(() => <UniversalInputFixture />, document.getElementById('root')!);

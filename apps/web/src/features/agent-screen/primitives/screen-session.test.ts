@@ -517,6 +517,50 @@ describe('createScreenSession', () => {
     });
   });
 
+  it('another view of this tab driving is this tab, never another tab', async () => {
+    const connections: FakeConnection[] = [];
+    const capabilities: ScreenCapabilities = {
+      requestTicket: async () =>
+        ok({ socketUrl: 'wss://screen.test/ws?ticket=t1', expiresAt: '' }),
+      transport: () => fakeTransport(connections),
+    };
+    const options = {
+      harnessId: 'harness-1',
+      canDrive: () => true,
+      accessKnown: () => true,
+      transport: () => 'vnc' as const,
+      capabilities,
+    };
+
+    await createRoot(async (dispose) => {
+      const panel = createScreenSession(options);
+      const split = createScreenSession(options);
+      panel.attach(document.createElement('div'));
+      split.attach(document.createElement('div'));
+      await settle();
+      const driving = {
+        driver: { name: 'Alice', isYou: true },
+        agentHeld: true,
+        waking: false,
+        transport: 'vnc' as const,
+        viewers: 2,
+        leaseId: 'drive-1',
+      };
+      connections[0].handlers.onState({ ...driving, drivingHere: true });
+      connections[1].handlers.onState({ ...driving, drivingHere: false });
+
+      expect(panel.drivingMe()).toBe(true);
+      expect(split.drivingInThisTab()).toBe(true);
+      expect(split.drivingElsewhere()).toBe(false);
+
+      // Once this tab lets go, a drive on another socket is another tab's.
+      connections[0].handlers.onState({ ...driving, drivingHere: false });
+      expect(split.drivingInThisTab()).toBe(false);
+      expect(split.drivingElsewhere()).toBe(true);
+      dispose();
+    });
+  });
+
   it('offers Take over here, without taking over, in a new tab while the same user drives elsewhere', async () => {
     const connections: FakeConnection[] = [];
     const capabilities: ScreenCapabilities = {

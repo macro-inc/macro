@@ -51,6 +51,7 @@ export function AgentSessionProvider(
     pending,
     failed,
     error,
+    retry,
     pendingPrompt,
     initialInput,
     acquired,
@@ -173,7 +174,7 @@ export function AgentSessionProvider(
   return (
     <>
       {/* Nested so a pending poll cannot take the block orchestrator's
-          <Suspense fallback={<LoadingBlock />}> and blank the transcript.
+          loading Suspense and blank the transcript.
           The poll component gates on `isSuccess` so it should not suspend;
           this boundary is the backstop if a read of `query.data` ever does. */}
       <Suspense fallback={null}>
@@ -191,6 +192,7 @@ export function AgentSessionProvider(
           pending,
           initialInput: initialInput(),
           startupError: error,
+          retryStartup: retry,
           session: live.session,
           bot: live.bot,
           metadata: live.metadata,

@@ -13,6 +13,7 @@ import {
   SetEmailThreadFolderStatesDocument,
   type SetEmailThreadFolderStatesInput,
   SoupDocument,
+  SoupPreviewPageDocument,
 } from '@service-storage/graphql/generated/graphql';
 import {
   type Client,
@@ -20,6 +21,7 @@ import {
   fetchExchange,
   makeOperation,
 } from '@urql/core';
+import { NIL } from 'uuid';
 import { beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { map, pipe } from 'wonka';
 import { registerGraphqlSoupRevalidations } from '../soup/graphql/active-queries';
@@ -477,6 +479,24 @@ describe('restore provider folders', () => {
         () => [inbox],
         undefined,
         () => true
+      )
+    );
+    // Project recents rule email out; no folder state can change them.
+    const projectFilters = {
+      emailFilter: { tree: { literal: { threadId: NIL } } },
+      initiativeFilter: { literal: { id: 'project' } },
+    };
+    onTestFinished(
+      registerGraphqlSoupRevalidations(
+        () => [
+          {
+            document: SoupPreviewPageDocument,
+            variables: { input: { initial: { filters: projectFilters } } },
+          },
+        ],
+        undefined,
+        () => false,
+        () => projectFilters
       )
     );
     mocks.mutation.mockReturnValueOnce({

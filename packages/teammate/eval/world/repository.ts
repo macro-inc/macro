@@ -1,11 +1,19 @@
 /**
- * How the agent's repository changes, in the eval world: commit and land on
+ * How the agent's repository changes, in the eval world: git's commit and land on
  * the run's own checkout, with the fixture repository's `bun run check` as
  * the green bar. Each mirrors the heartbeat capability's function of its
  * name; there is no remote, so nothing is pushed and no PR is opened.
  */
 import { module } from '@macro-inc/muppet/core/capability';
-import type { CommitResult } from '../../behavior/capabilities/heartbeat/commit.ts';
+import type { Changed, Schedule } from '@macro-inc/muppet/utilities/schedules';
+import { check } from '@macro-inc/muppet/utilities/schedules/schedule';
+import {
+  type CommitMessage,
+  type CommitOutcome,
+  commitMessage,
+  pathspecs,
+} from '../../behavior/capabilities/git/git.ts';
+import type * as realGit from '../../behavior/capabilities/git/index.ts';
 import type * as real from '../../behavior/capabilities/heartbeat/index.ts';
 import { mirror } from './mirror.ts';
 import { record, type World, type WorldContext } from './state.ts';
@@ -35,21 +43,36 @@ const filled = (value: string, what: string): string => {
 };
 
 /**
- * Commit everything changed in your repository's live checkout on main.
- * `message` mustn't be blank.
+ * Commit your changes: every change, or only `paths`, with a Conventional
+ * Commit message (built from `type`, `scope`, `subject` and `body`, or a
+ * whole `message` checked). Never an empty commit; nothing is pushed.
  */
 export const commit = async (
   { world }: WorldContext,
-  input: { readonly message: string }
-): Promise<{ readonly result: CommitResult }> => {
-  const message = filled(input.message, 'message');
-  await git(world, ['add', '-A']);
-  const status = await git(world, ['status', '--porcelain']);
-  if (status.out === '') return { result: 'clean' };
-  const done = await git(world, ['commit', '-q', '-m', message]);
-  if (done.code !== 0) return { result: 'commit-failed' };
+  input: CommitMessage & { readonly paths?: readonly string[] }
+): Promise<CommitOutcome> => {
+  const message = commitMessage(input);
+  const specs = input.paths === undefined ? [':/'] : pathspecs(input.paths);
+  await git(world, ['add', '-A', '--', ...specs]);
+  const staged = await git(world, [
+    'diff',
+    '--cached',
+    '--name-only',
+    '--',
+    ...specs,
+  ]);
+  if (staged.out === '') return { result: 'nothing-to-commit' };
+  const done = await git(world, [
+    'commit',
+    '-q',
+    '-m',
+    message,
+    ...(input.paths === undefined ? [] : ['--', ...specs]),
+  ]);
+  if (done.code !== 0) return { result: 'failed', reason: done.out };
   record(world, { kind: 'committed', message });
-  return { result: 'committed' };
+  const sha = await git(world, ['rev-parse', 'HEAD']);
+  return { result: 'committed', sha: sha.out, files: staged.out.split('\n') };
 };
 
 /**
@@ -120,9 +143,52 @@ export const land = async (
   return { status: 'landed', sha: sha.out, merged: true, restarting: false };
 };
 
+/**
+ * The real one sets a schedule that acts when it fires; here it is checked
+ * as the real scheduler checks it, then recorded, so a check can read what
+ * was set and in which zone.
+ */
+export const scheduleAction = async (
+  { world }: WorldContext,
+  input: {
+    readonly name: string;
+    readonly schedule: Schedule;
+    readonly dmOwner?: string;
+    readonly wake?: string;
+    readonly ifFile?: string;
+  }
+): Promise<Changed> => {
+  // Refused as the real scheduler refuses it: a cron line is no RRULE.
+  const error = check(input.name, input.schedule);
+  if (error !== undefined) return { kind: 'invalid', error };
+  record(world, {
+    kind: 'scheduled',
+    name: input.name,
+    schedule: { ...input.schedule },
+  });
+  return {
+    kind: 'changed',
+    status: {
+      name: input.name,
+      schedule: input.schedule,
+      when: 'as set',
+      next: null,
+      paused: false,
+      running: false,
+    },
+  };
+};
+
 export const heartbeatModule = module({
   name: 'heartbeat',
-  summary: 'How your repository changes: commits and landings.',
+  summary: 'How your repository changes: landings; schedules that act.',
   file: import.meta.path,
-  functions: mirror<typeof real>()({ commit, land }),
+  functions: mirror<typeof real>()({ land, scheduleAction }),
+});
+
+export const gitModule = module({
+  name: 'git',
+  summary: 'Your own git: commits with your message.',
+  file: import.meta.path,
+  functions: mirror<typeof realGit>()({ commit }),
 });

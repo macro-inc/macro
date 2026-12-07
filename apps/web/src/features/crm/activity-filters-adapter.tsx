@@ -1,5 +1,6 @@
 import type { ListFilterGroup } from '@app/components/view-shell';
 import { useContactFilterOptions } from '@core/user/use-contact-filter-options';
+import { useDropDeletedTags } from '@property/tags/drop-deleted-tags';
 import { useTagFilterGroup } from '@property/tags/use-tag-filter-group';
 import { createMemo } from 'solid-js';
 import { reconcile, type SetStoreFunction, type Store } from 'solid-js/store';
@@ -15,6 +16,14 @@ export function createCrmActivityFilters(
   state: Store<CrmActivityViewState>,
   setState: SetStoreFunction<CrmActivityViewState>
 ): ActivityFilters {
+  useDropDeletedTags({
+    selected: () => state.facets.tags ?? [],
+    remove: (deleted) =>
+      setState('facets', {
+        ...state.facets,
+        tags: (state.facets.tags ?? []).filter((id) => !deleted.includes(id)),
+      }),
+  });
   if (tab === 'email') {
     return createEmailFilters(
       () => state.facets,
