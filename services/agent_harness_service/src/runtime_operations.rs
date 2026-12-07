@@ -10,6 +10,7 @@
 
 use std::sync::Arc;
 
+use authentication_service_rpc::client::AuthRpcClient;
 use axum::Router;
 use entity_access_core::ports::EntityAccessService;
 use hosted_runtimes_core::channel_admin::ChannelAdmin;
@@ -48,6 +49,7 @@ use crate::config::Config;
 /// `/internal/runtime-updates*` when `operator` is present.
 pub(crate) async fn router<Auth: MacroAuthorizationService, Access: EntityAccessService>(
     config: &Config,
+    auth_rpc: AuthRpcClient,
     pool: &PgPool,
     operator: Option<Arc<Operator>>,
     proxies: Arc<BrowserProxies>,
@@ -76,7 +78,7 @@ pub(crate) async fn router<Auth: MacroAuthorizationService, Access: EntityAccess
                 repository: PgTeamAgentsRepo::new(pool.clone()),
                 computers: agent_computers(pool),
                 invites: AuthAgentInvites::new(&config.authentication_service_secret_key, access)?,
-                removals: AuthAgentRemovals::new(&config.authentication_service_secret_key)?,
+                removals: AuthAgentRemovals(auth_rpc),
                 mail: EmailServiceMailReader::new(
                     &EmailServiceUrl::new()?,
                     config.internal_api_key.clone(),

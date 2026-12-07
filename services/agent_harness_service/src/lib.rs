@@ -855,7 +855,7 @@ pub async fn run() -> anyhow::Result<()> {
         ),
         Arc::clone(&connectors_service),
         owner_zones,
-        auth_rpc,
+        auth_rpc.clone(),
     )
     .await?;
     let scheduling_router = scheduling_runtime.router.clone();
@@ -2205,19 +2205,14 @@ pub async fn run() -> anyhow::Result<()> {
     let runtime_command_guest_sockets = Arc::clone(&guest_sockets);
     let runtime_command_guest_commands = Arc::clone(&guest_commands);
     let runtime_command_desired_runtime = guest_desired_runtime.clone();
-    // The replica holding an agent computer's guest socket issues its
-    // agent's environment; the hand-off on the runtime bus carries none. The authentication
-    // service checks its own internal key, not ours. Only a deployment that
-    // drives a fleet hands agents over, so nothing here can fail startup
-    // without one.
+    // The replica holding the guest socket fetches the environment using
+    // its service certificate. The runtime bus hand-off carries no credentials.
     let runtime_command_agents: Option<
         Arc<dyn hosted_runtimes_core::agent::AgentEnrollmentSource>,
     > = match &computer_operator {
-        Some(_) => Some(Arc::new(
-            computers::agent_enrollment::AuthAgentEnrollment::new(
-                config.authentication_service_secret_key.as_ref(),
-            )?,
-        )),
+        Some(_) => Some(Arc::new(computers::agent_enrollment::AuthAgentEnrollment(
+            auth_rpc.clone(),
+        ))),
         None => None,
     };
     let (runtime_commands_ready, mut runtime_commands_readiness) =
@@ -2504,6 +2499,7 @@ pub async fn run() -> anyhow::Result<()> {
     );
     let runtime_operations = runtime_operations::router(
         &config,
+        auth_rpc,
         &pool,
         computer_operator.clone(),
         proxy_admin,

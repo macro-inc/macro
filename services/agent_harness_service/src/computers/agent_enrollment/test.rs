@@ -1,27 +1,31 @@
-use macro_env::Environment;
+use macro_user_id::user_id::MacroUserIdStr;
 
 use super::*;
-use crate::config::Config;
-use crate::config::test::{TestSecretManager, config_values};
 
-/// Production runs no Firecracker fleet yet: with no `COMPUTERS_FLEET` (or
-/// the retired `incus`) and none of the `COMPUTERS_FIRECRACKER_*` values,
-/// the harness still builds its agent-enrollment client and attaches no fleet.
-#[tokio::test]
-async fn a_prod_config_without_firecracker_starts_with_agent_enrollment_and_no_fleet() {
-    for fleet in [None, Some("incus")] {
-        let mut values = config_values();
-        values["ENVIRONMENT"] = "prod".into();
-        if let Some(fleet) = fleet {
-            values["COMPUTERS_FLEET"] = fleet.into();
-        }
-        let config: Config = serde_json::from_value(values).unwrap();
-        let config = config
-            .resolve_remote_secrets(Environment::Production, &TestSecretManager)
-            .await
-            .unwrap();
-
-        assert!(config.computer_fleet().unwrap().is_none(), "{fleet:?}");
-        AuthAgentEnrollment::new(config.authentication_service_secret_key.as_ref()).unwrap();
+#[test]
+fn the_guest_environment_rejects_malformed_rpc_enrollments() {
+    let user = MacroUserIdStr::try_from_email("agent@example.com").unwrap();
+    for (key, value) in [("invalid-key", "example"), ("AGENT_KEY", "two\nlines")] {
+        let enrollment =
+            RpcEnrollment::new(user.clone(), [(key.to_owned(), value.to_owned())].into());
+        assert_eq!(
+            guest_enrollment(enrollment),
+            Err(AgentEnrollmentError::IssuanceFailed)
+        );
     }
+}
+
+#[test]
+fn missing_computers_keep_their_domain_error() {
+    assert_eq!(
+        issuance_error(AuthRpcError::Service {
+            code: ErrorCode::NotFound,
+            message: String::new(),
+        }),
+        AgentEnrollmentError::NotFound
+    );
+    assert_eq!(
+        issuance_error(AuthRpcError::DeadlineExceeded),
+        AgentEnrollmentError::IssuanceFailed
+    );
 }

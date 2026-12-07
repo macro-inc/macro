@@ -38,6 +38,7 @@ tables here.
 - Span-reading tests share `test_spans::exported_spans()`, the one subscriber.
 - `computers/guest.rs`: the only way to an agent computer (no macrod): presence,
   first runtime, `agent.deliver`, browser lease, commands via the runtime bus.
+- Enrollment and removal use auth gRPC.
 
 ## Checks
 
