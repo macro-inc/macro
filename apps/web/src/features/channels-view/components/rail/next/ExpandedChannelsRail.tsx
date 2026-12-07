@@ -6,6 +6,7 @@ import { SidebarRoutineSuggestions } from '@app/features/routine-suggestions/rou
 import { SlackImportSidebar } from '@app/features/slack-import/slack-import-sidebar';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
+import { usePaneLive } from '@components/app/split-layout/pane-activity';
 import { enableChatSidebarSectionResize } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { createScrollTopFade } from '@core/util/createScrollTopFade';
@@ -353,6 +354,7 @@ function BrowseSection(props: {
   sectionReorder: ReturnType<typeof useSectionReorder>;
   register: (key: ChannelSectionKey, handle: SectionHandle) => () => void;
 }) {
+  const paneLive = usePaneLive();
   const rail = useChannelsRail();
   const handle: SectionHandle = {};
   const [scrollRoot, setScrollRoot] = createSignal<HTMLDivElement>();
@@ -385,12 +387,17 @@ function BrowseSection(props: {
     viewport: scrollRoot,
     railRoot: () => props.outerScrollRoot,
     railScroll: outerScroll,
-    moved: () => [
-      props.layoutVersion,
-      props.sectionStart,
-      props.sectionOrder,
-      size.height,
-    ],
+    // A parked tab's rail doesn't follow its moves (each one is a measuring
+    // frame nobody sees); it places itself once when the tab shows.
+    moved: () =>
+      paneLive()
+        ? [
+            props.layoutVersion,
+            props.sectionStart,
+            props.sectionOrder,
+            size.height,
+          ]
+        : undefined,
   });
 
   // Stable row IDs preserve in-flight pointer gestures during live updates.
@@ -517,9 +524,12 @@ function BrowseSection(props: {
         () => props.layoutVersion,
         // A taller rail shows sections below its old bottom unscrolled.
         () => props.viewportHeight,
+        paneLive,
       ],
       () => {
         if (!open()) rail.reportSectionRange(props.sectionKey, undefined);
+        // A parked tab's rail reports what is on screen when it shows.
+        if (!paneLive()) return;
 
         const frame = requestAnimationFrame(() => {
           rail.reportSectionOnScreen(props.sectionKey, sectionOnScreen());
