@@ -48,7 +48,9 @@ impl State {
             }
         }
         self.vendors[v].stats.api_calls += 1;
-        if let Some(m) = &self.vendors[v].misbehave {
+        if let Some(m) = &self.vendors[v].misbehave
+            && misbehaves_on(m, seen)
+        {
             return misbehaving(m, None);
         }
         if let Some(endpoint) = &api.mcp_endpoint
@@ -194,6 +196,14 @@ pub(super) fn dead(style: DeadStyle, basic: bool, why: Dead) -> Response<Bytes> 
     }
 }
 
+/// Whether misbehaviour `m` touches the request `seen`.
+pub(super) fn misbehaves_on(m: &Misbehave, seen: &Seen) -> bool {
+    match m {
+        Misbehave::UnauthorizedOn(method) => seen.method == *method,
+        _ => true,
+    }
+}
+
 /// What an API call answers while the vendor misbehaves. `resource_metadata`
 /// goes on MCP challenges.
 pub(super) fn misbehaving(m: &Misbehave, resource_metadata: Option<&str>) -> Response<Bytes> {
@@ -238,7 +248,7 @@ pub(super) fn misbehaving(m: &Misbehave, resource_metadata: Option<&str>) -> Res
             )],
             &json!({ "error": "insufficient_scope" }),
         ),
-        Misbehave::Unauthorized => wire::json_with(
+        Misbehave::Unauthorized | Misbehave::UnauthorizedOn(_) => wire::json_with(
             401,
             &[(
                 "www-authenticate",

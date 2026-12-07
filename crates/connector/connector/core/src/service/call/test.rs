@@ -189,16 +189,16 @@ async fn a_refused_or_failed_refresh_is_unavailable_and_changes_nothing() {
 }
 
 #[tokio::test]
-async fn a_401_that_survives_a_refresh_means_reauth() {
+async fn a_401_that_survives_a_good_refresh_is_the_providers_answer() {
     let h = Harness::new();
     let ada = user("ada");
     let id = h.stored(&ada, "c1", "alice-1", None).await;
     *h.http.status.lock().unwrap() = Some(401);
     let res = h.service.call(&ada, &id, get("/v1/x")).await;
-    assert_eq!(res.map(|r| r.status()), Err(Error::NeedsReauth(id.clone())));
+    assert_eq!(res.map(|r| r.status()), Ok(http::StatusCode::UNAUTHORIZED));
     assert_eq!(h.refreshes(), 1, "exactly one refresh");
     assert_eq!(h.http.seen().len(), 2, "the call and its one retry");
-    assert_eq!(h.repo.row(&id).connection.status, Status::NeedsReauth);
+    assert_eq!(h.repo.row(&id).connection.status, Status::Active);
 }
 
 #[tokio::test]

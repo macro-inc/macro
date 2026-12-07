@@ -550,6 +550,10 @@ pub enum Misbehave {
     InsufficientScope(Vec<String>),
     /// 401 even with a live token.
     Unauthorized,
+    /// 401 with a live token, only for requests with this method (as Coda's
+    /// MCP server answers a session's `DELETE`); every other request is
+    /// answered as usual.
+    UnauthorizedOn(http::Method),
 }
 
 /// How a vendor is down.

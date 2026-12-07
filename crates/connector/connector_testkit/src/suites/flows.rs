@@ -668,8 +668,12 @@ pub async fn a_401_on_a_live_call_refreshes_once_and_retries_once(imp: &dyn Impl
     world.assert_no_canary_leaked();
 }
 
-/// A 401 that survives a refresh means reauth.
-pub async fn a_401_that_survives_a_refresh_means_reauth(imp: &dyn Implementation) {
+/// A 401 that survives a good refresh is the vendor refusing that request,
+/// not the grant (which just renewed): the caller gets the vendor's 401,
+/// and the connection stays active.
+pub async fn a_401_that_survives_a_good_refresh_is_the_vendors_answer_not_reauth(
+    imp: &dyn Implementation,
+) {
     let world = world(imp, vec![modes::oauth_pkce_rotating()]).await;
     let mode = world.mode("oauth_pkce_rotating").clone();
     let ada = World::user("ada");
@@ -681,11 +685,11 @@ pub async fn a_401_that_survives_a_refresh_means_reauth(imp: &dyn Implementation
         .controls(name)
         .misbehave(Misbehave::Unauthorized);
     let before = world.vendor.stats(name);
-    let res = world.call_api(&ada, &conn.id, &mode).await;
-    assert!(
-        matches!(&res, Err(Error::NeedsReauth(id)) if *id == conn.id),
-        "{res:?}"
-    );
+    let reply = world
+        .call_api(&ada, &conn.id, &mode)
+        .await
+        .expect("the vendor's answer");
+    assert_eq!(reply.status, 401);
     let after = world.vendor.stats(name);
     assert_eq!(after.refreshes - before.refreshes, 1, "exactly one refresh");
     // The vendor answers both with a live token, then 401s anyway.
@@ -694,9 +698,66 @@ pub async fn a_401_that_survives_a_refresh_means_reauth(imp: &dyn Implementation
         2,
         "the call and its one retry"
     );
-    assert_eq!(
-        world.stored(&conn.id).connection.status,
-        Status::NeedsReauth
+    assert_eq!(world.stored(&conn.id).connection.status, Status::Active);
+    assert!(
+        !world
+            .events
+            .events()
+            .iter()
+            .any(|e| matches!(e, Event::StatusChanged { .. })),
+        "no status change"
+    );
+
+    world.vendor.controls(name).behave();
+    let reply = world.call_api(&ada, &conn.id, &mode).await.expect("call");
+    assert_eq!(reply.status, 200, "the connection still works");
+    world.assert_no_canary_leaked();
+}
+
+/// An MCP server that refuses a session's `DELETE` with a good token (as
+/// Coda's does) while it answers every `POST`: each `DELETE` gets the
+/// server's 401, the connection stays active, and calls keep working.
+pub async fn an_mcp_delete_refused_with_a_good_token_leaves_the_connection_alone(
+    imp: &dyn Implementation,
+) {
+    let world = world(imp, vec![modes::mcp_catalog()]).await;
+    let mode = world.mode("mcp_catalog").clone();
+    let ada = World::user("ada");
+    let conn = world.connect_ok(&ada, &mode, "alice").await;
+    let name = &mode.profile.name;
+
+    world
+        .vendor
+        .controls(name)
+        .misbehave(Misbehave::UnauthorizedOn(http::Method::DELETE));
+    for round in 1..=2 {
+        let reply = world
+            .call_api(&ada, &conn.id, &mode)
+            .await
+            .expect("tools/list");
+        assert_eq!(reply.status, 200, "round {round}: a POST is answered");
+        let delete = http::Request::delete("/")
+            .header("mcp-session-id", "s-1")
+            .body(bytes::Bytes::new())
+            .expect("request");
+        let reply = world
+            .call(&ada, &conn.id, delete)
+            .await
+            .expect("the server's answer");
+        assert_eq!(reply.status, 401, "round {round}: the DELETE's own answer");
+        assert_eq!(
+            world.stored(&conn.id).connection.status,
+            Status::Active,
+            "round {round}"
+        );
+    }
+    assert!(
+        !world
+            .events
+            .events()
+            .iter()
+            .any(|e| matches!(e, Event::StatusChanged { .. })),
+        "no status change"
     );
     world.assert_no_canary_leaked();
 }

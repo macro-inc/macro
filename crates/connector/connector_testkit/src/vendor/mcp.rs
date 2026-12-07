@@ -9,7 +9,7 @@ use http::Response;
 use serde_json::{Value, json};
 use url::Url;
 
-use super::api::misbehaving;
+use super::api::{misbehaves_on, misbehaving};
 use super::profile::{Kind, Mcp};
 use super::state::{Client, Dead, GrantKind, State, not_found};
 use super::template::Vars;
@@ -201,7 +201,9 @@ impl State {
             );
         }
         self.vendors[v].stats.api_calls += 1;
-        if let Some(bad) = &self.vendors[v].misbehave {
+        if let Some(bad) = &self.vendors[v].misbehave
+            && misbehaves_on(bad, seen)
+        {
             return misbehaving(bad, Some(&metadata));
         }
         self.mcp_endpoint(v, server.host_str().unwrap_or_default(), seen)

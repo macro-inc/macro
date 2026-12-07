@@ -5,6 +5,12 @@
 //! response head (and a small body of known length, when the classifier asks)
 //! before the caller gets any of the body, and that is the only time a call
 //! can be retried.
+//!
+//! A 401 means a dead grant only while nothing contradicts it: one that
+//! survives a successful refresh is the provider refusing that request, and
+//! goes back to the caller as the provider's answer. A connection is marked
+//! `NeedsReauth` when the refresh itself says the grant is gone, or when a
+//! provider with no refresher answers 401.
 
 use async_trait::async_trait;
 use bytes::{Bytes, BytesMut};
@@ -145,6 +151,8 @@ impl ConnectorService {
             }
         }
 
+        // Whether a 401 has been answered with a good refresh.
+        let mut renewed = false;
         for attempt in 1..=ATTEMPTS {
             span.record("attempts", attempt);
             // 4. Sign and send. The request body is `Bytes`, so a retry sends
@@ -168,6 +176,16 @@ impl ConnectorService {
                         .refresh(&spec, &row, version, &credential, Why::Refused)
                         .await?;
                     (credential, version) = (fresh.credential, fresh.version);
+                    renewed = true;
+                }
+                // A 401 again right after a good refresh: the provider
+                // refuses this request (an MCP session's DELETE, an endpoint
+                // the grant doesn't reach), not the grant, which just
+                // renewed. Its answer goes to the caller; the connection's
+                // status stays as it is.
+                Verdict::Expired if renewed => {
+                    tracing::info!("connector.refused_after_refresh");
+                    return Ok(http::Response::from_parts(head, body));
                 }
                 Verdict::Expired | Verdict::Revoked => {
                     return Err(self.needs_reauth(user, id, version).await);
