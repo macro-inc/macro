@@ -62,6 +62,13 @@ normal dependency of a shipped crate). Family guide: [`connector`](../connector/
   (`contracts::transport`), not in `tests/contracts.rs`.
 - The testkit installs the process-global tracing subscriber that canary scans
   read (`Canaries::new`); set `RUST_LOG` to print logs, never install another.
+- A successful flow stores nothing until `Connect::confirm`: the world's
+  helpers (`connect`, `connect_by_hand`, `arrive`, `submit`) act as Macro's
+  web app and confirm as the user who began the session; `arrive_unconfirmed`
+  and `submit_unconfirmed` stop at the `Done` screen for tests of who may
+  confirm. A confirm code read (`World::confirm_code`) becomes a canary, and
+  noted text hides `confirm=` values, so the scans prove the code went
+  nowhere but Macro's landing.
 - No sleeps and no wall clock: time is `ManualClock`, randomness `SeededIds`.
 
 ## Checks

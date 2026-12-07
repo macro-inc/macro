@@ -1,6 +1,13 @@
 //! Driving connect flows: whole flows through [`Browser`](crate::Browser), or
 //! screen by screen, for tests that need to hold a callback, replay it or
 //! type into a form.
+//!
+//! The helpers act as Macro's web app too: a successful flow lands on
+//! Macro's callback with `session` and a one-time `confirm` code, and the
+//! web app, signed in as the user who began the flow, passes the code to
+//! `Connect::confirm` ([`World::land`]). Each code read is registered as a
+//! canary, and noted text hides it, so the canary scans prove it went
+//! nowhere but that landing.
 
 use std::collections::BTreeMap;
 
@@ -23,6 +30,9 @@ pub struct ConnectRun {
     pub session: ConnectSession,
     /// Where the service finally sent the browser, or why it never got there.
     pub landing: std::result::Result<Url, BrowserError>,
+    /// What `Connect::confirm` answered, as Macro's web app called it with
+    /// the landing's code; `None` if the landing carried none.
+    pub confirmed: Option<Result<Connection>>,
     /// What `Connect::session` says about the flow afterwards.
     pub outcome: Result<SessionOutcome>,
     /// Everything the browser was shown.
@@ -71,6 +81,54 @@ impl World {
         res
     }
 
+    /// `Connect::confirm` as `user`, with `code`; the result is noted for
+    /// canary scans (the code is not).
+    pub async fn confirm(
+        &self,
+        user: &MacroUserId,
+        id: &SessionId,
+        code: &str,
+    ) -> Result<Connection> {
+        let res = self.service.confirm(user, id, code).await;
+        self.note("confirm", &res);
+        res
+    }
+
+    /// What Macro's web app does when the browser lands on its callback at
+    /// `landing` for session `id`: reads the `confirm` code (registered as
+    /// a canary from then on) and confirms it as `user`. `None` if the
+    /// landing carries no code (a failed flow).
+    pub async fn land(
+        &self,
+        user: &MacroUserId,
+        id: &SessionId,
+        landing: &Url,
+    ) -> Option<Result<Connection>> {
+        let code = self.confirm_code(landing)?;
+        Some(self.confirm(user, id, &code).await)
+    }
+
+    /// [`World::land`] for a screen: a `Done` screen's redirect, if any.
+    pub async fn land_screen(
+        &self,
+        user: &MacroUserId,
+        id: &SessionId,
+        screen: &Result<Screen>,
+    ) -> Option<Result<Connection>> {
+        match screen {
+            Ok(Screen::Done { redirect }) => self.land(user, id, redirect).await,
+            _ => None,
+        }
+    }
+
+    /// The `confirm` code `landing` carries, registered as a canary: from
+    /// now on it may appear nowhere the scans look.
+    pub fn confirm_code(&self, landing: &Url) -> Option<String> {
+        let code = query(landing).remove(CONFIRM_PARAM)?;
+        self.canaries.register(&code);
+        Some(code)
+    }
+
     /// `Connect::session`; noted for canary scans.
     pub async fn outcome(&self, user: &MacroUserId, id: &SessionId) -> Result<SessionOutcome> {
         let res = self.service.session(user, id).await;
@@ -102,10 +160,15 @@ impl World {
         let transcript = browser.transcript().to_vec();
         self.note("browser landing", &landing);
         self.note_transcript(&transcript);
+        let confirmed = match &landing {
+            Ok(url) => self.land(user, &session.id, url).await,
+            Err(_) => None,
+        };
         let outcome = self.outcome(user, &session.id).await;
         ConnectRun {
             session: session.clone(),
             landing,
+            confirmed,
             outcome,
             transcript,
         }
@@ -136,8 +199,22 @@ impl World {
         res
     }
 
-    /// `HostedFlow::page` with a submitted form. Noted for canary scans.
+    /// `HostedFlow::page` with a submitted form, then, if the flow is done,
+    /// confirmed by the user who began it ([`World::land_as_owner`]). Noted
+    /// for canary scans.
     pub async fn submit(&self, session: &SessionId, values: &[(&str, &str)]) -> Result<Screen> {
+        let res = self.submit_unconfirmed(session, values).await;
+        self.land_as_owner(&res).await;
+        res
+    }
+
+    /// `HostedFlow::page` with a submitted form, and nothing more: a `Done`
+    /// screen's code is left unconfirmed. Noted for canary scans.
+    pub async fn submit_unconfirmed(
+        &self,
+        session: &SessionId,
+        values: &[(&str, &str)],
+    ) -> Result<Screen> {
         let form = values
             .iter()
             .map(|(k, v)| ((*k).to_owned(), Secret((*v).to_owned())))
@@ -148,11 +225,40 @@ impl World {
     }
 
     /// `HostedFlow::callback`: the browser arrives at the service's callback
-    /// with `query`. Noted for canary scans.
+    /// with `query`, then, if the flow is done, Macro's web app confirms it
+    /// as the user who began it ([`World::land_as_owner`]). Noted for canary
+    /// scans.
     pub async fn arrive(&self, query: BTreeMap<String, String>) -> Result<Screen> {
+        let res = self.arrive_unconfirmed(query).await;
+        self.land_as_owner(&res).await;
+        res
+    }
+
+    /// `HostedFlow::callback`, and nothing more: a `Done` screen's code is
+    /// left unconfirmed, for tests of who may confirm it. Noted for canary
+    /// scans.
+    pub async fn arrive_unconfirmed(&self, query: BTreeMap<String, String>) -> Result<Screen> {
         let res = self.service.callback(query).await;
         self.note("screen", &res);
         res
+    }
+
+    /// A `Done` screen whose redirect carries a confirm code, confirmed the
+    /// way an honest browser's Macro tab does: as the user who began the
+    /// session the redirect names (read from the session store). `None` for
+    /// any other screen.
+    pub async fn land_as_owner(&self, screen: &Result<Screen>) -> Option<Result<Connection>> {
+        let Ok(Screen::Done { redirect }) = screen else {
+            return None;
+        };
+        let id = SessionId(query(redirect).remove(SESSION_PARAM)?);
+        let owner = self
+            .sessions
+            .sessions()
+            .into_iter()
+            .find(|s| s.id == id)
+            .map(|s| s.user)?;
+        self.land(&owner, &id, redirect).await
     }
 
     /// Begins a flow for `mode` and opens the hosted page; a form asked
@@ -231,7 +337,9 @@ impl World {
     }
 
     /// The whole flow screen by screen: to the vendor, approve as `account`,
-    /// back to the callback. Returns the callback query too, for replays.
+    /// back to the callback, then confirmed as `user` the way Macro's web app
+    /// does ([`World::land_screen`]). Returns the callback query too, for
+    /// replays.
     pub async fn connect_by_hand(
         &self,
         user: &MacroUserId,
@@ -247,7 +355,8 @@ impl World {
                 },
             )
             .unwrap_or_else(|r| panic!("mode {}: the vendor refused: {r:?}", mode.name));
-        let screen = self.arrive(back.clone()).await;
+        let screen = self.arrive_unconfirmed(back.clone()).await;
+        self.land_screen(user, &at.session.id, &screen).await;
         (at, back, screen)
     }
 
@@ -283,8 +392,8 @@ pub fn without_query(url: &Url) -> String {
 }
 
 /// Panics unless `landing` is Macro's callback (`callback_url`) carrying
-/// nothing but `session`'s ID: no code, no token, no other parameter, no
-/// fragment.
+/// `session`'s ID and, after a flow that succeeded, its one-time `confirm`
+/// code: no other parameter, no fragment.
 pub fn assert_lands_with_only_the_session(landing: &Url, callback_url: &Url, session: &SessionId) {
     assert_eq!(
         without_query(landing),
@@ -296,16 +405,25 @@ pub fn assert_lands_with_only_the_session(landing: &Url, callback_url: &Url, ses
         .query_pairs()
         .map(|(k, v)| (k.into_owned(), v.into_owned()))
         .collect();
-    assert_eq!(
-        pairs.len(),
-        1,
-        "Macro's callback carries only the session ID, got {landing}"
+    let names: Vec<&str> = pairs.iter().map(|(k, _)| k.as_str()).collect();
+    assert!(
+        names == [SESSION_PARAM] || names == [SESSION_PARAM, CONFIRM_PARAM],
+        "Macro's callback carries only the session ID and a confirm code, got {landing}"
     );
     assert_eq!(
         pairs[0].1, session.0,
         "Macro's callback carries the session ID, got {landing}"
     );
+    if let Some((_, code)) = pairs.get(1) {
+        assert!(!code.is_empty(), "an empty confirm code in {landing}");
+        assert_ne!(code, &session.0, "the confirm code is not the session ID");
+    }
 }
+
+/// The query parameter Macro's callback carries the session ID in.
+pub const SESSION_PARAM: &str = "session";
+/// The query parameter Macro's callback carries the one-time confirm code in.
+pub const CONFIRM_PARAM: &str = "confirm";
 
 /// Whether `res` is the refusal a dead (expired, finished or unknown)
 /// session gets: `NotFound`, or `Invalid` with a reason for the user.

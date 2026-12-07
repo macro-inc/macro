@@ -27,7 +27,9 @@ use crate::modes::{self, Mode};
 use crate::vendor::{Consent, Down, Misbehave, Seen, StreamMode};
 use crate::world::call::{MCP_TOOLS_LIST, api_def, api_request, is_mcp};
 use crate::world::caps::caps;
-use crate::world::flow::{AtVendor, assert_lands_with_only_the_session, is_refused, query};
+use crate::world::flow::{
+    AtVendor, CONFIRM_PARAM, assert_lands_with_only_the_session, is_refused, query,
+};
 use crate::world::{PROD_ORIGIN, WEB_CALLBACK, journey, parse};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -397,7 +399,13 @@ pub async fn declined_consent_fails_the_session_and_lands_with_only_the_session_
         let (at, screen) = world.decline_by_hand(&ada, &mode).await;
         match &screen {
             Ok(Screen::Done { redirect }) => {
-                assert_lands_with_only_the_session(redirect, &parse(WEB_CALLBACK), &at.session.id)
+                assert_lands_with_only_the_session(redirect, &parse(WEB_CALLBACK), &at.session.id);
+                assert_eq!(
+                    query(redirect).get(CONFIRM_PARAM),
+                    None,
+                    "mode {}: a failed flow has nothing to confirm",
+                    mode.name
+                );
             }
             other => panic!(
                 "mode {}: a decline still ends on Macro's callback, got {other:?}",

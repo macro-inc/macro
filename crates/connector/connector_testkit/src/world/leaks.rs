@@ -2,12 +2,29 @@
 //! the core proves no credential did.
 
 use std::fmt::Debug;
-use std::sync::PoisonError;
+use std::sync::{LazyLock, PoisonError};
+
+use regex::Regex;
 
 use super::World;
 
 /// Marks a noted text as a browser transcript line.
 const TRANSCRIPT: &str = "browser transcript";
+
+/// A `confirm` code in a URL's query, as a noted landing or `Done` screen
+/// carries it.
+static CONFIRM_IN_QUERY: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(r"([?&\x22]confirm=)[^&\s#\)\]\}\x22]+").unwrap_or_else(|e| panic!("{e}"))
+});
+
+/// `text` with every confirm code in a URL query hidden: the code belongs
+/// in Macro's landing, which the helpers note, and nowhere else, so the
+/// scans look for it everywhere but there.
+fn hide_confirm(text: &str) -> String {
+    CONFIRM_IN_QUERY
+        .replace_all(text, "${1}<confirm>")
+        .into_owned()
+}
 
 impl World {
     /// Remembers `value`'s `Debug` as something that left the core, for
@@ -17,13 +34,17 @@ impl World {
         self.exits
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .push(format!("{what}: {value:?}"));
+            .push(hide_confirm(&format!("{what}: {value:?}")));
     }
 
     /// Remembers what a browser was shown.
     pub fn note_transcript(&self, lines: &[String]) {
         let mut exits = self.exits.lock().unwrap_or_else(PoisonError::into_inner);
-        exits.extend(lines.iter().map(|l| format!("{TRANSCRIPT}: {l}")));
+        exits.extend(
+            lines
+                .iter()
+                .map(|l| hide_confirm(&format!("{TRANSCRIPT}: {l}"))),
+        );
     }
 
     /// Everything noted so far, in order.

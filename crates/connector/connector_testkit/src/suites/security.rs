@@ -27,14 +27,14 @@ use crate::vendor::{Consent, Seen};
 use crate::world::Implementation;
 use crate::world::call::{api_def, api_request, fixed_api_host, identify_request};
 use crate::world::caps::caps;
-use crate::world::flow::{assert_lands_with_only_the_session, is_refused, query};
+use crate::world::flow::{CONFIRM_PARAM, assert_lands_with_only_the_session, is_refused, query};
 use crate::world::{PROD_ORIGIN, WEB_CALLBACK, journey, parse};
 use bytes::Bytes;
 use connector_core::model::{
     Account, AccountId, ConnectTarget, Connection, ConnectionConfig, ConnectionId, Credential,
-    Error, Event, Screen, Secret, SessionOutcome, Status, StoredConnection,
+    Error, Event, MacroUserId, Screen, Secret, SessionId, SessionOutcome, Status, StoredConnection,
 };
-use connector_core::ports::inbound::Connections;
+use connector_core::ports::inbound::{Connections, Housekeeping};
 use connector_core::ports::outbound::{ConnectionRepo, Vault};
 
 const SEED: u64 = 0x5ec;
@@ -174,8 +174,11 @@ pub async fn sealed_rows_hold_no_plaintext_secret(imp: &dyn Implementation) {
     world.assert_sealed_rows_hold_no_plaintext();
 }
 
-/// Macros callback carries only the session id.
-pub async fn macros_callback_carries_only_the_session_id(imp: &dyn Implementation) {
+/// A successful flow, in every mode, lands on Macro's callback with only
+/// the session ID and a one-time confirm code; no canary rides along.
+pub async fn macros_callback_carries_only_the_session_id_and_a_confirm_code(
+    imp: &dyn Implementation,
+) {
     let world = world(imp, modes::all()).await;
     let ada = World::user("ada");
     for mode in world.modes.clone() {
@@ -193,9 +196,18 @@ pub async fn macros_callback_carries_only_the_session_id(imp: &dyn Implementatio
             .as_ref()
             .unwrap_or_else(|e| panic!("mode {}: {e:?}", mode.name));
         assert_lands_with_only_the_session(landing, &parse(WEB_CALLBACK), &run.session.id);
+        let code = query(landing)
+            .remove(CONFIRM_PARAM)
+            .unwrap_or_else(|| panic!("mode {}: no confirm code in {landing}", mode.name));
         world.canaries.assert_absent(
             &format!("mode {}: Macro's callback", mode.name),
-            landing.as_str(),
+            &landing.as_str().replace(&code, "<confirm>"),
+        );
+        assert!(
+            matches!(run.confirmed, Some(Ok(_))),
+            "mode {}: {:?}",
+            mode.name,
+            run.confirmed
         );
         assert!(
             matches!(run.outcome, Ok(SessionOutcome::Connected(_))),
@@ -805,5 +817,247 @@ pub async fn a_bad_value_in_a_stored_config_is_refused_at_every_call(imp: &dyn I
         }
     }
     assert!(world.vendor.strays().is_empty());
+    world.assert_no_canary_leaked();
+}
+
+/// `user`'s `oauth_code` flow by hand, approved as vendor account
+/// `account` and back to the callback, but not confirmed: the session and
+/// the one-time code its `Done` redirect carries (registered as a canary).
+async fn parked(world: &World, user: &MacroUserId, account: &str) -> (SessionId, String) {
+    let mode = world.mode("oauth_code").clone();
+    let at = world.to_vendor(user, &mode, account).await;
+    let back = world
+        .consent_at_vendor(&at, &approve(account))
+        .expect("consent");
+    match world.arrive_unconfirmed(back).await {
+        Ok(Screen::Done { redirect }) => {
+            let code = world
+                .confirm_code(&redirect)
+                .unwrap_or_else(|| panic!("a successful flow lands with a code: {redirect}"));
+            (at.session.id, code)
+        }
+        other => panic!("expected the flow to end on Macro's callback, got {other:?}"),
+    }
+}
+
+/// Panics unless nothing was stored or published and `user`'s session `id`
+/// is still pending.
+async fn assert_nothing_connected(world: &World, user: &MacroUserId, id: &SessionId, what: &str) {
+    assert!(
+        world.connections.rows().is_empty(),
+        "{what}: a row was stored"
+    );
+    assert_eq!(
+        connected_events(world),
+        0,
+        "{what}: Connected was published"
+    );
+    let outcome = world.outcome(user, id).await;
+    assert!(
+        matches!(outcome, Ok(SessionOutcome::Pending)),
+        "{what}: the flow is still waiting for its user, got {outcome:?}"
+    );
+}
+
+/// Ada begins a flow and sends ben the link; ben's browser completes it with
+/// his own vendor account and lands on Macro's callback, signed in as ben.
+/// The callback stored nothing, so no one is connected: ben's confirm is
+/// `NotFound`, ada's session waits, and only ada, confirming with the code,
+/// gets the connection (RFC 9700 §4.7).
+pub async fn a_second_browser_completing_another_users_link_connects_no_one_until_its_user_confirms(
+    imp: &dyn Implementation,
+) {
+    let world = world(imp, vec![modes::oauth_code()]).await;
+    let mode = world.mode("oauth_code").clone();
+    let (ada, ben) = (World::user("ada"), World::user("ben"));
+    let session = world.begin(&ada, &mode).await.expect("begin");
+
+    let mut bens_browser = world.browser();
+    let landing = bens_browser
+        .connect(&session, &mode.profile.name, &approve("bob"))
+        .await;
+    world.note("ben's browser landing", &landing);
+    world.note_transcript(bens_browser.transcript());
+    let landing = landing.unwrap_or_else(|e| panic!("ben's browser: {e:?}"));
+    assert_lands_with_only_the_session(&landing, &parse(WEB_CALLBACK), &session.id);
+    let code = world
+        .confirm_code(&landing)
+        .unwrap_or_else(|| panic!("a successful flow lands with a code: {landing}"));
+    assert_nothing_connected(&world, &ada, &session.id, "after ben's callback").await;
+
+    assert_eq!(
+        world.confirm(&ben, &session.id, &code).await,
+        Err(Error::NotFound),
+        "ben's Macro tab can't confirm ada's flow"
+    );
+    let read = world.outcome(&ben, &session.id).await;
+    assert!(
+        matches!(read, Err(Error::NotFound)),
+        "nor read it: {read:?}"
+    );
+    assert_eq!(world.service.list(&ben).await, Ok(vec![]));
+    assert_nothing_connected(&world, &ada, &session.id, "after ben's confirm").await;
+
+    let conn = world
+        .confirm(&ada, &session.id, &code)
+        .await
+        .expect("ada confirms her own flow");
+    let outcome = world.outcome(&ada, &session.id).await;
+    assert!(
+        matches!(&outcome, Ok(SessionOutcome::Connected(c)) if *c == conn),
+        "{outcome:?}"
+    );
+    assert_eq!(world.events.events(), vec![Event::Connected(conn.clone())]);
+    assert_eq!(world.service.list(&ada).await, Ok(vec![conn]));
+    world.assert_no_canary_leaked();
+}
+
+/// A parked flow's code, confirmed by any user but the one who began it, is
+/// `NotFound` and changes nothing; the right user still confirms it after.
+pub async fn confirm_by_another_user_is_not_found(imp: &dyn Implementation) {
+    let world = world(imp, vec![modes::oauth_code()]).await;
+    let (ada, ben) = (World::user("ada"), World::user("ben"));
+    let (id, code) = parked(&world, &ada, "alice").await;
+    assert_eq!(world.confirm(&ben, &id, &code).await, Err(Error::NotFound));
+    assert_nothing_connected(&world, &ada, &id, "after ben's confirm").await;
+    assert!(world.confirm(&ada, &id, &code).await.is_ok());
+    world.assert_no_canary_leaked();
+}
+
+/// A wrong code is `Invalid` and changes nothing, however often it is
+/// tried before the session expires; the right code then confirms.
+pub async fn a_wrong_confirm_code_is_invalid_and_the_right_one_still_confirms(
+    imp: &dyn Implementation,
+) {
+    let world = world(imp, vec![modes::oauth_code()]).await;
+    let ada = World::user("ada");
+    let (id, code) = parked(&world, &ada, "alice").await;
+    let wrong = [
+        with_last_char_changed(&code),
+        String::new(),
+        "x".repeat(code.len()),
+        id.0.clone(),
+    ];
+    for guess in &wrong {
+        let res = world.confirm(&ada, &id, guess).await;
+        assert!(
+            matches!(res, Err(Error::Invalid(_))),
+            "a wrong code: {res:?}"
+        );
+    }
+    assert_nothing_connected(&world, &ada, &id, "after wrong codes").await;
+    let conn = world
+        .confirm(&ada, &id, &code)
+        .await
+        .expect("the right code");
+    assert_eq!(world.events.events(), vec![Event::Connected(conn)]);
+    world.assert_no_canary_leaked();
+}
+
+/// A code works once: confirmed again by its user it is `Invalid`, by
+/// anyone else `NotFound`, and neither stores or publishes anything more.
+pub async fn a_used_confirm_code_is_refused_the_second_time(imp: &dyn Implementation) {
+    let world = world(imp, vec![modes::oauth_code()]).await;
+    let (ada, ben) = (World::user("ada"), World::user("ben"));
+    let (id, code) = parked(&world, &ada, "alice").await;
+    let conn = world
+        .confirm(&ada, &id, &code)
+        .await
+        .expect("first confirm");
+    let rows = format!("{:?}", world.connections.rows());
+
+    let again = world.confirm(&ada, &id, &code).await;
+    assert!(
+        matches!(again, Err(Error::Invalid(_))),
+        "a reused code: {again:?}"
+    );
+    assert_eq!(world.confirm(&ben, &id, &code).await, Err(Error::NotFound));
+    assert_eq!(
+        format!("{:?}", world.connections.rows()),
+        rows,
+        "nothing more stored"
+    );
+    assert_eq!(world.events.events(), vec![Event::Connected(conn.clone())]);
+    let outcome = world.outcome(&ada, &id).await;
+    assert!(
+        matches!(&outcome, Ok(SessionOutcome::Connected(c)) if *c == conn),
+        "{outcome:?}"
+    );
+    world.assert_no_canary_leaked();
+}
+
+/// A session whose callback hasn't come back has nothing to confirm:
+/// `NotFound`, whatever the code; and so has an unknown session.
+pub async fn confirm_before_the_callback_is_not_found(imp: &dyn Implementation) {
+    let world = world(imp, vec![modes::oauth_code()]).await;
+    let mode = world.mode("oauth_code").clone();
+    let ada = World::user("ada");
+    let at = world.to_vendor(&ada, &mode, "alice").await;
+    assert_eq!(
+        world.confirm(&ada, &at.session.id, "a-guess").await,
+        Err(Error::NotFound)
+    );
+    assert_eq!(
+        world
+            .confirm(&ada, &SessionId("sess_unknown".into()), "a-guess")
+            .await,
+        Err(Error::NotFound)
+    );
+    assert_nothing_connected(&world, &ada, &at.session.id, "before the callback").await;
+}
+
+/// A parked flow not confirmed before its session expires is never
+/// stored: the sweep expires it, and its code is then `NotFound`.
+pub async fn confirm_after_the_session_expires_is_not_found(imp: &dyn Implementation) {
+    let world = world(imp, vec![modes::oauth_code()]).await;
+    let ada = World::user("ada");
+    let (id, code) = parked(&world, &ada, "alice").await;
+    world.clock.advance(world.config.session_ttl_secs + 1);
+    let swept = world.service.expire_sessions().await;
+    assert_eq!(swept, Ok(1), "the parked session expires");
+    assert_eq!(world.confirm(&ada, &id, &code).await, Err(Error::NotFound));
+    assert!(world.connections.rows().is_empty());
+    assert_eq!(connected_events(&world), 0);
+    let outcome = world.outcome(&ada, &id).await;
+    assert!(
+        matches!(outcome, Ok(SessionOutcome::Expired)),
+        "{outcome:?}"
+    );
+    world.assert_no_canary_leaked();
+}
+
+/// In every mode, the confirm code goes to Macro's callback and nowhere
+/// else: not to any vendor, not into the session store, a stored row,
+/// an event, an audit entry, a log line or span, or any other screen or
+/// answer (the codes are canaries from the moment they land).
+pub async fn the_confirm_code_goes_nowhere_but_macros_landing(imp: &dyn Implementation) {
+    let world = world(imp, modes::all()).await;
+    let ada = World::user("ada");
+    let mut codes = Vec::new();
+    for mode in world.modes.clone() {
+        let run = world.connect(&ada, &mode, &approve("alice")).await;
+        run.connected();
+        let landing = run
+            .landing
+            .as_ref()
+            .unwrap_or_else(|e| panic!("mode {}: {e:?}", mode.name));
+        let code = query(landing)
+            .remove(CONFIRM_PARAM)
+            .unwrap_or_else(|| panic!("mode {}: no code in {landing}", mode.name));
+        codes.push((mode.name, code));
+    }
+    let vendors = seen_text(&world.vendor.requests());
+    let sessions = format!("{:?}", world.sessions.sessions());
+    for (mode, code) in &codes {
+        assert!(
+            !vendors.contains(code),
+            "mode {mode}: a vendor saw the code"
+        );
+        assert!(
+            !sessions.contains(code),
+            "mode {mode}: the session store holds the code"
+        );
+    }
+    world.assert_sealed_rows_hold_no_plaintext();
     world.assert_no_canary_leaked();
 }

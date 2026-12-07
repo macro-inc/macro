@@ -159,7 +159,7 @@ macro_rules! security_suite {
         $crate::__suite_cases! { $imp; security;
             #[tokio::test] async no_canary_leaves_the_core_in_any_mode,
             #[tokio::test] async sealed_rows_hold_no_plaintext_secret,
-            #[tokio::test] async macros_callback_carries_only_the_session_id,
+            #[tokio::test] async macros_callback_carries_only_the_session_id_and_a_confirm_code,
             #[tokio::test] async another_users_connection_is_not_found_and_reaches_no_vendor,
             #[tokio::test] async the_callers_macro_token_never_reaches_a_vendor,
             #[tokio::test] async an_absolute_url_to_a_host_outside_allowed_hosts_is_invalid_with_nothing_sent,
@@ -175,6 +175,13 @@ macro_rules! security_suite {
             #[tokio::test] async an_installation_id_edited_into_the_callback_is_refused,
             #[tokio::test] async headers_the_connection_header_names_are_stripped_too,
             #[tokio::test] async a_bad_value_in_a_stored_config_is_refused_at_every_call,
+            #[tokio::test] async a_second_browser_completing_another_users_link_connects_no_one_until_its_user_confirms,
+            #[tokio::test] async confirm_by_another_user_is_not_found,
+            #[tokio::test] async a_wrong_confirm_code_is_invalid_and_the_right_one_still_confirms,
+            #[tokio::test] async a_used_confirm_code_is_refused_the_second_time,
+            #[tokio::test] async confirm_before_the_callback_is_not_found,
+            #[tokio::test] async confirm_after_the_session_expires_is_not_found,
+            #[tokio::test] async the_confirm_code_goes_nowhere_but_macros_landing,
         }
     };
 }

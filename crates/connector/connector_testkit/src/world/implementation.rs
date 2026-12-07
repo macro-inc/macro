@@ -151,6 +151,9 @@ impl Connect for Inbound {
     async fn session(&self, user: &MacroUserId, id: &SessionId) -> Result<SessionOutcome> {
         self.connect.session(user, id).await
     }
+    async fn confirm(&self, user: &MacroUserId, id: &SessionId, code: &str) -> Result<Connection> {
+        self.connect.confirm(user, id, code).await
+    }
 }
 
 #[async_trait]
