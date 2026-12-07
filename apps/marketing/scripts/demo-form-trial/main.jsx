@@ -72,7 +72,7 @@ function App() {
 	};
 	return (
 		<FormProvider value={context}>
-			<main class="min-h-screen bg-canvas-base text-ink">
+			<main class="h-dvh min-h-0 overflow-y-auto overscroll-contain bg-canvas-base text-ink">
 				<Show
 					when={calendar()}
 					fallback={
