@@ -11,6 +11,30 @@ const Entry = z.object({
 });
 
 describe('frontmatter', () => {
+  test("an empty list is always written on its key's line, nested or not, and reads back empty", () => {
+    const Lists = z.object({
+      id: z.string(),
+      tags: z.array(z.string()),
+      run: z.object({ steps: z.array(z.string()) }),
+    });
+    const text = writeFrontmatter(
+      { id: 'e1', tags: [], run: { steps: [] } },
+      Lists,
+      'body'
+    );
+    expect(text).toBe(
+      ['---', 'id: e1', 'tags: []', 'run:', '  steps: []', '---', 'body'].join(
+        '\n'
+      )
+    );
+    const read = readFrontmatter(text, Lists);
+    expect(read.kind === 'ok' && read.data).toEqual({
+      id: 'e1',
+      tags: [],
+      run: { steps: [] },
+    });
+  });
+
   test('writes the header in the schema order, lists as lists, and the body byte for byte', () => {
     const body = '# Notes\r\n\n---\nnot a fence for the header\n  trailing  \n';
     const text = writeFrontmatter(

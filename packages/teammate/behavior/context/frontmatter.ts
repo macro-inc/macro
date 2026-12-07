@@ -127,6 +127,9 @@ export const writeFrontmatter = <Schema extends z.ZodType>(
   const header = Bun.YAML.stringify(defined(schema.parse(data)), null, 2)
     // The library leaves a space after a key whose value is on the next lines.
     .replace(/[ \t]+$/gm, '')
+    // An empty list comes out flow on its key's line or alone on the next,
+    // depending on the run: always on the key's line, so a file is one text.
+    .replace(/^([ \t]*[^\s:#][^:\n]*):\n[ \t]+\[\]$/gm, '$1: []')
     .trimEnd();
   return `${fence}${newline}${header}${newline}${fence}${newline}${body}`;
 };
