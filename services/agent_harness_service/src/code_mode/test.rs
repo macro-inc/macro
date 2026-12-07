@@ -292,10 +292,6 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         "email.deleteScheduledDraft",
         // Cancelling the caller's queued mail stops a send.
         "email.cancelAgentMailboxQueuedSend",
-        // Snapshotting the caller's own mail posts and notifies nobody: it
-        // returns the snapshot's id to the caller, and only members of the
-        // channel can read it by that id.
-        "email.createAgentMailSnapshot",
         "email.recoverDraftTransfer",
         "email.addDraftAttachment",
         "email.removeDraftAttachment",
@@ -428,9 +424,6 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         // Stopping a call's recording captures less; the route refuses every
         // program anyway.
         "storage.stopCallRecording",
-        // Resuming one is the owner's decision in the call; the route refuses
-        // every program.
-        "storage.resumeCallRecording",
         // Rejecting a pending tool call runs nothing; running or rewriting
         // one is refused.
         "cognition.rejectToolCall",
