@@ -1,6 +1,6 @@
 # Rust CLI development
 
-Use standard clap derive for command-line tools. The [pattern skill](../../.agents/skills/pattern-cli/SKILL.md) summarizes the rules. The [brain migrations CLI](../../crates/ai/teammates/agent_git/cli/src/bin/brain_migrations/main.rs) is a worked example of a read-only operator command.
+Use standard clap derive for command-line tools. The [pattern skill](../../.agents/skills/pattern-cli/SKILL.md) summarizes the rules. The [brain migrations CLI](../../crates/ai/teammates/agent_git/cli/src/bin/brain_migrations/main.rs) demonstrates explicit environment selection, typed arguments and stable read output.
 
 ## Place the code
 
@@ -20,7 +20,7 @@ Use the [configuration and service URL rule](../../.agents/rules/config-and-serv
 
 Resolve credentials from the selected environment's scoped config. For a caller-supplied credential file, document the expected scope and authenticate against the chosen endpoint. For a direct database or endpoint input, bind or verify its environment before connecting. Avoid ad hoc config fallbacks and never print credentials.
 
-For a destructive operation or production write, show the action and resolved target on stderr and request affirmative confirmation. Provide `--yes` for automation. A non-interactive invocation without approval, an EOF or a refusal ends before the change. When a command supports a dry run, keep `--execute` as the switch that chooses the write path. For example, `tool grant --env prod --execute --yes` explicitly selects the production target, the write and approval. The same command without `--execute` previews the grant if dry run is the default.
+For a destructive operation or production write, show the action and resolved target on stderr and request affirmative confirmation. Provide `--yes` for automation. A non-interactive invocation without approval, an EOF or a refusal ends before the change. When a command supports a dry run, keep `--execute` as the switch that chooses the write path. Place the root `--env` option before the subcommand. Pass both `--execute` and `--yes` for an unattended write, or omit both to preview a command that defaults to a dry run.
 
 ## Render results and return an exit status
 
