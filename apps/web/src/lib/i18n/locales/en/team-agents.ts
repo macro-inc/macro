@@ -114,9 +114,13 @@ export default {
   removeConnection: 'Remove {{name}}',
   removeConnectionTitle: 'Remove {{name}}?',
   removeConnectionBody:
-    '{{agent}} can no longer use it, and its sign-in is revoked.',
+    '{{agent}} can no longer use it. Macro revokes its sign-in where the app allows it.',
   removeConnectionConfirm: 'Remove',
   connectionRemoveFailed: "Couldn't remove {{name}}. Try again.",
+  connectionRevoked: 'Access revoked at {{name}}',
+  connectionNotRevocable:
+    "Macro deleted its copy; revoke access in {{name}}'s settings",
+  connectionRevokeFailed: "Couldn't revoke at {{name}}; revoke it there",
   connectedFor: '{{name}} connected for {{agent}}',
   findApp: 'Connect an app',
   searchApps: 'Search apps…',

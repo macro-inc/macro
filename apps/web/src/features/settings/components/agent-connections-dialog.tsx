@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
+import { announceRemoval } from '@core/connectors/removal';
 import { fireAndForget } from '@core/util/fireAndForget';
 import XIcon from '@icon/system/regular/x.svg';
 import {
@@ -288,6 +289,18 @@ function AgentConnections(props: { agent: TeamAgent; onClose: () => void }) {
     remove.mutate(
       { account: props.agent.userId, key: connector.key },
       {
+        onSuccess: (removed) =>
+          announceRemoval(connector.name, removed, {
+            revoked: t('teamAgents.connectionRevoked', {
+              name: connector.name,
+            }),
+            notRevocable: t('teamAgents.connectionNotRevocable', {
+              name: connector.name,
+            }),
+            failed: t('teamAgents.connectionRevokeFailed', {
+              name: connector.name,
+            }),
+          }),
         onError: () =>
           toast.failure(
             t('teamAgents.connectionRemoveFailed', { name: connector.name })

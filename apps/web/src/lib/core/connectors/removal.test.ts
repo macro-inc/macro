@@ -1,17 +1,18 @@
 import { describe, expect, it } from 'vitest';
-import { removalNotice } from './removal';
+import { englishRemovalWords, removalNotice } from './removal';
 
 describe('removalNotice', () => {
   it('says whether the app still holds access', () => {
-    expect(removalNotice('Linear', { revocation: 'revoked' })).toEqual({
+    const words = englishRemovalWords('Linear');
+    expect(removalNotice({ revocation: 'revoked' }, words)).toEqual({
       tone: 'success',
       message: 'Access revoked at Linear',
     });
-    expect(removalNotice('Linear', { revocation: 'notRevocable' })).toEqual({
+    expect(removalNotice({ revocation: 'notRevocable' }, words)).toEqual({
       tone: 'alert',
       message: "Macro deleted its copy; revoke access in Linear's settings",
     });
-    expect(removalNotice('Linear', { revocation: 'failed' })).toEqual({
+    expect(removalNotice({ revocation: 'failed' }, words)).toEqual({
       tone: 'alert',
       message: "Couldn't revoke at Linear; revoke it there",
     });
