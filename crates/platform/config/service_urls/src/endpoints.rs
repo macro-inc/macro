@@ -112,6 +112,44 @@ service_url! {
 }
 
 service_url! {
+    /// The endpoint the connector service (`services/connector_service`)
+    /// POSTs its signed connection events to (`connector_outbound::events`).
+    /// The receiver in Macro is not built yet; this is the route it is to
+    /// take. Not in the hand-copied tables: only that binary reads it.
+    pub struct ConnectorEventsUrl {
+        local: "http://localhost:8086/internal/connector/events",
+        dev: "https://dev-gateway.macro.com/dss/internal/connector/events",
+        prod: "https://gateway.macro.com/dss/internal/connector/events",
+    }
+}
+
+service_url! {
+    /// The connector service's legacy public host, which the same deployment
+    /// also answers on and some vendors still hold as the OAuth callback
+    /// (dev's `connect-dev.macro.com`). Equal to `ConnectorPublicUrl` where a
+    /// deployment has no legacy host. A registered OAuth identity: never
+    /// change it. Not in the hand-copied tables: only that binary reads it.
+    pub struct ConnectorLegacyPublicUrl {
+        local: "http://localhost:18080",
+        dev: "https://connect-dev.macro.com",
+        prod: "https://connect.macro.com",
+    }
+}
+
+service_url! {
+    /// The connector service's public origin: hosted connect pages, the
+    /// OAuth callback (`/v1/oauth/callback`) and the CIMD client IDs, which
+    /// vendors hold byte for byte. `local` is the callback registered for
+    /// local development (port 18080). A registered OAuth identity: never
+    /// change it. Not in the hand-copied tables: only that binary reads it.
+    pub struct ConnectorPublicUrl {
+        local: "http://localhost:18080",
+        dev: "https://connect.dev.macro.com",
+        prod: "https://connect.macro.com",
+    }
+}
+
+service_url! {
     /// Connection gateway HTTP API URL.
     pub struct ConnectionGatewayUrl {
         local: "http://localhost:8082",

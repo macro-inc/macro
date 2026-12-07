@@ -1,0 +1,345 @@
+//! The composition root: builds every adapter from the checked settings,
+//! checks the catalog, serves both listeners and runs the scheduler until a
+//! shutdown signal.
+
+use std::net::{Ipv4Addr, SocketAddr};
+use std::sync::Arc;
+use std::time::Duration;
+
+use axum::Router;
+use connector_core::catalog::{CatalogEnv, DefinitionCatalog};
+use connector_core::model::ProviderId;
+use connector_core::ports::outbound::{Clock, Ids, MacroTokens, Secrets};
+use connector_core::service::{AliasOrigin, ConnectorService, Ports, ServiceConfig};
+use connector_inbound::{EdgeState, private_router, public_router};
+use connector_outbound::events::{PgEvents, WebhookDelivery};
+use connector_outbound::postgres::{
+    MIGRATOR, PgAudit, PgClientRegistry, PgConnectionRepo, PgRefreshLock, PgSessionRepo,
+};
+use connector_outbound::seal::{AesSealer, Sealer};
+use connector_outbound::secrets::{AwsSecrets, DEFAULT_TTL, LocalSecrets, ServiceSecrets};
+use connector_outbound::system::{OsIds, SystemClock};
+use connector_outbound::tokens::JwtMacroTokens;
+use connector_outbound::vault::KmsVault;
+use macro_auth::middleware::decode_jwt::JwtValidationArgs;
+use macro_entrypoint::shutdown_signal;
+use macro_kms::{AwsKms, KmsKeyId};
+use rootcause::{Report, report};
+use secretsmanager_client::SecretsManagerClient;
+use service_urls::{
+    AppServiceUrl, ConnectorEventsUrl, ConnectorLegacyPublicUrl, ConnectorPublicUrl, Url,
+};
+use sqlx::PgPool;
+use sqlx::postgres::PgPoolOptions;
+use tokio::net::TcpListener;
+use tokio_util::sync::CancellationToken;
+use tokio_util::task::TaskTracker;
+
+use crate::config::{SecretsSource, Settings};
+use crate::health::{self, Health};
+use crate::scheduler::{self, DeliverEvents, ExpireSessions, RefreshDue};
+use crate::transport_placeholder::RefusingTransport;
+
+/// Providers whose registered OAuth callback is on the legacy public host
+/// (`ConnectorLegacyPublicUrl`) where a deployment has one: dev's Slack app.
+/// Dev's Dialpad app holds it too, but has no definition yet.
+const LEGACY_CALLBACK_PROVIDERS: &[&str] = &["slack"];
+/// How long to wait for a pooled database connection.
+const DB_ACQUIRE_TIMEOUT: Duration = Duration::from_secs(10);
+/// How long shutdown waits for scheduled rounds in progress.
+const SCHEDULER_DRAIN: Duration = Duration::from_secs(20);
+
+/// Runs the service until a shutdown signal.
+pub(crate) async fn run(settings: Settings) -> Result<(), Report> {
+    let aws = macro_aws_config::get_macro_aws_config().await;
+
+    let pool = connect(&settings.database_url, settings.database_max_connections).await?;
+    // The refresh lock holds a connection per held or awaited lock: its own
+    // pool, so refreshes can't starve the repositories.
+    let lock_pool = connect(
+        &settings.database_url,
+        settings.refresh_lock_max_connections,
+    )
+    .await?;
+    MIGRATOR.run(&pool).await.map_err(|e| {
+        report!("running the connector database migrations failed").attach(e.to_string())
+    })?;
+    tracing::info!("connector database migrated");
+
+    let (secrets, service_secrets) = secrets(&settings.secrets, &aws).await?;
+    let sealer: Arc<dyn Sealer> = Arc::new(AesSealer::new(&service_secrets.sealer)?);
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock::default());
+    let ids: Arc<dyn Ids> = Arc::new(OsIds);
+    let vault = KmsVault::new(
+        AwsKms::new(&aws),
+        KmsKeyId::new(settings.kms_key_id.clone())?,
+    );
+    let tokens = macro_tokens(&settings, &aws).await?;
+
+    let delivery = WebhookDelivery::new(
+        pool.clone(),
+        clock.clone(),
+        ConnectorEventsUrl::new()?.parse_url()?,
+        service_secrets.webhook_signing_key,
+    )?;
+    let clients = Arc::new(PgClientRegistry::new(pool.clone(), sealer.clone()));
+
+    let ports = Ports {
+        // PLACEHOLDER(cprod-transport): the real reqwest transport replaces this.
+        http: Arc::new(RefusingTransport),
+        connections: Arc::new(PgConnectionRepo::new(pool.clone())),
+        sessions: Arc::new(PgSessionRepo::new(pool.clone(), sealer)),
+        vault: Arc::new(vault),
+        secrets: secrets.clone(),
+        clients: clients.clone(),
+        refresh_lock: Arc::new(PgRefreshLock::new(lock_pool)),
+        events: Arc::new(PgEvents::new(pool.clone(), clock.clone())),
+        audit: Arc::new(PgAudit::new(pool)),
+        clock: clock.clone(),
+        ids,
+    };
+    tracing::warn!(
+        kind = "transport_placeholder",
+        "no outbound transport wired yet (cprod-transport): every provider call is refused"
+    );
+
+    let config = service_config(&settings)?;
+    let catalog = Arc::new(DefinitionCatalog::new(
+        connector_defs::definitions()?,
+        CatalogEnv {
+            secrets,
+            clients,
+            clock,
+            public_origin: config.public_origin.clone(),
+        },
+    ));
+    let health = check_catalog(&settings, &catalog).await?;
+    let service = Arc::new(ConnectorService::new(ports, catalog, config));
+
+    let cancel = CancellationToken::new();
+    let jobs = TaskTracker::new();
+    start_jobs(&settings, &jobs, &cancel, &service, delivery);
+
+    let state = EdgeState::new(service, tokens);
+    let private = private_router(state.clone()).merge(health::router(health));
+    let public = public_router(state).merge(health::router(health));
+    let served = serve(&settings, private, public, cancel.clone()).await;
+
+    cancel.cancel();
+    jobs.close();
+    if tokio::time::timeout(SCHEDULER_DRAIN, jobs.wait())
+        .await
+        .is_err()
+    {
+        tracing::warn!(
+            timeout_secs = SCHEDULER_DRAIN.as_secs(),
+            "scheduled rounds still running at shutdown"
+        );
+    }
+    served
+}
+
+async fn connect(url: &str, max_connections: u32) -> Result<PgPool, Report> {
+    PgPoolOptions::new()
+        .max_connections(max_connections)
+        .acquire_timeout(DB_ACQUIRE_TIMEOUT)
+        .connect(url)
+        .await
+        .map_err(|e| report!("connecting to the connector database failed").attach(e.to_string()))
+}
+
+/// The provider secrets and the service's own section, read once now so a
+/// missing or malformed secret stops the boot.
+async fn secrets(
+    source: &SecretsSource,
+    aws: &aws_types::SdkConfig,
+) -> Result<(Arc<dyn Secrets>, ServiceSecrets), Report> {
+    match source {
+        SecretsSource::LocalFile(path) => {
+            tracing::warn!(
+                path = %path.display(),
+                "reading secrets from a local file (local development only)"
+            );
+            let local = LocalSecrets::from_file(path)?;
+            let service = local
+                .service()
+                .map_err(|_| report!("the secrets file has no service section"))?;
+            Ok((Arc::new(local), service))
+        }
+        SecretsSource::Aws(secret_ids) => {
+            let remote = AwsSecrets::new(aws, secret_ids.clone(), DEFAULT_TTL);
+            remote.load().await?;
+            let service = remote
+                .service()
+                .await
+                .map_err(|_| report!("no connector secret has a service section"))?;
+            Ok((Arc::new(remote), service))
+        }
+    }
+}
+
+/// Macro user token verification, as every Macro service does it.
+async fn macro_tokens(
+    settings: &Settings,
+    aws: &aws_types::SdkConfig,
+) -> Result<Arc<dyn MacroTokens>, Report> {
+    let secrets_manager = SecretsManagerClient::new(aws_sdk_secretsmanager::Client::new(aws));
+    let args = JwtValidationArgs::new_with_secret_manager(settings.environment, &secrets_manager)
+        .await
+        .map_err(|e| {
+            report!("loading Macro token verification keys failed").attach(e.to_string())
+        })?;
+    Ok(Arc::new(JwtMacroTokens::new(args)))
+}
+
+fn service_config(settings: &Settings) -> Result<ServiceConfig, Report> {
+    let public_origin = ConnectorPublicUrl::new()?.parse_url()?;
+    let legacy_origin = ConnectorLegacyPublicUrl::new()?.parse_url()?;
+    let callback_origins: Vec<Url> = vec![AppServiceUrl::new()?.parse_url()?];
+
+    let alias_origins = if legacy_origin == public_origin {
+        Vec::new()
+    } else {
+        vec![AliasOrigin {
+            origin: legacy_origin,
+            callback_for: LEGACY_CALLBACK_PROVIDERS
+                .iter()
+                .map(|id| ProviderId((*id).to_owned()))
+                .collect(),
+        }]
+    };
+
+    // CIMD-PARTITIONS: pass `settings.cimd_partitions` as
+    // `ServiceConfig::cimd_partitions` once connector-core adds the field.
+    // Until then partitioned documents are `NotFound` at the edge.
+    tracing::info!(
+        cimd_partitions = settings.cimd_partitions.len(),
+        "CIMD partitions configured (not served until the core takes them)"
+    );
+
+    Ok(ServiceConfig {
+        public_origin,
+        alias_origins,
+        callback_origins,
+        session_ttl_secs: settings.session_ttl_secs,
+        refresh_early_secs: settings.refresh_early_secs,
+    })
+}
+
+/// Every definition checked with its secrets and hooks; a failure stops the
+/// boot.
+async fn check_catalog(settings: &Settings, catalog: &DefinitionCatalog) -> Result<Health, Report> {
+    // TEMPORARY: `DefinitionCatalog::check` is still `todo!()` in
+    // connector-core and would panic here. Local runs may skip it with
+    // CONNECTOR_TEMPORARY_SKIP_CORE_CHECK, and then never report healthy.
+    // Delete this branch, the flag and `Health::CoreUnchecked` once the core
+    // lands.
+    if settings.skip_core_check {
+        tracing::warn!(
+            "CONNECTOR_TEMPORARY_SKIP_CORE_CHECK: catalog not checked and core housekeeping \
+             not scheduled; /health answers 503"
+        );
+        return Ok(Health::CoreUnchecked);
+    }
+
+    catalog.check().await.map_err(|e| {
+        report!("the provider catalog failed its startup check").attach(e.to_string())
+    })?;
+    tracing::info!("provider catalog checked");
+    Ok(Health::Ready)
+}
+
+fn start_jobs(
+    settings: &Settings,
+    jobs: &TaskTracker,
+    cancel: &CancellationToken,
+    service: &Arc<ConnectorService>,
+    delivery: WebhookDelivery,
+) {
+    scheduler::spawn(
+        jobs,
+        cancel.clone(),
+        settings.deliver.interval,
+        DeliverEvents {
+            delivery,
+            limit: settings.deliver.batch,
+        },
+    );
+
+    // TEMPORARY: see `check_catalog`; the core's housekeeping is `todo!()`.
+    if settings.skip_core_check {
+        return;
+    }
+
+    scheduler::spawn(
+        jobs,
+        cancel.clone(),
+        settings.refresh.interval,
+        RefreshDue {
+            housekeeping: service.clone(),
+            horizon_secs: settings.refresh_horizon_secs,
+            limit: settings.refresh.batch,
+        },
+    );
+    scheduler::spawn(
+        jobs,
+        cancel.clone(),
+        settings.expire.interval,
+        ExpireSessions {
+            housekeeping: service.clone(),
+        },
+    );
+}
+
+/// Serves the private and public routers on their own ports until a
+/// shutdown signal, then drains both.
+async fn serve(
+    settings: &Settings,
+    private: Router,
+    public: Router,
+    cancel: CancellationToken,
+) -> Result<(), Report> {
+    let private_listener = bind(settings.private_port).await?;
+    let public_listener = bind(settings.public_port).await?;
+    tracing::info!(
+        private_port = settings.private_port,
+        public_port = settings.public_port,
+        "connector service listening"
+    );
+
+    let signal = cancel.clone();
+    tokio::spawn(async move {
+        tokio::select! {
+            () = shutdown_signal() => signal.cancel(),
+            () = signal.cancelled() => {}
+        }
+    });
+
+    let private_cancel = cancel.clone();
+    let private = axum::serve(private_listener, private)
+        .with_graceful_shutdown(async move { private_cancel.cancelled().await });
+    let public = axum::serve(public_listener, public)
+        .with_graceful_shutdown(async move { cancel.cancelled().await });
+
+    tokio::try_join!(
+        async {
+            private
+                .await
+                .map_err(|e| report!("the private listener failed").attach(e.to_string()))
+        },
+        async {
+            public
+                .await
+                .map_err(|e| report!("the public listener failed").attach(e.to_string()))
+        },
+    )?;
+    tracing::info!("connector service stopped");
+    Ok(())
+}
+
+async fn bind(port: u16) -> Result<TcpListener, Report> {
+    let address = SocketAddr::from((Ipv4Addr::UNSPECIFIED, port));
+    TcpListener::bind(address)
+        .await
+        .map_err(|e| report!("binding port {port} failed").attach(e.to_string()))
+}
