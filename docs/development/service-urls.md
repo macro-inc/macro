@@ -36,6 +36,17 @@ locally it is LocalStack's, path-style, over the
 plain-http origin a computer accepts, and only locally. Only Rust reads it, so
 it is not in the hand-copied table.
 
+## The connector service
+
+`ConnectorServiceUrl` is the connector service's private API, which Macro's
+services call with a connector token; it is in the hand-copied table. Its
+`local` default is the service's private port in a local run
+(`services/connector_service/README.md`). The service's public origins
+(`ConnectorPublicUrl`, `ConnectorLegacyPublicUrl`, `ConnectorHostedUrl`) and
+the endpoint it posts events to (`ConnectorEventsUrl`, cognition's public
+`/connectors/events`) are read only by the service's binary, so they are not
+in the table.
+
 ## Overrides
 
 `OVERRIDE_<SNAKE_NAME>` is read from the process environment, never from

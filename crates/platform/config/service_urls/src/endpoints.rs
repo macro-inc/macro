@@ -113,17 +113,15 @@ service_url! {
 
 service_url! {
     /// The endpoint the connector service (`services/connector_service`)
-    /// POSTs its signed connection events to (`connector_outbound::events`).
-    /// PLACEHOLDER: Macro's receiver doesn't exist yet, and these paths are
-    /// guesses until Macro builds and names it. Meanwhile the connector's
-    /// outbox holds events undelivered, retried with backoff and bounded
-    /// (after the last attempt a row is marked given up and logged at error,
-    /// never deleted). Not in the hand-copied tables: only that binary reads
-    /// it.
+    /// POSTs its signed connection events to (`connector_outbound::events`):
+    /// cognition's `POST /connectors/events` on its public origin
+    /// (`CognitionPublicUrl`), since the service runs outside Macro's
+    /// network. The signature is the route's only gate. Not in the
+    /// hand-copied tables: only that binary reads it.
     pub struct ConnectorEventsUrl {
-        local: "http://localhost:8086/internal/connector/events",
-        dev: "https://dev-gateway.macro.com/dss/internal/connector/events",
-        prod: "https://gateway.macro.com/dss/internal/connector/events",
+        local: "http://localhost:8101/cognition/connectors/events",
+        dev: "https://document-cognition-dev.macro.com/connectors/events",
+        prod: "https://document-cognition.macro.com/connectors/events",
     }
 }
 
@@ -152,6 +150,18 @@ service_url! {
         local: "http://localhost:18080",
         dev: "https://connect.dev.macro.com",
         prod: "https://connect.macro.com",
+    }
+}
+
+service_url! {
+    /// The connector service's private API (`/providers`, `/connect`,
+    /// `/connections`, the proxy), which Macro's services call with a
+    /// connector token. `local` is the service's private port in its local
+    /// run (`services/connector_service/README.md`).
+    pub struct ConnectorServiceUrl {
+        local: "http://localhost:18081",
+        dev: "https://connector.dev.macro-internal.com",
+        prod: "https://connector.macro-internal.com",
     }
 }
 
@@ -581,6 +591,8 @@ pub struct ServiceUrls {
     pub cognition_public_url: CognitionPublicUrl,
     /// Macro Connect API base URL: Macro's OAuth broker for MCP connectors.
     pub connect_api_url: ConnectApiUrl,
+    /// The connector service's private API.
+    pub connector_service_url: ConnectorServiceUrl,
     /// Link unfurl service API URL.
     pub unfurl_service_url: UnfurlServiceUrl,
     /// Contacts service API URL.
@@ -645,6 +657,7 @@ impl ServiceUrls {
             mcp_chatgpt_service_url: McpChatgptServiceUrl::new_for_environment(environment)?,
             cognition_public_url: CognitionPublicUrl::new_for_environment(environment)?,
             connect_api_url: ConnectApiUrl::new_for_environment(environment)?,
+            connector_service_url: ConnectorServiceUrl::new_for_environment(environment)?,
             unfurl_service_url: UnfurlServiceUrl::new_for_environment(environment)?,
             contacts_service_url: ContactsServiceUrl::new_for_environment(environment)?,
             email_service_url: EmailServiceUrl::new_for_environment(environment)?,
@@ -688,6 +701,7 @@ impl ServiceUrls {
             mcp_chatgpt_service_url: McpChatgptServiceUrl::default_for_environment(environment),
             cognition_public_url: CognitionPublicUrl::default_for_environment(environment),
             connect_api_url: ConnectApiUrl::default_for_environment(environment),
+            connector_service_url: ConnectorServiceUrl::default_for_environment(environment),
             unfurl_service_url: UnfurlServiceUrl::default_for_environment(environment),
             contacts_service_url: ContactsServiceUrl::default_for_environment(environment),
             email_service_url: EmailServiceUrl::default_for_environment(environment),

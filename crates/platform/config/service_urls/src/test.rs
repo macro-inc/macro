@@ -863,6 +863,21 @@ fn connector_urls_parse() {
     assert_parses_for_all_environments(ConnectorLegacyPublicUrl::default_for_environment);
     assert_parses_for_all_environments(ConnectorHostedUrl::default_for_environment);
     assert_parses_for_all_environments(ConnectorEventsUrl::default_for_environment);
+    assert_parses_for_all_environments(ConnectorServiceUrl::default_for_environment);
+}
+
+#[test]
+fn connector_events_go_to_cognitions_public_route() {
+    for environment in ENVS {
+        assert_eq!(
+            ConnectorEventsUrl::default_for_environment(environment).as_ref(),
+            format!(
+                "{}/connectors/events",
+                CognitionPublicUrl::default_for_environment(environment).as_ref()
+            ),
+            "{environment:?}"
+        );
+    }
 }
 
 #[test]
