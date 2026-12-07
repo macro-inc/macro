@@ -263,10 +263,19 @@ export function MarkdownImage(props: ImageDecoratorProps) {
     removeNodeAndRestoreSelection(currentEditor, props.key, $isImageNode);
   };
 
+  // Closing the viewer returns focus to the image when the keyboard opened it.
+  let refocusFrame = false;
   const viewFull = () => {
     if (state() === 'ok') {
+      refocusFrame = document.activeElement === clipRef;
       setViewerOpen(true);
     }
+  };
+  const onViewerOpenChange = (open: boolean) => {
+    setViewerOpen(open);
+    if (open || !refocusFrame) return;
+    refocusFrame = false;
+    queueMicrotask(() => clipRef.focus({ preventScroll: true }));
   };
 
   const focusEditor = () =>
@@ -493,7 +502,12 @@ export function MarkdownImage(props: ImageDecoratorProps) {
           },
           COMMAND_PRIORITY_HIGH
         ),
-        e.registerEditableListener(setEditable),
+        // Lexical calls what the listener returns as its cleanup.
+        e.registerEditableListener((value) => {
+          setEditable(value);
+          // A crop drawn before the document turned read-only can't be saved.
+          if (!value) setCropDraft(undefined);
+        }),
         e.registerUpdateListener(({ editorState }) => {
           setSelectedAs(editorState.read($selectedAs));
           // Lexical can move the image's DOM into or out of a list.
@@ -601,7 +615,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   };
 
   return (
-    <Dialog open={viewerOpen()} onOpenChange={setViewerOpen}>
+    <Dialog open={viewerOpen()} onOpenChange={onViewerOpenChange}>
       <DialogClosesOnNavigation />
       <div
         ref={containerRef}
@@ -632,7 +646,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
           role={!canEdit() && state() === 'ok' ? 'group' : undefined}
           aria-label={
             !canEdit() && state() === 'ok'
-              ? t('markdownImage.toolbarLabel')
+              ? props.alt || t('markdownImage.toolbarLabel')
               : undefined
           }
           on:keydown={onFrameKeyDown}

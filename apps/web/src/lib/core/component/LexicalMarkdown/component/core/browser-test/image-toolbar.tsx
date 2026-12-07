@@ -59,6 +59,9 @@ function Fixture() {
         <button onClick={() => editor.lexical.setEditable(false)}>
           Make read-only
         </button>
+        <button onClick={() => editor.lexical.setEditable(true)}>
+          Make editable
+        </button>
         <pre data-testid="saved-markdown" class="whitespace-pre-wrap">
           {saved()}
         </pre>
