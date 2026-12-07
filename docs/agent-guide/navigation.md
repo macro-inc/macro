@@ -312,7 +312,7 @@ successfully rather than hashing the empty JavaScript placeholder.
 | `/app/settings/account` | Settings (also `/app/settings/api-keys`, `/mcp-server`, `/shortcuts`, etc.) |
 | `/app/debug/ui?ui=invert-util` | UI gallery, including the inverted Markdown demo on the InvertUtil page |
 | `/app/debug/create-menu-demo` | Inline create-menu comparison: classic list, minimal carousel, and details on the left. Each has independent search and selection; choosing an item only updates the preview status and creates no data. |
-| `/app/debug/data` | Contact snapshot inspector: search or browse one 50-row window, Next page replaces rather than appends, and Restart fetches from the server. Empty server pages can still have a continuation; offline/partial cache results are not authoritative absence. JSON export includes only the visible window. Desktop and phone coverage: `src/lib/core/internal/browser-test/playwright.config.ts` (stand-in data, not live-stack verification). |
+| `/app/debug/data` | Contact snapshot inspector: search or browse one 50-row window, Next page replaces rather than appends, and Restart fetches from the server. Empty server pages can still have a continuation; offline/partial cache results are not authoritative absence. JSON export includes only the visible window. |
 | `/app/debug/<component>` | Registered debug views (for example `icon-gallery`, `md`, or `agent-ui`); existing environment gates apply. `/app/component/<component>` remains a compatibility alias for these views |
 
 Each `~`-separated part of an app URL is a split (`/app/home/~/drive`). The
@@ -1584,7 +1584,7 @@ whose only step is **Ask AI** saves in the original single-agent form.
 step. There are two kinds. **Code** steps run TypeScript against Macro's SDK;
 AI writes them (**Draft it**, the starter templates, or a conversation about
 the routine), and they run with the owner's access. Each shows the sentence
-of what it does, with its values to change; its code is in the step's ⋯ menu. Code, type-check problems, code changes, a paused routine's reason and proposed update, a run's step output and a failed run's errors can be selected and copied (`bunx playwright test --config src/features/routines/browser-test/playwright.config.ts` from `apps/web` checks each). **Ask AI** hands the run to a model or agent with instructions; it sees
+of what it does, with its values to change; its code is in the step's ⋯ menu. Code, type-check problems, code changes, a paused routine's reason and proposed update, a run's step output and a failed run's errors can be selected and copied. **Ask AI** hands the run to a model or agent with instructions; it sees
 the triggering event and what earlier steps returned, a routine has one, and
 its required apps go to it. The tray under the last step card (like the tray
 under Home's composer) holds **Then… say what should happen next**, where AI
@@ -2007,8 +2007,6 @@ history only orders people within those name tiers. Phones choose their two pinn
 people after this ranking. To verify, search for a person's first name when that
 person has no interaction history and other recently contacted participants match
 only scattered letters: the named person must lead and be selected by Enter or tap.
-The controlled composer regression is `people-ranking.browser.e2e.ts` in
-`apps/web/src/features/channel/Input/browser-test/`.
 People rows follow the assignee menus' rule (`@core/user/people-before-agents`)
 with Macro lifted to the top: browsing lists Macro, then you, then other people,
 then the other agents. While searching, Macro stays first while its name starts
@@ -2082,12 +2080,10 @@ them. Verify with a team member and
 outside contacts sharing a first name, a one-letter query, the empty **All**
 list, a full name a teammate and an outside contact share, and an outside email.
 
-Duplicate-row verification: [desktop](media/command/deduplicated-person-desktop.png)
-and [phone](media/command/deduplicated-person-mobile.png) use the real command and
-mobile search views in the backend-free universal-input fixture, with a synthetic
-person and a DM available only to typed searches. All/People each show one row;
-Enter and tap select that DM through recording-only navigation adapters. These
-captures verify result composition, not a live account's cache or backend.
+The [desktop](media/command/deduplicated-person-desktop.png) and
+[phone](media/command/deduplicated-person-mobile.png) captures show a sample
+person whose DM appears only in typed searches. All and People each show one
+row. Enter or tap selects that DM.
 
 Browser examples: [desktop](media/command/teammate-desktop.png) and
 [mobile](media/command/teammate-mobile.png), using a known-user fixture with no DM
@@ -2380,10 +2376,7 @@ item shows a compact name chip; multiple items show two chips and
 Selected-item chips in action dialogs show the live item preview, and the
 shared selection badge with the item's name while it loads; action command
 menus use the badge. Chips cap each name at 192px and reveal truncated names
-on hover. Overflow counts remain on one line. The backend-free regression for
-a Delete confirmation whose previews are still loading is
-`bunx playwright test --config src/features/entity/browser-test/playwright.config.ts delete-dialog`
-(from `apps/web`).
+on hover. Overflow counts remain on one line.
 
 Bulk Rename uses bubble tabs for Prepend, Append, Replace, and Total. It starts
 with the first item’s name and shows one before/after example. Replace

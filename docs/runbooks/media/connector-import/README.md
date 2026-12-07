@@ -1,7 +1,6 @@
 # Connector import review media
 
-Captured from `apps/web/src/features/connector-import/browser-test/import.html`,
-which renders the real card and dialog over in-memory connections.
+Captured with the card and dialog displaying sample connections.
 
 - [Sidebar cards, light](cards-light.jpg) and [dark](cards-dark.jpg): Drive,
   Tasks, Customers, and Chat (Slack) cards with overlapping provider logos.

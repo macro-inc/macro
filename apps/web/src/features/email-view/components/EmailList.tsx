@@ -602,6 +602,10 @@ export function EmailList(props: EmailListProps) {
           )
         }
         onCommands={() => {
+          // The menu lists the row's actions only while this list's split is
+          // the active one, and a press activates its split only after a
+          // delay, too late when another split was active.
+          panel.handle.activate();
           focusActionRow(props.row);
           CommandState.openForEntityAction([props.row.entity]);
         }}

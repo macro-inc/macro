@@ -295,8 +295,6 @@ scope, outsider retention, and roster-status UI. Keep that policy out of
 picker ordering, with section boundaries composed by `assignee-options.ts`. The command-menu
 composer/bulk editor lives in `editor/entity-property-editor.tsx`; both editor compositions share
 `editors/selectors/scoped-user-options.ts`.
-The backend-free `browser-test/outside-assignee.browser.e2e.ts` covers typed
-addresses, sharing, server suggestions, selection and device recents after reload.
 
 `PropertyEntitySelector` handles keyboard navigation on its search input, before
 an enclosing dropdown consumes the event. Do not move that handler to `document`:
@@ -305,8 +303,7 @@ Ignore IME confirmation keys, including WebKit's key code 229; composing Escape
 must cancel composition without dismissing the popover.
 
 Its list is uncapped for kinds without an explicit pool (every channel, say), so
-it virtualizes and mounts only the rows in view (`PropertyEntityRow`). Browser
-tests reach a row further down with `browser-test/entity-list.ts`.
+it virtualizes and mounts only the rows in view (`PropertyEntityRow`).
 
 A picker given `config.creation` (`EntityCreation` in `editors/selectors/types.ts`)
 ends with a create row below its scroller (`EntityCreationRow`), last in keyboard
