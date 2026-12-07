@@ -22,6 +22,7 @@ policy → `crates/local_cache/soup_filter_cache_adapter`.
 
 ## Gotchas
 
+- Keep optional version-3 task recipes for old hosts; clear them on overlay retirement without dropping queued commands. Only registered replay adapters repair missing-parent patches; generic patches stay strict. Keep task semantics in the Soup adapter.
 - `src/schema_change/unrecorded.schema` never changes once shipped; a new store of derived
   rows adds its fields to `src/schema_change/inputs.rs`
   ([schema changes](../../clients/AGENTS.md#schema-changes)).

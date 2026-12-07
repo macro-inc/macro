@@ -5,7 +5,7 @@ mod constants;
 mod context;
 mod model;
 mod service;
-use std::{sync::Arc, time::Duration};
+use std::{future::IntoFuture, sync::Arc, time::Duration};
 
 use crate::{
     api::router,
@@ -52,6 +52,10 @@ use {
     stream_outbound::redis_pg::RedisPostgresStreamManager,
     stream_outbound::redis_pg::RedisPostgresStreamRepo,
 };
+
+/// How long a stopping instance waits for its sockets to close and delete
+/// their rows. ECS kills the task 10 s after SIGTERM (`stopTimeout`).
+const DRAIN_TIMEOUT: Duration = Duration::from_secs(6);
 
 #[tokio::main]
 #[tracing::instrument(ret, err)]
@@ -167,6 +171,7 @@ async fn main() -> Result<()> {
         agent_correlation_outbound::PgCorrelationRepository(pgpool.clone()),
         jwt_args,
     );
+    let connections = context.connection_manager.clone();
     let app = router(AppState {
         context,
         config: Arc::clone(&config),
@@ -193,14 +198,27 @@ async fn main() -> Result<()> {
         .await
         .context("failed to bind to port")?;
 
-    let served = axum::serve(listener, app.into_make_service())
-        .await
-        .context("failed to serve");
-
-    // Reached only when serving fails: there is no graceful shutdown, so a
-    // stopped instance exits without this and its last round of seen marks
-    // (at most `FLUSH_EVERY`) is never written. Its clients reconnect to
-    // another instance, which marks them again on connect.
+    let stopping = CancellationToken::new();
+    let serve = axum::serve(listener, app.into_make_service())
+        .with_graceful_shutdown(stopping.clone().cancelled_owned())
+        .into_future();
+    tokio::pin!(serve);
+    let served = tokio::select! {
+        served = &mut serve => served,
+        () = macro_entrypoint::shutdown_signal() => {
+            stopping.cancel();
+            // Upgraded sockets don't hold up axum's graceful shutdown, so
+            // close them and delete their entries beside the requests it
+            // finishes, under one deadline, or every deploy leaves them to
+            // receive sends.
+            let (served, ()) = tokio::join!(
+                tokio::time::timeout(DRAIN_TIMEOUT, &mut serve),
+                connections.drain(DRAIN_TIMEOUT),
+            );
+            served.unwrap_or(Ok(()))
+        }
+    }
+    .context("failed to serve");
     shutdown.cancel();
     background.close();
     background.wait().await;

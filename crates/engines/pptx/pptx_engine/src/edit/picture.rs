@@ -19,7 +19,7 @@ use super::shapes::{effective_xfrm, ensure_xfrm, find, xfrm_element};
 use super::xmlutil::color_element;
 use crate::error::{Error, Result};
 use crate::font::FontDb;
-use crate::inspect::{CropOutline, PictureOutline};
+use crate::inspect::{CropOutline, PictureOutline, PictureRecolor};
 use crate::model::color::{ColorContext, ColorMap, ColorScheme, is_color_element, parse_color};
 use crate::model::presentation::Presentation;
 use crate::render::image::{Format, sniff};
@@ -762,7 +762,7 @@ pub(crate) fn outline(
         },
         brightness: 0.0,
         contrast: 0.0,
-        recolor: "none".to_owned(),
+        recolor: PictureRecolor::None,
         transparency: 0.0,
         natural_width: natural.map(|(w, _)| w),
         natural_height: natural.map(|(_, h)| h),
@@ -784,7 +784,7 @@ pub(crate) fn outline(
             Role::Recolor if !recolored => {
                 if let Some(name) = recolor_name(doc, e) {
                     recolored = true;
-                    outline.recolor = name;
+                    outline.recolor = PictureRecolor::from_name(name.as_str());
                 }
             }
             Role::Transparency if !transparent => {

@@ -121,6 +121,49 @@ test('after a dismissed long-press drawer, a tap presses only the tapped row', a
   ).toBe(true);
 });
 
+test('after a long press, the first tap opens a row once the list has scrolled', async ({
+  page,
+}) => {
+  const cdp = await page.context().newCDPSession(page);
+  const drawer = page.locator('[data-corvu-drawer-content]');
+  const main = page.locator('main');
+
+  await touch(cdp, 'touchStart', await centre(page, 'mail-2'));
+  await expect(drawer).toBeVisible();
+  await touch(cdp, 'touchEnd');
+  await page.waitForTimeout(200);
+  await expect(main).toHaveAttribute('data-opened', '');
+
+  const top = (await drawer.boundingBox())?.y ?? 0;
+  await touch(cdp, 'touchStart', { x: 200, y: top / 2 });
+  await touch(cdp, 'touchEnd');
+  await expect(drawer).toHaveCount(0);
+
+  // A scroll no finger on the list starts: a trackpad, the keyboard, the app.
+  const scrolled = await page.locator('.soup-list').evaluate((list) => {
+    list.scrollBy(0, 120);
+    return list.scrollTop;
+  });
+  expect(scrolled).toBeGreaterThan(0);
+
+  const row = await centre(page, 'mail-6');
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          ({ x, y }) =>
+            document.elementFromPoint(x, y)?.closest('[role="row"]')?.id,
+          row
+        ),
+      { message: 'the row takes touches once the scroll settles' }
+    )
+    .toBe('mail-6');
+  await touch(cdp, 'touchStart', row);
+  await page.waitForTimeout(40);
+  await touch(cdp, 'touchEnd');
+  await expect(main).toHaveAttribute('data-opened', 'mail-6');
+});
+
 test('no part of a Mail row draws the tap highlight', async ({ page }) => {
   const surface = page.locator(
     '[role="row"][id="mail-2"] [data-press-surface]'
