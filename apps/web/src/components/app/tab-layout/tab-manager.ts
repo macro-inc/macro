@@ -426,7 +426,7 @@ export function createTabManager(options: TabManagerOptions) {
     { equals: sameIds }
   );
 
-  const layers: SplitLayers = {
+  const layers = {
     layerIds,
     layerSplits(layer) {
       const tab = findTab(layer as DesktopTabId);
@@ -441,9 +441,11 @@ export function createTabManager(options: TabManagerOptions) {
       const held = keptMounted.get(id) ?? new Set();
       keptMounted.set(id, held);
       held.add(busy);
-      return () => held.delete(busy);
+      return () => {
+        held.delete(busy);
+      };
     },
-  };
+  } satisfies Required<SplitLayers>;
 
   // Parked panes outlive nothing: when tabs turn off or the account changes,
   // forget them so only the open layout remains.
