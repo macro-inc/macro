@@ -250,7 +250,7 @@ const comparisonGroups: Array<{
   },
 ];
 
-const faqItems: Array<{ q: string; a: JSX.Element }> = [
+const faqItems: Array<{ q: string; a: JSX.Element; block?: boolean }> = [
   {
     q: "What's the main purpose of Macro?",
     a: (
@@ -314,6 +314,7 @@ const faqItems: Array<{ q: string; a: JSX.Element }> = [
   },
   {
     q: 'Can I self-host Macro?',
+    block: true,
     a: (
       <>
         <p>
