@@ -182,13 +182,22 @@ export function MobileDiscussion(props: {
               </Show>
             }
           >
-            <StaticMarkdownContext>
-              <DiscussionEntry
-                preview={preview()}
-                onOpen={open}
-                triggerRef={setTrigger}
-              />
-            </StaticMarkdownContext>
+            <Show
+              when={props.canWrite || preview().hasComments}
+              fallback={
+                <p class="text-xs text-ink-muted">
+                  {t('common.discussionViewOnly')}
+                </p>
+              }
+            >
+              <StaticMarkdownContext>
+                <DiscussionEntry
+                  preview={preview()}
+                  onOpen={open}
+                  triggerRef={setTrigger}
+                />
+              </StaticMarkdownContext>
+            </Show>
           </Show>
         </Show>
       </div>
@@ -241,6 +250,7 @@ export function MobileDiscussion(props: {
                   !props.conversation.pending() &&
                   !props.conversation.failed() &&
                   !props.conversation.unavailable() &&
+                  props.canWrite &&
                   !props.conversation.targetId() &&
                   !preview().hasComments
                 }

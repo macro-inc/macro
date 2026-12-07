@@ -25,6 +25,8 @@ export function usePreserveFocusOnButtonTaps(
     function handleTouchEnd(e: TouchEvent) {
       // A gesture that turned into a scroll is no longer cancelable.
       if (!e.cancelable) return;
+      // Already cancelled as a tap, e.g. a long press's release.
+      if (e.defaultPrevented) return;
 
       const container = getContainer();
       if (!container) return;

@@ -3,8 +3,6 @@
 #![recursion_limit = "256"]
 //! Independent Slack archive queue worker and durable recovery composition root.
 
-mod config;
-
 use chrono::{DateTime, Utc};
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
@@ -15,9 +13,12 @@ use macro_queues::{SlackImportDlq, SlackImportQueue};
 use macro_rpc::tls::InternalRpcCredentials;
 use search_processing_rpc::client::SearchProcessingRpcClient;
 use service_urls::{SearchProcessingRpcIdentity, SearchProcessingRpcUrl};
-use slack_import_worker::composition::{
-    authorizer::WorkerAuthorizer, channel_sink::ChannelImportSink,
-    reference_reconciliation::WorkerReferenceReconciler,
+use slack_import_worker::{
+    composition::{
+        authorizer::WorkerAuthorizer, channel_sink::ChannelImportSink,
+        reference_reconciliation::WorkerReferenceReconciler,
+    },
+    config::Config,
 };
 use sqlx::postgres::PgPoolOptions;
 use tokio_util::sync::CancellationToken;
@@ -52,7 +53,7 @@ async fn main() -> Result<(), rootcause::Report> {
 }
 
 async fn run() -> Result<(), rootcause::Report> {
-    let config = macro_config::ConfigLoader::load::<config::Config>()?;
+    let config = macro_config::ConfigLoader::load::<Config>()?;
     let worker_config = config.worker()?;
     let environment = Environment::new_or_prod();
     let credentials = InternalRpcCredentials::load()?;

@@ -10,8 +10,10 @@ import {
 } from './ProviderDialog';
 
 const providers = vi.hoisted(() => vi.fn());
+const cached = vi.hoisted(() => vi.fn());
 vi.mock('@queries/auth/outlook-link', () => ({
   fetchEmailConnectionProviders: providers,
+  cachedEmailConnectionProviders: cached,
 }));
 beforeEach(() => {
   vi.stubGlobal('scrollTo', vi.fn());
@@ -55,9 +57,7 @@ it('opens immediately and retries provider discovery without silently choosing G
   );
   expect(selected).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-  fireEvent.click(
-    await screen.findByRole('button', { name: /^Other email \(IMAP \/ SMTP\)/ })
-  );
+  fireEvent.click(await screen.findByRole('button', { name: /^Other/ }));
   expect(selected).toHaveBeenCalledExactlyOnceWith('IMAP');
   expect(providers).toHaveBeenCalledTimes(2);
 });
@@ -73,9 +73,7 @@ it('keeps IMAP hidden when connecting a calendar even when enrollment is enabled
     />
   ));
   await screen.findByRole('button', { name: /Outlook/ });
-  expect(
-    screen.queryByRole('button', { name: /^Other email \(IMAP \/ SMTP\)/ })
-  ).toBeNull();
+  expect(screen.queryByRole('button', { name: /^Other/ })).toBeNull();
 });
 
 it.each([
@@ -137,7 +135,7 @@ it.each([
     const owner = createRoot((dispose) => ({ owner: getOwner(), dispose }));
     const selection = selectEmailProvider(owner.owner);
     const imap = await screen.findByRole('button', {
-      name: /^Other email \(IMAP \/ SMTP\)/,
+      name: /^Other/,
     });
     if (action === 'choose') fireEvent.click(imap);
     else if (action === 'cancel')
@@ -149,3 +147,45 @@ it.each([
     owner.dispose();
   }
 );
+
+it('shows the last read at once and starts a provider only after a fresh read still offers it', async () => {
+  cached.mockReturnValue({ gmail: true, outlook: true, imap: true });
+  const first = Promise.withResolvers<{ outlook: boolean; imap: boolean }>();
+  const second = Promise.withResolvers<{ outlook: boolean; imap: boolean }>();
+  providers
+    .mockReturnValueOnce(first.promise)
+    .mockReturnValueOnce(second.promise);
+  const selected = vi.fn();
+  const opened = render(() => (
+    <EmailProviderSelectionDialog
+      open
+      onOpenChange={() => {}}
+      mailOnly
+      onSelect={selected}
+    />
+  ));
+  expect(screen.queryByRole('status')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: /^Other/ }));
+  expect(selected).not.toHaveBeenCalled();
+  first.resolve({ outlook: true, imap: true });
+  await vi.waitFor(() =>
+    expect(selected).toHaveBeenCalledExactlyOnceWith('IMAP')
+  );
+  opened.unmount();
+
+  selected.mockClear();
+  render(() => (
+    <EmailProviderSelectionDialog
+      open
+      onOpenChange={() => {}}
+      mailOnly
+      onSelect={selected}
+    />
+  ));
+  fireEvent.click(screen.getByRole('button', { name: /^Other/ }));
+  second.resolve({ outlook: true, imap: false });
+  await vi.waitFor(() =>
+    expect(screen.queryByRole('button', { name: /^Other/ })).toBeNull()
+  );
+  expect(selected).not.toHaveBeenCalled();
+});

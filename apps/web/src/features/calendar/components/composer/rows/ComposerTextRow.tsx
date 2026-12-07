@@ -1,6 +1,9 @@
 import { t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
-import { SheetRow } from '@components/app/mobile/SheetRow';
+import {
+  SheetRow,
+  sheetRowButtonClasses,
+} from '@components/app/mobile/SheetRow';
 import { openDocument } from '@core/component/LexicalMarkdown/component/core/BlockLink';
 import { triggerFocusInput } from '@core/directive/focusInput';
 import { openExternalUrl } from '@core/util/url';
@@ -142,9 +145,11 @@ export function ComposerTextRow(props: TextRowProps) {
                     summary = element;
                   }}
                   variant="row"
-                  size="sheet-row"
+                  size="lg"
                   fullWidth
-                  class="grid grid-cols-[18px_minmax(0,1fr)] gap-x-3 px-3 text-left"
+                  class={sheetRowButtonClasses(
+                    'grid grid-cols-[18px_minmax(0,1fr)] gap-x-3 px-3 text-left'
+                  )}
                   aria-label={value() ? undefined : label()}
                   disabled={model.fieldIsDisabled(props.field)}
                   onClick={() =>

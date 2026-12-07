@@ -1,5 +1,6 @@
 import { createEffect, createRoot, untrack } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createBrowserHistory } from '../history/browser';
 import { createMemoryHistory } from '../history/memory';
 import { createSolidRouterHistory } from '../history/solid-router';
 import type { HistoryAdapter } from '../history/types';
@@ -135,14 +136,112 @@ const withPaneRoutes = (...children: SplitRouteDefinition[]): SplitRoutes => ({
 const never = () => new Promise<boolean>(() => {});
 
 let cleanup: (() => void) | undefined;
+/** Resolves once `count` popstate events have fired. */
+const popstates = (count: number) =>
+  new Promise<void>((resolve) => {
+    let left = count;
+    const onPop = () => {
+      left -= 1;
+      if (left > 0) return;
+
+      window.removeEventListener('popstate', onPop);
+      resolve();
+    };
+    window.addEventListener('popstate', onPop);
+  });
+
 const track = <T extends { dispose: () => void }>(context: T) => {
   cleanup = context.dispose;
   return context;
 };
 
+const microtasks = async (count: number) => {
+  for (let left = count; left > 0; left -= 1) {
+    await new Promise<void>((resolve) => queueMicrotask(resolve));
+  }
+};
+
+/** Loads a new router over a new `history` on each call, as each load of the same tab does. */
+const loaderOver = (history: () => HistoryAdapter) => () =>
+  createRoot((dispose) => {
+    const router = createSplitRouter({
+      routes: appRoutes,
+      history: history(),
+      paneStore: createMemoryPaneStore(),
+      policy: createTestPolicy().policy,
+    });
+    return {
+      router,
+      pane: (index: number) => router.panes()[index]!,
+      dispose: () => {
+        router.dispose();
+        dispose();
+      },
+    };
+  });
+
+const solidHistoryOver = (solid: ReturnType<typeof createFakeSolidRouter>) =>
+  createSolidRouterHistory({
+    location: solid.location,
+    navigate: solid.navigate,
+    base: '/app',
+    beforeLeave: solid.beforeLeave,
+    landedPath: solid.landed,
+    landedState: solid.landedState,
+  });
+
+const showsMail = (entry: Entry) => routeIds(entry)?.[0] === 'mail';
+
+/**
+ * Opens /mail then /mail/t1, reloads, opens /drive (then steps through
+ * `replaces` folders in place) and removes mail, and reloads again. `settle`
+ * lands the adapter's pending writes before a reload.
+ */
+async function removeMailAcrossReloads(
+  history: () => HistoryAdapter,
+  options: { settle?: () => void; replaces?: number; release?: boolean } = {}
+) {
+  const settle = options.settle ?? (() => {});
+  window.sessionStorage.clear();
+  window.history.replaceState(null, '', '/app/home');
+  const load = loaderOver(history);
+
+  const first = load();
+  await first.router.navigatePane(first.pane(0), '/mail');
+  settle();
+  await first.router.navigatePane(first.pane(0), '/mail/t1');
+  settle();
+  first.dispose();
+
+  // After a reload the pane holds only /mail/t1, not the /mail before it.
+  const second = load();
+  settle();
+  await second.router.navigatePane(second.pane(0), '/drive');
+  settle();
+  for (let folder = 0; folder < (options.replaces ?? 0); folder += 1) {
+    await second.router.navigatePane(
+      second.pane(0),
+      `/drive/folder/f${folder}`,
+      { replace: true }
+    );
+    settle();
+  }
+  expect(await second.router.removeEntries(second.pane(0), showsMail)).toBe(
+    true
+  );
+  if (options.release) second.router.releaseRemoval(showsMail);
+  settle();
+  second.dispose();
+
+  const third = track(load());
+  settle();
+  return third;
+}
+
 afterEach(() => {
   cleanup?.();
   cleanup = undefined;
+  window.sessionStorage.clear();
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
@@ -1130,6 +1229,100 @@ describe('split router', () => {
     await router.settled();
     expect(history.index()).toBe(1);
     expect(routeIds(router.entry(pane(0)))).toEqual(['mail']);
+  });
+
+  it('passes over an entry from before a reload that shows what was removed, after another reload', async () => {
+    const reloaded = await removeMailAcrossReloads(() =>
+      createBrowserHistory({ base: '/app' })
+    );
+
+    // Back lands on /mail/t1 and /mail, both passed over, then on /home.
+    const passedOver = popstates(3);
+    window.history.back();
+    await passedOver;
+    await reloaded.router.settled();
+    expect(window.location.pathname).toBe('/app/home');
+    expect(routeIds(reloaded.router.entry(reloaded.pane(0)))).toEqual(['home']);
+  });
+
+  describe('through the Solid Router adapter, across reloads', () => {
+    /** Back lands on its entry, and each pass-over's step lands a microtask later. */
+    const back = async (
+      solid: ReturnType<typeof createFakeSolidRouter>,
+      passOvers: number
+    ) => {
+      solid.pop(-1);
+      await microtasks(passOvers);
+      vi.runAllTimers();
+    };
+
+    it('passes over an entry from before a reload that shows what was removed', async () => {
+      vi.useFakeTimers();
+      const solid = createFakeSolidRouter('/app/home');
+      const reloaded = await removeMailAcrossReloads(
+        () => solidHistoryOver(solid),
+        { settle: () => vi.runAllTimers() }
+      );
+
+      await back(solid, 2);
+      expect(solid.location.pathname).toBe('/app/home');
+      expect(routeIds(reloaded.router.entry(reloaded.pane(0)))).toEqual([
+        'home',
+      ]);
+    });
+
+    it('still passes over it after more in-place steps than the tab keeps locations', async () => {
+      vi.useFakeTimers();
+      const solid = createFakeSolidRouter('/app/home');
+      await removeMailAcrossReloads(() => solidHistoryOver(solid), {
+        settle: () => vi.runAllTimers(),
+        replaces: 101,
+      });
+
+      await back(solid, 2);
+      expect(solid.location.pathname).toBe('/app/home');
+    });
+
+    it('reaches an entry from before a reload again once the removal is released', async () => {
+      vi.useFakeTimers();
+      const solid = createFakeSolidRouter('/app/home');
+      await removeMailAcrossReloads(() => solidHistoryOver(solid), {
+        settle: () => vi.runAllTimers(),
+        release: true,
+      });
+
+      await back(solid, 0);
+      expect(solid.location.pathname).toBe('/app/mail/t1');
+      await back(solid, 0);
+      expect(solid.location.pathname).toBe('/app/mail');
+    });
+
+    it('lands on an entry another pane still holds when a removal matches it', async () => {
+      vi.useFakeTimers();
+      window.sessionStorage.clear();
+      const solid = createFakeSolidRouter('/app/home/~/mail/t9');
+      const load = loaderOver(() => solidHistoryOver(solid));
+      const first = load();
+      vi.runAllTimers();
+      await first.router.navigatePane(first.pane(0), '/drive');
+      vi.runAllTimers();
+      first.dispose();
+
+      // The second pane still holds /mail/t9, so its entries stay reachable.
+      const second = load();
+      vi.runAllTimers();
+      await second.router.removeEntries(second.pane(0), showsMail);
+      vi.runAllTimers();
+      second.dispose();
+
+      const reloaded = track(load());
+      vi.runAllTimers();
+      await back(solid, 2);
+      expect(solid.location.pathname).toBe('/app/home/~/mail/t9');
+      expect(routeIds(reloaded.router.entry(reloaded.pane(0)))).toEqual([
+        'home',
+      ]);
+    });
   });
 
   it('passes over removed entries on browser Back through the Solid Router adapter', async () => {
