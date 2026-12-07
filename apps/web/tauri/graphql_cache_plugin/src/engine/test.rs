@@ -1261,6 +1261,7 @@ fn a_confirmed_response_that_does_not_normalize_retires_the_write() {
         1_000,
         None,
         vec![],
+        None,
     ))
     .unwrap();
     let InitialMutationClaimWire::Claimed { mutation: claimed } = optimistic.initial_claim else {
