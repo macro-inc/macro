@@ -194,6 +194,11 @@ describe('notificationMessageParts', () => {
       { kind: 'text', text: NOTIFICATION },
     ]);
     expect(rows('person', wrapped)).toBeUndefined();
+    const arrow = NOTIFICATION.replace(
+      '<system_notification ',
+      '<system_notification title="Expected > actual" '
+    );
+    expect(rows('user', arrow)).toEqual([{ kind: 'text', text: arrow }]);
   });
 
   it('never hides a prompt someone sent, even one shaped like a report', () => {

@@ -44,11 +44,14 @@ import type {
 import { match } from 'ts-pattern';
 
 const NOTIFICATION =
-  /<system_notification\b([^>]*)>((?:(?!<\/?system_notification\b)[\s\S])*)<\/system_notification>/g;
+  /<system_notification\b((?:[^>"]|"[^"]*")*)>((?:(?!<\/?system_notification\b)[\s\S])*)<\/system_notification>/g;
 const NOTIFICATION_ONLY = new RegExp(
   String.raw`^\s*(?:${NOTIFICATION.source}\s*)+$`
 );
-const SOURCE = /(?:^|\s)source\s*=\s*"/;
+/** An opening tag's attributes; a quoted value may hold `>`. */
+const ATTRIBUTE = /([\w.:-]+)\s*=\s*"[^"]*"/g;
+const hasSource = (attributes: string) =>
+  [...attributes.matchAll(ATTRIBUTE)].some(([, name]) => name === 'source');
 /** What Cursor puts around a prompt it writes: when, and what to do next. */
 const TIMESTAMP = /^\s*<timestamp>[^<]*<\/timestamp>/;
 const USER_QUERY =
@@ -158,7 +161,7 @@ function notificationParts(
   if (!NOTIFICATION_ONLY.test(body)) return undefined;
   const parts: MessagePart[] = [];
   for (const [whole, attributes] of body.matchAll(NOTIFICATION)) {
-    if (!SOURCE.test(attributes!)) return undefined;
+    if (!hasSource(attributes!)) return undefined;
     parts.push({ kind: 'text', text: whole });
   }
   return parts;
