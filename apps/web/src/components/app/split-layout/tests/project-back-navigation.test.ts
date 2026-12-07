@@ -100,7 +100,11 @@ function openPane(url: string) {
         ...browser,
         forget(entryIds) {
           for (const id of entryIds) forgotten.add(id);
-          browser.forget(entryIds);
+          const remember = browser.forget(entryIds);
+          return () => {
+            for (const id of entryIds) forgotten.delete(id);
+            remember();
+          };
         },
       },
       paneStore: createMemoryPaneStore<Entry>(),

@@ -175,8 +175,13 @@ export function createPaneList(options: {
           : [];
         panes.remove(pane);
         url.write(options.replace ? 'replace' : 'push');
-        if (forget) url.passOverShowing(forget);
-        url.forget(gone.map((entry) => entry.id));
+        if (forget) {
+          url.passOverShowing(forget);
+          url.forget(
+            gone.map((entry) => entry.id),
+            forget
+          );
+        }
 
         return committed(pane);
       },
