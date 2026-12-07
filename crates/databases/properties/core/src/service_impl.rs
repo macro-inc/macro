@@ -1467,6 +1467,14 @@ where
         access: &EditReceipt,
         updates: Vec<EntityPropertyOptionUpdate>,
     ) -> Result<Vec<EntityPropertyOptionSelection>, PropertiesErr> {
+        if updates.iter().any(|update| {
+            matches!(
+                update.property_definition_id,
+                SystemPropertyKey::DEPENDS_ON_UUID | SystemPropertyKey::BLOCKING_UUID
+            )
+        }) {
+            return Err(PropertiesErr::DependencyOptionDeltaUnsupported);
+        }
         for update in &updates {
             reject_derived_property(update.property_definition_id)?;
         }
@@ -1554,6 +1562,12 @@ where
         add_option_ids: Vec<Uuid>,
         remove_option_ids: Vec<Uuid>,
     ) -> Result<Vec<EntityOptionUpdateOutcome>, PropertiesErr> {
+        if matches!(
+            property_definition_id,
+            SystemPropertyKey::DEPENDS_ON_UUID | SystemPropertyKey::BLOCKING_UUID
+        ) {
+            return Err(PropertiesErr::DependencyOptionDeltaUnsupported);
+        }
         if access.is_empty() {
             return Ok(Vec::new());
         }

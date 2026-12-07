@@ -9,8 +9,8 @@ use tokio_util::task::TaskTracker;
 use chrono::Utc;
 use firecracker_host_api::mmds::{Document, Identity, MacroData, Network};
 use firecracker_host_api::{
-    Action, Computer, ComputerId, CreateComputer, ErrorCode, GoldenKey, GuestImage, HostLimits,
-    LaunchSource, LaunchTimings, PowerState,
+    Action, Computer, ComputerId, ComputerRole, CreateComputer, ErrorCode, GoldenKey, GuestImage,
+    HostLimits, LaunchSource, LaunchTimings, PowerState,
 };
 use std::time::Instant;
 use tokio::sync::Mutex;
@@ -42,12 +42,20 @@ pub const GUEST_GATEWAY: &str = "172.16.0.1";
 
 /// Guest programs the agent runs as root.
 const RESTORE_COMMAND: [&str; 3] = ["systemctl", "start", "macro-restore.service"];
-const ENROLL_COMMAND: [&str; 4] = [
-    "systemctl",
-    "restart",
-    "macrod-enroll.service",
-    "macrod.service",
-];
+/// Restarts a running guest's enrollment: `macrod enroll` and macrod on a
+/// person's computer, the teammate guest daemon (which claims as it starts)
+/// on an agent's.
+fn enroll_command(role: ComputerRole) -> &'static [&'static str] {
+    match role {
+        ComputerRole::Person => &[
+            "systemctl",
+            "restart",
+            "macrod-enroll.service",
+            "macrod.service",
+        ],
+        ComputerRole::Agent => &["systemctl", "restart", "teammate-guest.service"],
+    }
+}
 /// Starts of macro-restore before a restore counts as failed.
 const RESTORE_ATTEMPTS: u8 = 3;
 /// Between them: macro-restore's own RestartSec.
