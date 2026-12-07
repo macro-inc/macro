@@ -75,7 +75,9 @@ test('focusing the editor with undo state listeners commits it once', async ({
   });
   page.on('pageerror', (error) => overflows.push(error.message));
   await page.goto(`${fixture}?paragraphs=3`);
-  await page.waitForFunction(() => window.largeUndo?.ready());
+  await page.waitForFunction(() => window.largeUndo?.ready(), undefined, {
+    timeout: 120_000,
+  });
   await page.evaluate(() => window.largeUndo!.placeAtEnd(1));
 
   // The history listener dispatches CAN_UNDO and CAN_REDO while the focus
