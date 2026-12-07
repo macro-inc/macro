@@ -74,13 +74,21 @@ export type CalendarEventTimeLock =
   | 'repeating'
   | 'open-event';
 
-/** The reason the calendar won't move or resize an occurrence, if it won't. */
+/**
+ * The reason the calendar won't move or resize an occurrence, if it won't. A
+ * missing permission comes first, after a cancellation, so a repeating event
+ * the viewer can't change says why they can't, not that it repeats.
+ */
 export function calendarEventTimeLock(
   event: CalendarEvent
 ): CalendarEventTimeLock | undefined {
   if (event.isCancelled) return 'cancelled';
   if (guestEditsRestricted(event)) return 'organizer-only';
   if (!canEditCalendarEvent(event)) return 'read-only';
+  // Someone else's meeting that reached the viewer under another address (a
+  // group, an alias) lists no row of theirs: they can't even answer it, so
+  // the guest check above misses it, but they can't change it either.
+  if (!event.viewerCan.editDetails) return 'organizer-only';
   if (event.recurrenceLines.length > 0 || event.recurrenceId !== undefined)
     return 'repeating';
   if (

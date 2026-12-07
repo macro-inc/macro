@@ -447,8 +447,18 @@ describe('calendarEventTimeLock', () => {
     change: (source: CalendarOccurrenceItem) => void = () => {}
   ): CalendarEvent => {
     const source = item([copy('primary')]);
+    // What the server gives the viewer on their own event.
+    source.event.viewerCan = organizer;
     change(source);
     return mapCalendarOccurrence(source, { sourceById });
+  };
+  const organizer = {
+    editDetails: true,
+    inviteGuests: true,
+    removeGuests: true,
+    setGuestPolicy: true,
+    rsvp: false,
+    organize: true,
   };
   const guest = {
     ...NO_VIEWER_CAPABILITIES,
@@ -495,6 +505,12 @@ describe('calendarEventTimeLock', () => {
       ],
       [
         event((source) => {
+          source.event.viewerCan = NO_VIEWER_CAPABILITIES;
+        }),
+        'organizer-only',
+      ],
+      [
+        event((source) => {
           source.event.recurrenceLines = ['RRULE:FREQ=WEEKLY'];
         }),
         'repeating',
@@ -508,12 +524,57 @@ describe('calendarEventTimeLock', () => {
     }
   });
 
-  it('gives a guest’s repeating meeting the guest’s reason', () => {
-    const meeting = event((source) => {
-      source.event.viewerCan = guest;
-      source.event.recurrenceLines = ['RRULE:FREQ=WEEKLY'];
-    });
-    expect(calendarEventTimeLock(meeting)).toBe('organizer-only');
+  it('says a repeating event the viewer can’t change can’t be changed', () => {
+    const repeating = (
+      change: (source: CalendarOccurrenceItem) => void
+    ): CalendarEvent[] => [
+      // The series, and one of its occurrences.
+      event((source) => {
+        source.event.recurrenceLines = ['RRULE:FREQ=WEEKLY'];
+        change(source);
+      }),
+      event((source) => {
+        source.occurrence.recurrenceId = '20260910T130000Z';
+        change(source);
+      }),
+    ];
+    const cases: [CalendarEvent[], CalendarEventTimeLock][] = [
+      [
+        repeating((source) => {
+          source.event.sources = [copy('primary', { isReadOnly: true })];
+        }),
+        'read-only',
+      ],
+      [
+        repeating(() => {}).map((occurrence) => ({
+          ...occurrence,
+          teamProjection: { ownerId: 'macro|sam@example.com', kind: 'busy' },
+        })),
+        'read-only',
+      ],
+      [
+        repeating((source) => {
+          source.event.viewerCan = guest;
+        }),
+        'organizer-only',
+      ],
+      [
+        repeating((source) => {
+          source.event.isSnapshot = true;
+        }),
+        'organizer-only',
+      ],
+      [
+        repeating((source) => {
+          source.event.viewerCan = NO_VIEWER_CAPABILITIES;
+        }),
+        'organizer-only',
+      ],
+      [repeating(() => {}), 'repeating'],
+    ];
+    for (const [occurrences, lock] of cases)
+      for (const occurrence of occurrences)
+        expect(calendarEventTimeLock(occurrence)).toBe(lock);
   });
 
   it('says a cancelled occurrence is cancelled, whatever else holds it', () => {
