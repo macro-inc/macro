@@ -1,0 +1,21 @@
+apps/web/src/features/property/editors/popover/EntityEditor.tsx
+  s_b57d6851ce3399::t_bad513bd441680 389
+apps/web/src/features/property/editors/popover/EntityEditor.test.tsx
+  s_b57d6851ce3399::t_bad513bd441680 483,545
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6634ff70010dcfc59e1215f1a477f7e08d5ba664",
+  "prompts": {},
+  "sessions": {
+    "s_b57d6851ce3399": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "76158569-c3dc-4f27-98fc-9077414b8bee",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
