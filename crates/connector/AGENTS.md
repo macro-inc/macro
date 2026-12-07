@@ -11,6 +11,8 @@ Crates: [`connector`](connector/AGENTS.md),
 [`connector_defs`](connector_defs/AGENTS.md) (the provider definitions and
 URL fixtures), [`connector_testkit`](connector_testkit/AGENTS.md) (test
 doubles and the service suites; a dev-dependency only, never a normal one),
-and [`connector_token`](connector_token/AGENTS.md) (the connector token:
-minting, verifying, local keys).
+[`connector_token`](connector_token/AGENTS.md) (the connector token:
+minting, verifying, local keys), and
+[`connector_client`](connector_client/AGENTS.md) (the private API over
+HTTP, for callers outside the service).
 The binary is [`services/connector_service`](../../services/connector_service/AGENTS.md).

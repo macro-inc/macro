@@ -1,0 +1,35 @@
+[package]
+edition = "2024"
+name = "connector_client"
+publish = false
+version = "0.1.0"
+description = "The connector service's private API over HTTP: the inbound port traits (Connect, Connections, Proxy) implemented with reqwest, and the event webhook's signature check."
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+async-trait = { workspace = true }
+bytes = { workspace = true }
+connector_core = { workspace = true }
+hex = { workspace = true }
+hmac = { workspace = true }
+http = { workspace = true }
+http-body-util = { workspace = true }
+macro_tower_layers = { workspace = true }
+reqwest = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+subtle = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+url = { workspace = true }
+
+[dev-dependencies]
+axum = { workspace = true }
+connector_e2e = { workspace = true }
+connector_inbound = { workspace = true }
+connector_outbound = { workspace = true }
+connector_testkit = { workspace = true }
+http-body = { workspace = true }
+macro_user_id = { workspace = true }
+tokio = { workspace = true, features = ["macros", "net", "rt", "rt-multi-thread", "sync", "time", "test-util"] }
