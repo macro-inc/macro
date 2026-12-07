@@ -1,0 +1,23 @@
+crates/connect_store/src/lib.rs
+  s_30572580766a73::t_cdc039af4695f2 55-57
+crates/connect_store/src/test.rs
+  s_30572580766a73::t_4c5bb23398bfd0 1-164
+crates/connect_store/AGENTS.md
+  s_30572580766a73::t_761019db88ff6a 20-23,25-26,31-32,36-37,39-41,43-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bb933c6772439a60b2ef801bdeee081d471d4466",
+  "prompts": {},
+  "sessions": {
+    "s_30572580766a73": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ff416c9b-04a3-4101-aaca-afaea8d6af89",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

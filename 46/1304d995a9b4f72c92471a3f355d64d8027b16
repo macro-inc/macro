@@ -1,0 +1,50 @@
+apps/web/AGENTS.md
+  s_2da78f966ebba4::t_475b627ddec953 851-856
+apps/web/src/lib/queries/connectors/connect-failure.ts
+  s_2da78f966ebba4::t_59fef4bfec6054 1-8,10-21
+  s_2da78f966ebba4::t_54ced1cfeda564 9
+apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/ConnectApp.tsx
+  s_2da78f966ebba4::t_611a27cecd8f3b 53
+apps/web/src/features/settings/connections/integrations-view.test.tsx
+  s_2da78f966ebba4::t_de089d6f7dbd68 220
+apps/web/src/features/settings/connections/integrations-view.tsx
+  s_2da78f966ebba4::t_611a27cecd8f3b 5,13,54,98-108,126,135,150-151
+  s_2da78f966ebba4::t_aa01e77245733f 52
+apps/web/src/lib/i18n/locales/en.ts
+  s_2da78f966ebba4::t_59fef4bfec6054 26,109
+apps/web/src/lib/queries/connectors/connect-failure.test.ts
+  s_2da78f966ebba4::t_54ced1cfeda564 1-44,54-57,61-68
+  s_2da78f966ebba4::t_aa01e77245733f 45-53,58-60
+apps/web/src/features/slack-import/slack-import.tsx
+  s_2da78f966ebba4::t_611a27cecd8f3b 85
+apps/web/src/lib/queries/connectors/index.ts
+  s_2da78f966ebba4::t_54ced1cfeda564 10
+apps/web/src/features/onboarding/queries/tool-connect.ts
+  s_2da78f966ebba4::t_01a294a0a50d6b 5,28-29
+apps/web/src/lib/i18n/locales/en/connectors.ts
+  s_2da78f966ebba4::t_f966aae9de5371 1-6
+apps/web/src/features/settings/connections/model.ts
+  s_2da78f966ebba4::t_611a27cecd8f3b 82,132
+postmortems/2026/2026-12-04-pr0-answer-a-pipedream-outage-as-503.md
+  s_2da78f966ebba4::t_d1b67e3852ec92 1-113
+apps/web/src/lib/core/connectors/connect-action.ts
+  s_2da78f966ebba4::t_01a294a0a50d6b 2,34-35
+apps/web/src/lib/core/connectors/pendingConnect.ts
+  s_2da78f966ebba4::t_611a27cecd8f3b 11-12,22,24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "461304d995a9b4f72c92471a3f355d64d8027b16",
+  "prompts": {},
+  "sessions": {
+    "s_2da78f966ebba4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f9b4b68b-e445-44b4-a2e6-d5470e62a44a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

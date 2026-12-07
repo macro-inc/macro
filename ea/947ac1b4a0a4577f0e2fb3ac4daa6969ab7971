@@ -1,0 +1,36 @@
+apps/web/src/features/command/Launcher.tsx
+  s_eadb648caacb81::t_135777032b0822 969-985,987,1297
+  s_eadb648caacb81::t_ff54783d9417c4 1163-1164
+  s_eadb648caacb81::t_44077c81ce5464 965-968,986,988,1071,1146,1148,1166,1295-1296
+apps/web/src/features/command/Launcher.chord.test.tsx
+  s_eadb648caacb81::t_135777032b0822 64,145-147,149,152,154,159,163,168-171,178-180
+  s_eadb648caacb81::t_eeb8be5f28a82b 62,136,138-140,156,165,172-177
+  s_eadb648caacb81::t_ff54783d9417c4 23,26-51
+  s_eadb648caacb81::t_5743bb2145debf 1-22,24-25,52-61,63,65-135,137,141-144,148,150-151,153,155,157-158,160-162,164,166-167
+apps/web/src/components/app/GlobalHotkeys.tsx
+  s_e39780e9b629f4::t_7f1582dd2ef376 9,258-260
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ea947ac1b4a0a4577f0e2fb3ac4daa6969ab7971",
+  "prompts": {},
+  "sessions": {
+    "s_e39780e9b629f4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f4935f7-e43f-4f9d-88cd-712cf5d92f73",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_eadb648caacb81": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "107b14a0-fa8f-4332-8d1b-401ad470e5d4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

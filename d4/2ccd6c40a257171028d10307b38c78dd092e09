@@ -1,0 +1,24 @@
+apps/web/src/features/channel/Call/discussion/browser-test/call-thread.browser.e2e.ts
+  s_5d416f3bce2fe7::t_a81afb8e722b1e 91-96,112-117,122,149-152,159-163,219,385-405
+  s_5d416f3bce2fe7::t_ac15dedc68871f 406
+apps/web/src/features/channel/Channel/Channel.tsx
+  s_5d416f3bce2fe7::t_a81afb8e722b1e 436-444,446-455,457,459,462-465,467-469,474-480
+postmortems/2026/2026-12-03-pr13536-show-a-calls-thread-in-its-panel-when-its-live-event-was-missed.md
+  s_5d416f3bce2fe7::t_06ca1956fc3955 1-45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d42ccd6c40a257171028d10307b38c78dd092e09",
+  "prompts": {},
+  "sessions": {
+    "s_5d416f3bce2fe7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2797ffc1-eb53-4e50-b65f-ab161644fbcd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

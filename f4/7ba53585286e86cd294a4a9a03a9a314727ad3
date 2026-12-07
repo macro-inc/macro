@@ -1,0 +1,19 @@
+crates/connector/connector_testkit/src/canary.rs
+  s_645d41e5d9078b::t_8d631adfed4dee 52-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f47ba53585286e86cd294a4a9a03a9a314727ad3",
+  "prompts": {},
+  "sessions": {
+    "s_645d41e5d9078b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "08d81c95-fdf6-4396-8355-0a17fb424c9e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

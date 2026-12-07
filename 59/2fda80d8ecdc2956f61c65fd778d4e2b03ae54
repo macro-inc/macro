@@ -1,0 +1,70 @@
+packages/model-engine/src/core/camera/index.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-7
+packages/model-engine/src/core/camera/pose.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-207
+packages/model-engine/src/core/math/smoothing.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-29
+packages/model-engine/src/core/camera/limits.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-150
+packages/model-engine/src/core/pick/index.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-3
+packages/model-engine/src/core/camera/config.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-126
+packages/model-engine/src/core/camera/fit.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-107
+packages/model-engine/src/core/index.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1
+  s_fac9d866fc83a5::t_6c785fbf7fefce 2-3
+packages/model-engine/src/core/math/ray.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-6
+packages/model-engine/src/core/math/sphere.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-12
+packages/model-engine/src/core/pick/intersect.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-129
+packages/model-engine/src/core/pick/ray.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-55
+packages/model-engine/src/core/camera/transition.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-94
+packages/model-engine/src/core/camera/damp.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-60
+packages/model-engine/src/core/math/index.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-9
+packages/model-engine/src/core/math/frustum.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-63
+packages/model-engine/src/core/math/quat.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-85
+packages/model-engine/src/core/math/aabb.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-86
+packages/model-engine/src/core/camera/views.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-36
+packages/model-engine/src/core/types.ts
+  s_fac9d866fc83a5::t_01003c039d6034 47-49,67-79,82-86,102,112,116,125-127,134-135,139-143,145-150,152-153,157,161-168,172,175,190,193-201,203-204,206-207,209,211,219,224,228-232,246-247,254-255,258,260-261,267-268,281-282,303,311,315-319,329-333,346,348,357,367,374,376-381
+packages/model-engine/tests/camera.property.test.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-529
+packages/model-engine/src/core/math/vec3.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-75
+packages/model-engine/src/core/pick/reseat.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-41
+packages/model-engine/tests/camera.test.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-280
+packages/model-engine/src/core/math/scalar.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-43
+packages/model-engine/src/core/math/mat4.ts
+  s_fac9d866fc83a5::t_01003c039d6034 1-141
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "592fda80d8ecdc2956f61c65fd778d4e2b03ae54",
+  "prompts": {},
+  "sessions": {
+    "s_fac9d866fc83a5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6145325e-ceab-470f-8d20-7a6ba3ab07ec",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

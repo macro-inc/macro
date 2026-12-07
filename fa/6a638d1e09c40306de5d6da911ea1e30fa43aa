@@ -1,0 +1,19 @@
+packages/model-engine/harness/src/fuzz.ts
+  s_c332e0c98236d1::t_cd509b155b28fe 330-368
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fa6a638d1e09c40306de5d6da911ea1e30fa43aa",
+  "prompts": {},
+  "sessions": {
+    "s_c332e0c98236d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74f6c33c-6f60-4398-aa63-46936bb89b64",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

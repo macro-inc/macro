@@ -1,0 +1,123 @@
+packages/model-engine/package.json
+  s_fac9d866fc83a5::t_ece5a60aa76f98 14,19-21,34
+packages/model-engine/src/testing/index.ts
+  s_fac9d866fc83a5::t_ece5a60aa76f98 1-75
+packages/model-engine/src/core/index.ts
+  s_fac9d866fc83a5::t_95431522a9b682 3,6,14
+packages/model-engine/harness/fetch-samples.ts
+  s_fac9d866fc83a5::t_ece5a60aa76f98 2-11,15-17,19,21-38,40-44,46-52,54-66,69-87
+bun.lock
+  s_d86f8d6bdfc970::t_92a893e2a17848 428,3142-3143
+packages/model-engine/AGENTS.md
+  s_ed6f990f9fb697::t_1bacfa2e3101cb 19-23,41-44
+packages/model-engine/README.md
+  s_ed6f990f9fb697::t_f7b5312401c5d8 87-101
+packages/model-engine/harness/generate-model.ts
+  s_d86f8d6bdfc970::t_97aa56d5e8ce6c 1-39
+packages/model-engine/src/core/gltf/checker.ts
+  s_d86f8d6bdfc970::t_1a6fda77e997a5 1-312
+packages/model-engine/src/core/gltf/container.ts
+  s_d86f8d6bdfc970::t_304acbe1ab8791 1-153
+packages/model-engine/src/core/gltf/extensions.ts
+  s_d86f8d6bdfc970::t_016efa4d01fd1a 1-40
+packages/model-engine/src/core/gltf/images.ts
+  s_d86f8d6bdfc970::t_519c858d1ddfe9 1-248
+packages/model-engine/src/core/gltf/index.ts
+  s_d86f8d6bdfc970::t_aed03919f1d07b 1-22
+packages/model-engine/src/core/gltf/json-scan.ts
+  s_d86f8d6bdfc970::t_75d71a00dc952b 1-144
+packages/model-engine/src/core/gltf/limits.ts
+  s_d86f8d6bdfc970::t_4062871159b61a 1-16
+packages/model-engine/src/core/gltf/uri.ts
+  s_d86f8d6bdfc970::t_27260027a9806e 1-114
+packages/model-engine/src/core/gltf/utf8.ts
+  s_d86f8d6bdfc970::t_3f0e2cd91f407d 1-120
+packages/model-engine/src/core/gltf/validate-data.ts
+  s_d86f8d6bdfc970::t_f008a707cb7ce3 1-514
+packages/model-engine/src/core/gltf/validate-graph.ts
+  s_d86f8d6bdfc970::t_373f8b38285d8d 1-609
+packages/model-engine/src/core/gltf/validate.ts
+  s_d86f8d6bdfc970::t_d012f920f00e71 1-305
+packages/model-engine/src/core/plan/index.ts
+  s_d86f8d6bdfc970::t_ee0b491901beb5 1-6
+packages/model-engine/src/core/plan/plan.ts
+  s_d86f8d6bdfc970::t_fadedb6b8231e7 1-435
+packages/model-engine/src/core/scene/index.ts
+  s_d86f8d6bdfc970::t_236678fc4c173b 1-6
+packages/model-engine/src/core/scene/matrix.ts
+  s_d86f8d6bdfc970::t_32ce9014fbb3a6 1-88
+packages/model-engine/src/core/scene/normalize.ts
+  s_d86f8d6bdfc970::t_328b47c15832b8 1-625
+packages/model-engine/src/core/types.ts
+  s_d86f8d6bdfc970::t_d1431e213347ad 391-397,415,425,441,444,447,449,476,482-509,535,540,543-546,558-562,596-598,603,635-650,655,657-658,660-662,666-676,678,680-682,691,694
+packages/model-engine/src/testing/arbitraries.ts
+  s_d86f8d6bdfc970::t_95659055fdeff2 1-69
+packages/model-engine/src/testing/document.ts
+  s_d86f8d6bdfc970::t_d04cf1987566b7 1-769
+packages/model-engine/src/testing/geometry.ts
+  s_d86f8d6bdfc970::t_4e6cbccdd8d75b 1-323
+packages/model-engine/src/testing/glb.ts
+  s_d86f8d6bdfc970::t_acf578ebe21fc6 1-98
+packages/model-engine/src/testing/model.ts
+  s_d86f8d6bdfc970::t_faa48b2d641c44 1-490
+packages/model-engine/src/testing/mutators.ts
+  s_d86f8d6bdfc970::t_cb98d740425c08 1-496
+packages/model-engine/src/testing/png.ts
+  s_d86f8d6bdfc970::t_21861124f43a6d 1-317
+packages/model-engine/src/testing/rng.ts
+  s_d86f8d6bdfc970::t_a0414f4aad53aa 1-48
+packages/model-engine/tests/gltf-container.test.ts
+  s_d86f8d6bdfc970::t_7a93b7335717dd 1-127
+packages/model-engine/tests/gltf-corpus.test.ts
+  s_d86f8d6bdfc970::t_06927934220020 1-275
+packages/model-engine/tests/gltf-images.test.ts
+  s_d86f8d6bdfc970::t_f73bb45365287e 1-256
+packages/model-engine/tests/gltf-validate.test.ts
+  s_d86f8d6bdfc970::t_826dfdecbb8aec 1-339
+packages/model-engine/tests/gltf-validator.d.ts
+  s_d86f8d6bdfc970::t_aa63e898d0fcf4 1-35
+packages/model-engine/tests/gltf.fuzz.test.ts
+  s_d86f8d6bdfc970::t_8a19e5270d5780 1-311
+packages/model-engine/tests/gltf.property.test.ts
+  s_d86f8d6bdfc970::t_f5c3d7ba59e143 1-269
+packages/model-engine/tests/scene-plan.test.ts
+  s_d86f8d6bdfc970::t_53a8351d6df2d2 1-317
+packages/model-engine/tests/support/fuzz.ts
+  s_d86f8d6bdfc970::t_b30059842c7dc5 1-15
+packages/model-engine/tests/support/invariants.ts
+  s_d86f8d6bdfc970::t_0669e5856fe76f 1-123
+packages/model-engine/tests/testing-generators.test.ts
+  s_d86f8d6bdfc970::t_15ef8218d69bb5 1-131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8a8af3b53de61f148e36d57c6702cdcc0cd231a4",
+  "prompts": {},
+  "sessions": {
+    "s_d86f8d6bdfc970": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8406a3ed-e149-4e21-b597-16c1cd056a30",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ed6f990f9fb697": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1fdb9b98-b988-4901-9fa1-2713d9972986",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_fac9d866fc83a5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6145325e-ceab-470f-8d20-7a6ba3ab07ec",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

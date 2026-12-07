@@ -1,0 +1,32 @@
+apps/web/src/features/property/editor/entity-property-editor.tsx
+  s_4ab79a8a8ed333::t_798c04e40cdc07 22,27
+  s_4ab79a8a8ed333::t_25c1000328b4c1 394-395,397-403,409
+  s_4ab79a8a8ed333::t_6d51f93a72c2e3 413
+  s_4ab79a8a8ed333::t_904d63d855fcf4 3,31,69-73,352-353,371-388,392-393,396,404-408,410-412
+  s_4ab79a8a8ed333::t_2fb52800e5737c 169-180
+apps/web/src/features/property/side-panel/properties/EntityPropertiesSection.tsx
+  s_4ab79a8a8ed333::t_f8d8ee22a7d3a9 993
+apps/web/src/features/property/editor/saved-value-guard.test.tsx
+  s_4ab79a8a8ed333::t_789b5483a1acd0 2-8,29-33,87-92,105-117,257-277,285,288-289,291-303,307-319
+  s_4ab79a8a8ed333::t_211acdd32e848d 278-284,286-287,290,304-306
+apps/web/src/features/property/agent-assignee/AgentPill.tsx
+  s_4ab79a8a8ed333::t_f8d8ee22a7d3a9 43-51,81-95,97
+docs/agent-guide/tasks.md
+  s_4ab79a8a8ed333::t_c69a140a642ef4 1711-1712,2006-2007
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9fb50f24856cba198eb97c73ebedd37363310bcd",
+  "prompts": {},
+  "sessions": {
+    "s_4ab79a8a8ed333": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f09acfa5-22ad-47ba-8d41-65ee253feed2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}

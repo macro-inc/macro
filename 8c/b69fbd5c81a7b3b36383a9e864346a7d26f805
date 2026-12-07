@@ -1,0 +1,29 @@
+connect/STATUS.md
+  s_ab8ebe0193dff1::t_7915c664f616ed 99-104
+connect/docs/roadmap.md
+  s_ab8ebe0193dff1::t_8c04ed7089a91b 635
+connect/submissions/assets/google-drive-demo-full-access-narration.md
+  s_ab8ebe0193dff1::t_42d3142e5a05e2 3
+connect/submissions/assets/google-drive-demo-narration.md
+  s_ab8ebe0193dff1::t_6c1512d17fb847 3
+connect/submissions/google.md
+  s_ab8ebe0193dff1::t_2568c6b1c3aee5 6,8-9,14-32,45,210,212,334-335,452
+connect/tooling/import/records/UPSTREAM
+  s_ab8ebe0193dff1::t_d0fae165096b02 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8cb69fbd5c81a7b3b36383a9e864346a7d26f805",
+  "prompts": {},
+  "sessions": {
+    "s_ab8ebe0193dff1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e10d7c65-ed53-4c8c-8382-272930f9ccc0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

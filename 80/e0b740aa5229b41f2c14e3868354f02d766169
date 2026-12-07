@@ -1,0 +1,46 @@
+docs/runbooks/connector-vendor-down.md
+  s_904783008aded4::t_97c9f88b08a895 101-102
+  s_5a8c9fefc84322::t_a0df6dd0bece0d 1-100,103-119
+docs/architecture/connector-threat-model.md
+  s_5a8c9fefc84322::t_a09e743f4a088d 1-21,23-48,50-101,103-136
+  s_5a8c9fefc84322::t_5948989bdc9b0e 22,49,102
+docs/runbooks/connector-mass-revocation.md
+  s_5a8c9fefc84322::t_8669fc961660d0 1-95,98-102
+  s_5a8c9fefc84322::t_796348194732ad 96-97
+docs/runbooks/connector-kms-grant-cut.md
+  s_5a8c9fefc84322::t_f2dfcd46e510e5 1-36,38-130
+  s_5a8c9fefc84322::t_5948989bdc9b0e 37
+docs/runbooks/connector-rollback.md
+  s_5a8c9fefc84322::t_a2da8a4a1388dc 1-13,15-100
+  s_5a8c9fefc84322::t_4d6a9d1fa19f28 14
+docs/runbooks/connector-restore.md
+  s_5a8c9fefc84322::t_b52557b283a88c 1-172
+docs/runbooks/connector-token-key-cut.md
+  s_5a8c9fefc84322::t_3ae7194851043a 1-92
+docs/README.md
+  s_5a8c9fefc84322::t_bda93aa5d4d6cf 29-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "80e0b740aa5229b41f2c14e3868354f02d766169",
+  "prompts": {},
+  "sessions": {
+    "s_5a8c9fefc84322": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a1572837-f2d5-4e23-ace4-9143766f55eb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_904783008aded4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3932bab6-ef2a-43ba-94cb-36d97c0b5844",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

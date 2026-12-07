@@ -1,0 +1,35 @@
+apps/web/src/features/channel/Call/tests/livekit-js-call-controller.test.ts
+  s_71548cae17abda::t_74b3b2279a5437 154-155,157-158,161-162,173
+  s_71548cae17abda::t_641c7065a8914f 174-175
+apps/web/src/features/channel/Call/tests/screen-share.test.ts
+  s_71548cae17abda::t_74b3b2279a5437 61-64,80
+apps/web/src/features/channel/Call/tests/desktop-screen-capture.test.ts
+  s_71548cae17abda::t_2c084f652d45dc 1-9,11-21,22,25-29
+  s_1ee3ef7c7d32a3::t_5dfdcd45216eca 10,23-24
+apps/web/src/features/channel/Call/screen-share.ts
+  s_71548cae17abda::t_a2c1c91f6b863b 16-21,44-47,79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d75f26c4d95982683a0d0c3aafb6378ae588ac58",
+  "prompts": {},
+  "sessions": {
+    "s_1ee3ef7c7d32a3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b49ff7a7-e82c-4b97-b735-1f1ba8614e4a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_71548cae17abda": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3fbe68c9-bd71-4a0a-b818-7e8eaa344c69",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

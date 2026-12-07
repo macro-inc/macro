@@ -1,0 +1,41 @@
+.github/workflows/reusable_deploy_service.yml
+  s_256c5282a95710::t_4c94284f29adba 49,66-71,75,78-79,82,245
+.github/services-config.json
+  s_256c5282a95710::t_8fd7696b363c87 85-89
+tooling/xtask/crates/xtask_doppler_bins/src/test.rs
+  s_c4536d3c23d54d::t_a7a30c71fde17d 61-83
+.github/workflows/deploy-pulumi-stack.yml
+  s_256c5282a95710::t_4c94284f29adba 54-55,57
+tooling/xtask/crates/xtask_workflows/src/workflows/deploy_pulumi_stack.rs
+  s_256c5282a95710::t_371279a5010608 17-18,68-71,100-101,103
+tooling/xtask/crates/xtask_workflows/src/workflows/reusable_deploy_service.rs
+  s_c4536d3c23d54d::t_67641bde498571 34-36,45,54-55,64,158-162,175-178,190-195,199,202-203,207,370-371,381-382
+  s_256c5282a95710::t_771fe04bcc1839 499-568,570-606,608
+  s_256c5282a95710::t_4a6aef8ed53059 569,607
+tooling/xtask/crates/xtask_doppler_bins/src/main.rs
+  s_256c5282a95710::t_e71faa6f76d501 14-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c7e6ed7fb6aa1852be985b1bad87972ff7c03fbc",
+  "prompts": {},
+  "sessions": {
+    "s_256c5282a95710": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bc59715e-5fbf-4d50-8b30-388b4cc1cb05",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_c4536d3c23d54d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "140df33c-fbd6-42c0-a169-7802a3a16096",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

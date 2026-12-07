@@ -1,0 +1,54 @@
+crates/connect_api_connectors/src/domain/highlevel/token/test.rs
+  s_a5bb497530fc09::t_fea2c1cb7014c1 1-91
+crates/connect_api_connectors/src/inbound/mcp_server.rs
+  s_a5bb497530fc09::t_cfe8831641719f 18,40-58,175,178
+  s_a5bb497530fc09::t_a6d820e000aedf 25
+crates/connect_api_connectors/src/domain/google_tasks.rs
+  s_a5bb497530fc09::t_30b9f510887aee 1-479
+crates/connect_api_connectors/src/domain/youtube.rs
+  s_a5bb497530fc09::t_30b9f510887aee 1-447
+crates/connect_api_connectors/src/domain/youtube/test.rs
+  s_a5bb497530fc09::t_f59720342448bf 1-251
+crates/connect_api_connectors/src/domain/google_tasks/test.rs
+  s_a5bb497530fc09::t_f59720342448bf 1-356
+crates/connect_api_connectors/src/domain.rs
+  s_a5bb497530fc09::t_cfe8831641719f 4-9,13-14,16-18
+crates/connect_api_connectors/src/domain/google_forms/test.rs
+  s_a5bb497530fc09::t_f59720342448bf 1-272
+crates/connect_api_connectors/Cargo.toml
+  s_a5bb497530fc09::t_c7aff8e5cc2a3e 45
+crates/connect_api_connectors/src/domain/connector/test.rs
+  s_a5bb497530fc09::t_f59720342448bf 1-28
+crates/connect_api_connectors/src/domain/models.rs
+  s_a5bb497530fc09::t_fbf7f59e1e994f 149-179
+crates/connect_api_connectors/src/domain/google_drive/test.rs
+  s_a5bb497530fc09::t_f59720342448bf 1-1052
+crates/connect_api_connectors/src/domain/google_drive.rs
+  s_a5bb497530fc09::t_60d0993bf89474 1-1083
+crates/connect_api_connectors/src/domain/highlevel/token.rs
+  s_a5bb497530fc09::t_fea2c1cb7014c1 1-88
+crates/connect_api_connectors/src/domain/connector.rs
+  s_a5bb497530fc09::t_fbf7f59e1e994f 1-6,9-136
+  s_a5bb497530fc09::t_cfe8831641719f 7-8
+crates/connect_api_connectors/src/domain/highlevel.rs
+  s_a5bb497530fc09::t_fea2c1cb7014c1 1-144,146-512,514-523,525,529-546,548-678,680-764,768-814
+  s_a5bb497530fc09::t_a9d02a27f7f53f 815
+crates/connect_api_connectors/src/domain/highlevel/test.rs
+  s_a5bb497530fc09::t_e3dff9949ac8a3 1-2,5-9,11-15,18,25-61,65-97,99,103,105-106,109-110,112-117,121-192,194,199,201-204,207-214,216-271,273-276,278-279,281-284,286,289-653,655-762,765-766,768
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5132cf0c4040a10fcbe8550c2f19388caf6baee0",
+  "prompts": {},
+  "sessions": {
+    "s_a5bb497530fc09": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d395e038-8a25-446c-a820-2b23f0cc416d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

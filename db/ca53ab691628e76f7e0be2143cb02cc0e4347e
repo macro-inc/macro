@@ -1,0 +1,1220 @@
+.agents/skills/run-ci/SKILL.md
+  h_659b58cf3b37bf 43-45,84
+.github/workflows/ci-gate-fork.yml
+  h_659b58cf3b37bf 36-37,51,72-75,142-158,381-386,389-394,525-526,540,561-564,631-647,870-875,878-883
+.github/workflows/ci-gate-label.yml
+  h_659b58cf3b37bf 31-32,46,67-70,137-153,376-381,384-389
+.github/workflows/ci-gate-reminder.yml
+  h_659b58cf3b37bf 30-31,45,66-69,136-152,375-380,383-388
+.github/workflows/firecracker-image-rollout.yml
+  h_659b58cf3b37bf 5-6,10,15,30-33,44-72,83-92,114,117-120,149,270-272,283,407-409,471,473-474,478,491,493-497,505-507,517-521,524-532,534-541,546-547,549-551,553
+.github/workflows/pr-ci.yml
+  h_659b58cf3b37bf 21,42-43,52-53,67,88-91,158-174,397-402,405-410,522-523,696,703,710,716,722,729,736,743,750,757,764,771,778,784,791,798,805,812,819,825,852,868-869,883,904-907,974-990,1213-1218,1221-1226
+.github/workflows/web-app-tests.yml
+  h_659b58cf3b37bf 260-266,275-281
+.github/workspace-dep-closures.json
+  h_659b58cf3b37bf 264,1004,1216,1304,1449,1586,1591-1593,1596-1597,1599-1600,1603-1604,1607-1608,1611-1613,1617-1618,1626-1627,1630-1631,1633-1640,1642-1644,2918,2994,5397,6890,8269-8270,8300,8310-8311,8363,8366,8383-8384,12192,14165-14170,19660,19689-19741,19863,19984
+.sqlx/query-025fe11b2f52418e9da43c81fc3c4e41b08767735ab234819f0709e2018a20f2.json
+  h_659b58cf3b37bf 1-22
+.sqlx/query-038b4c4b26c70702272e38a544800ead88b74d872d7c3f68ab7595e671c75e4c.json
+  h_659b58cf3b37bf 3,8,13
+.sqlx/query-093d445db5072fc7604a0d5bcc58f7423e3036ca25b4932cafba9f5c72c83b72.json
+  h_659b58cf3b37bf 1-54
+.sqlx/query-0c7239d06b38f33e6857ef0e9598760abb4fb1c13a5606514ee2c14824aa8349.json
+  h_659b58cf3b37bf 3,14
+.sqlx/query-11f051d987b8626c9ee8fb83551cd2b8c571a3e39e9a9d6f8895b21d73d0d788.json
+  h_659b58cf3b37bf 1-52
+.sqlx/query-1353dd0ec221e025167c29805e8878955a21b7b92bfca816dc7a0725aa58971a.json
+  h_659b58cf3b37bf 1-23
+.sqlx/query-16129b6cfaa5d73ee063d826d7342ef2d1449033d69081034d2ce818ecff0f32.json
+  h_659b58cf3b37bf 3,24
+.sqlx/query-26c864cd9cec67bac62e44906a3f7f4ab1ed758906ba8f9bf3927f5fff32d3de.json
+  h_659b58cf3b37bf 1-34
+.sqlx/query-2a867aad9fe2e4e30550f8040285f3f42ff88f42e21c74bc92a82af29e09a71a.json
+  h_659b58cf3b37bf 1-17
+.sqlx/query-337744d00e3e3bfd8f416907969790b62487f9193fe3df9b951de0d8e2fe31ee.json
+  h_659b58cf3b37bf 1-52
+.sqlx/query-38efa87851c2ae735753c8ccc3af9d6776ca5dbaa1211aafcf3d5baad1c605c2.json
+  h_659b58cf3b37bf 3,15
+.sqlx/query-40e27ccedfaa62f09171f52eed3f9d2e04d399c0f950109e0e98895a2845fb27.json
+  h_659b58cf3b37bf 3,8,13
+.sqlx/query-467dc45e302c673e838a955ad9bbbf8f310715c5165f3c2cb3f975424dc0c00c.json
+  h_659b58cf3b37bf 1-14
+.sqlx/query-51a0e6cbb7730c9f43760612dcf75429d64a11a5ebf10748d0078c6b401f9afb.json
+  h_659b58cf3b37bf 1-23
+.sqlx/query-56b89dd5f12a4d82522a7f8a38450639123cdbcb8b05adbc396bbffac71a7283.json
+  h_659b58cf3b37bf 3,9,14
+.sqlx/query-6dfb695c76ae385c7121d8f4fbeaa6a3b647f9704c84ebd0f9d7e80cbc403fc2.json
+  h_659b58cf3b37bf 3,13,18,23,63
+.sqlx/query-79d83239344abf0d887f122230fbdaeb408390906ccd34be4d1d3bba3683132a.json
+  h_659b58cf3b37bf 1-21
+.sqlx/query-81bfdcbf9f8fa55e897f34f909550b83f0a2f5264c50234a6bfa6b7fbea4e407.json
+  h_659b58cf3b37bf 1-15
+.sqlx/query-a8427dbfd039462d8b540dbfd5b0267b5653c05e802a9caeded1431e5cef3007.json
+  h_659b58cf3b37bf 3,8-9,14,21
+.sqlx/query-b4c62d24e84e19e4d7c7d9a992b9abd306da6539d8cbc1b3fed9b35eb3833b55.json
+  h_659b58cf3b37bf 1-24
+.sqlx/query-bdc4354c375fe798ec456a6afa949b65271cb8f087186840f1b6901d6db3b42d.json
+  h_659b58cf3b37bf 1-52
+.sqlx/query-bedc4f42538739af77929102096c38c5c345447dfe3fd127a248888c1895af65.json
+  h_659b58cf3b37bf 1-28
+.sqlx/query-c2d9cf5068750028edda39f5ff9505e252a042a36cf6b82c7f8405ebd2b27abd.json
+  h_659b58cf3b37bf 3,67,70
+.sqlx/query-f712114adf0a3ce07119f7cebdc90aecae89e0aee39c5226ce1803d7906d3122.json
+  h_659b58cf3b37bf 1-36
+.sqlx/query-fa07c52ef3ba46571642ded143441e1fe767dbedc74e2b6fbbfd5a8b56656edb.json
+  h_659b58cf3b37bf 1-23
+Cargo.lock
+  h_659b58cf3b37bf 298,823,889,1037,1057,2593,5193,8438,8493,11359,14069-14086,22300,22364-22385
+Cargo.toml
+  h_659b58cf3b37bf 31,177
+apps/web/justfile
+  h_659b58cf3b37bf 152-154,582-595,599-602
+apps/web/src/components/ui/components/Tooltip.tsx
+  h_659b58cf3b37bf 8,45-47,74-76,91,94,109-113,144-159
+apps/web/src/features/agents-view/components/AgentsSidebar.test.tsx
+  h_659b58cf3b37bf 115-116
+apps/web/src/features/block-md/component/sidepanel/markdown-panel-rows.test.tsx
+  h_659b58cf3b37bf 102-106
+apps/web/src/features/block-pptx/browser-test/README.md
+  h_659b58cf3b37bf 10-13,82-85
+apps/web/src/features/block-pptx/browser-test/fixture.tsx
+  h_659b58cf3b37bf 24,41,100-105,167,180,226,384-388,403-410
+apps/web/src/features/block-pptx/browser-test/playwright.config.ts
+  h_659b58cf3b37bf 14
+apps/web/src/features/block-pptx/browser-test/pptx-chart-data.browser.e2e.ts
+  h_659b58cf3b37bf 172,303-435
+apps/web/src/features/block-pptx/browser-test/pptx-dialog-close.browser.e2e.ts
+  h_659b58cf3b37bf 1-101
+apps/web/src/features/block-pptx/browser-test/pptx-editor.browser.e2e.ts
+  h_659b58cf3b37bf 92-96,343-344,375,394,439-517
+apps/web/src/features/block-pptx/browser-test/pptx-font-picker.browser.e2e.ts
+  h_659b58cf3b37bf 242
+apps/web/src/features/block-pptx/browser-test/pptx-format-pane.browser.e2e.ts
+  h_659b58cf3b37bf 263-264
+apps/web/src/features/block-pptx/browser-test/pptx-phone.browser.e2e.ts
+  h_659b58cf3b37bf 19-25,43,73,87,98,102-172,177,215-288
+apps/web/src/features/block-pptx/browser-test/pptx-ribbon-layout.browser.e2e.ts
+  h_659b58cf3b37bf 236-239,241-242,364-378
+apps/web/src/features/block-pptx/browser-test/pptx-ribbon-menus.browser.e2e.ts
+  h_659b58cf3b37bf 159-190
+apps/web/src/features/block-pptx/browser-test/pptx-ribbon.browser.e2e.ts
+  h_659b58cf3b37bf 107-108,278-310
+apps/web/src/features/block-pptx/browser-test/pptx-shapes-geometry.browser.e2e.ts
+  h_659b58cf3b37bf 426-453
+apps/web/src/features/block-pptx/browser-test/pptx-tablet.browser.e2e.ts
+  h_659b58cf3b37bf 1-80
+apps/web/src/features/block-pptx/browser-test/wasm-check.ts
+  h_659b58cf3b37bf 1-34
+apps/web/src/features/block-pptx/components/chart-controls.tsx
+  h_659b58cf3b37bf 9-11,35,37,41-52,98-158,301-380,385-478,480-482,484-490,493,497,499-566,569-573,576,578-580,582-592,596-615,617-618,1148,1150,1154,1161-1183
+apps/web/src/features/block-pptx/components/comments-pane.tsx
+  h_659b58cf3b37bf 98-99,101-105,417-418,481-482
+apps/web/src/features/block-pptx/components/editor-layout.tsx
+  h_659b58cf3b37bf 17-21,84-88,90
+apps/web/src/features/block-pptx/components/pane-controls.tsx
+  h_659b58cf3b37bf 16,81-83,92
+apps/web/src/features/block-pptx/components/ribbon/effects-menu.tsx
+  h_659b58cf3b37bf 43-106,121
+apps/web/src/features/block-pptx/components/ribbon/home-tab.tsx
+  h_659b58cf3b37bf 75,104,131-133,135-144,199-205,207-224,226-232,234-257,977-978
+apps/web/src/features/block-pptx/components/ribbon/other-tabs.tsx
+  h_659b58cf3b37bf 608-609
+apps/web/src/features/block-pptx/components/ribbon/picture-format-tab.tsx
+  h_659b58cf3b37bf 646-647
+apps/web/src/features/block-pptx/components/ribbon/ribbon.tsx
+  h_659b58cf3b37bf 81-82,204-209
+apps/web/src/features/block-pptx/components/ribbon/shape-geometry-menus.tsx
+  h_659b58cf3b37bf 12,112
+apps/web/src/features/block-pptx/components/slide-stage.tsx
+  h_659b58cf3b37bf 3,34,36-37,44
+apps/web/src/features/block-pptx/context/chart-sheet-source.ts
+  h_659b58cf3b37bf 33-34,36-44
+apps/web/src/features/block-pptx/context/pptx-editor-context.tsx
+  h_659b58cf3b37bf 35-36
+apps/web/src/features/block-pptx/core/font-scripts.test.ts
+  h_659b58cf3b37bf 29-35
+apps/web/src/features/block-pptx/core/font-scripts.ts
+  h_659b58cf3b37bf 24,28
+apps/web/src/features/block-pptx/pptx-block.tsx
+  h_659b58cf3b37bf 60,324,387-391,393
+apps/web/src/features/block-pptx/primitives/create-chart-sheet-sync.test.ts
+  h_659b58cf3b37bf 2,31-32,43,85-118
+apps/web/src/features/block-pptx/primitives/create-chart-sheet-sync.ts
+  h_659b58cf3b37bf 40-42,57-60,63,73,89-92,97-98,156-161
+apps/web/src/features/block-pptx/primitives/create-comments.ts
+  h_659b58cf3b37bf 13,64-68,221-226
+apps/web/src/features/block-pptx/primitives/create-edit-points.ts
+  h_659b58cf3b37bf 46-50,52-53
+apps/web/src/features/block-pptx/primitives/create-editor-commands.ts
+  h_659b58cf3b37bf 19-21,733-737,748-768,1747
+apps/web/src/features/block-pptx/primitives/create-panes-as-sheets.ts
+  h_659b58cf3b37bf 1-15
+apps/web/src/features/block-pptx/primitives/create-pptx-font-source.test.ts
+  h_659b58cf3b37bf 25-28,88,99-102,105,177-178,182-202
+apps/web/src/features/block-pptx/primitives/create-pptx-font-source.ts
+  h_659b58cf3b37bf 38-70,104,121-128,204-227,294-298
+apps/web/src/features/block-pptx/primitives/create-slide-editor.ts
+  h_659b58cf3b37bf 7-8,145-148,152-153,232,267,296-302,304,308-340,345-350,353-369,371-376,787-791,804
+apps/web/src/features/block-pptx/queries/create-presentation.ts
+  h_659b58cf3b37bf 1-52
+apps/web/src/features/block-pptx/queries/embedded-chart-sheet.ts
+  h_659b58cf3b37bf 1,18-19,46-51
+apps/web/src/features/block-pptx/queries/presentation-engine.ts
+  h_659b58cf3b37bf 16,136
+apps/web/src/features/block-pptx/views/chart-data-panel.tsx
+  h_659b58cf3b37bf 218-231,262-272,277-301,309-310,356-357,363,416
+apps/web/src/features/block-pptx/views/mobile/editor-layout.tsx
+  h_659b58cf3b37bf 15,21,31,90,120-121,123,219-229,231-239,324-327,383,391-394
+apps/web/src/features/block-pptx/views/mobile/pane-sheet.tsx
+  h_659b58cf3b37bf 15-16
+apps/web/src/features/block-pptx/views/pptx-editor.tsx
+  h_659b58cf3b37bf 10,69,150-154,306-312,318,393,409,776,818,827,1126-1137,2429,2437,2439,2463-2464,2467,2598,2619-2692,2961,3019,3487-3501,3555-3557,3560,3562-3563,3568-3569,4321-4323
+apps/web/src/features/block-project/component/ProjectCreateMenu.tsx
+  h_659b58cf3b37bf 4,17-18,253-274,396-399,457-460
+apps/web/src/features/command/Launcher.chord.test.tsx
+  h_659b58cf3b37bf 34
+apps/web/src/features/command/Launcher.test.ts
+  h_659b58cf3b37bf 15,28-29,69-73
+apps/web/src/features/command/Launcher.test.tsx
+  h_659b58cf3b37bf 48
+apps/web/src/features/command/Launcher.tsx
+  h_659b58cf3b37bf 4,21-22,151-157,354-384,902-931,1050-1051,1057-1058
+apps/web/src/features/command/core/create-menu-details.ts
+  h_659b58cf3b37bf 166-175,348
+apps/web/src/features/email-view/components/EmailEmptyState.connect.test.tsx
+  h_659b58cf3b37bf 101-104
+apps/web/src/features/next-soup/actions/graphql-done-operation.test.ts
+  h_659b58cf3b37bf 1,306-368
+apps/web/src/features/next-soup/actions/graphql-done-operation.ts
+  h_659b58cf3b37bf 132-156,166-171
+apps/web/src/features/property/editors/selectors/StartDueSelector.test.tsx
+  h_659b58cf3b37bf 70-72
+apps/web/src/features/routines/views/routine-execution-picker.test.tsx
+  h_659b58cf3b37bf 460-477,489-490
+apps/web/src/features/tasks-view/filters/ai-task-filter.test.ts
+  h_659b58cf3b37bf 1,6,28,33-36,39-43,48-52
+apps/web/src/features/tasks-view/filters/ai-task-filter.ts
+  h_659b58cf3b37bf 5-7,32-33,102,104,108,113,119,122-126
+apps/web/src/features/tasks-view/queries/ai-task-filter-plan.test.ts
+  h_659b58cf3b37bf 15,70-73,170-173
+apps/web/src/features/tasks-view/queries/ai-task-filter-plan.ts
+  h_659b58cf3b37bf 6,38,46-50
+apps/web/src/index.css
+  h_659b58cf3b37bf 1783-1788,1798-1803,1812-1817
+apps/web/src/lib/core/constant/featureFlags.ts
+  h_659b58cf3b37bf 1081-1091
+apps/web/src/lib/core/hotkey/tokens.ts
+  h_659b58cf3b37bf 321-322
+apps/web/src/lib/core/internal/browser-test/task-filter-adapters.tsx
+  h_659b58cf3b37bf 76-92,95-98
+apps/web/src/lib/core/pptx-engine/client.ts
+  h_659b58cf3b37bf 585-598
+apps/web/src/lib/core/pptx-engine/pptx.worker.ts
+  h_659b58cf3b37bf 494-500
+apps/web/src/lib/core/pptx-engine/protocol.ts
+  h_659b58cf3b37bf 109-110,210
+apps/web/src/lib/core/pptx-engine/types.ts
+  h_659b58cf3b37bf 283,292-317,320,322-327,1128-1137,1139-1140
+apps/web/src/lib/core/pptx-engine/wasm-module.ts
+  h_659b58cf3b37bf 70-71
+apps/web/src/lib/core/signal/create-label-collapse.test.ts
+  h_659b58cf3b37bf 2-6,36-68
+apps/web/src/lib/core/signal/create-label-collapse.ts
+  h_659b58cf3b37bf 28-49,79-86,89,98-99,102-105,132
+apps/web/src/lib/graphql-cache/checker/README.md
+  h_659b58cf3b37bf 84-88
+apps/web/src/lib/graphql-cache/checker/checks.ts
+  h_659b58cf3b37bf 25-30,39,44,48,52-60
+apps/web/src/lib/graphql-cache/checker/handover-explore-5.checker.test.ts
+  h_659b58cf3b37bf 1-8,10-17,19
+apps/web/src/lib/graphql-cache/checker/handover-explore-6.checker.test.ts
+  h_659b58cf3b37bf 1-19
+apps/web/src/lib/i18n/locales/en/create.ts
+  h_659b58cf3b37bf 180-190
+apps/web/src/lib/queries/mutation-coverage.test.ts
+  h_659b58cf3b37bf 144-153
+apps/web/src/lib/service-clients/service-agent-harness/generated/client.ts
+  h_659b58cf3b37bf 8,68,99-100,4260-4391
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/ackTeammateEventsRequest.ts
+  h_659b58cf3b37bf 1-17
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/computerControl.ts
+  h_659b58cf3b37bf 1-14
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/eventsOverflowed.ts
+  h_659b58cf3b37bf 1-17
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/index.ts
+  h_659b58cf3b37bf 9,193,285,348,357-359,361,375,559-573,613
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/listTeammateEventsParams.ts
+  h_659b58cf3b37bf 1-20
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/loggedEvent.ts
+  h_659b58cf3b37bf 1-14
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/loggedEventAllOf.ts
+  h_659b58cf3b37bf 1-21
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/loggedEventAllOfTraceparent.ts
+  h_659b58cf3b37bf 1-11
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/mailReceived.ts
+  h_659b58cf3b37bf 1-16
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/messagePosted.ts
+  h_659b58cf3b37bf 1-16
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/teammateEvent.ts
+  h_659b58cf3b37bf 1-23
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/teammateEventOneOf.ts
+  h_659b58cf3b37bf 1-20
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/teammateEventOneOfFive.ts
+  h_659b58cf3b37bf 1-18
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/teammateEventOneOfFiveKind.ts
+  h_659b58cf3b37bf 1-14
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/teammateEventOneOfKind.ts
+  h_659b58cf3b37bf 4,8-9,12-13
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/teammateEventOneOfNine.ts
+  h_659b58cf3b37bf 1-19
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/teammateEventOneOfNineKind.ts
+  h_659b58cf3b37bf 1-14
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/teammateEventOneOfOneone.ts
+  h_659b58cf3b37bf 1-22
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/teammateEventOneOfOneoneKind.ts
+  h_659b58cf3b37bf 1-14
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/teammateEventOneOfSeven.ts
+  h_659b58cf3b37bf 1-18
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/teammateEventOneOfSevenKind.ts
+  h_659b58cf3b37bf 1-14
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/teammateEventOneOfThree.ts
+  h_659b58cf3b37bf 1-18
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/teammateEventOneOfThreeKind.ts
+  h_659b58cf3b37bf 1-14
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/teammateEventPage.ts
+  h_659b58cf3b37bf 1-15
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/teammateEventsAcked.ts
+  h_659b58cf3b37bf 1-17
+apps/web/src/lib/service-clients/service-agent-harness/generated/schemas/usageRestored.ts
+  h_659b58cf3b37bf 1-14
+apps/web/src/lib/service-clients/service-agent-harness/openapi.json
+  h_659b58cf3b37bf 3659-3745,5123-5136,7107-7117,7942-7954,8627-8661,8665-8679,8780-8796,10504-10625,10926-10937
+apps/web/src/lib/service-clients/service-cognition/client.ts
+  h_659b58cf3b37bf 1,11,263,265-276,278-280,286-293
+apps/web/src/lib/service-clients/service-cognition/generated/tools/schemas.ts
+  h_659b58cf3b37bf 9146,9150-9160
+apps/web/src/lib/service-clients/service-cognition/generated/tools/types.ts
+  h_659b58cf3b37bf 1989-1990,1994-1995,1998-2004,2007-2034,7951,7959,7963,9738
+apps/web/src/lib/service-clients/service-storage/client.ts
+  h_659b58cf3b37bf 85-86,1568-1574
+apps/web/src/lib/service-clients/service-storage/generated/schemas/createPresentationRequest.ts
+  h_659b58cf3b37bf 1-20
+apps/web/src/lib/service-clients/service-storage/generated/schemas/createPresentationRequestProjectId.ts
+  h_659b58cf3b37bf 1-11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/createPresentationResponse.ts
+  h_659b58cf3b37bf 1-15
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOp.ts
+  h_659b58cf3b37bf 28,30-32,35,37-40,42-44,46-47,49,53,65-66,68-75,78-79,81-82,84-87,129-132,135-136,138-139,141,144-148,151,153,155-163,165-166,168-169,171-175
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneeightone.ts
+  h_659b58cf3b37bf 7,9,12-20,23-24,26-33
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneeightoneOp.ts
+  h_659b58cf3b37bf 13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneeightsix.ts
+  h_659b58cf3b37bf 7-9,13-14,17-22
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneeightsixMajor.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneeightsixMinor.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneeightsixName.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneeightsixOp.ts
+  h_659b58cf3b37bf 13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneeightthree.ts
+  h_659b58cf3b37bf 1-23
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneeightthreeName.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneeightthreeOp.ts
+  h_659b58cf3b37bf 1-14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefivefive.ts
+  h_659b58cf3b37bf 7,10,12-20
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefivefiveOp.ts
+  h_659b58cf3b37bf 8-9,12-13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefivenine.ts
+  h_659b58cf3b37bf 7-12,25,27,29-31,33,45
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefivenineBottom.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefivenineLeft.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefivenineMode.ts
+  h_659b58cf3b37bf 9
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefivenineOp.ts
+  h_659b58cf3b37bf 8-9,12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefivenineRight.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefivenineTop.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefiveseven.ts
+  h_659b58cf3b37bf 1-34
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefivesevenOp.ts
+  h_659b58cf3b37bf 1-14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefivetwo.ts
+  h_659b58cf3b37bf 8,11-12,15-18,20,23,27-28
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefivetwoOp.ts
+  h_659b58cf3b37bf 13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefivetwoTip.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefivezero.ts
+  h_659b58cf3b37bf 10,13-14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefivezeroOp.ts
+  h_659b58cf3b37bf 13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefoureight.ts
+  h_659b58cf3b37bf 7,12-13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefoureightOp.ts
+  h_659b58cf3b37bf 8-9,12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefourfive.ts
+  h_659b58cf3b37bf 8,11-14,17-20,22-23,25,28-30
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefourfiveOp.ts
+  h_659b58cf3b37bf 13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefourfiveSlide.ts
+  h_659b58cf3b37bf 12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefourone.ts
+  h_659b58cf3b37bf 7-9,12-14,16-21
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefouroneIndexes.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefouroneOp.ts
+  h_659b58cf3b37bf 1-14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnefouroneShapeIds.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnenineone.ts
+  h_659b58cf3b37bf 7-14,17-21,23-52
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnenineoneDate.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnenineoneDateFormat.ts
+  h_659b58cf3b37bf 18
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnenineoneDateText.ts
+  h_659b58cf3b37bf 13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnenineoneFooter.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnenineoneFooterText.ts
+  h_659b58cf3b37bf 12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnenineoneOp.ts
+  h_659b58cf3b37bf 8-9,12-13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnenineoneSlideNumber.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnenineoneSlides.ts
+  h_659b58cf3b37bf 12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneonenine.ts
+  h_659b58cf3b37bf 7,15-16
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneonenineOp.ts
+  h_659b58cf3b37bf 8-9,12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneonethree.ts
+  h_659b58cf3b37bf 7-11,16,18,20-21,23,35
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneonethreeDataLabels.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneonethreeLegend.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneonethreeOp.ts
+  h_659b58cf3b37bf 8-9,12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneonethreeSeriesColors.ts
+  h_659b58cf3b37bf 12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneonethreeTitle.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneseveneight.ts
+  h_659b58cf3b37bf 7,9,12-16,19-25,27-38
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneseveneightFit.ts
+  h_659b58cf3b37bf 16
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneseveneightOp.ts
+  h_659b58cf3b37bf 13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneseventwo.ts
+  h_659b58cf3b37bf 7-11,20-24,32
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneseventwoGlow.ts
+  h_659b58cf3b37bf 9
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneseventwoOp.ts
+  h_659b58cf3b37bf 8-9,12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneseventwoReflection.ts
+  h_659b58cf3b37bf 9
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneseventwoShadow.ts
+  h_659b58cf3b37bf 9
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOneseventwoSoftEdge.ts
+  h_659b58cf3b37bf 9
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnesixsix.ts
+  h_659b58cf3b37bf 7-11,17,19,21-22,29,42
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnesixsixBrightness.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnesixsixContrast.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnesixsixOp.ts
+  h_659b58cf3b37bf 8-9,12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnesixsixRecolor.ts
+  h_659b58cf3b37bf 16
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnesixsixTransparency.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnethreeeight.ts
+  h_659b58cf3b37bf 8-9,14,21-22
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnethreeeightIndex.ts
+  h_659b58cf3b37bf 12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnethreeeightOp.ts
+  h_659b58cf3b37bf 8-9,12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnethreesix.ts
+  h_659b58cf3b37bf 7,11-17,20-21
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnethreesixOp.ts
+  h_659b58cf3b37bf 13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnethreezero.ts
+  h_659b58cf3b37bf 7-11,14-15,17,19-21,24-45
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnethreezeroAdvanceAfterMs.ts
+  h_659b58cf3b37bf 14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnethreezeroAdvanceOnClick.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnethreezeroDirection.ts
+  h_659b58cf3b37bf 16
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnethreezeroDurationMs.ts
+  h_659b58cf3b37bf 12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnethreezeroOp.ts
+  h_659b58cf3b37bf 1-14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnetwoeight.ts
+  h_659b58cf3b37bf 1-24
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnetwoeightOp.ts
+  h_659b58cf3b37bf 1-14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnetwofive.ts
+  h_659b58cf3b37bf 7,11-16,20,23,25-26
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnetwofiveAfter.ts
+  h_659b58cf3b37bf 12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnetwofiveOp.ts
+  h_659b58cf3b37bf 13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnetwoone.ts
+  h_659b58cf3b37bf 7,15-16
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnetwooneOp.ts
+  h_659b58cf3b37bf 8-9,12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnetwothree.ts
+  h_659b58cf3b37bf 10-15,18-21,23-24
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnetwothreeOp.ts
+  h_659b58cf3b37bf 13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnezerofive.ts
+  h_659b58cf3b37bf 9,12-16,19-20,22-23,36-40
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnezerofiveGrouping.ts
+  h_659b58cf3b37bf 9-10
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnezerofiveStyle.ts
+  h_659b58cf3b37bf 1-14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnezeronine.ts
+  h_659b58cf3b37bf 1-41
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnezeronineGrouping.ts
+  h_659b58cf3b37bf 1-12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnezeronineOp.ts
+  h_659b58cf3b37bf 1-14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfOnezeronineSecondaryAxis.ts
+  h_659b58cf3b37bf 1-11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwofivesix.ts
+  h_659b58cf3b37bf 7-9,15-16,19,28
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwofivesixCell.ts
+  h_659b58cf3b37bf 9
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwofivesixDisplay.ts
+  h_659b58cf3b37bf 12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwofivesixOp.ts
+  h_659b58cf3b37bf 8-9,12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwofivezero.ts
+  h_659b58cf3b37bf 1-54
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwofivezeroAt.ts
+  h_659b58cf3b37bf 9
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwofivezeroCell.ts
+  h_659b58cf3b37bf 9
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwofivezeroDisplay.ts
+  h_659b58cf3b37bf 15
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwofivezeroOp.ts
+  h_659b58cf3b37bf 1-14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwofivezeroShape.ts
+  h_659b58cf3b37bf 13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwofourfive.ts
+  h_659b58cf3b37bf 10,13-14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwofourfiveOp.ts
+  h_659b58cf3b37bf 13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwofourone.ts
+  h_659b58cf3b37bf 7,12,15
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwofouroneOp.ts
+  h_659b58cf3b37bf 8-9,12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwofourseven.ts
+  h_659b58cf3b37bf 7-8,14-15,20
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwofoursevenOp.ts
+  h_659b58cf3b37bf 8-9,12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwofoursevenSlide.ts
+  h_659b58cf3b37bf 12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwofourthree.ts
+  h_659b58cf3b37bf 1-24
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwofourthreeOp.ts
+  h_659b58cf3b37bf 1-14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwoonenine.ts
+  h_659b58cf3b37bf 7,13,21
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwoonenineOp.ts
+  h_659b58cf3b37bf 8-9,12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwooneone.ts
+  h_659b58cf3b37bf 8,18,21
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwooneoneOp.ts
+  h_659b58cf3b37bf 8-9,12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwoonethree.ts
+  h_659b58cf3b37bf 7-11,21,28,33,39,42-43
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwoonethreeAfter.ts
+  h_659b58cf3b37bf 14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwoonethreeDuplicate.ts
+  h_659b58cf3b37bf 12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwoonethreeMaster.ts
+  h_659b58cf3b37bf 13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwoonethreeName.ts
+  h_659b58cf3b37bf 12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwoonethreeOp.ts
+  h_659b58cf3b37bf 8-9,12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwosixtwo.ts
+  h_659b58cf3b37bf 7,15-16
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwosixtwoOp.ts
+  h_659b58cf3b37bf 8-9,12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwosixzero.ts
+  h_659b58cf3b37bf 8,20,23
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwosixzeroOp.ts
+  h_659b58cf3b37bf 8-9,12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwothreeeight.ts
+  h_659b58cf3b37bf 7,11,14-17,19-20,27-28
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwothreeeightInitials.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwothreeeightOp.ts
+  h_659b58cf3b37bf 13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwothreetwo.ts
+  h_659b58cf3b37bf 7-11,19,24-25,31,43,45
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwothreetwoInitials.ts
+  h_659b58cf3b37bf 12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwothreetwoOp.ts
+  h_659b58cf3b37bf 8-9,12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwothreetwoShape.ts
+  h_659b58cf3b37bf 13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwothreetwoX.ts
+  h_659b58cf3b37bf 14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwothreetwoY.ts
+  h_659b58cf3b37bf 11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwothreezero.ts
+  h_659b58cf3b37bf 1-28
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwothreezeroOp.ts
+  h_659b58cf3b37bf 1-14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwotwofive.ts
+  h_659b58cf3b37bf 7-8,10,13-15,18-23,25,28-32
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwotwofiveFooters.ts
+  h_659b58cf3b37bf 12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwotwofiveHideBackgroundGraphics.ts
+  h_659b58cf3b37bf 12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwotwofiveOp.ts
+  h_659b58cf3b37bf 13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwotwofiveTitle.ts
+  h_659b58cf3b37bf 12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwotwoone.ts
+  h_659b58cf3b37bf 7,15,21
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwotwooneOp.ts
+  h_659b58cf3b37bf 8-9,12-13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwotwothree.ts
+  h_659b58cf3b37bf 8,19,30
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwotwothreeOp.ts
+  h_659b58cf3b37bf 8-9,12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwozerofive.ts
+  h_659b58cf3b37bf 1-18
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwozerofiveOp.ts
+  h_659b58cf3b37bf 1-14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwozeronine.ts
+  h_659b58cf3b37bf 7,13,16
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwozeronineOp.ts
+  h_659b58cf3b37bf 8-9,12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwozeroseven.ts
+  h_659b58cf3b37bf 7,14,19
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwozerosevenOp.ts
+  h_659b58cf3b37bf 8-9,12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwozerothree.ts
+  h_659b58cf3b37bf 7,15,23
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwozerothreeOp.ts
+  h_659b58cf3b37bf 8-9,12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwozerozero.ts
+  h_659b58cf3b37bf 8,11-13,16-18,20-23
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwozerozeroOp.ts
+  h_659b58cf3b37bf 13
+apps/web/src/lib/service-clients/service-storage/generated/schemas/editOpOneOfTwozerozeroScale.ts
+  h_659b58cf3b37bf 9
+apps/web/src/lib/service-clients/service-storage/generated/schemas/index.ts
+  h_659b58cf3b37bf 877-879,1217-1219,1221-1223,1227-1235,1237-1238,1242,1245-1246,1249-1270,1272,1274-1288,1291-1298,1300,1302-1303,1312-1316,1357-1366,1369-1389,1392,1399-1404,1408-1409,1411-1412,1414-1418,1421-1424,1426-1429,1432
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  h_659b58cf3b37bf 28434-28462,32402,32408-32410,32414,32418-32419,32422-32423,32426,32432,32442,32454,32468,32472,32476-32479,32486,32488,32490,32494,32515,32518,32520,32524,32548,32550,32552,32564-32565,32574,32576,32590-32591,32596-32599,34336,34341,34352-34389,34392,34431,34435,34457,34468,34472,34496,34531,34575,34691,34806,34831,34856,34874,34878,34891,34895,34918,34934,34938,34966,35005,35009,35055,35225,35403,35407,35438,35776,35780,35802,35809,35847,35860,35876,35888,35899,35964,35971,36026,36030,36201,36205,36216,36220,36571,36577-36579,36583,36587-36588,36591-36592,36595,36601,36611,36623,36637,36641,36645-36648,36655,36657,36659,36663,36684,36687,36689,36693,36717,36719,36721,36733-36734,36743,36745,36759-36760,36765-36768,38501,38506,38517-38522,38525-38557,38596,38600,38622,38633,38637,38661,38696,38740,38856,38971,38996,39021,39039,39043,39056,39060,39083,39099,39103,39131,39170,39174,39220,39390,39568,39572,39603,39941,39945,39967,39974,40012,40025,40041,40053,40064,40129,40136,40191,40195,40366,40370,40381,40385
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  h_659b58cf3b37bf 16073-16137,46267-46294,50875,50880,50884,50894-50938
+apps/web/src/lib/service-clients/service-storage/service.ts
+  h_659b58cf3b37bf 386-392
+apps/web/vitest.config.ts
+  h_659b58cf3b37bf 16,171-205,247
+bun.lock
+  h_659b58cf3b37bf 536
+crates/agent_api_keys/AGENTS.md
+  h_659b58cf3b37bf 17-19
+crates/agent_api_keys/Cargo.toml
+  h_659b58cf3b37bf 13,23
+crates/agent_api_keys/src/domain/models.rs
+  h_659b58cf3b37bf 5,213-214
+crates/agent_api_keys/src/domain/ports.rs
+  h_659b58cf3b37bf 1,6-7,17,24,36
+crates/agent_api_keys/src/domain/service/test.rs
+  h_659b58cf3b37bf 6-8,21-25,43,104,113
+crates/agent_api_keys/src/outbound/kms.rs
+  h_659b58cf3b37bf 4-6,8,10,12-15,19-20,23-36,40-52,56-60,62,69,72-73,75-76,78
+crates/agent_api_keys/src/outbound/kms/test.rs
+  h_659b58cf3b37bf 1-2,4,10,12-15,17-22,24-26,28-29,31-65,70,72,80,86-169
+crates/agent_api_keys/src/outbound/pg.rs
+  h_659b58cf3b37bf 4,10-11,54,74-76,118-120,144-145,147
+crates/agent_api_keys/src/outbound/pg/test.rs
+  h_659b58cf3b37bf 2,8-13,120-164
+crates/agent_harness/src/domain/model.rs
+  h_659b58cf3b37bf 1058-1068,1115-1123,1125,1128-1130,1137-1141
+crates/agent_harness/src/domain/model/test.rs
+  h_659b58cf3b37bf 395-430
+crates/agent_harness/src/outbound/daytona/manager.rs
+  h_659b58cf3b37bf 15,370-372
+crates/agent_harness/src/outbound/daytona/mod.rs
+  h_659b58cf3b37bf 11
+crates/agent_harness/src/outbound/local/manager.rs
+  h_659b58cf3b37bf 232,323-324
+crates/agent_harness/src/outbound/local/manager/test.rs
+  h_659b58cf3b37bf 26-28,30-31
+crates/agent_mailbox/AGENTS.md
+  h_659b58cf3b37bf 18-22,39-40,43-45,49
+crates/agent_mailbox/Cargo.toml
+  h_659b58cf3b37bf 39,70,85
+crates/agent_mailbox/src/domain/arrivals.rs
+  h_659b58cf3b37bf 3-8,24,26,32-33,39,61,72,80,90-92,199,224-228,248-249,252-253,257,259-264,266-267,270,273,339-340
+crates/agent_mailbox/src/domain/arrivals/test.rs
+  h_659b58cf3b37bf 7,95-96,147,154-160,164-168,172-176,185-186,199,203-206,225,276,290,305,350,431,440,442-443,446,490-491
+crates/agent_mailbox/src/domain/models.rs
+  h_659b58cf3b37bf 616-617,622-637,657-667,845-846
+crates/agent_mailbox/src/domain/ports.rs
+  h_659b58cf3b37bf 13-14,352-354,371-375,382-383,388,393,396-397,400-401,407-410
+crates/agent_mailbox/src/lib.rs
+  h_659b58cf3b37bf 9-11
+crates/agent_mailbox/src/outbound/broker.rs
+  h_659b58cf3b37bf 9,36-37,39
+crates/agent_mailbox/src/outbound/pg.rs
+  h_659b58cf3b37bf 27,54-59
+crates/agent_mailbox/src/outbound/pg/arrivals.rs
+  h_659b58cf3b37bf 1-2,7-10,17,21-24,27-50,63,69-83,122-125,142,152,155-163,170-189,221,225,227-231,242,263,268,270,273,275,279,282-283,285,292,300-301,304
+crates/agent_mailbox/src/outbound/pg/arrivals/test.rs
+  h_659b58cf3b37bf 1-472
+crates/agent_mailbox/src/outbound/pg/test.rs
+  h_659b58cf3b37bf 7,17,67,258,273,917
+crates/coding_agent_worker/Cargo.toml
+  h_659b58cf3b37bf 37
+crates/coding_agent_worker/src/enroll.rs
+  h_659b58cf3b37bf 182
+crates/coding_agent_worker/src/harness.rs
+  h_659b58cf3b37bf 291
+crates/computer_wake_client/AGENTS.md
+  h_659b58cf3b37bf 3,5-9
+crates/documents/src/domain/presentation.rs
+  h_659b58cf3b37bf 581-587
+crates/documents/src/inbound/axum_router.rs
+  h_659b58cf3b37bf 12,612-616
+crates/documents/src/inbound/axum_router/presentation.rs
+  h_659b58cf3b37bf 12,27-29,199-219,639-700
+crates/documents/src/inbound/axum_router/tests/presentation.rs
+  h_659b58cf3b37bf 569-632
+crates/documents/src/inbound/toolset/create_document.rs
+  h_659b58cf3b37bf 6,11,54,61,66,120-124,167-174
+crates/documents/src/inbound/toolset/create_document/test.rs
+  h_659b58cf3b37bf 24-47
+crates/documents/src/inbound/toolset/presentation.rs
+  h_659b58cf3b37bf 49
+crates/email/src/domain/mailbox.rs
+  h_659b58cf3b37bf 457-461,625
+crates/email/src/domain/mailbox/commands.rs
+  h_659b58cf3b37bf 233-235,257-276
+crates/email/src/domain/mailbox/commands/test.rs
+  h_659b58cf3b37bf 97-108,153-154,157,193,195-197,206,225-226,228,240-308,337-338,346-366,375
+crates/email/src/outbound/mailbox_pg/catalog.rs
+  h_659b58cf3b37bf 409-582
+crates/email/src/outbound/mailbox_pg/commands.rs
+  h_659b58cf3b37bf 66
+crates/email_e2e/coverage/checks.tsv
+  h_659b58cf3b37bf 122
+crates/email_e2e/coverage/entrypoints.tsv
+  h_659b58cf3b37bf 54,65,68-73,100-104,119-122,134,147,157-175
+crates/email_e2e/coverage/functions.toml
+  h_659b58cf3b37bf 1282-1284
+crates/email_e2e/coverage/proofs.tsv
+  h_659b58cf3b37bf 114
+crates/email_e2e/coverage/waivers.toml
+  h_659b58cf3b37bf 218-229
+crates/email_e2e/src/imap.rs
+  h_659b58cf3b37bf 36
+crates/email_e2e/tests/imap.rs
+  h_659b58cf3b37bf 43-49
+crates/email_e2e/tests/journey_parity.rs
+  h_659b58cf3b37bf 13,186-285
+crates/font_db/AGENTS.md
+  h_659b58cf3b37bf 7-8,14-16,41-43
+crates/font_db/src/lib.rs
+  h_659b58cf3b37bf 4-5,9
+crates/font_db/src/mtx.rs
+  h_659b58cf3b37bf 1-193
+crates/font_db/src/mtx/ctf.rs
+  h_659b58cf3b37bf 1-467
+crates/font_db/src/mtx/lzcomp.rs
+  h_659b58cf3b37bf 1-312
+crates/font_db/src/mtx/lzcomp/test.rs
+  h_659b58cf3b37bf 1-3,5,7-11,14-22,25-28,32-56,59-63,66-82
+crates/font_db/src/mtx/test.rs
+  h_659b58cf3b37bf 1-98
+crates/genai_telemetry/src/propagation.rs
+  h_659b58cf3b37bf 1-3,6-7,12-13,138-167
+crates/hosted_runtimes/Cargo.toml
+  h_659b58cf3b37bf 66
+crates/hosted_runtimes/examples/firecracker_fleet_smoke.rs
+  h_659b58cf3b37bf 27,170,177,204
+crates/hosted_runtimes/src/domain/fakes.rs
+  h_659b58cf3b37bf 55-66
+crates/hosted_runtimes/src/domain/fakes/image_catalog.rs
+  h_659b58cf3b37bf 31-43,79,107-121,134-137
+crates/hosted_runtimes/src/domain/fakes/overcommit.rs
+  h_659b58cf3b37bf 12,16,25-26,178,195,199,202,214-223,226,260-264
+crates/hosted_runtimes/src/domain/guest/command.rs
+  h_659b58cf3b37bf 379,425,481
+crates/hosted_runtimes/src/domain/image.rs
+  h_659b58cf3b37bf 4,36-79
+crates/hosted_runtimes/src/domain/image/test.rs
+  h_659b58cf3b37bf 31-32,40-42,48-50,54
+crates/hosted_runtimes/src/domain/image_admin.rs
+  h_659b58cf3b37bf 6-10,18,188-190,398-399,416-418,467-475,596,604-636
+crates/hosted_runtimes/src/domain/image_admin/test.rs
+  h_659b58cf3b37bf 128-134,176,247-285
+crates/hosted_runtimes/src/domain/image_upgrade.rs
+  h_659b58cf3b37bf 548-549
+crates/hosted_runtimes/src/domain/operator.rs
+  h_659b58cf3b37bf 99-101,135,149,158-167
+crates/hosted_runtimes/src/domain/operator/effects.rs
+  h_659b58cf3b37bf 322,332,589
+crates/hosted_runtimes/src/domain/operator/goldens.rs
+  h_659b58cf3b37bf 5,66-67,72,86-90,96,118,122
+crates/hosted_runtimes/src/domain/operator/image_convergence.rs
+  h_659b58cf3b37bf 1-8,63-64,109-129,131,133,148-155
+crates/hosted_runtimes/src/domain/operator/image_convergence/test.rs
+  h_659b58cf3b37bf 129,244-266
+crates/hosted_runtimes/src/domain/operator/relief.rs
+  h_659b58cf3b37bf 23-24,487,493,498-507,611-614,617,642-643,646-648,655,657-663,689-696
+crates/hosted_runtimes/src/domain/operator/test.rs
+  h_659b58cf3b37bf 148,164,167,347,491
+crates/hosted_runtimes/src/domain/operator/test/effect_concurrency.rs
+  h_659b58cf3b37bf 28
+crates/hosted_runtimes/src/domain/operator/test/host_scope.rs
+  h_659b58cf3b37bf 92
+crates/hosted_runtimes/src/domain/operator/test/image_upgrade.rs
+  h_659b58cf3b37bf 6,1117-1122,1157-1162,1201-1204
+crates/hosted_runtimes/src/domain/overcommit/telemetry.rs
+  h_659b58cf3b37bf 87-89
+crates/hosted_runtimes/src/domain/ports.rs
+  h_659b58cf3b37bf 31-32,462-464,470
+crates/hosted_runtimes/src/domain/ports/overcommit.rs
+  h_659b58cf3b37bf 10-11,13,16-67,151-152,156,165
+crates/hosted_runtimes/src/domain/service/purchase.rs
+  h_659b58cf3b37bf 102
+crates/hosted_runtimes/src/domain/telemetry.rs
+  h_659b58cf3b37bf 2
+crates/hosted_runtimes/src/domain/telemetry/test.rs
+  h_659b58cf3b37bf 2
+crates/hosted_runtimes/src/outbound/configured_fleet.rs
+  h_659b58cf3b37bf 70,73
+crates/hosted_runtimes/src/outbound/docker_fleet.rs
+  h_659b58cf3b37bf 28,250,311
+crates/hosted_runtimes/src/outbound/docker_fleet/test/enrollment.rs
+  h_659b58cf3b37bf 127-133,228,289
+crates/hosted_runtimes/src/outbound/firecracker_fleet.rs
+  h_659b58cf3b37bf 30,457
+crates/hosted_runtimes/src/outbound/firecracker_fleet/test.rs
+  h_659b58cf3b37bf 143,182,219,277,303,326
+crates/hosted_runtimes/src/outbound/pg/admission.rs
+  h_659b58cf3b37bf 6,11,13,249-253,255,257,260,263-270,275-276,278,371-374,408,411-412,416-417,419,427-444,494-498,549-554
+crates/hosted_runtimes/src/outbound/pg/agents.rs
+  h_659b58cf3b37bf 6,8,12,27-74,221
+crates/hosted_runtimes/src/outbound/pg/apply.rs
+  h_659b58cf3b37bf 5-6,124-128
+crates/hosted_runtimes/src/outbound/pg/image_catalog.rs
+  h_659b58cf3b37bf 17,34,127-133,147-153,166-192,218-221
+crates/hosted_runtimes/src/outbound/pg/test/agents.rs
+  h_659b58cf3b37bf 236-312
+crates/hosted_runtimes/src/outbound/pg/test/image_catalog.rs
+  h_659b58cf3b37bf 46-98,173,190-198
+crates/hosted_runtimes/src/outbound/pg/test/overcommit.rs
+  h_659b58cf3b37bf 2,4,110-137,144-148,182-193,198-210,242-249,376-383
+crates/hosted_runtimes/src/outbound/pg/test/overcommit_scenario.rs
+  h_659b58cf3b37bf 140,442,667,711-715
+crates/imap_engine/src/domain/models.rs
+  h_659b58cf3b37bf 218,1134-1142
+crates/imap_engine/src/domain/service/folder_sync/gmail_feeds.rs
+  h_659b58cf3b37bf 61,67
+crates/imap_engine/src/domain/service/organization.rs
+  h_659b58cf3b37bf 297,356-366
+crates/imap_engine/src/domain/service/organization/test.rs
+  h_659b58cf3b37bf 131-157
+crates/imap_engine/src/domain/service/test/folder_sync.rs
+  h_659b58cf3b37bf 230-253
+crates/imap_engine/src/outbound/protocol.rs
+  h_659b58cf3b37bf 558-559,563,568,576-586,710
+crates/imap_engine/src/outbound/protocol/test.rs
+  h_659b58cf3b37bf 184-185,191-221
+crates/macro_db_client/migrations/20261206013528_teammate_events.sql
+  h_659b58cf3b37bf 1-49
+crates/macro_kms/AGENTS.md
+  h_659b58cf3b37bf 1-46
+crates/macro_kms/CLAUDE.md
+  h_659b58cf3b37bf 1
+crates/macro_kms/Cargo.toml
+  h_659b58cf3b37bf 1-25
+crates/macro_kms/src/aws.rs
+  h_659b58cf3b37bf 1-179
+crates/macro_kms/src/context.rs
+  h_659b58cf3b37bf 1-196
+crates/macro_kms/src/context/test.rs
+  h_659b58cf3b37bf 1-227
+crates/macro_kms/src/data_key.rs
+  h_659b58cf3b37bf 1-102
+crates/macro_kms/src/data_key/test.rs
+  h_659b58cf3b37bf 1-2,4-5,7-29,31-32,34-35,38-55,57,59,62-71,73-82,84-87,89-90
+crates/macro_kms/src/direct.rs
+  h_659b58cf3b37bf 1-106
+crates/macro_kms/src/direct/test.rs
+  h_659b58cf3b37bf 1-244
+crates/macro_kms/src/envelope.rs
+  h_659b58cf3b37bf 1-143
+crates/macro_kms/src/envelope/test.rs
+  h_659b58cf3b37bf 1-383
+crates/macro_kms/src/error.rs
+  h_659b58cf3b37bf 1-95
+crates/macro_kms/src/fake.rs
+  h_659b58cf3b37bf 1-210
+crates/macro_kms/src/kms.rs
+  h_659b58cf3b37bf 1-103
+crates/macro_kms/src/lib.rs
+  h_659b58cf3b37bf 1-49
+crates/macro_kms/src/purpose.rs
+  h_659b58cf3b37bf 1-98
+crates/macro_kms/src/secret.rs
+  h_659b58cf3b37bf 1-77
+crates/macro_kms/src/types.rs
+  h_659b58cf3b37bf 1-264
+crates/macro_kms/src/wrapper.rs
+  h_659b58cf3b37bf 1-83
+crates/macro_kms/src/wrapper/test.rs
+  h_659b58cf3b37bf 1-164
+crates/pptx_engine/README.md
+  h_659b58cf3b37bf 81-90,236-237,262-267,312-313
+crates/pptx_engine/fonts/README.md
+  h_659b58cf3b37bf 5,7,23
+crates/pptx_engine/scripts/generate_corpus.py
+  h_659b58cf3b37bf 622,658-668
+crates/pptx_engine/scripts/subset_fonts.sh
+  h_659b58cf3b37bf 4-5,56-77
+crates/pptx_engine/src/blank.rs
+  h_659b58cf3b37bf 1-620
+crates/pptx_engine/src/blank/app.xml
+  h_659b58cf3b37bf 1-2
+crates/pptx_engine/src/blank/master.xml
+  h_659b58cf3b37bf 1-7
+crates/pptx_engine/src/blank/presProps.xml
+  h_659b58cf3b37bf 1-2
+crates/pptx_engine/src/blank/presentation.xml
+  h_659b58cf3b37bf 1-2
+crates/pptx_engine/src/blank/tableStyles.xml
+  h_659b58cf3b37bf 1-2
+crates/pptx_engine/src/blank/test.rs
+  h_659b58cf3b37bf 1-108
+crates/pptx_engine/src/blank/theme.xml
+  h_659b58cf3b37bf 1-9
+crates/pptx_engine/src/blank/viewProps.xml
+  h_659b58cf3b37bf 1-2
+crates/pptx_engine/src/edit.rs
+  h_659b58cf3b37bf 131,725,728-749
+crates/pptx_engine/src/edit/chart.rs
+  h_659b58cf3b37bf 286-288,290-292,577-603,608,611-634,636-647,651-676
+crates/pptx_engine/src/edit/chart_cells.rs
+  h_659b58cf3b37bf 1517-1581
+crates/pptx_engine/src/edit/chart_new.rs
+  h_659b58cf3b37bf 13,51,70-76
+crates/pptx_engine/src/edit/chart_test.rs
+  h_659b58cf3b37bf 216,220,246,1711-2050,2067,2187,2207,2224,2609,2653,2694
+crates/pptx_engine/src/edit/chart_type.rs
+  h_659b58cf3b37bf 1-2,4,6-10,12-14,34-43,59-115,117,126-130,133,140,148-152,157-171,173-176,180-181,188-190,217,258-292,336-380,386,388-389,393-401,412,415-449,457,469,473-479,485,490-496,504-511,513,515-540,600-670,687,689-690,696-699,703,705,708,711-741,747-748,756,759-770,772,775-782,786-793,815-922,932-942,945-946,949-952,955-956,958,962-963,965-972,974-987,989-1010,1012-1023,1025,1028-1050,1077-1079,1081-1087,1096-1127,1132-1134,1136-1138,1147,1151,1162,1166,1168,1171-1184,1189-1283,1291-1296,1302,1306,1310-1451
+crates/pptx_engine/src/edit/ops.rs
+  h_659b58cf3b37bf 516-520,527-528,530-531,534-561
+crates/pptx_engine/src/font.rs
+  h_659b58cf3b37bf 53-55,187-205,370,382-417,420-424,462-465,476-477,481-489,963-964,1323-1340
+crates/pptx_engine/src/font/embedding.rs
+  h_659b58cf3b37bf 7-9,37,95-101
+crates/pptx_engine/src/font/embedding/test.rs
+  h_659b58cf3b37bf 4-7,56-75,77,79-81
+crates/pptx_engine/src/font/shaping/test.rs
+  h_659b58cf3b37bf 191-250
+crates/pptx_engine/src/font/test.rs
+  h_659b58cf3b37bf 7-8,23-24
+crates/pptx_engine/src/inspect.rs
+  h_659b58cf3b37bf 214-218
+crates/pptx_engine/src/inspect/test.rs
+  h_659b58cf3b37bf 117,141-150
+crates/pptx_engine/src/lib.rs
+  h_659b58cf3b37bf 11
+crates/pptx_engine/src/model/embedded_fonts.rs
+  h_659b58cf3b37bf 158-175
+crates/pptx_engine/src/model/embedded_fonts/test.rs
+  h_659b58cf3b37bf 172-175,177,179,183,191,196,366-383
+crates/pptx_engine/src/render/text.rs
+  h_659b58cf3b37bf 13,99-102,287-295,615-617,649-657,979,998-1001,1006-1013
+crates/pptx_engine/src/render/text/test.rs
+  h_659b58cf3b37bf 223-246
+crates/pptx_engine/src/wasm.rs
+  h_659b58cf3b37bf 425-434
+crates/pptx_engine/tests/corpus/baseline.json
+  h_659b58cf3b37bf 882-883,887-893
+crates/pptx_engine/tests/corpus/manifest.json
+  h_659b58cf3b37bf 7,1052-1054,1057
+crates/soup_filter_cache_adapter/fixtures/web-viewer-inboxes.json
+  h_659b58cf3b37bf 3
+crates/soup_sync_stream/src/catalog/test/client_queries.json
+  h_659b58cf3b37bf 4,7
+crates/team_agents/Cargo.toml
+  h_659b58cf3b37bf 58
+crates/team_agents/src/outbound/pg_activity.rs
+  h_659b58cf3b37bf 12
+crates/teammate_events/AGENTS.md
+  h_659b58cf3b37bf 1-33
+crates/teammate_events/CLAUDE.md
+  h_659b58cf3b37bf 1
+crates/teammate_events/Cargo.toml
+  h_659b58cf3b37bf 1-26
+crates/teammate_events/src/domain.rs
+  h_659b58cf3b37bf 1-10
+crates/teammate_events/src/domain/error.rs
+  h_659b58cf3b37bf 1-22
+crates/teammate_events/src/domain/event.rs
+  h_659b58cf3b37bf 1-131
+crates/teammate_events/src/domain/event/test.rs
+  h_659b58cf3b37bf 1-89
+crates/teammate_events/src/domain/models.rs
+  h_659b58cf3b37bf 1-83
+crates/teammate_events/src/domain/plan.rs
+  h_659b58cf3b37bf 1-3,8,10-23,26-37,39-51
+crates/teammate_events/src/domain/plan/test.rs
+  h_659b58cf3b37bf 1-40
+crates/teammate_events/src/domain/policy.rs
+  h_659b58cf3b37bf 1-41
+crates/teammate_events/src/domain/ports.rs
+  h_659b58cf3b37bf 1-69
+crates/teammate_events/src/domain/service.rs
+  h_659b58cf3b37bf 1-114
+crates/teammate_events/src/domain/service/test.rs
+  h_659b58cf3b37bf 1-169
+crates/teammate_events/src/lib.rs
+  h_659b58cf3b37bf 1-10
+crates/teammate_events/src/outbound.rs
+  h_659b58cf3b37bf 1-4
+crates/teammate_events/src/outbound/pg.rs
+  h_659b58cf3b37bf 1-363
+crates/teammate_events/src/outbound/pg/signals.rs
+  h_659b58cf3b37bf 1-119
+crates/teammate_events/src/outbound/pg/test.rs
+  h_659b58cf3b37bf 1-451
+crates/teammates_control/src/outbound/images.rs
+  h_659b58cf3b37bf 28-30
+docs/agent-guide/documents.md
+  h_659b58cf3b37bf 1096-1102,1480-1484,1797-1799,1842-1848
+docs/agent-guide/navigation.md
+  h_659b58cf3b37bf 1210
+docs/architecture/imap-engine.md
+  h_659b58cf3b37bf 1029-1036
+docs/architecture/macro-computers.md
+  h_659b58cf3b37bf 236-256,370,374-383,386
+docs/design/agent-mailboxes.md
+  h_659b58cf3b37bf 161-166,190,218-224,226-229,241-247
+docs/design/teammates-control-plane.md
+  h_659b58cf3b37bf 130-131
+docs/development/ci.md
+  h_659b58cf3b37bf 79-81
+docs/runbooks/agent-teammates-prod.md
+  h_659b58cf3b37bf 267,291,326-327,332-336,358-359,361-368,488-490
+docs/runbooks/db-migrator-runner.md
+  h_659b58cf3b37bf 10
+docs/runbooks/firecracker-computers-rollout.md
+  h_659b58cf3b37bf 136-139,146-150,154,157-161,163
+docs/runbooks/teammates-admin.md
+  h_659b58cf3b37bf 134,137-138,143,151-153,157-160,166-167,169,173-178
+docs/runbooks/teammates-prod-launch.md
+  h_659b58cf3b37bf 90
+packages/muppet/DESIGN.md
+  h_659b58cf3b37bf 106-127
+packages/muppet/api.json
+  h_659b58cf3b37bf 2956-3268
+packages/muppet/core/agent.ts
+  h_659b58cf3b37bf 9-14,18-23
+packages/muppet/core/behavior.ts
+  h_659b58cf3b37bf 1,194,367
+packages/muppet/internal/event-envelope.ts
+  h_659b58cf3b37bf 1-17
+packages/muppet/package.json
+  h_659b58cf3b37bf 4
+packages/muppet/runtimes/pieces.ts
+  h_659b58cf3b37bf 143,146,152,156
+packages/muppet/utilities/server-events/cursor.ts
+  h_659b58cf3b37bf 1-147
+packages/muppet/utilities/server-events/index.ts
+  h_659b58cf3b37bf 1-194
+packages/muppet/utilities/server-events/test/cursor.test.ts
+  h_659b58cf3b37bf 1-139
+packages/muppet/utilities/server-events/test/server-events.test.ts
+  h_659b58cf3b37bf 1-349
+packages/sdk-mcp/src/__snapshots__/tools.entity.json
+  h_659b58cf3b37bf 57
+packages/sdk-mcp/src/__snapshots__/tools.method.json
+  h_659b58cf3b37bf 473,478,520
+packages/sdk/generated/agent-harness/index.ts
+  h_659b58cf3b37bf 4
+packages/sdk/generated/agent-harness/sdk.gen.ts
+  h_659b58cf3b37bf 5,770-791
+packages/sdk/generated/agent-harness/types.gen.ts
+  h_659b58cf3b37bf 12-21,1437-1446,2102-2111,2606-2627,2630-2643,2685-2698,3735-3799,3947-3956,5671-5732
+packages/sdk/generated/storage/index.ts
+  h_659b58cf3b37bf 4
+packages/sdk/generated/storage/sdk.gen.ts
+  h_659b58cf3b37bf 5,2918-2933
+packages/sdk/generated/storage/types.gen.ts
+  h_659b58cf3b37bf 6685-6709,9614-9615,9619-9620,9632-9665,37203-37237
+packages/sdk/specs/agent-harness.json
+  h_659b58cf3b37bf 3659-3745,5123-5136,7107-7117,7942-7954,8627-8661,8665-8679,8780-8796,10504-10625,10926-10937
+packages/sdk/specs/storage.json
+  h_659b58cf3b37bf 16073-16137,46267-46294,50875,50880,50884,50894-50938
+packages/sdk/src/entities/documents/namespace.ts
+  h_659b58cf3b37bf 302-343
+packages/sdk/src/entities/me/namespace.ts
+  h_659b58cf3b37bf 1,363-401
+packages/sdk/src/utils/verbs.ts
+  h_659b58cf3b37bf 57,70,303
+packages/teammate/ARCHITECTURE.md
+  h_659b58cf3b37bf 152-169
+packages/teammate/behavior/capabilities/calls/DESIGN.md
+  h_659b58cf3b37bf 381-384
+packages/teammate/behavior/capabilities/calls/context/voiceLive.ts
+  h_659b58cf3b37bf 383,480-482,756
+packages/teammate/behavior/capabilities/calls/session.ts
+  h_659b58cf3b37bf 220-225,232,256,261-262,269,358-359
+packages/teammate/behavior/capabilities/calls/test/session.test.ts
+  h_659b58cf3b37bf 313,321,325,380-396
+packages/teammate/behavior/events/handlers/teammate-events.ts
+  h_659b58cf3b37bf 1-57
+packages/teammate/behavior/events/handlers/test/teammate-events.test.ts
+  h_659b58cf3b37bf 1-168
+packages/teammate/behavior/events/sources/teammate-events.ts
+  h_659b58cf3b37bf 1-69
+packages/teammate/behavior/index.ts
+  h_659b58cf3b37bf 173,182,427-428,598-599
+packages/teammate/package.json
+  h_659b58cf3b37bf 3,5
+postmortems/2026/2026-12-06-pr14228-keep-keywords-out-of-tags-and-never-strip-them-on-a-tag-edit.md
+  h_659b58cf3b37bf 1-55
+postmortems/2026/2026-12-06-pr14277-list-three-agent-mailbox-routes-and-send-the-imap-address.md
+  h_659b58cf3b37bf 1-76
+postmortems/2026/2026-12-06-pr14278-keep-an-outlook-change-made-right-after-macro-s-write-lands.md
+  h_659b58cf3b37bf 1-65
+postmortems/2026/2026-12-06-pr14287-unmount-a-dialog-closed-before-its-open-animation.md
+  h_659b58cf3b37bf 1-66
+postmortems/2026/2026-12-06-pr14288-keep-the-shapes-above-an-edited-shape-on-top.md
+  h_659b58cf3b37bf 1-43
+postmortems/2026/2026-12-06-pr14290-hand-the-slide-back-its-taps-and-escape-when-the-phone-format-sheet-closes.md
+  h_659b58cf3b37bf 1-73
+postmortems/2026/2026-12-06-pr14291-keep-a-pressed-controls-tooltip-hidden.md
+  h_659b58cf3b37bf 1-42
+postmortems/2026/2026-12-06-pr14292-a-teammate-s-goodbye-says-it-is-hanging-up-before-it-plays.md
+  h_659b58cf3b37bf 1-57
+postmortems/2026/2026-12-06-pr14296-dont-offer-edit-points-on-placeholders.md
+  h_659b58cf3b37bf 1-43
+postmortems/2026/2026-12-06-pr14299-pad-text-selections-the-same-above-and-below.md
+  h_659b58cf3b37bf 1-43
+postmortems/2026/2026-12-06-pr14300-fold-a-ribbon-group-only-while-the-row-has-no-room.md
+  h_659b58cf3b37bf 1-44
+postmortems/2026/2026-12-06-pr14304-show-only-a-failed-save-beside-the-ribbon.md
+  h_659b58cf3b37bf 1-45
+postmortems/2026/2026-12-06-pr14309-remove-the-raw-openai-chat-completions-proxy.md
+  h_659b58cf3b37bf 1-52
+postmortems/2026/2026-12-06-pr14316-sandboxes-call-anthropic-through-the-session-gateway.md
+  h_659b58cf3b37bf 1-57
+postmortems/2026/2026-12-06-pr14335-mark-an-email-done-offline-without-a-notifications-warning.md
+  h_659b58cf3b37bf 1-57
+services/agent_harness_service/AGENTS.md
+  h_659b58cf3b37bf 27
+services/agent_harness_service/Cargo.toml
+  h_659b58cf3b37bf 77,129
+services/agent_harness_service/src/anthropic_gateway.rs
+  h_659b58cf3b37bf 3-10,56,60-62,70,74,92,96,103,418-433,766-767,772-780,785-790
+services/agent_harness_service/src/anthropic_gateway/test.rs
+  h_659b58cf3b37bf 215-224,291-347,578
+services/agent_harness_service/src/api/swagger.rs
+  h_659b58cf3b37bf 150-151,265-274
+services/agent_harness_service/src/code_mode/test.rs
+  h_659b58cf3b37bf 415-416,418
+services/agent_harness_service/src/cognition/api/test.rs
+  h_659b58cf3b37bf 79-100
+services/agent_harness_service/src/computers.rs
+  h_659b58cf3b37bf 10,55,381-394,450,457
+services/agent_harness_service/src/computers/events.rs
+  h_659b58cf3b37bf 1-177
+services/agent_harness_service/src/computers/events/test.rs
+  h_659b58cf3b37bf 1-227
+services/agent_harness_service/src/computers/guest.rs
+  h_659b58cf3b37bf 638,660,827
+services/agent_harness_service/src/computers/screen.rs
+  h_659b58cf3b37bf 294
+services/agent_harness_service/src/computers/screen/socket.rs
+  h_659b58cf3b37bf 307,748
+services/agent_harness_service/src/config.rs
+  h_659b58cf3b37bf 208-211
+services/agent_harness_service/src/lib.rs
+  h_659b58cf3b37bf 108,513-514,1151-1152,1531-1540,2749-2752
+services/agent_harness_service/src/openapi.rs
+  h_659b58cf3b37bf 11
+services/agent_harness_service/src/runtime_commands/test.rs
+  h_659b58cf3b37bf 425
+services/authentication_service/Cargo.toml
+  h_659b58cf3b37bf 58
+services/authentication_service/src/api/context.rs
+  h_659b58cf3b37bf 286
+services/authentication_service/src/server.rs
+  h_659b58cf3b37bf 1035-1038
+services/document_storage_service/src/api/swagger.rs
+  h_659b58cf3b37bf 366
+services/email_service/Cargo.toml
+  h_659b58cf3b37bf 106-107
+services/email_service/src/composition/agent_mailboxes.rs
+  h_659b58cf3b37bf 16-18,22,24-25,44,53-54,239-241,253,256,263
+services/email_service/src/outbound/email_api/imap.rs
+  h_659b58cf3b37bf 31-77,268-271
+services/email_service/src/outbound/email_api/imap/test.rs
+  h_659b58cf3b37bf 206-392
+tooling/teammates_admin/src/images.rs
+  h_659b58cf3b37bf 25-26,47-57,118-175,196-207,336
+tooling/teammates_admin/src/images/test.rs
+  h_659b58cf3b37bf 143-197
+tooling/xtask/crates/xtask_workflows/checks.lock
+  h_659b58cf3b37bf 155
+tooling/xtask/crates/xtask_workflows/src/workflows/firecracker_image_rollout.rs
+  h_659b58cf3b37bf 1-5,7-8,16,20-26,32-33,42-75,113-135,137,140,150-152,154-155,157,177-188,190-204,208-217,241,290-293,299,309,338-344,354-355,359-360,370
+tooling/xtask/crates/xtask_workflows/src/workflows/firecracker_image_rollout/test.rs
+  h_659b58cf3b37bf 369-370,377-379,383-384,386-387,389,392-395,399-401,405-408,410,413,417,421-445,447-458,460-509,511-512,514,516-558,560-599,603,607-612,615,617-626,651-653
+tooling/xtask/crates/xtask_workflows/src/workflows/pr_ci.rs
+  h_659b58cf3b37bf 5-8,83-93,336-339,341-342,377-380,384-386,396-400
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/ci_gate.test.ts
+  h_659b58cf3b37bf 16,18,225-264
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/ci_gate.ts
+  h_659b58cf3b37bf 7-8,22,43-46,113-129,352-357,360-365
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/firecracker_image_rollout_resolve.sh
+  h_659b58cf3b37bf 1-19
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/firecracker_image_rollout_run.sh
+  h_659b58cf3b37bf 1-5,13-15,25-29,32-49
+tooling/xtask/crates/xtask_workflows/src/workflows/scripts/firecracker_image_rollout_validate.sh
+  h_659b58cf3b37bf 10-19,41
+tooling/xtask/crates/xtask_workflows/src/workflows/test.rs
+  h_659b58cf3b37bf 143-145,190,192,195-208,218-272,350-363
+tooling/xtask/crates/xtask_workflows/src/workflows/web_app_check_main.rs
+  h_659b58cf3b37bf 14-16,449,451,800-843
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dbca53ab691628e76f7e0be2143cb02cc0e4347e",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

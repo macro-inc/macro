@@ -1,0 +1,143 @@
+crates/connector/connector_defs/src/lib.rs
+  s_41df61d2440d9b::t_5a6fcf6f997857 62-71,101-104
+crates/connector/connector_defs/fixtures/discovery/exa.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-41
+crates/connector/connector_defs/fixtures/discovery/github.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-47
+crates/connector/connector_defs/fixtures/discovery/clickup.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-53,55-56
+  s_41df61d2440d9b::t_baa3494fe6a136 54
+crates/connector/connector_defs/fixtures/discovery/google_chat.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-85
+crates/connector/connector_defs/fixtures/discovery/gmail.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-95
+crates/connector/connector_defs/fixtures/discovery/jira.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-86
+crates/connector/connector_defs/fixtures/discovery/airtable.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-73
+crates/connector/connector_defs/fixtures/discovery/datadog.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-40
+crates/connector/connector_defs/fixtures/discovery/mercury.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-57
+crates/connector/connector_defs/src/test.rs
+  s_41df61d2440d9b::t_bcd20cccb4ded6 26-29,31-34
+crates/connector/connector_defs/fixtures/discovery/todoist.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-97
+crates/connector/connector_defs/fixtures/discovery/zendesk.json
+  s_41df61d2440d9b::t_baa3494fe6a136 2,4,6,17-19
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1,3,5,7-16,20-40
+crates/connector/connector_defs/fixtures/authorize/README.md
+  s_41df61d2440d9b::t_bfd140c03fc38c 34-40
+crates/connector/connector_defs/fixtures/discovery/sentry.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-57
+crates/connector/connector_defs/fixtures/discovery/vercel.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-14,16-121
+  s_41df61d2440d9b::t_baa3494fe6a136 15
+crates/connector/connector_defs/fixtures/discovery/webflow.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-39
+crates/connector/connector_defs/fixtures/discovery/google_bigquery.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-76
+crates/connector/connector_defs/Cargo.toml
+  s_41df61d2440d9b::t_8e7eca297eed38 19
+crates/connector/connector_defs/fixtures/discovery/hubspot.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-45
+crates/connector/connector_defs/tests/urls.rs
+  s_41df61d2440d9b::t_8b7c38d240b432 181-184,193,223,236,241
+  s_41df61d2440d9b::t_bcd20cccb4ded6 157-160,188-191,251-255,272-276,284-289,295-296,352-366,368-378,388-402,404-415,425-461,463-473,481-486,502-506,508-513,515-520,547-551,553-568,582-583,585-586,588-591,594-601
+  s_41df61d2440d9b::t_a887521c43c533 1-156,161-180,185-187,192,194-222,224-235,237-240,242-250,256-271,277-283,290-294,297-351,367,379-387,403,416-424,462,474-480,487-501,507,514,521-546,552,569-581,584,587,592-593,602-605
+crates/connector/connector_defs/fixtures/discovery/google_analytics.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-77
+crates/connector/connector_defs/fixtures/discovery/calendly.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-32
+crates/connector/connector_defs/fixtures/discovery/google_slides.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-80
+crates/connector/connector_defs/fixtures/discovery/cloudflare.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-457
+crates/connector/connector_defs/fixtures/discovery/google_docs.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-79
+crates/connector/connector_defs/tests/definitions.rs
+  s_41df61d2440d9b::t_8e7eca297eed38 1-66,73-81,86-170
+  s_41df61d2440d9b::t_bcd20cccb4ded6 67-72,82-85
+crates/connector/connector_defs/fixtures/discovery/netlify.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-48
+crates/connector/connector_defs/fixtures/discovery/stripe.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-38
+crates/connector/connector_defs/fixtures/discovery/wispr_flow.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-65
+crates/connector/connector_defs/fixtures/discovery/monday.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-41
+crates/connector/connector_defs/fixtures/discovery/confluence.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-86
+crates/connector/connector_defs/fixtures/discovery/quo.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-60
+crates/connector/connector_defs/fixtures/discovery/pipedrive.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-73
+crates/connector/connector_defs/fixtures/discovery/google_search_console.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-81
+crates/connector/connector_defs/fixtures/discovery/dropbox.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-91
+crates/connector/connector_defs/fixtures/discovery/meta_ads.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-55
+crates/connector/connector_defs/fixtures/discovery/paypal.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-38
+crates/connector/connector_defs/fixtures/discovery/trello.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-58
+crates/connector/connector_defs/connect_apps.yaml
+  s_41df61d2440d9b::t_5a6fcf6f997857 6-7,93,106,111,116,121,126,131,136,141,146,150,154,158,163,168,173,186,195,204,213,230,239,256,293
+crates/connector/connector_defs/fixtures/discovery/typeform.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-84
+crates/connector/connector_defs/fixtures/discovery/posthog.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-461
+crates/connector/connector_defs/fixtures/discovery/notion.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-67
+crates/connector/connector_defs/fixtures/discovery/coda.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-40
+crates/connector/connector_defs/fixtures/discovery/google_sheets.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-79
+crates/connector/connector_defs/fixtures/discovery/google_classroom.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-90
+crates/connector/connector_defs/fixtures/discovery/apify.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-69
+crates/connector/connector_defs/build.rs
+  s_41df61d2440d9b::t_bcd20cccb4ded6 11-14
+crates/connector/connector_defs/fixtures/discovery/supabase.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-73
+crates/connector/connector_defs/fixtures/discovery/float.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-39
+crates/connector/connector_defs/fixtures/discovery/attio.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-73
+crates/connector/connector_defs/fixtures/discovery/grafana.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-41
+crates/connector/connector_defs/fixtures/discovery/google_calendar.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-87
+crates/connector/connector_defs/GAPS.md
+  s_41df61d2440d9b::t_9d186ae9c7523a 1-102
+crates/connector/connector_defs/fixtures/discovery/apollo.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-196
+crates/connector/connector_defs/AGENTS.md
+  s_41df61d2440d9b::t_c0671003f960c3 3-36,40-42
+crates/connector/connector_defs/fixtures/discovery/datadog_us5.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-40
+crates/connector/connector_defs/fixtures/discovery/granola.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-57
+crates/connector/connector_defs/fixtures/discovery/klaviyo.json
+  s_41df61d2440d9b::t_a9644c6a1f7dab 1-39
+Cargo.lock
+  s_41df61d2440d9b::t_6699793d2adfb1 7676
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9786bd504aef787f68460cf507f2ec26ab31c3f8",
+  "prompts": {},
+  "sessions": {
+    "s_41df61d2440d9b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "27d967b8-8b27-40b2-b738-cb8e74d69072",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

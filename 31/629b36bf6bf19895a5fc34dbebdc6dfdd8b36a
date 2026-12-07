@@ -1,0 +1,37 @@
+crates/agent_session/src/domain/ports.rs
+  s_572f2c8def8285::t_635e2b13436abc 313-315
+crates/agent_session/src/outbound/postgres/test/follower.rs
+  s_572f2c8def8285::t_e1705d8b55b062 132-136,138,140-164,166-175,177,179-180,182-184
+  s_572f2c8def8285::t_44bed7c83afb03 165
+crates/agent_session/src/outbound/postgres.rs
+  s_572f2c8def8285::t_42b817a92a9c05 589-600,614-617
+crates/agent_session/src/outbound/postgres/test.rs
+  s_572f2c8def8285::t_e1705d8b55b062 3270-3271,3274,3280,3283,3298-3318
+crates/agent_session/src/domain/model/test.rs
+  s_572f2c8def8285::t_42b817a92a9c05 67-70
+  s_572f2c8def8285::t_3ce35ad5601d3d 72-73,94-111,117-122,130-135
+crates/agent_session/src/domain/sharing/test.rs
+  s_572f2c8def8285::t_757f240a0c8080 283
+  s_572f2c8def8285::t_67a01525f3b8bb 270-282,284-290,292-293
+crates/agent_session/src/domain/model.rs
+  s_572f2c8def8285::t_67a01525f3b8bb 10,255-257,280-287,289-301,307
+  s_572f2c8def8285::t_3ce35ad5601d3d 302-306
+crates/agent_session/src/domain/sharing.rs
+  s_572f2c8def8285::t_67a01525f3b8bb 24-26,29-32,37-50,58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "31629b36bf6bf19895a5fc34dbebdc6dfdd8b36a",
+  "prompts": {},
+  "sessions": {
+    "s_572f2c8def8285": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1e5fced2-2d17-42a1-90c3-a120870e09d5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,111 @@
+crates/agent_language/tests/rules.rs
+  s_b8056f265a3576::t_dcd66a149dbe8e 198-203,216-217
+crates/agent_language/tests/rules/calls.rs
+  s_c8cd1a478013ea::t_6bfa986a2404c9 256-296
+crates/agent_language/tests/rules/statements.rs
+  s_c8cd1a478013ea::t_10f3500d56c4e4 140-379
+crates/agent_language/tests/snapshots/rules__K-ASSIGN-M__compound_on_a_record_field.snap
+  s_210ad5ea55aad5::t_9cdafe029e6929 1-10
+crates/agent_language/tests/snapshots/rules__K-ASSIGN-M__computed_key_into_a_record.snap
+  s_210ad5ea55aad5::t_9278dc8e28e3d2 1-10
+crates/agent_language/tests/snapshots/rules__K-ASSIGN-M__member_of_a_caught_value.snap
+  s_210ad5ea55aad5::t_34eda912f39411 1-10
+crates/agent_language/tests/snapshots/rules__K-ASSIGN-M__member_of_a_tuple.snap
+  s_210ad5ea55aad5::t_c65306fdd054fe 1-10
+crates/agent_language/tests/snapshots/rules__K-ASSIGN-M__named_member_of_a_list.snap
+  s_210ad5ea55aad5::t_4a36277bbe1a06 1-10
+crates/agent_language/tests/snapshots/rules__K-ASSIGN-M__string_key_into_a_list.snap
+  s_210ad5ea55aad5::t_7c0ac4a4709ee5 1-10
+crates/agent_language/tests/snapshots/rules__K-ASSIGN-M__task_into_an_unlisted_record_field.snap
+  s_210ad5ea55aad5::t_e2e1e02d622e38 1-10
+crates/agent_language/tests/snapshots/rules__K-ASSIGN__increment_of_a_function.snap
+  s_210ad5ea55aad5::t_08e2ba880e0da0 1-10
+crates/agent_language/tests/snapshots/rules__K-ASSIGN__increment_of_a_list_element.snap
+  s_210ad5ea55aad5::t_e65bbc3a9b5268 1-10
+crates/agent_language/tests/snapshots/rules__K-ASSIGN__increment_of_a_task.snap
+  s_210ad5ea55aad5::t_e5f4033da552ba 1-10
+crates/agent_language/tests/snapshots/rules__K-ASSIGN__increment_of_an_sdk_member.snap
+  s_210ad5ea55aad5::t_75624f0e3bd784 1-10
+crates/agent_language/tests/snapshots/rules__K-ASSIGN__pending_counted_then_given_a_task.snap
+  s_210ad5ea55aad5::t_7aa744d4f5cf2a 1-10
+crates/agent_language/tests/snapshots/rules__K-BIND__compound_write_of_data.snap
+  s_210ad5ea55aad5::t_48cf0cb8b7376e 1-10
+crates/agent_language/tests/snapshots/rules__K-BIND__write_in_a_call_argument.snap
+  s_210ad5ea55aad5::t_5a0b60296c4eaa 1-10
+crates/agent_language/tests/snapshots/rules__K-BIND__write_in_a_catch_block.snap
+  s_210ad5ea55aad5::t_581fe7a5c9120c 1-10
+crates/agent_language/tests/snapshots/rules__K-BIND__write_in_a_const_arrow.snap
+  s_210ad5ea55aad5::t_3830c224a070e6 1-10
+crates/agent_language/tests/snapshots/rules__K-BIND__write_in_a_destructuring_default.snap
+  s_210ad5ea55aad5::t_c2005d717ef02f 1-10
+crates/agent_language/tests/snapshots/rules__K-BIND__write_in_a_loop_body.snap
+  s_210ad5ea55aad5::t_3d813968dd2dc8 1-10
+crates/agent_language/tests/snapshots/rules__K-BIND__write_in_a_nested_function.snap
+  s_210ad5ea55aad5::t_ac303b7ceeb791 1-10
+crates/agent_language/tests/snapshots/rules__K-BIND__write_in_a_parameter_default.snap
+  s_210ad5ea55aad5::t_998a95dd79644a 1-10
+crates/agent_language/tests/snapshots/rules__K-BIND__write_in_a_template_and_object.snap
+  s_210ad5ea55aad5::t_d80180dccc26a0 1-10
+crates/agent_language/tests/snapshots/rules__K-BIND__write_in_an_element_default.snap
+  s_210ad5ea55aad5::t_eb9028c11df2ea 1-10
+crates/agent_language/tests/snapshots/rules__K-CALLBACK__chosen_function.snap
+  s_d86f8d6bdfc970::t_4e4931af16f62b 1-16
+crates/agent_language/tests/snapshots/rules__K-CALLBACK__data_as_a_callback.snap
+  s_d86f8d6bdfc970::t_907aa9e5e03521 1-10
+crates/agent_language/tests/snapshots/rules__K-DESTRUCT__array_pattern_on_a_promise.snap
+  s_d86f8d6bdfc970::t_b50acdb3667ed2 1-10
+crates/agent_language/tests/snapshots/rules__K-DESTRUCT__default_for_a_handle_from_data.snap
+  s_d86f8d6bdfc970::t_ff717b9e3b5d7a 1-10
+crates/agent_language/tests/snapshots/rules__K-DESTRUCT__method_out_of_a_handle.snap
+  s_d86f8d6bdfc970::t_4882c1b904ede1 1-10
+crates/agent_language/tests/snapshots/rules__K-DESTRUCT__rest_of_a_list.snap
+  s_d86f8d6bdfc970::t_2d3003965dd1d6 1-10
+crates/agent_language/tests/snapshots/rules__K-FOR__for_await_over_a_task.snap
+  s_210ad5ea55aad5::t_c576bd79f14604 1-10
+crates/agent_language/tests/snapshots/rules__K-FOR__promises_without_await.snap
+  s_210ad5ea55aad5::t_1d6f46e3711b80 1-10
+crates/agent_language/tests/snapshots/rules__K-SDKCALL__spread_of_a_handle.snap
+  s_d86f8d6bdfc970::t_909d92964d6234 1-10
+crates/agent_language/tests/snapshots/rules__K-SDKCALL__spread_of_a_promise.snap
+  s_d86f8d6bdfc970::t_5a81568076b681 1-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ebd1ba21a313c02bdd0cd7137becfa0506cc5dc2",
+  "prompts": {},
+  "sessions": {
+    "s_210ad5ea55aad5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0ae08915-fd7e-42b9-b81e-59743187a811",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_b8056f265a3576": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99de57dd-6f6c-4927-b3d2-d53d1d98eef9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_c8cd1a478013ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df0d5b27-ae9b-4ef7-9565-643645977787",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d86f8d6bdfc970": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8406a3ed-e149-4e21-b597-16c1cd056a30",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+apps/web/src/features/channel/Call/discussion/browser-test/call-overlay-state.tsx
+  s_db2cff0e3940ac::t_1bfc15c082ad4c 216-218
+apps/web/src/features/channel/Call/components/CallMoreMenu.tsx
+  s_db2cff0e3940ac::t_1bfc15c082ad4c 417-420
+apps/web/src/features/channel/Call/CallOverlay.tsx
+  s_db2cff0e3940ac::t_1bfc15c082ad4c 111
+apps/web/src/features/channel/Call/CallContext.tsx
+  s_db2cff0e3940ac::t_16dbf54d1166f0 14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2c2b9d2e8729f827a37465c2fc8e669dfc8315fd",
+  "prompts": {},
+  "sessions": {
+    "s_db2cff0e3940ac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1852db9c-f24c-4189-a3bd-1c5cf048abef",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

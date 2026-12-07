@@ -1,0 +1,55 @@
+crates/importers/import_clickup/AGENTS.md
+  s_f2840e18cf3cd5::t_7f4dde305baa8c 4
+docs/design/agent-teammates.md
+  s_f2840e18cf3cd5::t_0bc2a06e98f429 18,182-183
+crates/README.md
+  s_f2840e18cf3cd5::t_7f4dde305baa8c 28
+crates/integrations/granola_sync/AGENTS.md
+  s_f2840e18cf3cd5::t_7f4dde305baa8c 30
+crates/importers/README.md
+  s_904783008aded4::t_c9d7daa27c3661 47
+  s_f2840e18cf3cd5::t_7f4dde305baa8c 5-6,37
+  s_f2840e18cf3cd5::t_dfca1c8140411c 41-46
+docs/runbooks/media/connector-import/README.md
+  s_f2840e18cf3cd5::t_fc446ef595b62d 12
+docs/runbooks/media/slack-import/README.md
+  s_f2840e18cf3cd5::t_fc446ef595b62d 11-13
+crates/importers/import_clickup/SPEC.md
+  s_f2840e18cf3cd5::t_7f4dde305baa8c 10-11
+docs/runbooks/slack-live-channel-import.md
+  s_f2840e18cf3cd5::t_fc446ef595b62d 3-7
+crates/importers/import_asana/AGENTS.md
+  s_f2840e18cf3cd5::t_7f4dde305baa8c 3,15
+crates/importers/import_attio/AGENTS.md
+  s_f2840e18cf3cd5::t_7f4dde305baa8c 27
+docs/guides/consolidate-agent-services.md
+  s_f2840e18cf3cd5::t_0bc2a06e98f429 41
+crates/importers/AGENTS.md
+  s_f2840e18cf3cd5::t_7f4dde305baa8c 3-4
+docs/development/running-locally.md
+  s_f2840e18cf3cd5::t_0bc2a06e98f429 654,942-947
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9c010847e6f8e041a2d8724be4d2cba0a78ec70f",
+  "prompts": {},
+  "sessions": {
+    "s_904783008aded4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3932bab6-ef2a-43ba-94cb-36d97c0b5844",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f2840e18cf3cd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ab48ca1-2fb8-49ef-9d62-9db02dd396d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

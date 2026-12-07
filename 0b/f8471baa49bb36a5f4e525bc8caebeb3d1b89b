@@ -1,0 +1,61 @@
+apps/web/src/features/routines/queries/routine-draft.ts
+  s_c02233acfbef50::t_d1de8d62e66357 39,181
+apps/web/src/features/routines/draft-storage.ts
+  s_c02233acfbef50::t_d1de8d62e66357 71-75
+apps/web/src/features/routines/views/routine-new.tsx
+  s_c02233acfbef50::t_57e9621eb33159 136
+apps/web/src/features/routines/queries/routine-draft.test.ts
+  s_c02233acfbef50::t_f90aeaf16c3a22 994
+  s_c02233acfbef50::t_f5b5b6b472f13f 830,867-872,937-951,985-992,1003
+apps/web/src/lib/i18n/locales/en/routine-templates.ts
+  s_c02233acfbef50::t_a8f6c378bd2f0f 38-39
+docs/agent-guide/navigation.md
+  s_c02233acfbef50::t_41614c45178b97 1819-1821
+  s_c02233acfbef50::t_ea310da3f0568e 1832-1834
+apps/web/src/features/routines/components/routine-steps.tsx
+  s_c02233acfbef50::t_a8f6c378bd2f0f 69-70,91-92,113,497,501-504,507-509
+  s_c02233acfbef50::t_57e9621eb33159 505-506
+apps/web/src/features/routines/core/template.test.ts
+  s_c02233acfbef50::t_1cff5c7ae47d52 266-270
+  s_c02233acfbef50::t_e1b06281c87baa 139,214,240-265,271-284,303
+apps/web/AGENTS.md
+  s_c02233acfbef50::t_41614c45178b97 482-483
+apps/web/src/features/routines/components/template-missing.tsx
+  s_c02233acfbef50::t_a8f6c378bd2f0f 41-43
+apps/web/src/features/routines/browser-test/templates.tsx
+  s_c02233acfbef50::t_1cff5c7ae47d52 7,25,28,34-38,71-74,129,183-203
+apps/web/src/features/routines/core/template-draft.ts
+  s_c02233acfbef50::t_cf8f0671ca0224 48-49,166-168,170-178,209-220,233-240,244
+  s_c02233acfbef50::t_ea310da3f0568e 64-65
+  s_c02233acfbef50::t_014aabde9509e2 101-106,169
+  s_c02233acfbef50::t_a8f6c378bd2f0f 421-422,493-501
+  s_c02233acfbef50::t_57e9621eb33159 4,403-406
+  s_c02233acfbef50::t_b1f18c383398e4 17,232,383-384,386,391-402,407-410,467-475,525
+apps/web/src/features/routines/browser-test/templates.browser.e2e.ts
+  s_c02233acfbef50::t_dc9bf816d802b6 36,41,48,50,61,76,86-102,108,113,129
+  s_c02233acfbef50::t_ba77c4ae67bb03 109,111
+  s_c02233acfbef50::t_d145d6365ee0cf 110
+apps/web/src/features/routines/browser-test/template-data.ts
+  s_c02233acfbef50::t_f90aeaf16c3a22 19-21,156
+apps/web/src/features/routines/views/routine-sections.tsx
+  s_c02233acfbef50::t_a8f6c378bd2f0f 44-49,127
+apps/web/src/features/routines/routine-template.tsx
+  s_c02233acfbef50::t_014aabde9509e2 35,121-127,140-141,148
+  s_c02233acfbef50::t_57e9621eb33159 131
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0bf8471baa49bb36a5f4e525bc8caebeb3d1b89b",
+  "prompts": {},
+  "sessions": {
+    "s_c02233acfbef50": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74f9bf6c-1b02-4d77-b19d-6415667829bd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,37 @@
+apps/web/src/lib/service-clients/service-auth/generated/schemas/index.ts
+  s_78bbd11c55728a::t_7daa67e8e9f9ad 392
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamWithMembers.ts
+  s_78bbd11c55728a::t_40e8a8466da30b 12,25-27
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamWithMembersSeatIncluded.ts
+  s_7d52a1253dabfc::t_7f1c79b7e9c77d 1-12
+apps/web/src/lib/service-clients/service-auth/openapi.json
+  s_78bbd11c55728a::t_7b290009e6088b 12764,12793-12802
+packages/sdk/generated/auth/types.gen.ts
+  s_78bbd11c55728a::t_e900c8a4d063ca 3054-3060
+packages/sdk/specs/auth.json
+  s_78bbd11c55728a::t_dd932e5aae3576 12764,12793-12802
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3002e0550b9afb7f25e2e4707274b08215efa741",
+  "prompts": {},
+  "sessions": {
+    "s_78bbd11c55728a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "711df302-93fa-4c39-9475-a70c25120930",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_7d52a1253dabfc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87f999e7-a704-4508-934a-5490c1837f82",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

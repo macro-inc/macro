@@ -1,0 +1,54 @@
+apps/web/src/features/property/editors/popover/EntityEditor.tsx
+  s_4ab79a8a8ed333::t_0fd8ef24a3a16a 37,288-293
+  s_4ab79a8a8ed333::t_0b10a89e75413a 309,330,353-354,370,409-415,420-423,458,465
+  s_4ab79a8a8ed333::t_c96eb17bdb562a 529-534
+apps/web/src/features/property/editors/popover/EntityEditor.test.tsx
+  s_4ab79a8a8ed333::t_dd3aaf58a06117 691-693
+  s_4ab79a8a8ed333::t_6d8cc8b83f03be 241-258,353,674-690,694-698
+  s_4ab79a8a8ed333::t_69fe19875d5b8c 699-700
+apps/web/src/features/property/editor/saved-value-guard.test.tsx
+  s_4ab79a8a8ed333::t_dd3aaf58a06117 78
+apps/web/src/features/property/queries/agent-assignees.ts
+  s_4ab79a8a8ed333::t_dd3aaf58a06117 17,113
+  s_4ab79a8a8ed333::t_d9315242d0fed0 2-3,6,11-16,18,61-112,114-115
+  s_4ab79a8a8ed333::t_c96eb17bdb562a 5
+  s_4ab79a8a8ed333::t_251209828d5a0c 116
+apps/web/src/features/property/editors/selectors/types.ts
+  s_4ab79a8a8ed333::t_0b10a89e75413a 52-53
+apps/web/src/features/property/agent-assignee/agent-assignee.ts
+  s_4ab79a8a8ed333::t_c96eb17bdb562a 171-174
+  s_4ab79a8a8ed333::t_251209828d5a0c 200,221
+  s_4ab79a8a8ed333::t_23933b27cd0c84 3,169-170,175-199
+  s_4ab79a8a8ed333::t_dd3aaf58a06117 201-220
+apps/web/src/lib/i18n/locales/en/agent-assignee.ts
+  s_4ab79a8a8ed333::t_0b10a89e75413a 12-13
+apps/web/src/features/property/editors/selectors/PropertyEntitySelector.tsx
+  s_4ab79a8a8ed333::t_0b10a89e75413a 564-570
+apps/web/src/features/property/agent-assignee/agent-assignee.test.ts
+  s_4ab79a8a8ed333::t_dd3aaf58a06117 6,10-11,193-260
+  s_4ab79a8a8ed333::t_251209828d5a0c 261-262
+apps/web/src/features/property/agent-assignee/AgentPill.tsx
+  s_4ab79a8a8ed333::t_0b10a89e75413a 6,25,32,54-56,107-108,111-112
+apps/web/src/features/property/editor/entity-property-editor.tsx
+  s_4ab79a8a8ed333::t_0fd8ef24a3a16a 49,109
+apps/web/src/features/property/core/context.ts
+  s_4ab79a8a8ed333::t_0fd8ef24a3a16a 19-23
+docs/agent-guide/tasks.md
+  s_4ab79a8a8ed333::t_0b21e265f36ad7 1992-1997,2019-2022
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8b98c25b25405c2651e9614313953c04ada35848",
+  "prompts": {},
+  "sessions": {
+    "s_4ab79a8a8ed333": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f09acfa5-22ad-47ba-8d41-65ee253feed2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

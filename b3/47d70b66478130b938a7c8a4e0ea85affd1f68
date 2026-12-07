@@ -1,0 +1,19 @@
+docs/agent-guide/ai-chat.md
+  s_b59b0df5d455f4::t_ae76370632796c 17,19-24,31-32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b347d70b66478130b938a7c8a4e0ea85affd1f68",
+  "prompts": {},
+  "sessions": {
+    "s_b59b0df5d455f4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "70339a28-22c9-4b4d-9e39-10274768ad38",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

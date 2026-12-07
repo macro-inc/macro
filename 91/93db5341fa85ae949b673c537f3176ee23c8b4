@@ -1,0 +1,57 @@
+crates/agent_permissions/src/outbound/sdk_catalog.rs
+  s_e08c5f5236366b::t_1fb062d32cf51b 1-10,14-72
+  s_e08c5f5236366b::t_801ee1a8c3ca41 11-13
+services/document_storage_service/Cargo.toml
+  s_e08c5f5236366b::t_90e93dcf924504 51
+.github/workspace-dep-closures.json
+  s_e08c5f5236366b::t_801ee1a8c3ca41 1541,1557,6680
+crates/agent_permissions/src/outbound.rs
+  s_e08c5f5236366b::t_1fb062d32cf51b 1-2,7-8
+crates/agent_permissions/AGENTS.md
+  s_e08c5f5236366b::t_801ee1a8c3ca41 13-14,18-19
+crates/agent_permissions/Cargo.toml
+  s_e08c5f5236366b::t_1fb062d32cf51b 14-15,27
+crates/agent_permissions/src/domain/model/test.rs
+  s_e08c5f5236366b::t_fc1585b4f29437 12,14,96
+crates/agent_permissions/src/outbound/sdk_catalog/test.rs
+  s_e08c5f5236366b::t_90e93dcf924504 1,24
+  s_e08c5f5236366b::t_1fb062d32cf51b 2-3,7-23,25-35,44-64
+  s_e08c5f5236366b::t_801ee1a8c3ca41 4-6,36-43
+crates/agent_permissions/src/domain/model.rs
+  s_e08c5f5236366b::t_fc1585b4f29437 89,108,451-452
+  s_e08c5f5236366b::t_801ee1a8c3ca41 112
+services/document_storage_service/src/server.rs
+  s_e08c5f5236366b::t_90e93dcf924504 2986,2990
+crates/agent_permissions/src/domain/resolve/test.rs
+  s_e08c5f5236366b::t_fc1585b4f29437 14
+Cargo.lock
+  s_e08c5f5236366b::t_6dfd9755fb4073 1059
+apps/web/src/lib/service-clients/service-storage/generated/schemas/agentPermissionCatalogEntity.ts
+  s_e08c5f5236366b::t_e625860775c528 15-16
+apps/web/src/lib/service-clients/service-storage/generated/schemas/entityName.ts
+  s_e08c5f5236366b::t_431541c085a5d5 9
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_e08c5f5236366b::t_32460c15bc71c5 361,453,512,516,576,626,684
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_e08c5f5236366b::t_a2e5b4b55e2694 36447,36449-36452,52178
+packages/sdk/generated/storage/types.gen.ts
+  s_e08c5f5236366b::t_5746abb342b1e5 553-556,10985
+packages/sdk/specs/storage.json
+  s_e08c5f5236366b::t_c6881f306e80a6 36447,36449-36452,52178
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9193db5341fa85ae949b673c537f3176ee23c8b4",
+  "prompts": {},
+  "sessions": {
+    "s_e08c5f5236366b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e441cc8c-7cfd-4594-b8e9-266fc0a22f09",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

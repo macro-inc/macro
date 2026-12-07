@@ -1,0 +1,25 @@
+apps/web/src/features/block-agent/CHANNEL_BLOCK_NOTES.md
+  s_c8cd1a478013ea::t_46b15c9e4ef16c 113
+docs/agent-guide/channels.md
+  s_c8cd1a478013ea::t_46b15c9e4ef16c 1241-1259
+apps/web/src/lib/core/component/FindBarLive.tsx
+  s_c8cd1a478013ea::t_88a047c3193634 6
+apps/web/src/features/channel/Channel/create-channel-live-find.ts
+  s_c8cd1a478013ea::t_6a8529ec6b0c9a 79
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "00a9f877f71ba15d09a02a4035d1824d544ce089",
+  "prompts": {},
+  "sessions": {
+    "s_c8cd1a478013ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df0d5b27-ae9b-4ef7-9565-643645977787",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

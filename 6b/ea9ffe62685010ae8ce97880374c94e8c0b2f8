@@ -1,0 +1,22 @@
+apps/web/src/features/next-soup/actions/graphql-done-operation.test.ts
+  s_b04f63c1100ed3::t_b27dee108a4548 1,307-316
+  s_b04f63c1100ed3::t_8e7ae310c80c17 306,317-368
+apps/web/src/features/next-soup/actions/graphql-done-operation.ts
+  s_b04f63c1100ed3::t_b27dee108a4548 132-156,166-171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6bea9ffe62685010ae8ce97880374c94e8c0b2f8",
+  "prompts": {},
+  "sessions": {
+    "s_b04f63c1100ed3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "66c6b111-725f-4a31-8d65-74ead773f650",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

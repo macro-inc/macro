@@ -1,0 +1,21 @@
+apps/web/src/features/email-view/email-list-activation.ts
+  s_8be4d53e0af9c9::t_a21029be534182 4-5,9-10
+apps/web/src/features/email-view/email-list-activation.test.ts
+  s_8be4d53e0af9c9::t_bac8649fcf9cd6 18-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1a422d58d845ff0cd6dc4045259bfbbf9a58d9b6",
+  "prompts": {},
+  "sessions": {
+    "s_8be4d53e0af9c9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d23bcd6a-fa5a-4674-81ec-e294064d8390",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

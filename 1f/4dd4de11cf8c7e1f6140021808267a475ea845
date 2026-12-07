@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-05-pr14126-bound-duplicate-detection-per-create.md
+  s_dccfb89489780b::t_1160056e88f7de 2,51
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1f4dd4de11cf8c7e1f6140021808267a475ea845",
+  "prompts": {},
+  "sessions": {
+    "s_dccfb89489780b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5053a9cb-4b7b-4bb7-8e71-6053b7330396",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

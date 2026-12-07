@@ -1,0 +1,77 @@
+rules/ast-grep-tests/ts-connection-state-through-connectors-queries-test.yml
+  s_5a8c9fefc84322::t_bcd2cbe7bfa50e 13
+  s_35afbdf3ac3aaf::t_a733e3f00c1fba 16,18,22,28,30,38
+apps/marketing/src/features/setup/core/onboardingIntegrationCatalog.ts
+  s_5a8c9fefc84322::t_0e879be4b3db46 41
+rules/ast-grep/ts-connection-state-through-connectors-queries.yml
+  s_35afbdf3ac3aaf::t_a733e3f00c1fba 6,12,14-17,29,37,39,44,58
+apps/web/tests/email-e2e/ledger/waivers.tsv
+  s_35afbdf3ac3aaf::t_b5b9b7a59063cc 40
+rules/ast-grep-tests/tsx-connection-state-through-connectors-queries-test.yml
+  s_5a8c9fefc84322::t_bcd2cbe7bfa50e 13
+  s_35afbdf3ac3aaf::t_a733e3f00c1fba 16,18,22,28,30,38
+apps/marketing/README.md
+  s_5a8c9fefc84322::t_0e879be4b3db46 757-758
+apps/web/src/features/onboarding/browser-test/README.md
+  s_35afbdf3ac3aaf::t_fef081715cf3a3 51-53
+apps/web/src/features/onboarding/queries/tool-catalog.test.ts
+  s_35afbdf3ac3aaf::t_8af63ab2c2f22b 45-48,51
+apps/web/src/features/connector-import/browser-test/import.browser.e2e.ts
+  s_35afbdf3ac3aaf::t_b5b9b7a59063cc 47
+apps/web/src/features/onboarding/core/tools.ts
+  s_35afbdf3ac3aaf::t_8af63ab2c2f22b 31,38,40
+apps/web/src/lib/queries/agents/agents.ts
+  s_35afbdf3ac3aaf::t_b5b9b7a59063cc 31
+apps/web/src/features/onboarding/queries/tool-catalog.ts
+  s_35afbdf3ac3aaf::t_8af63ab2c2f22b 5-8,18-34
+packages/lexical-core/nodes/ConnectAppNode.ts
+  s_5a8c9fefc84322::t_0e879be4b3db46 29,38,67
+apps/web/src/features/settings/connections/integration-items.tsx
+  s_35afbdf3ac3aaf::t_ced1a74755ebb5 3,29
+  s_35afbdf3ac3aaf::t_fef081715cf3a3 200-201
+  s_8c0696bd26f944::t_88fd5e63b603ec 472
+rules/ast-grep/tsx-connection-state-through-connectors-queries.yml
+  s_35afbdf3ac3aaf::t_a733e3f00c1fba 6,12,14-17,29,37,39,44,58
+apps/web/src/features/agents-view/agents-view.css
+  s_35afbdf3ac3aaf::t_b5b9b7a59063cc 1297
+apps/web/src/features/connector-import/connector-import.tsx
+  s_35afbdf3ac3aaf::t_b5b9b7a59063cc 25,40-41
+apps/web/src/features/granola-connect/components/GranolaPromoChip.tsx
+  s_35afbdf3ac3aaf::t_8af63ab2c2f22b 1,5,20
+rules/ast-grep-tests/__snapshots__/ts-connection-state-through-connectors-queries-snapshot.yml
+  s_5a8c9fefc84322::t_253d02c8953e3f 4,6,9,14,17,34,36,39,101,103,105-107,110,112,114,117,120-122,125-126,129,150,152,155,158-160,163-164,167,169,171,174-175,178
+rules/ast-grep-tests/__snapshots__/tsx-connection-state-through-connectors-queries-snapshot.yml
+  s_5a8c9fefc84322::t_144a31d971c30e 4,6,9,14,17,34,36,39,101,103,105-107,110,112,114,117,120-122,125-126,129,150,152,155,158-160,163-164,167,169,171,174-175,178
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "457c0ea8c0a7c6b5ab2d7d9c4790e81fce3d37c4",
+  "prompts": {},
+  "sessions": {
+    "s_35afbdf3ac3aaf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8f3d4ff8-da4e-4e2d-831d-f239a5a385cf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_5a8c9fefc84322": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a1572837-f2d5-4e23-ace4-9143766f55eb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_8c0696bd26f944": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5183c3b3-4885-4fbe-882d-25d7b1739ea3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

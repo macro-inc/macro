@@ -1,0 +1,58 @@
+crates/project_templates/src/application.rs
+  s_e59b63420f6d1d::t_684408372bf2e8 8,13,15,66-68,472,494-505,507-508,514-516,518-519
+crates/project_templates/src/domain.rs
+  s_e59b63420f6d1d::t_cb29fc32ff5004 3,72-76
+crates/project_templates/src/capture.rs
+  s_e59b63420f6d1d::t_abc7b7d56d7503 7,102,149,181-191
+  s_e59b63420f6d1d::t_853b927ffebd04 101,218-219,229
+  s_e59b63420f6d1d::t_8ece67323d36e0 129,157-178
+  s_e59b63420f6d1d::t_16e53e176635da 179-180,192-193
+crates/project_templates/Cargo.toml
+  s_e59b63420f6d1d::t_cb29fc32ff5004 9
+  s_e59b63420f6d1d::t_8ece67323d36e0 28-30
+services/document_storage_service/src/service/project_templates.rs
+  s_e59b63420f6d1d::t_684408372bf2e8 86,97-104
+crates/project_templates/src/application/test.rs
+  s_e59b63420f6d1d::t_bbd9c68493942e 276-283
+  s_e59b63420f6d1d::t_09dab3dda30e05 220,234,410
+  s_e59b63420f6d1d::t_7464d9b6765ac8 176,186-219,221-233,235-275,284-409
+  s_e59b63420f6d1d::t_162f9c61494605 2
+crates/project_templates/src/capture/test.rs
+  s_e59b63420f6d1d::t_b160fc5306c342 91-92,97-105
+  s_e59b63420f6d1d::t_09dab3dda30e05 70,95
+  s_e59b63420f6d1d::t_8ece67323d36e0 36-69,71-90,93-94,96,106-108
+Cargo.lock
+  s_e59b63420f6d1d::t_b0e27b62a809ba 17559,17574
+apps/web/src/lib/service-clients/service-storage/generated/schemas/index.ts
+  s_e59b63420f6d1d::t_467198f11a0f7a 2166,3713
+apps/web/src/lib/service-clients/service-storage/generated/schemas/initiativePropertySnapshot.ts
+  s_e59b63420f6d1d::t_2dbadb5f2f3962 7,17-19
+apps/web/src/lib/service-clients/service-storage/generated/schemas/initiativePropertySnapshotAgent.ts
+  s_e59b63420f6d1d::t_25f5d94a2428b1 1-12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/pageInitiativesParams.ts
+  s_e59b63420f6d1d::t_d6e68e6959486b 35-38
+apps/web/src/lib/service-clients/service-storage/generated/schemas/starterTask.ts
+  s_e59b63420f6d1d::t_b6b1771b07198f 7,9,17-19
+apps/web/src/lib/service-clients/service-storage/generated/schemas/starterTaskAgent.ts
+  s_e59b63420f6d1d::t_429ebcbb56b856 1-12
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_e59b63420f6d1d::t_98640171805065 53892-53895,54012-54017,91851-91856,92529-92534,93440-93445,94097-94102,94776-94781,95438-95443
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_e59b63420f6d1d::t_9721fb78d362ac 24919-24927,61211-61214,78403-78406
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1249d605123d59fc5b4e6d8079cc2f9d3cf800fa",
+  "prompts": {},
+  "sessions": {
+    "s_e59b63420f6d1d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "535bd3c1-e2e4-4b7e-8423-53a90c4b797e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+apps/web/src/features/block-md/util/taskComposerProperties.test.ts
+  s_be904517fa7b0a::t_e51ebcadf19cf5 40,619-635
+  s_be904517fa7b0a::t_1b97196ea9c06e 636
+apps/web/src/features/task-composer/property-defaults.ts
+  s_be904517fa7b0a::t_cd4927a1f1e917 4-7,14
+apps/web/src/features/block-md/util/taskComposerProperties.ts
+  s_be904517fa7b0a::t_978a1e40ecf597 3
+  s_be904517fa7b0a::t_af23a0d1680cbe 78-82,86-87,91-96,98-105
+apps/web/src/features/property/editor/entity-property-editor.tsx
+  s_be904517fa7b0a::t_3a6fbcdbcdee67 99-101,198,206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "36c63d85100e62496ae688514890fdbcc17badc1",
+  "prompts": {},
+  "sessions": {
+    "s_be904517fa7b0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "920fb95a-0f01-4811-8def-4a16107d7371",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

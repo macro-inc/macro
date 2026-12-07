@@ -1,0 +1,398 @@
+crates/macro_db_client/migrations/20261202200347_call_recording_settings.sql
+  s_ab90966325849e::t_13b2d61b070444 1-4,8-10,12-18
+  s_ab90966325849e::t_da8443eacf6caa 20-24
+crates/call/src/outbound/pg_call_repo/test.rs
+  s_ab90966325849e::t_c499becf86afdf 260,3589-3590
+  s_ab90966325849e::t_8e7289e2a79070 5
+  s_ab90966325849e::t_87ccfa3f7fca98 6,158-167,202-209,563-572,618-627,3435-3439,3488-3492,3532-3536,3555-3559,3658-3664,3688-3694,3712-3716,3753-3757,3802-3806
+crates/call/src/domain/service/test/recording.rs
+  s_ab90966325849e::t_87ccfa3f7fca98 185,220,229-230,232,243,245,255-256,258,269-270,272,637
+  s_ab90966325849e::t_2bc0c2d7771c4f 101-103,105-106,108,110-148,152-184,186-188,191-198,201-204,206-217,219,223-225,228,235-238,242,248-251,261,686,731
+  s_820401866605d2::t_fe921874c0f63f 376,400,407,453,472,551,560,569,572-597,599-654,656,658-659,661,663-723
+  s_820401866605d2::t_1e670c78872c79 2,149-151,277-375,377-399,401-406,408-452,454-471,473-543,545-548,552-559,561-566,568,724-731
+crates/call/src/domain/models.rs
+  s_ab90966325849e::t_080a92b8716ab8 148-159,164-166,168-170,172-176,219
+  s_ab90966325849e::t_34d684caab4ff8 830-832
+  s_820401866605d2::t_c5f1c505eeae79 86-88
+  s_820401866605d2::t_99450f5d2f700d 145-147,183-192,203-208,213-242,833-835
+  s_820401866605d2::t_373bdfee6d4764 193-202
+crates/call/src/outbound/pg_call_repo/recording.rs
+  s_ab90966325849e::t_0e7e0e48374c10 1-15,17-31,33-35,37-40,42-51,76,84-89
+  s_f19f5ffbf39643::t_a2c42fbbea4ab9 52-53,55-61,63-75,77-83
+crates/call/src/outbound/pg_call_repo/team_share/test.rs
+  s_ab90966325849e::t_c499becf86afdf 948
+  s_ab90966325849e::t_87ccfa3f7fca98 22-24,343-352,377-384,555-564
+crates/call/src/domain/service/test/meeting_startup.rs
+  s_ab90966325849e::t_49bf1665762878 101,114,214
+  s_e87f320bdf3bbc::t_69bf2bbcc8e537 219,404-413,415-442
+  s_820401866605d2::t_96bda12328e72b 273
+crates/call/src/outbound/pg_call_repo/meetings/test.rs
+  s_ab90966325849e::t_c499becf86afdf 237
+  s_ab90966325849e::t_87ccfa3f7fca98 57-61,158-162,294-298,370-374
+crates/call/src/domain/ports.rs
+  s_ab90966325849e::t_2ce9facbe2de8b 937-948
+  s_ab90966325849e::t_ff96cc5df7978e 161,166,191-192,200,203-216,219-221
+  s_ab90966325849e::t_25be70d5efda7c 231
+  s_820401866605d2::t_fe921874c0f63f 36-41,217-218,222-230,370-372,917-924,929-931,953
+  s_820401866605d2::t_1eef35172a3df3 925-928,949-952,954-956
+crates/call/src/outbound/pg_call_repo.rs
+  s_ab90966325849e::t_87ccfa3f7fca98 39
+  s_ab90966325849e::t_68b63136963dfb 10,420,422,425-440,442-443,475,542-543,553
+  s_95ee0a38a80717::t_c2e3719623692a 1510,1635
+  s_820401866605d2::t_5973a10e8f36b3 1408,1511,1529,1636
+  s_820401866605d2::t_fe921874c0f63f 40-42
+  s_820401866605d2::t_fd27fb50d6a3bf 441,444-449,1122-1124,1127,1138
+crates/call/src/domain/service/channel_startup.rs
+  s_ab90966325849e::t_19352d21889cf2 4,17,37-42,44,49
+crates/call/src/outbound/pg_call_repo/meetings.rs
+  s_ab90966325849e::t_68b63136963dfb 248,284
+crates/call/src/domain/service/test.rs
+  s_ab90966325849e::t_de97a8d0a430b4 554-568,589-591,601-602
+  s_ab90966325849e::t_49bf1665762878 4244
+  s_ab90966325849e::t_2a06c73256fc30 536-540,542-543,1038
+  s_ab90966325849e::t_76cbf78251d04e 553,622
+  s_ab90966325849e::t_7ae822f8bcdbb7 4352
+  s_ab90966325849e::t_b0b14ab7a6507a 1912,3061
+  s_820401866605d2::t_fe921874c0f63f 41-43
+  s_820401866605d2::t_21b29731f36dd1 70-71,81,272-273,570-586,592,666-680,682,691
+  s_820401866605d2::t_96bda12328e72b 530-535,740
+  s_820401866605d2::t_6a9315262ccee0 1913,3062
+  s_820401866605d2::t_373bdfee6d4764 276-283,541,1306
+  s_820401866605d2::t_9e210501a77997 317-319,569
+crates/call/src/inbound/axum_router/recording_settings.rs
+  s_ab90966325849e::t_e283c23b0dcae0 1-70
+crates/call/src/inbound/axum_router.rs
+  s_ab90966325849e::t_e283c23b0dcae0 16-18,152,162-166
+  s_820401866605d2::t_e72d39f3dacc1f 19-21,153,249-251
+  s_820401866605d2::t_244e33a295cefb 252
+crates/call/src/domain/service/meetings.rs
+  s_ab90966325849e::t_19352d21889cf2 325,328,349,359-377
+  s_ab90966325849e::t_9a3d8e2802c07d 533,536
+  s_820401866605d2::t_fce01c48256438 513,566
+crates/call/src/domain/service/test/meeting_invites.rs
+  s_ab90966325849e::t_87ccfa3f7fca98 362
+services/document_storage_service/src/api/swagger.rs
+  s_ab90966325849e::t_efac1dfd98e77d 514-515,1270
+  s_820401866605d2::t_97051c311abbbd 516
+  s_820401866605d2::t_5c6c58f4fd7738 1271
+crates/call/src/domain/service.rs
+  s_ab90966325849e::t_19352d21889cf2 12,777-784,786-797,1047,1059,1087,1119
+  s_ab90966325849e::t_9a3d8e2802c07d 1149-1150,1154
+  s_820401866605d2::t_d1246a260d1f44 2216
+  s_820401866605d2::t_3895999a00230a 422-431
+  s_820401866605d2::t_fe921874c0f63f 62-67
+  s_820401866605d2::t_47b78b9bed967d 2207-2215,2217-2221
+  s_820401866605d2::t_231022230dcde4 798-805,1212,1464
+crates/call/src/domain/service/recording.rs
+  s_ab90966325849e::t_87ccfa3f7fca98 238
+  s_ab90966325849e::t_19352d21889cf2 1-6,10-39,46-48,50-54,190-192,205-219,222-225,237,239-240
+  s_820401866605d2::t_fe921874c0f63f 127-148,152-184,231
+  s_820401866605d2::t_9fafd8686ecd35 7-9,58,64-126,185-189,193-196,202-204,220-221,226-230,232-236,241-254
+.sqlx/query-2125098d6ec47db1a644b6e69256bf99ba1fcdd7e84eca76195264537a7370fa.json
+  s_e2d6609c3e16b5::t_f3275b68943442 43-45
+.sqlx/query-0563d4e2ef1fd1f49b45645360a6b383ccd5ff1a5c746743e9ac57981b875451.json
+  s_e2d6609c3e16b5::t_20d2e8258548c6 1-2,4-12,14-26,28
+.sqlx/query-f5c1b064590f0135c980ca1a2bd55a16b2a0ebad29a7d7821a1c91386d329360.json
+  s_e2d6609c3e16b5::t_a9d51b31f6278d 43-45
+crates/call/src/domain/service/test/channel_startup.rs
+  s_6a0da74a55e580::t_c389a1e463bd73 274
+  s_820401866605d2::t_96bda12328e72b 156
+  s_779a7ce52e549b::t_02004808eeeabd 249-250,255-258
+crates/call/src/inbound/axum_router/test.rs
+  s_e2d6609c3e16b5::t_2c0764cc1ab620 1024-1036,1038-1048,1050-1088,1090-1111
+  s_ab90966325849e::t_b0b14ab7a6507a 921
+  s_820401866605d2::t_fe921874c0f63f 1141-1143,1152-1153,1155-1187
+  s_820401866605d2::t_6a9315262ccee0 497,554,922
+  s_820401866605d2::t_8e943ea516cbc3 1112-1140,1144-1151,1154,1188-1209
+crates/call/src/outbound/pg_call_repo/recording/test.rs
+  s_0d22bad3818b04::t_87348f3023b5ac 1-9,11,13,15,17-22,24-32,34-36,38-40,42-68,70-73,79-80,82-83,91-92,103-129,131-135,255,264-265
+  s_0d22bad3818b04::t_04e4890b42147e 84-90,93-102
+  s_820401866605d2::t_fe921874c0f63f 12,137,179-231,236,252
+  s_820401866605d2::t_373bdfee6d4764 74-75,77,81
+  s_820401866605d2::t_084b134ec430ba 10,138-178,232-235,237-251,253-254,256-263
+packages/sdk/generated/storage/sdk.gen.ts
+  s_ab90966325849e::t_d97a02ef5e2421 837-858
+  s_9e1901944bc97e::t_5cf89905fb9f5f 5,763-771
+packages/sdk/generated/storage/types.gen.ts
+  s_ab90966325849e::t_79d88dcaac4ac7 2943-2948,2949-2953,2960-2961,3010,3013,28166-28206
+  s_ab90966325849e::t_fc0908d97042c7 2746-2749
+  s_ab90966325849e::t_0702654c656a71 2745
+  s_820401866605d2::t_9504852469d63b 2954,2958,2960-2961,3006,3008
+  s_9e1901944bc97e::t_d066b04877f5e4 2761-2765,2962-2976,2991-2995,27988-28024
+packages/sdk/specs/storage.json
+  s_ab90966325849e::t_1080518128180e 4348-4443,37418-37420,37422,37423-37425,37430-37432,37464,37493,37495
+  s_ab90966325849e::t_fc0908d97042c7 37070,37134-37136
+  s_ab90966325849e::t_a1e132bd72e83b 37137
+  s_820401866605d2::t_8882bc413097e4 37426,37430-37432
+  s_9e1901944bc97e::t_f9c1bcb91f9e94 3983-4063,37147-37151,37433-37449,37466-37467,37475-37478
+packages/sdk/src/coverage/skipped.ts
+  s_ab90966325849e::t_004f0c4d199452 370-373
+  s_e8e6e59ad6889f::t_c18f51cd067038 374-376
+apps/web/src/features/call-settings/components/recording-settings.test.tsx
+  s_ab90966325849e::t_670e2ac21b5e56 1-28,30-33,39,41-44,46,50-51,54-55,61,63-64,66-68
+  s_ab90966325849e::t_87ccfa3f7fca98 35-36,38,57-58,60
+apps/web/src/lib/i18n/locales/en/calls.ts
+  s_ab90966325849e::t_4cf26849bf3204 223-229,235-236,238
+  s_ab90966325849e::t_ef267775cf5885 156-157
+apps/web/src/features/channel/Call/CallContext.tsx
+  s_ab90966325849e::t_9bf27a66659c9a 1873-1874,1879-1880
+  s_ab90966325849e::t_fc654df932d0ed 1557
+apps/web/src/features/call-settings/browser-test/call-recording.browser.e2e.ts
+  s_ab90966325849e::t_a92d3f2de5d092 161,163-164
+  s_ab90966325849e::t_42006e7fdcb8cd 74-81,93,95,121,127-128,141-142,154,176,212
+  s_ab90966325849e::t_d312c861c7ee4e 109,111
+  s_ab90966325849e::t_45c87a830c10d3 1-9,11-14,17-19,21-22,24-56,59-73,82-83,88,90-92,94,98-99,103-105,108,112-114,117-120,123-126,129-140,143-145,151-152,155-157,159,167,170-171,173-174,177-178,183,201,203-204,213-215,218-219
+apps/web/src/features/call-settings/browser-test/playwright.config.ts
+  s_ab90966325849e::t_45a44cdcd84028 1-10,12-48
+  s_ab90966325849e::t_42006e7fdcb8cd 11
+crates/call/AGENTS.md
+  s_ab90966325849e::t_16d1cb11005c3a 35,114-118
+  s_820401866605d2::t_0b021f685b97c8 119-123
+docs/agent-guide/settings.md
+  s_ab90966325849e::t_16d1cb11005c3a 209-212,223-225
+apps/web/src/features/call-settings/browser-test/vite.config.ts
+  s_ab90966325849e::t_d312c861c7ee4e 10
+  s_ab90966325849e::t_45a44cdcd84028 1-9,11-33
+apps/web/src/lib/core/constant/SettingsState.tsx
+  s_ab90966325849e::t_b4a70815938a93 17
+apps/web/src/features/call-settings/browser-test/fixture.tsx
+  s_ab90966325849e::t_d312c861c7ee4e 113-116
+  s_ab90966325849e::t_45a44cdcd84028 1-14,18-21,23,26-42,44-45,49-51,54,67-73,75-80,100,101-112,117-127
+apps/web/src/features/settings/SettingsTabContent.tsx
+  s_ab90966325849e::t_faaab25141ebe3 6,62-63
+  s_ab90966325849e::t_b46aec8126d051 64
+apps/web/AGENTS.md
+  s_ab90966325849e::t_16d1cb11005c3a 509-510
+apps/web/src/features/call-settings/browser-test/index.html
+  s_ab90966325849e::t_45a44cdcd84028 1
+apps/web/src/lib/service-clients/service-call/client.ts
+  s_ab90966325849e::t_711f3a0c7752da 9,28,330-350
+  s_ab90966325849e::t_5ca9ee20189f9f 351
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_ab90966325849e::t_b4a70815938a93 171-177,179-180
+  s_ab90966325849e::t_ef5d8c745dc82f 178
+docs/agent-guide/calls.md
+  s_ab90966325849e::t_16d1cb11005c3a 780-786,798-800,870
+  s_ab90966325849e::t_27244c7f823efa 787-789
+  s_820401866605d2::t_0b021f685b97c8 841-845,848-858,864-866,868-870
+apps/web/src/lib/core/constant/settingsTabsConfig.test.ts
+  s_ab90966325849e::t_e9cca561baeb12 57
+apps/web/src/lib/i18n/locales/en/settings-nav.ts
+  s_ab90966325849e::t_b4a70815938a93 15
+apps/web/src/lib/core/constant/settingsTabsAvailability.test.ts
+  s_ab90966325849e::t_4cf26849bf3204 166-181
+apps/web/src/lib/queries/call/keys.ts
+  s_ab90966325849e::t_4cf26849bf3204 10-12,52-58
+apps/web/src/lib/core/constant/settingsTabsConfig.tsx
+  s_ab90966325849e::t_7cec82498216fc 1
+  s_ab90966325849e::t_b4a70815938a93 19,36-40,192-196,378,429,443-444
+apps/web/src/features/call-settings/call-settings.tsx
+  s_e2d6609c3e16b5::t_150ff34731b49e 1-42
+apps/web/src/features/call-settings/components/recording-settings.tsx
+  s_e2d6609c3e16b5::t_9a526cc2cec358 1-13,17-67,69-70,73-77,79,81,84-92
+apps/web/src/lib/queries/call/recording-settings.ts
+  s_e2d6609c3e16b5::t_bcb68fa881faac 1-75
+apps/web/src/lib/service-clients/service-storage/generated/schemas/callRecordingSettings.ts
+  s_ab90966325849e::t_9ee3f08bc19fe9 1-13,14-16,21
+apps/web/src/lib/service-clients/service-storage/generated/schemas/index.ts
+  s_ab90966325849e::t_b311f7ffa7cbef 392
+  s_820401866605d2::t_632f7a57804019 393,410
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_ab90966325849e::t_4691b3b8f5f8a2 4165-4166,4168,4477-4478,4480,5088-5089,5091,5347-5351,5353-5354,5356,5358-5359,5361-5372,5374-5375,5377,5379-5380,5382-5389,5391-5392,5394,5396-5397,5399-5404,5433-5434,5436,5493-5494,5496
+  s_ab90966325849e::t_476bf326efa044 4805-4809
+  s_820401866605d2::t_6a3721b47763f3 4159-4160,4162,4471-4472,4474,5082-5083,5085,5427-5428,5430,5487-5488,5490
+  s_9e1901944bc97e::t_dabc9e7ffde62c 4149-4153,4461-4465,4822-4827,5072-5076,5224-5243,5417-5421,5477-5481
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_ab90966325849e::t_f78b697ca49b8a 4348-4443,37418-37420,37422,37423-37425,37430-37432,37464,37493,37495
+  s_ab90966325849e::t_c37cd925ca18f3 37070,37134-37137
+  s_820401866605d2::t_e5ef064c6ff2d7 37426,37430-37432
+  s_9e1901944bc97e::t_c2fa2b80e2677d 3983-4063,37147-37151,37433-37449,37466-37467,37475-37478
+crates/call/src/domain/service/test/join.rs
+  s_ab90966325849e::t_7ae822f8bcdbb7 91,120
+apps/web/src/features/block-call/component/CallRecording/CallRecordingBody.tsx
+  s_ab90966325849e::t_ef267775cf5885 373-377
+apps/web/src/features/block-call/queries/recording-download.test.ts
+  s_ab90966325849e::t_07b4caccbe35fe 18
+crates/scheduled_action/src/outbound/event_content/test.rs
+  s_ab90966325849e::t_b0b14ab7a6507a 376
+  s_820401866605d2::t_28419b6e9edc54 377
+crates/scheduled_action/src/outbound/event_content/routine_event/test.rs
+  s_ab90966325849e::t_b0b14ab7a6507a 98
+  s_820401866605d2::t_28419b6e9edc54 99
+crates/models_soup/src/call_record/test.rs
+  s_ab90966325849e::t_b0b14ab7a6507a 48
+  s_820401866605d2::t_28419b6e9edc54 49
+apps/web/src/features/block-call/component/CallTranscript.tsx
+  s_ab90966325849e::t_07b4caccbe35fe 103
+  s_ab90966325849e::t_ef267775cf5885 38-39,102,104
+crates/soup/src/domain/service/tests.rs
+  s_ab90966325849e::t_b0b14ab7a6507a 276
+  s_820401866605d2::t_28419b6e9edc54 277
+apps/web/src/features/block-call/views/CallDetailView.test.tsx
+  s_ab90966325849e::t_07b4caccbe35fe 21
+apps/web/src/lib/queries/call/call.test.ts
+  s_ab90966325849e::t_07b4caccbe35fe 124,155,190,266,287
+.sqlx/query-4538b3104c676e8ce90e65c804574f1ce549018e60ddfb965650bb6d31e0dc6e.json
+  s_ab90966325849e::t_3024248c886880 53-57,109
+  s_820401866605d2::t_1f8f0b71329497 3,58-62,67,72,77,110,117
+.sqlx/query-42defc46b47a17f8a17b0d385b2c2f925483f133eb882e3b776dc65dd00c8ad7.json
+  s_ab90966325849e::t_139b0769ba608d 63-67,121
+  s_820401866605d2::t_13f3f1e029510c 3,68-72,77,82,87,124,129
+.sqlx/query-6063c52702b673809ec5290ba7dd37af2340fd5d68ca72bf70ad8c2f5dfe46d7.json
+  s_ab90966325849e::t_7e92d6699d4b42 22
+  s_820401866605d2::t_5b58de38d43502 3,23-24,29
+.sqlx/query-e5f0bb169b3a4477a52b2a988671e4c4106a92efe47262ebe19ff682cda5c7eb.json
+  s_ab90966325849e::t_aeb5db73e4e811 63-67,159
+  s_820401866605d2::t_011c5a8d7686f7 3,68-72,77,82,87,104,109,114,119,160,168
+.sqlx/query-9d154f037effdd65659a93cae6c99e565e782c32883491f7822c90c0b284aa05.json
+  s_ab90966325849e::t_9a7593ff88075c 53-57,100
+  s_820401866605d2::t_5ea4d0f0450ad0 3,58-62,67,72,77,98,105
+apps/web/src/lib/service-clients/service-storage/generated/schemas/callRecord.ts
+  s_ab90966325849e::t_2673831f157163 60-62
+  s_820401866605d2::t_ea5a319841640d 19,70-72
+crates/call/src/outbound/pg_call_repo/call_list.rs
+  s_95ee0a38a80717::t_7c346d4d0b316d 140
+  s_820401866605d2::t_5973a10e8f36b3 141
+crates/call/src/outbound/pg_call_repo/call_list/page.sql
+  s_95ee0a38a80717::t_13edea82918e08 205
+  s_820401866605d2::t_5973a10e8f36b3 84,94,106,206
+crates/call/src/outbound/pg_call_repo/imported.rs
+  s_95ee0a38a80717::t_19073d7558cf6a 162
+  s_820401866605d2::t_5973a10e8f36b3 163
+crates/call/src/outbound/pg_call_repo/lifecycle.rs
+  s_95ee0a38a80717::t_8fa0792c96a5a3 102
+  s_820401866605d2::t_00fc2a7c565ad8 21,73,84-85,103,249
+services/agent_harness_service/src/code_mode/test.rs
+  s_ab90966325849e::t_6f1ead9361e7bb 413-415
+  s_e8e6e59ad6889f::t_a5724ef6e437af 416-418
+crates/call/src/outbound/livekit_rtc_client/test.rs
+  s_820401866605d2::t_fe921874c0f63f 280-287
+  s_820401866605d2::t_b2f76584bdec80 277-279,288-326
+crates/call/src/outbound/livekit_rtc_client.rs
+  s_820401866605d2::t_fe921874c0f63f 21-23,506-511,532-575
+  s_820401866605d2::t_07a053b4280da9 9-10,576-589,681-718
+crates/call/src/inbound/axum_router/stop_recording.rs
+  s_820401866605d2::t_e72d39f3dacc1f 1-46
+.sqlx/query-10b4355dd715ea513b66f2f98d015bca85e6a7c229526b93be094813a94d8554.json
+  s_820401866605d2::t_b9382e76bad214 1-28
+.sqlx/query-8b4304587d6af2c3393b761631201ecf262b760f3418b1b604d62e19561dd7e1.json
+  s_820401866605d2::t_f8cf8268d0a3f5 3,14
+.sqlx/query-b5b1d85c085b38c85999528ae8968223241dff1f79ca0094283c9adcd9c2d014.json
+  s_820401866605d2::t_e87b5cf58e8776 1-15
+crates/ai_tools/src/tool_context.rs
+  s_1791d505bae636::t_73a1ba990c5733 1165-1172
+crates/macro_db_client/migrations/20261202200753_call_recording_stopped.sql
+  s_820401866605d2::t_d18de90c535e01 1-11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/callRecordRecordingStoppedAt.ts
+  s_820401866605d2::t_64c646310fd8bd 1-12
+apps/web/src/lib/service-clients/service-storage/generated/schemas/callRecordingStopped.ts
+  s_820401866605d2::t_ca09faca12c3dd 1-17
+apps/web/src/lib/service-clients/service-storage/generated/schemas/callTokenResponse.ts
+  s_9e1901944bc97e::t_7be72ff775cf3d 16-18
+packages/sdk/generated/storage/index.ts
+  s_9e1901944bc97e::t_8d9195df43d508 4
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0a463d6eafda844afc5fe2c56b3900a68103bde7",
+  "prompts": {},
+  "sessions": {
+    "s_0d22bad3818b04": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8e379f16-06e5-4b38-9411-a3163cf56fbd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_1791d505bae636": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "34d8732b-63c6-4de5-b8a2-16459a246859",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_6a0da74a55e580": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0f477ea5-cace-44a1-81d5-784354fa318b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_779a7ce52e549b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "efe018bc-20c8-4bd1-b1c0-bc81eaccef6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_820401866605d2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "628244f9-b11c-4d31-ba72-0857d7cd6783",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_95ee0a38a80717": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1fd1c0bd-575e-4ef8-82bd-70fcf788a172",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_9e1901944bc97e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "801120d2-756f-4afe-901a-ab8f06dd802e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ab90966325849e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0c1c06c8-5776-4c79-aa6f-a96a7ef234da",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e2d6609c3e16b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2b152770-060a-47ad-bcb2-722db37ff213",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e87f320bdf3bbc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "79ca911d-d631-4ce2-b3f1-6f1fe64d05fd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e8e6e59ad6889f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a36cda9-0661-45b6-8614-0c7cf9ddc2d6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f19f5ffbf39643": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0a2b57be-9904-46e9-88d3-6c9b0aafc3a4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

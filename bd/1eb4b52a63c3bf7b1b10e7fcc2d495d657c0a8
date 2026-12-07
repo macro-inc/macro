@@ -1,0 +1,19 @@
+crates/connector/connector/cli/AGENTS.md
+  s_6b5a95a12a273f::t_e57a429cc08847 28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bd1eb4b52a63c3bf7b1b10e7fcc2d495d657c0a8",
+  "prompts": {},
+  "sessions": {
+    "s_6b5a95a12a273f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d4b8f81b-57bd-4bc0-b9ac-04c334e8a002",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

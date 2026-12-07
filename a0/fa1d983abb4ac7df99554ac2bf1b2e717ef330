@@ -1,0 +1,21 @@
+crates/call/AGENTS.md
+  s_931fae5e9af16d::t_3586f5f9a0058e 38-42,138-151
+docs/agent-guide/calls.md
+  s_931fae5e9af16d::t_3586f5f9a0058e 986-1015
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a0fa1d983abb4ac7df99554ac2bf1b2e717ef330",
+  "prompts": {},
+  "sessions": {
+    "s_931fae5e9af16d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0afa8e06-672e-4aa7-80f8-3618e4de7242",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

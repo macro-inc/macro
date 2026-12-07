@@ -1,0 +1,21 @@
+crates/agent_code_mode/src/inbound/toolset.rs
+  s_45fe5e43febbc1::t_d30c7077fdca52 430-439,473-495,497-523
+  s_45fe5e43febbc1::t_55df7fb6a48031 496
+  s_45fe5e43febbc1::t_3e838f68477e96 524-525
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0dec4af6491e2f61a82c588ec05bee0a0a3a1a53",
+  "prompts": {},
+  "sessions": {
+    "s_45fe5e43febbc1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a41c6487-b3ab-49f5-bcb5-6c615edee6d5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

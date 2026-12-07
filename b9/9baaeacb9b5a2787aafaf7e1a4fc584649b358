@@ -1,0 +1,29 @@
+infra/stacks/connector-service/index.ts
+  s_a46fde26f1bafa::t_f83c57dfa7a70e 105
+infra/stacks/connector-service/edge.test.ts
+  s_a46fde26f1bafa::t_f83c57dfa7a70e 31-34,41-43,101-105,138-140,202-204,208-210,216-218,225-227,235-240,248-250,260-262,280-283,287-291,299-301,306-307,314-315,323-324,326-330,337-342,352-355,357-359,361-363,367-371,374-379,391-393,422-428
+infra/stacks/connector-service/settings.test.ts
+  s_a46fde26f1bafa::t_f83c57dfa7a70e 4,8-11
+infra/stacks/connector-service/public-edge.ts
+  s_a46fde26f1bafa::t_f83c57dfa7a70e 61,177-178,256-260,279-282,318-320
+infra/stacks/connector-service/private-api.ts
+  s_a46fde26f1bafa::t_f83c57dfa7a70e 140-151
+infra/stacks/connector-service/service.ts
+  s_a46fde26f1bafa::t_f83c57dfa7a70e 88-91,482-490
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b99baaeacb9b5a2787aafaf7e1a4fc584649b358",
+  "prompts": {},
+  "sessions": {
+    "s_a46fde26f1bafa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41ecdfdb-55b7-45ae-943b-1f15f219fbc7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

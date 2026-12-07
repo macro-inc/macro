@@ -1,0 +1,59 @@
+services/connect_service/src/main.rs
+  s_74d075f7708eb7::t_e22ea4cc11ea33 2068-2075,2091-2093
+services/connect_service/src/outbound/slack_home_store/test.rs
+  s_74d075f7708eb7::t_515bdf87a4020b 1-182
+services/connect_service/src/outbound.rs
+  s_74d075f7708eb7::t_515bdf87a4020b 37
+services/connect_service/src/slack_home/test.rs
+  s_74d075f7708eb7::t_e22ea4cc11ea33 24,31,104-106
+services/connect_service/src/outbound/admin_store.rs
+  s_74d075f7708eb7::t_704ff7b1e649a7 469
+  s_74d075f7708eb7::t_f5e59eb8b180e5 462
+  s_74d075f7708eb7::t_873178975fb876 8-18,21-25,29-32,36-39,43-47,49-51,56-62,68-117,120-144,148,412,536
+  s_74d075f7708eb7::t_2baeaa438182e2 161,194,231,283,296,308,324,339,356,381,405,437-461,463-468,470-535
+services/connect_service/src/slack_home/models.rs
+  s_74d075f7708eb7::t_515bdf87a4020b 1-36
+services/connect_service/src/mcp/api_connector/test.rs
+  s_74d075f7708eb7::t_e22ea4cc11ea33 1605-1607
+services/connect_service/src/slack_home.rs
+  s_74d075f7708eb7::t_515bdf87a4020b 37,40,55-84,134,144-145,150,154,162,238-239,349
+  s_74d075f7708eb7::t_e22ea4cc11ea33 146-149
+services/connect_service/src/outbound/slack_home_store.rs
+  s_74d075f7708eb7::t_515bdf87a4020b 1-171,173-204,206-257
+  s_74d075f7708eb7::t_e22ea4cc11ea33 172,205
+services/connect_service/src/slack_home/view/test.rs
+  s_74d075f7708eb7::t_aad080310a52a8 6
+services/connect_service/src/slack_home/view.rs
+  s_74d075f7708eb7::t_aad080310a52a8 8
+services/connect_service/src/admin/projections.rs
+  s_74d075f7708eb7::t_2baeaa438182e2 7
+services/connect_service/src/admin.rs
+  s_74d075f7708eb7::t_2baeaa438182e2 31-33,35-36,71,80,86,152,723
+  s_74d075f7708eb7::t_e22ea4cc11ea33 456
+services/connect_service/src/admin/ports.rs
+  s_74d075f7708eb7::t_2baeaa438182e2 1-4,7-30,32-50
+  s_74d075f7708eb7::t_e22ea4cc11ea33 5-6
+  s_74d075f7708eb7::t_f5e59eb8b180e5 31
+services/connect_service/src/admin/models.rs
+  s_74d075f7708eb7::t_873178975fb876 1-58
+services/connect_service/src/admin/test.rs
+  s_74d075f7708eb7::t_0b967b2bfd6ba4 121
+  s_74d075f7708eb7::t_e22ea4cc11ea33 23-26,28,1311
+  s_74d075f7708eb7::t_704ff7b1e649a7 663,672,1310
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "571505c54864e70f74df91c90c402dee12ef137b",
+  "prompts": {},
+  "sessions": {
+    "s_74d075f7708eb7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "224e0143-2bbd-496c-87ba-b5cb9dab675f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+apps/web/src/features/call-settings/browser-test/preview-service.ts
+  s_2bd55908c4edba::t_3be4b47f0fa01d 1-63
+apps/web/src/features/call-settings/browser-test/fixture.tsx
+  s_820401866605d2::t_201e05e7027942 22,24-25,43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "73e2ececcdf778ea0b9ceccda415b2308fa0dd2b",
+  "prompts": {},
+  "sessions": {
+    "s_2bd55908c4edba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "db5ea08f-f96b-4741-9b5b-cd5851b2a78b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_820401866605d2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "628244f9-b11c-4d31-ba72-0857d7cd6783",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

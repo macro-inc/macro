@@ -1,0 +1,71 @@
+apps/web/src/features/channel/Channel/create-channel-hotkeys.ts
+  s_c8cd1a478013ea::t_974a676d3de17d 25-28,257-266
+  s_c8cd1a478013ea::t_eeed55f40b6626 267-269
+apps/web/src/lib/i18n/locales/en.ts
+  s_c8cd1a478013ea::t_f7643f36281a0b 36,120
+apps/web/src/lib/core/component/FindBarLive.test.tsx
+  s_c8cd1a478013ea::t_a4e1f6ffdb6150 1-67
+apps/web/src/lib/core/component/find-highlights.test.ts
+  s_c8cd1a478013ea::t_a0c8cd695c63e8 1-61,64-71,75-80,82,85-89
+  s_c8cd1a478013ea::t_e0948271c67f18 62-63,81,83-84
+  s_c8cd1a478013ea::t_cec7ae38b1f8d3 72-74
+apps/web/src/lib/core/component/createFindBarController.ts
+  s_c8cd1a478013ea::t_e3de46bef25bb4 261-262,311-317,324
+  s_c8cd1a478013ea::t_361bb1ef6b39eb 352-354
+  s_c8cd1a478013ea::t_5ee08b3e412ac6 5,256-260,263-310,318-323,325-351,355-415
+  s_c8cd1a478013ea::t_011aa8590c9c27 416
+apps/web/src/lib/i18n/locales/en/find-bar.ts
+  s_c8cd1a478013ea::t_f7643f36281a0b 1-8,12
+  s_c8cd1a478013ea::t_9dfe52b0c761ed 9-11
+apps/web/src/features/next-soup/core/search-operator-filters.ts
+  s_c8cd1a478013ea::t_075c2fa82dad67 715-727
+apps/web/src/index.css
+  s_c8cd1a478013ea::t_1078ea3c770eb1 2013-2019,2021
+  s_c8cd1a478013ea::t_731755a15c72bd 2020
+apps/web/src/features/channel/Channel/channel-find-matches.test.ts
+  s_c8cd1a478013ea::t_cec7ae38b1f8d3 12-13,17-21,38-42,99-101
+  s_c8cd1a478013ea::t_4a60e5ee78807c 94
+  s_c8cd1a478013ea::t_a0c8cd695c63e8 1-11,14-16,22-37,43-93,95-98,102-159
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_c8cd1a478013ea::t_9aa2662bd03ae4 180-190
+apps/web/src/features/channel/Channel/tests/create-channel-live-find.test.ts
+  s_c8cd1a478013ea::t_42ad435728ae48 1-8,10-21,34-81,83-103,110-157,163-192,198-226
+  s_c8cd1a478013ea::t_d99978ac21e348 9,22-33,82
+  s_c8cd1a478013ea::t_cec7ae38b1f8d3 104-109,158-162,193-197
+apps/web/src/lib/core/component/find-highlights.ts
+  s_c8cd1a478013ea::t_36f29c83921f26 1-89,91,93-189
+  s_c8cd1a478013ea::t_e0948271c67f18 90,92
+apps/web/src/features/channel/Channel/channel-find-matches.ts
+  s_c8cd1a478013ea::t_3b38ea605f7dc4 1-120
+apps/web/src/features/channel/Channel/Channel.tsx
+  s_c8cd1a478013ea::t_1078ea3c770eb1 1081
+  s_c8cd1a478013ea::t_90feb51ea4e44a 13-15,23,59-63,66,398,799-834,921-924,1034,1062-1067,1077,1083-1109,1442
+  s_c8cd1a478013ea::t_cec7ae38b1f8d3 159,1298-1299
+  s_c8cd1a478013ea::t_94befc6cbd2628 1300
+apps/web/src/lib/core/hotkey/tokens.ts
+  s_c8cd1a478013ea::t_974a676d3de17d 374
+apps/web/src/lib/core/component/FindBarLive.tsx
+  s_c8cd1a478013ea::t_ecf6a80c45c6e2 1-100
+apps/web/src/features/channel/Channel/create-channel-live-find.ts
+  s_c8cd1a478013ea::t_59cf230a6369c1 1-21,23-53,65-83,87,89-102,104-165,167-173,178-179,181-208,216-217,219-249,251-291,293-296,307,336-358,360-366,368-370,380-495
+  s_c8cd1a478013ea::t_d99978ac21e348 22,54-64,88,103,166
+  s_c8cd1a478013ea::t_736bdb4748b6f8 174-177,180,209-215,218,250,292,297-306,308-313,319-322,328-335,367,371-379
+  s_c8cd1a478013ea::t_cec7ae38b1f8d3 84-86,314-318,323-327
+  s_c8cd1a478013ea::t_f51c32c61772c3 359
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4591b3d41f2734b5bcff83f8a6e15234ea926866",
+  "prompts": {},
+  "sessions": {
+    "s_c8cd1a478013ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df0d5b27-ae9b-4ef7-9565-643645977787",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

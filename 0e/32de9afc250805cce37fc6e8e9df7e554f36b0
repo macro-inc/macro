@@ -1,0 +1,19 @@
+crates/macro_tower_layers/src/lib.rs
+  s_3250dacfb2a327::t_d3499ae39c701a 159-160
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0e32de9afc250805cce37fc6e8e9df7e554f36b0",
+  "prompts": {},
+  "sessions": {
+    "s_3250dacfb2a327": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "190b09a3-cdfb-472f-acdc-d1ec77c9f4ea",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

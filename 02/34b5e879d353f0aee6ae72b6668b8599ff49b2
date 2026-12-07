@@ -1,0 +1,28 @@
+packages/model-engine/src/core/gltf/positions.ts
+  s_c332e0c98236d1::t_2f69f840f0f171 1-154,156-161,163-167
+  s_c332e0c98236d1::t_1e91f853399a54 155,162
+packages/model-engine/src/core/gltf/index.ts
+  s_c332e0c98236d1::t_1e91f853399a54 10
+packages/model-engine/src/worker/prepare.ts
+  s_c332e0c98236d1::t_1e91f853399a54 14,94-101,151-153
+packages/model-engine/tests/gltf-positions.test.ts
+  s_c332e0c98236d1::t_67ee9b3af31a82 1-17,19-73,75-123
+  s_c332e0c98236d1::t_39dfc0621fc0b9 74
+  s_c332e0c98236d1::t_b76cf358731d5b 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0234b5e879d353f0aee6ae72b6668b8599ff49b2",
+  "prompts": {},
+  "sessions": {
+    "s_c332e0c98236d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74f6c33c-6f60-4398-aa63-46936bb89b64",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

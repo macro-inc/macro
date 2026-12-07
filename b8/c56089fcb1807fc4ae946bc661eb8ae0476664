@@ -1,0 +1,35 @@
+packages/teammate/skills/versions.json
+  s_db833fdcd55c4b::t_53224fc2728523 8
+packages/teammate/behavior/prompt/charter/owner.md
+  s_db833fdcd55c4b::t_f1830259abd6e4 21-23
+packages/teammate/eval/fixtures/browser.ts
+  s_db833fdcd55c4b::t_579e39032674fd 27
+  s_db833fdcd55c4b::t_f1830259abd6e4 29-30,33-34,36-37,44-54
+  s_db833fdcd55c4b::t_4fe38bb0987af4 28
+packages/teammate/behavior/capabilities/jobs/digest.ts
+  s_db833fdcd55c4b::t_f1830259abd6e4 490-492,494-501
+packages/teammate/skills/sign-up/guidance.md
+  s_db833fdcd55c4b::t_f1830259abd6e4 7
+packages/teammate/behavior/capabilities/later/test/later.test.ts
+  s_db833fdcd55c4b::t_579e39032674fd 746-801
+packages/starter-agent/test/__snapshots__/template.test.ts.snap
+  s_db833fdcd55c4b::t_2399af1629badd 509-511
+packages/teammate/behavior/prompt/test/__snapshots__/prompts.test.ts.snap
+  s_db833fdcd55c4b::t_92475ab97839ff 1145-1147
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b8c56089fcb1807fc4ae946bc661eb8ae0476664",
+  "prompts": {},
+  "sessions": {
+    "s_db833fdcd55c4b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19d57117-7557-49c1-b28a-1ae78869adc1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

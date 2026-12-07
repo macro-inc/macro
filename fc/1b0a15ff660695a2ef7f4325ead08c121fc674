@@ -1,0 +1,19 @@
+apps/web/src/features/channel/Channel/find-browser-test/find.browser.e2e.ts
+  s_210ad5ea55aad5::t_35572d7b2a0e9d 739-740,744-747
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fc1b0a15ff660695a2ef7f4325ead08c121fc674",
+  "prompts": {},
+  "sessions": {
+    "s_210ad5ea55aad5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0ae08915-fd7e-42b9-b81e-59743187a811",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

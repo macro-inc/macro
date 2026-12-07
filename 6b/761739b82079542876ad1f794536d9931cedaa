@@ -1,0 +1,48 @@
+apps/web/src/features/teammate-sidebar/components/people-labels.ts
+  s_48ddb7cd85570d::t_6ab0f675b86241 1-109
+apps/web/src/features/teammate-sidebar/views/mobile/person-menu.tsx
+  s_48ddb7cd85570d::t_da0f2941930594 11-12,18,21
+  s_48ddb7cd85570d::t_1f15359399328d 1-10,13-17,19-20,22-59
+apps/web/src/features/teammate-sidebar/views/shared/teammate-sidebar-body.tsx
+  s_48ddb7cd85570d::t_f3c3fe94a1108a 228,233
+  s_48ddb7cd85570d::t_e51ee112684027 8,45-55,64,177,179,235,240-241,246,249,252,255,258,261-262
+  s_48ddb7cd85570d::t_c43f7cc58047a9 176,178,180
+  s_48ddb7cd85570d::t_36811123e1b0f6 263
+apps/web/src/features/teammate-sidebar/views/panes/person-card.tsx
+  s_48ddb7cd85570d::t_8dda6d769d5dca 204-214
+  s_48ddb7cd85570d::t_51a750bddb1fba 23,194
+  s_48ddb7cd85570d::t_0c9339043c476f 10,235,350
+  s_48ddb7cd85570d::t_3ceaeb75f7ea14 1-9,11-22,24-193,195-203,215-234,236-349,351-553
+apps/web/src/features/teammate-sidebar/views/panes/people-pane.tsx
+  s_48ddb7cd85570d::t_19fdd59fa45fdb 1-10,12-270
+  s_48ddb7cd85570d::t_51a750bddb1fba 11
+rules/ast-grep/tsx-no-device-composition.yml
+  s_48ddb7cd85570d::t_5e122ae1563b20 32
+apps/web/src/features/teammate-sidebar/core/panes.ts
+  s_48ddb7cd85570d::t_8fd9f82b510f7d 9
+apps/web/src/features/teammate-sidebar/components/people-parts.tsx
+  s_48ddb7cd85570d::t_c63960eb7aee6b 1-2,4-45,47-123,125-127,129-131,133-205,210-263,268-370,372-402,415-416
+  s_48ddb7cd85570d::t_0c9339043c476f 46,206-209,264-267
+  s_48ddb7cd85570d::t_51a750bddb1fba 3,371,403-414
+  s_48ddb7cd85570d::t_ea09a4c0508e6e 124,128,132
+apps/web/src/features/teammate-sidebar/person-menu.tsx
+  s_48ddb7cd85570d::t_1f15359399328d 1-13
+apps/web/src/features/teammate-sidebar/views/person-menu.tsx
+  s_48ddb7cd85570d::t_1f15359399328d 1-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6b761739b82079542876ad1f794536d9931cedaa",
+  "prompts": {},
+  "sessions": {
+    "s_48ddb7cd85570d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2a7d35f9-21a9-4270-ba77-6f562f6ff173",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

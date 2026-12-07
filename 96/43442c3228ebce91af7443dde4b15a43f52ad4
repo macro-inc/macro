@@ -1,0 +1,19 @@
+packages/teammate/PROMPTS.md
+  s_51ce5dffeac974::t_61c90cba777812 44,117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9643442c3228ebce91af7443dde4b15a43f52ad4",
+  "prompts": {},
+  "sessions": {
+    "s_51ce5dffeac974": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7ccae01b-7062-4b1d-8228-735f3f1b5bec",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

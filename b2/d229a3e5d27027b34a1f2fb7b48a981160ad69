@@ -1,0 +1,71 @@
+crates/connect_connections/src/domain/oauth/setup.rs
+  s_e459634b5d2f04::t_3e027300e3f03f 32-34,50,52-54
+  s_e459634b5d2f04::t_fd3d2345b82b42 453-455
+crates/connect_connections/src/inbound.rs
+  s_e459634b5d2f04::t_e6ed2a35cf6645 21-24
+crates/connect_connections/src/inbound/axum_router.rs
+  s_e459634b5d2f04::t_eb8c9ef7fbdc32 19,21,23,25,122
+crates/connect_connections/src/inbound/catalog.rs
+  s_e459634b5d2f04::t_eb8c9ef7fbdc32 116-122,184-190
+crates/connect_connections/src/domain/oauth/ports.rs
+  s_e459634b5d2f04::t_50322e49069e0c 20-23,26,30,34-37,40,42-43,49,55,62,69,77,85,89-92,95,97,122,126-130,133,135,137-138,145,150-151,159,161,163,165,167-168,170,172,179,185,211,223,241,246,260-261,284,318-321,324,326,333,341,351,371
+crates/connect_connections/src/domain/oauth/clients.rs
+  s_e459634b5d2f04::t_e6ed2a35cf6645 38,193-196,287,295-296
+crates/connect_connections/src/domain/oauth.rs
+  s_e459634b5d2f04::t_e6ed2a35cf6645 48,64-65,114-115,133-134
+crates/connect_connections/src/domain/oauth/refresh.rs
+  s_e459634b5d2f04::t_3f69c2505218f0 99
+crates/connect_connections/src/domain/service.rs
+  s_e459634b5d2f04::t_a2b0d8344fcdc2 22,27,35-36,104-105,180
+crates/connect_connections/src/outbound/cipher.rs
+  s_e459634b5d2f04::t_432dab81e23f71 19-20,27-29,32
+  s_e459634b5d2f04::t_eb8c9ef7fbdc32 34-35,56-57,63,113,118,177,182
+crates/connect_connections/src/inbound/oauth.rs
+  s_e459634b5d2f04::t_eb8c9ef7fbdc32 18,21,23,25,27,82
+crates/connect_connections/src/domain/funnel.rs
+  s_e459634b5d2f04::t_852a2501376c33 35,37,39,41,43,45,50,60,75,77,79,81,83,85,87,89,106,108,110,112,114,116,118,120,122,128-131,145-148,160-163,181-184
+crates/connect_connections/src/domain/oauth/contexts.rs
+  s_e459634b5d2f04::t_3e027300e3f03f 8-10
+  s_e459634b5d2f04::t_fd3d2345b82b42 36-38
+crates/connect_connections/src/domain/oauth/contexts/test.rs
+  s_e459634b5d2f04::t_878f842304ac55 14-15,18-29,31-35
+  s_e459634b5d2f04::t_394f483fd47423 39
+  s_e459634b5d2f04::t_fd3d2345b82b42 1-13,16-17,30,36-38,40-41
+crates/connect_connections/AGENTS.md
+  s_e459634b5d2f04::t_6e31f456c5e227 11-18,26-33,37-38,40-46
+crates/connect_connections/src/domain/oauth/setup/test.rs
+  s_e459634b5d2f04::t_878f842304ac55 10-13
+  s_e459634b5d2f04::t_fd3d2345b82b42 1-9,14-15
+crates/connect_connections/src/domain/models.rs
+  s_e459634b5d2f04::t_5f6f15d5cfa3b5 10,13,15,17,19,34-35,37,44-45,48,50,52,54,56,58,60,62,64,66,68,72,74,76,78,80,84,86,88,92,94,96,100,102,104,108,110,112,114,118,120,122,126,128,130,132,136,138,140,142,144,150,152,154,177,180,182,184,186,188,230,232,234,236,238,240,242,248,250,252
+crates/connect_connections/src/domain/oauth/urls.rs
+  s_e459634b5d2f04::t_e6ed2a35cf6645 68-69,89
+crates/connect_connections/src/domain/oauth/session.rs
+  s_e459634b5d2f04::t_e6ed2a35cf6645 27-28,64-65
+crates/connect_connections/src/domain/ports.rs
+  s_e459634b5d2f04::t_48e1d4986ba227 13-16,19,26,35-37,40,42-43,52-53,62,67-68
+crates/connect_connections/src/lib.rs
+  s_e459634b5d2f04::t_435bb6a54a8c5c 5-6
+crates/connect_connections/src/domain/oauth/grants.rs
+  s_e459634b5d2f04::t_e6ed2a35cf6645 228-232
+crates/connect_connections/src/outbound/oauth.rs
+  s_e459634b5d2f04::t_eb8c9ef7fbdc32 1-3,37,546
+crates/connect_connections/src/domain/oauth/models.rs
+  s_e459634b5d2f04::t_fbd2f67576fdc1 15,17,19,23,26,28,30,38,40,46,48,54,56,58-59,65,67,69,71,85,89,91,100,102,104,106,108,125,127,129,135,141,143,145,151,153,157,159,161,163,167,169,171,173,177,179,181,183,185,187,189,191,193,197,199,201,203,205,207,209,211,213,215,217,219,221,223,225,229,231,233,235,248,250,252,256,258,260,262,264,266,268,274,276,290,292,298,318,320,329,331,333,335,339,342,350,353,361,370,373,391,393,395
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b2d229a3e5d27027b34a1f2fb7b48a981160ad69",
+  "prompts": {},
+  "sessions": {
+    "s_e459634b5d2f04": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "355e5e77-d19f-4ee8-805f-6f356eaed60f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

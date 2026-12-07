@@ -1,0 +1,30 @@
+packages/agent-language/README.md
+  s_0f6b55f3050857::t_7477927557e25d 1-143
+  s_0f6b55f3050857::t_769fa737084864 144-146
+packages/agent-language/RULES.md
+  s_2cc1efcb175ac5::t_13a9069513b7da 253-255
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ceb8de972665fe0f86e32e8349513d9f7ec9af5a",
+  "prompts": {},
+  "sessions": {
+    "s_0f6b55f3050857": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7db8d260-b3b7-4024-936c-2e2b5e3b17a2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_2cc1efcb175ac5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4fe3c6ba-0925-4c53-b672-33d68ef5d1a5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

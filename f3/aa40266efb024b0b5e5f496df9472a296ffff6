@@ -1,0 +1,35 @@
+apps/web/src/features/channel/Call/components/RecordingIndicator.tsx
+  s_e70b754320e53c::t_a0520e58f8f386 1-19
+apps/web/AGENTS.md
+  s_e539cf04bf734b::t_49fd83b1e9a795 1731
+apps/web/src/features/channel/Call/CallOverlay.tsx
+  s_e539cf04bf734b::t_51c77d3bec03a8 49,493-494
+apps/web/src/lib/i18n/locales/en/calls.ts
+  s_e539cf04bf734b::t_b4e6839b605aae 265-266
+docs/agent-guide/calls.md
+  s_e539cf04bf734b::t_7b07c180b3e699 535-537,834-858
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f3aa40266efb024b0b5e5f496df9472a296ffff6",
+  "prompts": {},
+  "sessions": {
+    "s_e539cf04bf734b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c56ca259-ee19-418d-bb32-a797bbb7c3ed",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e70b754320e53c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f6659f45-a894-4996-b673-0b2a0b07c807",
+        "model": "claude-sonnet-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

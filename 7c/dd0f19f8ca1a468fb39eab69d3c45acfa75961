@@ -1,0 +1,29 @@
+packages/teammate/test/people-view.test.ts
+  s_8022495faf5dff::t_fe7e1c0aa35e45 215-332
+  s_8022495faf5dff::t_09c6ca9cde40ab 333
+services/agent_harness_service/src/teammates/people/fixtures/card.json
+  s_8022495faf5dff::t_6aa96d47325f0d 1
+services/agent_harness_service/src/teammates/people/fixtures/list.json
+  s_8022495faf5dff::t_6aa96d47325f0d 1
+services/agent_harness_service/src/teammates/people/fixtures/card-normalized.json
+  s_8022495faf5dff::t_6aa96d47325f0d 1
+services/agent_harness_service/src/teammates/people/test.rs
+  s_8022495faf5dff::t_ce6e3fe67bbd5c 476-490
+  s_8022495faf5dff::t_58b81cecca8128 455-459
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7cdd0f19f8ca1a468fb39eab69d3c45acfa75961",
+  "prompts": {},
+  "sessions": {
+    "s_8022495faf5dff": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "091ac38e-ea9f-400f-baf9-84f79d7d9e6d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

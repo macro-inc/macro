@@ -1,0 +1,23 @@
+apps/web/src/macrocn/harness/stubs/agent-harness-client.ts
+  s_e6e5c676a1e603::t_12a83069f45bf7 3,6
+apps/web/src/macrocn/harness/stubs/cognition-client.ts
+  s_e6e5c676a1e603::t_b4a91d364a642a 3,6
+apps/web/src/macrocn/harness/stubs/storage-client.ts
+  s_e6e5c676a1e603::t_801ab04216b019 3,6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9a66295735020ccf8cb09acf7071f0feffcd2f94",
+  "prompts": {},
+  "sessions": {
+    "s_e6e5c676a1e603": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6f285cf7-b7a3-4f19-913f-5bf91b390acb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

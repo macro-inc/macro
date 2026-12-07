@@ -1,0 +1,88 @@
+services/connect_service/src/admin.rs
+  s_74d075f7708eb7::t_3c1a6abdf682ce 266,390
+services/connect_service/src/pages_test.rs
+  s_74d075f7708eb7::t_ee981990356989 1-42,48-50,56-201
+  s_74d075f7708eb7::t_96c050c21c5acc 43-47,51-55
+services/connect_service/Cargo.toml
+  s_74d075f7708eb7::t_3c1a6abdf682ce 27,56
+crates/connect_site/src/inbound/security.rs
+  s_74d075f7708eb7::t_fe6b78bbc7c081 1-148
+services/connect_service/src/card/page.rs
+  s_74d075f7708eb7::t_4604e3df048e3e 23,25,64,90
+  s_74d075f7708eb7::t_3c1a6abdf682ce 5-6
+crates/connect_site/src/inbound/axum_router.rs
+  s_74d075f7708eb7::t_fa8d764e63bc8f 1-173
+services/connect_service/src/connections/connect.rs
+  s_74d075f7708eb7::t_4604e3df048e3e 40,146,176,184,193,270,369,458,511,547
+  s_74d075f7708eb7::t_96c050c21c5acc 14-15,18
+services/connect_service/src/main.rs
+  s_74d075f7708eb7::t_3c1a6abdf682ce 553,564,893
+  s_74d075f7708eb7::t_96c050c21c5acc 36
+  s_74d075f7708eb7::t_14813d9f50a579 894
+services/connect_service/src/email_verification.rs
+  s_74d075f7708eb7::t_96c050c21c5acc 29
+  s_74d075f7708eb7::t_4604e3df048e3e 183,192,207
+crates/connect_site/src/render/test.rs
+  s_74d075f7708eb7::t_ee981990356989 1-204
+crates/connect_site/src/inbound/security/test.rs
+  s_74d075f7708eb7::t_fe6b78bbc7c081 1-59
+services/connect_service/src/card.rs
+  s_74d075f7708eb7::t_96c050c21c5acc 103-106
+services/connect_service/src/admin/test.rs
+  s_74d075f7708eb7::t_3c1a6abdf682ce 1167
+services/connect_service/src/signup/page.rs
+  s_74d075f7708eb7::t_4604e3df048e3e 43,72
+  s_74d075f7708eb7::t_3c1a6abdf682ce 6
+services/connect_service/src/slack_home.rs
+  s_74d075f7708eb7::t_3c1a6abdf682ce 26
+  s_74d075f7708eb7::t_96c050c21c5acc 31
+  s_74d075f7708eb7::t_4604e3df048e3e 416,428,438,446
+Cargo.toml
+  s_74d075f7708eb7::t_3c1a6abdf682ce 80
+crates/connect_site/Cargo.toml
+  s_74d075f7708eb7::t_856ec121b191a4 16
+  s_74d075f7708eb7::t_fe6b78bbc7c081 1-15,17-21
+services/connect_service/src/oauth_test.rs
+  s_74d075f7708eb7::t_3c1a6abdf682ce 988,5706,5810
+services/connect_service/src/vendor_mock_test.rs
+  s_74d075f7708eb7::t_3c1a6abdf682ce 170
+services/connect_service/src/test.rs
+  s_74d075f7708eb7::t_4604e3df048e3e 1279
+.github/workspace-dep-closures.json
+  s_74d075f7708eb7::t_29e5a95e5b67b5 5348,5354-5358
+  s_74d075f7708eb7::t_17bfa083a58d43 5359
+crates/connect_site/src/inbound.rs
+  s_74d075f7708eb7::t_fa8d764e63bc8f 1-6
+services/connect_service/src/connections/catalog.rs
+  s_74d075f7708eb7::t_3c1a6abdf682ce 13
+  s_74d075f7708eb7::t_96c050c21c5acc 15
+crates/connect_site/src/render.rs
+  s_74d075f7708eb7::t_5d2bc2708358dc 1-3,5-237
+  s_74d075f7708eb7::t_fa8d764e63bc8f 4
+crates/connect_site/src/lib.rs
+  s_74d075f7708eb7::t_fa8d764e63bc8f 1-8
+crates/connect_site/src/test_support.rs
+  s_74d075f7708eb7::t_fe6b78bbc7c081 1-10
+services/connect_service/src/card/test.rs
+  s_74d075f7708eb7::t_fe6b78bbc7c081 274
+crates/connect_site/src/render/catalog.rs
+  s_74d075f7708eb7::t_9b1cb662a66509 1-110
+Cargo.lock
+  s_74d075f7708eb7::t_a198dc204a7349 5615,5648-5661
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "cfb8606d11d84e96897f6d863c4875a809d6a0c9",
+  "prompts": {},
+  "sessions": {
+    "s_74d075f7708eb7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "224e0143-2bbd-496c-87ba-b5cb9dab675f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

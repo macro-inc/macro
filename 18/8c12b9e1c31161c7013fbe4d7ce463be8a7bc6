@@ -1,0 +1,39 @@
+packages/teammate/ENGINEERING.md
+  s_5d416f3bce2fe7::t_9d06b3b52556ee 47-49
+packages/teammate/behavior/capabilities/heartbeat/idle-restart.ts
+  s_5d416f3bce2fe7::t_392a20c0c78554 90-91
+packages/teammate/behavior/capabilities/heartbeat/test/idle-restart.test.ts
+  s_83b5591a003540::t_f5ebfe34075190 82-90
+packages/teammate/behavior/capabilities/self/DESIGN.md
+  s_5d416f3bce2fe7::t_f70ea9e62e229d 27
+packages/teammate/behavior/capabilities/self/index.ts
+  s_5d416f3bce2fe7::t_d393b8cb830432 227-228,313,318-319,420
+packages/teammate/behavior/context/startup.ts
+  s_5d416f3bce2fe7::t_b9ef00a076766c 82
+packages/teammate/behavior/index.ts
+  s_5d416f3bce2fe7::t_8e09d125d90605 212-214
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "188c12b9e1c31161c7013fbe4d7ce463be8a7bc6",
+  "prompts": {},
+  "sessions": {
+    "s_5d416f3bce2fe7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2797ffc1-eb53-4e50-b65f-ab161644fbcd",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_83b5591a003540": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "29df5954-7565-4292-95b9-5b3d2dd535c9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

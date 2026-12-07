@@ -1,0 +1,25 @@
+apps/web/tests/native/fixtures/bootstrap.ts
+  s_b3c1afad65206b::t_344e26d5a78bde 93-102
+apps/web/tests/native/README.md
+  s_b3c1afad65206b::t_87a0194df6a134 50-52
+apps/web/tests/native/driver.ts
+  s_b3c1afad65206b::t_974e25a00a3ba4 306-307
+apps/web/tests/native/runner.ts
+  s_b3c1afad65206b::t_cebf8187253abb 160-176,475-494
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ca14174e31c73af1968d50a175ca1021ee06983f",
+  "prompts": {},
+  "sessions": {
+    "s_b3c1afad65206b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4ca0ad44-80d2-47f8-af36-c9be2f8a513d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

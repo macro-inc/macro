@@ -1,0 +1,67 @@
+crates/integrations/AGENTS.md
+  s_2a3e5fa0ce1a19::t_4f2ea55c53c57a 8
+crates/integrations/connector_client/src/wire.rs
+  s_2a3e5fa0ce1a19::t_ffc4e19078ccf4 101-103
+  s_2a3e5fa0ce1a19::t_a940100cf01df7 1-100,104-401
+crates/integrations/connector_client/src/client.rs
+  s_2a3e5fa0ce1a19::t_14b93dc3e5909e 564-565,570-574,576-577,579-585
+  s_2a3e5fa0ce1a19::t_d45fa9f5874a12 701
+  s_2a3e5fa0ce1a19::t_fcbb12361d7213 1-563,566-569,575,578,586-700
+crates/integrations/connector_client/src/jose.rs
+  s_2a3e5fa0ce1a19::t_5cabcbc84edd92 1-9,12-88,95-183
+  s_2a3e5fa0ce1a19::t_2c69474bc238cd 10-11,89-94
+crates/integrations/connector_client/AGENTS.md
+  s_2a3e5fa0ce1a19::t_8f57614d04c7e7 1-27
+crates/integrations/connector_client/src/client/test.rs
+  s_2a3e5fa0ce1a19::t_6a21650d557b59 11
+  s_2a3e5fa0ce1a19::t_5772c190d72984 376-377,386-398
+  s_2a3e5fa0ce1a19::t_951ae6da9748c9 1-10,12-375,378-385,399-420
+checks/checks/python/crate_hex_split.py
+  s_2a3e5fa0ce1a19::t_967a734a6087c7 204
+crates/integrations/README.md
+  s_2a3e5fa0ce1a19::t_4f2ea55c53c57a 14
+crates/integrations/connector_client/src/set/test.rs
+  s_2a3e5fa0ce1a19::t_493907c4bb718e 1-2,4-113
+  s_2a3e5fa0ce1a19::t_6a21650d557b59 3
+crates/integrations/connector_client/src/signer.rs
+  s_2a3e5fa0ce1a19::t_bfb45d7a07471c 1-118
+crates/integrations/connector_client/Cargo.toml
+  s_2a3e5fa0ce1a19::t_d0dbd05d06cc15 1-30
+crates/integrations/connector_client/src/lib.rs
+  s_2a3e5fa0ce1a19::t_d9603f5fe5e227 1-52,56-145
+  s_2a3e5fa0ce1a19::t_9ec2f3883e8a7c 53-55
+crates/integrations/connector_client/src/proxy.rs
+  s_2a3e5fa0ce1a19::t_e39b246a40380f 1-166
+crates/integrations/connector_client/src/proxy/test.rs
+  s_2a3e5fa0ce1a19::t_6a21650d557b59 5
+  s_2a3e5fa0ce1a19::t_beaa986c08793f 139-140
+  s_2a3e5fa0ce1a19::t_5772c190d72984 1-4,6-138,141-151
+crates/integrations/connector_client/src/set.rs
+  s_2a3e5fa0ce1a19::t_7de5b0ba68d02c 1-221,226-229
+  s_2a3e5fa0ce1a19::t_15b227e14f2804 222-225
+crates/integrations/connector_client/src/proofs.rs
+  s_2a3e5fa0ce1a19::t_2f972977aaf927 90,105
+  s_2a3e5fa0ce1a19::t_9ec2f3883e8a7c 153-155
+  s_2a3e5fa0ce1a19::t_c54409e7f966d0 1-89,91-104,106-152,156-180
+crates/integrations/connector_client/src/jose/test.rs
+  s_2a3e5fa0ce1a19::t_d45fa9f5874a12 2-62
+  s_2a3e5fa0ce1a19::t_6a21650d557b59 1
+crates/integrations/connector_client/CLAUDE.md
+  s_2a3e5fa0ce1a19::t_f28468a6d0d5df 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a5fd76206af2e355b7b8756ee9459870a0d916f0",
+  "prompts": {},
+  "sessions": {
+    "s_2a3e5fa0ce1a19": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d5935845-3f33-4ef1-b990-2d178f7d49e4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

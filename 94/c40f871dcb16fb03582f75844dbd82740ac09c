@@ -1,0 +1,79 @@
+crates/connector/connector/core/src/mcp/discovery/test.rs
+  s_2b452c983930ee::t_b160887614f295 1-77,83-84,97-99
+  s_2b452c983930ee::t_e9e61215ddf27a 78-82,85-96
+crates/connector/connector/core/src/mcp/challenge.rs
+  s_2b452c983930ee::t_e9e61215ddf27a 42-44
+crates/connector/connector/core/src/mcp/connect/test.rs
+  s_2b452c983930ee::t_9363d1a35fbd3c 8
+  s_2b452c983930ee::t_e9e61215ddf27a 31-34,37-40,58-60,65-69,135-139,251-256,258-261,275-282,287-294,298-301,342-346,352-357,386-389,436-439
+  s_2b452c983930ee::t_7269de55ac5364 1-7,9-30,35-36,41-57,61-64,70-134,140-250,257,262-274,283-286,295-297,302-341,347-351,358-385,390-435,440-467
+crates/connector/connector/core/Cargo.toml
+  s_2b452c983930ee::t_fdbf7de5063299 19
+crates/connector/connector/core/src/mcp/client.rs
+  s_2b452c983930ee::t_e9e61215ddf27a 136-139,149-152
+crates/connector/connector/core/src/mcp/parts.rs
+  s_2b452c983930ee::t_e9e61215ddf27a 24,42-44,177,284-288
+crates/connector/connector_testkit/src/vendor.rs
+  s_2b452c983930ee::t_3892fd39ecb6f6 112-114
+crates/connector/connector/core/src/mcp/fakes.rs
+  s_2b452c983930ee::t_e9e61215ddf27a 321-322,367-373
+  s_2b452c983930ee::t_66de7ab3f3e560 19
+  s_2b452c983930ee::t_adb6ed9563cdd7 1-18,20-320,323-366,374-392
+crates/connector/connector/core/src/lib.rs
+  s_2b452c983930ee::t_fdbf7de5063299 12-13,16
+crates/connector/connector/core/src/mcp.rs
+  s_2b452c983930ee::t_e9e61215ddf27a 124-127
+  s_2b452c983930ee::t_e40fd862b65794 50,68-74,152-158,161,163-167,175-189,202-206,209-213,216-218
+crates/connector/connector/core/src/mcp/client/test.rs
+  s_2b452c983930ee::t_b160887614f295 1-22,29-30,40-66,70-74,82-86,92-95,100-107,112-118,127-128,133-149,153,157,161-162
+  s_2b452c983930ee::t_e9e61215ddf27a 23-28,31-39,67-69,75-81,87-91,96-99,108-111,119-126,129-132,150-152,154-156,158-160
+crates/connector/connector/core/src/mcp/parts/test.rs
+  s_2b452c983930ee::t_9363d1a35fbd3c 1-28,33-34,47-50,54-56,60-96,101-103,109-128,133-149,170-174,177-181,186-187,192-201,206-207,213-230,235-236,244,249,257-267,272-292,298-305,318-327,330-345,349,359
+  s_2b452c983930ee::t_68831836bff192 297
+  s_2b452c983930ee::t_e9e61215ddf27a 29-32,35-46,51-53,57-59,97-100,104-108,129-132,150-169,175-176,182-185,188-191,202-205,208-212,231-234,237-243,245-248,250-256,268-271,293-296,306-317,328-329,346-348,350-358
+crates/connector/connector/core/src/mcp/server_url/test.rs
+  s_2b452c983930ee::t_e9e61215ddf27a 44-48,50-53
+crates/connector/connector/core/src/mcp/discovery.rs
+  s_2b452c983930ee::t_e9e61215ddf27a 148-152,249-250,383-384
+crates/connector/connector/core/src/mcp/challenge/test.rs
+  s_2b452c983930ee::t_e9e61215ddf27a 13-15
+crates/connector/connector/core/src/mcp/test.rs
+  s_2b452c983930ee::t_b160887614f295 1-25,30-44,50-52,60-81,86-87
+  s_2b452c983930ee::t_e9e61215ddf27a 26-29,45-49,53-59,82-85
+crates/connector/connector/core/src/mcp/oauth.rs
+  s_2b452c983930ee::t_e9e61215ddf27a 77-78,110-111
+crates/connector/connector/core/src/mcp/connect.rs
+  s_2b452c983930ee::t_d4f21a5fe33df3 60-61,65-73,102-103,150-157,192
+Cargo.lock
+  s_2b452c983930ee::t_0d8a1ca75fdabd 7670
+crates/connector/connector/core/AGENTS.md
+  s_2b452c983930ee::t_50befd179e427d 13-14
+crates/connector/connector_testkit/src/vendor/oauth.rs
+  s_c5c4550d536fca::t_d6d7d804df3d75 31-33,138,154-155,225-233
+crates/connector/connector_testkit/src/vendor/profile.rs
+  s_2b452c983930ee::t_fed40fefc8260c 117-122,281,285-293,493-494
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "94c40f871dcb16fb03582f75844dbd82740ac09c",
+  "prompts": {},
+  "sessions": {
+    "s_2b452c983930ee": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "84e51966-57da-4c4c-be75-1ddf7284e5ed",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_c5c4550d536fca": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c1334d4-a16a-406b-89d8-cdd32ea0785c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

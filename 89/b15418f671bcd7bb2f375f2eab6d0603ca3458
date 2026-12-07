@@ -1,0 +1,19 @@
+apps/web/src/features/dynamic-ui/Gallery.tsx
+  s_34cdd0a117ee88::t_7bacc87d0c9974 31-33,85-109,122-123,369-370
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "89b15418f671bcd7bb2f375f2eab6d0603ca3458",
+  "prompts": {},
+  "sessions": {
+    "s_34cdd0a117ee88": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e27198d4-b598-47f0-a1bf-b9f6f54fa7c2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

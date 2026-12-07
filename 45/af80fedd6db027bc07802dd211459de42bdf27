@@ -1,0 +1,38 @@
+crates/properties/src/outbound/entity_property_queries.rs
+  s_a31a89881dae15::t_11dd6c93aa5ebb 287-288,300
+  s_a31a89881dae15::t_649db9027b0d88 289-299,301-313
+crates/properties/src/domain/ports.rs
+  s_a31a89881dae15::t_649db9027b0d88 294-303
+crates/properties/src/domain/service.rs
+  s_a31a89881dae15::t_c18f75aa0389a2 107-116
+crates/properties/src/domain/service_impl.rs
+  s_a31a89881dae15::t_c18f75aa0389a2 426-457,892-893,895,1056-1092
+  s_a31a89881dae15::t_15ebb75848705b 1093
+crates/properties/README.md
+  s_a31a89881dae15::t_9e670b3ff6f074 46-48
+crates/properties/src/domain/test/agent_field.rs
+  s_a31a89881dae15::t_6b4dc9263d4545 387-414
+crates/properties/src/outbound/properties_pg_repo.rs
+  s_a31a89881dae15::t_649db9027b0d88 448-463
+crates/properties/src/outbound/entity_property_queries/test.rs
+  s_a31a89881dae15::t_e71ee2df137191 133-191
+  s_a31a89881dae15::t_b41023377c75d7 131-132
+.sqlx/query-ec6880b7e98c606b876549d4246038ce5da2e61259091921033d92ca36e6a4f4.json
+  s_a31a89881dae15::t_416445d8f6bbf1 1-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "45af80fedd6db027bc07802dd211459de42bdf27",
+  "prompts": {},
+  "sessions": {
+    "s_a31a89881dae15": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1b3c477a-90f7-44a2-aa1b-3c8ffa39de12",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

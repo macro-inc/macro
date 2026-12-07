@@ -1,0 +1,33 @@
+crates/connector/connector_testkit/src/world/journey.rs
+  s_2b452c983930ee::t_39c9fde15e0ab8 15,522,525-527
+crates/connector/connector_testkit/src/world/call.rs
+  s_2b452c983930ee::t_39c9fde15e0ab8 199-216
+crates/connector/connector_defs/tests/urls.rs
+  s_2b452c983930ee::t_39c9fde15e0ab8 42-45,142-151
+crates/connector/connector_testkit/src/vendor/mcp.rs
+  s_2b452c983930ee::t_d20ec1437f6232 38-39,45,52,54,182-184,186,207
+crates/connector/connector_testkit/src/vendor/oauth.rs
+  s_2b452c983930ee::t_a69f8a3bf94481 15,25-28,183,201-205,304-313,320-324,342,424-431,507-514
+crates/connector/connector_testkit/src/vendor/profile.rs
+  s_2b452c983930ee::t_866059180e9b31 14,117-127,139-141,145-188,191,346-348,351-362,580-589,591-594,599,601,605,681-682,728-729,753,795,810-817,819-825
+crates/connector/connector_testkit/src/vendor/state.rs
+  s_2b452c983930ee::t_a89012f6570ada 524
+crates/connector/connector_testkit/src/vendor/test.rs
+  s_2b452c983930ee::t_86240ac9ab2769 2064,2066-2067,2189,2200-2234
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ba5703b4c67438f919b6b1757fbc745a571a160c",
+  "prompts": {},
+  "sessions": {
+    "s_2b452c983930ee": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "84e51966-57da-4c4c-be75-1ddf7284e5ed",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

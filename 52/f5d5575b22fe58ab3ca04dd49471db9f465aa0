@@ -1,0 +1,34 @@
+apps/web/src/features/dynamic-ui/context/generative-ui.tsx
+  s_e87f320bdf3bbc::t_aa6c80c4ffd64b 1-85
+apps/web/src/lib/analytics/posthog.tsx
+  s_e87f320bdf3bbc::t_86793a67518481 16
+  s_e87f320bdf3bbc::t_2b868c77b5b936 17,70
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_e2d6609c3e16b5::t_a1b442e2470b20 505-516
+apps/web/src/vite-env.d.ts
+  s_e2d6609c3e16b5::t_449e4be1b94256 27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "52f5d5575b22fe58ab3ca04dd49471db9f465aa0",
+  "prompts": {},
+  "sessions": {
+    "s_e2d6609c3e16b5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2b152770-060a-47ad-bcb2-722db37ff213",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e87f320bdf3bbc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "79ca911d-d631-4ce2-b3f1-6f1fe64d05fd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,65 @@
+crates/connector/connector_defs/Cargo.toml
+  s_6b5a95a12a273f::t_5c04ab2846efb6 1-9
+crates/connector/connector/cli/AGENTS.md
+  s_6b5a95a12a273f::t_5c04ab2846efb6 1-4
+crates/connector/connector/cli/Cargo.toml
+  s_6b5a95a12a273f::t_5c04ab2846efb6 1-9
+services/connector_service/Cargo.toml
+  s_6b5a95a12a273f::t_5c04ab2846efb6 1-13
+crates/connector/connector/core/src/ports/inbound.rs
+  s_6b5a95a12a273f::t_4155294220f911 18-23,49-54
+crates/connector/AGENTS.md
+  s_6b5a95a12a273f::t_6b181b27b84284 10-14
+crates/connector/connector/AGENTS.md
+  s_6b5a95a12a273f::t_6b181b27b84284 3,19-29
+crates/connector/connector/core/src/provider_def.rs
+  s_6b5a95a12a273f::t_4155294220f911 71-74
+crates/connector/connector/cli/src/main.rs
+  s_6b5a95a12a273f::t_5c04ab2846efb6 1-4
+crates/connector/connector/core/src/model.rs
+  s_6b5a95a12a273f::t_4155294220f911 53-55,64-68,76-80,87-90,131-133,306-314,336-341,349-351
+checks/checks/python/crate_hex_split.py
+  s_6b5a95a12a273f::t_deb7dfb6ab9562 51
+crates/connector/connector_defs/AGENTS.md
+  s_6b5a95a12a273f::t_5c04ab2846efb6 1-9
+Cargo.toml
+  s_6b5a95a12a273f::t_8d8a4ede16d196 255,259,570
+services/connector_service/AGENTS.md
+  s_6b5a95a12a273f::t_5c04ab2846efb6 1-6
+services/connector_service/src/main.rs
+  s_6b5a95a12a273f::t_5c04ab2846efb6 1-4
+crates/connector/connector_defs/src/lib.rs
+  s_6b5a95a12a273f::t_5c04ab2846efb6 1-13
+crates/connector/connector/core/src/ports/outbound.rs
+  s_6b5a95a12a273f::t_4155294220f911 37-46,49-50
+crates/connector/connector/core/src/provider.rs
+  s_6b5a95a12a273f::t_4155294220f911 11-12,37-42,60-64,76-81,91-93,100-102,114-119,125-130
+.github/workspace-dep-closures.json
+  s_6b5a95a12a273f::t_fc85b794e2380c 9451-9458,9466-9473,9490-9497
+rules/ast-grep/rust-no-transport-in-domain.yml
+  s_6b5a95a12a273f::t_4155294220f911 31-35
+Cargo.lock
+  s_6b5a95a12a273f::t_7401276acc8ab6 7648-7655,7670-7677,7694-7701
+crates/connector/connector/cli/CLAUDE.md
+  s_6b5a95a12a273f::t_bd47c8819246fe 1
+crates/connector/connector_defs/CLAUDE.md
+  s_6b5a95a12a273f::t_750f7890a79387 1
+services/connector_service/CLAUDE.md
+  s_6b5a95a12a273f::t_1c17155d21361e 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7bda764cdec3d3410afe86a96816b657adfdb35d",
+  "prompts": {},
+  "sessions": {
+    "s_6b5a95a12a273f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d4b8f81b-57bd-4bc0-b9ac-04c334e8a002",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

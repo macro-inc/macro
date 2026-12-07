@@ -1,0 +1,37 @@
+apps/web/AGENTS.md
+  s_5d416f3bce2fe7::t_442a4bafa84da4 542-545
+apps/web/src/features/channel/Call/discussion/browser-test/call-thread.browser.e2e.ts
+  s_5d416f3bce2fe7::t_8b8876b0cd1dd9 329-330,332,335-337
+  s_5d416f3bce2fe7::t_de909e4c80474e 82-83,98-99,103-111,135,183,187-193,304-328,331,333-334
+  s_7b6123e8334748::t_96afa61144c780 338-339
+apps/web/src/features/channel/Channel/Channel.tsx
+  s_5d416f3bce2fe7::t_f5bd48b45abafd 435-449,451-456,458
+apps/web/src/features/channel/Call/discussion/browser-test/call-thread.tsx
+  s_5d416f3bce2fe7::t_ae935208d4877d 133,135,138-139,141-144,148-156,159-162,164-172,175-232
+  s_5d416f3bce2fe7::t_7c1aa25f851269 55-56,107-124,126-127,129,131-132
+  s_5d416f3bce2fe7::t_de909e4c80474e 57-58
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "88dc96cf409314b34be1c967f4188de66180597f",
+  "prompts": {},
+  "sessions": {
+    "s_5d416f3bce2fe7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2797ffc1-eb53-4e50-b65f-ab161644fbcd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_7b6123e8334748": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "79a55c98-5d6a-473e-8416-f08c6882d92a",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

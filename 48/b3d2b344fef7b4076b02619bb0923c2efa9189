@@ -1,0 +1,20 @@
+crates/event_stream/src/domain/stream/test.rs
+  s_d86f8d6bdfc970::t_4c0f23652d4025 13
+  s_d86f8d6bdfc970::t_638c2266523386 125-130
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "48b3d2b344fef7b4076b02619bb0923c2efa9189",
+  "prompts": {},
+  "sessions": {
+    "s_d86f8d6bdfc970": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8406a3ed-e149-4e21-b597-16c1cd056a30",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

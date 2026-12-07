@@ -1,0 +1,1541 @@
+.agents/rules/web/solid.md
+  s_4e42a10bee19f1::t_30b2e653e59be9 129-135
+.agents/rules/web/testing.md
+  s_4e42a10bee19f1::t_ea70600440c2cc 1-10,12,14-17,19-44,46-48
+.agents/rules/web/ui.md
+  s_4e42a10bee19f1::t_e9c1d26ad9be39 91-94
+.agents/skills/writing-typescript-unit-tests/SKILL.md
+  s_4e42a10bee19f1::t_5f50d4bc4b9c63 1-111,113,115,117-121,123-125,127-128,130,132-136
+.github/workspace-dep-closures.json
+  s_4e42a10bee19f1::t_dfe04503efe7ae 2561-2562,2586
+.sqlx/query-0a6e6b99497058cfd650196cdcf172bbd3902c85d19de5d10e9d11e620de4ac6.json
+  s_4e42a10bee19f1::t_12e7377e823ab9 1-16
+.sqlx/query-0c34a8f299811fcbd567fccfb2baf75ae6286b34641439ef8c43b4bc92c24c71.json
+  s_4e42a10bee19f1::t_e4553b799bc72a 1-40
+.sqlx/query-10bd0dee6faf2931e08b8037ada0259e12df0271786c3a6d3d514535e339aad3.json
+  s_4e42a10bee19f1::t_1fa17b6e716d3d 3,8-9,18,21
+.sqlx/query-298889ce4e20ca9a087e489a946e8ad66ab08b3c71d04eaa35d9baa3281ccad8.json
+  s_4e42a10bee19f1::t_9948275bdb1d32 3,33,38-42,47,52,57,62,67,72,77,82,87,92,97,102,107,126,144
+.sqlx/query-2a3f04cb7f886e8562d09cf77af49a2e18b328f02afba50788aa57e7a34d2a42.json
+  s_4e42a10bee19f1::t_b379f1f01368ba 1-18
+.sqlx/query-3001bad12c04236e07a0f0824da39dfc75453ebd78ad5afda1f7a6fc5879a294.json
+  s_4e42a10bee19f1::t_c4f5ae608e9595 3,8,14,19,22
+.sqlx/query-31617b188580a4d883efddf778a5fcf8df9ed820612af134506fa2acb96755a2.json
+  s_4e42a10bee19f1::t_75e82de916288c 1-41
+.sqlx/query-4964fd3202ed9902461ba2e73b2c7f0e11b3b89ec45cabdf47d39250630252c1.json
+  s_4e42a10bee19f1::t_49a2899176b778 3,20-22,27
+.sqlx/query-4c232cf304faca71fd29d61ea305c53882d177532390aeeb776a6379a903ef37.json
+  s_4e42a10bee19f1::t_07939884766a01 1-53
+.sqlx/query-5040331b5ae84b3ebb41541676d7a7d8f0b1d8bd1fe557dd52556b89c093f525.json
+  s_4e42a10bee19f1::t_9a4faf72b7fddc 1-77
+.sqlx/query-883e2c945d8bede73ce0308ef1be38e3e703d94632f3d8fa6285d9df463a313a.json
+  s_4e42a10bee19f1::t_5c72db8907cd1d 3,8,19,22
+.sqlx/query-8c2c52538a77dca50902e47d119d8f48eb2fbf2c8ae25f3d92b8c564a67636d7.json
+  s_4e42a10bee19f1::t_a7332a6c6e6aa7 1-28
+.sqlx/query-b1587ff28503be3ae22f83acc6b97384e324273f5358d979e87b63772fd212e9.json
+  s_4e42a10bee19f1::t_412b3950bbc109 3,28-29,34
+.sqlx/query-bb4b9f1d9396a23a63ab26ef4350459afc94a4ed0ed9ed4b4dace2b206f20389.json
+  s_4e42a10bee19f1::t_61221978c22aee 1-17
+.sqlx/query-bf2605e320debb859511a24402858fbb72ee1171363483e1b3c435d4a09629f8.json
+  s_4e42a10bee19f1::t_5996106f66bdbe 1-16
+.sqlx/query-cfd6f25ff61fe163a4868b8b68977a4f5ff7df4798afe112bee2f79c5e690b3a.json
+  s_4e42a10bee19f1::t_565c7341e864f7 1-23
+.sqlx/query-d496a868eb7da2940b1802d07baf84acf75b8fbd53fa31e6845c4c3782ace7c6.json
+  s_4e42a10bee19f1::t_1bc299d10de581 1-15
+.sqlx/query-f0e7edf7954229f90c495ec17bf4eac33b0d3731910330abcf7273befe92e0bd.json
+  s_4e42a10bee19f1::t_fa69b1b60b1ae3 3,60-69,89-91,94
+.sqlx/query-f45f398231abc20096ff5ad0b6b75b415ffe7a90fc1b03939ad6724d38cdbc04.json
+  s_4e42a10bee19f1::t_861daa720b77a4 1-111
+.sqlx/query-f9904d4abb68eb54e138bfeaf2a21323e95f0c9088ac6f390c931a388c0a950a.json
+  s_4e42a10bee19f1::t_4428051b4b3047 3,60-69,91-93,96
+CLAUDE.md
+  s_4e42a10bee19f1::t_bec22bc4fbd1da 62
+CODING.md
+  s_4e42a10bee19f1::t_59bdd261a1971c 57-61
+Cargo.lock
+  s_4e42a10bee19f1::t_b40e47d3698f07 433,2417
+apps/docs/AGENTS.md
+  s_4e42a10bee19f1::t_c12325604d641f 14
+apps/docs/product/crm.mdx
+  s_4e42a10bee19f1::t_e182c424df94b0 54-56,60-61
+apps/web/.oxlintrc.json
+  s_4e42a10bee19f1::t_85d59ab9d732b7 12,46-67
+apps/web/AGENTS.md
+  s_4e42a10bee19f1::t_c93428703a918d 6-7,316-321,374,562-565,567-568,723-728,999,1226-1230,1372,1430-1434,1630,1644,1647,1650-1652,1660,1751-1752,2119-2120,2434
+apps/web/biome.jsonc
+  s_4e42a10bee19f1::t_331a60e972c5ee 10
+apps/web/docs/testing-best-practices.md
+  s_4e42a10bee19f1::t_8dd2812228b473 142-145
+apps/web/scripts/android-benchmark/README.md
+  s_4e42a10bee19f1::t_3ff759c935130c 308
+apps/web/scripts/android-benchmark/analysis.test.ts
+  s_4e42a10bee19f1::t_a0b807578981a6 4,71-103
+apps/web/src/components/app/sidebar-next/app-update.ts
+  s_4e42a10bee19f1::t_6ec1542635358c 108-111
+apps/web/src/components/app/sidebar-next/nav-items.test.ts
+  s_4e42a10bee19f1::t_248a55c1763e82 10,266-282
+apps/web/src/components/ui/components/CreationMenus.docs.tsx
+  s_4e42a10bee19f1::t_bb1dc0aa721074 28
+apps/web/src/components/view-shell/CreateMenuItem.tsx
+  s_4e42a10bee19f1::t_97c0de9bfca181 16,18,22-34,37-42,53-57,64,72-75,82
+apps/web/src/features/activity/core/activity-dates.test.ts
+  s_4e42a10bee19f1::t_5a7aa049bf7b43 83-105
+apps/web/src/features/activity/core/contribution-grid.test.ts
+  s_4e42a10bee19f1::t_92e7751000d3a4 10,197-218
+apps/web/src/features/agent-creator/AGENTS.md
+  s_4e42a10bee19f1::t_4281b6ba0338d1 12-17,21-23,35-40
+apps/web/src/features/agent-creator/agent-creator-content.ts
+  s_4e42a10bee19f1::t_a2ca6ba0f50237 2,4-10
+apps/web/src/features/agent-creator/agent-creator-view.tsx
+  s_4e42a10bee19f1::t_e1c4d64f8958d0 3,7-8,15,17-22,24-31,33,36-44,46-49,51-54,60-69,72-84,96-105,118-122,141-145,152,155,164-172,188-192,195-230,233-252
+apps/web/src/features/agent-creator/components/agent-face-avatar.tsx
+  s_4e42a10bee19f1::t_c618cb926b4e0d 1-5,7-34,36
+apps/web/src/features/agent-creator/components/character-steps.tsx
+  s_4e42a10bee19f1::t_97bb03a84c4778 1-6,8-14,16-24,26-27,29-37,41-49,52-57,60-78,80-85,88-169,171,173-193,195,197-215,217-260
+apps/web/src/features/agent-creator/components/confirm-step.tsx
+  s_4e42a10bee19f1::t_a68397900bb130 4,6-7,25-26,36-49
+apps/web/src/features/agent-creator/components/creator-steps.tsx
+  s_4e42a10bee19f1::t_fb6ba1481f8685 9-11
+apps/web/src/features/agent-creator/components/name-step.tsx
+  s_4e42a10bee19f1::t_292be80658e867 2,6-7,20,30,32,43-45
+apps/web/src/features/agent-creator/components/portrait/colour-swatches.tsx
+  s_4e42a10bee19f1::t_e9ebdac3e5c27a 1-7,9-42
+apps/web/src/features/agent-creator/components/portrait/generated-portrait.tsx
+  s_4e42a10bee19f1::t_080623bac20a7d 1-4,6,8-18,20-83
+apps/web/src/features/agent-creator/components/portrait/portrait-background.tsx
+  s_4e42a10bee19f1::t_4365f20cc6e688 1-91
+apps/web/src/features/agent-creator/components/portrait/portrait-banner.tsx
+  s_4e42a10bee19f1::t_1c820e162e54d3 1-38
+apps/web/src/features/agent-creator/components/portrait/portrait-image.tsx
+  s_4e42a10bee19f1::t_e8ec971b1c5e36 1-42,44,47-58
+apps/web/src/features/agent-creator/core/agent-draft.test.ts
+  s_4e42a10bee19f1::t_3c7344dcf113ca 11-13,30-32,40-42,50-52,56-63,67-85,92-94
+apps/web/src/features/agent-creator/core/agent-draft.ts
+  s_4e42a10bee19f1::t_ea5c2cf7814ff4 7-9,13-16,44-46
+apps/web/src/features/agent-creator/core/agent-portrait.test.ts
+  s_4e42a10bee19f1::t_66b027926cb3e7 3-7,9-13,16-20,23-31
+apps/web/src/features/agent-creator/core/agent-portrait.ts
+  s_4e42a10bee19f1::t_a1298bf1f92267 1-2,4-13,15-17,19-26,28,30-35,38-43,46-51,54-59,62-67,70-75,77,79,81-85,87-92,94-116
+apps/web/src/features/agent-creator/core/character.ts
+  s_4e42a10bee19f1::t_200c1e773f5a9f 1,3-9,11-20,22-23,25,27-28
+apps/web/src/features/agent-creator/core/steps.ts
+  s_4e42a10bee19f1::t_6e3619b019893d 2-4,6-12,16-21,33
+apps/web/src/features/agent-creator/primitives/agent-drafts.test.ts
+  s_4e42a10bee19f1::t_e4019ba081c1e9 3-10,12-16,18-26,28-35,37-39,42-44
+apps/web/src/features/agent-creator/primitives/agent-drafts.ts
+  s_4e42a10bee19f1::t_846442617d849b 1-94
+apps/web/src/features/agent-creator/primitives/create-agent-creator.test.ts
+  s_4e42a10bee19f1::t_efa120aa569a48 19,21,44-47,61-70,84,91,101,108-175,183,203,217,233
+apps/web/src/features/agent-creator/primitives/create-agent-creator.ts
+  s_4e42a10bee19f1::t_0458a165274682 1,9-10,20-32,44-48,61,63-69,80-83,99-132,138-142,199-205,208,222-223,231-233,235
+apps/web/src/features/agent-creator/views/agent-creator-conversation.tsx
+  s_4e42a10bee19f1::t_c8445888c9614f 2,7-9,11-15,17-30,32-45
+apps/web/src/features/agent-creator/views/shared/creator-form.tsx
+  s_4e42a10bee19f1::t_4ae8d4fb6eb8d8 5-9,55,65-83,87-88,109
+apps/web/src/features/agent-screen/route-views.tsx
+  s_4e42a10bee19f1::t_070b835b305dd9 24,55-57,99,197-199,206-209,234-235,244-274
+apps/web/src/features/agent-screen/views/agent-screen.tsx
+  s_4e42a10bee19f1::t_2533ed609e7603 13,20,181-183
+apps/web/src/features/agent-screen/views/shared/screen-controls.tsx
+  s_4e42a10bee19f1::t_1807668800a511 2-9,12-14,16-34,37-120,122,124
+apps/web/src/features/agent-session-activity/queries/create-agent-activity-source.ts
+  s_4e42a10bee19f1::t_74cf468344779c 9-10
+apps/web/src/features/agent-work/components/WorkIdentity.tsx
+  s_4e42a10bee19f1::t_5da5cd2f274c4e 9-10,18
+apps/web/src/features/agent-work/views/call-work.tsx
+  s_4e42a10bee19f1::t_a496eec5e9893b 84
+apps/web/src/features/agent-work/views/dm-work.tsx
+  s_4e42a10bee19f1::t_85d7564b0130be 48-49,55,180
+apps/web/src/features/agents-view/core/repository.test.ts
+  s_4e42a10bee19f1::t_76ebcb7624f493 13,154-171
+apps/web/src/features/auth/core/post-auth-target.test.ts
+  s_4e42a10bee19f1::t_6a17752aab958b 2,143-161
+apps/web/src/features/block-agent/state/live-turn.test.ts
+  s_4e42a10bee19f1::t_89992940eb69a8 4,101-121
+apps/web/src/features/block-agent/state/session-config.test.ts
+  s_4e42a10bee19f1::t_bc723fc4d8f0dd 1,8,45-67
+apps/web/src/features/block-ai/core/geometry.test.ts
+  s_4e42a10bee19f1::t_ed19adc342486b 24,198-224
+apps/web/src/features/block-call/AGENTS.md
+  s_4e42a10bee19f1::t_aea338e869d785 51
+apps/web/src/features/block-canvas/core/migrate-legacy.test.ts
+  s_4e42a10bee19f1::t_ce7dfccb7f2656 1,7,9,320-333
+apps/web/src/features/block-channel/component/NewChannelBlockAdapter.tsx
+  s_4e42a10bee19f1::t_18232f36bc2eb1 1-4,19-25,118,184-188,350-355,423-458,461-463,755-756,774-788,790-844
+apps/web/src/features/block-fig/core/camera.test.ts
+  s_4e42a10bee19f1::t_f1a5787769bdcc 13,85-97
+apps/web/src/features/block-fig/core/handoff.test.ts
+  s_4e42a10bee19f1::t_2b51fef372611f 229-259
+apps/web/src/features/block-fig/core/layer-tree.test.ts
+  s_4e42a10bee19f1::t_aa1c02321c0c69 3,78-96
+apps/web/src/features/block-fig/core/shortcuts.test.ts
+  s_4e42a10bee19f1::t_55c278e442ae76 2,7,334-361
+apps/web/src/features/block-fig/core/type.test.ts
+  s_4e42a10bee19f1::t_d10afc5715f0de 2,53-71
+apps/web/src/features/block-form/core/sentences.test.ts
+  s_4e42a10bee19f1::t_ddb4b65ec8c717 9-13,153-178
+apps/web/src/features/block-form/core/tally.test.ts
+  s_4e42a10bee19f1::t_021b7ee55300de 3,127-146
+apps/web/src/features/block-pptx/core/effects.test.ts
+  s_4e42a10bee19f1::t_1d986efc02e69e 15,105-131
+apps/web/src/features/block-pptx/core/guides.test.ts
+  s_4e42a10bee19f1::t_0845b2f6567bbe 182-203
+apps/web/src/features/block-psd/core/shortcuts.test.ts
+  s_4e42a10bee19f1::t_f1601b1ca940b4 3,132-152
+apps/web/src/features/block-spreadsheet/views/UploadedWorkbook.test.tsx
+  s_4e42a10bee19f1::t_9dd9230cecc51c 131-133
+apps/web/src/features/calendar-view/components/month/MonthGrid.tsx
+  s_4e42a10bee19f1::t_10b9de60667536 1,163
+apps/web/src/features/calendar-view/views/composer/CalendarComposerHost.tsx
+  s_4e42a10bee19f1::t_24c7c8f937c6c2 16,81
+apps/web/src/features/calendar/browser-test/colors.browser.e2e.ts
+  s_4e42a10bee19f1::t_83c79ae6d7e8b1 56-78,82,89-97,162,176,184-227,244-273
+apps/web/src/features/calendar/browser-test/colors.tsx
+  s_4e42a10bee19f1::t_44b00beb0ec57e 19,28-64,72,86,93,98-102,104,106,109,112,114-116,133,135,144
+apps/web/src/features/calendar/calendar.css
+  s_4e42a10bee19f1::t_bc468c7b990e57 284-285,299-314,481-482,484,542
+apps/web/src/features/calendar/components/CalendarGrid.tsx
+  s_4e42a10bee19f1::t_e624b404f88f44 34,80-88,268-269,280,282,409,417,435
+apps/web/src/features/calendar/components/agenda/AgendaEventRow.tsx
+  s_4e42a10bee19f1::t_d478c28c67a724 4,49
+apps/web/src/features/calendar/core/calendar-color.ts
+  s_4e42a10bee19f1::t_437f88bf9c1d63 2,38-53
+apps/web/src/features/calendar/hooks/use-calendar-color.test.tsx
+  s_4e42a10bee19f1::t_759a934964c46b 222-227,229-232
+apps/web/src/features/calendar/hooks/use-calendar-sources.ts
+  s_4e42a10bee19f1::t_edcc578e60c5fc 26-30,36,38
+apps/web/src/features/calendar/primitives/create-event-composer-close-guard.test.ts
+  s_4e42a10bee19f1::t_98b7dbbcdf20bb 1,3,5-9,11-13,15-28,30-33
+apps/web/src/features/calendar/primitives/create-event-composer-close-guard.ts
+  s_4e42a10bee19f1::t_7edf4526ee5539 1-2,8-12,16,22,28,36,44,50,53,59
+apps/web/src/features/calendar/types.ts
+  s_4e42a10bee19f1::t_d366cf49f19601 51-55
+apps/web/src/features/channel/Call/tests/call-overlay-muted.test.tsx
+  s_4e42a10bee19f1::t_2111fb536b8c06 68-72
+apps/web/src/features/channel/Channel/ChannelDetail.tsx
+  s_4e42a10bee19f1::t_c1ad63ea877148 21-27,240-244,315,396,398-401,438-442,663-664,692-696,698-708,710,713-775
+apps/web/src/features/channel/Channel/create-channel-find-bar.ts
+  s_4e42a10bee19f1::t_3fe1f9364bf012 17
+apps/web/src/features/channel/Channel/tests/channel-detail-navigation.test.tsx
+  s_4e42a10bee19f1::t_3c43daa5a0fa53 36-45
+apps/web/src/features/channel/Channel/tests/create-scroll-compensation.test.ts
+  s_4e42a10bee19f1::t_95926f1f947753 1,4,31-36,291-317
+apps/web/src/features/channel/Message/AgentBadge.tsx
+  s_4e42a10bee19f1::t_184c258277d6d5 24
+apps/web/src/features/channels-view/channels-view.tsx
+  s_4e42a10bee19f1::t_63fa0ef50357e3 7,38,566-570,578-582,589-602
+apps/web/src/features/channels-view/components/AgentDraftDetail.tsx
+  s_4e42a10bee19f1::t_7d8bfd60b7c6fa 1-6,8-44
+apps/web/src/features/channels-view/components/rail/ChannelRailItems.tsx
+  s_4e42a10bee19f1::t_ad50d9aa84d851 1-2,6,17,218-229
+apps/web/src/features/channels-view/components/rail/ChannelsRail.tsx
+  s_4e42a10bee19f1::t_f1a5b11c819eb0 94-97,374-378,383,881
+apps/web/src/features/channels-view/components/rail/agent-draft-rows.ts
+  s_4e42a10bee19f1::t_c366e6291531cc 1-6,8-32,34-39,41
+apps/web/src/features/channels-view/utils.ts
+  s_4e42a10bee19f1::t_422605d4ac884c 3
+apps/web/src/features/command/mobile/MobileSearchResults.tsx
+  s_4e42a10bee19f1::t_d5c54fb844208a 78,201-204,343-348
+apps/web/src/features/command/views/browser-test/playwright.config.ts
+  s_4e42a10bee19f1::t_bc254412536a16 1-25
+apps/web/src/features/command/views/browser-test/searching-line.browser.e2e.ts
+  s_4e42a10bee19f1::t_c74c1ae9ac5f8d 1,3-8,10-59,61-62,64-74,76-101,104-117,120-132,135-194,197-233,236-242,244-247
+apps/web/src/features/command/views/browser-test/searching-line.html
+  s_4e42a10bee19f1::t_c930a974dbbddd 1-12
+apps/web/src/features/command/views/browser-test/searching-line.tsx
+  s_4e42a10bee19f1::t_217655af575ac7 1-5,7-9,11-15,18-20,22-41,43-60
+apps/web/src/features/command/views/command-results.test.tsx
+  s_4e42a10bee19f1::t_702bc8de9e01ac 2-5,7-8,11-12,14-21,25-26,28-133,135-140,144-153,158-160,164-166,168-170,172-182,184-204,206-210,212-215,217-223,225-331,333-335,337-342,344-346,348-352,354-356,359-366,369-371,373-400,402-404,406-419
+apps/web/src/features/command/views/command-results.tsx
+  s_4e42a10bee19f1::t_dc30608f5f377d 9,35-38,46,71,73
+apps/web/src/features/command/views/searching-line.ts
+  s_4e42a10bee19f1::t_ed5d64b9b79faa 1-2,4-5,7-14,16-22,25-89,91-95,97-113,115-146
+apps/web/src/features/crm/architecture.test.ts
+  s_4e42a10bee19f1::t_1d5041b90e8b52 3,10,14-16,22-26,28,42-59,61
+apps/web/src/features/crm/browser-test/merge-review.browser.e2e.ts
+  s_4e42a10bee19f1::t_161ab26cfa4367 339-462
+apps/web/src/features/crm/browser-test/merge-review.tsx
+  s_4e42a10bee19f1::t_58de6df083684c 13-14,27-30,40,92-224,228,243,245-247,262,271-272,275,278-281,309-311
+apps/web/src/features/crm/core/merge.ts
+  s_4e42a10bee19f1::t_e8b68f05607fbd 78-83,89-249,268-269,278-279
+apps/web/src/features/crm/crm-tool-renderers.tsx
+  s_4e42a10bee19f1::t_f1fb85d08f9e22 184-187
+apps/web/src/features/crm/queries/contact-quick-access.test.ts
+  s_4e42a10bee19f1::t_d10a2d470fb09a 1-4,11-14,55-73
+apps/web/src/features/crm/queries/merges.test.ts
+  s_4e42a10bee19f1::t_21d23fa76aee6b 415-498
+apps/web/src/features/crm/queries/merges.ts
+  s_4e42a10bee19f1::t_d7305eefc5cd2f 17-18,29-30,33,56-79,220,229-231,240-244,247-251,255,261,263-264,271-281,309-312
+apps/web/src/features/crm/views/merge-dialog.test.tsx
+  s_4e42a10bee19f1::t_127eeece2e3351 1-7,17-18,21-23,224-227,513-855
+apps/web/src/features/crm/views/merge-dialog.tsx
+  s_4e42a10bee19f1::t_b4f63778345167 17,39-40,45-47,54-57,245-252,334-338,344-346,350,353,355,358,362-363,366-375,388-389,394-403,406,413,421,488,491-492,496-497,634-640,644-650,663-684,779,1093-1094,1102-1158,1177,1261-1395,1397-1407,1410-1431,1433-1437,1445,1462-1468,1477-1509,1513-1514,1518-1532
+apps/web/src/features/database-query/queries/question-capabilities.test.ts
+  s_4e42a10bee19f1::t_8a7c41ab3937dd 8,300-326
+apps/web/src/features/database/core/cell-date-range.test.ts
+  s_4e42a10bee19f1::t_1dc2a29268e859 6,106-120
+apps/web/src/features/database/core/column-order.test.ts
+  s_4e42a10bee19f1::t_509fc94cff3c97 6-7,82-125
+apps/web/src/features/database/core/views.test.ts
+  s_4e42a10bee19f1::t_94580d875cb33b 5,406-433
+apps/web/src/features/dictation/primitives/create-recorded-dictation.ts
+  s_4e42a10bee19f1::t_8b6916cbc4a2bf 3,67-68
+apps/web/src/features/dictation/primitives/create-voice-memo.ts
+  s_4e42a10bee19f1::t_a4091cae0825bc 2,76-77
+apps/web/src/features/drive-view/drive-create-menu.tsx
+  s_4e42a10bee19f1::t_67a538daead1a2 123,141,152,159
+apps/web/src/features/drive-view/drive-list-activation.test.tsx
+  s_4e42a10bee19f1::t_56c00853ccc65c 1-8,15-18,25-28,30-39,41-52,56-76,79-92,95-126
+apps/web/src/features/drive-view/drive-list-activation.ts
+  s_4e42a10bee19f1::t_a557fc2af48ba9 1-12
+apps/web/src/features/drive-view/views/drive-list.tsx
+  s_4e42a10bee19f1::t_cace0484b86f31 45,180-182,193
+apps/web/src/features/email-compose/primitives/reply-recipient-fields.test.ts
+  s_4e42a10bee19f1::t_48d0f553efe69f 7-8,75-103
+apps/web/src/features/email-message/core/name.test.ts
+  s_4e42a10bee19f1::t_d0cf2926fc5d44 2,43-59
+apps/web/src/features/email-thread/core/thread-messages.test.ts
+  s_4e42a10bee19f1::t_fda6c56814e36e 3,201-227
+apps/web/src/features/email-thread/primitives/thread-navigation-target.test.ts
+  s_4e42a10bee19f1::t_89c43fd3760b26 5,290-320
+apps/web/src/features/email-view/components/EmailDetailView.test.tsx
+  s_4e42a10bee19f1::t_4f33c2a408a75f 1,8-9,11-15,17-21,24-30,32-39,41-42,44-53,55-56,58-66,69-109,112-113,116,121-122,125-137,139-142,144-146,148,150,153-160,162-163
+apps/web/src/features/email-view/components/EmailDetailView.tsx
+  s_4e42a10bee19f1::t_92e3f135c40b1c 27,126-143,160-162
+apps/web/src/features/email-view/persistence.test.ts
+  s_4e42a10bee19f1::t_1ac9b6432186ef 9,396-408
+apps/web/src/features/email-view/queries/use-email-search-values.test.ts
+  s_4e42a10bee19f1::t_f5cb3c8bac1e30 1
+apps/web/src/features/email-view/queries/use-email-search-values.ts
+  s_4e42a10bee19f1::t_a8913811dd5d4b 5
+apps/web/src/features/entity/utils/filter.test.ts
+  s_4e42a10bee19f1::t_d039b593558636 1,5,72-96
+apps/web/src/features/external-chat/core/chat.test.ts
+  s_4e42a10bee19f1::t_01ef4cc508b431 3,49-78
+apps/web/src/features/meetings/core/upcoming-calendar-events.test.ts
+  s_4e42a10bee19f1::t_84fd1a344fde54 2,156-173
+apps/web/src/features/next-soup/soup-view/filters-bar/search-operator-highlight.test.ts
+  s_4e42a10bee19f1::t_b3d3ea663af6d3 1-8,10-13,44-111
+apps/web/src/features/next-soup/soup-view/filters-bar/search-operator-highlight.ts
+  s_4e42a10bee19f1::t_31b68ad03f316b 97-100,102,119
+apps/web/src/features/next-soup/soup-view/search-empty-reading.ts
+  s_4e42a10bee19f1::t_b8c4ef2312a231 15
+apps/web/src/features/next-soup/soup-view/views/inbox/inbox-card-layouts.tsx
+  s_4e42a10bee19f1::t_fb8faa4f57b243 70
+apps/web/src/features/notifications-inbox/primitives/inbox-selection.test.ts
+  s_4e42a10bee19f1::t_f6ed8feb0b1c59 1,10,172-198
+apps/web/src/features/notifications-inbox/queries/decode.test.ts
+  s_4e42a10bee19f1::t_5740e4ce433686 19,644-659
+apps/web/src/features/onboarding/core/steps.test.ts
+  s_4e42a10bee19f1::t_816b2f382b8df1 2,48-75
+apps/web/src/features/passwords/browser-test/vault.tsx
+  s_4e42a10bee19f1::t_a4c11169655163 173-175
+apps/web/src/features/passwords/primitives/vault.ts
+  s_4e42a10bee19f1::t_39ec383a0aa914 4,166
+apps/web/src/features/passwords/queries/agent-requests.ts
+  s_4e42a10bee19f1::t_597d8fc44a5714 35-38,69-86,157-178,183,186-194
+apps/web/src/features/passwords/queries/keys.ts
+  s_4e42a10bee19f1::t_498df0c7612192 12-16
+apps/web/src/features/passwords/queries/source.ts
+  s_4e42a10bee19f1::t_2aaa4bb9fffba3 27,41,159-170
+apps/web/src/features/passwords/tests/agent-requests.test.tsx
+  s_4e42a10bee19f1::t_8c21fe28e4f11e 124-126
+apps/web/src/features/passwords/tests/fake-source.ts
+  s_4e42a10bee19f1::t_582dda368e6074 59
+apps/web/src/features/passwords/tests/import-dialog.test.tsx
+  s_4e42a10bee19f1::t_0cc1578a2ea561 2,168,173-174,186
+apps/web/src/features/passwords/views/import-dialog.tsx
+  s_4e42a10bee19f1::t_93f83d2130b43a 4,39-46
+apps/web/src/features/projects/core/project-menu.test.ts
+  s_4e42a10bee19f1::t_27d4691cc70d90 1-2,86-117
+apps/web/src/features/projects/core/route.test.ts
+  s_4e42a10bee19f1::t_44d62cf27ffbb4 2,57-78
+apps/web/src/features/projects/primitives/create-project.test.ts
+  s_4e42a10bee19f1::t_2334b90b4f1243 1,7,103-131
+apps/web/src/features/reminders/core/schedule-instant.test.ts
+  s_4e42a10bee19f1::t_fd15f7b00affb0 1-2,49-78
+apps/web/src/features/reviews-view/core/reviews-board.test.ts
+  s_4e42a10bee19f1::t_7ea8551922745d 3-7,84-102
+apps/web/src/features/reviews-view/reviews-tab-search.test.ts
+  s_4e42a10bee19f1::t_f0e9cbc73081e5 1,3,32-53
+apps/web/src/features/routine-suggestions/core/suggestions.test.ts
+  s_4e42a10bee19f1::t_f36f380b974d13 4,213-235
+apps/web/src/features/routines/core/code-review.test.ts
+  s_4e42a10bee19f1::t_565c922553b56c 8,73-97
+apps/web/src/features/routines/core/knobs.ts
+  s_4e42a10bee19f1::t_af589996dbb97c 2-3
+apps/web/src/features/routines/core/routine-describe-trigger.test.ts
+  s_4e42a10bee19f1::t_17ffd5eac60925 8,71-100
+apps/web/src/features/routines/knob-kinds.test.ts
+  s_4e42a10bee19f1::t_e56e9e1dfdd48b 1
+apps/web/src/features/routines/queries/run-refusal.ts
+  s_4e42a10bee19f1::t_d970202de0e6fe 3
+apps/web/src/features/routines/queries/run-resource.test.ts
+  s_4e42a10bee19f1::t_85fac4077f0751 11,325-341
+apps/web/src/features/routines/queries/schedules.ts
+  s_4e42a10bee19f1::t_76de4ab191de7b 9-13
+apps/web/src/features/routines/routine-email-labels.tsx
+  s_4e42a10bee19f1::t_474074d6b0ed91 12-13
+apps/web/src/features/saved-views/views/saved-view-leave-guard.tsx
+  s_4e42a10bee19f1::t_b970847f85d30e 4,106
+apps/web/src/features/scheduling/views/booking-workspace-view.tsx
+  s_4e42a10bee19f1::t_54faf84c85c200 11,177
+apps/web/src/features/settings/Email.tsx
+  s_4e42a10bee19f1::t_630418958ec641 38-39
+apps/web/src/features/settings/TeamMembers.tsx
+  s_4e42a10bee19f1::t_87f02799c6936e 3,566
+apps/web/src/features/settings/TeamSidebarAction.tsx
+  s_4e42a10bee19f1::t_ee1cda5dc5ef38 2,89
+apps/web/src/features/settings/browser-test/team-agents/fixture.tsx
+  s_4e42a10bee19f1::t_e1ac23f867f4da 4,9-13,147,173,177,188,190,249-271,283-286,296-315,317-318
+apps/web/src/features/settings/browser-test/team-agents/team-agents.browser.e2e.ts
+  s_4e42a10bee19f1::t_f55f1622546b37 110-111,148-149,152,373-385,512,522,524-527,588-594,597,601-604,610,616,627-630,632-638,644-689,692-698,706,708-710,732-736,743,754-787,966,976-981
+apps/web/src/features/settings/browser-test/team-agents/vite.config.ts
+  s_4e42a10bee19f1::t_60768d678fa859 7,19-20,26-27
+apps/web/src/features/settings/components/team-agent-row.tsx
+  s_4e42a10bee19f1::t_08cf1c430398a1 44,63
+apps/web/src/features/settings/components/team-member-row.tsx
+  s_4e42a10bee19f1::t_85ece79a5e8cc6 60
+apps/web/src/features/settings/computers/core/computer-display.test.ts
+  s_4e42a10bee19f1::t_876b1a83d11ac4 10,184-203
+apps/web/src/features/settings/computers/core/setup-progress.test.ts
+  s_4e42a10bee19f1::t_b2401a887c5536 3,304-327
+apps/web/src/features/settings/computers/views/claude-sign-in-dialog.tsx
+  s_4e42a10bee19f1::t_dc318e74195399 14,30-31,56,73
+apps/web/src/features/settings/connections/integration-items.tsx
+  s_4e42a10bee19f1::t_ddb668cc2ce9f9 21-22
+apps/web/src/features/settings/core/billing-state.test.ts
+  s_4e42a10bee19f1::t_4645e5da3e4c40 10,148-160
+apps/web/src/features/settings/primitives/team-agent-status.ts
+  s_4e42a10bee19f1::t_c6c1d55523d4a8 3,6-7,22-34
+apps/web/src/features/settings/teamMemberPermissions.test.ts
+  s_4e42a10bee19f1::t_ed83acaffa29d6 1-3,5,100-126
+apps/web/src/features/settings/teamMemberPermissions.ts
+  s_4e42a10bee19f1::t_8f89e46dbdb721 1-2
+apps/web/src/features/settings/views/team-agent-dm-status.tsx
+  s_4e42a10bee19f1::t_b7f9baf3086d21 7,29
+apps/web/src/features/suggestions/core/topics.test.ts
+  s_4e42a10bee19f1::t_4220b3fbc75cbd 3,116-144
+apps/web/src/features/teammate-sidebar/AGENTS.md
+  s_4e42a10bee19f1::t_0f7f8f3d5376e9 1-51
+apps/web/src/features/teammate-sidebar/CLAUDE.md
+  s_4e42a10bee19f1::t_658e7c1d402a7d 1
+apps/web/src/features/teammate-sidebar/browser-test/playwright.config.ts
+  s_4e42a10bee19f1::t_4da5cf9b7d9919 1-19,21-32,34-40
+apps/web/src/features/teammate-sidebar/browser-test/sidebar.browser.e2e.ts
+  s_4e42a10bee19f1::t_531f2eadc9ab17 1,3-5,7-26,28-42,45-50,52-61,64-74,76-81,83-94,97-126,128-130,132-135,137-145,147-213
+apps/web/src/features/teammate-sidebar/browser-test/sidebar.html
+  s_4e42a10bee19f1::t_2737ab1a4bfb8c 1-12
+apps/web/src/features/teammate-sidebar/browser-test/sidebar.tsx
+  s_4e42a10bee19f1::t_ed3d1a1a084fde 1-8,10,14-16,22-60,63-66,68-75,77-90,92-97,99-108,110-113,115,117-145,148-198,200-203,206-235,237-276,278-290,292-315,318-320,323-358
+apps/web/src/features/teammate-sidebar/browser-test/stubs/account-scope.ts
+  s_4e42a10bee19f1::t_442d7ccc44ffe1 1-5
+apps/web/src/features/teammate-sidebar/browser-test/stubs/agent-requests.ts
+  s_4e42a10bee19f1::t_bf670faafd28be 1-2,4-5,7,9-48,50-66,68-71,73-76
+apps/web/src/features/teammate-sidebar/browser-test/stubs/channels.ts
+  s_4e42a10bee19f1::t_765d782d7d7def 1-2,4-6,9-12,16-18,20-25
+apps/web/src/features/teammate-sidebar/browser-test/stubs/data.ts
+  s_4e42a10bee19f1::t_3c1382fc521d06 1-12
+apps/web/src/features/teammate-sidebar/browser-test/stubs/display-name.ts
+  s_4e42a10bee19f1::t_dd1936d9e24e04 1-7
+apps/web/src/features/teammate-sidebar/browser-test/stubs/password-source.ts
+  s_4e42a10bee19f1::t_ec752e88520fc2 1-3,5,7,10,12-13,18-20,24-25,30-36
+apps/web/src/features/teammate-sidebar/browser-test/stubs/route-views.tsx
+  s_4e42a10bee19f1::t_00d062d520c315 1-3,5-10,12-30,33-81,83-93,95-124
+apps/web/src/features/teammate-sidebar/browser-test/stubs/screen-user-action.ts
+  s_4e42a10bee19f1::t_5fd89c0dfc3680 1-2,4-5,8-9
+apps/web/src/features/teammate-sidebar/browser-test/stubs/use-query-account.ts
+  s_4e42a10bee19f1::t_4e312f7754cc9a 1-2,4-6
+apps/web/src/features/teammate-sidebar/browser-test/stubs/use-tasks-query.ts
+  s_4e42a10bee19f1::t_8239fef122fec4 1-2,6-15,17,19,21-43,46-77,79-103
+apps/web/src/features/teammate-sidebar/browser-test/stubs/user-context.ts
+  s_4e42a10bee19f1::t_40212aa2120f00 1-12
+apps/web/src/features/teammate-sidebar/browser-test/vite.config.ts
+  s_4e42a10bee19f1::t_d1e57140c64c62 1-3,5-7,9-29,31-44,46-59,61-69
+apps/web/src/features/teammate-sidebar/components/teammate-identity.tsx
+  s_4e42a10bee19f1::t_d75a3749a60ac7 1-2,4-5,7-38,40-62
+apps/web/src/features/teammate-sidebar/context/teammate-sidebar.tsx
+  s_4e42a10bee19f1::t_85e79fe4db0cdc 2-58,61-63,66-71
+apps/web/src/features/teammate-sidebar/core/costs.test.ts
+  s_4e42a10bee19f1::t_fa28944979182f 2,4-7,10-13,15-16,19-21
+apps/web/src/features/teammate-sidebar/core/costs.ts
+  s_4e42a10bee19f1::t_61fa62a7526764 1-22
+apps/web/src/features/teammate-sidebar/core/layout.test.ts
+  s_4e42a10bee19f1::t_099ab812abfd76 2,4-7,9-12,15-18
+apps/web/src/features/teammate-sidebar/core/layout.ts
+  s_4e42a10bee19f1::t_504bc2fe24cf2c 1-6,8-9,11-13,16-18,20-26
+apps/web/src/features/teammate-sidebar/core/panes.ts
+  s_4e42a10bee19f1::t_fca4004e058f5c 1,3-10,12,14,16-20
+apps/web/src/features/teammate-sidebar/primitives/agent-access.ts
+  s_4e42a10bee19f1::t_504c149c10c128 1-12,15-22,24-47,49-53,55-73,75-97,99-111,113-126
+apps/web/src/features/teammate-sidebar/teammate-sidebar-panel.tsx
+  s_4e42a10bee19f1::t_c5eac6fb57979a 2-5,7-31
+apps/web/src/features/teammate-sidebar/views/mobile/teammate-sidebar.tsx
+  s_4e42a10bee19f1::t_1a51319f2954ed 1-12,14-47
+apps/web/src/features/teammate-sidebar/views/panes/access-pane.tsx
+  s_4e42a10bee19f1::t_9f62a048451589 1-27,29-52,54-57,59-82,84-85,87-96,98-105,107,109-211,213-219,221-247,249-284,286-297,299-335
+apps/web/src/features/teammate-sidebar/views/panes/computer-pane.tsx
+  s_4e42a10bee19f1::t_54697a955db81a 1-12,14-18,20-21,23-31,33-44,46-113,115,117-140,142-164
+apps/web/src/features/teammate-sidebar/views/panes/costs-pane.tsx
+  s_4e42a10bee19f1::t_bcc32116292b01 1-6,8-12,14-24,27-121
+apps/web/src/features/teammate-sidebar/views/panes/mail-pane.tsx
+  s_4e42a10bee19f1::t_45cf151e64cd32 1-6,8-17,19-23,25-32,35-46,49-58,60-65,67-81,83-118,122-131,133-225,227-235,237-284
+apps/web/src/features/teammate-sidebar/views/panes/pane-states.tsx
+  s_4e42a10bee19f1::t_b09d90b332c979 1-4,6-20,22-33,35-49,51-63
+apps/web/src/features/teammate-sidebar/views/panes/tasks-pane.tsx
+  s_4e42a10bee19f1::t_298ac75a98e5c6 1-2,4-9,11-12,15-17,19-20,23-44,46-49,54-79
+apps/web/src/features/teammate-sidebar/views/shared/teammate-sidebar-body.tsx
+  s_4e42a10bee19f1::t_7863f8b1843c60 1,3-7,9-24,26-34,36-60,62-75,77-83,85-89,93-183
+apps/web/src/features/teammate-sidebar/views/teammate-sidebar-panel.tsx
+  s_4e42a10bee19f1::t_2abb3c37ec781f 1-7,9-13,15-17,20-23,25-49,52-56,58-63,65-72,75-91,94-131
+apps/web/src/features/teammate-sidebar/views/teammate-sidebar.tsx
+  s_4e42a10bee19f1::t_db5a0932d4aa43 1,3-19,21,23,25-26,28-36,38-39,42-48,51-52,54-82,84-105,107,109-111,113-141,143-154,156-187
+apps/web/src/features/time-tracking/core/parse-length.test.ts
+  s_4e42a10bee19f1::t_f214da0259a532 2,61-74
+apps/web/src/features/universal-input/core/input.test.ts
+  s_4e42a10bee19f1::t_5eb146cbdb63c3 10,216-226
+apps/web/src/features/universal-input/core/recipient-references.test.ts
+  s_4e42a10bee19f1::t_07a11901aff763 1,211-240
+apps/web/src/features/video-tutorials/components/TutorialEntries.test.tsx
+  s_4e42a10bee19f1::t_48e5d8cb702ff9 1-3,6,16-18,31,37-42,44-48,52,56-91,93-114,116-124,126,129-132,134-136,139-142,144-146
+apps/web/src/features/video-tutorials/components/TutorialEntries.tsx
+  s_4e42a10bee19f1::t_f91681ec366dcc 52,78,121,150
+apps/web/src/features/whatsapp-linked/core/new-chat.test.ts
+  s_4e42a10bee19f1::t_9b5daeb574b17b 2,68-89
+apps/web/src/lib/analytics/metaClickIds.test.ts
+  s_4e42a10bee19f1::t_5ac1df81d60c53 8,60-75
+apps/web/src/lib/core/auth/logout-stores.test.ts
+  s_4e42a10bee19f1::t_864f964d97cba8 199-204
+apps/web/src/lib/core/component/AI/component/tool/WordDocument.test.tsx
+  s_4e42a10bee19f1::t_92d58e7d85537e 2
+apps/web/src/lib/core/component/AgentTag.test.tsx
+  s_4e42a10bee19f1::t_05381c6f14dbf0 4-8,10-21,24,26-31,33-35,37-40,43-47,49-53
+apps/web/src/lib/core/component/AgentTag.tsx
+  s_4e42a10bee19f1::t_f4362f49e8bce6 2-23,27,29,34-39
+apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/CursorSystemNotification.test.tsx
+  s_4e42a10bee19f1::t_99e1947ba12bc7 6,10-11,13,15-16,41-53,153-240,254-255,259-287
+apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/CursorSystemNotification.tsx
+  s_4e42a10bee19f1::t_60859e14d9679b 9-16,19-20,27,30-33,36-45,47-48,79-84,97-167,226-228,231,269-271,280,292-311,343-350,354,357-383,403-413,437-478,482-483,485-498
+apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/system-notification-coderabbit.md
+  s_4e42a10bee19f1::t_0b5051d217db2f 1-81
+apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/system-notification.browser.e2e.ts
+  s_4e42a10bee19f1::t_e1c660103292aa 1,3-5,7-10,12-41,43-52,54-119,121-137,140
+apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/system-notification.html
+  s_4e42a10bee19f1::t_4f2d54d14304d6 1-5
+apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/system-notification.tsx
+  s_4e42a10bee19f1::t_c8660380d392ce 1-5,7,9-11,13-14,16-18,20-23,25-30,32,34-50,52-78
+apps/web/src/lib/core/component/LexicalMarkdown/plugins/gif/uploadGif.test.ts
+  s_4e42a10bee19f1::t_a3aa1fe2af8dd3 2,4-5,32-81,83-86,88-94,100-102,106-109,111-120,122-125,127-137,139-140,142-144,147-163
+apps/web/src/lib/core/component/LexicalMarkdown/utils/convertBookingLinkMentionsToLinks.test.ts
+  s_4e42a10bee19f1::t_2d228a094e9b29 4,62-91
+apps/web/src/lib/core/component/UserCardDrawer.tsx
+  s_4e42a10bee19f1::t_733583f600b7fe 103
+apps/web/src/lib/core/database-sql/driver.test.ts
+  s_4e42a10bee19f1::t_187c6ebb26763e 6,306-317
+apps/web/src/lib/core/pipedream/oauth-popup.test.ts
+  s_4e42a10bee19f1::t_5c409ee2557202 3,5-13,18-22,25-28
+apps/web/src/lib/core/pipedream/oauth-popup.ts
+  s_4e42a10bee19f1::t_e13b5d829efded 4-20,23
+apps/web/src/lib/core/tests/date.test.ts
+  s_4e42a10bee19f1::t_e3a50d0354a674 8,471-480
+apps/web/src/lib/core/types/index.ts
+  s_4e42a10bee19f1::t_fd1359f0510fd5 1
+apps/web/src/lib/core/util/reloadForNewerBuild.test.ts
+  s_4e42a10bee19f1::t_418006d84c83fd 18,20,23,437-476
+apps/web/src/lib/core/util/reloadForNewerBuild.ts
+  s_4e42a10bee19f1::t_bc9a8776925dc6 8,41-52,56,85,89-93,130,132-164
+apps/web/src/lib/core/util/steady-flag.test.ts
+  s_4e42a10bee19f1::t_c8ff747934c99b 8,13,86-133
+apps/web/src/lib/core/util/steady-flag.ts
+  s_4e42a10bee19f1::t_8a2a364934bb01 1-7,12-15,19-20,46-53
+apps/web/src/lib/core/util/uploadFile.test.ts
+  s_4e42a10bee19f1::t_66562d2372ac1a 4-5,168-196
+apps/web/src/lib/graphql-cache/checker/README.md
+  s_4e42a10bee19f1::t_ead65223ab0984 21-23,81,84-88,95-103
+apps/web/src/lib/graphql-cache/checker/checks.ts
+  s_4e42a10bee19f1::t_e209def0214fae 1-10,12-20,22,24-54,56-64,67-109,111,114-115,117-125,127,129-165,168-173,176
+apps/web/src/lib/graphql-cache/checker/handover-explore-1.checker.test.ts
+  s_4e42a10bee19f1::t_698d5023a0cded 2-5,7-11,13-14,17-19
+apps/web/src/lib/graphql-cache/checker/handover-explore-2.checker.test.ts
+  s_4e42a10bee19f1::t_a022f41f473ee3 1-8,10-11,13-14,18-19
+apps/web/src/lib/graphql-cache/checker/handover-explore-3.checker.test.ts
+  s_4e42a10bee19f1::t_bf3ce8373500be 1-8,10-15,18-19
+apps/web/src/lib/graphql-cache/checker/handover-explore-4.checker.test.ts
+  s_4e42a10bee19f1::t_770d15b04dbcd1 1-8,10-11,13-14,19
+apps/web/src/lib/graphql-cache/checker/handover.checker.test.ts
+  s_4e42a10bee19f1::t_95d4df765319ee 2-5,7-8,19
+apps/web/src/lib/graphql-cache/checker/known-violations.ts
+  s_4e42a10bee19f1::t_4cc38de856de3f 5-6
+apps/web/src/lib/graphql-cache/worker/coordinator-visibility.test.ts
+  s_4e42a10bee19f1::t_38adaefdcdc75e 8,201-217
+apps/web/src/lib/i18n/locales/en.ts
+  s_4e42a10bee19f1::t_3db01857e0a647 61,132
+apps/web/src/lib/i18n/locales/en/agent-creator.ts
+  s_4e42a10bee19f1::t_c754b445994b2b 3,8-10,22-55
+apps/web/src/lib/i18n/locales/en/agent-setup.ts
+  s_4e42a10bee19f1::t_aedc31e0e6820d 4-5
+apps/web/src/lib/i18n/locales/en/crm.ts
+  s_4e42a10bee19f1::t_3d1af511ddb454 462-478
+apps/web/src/lib/i18n/locales/en/nav.ts
+  s_4e42a10bee19f1::t_2b65a60fa4ba58 77
+apps/web/src/lib/i18n/locales/en/teammate-sidebar.ts
+  s_4e42a10bee19f1::t_70352bd21ce214 1-14,16-20,22-74
+apps/web/src/lib/queries/agent-session/mention-fetchers.test.ts
+  s_4e42a10bee19f1::t_1c0cb298e8679e 3,104-118
+apps/web/src/lib/queries/channel/detail-cache.test.ts
+  s_4e42a10bee19f1::t_73ecaf2cd65025 3,6,8,277-305
+apps/web/src/lib/queries/channel/directory.test.tsx
+  s_4e42a10bee19f1::t_7829e6ec962d49 3433-3436
+apps/web/src/lib/queries/computers/claude.ts
+  s_4e42a10bee19f1::t_b0954b8ce3e940 27
+apps/web/src/lib/queries/connectors/connect.test.ts
+  s_4e42a10bee19f1::t_5bfc4b819ebaad 197-210,258,263-265,288,294-296,300,304-338
+apps/web/src/lib/queries/connectors/connect.ts
+  s_4e42a10bee19f1::t_b299e95a4fd10d 1,53-55,78-83,87,133,150,155-156,168,177,183-209
+apps/web/src/lib/queries/contacts/reconcile.test.ts
+  s_4e42a10bee19f1::t_03c3d4f8ff0ea1 7,164-173
+apps/web/src/lib/queries/email/draft-sync.fuzz.test.ts
+  s_4e42a10bee19f1::t_6cb2b6dbe74acb 19-20,329-333,339-343
+apps/web/src/lib/queries/email/label-names.ts
+  s_4e42a10bee19f1::t_d87b7a4614df16 2
+apps/web/src/lib/queries/email/sync.ts
+  s_4e42a10bee19f1::t_1f7666fd3a09b3 7-10
+apps/web/src/lib/queries/properties/graphql/entity.test.ts
+  s_4e42a10bee19f1::t_766458ffcfd881 1536-1551
+apps/web/src/lib/queries/storage/forms-sync.test.ts
+  s_4e42a10bee19f1::t_5dceac511c14ae 4,66-73
+apps/web/src/lib/queries/team-agents/agent-owner.test.ts
+  s_4e42a10bee19f1::t_2996739de86db3 4-31,33,35,37-44,47-51,53,55,57,61,63-75,78-79,82-84
+apps/web/src/lib/queries/team-agents/agent-owner.ts
+  s_4e42a10bee19f1::t_5d53b594da635c 1-6,8-31,33-45
+apps/web/src/lib/queries/team-agents/keys.ts
+  s_4e42a10bee19f1::t_3a7887ad486b55 8-11
+apps/web/src/lib/queries/team-agents/oversight.ts
+  s_4e42a10bee19f1::t_532e55e7dbfb23 1-2,4-11,13-14,16-22,24-33,35-42,44-50,52-55,57-60,62-68,70-86
+apps/web/src/lib/service-clients/service-agent-harness/computer-claude.ts
+  s_4e42a10bee19f1::t_b709fc1eeba4fc 17
+apps/web/src/lib/service-clients/service-auth/generated/client.ts
+  s_4e42a10bee19f1::t_d579146fd13d13 52,73,125,127-129,7021-7380
+apps/web/src/lib/service-clients/service-auth/generated/schemas/costCurrency.ts
+  s_4e42a10bee19f1::t_587ad302d4e7b6 1-6,8-11,13-16
+apps/web/src/lib/service-clients/service-auth/generated/schemas/getTeamAgentCostsParams.ts
+  s_4e42a10bee19f1::t_c32fd61f850263 1-13
+apps/web/src/lib/service-clients/service-auth/generated/schemas/index.ts
+  s_4e42a10bee19f1::t_72fd9b81f9534e 61,126,194,311-312,316-329
+apps/web/src/lib/service-clients/service-auth/generated/schemas/listTeamAgentMailParams.ts
+  s_4e42a10bee19f1::t_4199240c83ccca 1-18
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamAgentCostDay.ts
+  s_4e42a10bee19f1::t_fd1ffcf842d33d 2-5,8-15
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamAgentCosts.ts
+  s_4e42a10bee19f1::t_71b4c0d0137953 1-29
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamAgentMail.ts
+  s_4e42a10bee19f1::t_a45194e2a75107 1-10,12-34
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamAgentMailCreatedAt.ts
+  s_4e42a10bee19f1::t_dde05a4ae6a949 1-11
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamAgentMailDirection.ts
+  s_4e42a10bee19f1::t_5b61ddb0e47f4d 1-18
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamAgentMailPage.ts
+  s_4e42a10bee19f1::t_cc5e4df1fe58c8 1-6,8-9,11-19
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamAgentMailPageNextCursor.ts
+  s_4e42a10bee19f1::t_8acb000befb550 1-11
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamAgentMailSummary.ts
+  s_4e42a10bee19f1::t_b65e07e7122d75 2-5,8-11,13-36
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamAgentMailSummaryCreatedAt.ts
+  s_4e42a10bee19f1::t_01704b1ed57ec7 1-11
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamAgentMailSummaryPreview.ts
+  s_4e42a10bee19f1::t_655d15f4f26455 1-11
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamAgentMailSummaryThreadId.ts
+  s_4e42a10bee19f1::t_3bfd72f2e7ff9e 1-11
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamAgentMailTextBody.ts
+  s_4e42a10bee19f1::t_2d48c2d7391c20 1-11
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamAgentMailThreadId.ts
+  s_4e42a10bee19f1::t_40194548cea5a1 1-11
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamAgentMailbox.ts
+  s_4e42a10bee19f1::t_33ff5b97a83289 1-18
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamAgentMailboxAddress.ts
+  s_4e42a10bee19f1::t_e56567a85e0d3c 1-11
+apps/web/src/lib/service-clients/service-auth/generated/schemas/teamAgentMailboxNotice.ts
+  s_4e42a10bee19f1::t_569fb44ac55231 1-6,8-11
+apps/web/src/lib/service-clients/service-auth/openapi.json
+  s_4e42a10bee19f1::t_2684917afe100f 6057-6444,8646-8650,11378-11438,11460-11596
+apps/web/src/lib/service-clients/service-auth/team-agents.ts
+  s_4e42a10bee19f1::t_6735a5e6af3952 11-14,26-31,98-99,135-158
+apps/web/src/lib/service-clients/service-email/generated/client.ts
+  s_4e42a10bee19f1::t_e4af939a1c87fb 77,80,236-294,381-383,385-392,420-425,538-539,541-548,581-586,630-701
+apps/web/src/lib/service-clients/service-email/generated/schemas/agentMailboxErrorCode.ts
+  s_4e42a10bee19f1::t_c8a087b44b11c0 18-19
+apps/web/src/lib/service-clients/service-email/generated/schemas/capUse.ts
+  s_4e42a10bee19f1::t_f82ad1c0763fa0 1-25
+apps/web/src/lib/service-clients/service-email/generated/schemas/capUseResetsAt.ts
+  s_4e42a10bee19f1::t_47b9bcd06f6558 9,11
+apps/web/src/lib/service-clients/service-email/generated/schemas/index.ts
+  s_4e42a10bee19f1::t_0443243caf339d 206-207,388-389,416,419-426
+apps/web/src/lib/service-clients/service-email/generated/schemas/queueUse.ts
+  s_4e42a10bee19f1::t_f5607079be2dc3 1-22
+apps/web/src/lib/service-clients/service-email/generated/schemas/queuedSend.ts
+  s_4e42a10bee19f1::t_74fef7e8aaf314 1-7,9-17
+apps/web/src/lib/service-clients/service-email/generated/schemas/sendCaps.ts
+  s_4e42a10bee19f1::t_fdb792a52f91b7 1-20
+apps/web/src/lib/service-clients/service-email/generated/schemas/sendOutcome.ts
+  s_4e42a10bee19f1::t_ae42c75f4387bc 1-13
+apps/web/src/lib/service-clients/service-email/generated/schemas/sendOutcomeOneOf.ts
+  s_4e42a10bee19f1::t_357c1ad6ab3082 1-6,8-9,11-14
+apps/web/src/lib/service-clients/service-email/generated/schemas/sendOutcomeOneOfAllOf.ts
+  s_4e42a10bee19f1::t_d3270535c60dac 1-11
+apps/web/src/lib/service-clients/service-email/generated/schemas/sendOutcomeOneOfAllOfStatus.ts
+  s_4e42a10bee19f1::t_93844b6f9e4c52 1-14
+apps/web/src/lib/service-clients/service-email/generated/schemas/sendOutcomeOneOfFour.ts
+  s_4e42a10bee19f1::t_6edeec24dbde98 1-13
+apps/web/src/lib/service-clients/service-email/generated/schemas/sendOutcomeOneOfFourAllOf.ts
+  s_4e42a10bee19f1::t_ae8aa74379dec2 1-11
+apps/web/src/lib/service-clients/service-email/generated/schemas/sendOutcomeOneOfFourAllOfStatus.ts
+  s_4e42a10bee19f1::t_26f9b7cbf2a049 1-14
+apps/web/src/lib/service-clients/service-email/generated/schemas/sendState.ts
+  s_4e42a10bee19f1::t_6581b3c63ad62a 1-19
+apps/web/src/lib/service-clients/service-email/openapi.json
+  s_4e42a10bee19f1::t_096a6d6e45d104 113-151,234,247-258,262,288,392,415-426,430,466,498-559,4639-4640,6376-6399,7995-8029,8268-8286,8309-8356
+apps/web/src/lib/service-clients/service-scheduled-action/routine-limit.ts
+  s_4e42a10bee19f1::t_0316a731fb0bc3 3-4
+apps/web/src/lib/service-clients/service-storage/generated/schemas/groupedPerson.ts
+  s_4e42a10bee19f1::t_2a35b49c71ab8e 1-7,9-24
+apps/web/src/lib/service-clients/service-storage/generated/schemas/groupedPersonName.ts
+  s_4e42a10bee19f1::t_08bb96173f0a62 1-11
+apps/web/src/lib/service-clients/service-storage/generated/schemas/index.ts
+  s_4e42a10bee19f1::t_df97eef3dfab8f 1928-1929,2164,2594-2607
+apps/web/src/lib/service-clients/service-storage/generated/schemas/mergeCommitRequest.ts
+  s_4e42a10bee19f1::t_e70910957e526e 7,9,16-27
+apps/web/src/lib/service-clients/service-storage/generated/schemas/mergeOutcome.ts
+  s_4e42a10bee19f1::t_976ef1d8691106 7,9,21-22
+apps/web/src/lib/service-clients/service-storage/generated/schemas/mergePreview.ts
+  s_4e42a10bee19f1::t_32ed439b2ceaf9 13,32
+apps/web/src/lib/service-clients/service-storage/generated/schemas/mergePreviewPeopleMerges.ts
+  s_4e42a10bee19f1::t_877a2be7cc301d 1-9
+apps/web/src/lib/service-clients/service-storage/generated/schemas/mergePreviewRequest.ts
+  s_4e42a10bee19f1::t_fb020fc509c2dd 13-19
+apps/web/src/lib/service-clients/service-storage/generated/schemas/passwordsAgentAccessRequestsParams.ts
+  s_4e42a10bee19f1::t_eee288e21ccba7 13-18
+apps/web/src/lib/service-clients/service-storage/generated/schemas/peopleGroupBlock.ts
+  s_4e42a10bee19f1::t_491756acc8bcc0 1-15
+apps/web/src/lib/service-clients/service-storage/generated/schemas/peopleGroupBlockOneOf.ts
+  s_4e42a10bee19f1::t_1d09ab6dddf2ec 1-7,10,12-16
+apps/web/src/lib/service-clients/service-storage/generated/schemas/peopleGroupBlockOneOfKind.ts
+  s_4e42a10bee19f1::t_98d4a0d875d2a1 1-14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/peopleGroupBlockOneOfThree.ts
+  s_4e42a10bee19f1::t_f3b5ba454c44f1 1-24
+apps/web/src/lib/service-clients/service-storage/generated/schemas/peopleGroupBlockOneOfThreeKind.ts
+  s_4e42a10bee19f1::t_35be6e3cb8590f 1-14
+apps/web/src/lib/service-clients/service-storage/generated/schemas/peopleMergeGroup.ts
+  s_4e42a10bee19f1::t_92512ab99e4f90 1-6,8-10,12-29
+apps/web/src/lib/service-clients/service-storage/generated/schemas/peopleMergeGroupBlocked.ts
+  s_4e42a10bee19f1::t_30078b6c8dfb7a 1-9
+apps/web/src/lib/service-clients/service-storage/generated/schemas/peopleMergeGroupReview.ts
+  s_4e42a10bee19f1::t_9f81fbc050b199 1-9
+apps/web/src/lib/service-clients/service-storage/generated/schemas/peopleMergeOutcome.ts
+  s_4e42a10bee19f1::t_3559ae9aeddeef 1-19
+apps/web/src/lib/service-clients/service-storage/generated/schemas/peopleMergeRequest.ts
+  s_4e42a10bee19f1::t_a9a828d08bd7dc 1-26
+apps/web/src/lib/service-clients/service-storage/generated/schemas/peopleMergeReview.ts
+  s_4e42a10bee19f1::t_fa8738cca04bc0 1-30
+apps/web/src/lib/service-clients/service-storage/generated/schemas/peopleMergeReviewSharingRules.ts
+  s_4e42a10bee19f1::t_443dfea4282766 1-9
+apps/web/src/lib/service-clients/service-storage/generated/schemas/peopleMerges.ts
+  s_4e42a10bee19f1::t_a0fd8677587736 1-27
+apps/web/src/lib/service-clients/service-storage/generated/schemas/peopleMergesTooManyGroups.ts
+  s_4e42a10bee19f1::t_39138fce436f52 1-13
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_4e42a10bee19f1::t_5377b978428a06 11005-11008,11013-11040,11076-11095,11113-11118,11139-11158,11301-11575,82688-82693
+apps/web/src/lib/service-clients/service-storage/graphql/generated/graphql.ts
+  s_4e42a10bee19f1::t_e8980073e1690a 225-229,244-260
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_4e42a10bee19f1::t_9077d1201b68f4 25795-25803,53716-53747,54099,56119-56126,56286-56292,56352-56362,56407-56414,61229-61462
+apps/web/src/lib/tauri/TauriProvider.tsx
+  s_4e42a10bee19f1::t_fc31a718406758 32-37,90-108,123-135,139-140,194-196,219-220
+apps/web/src/lib/tauri/bundle-auto-apply.test.ts
+  s_4e42a10bee19f1::t_3321ee1e97f309 3-8,10-13,15-32,34-75,77-83,85-92,95-111,114-121,123-136,138-148,151-157,160-164,166-174,176-188,190-194,197-201,204-210,213-219,221-227,230-234,236-244,246-250,252,254-270
+apps/web/src/lib/tauri/bundle-auto-apply.tsx
+  s_4e42a10bee19f1::t_5d0695f8b68ba2 1-2,5-100,102-245,247-254,256-291
+apps/web/src/lib/tauri/bundle-update-checks.test.ts
+  s_4e42a10bee19f1::t_a3f00880ba4133 1-42,44-59,62-67,70-77,79-85,87-93,95-106,108-115,118-122,125-142,146-162,164-169,171-183,185-205,207-215,218-224
+apps/web/src/lib/tauri/bundle-update-checks.ts
+  s_4e42a10bee19f1::t_93f33b1de8e247 2-50,52-69,72-81,84-94,96-99,101-106,108-157,160-237
+apps/web/src/lib/tauri/native-update-preparation.test.ts
+  s_4e42a10bee19f1::t_a27f1a248e5483 40-42,51-64
+apps/web/src/lib/tauri/native-update-preparation.ts
+  s_4e42a10bee19f1::t_1cd60c8dc1cdd2 1-8,23,26
+apps/web/src/lib/tauri/native-updates.test.ts
+  s_4e42a10bee19f1::t_8313c6df383fc1 172-174,193-195
+apps/web/src/lib/tauri/native-updates.ts
+  s_4e42a10bee19f1::t_e038fef906683e 13-16,105-106,205-206
+apps/web/src/observability/generated/native-update.ts
+  s_4e42a10bee19f1::t_e3342f7a509580 19-33,119-120
+apps/web/src/observability/native-bundle-check.test.ts
+  s_4e42a10bee19f1::t_b9efc4724389c2 2-6,8-16,19,21-31,33-51,54-58
+apps/web/src/observability/native-bundle-check.ts
+  s_4e42a10bee19f1::t_741246aca273f4 1-2,4-5,7-18,20-27,29-42,44-52,54-70
+apps/web/src/observability/native-update.test.ts
+  s_4e42a10bee19f1::t_a09c9fe10af352 50,69,145,174
+apps/web/src/observability/native-update.ts
+  s_4e42a10bee19f1::t_da2d0412a6dee3 63
+apps/web/src/test-vm-globals.ts
+  s_4e42a10bee19f1::t_4ba0ea29983163 1-20,22-42,44-62,64-69,71-88
+apps/web/tauri/src-tauri/Cargo.toml
+  s_4e42a10bee19f1::t_46340b91957667 31-32
+apps/web/tauri/src-tauri/README.md
+  s_4e42a10bee19f1::t_2522715ac9e89c 877-916,920-924,969,976,1112-1113
+apps/web/tauri/src-tauri/src/desktop_update.rs
+  s_4e42a10bee19f1::t_333f1b424f28d5 12
+apps/web/tauri/src-tauri/src/desktop_update/desktop.rs
+  s_4e42a10bee19f1::t_4a006d3df643ce 2-3,24-29,60-63,75-76,80-118,166,168,174,176,289,296,298-299,301,308,317,320-321,324,330-385,456
+apps/web/tauri/src-tauri/src/desktop_update/desktop/test.rs
+  s_4e42a10bee19f1::t_92bf1f907e505b 125-131,556-687
+apps/web/tauri/src-tauri/src/desktop_update/report.rs
+  s_4e42a10bee19f1::t_532bd36b0d1967 30-31,35-53,386
+apps/web/tauri/src-tauri/src/desktop_update/report/test.rs
+  s_4e42a10bee19f1::t_9bc255407084af 102,124,223,242
+apps/web/tauri/src-tauri/src/lib.rs
+  s_4e42a10bee19f1::t_dce92ca753f432 651-657
+apps/web/vitest.config.ts
+  s_4e42a10bee19f1::t_ff3c867c6da1e9 62-128,156-162,359-366
+crates/agent_credentials/AGENTS.md
+  s_4e42a10bee19f1::t_1ab3f73c5c33f9 20-25
+crates/agent_credentials/Cargo.toml
+  s_4e42a10bee19f1::t_8fa4d25150e199 9,24
+crates/agent_credentials/src/rollout.rs
+  s_4e42a10bee19f1::t_e04cc83ac47ad2 32
+crates/agent_credentials/src/rollout/postgres.rs
+  s_4e42a10bee19f1::t_a9cab29f2c98a8 7,27-30,32,34,43-44,48,51-72
+crates/agent_credentials/src/rollout/postgres/test.rs
+  s_4e42a10bee19f1::t_a3348a698ce6d5 54-62
+crates/agent_harness/AGENTS.md
+  s_4e42a10bee19f1::t_d81520f36cef61 65-67,70-71
+crates/agent_harness/src/domain/app_connections.rs
+  s_4e42a10bee19f1::t_5637d6404e97ad 27-29
+crates/agent_harness/src/domain/service/deliver.rs
+  s_4e42a10bee19f1::t_f3448b2dbb42e4 395-398,400-402,429,431-465
+crates/agent_harness/src/domain/service/test/notifications.rs
+  s_4e42a10bee19f1::t_025c53adef03a4 832,840-882,1041-1196
+crates/agent_mailbox/AGENTS.md
+  s_4e42a10bee19f1::t_9d96c21439338e 16-17,22-25,39,49-50,64-72,80-86
+crates/agent_mailbox/src/domain/models.rs
+  s_4e42a10bee19f1::t_b733aa823bfbc9 266,272,274,282-459,481-486,579-582,618-622
+crates/agent_mailbox/src/domain/ports.rs
+  s_4e42a10bee19f1::t_309e3b6a7e88cf 8-11,106,151-153,159,202-204,209,212-280
+crates/agent_mailbox/src/domain/service.rs
+  s_4e42a10bee19f1::t_b05897d873c20f 6-9,13,17,25-27,33-34,38-44,117-119,123-139,316,318-366,368-388,391,398,438-440,447,451-453,455-459,461-462,465-467,469,472-485,487-488,491-492,500,508-510,512-516,518-519,526,529-530,532-559,562-566,570-635,637-641,704,814,823-824,829,832,836-837,931-942,1012-1028,1035,1043-1054,1111-1133,1139,1149,1153-1167
+crates/agent_mailbox/src/domain/service/queued.rs
+  s_4e42a10bee19f1::t_bb98e3287e73e6 1-3,5-7,9-16,18-39,42-50,52-76,78-95,97-112,114-126,128-172,174-234
+crates/agent_mailbox/src/domain/service/test.rs
+  s_4e42a10bee19f1::t_0cf7d1d453f59b 1,10-15,39-40,144-148,162-166,183-184,188-278,398,400,405-414,428-429,431,450-451,458,463,466-475,477,480-692,837-838,841-842,893-968,989,1001-1005,1015-1018,1119-1120,1232
+crates/agent_mailbox/src/domain/service/test/queued.rs
+  s_4e42a10bee19f1::t_d8afa7c2984a09 1-4,6-14,16-50,52-97,100-116,118-136,139-148,150-162,164-205,207-245,247-287,289-345,347-380,382-421
+crates/agent_mailbox/src/inbound/axum_router.rs
+  s_4e42a10bee19f1::t_6588bfeca9e362 5-7,17,31,35-36,91-92,105,109-119,147-150,171-175,179-187,197-208,325-327,335-336,339,349,357,361,364-365,374-375,379,390,396,400-453,475-564
+crates/agent_mailbox/src/inbound/axum_router/test.rs
+  s_4e42a10bee19f1::t_d6c801d5eb1edb 4,19-27,32,52-53,55-56,117-142,148,150-168,170-192,200,311-315,322-344,364,366,376-456,505-573
+crates/agent_mailbox/src/outbound/pg.rs
+  s_4e42a10bee19f1::t_ed17f96e979cf4 1-2,15-18,22-23,100-106,128-220,225-290,507,514,516,525-527,542-543,561-562,589-590,603,609,641-651,653,679-974
+crates/agent_mailbox/src/outbound/pg/test.rs
+  s_4e42a10bee19f1::t_057454b26a5b0b 6-13,116,120,124,128,132,136,167,190,301-302,459,514,532,589-989
+crates/agent_mailbox/src/wire.rs
+  s_4e42a10bee19f1::t_0fdd0e14605363 22-26,44-45,93-121
+crates/agent_mailbox/tests/end_to_end.rs
+  s_4e42a10bee19f1::t_518b532fcd56ff 208-209,237
+crates/agent_session/AGENTS.md
+  s_4e42a10bee19f1::t_1417e411d2757f 95-98
+crates/agent_session/src/domain/action_history.rs
+  s_4e42a10bee19f1::t_6af189dad57d41 91-171,174
+crates/agent_session/src/domain/action_history/test.rs
+  s_4e42a10bee19f1::t_6ce4f8faf67770 100-210
+crates/agent_session/src/domain/service.rs
+  s_4e42a10bee19f1::t_26ae260d67c9f0 442-449,1449-1458
+crates/ai_billing/AGENTS.md
+  s_4e42a10bee19f1::t_354434878cbf34 54-59
+crates/ai_billing/src/domain.rs
+  s_4e42a10bee19f1::t_3b3bd98af5770b 35-39,42-45
+crates/ai_billing/src/domain/models.rs
+  s_4e42a10bee19f1::t_b4fd485a5e1b15 442-454
+crates/ai_billing/src/domain/ports.rs
+  s_4e42a10bee19f1::t_b24013b31b34d6 8-10,108-120
+crates/ai_billing/src/domain/service/test.rs
+  s_4e42a10bee19f1::t_a3d93cc7dd2423 3710
+crates/ai_billing/src/outbound/pg_settlement_candidates/test.rs
+  s_4e42a10bee19f1::t_7d44f1cab87744 26
+crates/ai_billing/src/outbound/pg_usage_reader.rs
+  s_4e42a10bee19f1::t_b646bfa03883bd 1-2,10-13,129-165
+crates/ai_billing/src/outbound/pg_usage_reader/daily_cost.sql
+  s_4e42a10bee19f1::t_b4547ad8c9a2ca 1-24
+crates/ai_billing/src/outbound/pg_usage_reader/test.rs
+  s_4e42a10bee19f1::t_839f224ad19d0b 20,61-160,417,465,920-949
+crates/ai_usage/AGENTS.md
+  s_4e42a10bee19f1::t_f660ebda67e180 67-74
+crates/ai_usage/src/domain/ports.rs
+  s_4e42a10bee19f1::t_f06835e11eb7a4 281-283,339-340,362-364,376,388,404-410,431,445,459
+crates/ai_usage/src/domain/service.rs
+  s_4e42a10bee19f1::t_16b1aa1f446f98 119
+crates/ai_usage/src/domain/service/test.rs
+  s_4e42a10bee19f1::t_d1f4093f38f571 15
+crates/ai_usage/src/outbound/pg_financial_usage_repo/test.rs
+  s_4e42a10bee19f1::t_2c052790793d13 390
+crates/ai_usage/src/outbound/pg_usage_repo.rs
+  s_4e42a10bee19f1::t_e183bd56b25d3e 119,123,147,288,351-355
+crates/ai_usage/src/outbound/pg_usage_repo/test.rs
+  s_4e42a10bee19f1::t_c67726a263981d 17,630,677
+crates/ai_usage/src/test.rs
+  s_4e42a10bee19f1::t_afc06f1519ac0b 40
+crates/brain_gateway/AGENTS.md
+  s_4e42a10bee19f1::t_093fa74e834a6e 7-8
+crates/brain_gateway/src/domain/metering.rs
+  s_4e42a10bee19f1::t_fd65ba6f8af41b 2-3,8-9,57-58
+crates/brain_gateway/src/domain/models.rs
+  s_4e42a10bee19f1::t_0df5160fc022a9 93,95-97
+crates/brain_gateway/src/domain/stream/test.rs
+  s_4e42a10bee19f1::t_75de7eaac4e9e3 61
+crates/brain_gateway/src/inbound/axum_router/test.rs
+  s_4e42a10bee19f1::t_cb637cda108686 56,414
+crates/brain_gateway/src/lib.rs
+  s_4e42a10bee19f1::t_01e1c18741e111 14
+crates/crm/AGENTS.md
+  s_4e42a10bee19f1::t_26f9da1b8c78bd 257-271
+crates/crm/src/domain/record_merge.rs
+  s_4e42a10bee19f1::t_ad85c7b01a8853 129-144,156-159,309-422,450-457,503-518
+crates/crm/src/domain/record_merge/plan.rs
+  s_4e42a10bee19f1::t_983c739df31a0f 12-14,204-205,231-396,456-458,463,465-468,476-486
+crates/crm/src/domain/record_merge/service.rs
+  s_4e42a10bee19f1::t_5979c68c27bcde 45-56,62-64,69,125-127,132-133,138,204-205,209-210,212,220,222,229,232,234-242,244,279-285,292,295-304,317-328,338-349,351-383,394-395,406-410,435,442-473
+crates/crm/src/domain/record_merge/test.rs
+  s_4e42a10bee19f1::t_8a83954f1ef689 7-9,339,341-342,345-346,349-350,352-553,571,585,601-608,617,677,685,690,747,831-833,842,898,925,940,975,983,991,1012,1018-1133,1136,1158
+crates/crm/src/inbound/record_merge.rs
+  s_4e42a10bee19f1::t_c3348c8d75d656 29,92-116,139-176,301-304,337
+crates/crm/src/inbound/toolset/merge.rs
+  s_4e42a10bee19f1::t_45a42a3bf8f15c 23,98,114-119,142,168-192,210-224,230,286,322-336,347-355
+crates/crm/src/lib.rs
+  s_4e42a10bee19f1::t_27279e106f9110 2-5
+crates/crm/src/outbound/companies_repo/merge.rs
+  s_4e42a10bee19f1::t_d2dcb138a9554d 14-17,90-94,110-111,115-120,124,158-170,521-530
+crates/crm/src/outbound/companies_repo/test/record_merge.rs
+  s_4e42a10bee19f1::t_008662aff06c99 37-39,293,302,481-485,535,789-793,799,809-813,849-853,871,898,912,924,979-983,1001-1005,1011,1051-1055,1067,1078,1120-1124,1132-1136,1267-1271,1359-1363,1369,1373-1379,1408-1412,1418,1791-1795,2117,2177,2194,2216,2234,2607-3478
+crates/crm/src/outbound/record_merge.rs
+  s_4e42a10bee19f1::t_5b7dccb3b66536 44-48,50,53,170-300,525-529,532-540,569,586,590-591,603-609,660,1177-1178,1187,1278,1383,1466,1494,1499-1522,1526-1610,1612-1629,1631,1653,1659,1663-1669,1700-1711,1721,1733-1740,1742-1767,1770,1781,1789,1809-1821,1834,1849-1852,1874-1879,1908-1909,1911-1912,1914,1916,1918,1928-1934,1938,1940-2034,2036-2092,2094-2111,2125,2127-2139
+crates/crm/src/outbound/record_merge/test.rs
+  s_4e42a10bee19f1::t_bf7f33a4d90da1 18,75-78,136-139
+crates/graphql_crm/AGENTS.md
+  s_4e42a10bee19f1::t_feb9fe5a838d0b 24-26
+crates/graphql_crm/src/mutations/record_merge.rs
+  s_4e42a10bee19f1::t_a2de2d369b7f6d 7-8,52-77,92-109,115-116,130-133,137-147,160-163,165-176,181-193
+crates/harnesses/AGENTS.md
+  s_4e42a10bee19f1::t_d2edf06127a8c4 107-109
+crates/harnesses/src/domain/models.rs
+  s_4e42a10bee19f1::t_e2836123ebe541 109-110
+crates/harnesses/src/domain/service.rs
+  s_4e42a10bee19f1::t_01e92c0925bc89 713
+crates/hosted_runtimes/src/domain/operator.rs
+  s_4e42a10bee19f1::t_9782c0592ff2ed 218-220,223,227-245,411-423
+crates/macro_db_client/migrations/20261202184051_add_ai_usage_agent_user_id.sql
+  s_4e42a10bee19f1::t_0032ecdfcf4da6 1-8
+crates/macro_db_client/migrations/20261202184052_ai_usage_agent_user_id_idx_concurrently.sql
+  s_4e42a10bee19f1::t_77ab3028e28422 1-11
+crates/macro_db_client/migrations/20261203010236_agent_mailbox_queued_sends.sql
+  s_4e42a10bee19f1::t_a014af383e5b4e 1-4,6-34,36-38,40-44,46-49,51-54
+crates/macro_db_client/migrations/20261203010237_validate_agent_mailbox_queued_sends.sql
+  s_4e42a10bee19f1::t_aab0a6f2283748 1-3,5-7
+crates/passwords/AGENTS.md
+  s_4e42a10bee19f1::t_5e522b73afd9df 168-174
+crates/passwords/src/domain/agent/ports.rs
+  s_4e42a10bee19f1::t_b6d83743fc8d57 314-324
+crates/passwords/src/domain/agent/service/review.rs
+  s_4e42a10bee19f1::t_f6da56edefccc7 34-43,46-47,50,61-78,149-157,192-228
+crates/passwords/src/domain/agent/test.rs
+  s_4e42a10bee19f1::t_1d6e0eccf4010c 886,1266,1285,1291-1398,1842
+crates/passwords/src/domain/agent/test/fakes.rs
+  s_4e42a10bee19f1::t_bbeb4ec79df447 262-297
+crates/passwords/src/inbound/agent_router.rs
+  s_4e42a10bee19f1::t_6d36a9fc0e96fe 326-329,506-511
+crates/passwords/src/outbound/postgres/agent.rs
+  s_4e42a10bee19f1::t_08ea4b2654185a 881-957
+crates/passwords/src/outbound/postgres/agent/test.rs
+  s_4e42a10bee19f1::t_265503fc883b4f 125-208
+crates/soup_realtime/src/inbound/kafka_consumer/test/agent_session_events.rs
+  s_4e42a10bee19f1::t_7667151063aa59 129,131
+crates/team_agents/AGENTS.md
+  s_4e42a10bee19f1::t_bfe6d44860486f 99-115,140-141
+crates/team_agents/src/domain.rs
+  s_4e42a10bee19f1::t_4ebca571e9850a 6
+crates/team_agents/src/domain/models.rs
+  s_4e42a10bee19f1::t_e5840849ead9ee 393-404
+crates/team_agents/src/domain/oversight.rs
+  s_4e42a10bee19f1::t_c3babe79f864e4 1-146,148-156,158-178,180-515,517
+crates/team_agents/src/domain/oversight/test.rs
+  s_4e42a10bee19f1::t_84386eebb12164 1-58,60-159,161-165,167-202,204-271,273-278,280-293,295-316,318-335
+crates/team_agents/src/domain/service.rs
+  s_4e42a10bee19f1::t_63c48dba6be2e4 197,203
+crates/team_agents/src/inbound.rs
+  s_4e42a10bee19f1::t_0f20a386489fa7 4
+crates/team_agents/src/inbound/axum_router.rs
+  s_4e42a10bee19f1::t_a6420c6ade4217 79-82,89-91,106-109
+crates/team_agents/src/inbound/axum_router/test.rs
+  s_4e42a10bee19f1::t_6d4c17384dc692 4-7,10-12,413-533
+crates/team_agents/src/inbound/oversight_router.rs
+  s_4e42a10bee19f1::t_25f4081fe3c811 1-45,47,50-54,56-62,64-292
+crates/universal_input/AGENTS.md
+  s_4e42a10bee19f1::t_3036369bef21a7 72-74
+crates/universal_input/eval/README.md
+  s_4e42a10bee19f1::t_f7327f01abf645 47
+crates/universal_input/prompts/README.md
+  s_4e42a10bee19f1::t_bbc34d72388f08 15
+crates/universal_input/prompts/extract_search_document_query_prompt.txt
+  s_4e42a10bee19f1::t_6f48d8e2eeac5a 1-2
+crates/universal_input/prompts/search_document_author_prompt.txt
+  s_4e42a10bee19f1::t_905e305e622149 1-2
+crates/universal_input/prompts/search_document_examples.txt
+  s_4e42a10bee19f1::t_c1881893c0dee3 10-19
+crates/universal_input/src/outbound/test.rs
+  s_4e42a10bee19f1::t_bd96cb61b875c4 18-26,40,43-75,78-85,134-141,160-161
+docs/agent-guide/ai-chat.md
+  s_4e42a10bee19f1::t_1ff4154eb76e35 1937-1947
+docs/agent-guide/calendar.md
+  s_4e42a10bee19f1::t_6ce029b820b6f4 577-580
+docs/agent-guide/calls.md
+  s_4e42a10bee19f1::t_3713ffeedadc40 5
+docs/agent-guide/channels.md
+  s_4e42a10bee19f1::t_6ba46bf9e698a7 163-183
+docs/agent-guide/crm.md
+  s_4e42a10bee19f1::t_1105afe5f971fa 22,190-205
+docs/agent-guide/files.md
+  s_4e42a10bee19f1::t_2a1ec0fd40a9e1 21,306
+docs/agent-guide/navigation.md
+  s_4e42a10bee19f1::t_b517eccf8baa2e 999,2219
+docs/agent-guide/notifications.md
+  s_4e42a10bee19f1::t_f0506afc6d6737 491
+docs/agent-guide/search.md
+  s_4e42a10bee19f1::t_45ff0b65243159 405-410
+docs/agent-guide/settings.md
+  s_4e42a10bee19f1::t_f3d9f469bee496 270,294-306,309-329,357-363,393-396,422,426,511-515,528,628,1294-1295,1361-1379
+docs/architecture/frontend-features.md
+  s_4e42a10bee19f1::t_94f06808b9f377 578-579,601
+docs/architecture/macro-computers.md
+  s_4e42a10bee19f1::t_29d7a59858cef6 565-569
+docs/design/agent-mailboxes.md
+  s_4e42a10bee19f1::t_0ea5a72c244056 21,24,35,62-66,87-123,250-253,277-282
+docs/design/agent-screen.md
+  s_4e42a10bee19f1::t_10e4687b769c32 79-85
+docs/development/style-guide.md
+  s_4e42a10bee19f1::t_d33384bf96cf8a 39
+docs/guides/add-block.md
+  s_4e42a10bee19f1::t_9b1053b144dac8 314-316
+nix/macro-box/AGENTS.md
+  s_4e42a10bee19f1::t_80071db83a4306 202-226,257-261
+nix/macro-box/_agent.nix
+  s_4e42a10bee19f1::t_eaa4305e8686c6 48-50,54-59,211-212,215,282,309-313,339-341,343-346,392,447-451,453-455,460,502,504-510,588,593-597,604,606-652
+nix/macro-box/_vm-test.nix
+  s_4e42a10bee19f1::t_8c8ae1903feab9 317-318,352-370,473-477
+nix/macro-box/files/agent-runtime-update
+  s_4e42a10bee19f1::t_ebd04891a89a72 260-261,366,380-381
+nix/macro-box/files/macro-agent-xgate.py
+  s_4e42a10bee19f1::t_6dd1f29af8158f 1-236
+nix/macro-box/files/test-macro-agent-xgate.py
+  s_4e42a10bee19f1::t_f9fe214d2c4bc0 1-210
+nix/macro-box/macro-box.nix
+  s_4e42a10bee19f1::t_2b48df42624dbd 196-198
+nix/macro-box/tests/runtime-bundles/run.sh
+  s_4e42a10bee19f1::t_1817e991d48fb4 145,162-164
+nix/macro-box/tests/runtime-bundles/setup.sh
+  s_4e42a10bee19f1::t_feee04f81195f6 7,59
+packages/sdk-mcp/src/__snapshots__/tools.entity.json
+  s_4e42a10bee19f1::t_3f00585a7ec610 9,11,47-48
+packages/sdk-mcp/src/__snapshots__/tools.method.json
+  s_4e42a10bee19f1::t_565730e87bb911 19,22,321,323
+packages/sdk/AGENTS.md
+  s_4e42a10bee19f1::t_512f5fc56df75f 56-59
+packages/sdk/generated/auth/index.ts
+  s_4e42a10bee19f1::t_8b1e8b46fa00d3 4
+packages/sdk/generated/auth/sdk.gen.ts
+  s_4e42a10bee19f1::t_0a6b02e252c21e 5,1142-1174
+packages/sdk/generated/auth/types.gen.ts
+  s_4e42a10bee19f1::t_df0deea629ba4c 464-468,2493-2540,2553-2670,5612-5744
+packages/sdk/generated/email/index.ts
+  s_4e42a10bee19f1::t_c24d2ccf8e4c9e 4
+packages/sdk/generated/email/sdk.gen.ts
+  s_4e42a10bee19f1::t_8ba7b18d62bbfe 5,76-84,94-96,117-118,131-139
+packages/sdk/generated/email/types.gen.ts
+  s_4e42a10bee19f1::t_fa55cbb88c97c9 92,1014-1031,1898-1925,2031-2048,2069-2082,2464-2486,2535,2551-2558,2612-2614,2626-2633,2638-2670
+packages/sdk/generated/storage/index.ts
+  s_4e42a10bee19f1::t_7b657fee13db54 4
+packages/sdk/generated/storage/types.gen.ts
+  s_4e42a10bee19f1::t_f51dfeb37fb41c 13350-13376,14985-14995,15109-15112,15145,15173-15181,18130-18267,37220-37225
+packages/sdk/specs/auth.json
+  s_4e42a10bee19f1::t_131430b412eef4 6057-6444,8646-8650,11378-11438,11460-11596
+packages/sdk/specs/email.json
+  s_4e42a10bee19f1::t_612ebe31415c7b 113-151,234,247-258,262,288,392,415-426,430,466,498-559,4639-4640,6376-6399,7995-8029,8268-8286,8309-8356
+packages/sdk/specs/storage.json
+  s_4e42a10bee19f1::t_2e97e554df2a58 25795-25803,53716-53747,54099,56119-56126,56286-56292,56352-56362,56407-56414,61229-61462
+packages/sdk/src/coverage/skipped.ts
+  s_4e42a10bee19f1::t_28f590b5d9ece4 165-168
+packages/sdk/src/entities/agent-mailbox/message.ts
+  s_4e42a10bee19f1::t_8a631d7d33e3ac 1,4,10-37,129-131,136,138,147
+packages/sdk/src/entities/agent-mailbox/namespace.test.ts
+  s_4e42a10bee19f1::t_3ef10b462d5f2f 5,29,53-55,94,125,167-243
+packages/sdk/src/entities/agent-mailbox/namespace.ts
+  s_4e42a10bee19f1::t_cd0d172aece61a 2-5,8-14,50-75,89-90,176-179,184,186,197-223
+packages/sdk/src/entities/agent-mailbox/queued.ts
+  s_4e42a10bee19f1::t_9e4515f5a312d3 1-14,17-52
+packages/sdk/src/entities/crm-merges/merges.test.ts
+  s_4e42a10bee19f1::t_33974c4e82ea96 5,106-153
+packages/sdk/src/entities/crm-merges/merges.ts
+  s_4e42a10bee19f1::t_ec4014c2dd9b98 9,24,31-59,61-66,128-132,148,155,161-180,183-184,190,200-209,213-217
+packages/sdk/src/macro.ts
+  s_4e42a10bee19f1::t_e032461a438f0a 445,449,451,454-457
+packages/sdk/src/utils/verbs.ts
+  s_4e42a10bee19f1::t_5363450c3da310 172,195
+packages/starter-agent/README.md
+  s_4e42a10bee19f1::t_573b284808ab0c 49
+packages/starter-agent/test/__snapshots__/template.test.ts.snap
+  s_4e42a10bee19f1::t_004b4e43087bc7 101-107,338-350,369-373,404-407
+packages/starter-agent/test/mailbox.test.ts
+  s_4e42a10bee19f1::t_890ba515045407 66-67,232-233
+packages/teammate/AGENTS.md
+  s_4e42a10bee19f1::t_6f0e75ca05d00d 17-18,58-59
+packages/teammate/ARCHITECTURE.md
+  s_4e42a10bee19f1::t_7cbd56461ac767 60-64,82-87,145
+packages/teammate/PROMPTS.md
+  s_4e42a10bee19f1::t_6eefe9773a7c75 40,82-93,141
+packages/teammate/TESTING.md
+  s_4e42a10bee19f1::t_53d3282994320a 1-80,82-128
+packages/teammate/behavior/agent/budget.ts
+  s_4e42a10bee19f1::t_547f718a28e995 121
+packages/teammate/behavior/agent/pi/index.ts
+  s_4e42a10bee19f1::t_e1214aa711f42c 24-29,53,56,262-263,268,325-353,355-392,394-407,409-418,420-442,445-483,485-494,496-497,499-538,540-542,544-557,559-639,643-727,729-752,754,756
+packages/teammate/behavior/agent/pi/test/cold-wake.ts
+  s_4e42a10bee19f1::t_449bb797fda37c 39-41,66-70
+packages/teammate/behavior/agent/pi/test/pi.test.ts
+  s_4e42a10bee19f1::t_bdfa59e645c6d9 33,104,116-117,143,145-146,212-231,235-236,447,460,464-465,523-548,580-639
+packages/teammate/behavior/agent/pi/test/sol-wake.test.ts
+  s_4e42a10bee19f1::t_d0c6c52001aeaa 133-137,164-166
+packages/teammate/behavior/agent/wake.ts
+  s_4e42a10bee19f1::t_74ba75171573f0 24,99-127,141,274,276-287
+packages/teammate/behavior/agent/wakes.ts
+  s_4e42a10bee19f1::t_31c6aacbf66a4c 1,4-13
+packages/teammate/behavior/capabilities/browser/context.ts
+  s_4e42a10bee19f1::t_651b9b97730ac2 165,243
+packages/teammate/behavior/capabilities/browser/test/fast-mailbox.test.ts
+  s_4e42a10bee19f1::t_959388922bb773 29,32-34,85,91-93,120,126-128
+packages/teammate/behavior/capabilities/captcha/DESIGN.md
+  s_4e42a10bee19f1::t_083ccb37e8e193 28-29,89-94,120,129-139
+packages/teammate/behavior/capabilities/captcha/config.ts
+  s_4e42a10bee19f1::t_0ac460526c8752 3-5,22-26,49
+packages/teammate/behavior/capabilities/captcha/context.ts
+  s_4e42a10bee19f1::t_343d845bb57032 2-4,7-8,12-15,21-25,46-50,57-92
+packages/teammate/behavior/capabilities/captcha/index.ts
+  s_4e42a10bee19f1::t_2f22ce9d81ca5e 11,30-31,274,485-490,523,555-557
+packages/teammate/behavior/capabilities/captcha/page.ts
+  s_4e42a10bee19f1::t_6c3dfca8cd825b 7,251-256,304,448,456-482,484-486,490,505,526-629,633-635,637-665,669
+packages/teammate/behavior/capabilities/captcha/solve.ts
+  s_4e42a10bee19f1::t_f9e825e42440a8 25,27,29,73-77,143-145,158,160-161,165,167,171-173,186,198-212,215,231,234,243-244,247-251,321-326,328-344
+packages/teammate/behavior/capabilities/captcha/submit-process.ts
+  s_4e42a10bee19f1::t_a7063f5222e68b 1-11,13-28,31,33-47,49-52
+packages/teammate/behavior/capabilities/captcha/submit.ts
+  s_4e42a10bee19f1::t_609fcbf7a091f1 1-11,13-21,23-38,40-147,149-152,154-158,160-201,204-218,220-275,277-303,305-314,317-375
+packages/teammate/behavior/capabilities/captcha/test/chromium.test.ts
+  s_4e42a10bee19f1::t_bb0a78ba633422 12-17,19-24,51,62-69,71-82,85-95,118-142,298-301,309,566-760
+packages/teammate/behavior/capabilities/captcha/test/fallback.test.ts
+  s_4e42a10bee19f1::t_ce5a9da30c70e4 235,257,271
+packages/teammate/behavior/capabilities/captcha/test/fixture.ts
+  s_4e42a10bee19f1::t_2672b5a89f23cb 27-49,52-75,590-596
+packages/teammate/behavior/capabilities/captcha/test/run.test.ts
+  s_4e42a10bee19f1::t_d15a2d2c0c9543 19,28,103-104,153,155,179,195-197,211-215,219,227-228,230-238,260-264,559,583-587
+packages/teammate/behavior/capabilities/captcha/test/submit.test.ts
+  s_4e42a10bee19f1::t_0166ff1387d607 1-3,5-13,16-18,20-33,35-36
+packages/teammate/behavior/capabilities/chat/DESIGN.md
+  s_4e42a10bee19f1::t_09ab50b87194c8 50-58,61,72
+packages/teammate/behavior/capabilities/chat/entry.ts
+  s_4e42a10bee19f1::t_30f188a77de35e 62-67
+packages/teammate/behavior/capabilities/chat/outgoing.ts
+  s_4e42a10bee19f1::t_02ebc5304cb80a 45-58,67
+packages/teammate/behavior/capabilities/chat/passed-on.md
+  s_4e42a10bee19f1::t_f0011b210192ec 1,3-5
+packages/teammate/behavior/capabilities/chat/prompt.ts
+  s_4e42a10bee19f1::t_486dbac1b85dd2 3,20-25
+packages/teammate/behavior/capabilities/chat/reply.md
+  s_4e42a10bee19f1::t_20bac58944f8c8 7
+packages/teammate/behavior/capabilities/chat/test/listener.test.ts
+  s_4e42a10bee19f1::t_8aa92d6f1dea7a 2,6-10,12-13,35,44-72,91-92,99-104,106-112,178-261
+packages/teammate/behavior/capabilities/chat/test/screen-trace.test.ts
+  s_4e42a10bee19f1::t_a6456a49690a39 65-66,73-90
+packages/teammate/behavior/capabilities/credentials/context.ts
+  s_4e42a10bee19f1::t_892ab0306ba9a1 84-85,216
+packages/teammate/behavior/capabilities/heartbeat/land.ts
+  s_4e42a10bee19f1::t_06f46c8bd498ce 21,24,245-246,258-261,293-311,313-328,330
+packages/teammate/behavior/capabilities/heartbeat/live.ts
+  s_4e42a10bee19f1::t_750a1151d504aa 8,16-18,235,263-273
+packages/teammate/behavior/capabilities/heartbeat/test-gates.ts
+  s_4e42a10bee19f1::t_911f69a34bf81e 1-6,8-9,11-19,21-24,26-43,45-49,51-72,74,76-83,85-88,90-106
+packages/teammate/behavior/capabilities/heartbeat/test/handlers.test.ts
+  s_4e42a10bee19f1::t_873a34111e9e47 108
+packages/teammate/behavior/capabilities/heartbeat/test/land.test.ts
+  s_4e42a10bee19f1::t_f8a7aa41f4c16f 4,391-392,480-550
+packages/teammate/behavior/capabilities/heartbeat/test/test-gates.test.ts
+  s_4e42a10bee19f1::t_530578882b9d4d 1,3-7,9,11-14,16-37,40,42-53,55-66,68-96,99-109,111-129
+packages/teammate/behavior/capabilities/jobs/test/tests-digest.test.ts
+  s_4e42a10bee19f1::t_ba6a8b402d3a50 1-17,19-22,26-40,42-51,53-67,69-72,74-99
+packages/teammate/behavior/capabilities/jobs/tests.ts
+  s_4e42a10bee19f1::t_b1efee02c53daa 2-6,8-11,13-17,19-31,33,35-40,42-47,49-50,52-54,56-75,77-90
+packages/teammate/behavior/capabilities/later/test/later.test.ts
+  s_4e42a10bee19f1::t_eb580b43de1c87 26-28,131,179,200-215,450-484
+packages/teammate/behavior/capabilities/mailbox/arrivals.ts
+  s_4e42a10bee19f1::t_5a4fec84f2c872 1-12,14-18,20-25,27-30,33-50,52-104,106-148,150-180
+packages/teammate/behavior/capabilities/mailbox/arrived.md
+  s_4e42a10bee19f1::t_2e6b13f5bc837d 1-2,4-5,7-10
+packages/teammate/behavior/capabilities/mailbox/context.ts
+  s_4e42a10bee19f1::t_1b735750a1c1eb 3-4,6-15,19-43
+packages/teammate/behavior/capabilities/mailbox/guidance.md
+  s_4e42a10bee19f1::t_cec9ed0695e6bc 11-23
+packages/teammate/behavior/capabilities/mailbox/index.ts
+  s_4e42a10bee19f1::t_c906d5878a2375 4-5,9-10,16-17,20-21,41-58,91-92,100,115,118-126,130-133,135,146-181,191-192,201
+packages/teammate/behavior/capabilities/mailbox/macro.ts
+  s_4e42a10bee19f1::t_5da3081ad530f7 8-15,45-50,57-58,68-86,111,115-134,137-205,221-239,269,304-316
+packages/teammate/behavior/capabilities/mailbox/prompt.ts
+  s_4e42a10bee19f1::t_38c570622c027e 1-4,6-11,13-19
+packages/teammate/behavior/capabilities/mailbox/queued.md
+  s_4e42a10bee19f1::t_0a714f6b435edb 1
+packages/teammate/behavior/capabilities/mailbox/screened.md
+  s_4e42a10bee19f1::t_17fda0c5a22cda 1-3
+packages/teammate/behavior/capabilities/mailbox/sending.md
+  s_4e42a10bee19f1::t_87ed475e3359d6 1
+packages/teammate/behavior/capabilities/mailbox/test/arrivals.test.ts
+  s_4e42a10bee19f1::t_366f98f831fffb 1-46,48-50,52-53,55-56,59-84,86,88-108,110-112,116-125,128-152,154-155,157-159,161-176,179-189,192-202,205-240,242-244,246-248
+packages/teammate/behavior/capabilities/mailbox/test/capabilities.test.ts
+  s_4e42a10bee19f1::t_7a55ad47f92100 4,29,33-34,37,50-56,60-76,79,117,124,143-194,233
+packages/teammate/behavior/capabilities/memory/test/memory.test.ts
+  s_4e42a10bee19f1::t_ad7d634d78b711 2,17,19-22,35,81-82,89,96,114,121,226-234,236,238-239,244-246,252,255
+packages/teammate/behavior/capabilities/people/test/wiring.test.ts
+  s_4e42a10bee19f1::t_d922a942f0a55c 4,145-146,151-152,156-158,160,162-165,167,169
+packages/teammate/behavior/capabilities/self/DESIGN.md
+  s_4e42a10bee19f1::t_b8caeeaa11ad22 4-7,14
+packages/teammate/behavior/capabilities/self/gates.ts
+  s_4e42a10bee19f1::t_d357723a9722b9 13-18,34-35,175-221
+packages/teammate/behavior/capabilities/self/index.ts
+  s_4e42a10bee19f1::t_fe09a9bfd4eb6b 3,26-27,52-57,155,244-312,436,438
+packages/teammate/behavior/capabilities/self/test/gates.test.ts
+  s_4e42a10bee19f1::t_24c715941bde1e 9,26-28,34,41-43,142-168
+packages/teammate/behavior/capabilities/skills/context.ts
+  s_4e42a10bee19f1::t_1a72e59ca58042 72-73,161
+packages/teammate/behavior/capabilities/skills/kit.ts
+  s_4e42a10bee19f1::t_35a26028512ba9 15,18-22,170-175
+packages/teammate/behavior/capabilities/skills/replay.ts
+  s_4e42a10bee19f1::t_86c6c0a1215277 13,15,113-117,313-318
+packages/teammate/behavior/capabilities/skills/skill.ts
+  s_4e42a10bee19f1::t_c86251a6ee11cb 219-223
+packages/teammate/behavior/capabilities/skills/telemetry.ts
+  s_4e42a10bee19f1::t_cd591cc4395347 90-95
+packages/teammate/behavior/capabilities/skills/test/fakes.ts
+  s_4e42a10bee19f1::t_22c164c6b06e3f 14
+packages/teammate/behavior/capabilities/skills/test/steps.test.ts
+  s_4e42a10bee19f1::t_64c108b234c774 167,177-179,335-337,390
+packages/teammate/behavior/capabilities/status/DESIGN.md
+  s_4e42a10bee19f1::t_8afad58702c78a 1,3-5,7-12,14-19,21-58
+packages/teammate/behavior/capabilities/status/compose.ts
+  s_4e42a10bee19f1::t_5a57dc2e74afca 1-15,17-25,27-28,30-35,37-39,41-42,44-66,69-77,79-81,83-90,92-117,119-120,122-127,129-143,145-166,168-170,172-175,177-183,185-216,218-222,224-250,252,254-274,276-277,279-286,288-298,300-309,311-327
+packages/teammate/behavior/capabilities/status/context.ts
+  s_4e42a10bee19f1::t_71788993fd041b 1-21,23-27,29-34,36,38-48,50-57,59-61,63-73,75-79,81-87,89-120,122-246,248-266,268-274,276-277,280-283,285-316,318-321,323-330,332-338,340-356,358-359,361-370,372-382
+packages/teammate/behavior/capabilities/status/facts.md
+  s_4e42a10bee19f1::t_fd09b70437c7c9 1-3
+packages/teammate/behavior/capabilities/status/publisher.ts
+  s_4e42a10bee19f1::t_02caf8fe367af8 2-7,9,11-22,24-25,27-32,34-61,63-71,73-74,76-85,87-94,96-115,117-121,123-148,150-187,189-200,202-213,215-256,258-281,283-307,309-334
+packages/teammate/behavior/capabilities/status/signals.ts
+  s_4e42a10bee19f1::t_38ce7486ee48dd 2-6,8-9,11-24,26,28-39,41-53,55-62,64-65,67-87,89-107,110-195,197-238
+packages/teammate/behavior/capabilities/status/system.md
+  s_4e42a10bee19f1::t_144c9fb116b1a2 1,3,5,7,9
+packages/teammate/behavior/capabilities/status/test/status.test.ts
+  s_4e42a10bee19f1::t_156c1c7f2c4365 1-5,7-33,35-46,48-54,56-64,66-81,83-93,95-108,111-133,135-137,140-151,153-154,157-158,160-167,169-188,191-225,227-259,262-304,306-324,326-384,386-396,399-431,434-456,458-467,469-482,484-488,491-504,506-515,518-526,528-584,587-612,614-624,626-630,633-654,656-662,665-675,677-682,685-697,700-721,723-740,742-756,758-765,768-777,779-787,789-798
+packages/teammate/behavior/capabilities/steer/DESIGN.md
+  s_4e42a10bee19f1::t_55f2f555a5df1f 1,3-7,9,11-27,29,31-46,48-53
+packages/teammate/behavior/capabilities/steer/checked.md
+  s_4e42a10bee19f1::t_04822475ee9afe 1
+packages/teammate/behavior/capabilities/steer/config.ts
+  s_4e42a10bee19f1::t_15be1151024fd5 1-2,4-5,7-8,10-11,13-14,16-17,19-24,26-27,29-34,36-46
+packages/teammate/behavior/capabilities/steer/context.ts
+  s_4e42a10bee19f1::t_91f40e38c486e0 2-4,6-9,11-18,20-25,28-49,51-62,64,66-67,69,71-79
+packages/teammate/behavior/capabilities/steer/deliver.ts
+  s_4e42a10bee19f1::t_3e7f5793f9fd5e 2-5,7-14,16-22,24-25,27-67,70,72,74
+packages/teammate/behavior/capabilities/steer/index.ts
+  s_4e42a10bee19f1::t_23830c860a329f 1-7,9-23,25-28,30-48,50-52,54-66,68-99,101,103-117,120-125,127-128
+packages/teammate/behavior/capabilities/steer/job.md
+  s_4e42a10bee19f1::t_a71e40b0ff7ded 1
+packages/teammate/behavior/capabilities/steer/jobs.md
+  s_4e42a10bee19f1::t_3164381ed1d2a7 1-5
+packages/teammate/behavior/capabilities/steer/none.md
+  s_4e42a10bee19f1::t_2e72c3108286de 1
+packages/teammate/behavior/capabilities/steer/note.md
+  s_4e42a10bee19f1::t_f8f31e5af76ce1 1-2
+packages/teammate/behavior/capabilities/steer/notes.md
+  s_4e42a10bee19f1::t_dcf6061e705cfd 1-5
+packages/teammate/behavior/capabilities/steer/notes.ts
+  s_4e42a10bee19f1::t_b4eaf8e03cc1f0 1-17,19-29,31,33-34,36-49,51-54,56-57,59-62,64-107,109-130,132-161
+packages/teammate/behavior/capabilities/steer/orphaned-label.md
+  s_4e42a10bee19f1::t_e36ec4e92e8710 1
+packages/teammate/behavior/capabilities/steer/orphaned-task.md
+  s_4e42a10bee19f1::t_a58bab27d72e7f 1-3
+packages/teammate/behavior/capabilities/steer/running.ts
+  s_4e42a10bee19f1::t_2dfadbc8e87f90 2-10,12-23,25-32,34-121
+packages/teammate/behavior/capabilities/steer/steered.md
+  s_4e42a10bee19f1::t_05cadb8542a1d6 1-5
+packages/teammate/behavior/capabilities/steer/test/notes.test.ts
+  s_4e42a10bee19f1::t_6f22dee97d5020 1-7,9-10,12-13,15-17,20-48,51-59,62-74,77-89,91,93-97,100-106,108-113,115-118,120-140,142-163,166-171,173-177,179-182,184-192,195-200,202-211
+packages/teammate/behavior/capabilities/steer/test/steer.test.ts
+  s_4e42a10bee19f1::t_7452c5b1a8e0fe 1-5,7-41,43-46,48-56,58-59,61-71,73-79,81-83,85-90,92-99,101-104,106-112,114-120,122-134,136,138-149,151-182
+packages/teammate/behavior/capabilities/telemetry/context.ts
+  s_4e42a10bee19f1::t_2d37d8f79064f6 46-47,56
+packages/teammate/behavior/capabilities/work-log/wire.ts
+  s_4e42a10bee19f1::t_a6a2fb08aec89f 40-60,74-78
+packages/teammate/behavior/context/index.ts
+  s_4e42a10bee19f1::t_be20550f568023 109-119,122,124,128-129,545-554
+packages/teammate/behavior/context/side.ts
+  s_4e42a10bee19f1::t_ec8049db37310d 24-25,52,59-60,80,97-100
+packages/teammate/behavior/context/state.ts
+  s_4e42a10bee19f1::t_0ab47d87877970 14-16
+packages/teammate/behavior/context/test/fakes.ts
+  s_4e42a10bee19f1::t_dd4be7e889d78f 1-4
+packages/teammate/behavior/context/test/side-google.test.ts
+  s_4e42a10bee19f1::t_060a4b110d96ff 3-4,8,11-12,36-37,54-55,72,79-81,83-84,87-91,94-95,110,121-128
+packages/teammate/behavior/events/handlers/calls.ts
+  s_4e42a10bee19f1::t_0bd4f4495fa903 2,18-21
+packages/teammate/behavior/events/handlers/chat.ts
+  s_4e42a10bee19f1::t_131992e26833bf 3-4,6,16-20,22-29,48,55-178,184,186-187,248-253,389-399,401-403
+packages/teammate/behavior/events/handlers/later.ts
+  s_4e42a10bee19f1::t_efb25d1f56f1af 59-60,67,107-113,132-143,278-280,285-295,299-307
+packages/teammate/behavior/events/handlers/mailbox.ts
+  s_4e42a10bee19f1::t_a741b32df7e17a 1-6,8-11,13-19,21-22,24-33,35-80,82-92,94-124
+packages/teammate/behavior/events/handlers/people.ts
+  s_4e42a10bee19f1::t_8a653e4ccb4fd4 2,56-59,63-64,74
+packages/teammate/behavior/events/handlers/status.ts
+  s_4e42a10bee19f1::t_92a82055626f93 1-10,12-20,22
+packages/teammate/behavior/events/handlers/steer.ts
+  s_4e42a10bee19f1::t_5022637f23d8ad 1,3-11,13,15-19,21-28,30-68
+packages/teammate/behavior/events/sources/mailbox.ts
+  s_4e42a10bee19f1::t_9748b1a2a0c3d1 1-4,6-13
+packages/teammate/behavior/index.ts
+  s_4e42a10bee19f1::t_4d1b4514d77aac 39,41,60,68-71,79-88,109,112,119-120,125,136-142,159-161,166-167,230-238,268,275-280,288-305,308,326,328-329,333,345,370,389-390,399-401
+packages/teammate/behavior/prompt/charter/running.md
+  s_4e42a10bee19f1::t_368ab96f9f4b14 21-27
+packages/teammate/behavior/prompt/charter/self.md
+  s_4e42a10bee19f1::t_d5eb0ba15dd21a 10-14,45-48
+packages/teammate/behavior/prompt/test/__snapshots__/prompts.test.ts.snap
+  s_4e42a10bee19f1::t_162dde6561ab2a 53,232-244,368-390,508-558,657-663,894-906,925-929,960-963
+packages/teammate/behavior/prompt/test/prompts.test.ts
+  s_4e42a10bee19f1::t_a94b35287935f2 10-14,28,37-46,249-254,300-320,376-418
+packages/teammate/capabilities/steer/index.ts
+  s_4e42a10bee19f1::t_b15a76a5b5a982 1-2
+packages/teammate/commands.ts
+  s_4e42a10bee19f1::t_80a504e5d68a14 47,70,165-170,225-226
+packages/teammate/eval/arms.ts
+  s_4e42a10bee19f1::t_456975205cba2c 91-96,127-129
+packages/teammate/eval/world/mailbox.ts
+  s_4e42a10bee19f1::t_6b3eaafcf355ea 8-11,52,55,67,71-77,88
+packages/teammate/index.ts
+  s_4e42a10bee19f1::t_5cadb2697d97ec 52-53,515,562-564,625-640,697-698
+packages/teammate/package.json
+  s_4e42a10bee19f1::t_1a93f41f63d9a7 10-11
+packages/teammate/plugin/skills/write-brain-tests/SKILL.md
+  s_4e42a10bee19f1::t_9eb42eb2b4fa73 1-10,12-40,42-54,56-77
+packages/teammate/scenarios/chat-reply.test.ts
+  s_4e42a10bee19f1::t_18c6b89cf516c2 1-7,9-33
+packages/teammate/skills/develop-character/guidance.md
+  s_4e42a10bee19f1::t_d8110a729f5a9f 1,3,5
+packages/teammate/skills/develop-character/skill.ts
+  s_4e42a10bee19f1::t_69b3488cb71b3c 1-12,14-44
+packages/teammate/skills/develop-character/test/develop-character.test.ts
+  s_4e42a10bee19f1::t_1d5eb049e6874c 1-4,6-13,15-26,28-31,33,35-53,56-67
+packages/teammate/skills/guides.ts
+  s_4e42a10bee19f1::t_64547624b42ee0 33-41
+packages/teammate/skills/index.ts
+  s_4e42a10bee19f1::t_79349c025f1480 7,22
+packages/teammate/skills/versions.json
+  s_4e42a10bee19f1::t_1fbbd34e2e2f64 25-28
+packages/teammate/testing/browser.ts
+  s_4e42a10bee19f1::t_12f7a947fcc59c 1-15,17-19,21-32
+packages/teammate/testing/chat.ts
+  s_4e42a10bee19f1::t_ab86c54094b0aa 1-6,8-13,15-22,24-94
+packages/teammate/testing/clock.ts
+  s_4e42a10bee19f1::t_44de4a995c9c1b 1,3-5,8-19,21
+packages/teammate/testing/context.ts
+  s_4e42a10bee19f1::t_3522d619571f54 1-14,16,18-19,21-29,31-37,39-93
+packages/teammate/testing/disk.ts
+  s_4e42a10bee19f1::t_986925c3d232f1 1-2,4-10,12-28,30,32-69,71
+packages/teammate/testing/index.ts
+  s_4e42a10bee19f1::t_ac5dbb00c3d1f6 1-18
+packages/teammate/testing/mailbox.ts
+  s_4e42a10bee19f1::t_71f24eacd91aba 1-5,7-15,18-67
+packages/teammate/testing/scenario.ts
+  s_4e42a10bee19f1::t_03493f8cfc17af 1-19,21-28,30-55,57-62,64-106
+packages/teammate/testing/shell.ts
+  s_4e42a10bee19f1::t_39b3eb5902828b 1,3-8,10-13,15-42
+packages/teammate/testing/test/kit.test.ts
+  s_4e42a10bee19f1::t_43da799d272a1b 1-23,26-32,35-37,39-41,44-51,53-54,56-57,60-90,93-117,119-127
+packages/teammate/tsconfig.json
+  s_4e42a10bee19f1::t_ce14c7019159ab 29-31
+rules/ast-grep-tests/__snapshots__/ts-no-generated-barrel-values-snapshot.yml
+  s_4e42a10bee19f1::t_b3cc1806b2a1d7 1-46
+rules/ast-grep-tests/__snapshots__/ts-test-no-chained-type-assertion-snapshot.yml
+  s_4e42a10bee19f1::t_c5dcc28c263db9 1-23
+rules/ast-grep-tests/__snapshots__/ts-test-no-internal-ui-mock-snapshot.yml
+  s_4e42a10bee19f1::t_ee36db9300f928 1-58
+rules/ast-grep-tests/__snapshots__/ts-test-no-sleep-snapshot.yml
+  s_4e42a10bee19f1::t_6b7e6df6e558f1 1-5,7-44,46-62,64-87
+rules/ast-grep-tests/__snapshots__/ts-test-no-source-grep-snapshot.yml
+  s_4e42a10bee19f1::t_d123313f1f2581 1-101
+rules/ast-grep-tests/__snapshots__/tsx-no-generated-barrel-values-snapshot.yml
+  s_4e42a10bee19f1::t_03174761da9d39 1-46
+rules/ast-grep-tests/__snapshots__/tsx-test-no-chained-type-assertion-snapshot.yml
+  s_4e42a10bee19f1::t_596d4bcb25bb5d 1-23
+rules/ast-grep-tests/__snapshots__/tsx-test-no-module-mocking-snapshot.yml
+  s_4e42a10bee19f1::t_3c9790f82b09d0 1-30
+rules/ast-grep-tests/__snapshots__/tsx-test-no-sleep-snapshot.yml
+  s_4e42a10bee19f1::t_70de7c9a289c9a 1-13
+rules/ast-grep-tests/__snapshots__/tsx-test-no-source-grep-snapshot.yml
+  s_4e42a10bee19f1::t_74eb44b8fc61cc 1-48
+rules/ast-grep-tests/__snapshots__/tsx-test-no-style-or-class-assert-snapshot.yml
+  s_4e42a10bee19f1::t_5baeec769bfe33 1-79
+rules/ast-grep-tests/ts-no-generated-barrel-values-test.yml
+  s_4e42a10bee19f1::t_1db5d510e981ab 1-19
+rules/ast-grep-tests/ts-test-no-chained-type-assertion-test.yml
+  s_4e42a10bee19f1::t_2396184510b574 1-13
+rules/ast-grep-tests/ts-test-no-internal-ui-mock-test.yml
+  s_4e42a10bee19f1::t_d0d2be87a56b84 1-31
+rules/ast-grep-tests/ts-test-no-sleep-test.yml
+  s_4e42a10bee19f1::t_a6ee51f189d1b9 1-9,11-17,19-46
+rules/ast-grep-tests/ts-test-no-source-grep-test.yml
+  s_4e42a10bee19f1::t_9a6fcb1fac12ce 1-21
+rules/ast-grep-tests/tsx-no-generated-barrel-values-test.yml
+  s_4e42a10bee19f1::t_e21241ea1698ff 1-19
+rules/ast-grep-tests/tsx-test-no-chained-type-assertion-test.yml
+  s_4e42a10bee19f1::t_4b06ecc2aab4d6 1-11
+rules/ast-grep-tests/tsx-test-no-module-mocking-test.yml
+  s_4e42a10bee19f1::t_6ae3ea213bc034 1-18
+rules/ast-grep-tests/tsx-test-no-sleep-test.yml
+  s_4e42a10bee19f1::t_b50638444d02c9 1-3,5-9
+rules/ast-grep-tests/tsx-test-no-source-grep-test.yml
+  s_4e42a10bee19f1::t_a076a13cf651bd 1-9
+rules/ast-grep-tests/tsx-test-no-style-or-class-assert-test.yml
+  s_4e42a10bee19f1::t_2bfb420b7aa994 1-33
+rules/ast-grep/ts-no-generated-barrel-values.yml
+  s_4e42a10bee19f1::t_77fb46c3bd3c56 1-16
+rules/ast-grep/ts-test-no-chained-type-assertion.yml
+  s_4e42a10bee19f1::t_63fef6a398a0b1 1-17
+rules/ast-grep/ts-test-no-internal-ui-mock.yml
+  s_4e42a10bee19f1::t_a092626474e764 1-31
+rules/ast-grep/ts-test-no-sleep.yml
+  s_4e42a10bee19f1::t_b5e427933d3644 1-41
+rules/ast-grep/ts-test-no-source-grep.yml
+  s_4e42a10bee19f1::t_322afcf5859f73 1-60
+rules/ast-grep/tsx-no-device-composition.yml
+  s_4e42a10bee19f1::t_d6160756846f86 28
+rules/ast-grep/tsx-no-generated-barrel-values.yml
+  s_4e42a10bee19f1::t_458e5604df425a 1-16
+rules/ast-grep/tsx-test-no-chained-type-assertion.yml
+  s_4e42a10bee19f1::t_81bce4408490bd 1-17
+rules/ast-grep/tsx-test-no-module-mocking.yml
+  s_4e42a10bee19f1::t_30718596a9b697 1-19
+rules/ast-grep/tsx-test-no-sleep.yml
+  s_4e42a10bee19f1::t_9caad39e5d76fb 1-41
+rules/ast-grep/tsx-test-no-source-grep.yml
+  s_4e42a10bee19f1::t_7b78a635d7ea33 1-60
+rules/ast-grep/tsx-test-no-style-or-class-assert.yml
+  s_4e42a10bee19f1::t_47683d875544be 1-43
+services/agent_harness_service/AGENTS.md
+  s_4e42a10bee19f1::t_25d6cac1009cbb 99-103,149,214-216,268,386-388,479-485,492-493
+services/agent_harness_service/src/anthropic_gateway.rs
+  s_4e42a10bee19f1::t_c109a3235d06c7 391-392,510-515
+services/agent_harness_service/src/anthropic_gateway/brain.rs
+  s_4e42a10bee19f1::t_77b8783408e7c1 2-3,8,30-33,242,252-253,256,263,279-286
+services/agent_harness_service/src/anthropic_gateway/brain/test.rs
+  s_4e42a10bee19f1::t_74a7da2c43bcb1 21
+services/agent_harness_service/src/anthropic_gateway/test.rs
+  s_4e42a10bee19f1::t_3bc7061b572f3b 590-592,698,712-716
+services/agent_harness_service/src/brain_bench.rs
+  s_4e42a10bee19f1::t_d63027800370a8 93
+services/agent_harness_service/src/brain_gateways.rs
+  s_4e42a10bee19f1::t_e66e122605013a 35
+services/agent_harness_service/src/brain_status/test.rs
+  s_4e42a10bee19f1::t_9aee3d3c5d6f26 30
+services/agent_harness_service/src/captcha_gateway/capsolver/test.rs
+  s_4e42a10bee19f1::t_1137b71ee672b3 262-264,331-333
+services/agent_harness_service/src/captcha_gateway/recognitions.rs
+  s_4e42a10bee19f1::t_c761fbecdf6110 459,498
+services/agent_harness_service/src/captcha_gateway/solves.rs
+  s_4e42a10bee19f1::t_c76b11a9203e2d 570,592,638-640,646,657-658,675
+services/agent_harness_service/src/captcha_gateway/test.rs
+  s_4e42a10bee19f1::t_dc3a86cd9457fa 45-47,328-333
+services/agent_harness_service/src/computers/claude.rs
+  s_4e42a10bee19f1::t_591d59dc31b4b7 454-458
+services/agent_harness_service/src/computers/claude/test.rs
+  s_4e42a10bee19f1::t_48e6526f5a0c0a 1-2,78-80,83-87,181-199,219-235,364-400,712-716
+services/agent_harness_service/src/computers/screen/guest_files.rs
+  s_4e42a10bee19f1::t_882139d6c7cdfa 11-15,50-58,60-67,237-243,269
+services/agent_harness_service/src/computers/screen/guest_files/test.rs
+  s_4e42a10bee19f1::t_1d94f981d4884b 168-171,175-176,182,189-190,198,203,209-210,213,218,224,230-242
+services/agent_harness_service/src/computers/sign_in_ahead.rs
+  s_4e42a10bee19f1::t_8ed212d6ad4c8c 12,64-69
+services/agent_harness_service/src/fireworks_gateway.rs
+  s_4e42a10bee19f1::t_386cfbbe9455bc 9-11,232-233
+services/agent_harness_service/src/fireworks_gateway/test.rs
+  s_4e42a10bee19f1::t_568f1c25d92591 41
+services/agent_harness_service/src/speech_gateway.rs
+  s_4e42a10bee19f1::t_e09668e0d0b818 294-295
+services/agent_harness_service/src/speech_gateway/test.rs
+  s_4e42a10bee19f1::t_633c0084d1284d 35
+services/authentication_service/AGENTS.md
+  s_4e42a10bee19f1::t_4858e0fa0b4b80 406-409
+services/authentication_service/Cargo.toml
+  s_4e42a10bee19f1::t_b723b8f3570e0b 38
+services/authentication_service/src/api.rs
+  s_4e42a10bee19f1::t_bebb6ad85e47ff 195-203
+services/authentication_service/src/api/context.rs
+  s_4e42a10bee19f1::t_f7c9c535f5d5eb 246-253,356-357
+services/authentication_service/src/api/swagger.rs
+  s_4e42a10bee19f1::t_83d8c5ad81d294 217-220,403-410
+services/authentication_service/src/outbound.rs
+  s_4e42a10bee19f1::t_a4a716132c74c3 6
+services/authentication_service/src/outbound/agent_mailboxes.rs
+  s_4e42a10bee19f1::t_9c8bf8af5f063f 1-3,7-11,14-22,33,35-40,46-58,60,67-256
+services/authentication_service/src/outbound/agent_mailboxes/test.rs
+  s_4e42a10bee19f1::t_69410bb8d5d5e1 47-153
+services/authentication_service/src/outbound/agent_model_costs.rs
+  s_4e42a10bee19f1::t_040ec0b3ab9653 1-2,4-10,12-36
+services/authentication_service/src/server.rs
+  s_4e42a10bee19f1::t_0b1fdc30fea406 816-823,1075
+services/document_storage_service/src/api/swagger.rs
+  s_4e42a10bee19f1::t_eacebe3291c269 1395-1401
+services/email_service/AGENTS.md
+  s_4e42a10bee19f1::t_95664c62c0a25a 39-41,44-51
+services/email_service/src/api/swagger.rs
+  s_4e42a10bee19f1::t_c26a87f3748b37 73-74,146-151
+services/email_service/src/composition/agent_mailboxes.rs
+  s_4e42a10bee19f1::t_815fc9e765aa89 45-46,211-215,218,232-234
+services/email_service/src/server.rs
+  s_4e42a10bee19f1::t_6c5612d8137a62 170
+static_assets/schema.graphql
+  s_4e42a10bee19f1::t_9d1c3c49fa8277 389-414,1125-1130,1163-1180
+tooling/just/check.just
+  s_4e42a10bee19f1::t_4628ab85e99b32 6-8,92,95
+apps/web/src/features/dynamic-ui/core/preview-entity.test.ts
+  s_4e42a10bee19f1::t_37da98edd4e4c2 2,4-5,7-12,15,17,20,22-34
+apps/web/src/features/dynamic-ui/core/preview-entity.ts
+  s_4e42a10bee19f1::t_35ad8f77fe03b1 1-4,6-30,33-42,44-49
+apps/web/src/features/dynamic-ui/widgets/Timeline.tsx
+  s_4e42a10bee19f1::t_5c7dd3b740b4dd 4,6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0d82acc50b90b4f9e1ebb8a530205dd891c38363",
+  "prompts": {},
+  "sessions": {
+    "s_4e42a10bee19f1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "29a93479-1566-40e9-b218-b00173588fa4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

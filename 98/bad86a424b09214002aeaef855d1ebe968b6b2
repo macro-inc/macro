@@ -1,0 +1,22 @@
+crates/import_fusion/src/outbound/signed.rs
+  s_2999901123a953::t_ff41493eb428b0 1-106
+crates/import_fusion/src/outbound/signed/test.rs
+  s_2999901123a953::t_835a9857484d92 1-201
+  s_2999901123a953::t_6621ae79a5ddcd 202-204
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "98bad86a424b09214002aeaef855d1ebe968b6b2",
+  "prompts": {},
+  "sessions": {
+    "s_2999901123a953": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c6dc5980-10c5-441f-bff7-600c6e324a84",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

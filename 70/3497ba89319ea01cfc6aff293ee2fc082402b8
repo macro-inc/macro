@@ -1,0 +1,41 @@
+packages/sdk/src/entities/projects/project.test.ts
+  s_b4f017d80d4d0a::t_ec69ac81292a6d 1-35
+packages/sdk-mcp/src/__snapshots__/tools.entity.json
+  s_9223df5d536e78::t_83639c4ac089a5 33,69-70,97
+packages/sdk-mcp/src/__snapshots__/tools.method.json
+  s_9223df5d536e78::t_3877b599f70a82 194,632,786,858,890
+packages/sdk/src/entities/channels/channel.ts
+  s_9223df5d536e78::t_afb4383b8a151f 26,294-297,323
+packages/sdk/src/entities/channels/post.test.ts
+  s_9223df5d536e78::t_73d0e0f8fa61bf 7,156-183
+packages/sdk/src/entities/channels/post.ts
+  s_9223df5d536e78::t_134e6ceb7174d0 6,19-20,50-56,83-88,99-104,140-142
+packages/sdk/src/entities/channels/thread.ts
+  s_9223df5d536e78::t_55455223df609e 6,81-83,96
+packages/sdk/src/entities/projects/project.ts
+  s_9223df5d536e78::t_0e0a639544f65f 170-186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "703497ba89319ea01cfc6aff293ee2fc082402b8",
+  "prompts": {},
+  "sessions": {
+    "s_9223df5d536e78": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d860ae6a-a8f8-4092-b10c-323466b54d9d",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_b4f017d80d4d0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "39450a6c-d8c0-485b-b28e-f6a4448cffe6",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+docs/agent-guide/tasks.md
+  s_be904517fa7b0a::t_c11ad15c61d4ec 1967-1969,1974,2033-2045,2049-2056,2059-2061,2063-2064
+docs/agent-guide/search.md
+  s_be904517fa7b0a::t_f64412fb4e3263 433-435
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6bc617a58450a90e1d2ea4baa7d08ea21604e12d",
+  "prompts": {},
+  "sessions": {
+    "s_be904517fa7b0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "920fb95a-0f01-4811-8def-4a16107d7371",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

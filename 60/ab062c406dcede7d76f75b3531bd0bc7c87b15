@@ -1,0 +1,23 @@
+apps/web/src/features/routines/components/template-missing.tsx
+  s_c02233acfbef50::t_e6e2a530f95025 35
+apps/web/src/features/routines/browser-test/templates.browser.e2e.ts
+  s_c02233acfbef50::t_e6e2a530f95025 42
+apps/web/src/lib/i18n/locales/en/routine-templates.ts
+  s_c02233acfbef50::t_e6e2a530f95025 34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "60ab062c406dcede7d76f75b3531bd0bc7c87b15",
+  "prompts": {},
+  "sessions": {
+    "s_c02233acfbef50": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74f9bf6c-1b02-4d77-b19d-6415667829bd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

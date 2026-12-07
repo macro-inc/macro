@@ -1,0 +1,19 @@
+crates/macro_db_client/migrations/20261206064645_move_agents_from_assignees_to_agent.up.sql
+  s_44228c69f418ee::t_bb76ea2db3a12b 61-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "96be962776b6262f6f3ea60dc54692f4b5136f3b",
+  "prompts": {},
+  "sessions": {
+    "s_44228c69f418ee": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "899985bc-8fdb-48cc-81c0-d32861d6dacd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

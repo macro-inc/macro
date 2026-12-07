@@ -1,0 +1,21 @@
+crates/agent_language/harness/oracle-checker-smoke.ts
+  s_f484fe43dff4f8::t_388ced5b43f412 154
+crates/agent_language/harness/oracle-checker.ts
+  s_f484fe43dff4f8::t_766c14e338dcac 10,15-50,56,61-146,210,212-213,217,320,335-346,470-489,517,522-532,541,553,562,610-611,621-640,685,687-712,728-735,737-745,747-750,752-761,764-767
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "68ba11e7eaa7df90d720c87132b0705a7121d682",
+  "prompts": {},
+  "sessions": {
+    "s_f484fe43dff4f8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a1a94dfe-86b3-4357-bed0-1a60f73af5aa",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

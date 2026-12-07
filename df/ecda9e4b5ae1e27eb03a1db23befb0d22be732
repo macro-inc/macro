@@ -1,0 +1,21 @@
+apps/web/src/components/view-shell/ViewCreateButton.test.tsx
+  s_c87a61a4199853::t_d09e012dfbcb36 1-40
+apps/web/src/components/view-shell/ViewCreateButton.tsx
+  s_c87a61a4199853::t_c8d07c71a23055 29-32,41
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "dfecda9e4b5ae1e27eb03a1db23befb0d22be732",
+  "prompts": {},
+  "sessions": {
+    "s_c87a61a4199853": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ffcbdf16-4de2-4ff8-8bd3-6bc4ed2d461b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

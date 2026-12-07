@@ -1,0 +1,20 @@
+crates/complete_graph/src/schema/test.rs
+  h_659b58cf3b37bf 138
+crates/complete_graph/src/schema/test/soup_patches.rs
+  h_659b58cf3b37bf 12,562,591-594
+crates/graphql_soup/src/objects.rs
+  h_659b58cf3b37bf 1640-1645
+static_assets/schema.graphql
+  h_659b58cf3b37bf 9469-9473
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f1686ee2fccfa743f3008b84c68aa5c9840f5aa5",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,97 @@
+apps/web/src/features/routines/components/routine-code-step.tsx
+  s_c02233acfbef50::t_626c9a7a6b920a 49-52
+  s_c02233acfbef50::t_084e4bae28388e 48,88,99
+apps/web/src/features/routines/core/template-draft.ts
+  s_c02233acfbef50::t_8f700e6a7cc185 5,212,331-349,351-357,359-365,368-373,376-383,388-391,396,398-400,402-406,417-419
+  s_c02233acfbef50::t_be018d0fa02a36 16-23
+  s_c02233acfbef50::t_8f66a10010fff6 214-222,242-243
+  s_c02233acfbef50::t_f52edc61f99acd 407-410,412-416
+  s_c02233acfbef50::t_4e4b0a76a3c726 42,111-120,141-148,206-211,213,223,257-259,269
+  s_c02233acfbef50::t_3343fc10a03b02 244-248
+  s_c02233acfbef50::t_19c9242dd018f6 13
+  s_c02233acfbef50::t_846ef1e6e4b375 224
+apps/web/src/features/routines/core/template.test.ts
+  s_c02233acfbef50::t_46dc5f5ed7ab10 238-275
+  s_c02233acfbef50::t_620620203faa1b 5
+  s_c02233acfbef50::t_63113db4512151 185,199-200
+apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DocumentMention.tsx
+  s_c02233acfbef50::t_36eae663334edf 5,45
+  s_c02233acfbef50::t_e421bd6652104a 440-462,464-467
+apps/web/src/features/routines/queries/routine-draft.ts
+  s_c02233acfbef50::t_9a787976509ee4 38,249-255,257-258
+apps/web/src/features/routines/browser-test/templates.browser.e2e.ts
+  s_c02233acfbef50::t_2435fb944b3016 45,47,49-53,58-60,62,64,66-68,72-84,89-92,105
+  s_c02233acfbef50::t_a46180a0ec9eaa 31,35-44,99,103-104,108-109,111-113
+apps/web/src/lib/i18n/locales/en/routine-templates.ts
+  s_c02233acfbef50::t_d68032b2f6a0f8 18-32
+  s_c02233acfbef50::t_f52edc61f99acd 5-7,9-12,14-17
+apps/web/AGENTS.md
+  s_c02233acfbef50::t_d1bd95abbe5a88 474-477
+apps/web/src/features/routines/context/routine-slots.ts
+  s_c02233acfbef50::t_9497d79f17dd43 28-29
+apps/web/src/features/routines/components/routine-steps.tsx
+  s_c02233acfbef50::t_084e4bae28388e 37
+  s_c02233acfbef50::t_9497d79f17dd43 67-68,87-88,108,226-228
+apps/web/src/features/routines/components/routine-triggers.tsx
+  s_c02233acfbef50::t_d5a137c8c2fcde 565-566,579-582,646-647,668-671,687-690,741-745,775-776,829
+apps/web/src/features/routines/components/routine-step-knobs.tsx
+  s_c02233acfbef50::t_626c9a7a6b920a 51-55,94,123-127,171-175,247,252,295
+  s_c02233acfbef50::t_084e4bae28388e 79,108,146,189,251,317-319
+apps/web/src/lib/i18n/locales/en/markdown-editor.ts
+  s_c02233acfbef50::t_e8208be20c012b 5-6
+apps/web/src/features/routines/components/template-missing.tsx
+  s_c02233acfbef50::t_f52edc61f99acd 46-47,49-73,78-79,82,85-86
+  s_c02233acfbef50::t_d68032b2f6a0f8 1-45,48,74-77,80-81,83-84,87-89
+apps/web/src/features/routines/browser-test/template-data.ts
+  s_c02233acfbef50::t_fcff4387899a27 16-20,75-84,86-87,191
+apps/web/src/features/routines/queries/routine-draft.test.ts
+  s_c02233acfbef50::t_19c9242dd018f6 25,986-1059
+  s_c02233acfbef50::t_2b6027f1f25577 775-779,796-809,828-832,843-848,855-866,871,873-943,948,951-958,960-975,977-985
+  s_c02233acfbef50::t_46dc5f5ed7ab10 20
+apps/web/src/features/routines/routine-template.tsx
+  s_c02233acfbef50::t_620620203faa1b 37,42
+apps/web/src/features/routines/core/template.ts
+  s_c02233acfbef50::t_48c779fb90bbf7 49-82,88-91
+docs/agent-guide/navigation.md
+  s_c02233acfbef50::t_d1bd95abbe5a88 1815-1833
+apps/web/src/features/routines/components/template-review.tsx
+  s_c02233acfbef50::t_9e9f32d1919222 50-52,54-60
+  s_c02233acfbef50::t_f52edc61f99acd 5,7,11-13,17-19,22,26-34,38-49,53
+  s_c02233acfbef50::t_ed09fb13c7543d 37
+apps/web/src/features/routines/views/routine-new.tsx
+  s_c02233acfbef50::t_9e9f32d1919222 67-68,70,72-94
+  s_c02233acfbef50::t_7173df16ec84f4 7,115-116,219
+  s_c02233acfbef50::t_36eae663334edf 117-151,154-155,157,160-218
+  s_c02233acfbef50::t_7f5ad6d095c143 152-153,156
+apps/web/src/features/routines/views/routine-sections.tsx
+  s_c02233acfbef50::t_9497d79f17dd43 40-44,64,121
+apps/web/src/features/routines/queries/templates.ts
+  s_c02233acfbef50::t_44ebff5d40990e 215-216
+  s_c02233acfbef50::t_c1aaac55878e4b 29,195-214,217-263
+  s_c02233acfbef50::t_620620203faa1b 4,15,17,28
+apps/web/src/features/routines/browser-test/templates.tsx
+  s_c02233acfbef50::t_36eae663334edf 6,142-152
+  s_c02233acfbef50::t_4a2f8082b18089 16,23-29,95-100,103-123,182-190
+  s_c02233acfbef50::t_e62bd221adc4d8 41-43,46-59,61-63,179
+  s_c02233acfbef50::t_08771544998317 17-19,305-308
+apps/web/src/features/routines/browser-test/stubs/entities.ts
+  s_c02233acfbef50::t_fcff4387899a27 23
+apps/web/src/features/routines/routine-triggers.tsx
+  s_c02233acfbef50::t_9497d79f17dd43 65-66,113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "aa747e1a812383ea82994e323948ca9bcc453e99",
+  "prompts": {},
+  "sessions": {
+    "s_c02233acfbef50": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74f9bf6c-1b02-4d77-b19d-6415667829bd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

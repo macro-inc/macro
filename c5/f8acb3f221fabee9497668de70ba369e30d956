@@ -1,0 +1,23 @@
+crates/agent_language/tests/productions/members_calls.rs
+  s_63213cb608e169::t_e4e358e3745ffb 127-142,154-160
+crates/agent_language/src/rules/angles.rs
+  s_63213cb608e169::t_e4e358e3745ffb 6,109-116,119-129
+crates/agent_language/tests/productions/snapshots/productions__members_calls__a_pending_angle_reaches_into_brackets.snap
+  s_63213cb608e169::t_1c51c73500cabf 3,76-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c5f8acb3f221fabee9497668de70ba369e30d956",
+  "prompts": {},
+  "sessions": {
+    "s_63213cb608e169": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7f64d62d-a443-47dc-b3fc-80782a3cba4f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,25 @@
+docs/agent-guide/calls.md
+  s_003d465c02c1f5::t_3658f730c38f0e 651,683-698,736,871-875,919-925,945-952,972,1084-1088,1091-1094,1096-1097
+apps/web/src/features/channel/Call/discussion/browser-test/recording-consent.browser.e2e.ts
+  s_003d465c02c1f5::t_dea86a80224ed0 45
+apps/web/AGENTS.md
+  s_003d465c02c1f5::t_3658f730c38f0e 548-552,574-576,581-584
+apps/web/src/features/channel/Call/discussion/browser-test/recording-pill.browser.e2e.ts
+  s_003d465c02c1f5::t_d418babae86721 59,86,198-200
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "956cd7574e9be4c10134e37926c29a2776d60484",
+  "prompts": {},
+  "sessions": {
+    "s_003d465c02c1f5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "97381b8f-2afb-4fd5-b15c-bd8b0bedf8a3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

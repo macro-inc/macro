@@ -1,0 +1,22 @@
+connect/tooling/import-from-macro-connect.sh
+  s_b463fef64282d1::t_c9026f3db24644 1-221
+  s_b463fef64282d1::t_f33c604b1f4cea 222-224
+connect/UPSTREAM
+  s_b463fef64282d1::t_c9026f3db24644 1-3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "56b66883ee5d5ec79fe9ec29d1f221c34cd71b95",
+  "prompts": {},
+  "sessions": {
+    "s_b463fef64282d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7ecd5c38-332c-4dfd-8c0a-58801a6714f9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

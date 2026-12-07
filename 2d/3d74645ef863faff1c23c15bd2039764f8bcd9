@@ -1,0 +1,526 @@
+packages/teammate/behavior/events/handlers/test/about.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 35
+packages/teammate/behavior/capabilities/jobs/digest.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 163-167,480-481,491,518-530,590,594,600-635,637-638
+  s_a051f8b1076a2c::t_d74645b19186e6 636,639
+packages/teammate/behavior/capabilities/heartbeat/idle-restart.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-243
+packages/teammate/behavior/index.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 45,239-251,436
+postmortems/2026/2026-12-04-pr13443-keep-a-blocker-back-only-when-the-owners-message-was-about.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-71
+apps/web/src/features/channel/message-recipients.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 2,69-70,80-84
+packages/teammate/behavior/capabilities/heartbeat/next-wake.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 7,32-33,35-36
+apps/web/src/features/channels-view/core/teammate-dms.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 2,61-97
+  s_a051f8b1076a2c::t_6da7b4f47af8ca 98
+packages/teammate/behavior/agent/test/budget.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 21-22,25-28,55,68,70,119,134-138,152,159-163,171-175,177,181,183-184,267-271
+apps/web/src/components/app/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 21-27
+packages/teammate/.migrations/07/test/own/after/AGENT.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1
+packages/teammate/behavior/capabilities/calls/share-blocked.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1
+packages/teammate/behavior/capabilities/chat/test/reply-turn.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 167-171,246,248,361
+nix/hosts/_nixos/firecracker-host.nix
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 266-267
+packages/teammate/.migrations/07/main.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-24
+packages/teammate/behavior/agent/pi/test/pi.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 34,893,915,936
+packages/teammate/behavior/capabilities/chat/macro.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 12,322,329-331,345
+apps/web/src/lib/core/auth/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-24
+apps/web/src/features/notifications-inbox/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3,5-8,10,12-33,37-46
+docs/design/teammates-control-plane.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-266
+nix/hosts/_nixos/certs/control-plane-prod.crt
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-13
+packages/teammate/behavior/capabilities/jobs/reports.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 108
+packages/teammate/skills/sign-up/skill.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 20-29,35,42-46,51,70
+packages/teammate/behavior/context/user-id.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-25
+apps/web/src/features/teammate-sidebar/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-4,8-12,14,16-18,22-38,62-65
+  s_a051f8b1076a2c::t_dbb91e9163a1fb 40-58,66-68
+apps/web/src/features/whatsapp-linked/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-5,9-15,17,19-21,25-36,40,42-43
+packages/teammate/behavior/capabilities/people/store.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 27-34,38-39,53-66
+  s_a051f8b1076a2c::t_2de5f0194822de 67
+packages/teammate/.migrations/07/test/seeded/after/AGENT.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1
+packages/muppet/api.json
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 2424,2434,2450,2463,2472,2480,2488,2513,2528,2555,2562,2575,2594,2601,2611,2618,2623,2636,2651,2660-2707
+  s_a051f8b1076a2c::t_08ff7fa4a4d0b8 2412-2423,2425-2433,2435-2449,2451-2462,2464-2471,2473-2479,2481-2487,2489-2512,2514-2527,2529-2554,2556-2561,2563-2574,2576-2593,2595-2600,2602-2610,2612-2617,2619-2622,2624-2635,2637-2650,2652-2659
+packages/muppet/core/agent.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 24-31,34-38
+packages/teammate/behavior/capabilities/self/index.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 227-228,313,318-319,420
+apps/web/src/features/block-agent/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-5,7,9-29,36-40
+flake.nix
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 13-17
+packages/teammate/behavior/capabilities/heartbeat/test/handlers.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 23,30,40-43,52-53,140-142,144,350,355-359,361,461-521
+  s_a051f8b1076a2c::t_17d35b8d3a966b 522
+packages/teammate/skills/guides.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 51-59
+packages/teammate/behavior/agent/budget.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 238-241,267-269,271-274,295
+packages/teammate/commands.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 50,271-275
+docs/agent-guide/channels.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 56-70,93-95
+packages/teammate/behavior/capabilities/heartbeat/test/test-gates.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 14-15,26-27,37-38,45,53-54,60-62,66-67,70-72,79-80,90-91,101-106,111-140,146-148,150
+packages/teammate/behavior/capabilities/heartbeat/live.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 34,36-42,52-56,285-343,379,446-449
+postmortems/2026/2026-12-04-pr13902-change-one-setting-at-a-time-under-the-git-lock.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-43
+packages/teammate/behavior/prompt/charter/owner.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 27-36
+docs/runbooks/agent-teammates-prod.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 138,140,142-147,149-161,182-184,188-194
+  s_a051f8b1076a2c::t_adaa46aeb8e363 195
+packages/muppet/core/hook.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1,36
+apps/web/src/features/entity/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3,5-11
+nix/hosts/_nixos/firecracker-prod-1.nix
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-96
+packages/muppet/package.json
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 4
+packages/teammate/behavior/capabilities/heartbeat/index.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 99-100
+packages/teammate/behavior/capabilities/people/test/observe.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-324
+packages/starter-agent/home/flake.nix
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-40
+packages/teammate/behavior/capabilities/people/test/people.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 437,467-468,473,475-486,526,529,570,603-604,613-621
+packages/teammate/behavior/capabilities/self/DESIGN.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 27
+packages/teammate/behavior/capabilities/steer/DESIGN.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 66-67
+packages/teammate/behavior/capabilities/heartbeat/schedules.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 20-29
+packages/teammate/behavior/events/handlers/outcome.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1,13-17
+packages/teammate/ENGINEERING.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 42-55
+packages/teammate/behavior/capabilities/chat/links.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-136
+packages/teammate/behavior/capabilities/about/picture.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 34-36,58-59,110-111,222,238,269,321-323
+packages/teammate/behavior/context/children.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 5-6,16
+packages/teammate/skills/versions.json
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 7-8
+apps/web/src/features/channels-view/components/ChannelDetailView.test.tsx
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 144,147
+packages/teammate/behavior/agent/pi/index.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 48,671-698
+packages/starter-agent/home/home.nix
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-12
+packages/teammate/skills/sign-up/test/sign-up.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 8,220-225
+  s_a051f8b1076a2c::t_99414521aecf61 226
+apps/web/src/features/settings/Shortcuts.tsx
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 2,933-946
+apps/web/src/lib/core/component/AI/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 4,8-17,21
+apps/web/src/features/task-templates/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-5,9-15,17,19-23,25,27-40,44,46,48
+packages/teammate/behavior/prompt/charter/macro.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 11-17,53-57
+apps/web/src/features/routines/views/routine-new.tsx
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 78-79,81-82,86,89-90
+nix/hosts.nix
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-12
+postmortems/2026/2026-12-04-pr13476-turn-macro-links-into-mention-chips-and-talk-about-work-as-people-do.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-58
+packages/starter-agent/home/.gitignore
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-3
+packages/teammate/behavior/context/startup.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 82
+packages/teammate/behavior/capabilities/calls/rules.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 48-60
+postmortems/2026/2026-12-04-pr13889-decide-a-teammate-dm-by-one-rule-everywhere.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-45
+packages/teammate/behavior/capabilities/about/library.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-59
+packages/teammate/skills/sign-up/guidance.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 7
+packages/teammate/behavior/capabilities/calls/macro.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 16,396-397,399-400,402-403
+apps/web/src/components/app/split-layout/tests/registerSplitHotkeys.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 6-17,66-80,93-116,164-232
+  s_a051f8b1076a2c::t_ebc6b909ca9fdd 233
+crates/soup_filter_cache_adapter/src/properties/test.rs
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 252-307
+crates/soup_filter_cache_adapter/src/properties/prepare.rs
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 288-294,300-301,371-375,378-386,429
+packages/teammate/behavior/capabilities/later/test/later.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 7,635-884,903,907-908,913,921,923,1602,1605,1607,1764,1965
+apps/web/src/features/tasks-view/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-5,9-14,16,18-24,26,28-42,46,49-50
+apps/web/src/features/templates/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-5,9-16,20-39,43-45
+packages/teammate/behavior/capabilities/calls/DESIGN.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 485-506
+packages/teammate/behavior/capabilities/heartbeat/test/sandbox.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 131
+apps/web/tauri/desktop-cef/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-6,8,10-29,33-36,38
+packages/teammate/behavior/capabilities/chat/index.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 7,256-261
+packages/teammate/plugin/skills/home-manager/SKILL.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-154
+apps/web/src/features/home/home-view.tsx
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 28-32,67,112
+packages/teammate/eval/world/chat.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 19,168-170
+apps/web/src/features/projects/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-5,9-14,18-40,44,47-48,50
+packages/teammate/behavior/events/handlers/about.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 5-6
+apps/web/src/components/discussion/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-5,9-12,16-36,40
+nix/macro-box/files/home-activate
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-31
+packages/teammate/.migrations/07/test/seeded/before/AGENT.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1
+packages/teammate/behavior/capabilities/heartbeat/context.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 39-44,180-184
+apps/web/src/features/agents-view/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-4,8-40,47-48,50
+packages/teammate/behavior/events/handlers/people.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 53,67-75,78-80,83-85
+packages/teammate/behavior/capabilities/calls/context/share-pages.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-185
+apps/web/src/components/app/split-layout/registerSplitHotkeys.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3,6-8,26-59,123,127,130-131,141,144-145
+packages/teammate/behavior/context/test/settings.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 4,8-9
+postmortems/2026/2026-12-04-pr13942-keep-the-browser-tests-from-failing-one-another-in-a-full-run.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-41
+crates/soup_filter_cache_adapter/src/properties/test/initiatives.graphql
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-20
+packages/teammate/behavior/capabilities/later/context.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 12,135,137-145,152-155
+packages/teammate/behavior/capabilities/settings/index.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 13,59-63,68-71,98-100,125-139,150,153,182,185-186,190-201,203-218,220,222,264-283
+packages/teammate/eval/world/about.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 6-7,15-18,55,94-99,105
+apps/web/src/features/routines/browser-test/templates.browser.e2e.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 115-133
+nix/hosts/_nixos/gcp.nix
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 103-105
+packages/teammate/behavior/capabilities/heartbeat/test-gates.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-4,54-57,61-62,65,68,70,73-81,85
+crates/agent_mailbox/src/outbound/deadsimple/test.rs
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 195-254
+nix/macro-box/_guest.nix
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 111,328-329
+nix/macro-box/macro-box.nix
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 11-12,15-18,21-22,25-26,36,160,174,181-193,199
+apps/web/src/routes/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-15
+packages/teammate/behavior/capabilities/people/appraise.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 161-167,222,252-257,265,271,287
+apps/web/src/features/external-chat/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-14,16-17,21-38,42-43,47-48
+infra/stacks/firecracker-host/index.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 51-54,56-57,160-170,226
+packages/teammate/behavior/capabilities/chat/test/links.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-71
+infra/stacks/firecracker-host/Pulumi.prod.yaml
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 14-19
+packages/teammate/behavior/capabilities/calls/context/share.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-4,8,19,38-48
+apps/web/src/lib/core/util/channels.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 4,38-42,97
+apps/web/src/features/agent-cards/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 5-6,10-15,17-21,25-26,29-31,36-38
+packages/teammate/behavior/context/test/children.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 9,31
+apps/web/src/features/channels-view/core/teammate-dms.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 12-37,47-50
+packages/teammate/behavior/capabilities/about/test/picture.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 34-38,84-88
+packages/teammate/behavior/context/settings.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 4,20,22
+packages/teammate/behavior/prompt/charter/self.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 31-35,40-41
+packages/teammate/.migrations/07/MIGRATION.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-26
+packages/teammate/behavior/capabilities/calls/share.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 10-12,20-21,23-25,33-47,56-57,78,85,97-104,113-115,118-121,166,173-180,187-211,221-226,230,235,237-241,248-314,318,323,329-332,340-342,357-361,386-390
+docs/design/agent-teammates.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 153-155,310-316,343-348
+crates/agent_mailbox/src/outbound/deadsimple.rs
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 209-210,237-246,270
+packages/teammate/behavior/contracts.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 12,56-60,62,64-68
+packages/teammate/behavior/capabilities/people/test/wiring.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 161,181-183,195
+packages/teammate/eval/fixtures/browser.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 21-52,54-58,136,146-157
+apps/web/src/features/agent-creator/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-5,9-10,13-17,21-25,28-36,45
+apps/web/src/features/block-call/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-4,8-13,17-37,44
+apps/web/src/features/email-view/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 4,8-15,19-31,33-39,43,46,48
+packages/teammate/.migrations/07/test/seeded/after/home/home.nix
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-12
+docs/design/agent-mailboxes.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 179-180
+apps/web/src/features/channels-view/components/rail/ChannelsRail.test.tsx
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 116-119,146-147,151,172-173,180-186,188-193,1464,1753,1784,1813,1831,1963-1964,1971,1976,1979,1986-1988,1990,1993
+apps/web/src/features/suggestions/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-6,10-16,18,20-43,47,49-50
+apps/web/docs/ios-webkit-gotchas.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-114
+apps/web/docs/playwright-debugging.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 43-89
+nix/macro-box/_agent.nix
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 380-382,657-661,686-703
+  s_a051f8b1076a2c::t_83b30b7b81e551 704-705
+apps/web/src/features/settings/primitives/team-agent-status.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1,5,21,24,27-34
+apps/web/src/features/home/home-view-context.tsx
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 70-76,92,95-96,224,233
+packages/teammate/.migrations/07/test/own/after/home/home.nix
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-5
+apps/web/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-76
+packages/teammate/behavior/capabilities/about/prompt.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 73
+packages/teammate/behavior/capabilities/calls/test/share.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 4,10,13,29-30,33-34,69-78,88,152-586,713
+packages/teammate/behavior/capabilities/browser/test/chromium.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 322-327,330-348,367,369,383-403,560-562,568,659-662
+packages/teammate/behavior/capabilities/heartbeat/config.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 61-70,81-82,102-105
+apps/web/src/features/block-channel/component/NewChannelBlockAdapter.tsx
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 482-483
+packages/teammate/behavior/events/handlers/mailbox.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 13-14,24,178-208,218,235-243
+apps/web/src/features/channels-view/components/rail/ChannelsRail.tsx
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 210-211,231,256-257,266,275-283,308,320-326,331,933,979-980,996
+packages/teammate/behavior/capabilities/heartbeat/test/land.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 2,399,402,408-409,430,433,513-526,549,584-593,605-617
+postmortems/2026/2026-12-04-pr13903-read-the-voice-setting-where-the-next-call-reads-it.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-46
+packages/teammate/behavior/capabilities/about/test/library.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-136
+packages/teammate/behavior/capabilities/about/index.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 13,20,27-30,82-108,112,114
+apps/web/src/features/agent-requests/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 4-6,10-17,21-23,25,31-36,38,40-44
+apps/web/src/features/channel/composer-arrival-focus.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 20-22,35-37
+nix/macro-box/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 95-117,713-714,884-894
+apps/web/src/features/channels-view/channels-view-context.tsx
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 58-59
+packages/teammate/.migrations/07/test/own/before/AGENT.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1
+packages/teammate/behavior/capabilities/heartbeat/land.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 4,20,143-146,148-153,169,255,276-277,309-351,353-362,365-366,375,383-384,482
+postmortems/2026/2026-12-04-pr13872-read-mail-without-a-scan-verdict-as-high-injection-risk.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-45
+packages/muppet/runtimes/pieces.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 107-113
+apps/web/src/components/date-selector/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-5,9-14,18-33,37-39
+apps/web/src/features/entity-appearance/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-5,9-15,17,19-21,23,25-41,45,47-48,50
+packages/teammate/behavior/capabilities/people/index.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 14,129,133-138,142,152,156-162
+apps/web/src/features/saved-views/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-5,9,11-14,18-37,41,44,46
+packages/teammate/plugin/README.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 12
+packages/teammate/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 85-90,169-171,200-201
+packages/teammate/behavior/capabilities/heartbeat/test/next-wake.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 10,123
+packages/teammate/.migrations/07/test/seeded/after/home/flake.nix
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-40
+apps/web/src/lib/graphql-cache/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-33
+docs/runbooks/teammates-prod-launch.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 84-87,96
+apps/web/src/features/block-video/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-7,12-15,19-20,22-41,44,46-50
+apps/web/src/features/block-channel/component/Compose.tsx
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 115,137-141,164-168,176-180
+docs/agent-guide/home.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 143-145
+apps/web/src/features/calendar/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-4,8-11,13,15-42,46,48-50
+docs/agent-guide/notifications.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 85-87
+packages/teammate/behavior/capabilities/jobs/test/file.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 10,49-60
+  s_a051f8b1076a2c::t_b7a5a33c8fc487 61-63
+packages/teammate/behavior/context/test/user-id.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-35
+docs/guides/firecracker-host-provisioning.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 32-35,46-49
+apps/web/src/features/channel/composer-arrival-focus.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 36,38-44,46-52
+apps/web/src/features/agents-view/views/agents-sidebar/teammate-agents-section.tsx
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 13,316-323
+packages/teammate/eval/test/eval.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 65
+apps/web/src/features/routines/browser-test/templates.tsx
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 51-62,67,69,71-72,76,78,152-155,157-159,162
+packages/starter-agent/README.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 171
+apps/web/src/features/drive-view/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-6,10-17,19,21-36,40,42-45,47
+apps/web/src/features/channel-notification-stacks/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-5,11-30,34-43,47-48,50
+crates/soup_filter_cache_adapter/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 148-154
+packages/teammate/plugin/skills/write-brain-tests/SKILL.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 9,15-17,72-76
+postmortems/2026/2026-12-04-pr13894-sync-open-instructions-when-a-shared-template-value-is-picked.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-59
+apps/web/tests/channels-e2e/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-6,14,16-36,40-42,44
+packages/teammate/behavior/capabilities/people/DESIGN.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 26-46,68-69
+packages/teammate/package.json
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3,5
+nix/macro-box/_home.nix
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-94
+packages/teammate/testing/context.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 12,24-25
+nix/hosts/README.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 11-12
+apps/web/tauri/graphql_cache_plugin/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-6,10-17,19,21-35,39,41,43
+apps/web/src/features/notifications-inbox/views/notifications-view.tsx
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 380-382,431,449
+packages/teammate/behavior/events/handlers/heartbeat.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 11-16,21,208-214
+packages/teammate/behavior/capabilities/heartbeat/test/idle-restart.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-365
+apps/web/src/features/channels-view/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-4,8-37,44,46-47
+packages/teammate/behavior/capabilities/calls/share-refused.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1
+packages/teammate/PROMPTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 37,39,139-140,146,169-170,180
+packages/teammate/behavior/capabilities/people/keep.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 13-14,22-23,41-64,87-94,102-103,105-107,111,141-167,178,194-200,202-204
+packages/teammate/behavior/capabilities/mailbox/people.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-60
+packages/teammate/behavior/prompt/charter/trust.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 19-26,32-38
+apps/web/src/features/home/components/HomeList.tsx
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 74,103,225,245-250,277
+apps/web/src/features/channel/views/pending-direct-message.tsx
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 75-79
+packages/teammate/behavior/capabilities/calls/share-policy.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-221
+packages/teammate/.migrations/07/test/seeded/after/home/.gitignore
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-3
+apps/web/tauri/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-28
+nix/macro-box/_macro-base/default.nix
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-15
+packages/teammate/behavior/capabilities/settings/test/settings.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 5,14,36,45-63,67-73,76,79-91,312,314-315,317,320,329,336,339,384,395-463
+infra/stacks/firecracker-host/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 24-27,54-64
+docs/README.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 49-50
+apps/web/src/features/block-pdf/component/Document.tsx
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 446-448,453
+apps/web/tauri/ios_push_plugin/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-5,9-12,15-31,33-38,42-46,48
+nix/macro-box/_home-test.nix
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-171
+packages/teammate/behavior/events/handlers/paused.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 10,63
+packages/teammate/behavior/capabilities/settings/context.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 4-6,9,12,15-22,46-52,54-79,83,87,89-90,94,96-114,117-132,135-153
+  s_a051f8b1076a2c::t_d23334c3cf344f 154
+packages/teammate/behavior/capabilities/heartbeat/test/schedules.test.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 12,42-45
+apps/web/src/features/agent-screen/dm-screen-button.tsx
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1,35-36
+apps/web/src/features/project-templates/AGENTS.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 3-4,8-14,18-19,21-42,46-50
+packages/teammate/.migrations/07/test/own/before/home/home.nix
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-5
+packages/teammate/behavior/prompt/charter/who.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 26-29,35-36
+packages/teammate/behavior/capabilities/people/transcript.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 15-16,22-25,29-36,44-48,54-62,65-67,69-80,87,94
+packages/teammate/eval/world/self.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 102-104,116
+packages/teammate/behavior/capabilities/later/index.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 27,33,277-279,298-308,311,350-361,369,374,377
+packages/teammate/behavior/capabilities/browser/DESIGN.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 116-117
+apps/web/tauri/desktop-cef/README.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 1-52
+packages/teammate/TESTING.md
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 35-41,115-118,126-128
+packages/teammate/behavior/agent/wake.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 238-240,242-246
+packages/teammate/behavior/events/handlers/failures.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 37,49
+packages/teammate/behavior/capabilities/git/git.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 287-289,293,299,305-338
+  s_a051f8b1076a2c::t_551a6f3571b310 339-340
+packages/teammate/behavior/capabilities/about/context.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 7,11,15,22,24,43,45-46,49-92,139-140,143-150,202-206,208,210
+packages/teammate/behavior/capabilities/jobs/file.ts
+  s_a051f8b1076a2c::t_0a4e5d0ea4a6d9 99-106,225-232,382-389
+apps/web/CLAUDE.md
+  s_a051f8b1076a2c::t_c501aeeec1c8a5 1
+apps/web/src/lib/graphql-cache/CLAUDE.md
+  s_a051f8b1076a2c::t_a8bbb622103bb6 1
+apps/web/src/routes/CLAUDE.md
+  s_a051f8b1076a2c::t_84a37283e65337 1
+apps/web/tauri/CLAUDE.md
+  s_a051f8b1076a2c::t_76ffc56919b025 1
+bun.lock
+  s_a051f8b1076a2c::t_6d76105794380d 535
+flake.lock
+  s_a051f8b1076a2c::t_13184fb4d11d4f 127-147,203
+packages/teammate/behavior/prompt/test/__snapshots__/prompts.test.ts.snap
+  s_a051f8b1076a2c::t_393fcfe9600ab4 83,102,387-399,478-490,785-788,794-795,820-827,833-839,911-917,953-957,1257-1261,1266-1267,1351-1360
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2d3d74645ef863faff1c23c15bd2039764f8bcd9",
+  "prompts": {},
+  "sessions": {
+    "s_a051f8b1076a2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "506661fb-151b-4ce9-97a1-3af26c622e11",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

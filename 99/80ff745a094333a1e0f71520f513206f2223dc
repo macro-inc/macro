@@ -1,0 +1,29 @@
+apps/web/src/lib/queries/connectors/connect.test.ts
+  s_c4f07a21540248::t_b2de87f471cf3a 385,390-396,402-414,422,430,436,482
+apps/web/src/lib/queries/connectors/connect.ts
+  s_121c9dceb020da::t_cf5ac5e89833c4 75-80,207-209,343-349,351,362,365
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9980ff745a094333a1e0f71520f513206f2223dc",
+  "prompts": {},
+  "sessions": {
+    "s_121c9dceb020da": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "75bf7602-ce24-4880-92c2-f7859172a314",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_c4f07a21540248": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e6c63403-bc05-45c4-bde4-45d58acd71e6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

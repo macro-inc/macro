@@ -1,0 +1,33 @@
+apps/web/src/macrocn/fixtures/calls.ts
+  s_4173ff91ac3cbc::t_304bdbe96942bd 1-133,146-183
+  s_4173ff91ac3cbc::t_591918388cc7e9 134-145
+apps/web/src/macrocn/stories/curated/channel/Call.story.tsx
+  s_4173ff91ac3cbc::t_032ca46a8c8ed5 1-164,167
+  s_4173ff91ac3cbc::t_daba950a648044 165-166
+apps/web/src/macrocn/families/call-control-bar.tsx
+  s_4173ff91ac3cbc::t_b3a73c5fd13812 1-16
+apps/web/src/macrocn/families/call-media-controls.tsx
+  s_4173ff91ac3cbc::t_98e6bca7cb293e 1-27
+apps/web/src/macrocn/families/call-more-menu.tsx
+  s_4173ff91ac3cbc::t_582bd2b419fe82 1-10
+apps/web/src/macrocn/families/call-transcript.tsx
+  s_4173ff91ac3cbc::t_143c3ae60dd534 1-65
+apps/web/src/macrocn/families/call.tsx
+  s_4173ff91ac3cbc::t_d773ebe6d07458 1-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7ed0bc6a4a70fbc2102b772037b029aab1b41af7",
+  "prompts": {},
+  "sessions": {
+    "s_4173ff91ac3cbc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b02e460-3733-4868-9c3e-2a94244a1324",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

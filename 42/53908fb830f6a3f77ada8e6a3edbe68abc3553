@@ -1,0 +1,112 @@
+packages/model-engine/src/core/types.ts
+  s_35064523eca3b7::t_ddc014b2b3c554 740,742,761-768,779-785,916-921,937,940-963,980-982,985-986
+packages/model-engine/tests/overlay.property.test.ts
+  s_35064523eca3b7::t_809f891437dc38 1-4,12-16,19-24,29-30,35-50,59-68,79-80,89-103,112,116-121,139,141-166,171-183,195-201,209-210,215-239
+  s_35064523eca3b7::t_274db18e44ae2c 5-11,17-18,25-28,31-34,51-58,69-78,81-88,104-111,113-115,122-138,140,167-170,184-194,202-208,211-214
+packages/model-engine/harness/index.html
+  s_35064523eca3b7::t_cc2f273a5cfe6d 24-43
+packages/model-engine/src/viewer/input/camera-driver.ts
+  s_35064523eca3b7::t_329a6d5fd95a8b 22,51,102-103
+packages/model-engine/src/viewer/render/grid.ts
+  s_35064523eca3b7::t_ff0457f1f18ff2 27
+  s_35064523eca3b7::t_3c4688f8416390 1-26,28-52,54-62,64-72,80,82-108,112-113,115-121
+  s_35064523eca3b7::t_6e90641335fee0 53,63
+  s_35064523eca3b7::t_e4a0aa36f2eab8 73-79,81,109-111,114
+packages/model-engine/harness/src/display-controls.ts
+  s_35064523eca3b7::t_cc2f273a5cfe6d 1-19,23-33,43,48-52,56-59,63-64,74,78-85,90-91
+  s_35064523eca3b7::t_274db18e44ae2c 20-22,34-42,44-47,53-55,60-62,65-73,75-77,86-89
+packages/model-engine/src/core/overlay/gizmo.ts
+  s_35064523eca3b7::t_518f1826a22107 1-2,11-17,23-50,56-62
+  s_35064523eca3b7::t_274db18e44ae2c 3-10,18-22,51-55
+packages/model-engine/src/viewer/gizmo/gizmo-element.ts
+  s_35064523eca3b7::t_8cc890d8333556 1-7,14-17,19-36,41,44-46,51-65,71-77,79-83,86-89,91,104-125,127-137,142-172,174-175,177-178,183-191
+  s_35064523eca3b7::t_274db18e44ae2c 8-13,37-40,42-43,47-50,66-70,84-85,90,92-103,138-141,179-182
+  s_35064523eca3b7::t_329a6d5fd95a8b 18,78,126,173,176
+packages/model-engine/src/core/overlay/index.ts
+  s_35064523eca3b7::t_518f1826a22107 1-2
+packages/model-engine/src/viewer/render/render-shell.ts
+  s_35064523eca3b7::t_274db18e44ae2c 15,29,38,133-134,184-188,337-338
+  s_35064523eca3b7::t_4039f7b9c4de3a 60-61,80-85,99-102,129-132,135-136,182-183,189-205,212,221-222,316,336,339-342,381-382
+packages/model-engine/src/viewer/presentation.ts
+  s_35064523eca3b7::t_de9041e8a57207 1-7,9-49,51-73,76-78,82,87-99,103-107,112-119,123-163,168-181,186-212,214-267,272-281
+  s_35064523eca3b7::t_274db18e44ae2c 74-75,79-81,83-86,100-102,108-111,120-122,164-167,182-185,268-271
+  s_35064523eca3b7::t_329a6d5fd95a8b 8,50
+  s_35064523eca3b7::t_ab368dd5f651b8 213
+packages/model-engine/harness/src/main.ts
+  s_35064523eca3b7::t_c051d25015614e 19,77
+  s_35064523eca3b7::t_cc2f273a5cfe6d 18,113,127-129
+  s_35064523eca3b7::t_274db18e44ae2c 130-133
+packages/model-engine/src/viewer/animation/player.ts
+  s_35064523eca3b7::t_274db18e44ae2c 101-102,106-107,110-111,116-119
+  s_35064523eca3b7::t_bdd0af185bf102 1-100,103-105,108-109,112-115,120-128
+packages/model-engine/harness/e2e/viewer.pw.ts
+  s_35064523eca3b7::t_621098ee1331a9 56-66,69,77,119,125-128,130
+  s_35064523eca3b7::t_274db18e44ae2c 70-76
+packages/model-engine/harness/e2e/polish.pw.ts
+  s_35064523eca3b7::t_274db18e44ae2c 15-18,21-23,61-64,85-89,93-95,101-103,108-110,124-126,161-163,165-168,171-174,178-181,190-192,204-206,212-214,223-225,252-254,259-262
+  s_35064523eca3b7::t_ff0457f1f18ff2 99
+  s_35064523eca3b7::t_d6d3a0cfef0119 1-14,19-20,24-60,65-84,90-92,96-98,100,104-107,111-123,127-160,164,169-170,175-177,182-189,193-203,207-211,215-222,226-251,255-258,263-286
+packages/model-engine/harness/fetch-samples.ts
+  s_35064523eca3b7::t_fd813df25f3ca4 83-90
+packages/model-engine/src/core/plan/scheduler.ts
+  s_35064523eca3b7::t_b79016255ceb79 286,293-294,299
+  s_35064523eca3b7::t_274db18e44ae2c 213,232-243,252-255,287-292,295-298
+  s_35064523eca3b7::t_f7da1ecda25419 30-36,39-44,62-63,73-76,98-105,110-111,161,170,172,204-209,225-231,244-251,256-266,320-323
+  s_35064523eca3b7::t_34677272bfe679 267
+packages/model-engine/src/viewer/input/attach-input.ts
+  s_35064523eca3b7::t_274db18e44ae2c 10-14,169-172
+  s_35064523eca3b7::t_329a6d5fd95a8b 79-81,173-174
+  s_35064523eca3b7::t_faf6992325b916 175-176
+packages/model-engine/src/viewer/types.ts
+  s_35064523eca3b7::t_814fe61abbb2ac 29-34
+packages/model-engine/tests/scheduler.property.test.ts
+  s_35064523eca3b7::t_5fae2fc0944f26 133,144,157-158,167-173,186-210,218-227,424-426,431-433,438-444,449-455,461,464-467,476,489-490
+  s_35064523eca3b7::t_274db18e44ae2c 211-217,381-384,427-430,434-437,445-448,456-460,462-463,468-475,478-488
+  s_35064523eca3b7::t_8e0ee260b05655 477
+  s_35064523eca3b7::t_019d2174c54524 380
+packages/model-engine/src/core/overlay/grid.ts
+  s_35064523eca3b7::t_274db18e44ae2c 64-68,71-74,81-85
+  s_35064523eca3b7::t_e82835bf6b7df8 1-43,49-51,53,55-63,69-70,75-76,78-80,86-91
+  s_35064523eca3b7::t_518f1826a22107 44-48,52,54
+  s_35064523eca3b7::t_6e90641335fee0 77
+packages/model-engine/README.md
+  s_35064523eca3b7::t_274db18e44ae2c 66-68,76-94
+  s_35064523eca3b7::t_0cc9f55239a89b 95
+packages/model-engine/src/testing/index.ts
+  s_35064523eca3b7::t_274db18e44ae2c 14
+packages/model-engine/harness/src/generated.ts
+  s_35064523eca3b7::t_274db18e44ae2c 19,101-106,113-117,130-133,143-146
+  s_35064523eca3b7::t_c051d25015614e 141-142
+  s_35064523eca3b7::t_d037bcf34e28a5 11,14,96-100,107-112,118-120,128-129,134-135
+packages/model-engine/src/core/plan/plan.ts
+  s_35064523eca3b7::t_e1281b0eb517fc 157-158
+packages/model-engine/src/viewer/render/accumulate.ts
+  s_35064523eca3b7::t_4ec470c7454073 4-9,12-15,59,61-62,65-67,154-160,200-203
+  s_35064523eca3b7::t_e4a0aa36f2eab8 27,116,118,122,124,132,190-193,195,204
+  s_35064523eca3b7::t_274db18e44ae2c 28-29,37-42,93-96,111-115,119-121,144-149,161-163,166-173
+  s_35064523eca3b7::t_905e2028ebac86 1-3,10-11,16-26,30-36,43-58,60,63-64,68-77,79-81,83-92,97-110,123,125-131,133-143,150-153,164-165,174-189,196-199,205-219
+  s_35064523eca3b7::t_d0c1d0070133f2 78,82,117,194
+packages/model-engine/src/viewer/create-viewer.ts
+  s_35064523eca3b7::t_814fe61abbb2ac 259
+  s_35064523eca3b7::t_274db18e44ae2c 10,124-125,197-198,203-208
+  s_35064523eca3b7::t_ab368dd5f651b8 341-347
+  s_35064523eca3b7::t_d93f9c50c5a9fe 26,67-68,71-72,115,117,120-123,126-129,179-182,192-196,199-202,209,318-323,327-330,355,373
+packages/model-engine/harness/src/style.css
+  s_35064523eca3b7::t_cc2f273a5cfe6d 25-26,28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4253908fb830f6a3f77ada8e6a3edbe68abc3553",
+  "prompts": {},
+  "sessions": {
+    "s_35064523eca3b7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "db72c3ed-9c57-4421-ae16-e4cca6fdfe2c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

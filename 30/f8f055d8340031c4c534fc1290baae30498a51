@@ -1,0 +1,98 @@
+apps/web/src/features/block-call/component/CallRecording/CallRecordingBody.tsx
+  s_ab90966325849e::t_ef267775cf5885 373-377
+crates/macro_db_client/migrations/20261201190858_call_recording_settings.sql
+  s_ab90966325849e::t_da8443eacf6caa 18-22
+apps/web/src/features/block-call/queries/recording-download.test.ts
+  s_ab90966325849e::t_07b4caccbe35fe 18
+crates/call/src/domain/service/test.rs
+  s_ab90966325849e::t_b0b14ab7a6507a 1855,3003
+crates/scheduled_action/src/outbound/event_content/test.rs
+  s_ab90966325849e::t_b0b14ab7a6507a 376
+packages/sdk/generated/storage/types.gen.ts
+  s_ab90966325849e::t_fc0908d97042c7 2746-2749
+  s_ab90966325849e::t_0702654c656a71 2745
+crates/scheduled_action/src/outbound/event_content/routine_event/test.rs
+  s_ab90966325849e::t_b0b14ab7a6507a 98
+apps/web/src/lib/i18n/locales/en/calls.ts
+  s_ab90966325849e::t_ef267775cf5885 156-157
+crates/call/src/inbound/axum_router/test.rs
+  s_ab90966325849e::t_b0b14ab7a6507a 917
+crates/call/src/domain/models.rs
+  s_ab90966325849e::t_34d684caab4ff8 759-761
+crates/models_soup/src/call_record/test.rs
+  s_ab90966325849e::t_b0b14ab7a6507a 48
+packages/sdk/specs/storage.json
+  s_ab90966325849e::t_fc0908d97042c7 36763,36827-36829
+  s_ab90966325849e::t_a1e132bd72e83b 36830
+apps/web/src/features/block-call/component/CallTranscript.tsx
+  s_ab90966325849e::t_07b4caccbe35fe 103
+  s_ab90966325849e::t_ef267775cf5885 38-39,102,104
+crates/soup/src/domain/service/tests.rs
+  s_ab90966325849e::t_b0b14ab7a6507a 276
+apps/web/src/features/block-call/views/CallDetailView.test.tsx
+  s_ab90966325849e::t_07b4caccbe35fe 21
+apps/web/src/lib/queries/call/call.test.ts
+  s_ab90966325849e::t_07b4caccbe35fe 124,155,190,266,287
+.sqlx/query-062ee0dc02d0c7b744c071f48f6e68c1efc83a4ac14a8c327e347c035e41886f.json
+  s_ab90966325849e::t_3024248c886880 3,53-57,62,67,72,104,111
+.sqlx/query-3eedf8a60007bb19385b14cba40a96719dee0ce561c395afe0d986193bc9e1b9.json
+  s_ab90966325849e::t_139b0769ba608d 3,63-67,72,77,82,116,123
+.sqlx/query-6cffc6e9041b6a59569f2003e792d5ed1f3308e479472dde67ea48f5aab75832.json
+  s_ab90966325849e::t_7e92d6699d4b42 3,22-23,28
+.sqlx/query-8dfee0fe3d314fa5dd0ae5a49aa529b168e7dc557a7ae718fbb10c7049cbef7d.json
+  s_ab90966325849e::t_aeb5db73e4e811 3,63-67,72,77,82,99,104,109,114,154,162
+.sqlx/query-9a0f25525e6d5530d5de88e9a1b00df4bdac1d0697e3ff0aaf8858e33aa61de6.json
+  s_ab90966325849e::t_9a7593ff88075c 3,53-57,62,67,72,94,99
+apps/web/src/lib/service-clients/service-storage/generated/schemas/callRecord.ts
+  s_ab90966325849e::t_2673831f157163 59-61
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_ab90966325849e::t_476bf326efa044 4785-4789
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_ab90966325849e::t_c37cd925ca18f3 36763,36827-36830
+crates/call/src/outbound/pg_call_repo.rs
+  s_95ee0a38a80717::t_c2e3719623692a 1399,1501,1519,1625
+crates/call/src/outbound/pg_call_repo/call_list.rs
+  s_95ee0a38a80717::t_7c346d4d0b316d 140
+crates/call/src/outbound/pg_call_repo/call_list/page.sql
+  s_95ee0a38a80717::t_13edea82918e08 84,94,106,205
+crates/call/src/outbound/pg_call_repo/imported.rs
+  s_95ee0a38a80717::t_19073d7558cf6a 162
+crates/call/src/outbound/pg_call_repo/lifecycle.rs
+  s_95ee0a38a80717::t_8fa0792c96a5a3 21,83-84,101
+docs/agent-guide/calls.md
+  s_ab90966325849e::t_27244c7f823efa 784-787
+crates/call/src/outbound/pg_call_repo/recording/test.rs
+  s_0d22bad3818b04::t_04e4890b42147e 80-86,89-98
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "30f8f055d8340031c4c534fc1290baae30498a51",
+  "prompts": {},
+  "sessions": {
+    "s_0d22bad3818b04": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8e379f16-06e5-4b38-9411-a3163cf56fbd",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_95ee0a38a80717": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1fd1c0bd-575e-4ef8-82bd-70fcf788a172",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ab90966325849e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0c1c06c8-5776-4c79-aa6f-a96a7ef234da",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

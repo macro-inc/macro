@@ -1,0 +1,33 @@
+apps/docs/AI/cursor.mdx
+  s_fc80ded84632f6::t_65cf884b9f1626 2-3,5,8,11,14-18,21-22,25,28,32,34,36,41,45,47,49,51-52,54,56,58,60,63-64,67
+apps/docs/product/channels.mdx
+  s_fc80ded84632f6::t_87cdbae98ef046 71
+apps/docs/AI/bring-your-own.mdx
+  s_fc80ded84632f6::t_87cdbae98ef046 12
+docs/agent-guide/ai-chat.md
+  s_fc80ded84632f6::t_99a7ad0fc7e5f2 691-693,706,822,825,830,834,839
+docs/agent-guide/channels.md
+  s_fc80ded84632f6::t_5fe36d0cbf116d 861,873-874,876-877
+docs/agent-guide/documents.md
+  s_fc80ded84632f6::t_9906e11286f3be 2721
+docs/agent-guide/settings.md
+  s_fc80ded84632f6::t_9d0419e15f6733 988
+docs/agent-guide/view-tours.md
+  s_fc80ded84632f6::t_a5536c9662dc6e 39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f3d48bf92f6bea9667667f1db877a4f3c9100b53",
+  "prompts": {},
+  "sessions": {
+    "s_fc80ded84632f6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f8ba4af1-1c6d-48e9-91df-c693fd112f05",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}

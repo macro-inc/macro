@@ -1,0 +1,38 @@
+apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/CursorSystemNotification.test.tsx
+  s_25ff69bc318657::t_dddebace61bcbc 11,207,219-236
+apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/CursorSystemNotification.tsx
+  s_25ff69bc318657::t_2124f0aceb3ed4 38-45,367,372-379,383
+  s_25ff69bc318657::t_dddebace61bcbc 147-149,151-152,156-165,343,345-349,358,360-362,437,444-450,452-454,463-477
+apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/system-notification.browser.e2e.ts
+  s_25ff69bc318657::t_dddebace61bcbc 75
+  s_25ff69bc318657::t_866b069e47d1c0 67-69,74,76-80,87-118
+  s_95990048167d90::t_8f4ee50dfd7953 31,64-66,72-73,119-120
+apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/system-notification.tsx
+  s_25ff69bc318657::t_866b069e47d1c0 20-36,39
+docs/agent-guide/ai-chat.md
+  s_95990048167d90::t_5c1a961ab6c744 1942-1946
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "49fed60862bf2d33bbf386b378a493a5152948e0",
+  "prompts": {},
+  "sessions": {
+    "s_25ff69bc318657": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "755dcd24-29a8-4d25-8d07-90121867bd27",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_95990048167d90": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8aa08d4-d98f-408f-a3ad-d1f890f29bbb",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

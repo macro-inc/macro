@@ -1,0 +1,19 @@
+packages/sdk-mcp/scripts/kind-table.ts
+  s_72e8c4205137d4::t_5210d18e66f912 204
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2ec26db47e5d3690117b582cdf8546d63e56a177",
+  "prompts": {},
+  "sessions": {
+    "s_72e8c4205137d4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "45f365df-aa56-4e51-9949-fdec8897c9c2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

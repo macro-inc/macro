@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-06-pr14417-keep-the-composer-in-place-when-the-outage-notice.md
+  s_637d2e5962a7d8::t_35e93bf5a50210 1-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3b34c3bcac74d6fa82f4162f950b98c4c9cc649c",
+  "prompts": {},
+  "sessions": {
+    "s_637d2e5962a7d8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a4c8e9f-7a65-4825-97b4-9a7506a31b8f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

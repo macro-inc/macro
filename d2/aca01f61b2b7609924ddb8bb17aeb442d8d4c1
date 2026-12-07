@@ -1,0 +1,29 @@
+.github/CODEOWNERS
+  s_8c0696bd26f944::t_4684ed02b6eb96 3-10
+SECURITY.md
+  s_d501de48706d50::t_4495036682b26c 1-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d2aca01f61b2b7609924ddb8bb17aeb442d8d4c1",
+  "prompts": {},
+  "sessions": {
+    "s_8c0696bd26f944": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5183c3b3-4885-4fbe-882d-25d7b1739ea3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d501de48706d50": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f4058359-e40b-438b-bc91-4289e547b89d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

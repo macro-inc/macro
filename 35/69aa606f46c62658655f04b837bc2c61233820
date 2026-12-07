@@ -1,0 +1,159 @@
+crates/connector/connector_defs/definitions/granola-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-22
+crates/connector/connector_defs/definitions/calendly-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-16
+crates/connector/connector_defs/definitions/datadog-us3-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-17
+crates/connector/connector_defs/definitions/grafana-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-17
+crates/connector/connector_defs/definitions/coda-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-17
+crates/connector/connector_defs/definitions/google-tasks.yaml
+  s_41df61d2440d9b::t_1eb084d51e47e9 1-32
+crates/connector/connector_defs/definitions/datadog-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-19
+crates/connector/connector_defs/definitions/zendesk-mcp.yaml
+  s_41df61d2440d9b::t_37b7f37cb08c2c 1-24
+crates/connector/connector_defs/definitions/exa-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-17
+crates/connector/connector_defs/definitions/pipedrive-mcp.yaml
+  s_41df61d2440d9b::t_37b7f37cb08c2c 1-33
+crates/connector/connector_defs/definitions/google-slides-mcp.yaml
+  s_41df61d2440d9b::t_1eb084d51e47e9 1-38
+crates/connector/connector_defs/definitions/linear.yaml
+  s_41df61d2440d9b::t_5c64d76a983105 1-29
+crates/connector/connector_defs/definitions/apify-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-16
+crates/connector/connector_defs/definitions/mercury-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-17
+crates/connector/connector_defs/definitions/attio-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-16
+crates/connector/connector_defs/definitions/google-classroom-mcp.yaml
+  s_41df61d2440d9b::t_1eb084d51e47e9 1-41
+crates/connector/connector_defs/definitions/notion-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-18
+crates/connector/connector_defs/definitions/stripe-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-16
+crates/connector/connector_defs/definitions/jira.yaml
+  s_41df61d2440d9b::t_5c64d76a983105 1-33
+crates/connector/connector_defs/definitions/datadog-eu-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-17
+crates/connector/connector_defs/definitions/dropbox-mcp.yaml
+  s_41df61d2440d9b::t_37b7f37cb08c2c 1-34
+crates/connector/connector_defs/definitions/google-search-console-mcp.yaml
+  s_41df61d2440d9b::t_1eb084d51e47e9 1-38
+crates/connector/connector_defs/definitions/google-calendar-mcp.yaml
+  s_41df61d2440d9b::t_1eb084d51e47e9 1-38
+crates/connector/connector_defs/definitions/paypal-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-18
+crates/connector/connector_defs/definitions/google-drive.yaml
+  s_41df61d2440d9b::t_1eb084d51e47e9 1-31
+crates/connector/connector_defs/definitions/supabase-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-17
+crates/connector/connector_defs/definitions/google-sheet-mcp.yaml
+  s_41df61d2440d9b::t_1eb084d51e47e9 1-39
+crates/connector/connector_defs/definitions/slack.yaml
+  s_41df61d2440d9b::t_5c64d76a983105 1-38
+crates/connector/connector_defs/definitions/jira-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-18
+crates/connector/connector_defs/definitions/datadog-ap1-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-17
+crates/connector/connector_defs/definitions/meta-mcp.yaml
+  s_41df61d2440d9b::t_37b7f37cb08c2c 1-41
+crates/connector/connector_defs/definitions/google-bigquery-mcp.yaml
+  s_41df61d2440d9b::t_1eb084d51e47e9 1-38
+crates/connector/connector_defs/definitions/google-mail-mcp.yaml
+  s_41df61d2440d9b::t_1eb084d51e47e9 1-38
+crates/connector/connector_defs/definitions/google-chat-mcp.yaml
+  s_41df61d2440d9b::t_1eb084d51e47e9 1-40
+crates/connector/connector_defs/definitions/posthog-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-16
+crates/connector/connector_defs/Cargo.toml
+  s_41df61d2440d9b::t_8b75674b5b4134 9-11,13-18
+crates/connector/connector_defs/definitions/datadog-us5-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-17
+crates/connector/connector_defs/definitions/hubspot-mcp.yaml
+  s_41df61d2440d9b::t_37b7f37cb08c2c 1-29
+crates/connector/connector_defs/definitions/klaviyo-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-17
+crates/connector/connector_defs/definitions/webflow-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-18
+crates/connector/connector_defs/connect_apps.yaml
+  s_41df61d2440d9b::t_a9e943b148beab 1-272
+crates/connector/connector_defs/definitions/quo-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-17
+crates/connector/connector_defs/definitions/google-forms.yaml
+  s_41df61d2440d9b::t_1eb084d51e47e9 1-34
+crates/connector/connector_defs/definitions/apollo-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-16
+crates/connector/connector_defs/definitions/airtable-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-17
+crates/connector/connector_defs/src/test.rs
+  s_41df61d2440d9b::t_8b75674b5b4134 1-31
+Cargo.toml
+  s_41df61d2440d9b::t_6ddf65265a5edc 1151
+crates/connector/connector_defs/definitions/google-docs-mcp.yaml
+  s_41df61d2440d9b::t_1eb084d51e47e9 1-39
+crates/connector/connector_defs/definitions/granola.yaml
+  s_41df61d2440d9b::t_5c64d76a983105 1-22
+crates/connector/connector_defs/definitions/youtube.yaml
+  s_41df61d2440d9b::t_1eb084d51e47e9 1-33
+crates/connector/connector_defs/definitions/notion.yaml
+  s_41df61d2440d9b::t_5c64d76a983105 1-33
+crates/connector/connector_defs/definitions/vercel-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-16
+crates/connector/connector_defs/definitions/datadog-ap2-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-17
+crates/connector/connector_defs/definitions/datadog-uk1-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-17
+crates/connector/connector_defs/definitions/monday-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-16
+crates/connector/connector_defs/definitions/sentry-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-16
+crates/connector/connector_defs/definitions/typeform-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-17
+crates/connector/connector_defs/definitions/clickup-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-16
+crates/connector/connector_defs/definitions/todoist-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-16
+crates/connector/connector_defs/definitions/google-meet.yaml
+  s_41df61d2440d9b::t_1eb084d51e47e9 1-32
+crates/connector/connector_defs/definitions/github-mcp.yaml
+  s_41df61d2440d9b::t_37b7f37cb08c2c 1-35
+crates/connector/connector_defs/definitions/confluence-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-18
+crates/connector/connector_defs/build.rs
+  s_41df61d2440d9b::t_bafcae7bb0af37 1-31
+crates/connector/connector_defs/definitions/float-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-18
+crates/connector/connector_defs/definitions/trello-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-18
+crates/connector/connector_defs/definitions/cloudflare-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-19
+crates/connector/connector_defs/definitions/netlify-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-17
+crates/connector/connector_defs/src/lib.rs
+  s_41df61d2440d9b::t_bafcae7bb0af37 1-4,6,8,10-124,126-128
+crates/connector/connector_defs/definitions/google-analytics-mcp.yaml
+  s_41df61d2440d9b::t_1eb084d51e47e9 1-38
+crates/connector/connector_defs/definitions/wispr-flow-mcp.yaml
+  s_41df61d2440d9b::t_80cfa1aa04512b 1-17
+Cargo.lock
+  s_41df61d2440d9b::t_bce88b399c2b6b 7675-7681
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3569aa606f46c62658655f04b837bc2c61233820",
+  "prompts": {},
+  "sessions": {
+    "s_41df61d2440d9b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "27d967b8-8b27-40b2-b738-cb8e74d69072",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

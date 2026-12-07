@@ -1,0 +1,21 @@
+docs/development/running-locally.md
+  s_87b00c0ee486de::t_f366244fea5a45 673-677
+tooling/xtask/crates/xtask_local/src/local/proxy.rs
+  s_87b00c0ee486de::t_11b3b6fdf7ba5f 461-462
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f8d7d8c119c57d48ecac1b1443e467b0dd647604",
+  "prompts": {},
+  "sessions": {
+    "s_87b00c0ee486de": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d96e1610-0214-4435-87e8-74f2da9b7b31",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

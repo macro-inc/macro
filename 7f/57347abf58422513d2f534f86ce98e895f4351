@@ -1,0 +1,35 @@
+crates/agent_code_mode/Cargo.toml
+  s_b0bd4af7977346::t_f526dfba831c5e 58
+crates/agent_code_mode/src/inbound/permission_tools/test.rs
+  s_b0bd4af7977346::t_c1156e2b305ef6 1-15,17-42,44-51,55-59,61-63,69-161,165-178,180-195
+  s_b0bd4af7977346::t_f04725330c5cb8 54,60
+  s_b0bd4af7977346::t_eee64a959aca1c 179
+  s_b0bd4af7977346::t_778ef25ddfb219 16,43,52-53,64-68,162-164
+crates/agent_code_mode/src/inbound/permission_tools/change_permissions.md
+  s_b0bd4af7977346::t_d835826ad25e25 1
+crates/agent_code_mode/src/inbound/permission_tools.rs
+  s_b0bd4af7977346::t_778ef25ddfb219 32-34,68-70
+  s_b0bd4af7977346::t_b4920902f3d1e4 1-31,35-67,71-150
+crates/agent_code_mode/src/inbound/permission_tools/show_permissions.md
+  s_b0bd4af7977346::t_d835826ad25e25 1
+crates/agent_code_mode/src/inbound.rs
+  s_b0bd4af7977346::t_630f29dbef55e7 3
+Cargo.lock
+  s_b0bd4af7977346::t_55feb5f16793a6 368
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7f57347abf58422513d2f534f86ce98e895f4351",
+  "prompts": {},
+  "sessions": {
+    "s_b0bd4af7977346": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "49d719e2-1f16-4af1-ac6f-718736febb6c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

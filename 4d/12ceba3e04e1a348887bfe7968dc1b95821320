@@ -1,0 +1,99 @@
+crates/connector/connector_testkit/src/world/caps.rs
+  s_6ecd304c1c782d::t_1ba8e8a2b70dd9 66-67,78-79,90,99
+crates/connector/connector_testkit/src/suites/flows.rs
+  s_8a8b73a8233ad7::t_605928c8632b66 463-502,508,514-530,535-537
+  s_8a8b73a8233ad7::t_cae02b74334d22 503-507,509-513,531-534
+crates/connector/connector_testkit/src/suites.rs
+  s_8a8b73a8233ad7::t_605928c8632b66 129
+crates/connector/connector/core/src/mcp/discovery.rs
+  s_6ecd304c1c782d::t_706ebbec09d01a 60-61,112,359-362
+crates/connector/connector/core/src/mcp/connect.rs
+  s_8a8b73a8233ad7::t_cae02b74334d22 14,347-350
+  s_6ecd304c1c782d::t_5b47653b56336e 57-60,230,255-270,342-346,351,356-359,361
+crates/connector/connector_defs/definitions/todoist-mcp.yaml
+  s_46c745079f2168::t_a974d052c78713 11-13,16-18
+crates/connector/connector/core/src/mcp/handshake/test.rs
+  s_8a8b73a8233ad7::t_cae02b74334d22 245-248,260-262,272-280,320-323,330-332
+  s_6ecd304c1c782d::t_38d27798cc9d56 90,113,129,138,149,191
+  s_46c745079f2168::t_a974d052c78713 224-244,249-259,263-271,281-319,324-329,333-334
+  s_6ecd304c1c782d::t_c071930912f834 6
+crates/connector/connector/core/src/provider_def.rs
+  s_6ecd304c1c782d::t_706ebbec09d01a 149-166
+crates/connector/connector/core/src/catalog/build.rs
+  s_8a8b73a8233ad7::t_e7b967dbf9bcf6 521
+  s_8a8b73a8233ad7::t_cae02b74334d22 533-536,1191-1206
+  s_6ecd304c1c782d::t_cdcc81a9375203 1207-1208
+crates/connector/connector/core/src/mcp/account.rs
+  s_6ecd304c1c782d::t_5175cd8842f590 1-116,121-128
+  s_8a8b73a8233ad7::t_cae02b74334d22 117-120
+crates/connector/connector/core/src/mcp/handshake.rs
+  s_6ecd304c1c782d::t_0ff5e984952ed4 22,53-71,76-82,91-106,112-147,149-157,163-174,177-179,189-192
+  s_8a8b73a8233ad7::t_cae02b74334d22 107-111,158-162
+  s_8a8b73a8233ad7::t_47127364689a74 7-8
+crates/connector/connector_defs/definitions/notion-mcp.yaml
+  s_46c745079f2168::t_a974d052c78713 13-17,20-22
+crates/connector/connector/core/src/mcp/parts.rs
+  s_8a8b73a8233ad7::t_cae02b74334d22 19,83-87
+  s_6ecd304c1c782d::t_0ff5e984952ed4 3-6,22,63,67-68,80-82,88-96,100-102
+crates/connector/connector/core/src/mcp.rs
+  s_46c745079f2168::t_a08e2b21f8aaee 25
+  s_8a8b73a8233ad7::t_e7b967dbf9bcf6 144
+  s_6ecd304c1c782d::t_5b47653b56336e 20
+  s_6ecd304c1c782d::t_731a450b4bbbc7 36,39-51,72,232,235-241,249
+crates/connector/connector/core/src/mcp/account/test.rs
+  s_8a8b73a8233ad7::t_cae02b74334d22 1-99
+crates/connector/connector/core/src/mcp/oauth.rs
+  s_6ecd304c1c782d::t_706ebbec09d01a 38-39,61-65
+crates/connector/connector/core/src/mcp/discovery/test.rs
+  s_6ecd304c1c782d::t_822fb48b14ae01 117
+  s_46c745079f2168::t_74220fa266fda4 71
+crates/connector/connector_defs/definitions/github-mcp.yaml
+  s_46c745079f2168::t_a974d052c78713 28-31,34-36
+crates/connector/connector/INTERFACE_CHANGES.md
+  s_6ecd304c1c782d::t_d80a7da7620703 64-69
+crates/connector/connector_defs/GAPS.md
+  s_6ecd304c1c782d::t_d80a7da7620703 80-100
+crates/connector/connector_testkit/src/vendor.rs
+  s_6ecd304c1c782d::t_a7b187a845229f 461-463,523-555
+  s_6ecd304c1c782d::t_5f8dc2d2b97aff 556
+crates/connector/connector_testkit/src/vendor/api.rs
+  s_6ecd304c1c782d::t_77c46bbbaec1a5 59-64
+crates/connector/connector_testkit/src/vendor/mcp.rs
+  s_6ecd304c1c782d::t_648ae1ef772a13 15,23-50,99,120-122,219,221-224,247-269,275-282,293,322,336,451,474-477,482,487-493
+crates/connector/connector_testkit/src/vendor/oauth.rs
+  s_6ecd304c1c782d::t_e1ace26fff7cf1 547-556,685-695
+crates/connector/connector_testkit/src/vendor/profile.rs
+  s_6ecd304c1c782d::t_4c4f68cc4b327f 131-135,325,381,510-512,621-622
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4d12ceba3e04e1a348887bfe7968dc1b95821320",
+  "prompts": {},
+  "sessions": {
+    "s_46c745079f2168": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7def86cb-84cf-425e-9526-60a3d664bc11",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_6ecd304c1c782d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "14145039-7064-47cd-b478-ded08f7b1fe5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_8a8b73a8233ad7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8fdd3a31-31ce-4d8c-8c1f-b98f4f977c75",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

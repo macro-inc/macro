@@ -1,0 +1,24 @@
+apps/web/src/lib/core/component/EntityLoadGate.tsx
+  s_2d19c9f549b10f::t_3f9e50ecae2247 1,4,9,92-94,124-129,133-136,139
+apps/web/src/lib/core/component/EntityLoadGate.test.tsx
+  s_2d19c9f549b10f::t_0c9c1544025342 181-192,206-215
+  s_2d19c9f549b10f::t_a3742d56b3381d 6,71,193-205
+apps/web/src/lib/i18n/locales/en/common.ts
+  s_2d19c9f549b10f::t_3f9e50ecae2247 45-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "201b70948ba09d3b193b8cd5b5cb2a24f01df7e7",
+  "prompts": {},
+  "sessions": {
+    "s_2d19c9f549b10f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b7b70280-21c0-4b77-a318-054b4d158ed8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

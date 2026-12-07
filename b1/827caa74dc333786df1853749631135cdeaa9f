@@ -1,0 +1,25 @@
+apps/web/src/features/settings/Agents.test.tsx
+  s_f69d513643539a::t_d3d84198a2813a 616-636
+apps/web/src/features/settings/MacroAgentEditor.tsx
+  s_f69d513643539a::t_641c3a6d9d54e4 10,14-19,35-36,39,118-124,143
+docs/agent-guide/settings.md
+  s_f69d513643539a::t_0ad71666c8092b 971-978
+packages/sdk/src/entities/agents/namespace.ts
+  s_f69d513643539a::t_8feb17f6870250 99-102
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b1827caa74dc333786df1853749631135cdeaa9f",
+  "prompts": {},
+  "sessions": {
+    "s_f69d513643539a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5da38d44-1c22-4b32-919d-c63e794bee9d",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

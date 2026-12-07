@@ -1,0 +1,47 @@
+apps/web/src/macrocn/stories/curated/core/CommentThread.story.tsx
+  s_5765fc8bb40a85::t_e7942a976e9801 1-249
+apps/web/src/macrocn/stories/curated/core/ItemPreview.story.tsx
+  s_5765fc8bb40a85::t_efacb3eeb9c31a 6-315
+  s_5765fc8bb40a85::t_e1a036ccb13870 1-5,316-322
+apps/web/src/macrocn/fixtures/item-previews.ts
+  s_5765fc8bb40a85::t_3e20632ae077ad 1-39
+  s_5765fc8bb40a85::t_8c141c3b7121a4 40-155
+apps/web/src/macrocn/fixtures/message-threads.ts
+  s_4173ff91ac3cbc::t_6b9c435b887228 1-158
+apps/web/src/macrocn/stories/curated/block-database/DatabaseMentionValue.story.tsx
+  s_4173ff91ac3cbc::t_9126176934e0ec 1-44
+apps/web/src/macrocn/stories/curated/block-write/DocxDetachedComments.story.tsx
+  s_4173ff91ac3cbc::t_54506dc7ae19e8 1-60
+apps/web/src/macrocn/stories/curated/core/AgentSessionMention.story.tsx
+  s_4173ff91ac3cbc::t_d9cd89c091c797 1-93
+apps/web/src/macrocn/stories/curated/core/MessageThread.story.tsx
+  s_4173ff91ac3cbc::t_f1af38c02ce7f5 1-198
+apps/web/src/macrocn/stories/curated/core/References.story.tsx
+  s_4173ff91ac3cbc::t_56c09e9e008925 1-68
+apps/web/src/macrocn/stories/curated/core/TaskPropertiesPreview.story.tsx
+  s_4173ff91ac3cbc::t_1e067f46ebbf46 1-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7604cacbf6415ff69d77d8fc37441fdb20e81195",
+  "prompts": {},
+  "sessions": {
+    "s_4173ff91ac3cbc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b02e460-3733-4868-9c3e-2a94244a1324",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_5765fc8bb40a85": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "103fe21d-ae58-4638-8e3d-3a02cd5163ea",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

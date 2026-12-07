@@ -1,0 +1,21 @@
+apps/web/src/features/channel/Call/tests/create-call-recording.test.ts
+  s_db2cff0e3940ac::t_58f2b9b4848a82 475-489
+apps/web/src/features/channel/Call/discussion/browser-test/delete-recording.browser.e2e.ts
+  s_db2cff0e3940ac::t_58f2b9b4848a82 201-206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8d72332b57c10363d901145a1c0f441c5c34ddae",
+  "prompts": {},
+  "sessions": {
+    "s_db2cff0e3940ac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1852db9c-f24c-4189-a3bd-1c5cf048abef",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

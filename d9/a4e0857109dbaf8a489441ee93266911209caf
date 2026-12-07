@@ -1,0 +1,16 @@
+crates/agent_inmem/src/rig_engine.rs
+  h_659b58cf3b37bf 1180-1182
+services/agent_harness_service/src/team_macro_instructions.rs
+  h_659b58cf3b37bf 30,34
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d9a4e0857109dbaf8a489441ee93266911209caf",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

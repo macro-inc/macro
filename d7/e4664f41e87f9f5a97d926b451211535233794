@@ -1,0 +1,87 @@
+crates/search_service/src/api/search/simple/simple_unified/test.rs
+  s_e59b63420f6d1d::t_2d78e88f64431f 1351,1370-1375
+  s_e59b63420f6d1d::t_97e5af0cec9a61 1376-1379
+crates/search_service/src/outbound/operator_names/test.rs
+  s_e59b63420f6d1d::t_9debf38dd1a8de 197
+  s_e59b63420f6d1d::t_2d78e88f64431f 33-42,86
+crates/search_service/src/api/search/search_operators/typed_operators.json
+  s_e59b63420f6d1d::t_2f5b231a3ce2d4 45-52
+services/document_storage_service/src/api/context.rs
+  s_e59b63420f6d1d::t_2510a202ae09c7 1073-1075,1287
+apps/web/src/lib/i18n/locales/en/search-operators.ts
+  s_e59b63420f6d1d::t_aa96e3284d09c8 6
+apps/web/src/features/next-soup/core/search-operators.ts
+  s_e59b63420f6d1d::t_9d576ffdcda04a 27-50
+  s_e59b63420f6d1d::t_29c901531b2b36 18-19,186,343-348,671-675,798
+crates/search_service/src/domain/operator_names/test.rs
+  s_e59b63420f6d1d::t_2f5b231a3ce2d4 311-318
+  s_e59b63420f6d1d::t_5a8125f46eddd3 20,87-94,324-345
+  s_e59b63420f6d1d::t_a055e59684804a 299-310,319-323,346
+crates/search_service/Cargo.toml
+  s_e59b63420f6d1d::t_207203a2403a7d 21-22
+crates/search_service/src/lib.rs
+  s_e59b63420f6d1d::t_2d78e88f64431f 11,15
+apps/web/src/features/next-soup/soup-view/search-operator-lookup.ts
+  s_e59b63420f6d1d::t_9d576ffdcda04a 4,11,96-97,152-154,171-177
+crates/search_service/src/api/context.rs
+  s_e59b63420f6d1d::t_2d78e88f64431f 56-57,87
+apps/web/src/features/next-soup/soup-view/filters-bar/search-operator-suggestions.tsx
+  s_e59b63420f6d1d::t_aa96e3284d09c8 58
+apps/web/src/features/next-soup/core/search-operator-completions.test.ts
+  s_e59b63420f6d1d::t_e3623c6651ec3f 45-58
+services/document_storage_service/src/server.rs
+  s_e59b63420f6d1d::t_2510a202ae09c7 3152-3154
+crates/search_service/src/api/search/search_operators.rs
+  s_e59b63420f6d1d::t_9debf38dd1a8de 996-999
+  s_e59b63420f6d1d::t_238db364c286b5 32-36,227,284,558,577,593-596,1017-1026,1032,1104-1114,1231-1232,1516-1522,1524-1526,1564-1571
+  s_e59b63420f6d1d::t_b3ea137ccc0194 1572
+crates/search_service/src/api/search/search_operators/test.rs
+  s_e59b63420f6d1d::t_a055e59684804a 1841-1863,1868-1887,1895-1933
+  s_e59b63420f6d1d::t_2f5b231a3ce2d4 1864-1867,1888-1894
+apps/web/src/features/next-soup/core/search-operator-completions.ts
+  s_e59b63420f6d1d::t_aa96e3284d09c8 76-77,488-499,501
+  s_e59b63420f6d1d::t_7de17ad8046335 15
+  s_e59b63420f6d1d::t_3bcccaf6e09028 500,502-503
+docs/agent-guide/search.md
+  s_e59b63420f6d1d::t_2f3e7245b5aa8c 44,47,71-77
+packages/sdk/src/entities/search/namespace.ts
+  s_e59b63420f6d1d::t_2f3e7245b5aa8c 52
+crates/search_service/src/outbound/operator_names.rs
+  s_e59b63420f6d1d::t_2d78e88f64431f 22-23,66,170-172
+  s_e59b63420f6d1d::t_bf2dca4b7064f1 173
+crates/search_service/src/outbound/agent_names.rs
+  s_e59b63420f6d1d::t_f4979e9da1b1bc 1-36
+apps/web/src/features/next-soup/core/search-operator-filters.test.ts
+  s_e59b63420f6d1d::t_f8af2b2187d028 874-879
+  s_e59b63420f6d1d::t_035a7a823e4b49 36,866-873,880-925
+crates/search_service/src/outbound.rs
+  s_e59b63420f6d1d::t_f4979e9da1b1bc 1
+apps/web/src/features/next-soup/soup-view/filters-bar/search-operator-values.ts
+  s_e59b63420f6d1d::t_aa96e3284d09c8 13,36,60-64
+crates/search_service/src/api/search/simple/simple_unified/test/delegated_inbox.rs
+  s_e59b63420f6d1d::t_2d78e88f64431f 169
+crates/search_service/src/domain/operator_names.rs
+  s_e59b63420f6d1d::t_1aae9988586e7d 7-9,50-88,147-152,162-164,176,189,222-226,247,252-256,308,323,410-432,438
+Cargo.lock
+  s_e59b63420f6d1d::t_7c739b46a43ed7 19683
+apps/web/src/features/next-soup/core/search-operator-filters.ts
+  s_e59b63420f6d1d::t_13ababe4e6201c 107-112,178-182,366-390,397-403,418-423,510,607,669-673
+apps/web/src/features/next-soup/soup-view/filters-bar/search-operator-values.test.ts
+  s_e59b63420f6d1d::t_6ff1e8d5a3519c 22
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d7e4664f41e87f9f5a97d926b451211535233794",
+  "prompts": {},
+  "sessions": {
+    "s_e59b63420f6d1d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "535bd3c1-e2e4-4b7e-8423-53a90c4b797e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

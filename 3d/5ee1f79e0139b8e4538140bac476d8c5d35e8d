@@ -1,0 +1,39 @@
+crates/connectors/src/outbound/macro_connect/directory/test.rs
+  s_44a6e03db2a4f5::t_80d9493c01cda9 1-145
+  s_44a6e03db2a4f5::t_9b9cdd1c37b7ad 146-153
+crates/connectors/src/outbound/macro_connect/directory.rs
+  s_44a6e03db2a4f5::t_e8e1cd91782167 1-137
+  s_44a6e03db2a4f5::t_81017e1da286fe 138-144
+crates/connectors/src/composition.rs
+  s_44a6e03db2a4f5::t_d5101343656f58 10,19,132-133,177-180,187-193,228-231,236-243,249
+crates/connectors/src/domain/discovery.rs
+  s_44a6e03db2a4f5::t_cf43d7ba709176 9-10,14,25-30,110-241
+crates/connectors/src/domain/discovery/test.rs
+  s_44a6e03db2a4f5::t_448ebb2cc787a9 2-3,188-487
+crates/connectors/src/domain/ports.rs
+  s_44a6e03db2a4f5::t_5dee94ea4b09e2 263-269
+crates/connectors/src/domain/resolve.rs
+  s_44a6e03db2a4f5::t_efdc076ecb919c 15-16,193-201
+crates/connectors/src/domain/resolve/test.rs
+  s_44a6e03db2a4f5::t_e1c75b18c87709 921-963
+crates/connectors/src/outbound/macro_connect.rs
+  s_44a6e03db2a4f5::t_ccb40b30bb5134 6-7,9,13
+crates/connectors/src/outbound/macro_connect/source.rs
+  s_44a6e03db2a4f5::t_c5614c69e04a22 32
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3d5ee1f79e0139b8e4538140bac476d8c5d35e8d",
+  "prompts": {},
+  "sessions": {
+    "s_44a6e03db2a4f5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1d9b4309-6d3f-4bec-92df-cb38ceabe662",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

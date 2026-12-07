@@ -1,0 +1,29 @@
+crates/import/src/domain/service/notion_workspace/report.rs
+  s_d54cf8723cf1de::t_91c8bd908db46f 479-483,486,500
+crates/import/src/domain/service/workspace/run/test/fusion.rs
+  s_1f394049952d59::t_c6855db801341d 330-344
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b74600ef85bc859e4bf8d0a49cf732675c195188",
+  "prompts": {},
+  "sessions": {
+    "s_1f394049952d59": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "81a4270f-34c6-44de-a61d-96c37e373339",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d54cf8723cf1de": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "008a69bc-4e19-4d00-8863-96ec61410b32",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

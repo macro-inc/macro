@@ -1,0 +1,20 @@
+packages/model-engine/src/core/plan/plan.ts
+  s_30834c57f7f223::t_1b7afc88e9daaa 193-196
+  s_30834c57f7f223::t_d21c4217acb461 189-192,197-198,200-201,203-210,215-218
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e69c463e835e322ff3f72b5320f0df13f75c2f53",
+  "prompts": {},
+  "sessions": {
+    "s_30834c57f7f223": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc8996fa-6a8f-43cf-9f55-4da5a706e308",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}

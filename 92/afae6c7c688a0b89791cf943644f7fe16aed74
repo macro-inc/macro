@@ -1,0 +1,53 @@
+services/connector_service/src/main.rs
+  s_4b3b1535ba8191::t_dac4f14b8a8139 1-4,6-30
+services/connector_service/src/health.rs
+  s_4b3b1535ba8191::t_dac4f14b8a8139 1-36
+services/connector_service/src/config/test.rs
+  s_4b3b1535ba8191::t_dac4f14b8a8139 1-336
+crates/platform/config/service_urls/src/test.rs
+  s_4b3b1535ba8191::t_dac4f14b8a8139 860-880
+services/connector_service/AGENTS.md
+  s_4b3b1535ba8191::t_dac4f14b8a8139 5,7-42
+services/connector_service/src/scheduler/test.rs
+  s_4b3b1535ba8191::t_dac4f14b8a8139 1-125
+services/connector_service/secrets.example.json
+  s_4b3b1535ba8191::t_dac4f14b8a8139 1-13
+services/connector_service/src/app.rs
+  s_4b3b1535ba8191::t_dac4f14b8a8139 1-340
+.github/workspace-dep-closures.json
+  s_4b3b1535ba8191::t_dac4f14b8a8139 9514-9515,9518-9531,9533,9535
+services/connector_service/Cargo.toml
+  s_4b3b1535ba8191::t_dac4f14b8a8139 12-14,16-34,36-40
+services/connector_service/README.md
+  s_4b3b1535ba8191::t_dac4f14b8a8139 1-70
+services/connector_service/src/scheduler.rs
+  s_4b3b1535ba8191::t_dac4f14b8a8139 1-130
+crates/platform/config/service_urls/AGENTS.md
+  s_4b3b1535ba8191::t_dac4f14b8a8139 25-27
+Cargo.toml
+  s_4b3b1535ba8191::t_dac4f14b8a8139 1152
+crates/platform/config/service_urls/src/endpoints.rs
+  s_4b3b1535ba8191::t_dac4f14b8a8139 114-151
+services/connector_service/src/config.rs
+  s_4b3b1535ba8191::t_dac4f14b8a8139 1-303
+services/connector_service/src/health/test.rs
+  s_4b3b1535ba8191::t_dac4f14b8a8139 1-57
+Cargo.lock
+  s_4b3b1535ba8191::t_50e1c1763d7d79 7788-7790,7792-7812
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "92afae6c7c688a0b89791cf943644f7fe16aed74",
+  "prompts": {},
+  "sessions": {
+    "s_4b3b1535ba8191": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8724a34e-a58e-49b5-9d9b-e57efa35586a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

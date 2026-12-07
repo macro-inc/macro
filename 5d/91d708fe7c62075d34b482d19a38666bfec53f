@@ -1,0 +1,47 @@
+apps/web/src/lib/core/component/ItemPreview.tsx
+  s_4e42a10bee19f1::t_708611b6c1900f 2-3,8,322-346
+crates/dynamic_ui/src/decode.rs
+  s_4e42a10bee19f1::t_6918868226af1b 6,27-28,40-55,60-65
+  s_4e42a10bee19f1::t_35358a152bd8cb 66-67
+crates/dynamic_ui/src/test.rs
+  s_4e42a10bee19f1::t_fcf27e1930018a 178-198,246-258,371
+crates/dynamic_ui/src/view.rs
+  s_4e42a10bee19f1::t_08c7b612d4b2a7 293,300-301
+  s_4e42a10bee19f1::t_edad39e3792245 294
+  s_4e42a10bee19f1::t_9c41b3dd853c1c 295-299,302-310
+apps/web/src/features/dynamic-ui/generated/types.ts
+  s_4e42a10bee19f1::t_cabb28fbda362e 239-250,253-254,463,473,577,592
+packages/sdk/generated/agent-fold/index.ts
+  s_4e42a10bee19f1::t_cabb28fbda362e 662-673,676-677,1317,1327,2395,2410
+crates/dynamic_ui/AGENTS.md
+  s_4e42a10bee19f1::t_fd24a033a08419 22-24
+packages/lexical-core/generated/dynamic-ui.ts
+  s_4e42a10bee19f1::t_cabb28fbda362e 239-250,253-254,463,473,577,592
+apps/web/src/features/dynamic-ui/widgets/Timeline.tsx
+  s_4e42a10bee19f1::t_708611b6c1900f 2,33-35,41-53,57-58,149-150,154
+  s_4e42a10bee19f1::t_7d7ee1dcb3b3e9 54-56
+apps/web/src/features/dynamic-ui/widgets/Timeline.test.tsx
+  s_4e42a10bee19f1::t_4d63c7cbb95a16 6,11,52-95
+apps/web/src/lib/service-clients/service-agent-fold/generated/types.ts
+  s_4e42a10bee19f1::t_756fb5993aa20e 761-772,775-776,1463,1473,3117,3132
+apps/web/src/lib/service-clients/service-cognition/generated/tools/types.ts
+  s_4e42a10bee19f1::t_21369d8960173d 17307
+crates/dynamic_ui/src/snapshots/dynamic_ui__test__the_present_view_schema_is_pinned.snap
+  s_4e42a10bee19f1::t_0390c6e4596797 428-434
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5d91d708fe7c62075d34b482d19a38666bfec53f",
+  "prompts": {},
+  "sessions": {
+    "s_4e42a10bee19f1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "29a93479-1566-40e9-b218-b00173588fa4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

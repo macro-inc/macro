@@ -1,0 +1,42 @@
+crates/agent_permissions/src/inbound/handle_check/test.rs
+  s_d441da060e347c::t_61fe6b1327e0d4 1-166
+crates/agent_permissions/src/outbound.rs
+  s_d441da060e347c::t_f26707b419a0a2 7-8
+crates/agent_permissions/Cargo.toml
+  s_d441da060e347c::t_61fe6b1327e0d4 11,29
+crates/agent_permissions/src/inbound.rs
+  s_d441da060e347c::t_f26707b419a0a2 4
+services/document_storage_service/src/api.rs
+  s_d441da060e347c::t_bb22d8a2936fab 228-238
+crates/agent_permissions/src/domain/handle/test.rs
+  s_d441da060e347c::t_f26707b419a0a2 1-81
+crates/agent_permissions/src/domain/handle.rs
+  s_d441da060e347c::t_6d761c869131bb 1-126
+crates/agent_permissions/src/outbound/pg_document_kinds/test.rs
+  s_d441da060e347c::t_127bbad2eb19e0 2,7-38,43-47
+  s_d441da060e347c::t_f26707b419a0a2 1,3-6,39-42,48-56
+crates/agent_permissions/src/inbound/handle_check.rs
+  s_d441da060e347c::t_523b0f474bafbe 1-122
+crates/agent_permissions/src/outbound/pg_document_kinds.rs
+  s_d441da060e347c::t_f26707b419a0a2 1-45
+crates/agent_permissions/src/domain.rs
+  s_d441da060e347c::t_f26707b419a0a2 3
+.sqlx/query-2230f16fe2d3506b2215f9e499cc08ebf79c68968683e408311b0a825313da6e.json
+  s_d441da060e347c::t_987d6c105c3381 1-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2699950989d1d326760bbe8328ad9756fe19d549",
+  "prompts": {},
+  "sessions": {
+    "s_d441da060e347c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8c556b27-f761-46ed-9efe-e63dc967d34b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}

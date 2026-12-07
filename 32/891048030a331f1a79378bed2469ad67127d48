@@ -1,0 +1,24 @@
+crates/connector/connector/core/src/conventions/test.rs
+  s_8dbcdf590cd233::t_09a7fcca7ea489 1-44
+crates/connector/connector/core/src/conventions.rs
+  s_8dbcdf590cd233::t_8c42eb2f05b7ee 1-44,49-64
+  s_8dbcdf590cd233::t_09a7fcca7ea489 45-48
+crates/connector/connector/core/src/lib.rs
+  s_8dbcdf590cd233::t_09a7fcca7ea489 10-11,13
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "32891048030a331f1a79378bed2469ad67127d48",
+  "prompts": {},
+  "sessions": {
+    "s_8dbcdf590cd233": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "baf36743-cf1b-45b4-9f58-caa1e0760f3b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

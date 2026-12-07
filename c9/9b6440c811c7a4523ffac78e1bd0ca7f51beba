@@ -1,0 +1,28 @@
+services/document_storage_service/src/api/context.rs
+  s_07164a0275c968::t_ec24ea88db9295 1054
+services/document_storage_service/src/api/graphql_soup.rs
+  s_07164a0275c968::t_ec24ea88db9295 282
+services/document_storage_service/AGENTS.md
+  s_07164a0275c968::t_620de9937ce0bd 113-115
+services/document_storage_service/src/server.rs
+  s_07164a0275c968::t_ec24ea88db9295 2319-2356,2997-2998
+  s_07164a0275c968::t_3ac3eaad92032a 2999
+services/document_storage_service/Cargo.toml
+  s_07164a0275c968::t_5a18f9f2600661 106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c99b6440c811c7a4523ffac78e1bd0ca7f51beba",
+  "prompts": {},
+  "sessions": {
+    "s_07164a0275c968": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c0e39f79-847c-4608-a02f-29d0187bc68b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

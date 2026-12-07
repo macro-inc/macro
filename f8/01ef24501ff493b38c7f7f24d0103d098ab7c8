@@ -1,0 +1,21 @@
+crates/connect_platform/AGENTS.md
+  s_0683c667a3ff37::t_a713e11186518f 27
+crates/connect_registry/src/test.rs
+  s_0683c667a3ff37::t_f864be0b6bae5e 721
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f801ef24501ff493b38c7f7f24d0103d098ab7c8",
+  "prompts": {},
+  "sessions": {
+    "s_0683c667a3ff37": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e8586aa8-9f09-443d-af4c-3fc614ee8e8e",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

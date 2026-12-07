@@ -1,0 +1,23 @@
+infra/stacks/connector-service/AGENTS.md
+  s_59ee82852443d1::t_619a97b633f6c8 20
+rules/ast-grep/rust-connector-service-flag-in-rollout-flag.yml
+  s_59ee82852443d1::t_e7b26c3d1f3d03 21-22
+tooling/xtask/crates/xtask_workflows/src/workflows/reusable_deploy_service.rs
+  s_59ee82852443d1::t_e7b26c3d1f3d03 596-599
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4caf6313a7eac7e8cf4789112d5ae8e68b43180a",
+  "prompts": {},
+  "sessions": {
+    "s_59ee82852443d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4aba167d-92e8-4f04-baf8-09b3de0484b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

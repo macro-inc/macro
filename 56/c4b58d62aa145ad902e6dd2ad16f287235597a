@@ -1,0 +1,37 @@
+packages/model-engine/tests/perf-report.test.ts
+  s_8758fe4b5c0d3f::t_b1d0c347ce1437 212-216
+  s_8758fe4b5c0d3f::t_7105493e691cf3 15-19,25-26,51-57,68-70,80-83,93-96,99-102,107-112,121-126,129-131,161-164,173-181
+packages/model-engine/harness/perf/run.ts
+  s_8758fe4b5c0d3f::t_b80293e916429b 104,145,263,373-376
+  s_8758fe4b5c0d3f::t_c80fe5d0c8a16f 30-35,91-94,102-103,105-106,138-144,173-174,176-178,206-207,230-231,234-239,250-251,254-257,261-262,293-294,296-297,322-324
+packages/model-engine/harness/e2e/perf.pw.ts
+  s_8758fe4b5c0d3f::t_c913ec07f71c4f 1-60
+packages/model-engine/harness/perf/report.ts
+  s_8758fe4b5c0d3f::t_d89fe93afcf2e2 22-25,84-87,98-99,149-153,157-168,179-181,188-250,252-270
+packages/model-engine/harness/perf/trace.ts
+  s_8758fe4b5c0d3f::t_cb5097bd01c8d2 32-34
+packages/model-engine/harness/src/models.ts
+  s_8758fe4b5c0d3f::t_5f9bfe9a27bc71 57-59
+packages/model-engine/harness/src/perf/panel.ts
+  s_8758fe4b5c0d3f::t_385713751a9209 51-55,57-59,120-124,135-137,152-153
+packages/model-engine/harness/src/perf/scenarios.ts
+  s_8758fe4b5c0d3f::t_423dd961729a86 28-34,189,362-364,371-374,393-397,415-419,455-457,476-477,483-490,558-561,571-572,577-578,598-599,602-605,667-668,683-686,719-721,726-728
+packages/model-engine/harness/vite.config.ts
+  s_8758fe4b5c0d3f::t_b8ba269f116f13 10-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "56c4b58d62aa145ad902e6dd2ad16f287235597a",
+  "prompts": {},
+  "sessions": {
+    "s_8758fe4b5c0d3f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "21e93db7-b2fb-456a-9a8f-e5458594d5de",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

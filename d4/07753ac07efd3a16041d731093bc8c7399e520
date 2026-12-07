@@ -1,0 +1,41 @@
+crates/integrations/connectors/outbound/src/connector_connections.rs
+  s_8a8b73a8233ad7::t_977c4f53bbb4c6 423-431
+  s_8a8b73a8233ad7::t_ac79060af44a04 121-133,135-136,237,346,348-352,374-387,406-409,419-422,432-440,442-447,471,480,499,516-517,531
+crates/integrations/connectors/outbound/src/connector_service/events/test.rs
+  s_8a8b73a8233ad7::t_6ce817612e2276 182-219,224-229
+  s_8a8b73a8233ad7::t_977c4f53bbb4c6 220-223
+crates/integrations/connectors/outbound/src/connector_connections/test.rs
+  s_8a8b73a8233ad7::t_977c4f53bbb4c6 343-348,352-357,366-372,375-381
+  s_8a8b73a8233ad7::t_af175cff0aa1c1 157,226,239-241,267,284,328-342,349-351,358-365,373-374,382
+  s_8a8b73a8233ad7::t_b4ecd592d7b296 383
+.sqlx/query-3fec2da43179886f96d72ea20b7ed7590b3783f55ad5e1bed8bd9fef196b0cf6.json
+  s_d093d33010d561::t_5062f604af490a 3,50-54,80-81,84
+.sqlx/query-b236e3e3bea28933d18f3de4668c220d5f4025449010da00c015c8f2c896f7d2.json
+  s_d093d33010d561::t_5a697c90dcadeb 1-23
+crates/integrations/connectors/outbound/src/connector_service/events.rs
+  s_8a8b73a8233ad7::t_be63ba0eb28ac7 99-102,106-108,124-127,141-144,146-148,151-154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d407753ac07efd3a16041d731093bc8c7399e520",
+  "prompts": {},
+  "sessions": {
+    "s_8a8b73a8233ad7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8fdd3a31-31ce-4d8c-8c1f-b98f4f977c75",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d093d33010d561": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22b2a436-48e1-431e-9754-baadddc3c8e9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

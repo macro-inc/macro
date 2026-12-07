@@ -1,0 +1,19 @@
+crates/connector/connector/core/src/catalog/test.rs
+  s_37670ab3473bd2::t_2628031dc92f72 2196,2206
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0c62a8ea286841c5a0299410aaa35381176c4b6e",
+  "prompts": {},
+  "sessions": {
+    "s_37670ab3473bd2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2104727a-dba2-46ce-a301-a73488c4b565",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

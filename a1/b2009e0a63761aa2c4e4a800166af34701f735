@@ -1,0 +1,26 @@
+apps/web/src/macrocn/fixtures/activity.ts
+  s_d4ddd56d49ee39::t_25a1484be9af43 1-72
+apps/web/src/macrocn/stories/curated/activity/Activity.story.tsx
+  s_d4ddd56d49ee39::t_643b984ef21172 64
+  s_d4ddd56d49ee39::t_8f6449f3e84ace 1-2
+  s_d4ddd56d49ee39::t_dbb8a060854fec 3-63,65-154
+apps/web/src/macrocn/stories/curated/agent-session-activity/AgentActivitySection.story.tsx
+  s_d4ddd56d49ee39::t_8f6449f3e84ace 41-45
+  s_d4ddd56d49ee39::t_44ed2c845e70cd 1-40,46-92
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a1b2009e0a63761aa2c4e4a800166af34701f735",
+  "prompts": {},
+  "sessions": {
+    "s_d4ddd56d49ee39": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5cd91166-3bf0-4cde-b082-a35e89d58439",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

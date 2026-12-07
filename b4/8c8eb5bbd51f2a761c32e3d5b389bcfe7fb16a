@@ -1,0 +1,41 @@
+crates/hosted_runtimes/AGENTS.md
+  s_89f96a40917feb::t_a07491aece33d8 292-293
+crates/hosted_runtimes/src/outbound/firecracker_fleet/test.rs
+  s_89f96a40917feb::t_797d99896007ca 356-364,376-381
+services/agent_harness_service/src/lib.rs
+  s_89f96a40917feb::t_2139385989ddfd 2595-2598
+services/agent_harness_service/src/teammates/people/test.rs
+  s_89f96a40917feb::t_c8de69a9bc1a9d 148-192,207,228,246,265,274-290,293,298,312,321,344,356,638,643,655
+  s_89f96a40917feb::t_756be986b8a374 566-567,571-575,577-578
+  s_89f96a40917feb::t_94b30099716036 537-539
+  s_89f96a40917feb::t_7ce2c323cfb612 447-449,467,480,483-536,540-543
+crates/hosted_runtimes/src/domain/ports.rs
+  s_89f96a40917feb::t_13b66e32b7937b 84-88
+crates/hosted_runtimes/src/outbound/configured_fleet.rs
+  s_89f96a40917feb::t_13b66e32b7937b 55-58
+services/agent_harness_service/src/teammates/people.rs
+  s_89f96a40917feb::t_2139385989ddfd 33,200-201,204,208-210,274-289
+  s_89f96a40917feb::t_c17193fd5c8b5d 290
+services/agent_harness_service/src/computers.rs
+  s_89f96a40917feb::t_2139385989ddfd 246-247
+services/agent_harness_service/AGENTS.md
+  s_89f96a40917feb::t_a07491aece33d8 209-211,216-217
+crates/hosted_runtimes/src/outbound/firecracker_fleet.rs
+  s_89f96a40917feb::t_13b66e32b7937b 155-158
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b48c8eb5bbd51f2a761c32e3d5b389bcfe7fb16a",
+  "prompts": {},
+  "sessions": {
+    "s_89f96a40917feb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56e5e406-c54f-4688-89fb-d4da00d4df13",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+packages/sdk/AGENTS.md
+  s_f1ef6a904d5832::t_e0c216382477c7 32-33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "71c981ce4c454e28b7b5fd45753e0372b2cdf058",
+  "prompts": {},
+  "sessions": {
+    "s_f1ef6a904d5832": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "14b2ca64-fa9a-4437-a153-1c2ff6c68739",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

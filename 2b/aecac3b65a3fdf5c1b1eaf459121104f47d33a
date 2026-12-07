@@ -1,0 +1,335 @@
+.sqlx/query-10df1a16ab06c60c801c670939e1fa291b78ece90c6e7ebf97a716b2c365d8e8.json
+  s_18123dab2c0804::t_949cbf931a848f 1-28
+.sqlx/query-4a7ac548f0f1af629ff224cc7f5ff11faebb37423098b8b8b7033abc7d6823b6.json
+  s_18123dab2c0804::t_641f7201bd266e 3,11-12,17
+.sqlx/query-4d3a2468224dbfe3c4043aaa2cad8392983cb05050f3d0af19cb217ea5518f31.json
+  s_18123dab2c0804::t_f069d21958fe19 1-29
+.sqlx/query-5d9944f84b1d0ddbd5517eae0594a9c9b3be711588d43d086dcae0258254da7a.json
+  s_18123dab2c0804::t_aebda4f3edd543 3,14
+.sqlx/query-6abbd3b2fa2cfeb2355ed64fc45c948c459dec297222893db75dfd21ec022208.json
+  s_18123dab2c0804::t_7bdab0a66796e4 1-23
+.sqlx/query-9a96c52d5712cc5f8c5a7eca2f2901ab1700a3a6285a3da3333f1fee8961ed3d.json
+  s_18123dab2c0804::t_7e9b445228d704 1-16
+apps/docs/product/booking-links.mdx
+  s_18123dab2c0804::t_d2d446fe208be3 84
+apps/marketing/README.md
+  s_18123dab2c0804::t_19a7d67c4dd3ea 63,91
+apps/marketing/src/features/marketing/components/HomepageFounderLetter.tsx
+  s_18123dab2c0804::t_03c9a2141bda78 13,16,24-25
+apps/marketing/src/features/marketing/components/HomepageSections.tsx
+  s_18123dab2c0804::t_21920bc448c906 71,87,103,119,135,152,168,184,200,216,272
+apps/marketing/src/features/marketing/components/homepage/HomepageScreen.tsx
+  s_18123dab2c0804::t_6bca6358075cf0 36-63,85
+apps/marketing/src/features/marketing/components/homepage/homepage-screen.css
+  s_18123dab2c0804::t_af26acf32653fe 3-4,29-33,109,111-114,120-126,132-135,138-142
+apps/marketing/src/features/marketing/components/homepage/homepage-sections.css
+  s_18123dab2c0804::t_0bd24a32d55b8c 67-69,78
+apps/marketing/src/features/marketing/components/homepage/macro-homepage.css
+  s_18123dab2c0804::t_9b8e31cfe747c1 110,121
+apps/marketing/src/features/marketing/components/tutorial-video-dialog.css
+  s_18123dab2c0804::t_a10dd4addd179d 21
+apps/marketing/src/features/marketing/components/tutorial-video-embed.css
+  s_18123dab2c0804::t_372c5bdc095a45 6,102
+apps/marketing/src/features/setup/Homepage.tsx
+  s_18123dab2c0804::t_ee11ca8656e7db 63-64
+apps/marketing/src/features/setup/cream-preview.css
+  s_18123dab2c0804::t_0ad75186944650 114,116-117
+apps/web/AGENTS.md
+  s_18123dab2c0804::t_79eb191f3e2af5 842-844,1566
+apps/web/src/components/app/side-panel/SidePanel.tsx
+  s_18123dab2c0804::t_98abcd1c0542f4 25,319-332,370-382
+apps/web/src/components/app/split-layout/components/SplitFileMenu.tsx
+  s_18123dab2c0804::t_0239da9edb17e3 65,351-356,667-670,735-740,755-759
+apps/web/src/features/crm/README.md
+  s_18123dab2c0804::t_d7101a06dad038 156-162
+apps/web/src/features/crm/browser-test/archive/record-actions.browser.e2e.ts
+  s_18123dab2c0804::t_971cd535c777b9 16-26,149,154-195
+apps/web/src/features/drive-view/components/FileDetail.tsx
+  s_18123dab2c0804::t_e7333c2dc7a68d 24-25,47-51,289-291
+apps/web/src/features/email-compose/primitives/prepare-email-body.ts
+  s_18123dab2c0804::t_2df066bb1f5d0a 221
+apps/web/src/features/next-soup/actions/make-notification-settings-action.test.ts
+  s_18123dab2c0804::t_9d840a21a87d8f 1-88
+apps/web/src/features/next-soup/actions/make-notification-settings-action.ts
+  s_18123dab2c0804::t_6356a3d18d1324 4-8,10,13-67,73-74,76
+apps/web/src/features/notifications/CustomNotificationSettingsDialog.tsx
+  s_18123dab2c0804::t_ffd61eb0e02911 12-16,19-20,22,25,31-32,35,83,117
+apps/web/src/features/notifications/components/NotificationSettingsMenu.test.tsx
+  s_18123dab2c0804::t_0435b5a474ae56 2,7-10,17,49,200-267
+apps/web/src/features/notifications/components/NotificationSettingsMenu.tsx
+  s_18123dab2c0804::t_633f3317205971 14,23-29,36,42,56-91,97,101,126,130,143,193,206,214-220,222-223,237-240,242,244,265,286,341-343
+apps/web/src/features/notifications/components/notification-settings-labels.ts
+  s_18123dab2c0804::t_62105365233eaa 4-7,9-12,14-29,36-39,42,45,57-63
+apps/web/src/features/notifications/core/agent-session-notification-settings.test.ts
+  s_18123dab2c0804::t_712974049c8e72 1-59
+apps/web/src/features/notifications/core/agent-session-notification-settings.ts
+  s_18123dab2c0804::t_c4137584b801d3 1-54
+apps/web/src/features/notifications/core/channel-notification-settings.ts
+  s_18123dab2c0804::t_a6573b9b133777 55-57
+apps/web/src/features/notifications/core/notification-kinds.ts
+  s_18123dab2c0804::t_51408bef710704 1-34
+apps/web/src/features/notifications/primitives/create-agent-session-notification-settings.ts
+  s_18123dab2c0804::t_3526bee2461cab 1-125
+apps/web/src/features/scheduling/browser-test/booking.browser.e2e.ts
+  s_18123dab2c0804::t_1d4e91ebfbb802 188-258
+apps/web/src/features/scheduling/browser-test/fixture.tsx
+  s_18123dab2c0804::t_e5f673bfbf3c39 59,441-448,562-567,570-571
+apps/web/src/features/scheduling/components/booking-picker.tsx
+  s_18123dab2c0804::t_e232f99a0d61da 8,11,124,410,419,421-424,428-478
+apps/web/src/features/scheduling/primitives/booking-flow.ts
+  s_18123dab2c0804::t_aa55a9e508b01c 22-30,48,74,77-78,80,138,144-149
+apps/web/src/features/scheduling/queries/public.test.ts
+  s_18123dab2c0804::t_fd2994439e3b90 13,244-345
+apps/web/src/features/scheduling/queries/public.ts
+  s_18123dab2c0804::t_b7550d3d3b23c0 64,135-151,220,257
+apps/web/src/features/soup/SoupEntityActionDrawer.tsx
+  s_18123dab2c0804::t_47914d8f81de42 106-108,157
+apps/web/src/features/soup/createSoupEntityActions.test.ts
+  s_18123dab2c0804::t_0d1d013797ca6c 90-95
+apps/web/src/features/soup/createSoupEntityActions.ts
+  s_18123dab2c0804::t_5245922f7d8a51 95,241-247,553-554
+apps/web/src/lib/core/block.test.ts
+  s_18123dab2c0804::t_c063080db78e9d 5-13,15-19
+apps/web/src/lib/core/block.ts
+  s_18123dab2c0804::t_d1a4baec3b7549 51,207-209,244-249
+apps/web/src/lib/core/component/DocumentBlockContainer.test.tsx
+  s_18123dab2c0804::t_b3f855343a3330 15
+apps/web/src/lib/core/component/DocumentBlockContainer.tsx
+  s_18123dab2c0804::t_023cdca569d306 2-7,12,18,28-33,43,98,100-116
+apps/web/src/lib/core/component/PreviewFailedPanel.tsx
+  s_18123dab2c0804::t_14d109b6a9a888 1-51
+apps/web/src/lib/core/component/PreviewPendingPanel.tsx
+  s_18123dab2c0804::t_345bc335b97b9c 3,11,23,67-69,71,76-77,115-117
+apps/web/src/lib/core/component/PreviewUnavailable.tsx
+  s_18123dab2c0804::t_b304bc7d6c505b 1-35
+apps/web/src/lib/core/component/views/mobile/preview-unavailable.tsx
+  s_18123dab2c0804::t_b79c64ebd833e1 1-78
+apps/web/src/lib/core/component/word-document-download.ts
+  s_18123dab2c0804::t_8ef4ddffe5c214 1-25
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_18123dab2c0804::t_d0684b792b71ae 783-792
+apps/web/src/lib/core/internal/BlockLoader.tsx
+  s_18123dab2c0804::t_70e0d764c49461 318-319
+apps/web/src/lib/core/util/preview-pending.ts
+  s_18123dab2c0804::t_08ee2393985e85 1-2,15-37
+apps/web/src/lib/i18n/locales/en.ts
+  s_18123dab2c0804::t_46c16bcdd99f00 6,78
+apps/web/src/lib/i18n/locales/en/agent-notification-settings.ts
+  s_18123dab2c0804::t_61fbd3591c6ff9 1-9
+apps/web/src/lib/i18n/locales/en/common.ts
+  s_18123dab2c0804::t_d85b32f5fba8e3 77-81
+apps/web/src/lib/queries/notification/agent-session-settings.ts
+  s_18123dab2c0804::t_e19e90f3e16370 1-193
+apps/web/src/lib/queries/notification/keys.ts
+  s_18123dab2c0804::t_6fd97998204cf4 19
+apps/web/src/lib/queries/notification/tests/agent-session-settings.test.ts
+  s_18123dab2c0804::t_4a049fa9b94ac7 1-234
+apps/web/src/lib/queries/storage/binary-document.test.ts
+  s_18123dab2c0804::t_a04a957d1149fc 1,170-198
+apps/web/src/lib/queries/storage/binary-document.ts
+  s_18123dab2c0804::t_36e9cead721f57 2-6,28-29,87-88,92-101
+apps/web/src/lib/queries/storage/document-location.test.ts
+  s_18123dab2c0804::t_ee4e70d703dd80 5,131-171
+apps/web/src/lib/queries/storage/document-location.ts
+  s_18123dab2c0804::t_1003f612f9dd0e 1,11,13,50-57,84-106,156-158,173-175
+apps/web/src/lib/service-clients/service-cognition/generated/tools/schemas.ts
+  s_18123dab2c0804::t_17e4346791c15c 20570,20612-20639
+apps/web/src/lib/service-clients/service-cognition/generated/tools/types.ts
+  s_18123dab2c0804::t_053eb339822cc1 4690,4700-4706,15589-15592
+apps/web/src/lib/service-clients/service-notification/client.ts
+  s_18123dab2c0804::t_616dbc96f51377 18,24,29,273-287
+apps/web/src/lib/service-clients/service-notification/generated/schemas/agentSessionNotificationKind.ts
+  s_18123dab2c0804::t_f399425f9cacf7 1-22
+apps/web/src/lib/service-clients/service-notification/generated/schemas/agentSessionNotificationSettingsResponse.ts
+  s_18123dab2c0804::t_7d73a89cd49727 1-17
+apps/web/src/lib/service-clients/service-notification/generated/schemas/index.ts
+  s_18123dab2c0804::t_7d9f33de123a39 12,18,184,344
+apps/web/src/lib/service-clients/service-notification/generated/schemas/listAgentSessionNotificationSettingsResponse.ts
+  s_18123dab2c0804::t_b934ee1d3e2278 1-13
+apps/web/src/lib/service-clients/service-notification/generated/schemas/updateAgentSessionNotificationSettingsRequest.ts
+  s_18123dab2c0804::t_af16f4fc7c10fe 1-16
+apps/web/src/lib/service-clients/service-notification/generated/zod.ts
+  s_18123dab2c0804::t_f417407f9ebbe8 18-99
+apps/web/src/lib/service-clients/service-notification/openapi.json
+  s_18123dab2c0804::t_c11f17aee81ca5 32-151,1699-1707,1758-1776,3352-3364,4724-4738
+apps/web/src/lib/service-clients/service-storage/generated/schemas/documentContent.ts
+  s_18123dab2c0804::t_256fa25971b115 7,15
+apps/web/src/lib/service-clients/service-storage/generated/schemas/documentContentFailure.ts
+  s_18123dab2c0804::t_33f3af9c215c59 1-19
+apps/web/src/lib/service-clients/service-storage/generated/schemas/documentContentFailureProperty.ts
+  s_18123dab2c0804::t_2a8da85560af00 1-9
+apps/web/src/lib/service-clients/service-storage/generated/schemas/documentContentState.ts
+  s_18123dab2c0804::t_525a4b03994c21 19
+apps/web/src/lib/service-clients/service-storage/generated/schemas/index.ts
+  s_18123dab2c0804::t_69c5c2e4019158 987-988
+apps/web/src/lib/service-clients/service-storage/generated/zod.ts
+  s_18123dab2c0804::t_4b7070215b48a4 27308-27321,27339,28949-28962,28980,30598-30611,30629,31064-31073,31091,31130-31139,31157,31207-31216,31234
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_18123dab2c0804::t_f4ad989f5a0e39 45446-45456,45474-45478,45493
+apps/web/src/vite-env.d.ts
+  s_18123dab2c0804::t_e677377b38e0d6 41
+apps/web/tests/native/fixtures/bootstrap.ts
+  s_18123dab2c0804::t_48631e6519cc46 163-166
+crates/documents/AGENTS.md
+  s_18123dab2c0804::t_8bf24546081a8f 24-30
+crates/documents/src/domain/content.rs
+  s_18123dab2c0804::t_1c0e5d7b4ce7f5 82-98,131-133,148,157,167,176-193,226-230,234,247-251,260,269-288
+crates/documents/src/domain/content/test.rs
+  s_18123dab2c0804::t_a89d96c732c39d 29-78
+crates/documents/src/domain/service.rs
+  s_18123dab2c0804::t_ee5272917d9816 149,159,1497-1498,1506
+crates/documents/src/domain/service/tests.rs
+  s_18123dab2c0804::t_844e736bf7314d 11,3699-3713
+crates/documents/src/outbound/pg_document_repo.rs
+  s_18123dab2c0804::t_4360c059ef6bec 863,887,902,904-906,923,932,956,964
+crates/documents/src/outbound/pg_document_repo/markdown_backfill.rs
+  s_18123dab2c0804::t_14e9ae1a4cc9eb 122
+crates/documents/src/outbound/pg_document_repo/tests.rs
+  s_18123dab2c0804::t_c5c377d1aefd97 1182-1253
+crates/macro_db_client/migrations/20261203175613_document_content_failure.sql
+  s_18123dab2c0804::t_6bca72a1a25650 1-23
+crates/macro_db_client/migrations/20261203175614_validate_document_content_failure.sql
+  s_18123dab2c0804::t_08bfe2886e09e2 1-6
+crates/macro_db_client/migrations/20261203195819_agent_session_notification_settings.sql
+  s_18123dab2c0804::t_91cb2660a7a9d9 1-25
+crates/macro_db_client/src/docx_unzip.rs
+  s_18123dab2c0804::t_fecb89462f8125 54-55,162-196
+crates/notification/AGENTS.md
+  s_18123dab2c0804::t_510ca99775eaf7 41-53
+crates/notification/fixtures/agent_session_notification_settings.sql
+  s_18123dab2c0804::t_f5160480eacd98 1-9
+crates/notification/src/domain.rs
+  s_18123dab2c0804::t_7b1adf9f889032 2
+crates/notification/src/domain/agent_session_settings.rs
+  s_18123dab2c0804::t_8c9b8fda844127 1-195
+crates/notification/src/domain/agent_session_settings/test.rs
+  s_18123dab2c0804::t_e563b8bf09d7f7 1-143
+crates/notification/src/domain/models/recipient.rs
+  s_18123dab2c0804::t_7094536beb863f 38-40,55-57
+crates/notification/src/domain/models/request.rs
+  s_18123dab2c0804::t_458db2c985578b 252,326-337,349
+crates/notification/src/domain/ports.rs
+  s_18123dab2c0804::t_2c5eeafd01ce30 19,89-98
+crates/notification/src/domain/service/device/test.rs
+  s_18123dab2c0804::t_2df201e94fd4f1 165-178
+crates/notification/src/domain/service/ingress.rs
+  s_18123dab2c0804::t_fe0a0ad831a9a4 6,370-372,388,402-403,420,450-459,514-523,530,549-552,667-680
+crates/notification/src/domain/service/push_notification_event/test.rs
+  s_18123dab2c0804::t_fc84ef9247ae80 94-107
+crates/notification/src/domain/service/test.rs
+  s_18123dab2c0804::t_f66c13fffed467 4,11,120-121,150,258-268,351-363,738-747
+crates/notification/src/domain/service/test/agent_session_settings.rs
+  s_18123dab2c0804::t_754186e8c8aec2 1-173
+crates/notification/src/domain/service/voip/test.rs
+  s_18123dab2c0804::t_aae6adf1ec040c 142-155
+crates/notification/src/outbound.rs
+  s_18123dab2c0804::t_f3dbb9ef2aafcd 8-9
+crates/notification/src/outbound/agent_session_settings.rs
+  s_18123dab2c0804::t_ded9a12a2e1c52 1-157
+crates/notification/src/outbound/agent_session_settings/test.rs
+  s_18123dab2c0804::t_3cf2d530cf13db 1-187
+crates/notification/src/outbound/repository.rs
+  s_18123dab2c0804::t_a64785f2aa2b41 6,18,367-375,640-647,1669-1678
+docs/agent-guide/ai-chat.md
+  s_18123dab2c0804::t_e52839fd5206e7 1815-1845
+docs/agent-guide/calendar.md
+  s_18123dab2c0804::t_c7c00585bf7faa 650-655
+docs/agent-guide/crm.md
+  s_18123dab2c0804::t_3771510527c461 483-486
+docs/agent-guide/files.md
+  s_18123dab2c0804::t_0a7b498c2f2dcd 450-459,464-466
+packages/email-renderer/README.md
+  s_18123dab2c0804::t_7525928dc3cf3a 85-88,135-142
+packages/email-renderer/src/browser/color-scheme.ts
+  s_18123dab2c0804::t_e60b7442f3911c 2-5,8-20,62-67
+packages/email-renderer/src/core/html.test.ts
+  s_18123dab2c0804::t_5b01a857b06e16 133-267
+packages/email-renderer/src/core/html.ts
+  s_18123dab2c0804::t_2999e3eba8be81 11-17,55-99,268,270-276,280
+packages/email-renderer/src/core/signature.ts
+  s_18123dab2c0804::t_8eb3c2b8f7e5f1 1-13,15-221
+packages/email-renderer/tests/rendering.pw.ts
+  s_18123dab2c0804::t_6140f3c899be6a 207-272
+packages/email-renderer/viewer/main.ts
+  s_18123dab2c0804::t_12d57c6352e363 4,84-89,95
+packages/sdk-mcp/src/__snapshots__/tools.entity.json
+  s_18123dab2c0804::t_c295d2845b08a9 12-13
+packages/sdk-mcp/src/__snapshots__/tools.method.json
+  s_18123dab2c0804::t_597a0f473bef42 45,55
+packages/sdk/generated/notification/index.ts
+  s_a686ade5c6a6bc::t_4a37e0313f978c 4
+packages/sdk/generated/notification/sdk.gen.ts
+  s_837822277ea56a::t_d518f7d3dd1c25 5,67-89
+packages/sdk/generated/notification/types.gen.ts
+  s_a686ade5c6a6bc::t_e7ce0aca08343c 28-35,76-87,1259-1266,2060-2070,2145-2191
+packages/sdk/generated/storage/index.ts
+  s_a686ade5c6a6bc::t_d3087b6160f004 4
+packages/sdk/generated/storage/types.gen.ts
+  s_a686ade5c6a6bc::t_654c0eb3b0b12e 7726,7734-7738,7747
+packages/sdk/src/entities/agent-sessions/agent-session.ts
+  s_18123dab2c0804::t_77c126f20d82b2 19,45-63,350,367-368,463-464,538-539,632-671,819
+packages/sdk/src/entities/agent-sessions/namespace.ts
+  s_18123dab2c0804::t_3a8e38d24adf6f 73-76,86-87,96-97,170-171
+packages/sdk/src/macro.ts
+  s_18123dab2c0804::t_89a921c9eb2abd 517-518
+packages/sdk/src/utils/verbs.ts
+  s_18123dab2c0804::t_8e5e325f2e7fb0 200,214-217
+packages/sdk/tests/agent-sessions.test.ts
+  s_18123dab2c0804::t_5c52c968db01aa 199-249
+services/notification_service/AGENTS.md
+  s_18123dab2c0804::t_f2f6d6bf4192ba 21-24
+services/notification_service/src/api/context.rs
+  s_18123dab2c0804::t_13dd350e9c763d 23-31,40
+services/notification_service/src/api/notification_settings.rs
+  s_18123dab2c0804::t_3db27f7382f87c 1-2,4,12,38-45
+services/notification_service/src/api/notification_settings/agent_sessions.rs
+  s_18123dab2c0804::t_1da014fb9d9cd6 1-154
+services/notification_service/src/api/swagger.rs
+  s_18123dab2c0804::t_f02f835bfe9d56 72-73,94-97
+services/notification_service/src/main.rs
+  s_18123dab2c0804::t_f2ca5243df5f04 260-262,419-422
+services/notification_service/src/ping/outbound/entity_access.rs
+  s_18123dab2c0804::t_fbec3cb121c39e 1-2,10-12,18,35-52
+services/notification_service/src/ping/outbound/entity_access/test.rs
+  s_18123dab2c0804::t_3adbe41f056a8d 18-93
+tooling/notification_sandbox/src/adapters/sandbox_repository.rs
+  s_18123dab2c0804::t_a0aa4e8cdfce6f 74-89
+tooling/seed_cli/src/service/db.rs
+  s_18123dab2c0804::t_b85b813a039d66 722
+packages/sdk/specs/notification.json
+  s_837822277ea56a::t_487c62cbc906e0 32-151,1699-1707,1758-1776,3352-3364,4724-4738
+packages/sdk/specs/storage.json
+  s_837822277ea56a::t_3dac3f3696b649 45446-45456,45474-45478,45493
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2baecac3b65a3fdf5c1b1eaf459121104f47d33a",
+  "prompts": {},
+  "sessions": {
+    "s_18123dab2c0804": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "372cf700-73d0-4b94-9f85-8ba19e8604d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_837822277ea56a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d937bd05-6251-40c7-a9d1-a2c52274ad1d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_a686ade5c6a6bc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f06f4869-af86-495c-8fe5-7eaf653e2bc1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

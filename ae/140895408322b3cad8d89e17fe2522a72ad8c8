@@ -1,0 +1,70 @@
+crates/importers/import_attio/outbound/src/client.rs
+  s_f2840e18cf3cd5::t_2dabe5d307476c 1-2
+services/agent_harness_service/src/cognition/api/tool_selection/test.rs
+  s_f2840e18cf3cd5::t_aeadeb07e92812 135,182-185,193,208,210
+crates/importers/import_drive/outbound/src/client.rs
+  s_f2840e18cf3cd5::t_2dabe5d307476c 165-166
+crates/integrations/granola_sync/outbound/src/accounts/test.rs
+  s_f2840e18cf3cd5::t_e5d0c0d130f818 30-32,34-35,38-40,42-46
+crates/importers/import_notion/outbound/src/connected.rs
+  s_f2840e18cf3cd5::t_2dabe5d307476c 119
+crates/integrations/granola_sync/outbound/src/pg_repo/test.rs
+  s_f2840e18cf3cd5::t_e5d0c0d130f818 256-257,262
+crates/integrations/granola_sync/outbound/src/accounts.rs
+  s_f2840e18cf3cd5::t_2dabe5d307476c 16-17
+crates/importers/import_notion/outbound/src/connected/test.rs
+  s_f2840e18cf3cd5::t_2dabe5d307476c 138-140,144
+crates/importers/import_tracker/outbound/src/connection.rs
+  s_f2840e18cf3cd5::t_2dabe5d307476c 267,273
+services/agent_harness_service/src/cognition/server.rs
+  s_f2840e18cf3cd5::t_aeadeb07e92812 1149-1150
+  s_904783008aded4::t_8965d355ffae33 1022-1053,1066-1067,1128
+services/agent_harness_service/src/cognition/server/test.rs
+  s_f2840e18cf3cd5::t_aeadeb07e92812 26-27,105-106,110,113-120
+  s_f2840e18cf3cd5::t_b4193f83c8eae1 122
+services/agent_harness_service/src/code_mode/connected_apps/test.rs
+  s_f2840e18cf3cd5::t_aeadeb07e92812 102
+crates/importers/import_attio/outbound/src/client/test/connection.rs
+  s_f2840e18cf3cd5::t_e5d0c0d130f818 402-410,414,416
+  s_f2840e18cf3cd5::t_2dabe5d307476c 222
+crates/importers/import/outbound/src/mcp_slack_source/test.rs
+  s_904783008aded4::t_695f3dc9d8b974 641
+crates/ai/code_mode/agent_code_mode/core/src/connected_apps.rs
+  s_f2840e18cf3cd5::t_2dabe5d307476c 31
+crates/importers/import_drive/outbound/src/client/test.rs
+  s_f2840e18cf3cd5::t_e5d0c0d130f818 482-483,486-487
+services/agent_harness_service/src/routine_sessions/test.rs
+  s_f2840e18cf3cd5::t_aeadeb07e92812 58-59,61
+crates/importers/import/core/src/service/drive_workspace.rs
+  s_f2840e18cf3cd5::t_2dabe5d307476c 48-50
+crates/integrations/granola_sync/outbound/src/pg_repo.rs
+  s_f2840e18cf3cd5::t_2dabe5d307476c 15
+crates/integrations/granola_sync/outbound/src/api/test.rs
+  s_f2840e18cf3cd5::t_e5d0c0d130f818 146-147
+crates/integrations/connectors/inbound/src/dto/test.rs
+  s_f2840e18cf3cd5::t_2dabe5d307476c 177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ae140895408322b3cad8d89e17fe2522a72ad8c8",
+  "prompts": {},
+  "sessions": {
+    "s_904783008aded4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3932bab6-ef2a-43ba-94cb-36d97c0b5844",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f2840e18cf3cd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ab48ca1-2fb8-49ef-9d62-9db02dd396d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,65 @@
+apps/web/AGENTS.md
+  s_9c5430aad432a2::t_191a399e46782e 591-594
+  s_9c5430aad432a2::t_c25037634a33f0 587-588,595
+apps/web/src/features/channel/Call/CallOverlay.tsx
+  s_9c5430aad432a2::t_efa7aa12cfebcc 482-489
+  s_9c5430aad432a2::t_8b9d85e2df258b 103-124,499,505,849-851,855-857,937,946
+apps/web/src/features/channel/Call/components/RecordingIndicator.tsx
+  s_9c5430aad432a2::t_8b9d85e2df258b 69-75
+apps/web/src/features/channel/Call/discussion/browser-test/resume-recording.browser.e2e.ts
+  s_9c5430aad432a2::t_c82f3fb321c34b 109-110,132-133,601-652
+  s_9c5430aad432a2::t_26c9d9f1ee39b8 504-600,653
+apps/web/src/features/channel/Call/discussion/browser-test/call-overlay-state.tsx
+  s_9c5430aad432a2::t_742c3ef84311da 371-372,374
+apps/web/src/features/channel/Call/components/RecordingConsentNotice.tsx
+  s_9c5430aad432a2::t_163daed0adae5d 22
+crates/call/AGENTS.md
+  s_9c5430aad432a2::t_5fd11b22fff8b4 170-171,180-184
+crates/call/src/domain/service/test/recording.rs
+  s_9c5430aad432a2::t_6e993127bed3c8 628-631,636-646,666-668,671-743,1339-1340,1347,1350-1356,1360-1371,1387-1403,1405-1407,1413,1850-1851,1859,1866-1868
+apps/web/src/features/channel/Call/components/RecordingChangeDialog.tsx
+  s_9c5430aad432a2::t_8b9d85e2df258b 17-18,40
+crates/call/src/domain/service/recording.rs
+  s_9c5430aad432a2::t_701729703d99b8 14-15,18-19,22-34,48-57,143-146,152-174,177-178,198-202,242-246,293-317,325-328,341-342,352-353,357,511-516,529-591
+docs/agent-guide/calls.md
+  s_9c5430aad432a2::t_75f73ea5d6c339 884-886,925-937,962-979,982-985,988-992,1027-1029,1031-1033
+  s_9c5430aad432a2::t_8e7c41ffe46cce 951-954,980-981
+crates/call/src/domain/service/test/scheduled_meeting_sessions.rs
+  s_9c5430aad432a2::t_5026438f58af91 170-174
+postmortems/2026/2026-12-03-pr0-call-recording-review-follow-ups.md
+  s_9c5430aad432a2::t_191a399e46782e 3,17-18,26,32-34,45-48,59-61,77-79
+  s_9c5430aad432a2::t_0d211d51cc374b 2,4-16,19-25,27-31,35-44,49-58,62-76,80-90
+  s_9c5430aad432a2::t_b93c76835184c3 1
+apps/web/src/features/channel/Call/primitives/use-leave-active-call.ts
+  s_9c5430aad432a2::t_8d7cd977338fb0 34-43,51-52
+apps/web/src/components/ui/components/ConfirmDialog.tsx
+  s_9c5430aad432a2::t_1081d2a06ebd26 49-50
+crates/call/src/domain/service.rs
+  s_9c5430aad432a2::t_149efc88563ceb 14-15,108,149,239,266,293
+Cargo.lock
+  s_9c5430aad432a2::t_9189148236dc11 4401,4415
+apps/web/src/components/app/mobile/ConfirmDrawer.tsx
+  s_9c5430aad432a2::t_1cf7014b289525 15-16,88-90,100,140
+services/document_storage_service/src/server.rs
+  s_9c5430aad432a2::t_098d5851cbfd88 3243-3247
+crates/call/Cargo.toml
+  s_9c5430aad432a2::t_1c826b81c739a9 39-47,96,107
+apps/web/src/features/channel/Call/components/RecordingStatus.tsx
+  s_9c5430aad432a2::t_b2d305ab245ba5 13-14,34-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "10dc07cf170301ef9158f78265206d80729b5cf9",
+  "prompts": {},
+  "sessions": {
+    "s_9c5430aad432a2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "982f3b2e-67dc-4bb8-8ad9-98755d12c9b2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": null
+    }
+  }
+}

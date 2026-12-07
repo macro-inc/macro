@@ -1,0 +1,21 @@
+apps/web/src/features/reviews-view/components/ReviewsList.tsx
+  s_fc1d1bd83ebfbd::t_818ad844bc2ae7 2-4,11,28,46,77-80,88-91,113,319-346,348-354
+apps/web/src/features/reviews-view/reviews-view.tsx
+  s_fc1d1bd83ebfbd::t_05de62c8d0d21f 32-33,435-442
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0f8de1f1d17c382afbf0fb6406affa7aed168f2b",
+  "prompts": {},
+  "sessions": {
+    "s_fc1d1bd83ebfbd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1d462d07-b852-4cf6-9752-713529b4451e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

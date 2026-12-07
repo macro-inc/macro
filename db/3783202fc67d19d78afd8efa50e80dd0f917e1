@@ -1,0 +1,31 @@
+tooling/xtask/crates/xtask_deps/src/main.rs
+  s_81c9a0ca80709b::t_ec90f89dbb6dc5 1-2,17,36
+rules/ast-grep-tests/rust-connect-public-client-test.yml
+  s_81c9a0ca80709b::t_35c81f1c01901e 1-17
+rules/ast-grep/rust-connect-public-client.yml
+  s_81c9a0ca80709b::t_a3aab096b92c6f 1-21
+tooling/xtask/crates/xtask_deps/src/boundary.rs
+  s_81c9a0ca80709b::t_3dd40477a44d09 1-70
+tooling/xtask/crates/xtask_deps/src/boundary/test.rs
+  s_81c9a0ca80709b::t_9997e9967dd4d1 1-41
+connect/tooling/import/code/run
+  s_81c9a0ca80709b::t_ed43c61a9ce6be 163-167
+services/connect_service/src/admin/test.rs
+  s_81c9a0ca80709b::t_dcf9f0a95a9662 441,448,779,785,790
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "db3783202fc67d19d78afd8efa50e80dd0f917e1",
+  "prompts": {},
+  "sessions": {
+    "s_81c9a0ca80709b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1b98de84-67b1-485b-8c42-4b67ebe0b75e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

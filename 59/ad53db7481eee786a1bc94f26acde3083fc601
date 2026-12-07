@@ -1,0 +1,91 @@
+crates/workspace_hack/Cargo.toml
+  s_66dde8730794e8::t_e6974d36963af6 129-130,309-310
+crates/connector/connector_testkit/src/browser.rs
+  s_66dde8730794e8::t_43658f75d8c0b5 83-85,100-101,162-163
+  s_66dde8730794e8::t_2aaf3d354486cd 121-124,188-192
+  s_66dde8730794e8::t_83bbd42e907044 169-172
+  s_66dde8730794e8::t_116c26d37c69b5 2-6,8,11,17-21,61-67,74-82,86-99,102-106,109-112,116-120,125-161,164-168,173-187,193-198
+crates/connector/connector_testkit/src/contracts/transport/test.rs
+  s_66dde8730794e8::t_e6974d36963af6 1-2,4-15,20-39,50-52
+  s_66dde8730794e8::t_5c9eb1e85b00fe 3
+  s_66dde8730794e8::t_2aaf3d354486cd 16-19,40-49
+crates/connector/connector_testkit/fixtures/modes/api_key.yaml
+  s_66dde8730794e8::t_131ad56c8a484d 1-15
+crates/connector/connector_testkit/src/vendor.rs
+  s_66dde8730794e8::t_495dfb454d5da6 15-113,116,120,126-136,157,161-164,171-173,175,179,181-188,198-204,211,218,222-223,225,231,234-235,237-257,263-267,270-275,293-296,349-367,393-403,419-421,425-427,431-433,437-439,443-445,449-454,506-513,516,519-522,524,529,534,539,544,549,554,557-559
+crates/connector/connector_testkit/fixtures/modes/app_install.yaml
+  s_66dde8730794e8::t_131ad56c8a484d 1-18
+crates/connector/connector_testkit/fixtures/modes/client_credentials.yaml
+  s_66dde8730794e8::t_131ad56c8a484d 1-19
+crates/connector/connector_testkit/fixtures/modes/oauth_code.yaml
+  s_66dde8730794e8::t_131ad56c8a484d 1-20
+crates/connector/connector_testkit/src/modes/test.rs
+  s_66dde8730794e8::t_2aaf3d354486cd 1-2,4-23
+  s_66dde8730794e8::t_5c9eb1e85b00fe 3
+crates/connector/connector_testkit/Cargo.toml
+  s_66dde8730794e8::t_50048b9c13598e 20
+  s_66dde8730794e8::t_fd3ea3f017786f 15,19
+crates/connector/connector_testkit/fixtures/modes/basic.yaml
+  s_66dde8730794e8::t_131ad56c8a484d 1-18
+crates/connector/connector_testkit/fixtures/modes/oauth_pkce_rotating.yaml
+  s_66dde8730794e8::t_5c9eb1e85b00fe 27-28
+  s_66dde8730794e8::t_131ad56c8a484d 1-26
+crates/connector/connector_testkit/src/contracts/transport.rs
+  s_66dde8730794e8::t_9ba4b3524cdd52 5,24-26,28-46,50-55,59-111,113-115
+crates/connector/connector_testkit/fixtures/modes/nested_token.yaml
+  s_66dde8730794e8::t_131ad56c8a484d 1-25
+crates/connector/connector_testkit/src/modes.rs
+  s_66dde8730794e8::t_2aaf3d354486cd 143-147
+  s_66dde8730794e8::t_598a83ef29cbbe 3-17,19,21,23-29,45-70,74-82,89-100,106-114,120-128,134-138,152,157-161,166,171,189-191
+crates/connector/connector_testkit/fixtures/modes/shop_scoped.yaml
+  s_66dde8730794e8::t_131ad56c8a484d 1-13,15-22
+  s_66dde8730794e8::t_f5d2cfaa5f82f1 14
+Cargo.lock
+  s_66dde8730794e8::t_e3b5c9882b5652 7689,7694-7695,31551
+crates/connector/connector_testkit/src/vendor/api.rs
+  s_66dde8730794e8::t_b743cfa264633b 1-228
+crates/connector/connector_testkit/src/vendor/app.rs
+  s_66dde8730794e8::t_c795fa53053d27 1-314
+crates/connector/connector_testkit/src/vendor/mcp.rs
+  s_66dde8730794e8::t_c0d18656ac786f 1-334
+crates/connector/connector_testkit/src/vendor/oauth.rs
+  s_66dde8730794e8::t_7786de287f0a89 1-573
+crates/connector/connector_testkit/src/vendor/profile.rs
+  s_66dde8730794e8::t_8b298a08ca96f0 1-710
+crates/connector/connector_testkit/src/vendor/state.rs
+  s_66dde8730794e8::t_ad9bd10a800b65 1-654
+crates/connector/connector_testkit/src/vendor/template.rs
+  s_66dde8730794e8::t_40deccbd22ba91 1-304
+crates/connector/connector_testkit/src/vendor/template/test.rs
+  s_66dde8730794e8::t_ea5ad7a7be1428 1-85
+crates/connector/connector_testkit/src/vendor/test.rs
+  s_66dde8730794e8::t_71f219a4b4cc89 1-1925
+crates/connector/connector_testkit/src/vendor/wire.rs
+  s_66dde8730794e8::t_9506221c88d5d7 1-235
+crates/connector/connector_testkit/src/vendor/wire/test.rs
+  s_c543a580c4cf91::t_5933bc6c358a8c 1-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "59ad53db7481eee786a1bc94f26acde3083fc601",
+  "prompts": {},
+  "sessions": {
+    "s_66dde8730794e8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f17f48ee-6b3f-4005-b1c6-961608ea5732",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_c543a580c4cf91": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2efbbd57-17c8-4498-b930-e219d8504baf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

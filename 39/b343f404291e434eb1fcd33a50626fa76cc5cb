@@ -1,0 +1,21 @@
+crates/import/src/inbound/toolset/import_from_fusion.rs
+  s_18123dab2c0804::t_bffbc9ed0d952f 118-122
+crates/import/src/inbound/toolset/import_from_fusion/test.rs
+  s_18123dab2c0804::t_70c2f673bc7912 71-91
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "39b343f404291e434eb1fcd33a50626fa76cc5cb",
+  "prompts": {},
+  "sessions": {
+    "s_18123dab2c0804": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "372cf700-73d0-4b94-9f85-8ba19e8604d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

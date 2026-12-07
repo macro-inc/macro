@@ -1,0 +1,25 @@
+packages/sdk/src/entities/email/namespace.test.ts
+  s_e6520a4100f4dc::t_c8641700dd1632 202,204,206,208,211,227
+  s_e6520a4100f4dc::t_e4b8cc2c2b7c4f 215-217,219,221-223,228,230-231
+  s_e6520a4100f4dc::t_2b78b50b3a6c80 4
+  s_e6520a4100f4dc::t_7baa4ecc9c0c68 201,203,205,207,209-210,212-214,218,220,224-226,229,232-235
+packages/sdk/src/entities/email/draft.ts
+  s_e6520a4100f4dc::t_d5c53327dfb7c0 423-456,458
+  s_e6520a4100f4dc::t_8851782d0a6e30 31-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0c897e3baa941ce6f88ca962136a8f09c018e175",
+  "prompts": {},
+  "sessions": {
+    "s_e6520a4100f4dc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4af99639-7514-47cf-b5f7-d8b6f6796857",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

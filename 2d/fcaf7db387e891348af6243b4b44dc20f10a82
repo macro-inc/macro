@@ -1,0 +1,19 @@
+apps/web/src/features/email-view/components/EmailList.tsx
+  s_3649fbceffd908::t_5afd9916f6e680 923
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2dfcaf7db387e891348af6243b4b44dc20f10a82",
+  "prompts": {},
+  "sessions": {
+    "s_3649fbceffd908": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a165e1f-2ced-410c-b9c6-4a02d086e62c",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

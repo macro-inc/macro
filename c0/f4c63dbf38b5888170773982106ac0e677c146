@@ -1,0 +1,79 @@
+.sqlx/query-591a8849896d3a5af4b99a8050a1e6c5d4be88777ec2f30801fcbc5584b1f90e.json
+  s_5453e5aee01a0d::t_1abe5f3910ccb4 3,21
+.sqlx/query-ebc3d54d30c32b712c061a15eae0da08ca8af57833ba16a6f8b8c70d7175ace5.json
+  s_db833fdcd55c4b::t_d9819918b44f76 1-14
+apps/web/src/features/block-call/queries/recording-download.test.ts
+  s_6e7ec790b8f20c::t_188efcea45c60a 19
+apps/web/src/features/channel/Call/tests/call-lifecycle.test.ts
+  s_5453e5aee01a0d::t_4ba217610b66ed 33-34
+apps/web/src/features/channel/Call/tests/call-session-controller.test.ts
+  s_5453e5aee01a0d::t_08fc66061dea46 30-31
+apps/web/src/features/channel/Call/tests/native-call-lifecycle.test.ts
+  s_5453e5aee01a0d::t_eed5f5c5b5708f 63-64,77-78,551-552,614-615,695-696
+apps/web/src/features/meetings/context/meeting-session.ts
+  s_5453e5aee01a0d::t_904d3d85d162ae 20-23
+apps/web/src/features/meetings/primitives/meeting-session.test.ts
+  s_5453e5aee01a0d::t_8103460db053c5 25-26
+apps/web/src/features/meetings/primitives/new-meeting.test.ts
+  s_5453e5aee01a0d::t_090242bdb5488a 35-36
+apps/web/src/features/meetings/views/meeting-page-auth.test.tsx
+  s_5453e5aee01a0d::t_ed58e2f6905d0c 114-115
+apps/web/src/lib/queries/call/call.test.tsx
+  s_6e7ec790b8f20c::t_6920b27053e1d0 132
+crates/call/src/outbound/pg_call_repo.rs
+  s_db833fdcd55c4b::t_e27d753722e026 1125-1132,1941-1955
+crates/call/src/outbound/pg_call_repo/recording/test.rs
+  s_0c2cb91f29de78::t_7590886a34b2e7 531-563
+crates/macro_db_client/migrations/20261203174750_call_recording_parts.sql
+  s_db833fdcd55c4b::t_84fd229de4764b 8-9,39-42,45-59
+packages/sdk/generated/storage/index.ts
+  s_5453e5aee01a0d::t_f598fa41f8b05f 4
+packages/sdk/generated/storage/sdk.gen.ts
+  s_5453e5aee01a0d::t_696a63e4d47757 5,771-780
+packages/sdk/generated/storage/types.gen.ts
+  s_5453e5aee01a0d::t_0f825e34a3270e 2839-2845,2859,3039-3084,3133-3137,3162-3166,28990-28997,29015-29051
+packages/sdk/specs/storage.json
+  s_5453e5aee01a0d::t_2ff600155ce53c 4007-4016,4063-4143,38142,38210-38216,38229,38497-38544,38594-38596,38604-38607,38629-38632
+packages/sdk/src/coverage/skipped.ts
+  s_5453e5aee01a0d::t_c070cadf749126 393
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c0f4c63dbf38b5888170773982106ac0e677c146",
+  "prompts": {},
+  "sessions": {
+    "s_0c2cb91f29de78": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3187ac5d-ff08-457d-a390-6f01e861f906",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_5453e5aee01a0d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3e2eed11-81c4-4fd3-8c68-8de73f5fef53",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_6e7ec790b8f20c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "83d539dd-9446-47eb-8837-a5ec24290422",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_db833fdcd55c4b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19d57117-7557-49c1-b28a-1ae78869adc1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

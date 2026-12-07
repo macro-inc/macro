@@ -1,0 +1,68 @@
+packages/macrobot/ENGINEERING.md
+  s_08afab2c9d3fa2::t_0a40207347608e 3-5,12-14,26-29,35,37-47
+packages/macrobot/behavior/agent/test/claude.test.ts
+  s_08afab2c9d3fa2::t_02a928d9c8c6f3 206-211
+packages/macrobot/behavior/events/handlers/inbox.ts
+  s_08afab2c9d3fa2::t_c76036409f1021 118-119
+packages/macrobot/behavior/capabilities/identity/test/identity.test.ts
+  s_08afab2c9d3fa2::t_04b4a1e49e9224 178,200-202
+packages/macrobot/behavior/capabilities/owner/test/owner.test.ts
+  s_08afab2c9d3fa2::t_c0bca29eceaefc 1-145,147-162
+  s_08afab2c9d3fa2::t_7a2c8d79db8f97 146
+packages/macrobot/behavior/agent/test/gate.test.ts
+  s_08afab2c9d3fa2::t_7ca4423c00ca0f 58,68-69,71
+  s_08afab2c9d3fa2::t_af8bbe7ae6aed6 54-57,70,74-86
+  s_08afab2c9d3fa2::t_6b962ee7764ad7 1-53,59-67,72-73,87-150
+packages/macrobot/behavior/capabilities/tools/test/capabilities.test.ts
+  s_08afab2c9d3fa2::t_85c05c8dec9bb5 8-15,158-188
+  s_08afab2c9d3fa2::t_f5fe5ecd495e2b 31-41,43,49,51-52
+  s_08afab2c9d3fa2::t_84823d4450c837 189
+packages/macrobot/behavior/events/handlers/identity.ts
+  s_08afab2c9d3fa2::t_c76036409f1021 7,25-28,39
+packages/macrobot/behavior/capabilities/heartbeat/index.ts
+  s_08afab2c9d3fa2::t_1aeaa58a2a2e04 320-321,328,335,341,344-345,347
+packages/macrobot/behavior/agent/gate.ts
+  s_08afab2c9d3fa2::t_af8bbe7ae6aed6 134-139
+packages/macrobot/behavior/capabilities/tools/index.ts
+  s_08afab2c9d3fa2::t_7c9a140c7b0d0c 105-106,117-119,132-137
+  s_08afab2c9d3fa2::t_1aeaa58a2a2e04 26,42-45
+packages/macrobot/behavior/capabilities/tools/context.ts
+  s_08afab2c9d3fa2::t_7c9a140c7b0d0c 3,6-13,19-34
+packages/macrobot/ARCHITECTURE.md
+  s_08afab2c9d3fa2::t_0a40207347608e 24
+  s_08afab2c9d3fa2::t_9cb8d137b63826 16-18,42-47,65-66,70-71,73-74,77-79,81-82,104-105,114,118-120,122,124,129-131,133,165-166,172,181,186
+  s_08afab2c9d3fa2::t_d0aacd6195c3f3 1,3-8,12-13,19-20,23,25-26,28-30,32-36,39-41,187-188
+packages/macrobot/behavior/capabilities/tools/use.ts
+  s_08afab2c9d3fa2::t_7c9a140c7b0d0c 1-121
+packages/macrobot/behavior/capabilities/identity/index.ts
+  s_08afab2c9d3fa2::t_c76036409f1021 70-73
+packages/macrobot/behavior/capabilities/heartbeat/schedules.ts
+  s_08afab2c9d3fa2::t_1aeaa58a2a2e04 45,81,84-85
+  s_08afab2c9d3fa2::t_8b18e1fc9fdbbb 44
+packages/macrobot/AGENTS.md
+  s_08afab2c9d3fa2::t_b810d782091783 1,5-11,15-20,25-29,33-39,43-46,50-57
+packages/macrobot/behavior/agent/claude.ts
+  s_08afab2c9d3fa2::t_cc6db5e51a3517 303-307
+packages/macrobot/behavior/capabilities/heartbeat/test/handlers.test.ts
+  s_08afab2c9d3fa2::t_1fcb7f591ce2af 331-333,343
+packages/macrobot/behavior/capabilities/heartbeat/test/rules.test.ts
+  s_08afab2c9d3fa2::t_02f2f618dbe2fb 45-46
+packages/macrobot/behavior/capabilities/heartbeat/test/schedules.test.ts
+  s_08afab2c9d3fa2::t_76fc62b99bf9ee 60,73,75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5e28d229514f13610d8f290f6eede66e3cea910c",
+  "prompts": {},
+  "sessions": {
+    "s_08afab2c9d3fa2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eab05e91-7c02-4dec-b42a-60686077c3a0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

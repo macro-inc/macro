@@ -1,0 +1,23 @@
+apps/web/src/features/email-view/views/email-saved-views.test.tsx
+  s_ac83f31cf4e98b::t_a611309c6a86ef 19,63,89,156-162,166-167
+  s_ac83f31cf4e98b::t_ef447d09199d01 163-165
+  s_ac83f31cf4e98b::t_64b9566f221554 168
+apps/web/src/features/email-view/views/email-saved-views.tsx
+  s_ac83f31cf4e98b::t_518bcb74411571 584
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1df12f1aa6876c76c64ed63ded26fdb95d1dd586",
+  "prompts": {},
+  "sessions": {
+    "s_ac83f31cf4e98b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5d72735c-9130-451b-a741-466a03cdf48f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

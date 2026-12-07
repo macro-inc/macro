@@ -1,0 +1,88 @@
+crates/agent_permissions/src/lib.rs
+  s_e08c5f5236366b::t_8aada943ddf9b3 9-12
+  s_e08c5f5236366b::t_ab93c91e703a29 1-8,13-19
+crates/agent_permissions/src/inbound.rs
+  s_e08c5f5236366b::t_ab93c91e703a29 1-3
+crates/agent_permissions/src/domain/model.rs
+  s_e08c5f5236366b::t_7c93a7a4bb0dd9 1-13,15-220,222-223,225-245,269-313,317-591
+  s_e08c5f5236366b::t_832ec477115b7c 14,221,224,246-268,314-316
+crates/agent_permissions/src/domain/service/test.rs
+  s_e08c5f5236366b::t_3deb9ac616de57 1-6,9-20,22-58,61-162,165-273,279-338,344-367,373-376,385-387,396-399,408-435,442-457,462-473,479-502,509-519,524-557,564-567,574-589,596-605,614-639,644-650,656-672,678-684,689-690,696-702,709-746,750-757,762-769
+  s_e08c5f5236366b::t_6c053972e0bc3f 7
+  s_e08c5f5236366b::t_ae712247fe054e 8
+  s_e08c5f5236366b::t_4979c3d511fa84 21
+  s_e08c5f5236366b::t_8aada943ddf9b3 59-60,163-164,274-278,339-343,368-372,377-384,388-395,400-407,436-441,458-461,474-478,503-508,520-523,558-563,568-573,590-595,606-613,640-643,651-655,673-677,685-688,691-695,703-708,747-749,758-761
+crates/macro_db_client/AGENTS.md
+  s_e08c5f5236366b::t_3d2516e8a28a98 5-6
+crates/agent_permissions/src/domain/resolve.rs
+  s_e08c5f5236366b::t_8aada943ddf9b3 119-122
+  s_e08c5f5236366b::t_c354e9f222b3fd 1-8,10-118,123-214
+  s_e08c5f5236366b::t_24465e99f6b00e 9
+crates/agent_permissions/src/outbound/memory_catalog.rs
+  s_e08c5f5236366b::t_ba4fa6ae17914c 1-38,43-68
+  s_e08c5f5236366b::t_8aada943ddf9b3 39-42
+crates/agent_permissions/src/domain/ports.rs
+  s_e08c5f5236366b::t_7fbdf9a6131262 1-160
+crates/agent_permissions/src/domain/resolve/test.rs
+  s_e08c5f5236366b::t_6c053972e0bc3f 3
+  s_e08c5f5236366b::t_8aada943ddf9b3 75-79,157-160,286-289
+  s_e08c5f5236366b::t_6a5c318f93ebf0 1-2,4-74,80-156,161-285,290-375
+crates/agent_permissions/src/inbound/axum_router.rs
+  s_e08c5f5236366b::t_ad9936abf6a60d 1-331
+crates/agent_permissions/AGENTS.md
+  s_e08c5f5236366b::t_529948db713ee9 1-3,6-36
+  s_e08c5f5236366b::t_51c8db9f2c1c52 4-5,37-38
+crates/agent_permissions/src/domain.rs
+  s_e08c5f5236366b::t_ab93c91e703a29 1-6
+crates/agent_permissions/src/outbound.rs
+  s_e08c5f5236366b::t_ab93c91e703a29 1-5
+crates/agent_permissions/src/domain/model/test.rs
+  s_e08c5f5236366b::t_6c053972e0bc3f 1
+  s_e08c5f5236366b::t_8aada943ddf9b3 84-91
+  s_e08c5f5236366b::t_400a7226ebfe8b 2-83,92-106
+.github/workspace-dep-closures.json
+  s_e08c5f5236366b::t_3d2516e8a28a98 1536-1557
+Cargo.toml
+  s_e08c5f5236366b::t_427680a80811b4 9
+crates/agent_permissions/src/inbound/axum_router/test.rs
+  s_e08c5f5236366b::t_57df9e72f4db13 1-16,18-162,168-174,181-254,260-286,295-297,306-324,340-367,376-384,393-414,423-430,437-445,454,459-460,469-485
+  s_e08c5f5236366b::t_8aada943ddf9b3 163-167,175-180,255-259,287-294,298-305,325-339,368-375,385-392,415-422,432-436,446-453,455-458,461-468
+  s_e08c5f5236366b::t_6c053972e0bc3f 17
+  s_e08c5f5236366b::t_a43b623312c57e 431
+crates/agent_permissions/src/outbound/pg.rs
+  s_e08c5f5236366b::t_95999595f18268 1-117,119-550,552-553,556,559-561,563,565-612
+  s_e08c5f5236366b::t_38ced2a59ef7da 118,554-555,557-558,562,564
+  s_e08c5f5236366b::t_8c58b992bd4a82 551
+crates/agent_permissions/Cargo.toml
+  s_e08c5f5236366b::t_4979c3d511fa84 23,34-35
+  s_e08c5f5236366b::t_2a6700c5d2222f 24
+  s_e08c5f5236366b::t_b42b37e8256243 1-22,25-33,36-41
+crates/agent_permissions/src/domain/service.rs
+  s_e08c5f5236366b::t_8aada943ddf9b3 20-21,117-120
+  s_e08c5f5236366b::t_ff2631c9c6b26b 1-19,22-116,121-384
+crates/agent_permissions/src/outbound/pg/test.rs
+  s_e08c5f5236366b::t_6c053972e0bc3f 5
+  s_e08c5f5236366b::t_e501d0f71bce01 106,108-109
+  s_e08c5f5236366b::t_f81d34efa7c6cc 1-4,6-16,18,21-24,33-35,37-38,42-95,104-105,107,110-113,119-124,129-151,162-180,191-204,209-215,220-227,232-236,241-256,263-265,270-276,281-285,292-293,300-335,342-357,365-372,385,391-392,398-399,407-414,419-421,426-429,444-451,456-465,470,479-481,492-497,503-510,515-523,525-528,540
+  s_e08c5f5236366b::t_8aada943ddf9b3 17,19-20,25-32,36,39-41,96-103,114-118,125-128,152-161,181-190,205-208,216-219,228-231,237-240,257-262,266-269,277-280,286-291,294-299,336-341,358-364,373-384,386-390,393-397,400-406,415-418,422-425,430-443,452-455,466-469,471-478,482-491,498-502,511-514,524,529-539
+Cargo.lock
+  s_e08c5f5236366b::t_b8ac9dbf5db495 1043-1070
+crates/agent_permissions/CLAUDE.md
+  s_e08c5f5236366b::t_363b4da61018ea 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2db50b359d1c0a3fe776511d074967692bd2a778",
+  "prompts": {},
+  "sessions": {
+    "s_e08c5f5236366b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e441cc8c-7cfd-4594-b8e9-266fc0a22f09",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,21 @@
+apps/web/src/features/agent-permissions/components/entity-icon.tsx
+  s_b445ad76ff6461::t_6578825fd4924d 30
+apps/web/src/features/agent-permissions/AGENTS.md
+  s_b445ad76ff6461::t_669f110245815d 5-7,12-26,29-36
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d238cd52d2ab11027bb134d74a910cc247222cd8",
+  "prompts": {},
+  "sessions": {
+    "s_b445ad76ff6461": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c93ee9c2-5936-4f6e-8ab3-e3c4efbaa03b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

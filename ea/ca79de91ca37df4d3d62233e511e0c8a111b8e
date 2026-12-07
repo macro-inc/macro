@@ -1,0 +1,74 @@
+crates/importers/import/AGENTS.md
+  s_bb55ed219b6f13::t_fd1fd984b444bc 48-50
+crates/importers/import/outbound/AGENTS.md
+  s_bb55ed219b6f13::t_fd1fd984b444bc 11
+services/agent_harness_service/src/cognition/server.rs
+  s_d093d33010d561::t_a876b8a07e107b 818-820
+crates/importers/import/outbound/src/source_api_access/test.rs
+  s_bb55ed219b6f13::t_40769d39fcf161 1-35
+crates/importers/import/core/src/service/drive_workspace/write.rs
+  s_bb55ed219b6f13::t_9a46b3ce923ad8 976-978
+crates/importers/import/core/src/toolset/import_from_tracker.rs
+  s_bb55ed219b6f13::t_6793c6b4a810a8 198
+  s_bb55ed219b6f13::t_9a46b3fbb8ec47 4
+crates/importers/import/core/src/toolset/import_from_hubspot.rs
+  s_bb55ed219b6f13::t_6793c6b4a810a8 75-77
+crates/importers/import/outbound/src/pg_import_repo/workspace_run_test/rollout.rs
+  s_bb55ed219b6f13::t_6641b21825b2be 204-267
+crates/importers/import/core/src/service.rs
+  s_8a8b73a8233ad7::t_57c9a30b0e697f 364,451,483,513,574-585,641
+crates/importers/import/core/src/toolset/import_from_notion.rs
+  s_bb55ed219b6f13::t_6793c6b4a810a8 126-128
+crates/importers/import/core/src/service/notion_workspace.rs
+  s_bb55ed219b6f13::t_9a46b3ce923ad8 1071-1074
+crates/importers/import/core/src/toolset/import_from_attio.rs
+  s_bb55ed219b6f13::t_6793c6b4a810a8 79-81
+crates/importers/import/core/src/toolset/import_from_google_drive.rs
+  s_bb55ed219b6f13::t_6793c6b4a810a8 95-98
+crates/importers/import/core/src/ports.rs
+  s_8a8b73a8233ad7::t_57c9a30b0e697f 74-78,1988-2016
+  s_bb55ed219b6f13::t_0cf8079715ecd5 2017
+crates/importers/import/outbound/src/source_api_access.rs
+  s_bb55ed219b6f13::t_40769d39fcf161 1-29
+crates/importers/import/outbound/src/lib.rs
+  s_bb55ed219b6f13::t_40769d39fcf161 11
+  s_8a8b73a8233ad7::t_9693f9d4dc85ed 10
+crates/importers/import/core/src/service/tracker_workspace.rs
+  s_8a8b73a8233ad7::t_57c9a30b0e697f 190-193,195-197,199-207
+crates/importers/import/core/src/toolset.rs
+  s_bb55ed219b6f13::t_6793c6b4a810a8 135-143
+crates/ai/primitives/agent_tools/src/build_context.rs
+  s_d093d33010d561::t_a876b8a07e107b 786-788
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "eaca79de91ca37df4d3d62233e511e0c8a111b8e",
+  "prompts": {},
+  "sessions": {
+    "s_8a8b73a8233ad7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8fdd3a31-31ce-4d8c-8c1f-b98f4f977c75",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_bb55ed219b6f13": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dcd98ff6-ea5d-4911-a36e-c1329d5619e9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d093d33010d561": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22b2a436-48e1-431e-9754-baadddc3c8e9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

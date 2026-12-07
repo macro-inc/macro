@@ -1,0 +1,41 @@
+apps/web/src/features/teammate-sidebar/browser-test/sidebar.browser.e2e.ts
+  s_48ddb7cd85570d::t_474a9b6df215a8 34,563-581,607-609,634,655-657,682-684,696-697
+  s_48ddb7cd85570d::t_39e34a25e95924 582-584,604-606
+  s_48ddb7cd85570d::t_ae2685ed182adf 610-612,631-633
+  s_48ddb7cd85570d::t_90831269516c9b 635-637,652-654
+  s_48ddb7cd85570d::t_5828e05d2d8bf8 658-660,679-681
+  s_48ddb7cd85570d::t_5335c86b14bc1a 685-687,693-695
+  s_48ddb7cd85570d::t_e195fda77bdb39 698-700
+  s_c0df6ff5f7a821::t_1e5d0bde3aa358 585-603,613-630,638-651,661-678,688-692,701-739
+apps/web/src/features/teammate-sidebar/browser-test/stubs/people-fixture.ts
+  s_48ddb7cd85570d::t_dd56450ab8b96b 1-18
+apps/web/src/features/teammate-sidebar/browser-test/vite.config.ts
+  s_48ddb7cd85570d::t_dd56450ab8b96b 29-30
+apps/web/src/features/teammate-sidebar/browser-test/sidebar.tsx
+  s_48ddb7cd85570d::t_dd56450ab8b96b 72,121
+  s_48ddb7cd85570d::t_0c9339043c476f 122-123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a3259c06eae18548ee14e0a6313f85a380f4ce3c",
+  "prompts": {},
+  "sessions": {
+    "s_48ddb7cd85570d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2a7d35f9-21a9-4270-ba77-6f562f6ff173",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_c0df6ff5f7a821": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6b5da9f6-1a8f-410c-8fbe-edb7e2534452",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

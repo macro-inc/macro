@@ -1,0 +1,25 @@
+apps/web/src/features/call-settings/browser-test/call-recording.browser.e2e.ts
+  s_2bd55908c4edba::t_37bc39a982019d 10,15-16,20,23,57-58,84-87,89,96-97,100-102,106-107,110,115-116,122,146-150,153,158,160,162,165-166,168-169,172,175,179-182,184-200,202,205-211,216-217
+apps/web/src/features/channel/Call/discussion/browser-test/call-overlay-state.tsx
+  s_2bd55908c4edba::t_9189790b86c3f2 208-211,213-219,239
+apps/web/src/features/call-settings/browser-test/fixture.tsx
+  s_2bd55908c4edba::t_d0b7b844231d55 15-17,43-45,49-50,52-63,71,78-96
+apps/web/src/features/channel/Call/discussion/browser-test/recording-consent.browser.e2e.ts
+  s_2bd55908c4edba::t_617cde4bb2c9b5 3-6,9,44-46,50-53,93-136
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b1e687c60ba6d2e7abc896fd2029c4785d8fe7c4",
+  "prompts": {},
+  "sessions": {
+    "s_2bd55908c4edba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "db5ea08f-f96b-4741-9b5b-cd5851b2a78b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

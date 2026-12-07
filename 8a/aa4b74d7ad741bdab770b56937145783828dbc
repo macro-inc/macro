@@ -1,0 +1,32 @@
+crates/connect_store/src/account_store.rs
+  s_ffdc71f3cbbea6::t_4de964db282160 11-12,145,151,217-218,250,254
+crates/connect_store/src/admin_store.rs
+  s_ffdc71f3cbbea6::t_5c729ff4bc139c 201,203,207,319-320
+  s_ffdc71f3cbbea6::t_c7faf9a9273d3c 9
+crates/connect_store/src/test.rs
+  s_ffdc71f3cbbea6::t_ff8dc666c177d1 60-61,63,91-93
+crates/connect_store/.sqlx/query-71e37d0896094470c23f8a89b4fa297079f89889511b7f0f317406ed83002a33.json
+  s_ffdc71f3cbbea6::t_c06534a1e77277 3,17
+crates/connect_store/.sqlx/query-ad3f612016eaf3f4885aa33faf8d644643b1ee64e20e84f37bd9a293b1362104.json
+  s_ffdc71f3cbbea6::t_c060fc94e0b1dc 3,19
+crates/connect_store/.sqlx/query-e14a2ebbf3893a63472ed1060e3af46fc72c8db673c1f7b6bf679a4de1fb6498.json
+  s_ffdc71f3cbbea6::t_a6e7bdd5b9ce48 3,37,42,47,52,57,83
+crates/connect_store/.sqlx/query-f9319b11e6f5b16a4ca772d0033a51a78aa6a70ce4d7f57bbc1947d295dcba6a.json
+  s_ffdc71f3cbbea6::t_268766e31a5e3b 3,22,27,43
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8aaa4b74d7ad741bdab770b56937145783828dbc",
+  "prompts": {},
+  "sessions": {
+    "s_ffdc71f3cbbea6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f0cbdc52-c9c4-42f3-a0f2-f3e96983901a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

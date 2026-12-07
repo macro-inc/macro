@@ -1,0 +1,53 @@
+packages/sdk/src/entities/tasks/namespace.ts
+  s_e59b63420f6d1d::t_c242445d7f52e3 2,20-22,43-44,55-59,61-67
+packages/sdk/tests/tasks.test.ts
+  s_e59b63420f6d1d::t_8e3bc79f770ad0 524,1043-1135
+  s_e59b63420f6d1d::t_58b124bb1bfdf5 1000
+  s_e59b63420f6d1d::t_a6c07ef8a60750 1136-1137
+  s_e59b63420f6d1d::t_97d2f2626bf006 434-523,525-546
+packages/sdk/package.json
+  s_e59b63420f6d1d::t_9f607335e5b970 3
+packages/sdk-mcp/src/tools.test.ts
+  s_e59b63420f6d1d::t_008d57107aa235 81
+packages/sdk/src/entities/project-templates/project-template.ts
+  s_e59b63420f6d1d::t_b7f02a96604219 9,40-45,79,100-102
+packages/sdk/src/entities/initiatives/initiative.ts
+  s_e59b63420f6d1d::t_20a4942f17cdad 16-17,39,66-71,282-309,320-321
+packages/sdk/src/entities/tasks/task.ts
+  s_e59b63420f6d1d::t_a6c07ef8a60750 608
+  s_e59b63420f6d1d::t_738f7d20fb04a9 114-115
+  s_e59b63420f6d1d::t_c242445d7f52e3 6-7,126-130,132-138,173,347-372,556-564,568,574-580,582,601-603
+  s_e59b63420f6d1d::t_ab643646fd2ddb 604-607
+packages/sdk/src/entities/initiatives/namespace.ts
+  s_e59b63420f6d1d::t_905a2eb44ed05e 4-5,67-68,92-93,110-113,142,161,191-193,233-243
+packages/sdk/specs/storage.json
+  s_e59b63420f6d1d::t_2fcd6bc3677db4 24920-24927,61211-61214,78403-78406
+  s_e59b63420f6d1d::t_a018bdac60f2e8 24919
+packages/sdk/tests/initiatives.test.ts
+  s_e59b63420f6d1d::t_d136126e586d32 138-144,149-170,359,374
+  s_e59b63420f6d1d::t_ab643646fd2ddb 145-148,385-387
+packages/sdk/generated/storage/types.gen.ts
+  s_e59b63420f6d1d::t_2fcd6bc3677db4 15966-15970,26969-26973,41111-41114
+packages/sdk/src/entities/agents/agent-field.ts
+  s_e59b63420f6d1d::t_9776c04317099c 1-38
+packages/sdk-mcp/src/__snapshots__/tools.entity.json
+  s_e59b63420f6d1d::t_778eb5da00553b 78-79,96,112-113
+packages/sdk-mcp/src/__snapshots__/tools.method.json
+  s_e59b63420f6d1d::t_732f921bd7e239 715,724,731-732,820,822,873,879,889
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "46f6643da0067ba93fd0949133724007cd817ecf",
+  "prompts": {},
+  "sessions": {
+    "s_e59b63420f6d1d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "535bd3c1-e2e4-4b7e-8423-53a90c4b797e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

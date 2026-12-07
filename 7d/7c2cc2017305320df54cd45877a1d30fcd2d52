@@ -1,0 +1,23 @@
+apps/web/src/lib/service-clients/service-storage/openapi.json
+  s_aa6f5e3d44bc1c::t_de41b92851e0be 20482
+packages/sdk/generated/storage/types.gen.ts
+  s_aa6f5e3d44bc1c::t_9a2c7c04f53836 38880
+packages/sdk/specs/storage.json
+  s_aa6f5e3d44bc1c::t_777e189b6fb9bf 20482
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7d7c2cc2017305320df54cd45877a1d30fcd2d52",
+  "prompts": {},
+  "sessions": {
+    "s_aa6f5e3d44bc1c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1aad0216-f11d-4de4-b0ef-5cf16b6a0264",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

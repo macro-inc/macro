@@ -1,0 +1,23 @@
+apps/web/src/features/next-soup/core/search-operators.ts
+  s_e59b63420f6d1d::t_9a96c7b526e78e 672-679
+packages/lexical-core/tests/agent-trigger-context.test.ts
+  s_e59b63420f6d1d::t_9a96c7b526e78e 435-438
+apps/web/src/features/next-soup/core/search-operator-filters.test.ts
+  s_e59b63420f6d1d::t_9a96c7b526e78e 876-881,895
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3390b8a4c3448c9539da784c9ce47f13aec322eb",
+  "prompts": {},
+  "sessions": {
+    "s_e59b63420f6d1d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "535bd3c1-e2e4-4b7e-8423-53a90c4b797e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

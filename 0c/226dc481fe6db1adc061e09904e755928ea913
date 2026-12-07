@@ -1,0 +1,80 @@
+crates/integrations/connectors/outbound/src/connector_connections/test.rs
+  s_21116d32502313::t_d8663e46cfd95b 26-32
+  s_904783008aded4::t_8d73c81920609f 1-25,33-317
+crates/macro_db/macro_db_client/migrations/20261206150002_create_connector_connections.sql
+  s_904783008aded4::t_52dbdc8611c6ea 1-37
+  s_a46fde26f1bafa::t_89b3852733790b 38-47
+crates/integrations/connectors/outbound/src/connector_connections.rs
+  s_904783008aded4::t_0613b83b06a6f9 1-279,281-304,306-509
+  s_d501de48706d50::t_9d2a8c6c0b4959 280,305
+crates/integrations/connectors/outbound/src/lib.rs
+  s_8c0696bd26f944::t_85e44d8427b3c5 11-16,31
+.sqlx/query-05db2a58e227f013b8e2ec88c696f789cfa332b434bafd64cfab1c95b3568c0c.json
+  s_21116d32502313::t_a8779dde53c6be 1-66
+.sqlx/query-183d09658d09da195c9f382104d833eb9e9313071ef50d9605df2039fe6b1ed7.json
+  s_21116d32502313::t_92d967b89928e5 1-72
+.sqlx/query-1f2107330636f07a8f60f1a548b3eb3e68adb9b8abb743f3330ea15e48668247.json
+  s_21116d32502313::t_4ff1bb19d2e090 1-65
+.sqlx/query-35ab55cc5bde2799784279dcc7a4ebd89c3127caf3b7c4856e8d22ace6faf94d.json
+  s_21116d32502313::t_4942151b18a96a 1-16
+.sqlx/query-539ba816f12d8bcacd2773b5594a7fb5481831a64152a1ea48b7279b12eafdc6.json
+  s_21116d32502313::t_d93c5e91d8f367 1-22
+.sqlx/query-a2cfa1bf963ca10f4d380ee459d42d5df811cf4b69504adc935782071bf06020.json
+  s_21116d32502313::t_de490815b9b05f 1-15
+.sqlx/query-c48046bfea16d8246a7d5349cd21f6f6aba2ccf278dccd7a7ea38536ebe028eb.json
+  s_21116d32502313::t_97a15c6cac36c4 1-14
+.sqlx/query-d0df34bc7b98cdeb851260e70b9592d5acfa63b544579548d92802ccd86b957c.json
+  s_21116d32502313::t_748f7ca2b3bdb9 1-15
+.sqlx/query-dd808fd2427facdec6c7cca71f29f9d813089d47af9687e366ec4ea51204535a.json
+  s_21116d32502313::t_bc29c14feeb508 1-16
+.sqlx/query-fdf23ac724a41873637940191fefa9bc2c54634322dceef964e702082d86891f.json
+  s_21116d32502313::t_4b5b2dd42ff38a 1-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0c226dc481fe6db1adc061e09904e755928ea913",
+  "prompts": {},
+  "sessions": {
+    "s_21116d32502313": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d4f9bdda-b476-4090-b221-6d5e9721752c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_8c0696bd26f944": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5183c3b3-4885-4fbe-882d-25d7b1739ea3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_904783008aded4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3932bab6-ef2a-43ba-94cb-36d97c0b5844",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_a46fde26f1bafa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41ecdfdb-55b7-45ae-943b-1f15f219fbc7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d501de48706d50": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f4058359-e40b-438b-bc91-4289e547b89d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

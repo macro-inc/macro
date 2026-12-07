@@ -1,0 +1,21 @@
+apps/web/src/features/channel/Call/CallOverlay.tsx
+  s_ab90966325849e::t_13a93193d41bb4 49
+apps/web/biome.jsonc
+  s_ab90966325849e::t_8667b7cdb07aeb 9-10
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bdfa45420849629a7c9a3a26f1859aa3b1280e4e",
+  "prompts": {},
+  "sessions": {
+    "s_ab90966325849e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0c1c06c8-5776-4c79-aa6f-a96a7ef234da",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

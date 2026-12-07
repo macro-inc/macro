@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-04-pr0-agent-accounts-join-on-an-included-seat-not-a-billed-one.md
+  s_7d52a1253dabfc::t_b49500538a3d05 1-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "37783ca8844d79bba00a27a393ef660f6937712e",
+  "prompts": {},
+  "sessions": {
+    "s_7d52a1253dabfc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "87f999e7-a704-4508-934a-5490c1837f82",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

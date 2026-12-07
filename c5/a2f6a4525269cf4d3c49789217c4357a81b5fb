@@ -1,0 +1,29 @@
+apps/web/src/features/meetings/views/native-meeting-call.tsx
+  s_db2cff0e3940ac::t_978bb86d906af5 10,53-56,124
+apps/web/src/features/channel/Call/CallOverlay.tsx
+  s_db2cff0e3940ac::t_978bb86d906af5 58,113-116,934
+apps/web/src/features/channel/Call/components/RecordingIndicator.tsx
+  s_db2cff0e3940ac::t_7c2b0ee5c49a05 160,166
+apps/web/src/features/channel/Call/primitives/create-call-recording.ts
+  s_db2cff0e3940ac::t_978bb86d906af5 14,18,448-460
+  s_db2cff0e3940ac::t_7c2b0ee5c49a05 238-243,319-323
+  s_db2cff0e3940ac::t_a2fbcdfe6e05a2 461-462
+apps/web/src/features/channel/Call/tests/create-call-recording.test.ts
+  s_db2cff0e3940ac::t_7c2b0ee5c49a05 620-648
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c5a2f6a4525269cf4d3c49789217c4357a81b5fb",
+  "prompts": {},
+  "sessions": {
+    "s_db2cff0e3940ac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1852db9c-f24c-4189-a3bd-1c5cf048abef",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

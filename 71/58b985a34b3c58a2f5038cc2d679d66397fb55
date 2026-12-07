@@ -1,0 +1,39 @@
+apps/web/src/features/settings/connections/leftover-row.tsx
+  s_8a8b73a8233ad7::t_69e51c5e6470c8 4,64-67
+apps/web/src/lib/core/connectors/removal.test.ts
+  s_8a8b73a8233ad7::t_69e51c5e6470c8 1-19
+apps/web/src/lib/core/connectors/removal.ts
+  s_8a8b73a8233ad7::t_69e51c5e6470c8 1-38
+apps/web/src/lib/queries/connectors/mutations.ts
+  s_8a8b73a8233ad7::t_69e51c5e6470c8 89,92,95-96
+apps/web/src/lib/service-clients/service-cognition/client.ts
+  s_8a8b73a8233ad7::t_c19f3407fe5300 27
+  s_8a8b73a8233ad7::t_69e51c5e6470c8 240-241,244-247
+apps/web/src/features/settings/connections/integration-items.tsx
+  s_8a8b73a8233ad7::t_69e51c5e6470c8 222-225
+  s_8a8b73a8233ad7::t_c19f3407fe5300 5
+apps/web/src/features/granola-connect/primitives/create-granola-connection.ts
+  s_8a8b73a8233ad7::t_c19f3407fe5300 2,56-59
+apps/web/src/features/settings/connections/ai-provider.tsx
+  s_8a8b73a8233ad7::t_69e51c5e6470c8 3,105-108
+apps/web/src/lib/queries/connectors/connectors.test.tsx
+  s_8a8b73a8233ad7::t_f15b84a773cd34 185,238
+apps/web/src/lib/queries/connectors/wire.test.ts
+  s_8a8b73a8233ad7::t_2ffae207d0ed80 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7158b985a34b3c58a2f5038cc2d679d66397fb55",
+  "prompts": {},
+  "sessions": {
+    "s_8a8b73a8233ad7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8fdd3a31-31ce-4d8c-8c1f-b98f4f977c75",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

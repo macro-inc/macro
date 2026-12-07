@@ -1,0 +1,56 @@
+crates/connector/connector/core/src/service/limits.rs
+  s_d093d33010d561::t_edbe17833638d1 1-132
+crates/connector/connector_testkit/src/suites.rs
+  s_6ecd304c1c782d::t_965754e1042410 130
+crates/connector/connector_testkit/src/suites/flows.rs
+  s_6ecd304c1c782d::t_965754e1042410 538-567,572-592
+  s_1ee856eee4f0e6::t_c61ce838540aca 568-571
+crates/connector/connector/core/src/service/limits/test.rs
+  s_d093d33010d561::t_edbe17833638d1 1-78
+services/connector_service/src/config.rs
+  s_6ecd304c1c782d::t_bbd9bfa5a60c3f 118-129,226,347-356
+  s_6ecd304c1c782d::t_d7aa1fdb8b0322 19
+crates/connector/connector/core/src/service/call.rs
+  s_d093d33010d561::t_edbe17833638d1 103-108
+services/connector_service/README.md
+  s_d093d33010d561::t_1cb3580f21cdca 44-48
+services/connector_service/src/config/test.rs
+  s_6ecd304c1c782d::t_bbd9bfa5a60c3f 334-337
+services/connector_service/src/app.rs
+  s_6ecd304c1c782d::t_bbd9bfa5a60c3f 268
+crates/connector/connector/core/src/service.rs
+  s_6ecd304c1c782d::t_b93f888a099084 12,26-27,32,102-103,119,129,143-144,152
+  s_6ecd304c1c782d::t_c64418a6a1ffca 118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3d4d79e5a8e69a1822e9eb7dd0e124af77e9ed70",
+  "prompts": {},
+  "sessions": {
+    "s_1ee856eee4f0e6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c9724e87-12fa-4531-abc1-7e7a9d89e218",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_6ecd304c1c782d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "14145039-7064-47cd-b478-ded08f7b1fe5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d093d33010d561": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "22b2a436-48e1-431e-9754-baadddc3c8e9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,35 @@
+apps/web/src/components/list/find/create-list-find-controller.ts
+  s_0a899b04421f3d::t_6ae2d604171d85 336-338
+  s_0a899b04421f3d::t_834533ecd43764 117-119,121-122,508,517-519,521-523,611
+  s_0a899b04421f3d::t_100ec68941e0b2 410-412,417,422,424-426,494,498,502-506,509,533
+  s_0a899b04421f3d::t_bb9d536576ea34 123-124,507,602
+apps/web/src/components/list/find/create-list-find-controller.test.ts
+  s_0a899b04421f3d::t_6e13eb9e5b61c2 206,208-211,228-229,260,271-274,282-283,291,296,302-304,306,310-322,329-330,333-342,344-345
+  s_0a899b04421f3d::t_27e7db750bd966 222-224,239-256,284-287,297
+  s_0a899b04421f3d::t_9a719b7a3951f3 261,263,267-270,280,288,294,298
+  s_0a899b04421f3d::t_a0c34e68d5f308 257-259
+apps/web/src/components/list/find/list-find-machine.ts
+  s_0a899b04421f3d::t_100ec68941e0b2 194,210,239
+apps/web/src/components/list/find/ListFindBar.tsx
+  s_0a899b04421f3d::t_834533ecd43764 29,56-59,85-87
+apps/web/src/components/list/browser-test/list-find.browser.e2e.ts
+  s_0a899b04421f3d::t_1d9aa770f54133 41,226-227,231-237,240,242-252,254-255,257,259-265,267-272,274,277-281
+apps/web/src/components/list/browser-test/list-find.tsx
+  s_0a899b04421f3d::t_3d9eab7d12fd0d 248-261
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ec4368b431b8638a917473117a199ecf39d46654",
+  "prompts": {},
+  "sessions": {
+    "s_0a899b04421f3d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "63ab50f3-1cd3-42f3-a67e-75a1b4839bf2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

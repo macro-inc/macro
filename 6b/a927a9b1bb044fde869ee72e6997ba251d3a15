@@ -1,0 +1,43 @@
+apps/web/src/features/teammate-sidebar/browser-test/sidebar.tsx
+  s_a051f8b1076a2c::t_bc35793d38f1a6 71
+apps/web/src/features/teammate-sidebar/queries/harness-people-source.ts
+  s_a051f8b1076a2c::t_b8528a1122bf7a 80-87
+  s_a051f8b1076a2c::t_c27e0b755e3c9d 78-79,88-89,97,159-164
+apps/web/src/features/teammate-sidebar/browser-test/sidebar.browser.e2e.ts
+  s_a051f8b1076a2c::t_b8528a1122bf7a 887-889
+  s_a051f8b1076a2c::t_bc35793d38f1a6 711,878-886,890-891
+  s_a051f8b1076a2c::t_87f548d8924e31 892
+apps/web/src/features/teammate-sidebar/browser-test/people-fixture.ts
+  s_a051f8b1076a2c::t_bc35793d38f1a6 500-502,509-510,517-519,542,553
+  s_a051f8b1076a2c::t_33e3f791984822 533-534
+apps/web/src/features/teammate-sidebar/context/people-source.tsx
+  s_a051f8b1076a2c::t_e2ee599e08a35f 53-55,61,67-71
+docs/agent-guide/channels.md
+  s_a051f8b1076a2c::t_e4d42ab3a1020a 230-233
+apps/web/src/features/teammate-sidebar/queries/harness-people-source.test.ts
+  s_a051f8b1076a2c::t_bc35793d38f1a6 54,56-58,166-170,176
+  s_a051f8b1076a2c::t_738957655589af 177-183
+apps/web/src/features/teammate-sidebar/views/panes/people-not-ready.tsx
+  s_a051f8b1076a2c::t_c27e0b755e3c9d 8-10,35-38
+  s_a051f8b1076a2c::t_d92988d5ac0483 39-42
+apps/web/src/lib/i18n/locales/en/teammate-people.ts
+  s_a051f8b1076a2c::t_c27e0b755e3c9d 18-20,24
+apps/web/src/features/teammate-sidebar/browser-test/stubs/harness-people-source.ts
+  s_a051f8b1076a2c::t_bc35793d38f1a6 1,14-15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6ba927a9b1bb044fde869ee72e6997ba251d3a15",
+  "prompts": {},
+  "sessions": {
+    "s_a051f8b1076a2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "506661fb-151b-4ce9-97a1-3af26c622e11",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

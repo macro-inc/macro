@@ -1,0 +1,32 @@
+apps/web/src/lib/service-clients/service-storage/queued-done-refusal.test.ts
+  s_b2cbdb4e1ab6bd::t_e4b2a7fc59bd04 1-21
+apps/web/src/lib/service-clients/service-storage/graphql-soup.ts
+  s_b2cbdb4e1ab6bd::t_33e283cb112499 144
+  s_b2cbdb4e1ab6bd::t_45589f825c8980 1212,1215
+  s_b2cbdb4e1ab6bd::t_4c7ff89587ba2d 1
+  s_b2cbdb4e1ab6bd::t_20803b0d4f385c 1211,1213-1214
+apps/web/src/lib/graphql-cache/exchange/mutation-queue-runner.test.ts
+  s_b2cbdb4e1ab6bd::t_bdc9564a4e7e37 1154-1198
+apps/web/src/lib/graphql-cache/exchange/normalized-cache-exchange.ts
+  s_b2cbdb4e1ab6bd::t_33822d488ffed4 446-451
+apps/web/src/lib/graphql-cache/exchange/mutation-queue-runner.ts
+  s_b2cbdb4e1ab6bd::t_33822d488ffed4 155-156,358,702,749,1135-1147,1296
+apps/web/src/lib/service-clients/service-storage/queued-done-refusal.ts
+  s_b2cbdb4e1ab6bd::t_e4b2a7fc59bd04 1-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "36a586c4b4f678fe1e5e9f4306acc56d7ac62666",
+  "prompts": {},
+  "sessions": {
+    "s_b2cbdb4e1ab6bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3169f404-708a-4bf7-a33d-51ada3a0ed6a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

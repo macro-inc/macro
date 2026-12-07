@@ -1,0 +1,30 @@
+crates/code_execution/src/domain/context/test.rs
+  s_1448bfc0b2c3bd::t_39b40ab06c999f 29
+  s_ce0993b834c385::t_016b6cdbde2742 12-17,20-26,30-31
+crates/code_execution/src/domain/context.rs
+  s_1448bfc0b2c3bd::t_39b40ab06c999f 102-103,113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "86b6abacf223f700fcf63ca13ea8420b158cfc3f",
+  "prompts": {},
+  "sessions": {
+    "s_1448bfc0b2c3bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3f61309-144f-43f0-bd29-b0dcaef686ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ce0993b834c385": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f4d8df13-a253-4782-9cca-124762e6b8b1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

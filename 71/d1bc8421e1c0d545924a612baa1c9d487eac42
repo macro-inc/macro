@@ -1,0 +1,21 @@
+tooling/xtask/crates/xtask_deps/src/boundary.rs
+  s_81c9a0ca80709b::t_b6eb0a91c8ebcb 5-8,39-44
+tooling/xtask/crates/xtask_deps/src/boundary/test.rs
+  s_81c9a0ca80709b::t_b6eb0a91c8ebcb 42-52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "71d1bc8421e1c0d545924a612baa1c9d487eac42",
+  "prompts": {},
+  "sessions": {
+    "s_81c9a0ca80709b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1b98de84-67b1-485b-8c42-4b67ebe0b75e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

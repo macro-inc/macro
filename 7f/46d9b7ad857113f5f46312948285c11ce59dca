@@ -1,0 +1,180 @@
+apps/web/src/features/connector-import/views/import-dialog.tsx
+  s_35afbdf3ac3aaf::t_369913f918cfde 79-82
+apps/web/src/features/settings/connections/connector-callback.ts
+  s_35afbdf3ac3aaf::t_fe9da54fe591fd 1-91
+apps/web/tauri/src-tauri/src/test.rs
+  s_35afbdf3ac3aaf::t_27612e651375bb 6-8
+  s_35afbdf3ac3aaf::t_db011ee69778f2 14
+apps/web/src/routes/routes.ts
+  s_8c0696bd26f944::t_7d02051da3ab82 195-203
+  s_904783008aded4::t_cbb5e4d11a2232 79,204-206
+apps/web/src/lib/queries/connectors/connect.ts
+  s_8c0696bd26f944::t_7d02051da3ab82 2-8,10-11,19,21-22,26-27,42-62,64-71,77-82,86-87,89-95,100-101,103-106,110,112,116,132-138,150-155,157,159-161,163-177,179-181,185-188,191-194,196,198-199,201-206,208-237,239-240,242-249,251-253,257-258,261-270
+apps/web/src/lib/core/connectors/callback-params.test.ts
+  s_35afbdf3ac3aaf::t_45fddef2438ed4 1-46,51-121,123,126-128,130-134,137-143,147,151-153,155-156
+  s_35afbdf3ac3aaf::t_93a04baca42d10 122,124-125,135-136,144-146,148-150,154
+  s_11112ef997af3e::t_eb31bc2aaaf967 47-50,129
+apps/web/src/lib/core/util/telemetryUrl.test.ts
+  s_904783008aded4::t_bc972843c188d3 197-215
+apps/web/src/lib/core/util/oauth-popup.ts
+  s_8c0696bd26f944::t_7d02051da3ab82 5-7,9,12
+apps/web/src/lib/queries/connectors/wire.test.ts
+  s_8c0696bd26f944::t_7d02051da3ab82 86-89
+apps/web/src/features/settings/connections/connector-callback-page.tsx
+  s_35afbdf3ac3aaf::t_b78497b3322751 1-105
+apps/web/src/lib/service-clients/service-cognition/connectors.test.ts
+  s_8c0696bd26f944::t_7d02051da3ab82 54-55,80-89
+apps/web/src/lib/queries/connectors/callback.test.ts
+  s_11112ef997af3e::t_eb31bc2aaaf967 54,73,84
+  s_f07a16199f7ebf::t_95a7746134be1d 1-53,55-72,74-83,85-115
+apps/web/scripts/publish-web-assets.test.ts
+  s_904783008aded4::t_576d6d5a3a3dbf 147
+  s_35afbdf3ac3aaf::t_db011ee69778f2 34,100
+infra/stacks/connector-service/keys.ts
+  s_a46fde26f1bafa::t_bd73ab48f945b2 252-259
+  s_904783008aded4::t_4dc740ca97f3a6 260-261
+apps/web/src/features/connector-import/context/contracts.ts
+  s_35afbdf3ac3aaf::t_369913f918cfde 18-19
+apps/web/src/features/settings/Agents.tsx
+  s_a46fde26f1bafa::t_7cf9e40a933c25 1359
+apps/web/src/features/settings/connections/connector-callback.test.ts
+  s_11112ef997af3e::t_eb31bc2aaaf967 11
+  s_11112ef997af3e::t_87bd997407ead0 1-10,12-162
+apps/web/src/features/routines/routine-apps.tsx
+  s_8c0696bd26f944::t_7d02051da3ab82 126-131
+apps/web/src/features/settings/components/agent-connection-rows.tsx
+  s_a46fde26f1bafa::t_7cf9e40a933c25 16
+apps/web/src/lib/core/connectors/connect-channel.ts
+  s_11112ef997af3e::t_eb31bc2aaaf967 81
+  s_35afbdf3ac3aaf::t_337628daad94f0 1-80,82-92,96-99,101-125
+  s_35afbdf3ac3aaf::t_a51c9d7fbd44d0 93-95,100
+apps/web/src/features/connector-import/connector-import-dialog.tsx
+  s_35afbdf3ac3aaf::t_369913f918cfde 40-41
+apps/web/tauri/navigation_plugin/src/tests.rs
+  s_35afbdf3ac3aaf::t_db011ee69778f2 372
+apps/web/src/features/settings/components/agent-connections-dialog.tsx
+  s_f07a16199f7ebf::t_e0c4df18b5b2be 324
+  s_904783008aded4::t_099524580b4e12 170,333
+apps/web/src/lib/core/util/oauth-popup.test.ts
+  s_8c0696bd26f944::t_7d02051da3ab82 12-14,20-22
+apps/web/src/lib/service-clients/service-cognition/client.ts
+  s_8c0696bd26f944::t_7d02051da3ab82 35-40,213-215,217-220,222-225
+apps/web/src/lib/queries/connectors/connectors.ts
+  s_8c0696bd26f944::t_7d02051da3ab82 201-205,207
+apps/web/src/features/agent-navigation/core/navigable-routes.test.tsx
+  s_8c0696bd26f944::t_7d02051da3ab82 82
+apps/web/src/index.tsx
+  s_8c0696bd26f944::t_7d02051da3ab82 1-3
+apps/web/src/lib/i18n/locales/en.ts
+  s_8c0696bd26f944::t_7d02051da3ab82 104
+  s_904783008aded4::t_c865f7874ec4a9 27
+apps/web/src/routes/pages.tsx
+  s_8c0696bd26f944::t_7d02051da3ab82 96-106
+apps/web/src/lib/core/connectors/connect-channel.test.ts
+  s_35afbdf3ac3aaf::t_a668656eb77bd3 1-85
+apps/web/src/lib/i18n/locales/en/connector-callback.ts
+  s_f2840e18cf3cd5::t_e69e4db75d943c 1-9
+apps/web/src/lib/core/connectors/capture-callback.ts
+  s_8c0696bd26f944::t_081c7e3b35b196 1-6
+apps/web/src/lib/core/util/telemetryUrl.ts
+  s_8c0696bd26f944::t_7d02051da3ab82 30-31,44-48
+apps/web/src/lib/queries/connectors/index.ts
+  s_a46fde26f1bafa::t_7cf9e40a933c25 1
+apps/web/src/features/settings/computers/views/claude-sign-in-flow.tsx
+  s_a46fde26f1bafa::t_7cf9e40a933c25 5
+apps/web/src/lib/core/connectors/callback-params.ts
+  s_f07a16199f7ebf::t_a46863ea77ec05 1-3,143-153,173-178,180
+  s_35afbdf3ac3aaf::t_93a04baca42d10 131,133,161,163
+  s_35afbdf3ac3aaf::t_2994d3561d0792 4-130,132,134-142,154-160,162,164-172,179,181
+apps/web/src/lib/queries/connectors/callback.ts
+  s_d501de48706d50::t_87517d9b7dabd0 1-31
+apps/web/src/routes/app-router-view.tsx
+  s_8c0696bd26f944::t_7d02051da3ab82 320-322
+  s_904783008aded4::t_a8b2566457ce71 107,148,323
+apps/web/src/lib/core/connectors/fake-connect-channel.ts
+  s_21116d32502313::t_91b041b7117fe2 1-56
+apps/web/src/lib/queries/connectors/connect.test.ts
+  s_8c0696bd26f944::t_7d02051da3ab82 1-5,8-19,22-23,27-28,30-33,40,43-46,48-70,72-73,78-83,86-88,90-96,98-100,103-109,112-122,126-132,136,138-143,147-166,168-173,177-182,185-189,191-193,197-203,205-210,212-213
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/connectStep.ts
+  s_904783008aded4::t_ea6a2593a3690d 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "7f46d9b7ad857113f5f46312948285c11ce59dca",
+  "prompts": {},
+  "sessions": {
+    "s_11112ef997af3e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "08fa7d85-fb56-4882-ac40-f7c8a9fa589c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_21116d32502313": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d4f9bdda-b476-4090-b221-6d5e9721752c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_35afbdf3ac3aaf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8f3d4ff8-da4e-4e2d-831d-f239a5a385cf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_8c0696bd26f944": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5183c3b3-4885-4fbe-882d-25d7b1739ea3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_904783008aded4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3932bab6-ef2a-43ba-94cb-36d97c0b5844",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_a46fde26f1bafa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41ecdfdb-55b7-45ae-943b-1f15f219fbc7",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d501de48706d50": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f4058359-e40b-438b-bc91-4289e547b89d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f07a16199f7ebf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "361b672c-61c9-4994-b05f-5498e08ef70f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f2840e18cf3cd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ab48ca1-2fb8-49ef-9d62-9db02dd396d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

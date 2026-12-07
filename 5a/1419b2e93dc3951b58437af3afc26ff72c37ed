@@ -1,0 +1,60 @@
+connect/tooling/import/code/run
+  h_659b58cf3b37bf 32-39
+crates/connect_accounts/AGENTS.md
+  h_659b58cf3b37bf 1-27
+crates/connect_accounts/CLAUDE.md
+  h_659b58cf3b37bf 1
+crates/connect_admin/AGENTS.md
+  h_659b58cf3b37bf 1-26
+crates/connect_admin/CLAUDE.md
+  h_659b58cf3b37bf 1
+crates/connect_api_connectors/AGENTS.md
+  h_659b58cf3b37bf 1-26
+crates/connect_api_connectors/CLAUDE.md
+  h_659b58cf3b37bf 1
+crates/connect_client/AGENTS.md
+  h_659b58cf3b37bf 12,29-30,37
+crates/connect_connections/AGENTS.md
+  h_659b58cf3b37bf 1-27
+crates/connect_connections/CLAUDE.md
+  h_659b58cf3b37bf 1
+crates/connect_core/AGENTS.md
+  h_659b58cf3b37bf 1-26
+crates/connect_core/CLAUDE.md
+  h_659b58cf3b37bf 1
+crates/connect_gateway/AGENTS.md
+  h_659b58cf3b37bf 1-25
+crates/connect_gateway/CLAUDE.md
+  h_659b58cf3b37bf 1
+crates/connect_platform/AGENTS.md
+  h_659b58cf3b37bf 18
+crates/connect_server/AGENTS.md
+  h_659b58cf3b37bf 1-30
+crates/connect_server/CLAUDE.md
+  h_659b58cf3b37bf 1
+crates/connect_site/AGENTS.md
+  h_659b58cf3b37bf 1-25
+crates/connect_site/CLAUDE.md
+  h_659b58cf3b37bf 1
+crates/connect_store/AGENTS.md
+  h_659b58cf3b37bf 1-28
+crates/connect_store/CLAUDE.md
+  h_659b58cf3b37bf 1
+crates/connect_vendor_mock/AGENTS.md
+  h_659b58cf3b37bf 20
+services/connect_service/AGENTS.md
+  h_659b58cf3b37bf 5-7,12-15,21-23,27-28,32-36
+services/connect_service/README.md
+  h_659b58cf3b37bf 11-33,38-40,44,138-139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5a1419b2e93dc3951b58437af3afc26ff72c37ed",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,50 @@
+apps/web/src/features/block-call/browser-test/recording-parts.browser.e2e.ts
+  s_d9dcf829de40ff::t_300e033273880e 70-86
+apps/web/src/features/block-call/component/CallRecording/CallRecordingBody.tsx
+  s_d9dcf829de40ff::t_1cd490e47595e1 73
+  s_d9dcf829de40ff::t_f546adf7de146b 40
+apps/web/src/features/block-call/primitives/recording-timeline.ts
+  s_d9dcf829de40ff::t_1cd490e47595e1 3,36-38
+apps/web/src/features/block-call/component/CallRecording/CallRecordingRoot.tsx
+  s_d9dcf829de40ff::t_1cd490e47595e1 2-8,10-16,18,21-23,27-33
+  s_d9dcf829de40ff::t_c00703605e1037 34
+apps/web/src/features/block-call/views/CallDetailView.tsx
+  s_d9dcf829de40ff::t_1cd490e47595e1 44-47,50,72-76,91,96
+docs/agent-guide/calls.md
+  s_d9dcf829de40ff::t_11fc912bb5e3c4 903-904,911-916,919-921,938-941,946-948
+apps/web/src/features/block-call/core/recording-parts.ts
+  s_d9dcf829de40ff::t_ef7c1234c4fad1 65-80
+  s_d9dcf829de40ff::t_1515430251a11a 44-52,56-57
+  s_d9dcf829de40ff::t_c1f4cd95e73a2d 81-82
+apps/web/src/features/block-call/queries/recording-download.ts
+  s_d9dcf829de40ff::t_1cd490e47595e1 24
+  s_d9dcf829de40ff::t_ef7c1234c4fad1 5,8-10,14-15,17,21-22,25
+apps/web/src/features/block-call/core/recording-parts.test.ts
+  s_d9dcf829de40ff::t_30a7f1d8f6ce83 5,91-120,122-123
+  s_d9dcf829de40ff::t_f546adf7de146b 121
+apps/web/src/features/block-call/views/shared/call-recording-header-parts.tsx
+  s_d9dcf829de40ff::t_1cd490e47595e1 18-19,37-41,45,50
+apps/web/src/features/block-call/primitives/recording-download.ts
+  s_d9dcf829de40ff::t_1cd490e47595e1 1-33,36-37
+  s_d9dcf829de40ff::t_f546adf7de146b 34-35
+apps/web/src/features/block-call/browser-test/fixture.tsx
+  s_d9dcf829de40ff::t_1cd490e47595e1 104-108
+  s_d9dcf829de40ff::t_a74b605017e055 19,37,110-114,139-150
+  s_d9dcf829de40ff::t_f546adf7de146b 21,29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a4151427493bc57c735dfe1a464768f4ed1b927e",
+  "prompts": {},
+  "sessions": {
+    "s_d9dcf829de40ff": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7642295c-565c-45db-9362-6b1814ab59d3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

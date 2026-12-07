@@ -1,0 +1,33 @@
+crates/agent/src/test/test_convert.rs
+  s_1fe7f6c9d79b1c::t_8d5501c4faa18b 342,359-362
+crates/agent/src/types.rs
+  s_1fe7f6c9d79b1c::t_2752c7970207d3 106-120
+crates/agent/src/model/gemini/test.rs
+  s_1fe7f6c9d79b1c::t_a60f1cec241ec2 369-442
+crates/agent/AGENTS.md
+  s_1fe7f6c9d79b1c::t_88040148cadc33 35-40
+crates/agent/src/model/gemini_replay.rs
+  s_1fe7f6c9d79b1c::t_2752c7970207d3 91
+postmortems/2026/2026-12-04-pr13899-replay-mcp-tool-calls-under-their-declared-names.md
+  s_1fe7f6c9d79b1c::t_5d7a8b5ab3d454 46
+  s_1fe7f6c9d79b1c::t_88040148cadc33 1-45,47-59
+crates/agent/src/convert.rs
+  s_1fe7f6c9d79b1c::t_8d5501c4faa18b 158,160-172,214-227
+  s_1fe7f6c9d79b1c::t_1c7422dafafb94 228-229
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "10fab50f5c173943e0bb2d9a1bd9b27ceb15bf5d",
+  "prompts": {},
+  "sessions": {
+    "s_1fe7f6c9d79b1c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "43c6974b-6f78-4cb0-bcc9-045789e6903f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

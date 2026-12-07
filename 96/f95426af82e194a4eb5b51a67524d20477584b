@@ -1,0 +1,71 @@
+crates/integrations/connectors/core/src/ports.rs
+  s_1ee856eee4f0e6::t_ff499896ee14ab 11
+  s_1ee856eee4f0e6::t_c9477b18efb9dd 193,199
+crates/integrations/connectors/inbound/src/axum_router/test.rs
+  s_1ee856eee4f0e6::t_4b10c5670de9ae 364-383
+crates/integrations/connectors/outbound/src/connector_service/test/real_core.rs
+  s_b999350f790cc4::t_81a9f6ab53b142 144-146,249,350-351,439
+crates/integrations/connectors/outbound/src/fake/service_test.rs
+  s_b999350f790cc4::t_fbe6b4c228c927 222
+  s_1ee856eee4f0e6::t_e90ad08ddaf528 816-817
+crates/integrations/connectors/outbound/src/connector_service.rs
+  s_1ee856eee4f0e6::t_f0342c7bae4128 37
+  s_1ee856eee4f0e6::t_ff499896ee14ab 268-269,276,282-284,287,291-292,300,319,321-327,515,523,525-528
+  s_1ee856eee4f0e6::t_a0bf88945cb534 38
+crates/integrations/connectors/inbound/src/axum_router.rs
+  s_1ee856eee4f0e6::t_ff499896ee14ab 588,592-602
+crates/integrations/connectors/core/src/service.rs
+  s_1ee856eee4f0e6::t_ff499896ee14ab 907-910,913-914,920,923-926
+  s_1ee856eee4f0e6::t_7cf9287f679cd7 927
+  s_1ee856eee4f0e6::t_cccaef24bef039 9-11,140,146,904
+crates/integrations/connectors/outbound/src/native/source.rs
+  s_1ee856eee4f0e6::t_f0342c7bae4128 18,266
+crates/integrations/connectors/core/src/models.rs
+  s_6ecd304c1c782d::t_5419007671ec17 914-926
+crates/integrations/connectors/outbound/src/fake/source.rs
+  s_1ee856eee4f0e6::t_fed707d10b0fd3 289-291,293,297,303
+  s_1ee856eee4f0e6::t_f0342c7bae4128 6,283,301-302,304
+crates/integrations/connectors/outbound/src/connector_connections.rs
+  s_1ee856eee4f0e6::t_ff499896ee14ab 248-261,265
+  s_1ee856eee4f0e6::t_ed6b72fef0b408 242
+crates/integrations/connectors/outbound/src/github_link.rs
+  s_1ee856eee4f0e6::t_f0342c7bae4128 22-23,258,261-262,265-268
+crates/integrations/connectors/outbound/src/connector_service/test.rs
+  s_b999350f790cc4::t_81a9f6ab53b142 469-470
+  s_1ee856eee4f0e6::t_4b10c5670de9ae 497-514,516-518,520-521,523-530,532-549
+  s_1ee856eee4f0e6::t_081e9eb19b72e3 515,519,522,531
+crates/integrations/connectors/outbound/src/github_link/test.rs
+  s_1ee856eee4f0e6::t_ba711fa0efa1a6 298,300
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "96f95426af82e194a4eb5b51a67524d20477584b",
+  "prompts": {},
+  "sessions": {
+    "s_1ee856eee4f0e6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c9724e87-12fa-4531-abc1-7e7a9d89e218",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_6ecd304c1c782d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "14145039-7064-47cd-b478-ded08f7b1fe5",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_b999350f790cc4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "9f55c51e-cfc2-4661-8ff2-8beed1555436",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

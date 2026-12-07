@@ -1,0 +1,34 @@
+apps/web/src/features/channel/Channel/create-channel-live-find.ts
+  s_c8cd1a478013ea::t_34ba1476d1f648 406
+  s_c8cd1a478013ea::t_4423bb4f7cf59e 74-79,266-268,349-350,564
+apps/web/src/features/channel/Channel/find-browser-test/find.browser.e2e.ts
+  s_c8cd1a478013ea::t_6bcbbd1053b14f 859-868,886-888,890-892,909
+  s_c8cd1a478013ea::t_eef8a2e45d2d66 295-298,841-843,954-956
+  s_c8cd1a478013ea::t_45978ce25fa283 563-565
+apps/web/src/features/channel/Channel/Channel.tsx
+  s_c8cd1a478013ea::t_437dd3a5cd45fb 812-823,830-831,833,844,846-863,897-901,908-910
+  s_c8cd1a478013ea::t_1b3c3dcf11d34c 754-755
+  s_c8cd1a478013ea::t_292a28470e8a60 757,882-883
+  s_c8cd1a478013ea::t_ae34baebd22498 252-253,827-829,832,835-843
+  s_c8cd1a478013ea::t_26c425f7d00237 825-826,845
+  s_c8cd1a478013ea::t_03d18c6b27980e 911-916
+  s_c8cd1a478013ea::t_34ba1476d1f648 824,834
+  s_c8cd1a478013ea::t_4423bb4f7cf59e 870-871,892
+  s_c8cd1a478013ea::t_fcaac5230ff567 250-251,254
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "57f13159e3d8339be8a4a9d049d3e90bdbecb92c",
+  "prompts": {},
+  "sessions": {
+    "s_c8cd1a478013ea": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df0d5b27-ae9b-4ef7-9565-643645977787",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

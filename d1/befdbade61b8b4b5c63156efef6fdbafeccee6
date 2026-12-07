@@ -1,0 +1,35 @@
+apps/web/src/lib/i18n/locales/en/routine-templates.ts
+  s_c02233acfbef50::t_319350dabf951c 1-55
+apps/web/src/features/routines/components/template-review.tsx
+  s_c02233acfbef50::t_8cb12996ade999 1,11,80-101,105-107,109-112,114-118,122-124,151-156,158,164,177-180,195,200,217-220,227-229,250,258-262,272,291,302-305,309-310,320,331
+apps/web/src/features/routines/routine-template.tsx
+  s_c02233acfbef50::t_8cb12996ade999 160
+  s_c02233acfbef50::t_48b4aec1052da6 4
+apps/web/src/lib/i18n/locales/en.ts
+  s_c02233acfbef50::t_48b4aec1052da6 45
+  s_c02233acfbef50::t_319350dabf951c 118
+apps/web/src/features/routines/components/template-card.tsx
+  s_c02233acfbef50::t_8cb12996ade999 1,58-60
+apps/web/src/features/routines/core/template-draft.ts
+  s_c02233acfbef50::t_48b4aec1052da6 33
+apps/web/src/features/routines/components/routine-step-knobs.tsx
+  s_c02233acfbef50::t_8cb12996ade999 1,227-230,398,439
+apps/web/src/features/routines/views/routine-new.tsx
+  s_c02233acfbef50::t_8cb12996ade999 1,201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d1befdbade61b8b4b5c63156efef6fdbafeccee6",
+  "prompts": {},
+  "sessions": {
+    "s_c02233acfbef50": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74f9bf6c-1b02-4d77-b19d-6415667829bd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

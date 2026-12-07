@@ -1,0 +1,65 @@
+packages/model-engine/src/core/gltf/uri.ts
+  s_30834c57f7f223::t_1d6d138ac5e3a1 47-52,64-65,76-80
+  s_30834c57f7f223::t_b2a7c797d36282 1-46,53-63,66-75,81-114
+packages/model-engine/src/core/gltf/json-scan.ts
+  s_30834c57f7f223::t_a7a98a3303dfde 1-5,12-144
+  s_30834c57f7f223::t_93305f1d57b7ca 6-11
+packages/model-engine/src/core/gltf/validate.ts
+  s_30834c57f7f223::t_1d6d138ac5e3a1 79-80,82-86,90-94,99-106,108-112,118-124,139-144,146-150,154-163,173-184,186-190,276,281-282,285-289,292-304
+  s_30834c57f7f223::t_93305f1d57b7ca 23-41,45-60,62-69
+  s_30834c57f7f223::t_a3a0d59c03e735 1-6,10-22,42,44,61,71-78,81,87-89,95-98,107,113-117,125-138,145,151-153,164-166,168-172,185,191-204,241,250,252,255,257-275,277-280,283-284,290-291,305
+  s_30834c57f7f223::t_a7a98a3303dfde 43,70,205-240,242-249,251,253-254,256
+  s_30834c57f7f223::t_1b1377a9d8b236 167
+  s_30834c57f7f223::t_bf6981fcb7b4f4 7-9
+packages/model-engine/src/core/gltf/limits.ts
+  s_30834c57f7f223::t_e1f3f3555894c1 1-16
+packages/model-engine/src/core/gltf/validate-graph.ts
+  s_30834c57f7f223::t_75c4d3b1f58854 212,281,405,477
+  s_30834c57f7f223::t_21133f6eda5656 6-8,10-20
+  s_30834c57f7f223::t_93305f1d57b7ca 555-566
+  s_30834c57f7f223::t_5d18d0ff0ef583 9
+  s_30834c57f7f223::t_a7a98a3303dfde 1-5,21-211,213-280,282-404,406-476,478-554,567-609
+packages/model-engine/src/core/gltf/container.ts
+  s_30834c57f7f223::t_1d6d138ac5e3a1 14-147
+  s_30834c57f7f223::t_6a7f94256f8ab5 1-13,148-153
+packages/model-engine/src/core/gltf/extensions.ts
+  s_30834c57f7f223::t_1d6d138ac5e3a1 33-37,39-40
+  s_30834c57f7f223::t_e1f3f3555894c1 1-32,38
+packages/model-engine/src/core/gltf/index.ts
+  s_30834c57f7f223::t_1d6d138ac5e3a1 2-6,9-14,16-22
+  s_30834c57f7f223::t_24b793a17efe2a 1,7-8,15
+packages/model-engine/src/core/types.ts
+  s_30834c57f7f223::t_1d6d138ac5e3a1 310-315,322,332,348,351,354,356,383,389-416,442,447,450-453,465-469,503-505,510,542-557,562,564-565,567-569,573-583,585,587-589,598,601,844-849
+  s_30834c57f7f223::t_41cdc2cc3b7d55 298-304
+packages/model-engine/src/core/gltf/validate-data.ts
+  s_30834c57f7f223::t_a7a98a3303dfde 1-5,24-27,29-209,211-393,395-514
+  s_30834c57f7f223::t_21133f6eda5656 6-23
+  s_30834c57f7f223::t_75c4d3b1f58854 28,210,394
+packages/model-engine/src/core/gltf/checker.ts
+  s_30834c57f7f223::t_93305f1d57b7ca 51-53,297-301
+  s_30834c57f7f223::t_a7a98a3303dfde 1-50,54-296,302-312
+packages/model-engine/src/core/gltf/utf8.ts
+  s_30834c57f7f223::t_ec64b57b0a4ed5 67-76,95,101,111
+  s_30834c57f7f223::t_b04bb457862c95 2-10,15-32,34-48,63,117,120
+  s_30834c57f7f223::t_1d6d138ac5e3a1 11-14,33,49-62,94,102-103
+  s_30834c57f7f223::t_8818e7cb71a082 1,64-66,77-93,96-100,104-110,112-116,118-119
+packages/model-engine/src/core/gltf/images.ts
+  s_30834c57f7f223::t_1d6d138ac5e3a1 7-14,22-31,33-37,45-47,51-62,68-69,72-73,81-82,88-92,95-102,114-119,121-128,131-132,141-142,152-153,158-162,166-169,180-183,188-189,199,211-213,225-232,237-241
+  s_30834c57f7f223::t_e1f3f3555894c1 1-6,15-21,32,38-44,48-50,63-67,70-71,74-80,83-87,93-94,103-113,120,129-130,133-140,143-151,154-157,163-165,170-179,184-187,190-198,200-210,214-224,233-236,242-248
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "58e15da4b6ed4e6f9b9ace651a816fbcb94427ec",
+  "prompts": {},
+  "sessions": {
+    "s_30834c57f7f223": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc8996fa-6a8f-43cf-9f55-4da5a706e308",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

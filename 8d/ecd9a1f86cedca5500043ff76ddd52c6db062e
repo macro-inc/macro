@@ -1,0 +1,32 @@
+apps/web/src/lib/i18n/locales/en/import-jobs.ts
+  s_bc87ec3176bf01::t_152f0533ea3bc8 1,21-23
+  s_bc87ec3176bf01::t_08f85edeb6b737 24
+apps/web/src/features/import-jobs/core/import-job.ts
+  s_bc87ec3176bf01::t_152f0533ea3bc8 18-19,82-83
+apps/web/src/features/import-jobs/core/import-job.test.ts
+  s_bc87ec3176bf01::t_b293f2767de081 3,89-101
+  s_bc87ec3176bf01::t_ffd2f9f240d11a 102-103
+apps/web/src/features/import-jobs/components/import-jobs-tray.test.tsx
+  s_bc87ec3176bf01::t_b293f2767de081 70-82
+  s_bc87ec3176bf01::t_1507abe6da0b45 69
+apps/web/src/features/import-jobs/views/import-jobs-tray.tsx
+  s_bc87ec3176bf01::t_152f0533ea3bc8 25
+apps/web/src/features/import-jobs/components/import-jobs-tray.tsx
+  s_bc87ec3176bf01::t_152f0533ea3bc8 3,40,52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8decd9a1f86cedca5500043ff76ddd52c6db062e",
+  "prompts": {},
+  "sessions": {
+    "s_bc87ec3176bf01": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c925c616-3c0c-4ad6-85f9-7ef3b482006d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

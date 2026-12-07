@@ -1,0 +1,34 @@
+apps/web/src/features/agents-view/agents-view.css
+  s_637d2e5962a7d8::t_0522da60113b1d 255-257,261,267-270
+  s_637d2e5962a7d8::t_ada493cbecbdd1 271-272
+apps/web/src/features/agents-view/views/AgentsView.tsx
+  s_637d2e5962a7d8::t_b6cc898eef76f9 792-799,863-865
+apps/web/src/features/home/components/HomeChatStart.tsx
+  s_637d2e5962a7d8::t_b6cc898eef76f9 39-43,45,48-50
+apps/web/src/features/agents-view/views/NewChatPage.tsx
+  s_637d2e5962a7d8::t_e8008c3d843a6e 37,140-144,869-871
+  s_637d2e5962a7d8::t_9c34fcdbd48287 149
+apps/web/src/features/agents-view/browser-test/outage-notice.browser.e2e.ts
+  s_637d2e5962a7d8::t_6e7a5c89318899 8-9,15-16
+  s_637d2e5962a7d8::t_fe257ccd654389 1-7,10-14,17-31
+apps/web/src/features/agents-view/browser-test/new-conversation.tsx
+  s_637d2e5962a7d8::t_fe257ccd654389 2,27,91-116,193-196
+postmortems/2026/2026-12-06-pr0-keep-the-composer-in-place-when-the-outage-notice.md
+  s_637d2e5962a7d8::t_a6b1562206402c 1-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e824691653bc3d675bde8f4df3d68e7c60bab5b8",
+  "prompts": {},
+  "sessions": {
+    "s_637d2e5962a7d8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8a4c8e9f-7a65-4825-97b4-9a7506a31b8f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

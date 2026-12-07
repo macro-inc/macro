@@ -1,0 +1,19 @@
+postmortems/2026/2026-12-04-pr13706-drop-the-alt-enter-shortcut-the-unified-list-no-longer-has.md
+  s_16a06a7e4b3321::t_42cd40f608ca77 2,16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "63875afb2d8d01f5864011a86d3a83e93749fb84",
+  "prompts": {},
+  "sessions": {
+    "s_16a06a7e4b3321": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1c20095a-6b6d-4198-afa2-91be13b4ea34",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

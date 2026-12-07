@@ -1,0 +1,22 @@
+apps/web/src/lib/core/util/telemetryUrl.ts
+  s_a051f8b1076a2c::t_dbc7bfff360180 31-33,38-42
+apps/web/src/lib/core/util/telemetryUrl.test.ts
+  s_a051f8b1076a2c::t_8cb39ac2e9f7ed 173-183,190-196
+  s_a051f8b1076a2c::t_b8528a1122bf7a 184-189
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c4105585b57ed32c68bf8c28ab387ef63b002a7b",
+  "prompts": {},
+  "sessions": {
+    "s_a051f8b1076a2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "506661fb-151b-4ce9-97a1-3af26c622e11",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

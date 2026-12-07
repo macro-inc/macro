@@ -1,0 +1,48 @@
+crates/sdk_catalog/src/test.rs
+  s_ad2b174e5eab3c::t_fc19d660579248 473-476
+  s_ad2b174e5eab3c::t_926b889f7db2b6 396-397,429,432,435-436,439,443-456
+  s_ad2b174e5eab3c::t_9dd8ba7edc3f36 461-472,477
+  s_ad2b174e5eab3c::t_3c1f7ae3a42aa9 412,418
+crates/agent_language/src/table.rs
+  s_ad2b174e5eab3c::t_926b889f7db2b6 175-179
+crates/sdk_catalog/src/lib.rs
+  s_ad2b174e5eab3c::t_3712cb79f33868 321-322,467-483,487-494,497,505,508,511,514,516-521,526,531,534-540,614-616,619-621
+crates/agent_language/tests/routines.rs
+  s_ad2b174e5eab3c::t_fcde852c7f38ef 1-40,45-50,57-67,70-93,95-101,103-120,127-131,133-144,155
+  s_ad2b174e5eab3c::t_ea58b54351125b 68-69,94,102,132
+  s_ad2b174e5eab3c::t_fc19d660579248 41-44,51-56,121-126,145-154
+crates/agent_language/tests/fixtures/tables/sdk.json
+  s_ad2b174e5eab3c::t_03f90cbd089263 7692,7879,8073,8078-8177
+  s_ad2b174e5eab3c::t_dcdb4d3dd2bd55 8178
+packages/sdk-mcp/scripts/kind-table.ts
+  s_ad2b174e5eab3c::t_af1086854b95fd 451-453
+  s_ad2b174e5eab3c::t_1acd8ffd026dbb 44,1239-1250
+  s_ad2b174e5eab3c::t_5a0eb2644c13f3 454-457,459-461,464-465
+  s_ad2b174e5eab3c::t_325352ebc41290 392-402,415-416,418,423,443,449-450,458,462-463,466-470,492,515,566,568-613,617,619-651,1122-1134
+  s_ad2b174e5eab3c::t_3fcef83e134382 370
+  s_ad2b174e5eab3c::t_8c96c76bc0f378 614-616,618
+  s_ad2b174e5eab3c::t_40fced3035f4b7 567
+packages/sdk-mcp/src/kind-table.test.ts
+  s_ad2b174e5eab3c::t_717b4adc4ff341 236-264
+crates/agent_language/src/analyze/expect.rs
+  s_ad2b174e5eab3c::t_fcde852c7f38ef 129,416-426
+  s_ad2b174e5eab3c::t_7865cd591b19b0 427-428
+packages/sdk-mcp/src/__snapshots__/kinds.snapshot.json
+  s_ad2b174e5eab3c::t_b0cc6a8f2573fa 185,206,265,815-819,2024,2092,2099,2114,2570,2996,3093,3755,3762,3765,3772-3774,3780,3782,3785,3797-3798,3801,3805,3811,3816-3817,3823-3828,3830-3833,3838,3842,3845,3858-3859,3864,3870,3873,3881,3883,3891-3892,3897-3898,3901-3902,3904-3906,3908,3912,3917-3918,3920,3928,3930,3932,3946,3949,3952,3955,3959,3963,3966,3969-3970,3972,3975-3977,3980-3983,3986-3989,3992,3994-3995,3998,4000-4001,4004,4019,4023-4024,4027-4032,4039-4040
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "599412204bcb15fb973a8a60379d132f5182d212",
+  "prompts": {},
+  "sessions": {
+    "s_ad2b174e5eab3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6bba480d-18ac-45fd-b318-7fa2f113f146",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

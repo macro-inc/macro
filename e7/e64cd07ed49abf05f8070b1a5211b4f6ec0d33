@@ -1,0 +1,48 @@
+apps/web/src/components/list/browser-test/list-find.tsx
+  s_0a899b04421f3d::t_544ea88837c9b7 1-50,55-222,225-309
+  s_0a899b04421f3d::t_adc14e673d70e1 51-54
+  s_0a899b04421f3d::t_00ddde24698b4b 223-224
+apps/web/src/components/list/browser-test/playwright.config.ts
+  s_0a899b04421f3d::t_00ddde24698b4b 16-17
+apps/web/src/components/list/find/create-list-find-controller.ts
+  s_0a899b04421f3d::t_adc14e673d70e1 334,344,384-385
+  s_0a899b04421f3d::t_24e1dc8b5a806c 329-333,335-343,345-363,386,516,544
+  s_0a899b04421f3d::t_f0d67903c9ce57 430-434
+apps/web/src/components/list/browser-test/list-find.browser.e2e.ts
+  s_0a899b04421f3d::t_adc14e673d70e1 72-73,351-353
+  s_0a899b04421f3d::t_2ec92c04befc1c 1-36,38-71,74-121,124-128,130-216,221-350,354-370
+  s_0a899b04421f3d::t_00ddde24698b4b 37,122-123,129
+  s_0361b4f6e44796::t_9c33b4b82ef355 217-220
+apps/web/src/components/list/browser-test/list-find.html
+  s_0a899b04421f3d::t_323098765544ab 1-11
+apps/web/src/components/list/find/list-find-machine.ts
+  s_0a899b04421f3d::t_f0d67903c9ce57 190-191,215-217,241-245
+apps/web/src/components/list/README.md
+  s_0a899b04421f3d::t_ea95e77d465eca 124-141
+docs/agent-guide/navigation.md
+  s_0a899b04421f3d::t_7e502161f9e5f4 2232-2239
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e7e64cd07ed49abf05f8070b1a5211b4f6ec0d33",
+  "prompts": {},
+  "sessions": {
+    "s_0361b4f6e44796": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c7c5d04b-f93e-4e1b-ad56-7bfddc661dcf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_0a899b04421f3d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "63ab50f3-1cd3-42f3-a67e-75a1b4839bf2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

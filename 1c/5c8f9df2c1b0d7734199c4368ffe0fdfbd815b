@@ -1,0 +1,69 @@
+packages/agent-language/test/config.test.ts
+  s_0f6b55f3050857::t_66963105fcebce 1-90
+packages/agent-language/GRAMMAR.md
+  s_0f6b55f3050857::t_1b86a7bb6a3ee6 78,82,92,96,98,100,122
+packages/agent-language/RULES.md
+  s_0f6b55f3050857::t_17658b006ca542 74-82,95-99,113-115,137-138,195-197,224,229,232-233,238-240,242-245,367-368
+packages/agent-language/src/accept.ts
+  s_44b3266c23b76e::t_81e30328f443d7 35,98-99,106,291,327,337,339,405,456-457,463-466,498,503-561,580-612
+packages/agent-language/src/analyze.ts
+  s_faea92830a097a::t_e1ae4d77a27f61 312-315,441-442
+packages/agent-language/test/corpus/AMBIGUITIES.md
+  s_0f6b55f3050857::t_c9b6f160b52044 207-235
+packages/agent-language/test/corpus/analyze/refuse-b2-has-own-property.js
+  s_44b3266c23b76e::t_06a69e1c27b79d 1
+packages/agent-language/test/corpus/analyze/refuse-b2-splice.js
+  s_44b3266c23b76e::t_4da77dc94245f5 1
+packages/agent-language/test/corpus/analyze/refuse-function-returns-promise-of-handle.js
+  s_faea92830a097a::t_5dc2687b29f9c7 1
+packages/agent-language/test/corpus/analyze/refuse-method-alias-called.js
+  s_faea92830a097a::t_a7ee31706b47fb 1
+packages/agent-language/test/corpus/analyze/refuse-method-as-map-callback.js
+  s_44b3266c23b76e::t_644829838d8f0a 1
+packages/agent-language/test/corpus/analyze/refuse-method-passed-to-sdk.js
+  s_faea92830a097a::t_0b858603400045 1
+packages/agent-language/test/corpus/analyze/refuse-method-read-without-call.js
+  s_faea92830a097a::t_15f3b855cca01e 1
+packages/agent-language/test/corpus/analyze/refuse-namespace-alias.js
+  s_faea92830a097a::t_55f999861eabbc 1
+packages/agent-language/test/corpus/analyze/refuse-namespace-in-conditional.js
+  s_faea92830a097a::t_7da6bcd3187064 1
+packages/agent-language/test/corpus/analyze/refuse-namespace-passed-to-function.js
+  s_faea92830a097a::t_d6b65fe632dd6c 1
+packages/agent-language/test/corpus/analyze/refuse-namespace-spread.js
+  s_faea92830a097a::t_1392d02c7ac29a 1
+packages/agent-language/test/corpus/analyze/refuse-namespace-to-builtin.js
+  s_faea92830a097a::t_9f020994e1719a 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1c5c8f9df2c1b0d7734199c4368ffe0fdfbd815b",
+  "prompts": {},
+  "sessions": {
+    "s_0f6b55f3050857": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7db8d260-b3b7-4024-936c-2e2b5e3b17a2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_44b3266c23b76e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19bfa5cb-7af7-4874-9675-89c7c9427047",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_faea92830a097a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "a05238ee-573a-470f-af6e-5f51e935a9da",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

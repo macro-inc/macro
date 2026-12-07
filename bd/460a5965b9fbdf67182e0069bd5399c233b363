@@ -1,0 +1,25 @@
+Cargo.lock
+  s_904783008aded4::t_39ea086d6de34c 8017
+crates/integrations/connectors/outbound/Cargo.toml
+  s_904783008aded4::t_02e1410c71edd3 52
+crates/integrations/connectors/outbound/src/connector_service/test.rs
+  s_904783008aded4::t_ab737656073c68 15-16
+crates/integrations/connectors/outbound/src/connector_service/test/real_core.rs
+  s_904783008aded4::t_f175eb79753abb 1-159
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bd460a5965b9fbdf67182e0069bd5399c233b363",
+  "prompts": {},
+  "sessions": {
+    "s_904783008aded4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3932bab6-ef2a-43ba-94cb-36d97c0b5844",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

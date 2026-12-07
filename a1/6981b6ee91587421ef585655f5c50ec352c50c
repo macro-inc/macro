@@ -1,0 +1,24 @@
+apps/web/src/features/command/Launcher.chord.test.tsx
+  s_eadb648caacb81::t_f4ac14bb18b50f 66,68-70,183-188
+  s_eadb648caacb81::t_696b36fc13e670 189
+apps/web/src/components/app/GlobalHotkeys.tsx
+  s_eadb648caacb81::t_0a6fdbfdf36171 253,258-260
+apps/web/src/features/command/Launcher.tsx
+  s_eadb648caacb81::t_0a6fdbfdf36171 974-983,985,1159-1161,1179-1180,1474-1477
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a16981b6ee91587421ef585655f5c50ec352c50c",
+  "prompts": {},
+  "sessions": {
+    "s_eadb648caacb81": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "107b14a0-fa8f-4332-8d1b-401ad470e5d4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+packages/starter-agent/test/__snapshots__/template.test.ts.snap
+  s_db833fdcd55c4b::t_c809e1b826285b 36-47,66-80,84-85,483-493,497-503
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "68c2e841967bc01047cea83527b7f74730b2def7",
+  "prompts": {},
+  "sessions": {
+    "s_db833fdcd55c4b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "19d57117-7557-49c1-b28a-1ae78869adc1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,27 @@
+.agents/skills/git/SKILL.md
+  s_7c8f3b0f88e6ba::t_0410fe3f333c0b 65-67,139-140
+crates/agent_harness/src/domain/model/coding_preferences/open_pull_requests.md
+  s_7c8f3b0f88e6ba::t_272760272a85f0 3
+crates/agent_harness/src/domain/model/coding_preferences/test.rs
+  s_7c8f3b0f88e6ba::t_1ac356944baa85 92-97
+crates/agent_session/src/inbound/toolset/set_pull_request.rs
+  s_7c8f3b0f88e6ba::t_73e6a3550b0ff7 18,33
+crates/prompt/src/pull_requests.rs
+  s_7c8f3b0f88e6ba::t_e6bd49d754dc0d 11-14,28,43-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "231f995fe14a1b677b49e8f364d4569c90131413",
+  "prompts": {},
+  "sessions": {
+    "s_7c8f3b0f88e6ba": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "cf25cdcd-2e7f-456a-908d-1d7677904fbc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,139 @@
+crates/agent_monitor/fixtures/bots/scout/state/run/inbox/1796122700000-0badf00d.json
+  s_80b1c67b0eba8a::t_1d4659af5aa302 1
+crates/agent_monitor/Cargo.toml
+  s_80b1c67b0eba8a::t_30537d4fef6af0 37
+crates/agent_monitor/src/outbound/transcript_feed.rs
+  s_80b1c67b0eba8a::t_7c96055938c187 2-3,21,45-49,64,144-146,151-157,209-210,226,247-259,486-491
+  s_80b1c67b0eba8a::t_c8508ab0abffbb 492-493
+crates/agent_monitor/fixtures/bots/scout/state/jobs/watch-nightly.json
+  s_80b1c67b0eba8a::t_0abe272577b707 1
+crates/agent_monitor/fixtures/bots/scout/state/run/status.json
+  s_80b1c67b0eba8a::t_0abe272577b707 1
+crates/agent_monitor/AGENTS.md
+  s_80b1c67b0eba8a::t_4a3c5a9aee4205 7,45-56,69-72,100,115-117,148-149
+crates/agent_monitor/fixtures/bots/scout/state/log/wakes.jsonl
+  s_80b1c67b0eba8a::t_0abe272577b707 1-4
+crates/agent_monitor/src/outbound.rs
+  s_80b1c67b0eba8a::t_30537d4fef6af0 9
+  s_80b1c67b0eba8a::t_004b109498ee18 8
+crates/agent_monitor/fixtures/bots/scout/state/private/conversations/owner.jsonl
+  s_80b1c67b0eba8a::t_0abe272577b707 1-3
+crates/agent_monitor/src/domain/model.rs
+  s_80b1c67b0eba8a::t_9a25061a3b9687 24,55-59,106-108,113,125,142,225-226,246,716-717,744-747,1227-1497
+crates/agent_monitor/src/domain/store.rs
+  s_80b1c67b0eba8a::t_20b02f1e78507a 25,28-29,106,166,196-201,365-369,387-388,411,522-525,527,601-615,645,709-711,714-719,843-869
+  s_80b1c67b0eba8a::t_b5173db56ad042 526,870
+crates/agent_monitor/src/outbound/demo/bots.rs
+  s_80b1c67b0eba8a::t_58fef8de4e6538 1-117,119-257,259-277,279-307,309-316,318-325,327-334,336-343,345-352,354-361,363-370,372-377,379-384,386-413,415-422,424-431,433-463,465-472,474-504,506-513,515-593,595-602,604-644,646-674,676-884
+  s_80b1c67b0eba8a::t_41d4137836b15f 118
+  s_80b1c67b0eba8a::t_eee1608cdffc1c 258
+  s_80b1c67b0eba8a::t_03b1935084c9ab 278
+  s_80b1c67b0eba8a::t_724fa230f4b353 308
+  s_80b1c67b0eba8a::t_209b1d687cc36e 317
+  s_80b1c67b0eba8a::t_d7656d643ef604 326
+  s_80b1c67b0eba8a::t_9631c39a50db49 335
+  s_80b1c67b0eba8a::t_75b640c12582a2 344
+  s_80b1c67b0eba8a::t_857209e949f76b 353
+  s_80b1c67b0eba8a::t_646abfd78688e9 362
+  s_80b1c67b0eba8a::t_9bf6a9094117e3 371
+  s_80b1c67b0eba8a::t_ecf0bcbfbcc43f 378
+  s_80b1c67b0eba8a::t_70e51f31e674dd 385
+  s_80b1c67b0eba8a::t_392d25090bd5b7 414
+  s_80b1c67b0eba8a::t_95083a4a244429 423
+  s_80b1c67b0eba8a::t_122c9a18c64ee8 432
+  s_80b1c67b0eba8a::t_f8946ceed79095 464
+  s_80b1c67b0eba8a::t_1b3bdee675574d 473
+  s_80b1c67b0eba8a::t_8e403cc25c5d33 505
+  s_80b1c67b0eba8a::t_35eb7459489552 514
+  s_80b1c67b0eba8a::t_c0309f73a8f4c7 594
+  s_80b1c67b0eba8a::t_ce8afcf2ca4f49 603
+  s_80b1c67b0eba8a::t_2fada95cd8fc7d 645
+  s_80b1c67b0eba8a::t_857489c4a70a2d 675
+crates/agent_monitor/fixtures/bots/scout/config/persona.json
+  s_80b1c67b0eba8a::t_0abe272577b707 1
+crates/agent_monitor/src/domain/observation.rs
+  s_80b1c67b0eba8a::t_2cced6c6081c87 20,25-27,76-77,93,119-120,412-475
+  s_80b1c67b0eba8a::t_7ef451a4ae1ef6 476
+crates/agent_monitor/src/outbound/bots/read.rs
+  s_80b1c67b0eba8a::t_bc2116b75155a0 1-411,413-417,419-524
+  s_80b1c67b0eba8a::t_ebe9001bfd769f 412
+  s_80b1c67b0eba8a::t_6d43b717e9f4cf 418
+crates/agent_monitor/proto/agent_monitor.proto
+  s_80b1c67b0eba8a::t_3259c4c7a1768f 61-64,76,99-100,117,436-543
+crates/agent_monitor/fixtures/bots/scout/state/jobs/tidy-notes.json
+  s_80b1c67b0eba8a::t_0abe272577b707 1
+crates/agent_monitor/src/domain/join.rs
+  s_80b1c67b0eba8a::t_ae9ea2b9ab5446 17-19,22,89-91,256,338-341,400-402,514,567,692-694,798,1510-1683,1685-1747
+  s_80b1c67b0eba8a::t_172498d70f89db 1684
+  s_80b1c67b0eba8a::t_adf526b8e708c1 1748
+crates/agent_monitor/src/outbound/bots.rs
+  s_80b1c67b0eba8a::t_4b1cfc3a03aba3 22
+  s_80b1c67b0eba8a::t_3c5871a4a8999b 1-21,23-70,72-77,89-92,96-114,116-124,127-128,131,133-135,137-141,143,145-465
+  s_80b1c67b0eba8a::t_5ae1c57ab169d4 71
+  s_80b1c67b0eba8a::t_dae2f32fdb24a3 78-80,86-88
+  s_80b1c67b0eba8a::t_c21123f28494ba 93-95
+  s_80b1c67b0eba8a::t_f08a6ac80b73b7 115
+  s_80b1c67b0eba8a::t_ed7ad487465f73 125-126
+  s_80b1c67b0eba8a::t_29b75e15bf23a2 129-130
+  s_80b1c67b0eba8a::t_0988d7179d6b1b 132
+  s_80b1c67b0eba8a::t_8fe382b03e3439 136
+  s_80b1c67b0eba8a::t_b570e967deb91e 142
+  s_80b1c67b0eba8a::t_89109087c33450 144
+  s_08afab2c9d3fa2::t_c92be7f506f3ea 81-85
+Cargo.lock
+  s_80b1c67b0eba8a::t_da4fed5e55509d 1003
+crates/agent_monitor/examples/monitor.rs
+  s_08afab2c9d3fa2::t_58f69d99fd9119 164,169-170,172-180
+crates/agent_monitor/fixtures/bots/scout/state/run/inbox/1796122740000-00000002.json.tmp
+  s_80b1c67b0eba8a::t_250b9dfdeddb7b 1
+crates/agent_monitor/fixtures/bots/scout/state/run/inbox/done/1796116200000-00000001.json
+  s_80b1c67b0eba8a::t_0c5916a68a1a4c 1
+crates/agent_monitor/src/domain/source.rs
+  s_80b1c67b0eba8a::t_8f769b884c6a11 126-144
+crates/agent_monitor/src/outbound/bot_inbox.rs
+  s_80b1c67b0eba8a::t_7f175f454be31b 1-66
+crates/agent_monitor/src/outbound/bot_inbox/test.rs
+  s_08afab2c9d3fa2::t_bb8ba68919fb3e 1-40
+crates/agent_monitor/src/outbound/demo.rs
+  s_08afab2c9d3fa2::t_a7bfce20e19e12 10,332-366
+crates/agent_monitor/src/outbound/local.rs
+  s_80b1c67b0eba8a::t_ac44716660babe 7,34,83-86,96
+crates/agent_monitor/src/outbound/transcript_feed/test.rs
+  s_80b1c67b0eba8a::t_20a1377c67f15c 198-247
+crates/agent_monitor/fixtures/bots/scout/state/run/inbox/rejected/1796120000000-0000beef.json
+  s_08afab2c9d3fa2::t_6f44cc27d85628 1
+crates/agent_monitor/src/domain/join/test.rs
+  s_08afab2c9d3fa2::t_fd44c054e0d1b0 6-7,1530-1748
+crates/agent_monitor/src/domain/store/test.rs
+  s_08afab2c9d3fa2::t_7b1070f0511c72 314-407
+crates/agent_monitor/src/outbound/bots/test.rs
+  s_08afab2c9d3fa2::t_58aa7f4646308e 1-308
+crates/agent_monitor/src/outbound/demo/test.rs
+  s_80b1c67b0eba8a::t_fa35d7c64fe522 109-154
+crates/agent_monitor/src/proto.rs
+  s_08afab2c9d3fa2::t_378fb7810c6e2f 11-16,32,98,120,139,162,628,667-671,692-693,720-721,1110-1387
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f8d48295913fc536440311ebd82be857d3204bd6",
+  "prompts": {},
+  "sessions": {
+    "s_08afab2c9d3fa2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "eab05e91-7c02-4dec-b42a-60686077c3a0",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_80b1c67b0eba8a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "48fbd4a2-aa35-4058-b7b6-4279ca71cc54",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

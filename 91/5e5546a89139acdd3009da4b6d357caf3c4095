@@ -1,0 +1,22 @@
+crates/agent_monitor_tui/src/ui/bots.rs
+  s_80b1c67b0eba8a::t_3fec4557899d2c 12,165-169,175-177
+  s_80b1c67b0eba8a::t_8b3694f125ca29 178
+crates/agent_monitor_tui/src/ui/test.rs
+  s_80b1c67b0eba8a::t_3fec4557899d2c 418-426
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "915e5546a89139acdd3009da4b6d357caf3c4095",
+  "prompts": {},
+  "sessions": {
+    "s_80b1c67b0eba8a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "48fbd4a2-aa35-4058-b7b6-4279ca71cc54",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

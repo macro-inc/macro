@@ -1,0 +1,19 @@
+packages/teammate/behavior/capabilities/about/context.ts
+  s_b80a4091643509::t_eca49a3019eab3 55-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "82394afdf65fc265a32560fc6f8fd6fc614555c0",
+  "prompts": {},
+  "sessions": {
+    "s_b80a4091643509": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5b40b795-c597-4ea6-9bf1-e91e02091695",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,26 @@
+apps/web/src/features/next-soup/soup-view/soup-view-find.ts
+  s_0a899b04421f3d::t_2de40dcb81f573 13,29,42,47
+apps/web/src/components/list/find/create-list-find-controller.ts
+  s_0a899b04421f3d::t_2de40dcb81f573 66-67,409
+apps/web/src/lib/queries/soup/find.ts
+  s_0a899b04421f3d::t_2de40dcb81f573 310-317
+  s_0a899b04421f3d::t_0e056582216536 254-263,301-309,318-335,351,353-354,356,359,362
+apps/web/src/lib/queries/soup/find.test.ts
+  s_0a899b04421f3d::t_1cb68037e8857c 282-348
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d6e25c94d5a735747e470fa207400605447afd8d",
+  "prompts": {},
+  "sessions": {
+    "s_0a899b04421f3d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "63ab50f3-1cd3-42f3-a67e-75a1b4839bf2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

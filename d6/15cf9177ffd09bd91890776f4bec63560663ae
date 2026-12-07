@@ -1,0 +1,19 @@
+apps/web/src/features/calendar-view/components/Header.tsx
+  s_1a7d620882ff25::t_4340c9fa00f101 109,355-358
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d615cf9177ffd09bd91890776f4bec63560663ae",
+  "prompts": {},
+  "sessions": {
+    "s_1a7d620882ff25": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "877a10f7-cbf4-4e95-91f4-34891fe5382a",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

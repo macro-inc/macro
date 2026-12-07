@@ -1,0 +1,56 @@
+.github/workspace-dep-closures.json
+  h_659b58cf3b37bf 5353-5360,5387
+Cargo.lock
+  h_659b58cf3b37bf 5631-5655,5724
+Cargo.toml
+  h_659b58cf3b37bf 80
+crates/connect_gateway/Cargo.toml
+  h_659b58cf3b37bf 1-52
+crates/connect_gateway/src/inbound.rs
+  h_659b58cf3b37bf 1-10
+crates/connect_gateway/src/inbound/axum_router.rs
+  h_659b58cf3b37bf 1-45
+crates/connect_gateway/src/inbound/proxy.rs
+  h_659b58cf3b37bf 1,4,16,18,20,22-23
+crates/connect_gateway/src/inbound/proxy/headers.rs
+  h_659b58cf3b37bf 135
+crates/connect_gateway/src/inbound/proxy/headers/test.rs
+  h_659b58cf3b37bf 1-122
+crates/connect_gateway/src/inbound/proxy/test.rs
+  h_659b58cf3b37bf 1-45
+crates/connect_gateway/src/lib.rs
+  h_659b58cf3b37bf 1-10
+crates/connect_gateway/src/outbound.rs
+  h_659b58cf3b37bf 1-5
+crates/connect_gateway/src/test_support.rs
+  h_659b58cf3b37bf 1-3
+services/connect_service/Cargo.toml
+  h_659b58cf3b37bf 26,52
+services/connect_service/src/api_connector.rs
+  h_659b58cf3b37bf 28
+services/connect_service/src/api_connector/google_forms.rs
+  h_659b58cf3b37bf 399
+services/connect_service/src/api_connector/google_tasks.rs
+  h_659b58cf3b37bf 491
+services/connect_service/src/api_connector/youtube.rs
+  h_659b58cf3b37bf 458
+services/connect_service/src/conformance_test.rs
+  h_659b58cf3b37bf 25
+services/connect_service/src/gateway_test.rs
+  h_659b58cf3b37bf 233-237,247-250
+services/connect_service/src/main.rs
+  h_659b58cf3b37bf 3,10,34-35,42,484,571,943-944,949-950
+services/connect_service/src/slack_home/view.rs
+  h_659b58cf3b37bf 9
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0e759aeb1185125f8035545d08af48e6464e06b1",
+  "prompts": {},
+  "humans": {
+    "h_659b58cf3b37bf": {
+      "author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

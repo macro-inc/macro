@@ -1,0 +1,25 @@
+packages/lexical-core/nodes/ConnectAppNode.ts
+  s_541f504a62fbac::t_74a108672e15b7 21-22
+docs/agent-guide/channels.md
+  s_541f504a62fbac::t_e8f9fdf67897b2 888
+docs/architecture/cursor-agent-transport.md
+  s_541f504a62fbac::t_74a108672e15b7 3-6
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_541f504a62fbac::t_e8f9fdf67897b2 891-892
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9dadca46dffbfa062911c681377a43118a68a22c",
+  "prompts": {},
+  "sessions": {
+    "s_541f504a62fbac": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "aede6b6d-dc18-4fb6-a5cd-276df1098b7e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

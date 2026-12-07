@@ -1,0 +1,27 @@
+infra/packages/shared/src/connector_grant_key.test.ts
+  s_cdfbf7eafda8de::t_846ee0e2207d00 112-114,134-138,144-146
+  s_cdfbf7eafda8de::t_3e122f1335eaed 1-111,115-133,139-143,147-240
+infra/packages/shared/src/connector_grant_key.ts
+  s_cdfbf7eafda8de::t_2005a546107407 1-171,177-270
+  s_cdfbf7eafda8de::t_846ee0e2207d00 172-176
+infra/package.json
+  s_cdfbf7eafda8de::t_846ee0e2207d00 17
+infra/packages/shared/src/index.ts
+  s_cdfbf7eafda8de::t_25bcc03382738e 77-82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e13709907935b0ecfe625e4cc78607db2ed167f9",
+  "prompts": {},
+  "sessions": {
+    "s_cdfbf7eafda8de": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7ace2366-374f-4fb9-9c22-1601077dfc93",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

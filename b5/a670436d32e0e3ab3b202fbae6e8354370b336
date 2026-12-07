@@ -1,0 +1,52 @@
+.github/services-config.json
+  s_d501de48706d50::t_8eaaaa36082c4a 76-86
+.github/workflows/deploy-service-generic.yml
+  s_8c0696bd26f944::t_9f38232cc1a729 18
+nix/cloud-storage.nix
+  s_e60935bebf9cd3::t_652339b7f4fe95 103-111,133,573-576
+  s_d501de48706d50::t_16b14f077e298d 577
+infra/stacks/doppler-projects/index.ts
+  s_f07a16199f7ebf::t_4b74ca8de7afb3 16
+tooling/xtask/crates/xtask_workflows/src/workflows/deploy_service_generic.rs
+  s_e60935bebf9cd3::t_652339b7f4fe95 18
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b5a670436d32e0e3ab3b202fbae6e8354370b336",
+  "prompts": {},
+  "sessions": {
+    "s_8c0696bd26f944": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5183c3b3-4885-4fbe-882d-25d7b1739ea3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_d501de48706d50": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f4058359-e40b-438b-bc91-4289e547b89d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e60935bebf9cd3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0c47e09d-e59b-4294-8420-b0bc0b3a510f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f07a16199f7ebf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "361b672c-61c9-4994-b05f-5498e08ef70f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

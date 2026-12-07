@@ -1,0 +1,26 @@
+docs/README.md
+  s_1448bfc0b2c3bd::t_9eeb717b3c8bbe 39-41
+crates/agent_egress/AGENTS.md
+  s_1448bfc0b2c3bd::t_903838a69c7fee 39-41
+crates/agent_code_mode/AGENTS.md
+  s_1448bfc0b2c3bd::t_357e3c6bb3c808 23-24,47-48
+  s_1448bfc0b2c3bd::t_9eeb717b3c8bbe 51
+docs/architecture/agent-permissions-gate.md
+  s_1448bfc0b2c3bd::t_cf0279965352cd 1-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2e0bf31c94b4d582c58a94361e39afeefd0db584",
+  "prompts": {},
+  "sessions": {
+    "s_1448bfc0b2c3bd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d3f61309-144f-43f0-bd29-b0dcaef686ce",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+crates/connectors/src/outbound/guarded_http/address_policy.rs
+  s_60e9f4e6a64a75::t_475e0b472016ea 1-2,4
+crates/public_address/src/lib.rs
+  s_60e9f4e6a64a75::t_475e0b472016ea 1-87
+crates/connectors/Cargo.toml
+  s_60e9f4e6a64a75::t_e7a2de69df8eea 32
+Cargo.toml
+  s_60e9f4e6a64a75::t_7a9e26f4f2daf7 174
+crates/public_address/Cargo.toml
+  s_60e9f4e6a64a75::t_475e0b472016ea 1-9
+Cargo.lock
+  s_60e9f4e6a64a75::t_e07859f519591f 5626,17593-17600
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a775d404eda08dd0e7d084a088ac15de1d1f0d28",
+  "prompts": {},
+  "sessions": {
+    "s_60e9f4e6a64a75": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5225136f-30cb-42b0-8a3d-c4613790face",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,44 @@
+apps/web/src/lib/i18n/locales/en/teammate-people.ts
+  s_48ddb7cd85570d::t_0c9339043c476f 128-129
+  s_48ddb7cd85570d::t_3acbd851c5b195 1-127,130-139
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_48ddb7cd85570d::t_d7775c5fa5d77e 162-169
+  s_48ddb7cd85570d::t_a9c9b8f16ff13f 161
+apps/web/src/features/teammate-sidebar/queries/people.ts
+  s_48ddb7cd85570d::t_2abd67619558a6 1,3-9,11-19,23-46,48-49,53-58,60,64-69,71,73-79,81
+  s_48ddb7cd85570d::t_a875c4dcaedb77 20-21
+  s_48ddb7cd85570d::t_b4d39b4e6daf63 72
+  s_48ddb7cd85570d::t_d30cfa529291e0 10,22
+  s_48ddb7cd85570d::t_d8efd608d7978a 2,47,52,59,63,70,80
+  s_48ddb7cd85570d::t_0c9339043c476f 50-51,61-62
+apps/web/src/features/teammate-sidebar/queries/keys.ts
+  s_48ddb7cd85570d::t_2abd67619558a6 1-7
+apps/web/src/lib/i18n/locales/en.ts
+  s_48ddb7cd85570d::t_3acbd851c5b195 67,145
+apps/web/src/vite-env.d.ts
+  s_48ddb7cd85570d::t_d7775c5fa5d77e 26
+apps/web/src/features/teammate-sidebar/queries/people-fixture.ts
+  s_48ddb7cd85570d::t_5e122ae1563b20 613-629
+  s_48ddb7cd85570d::t_e320673a1e1dfc 387,390-391,410-427,487,508,511-512,518,603
+  s_48ddb7cd85570d::t_5964a95a536aa9 1-39,46-75,106-118,124-141,171-196,228-249,257-260,263-277,299-311,315-324,347-373,381-386,388-389,392-409,428-476,485-486,488-507,509-510,513-517,519-602,604-612
+  s_48ddb7cd85570d::t_0c9339043c476f 40-45,76-105,119-123,142-170,197-227,250-256,261-262,278-298,312-314,325-346,374-380,477-484
+apps/web/src/features/teammate-sidebar/context/people-source.tsx
+  s_48ddb7cd85570d::t_48ab12e862aea7 1-83,89-111
+  s_48ddb7cd85570d::t_0c9339043c476f 84-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "e6c8864a9809fca912e08be2aa1792e291bfe0cf",
+  "prompts": {},
+  "sessions": {
+    "s_48ddb7cd85570d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2a7d35f9-21a9-4270-ba77-6f562f6ff173",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

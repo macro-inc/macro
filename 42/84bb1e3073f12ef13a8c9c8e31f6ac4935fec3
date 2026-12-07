@@ -1,0 +1,36 @@
+services/mcp_auth_proxy_service/templates/broker_page.css
+  s_73a509057e88e5::t_b849554a5880d9 1-42,49-53,57-80,83-89,92-105,109-116,120-123,127,131-137,139,141,145-150,152-161,163-164,166,168-173,176-178,180-204,208,210,214-217,219-223,228-232,235-244,248-251,262-276
+  s_73a509057e88e5::t_02682c8513dad3 277
+services/mcp_auth_proxy_service/AGENTS.md
+  s_73a509057e88e5::t_3649865292689a 26-28
+services/mcp_auth_proxy_service/templates/brand_mark.html
+  s_73a509057e88e5::t_40480c64df7582 1-7
+services/mcp_auth_proxy_service/templates/broker_font.css
+  s_73a509057e88e5::t_e2d2758fee685e 1-14
+services/mcp_auth_proxy_service/templates/consent.html
+  s_73a509057e88e5::t_8bd5b0a36ba21f 14-17
+services/mcp_auth_proxy_service/templates/consent_declined.html
+  s_73a509057e88e5::t_8628c6d270638c 9,14-18
+services/mcp_auth_proxy_service/templates/email_sign_in.html
+  s_73a509057e88e5::t_c81f956b981be5 15-19,38,42-46
+services/mcp_auth_proxy_service/templates/manual_delivery.html
+  s_73a509057e88e5::t_dccd91806b09a3 14-17
+services/mcp_auth_proxy_service/templates/sign_in_choice.html
+  s_73a509057e88e5::t_f21745c19439d9 14-18,24-43,45,57-62
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4284bb1e3073f12ef13a8c9c8e31f6ac4935fec3",
+  "prompts": {},
+  "sessions": {
+    "s_73a509057e88e5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "7f4f699e-9764-48f0-a57f-31f85c26c1ab",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

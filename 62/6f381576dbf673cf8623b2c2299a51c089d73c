@@ -1,0 +1,19 @@
+connect/docs/runbooks/monorepo-cutover.md
+  s_f0dc89bdfbdabc::t_2c1b8048b27b9e 22-28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "626f381576dbf673cf8623b2c2299a51c089d73c",
+  "prompts": {},
+  "sessions": {
+    "s_f0dc89bdfbdabc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "79acdf33-ffff-4e0e-a7ee-3c21e62c956e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

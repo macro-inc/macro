@@ -1,0 +1,21 @@
+connect/docs/monorepo.md
+  s_f0dc89bdfbdabc::t_9538755abca2d7 192-195,209-210
+  s_f0dc89bdfbdabc::t_9b071c33558ba7 128-135,150-165,188-190,198-199,211-214,223-228
+  s_f0dc89bdfbdabc::t_68faa29dcc9ed8 191
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "29127d48b25d9c4e4425f4230bdda12f2057f037",
+  "prompts": {},
+  "sessions": {
+    "s_f0dc89bdfbdabc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "79acdf33-ffff-4e0e-a7ee-3c21e62c956e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

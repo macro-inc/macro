@@ -1,0 +1,25 @@
+crates/task_templates/AGENTS.md
+  s_ef03634a04f7b6::t_b2ecbc3dc32564 20-21,27-29
+docs/guides/project-templates.md
+  s_ef03634a04f7b6::t_b2ecbc3dc32564 19-26
+docs/guides/task-templates.md
+  s_ef03634a04f7b6::t_b2ecbc3dc32564 8-10
+crates/project_templates/AGENTS.md
+  s_ef03634a04f7b6::t_45e3ec759b6efe 25-27
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "419ed11fd241c061aa0fe4cf594eb2ea308c9ae6",
+  "prompts": {},
+  "sessions": {
+    "s_ef03634a04f7b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2c8cb2d6-59e7-47a6-99dc-f49e22be669b",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

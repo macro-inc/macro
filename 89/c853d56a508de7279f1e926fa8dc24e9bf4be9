@@ -1,0 +1,85 @@
+crates/event_stream/src/domain/invalidations/test.rs
+  s_aa6f5e3d44bc1c::t_68fa6ac8d2ffcc 22,33-34,48,63,70,77,95,127,135
+crates/event_stream/src/metrics.rs
+  s_aa6f5e3d44bc1c::t_cf737070936584 13,16-17,38
+crates/event_stream/src/inbound/stream_consumer/test.rs
+  s_aa6f5e3d44bc1c::t_ab91bcc53472c8 2,4-16,20-27,29-31,33-37
+crates/event_stream/src/inbound/stream_consumer.rs
+  s_aa6f5e3d44bc1c::t_85e0b6611ab59b 1-30,34-204
+  s_aa6f5e3d44bc1c::t_3288e45185ccfa 31-33
+crates/event_stream/src/domain/stream/test/trace.rs
+  s_aa6f5e3d44bc1c::t_445d67342aeab6 43-45,65-67,70-74,76,80,134-135
+crates/event_stream/src/inbound/stream_router/test.rs
+  s_aa6f5e3d44bc1c::t_d8ca64363d134b 54,82,145-146,148-149,151,153
+crates/event_stream/src/domain/fan_out/test.rs
+  s_aa6f5e3d44bc1c::t_68fa6ac8d2ffcc 103,363,874,1277
+  s_aa6f5e3d44bc1c::t_3288e45185ccfa 5
+crates/event_stream/src/domain/invalidations.rs
+  s_aa6f5e3d44bc1c::t_c2bce718b0613f 3-4,204
+  s_aa6f5e3d44bc1c::t_68fa6ac8d2ffcc 9,11,26,35,52,67,77,97,107,116,127,151,164,170-186,206,208-234,240
+crates/event_stream/src/domain/registry.rs
+  s_aa6f5e3d44bc1c::t_0cb963deb8cae8 9,11,27-28,37,42-43,262
+crates/event_stream/src/lib.rs
+  s_aa6f5e3d44bc1c::t_cf737070936584 2-3,6-10
+crates/event_stream/src/domain/feed/test.rs
+  s_aa6f5e3d44bc1c::t_1ddeb6113a3046 1-110
+crates/event_stream/src/domain/stream/test.rs
+  s_aa6f5e3d44bc1c::t_10b9dd172df580 1-2,5,8,50,57,68,74-76,104,162,167,179,189,198,243,246,308,314,402-404,406,408-414,420,424-437,442-443
+  s_aa6f5e3d44bc1c::t_68fa6ac8d2ffcc 19,26-28
+crates/event_stream/src/topics/test.rs
+  s_aa6f5e3d44bc1c::t_5612b401d91817 37-38
+  s_aa6f5e3d44bc1c::t_dcac0ae53de9be 40,42,45
+crates/event_stream/src/domain/fan_out.rs
+  s_aa6f5e3d44bc1c::t_a4940439df6bce 1-2,4-5,9-12,20-22,24,28-38,40,44,52,64-70,74,78-79,83-85,88-90,92-94,106-118,122-127,132-135,148,180-184,192-193
+crates/event_stream/src/domain/models.rs
+  s_aa6f5e3d44bc1c::t_68fa6ac8d2ffcc 53,93,96
+  s_aa6f5e3d44bc1c::t_705d1281ec9c41 11-12,51-52,66,90-92,227,233-234,254-256,258-259,281,290-291
+crates/event_stream/src/domain/feed.rs
+  s_aa6f5e3d44bc1c::t_e644d8101a678c 1-181
+crates/event_stream/src/domain/stream/test/heartbeat.rs
+  s_aa6f5e3d44bc1c::t_445d67342aeab6 1,29,42,58,72,80
+crates/event_stream/src/domain/access.rs
+  s_aa6f5e3d44bc1c::t_b16c7c9aef612e 14
+crates/event_stream/src/domain/stream.rs
+  s_aa6f5e3d44bc1c::t_754702c9d17dc3 3-8,10-18,20-22,24-25,31-33,39,42-43,80-82,87-88,90-92,98,116,119,125,130,150,155,162,200-201,205-208,210-215,219,244,267-272,330,349,371-372,385-389,395,425-428,457,478-479,485-492,495,498-499,502-504,513,524,530,537-538,588,600,610,685,713-714
+  s_aa6f5e3d44bc1c::t_3288e45185ccfa 500
+crates/event_stream/src/inbound.rs
+  s_aa6f5e3d44bc1c::t_cf737070936584 1,3,5
+crates/event_stream/src/inbound/stream_router.rs
+  s_aa6f5e3d44bc1c::t_98a0da84bec5d9 21-25
+  s_aa6f5e3d44bc1c::t_f4a3e5ca806275 7-8,11-13,18,41,149-150,159-164,167,278-279,320,357,379
+  s_aa6f5e3d44bc1c::t_fa47a28f983f98 19-20
+crates/event_stream/src/domain/normalize.rs
+  s_aa6f5e3d44bc1c::t_b16c7c9aef612e 3
+  s_aa6f5e3d44bc1c::t_68fa6ac8d2ffcc 11,37,57
+crates/event_stream/src/domain.rs
+  s_aa6f5e3d44bc1c::t_cf737070936584 10,12-13
+services/document_storage_service/src/server.rs
+  s_aa6f5e3d44bc1c::t_db9f5edc92dc13 1273-1276,1296,1317,1321,1326,1328,1336,1340-1343
+crates/event_stream/src/domain/stream/test/resume.rs
+  s_aa6f5e3d44bc1c::t_68fa6ac8d2ffcc 26
+  s_aa6f5e3d44bc1c::t_812701c43df3c3 2-3,6,44,58,62,86,91,99-100,102,107-108,115-116,118,122,124,126-128,144-145,159,176,188-189,194,203,206
+crates/event_stream/src/domain/test_support.rs
+  s_aa6f5e3d44bc1c::t_3288e45185ccfa 411-412
+  s_aa6f5e3d44bc1c::t_a68274849e8267 4-5,8-9,12-13,16,419-420,434,446,450,460-461,547-550,553-563,565,567-568,571,574-578,581-583,588
+  s_aa6f5e3d44bc1c::t_68fa6ac8d2ffcc 501-503
+crates/event_stream/src/topics.rs
+  s_aa6f5e3d44bc1c::t_b16c7c9aef612e 4-7,104-105
+  s_aa6f5e3d44bc1c::t_68fa6ac8d2ffcc 75,106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "89c853d56a508de7279f1e926fa8dc24e9bf4be9",
+  "prompts": {},
+  "sessions": {
+    "s_aa6f5e3d44bc1c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1aad0216-f11d-4de4-b0ef-5cf16b6a0264",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+crates/agent_harness/src/domain/service/test/followers.rs
+  s_f52dea58dc7efa::t_6c9a7757db0f2b 111-112,115-128,130-143,145-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a8af06d40b421008f8aab671cd75a5a4d146b449",
+  "prompts": {},
+  "sessions": {
+    "s_f52dea58dc7efa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dd25ab81-823d-4e76-8f9c-977f09d34f17",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

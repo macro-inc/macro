@@ -1,0 +1,41 @@
+connect/tooling/AGENTS.md
+  s_e0f0703a357411::t_24a84e4b3e95cb 14
+connect/tooling/local.sh
+  s_e0f0703a357411::t_0c7b38d5de5c89 5,21,29,130
+connect/tooling/signup-check.test.ts
+  s_be904517fa7b0a::t_f569c07c308554 3,44-45,102-103,105-106
+connect/tooling/signup-check.ts
+  s_be904517fa7b0a::t_e1563b50ab2897 1-2,64,122,125,322
+docs/development/ci.md
+  s_be904517fa7b0a::t_fa8de6641ebe8a 267-268
+tooling/just/connect.just
+  s_be904517fa7b0a::t_be9f6d15a84edc 8
+tooling/xtask/crates/xtask_workflows/src/workflows/connect_tests.rs
+  s_e0f0703a357411::t_3ba79bcb7042b4 2-6,10-11,24,148
+tooling/xtask/crates/xtask_workflows/src/workflows/connect_tests/test.rs
+  s_be904517fa7b0a::t_cb579048accf98 62-63,66
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "34b9b91389f933d6adf317471d8307c3787f0018",
+  "prompts": {},
+  "sessions": {
+    "s_be904517fa7b0a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "920fb95a-0f01-4811-8def-4a16107d7371",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e0f0703a357411": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e09835cc-8af9-4a8b-a0da-bcff8124f958",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

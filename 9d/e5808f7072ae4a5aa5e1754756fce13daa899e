@@ -1,0 +1,32 @@
+packages/sdk/generated/storage/sdk.gen.ts
+  s_931fae5e9af16d::t_087ea72e00b167 5,771-779
+  s_931fae5e9af16d::t_59322f06c2bd27 780-781
+packages/sdk/generated/storage/index.ts
+  s_931fae5e9af16d::t_087ea72e00b167 4
+.sqlx/query-59b856b1677c0f9cd8c0159bdfa3dbce64708a9207c506a551a139427ee93494.json
+  s_931fae5e9af16d::t_06fbc7c8b3109f 1-40
+.sqlx/query-6970cde0edd6d2c850cb996ffe31e276a5857a1e345d966194fba07de8d373e4.json
+  s_931fae5e9af16d::t_b5f7fbdfe6f2a7 3,14
+.sqlx/query-8f8011a0a456cff46ca4327008a22d39bf751bdffaa7f3e86502669e06294ba0.json
+  s_931fae5e9af16d::t_054414a4979c62 1-17
+.sqlx/query-ea6e6f479bf04d953ee890ea817dace76e8ae5e1065492c7a2d3745b9655594d.json
+  s_931fae5e9af16d::t_ac4d915062f8cd 3,8-12,17,20-24,36-37,42
+.sqlx/query-ffbef56883e11717c1adcb46d54b97a03acf7bda3524ca9826b0b03a3fd5124f.json
+  s_931fae5e9af16d::t_0bc73b2c2d1abe 3,13-22,35-36,40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "9de5808f7072ae4a5aa5e1754756fce13daa899e",
+  "prompts": {},
+  "sessions": {
+    "s_931fae5e9af16d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0afa8e06-672e-4aa7-80f8-3618e4de7242",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

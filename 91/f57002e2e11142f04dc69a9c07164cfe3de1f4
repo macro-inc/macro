@@ -1,0 +1,22 @@
+crates/ai/primitives/agent_tools/src/connectors_config/test.rs
+  s_2a36ea8b498cdb::t_bc0246944ccb8c 144-148,155-164
+  s_2a36ea8b498cdb::t_0a688b4e11897e 165-167
+crates/ai/primitives/agent_tools/src/connectors_config.rs
+  s_2a36ea8b498cdb::t_bc0246944ccb8c 128-129,137-139
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "91f57002e2e11142f04dc69a9c07164cfe3de1f4",
+  "prompts": {},
+  "sessions": {
+    "s_2a36ea8b498cdb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1a6e314c-6fd1-47c0-b3bc-9a592d821127",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

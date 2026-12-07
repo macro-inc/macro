@@ -1,0 +1,22 @@
+apps/web/src/features/channel/Call/discussion/browser-test/call-thread.browser.e2e.ts
+  s_5d416f3bce2fe7::t_636954f05d6584 91-96,112-117,122,149-152,159-163,219,385-405
+  s_5d416f3bce2fe7::t_0c23215e2e0a55 406
+apps/web/src/features/channel/Channel/Channel.tsx
+  s_5d416f3bce2fe7::t_96fceb11fec6e5 436-444,446-455,457,459,462-465,467-469,474-480
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b6c02f88989b905ae680e67096e495955557c0e6",
+  "prompts": {},
+  "sessions": {
+    "s_5d416f3bce2fe7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2797ffc1-eb53-4e50-b65f-ab161644fbcd",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

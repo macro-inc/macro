@@ -1,0 +1,37 @@
+packages/model-engine/src/viewer/load/pipeline.ts
+  s_c332e0c98236d1::t_fc254e88bf035c 37,174,358-361
+packages/model-engine/src/viewer/render/contact-shadow.ts
+  s_c332e0c98236d1::t_ca6637dacb1cf5 176-191
+packages/model-engine/src/viewer/render/render-shell.ts
+  s_c332e0c98236d1::t_262da945ac5f72 140-147,235-236,268,327,435
+  s_c332e0c98236d1::t_ca6637dacb1cf5 80,82-83,169-170,219-234,237-245,374-378
+packages/model-engine/src/viewer/render/dispose.ts
+  s_c332e0c98236d1::t_c65a9587c38205 8-9,26,36-37,43
+packages/model-engine/src/viewer/render/accumulate.ts
+  s_c332e0c98236d1::t_d6b853e76ebd3f 186-190
+packages/model-engine/tests/load-skins.test.ts
+  s_c332e0c98236d1::t_e532831dcc44f5 67-70,87-91
+  s_c332e0c98236d1::t_96ff93e447d240 1-66,71-86,92-95
+packages/model-engine/src/viewer/load/skins.ts
+  s_c332e0c98236d1::t_5cd808c3513dbb 1-8,15-60
+  s_c332e0c98236d1::t_e532831dcc44f5 9-14
+packages/model-engine/src/viewer/render/frame-loop.ts
+  s_c332e0c98236d1::t_80e6483ec04ffd 68-70,101,116
+  s_c332e0c98236d1::t_d6b853e76ebd3f 59-60,96-100,102-104,113-115,117
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "af1d151122fcc816b95a701fa8921e94bb7a2c87",
+  "prompts": {},
+  "sessions": {
+    "s_c332e0c98236d1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "74f6c33c-6f60-4398-aa63-46936bb89b64",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,205 @@
+apps/web/src/features/block-md/component/InlineTaskProperties.test.tsx
+  s_e59b63420f6d1d::t_69981c62ea648d 348,363,379,393-395,427-431,681-682
+apps/web/src/features/block-md/component/InlineTaskProperties.tsx
+  s_e59b63420f6d1d::t_cbc5d37b3000cb 9,148-152,302-308
+apps/web/src/features/block-md/component/sidepanel/MarkdownSidePanelSections.tsx
+  s_e59b63420f6d1d::t_46c482704e476b 236
+apps/web/src/features/block-md/component/sidepanel/markdown-panel-rows.ts
+  s_e59b63420f6d1d::t_03d0acd24d91ec 3,23,39
+apps/web/src/features/block-md/util/taskComposerProperties.test.ts
+  s_e59b63420f6d1d::t_f5d8e28bb177d2 40,619-636
+apps/web/src/features/block-md/util/taskComposerProperties.ts
+  s_e59b63420f6d1d::t_74286d98195027 3,78-82,86-87,91-96,98-105
+apps/web/src/features/entity/extractors-property/index.ts
+  s_e59b63420f6d1d::t_3a47037f872db1 4-5
+apps/web/src/features/entity/extractors-property/property-helpers.ts
+  s_e59b63420f6d1d::t_76b0bed4e4e6e7 319-354
+apps/web/src/features/entity/index.ts
+  s_e59b63420f6d1d::t_c8d05297e49321 74
+apps/web/src/features/entity/utils/task-properties.ts
+  s_e59b63420f6d1d::t_fe155ef943ce09 118-123
+apps/web/src/features/next-soup/core/search-operator-filters.ts
+  s_e59b63420f6d1d::t_6d79ea1cef2d8f 4,584,661
+apps/web/src/features/next-soup/core/search-query.ts
+  s_e59b63420f6d1d::t_f09d453c3bc1b3 2,144
+apps/web/src/features/next-soup/filters/assignee-filter.test.ts
+  s_e59b63420f6d1d::t_d18bda75f56744 1-25
+apps/web/src/features/next-soup/filters/assignee-filter.ts
+  s_e59b63420f6d1d::t_b3294cffa4cec9 1-32
+apps/web/src/features/next-soup/filters/configs/task.ts
+  s_e59b63420f6d1d::t_6257155ed064a1 2,8,211-213,215,220-222
+apps/web/src/features/next-soup/soup-view/filters-bar/search/search-filters-state.ts
+  s_e59b63420f6d1d::t_fe914fe4bd1558 92-96
+apps/web/src/features/next-soup/soup-view/filters-bar/unified-filter-dropdown.tsx
+  s_e59b63420f6d1d::t_65a7d1ee62f214 3-4,33,682-683
+apps/web/src/features/next-soup/soup-view/filters-bar/use-filter-refinements.tsx
+  s_e59b63420f6d1d::t_fdf3e09c4c5ed8 8,193-194
+apps/web/src/features/next-soup/soup-view/group-options.ts
+  s_e59b63420f6d1d::t_ffa884c85c834a 72
+apps/web/src/features/next-soup/soup-view/views/tasks/TaskListHeader.tsx
+  s_e59b63420f6d1d::t_4c9d35d42bf0cc 5,35
+apps/web/src/features/next-soup/soup-view/views/tasks/list-property-value.css
+  s_e59b63420f6d1d::t_a5e32d69e28433 5,23
+apps/web/src/features/next-soup/soup-view/views/tasks/task-grid-template.ts
+  s_e59b63420f6d1d::t_91136de7a4b28e 36-44
+apps/web/src/features/next-soup/soup-view/views/tasks/task-group-header.tsx
+  s_e59b63420f6d1d::t_39fcff0c3a8227 4,11,36-50,80-87,119-125
+apps/web/src/features/project-templates/core/template.ts
+  s_e59b63420f6d1d::t_bbe3981d7be365 18-19
+apps/web/src/features/project-templates/queries/templates.ts
+  s_e59b63420f6d1d::t_b5ed6b4f8508df 157,375
+apps/web/src/features/project-templates/views/starter-tasks-editor.tsx
+  s_e59b63420f6d1d::t_46aaf74a8a80aa 3,201-210,242-248,264-271,275,415-421,445-446
+apps/web/src/features/projects/core/project-saved-view.ts
+  s_e59b63420f6d1d::t_d08b80cd61b773 18
+apps/web/src/features/projects/core/project.ts
+  s_e59b63420f6d1d::t_27bf871b8976a0 46-51
+apps/web/src/features/projects/primitives/project-collection.ts
+  s_e59b63420f6d1d::t_9586e800e2ee3e 14,28,35,179,181,184,203,207-211
+apps/web/src/features/projects/primitives/project-gantt-rows.ts
+  s_e59b63420f6d1d::t_f51df1f3f2b964 6,24-26,29,45,53-59
+apps/web/src/features/projects/project-collection-persistence.ts
+  s_e59b63420f6d1d::t_8c85a6344b027d 16
+apps/web/src/features/projects/project-row.tsx
+  s_e59b63420f6d1d::t_216ad88e5eb542 10,66-70
+apps/web/src/features/projects/queries/project-group-move.ts
+  s_e59b63420f6d1d::t_f64ffb4f05765f 14,18-35,46
+apps/web/src/features/projects/queries/project-properties.test.ts
+  s_e59b63420f6d1d::t_543401cc7f9af8 62,71
+apps/web/src/features/projects/queries/project-properties.ts
+  s_e59b63420f6d1d::t_291ea687bf8fb2 17,29
+apps/web/src/features/projects/views/create-project.test.tsx
+  s_e59b63420f6d1d::t_2ff793358a1279 42-44,300,340,379
+apps/web/src/features/projects/views/create-project.tsx
+  s_e59b63420f6d1d::t_dc28faa9363961 5-12,16-17,27,94-115,117-123,138-139,143,211-239,382-427,431-438
+apps/web/src/features/projects/views/mobile/project-row.tsx
+  s_e59b63420f6d1d::t_68590ea07c1a6d 26-30,104-126
+apps/web/src/features/projects/views/project-saved-views.tsx
+  s_e59b63420f6d1d::t_0b84e32be6e684 70
+apps/web/src/features/projects/views/projects-collection.tsx
+  s_e59b63420f6d1d::t_439d72fdad4468 226-228,242
+apps/web/src/features/projects/views/projects-filter-drawer.tsx
+  s_e59b63420f6d1d::t_918141469c9e0d 49-54
+apps/web/src/features/projects/views/projects-gantt.tsx
+  s_e59b63420f6d1d::t_5cbfdff895a31c 262-265,278-279
+apps/web/src/features/projects/views/shared/project-row-content.tsx
+  s_e59b63420f6d1d::t_972e9f6de72e23 30,39
+apps/web/src/features/projects/views/shared/project-summary.tsx
+  s_e59b63420f6d1d::t_cabb9cee7ce865 5,25-30,40-43,117
+apps/web/src/features/projects/views/shared/project-workspace-layout.test.tsx
+  s_e59b63420f6d1d::t_159f570fa1fdc7 144,154,159,163,166
+apps/web/src/features/projects/views/shared/project-workspace-layout.tsx
+  s_e59b63420f6d1d::t_1c00ac06e9df80 3-11,14,25,35,58-70,72-123,125-130
+apps/web/src/features/property/README.md
+  s_e59b63420f6d1d::t_d7a896429fca58 232,244-251
+apps/web/src/features/property/agent-field/AgentPill.tsx
+  s_e59b63420f6d1d::t_456bb35b7e36e8 1-66
+apps/web/src/features/property/agent-field/agent-field-context.tsx
+  s_e59b63420f6d1d::t_51c465085edcac 1-97
+apps/web/src/features/property/agent-field/agent-field.test.ts
+  s_e59b63420f6d1d::t_2ebf7b699623b9 1-127
+apps/web/src/features/property/agent-field/agent-field.ts
+  s_e59b63420f6d1d::t_b4d0948317ac90 1-92
+apps/web/src/features/property/agent-field/confirm-project-agent.tsx
+  s_e59b63420f6d1d::t_e4b669f512eace 1-52
+apps/web/src/features/property/component/PropertyValuePill.tsx
+  s_e59b63420f6d1d::t_ad057a1d4f8bab 5,132-146
+apps/web/src/features/property/editor/entity-property-editor.tsx
+  s_e59b63420f6d1d::t_7873219aaf107f 99-101,198,206
+apps/web/src/features/property/editors/popover/EntityEditor.test.tsx
+  s_e59b63420f6d1d::t_7dddf0aa7459ed 31,236-240,244-260,326-336,342-347,350,373,375-376,381,392,413-414,452-457,464,466-470,477,483,503-507,510,513-600,602-603,605-608,610-614,617,619-621,623,626,631-643,646,650-662,664,1347,1354,1358,1368,1371,1374
+apps/web/src/features/property/editors/popover/EntityEditor.tsx
+  s_e59b63420f6d1d::t_866cbec2286aeb 1,5,21,30-42,45,59-63,90-94,146,158,171,183,224-372,386-392,395,402,417,425,442-458,495-497,502-503,547-549,553,561,563-567,573,589,599,610,614-618,627
+apps/web/src/features/property/editors/selectors/PropertyEntityRow.tsx
+  s_e59b63420f6d1d::t_b44a0ce7417b40 54-55,143-147,158-159,173-175
+apps/web/src/features/property/editors/selectors/PropertyEntitySelector.tsx
+  s_e59b63420f6d1d::t_3b15620adbe4e2 3,20-21,49,553-558,590-597,604-605,829-879,945,950,952-953,989-1007
+apps/web/src/features/property/editors/selectors/assignee-options.test.ts
+  s_e59b63420f6d1d::t_6ff244381be89d 4,156-198
+apps/web/src/features/property/editors/selectors/assignee-options.ts
+  s_e59b63420f6d1d::t_df94007cc06918 127-150
+apps/web/src/features/property/editors/selectors/types.ts
+  s_e59b63420f6d1d::t_ef6bd56df62cd4 40-56,93-94
+apps/web/src/features/property/extractors/PropertyEmpty.tsx
+  s_e59b63420f6d1d::t_2aa98a5f366f01 5,51-53
+apps/web/src/features/property/side-panel/properties/EntityPropertiesSection.tsx
+  s_e59b63420f6d1d::t_d80a552ef0b115 797
+apps/web/src/features/soup/assignee-picker.tsx
+  s_e59b63420f6d1d::t_b60e359599498c 5,63,66,70-83
+apps/web/src/features/task-composer/property-defaults.ts
+  s_e59b63420f6d1d::t_000583ac85f1b7 4-7,14
+apps/web/src/features/tasks-view/AGENTS.md
+  s_e59b63420f6d1d::t_cff5b3ad24ac3d 23-24
+apps/web/src/features/tasks-view/components/task-board-property.tsx
+  s_e59b63420f6d1d::t_5799ae82b74800 65-66,103-104
+apps/web/src/features/tasks-view/components/task-list/TaskGridLayout.tsx
+  s_e59b63420f6d1d::t_beae1ae490a859 346
+apps/web/src/features/tasks-view/components/task-list/TaskGroupHeader.tsx
+  s_e59b63420f6d1d::t_5ff8e875f55aef 2,27,67-68,82-85,95-98,198-203
+apps/web/src/features/tasks-view/components/task-list/TaskListHeader.tsx
+  s_e59b63420f6d1d::t_93820476224984 9,116-123
+apps/web/src/features/tasks-view/components/task-list/task-grid-template.ts
+  s_e59b63420f6d1d::t_553fdfb06425d5 12,24,70-78,96,105,117
+apps/web/src/features/tasks-view/components/task-list/task-list.css
+  s_e59b63420f6d1d::t_fbaa0a99c848a1 5,15,56,66
+apps/web/src/features/tasks-view/constants.ts
+  s_e59b63420f6d1d::t_3e13d07423158f 86
+apps/web/src/features/tasks-view/core/task-board-optimism.ts
+  s_e59b63420f6d1d::t_4c225f8ef37213 48-49
+apps/web/src/features/tasks-view/core/task-board.ts
+  s_e59b63420f6d1d::t_7541b981ccab5d 9,20,33,47,81
+apps/web/src/features/tasks-view/filters/task-facets.ts
+  s_e59b63420f6d1d::t_f0bbde2464b352 1,16,99-112
+apps/web/src/features/tasks-view/filters/task-saved-view.ts
+  s_e59b63420f6d1d::t_6ce6ec28767c82 95
+apps/web/src/features/tasks-view/persistence.ts
+  s_e59b63420f6d1d::t_1cde334d78e398 27
+apps/web/src/features/tasks-view/queries/task-board.test.ts
+  s_e59b63420f6d1d::t_ddd2e46b5679d5 191-233,262-287
+apps/web/src/features/tasks-view/queries/task-board.ts
+  s_e59b63420f6d1d::t_7221123f1d9265 5,44,69,74,79,81-83,93-100,112-114,178,199,348-357
+apps/web/src/features/tasks-view/queries/task-query.ts
+  s_e59b63420f6d1d::t_e74b5182301432 117-121
+apps/web/src/features/tasks-view/queries/task-search.test.ts
+  s_e59b63420f6d1d::t_6e0f9b9282dd8d 81-99
+apps/web/src/features/tasks-view/queries/task-search.ts
+  s_e59b63420f6d1d::t_537266ac540fda 18,69-77,79-87,96-97
+apps/web/src/features/tasks-view/task-composer.ts
+  s_e59b63420f6d1d::t_46a72b01bb5d53 34
+apps/web/src/features/tasks-view/tasks-tab-search.ts
+  s_e59b63420f6d1d::t_9681c840a4b4b8 42
+apps/web/src/features/tasks-view/types.ts
+  s_e59b63420f6d1d::t_e7921a7cf7dff4 22
+apps/web/src/features/tasks-view/views/task-board-view.tsx
+  s_e59b63420f6d1d::t_187a1856d2970e 184-185,248,321-323,492-495
+apps/web/src/features/tasks-view/views/task-gantt-view.tsx
+  s_e59b63420f6d1d::t_aa97040f66bf10 323-328,347
+apps/web/src/lib/core/util/taskCreation.ts
+  s_e59b63420f6d1d::t_1dbff3f2ff2d78 1,32-34,37,41-49
+apps/web/src/lib/i18n/locales/en.ts
+  s_e59b63420f6d1d::t_e6b55803661923 6,97
+apps/web/src/lib/i18n/locales/en/agent-field.ts
+  s_e59b63420f6d1d::t_fca480dad786b7 1-25
+apps/web/src/lib/i18n/locales/en/view-menus.ts
+  s_e59b63420f6d1d::t_ae44ecef99a184 82,144
+apps/web/src/lib/queries/soup/grouped/api.ts
+  s_e59b63420f6d1d::t_acd212e949a8d1 130,155
+docs/agent-guide/tasks.md
+  s_e59b63420f6d1d::t_8e448ce5ed4cae 22-24,174-175,271,380-413
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5782bec11606db22a54bb765fcfd289ca80bab71",
+  "prompts": {},
+  "sessions": {
+    "s_e59b63420f6d1d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "535bd3c1-e2e4-4b7e-8423-53a90c4b797e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

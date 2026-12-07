@@ -1,0 +1,43 @@
+packages/starter-agent/test/__snapshots__/template.test.ts.snap
+  s_837822277ea56a::t_5501191f91b809 64-68,97-101
+packages/teammate/behavior/prompt/charter/trust.md
+  s_83b5591a003540::t_32382c6a879a74 12-16,45-49
+packages/teammate/behavior/prompt/test/__snapshots__/prompts.test.ts.snap
+  s_2a1e7bb130dfd2::t_7a15b31cc3694e 700-704,733-737
+packages/teammate/eval/fixtures/chat.ts
+  s_83b5591a003540::t_fa3f63f3fbcf70 445,448-449
+packages/teammate/eval/test/eval.test.ts
+  s_83b5591a003540::t_0489e45d122dad 403
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "66fb32d9f2a0e35fb140a40ea4dd63a2ea9d2091",
+  "prompts": {},
+  "sessions": {
+    "s_2a1e7bb130dfd2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "2d017431-8770-4407-8d25-b333c16361e8",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_837822277ea56a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d937bd05-6251-40c7-a9d1-a2c52274ad1d",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_83b5591a003540": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "29df5954-7565-4292-95b9-5b3d2dd535c9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

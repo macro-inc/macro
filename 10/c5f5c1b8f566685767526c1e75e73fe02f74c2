@@ -1,0 +1,23 @@
+crates/integrations/connectors/outbound/src/native/server_access.rs
+  s_8a39cd42b6c4d7::t_4b7fc660dd7800 112-115,120-137
+crates/integrations/connectors/outbound/src/native/server_access/test.rs
+  s_8a39cd42b6c4d7::t_210d5c0a6bcbf5 158-184
+crates/integrations/connectors/outbound/src/native/source.rs
+  s_8a39cd42b6c4d7::t_0df84ac17197ad 14,339-342
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "10c5f5c1b8f566685767526c1e75e73fe02f74c2",
+  "prompts": {},
+  "sessions": {
+    "s_8a39cd42b6c4d7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dc732c62-182b-4a0e-83f5-2133372102f6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

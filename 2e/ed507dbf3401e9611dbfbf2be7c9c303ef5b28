@@ -1,0 +1,19 @@
+connect/tooling/catalog-sync.ts
+  s_7387d53daca97e::t_ac3a85e56b5647 21-24,29-31,36-39,41-43,52,55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2eed507dbf3401e9611dbfbf2be7c9c303ef5b28",
+  "prompts": {},
+  "sessions": {
+    "s_7387d53daca97e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "506b497f-8d76-481e-a7a4-cc934c820bb4",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

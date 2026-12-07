@@ -1,0 +1,86 @@
+crates/integrations/connectors/outbound/src/github_link.rs
+  s_8a8b73a8233ad7::t_67a4d584f293db 345-348
+crates/ai/teammates/agent_egress/outbound/src/mcp_credentials/test.rs
+  s_8a8b73a8233ad7::t_cacb913175d1c0 370-382,385-404,410-425
+  s_8a8b73a8233ad7::t_33aba2a5a3a9df 383-384
+  s_bb55ed219b6f13::t_ca948a1ff2b993 405-409
+crates/integrations/connectors/outbound/src/native/source/test.rs
+  s_bb55ed219b6f13::t_ca948a1ff2b993 5,515-519
+crates/integrations/connectors/outbound/src/connector_service/test.rs
+  s_8a8b73a8233ad7::t_e8194aaf074a81 606-613,617-663,678-691
+  s_f2840e18cf3cd5::t_bc338accacfe9b 614-616
+  s_8a8b73a8233ad7::t_9d3a216ad8300a 591
+  s_bb55ed219b6f13::t_ca948a1ff2b993 597-603,664-677
+  s_8a8b73a8233ad7::t_6df1f40b0c2a1b 604-605
+crates/ai/teammates/agent_egress/outbound/Cargo.toml
+  s_bb55ed219b6f13::t_437f61261577fe 50
+  s_91ea37978eb92c::t_e87dd226e9cfb7 22
+crates/integrations/connectors/outbound/src/connector_service.rs
+  s_bb55ed219b6f13::t_ca948a1ff2b993 699-703
+  s_8a8b73a8233ad7::t_67a4d584f293db 42,580-581,708-709
+crates/integrations/connectors/outbound/src/fake/service_test.rs
+  s_bb55ed219b6f13::t_ca948a1ff2b993 8,438-441
+crates/importers/import/core/src/service/test/admission.rs
+  s_8a8b73a8233ad7::t_17ebb7b67b07fe 403-407
+crates/integrations/connectors/outbound/src/native/source.rs
+  s_8a8b73a8233ad7::t_67a4d584f293db 355-358
+crates/ai/teammates/agent_egress/outbound/src/mcp_credentials.rs
+  s_f2840e18cf3cd5::t_bc338accacfe9b 23,125,131-135,155,163,185-199,224,228
+crates/integrations/connectors/core/src/resolve/test.rs
+  s_8a8b73a8233ad7::t_67a4d584f293db 27-30
+crates/integrations/connectors/outbound/src/github_link/test.rs
+  s_bb55ed219b6f13::t_ca948a1ff2b993 8,147-152,194-199
+crates/integrations/connectors/core/src/service.rs
+  s_8a8b73a8233ad7::t_1507b427e4c728 58-59,63,686-690,694
+  s_8a8b73a8233ad7::t_67a4d584f293db 18
+crates/integrations/connectors/outbound/src/fake/source.rs
+  s_8a8b73a8233ad7::t_cacb913175d1c0 392-394,397,402-411
+  s_8a8b73a8233ad7::t_67a4d584f293db 395-396,398
+  s_bb55ed219b6f13::t_ca948a1ff2b993 413
+crates/integrations/connectors/core/src/ports.rs
+  s_bb55ed219b6f13::t_ca948a1ff2b993 14
+  s_8a8b73a8233ad7::t_1507b427e4c728 253-256
+crates/integrations/connectors/core/src/tokens.rs
+  s_8a8b73a8233ad7::t_1507b427e4c728 26-31,34-36,41-53
+  s_8a8b73a8233ad7::t_d1c473a2a46bcc 54-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "6cf2ab11b184f2cd422c16981215018ee7c18d7f",
+  "prompts": {},
+  "sessions": {
+    "s_8a8b73a8233ad7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8fdd3a31-31ce-4d8c-8c1f-b98f4f977c75",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_91ea37978eb92c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fd1d8a56-a63b-440c-8f81-ff8884a22fb6",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_bb55ed219b6f13": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dcd98ff6-ea5d-4911-a36e-c1329d5619e9",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f2840e18cf3cd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ab48ca1-2fb8-49ef-9d62-9db02dd396d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

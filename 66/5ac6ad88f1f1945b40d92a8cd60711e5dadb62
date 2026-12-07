@@ -1,0 +1,76 @@
+crates/connect_admin/src/inbound/admin/test.rs
+  s_e1fe8372b2cecb::t_6038e1d234fbcb 96-118,123-124
+  s_e1fe8372b2cecb::t_a3d59dded7f9d6 119-122
+crates/connect_admin/src/inbound/admin/projections/test.rs
+  s_e1fe8372b2cecb::t_6038e1d234fbcb 140-160
+crates/connect_server/src/admin_test.rs
+  s_e1fe8372b2cecb::t_a3d59dded7f9d6 1410
+  s_e1fe8372b2cecb::t_3886dfa4b8da72 1363-1409,1411-1425
+crates/connect_site/Cargo.toml
+  s_e1fe8372b2cecb::t_d9552c871c4191 22
+crates/connect_admin/Cargo.toml
+  s_e1fe8372b2cecb::t_d9552c871c4191 47-49
+crates/connect_site/src/render/catalog/test.rs
+  s_e1fe8372b2cecb::t_d9552c871c4191 134-136,143-156
+  s_e1fe8372b2cecb::t_a3d59dded7f9d6 137-142
+crates/connect_site/src/render/test.rs
+  s_e1fe8372b2cecb::t_d9552c871c4191 205-245
+Cargo.lock
+  s_e1fe8372b2cecb::t_42ddca18340ab2 5544,5808
+crates/connect_admin/snapshots/admin_code.snap
+  s_e1fe8372b2cecb::t_8475d1d0e1b87f 1-8
+crates/connect_admin/snapshots/admin_code_failed.snap
+  s_e1fe8372b2cecb::t_49bc85dddd8125 1-8
+crates/connect_admin/snapshots/admin_login.snap
+  s_e1fe8372b2cecb::t_145c3d53e1105a 1-8
+crates/connect_admin/snapshots/admin_page.snap
+  s_e1fe8372b2cecb::t_236cb00b7d3f74 1-8
+crates/connect_admin/snapshots/admin_projections_observed.snap
+  s_e1fe8372b2cecb::t_1c6f6de4eaa01f 1-26
+crates/connect_admin/snapshots/admin_projections_scenario.snap
+  s_e1fe8372b2cecb::t_873120634ecf4f 1-26
+crates/connect_admin/snapshots/admin_projections_thin.snap
+  s_e1fe8372b2cecb::t_63292fa8633638 1-26
+crates/connect_site/snapshots/bare.snap
+  s_e1fe8372b2cecb::t_ea894ae477c048 1-15
+crates/connect_site/snapshots/catalog.snap
+  s_e1fe8372b2cecb::t_bafd770101f554 1-28
+crates/connect_site/snapshots/connected.snap
+  s_e1fe8372b2cecb::t_c491cb22b18c7f 1-15
+crates/connect_site/snapshots/connected_failed.snap
+  s_e1fe8372b2cecb::t_021da0615094a1 1-15
+crates/connect_site/snapshots/connected_nothing.snap
+  s_e1fe8372b2cecb::t_37e6b78617afa5 1-15
+crates/connect_site/snapshots/home_closed.snap
+  s_e1fe8372b2cecb::t_6fd70153d88a3a 1-78
+crates/connect_site/snapshots/home_open.snap
+  s_e1fe8372b2cecb::t_7126674e260502 1-78
+crates/connect_site/snapshots/llms_closed.snap
+  s_e1fe8372b2cecb::t_8ad0cd1860efa1 1-86
+crates/connect_site/snapshots/llms_open.snap
+  s_e1fe8372b2cecb::t_1a4447c15872a9 1-118
+crates/connect_site/snapshots/onward.snap
+  s_e1fe8372b2cecb::t_27397bcde475bf 1-15
+crates/connect_site/snapshots/page.snap
+  s_e1fe8372b2cecb::t_a2ccfbbff2ad67 1-16
+crates/connect_site/snapshots/page_with_copy.snap
+  s_e1fe8372b2cecb::t_21780d0d0ce61c 1-16
+crates/connect_site/snapshots/prose.snap
+  s_e1fe8372b2cecb::t_b853b43870d767 1-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "665ac6ad88f1f1945b40d92a8cd60711e5dadb62",
+  "prompts": {},
+  "sessions": {
+    "s_e1fe8372b2cecb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "511356fa-f720-4bf0-bf2b-c00fd72a1981",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

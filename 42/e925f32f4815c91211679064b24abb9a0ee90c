@@ -1,0 +1,21 @@
+apps/web/src/lib/queries/soup/find.test.ts
+  s_0a899b04421f3d::t_cbfb1d6352592a 232-254
+apps/web/src/lib/queries/soup/find.ts
+  s_0a899b04421f3d::t_cbfb1d6352592a 44-49,283
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "42e925f32f4815c91211679064b24abb9a0ee90c",
+  "prompts": {},
+  "sessions": {
+    "s_0a899b04421f3d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "63ab50f3-1cd3-42f3-a67e-75a1b4839bf2",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

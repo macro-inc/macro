@@ -1,0 +1,25 @@
+crates/task_dedup/src/domain/budget.rs
+  s_dccfb89489780b::t_34ba21a2dba0da 46-57,61,69-74,108-109,115,121-124,131,134-145,151
+crates/task_dedup/src/domain/budget/test.rs
+  s_dccfb89489780b::t_3b3c5f788d7e42 48-69
+crates/task_dedup/src/domain/runner.rs
+  s_dccfb89489780b::t_776502ed54a1c2 37-38,51-59,334-338,346-348
+crates/task_dedup/src/domain/runner/test.rs
+  s_dccfb89489780b::t_1334b26cb294c3 238-269
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "409891d8bf5463a1f95dfb226c0d5cd3a30f07a9",
+  "prompts": {},
+  "sessions": {
+    "s_dccfb89489780b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5053a9cb-4b7b-4bb7-8e71-6053b7330396",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,45 @@
+crates/ai/cloud_agents/bots/outbound/src/pg_bots_repo/tests.rs
+  s_f2840e18cf3cd5::t_1f5f2b98cbb6ef 865
+crates/ai/cloud_agents/bots/core/src/service.rs
+  s_f2840e18cf3cd5::t_1f5f2b98cbb6ef 34,45,72-73,84,1091
+crates/ai/cloud_agents/bots/core/src/ports.rs
+  s_f2840e18cf3cd5::t_1f5f2b98cbb6ef 477
+crates/ai/cloud_agents/bots/inbound/src/toolset/types.rs
+  s_f2840e18cf3cd5::t_1f5f2b98cbb6ef 123,127
+crates/integrations/connectors/outbound/src/composition/test.rs
+  s_f2840e18cf3cd5::t_8754a904a480aa 81
+crates/ai/sessions/agent_harness/outbound/src/connected_apps/test.rs
+  s_f2840e18cf3cd5::t_1f5f2b98cbb6ef 17
+crates/ai/sessions/agent_session/core/src/model.rs
+  s_f2840e18cf3cd5::t_1f5f2b98cbb6ef 164
+crates/ai/routines/routines/core/src/lib.rs
+  s_f2840e18cf3cd5::t_1f5f2b98cbb6ef 206,210
+crates/ai/sessions/agent_harness/core/src/model.rs
+  s_f2840e18cf3cd5::t_1f5f2b98cbb6ef 416
+crates/ai/cloud_agents/bots/inbound/src/toolset/configure_agent.rs
+  s_f2840e18cf3cd5::t_1f5f2b98cbb6ef 114
+crates/ai/code_mode/system_skills/src/configure_agent.rs
+  s_f2840e18cf3cd5::t_d4c9eaa968c397 34
+crates/ai/cloud_agents/bots/core/src/models.rs
+  s_f2840e18cf3cd5::t_1f5f2b98cbb6ef 250,295,301
+crates/ai/sessions/agent_harness/inbound/src/app_connections.rs
+  s_f2840e18cf3cd5::t_1f5f2b98cbb6ef 38
+crates/integrations/connectors/outbound/src/overlays/test.rs
+  s_f2840e18cf3cd5::t_8754a904a480aa 22,98,118-119,121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "8ce24655fb1e6833c87224e4fd8ddde21199ac57",
+  "prompts": {},
+  "sessions": {
+    "s_f2840e18cf3cd5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "1ab48ca1-2fb8-49ef-9d62-9db02dd396d1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

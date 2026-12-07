@@ -1,0 +1,88 @@
+crates/import_fusion/src/outbound/client/test.rs
+  s_2999901123a953::t_f7287a6b9090ad 1-405,407
+  s_2999901123a953::t_30c82d180287ad 406
+  s_2999901123a953::t_cf4711bfddc8e5 408-410
+crates/import_fusion/src/outbound/client/wire/test.rs
+  s_2999901123a953::t_e0043038f9e1ee 1-278
+  s_2999901123a953::t_d93a0639f1b2ce 279-281
+crates/import_fusion/AGENTS.md
+  s_2999901123a953::t_ca221c84a5a3aa 7-34,39-94
+crates/import_fusion/src/outbound/client/wire.rs
+  s_2999901123a953::t_e241c7daff9047 1-286
+crates/import_fusion/src/outbound/client/test/download.rs
+  s_2999901123a953::t_0e276933b19c7b 1-286
+  s_2999901123a953::t_acc1470240b5ea 287-289
+crates/import_fusion/src/outbound/client/test/failures.rs
+  s_2999901123a953::t_bdf9ec0a0e89a3 1-264
+crates/import_fusion/src/outbound/client.rs
+  s_2999901123a953::t_cccd65cf8258c4 1-553
+  s_2999901123a953::t_578ba2f6ccdd26 554-555
+crates/import_fusion/src/outbound.rs
+  s_2999901123a953::t_7b0d583a8ef457 3-7
+crates/import_fusion/src/outbound/client/fixtures/README.md
+  s_ef596909423db9::t_fab05718689de7 1-25
+crates/import_fusion/src/outbound/client/fixtures/contents_empty.json
+  s_ef596909423db9::t_af105a2802796b 1-14
+crates/import_fusion/src/outbound/client/fixtures/contents_sub.json
+  s_ef596909423db9::t_fa475118dad35a 1-265
+crates/import_fusion/src/outbound/client/fixtures/contents_top_page_0.json
+  s_ef596909423db9::t_d1fb28298a6cba 1-202
+crates/import_fusion/src/outbound/client/fixtures/contents_top_page_1.json
+  s_ef596909423db9::t_05d8095b3ff68f 1-380
+crates/import_fusion/src/outbound/client/fixtures/error.json
+  s_ef596909423db9::t_3f087018ba756b 1-14
+crates/import_fusion/src/outbound/client/fixtures/projects_page_1.json
+  s_1ca10a523b18cd::t_306ee1b1e0d5c3 1-62
+crates/import_fusion/src/outbound/client/fixtures/projects_page_2.json
+  s_9e1901944bc97e::t_84a40b8bc8a323 1-55
+crates/import_fusion/src/outbound/client/fixtures/signeds3download_chunked.json
+  s_ef596909423db9::t_ed2cf250c4a3b8 1-12
+crates/import_fusion/src/outbound/client/fixtures/signeds3download_complete.json
+  s_ef596909423db9::t_0b48dd1daba94b 1-10
+crates/import_fusion/src/outbound/client/fixtures/top_folders_empty.json
+  s_9e1901944bc97e::t_1b5a2219fd99f2 1-11
+crates/import_fusion/src/outbound/client/fixtures/hubs.json
+  s_2999901123a953::t_40b289987c7d94 1-42
+crates/import_fusion/src/outbound/client/fixtures/top_folders.json
+  s_2999901123a953::t_f0080eaf653918 1-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "64098744ef36d115830161bbe71975e44f3d9606",
+  "prompts": {},
+  "sessions": {
+    "s_1ca10a523b18cd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "08628e1a-9935-47cf-97eb-862fcb753364",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_2999901123a953": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c6dc5980-10c5-441f-bff7-600c6e324a84",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_9e1901944bc97e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "801120d2-756f-4afe-901a-ab8f06dd802e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ef596909423db9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "57f290d7-44aa-4f09-ac64-5a605b2eabdc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

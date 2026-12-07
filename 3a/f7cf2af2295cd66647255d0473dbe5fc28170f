@@ -1,0 +1,49 @@
+infra/stacks/monitoring/routing.test.ts
+  s_35afbdf3ac3aaf::t_a895edee6b77ef 185-208,588-625
+  s_11112ef997af3e::t_37eb16b9e86176 626
+infra/stacks/monitoring/index.ts
+  s_35afbdf3ac3aaf::t_a895edee6b77ef 28,54,62
+infra/stacks/monitoring/README.md
+  s_35afbdf3ac3aaf::t_a895edee6b77ef 10,48-49,55,252-263
+  s_11112ef997af3e::t_6fdeba51602b3a 264
+services/connector_service/README.md
+  s_35afbdf3ac3aaf::t_a895edee6b77ef 29-30,33-39,79-82
+services/connector_service/local/run.sh
+  s_35afbdf3ac3aaf::t_a895edee6b77ef 117-120,122-126,219-220,248,250-254,259-261,271-272,274-275,308-316
+infra/stacks/monitoring/dashboards/connector-service.ts
+  s_8c0696bd26f944::t_3cfcd90b55d9d9 1-509
+infra/stacks/monitoring/monitors/connector-service.ts
+  s_8c0696bd26f944::t_5c9a2a901e7512 1-72
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "3af7cf2af2295cd66647255d0473dbe5fc28170f",
+  "prompts": {},
+  "sessions": {
+    "s_11112ef997af3e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "08fa7d85-fb56-4882-ac40-f7c8a9fa589c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_35afbdf3ac3aaf": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8f3d4ff8-da4e-4e2d-831d-f239a5a385cf",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_8c0696bd26f944": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5183c3b3-4885-4fbe-882d-25d7b1739ea3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

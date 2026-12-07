@@ -1,0 +1,50 @@
+crates/call/src/domain/service.rs
+  s_931fae5e9af16d::t_2d1b035a75b700 1023-1024
+  s_931fae5e9af16d::t_0b652faa8cd920 2038-2046
+  s_931fae5e9af16d::t_0bc727bb3c5700 1025-1026
+crates/call/src/outbound/pg_call_repo.rs
+  s_931fae5e9af16d::t_b6ebb024db748f 41-42,459-466
+  s_931fae5e9af16d::t_7d3441daa283c4 43-44,458
+services/call_recording_preview_service/src/db.rs
+  s_931fae5e9af16d::t_b6ebb024db748f 44-45,49-50
+crates/call/src/domain/service/test/recording.rs
+  s_931fae5e9af16d::t_989eb1acc0d80e 3-5,1502,1749-1757,1760-1763,1768,1772-1781,2027,2031,2047-2048,2072,2081,2171-2172
+  s_931fae5e9af16d::t_c7da50530e5445 1890,1937
+  s_931fae5e9af16d::t_4b82e8de674b52 2140-2170
+crates/call/src/inbound/stale_call_sweeper.rs
+  s_931fae5e9af16d::t_37b33cb68baaa4 1-3,22-23
+crates/call/src/outbound/pg_call_repo/recording.rs
+  s_931fae5e9af16d::t_b6ebb024db748f 112-113,123,162,176,178-185,189,192,194,198-208,210-244,415,419-420,422,440-445
+  s_931fae5e9af16d::t_54fb6a5a6208f4 177,187,209
+crates/call/src/domain/service/recording.rs
+  s_931fae5e9af16d::t_f4c7bed7f760da 369-376
+  s_931fae5e9af16d::t_0b652faa8cd920 11,345,383-384,388-389,391-415,657-723
+  s_931fae5e9af16d::t_52762a4097f9fc 386,724-725
+crates/call/src/outbound/pg_call_repo/recording/test.rs
+  s_931fae5e9af16d::t_ea8d0fe43a55f6 14,454,705-717,719-721,742-744,749-751,803-810,812-817,821-827,829-830
+  s_931fae5e9af16d::t_392a130f89c939 13
+crates/macro_db_client/migrations/20261203233130_call_recording_discard.sql
+  s_931fae5e9af16d::t_732ba3da29c1ff 15-28
+crates/call/src/domain/models.rs
+  s_931fae5e9af16d::t_fe1d32a5ad30a3 311-313,323-340,344,348-350
+crates/call/src/domain/ports.rs
+  s_931fae5e9af16d::t_35465c8756f8fd 38-43,249-262
+  s_931fae5e9af16d::t_37b33cb68baaa4 1199-1200,1202-1203
+  s_931fae5e9af16d::t_eec70b48555deb 263,1201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "23a960d8cfd029bd9845ead8c3e638682db552e6",
+  "prompts": {},
+  "sessions": {
+    "s_931fae5e9af16d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0afa8e06-672e-4aa7-80f8-3618e4de7242",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

@@ -1,0 +1,75 @@
+apps/web/src/features/teammate-sidebar/views/panes/person-view.tsx
+  s_a051f8b1076a2c::t_8286427d1a2a8c 160,259,269-301,306,318-320,333-338,343-347,351,355-361,363-387,389-390,393-420
+  s_a051f8b1076a2c::t_a0e4029b0a5191 2,34,45,47,49-55,69,75-82,173-174,224
+  s_a051f8b1076a2c::t_0d7b79422af846 362
+  s_a051f8b1076a2c::t_5ccedbe851b831 83
+apps/web/src/features/teammate-sidebar/browser-test/people-fixture.ts
+  s_a051f8b1076a2c::t_0d7b79422af846 466,525-526
+  s_a051f8b1076a2c::t_4c391dc95a878c 1-465,467-520,524,527-553
+  s_a051f8b1076a2c::t_36f3b5d4b520a6 521-523
+apps/web/src/features/teammate-sidebar/views/panes/people-not-ready.tsx
+  s_a051f8b1076a2c::t_7ad5e72a075fad 1-42
+apps/web/src/features/teammate-sidebar/browser-test/sidebar.browser.e2e.ts
+  s_a051f8b1076a2c::t_104d8be2fb2edc 707,748,751,753,767,774-776,824-869,873-877
+  s_a051f8b1076a2c::t_0d7b79422af846 708-709,870-872
+apps/web/src/features/teammate-sidebar/queries/people.ts
+  s_a051f8b1076a2c::t_96ba1b27bfb104 1-2,7-20,23,30-31,35-36
+apps/web/src/features/teammate-sidebar/context/people-source.tsx
+  s_a051f8b1076a2c::t_2e5e0e4bdbf750 1-2,5,7,13-16,21,23,25-27,50-63,67-68,71-73
+apps/web/src/lib/i18n/locales/en/teammate-people.ts
+  s_a051f8b1076a2c::t_7b386580ae9f9e 15-20,72-74,80,98
+apps/web/src/features/teammate-sidebar/browser-test/vite.config.ts
+  s_a051f8b1076a2c::t_0d7b79422af846 33-35
+apps/web/src/features/teammate-sidebar/queries/harness-people-source.ts
+  s_a051f8b1076a2c::t_36f3b5d4b520a6 13,150
+  s_a051f8b1076a2c::t_c44219048d0864 1-12,14-22,24-149,151-183
+  s_a051f8b1076a2c::t_bd2e7523701016 23
+apps/web/src/features/teammate-sidebar/browser-test/sidebar.tsx
+  s_a051f8b1076a2c::t_048be2840c293a 71
+apps/web/src/features/teammate-sidebar/components/people-labels.ts
+  s_a051f8b1076a2c::t_e4858a49ba18ae 7,40,58
+apps/web/src/features/teammate-sidebar/components/people-parts.tsx
+  s_a051f8b1076a2c::t_7b386580ae9f9e 17,21
+  s_a051f8b1076a2c::t_e4858a49ba18ae 179,186,194,217-222,269
+apps/web/src/features/teammate-sidebar/queries/harness-people-source.test.ts
+  s_a051f8b1076a2c::t_0d7b79422af846 161-163
+  s_a051f8b1076a2c::t_576ce104b54126 112-116
+  s_a051f8b1076a2c::t_de125c666f0a63 1-111,117-160,164-178
+apps/web/src/features/teammate-sidebar/views/shared/teammate-sidebar-body.tsx
+  s_a051f8b1076a2c::t_ab30652f7e16d9 9,11,13,56-58,183-184,186-194,199-203,259,289-296
+  s_a051f8b1076a2c::t_a72ed04d460f4c 195-198
+apps/web/src/features/teammate-sidebar/core/people.ts
+  s_a051f8b1076a2c::t_26855e3216689b 8-10,23-26,28-48,51-57,130-131,150-151
+apps/web/src/features/teammate-sidebar/core/people.test.ts
+  s_a051f8b1076a2c::t_52144d90940f8e 7-8,27,36,38,62-64,69-77
+docs/agent-guide/channels.md
+  s_a051f8b1076a2c::t_8c0c5a2e7c3b84 178-179,210-222
+apps/web/src/features/teammate-sidebar/browser-test/stubs/harness-people-source.ts
+  s_a051f8b1076a2c::t_4c391dc95a878c 1-28
+apps/web/src/features/teammate-sidebar/browser-test/stubs/display-name.ts
+  s_a051f8b1076a2c::t_4c391dc95a878c 8-12
+apps/web/src/lib/core/constant/featureFlags.ts
+  s_a051f8b1076a2c::t_8a95b6776f2dc3 162-164,166-167,169-170
+apps/web/src/features/teammate-sidebar/views/panes/people-pane.tsx
+  s_a051f8b1076a2c::t_0d7b79422af846 73-75
+  s_a051f8b1076a2c::t_e4858a49ba18ae 4,110-116
+  s_a051f8b1076a2c::t_96a88d9076cfb0 2-3,5-7,11-12,29,44-46,50-51,55,67-70,80-81,91-96,105,129,131,133-139,147,153-160
+  s_a051f8b1076a2c::t_7ad5e72a075fad 32,71-72,76-79
+  s_a051f8b1076a2c::t_ab517f4258f8ab 161
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "d9fa701a4d04568757ed8ebad5ba1573c9062646",
+  "prompts": {},
+  "sessions": {
+    "s_a051f8b1076a2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "506661fb-151b-4ce9-97a1-3af26c622e11",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

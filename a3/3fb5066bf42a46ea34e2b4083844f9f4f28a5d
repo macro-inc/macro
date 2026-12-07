@@ -1,0 +1,21 @@
+crates/coding_agent_worker/src/bot/scaffold.rs
+  s_7b6123e8334748::t_bd01b2e5054cfa 80-82
+crates/coding_agent_worker/src/bot/scaffold/test.rs
+  s_7b6123e8334748::t_bd01b2e5054cfa 59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "a33fb5066bf42a46ea34e2b4083844f9f4f28a5d",
+  "prompts": {},
+  "sessions": {
+    "s_7b6123e8334748": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "79a55c98-5d6a-473e-8416-f08c6882d92a",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
