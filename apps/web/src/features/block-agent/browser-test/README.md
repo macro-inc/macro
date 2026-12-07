@@ -1,6 +1,6 @@
 # Agent session browser checks
 
-Run the existing notification, mention, transcript, queued-message, activity,
+Run the existing notification, Cursor task report, mention, transcript, queued-message, activity,
 subagent, channel reply and session composer checks with:
 
 ```sh
@@ -24,6 +24,10 @@ code-execution requests from the replay. `?speed=` divides every delay, and
 `activity.browser.e2e.ts` checks that the run shows one live line and never
 opens on its own, never says a step failed, then settles to **Used 74 tools**
 with its failed rows marked only in `data-tool-status`.
+
+`cursor-task.html` renders the prompt Cursor writes when a subagent finishes, in
+the run it starts itself; `cursor-task.browser.e2e.ts` checks that it reads as
+one task row and never as the viewer's prompt bubble.
 
 `channel-reply.html` renders a channel agent reply's sealed run with a failed
 and an interrupted step; `channel-reply.browser.e2e.ts` checks that its summary
