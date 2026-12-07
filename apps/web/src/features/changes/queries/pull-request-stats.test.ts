@@ -96,6 +96,23 @@ describe('GitHub PR statistics', () => {
     );
   });
 
+  it('reports GitHub state of the PR, and none it does not know', async () => {
+    for (const status of ['open', 'merged', 'closed'] as const) {
+      enrich.mockResolvedValue(
+        ok({ pullRequests: [{ ...reference, status }] })
+      );
+      expect(
+        (await pullRequestStatsQueryOptions(reference.url).queryFn())?.state
+      ).toBe(status);
+    }
+    enrich.mockResolvedValue(
+      ok({ pullRequests: [{ ...reference, status: null }] })
+    );
+    expect(
+      (await pullRequestStatsQueryOptions(reference.url).queryFn())?.state
+    ).toBeUndefined();
+  });
+
   it('preserves the PR title when GitHub totals are unavailable', async () => {
     enrich.mockResolvedValue(
       ok({ pullRequests: [{ ...reference, name: 'PR title' }] })

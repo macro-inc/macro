@@ -8,6 +8,7 @@ import {
   prHtmlUrl,
   toGithubKey,
 } from '../../block-pr/util/prKey';
+import { parsePullRequestState } from '../core/pull-request';
 import { changesKeys } from './keys';
 
 export function pullRequestStatsQueryOptions(
@@ -43,6 +44,7 @@ export function pullRequestStatsQueryOptions(
       // A title can be known even when GitHub totals are unavailable.
       return {
         title: pr.name ?? undefined,
+        state: parsePullRequestState(pr.status),
         counts:
           pr.additions != null && pr.deletions != null
             ? { additions: pr.additions, deletions: pr.deletions }
