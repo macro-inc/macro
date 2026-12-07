@@ -7,7 +7,7 @@ export const SCENARIO = {
   historyMessagesPerChannel: 600,
   /** Messages per second the second user posts into each busy channel. */
   postsPerSecondPerChannel: 2,
-  /** A new prompt on each chat this often; replies stream for ~12 s. */
+  /** A new prompt on each agent session this often; replies stream ~12 s. */
   chatPromptEveryMs: 30_000,
   replyChunks: 120,
   replyChunkIntervalMs: 100,
@@ -17,10 +17,9 @@ export const SCENARIO = {
 } as const;
 
 const SCRIPT_NAME = 'desktop-tabs-bench-long-reply';
-const MODEL = 'google/gemini-4-hydrogen';
 
 export type TabEntity = {
-  kind: 'channel' | 'chat' | 'md';
+  kind: 'channel' | 'agent' | 'md';
   id: string;
   name: string;
   /** Text only this tab's content shows; how a switch is seen as painted. */
@@ -239,14 +238,19 @@ export async function seed(
     const id = await createChannel(stack, user, collaborator, name);
     channels.push(tab('channel', id, name, `bench-marker-channel-${number}`));
   }
+  // Agent sessions (what the app's AI conversations are now), each opened
+  // with a first prompt, so it opens on a long reply.
   const chats: TabEntity[] = [];
   for (const number of [1, 2]) {
-    const name = `Bench chat ${number}`;
-    const chat = await stack.call<{ id: string }>('POST', '/cognition/chats', {
-      token: user.token,
-      body: { name, projectId: null },
-    });
-    chats.push(tab('chat', chat.id, name, `bench-marker-chat-${number}`));
+    const marker = `bench-marker-chat-${number}`;
+    const created = await stack.call<{ session: { id: string } }>(
+      'POST',
+      '/agent-harness/agent-sessions',
+      { token: user.token, body: { prompt: chatPrompt(marker, 0) } }
+    );
+    chats.push(
+      tab('agent', created.session.id, `Bench agent ${number}`, marker)
+    );
   }
 
   // History: most from the collaborator, every fifth from the user.
@@ -265,9 +269,6 @@ export async function seed(
     );
     log(`${channel.name}: ${indexes.length} history messages`);
   }
-
-  // One finished exchange per chat, so each opens on a long reply.
-  for (const chat of chats) await promptChat(stack, user, chat, 0);
 
   const extraTabs: TabEntity[] = [];
   for (const number of [1, 2]) {
@@ -297,19 +298,19 @@ export async function seed(
   };
 }
 
+function chatPrompt(marker: string, turn: number): string {
+  return `${marker} turn ${turn}: write the long report again. [[script:${SCRIPT_NAME}]]`;
+}
+
 async function promptChat(
   stack: Stack,
   user: Session,
   chat: TabEntity,
   turn: number
 ) {
-  await stack.call('POST', '/cognition/stream/chat/message', {
+  await stack.call('POST', `/agent-harness/agent-sessions/${chat.id}/control`, {
     token: user.token,
-    body: {
-      chat_id: chat.id,
-      content: `${chat.marker} turn ${turn}: write the long report again. [[script:${SCRIPT_NAME}]]`,
-      model: MODEL,
-    },
+    body: { type: 'prompt', prompt: chatPrompt(chat.marker, turn) },
   });
 }
 
@@ -353,7 +354,7 @@ export class BackgroundLoad {
   start() {
     const { tabs, user, collaborator } = this.seeded;
     const channels = tabs.filter((entity) => entity.kind === 'channel');
-    const chats = tabs.filter((entity) => entity.kind === 'chat');
+    const chats = tabs.filter((entity) => entity.kind === 'agent');
     const largeDoc = tabs.find(
       (entity) => entity.marker === 'bench-marker-doc-large'
     );
