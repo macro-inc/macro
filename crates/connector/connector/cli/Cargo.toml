@@ -4,6 +4,37 @@ name = "connector_cli"
 publish = false
 version = "0.1.0"
 
+[[bin]]
+name = "connector-migrate"
+path = "src/main.rs"
+
 [dependencies]
+async-trait = { workspace = true }
+chrono = { workspace = true }
+clap = { workspace = true, features = ["derive"] }
 connector_core = { workspace = true }
+connector_defs = { workspace = true }
+connector_outbound = { workspace = true }
+macro_aws_config = { workspace = true }
+macro_entrypoint = { workspace = true }
+macro_env_var = { workspace = true }
+macro_kms = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tracing = { workspace = true }
+url = { workspace = true }
+uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+
+[dev-dependencies]
+aes-gcm = { workspace = true }
+base64 = { workspace = true }
+connector_testkit = { workspace = true }
+http = { workspace = true }
+macro_kms = { workspace = true, features = ["fake"] }

@@ -332,6 +332,74 @@ async fn dcr_client_secrets_are_sealed_and_bound_to_their_client(pool: PgPool) {
     assert_eq!(first_back.secret, first.secret);
 }
 
+#[sqlx::test(migrator = "super::MIGRATOR")]
+async fn add_replaced_never_changes_the_current_client(pool: PgPool) {
+    let registry = PgClientRegistry::new(pool, sealer());
+    let issuer = Url::parse("https://auth.example.com").expect("a URL");
+    let client = |id: &str, secret: Option<&str>, auth| OAuthClient {
+        id: ClientId(id.into()),
+        secret: secret.map(|s| Secret(s.into())),
+        auth,
+    };
+
+    // At an issuer with no client, it stays without a current one.
+    let old = client("old-1", Some("old-secret-1"), ClientAuth::Post);
+    registry
+        .add_replaced(&issuer, old.clone())
+        .await
+        .expect("add");
+    assert!(registry.current(&issuer).await.expect("current").is_none());
+    let back = registry
+        .get(&issuer, &old.id)
+        .await
+        .expect("get")
+        .expect("stored");
+    assert_eq!(
+        (back.secret, back.auth),
+        (old.secret.clone(), ClientAuth::Post)
+    );
+
+    // A first client still wins `put_if_absent`, and later adds leave it current.
+    let current = client("current", Some("current-secret"), ClientAuth::Basic);
+    let won = registry
+        .put_if_absent(&issuer, current.clone())
+        .await
+        .expect("put");
+    assert_eq!(won.id, current.id);
+    let public = client("old-2", None, ClientAuth::None);
+    registry
+        .add_replaced(&issuer, public.clone())
+        .await
+        .expect("add");
+    let now = registry
+        .current(&issuer)
+        .await
+        .expect("current")
+        .expect("one");
+    assert_eq!(now.id, current.id);
+    let back = registry
+        .get(&issuer, &public.id)
+        .await
+        .expect("get")
+        .expect("stored");
+    assert_eq!((back.secret, back.auth), (None, ClientAuth::None));
+
+    // Adding the current client's ID again changes nothing about it.
+    registry
+        .add_replaced(&issuer, client("current", Some("other"), ClientAuth::Post))
+        .await
+        .expect("add");
+    let now = registry
+        .current(&issuer)
+        .await
+        .expect("current")
+        .expect("one");
+    assert_eq!(
+        (now.id, now.secret, now.auth),
+        (current.id, current.secret, ClientAuth::Basic)
+    );
+}
+
 // ---------- The lock across connections ----------
 
 /// Two pools stand in for two instances of the service.

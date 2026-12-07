@@ -7649,7 +7649,31 @@ dependencies = [
 name = "connector_cli"
 version = "0.1.0"
 dependencies = [
+ "aes-gcm 0.10.3",
+ "async-trait",
+ "base64 0.22.1",
+ "chrono",
+ "clap",
  "connector_core",
+ "connector_defs",
+ "connector_outbound",
+ "connector_testkit",
+ "http 1.4.0",
+ "macro_aws_config",
+ "macro_entrypoint",
+ "macro_env_var",
+ "macro_kms",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "url",
+ "uuid",
  "workspace-hack",
 ]
 
