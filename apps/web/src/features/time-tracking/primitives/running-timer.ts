@@ -1,3 +1,4 @@
+import { usePaneLive } from '@components/app/split-layout/pane-activity';
 import {
   createBrowserOfflineSignal,
   deviceLooksOffline,
@@ -99,8 +100,10 @@ export function createRunningTimer(dependencies: RunningTimerDependencies) {
 
   const timerId = createMemo(() => query.timer()?.id);
   const [deviceNow, setDeviceNow] = createSignal(Date.now());
+  // A background desktop tab stops the redraw and catches up on show.
+  const live = usePaneLive();
   createEffect(() => {
-    if (!timerId()) return;
+    if (!timerId() || !live()) return;
     const redraw = () => setDeviceNow(Date.now());
     redraw();
     // A hidden page's interval runs late, so the count catches up the moment

@@ -1,3 +1,4 @@
+import { usePaneLive } from '@components/app/split-layout/pane-activity';
 import { throwOnErr } from '@core/util/result';
 import { agentHarnessServiceClient } from '@service-agent-harness/client';
 import { queryOptions, useQuery } from '@tanstack/solid-query';
@@ -9,14 +10,17 @@ export function useAgentCodeExecutionQuery(
   sessionId: Accessor<string>,
   executionId: Accessor<string | undefined>
 ) {
+  // Polls only while the view's pane is on screen (not a background tab).
+  const live = usePaneLive();
   return useQuery(() =>
-    agentCodeExecutionQueryOptions(sessionId(), executionId())
+    agentCodeExecutionQueryOptions(sessionId(), executionId(), live())
   );
 }
 
 export function agentCodeExecutionQueryOptions(
   session: string,
-  execution: string | undefined
+  execution: string | undefined,
+  live = true
 ) {
   return queryOptions({
     queryKey: agentCodeExecutionKeys.detail(session, execution ?? '').queryKey,
@@ -28,6 +32,7 @@ export function agentCodeExecutionQueryOptions(
     retry: 1,
     staleTime: Number.POSITIVE_INFINITY,
     refetchInterval: (query) =>
+      live &&
       (!query.state.data || query.state.data.status === 'running') &&
       query.state.dataUpdateCount + query.state.errorUpdateCount < 40
         ? 1000

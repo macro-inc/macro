@@ -23,6 +23,7 @@ import {
   verticalMove,
   wordAt,
 } from '@app/features/block-fig/core/caret';
+import { createLiveInterval } from '@components/app/split-layout/pane-activity';
 import type { Info, TextGeometry } from '@core/ai-engine/types';
 import { IS_MAC } from '@core/constant/isMac';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -61,8 +62,7 @@ export function TextEditor(props: {
   const [sel, setSel] = createSignal({ start: 0, end: 0, focus: 0 });
   // The caret blinks, and shows steadily right after it moves.
   const [blink, setBlink] = createSignal(true);
-  const blinker = setInterval(() => setBlink((b) => !b), 530);
-  onCleanup(() => clearInterval(blinker));
+  createLiveInterval(() => setBlink((b) => !b), 530);
   let area!: HTMLTextAreaElement;
   let root!: HTMLDivElement;
   let done = false;

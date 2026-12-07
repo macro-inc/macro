@@ -1,3 +1,4 @@
+import { usePaneLive } from '@components/app/split-layout/pane-activity';
 import { throwOnErr } from '@core/util/result';
 import { emailClient } from '@service-email/client';
 import type { Message } from '@service-email/generated/schemas';
@@ -43,13 +44,17 @@ export async function fetchScheduledMessages(
     );
 }
 
-function scheduledMessagesQueryOptions(linkIds: string[], enabled: boolean) {
+function scheduledMessagesQueryOptions(
+  linkIds: string[],
+  enabled: boolean,
+  live: boolean
+) {
   const selectedLinkIds = [...linkIds].sort();
   return queryOptions({
     queryKey: emailKeys.scheduledMessages(selectedLinkIds).queryKey,
     enabled: enabled && selectedLinkIds.length > 0,
     queryFn: () => fetchScheduledMessages(selectedLinkIds),
-    refetchInterval: 15_000,
+    refetchInterval: live ? 15_000 : false,
     refetchOnReconnect: 'always',
     refetchOnWindowFocus: 'always',
   });
@@ -59,5 +64,9 @@ export function useScheduledMessagesQuery(
   linkIds: Accessor<string[]>,
   enabled: Accessor<boolean>
 ) {
-  return useQuery(() => scheduledMessagesQueryOptions(linkIds(), enabled()));
+  // Polls only while the view's pane is on screen (not a background tab).
+  const live = usePaneLive();
+  return useQuery(() =>
+    scheduledMessagesQueryOptions(linkIds(), enabled(), live())
+  );
 }

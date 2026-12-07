@@ -2,6 +2,7 @@ import { getCallJoinTab } from '@channel/Call/call-tabs';
 import { useCall } from '@channel/Call/use-call';
 import { useChannelTab } from '@channel/Channel/ChannelTabContext';
 import { callDuration } from '@channel/core/system-activity';
+import { createLiveInterval } from '@components/app/split-layout/pane-activity';
 import { UserGroup } from '@core/component/UserGroup';
 import { fireAndForget } from '@core/util/fireAndForget';
 import PhoneIcon from '@icon/system/regular/phone.svg';
@@ -33,8 +34,7 @@ function LiveCallLine(props: {
     callId: props.message.id,
   }));
   const [nowMs, setNowMs] = createSignal(Date.now());
-  const timer = globalThis.setInterval(() => setNowMs(Date.now()), 1000);
-  onCleanup(() => globalThis.clearInterval(timer));
+  createLiveInterval(() => setNowMs(Date.now()), 1000);
   const elapsed = createMemo(() =>
     formatCallElapsed(props.message.created_at, nowMs())
   );

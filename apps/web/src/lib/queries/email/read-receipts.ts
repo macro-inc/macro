@@ -1,3 +1,4 @@
+import { usePaneLive } from '@components/app/split-layout/pane-activity';
 import { throwOnErr } from '@core/util/result';
 import { emailClient } from '@service-email/client';
 import type {
@@ -17,7 +18,11 @@ function byMessage({ receipts }: ThreadReadReceipts): ReadReceiptsByMessage {
   return Object.fromEntries(receipts.map((r) => [r.message_id, r]));
 }
 
-function threadReadReceiptsQueryOptions(threadId: string, enabled: boolean) {
+function threadReadReceiptsQueryOptions(
+  threadId: string,
+  enabled: boolean,
+  live: boolean
+) {
   return {
     queryKey: emailKeys.threadReadReceipts(threadId).queryKey,
     queryFn: () =>
@@ -25,7 +30,7 @@ function threadReadReceiptsQueryOptions(threadId: string, enabled: boolean) {
     select: byMessage,
     enabled,
     staleTime: REFRESH_INTERVAL,
-    refetchInterval: REFRESH_INTERVAL,
+    refetchInterval: live && REFRESH_INTERVAL,
     refetchOnWindowFocus: true,
   };
 }
@@ -35,5 +40,9 @@ export function useThreadReadReceiptsQuery(
   threadId: Accessor<string>,
   enabled: Accessor<boolean>
 ) {
-  return useQuery(() => threadReadReceiptsQueryOptions(threadId(), enabled()));
+  // Polls only while the view's pane is on screen (not a background tab).
+  const live = usePaneLive();
+  return useQuery(() =>
+    threadReadReceiptsQueryOptions(threadId(), enabled(), live())
+  );
 }

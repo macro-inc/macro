@@ -1,5 +1,6 @@
+import { createLiveInterval } from '@components/app/split-layout/pane-activity';
 import { cn } from '@ui';
-import { createSignal, onCleanup, Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { formatCallElapsed } from '../discussion/format-call-elapsed';
 import type { SpeakingCall } from '../primitives/use-call-speaking';
 import { CallWaveform } from './CallWaveform';
@@ -13,8 +14,7 @@ export function CallLiveChip(
   }
 ) {
   const [now, setNow] = createSignal(Date.now());
-  const timer = globalThis.setInterval(() => setNow(Date.now()), 1000);
-  onCleanup(() => globalThis.clearInterval(timer));
+  createLiveInterval(() => setNow(Date.now()), 1000);
   const elapsed = () => formatCallElapsed(props.startedAt, now());
   return (
     <span

@@ -8,6 +8,7 @@
  * shown for a new summary.
  */
 
+import { usePaneLive } from '@components/app/split-layout/pane-activity';
 import { throwOnErr } from '@core/util/result';
 import { agentHarnessServiceClient } from '@service-agent-harness/client';
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
@@ -23,7 +24,10 @@ import { agentSessionChangesKeys } from './keys';
 export const CAPTURE_POLL_INTERVAL_MS = 3_000;
 
 // Cached callbacks close over the resolved id only, never the accessor.
-function agentSessionChangesQueryOptions(id: string | undefined) {
+function agentSessionChangesQueryOptions(
+  id: string | undefined,
+  live: boolean
+) {
   return queryOptions({
     queryKey: agentSessionChangesKeys.summary(id ?? '').queryKey,
     queryFn: () => throwOnErr(() => agentHarnessServiceClient.getChanges(id!)),
@@ -31,7 +35,7 @@ function agentSessionChangesQueryOptions(id: string | undefined) {
     retry: false,
     staleTime: 30_000,
     refetchInterval: (query) =>
-      query.state.data?.capturing ? CAPTURE_POLL_INTERVAL_MS : false,
+      live && query.state.data?.capturing ? CAPTURE_POLL_INTERVAL_MS : false,
   });
 }
 
@@ -39,7 +43,9 @@ function agentSessionChangesQueryOptions(id: string | undefined) {
 export function useAgentSessionChangesQuery(
   sessionId: Accessor<string | undefined>
 ) {
-  return useQuery(() => agentSessionChangesQueryOptions(sessionId()));
+  // Polls only while the view's pane is on screen (not a background tab).
+  const live = usePaneLive();
+  return useQuery(() => agentSessionChangesQueryOptions(sessionId(), live()));
 }
 
 function agentSessionChangesPatchQueryOptions(

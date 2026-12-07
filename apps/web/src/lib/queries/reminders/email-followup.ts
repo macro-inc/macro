@@ -1,3 +1,4 @@
+import { usePaneLive } from '@components/app/split-layout/pane-activity';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import { storageServiceClient } from '@service-storage/client';
@@ -15,7 +16,7 @@ import { refreshEmailFollowup } from './email-refresh';
 import { reminderKeys } from './keys';
 
 /** Reuse a loaded Reminders page without treating filtered-out emails as absent. */
-export function emailFollowupQueryOptions(threadId: string) {
+export function emailFollowupQueryOptions(threadId: string, live = true) {
   const cached = queryClient
     .getQueriesData<InfiniteData<EmailReminderPage>>({
       queryKey: reminderKeys.emailCollection._def,
@@ -47,13 +48,15 @@ export function emailFollowupQueryOptions(threadId: string) {
     initialData: cached?.followup,
     initialDataUpdatedAt: cached?.updatedAt,
     staleTime: 30_000,
-    refetchInterval: 30_000,
+    refetchInterval: live ? 30_000 : false,
     throwOnError: false,
   });
 }
 
 export function useEmailFollowupQuery(threadId: Accessor<string>) {
-  return useQuery(() => emailFollowupQueryOptions(threadId()));
+  // Polls only while the view's pane is on screen (not a background tab).
+  const live = usePaneLive();
+  return useQuery(() => emailFollowupQueryOptions(threadId(), live()));
 }
 
 /** One server command owns scheduling and inbox movement. No client archive. */

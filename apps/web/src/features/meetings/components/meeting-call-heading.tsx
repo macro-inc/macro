@@ -1,6 +1,7 @@
+import { createLiveInterval } from '@components/app/split-layout/pane-activity';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button } from '@ui';
-import { createSignal, onCleanup, onMount, Show } from 'solid-js';
+import { createSignal, onMount, Show } from 'solid-js';
 
 export function MeetingCallHeading(props: {
   title: string;
@@ -11,10 +12,7 @@ export function MeetingCallHeading(props: {
   const [draft, setDraft] = createSignal('');
   const [saving, setSaving] = createSignal(false);
   const [error, setError] = createSignal(false);
-  onMount(() => {
-    const timer = globalThis.setInterval(() => setNow(Date.now()), 1000);
-    onCleanup(() => globalThis.clearInterval(timer));
-  });
+  createLiveInterval(() => setNow(Date.now()), 1000);
 
   const currentTime = () =>
     new Date(now()).toLocaleTimeString([], {
