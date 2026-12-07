@@ -1,6 +1,7 @@
 #[cfg(test)]
 mod test;
 
+use document_storage_rpc::Cleanup as _;
 use analytics_client::MetaActionSource;
 use std::{collections::HashSet, future::Future};
 
@@ -624,10 +625,10 @@ fn spawn_human_signup_content(ctx: &ApiContext, user_id: &str, email: &str) {
     // favorites), then create a private support channel connecting the new
     // user with the Macro support team and post the welcome script — which
     // mentions the guide, so seeding runs first. Fire-and-forget: neither a
-    // failed seeding (retried, then skipped) nor a failed channel creation
+    // failed seeding nor a failed channel creation
     // may block user creation.
     tokio::spawn({
-        let document_storage_service_client = ctx.document_storage_service_client.clone();
+        let document_storage_rpc = ctx.document_storage_rpc.clone();
         let channel_service = ctx.channel_service.clone();
         let channel_messages = ctx.channel_messages.clone();
         let entity_access_service = ctx.entity_access_service.clone();
@@ -635,9 +636,6 @@ fn spawn_human_signup_content(ctx: &ApiContext, user_id: &str, email: &str) {
         let user_id = user_id.clone();
         let support_channel_name = support_channel_name.clone();
         async move {
-            initialize_starter_docs_with_retries(&document_storage_service_client, &user_id)
-                .await;
-
             let owner_id = match MacroUserIdStr::try_from(user_id) {
                 Ok(owner_id) => owner_id,
                 Err(e) => {
@@ -645,6 +643,11 @@ fn spawn_human_signup_content(ctx: &ApiContext, user_id: &str, email: &str) {
                     return;
                 }
             };
+
+            match document_storage_rpc.initialize_starter_docs(&owner_id).await {
+                Ok(_) => tracing::info!("initialized starter docs"),
+                Err(error) => tracing::error!(%error, "failed to initialize starter docs"),
+            }
 
             let participants = match MACRO_SUPPORT_EMAILS
                 .into_iter()
@@ -727,30 +730,6 @@ pub(in crate::api) async fn mark_sso_signup_as_agent(ctx: &ApiContext, user_id: 
     match macro_db_client::user::mark_agent::mark_agent(&ctx.db, email).await {
         Ok(()) => tracing::info!(user_id, "marked new SSO account as an agent"),
         Err(e) => tracing::error!(error=?e, user_id, "unable to mark new SSO account as an agent"),
-    }
-}
-
-/// Seed the starter documents with retries.
-async fn initialize_starter_docs_with_retries(
-    client: &document_storage_service_client::DocumentStorageServiceClient,
-    user_id: &str,
-) {
-    const MAX_ATTEMPTS: u32 = 3;
-    const RETRY_DELAY_SECS: u64 = 2;
-    for attempt in 1..=MAX_ATTEMPTS {
-        match client.initialize_starter_docs(user_id).await {
-            Ok(_) => {
-                tracing::info!(attempt, "initialized starter docs");
-                return;
-            }
-            Err(e) if attempt < MAX_ATTEMPTS => {
-                tracing::warn!(error=?e, attempt, "failed to initialize starter docs, retrying");
-                tokio::time::sleep(std::time::Duration::from_secs(RETRY_DELAY_SECS)).await;
-            }
-            Err(e) => {
-                tracing::error!(error=?e, attempt, "failed to initialize starter docs after {MAX_ATTEMPTS} attempts");
-            }
-        }
     }
 }
 

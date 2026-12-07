@@ -338,8 +338,7 @@ pub(crate) struct ApiContext {
             crate::outbound::subscription_checkout::StripeCheckoutGateway<GtmInviteServiceType>,
         >,
     >,
-    pub document_storage_service_client:
-        Arc<document_storage_service_client::DocumentStorageServiceClient>,
+    pub document_storage_rpc: Arc<document_storage_rpc::client::DssRpcClient>,
     pub static_file_service_client: Arc<static_file_service_client::StaticFileServiceClient>,
     /// Browser-facing base URL of static files, which profile pictures use.
     pub static_file_public_url: String,

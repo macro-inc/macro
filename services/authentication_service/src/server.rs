@@ -13,7 +13,7 @@ use channels_outbound::{
     pg_channels_repo::PgChannelsRepo, pg_side_effect_context::PgChannelSideEffectContext,
 };
 use connection_gateway_client::ConnectionGatewayClient;
-use document_storage_service_client::DocumentStorageServiceClient;
+use document_storage_rpc::client::DssRpcClient;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use loops_client::LoopsClient;
@@ -25,7 +25,8 @@ use rate_limit_core::service::RateLimitServiceImpl;
 use secretsmanager_client::SecretManager;
 use service_urls::AppServiceUrl;
 use service_urls::{
-    ConnectionGatewayUrl, DocumentStorageServiceUrl, EmailServiceUrl, GoogleOauthAuthorizationUrl,
+    ConnectionGatewayUrl, DocumentStorageServiceRpcIdentity, DocumentStorageServiceRpcUrl,
+    EmailServiceUrl, GoogleOauthAuthorizationUrl,
     StaticFilePublicUrl, StaticFileServiceUrl,
 };
 use sqlx::postgres::PgPoolOptions;
@@ -299,11 +300,16 @@ async fn run_server() -> anyhow::Result<()> {
     let static_file_public_url = StaticFilePublicUrl::new()?.to_string();
     let google_authorization_url = url::Url::parse(GoogleOauthAuthorizationUrl::new()?.as_str())
         .context("Google OAuth authorization URL is not a URL")?;
-    let document_storage_service_client = DocumentStorageServiceClient::new(
-        config.service_internal_auth_key.to_string().clone(),
-        DocumentStorageServiceUrl::new()?.to_string(),
-    );
-    tracing::trace!("initialized document storage service client");
+    let document_storage_rpc = DssRpcClient::new(&macro_rpc::client::Endpoint {
+        url: DocumentStorageServiceRpcUrl::new()?.to_string(),
+        connect_timeout: std::time::Duration::from_secs(5),
+        credentials: macro_rpc::client::Credentials::CaSigned {
+            ca_bundle_pem: config.internal_rpc_ca_bundle.as_ref().to_owned(),
+            certificate_pem: config.internal_rpc_certificate.as_ref().to_owned(),
+            key_pem: config.internal_rpc_private_key.as_ref().to_owned().into(),
+            server_identity: DocumentStorageServiceRpcIdentity::new()?.to_string(),
+        },
+    }).context("failed to configure document storage RPC client")?;
 
     let email_service_client =
         email_outbound::EmailServiceHttpClient::new(EmailServiceUrl::new()?.to_string());
@@ -709,7 +715,7 @@ async fn run_server() -> anyhow::Result<()> {
     if settlement_sweep.is_none() {
         tracing::info!("ai billing settlement sweep not started: ENABLE_AI_USAGE_BILLING is off");
     }
-    let document_storage_service_client = Arc::new(document_storage_service_client);
+    let document_storage_rpc = Arc::new(document_storage_rpc);
     // The harness and scheduled-action services validate the fleet-wide
     // internal key, not this service's own inbound key.
     let internal_key = config.service_internal_auth_key.to_string();
@@ -732,7 +738,7 @@ async fn run_server() -> anyhow::Result<()> {
         ),
         PgBotsRepo::new(db.clone()),
         EntityRegistryServiceImpl::new(PgEntityRegistryRepository::new(db.clone())),
-        document_storage_service_client.clone(),
+        document_storage_rpc.clone(),
         TeamOwnedEntityCleanupConfig {
             internal_key: internal_key.clone(),
             harness_url: harness_url.clone(),
@@ -982,7 +988,7 @@ async fn run_server() -> anyhow::Result<()> {
     let user_deletion = Arc::new(
         crate::outbound::user_deletion::UserDeletionAdapter::new(
             db.clone(),
-            document_storage_service_client.clone(),
+            document_storage_rpc.clone(),
             teams_service.clone(),
             onboarding_outbound::pg_onboarding_repo::PgOnboardingRepo::new(db.clone()),
             contacts_ingress,
@@ -1078,7 +1084,7 @@ async fn run_server() -> anyhow::Result<()> {
             subscription_checkout,
             subscription_plan,
             subscription_status,
-            document_storage_service_client,
+            document_storage_rpc,
             static_file_service_client,
             static_file_public_url,
             user_deletion,

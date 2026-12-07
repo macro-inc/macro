@@ -41,6 +41,14 @@ env_vars! {
     /// proxies agent teammates' browsers exit through. Its key policy only
     /// allows the `agent-browser-proxy` encryption context.
     pub struct AgentBrowserProxyKmsKeyId;
+    /// This service's internal-RPC certificate chain (PEM), a leaf of the
+    /// environment's internal CA whose spiffe URI SAN names this service.
+    pub struct InternalRpcCertificate;
+    /// The private key (PEM) of [`InternalRpcCertificate`].
+    pub struct InternalRpcPrivateKey;
+    /// The internal CA certificates (PEM) callers' certificates must chain
+    /// to: one, or old and new while the CA rotates.
+    pub struct InternalRpcCaBundle;
 }
 
 maybe_env_vars! {
@@ -257,6 +265,12 @@ pub struct Config {
     /// calendar feature isn't using yet.
     #[macro_config_default(false)]
     pub calendar_scope_enabled: bool,
+    /// The internal gRPC listener's certificate (see [`InternalRpcCertificate`]).
+    pub internal_rpc_certificate: InternalRpcCertificate,
+    /// Its private key (see [`InternalRpcPrivateKey`]).
+    pub internal_rpc_private_key: InternalRpcPrivateKey,
+    /// The CA bundle callers are checked against (see [`InternalRpcCaBundle`]).
+    pub internal_rpc_ca_bundle: InternalRpcCaBundle,
 }
 
 /// Complete Microsoft OAuth credentials used to enable Outlook account linking.

@@ -8,7 +8,7 @@ use std::{sync::Arc, time::Duration};
 
 use bot_id::BotId;
 use bots_core::ports::TeamBotRoster;
-use document_storage_service_client::DocumentStorageServiceClient;
+use document_storage_rpc::{Cleanup, OwnedEntityKind, OwnedEntityPurge, client::DssRpcClient};
 use macro_authorization_inbound::INTERNAL_API_KEY_HEADER;
 use rootcause::{Report, compat::ReportAsError, prelude::*};
 use uuid::Uuid;
@@ -32,11 +32,11 @@ pub struct TeamOwnedEntityCleanupConfig {
 
 /// [`OwnedEntityCleanup`] over the bot roster and the entity registry.
 #[derive(Clone)]
-pub struct TeamOwnedEntityCleanupAdapter<B, R> {
+pub struct TeamOwnedEntityCleanupAdapter<B, R, D = DssRpcClient> {
     vault_metadata: Arc<dyn passwords_core::ports::Repository>,
     bots: B,
     registry: R,
-    documents: Arc<DocumentStorageServiceClient>,
+    documents: Arc<D>,
     client: reqwest::Client,
     internal_key: String,
     harness_url: String,
@@ -44,7 +44,7 @@ pub struct TeamOwnedEntityCleanupAdapter<B, R> {
     computers: Arc<dyn crate::domain::team_computers::TeamComputers>,
 }
 
-impl<B, R> TeamOwnedEntityCleanupAdapter<B, R> {
+impl<B, R, D> TeamOwnedEntityCleanupAdapter<B, R, D> {
     /// Construct a bounded HTTP client. Redirects must not turn a failed
     /// internal DELETE into an unrelated successful response.
     ///
@@ -54,7 +54,7 @@ impl<B, R> TeamOwnedEntityCleanupAdapter<B, R> {
         vault_metadata: Arc<dyn passwords_core::ports::Repository>,
         bots: B,
         registry: R,
-        documents: Arc<DocumentStorageServiceClient>,
+        documents: Arc<D>,
         config: TeamOwnedEntityCleanupConfig,
         computers: Arc<dyn crate::domain::team_computers::TeamComputers>,
     ) -> Result<Self, Report> {
@@ -112,10 +112,11 @@ impl std::fmt::Debug for PasswordsTeamDeletionGuard {
 }
 impl TeamDeletionGuard for PasswordsTeamDeletionGuard {}
 
-impl<B, R> OwnedEntityCleanup for TeamOwnedEntityCleanupAdapter<B, R>
+impl<B, R, D> OwnedEntityCleanup for TeamOwnedEntityCleanupAdapter<B, R, D>
 where
     B: TeamBotRoster + Clone,
     R: EntityRegistryService,
+    D: Cleanup + Clone,
 {
     type Err = ReportAsError;
 
@@ -182,33 +183,42 @@ where
     #[tracing::instrument(skip(self), err)]
     async fn purge(&self, entity: &OwnedEntityRef) -> Result<(), Self::Err> {
         let owner = entity.owner.as_owner();
-        match entity.entity_type {
+        let kind = match entity.entity_type {
             RegisteredEntityType::ExternalChat => {
                 return Err(report!("external chats must be owned by a person").into());
             }
-            RegisteredEntityType::Document
-            | RegisteredEntityType::Chat
-            | RegisteredEntityType::Project => self
-                .documents
-                .purge_owned_entity(entity.entity_type, entity.id, &owner)
-                .await
-                .map_err(Report::into_dynamic)?,
-            RegisteredEntityType::AgentSession => self
-                .purge_through_route(&self.harness_url, "agent-sessions", entity.id, &owner)
-                .await
-                .map_err(Report::into_dynamic)?,
-            RegisteredEntityType::ScheduledAction => self
-                .purge_through_route(
+            RegisteredEntityType::Document => OwnedEntityKind::Document,
+            RegisteredEntityType::Chat => OwnedEntityKind::Chat,
+            RegisteredEntityType::Project => OwnedEntityKind::Project,
+            RegisteredEntityType::AgentSession => {
+                self.purge_through_route(&self.harness_url, "agent-sessions", entity.id, &owner)
+                    .await
+                    .map_err(Report::into_dynamic)?;
+                return Ok(());
+            }
+            RegisteredEntityType::ScheduledAction => {
+                self.purge_through_route(
                     &self.scheduled_action_url,
                     "scheduled-actions",
                     entity.id,
                     &owner,
                 )
                 .await
-                .map_err(Report::into_dynamic)?,
-        }
+                .map_err(Report::into_dynamic)?;
+                return Ok(());
+            }
+        };
+        self.documents
+            .purge_owned_entity(OwnedEntityPurge {
+                kind,
+                entity_id: entity.id,
+                owner,
+            })
+            .await
+            .map_err(|error| Report::new(error).into_dynamic())?;
         Ok(())
     }
+
     #[tracing::instrument(skip(self), err)]
     async fn release_computers(&self, team_id: Uuid) -> Result<(), Self::Err> {
         self.computers

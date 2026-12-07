@@ -71,25 +71,46 @@ fn registry_rows_of_teams_and_bots_become_purgeable_and_a_users_row_is_refused()
     assert!(owned_entity_ref(record(Owner::User(user))).is_err());
 }
 
+type VaultReply = (Uuid, Result<(), document_storage_rpc::ErrorResponse>);
+
+#[derive(Clone, Default)]
+struct CleanupFixture(Arc<std::sync::Mutex<std::collections::VecDeque<VaultReply>>>);
+
+impl Cleanup for CleanupFixture {
+    type Error = document_storage_rpc::ErrorResponse;
+
+    async fn delete_user_items(&self, _user: &MacroUserIdStr<'_>) -> Result<(), Self::Error> {
+        panic!("team deletion must not delete a user's items");
+    }
+
+    async fn purge_owned_entity(&self, _request: OwnedEntityPurge) -> Result<(), Self::Error> {
+        panic!("the fixture has no owned items");
+    }
+
+    async fn purge_team_vault(&self, team_id: Uuid) -> Result<(), Self::Error> {
+        let (expected_team, result) = self.0.lock().unwrap().pop_front().expect("unexpected vault purge");
+        assert_eq!(team_id, expected_team);
+        result
+    }
+
+    async fn initialize_starter_docs(
+        &self,
+        _user: &MacroUserIdStr<'_>,
+    ) -> Result<Option<document_storage_rpc::StarterGuide>, Self::Error> {
+        panic!("team deletion must not seed documents");
+    }
+}
+
 #[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
 async fn empty_team_skips_disabled_vault_rpc_but_existing_state_requires_acknowledged_purge(
     pool: sqlx::PgPool,
 ) {
-    use wiremock::{
-        Mock, MockServer, ResponseTemplate,
-        matchers::{method, path},
-    };
     use {passwords_core::models::TeamId, passwords_core::ports::Repository};
     let repository =
         Arc::new(passwords_outbound::postgres::PgRepository::new(pool.clone()).unwrap());
     let team = Uuid::now_v7();
-    let server = MockServer::start().await;
-    // A disabled/unconfigured DSS must never be consulted for a proven empty team.
-    Mock::given(method("DELETE"))
-        .respond_with(ResponseTemplate::new(503))
-        .expect(0)
-        .mount(&server)
-        .await;
+    let cleanup = CleanupFixture::default();
+    // A proven empty team must never ask DSS to purge its vault.
     let adapter = TeamOwnedEntityCleanupAdapter::new(
         repository.clone(),
         bots_outbound::pg_bots_repo::PgBotsRepo::new(pool.clone()),
@@ -98,35 +119,31 @@ async fn empty_team_skips_disabled_vault_rpc_but_existing_state_requires_acknowl
                 pool.clone(),
             ),
         ),
-        Arc::new(DocumentStorageServiceClient::new(
-            "internal-key".into(),
-            server.uri(),
-        )),
+        Arc::new(cleanup.clone()),
         TeamOwnedEntityCleanupConfig {
             internal_key: "internal-key".into(),
-            harness_url: server.uri(),
-            scheduled_action_url: server.uri(),
+            harness_url: "http://127.0.0.1:1".into(),
+            scheduled_action_url: "http://127.0.0.1:1".into(),
         },
         Arc::new(NoComputers),
     )
     .unwrap();
     adapter.prepare_team_deletion(team).await.unwrap();
     assert!(!repository.has_team_data(TeamId(team)).await.unwrap());
-    server.reset().await;
     // Even a retained namespace tombstone is existing state, never "empty".
     repository.close_team(TeamId(team)).await.unwrap();
-    for status in [404, 503, 204] {
-        Mock::given(method("DELETE"))
-            .and(path(format!("/internal/passwords/teams/{team}")))
-            .respond_with(ResponseTemplate::new(status))
-            .expect(1)
-            .mount(&server)
-            .await;
+    use document_storage_rpc::{ErrorCode, ErrorResponse};
+    for answer in [
+        Err(ErrorResponse { code: ErrorCode::Internal, message: "rejected" }),
+        Err(ErrorResponse { code: ErrorCode::VaultUnavailable, message: "provider unavailable" }),
+        Ok(()),
+    ] {
+        let acknowledged = answer.is_ok();
+        cleanup.0.lock().unwrap().push_back((team, answer));
         let result = adapter.prepare_team_deletion(team).await;
-        assert_eq!(result.is_ok(), status == 204);
+        assert_eq!(result.is_ok(), acknowledged);
         assert!(repository.has_team_data(TeamId(team)).await.unwrap());
-        server.verify().await;
-        server.reset().await;
+        assert!(cleanup.0.lock().unwrap().is_empty());
     }
 }
 
@@ -135,19 +152,12 @@ async fn empty_deletion_proof_keeps_first_create_lease_admission_closed_until_de
     pool: sqlx::PgPool,
 ) {
     use teams_core::owned_entity_cleanup::clear_team;
-    use wiremock::{Mock, MockServer, ResponseTemplate, matchers::method};
     use {
         passwords_core::models::Error, passwords_core::models::ItemId,
         passwords_core::models::TeamId, passwords_core::ports::Repository,
     };
     let repository =
         Arc::new(passwords_outbound::postgres::PgRepository::new(pool.clone()).unwrap());
-    let server = MockServer::start().await;
-    Mock::given(method("DELETE"))
-        .respond_with(ResponseTemplate::new(503))
-        .expect(0)
-        .mount(&server)
-        .await;
     let adapter = TeamOwnedEntityCleanupAdapter::new(
         repository.clone(),
         bots_outbound::pg_bots_repo::PgBotsRepo::new(pool.clone()),
@@ -156,14 +166,11 @@ async fn empty_deletion_proof_keeps_first_create_lease_admission_closed_until_de
                 pool.clone(),
             ),
         ),
-        Arc::new(DocumentStorageServiceClient::new(
-            "internal-key".into(),
-            server.uri(),
-        )),
+        Arc::new(CleanupFixture::default()),
         TeamOwnedEntityCleanupConfig {
             internal_key: "internal-key".into(),
-            harness_url: server.uri(),
-            scheduled_action_url: server.uri(),
+            harness_url: "http://127.0.0.1:1".into(),
+            scheduled_action_url: "http://127.0.0.1:1".into(),
         },
         Arc::new(NoComputers),
     )

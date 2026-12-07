@@ -329,6 +329,10 @@ impl InfraEnv {
             "OVERRIDE_DOCUMENT_STORAGE_SERVICE_URL".into(),
             "http://document-storage-service:8080".into(),
         );
+        env.insert(
+            "OVERRIDE_DOCUMENT_STORAGE_SERVICE_RPC_URL".into(),
+            "https://document-storage-service:8447".into(),
+        );
         // Shared AI tools call cognition from other service containers.
         env.insert(
             "OVERRIDE_DOCUMENT_COGNITION_SERVICE_URL".into(),
