@@ -3,13 +3,7 @@
  * references, so they follow the theme) and PowerPoint's standard colors.
  */
 
-export interface Swatch {
-  /** Value sent to the engine: a theme slot name or `RRGGBB`. */
-  value: string;
-  /** Display color. */
-  css: string;
-  label: string;
-}
+import type { Swatch } from '@core/component/OfficeRibbon/controls';
 
 const THEME_LABELS: Record<string, string> = {
   dk1: 'Text',

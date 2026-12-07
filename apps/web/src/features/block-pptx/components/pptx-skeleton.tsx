@@ -1,6 +1,9 @@
+import {
+  RIBBON_ROW_HEIGHT,
+  RIBBON_TAB_ROW_HEIGHT,
+} from '@core/component/OfficeRibbon/metrics';
 import { Skeleton } from '@ui/components/Skeleton';
 import { For } from 'solid-js';
-import { RIBBON_ROW_HEIGHT, RIBBON_TAB_ROW_HEIGHT } from './ribbon/metrics';
 
 /** EditorFrame pads its top and left slots by 8px. */
 const SLOT_PADDING = 8;

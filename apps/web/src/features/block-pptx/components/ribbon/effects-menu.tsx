@@ -4,6 +4,12 @@
  * Effects with Shadow and Glow. Every tile previews its effect in CSS.
  */
 
+import type { Swatch } from '@core/component/OfficeRibbon/controls';
+import {
+  ColorPicker,
+  PopoverItem,
+  RibbonPopover,
+} from '@core/component/OfficeRibbon/controls';
 import type {
   EffectsOutline,
   GlowSpec,
@@ -28,8 +34,7 @@ import {
   textGlowCss,
   textShadowCss,
 } from '../../core/effects';
-import { type Swatch, swatchCss } from '../../core/palette';
-import { ColorPicker, PopoverItem, RibbonPopover } from './controls';
+import { swatchCss } from '../../core/palette';
 import { type RibbonEnv, useRibbon } from './ribbon';
 
 /** CSS pixels per point on gallery tiles (exaggerated, as PowerPoint's are). */

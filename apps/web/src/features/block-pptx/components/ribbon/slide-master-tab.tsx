@@ -5,6 +5,12 @@
  * Background, Hide Background Graphics), Size, and Close Master View.
  */
 
+import {
+  PopoverItem,
+  RibbonGroup,
+  RibbonPopover,
+  RibbonTextButton,
+} from '@core/component/OfficeRibbon/controls';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ChartBar from '@icon/system/regular/chart-bar.svg';
 import FilmStrip from '@icon/system/regular/film-strip.svg';
@@ -26,12 +32,6 @@ import {
 } from '../../core/master-view';
 import { COLOR_SETS, FONT_PAIRS } from '../../core/themes';
 import type { MasterView } from '../../primitives/create-master-view';
-import {
-  PopoverItem,
-  RibbonGroup,
-  RibbonPopover,
-  RibbonTextButton,
-} from './controls';
 import { SlideSizeGroup } from './deck-setup-controls';
 import { useRibbon } from './ribbon';
 

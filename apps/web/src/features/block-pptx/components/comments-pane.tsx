@@ -5,6 +5,7 @@
  * reopened, as in PowerPoint for Microsoft 365.
  */
 
+import { PopoverItem } from '@core/component/OfficeRibbon/controls';
 import type {
   CommentOutline,
   CommentReplyOutline,
@@ -31,7 +32,6 @@ import {
 import { authorHue, initialsOf, relativeTime } from '../core/comments';
 import type { CommentsState } from '../primitives/create-comments';
 import { PaneShell } from './pane-controls';
-import { PopoverItem } from './ribbon/controls';
 
 /** An author's colored circle with their initials. */
 function Avatar(props: { name: string; initials?: string; dim?: boolean }) {

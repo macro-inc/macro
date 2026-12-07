@@ -2,6 +2,22 @@
  * The Home tab: clipboard, slides, font, paragraph, drawing, and editing.
  */
 
+import {
+  ColorBarIcon,
+  ColorPicker,
+  NumberField,
+  PopoverItem,
+  PopoverLabel,
+  PopoverSeparator,
+  RibbonButton,
+  RibbonGroup,
+  RibbonLargeButton,
+  RibbonPopover,
+  RibbonRow,
+  RibbonSplitButton,
+  RibbonStack,
+  RibbonTextButton,
+} from '@core/component/OfficeRibbon/controls';
 import { fireAndForget } from '@core/util/fireAndForget';
 import AlignBottom from '@icon/system/regular/align-bottom.svg';
 import AlignCenterHorizontal from '@icon/system/regular/align-center-horizontal.svg';
@@ -55,22 +71,6 @@ import { createSignal, For, type JSX, Show } from 'solid-js';
 import { CHARACTER_SPACINGS } from '../../core/formatting';
 import { swatchCss } from '../../core/palette';
 import type { AlignMode } from '../../core/selection';
-import {
-  ColorBarIcon,
-  ColorPicker,
-  NumberField,
-  PopoverItem,
-  PopoverLabel,
-  PopoverSeparator,
-  RibbonButton,
-  RibbonGroup,
-  RibbonLargeButton,
-  RibbonPopover,
-  RibbonRow,
-  RibbonSplitButton,
-  RibbonStack,
-  RibbonTextButton,
-} from './controls';
 import { SectionMenu } from './deck-setup-controls';
 import { FlyoutItem } from './effects-menu';
 import { FontSizePicker } from './font-controls';

@@ -3,17 +3,6 @@
  * Layout (rows, columns, merging, sizes, alignment).
  */
 
-import type { ShapeOutline, TableStyleInfo } from '@core/pptx-engine/types';
-import { fireAndForget } from '@core/util/fireAndForget';
-import AlignBottom from '@icon/system/regular/align-bottom.svg';
-import AlignCenterVertical from '@icon/system/regular/align-center-vertical.svg';
-import AlignTop from '@icon/system/regular/align-top.svg';
-import PaintBucket from '@icon/system/regular/paint-bucket.svg';
-import TextAlignCenter from '@icon/system/regular/text-align-center.svg';
-import TextAlignLeft from '@icon/system/regular/text-align-left.svg';
-import TextAlignRight from '@icon/system/regular/text-align-right.svg';
-import Trash from '@icon/system/regular/trash.svg';
-import { For, Show } from 'solid-js';
 import {
   ColorPicker,
   PopoverItem,
@@ -25,7 +14,18 @@ import {
   RibbonStack,
   RibbonTextButton,
   SizeFields,
-} from './controls';
+} from '@core/component/OfficeRibbon/controls';
+import type { ShapeOutline, TableStyleInfo } from '@core/pptx-engine/types';
+import { fireAndForget } from '@core/util/fireAndForget';
+import AlignBottom from '@icon/system/regular/align-bottom.svg';
+import AlignCenterVertical from '@icon/system/regular/align-center-vertical.svg';
+import AlignTop from '@icon/system/regular/align-top.svg';
+import PaintBucket from '@icon/system/regular/paint-bucket.svg';
+import TextAlignCenter from '@icon/system/regular/text-align-center.svg';
+import TextAlignLeft from '@icon/system/regular/text-align-left.svg';
+import TextAlignRight from '@icon/system/regular/text-align-right.svg';
+import Trash from '@icon/system/regular/trash.svg';
+import { For, Show } from 'solid-js';
 import { useRibbon } from './ribbon';
 import { TextDirectionMenu } from './text-direction';
 

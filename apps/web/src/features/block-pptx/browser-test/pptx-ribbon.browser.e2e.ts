@@ -545,8 +545,8 @@ test('remembers custom colors under Recent colors', async ({ page }) => {
   await selectTitle(page);
   await page.getByTestId('pptx-fill').click();
   const picker = page.getByTestId('pptx-fill-colors');
-  await expect(picker.getByTestId('pptx-recent-colors')).toHaveCount(0);
-  await picker.getByTestId('pptx-more-colors').fill('#12a4b6');
+  await expect(picker.getByTestId('color-picker-recent')).toHaveCount(0);
+  await picker.getByTestId('color-picker-more').fill('#12a4b6');
   await expect
     .poll(
       async () =>
@@ -558,7 +558,7 @@ test('remembers custom colors under Recent colors', async ({ page }) => {
   await expect(
     page
       .getByTestId('pptx-fill-colors')
-      .getByTestId('pptx-recent-colors')
+      .getByTestId('color-picker-recent')
       .getByRole('button', { name: '#12A4B6' })
   ).toBeVisible();
 });

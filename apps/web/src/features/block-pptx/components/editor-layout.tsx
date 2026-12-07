@@ -6,8 +6,9 @@
  * by the block's entry.
  */
 
+import type { RibbonTab } from '@core/component/OfficeRibbon/ribbon';
 import { type Component, createContext, type JSX } from 'solid-js';
-import type { RibbonEnv, RibbonTab } from './ribbon/ribbon';
+import type { RibbonEnv } from './ribbon/ribbon';
 
 export interface EditorLayoutProps {
   env: RibbonEnv;

@@ -27,7 +27,15 @@ import {
   useContext,
 } from 'solid-js';
 import { match } from 'ts-pattern';
-import type { Swatch } from '../../core/palette';
+
+/** A color a picker offers. */
+export interface Swatch {
+  /** The value picked: an editor's theme slot name or `RRGGBB`. */
+  value: string;
+  /** Display color. */
+  css: string;
+  label: string;
+}
 
 /**
  * Whether the controls are in a phone sheet (`RibbonSheet`) rather than the
@@ -926,6 +934,7 @@ function toHex(css: string): string | undefined {
     .toUpperCase();
 }
 
+// Named before the picker was shared; renaming it would drop people's colors.
 const RECENT_KEY = 'pptx-recent-colors';
 const isHex = (v: unknown): v is string =>
   typeof v === 'string' && /^[0-9A-F]{6}$/.test(v);
@@ -1013,7 +1022,7 @@ export function ColorPicker(props: {
       </div>
       <Show when={recentColors().length > 0}>
         <PopoverLabel>Recent colors</PopoverLabel>
-        <div class="flex gap-[5px] px-1" data-testid="pptx-recent-colors">
+        <div class="flex gap-[5px] px-1" data-testid="color-picker-recent">
           <For each={recentColors()}>
             {(hex) => swatch({ value: hex, css: `#${hex}`, label: `#${hex}` })}
           </For>
@@ -1031,7 +1040,7 @@ export function ColorPicker(props: {
           <PopoverItem
             label="Eyedropper"
             icon={<Eyedropper class="size-4" />}
-            testId="pptx-eyedropper"
+            testId="color-picker-eyedropper"
             onClick={() => {
               const Ctor = EyeDropper();
               new Ctor()
@@ -1048,7 +1057,7 @@ export function ColorPicker(props: {
         type="color"
         class="sr-only"
         tabIndex={-1}
-        data-testid="pptx-more-colors"
+        data-testid="color-picker-more"
         onChange={(e) => pickCustom(e.currentTarget.value)}
       />
     </div>

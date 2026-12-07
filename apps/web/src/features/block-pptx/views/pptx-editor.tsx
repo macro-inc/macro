@@ -7,6 +7,8 @@
 
 import { useFlow, usePending } from '@app/observability/flow';
 import { MenuItem, MenuSeparator } from '@core/component/ContextMenu';
+import { RibbonButton } from '@core/component/OfficeRibbon/controls';
+import type { RibbonTab } from '@core/component/OfficeRibbon/ribbon';
 import { toast } from '@core/component/Toast/Toast';
 import { IS_MAC } from '@core/constant/isMac';
 import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
@@ -95,7 +97,6 @@ import { PresenterView } from '../components/presenter-view';
 import { PrintDialog } from '../components/print-dialog';
 import { RenameLayoutDialog } from '../components/rename-layout-dialog';
 import { AnimationsTab } from '../components/ribbon/animations-tab';
-import { RibbonButton } from '../components/ribbon/controls';
 import { EquationTab } from '../components/ribbon/equation-tab';
 import { HomeTab } from '../components/ribbon/home-tab';
 import { InsertTab } from '../components/ribbon/insert-tab';
@@ -108,11 +109,7 @@ import {
 } from '../components/ribbon/other-tabs';
 import { PictureFormatTab } from '../components/ribbon/picture-format-tab';
 import { ReviewTab } from '../components/ribbon/review-tab';
-import {
-  Ribbon,
-  type RibbonEnv,
-  type RibbonTab,
-} from '../components/ribbon/ribbon';
+import { Ribbon, type RibbonEnv } from '../components/ribbon/ribbon';
 import { SlideMasterTab } from '../components/ribbon/slide-master-tab';
 import {
   TableDesignTab,

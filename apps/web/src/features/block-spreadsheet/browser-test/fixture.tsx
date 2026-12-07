@@ -2,6 +2,7 @@ import '@fontsource-variable/inter';
 import '@fontsource-variable/roboto-mono';
 import '../../../index.css';
 import { CellMentionEditor } from '@app/components/cell-text-editor/CellMentionEditor';
+import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { useAppSquishHandlers } from '@components/app/useAppSquishHandlers';
 import { registerHotkey, useHotKeyRoot } from '@core/hotkey/hotkeys';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -197,5 +198,8 @@ function Fixture() {
 
 const root = document.getElementById('root');
 if (!root) throw new Error('Spreadsheet fixture root is missing.');
+// `?theme=Macro Dark` (or another theme's name) draws the editor in it.
+const theme = new URLSearchParams(location.search).get('theme');
+if (theme) applyTheme(theme);
 const dispose = render(() => <Fixture />, root);
 import.meta.hot?.dispose(dispose);

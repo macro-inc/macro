@@ -6,13 +6,13 @@
 
 import '@fontsource-variable/inter';
 import '../../../index.css';
-import Plus from '@icon/system/regular/plus.svg';
-import { render } from 'solid-js/web';
 import {
   PopoverItem,
   RibbonSheet,
   RibbonSplitButton,
-} from '../components/ribbon/controls';
+} from '@core/component/OfficeRibbon/controls';
+import Plus from '@icon/system/regular/plus.svg';
+import { render } from 'solid-js/web';
 
 declare global {
   interface Window {

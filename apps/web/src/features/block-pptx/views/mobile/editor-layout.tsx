@@ -9,6 +9,7 @@
  */
 
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
+import { RibbonSheet } from '@core/component/OfficeRibbon/controls';
 import ArrowClockwise from '@icon/system/regular/arrow-clockwise.svg';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
 import ChatText from '@icon/system/regular/chat-text.svg';
@@ -28,7 +29,6 @@ import WarningIcon from '@icon/system/regular/warning.svg';
 import { Button, Tabs } from '@ui';
 import { type Component, createSignal, For, type JSX, Show } from 'solid-js';
 import type { EditorLayoutProps } from '../../components/editor-layout';
-import { RibbonSheet } from '../../components/ribbon/controls';
 import { RibbonProvider } from '../../components/ribbon/ribbon';
 
 /**

@@ -6,6 +6,16 @@
  * picture's size.
  */
 
+import {
+  ColorPicker,
+  PopoverItem,
+  RibbonCaption,
+  RibbonGroup,
+  RibbonPopover,
+  RibbonStack,
+  RibbonTextButton,
+  SizeFields,
+} from '@core/component/OfficeRibbon/controls';
 import type { PictureRecolor, ShapeOutline } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
@@ -40,16 +50,6 @@ import {
 import type { CropMode } from '../../primitives/create-crop-mode';
 import type { PictureImages } from '../../primitives/create-picture-images';
 import { CHECKERBOARD, PicturePreview } from '../picture-preview';
-import {
-  ColorPicker,
-  PopoverItem,
-  RibbonCaption,
-  RibbonGroup,
-  RibbonPopover,
-  RibbonStack,
-  RibbonTextButton,
-  SizeFields,
-} from './controls';
 import {
   FlyoutMenu,
   GalleryHeading,

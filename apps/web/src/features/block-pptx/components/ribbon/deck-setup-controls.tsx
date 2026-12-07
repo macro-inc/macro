@@ -4,18 +4,18 @@
  * Design ▸ Slide Size; and Home ▸ Section.
  */
 
-import { fireAndForget } from '@core/util/fireAndForget';
-import CalendarBlank from '@icon/system/regular/calendar-blank.svg';
-import Hash from '@icon/system/regular/hash.svg';
-import { type JSX, Show } from 'solid-js';
-import { presetOf } from '../../core/slide-size';
 import {
   PopoverItem,
   RibbonGroup,
   RibbonPopover,
   RibbonStack,
   RibbonTextButton,
-} from './controls';
+} from '@core/component/OfficeRibbon/controls';
+import { fireAndForget } from '@core/util/fireAndForget';
+import CalendarBlank from '@icon/system/regular/calendar-blank.svg';
+import Hash from '@icon/system/regular/hash.svg';
+import { type JSX, Show } from 'solid-js';
+import { presetOf } from '../../core/slide-size';
 import { useRibbon } from './ribbon';
 
 /** A page with a header and a footer line. */
