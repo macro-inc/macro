@@ -22,6 +22,7 @@ import {
   taskDetailRoute,
   tasksSplitRoute,
 } from '@app/routes/routes';
+import { leaveDeletedMarkdownBlock } from '@block-md/leave-deleted-markdown-block';
 import { createRoot } from 'solid-js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { leaveDeletedEntry, showsDocument } from '../leave-deleted-entry';
@@ -214,5 +215,36 @@ describe('leaving a deleted task', () => {
     await app.leave(deleted);
 
     expect(app.history()).toEqual(['view-tasks']);
+  });
+});
+
+describe('leaving a deleted legacy markdown block', () => {
+  it.each(['/md', '/task'])(
+    'keeps the Home fallback for a direct %s link without reopening it from browser history',
+    async (path) => {
+      const app = openApp(`${path}/${deleted}`, '/home');
+
+      await leaveDeletedMarkdownBlock(app.router, deleted, () =>
+        app.open('/home')
+      );
+
+      expect(app.history()).toEqual(['view-home']);
+      expect(await app.traverse('back')).toEqual(['view-home']);
+      expect(await app.traverse('forward')).toEqual(['view-home']);
+    }
+  );
+
+  it('keeps the owning list destination and removes every alias of the deleted task', async () => {
+    const app = openApp('/tasks', '/tasks');
+    await app.open(`/tasks/${deleted}`);
+    await app.open(`/task/${deleted}`);
+
+    await leaveDeletedMarkdownBlock(app.router, deleted, () =>
+      app.open('/tasks')
+    );
+
+    expect(app.history()).toEqual(['view-tasks', 'view-tasks']);
+    expect(await app.traverse('back')).toEqual(['view-tasks']);
+    expect(await app.traverse('forward')).toEqual(['view-tasks']);
   });
 });
